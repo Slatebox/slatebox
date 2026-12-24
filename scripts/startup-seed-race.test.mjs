@@ -15,7 +15,7 @@ import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
-import { bundleBuild, createStartupLease, seedOnce } from '../web/app/server/startup-lease.mjs'
+import { bundleBuild, createStartupLease, seedBuild, seedOnce } from '../web/app/server/startup-lease.mjs'
 import { seedingOf } from '../web/app/imports/api/common/library-talks/index.mjs'
 import { seedBuiltins } from '../web/app/server/library/builtins.mjs'
 import { insertVersionOnce } from '../web/app/server/library/seed-insert.mjs'
@@ -139,7 +139,22 @@ test('3D turned on, or off, restarts the same build: one of its servers seeds th
   assert.deepEqual([await start(false), await start(false), await start(true), await start(true), await start(false)], [1, 0, 1, 0, 1])
   assert.deepEqual(seeded, [false, true, false])
   const { readFile } = await import('node:fs/promises')
-  assert.match(await readFile(new URL('../web/app/server/startup.js', import.meta.url), 'utf8'), /lease, name: 'library-seed', build: seedingOf\(build\), seed: seedLibrary,/)
+  assert.match(await readFile(new URL('../web/app/server/startup.js', import.meta.url), 'utf8'), /lease, name: 'library-seed', build: seedBuild\(seedingOf\(build\), /)
+})
+
+test('a part of the library that a setting turns on is seeded at the next start, with no new build, and taken out when it is off again', async () => {
+  const { readFile } = await import('node:fs/promises')
+  assert.match(await readFile(new URL('../web/app/server/startup.js', import.meta.url), 'utf8'), /name: 'library-seed', build: seedBuild\(seedingOf\(build\), \{ starters: designStartersOn\(process\.env, Meteor\.settings\) \}\)/)
+  assert.equal(seedBuild('sha-1', { starters: false }), 'sha-1', 'off, a run is recorded as it always was')
+  const locks = racing(libraryCollection())
+  const seeded = []
+  const start = async (starters) => (await seedOnce({
+    lease: createStartupLease({ locks, holder: 'one-server' }), name: 'library-seed', build: seedBuild('sha-1', { starters }), seed: async () => { seeded.push(starters); return { ok: true } },
+  }).settled).ran
+  const ran = []
+  for (const starters of [false, false, true, true, false]) ran.push(await start(starters))
+  assert.deepEqual(ran, [true, false, true, false, true])
+  assert.deepEqual(seeded, [false, true, false])
 })
 
 test('the start-up log lines keep apart from what the ship\'s seed check fails on, and print the courses verdict it reads', async () => {

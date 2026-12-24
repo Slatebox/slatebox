@@ -1,0 +1,1124 @@
+{
+  "about": "Who made each part of the design starters, and its license. drawings are the artwork notes, by the name each has in its starter file. The names, places and events in the designs are invented. scripts/design-starters.test.mjs fails when a drawing or a font has no row.",
+  "license": "MIT",
+  "fonts": {
+    "Anton": {
+      "author": "Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)",
+      "source": "https://fontsource.org/fonts/anton",
+      "license": "OFL-1.1",
+      "licenseFile": "web/app/public/fonts/anton/OFL.txt"
+    },
+    "Space Grotesk": {
+      "author": "Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)",
+      "source": "https://fontsource.org/fonts/space-grotesk",
+      "license": "OFL-1.1",
+      "licenseFile": "web/app/public/fonts/space-grotesk/OFL.txt"
+    },
+    "Fraunces": {
+      "author": "Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces)",
+      "source": "https://fontsource.org/fonts/fraunces",
+      "license": "OFL-1.1",
+      "licenseFile": "web/app/public/fonts/fraunces/OFL.txt"
+    },
+    "PT Sans": {
+      "author": "Copyright © 2009 ParaType Ltd. All rights reserved.",
+      "source": "https://fontsource.org/fonts/pt-sans",
+      "license": "OFL-1.1",
+      "licenseFile": "web/app/public/fonts/pt-sans/OFL.txt"
+    },
+    "Abril Fatface": {
+      "author": "Copyright (c) 2011, TypeTogether (www.type-together.com info@type-together.com), with Reserved Font Names \"Abril\" and \"Abril Fatface\"",
+      "source": "https://fontsource.org/fonts/abril-fatface",
+      "license": "OFL-1.1",
+      "licenseFile": "web/app/public/fonts/abril-fatface/OFL.txt"
+    },
+    "Inter": {
+      "author": "Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)",
+      "source": "https://fontsource.org/fonts/inter",
+      "license": "OFL-1.1",
+      "licenseFile": "web/app/public/fonts/inter/OFL.txt"
+    },
+    "IBM Plex Mono": {
+      "author": "Copyright 2017 IBM Corp. All rights reserved.",
+      "source": "https://fontsource.org/fonts/ibm-plex-mono",
+      "license": "OFL-1.1",
+      "licenseFile": "web/app/public/fonts/ibm-plex-mono/OFL.txt"
+    },
+    "Lora": {
+      "author": "Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name \"Lora\".",
+      "source": "https://fontsource.org/fonts/lora",
+      "license": "OFL-1.1",
+      "licenseFile": "web/app/public/fonts/lora/OFL.txt"
+    },
+    "Caveat": {
+      "author": "Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)",
+      "source": "https://fontsource.org/fonts/caveat",
+      "license": "OFL-1.1",
+      "licenseFile": "web/app/public/fonts/caveat/OFL.txt"
+    },
+    "Courier Prime": {
+      "author": "Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime). CourierPrime-Italic.ttf: Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime). CourierPrime-Bold.ttf: Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime). CourierPrime-BoldItalic.ttf: Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime).",
+      "source": "https://fontsource.org/fonts/courier-prime",
+      "license": "OFL-1.1",
+      "licenseFile": "web/app/public/fonts/courier-prime/OFL.txt"
+    }
+  },
+  "starters": {
+    "design-record-swap": {
+      "file": "side-b.mjs",
+      "fonts": [
+        "Anton",
+        "Space Grotesk"
+      ],
+      "drawings": {
+        "record": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "arm": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-fall-fair": {
+      "file": "fall-fair.mjs",
+      "fonts": [
+        "Abril Fatface",
+        "PT Sans"
+      ],
+      "drawings": {
+        "falling": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "donkey": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "snail": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "litter": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-loud-neighbors": {
+      "file": "loud-neighbors.mjs",
+      "fonts": [
+        "Anton",
+        "PT Sans"
+      ],
+      "drawings": {
+        "noise": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "house_1": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "house_3": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "house_2": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-wet-paint": {
+      "file": "wet-paint.mjs",
+      "fonts": [
+        "Inter"
+      ],
+      "drawings": {
+        "under": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "coat": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-slow-5k": {
+      "file": "slow-5k.mjs",
+      "fonts": [
+        "Space Grotesk",
+        "Courier Prime"
+      ],
+      "drawings": {
+        "snail": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "finish": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-bunday": {
+      "file": "bunday.mjs",
+      "fonts": [
+        "Fraunces",
+        "Inter"
+      ],
+      "drawings": {
+        "cinnamon": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "shell": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "cross": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "iced": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "jammy": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "knot": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-overgrown": {
+      "file": "overgrown.mjs",
+      "fonts": [
+        "Abril Fatface",
+        "Space Grotesk"
+      ],
+      "drawings": {
+        "leaves_top": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "leaves_bottom": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "hand": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-fringe-benefits": {
+      "file": "fringe-benefits.mjs",
+      "fonts": [
+        "Lora",
+        "PT Sans"
+      ],
+      "drawings": {
+        "face": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "fringe_cut": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "strands": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "scissors": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "mane": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "blown": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-road-tested": {
+      "file": "road-tested.mjs",
+      "fonts": [
+        "Anton",
+        "IBM Plex Mono"
+      ],
+      "drawings": {
+        "ride": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-two-left-feet": {
+      "file": "two-left-feet.mjs",
+      "fonts": [
+        "Fraunces",
+        "Inter"
+      ],
+      "drawings": {
+        "floor": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "steps": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-first-bowls": {
+      "file": "first-bowls.mjs",
+      "fonts": [
+        "PT Sans",
+        "Fraunces"
+      ],
+      "drawings": {
+        "sun": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "bowl": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "noodles": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-quiet-fridays": {
+      "file": "quiet-fridays.mjs",
+      "fonts": [
+        "IBM Plex Mono",
+        "Inter"
+      ],
+      "drawings": {
+        "cat": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-open-late": {
+      "file": "open-late.mjs",
+      "fonts": [
+        "Lora",
+        "Abril Fatface"
+      ],
+      "drawings": {
+        "street": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "sill": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "awning": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "dog": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-new-mug": {
+      "file": "new-mug.mjs",
+      "fonts": [
+        "Space Grotesk",
+        "Caveat"
+      ],
+      "drawings": {
+        "mugs": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "new_mug": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "arrow": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "mugs_top": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-pistachio-bar": {
+      "file": "pistachio-bar.mjs",
+      "fonts": [
+        "Anton",
+        "PT Sans"
+      ],
+      "drawings": {
+        "cut": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "bar": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-long-lunch": {
+      "file": "long-lunch.mjs",
+      "fonts": [
+        "Lora",
+        "Fraunces"
+      ],
+      "drawings": {
+        "cloth": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "lemon": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "wine": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "fork": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "knife": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "fish": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "bread": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "cake": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "plate": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "half": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "olives": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-thank-you-gloves": {
+      "file": "thank-you-gloves.mjs",
+      "fonts": [
+        "Space Grotesk",
+        "Fraunces"
+      ],
+      "drawings": {
+        "hands_top": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "hands_bottom": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "hands_left": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "hands_right": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-did-the-thing": {
+      "file": "did-the-thing.mjs",
+      "fonts": [
+        "Inter",
+        "Courier Prime"
+      ],
+      "drawings": {
+        "cap": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "caps": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-ten-years": {
+      "file": "ten-years.mjs",
+      "fonts": [
+        "Lora",
+        "PT Sans"
+      ],
+      "drawings": {
+        "young": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "grown": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "harvest": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "plants": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-paper-wedding": {
+      "file": "paper-wedding.mjs",
+      "fonts": [
+        "Fraunces",
+        "Courier Prime"
+      ],
+      "drawings": {
+        "paper": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-one-voice-short": {
+      "file": "one-voice-short.mjs",
+      "fonts": [
+        "Inter"
+      ],
+      "drawings": {
+        "singer_1": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_2": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_3": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_4": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_5": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_6": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_8": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_9": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_10": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_11": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_12": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_7": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "singer_13": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-dig-in": {
+      "file": "dig-in.mjs",
+      "fonts": [
+        "Courier Prime",
+        "Anton"
+      ],
+      "drawings": {
+        "ground": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "row": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "carrot": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-cold-swim": {
+      "file": "cold-swim.mjs",
+      "fonts": [
+        "Space Grotesk"
+      ],
+      "drawings": {
+        "water": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "beach": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "swimmers": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-night-baker": {
+      "file": "night-baker.mjs",
+      "fonts": [
+        "PT Sans",
+        "Lora"
+      ],
+      "drawings": {
+        "stars": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "moon": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "town": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-ten-minutes": {
+      "file": "ten-minutes.mjs",
+      "fonts": [
+        "Abril Fatface",
+        "Inter"
+      ],
+      "drawings": {
+        "speaker": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "crowd": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-a-lot": {
+      "file": "a-lot.mjs",
+      "fonts": [
+        "Fraunces"
+      ],
+      "drawings": {}
+    },
+    "design-bike-check": {
+      "file": "bike-check.mjs",
+      "fonts": [
+        "Inter",
+        "IBM Plex Mono"
+      ],
+      "drawings": {
+        "bicycle": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "lines": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-egg-times": {
+      "file": "egg-times.mjs",
+      "fonts": [
+        "Fraunces",
+        "Space Grotesk"
+      ],
+      "drawings": {
+        "runny": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "jammy": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "firm": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "box": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-set-off": {
+      "file": "set-off.mjs",
+      "fonts": [
+        "IBM Plex Mono"
+      ],
+      "drawings": {
+        "map": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "trail": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "tick_1": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "tick_2": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-keep-going": {
+      "file": "keep-going.mjs",
+      "fonts": [
+        "Inter",
+        "Courier Prime"
+      ],
+      "drawings": {
+        "shadow": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "push": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-reef-knot": {
+      "file": "reef-knot.mjs",
+      "fonts": [
+        "Abril Fatface",
+        "Fraunces"
+      ],
+      "drawings": {
+        "ropes": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-full-bloom": {
+      "file": "full-bloom.mjs",
+      "fonts": [
+        "Fraunces"
+      ],
+      "drawings": {
+        "dahlia": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-two-brushes": {
+      "file": "two-brushes.mjs",
+      "fonts": [
+        "Space Grotesk"
+      ],
+      "drawings": {
+        "brushes": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "paste": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-toasted": {
+      "file": "toasted.mjs",
+      "fonts": [
+        "Anton",
+        "PT Sans"
+      ],
+      "drawings": {
+        "cake": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-hat-dinosaur": {
+      "file": "hat-dinosaur.mjs",
+      "fonts": [
+        "Fraunces"
+      ],
+      "drawings": {
+        "dinosaur": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-one-more-peg": {
+      "file": "one-more-peg.mjs",
+      "fonts": [
+        "Lora",
+        "PT Sans"
+      ],
+      "drawings": {
+        "line": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-ruin-the-cloth": {
+      "file": "ruin-the-cloth.mjs",
+      "fonts": [
+        "Fraunces",
+        "Inter"
+      ],
+      "drawings": {
+        "cloth": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-unzipped": {
+      "file": "unzipped.mjs",
+      "fonts": [
+        "Inter"
+      ],
+      "drawings": {
+        "zipper": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-empty-seat": {
+      "file": "empty-seat.mjs",
+      "fonts": [
+        "Anton",
+        "PT Sans"
+      ],
+      "drawings": {
+        "boat": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-gym-planets": {
+      "file": "gym-planets.mjs",
+      "fonts": [
+        "Space Grotesk"
+      ],
+      "drawings": {
+        "planets": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-one-skewer": {
+      "file": "one-skewer.mjs",
+      "fonts": [
+        "Abril Fatface",
+        "Lora"
+      ],
+      "drawings": {
+        "skewer": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "piece_1": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "piece_2": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "piece_3": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "piece_4": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "piece_5": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "piece_6": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-wont-forget": {
+      "file": "wont-forget.mjs",
+      "fonts": [
+        "Fraunces",
+        "Caveat"
+      ],
+      "drawings": {
+        "elephant": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "trunk": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-long-leash": {
+      "file": "long-leash.mjs",
+      "fonts": [
+        "Space Grotesk"
+      ],
+      "drawings": {
+        "leash": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    },
+    "design-house-number": {
+      "file": "house-number.mjs",
+      "fonts": [
+        "Abril Fatface",
+        "Inter"
+      ],
+      "drawings": {
+        "wall": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        },
+        "plate": {
+          "author": "Slatebox",
+          "source": "drawn in code for this starter, from no other work",
+          "license": "MIT"
+        }
+      }
+    }
+  },
+  "looks": {
+    "file": "../make/your-words.mjs",
+    "fonts": [
+      "Anton",
+      "Space Grotesk",
+      "Fraunces",
+      "Inter",
+      "Lora"
+    ],
+    "drawings": {
+      "big-words": {
+        "author": "Slatebox",
+        "source": "drawn in code for this look, from no other work",
+        "license": "MIT"
+      },
+      "paper-shapes": {
+        "author": "Slatebox",
+        "source": "drawn in code for this look, from no other work",
+        "license": "MIT"
+      },
+      "quiet-frame": {
+        "author": "Slatebox",
+        "source": "drawn in code for this look, from no other work",
+        "license": "MIT"
+      },
+      "evening": {
+        "author": "Slatebox",
+        "source": "drawn in code for this look, from no other work",
+        "license": "MIT"
+      },
+      "one-stem": {
+        "author": "Slatebox",
+        "source": "drawn in code for this look, from no other work",
+        "license": "MIT"
+      }
+    }
+  }
+}

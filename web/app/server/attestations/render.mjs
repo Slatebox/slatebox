@@ -10,7 +10,7 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { ownChangeWords, STATEMENT_NOTE, saversWords } from '../../imports/api/common/sign-off-words.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
-import { wrapWords } from '../common/slate-export-svg.mjs'
+import { wrapWords } from '../common/note-words.mjs'
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 // eslint-disable-next-line no-control-regex -- control characters are what this removes
@@ -183,14 +183,19 @@ export const MAX_SIDE = 4000
 /** Said under the picture and in the report when the photos together are too large to draw. */
 export const PHOTOS_LEFT_OUT = 'Photos are left out of this picture; they are in slate.json.'
 
+/** What the picture leaves out, in one plain line for the person who reads it, or ''. A note's own drawing (an icon, an illustration) is in the signed JSON and not in the picture. */
+const leftOutLine = (count) => (count ? `This picture leaves out ${count === 1 ? '1 drawing' : `${count} drawings`}. The signed slate JSON holds ${count === 1 ? 'it' : 'them'}.` : '')
+
 /**
  * The SVG of a slate (its stored JSON: options, nodes, creative). footer: a line drawn under the
- * picture (who signed it off, when, the hash). photos false: a photo stored in the slate is a labelled box too, and a second
- * line under the picture says so. → { svg, width, height }
+ * picture (who signed it off, when, the hash). A picture that leaves something out says so on a line of its own. photos
+ * false: a photo stored in the slate is a labelled box too, and a second line under the picture says so.
+ * → { svg, width, height, leftOut: what it leaves out in one line, or '' }
  */
 export function slateSvg(slate, { footer = '', photos = true } = {}) {
   const drawn = slatePreview({ options: slate.options || {}, nodes: slate.nodes || [], ...(slate.creative && { creative: slate.creative }) })
   const nodes = drawn.nodes.filter((node) => node?.options?.id)
+  const leftOut = leftOutLine(nodes.filter((node) => node.options.svgContent || node.options.svgString).length)
   const boxes = new Map(nodes.map((node) => [node.options.id, boxOf(node)]))
   const all = [...boxes.values()]
   const pad = 40
@@ -200,8 +205,11 @@ export function slateSvg(slate, { footer = '', photos = true } = {}) {
   const maxY = all.length ? Math.max(...all.map((b) => b.y + b.height)) + pad : 300
   const footerHeight = (footer ? 44 : 0) + (photos ? 0 : 28)
   // Wide enough for the footer line under the picture (about 8 units a character at 15).
-  const viewW = Math.max(200, maxX - minX, footer ? Math.min(2400, clean(footer).slice(0, 300).length * 8 + 40) : 0)
-  const viewH = Math.max(120, maxY - minY) + footerHeight
+  const viewW = Math.max(leftOut ? 560 : 200, maxX - minX, footer ? Math.min(2400, clean(footer).slice(0, 300).length * 8 + 40) : 0)
+  // (read at a glance on a large slate too, whose picture is drawn small)
+  const saySize = Math.max(15, Math.min(60, viewW / 70))
+  const sayHeight = leftOut ? Math.round(saySize * 2.2) : 0
+  const viewH = Math.max(120, maxY - minY) + footerHeight + sayHeight
   const scale = Math.min(1, MAX_SIDE / Math.max(viewW, viewH))
   const width = Math.round(viewW * scale)
   const height = Math.round(viewH * scale)
@@ -215,9 +223,13 @@ export function slateSvg(slate, { footer = '', photos = true } = {}) {
   const footerSvg = footer
     ? `<rect x="${minX}" y="${maxY}" width="${viewW}" height="${footerHeight}" fill="#f3f6fa"/><text x="${minX + 16}" y="${maxY + 27}" font-size="15" font-family="Arial, sans-serif" fill="#2c3a4b">${esc(clean(footer).slice(0, 300))}</text>${photos ? '' : `<text x="${minX + 16}" y="${maxY + 55}" font-size="15" font-family="Arial, sans-serif" fill="#2c3a4b">${PHOTOS_LEFT_OUT}</text>`}`
     : ''
+  const bottom = minY + viewH - sayHeight
+  const saySvg = leftOut
+    ? `<rect x="${minX}" y="${bottom}" width="${viewW}" height="${sayHeight}" fill="#fff4d6"/><text x="${minX + 16}" y="${(bottom + sayHeight / 2 + saySize * 0.36).toFixed(1)}" font-size="${saySize.toFixed(1)}" font-family="Arial, sans-serif" fill="#5c4300">${esc(leftOut)}</text>`
+    : ''
   const drawnNote = (node) => noteSvg(node, { photos })
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${viewW} ${viewH}"><rect x="${minX}" y="${minY}" width="${viewW}" height="${viewH}" fill="${background}"/>${nodes.filter((node) => under.has(String(node.options.id))).map(drawnNote).join('')}${lines.join('')}${nodes.filter((node) => !under.has(String(node.options.id))).map(drawnNote).join('')}${footerSvg}</svg>`
-  return { svg, width, height }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${viewW} ${viewH}"><rect x="${minX}" y="${minY}" width="${viewW}" height="${viewH}" fill="${background}"/>${nodes.filter((node) => under.has(String(node.options.id))).map(drawnNote).join('')}${lines.join('')}${nodes.filter((node) => !under.has(String(node.options.id))).map(drawnNote).join('')}${footerSvg}${saySvg}</svg>`
+  return { svg, width, height, leftOut }
 }
 
 /**
@@ -257,7 +269,7 @@ export function pdfLines(text, font, size, maxWidth) {
   const paragraphs = pdfSafe(words.slice(0, PDF_LETTERS)).split('\n')
   const kept = words.length > PDF_LETTERS || paragraphs.length > PDF_PARAGRAPHS ? [...paragraphs.slice(0, PDF_PARAGRAPHS), '(The rest is in the record itself.)'] : paragraphs
   return kept.flatMap((paragraph) => {
-    const lines = wrapWords(paragraph, maxWidth, Infinity, width)
+    const lines = wrapWords(paragraph, maxWidth, width)
     return lines.length ? lines : ['']
   })
 }
@@ -265,9 +277,9 @@ export function pdfLines(text, font, size, maxWidth) {
 /**
  * The PDF of a signed-off version: a page of the record (who, when, the note, the sources, the hash
  * and where to check it) and a page of the picture.
- *   record: the public record (core.mjs publicRecord); png: the picture's bytes and size.
+ *   record: the public record (core.mjs publicRecord); png: the picture's bytes and size; leftOut: what it leaves out (slateSvg).
  */
-export async function attestationPdf(record, { png, width, height, photosLeftOut = false }) {
+export async function attestationPdf(record, { png, width, height, leftOut = '', photosLeftOut = false }) {
   const pdf = await PDFDocument.create()
   const at = new Date(record.reviewedAt)
   pdf.setTitle(pdfSafe(`Signed-off version: ${record.name}`))
@@ -317,6 +329,7 @@ export async function attestationPdf(record, { png, width, height, photosLeftOut
   field('SHA-256 of the slate JSON', record.contentHash, mono)
   field('Check it', record.verifyUrl)
   write('Anyone can check this record at the address above: drop the slate JSON file on that page, or run shasum -a 256 slate.json and compare the result with the hash. The picture on the next page was drawn by the Slatebox server from the signed-off JSON.', { size: 9, color: quiet })
+  if (leftOut) write(leftOut, { size: 11, f: bold })
   if (photosLeftOut) write(PHOTOS_LEFT_OUT, { size: 9, color: quiet, gap: 3 })
 
   const image = await pdf.embedPng(png)

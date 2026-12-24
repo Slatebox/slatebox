@@ -9,6 +9,13 @@ import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
 import { ALL_PACK_IDS, shapePlan } from '../shapes/shape-service.mjs'
+import { LOOKS } from '../shapes/drawing-core.mjs'
+import { ART_KINDS } from 'slateboxjs/art'
+import { designDrawing, drawingFrom } from '../shapes/design-drawing.mjs'
+import { designAt, holdsArt } from '../../imports/api/common/design-art/brief.mjs'
+import { artRequest } from '../../imports/api/common/design-art/asks.mjs'
+import { placeArt, recolorArt } from '../../imports/api/common/design-art/plan.mjs'
+import { drawingOf, slatePalette } from '../../imports/api/common/drawings.mjs'
 import { creditLegend, creditOperations } from '../../imports/api/common/vendor-icons/legend.mjs'
 
 const shapeOut = {
@@ -253,4 +260,349 @@ export const shapesApply = defineAction({
   },
 })
 
-export default [shapesGenerate, shapesList, shapesSearchIcons, shapesApply]
+// ---- drawings: full-color pictures from a description (slateboxjs/draw, server/shapes/drawing-core.mjs) ----------
+// Tool-only (client-render.mjs TOOL_ONLY_TOOLSETS, drafting): drawing is a slow, metered model call an agent makes on its
+// own, and exec's description has no room left. A namespace of its own (drawings.*): an area is in exec's
+// description whole or not at all. describe({ area: 'drawings' }) and the client name both methods.
+
+// Part of the design studio (studio-gate.mjs): a drawing can be made for a design, a kind of art, for a page or a slot, in
+// the design's colors and hand (server/shapes/design-drawing.mjs).
+function artTarget(slate, noteId) {
+  const note = noteOn(slate, noteId)
+  if (!note) throw problem(409, 'no_match', `No note on the slate has the id ${noteId}.`)
+  if (note.options.isLocked) throw problem(409, 'locked', 'That note is locked. Unlock it first.')
+  if (!holdsArt(note.options)) throw problem(409, 'not_a_slot', `The note ${noteId} is not a picture slot and holds no drawing.`)
+  return note
+}
+
+const noteOn = (slate, noteId) => (slate?.nodes || []).find((node) => node?.options?.id === noteId)
+function drawingOn(slate, noteId) {
+  const note = noteOn(slate, noteId)
+  if (!note) throw problem(409, 'no_match', `No note on the slate has the id ${noteId}.`)
+  const found = drawingOf(note.options)
+  if (!found) throw problem(409, 'not_a_drawing', `The note ${noteId} does not hold a drawing.`)
+  return found
+}
+
+// The drawing a request changes, from a slate or an earlier answer; null when it asks for a new one.
+async function drawingToChange(input, { slate, who, deps }) {
+  if (input.candidateId) return service(deps).drawing(who, input.candidateId)
+  if (!input.noteId) return null
+  const note = noteOn(slate, input.noteId)
+  if (!note) throw problem(409, 'no_match', `No note on the slate has the id ${input.noteId}.`)
+  const from = drawingFrom(note.options)
+  if (!from) throw problem(409, 'not_a_drawing', `The note ${input.noteId} does not hold a drawing.`)
+  return from
+}
+
+export const shapesDraw = defineAction({
+  id: 'drawings.create',
+  title: 'Describe a drawing',
+  description:
+    'Draw full-color pictures from a description ("a rocket over a city at night", "a badge with a mountain"), using the Slatebox agent\'s shape feature: counted like shapes.generate, with the same hourly limit. Answers one drawing as a checked, self-contained SVG with a title and its proportions. drawings.place puts one on a slate by its candidateId (good for 30 days). To change a drawing, say what to change in describe and name it: candidateId, or shareId with noteId. slateColors with shareId draws in that slate\'s colors. A drawing can take a minute, so call this on its own rather than in a script.',
+  toolset: 'drafting',
+  heldTool: true,
+  heldInputs: ['kind', 'pageId', 'intoNoteId', 'words', 'take'],
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['agent'],
+  mounts: { http: { method: 'POST', path: '/drawings', operationId: 'drawPicture' } },
+  changesNoSlate: true,
+  openWorld: true,
+  modes: ['save', 'preview'],
+  idempotency: 'optional',
+  input: {
+    type: 'object',
+    properties: {
+      describe: { type: 'string', minLength: 1, maxLength: 600, description: 'The drawing in plain words, or what to change about it.' },
+      look: { type: 'string', maxLength: 80, description: `A look, in words: ${LOOKS.join(', ')}, or your own.` },
+      colors: { type: 'array', maxItems: 8, items: { type: 'string', pattern: '^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$' }, description: 'Colors to draw in, the most important first.' },
+      slateColors: { type: 'boolean', default: false, description: 'Draw in the colors of the slate named by shareId.' },
+      candidateId: { type: 'string', minLength: 1, maxLength: 64, description: 'A drawing to change, from an earlier answer.' },
+      shareId: { type: 'string', minLength: 1, maxLength: 128, description: 'The slate whose colors, or whose drawing, to use.' },
+      noteId: { type: 'string', minLength: 1, maxLength: 128, description: 'With shareId: the note that holds the drawing to change.' },
+      kind: { type: 'string', enum: [...ART_KINDS], description: 'What to make: scene (fills its frame), object, sticker (cut edge), pattern (repeats with no seams), border (open in the middle), icons (six that match), logo (a simple mark).' },
+      pageId: { type: 'string', minLength: 1, maxLength: 128, description: 'With shareId: the page of the design it is for. It takes the design\'s colors and the hand of its other art.' },
+      intoNoteId: { type: 'string', minLength: 1, maxLength: 128, description: 'With shareId: the picture slot it is for, or the drawing it takes the place of. It is drawn at that note\'s shape; pass the same note to drawings.place as noteId.' },
+      words: { type: 'string', minLength: 1, maxLength: 120, description: 'What the design says beside the drawing. Never drawn: drawings.place adds it as a note of real text.' },
+      take: { type: 'integer', minimum: 0, maximum: 50, description: 'With fresh: which take of the same words this is. Each number comes out different.' },
+      fresh: { type: 'boolean', default: false, description: 'Draw new ones instead of returning the last ones for this request.' },
+      tries: { type: 'boolean', default: false, description: 'Also answer every try, refused ones with the reasons and the unchecked text (never show that text as markup). For judging a model: only on a test server that allows it, refused everywhere else.' },
+    },
+    required: ['describe'],
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: {
+      requestId: { type: 'string' },
+      candidates: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            candidateId: { type: 'string' },
+            title: { type: 'string' },
+            svg: { type: 'string', description: 'The whole drawing: one <svg> element that stands alone as a file.' },
+            width: { type: 'number' },
+            height: { type: 'number' },
+            viewBox: { type: 'array', items: { type: 'number' } },
+            kind: { type: 'string', enum: [...ART_KINDS] },
+            tokens: { type: 'object', description: 'The design\'s colors it is painted with, by name. A new look recolors them.' },
+            words: { type: 'string', description: 'The design\'s words, placed as real text beside it.' },
+            parts: { type: 'array', items: { type: 'object' }, description: 'A set of icons one by one: { title, svg, width, height }. Placed as a note each.' },
+          },
+        },
+      },
+      cached: { type: 'boolean' },
+      spentMicros: { type: ['integer', 'null'], description: 'With tries: what the whole request cost, in millionths of a dollar.' },
+      tries: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            attempt: { type: 'integer' },
+            ok: { type: 'boolean' },
+            chars: { type: 'integer' },
+            seconds: { type: 'number' },
+            spent: { type: 'object', description: 'Model, tokens in and out, and cost in millionths of a dollar.' },
+            problems: { type: 'array', items: { type: 'object' } },
+            answer: { type: 'string', description: 'What the model wrote, unchecked, up to 60,000 characters.' },
+          },
+        },
+      },
+    },
+    required: ['candidates'],
+  },
+  load: async (principal, input, ctx) => (input.shareId ? loadSlate(false)(principal, input, ctx) : null),
+  tool: { name: 'draw_picture', title: 'Describe a drawing', description: 'Draw a full-color picture from a description, such as a rocket over a city at night, or change one in words. Answers checked SVG drawings; place_drawing puts one on a slate.' },
+  async handler(principal, input, { deps, resource: slate }) {
+    const who = await shapePrincipal(principal, deps)
+    if ((input.noteId || input.slateColors) && !slate) throw problem(400, 'invalid_request', 'Name the slate with shareId.', { details: { field: 'shareId' } })
+    if (input.noteId && input.candidateId) throw problem(400, 'invalid_request', 'Name one drawing to change: candidateId, or shareId with noteId.')
+    if ((input.pageId || input.intoNoteId) && !slate) throw problem(400, 'invalid_request', 'Name the slate with shareId.', { details: { field: 'shareId' } })
+    if (input.pageId && !noteOn(slate, input.pageId)) throw problem(409, 'no_match', `No page on the slate has the id ${input.pageId}.`)
+    if (input.intoNoteId) artTarget(slate, input.intoNoteId)
+    const from = await drawingToChange(input, { slate, who, deps })
+    const asked = artRequest(input.describe, { kind: input.kind ?? null })
+    const design = designDrawing(slate?.nodes, {
+      kind: input.kind ?? null, words: input.words ?? asked.words, from, noteId: input.intoNoteId ?? input.noteId, pageId: input.pageId,
+      colors: input.colors ?? [],
+    })
+    const change = design ? design.change : input.noteId ? drawingOn(slate, input.noteId).svg
+      : input.candidateId ? (await service(deps).drawing(who, input.candidateId)).svg : undefined
+    const { requestId, candidates, cached, tries, spentMicros } = await service(deps).draw(who, {
+      describe: design ? asked.describe || input.describe : input.describe, look: input.look, fresh: Boolean(input.fresh), tries: Boolean(input.tries), ...(input.take && { take: input.take }),
+      ...(design ? { art: design.art, words: design.words } : { colors: input.colors?.length ? input.colors : input.slateColors ? slatePalette(slate.nodes) : [] }),
+      ...(change && { change }),
+    })
+    return { requestId, candidates, cached, ...(tries && { tries, spentMicros }) }
+  },
+})
+
+// drawings.place: into a slot, onto a page, or beside the rest, and kept in the person's drawings.
+async function placeForDesign(principal, { input, drawing, who, slate }, ctx) {
+  if (input.noteId) artTarget(slate, input.noteId)
+  if (input.pageId && !designAt(slate.nodes, { pageId: input.pageId })) throw problem(409, 'no_match', `No page on the slate has the id ${input.pageId}.`)
+  const { plan, noteId } = placeArt(slate.nodes, drawing, { noteId: input.noteId, pageId: input.pageId, x: input.x, y: input.y, width: input.width })
+  const result = await applyToCanvas(principal, {
+    shareId: input.shareId, plan, userMessage: `Drawing: ${drawing.title}`.slice(0, 200), expectedRevision: input.expectedRevision ?? slate.revision ?? 0,
+  }, ctx)
+  // kept once it is really on the slate; a full library never undoes the placing, it says so
+  const kept = ctx.mode === 'save' ? await service(ctx.deps).keepDrawing(who, input.candidateId) : null
+  return {
+    status: result.status,
+    body: {
+      ok: true, mode: ctx.mode, shareId: result.body.shareId, revision: result.body.revision, message: result.body.message,
+      noteId: noteId && (result.body.report?.created?.includes(noteId) || noteId === input.noteId) ? noteId : result.body.report?.created?.[0], report: result.body.report,
+      ...(kept?.id && { drawingId: kept.id }), ...(kept?.problem && { notKept: kept.problem }),
+    },
+  }
+}
+
+export const shapesPlaceDrawing = defineAction({
+  id: 'drawings.place',
+  title: 'Put a drawing on a slate',
+  description:
+    'Put a drawing from drawings.create on a slate as a note of its own (it moves, resizes, connects and exports like any note), or in place of the drawing a note holds (noteId). Without x and y it goes beside what the slate holds.',
+  toolset: 'drafting',
+  heldTool: true,
+  heldInputs: ['pageId'],
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['agent'],
+  mounts: { http: { method: 'POST', path: '/slates/{shareId}/drawings', operationId: 'placeDrawing' } },
+  modes: ['save', 'preview'],
+  idempotency: 'optional',
+  input: {
+    type: 'object',
+    properties: {
+      shareId: shareIdInput,
+      candidateId: { type: 'string', minLength: 1, maxLength: 64 },
+      noteId: { type: 'string', minLength: 1, maxLength: 128, description: 'The note whose drawing this replaces, where it stands.' },
+      pageId: { type: 'string', minLength: 1, maxLength: 128, description: 'The page of a design it joins.' },
+      x: { type: 'number' },
+      y: { type: 'number' },
+      width: { type: 'number', minimum: 40, maximum: 2000, description: 'The height follows the drawing.' },
+      expectedRevision: { type: 'integer', minimum: 0, description: 'The revision you read; the current one when left out.' },
+    },
+    required: ['shareId', 'candidateId'],
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: {
+      ok: { type: 'boolean' },
+      mode: { type: 'string' },
+      shareId: { type: 'string' },
+      revision: { type: 'integer' },
+      message: { type: 'string' },
+      noteId: { type: 'string' },
+      report: { type: 'object' },
+      drawingId: { type: 'string', description: 'Its id in the person\'s drawings (drawings.list), to use again on any slate.' },
+      notKept: { type: 'string', description: 'Why it was not kept in the person\'s drawings. It is on the slate all the same.' },
+    },
+    required: ['ok', 'shareId', 'message'],
+  },
+  load: loadSlate(true),
+  tool: { name: 'place_drawing', title: 'Put a drawing on a slate', description: 'Put a drawing made with draw_picture on a slate as a note, or in place of the drawing a note already holds.' },
+  async handler(principal, input, ctx) {
+    const { deps, resource: slate } = ctx
+    const who = await shapePrincipal(principal, deps)
+    const drawing = await service(deps).drawing(who, input.candidateId)
+    return placeForDesign(principal, { input, drawing, who, slate }, ctx)
+  },
+})
+
+// ---- the person's drawings: the shape library's drawings (shape-library.mjs), used again on any slate -------------
+
+const drawingId = { type: 'string', pattern: '^lib:[A-Za-z0-9_-]{1,64}$', description: 'A kept drawing, from drawings.list.' }
+const keptOut = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' }, title: { type: 'string' }, describe: { type: 'string' }, art: { type: 'string', enum: [...ART_KINDS] },
+    width: { type: 'number' }, height: { type: 'number' }, viewBox: { type: 'array', items: { type: 'number' } },
+    visibility: { type: 'string', enum: ['private', 'team'] }, mine: { type: 'boolean' }, usedAt: { type: ['string', 'null'] },
+    svg: { type: 'string' }, tokens: { type: 'object' }, fit: { type: 'string' }, parts: { type: 'array', items: { type: 'object' } },
+  },
+}
+const plainKept = ({ usedAt, ...drawing }) => ({ ...drawing, usedAt: usedAt instanceof Date ? usedAt.toISOString() : usedAt ?? null })
+
+export const drawingsList = defineAction({
+  id: 'drawings.list',
+  title: 'List your drawings',
+  description: 'The drawings this person has put on slates before, and those their team shares, the last used first. q finds them by the words they were asked for with ("fox", "market at night"). drawings.place puts one on any slate by its id, free of charge and with no agent asked. svg: true answers the pictures too.',
+  toolset: 'drafting',
+  heldTool: true,
+  kind: 'read',
+  scope: 'slates:read',
+  principals: ['agent'],
+  mounts: { http: { method: 'GET', path: '/drawings', operationId: 'listDrawings' } },
+  input: {
+    type: 'object',
+    properties: {
+      q: { type: 'string', maxLength: 100, description: 'Words to find it by.' },
+      limit: { type: 'integer', minimum: 1, maximum: 100, default: 24 },
+      svg: { type: 'boolean', default: false, description: 'Answer the pictures too.' },
+      removed: { type: 'boolean', default: false, description: 'Those removed in the last 30 days instead, which drawings.update can restore.' },
+    },
+    additionalProperties: false,
+  },
+  output: { type: 'object', properties: { drawings: { type: 'array', items: keptOut } }, required: ['drawings'] },
+  tool: { name: 'list_drawings', title: 'List your drawings', description: 'Find a drawing made before by its words, to use again on any slate with place_drawing.' },
+  async handler(principal, input, { deps }) {
+    const { drawings } = await service(deps).library.listDrawings(await shapePrincipal(principal, deps), { q: input.q, limit: input.limit, removed: Boolean(input.removed) })
+    return { drawings: drawings.map(plainKept).map((one) => (input.svg ? one : (({ svg: _svg, parts: _parts, ...rest }) => rest)(one))) }
+  },
+})
+
+export const drawingsUpdate = defineAction({
+  id: 'drawings.update',
+  title: 'Rename or share a drawing',
+  description: 'Rename one of this person\'s drawings, or share it with their team (visibility team) or take it back (private). restore: true brings back one removed in the last 30 days. Slates that use it do not change.',
+  toolset: 'drafting',
+  heldTool: true,
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['agent'],
+  mounts: { http: { method: 'PATCH', path: '/drawings/{id}', operationId: 'updateDrawing' } },
+  changesNoSlate: true,
+  modes: ['save'],
+  idempotency: 'optional',
+  input: {
+    type: 'object',
+    properties: { id: drawingId, title: { type: 'string', minLength: 1, maxLength: 60 }, visibility: { type: 'string', enum: ['private', 'team'] }, restore: { type: 'boolean', description: 'Bring back a drawing that was removed in the last 30 days.' } },
+    required: ['id'],
+    additionalProperties: false,
+  },
+  output: keptOut,
+  tool: { name: 'update_drawing', title: 'Rename or share a drawing', description: 'Rename a kept drawing, or share it with the team.' },
+  async handler(principal, input, { deps }) {
+    const { svg: _svg, parts: _parts, ...kept } = plainKept(await service(deps).library.update(await shapePrincipal(principal, deps), input.id.slice(4), { name: input.title, visibility: input.visibility, restore: input.restore }))
+    return kept
+  },
+})
+
+export const drawingsRemove = defineAction({
+  id: 'drawings.remove',
+  title: 'Remove one of your drawings',
+  description: 'Take a drawing out of this person\'s drawings. Slates that use it keep it, and drawings.update with restore brings it back for 30 days.',
+  toolset: 'drafting',
+  heldTool: true,
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['agent'],
+  mounts: { http: { method: 'DELETE', path: '/drawings/{id}', operationId: 'removeDrawing' } },
+  destructive: true,
+  modes: ['save'],
+  idempotency: 'optional',
+  input: { type: 'object', properties: { id: drawingId }, required: ['id'], additionalProperties: false },
+  output: { type: 'object', properties: { ok: { type: 'boolean' }, id: { type: 'string' }, title: { type: 'string' } }, required: ['ok', 'id'] },
+  // Before it is held for the person's yes: a drawing that is not theirs is refused, not asked about.
+  async precheck(principal, input, { deps }) {
+    if (deps.shapes && typeof input.id === 'string') await deps.shapes.library.removable(await shapePrincipal(principal, deps), input.id.slice(4))
+  },
+  tool: { name: 'remove_drawing', title: 'Remove a drawing', description: 'Take a drawing out of the person\'s kept drawings. Slates that use it keep it.' },
+  async handler(principal, input, { deps }) {
+    const { id, title } = await service(deps).library.remove(await shapePrincipal(principal, deps), input.id.slice(4))
+    return { ok: true, id, title }
+  },
+})
+
+export const drawingsRecolor = defineAction({
+  id: 'drawings.recolor',
+  title: 'Give a design\'s drawings its colors',
+  description: 'Paint the drawings of a design in the colors its look has now, in one step that can be undone. pageId: the design that page belongs to; left out, every drawing on the slate that wears named colors. colors: other values by name ({ accent: "#0a7d6c" }) in place of the look\'s. Free: no agent is asked.',
+  toolset: 'drafting',
+  heldTool: true,
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['agent'],
+  mounts: { http: { method: 'POST', path: '/slates/{shareId}/drawings/colors', operationId: 'recolorDrawings' } },
+  modes: ['save', 'preview'],
+  idempotency: 'optional',
+  input: {
+    type: 'object',
+    properties: {
+      shareId: shareIdInput,
+      pageId: { type: 'string', minLength: 1, maxLength: 128 },
+      colors: { type: 'object', additionalProperties: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } },
+      expectedRevision: { type: 'integer', minimum: 0, description: 'The revision you read; the current one when left out.' },
+    },
+    required: ['shareId'],
+    additionalProperties: false,
+  },
+  output: { type: 'object', properties: { ok: { type: 'boolean' }, mode: { type: 'string' }, shareId: { type: 'string' }, revision: { type: 'integer' }, message: { type: 'string' }, changed: { type: 'integer' } }, required: ['ok', 'shareId', 'message', 'changed'] },
+  load: loadSlate(true),
+  tool: { name: 'recolor_drawings', title: 'Give a design\'s drawings its colors', description: 'Paint a design\'s drawings in the colors its look has now.' },
+  async handler(principal, input, ctx) {
+    const slate = ctx.resource
+    if (input.pageId && !designAt(slate.nodes, { pageId: input.pageId })) throw problem(409, 'no_match', `No page on the slate has the id ${input.pageId}.`)
+    const plan = recolorArt(slate.nodes, { pageId: input.pageId, colors: Object.entries(input.colors ?? {}).map(([name, hex]) => ({ name, hex })) })
+    if (!plan) return { ok: true, mode: ctx.mode, shareId: input.shareId, revision: slate.revision ?? 0, message: 'The drawings have these colors already.', changed: 0 }
+    const { status, body } = await applyToCanvas(principal, { shareId: input.shareId, plan, userMessage: 'Recolor the drawings', expectedRevision: input.expectedRevision ?? slate.revision ?? 0 }, ctx)
+    return { status, body: { ok: true, mode: ctx.mode, shareId: body.shareId, revision: body.revision, message: body.message, changed: plan.operations.length } }
+  },
+})
+
+export default [shapesGenerate, shapesList, shapesSearchIcons, shapesApply, shapesDraw, shapesPlaceDrawing, drawingsList, drawingsUpdate, drawingsRemove, drawingsRecolor]

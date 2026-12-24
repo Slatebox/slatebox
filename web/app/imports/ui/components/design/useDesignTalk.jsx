@@ -1,0 +1,222 @@
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { SlateOperations } from 'slateboxjs'
+import { useSetAtom } from 'jotai'
+import { Box, Button, useMediaQuery } from '@mui/material'
+import { designHere } from '../../../api/common/design/flag.mjs'
+import { designStepWords } from '../../../api/common/chat-words.mjs'
+import { sayNames } from '../../../api/common/design/said-name.mjs'
+import { readyFor } from '../../../api/common/design/ready-for.mjs'
+import { watchDesign } from '../../../api/common/design/watch.mjs'
+import executeSlateOperations from '../../../api/client/executeSlateOperations'
+import { askForPhotos, PHOTO_WORDS_LATER } from '../photos/photoBus'
+import { PREVIEW_GONE, PREVIEW_SHOWN } from '../../../api/client/kept-view.mjs'
+import { inSight, showPage } from '../../common/showPage.mjs'
+import { lazyQuiet as lazy } from '../../common/guarded'
+import { markAgentKept } from '../GuestSaveNudge'
+import MakeTag from '../make/MakeTag'
+import { currentSlateName } from '../../jotai/atoms'
+
+// Ask Slatebox's hold on designs: what is selected, as a tag and up to four sentences; what a sentence does (talk.mjs, fetched when
+// the slate has a page or a design is asked for); and the cards under a reply. NativeCanvasConversation.jsx puts each in a slot it has.
+const loadTalk = () => import('./talk.mjs')
+const TakesCard = lazy(() => import('./TakesCard'))
+const Small = lazy(() => import('../make/StarterPage'))
+TakesCard.what = 'The designs'
+Small.what = 'The small picture'
+
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+const frame = () => new Promise((resolve) => { requestAnimationFrame(() => resolve()) })
+const said = (error) => error?.reason || error?.message || 'That could not be done. Try again.'
+// the last step on the slate that is open, for when Ask Slatebox is closed and opened again (talk.mjs memory)
+let kept = {}
+const memoryOf = (shareId) => (kept.shareId === shareId ? kept : (kept = { shareId, last: null }))
+const onDesign = (o) => Boolean(o?.page || o?.pageId || o?.sbRole === 'background')
+
+/**
+ * made() → the ready-made design this slate was opened with: { make, starter, text }.
+ * slateNow() → the open slate; readNodes() → its notes as stored, as JSON; frame: what is selected (Canvas selectionFrame);
+ * pageInView(nodes) → id; onTurn(id, { reply, attach }) says something under a turn; onKeeping, onKeep, onStay: Canvas's own Keep.
+ */
+export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, made = null, busy = false }) {
+  const on = designHere() && Boolean(slateNow)
+  const phone = useMediaQuery('(max-width:599.95px)')
+  const [lib, setLib] = useState(null)
+  const [state, setState] = useState({ choice: null, last: null })
+  const [working, setWorking] = useState(false)
+  const [whole, setWhole] = useState(null) // the selection whose tag was taken off: they mean the whole slate
+  const setName = useSetAtom(currentSlateName)
+  const talk = useRef(null), props = useRef({}), lib_ = useRef(null)
+  props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, made, phone, whole }
+  const ids = selection?.kind === 'node' || selection?.kind === 'nodes' ? selection.ids ?? [] : []
+  const key = ids.join()
+  const tagged = useRef([])
+
+  const open = useCallback(async () => {
+    if (talk.current) return talk.current
+    const mod = lib_.current ?? (lib_.current = await loadTalk())
+    if (talk.current) return talk.current
+    const engine = () => props.current.slateNow()?.v2
+    const nodes = () => JSON.parse(props.current.readNodes())
+    // the slate as it is: an Undo under a reply is only for the change it is under, so anything else that has changed since stops it
+    const mark = () => props.current.readNodes()
+    talk.current = mod.createDesignTalk({
+      shareId, nodes, memory: memoryOf(shareId), selected: () => (tagged.current.length ? tagged.current : null),
+      pageInView: () => mod.pageInView(nodes(), props.current.readFrame?.()),
+      can: { cutOut: false }, phone: () => props.current.phone, made: () => props.current.made?.() ?? null,
+      prepare: (plan) => SlateOperations.designReady?.(plan),
+      kit: () => Meteor.callAsync('brand.get', {}).catch(() => ({ hasKit: false })),
+      call: (...args) => Meteor.callAsync(...args),
+      watch: watchDesign, change: setState, say: (id, reply) => props.current.onTurn(id, { reply }),
+      async apply(plans, label) {
+        const slate = props.current.slateNow()
+        const all = plans.map((operations) => ({ message: label, operations }))
+        for (const plan of all) await SlateOperations.designReady?.(plan)
+        if (all.length === 1) return executeSlateOperations({ slate, plan: all[0], userMessage: label, as: 'own' })
+        return slate.v2.ownStep(async () => { for (const plan of all) await executeSlateOperations({ slate, plan, userMessage: label }) })
+      },
+      undo: () => engine()?.undo?.(), canUndo: () => Boolean(engine()?.undoRedoState?.().canUndo), mark,
+      // the history takes a change once it has been drawn, and words may still be measured again: until nothing moves
+      async settled() {
+        await frame()
+        for (let i = 0, was = null; i < 12; i += 1) { const now = mark(); if (was === now) return; was = now; await pause(90) }
+      },
+      look(box) {
+        const now = engine(), show = () => { if (!inSight(now, box)) showPage(now, box) }, el = now?.element
+        show()
+        // what was shown to choose from goes a moment later, and takes the view back to where it was before: look again then
+        el?.addEventListener(PREVIEW_GONE, show, { once: true })
+        setTimeout(() => el?.removeEventListener(PREVIEW_GONE, show), 1500)
+      },
+      // a page that just came is what is spoken about next: the tag and the bar go with it
+      choose(id) { const now = engine(), node = now?.getNode?.(id); if (node) now.selectNodes([node]) },
+      called(name) { if (name && /^(untitled( slate)?)?$/i.test(String(props.current.slateNow()?.options?.name ?? '').trim())) setName(name) },
+      photos: askForPhotos,
+      starters: () => import('../../../api/common/make/starters.mjs'),
+      async keep(id, n) {
+        const { onKeeping: keepingHere, onStay: stay, onKeep: keptHere } = props.current
+        const keeping = Meteor.callAsync('canvasConversation.keep', shareId, id, n)
+        keepingHere?.(keeping)
+        const kept = await keeping
+        markAgentKept(shareId)
+        stay?.()
+        keptHere(Array.isArray(kept?.revisions) ? { revisions: kept.revisions, nativeConversationRevision: kept.nativeConversationRevision } : null)
+      },
+    })
+    setLib(mod)
+    return talk.current
+  }, [shareId])
+  useEffect(() => () => { talk.current?.close() }, [])
+  useEffect(() => {
+    if (!on) return undefined
+    const memory = memoryOf(shareId), wake = () => { open().then((now) => now.recall()) }
+    memory.wake = wake
+    if (memory.last) wake()
+    return () => { if (memory.wake === wake) memory.wake = null }
+  }, [on, open, shareId])
+
+  const { choice, last } = state
+  // a page, or something on one, selected: what is said next is about it
+  const engine = on ? slateNow()?.v2 : null
+  // a page has no words: selected, it is said by its name (the engine announces a note by its words)
+  useEffect(() => sayNames(engine), [engine])
+  const picked = on && ids.some((id) => onDesign(engine?.getNode?.(id)?.options))
+  useEffect(() => { if (picked) open() }, [picked, open])
+  // its tag says what it is now: a new size, name or color, by hand or by somebody else (the engine tells nobody of those)
+  const [as, setAs] = useState('')
+  useEffect(() => {
+    if (!picked) return undefined
+    const read = () => setAs(looksOf(engine, ids))
+    read()
+    const every = setInterval(read, 700)
+    return () => clearInterval(every)
+  }, [picked, engine, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const selected = useMemo(() => {
+    if (!on || !lib || !ids.length || whole === key) return null
+    const notes = engine.getAllNodes().map(({ options }) => ({ options }))
+    const pages = lib.readPages(notes), found = lib.readSelected(notes, ids, pages)
+    return found?.page ? { ...found, sentences: lib.sentencesFor(found, { pages, can: { cutOut: false } }).slice(0, phone ? 3 : 4), small: found.kind === 'words' ? null : lib.smallOf(notes, found) } : null
+  }, [on, lib, key, whole, phone, state.last, as]) // eslint-disable-line react-hooks/exhaustive-deps
+  tagged.current = whole === key ? [] : ids
+  // a phone shows little of the slate over the conversation: what is spoken about is brought into it, unless it is all there already
+  useEffect(() => {
+    // (while some are shown to choose from, the one that is pressed is looked at: TakesCard onLook)
+    if (!phone || !selected?.page || choice) return undefined
+    const { page, kind, notes } = selected
+    const wait = setTimeout(() => {
+      const of = kind === 'words' ? lib.boxOf(notes[0]) : page.box
+      if (!inSight(engine, of)) showPage(engine, kind === 'words' ? { x: page.box.x, width: page.box.width, y: Math.max(page.box.y, of.y - 24), height: of.height + 48 } : page.box, { pad: 16 })
+    }, 250)
+    return () => clearTimeout(wait)
+  }, [phone, Boolean(selected), key, Boolean(choice)]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // on a phone the one that is marked stays the one in view: each that comes draws the row again, and the row brings itself into view
+  const marked = useRef(null)
+  const lookAt = () => { if (marked.current) showPage(slateNow()?.v2, marked.current, { pad: 16 }) }
+  useEffect(() => {
+    const el = phone && choice && engine?.element
+    if (!el) { marked.current = null; return undefined }
+    el.addEventListener(PREVIEW_SHOWN, lookAt)
+    return () => el.removeEventListener(PREVIEW_SHOWN, lookAt)
+  }, [phone, Boolean(choice), engine]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A press under a reply: what came of it is that reply's new words. */
+  const press = async (work) => {
+    if (working) return
+    setWorking(true)
+    const turn = choice?.turn ?? last?.turn
+    try {
+      const out = await work(talk.current)
+      if (out?.reply) props.current.onTurn(out.turn ?? turn, { reply: out.reply, attach: { type: 'design' } })
+    } catch (error) { props.current.onTurn(turn, { reply: said(error), attach: { type: 'design' } }) } finally { setWorking(false) }
+  }
+  const finishing = choice?.phase === 'finishing'
+  const waiting = choice?.phase === 'making' && !choice.items.length // a design on its way, with nothing to look at yet
+
+  return {
+    on, choice, selected,
+    /** What a sentence does here, before anything else reads it (talk.mjs answer). Null where there is nothing of a design. */
+    async answer(message, about) {
+      if (!on) return null
+      window.dispatchEvent(new Event(PHOTO_WORDS_LATER))
+      const engineNow = slateNow()?.v2
+      if (!talk.current && !engineNow?.getAllNodes?.().some(({ options }) => onDesign(options))) return null
+      return (await open()).answer(message, about)
+    },
+    take: async (answered, about) => (await open()).take(answered, about),
+    refused: async (error, message, about) => (on && readyFor(error) ? (await open()).refused(error, message, about) : null),
+    leave() { talk.current?.drop() },
+    canvas: useMemo(() => (choice ? talk.current?.canvas() ?? null : null), [choice]),
+    /** What is selected, when it is not to be told to the agent. */
+    ignores: whole === key && key !== '',
+    room: choice?.items.length && !finishing ? 'choose' : selected ? 'talk' : null,
+    placeholder: choice ? (['keep', 'drawing'].includes(choice.source) ? 'Say “do it”, or what to change' : choice.source === 'ops' ? 'The first one' : 'The second one, in green') : selected ? 'Say what to change' : null,
+    /** What the button says: what is typed here changes the page at once, or picks one. Nothing is a preview then. */
+    submitLabel: choice ? 'Send' : selected ? 'Change it' : undefined,
+    hold: waiting ? { reason: designStepWords(choice.step), actions: null } : finishing ? { reason: designStepWords(choice.step), actions: choice.step === 'keep' ? <></> : <Button size="small" onClick={() => talk.current?.enough()}>Keep it as it is</Button> } : null,
+    /** The sentences and the tag above the message box. card: a card stands under the newest reply, and on a phone it needs the room. */
+    above: (send, card = false) => (selected && !choice ? <Box data-design-about="" sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+      {selected.sentences.length > 0 && !(phone && card) && <Box role="group" aria-label="Changes to try" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, '@media (max-width:599.95px)': { flexWrap: 'nowrap', overflowX: 'auto', scrollbarWidth: 'none', mx: -2.5, px: 2.5 } }}>
+        {selected.sentences.map(({ label, ask }) => <Button key={label} size="small" variant="outlined" disabled={busy || working} data-design-sentence={ask} onClick={() => send(ask)}
+          sx={{ flex: 'none', borderRadius: 5, px: 1.25, py: 0.25, minHeight: 32, fontWeight: 400, textTransform: 'none', color: 'text.primary', borderColor: 'divider' }}>{label}</Button>)}
+      </Box>}
+      <Box sx={{ display: 'flex', minWidth: 0 }}><MakeTag data-design-tag={selected.kind} onClear={() => setWhole(key)} clearLabel="Ask about the whole slate"
+        art={selected.kind === 'words' ? <Letter /> : null} thumb={selected.small ? <Suspense fallback={null}><Small page={selected.small} /></Suspense> : null}>{selected.label}</MakeTag></Box>
+    </Box> : null),
+    /** What stands under a reply that changed or offers a design. */
+    under: (turnId) => {
+      const mine = choice?.turn === turnId ? choice : null, done = last?.turn === turnId ? last : null
+      return mine || done ? <Suspense fallback={null}><TakesCard choice={mine} last={done} busy={busy || working} phone={phone}
+        onPick={(one) => press((t) => t.pick(one))} onMore={() => press((t) => t.more())} onDrop={() => press((t) => { t.drop(); return { reply: 'Gone. Nothing on your slate changed.', turn: turnId } })}
+        onUndo={() => press((t) => t.undo())} onOthers={() => press((t) => t.others())} onSlide={(value) => press((t) => t.slide(value))}
+        onLook={(one) => { if (phone) { marked.current = one.page; lookAt() } }} /></Suspense> : null
+    },
+  }
+}
+/** What can be seen of the page something is on, as words to compare. */
+const looksOf = (engine, ids) => {
+  const own = engine?.getNode?.(ids[0])?.options, page = own?.page ? own.id : own?.pageId
+  return page ? JSON.stringify(engine.getAllNodes().map(({ options: o }) => o).filter((o) => o.id === page || o.pageId === page)
+    .map((o) => [o.id, o.page, o.width, o.height, o.text, o.backgroundColor, o.foregroundColor, o.fontFamily, o.fontSize, o.image, o.imageCrop, o.artwork?.tokens])) : ''
+}
+const Letter = () => <Box sx={{ width: '100%', height: '100%', display: 'grid', placeItems: 'center', fontFamily: 'Georgia, serif', fontSize: 18, fontWeight: 700 }}>T</Box>

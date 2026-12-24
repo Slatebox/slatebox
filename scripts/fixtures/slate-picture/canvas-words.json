@@ -1,0 +1,685 @@
+{
+ "note": "canvas: what slateboxjs 4.2.0 drew of each note in Chromium (its lines, the width of its words, its height), 2026-12-21.",
+ "slate": {
+  "options": {
+   "name": "Mixed",
+   "containerStyle": {
+    "backgroundColor": "#fdfcf8"
+   }
+  },
+  "nodes": [
+   {
+    "options": {
+     "id": "rect",
+     "xPos": 0,
+     "yPos": 0,
+     "width": 200,
+     "height": 100,
+     "text": "Plan the launch & ship",
+     "backgroundColor": "#e2f0d9",
+     "borderColor": "#38761d",
+     "borderWidth": 2,
+     "assoc": [
+      {
+       "id": "l1",
+       "parentId": "rect",
+       "childId": "ell",
+       "label": "then"
+      }
+     ]
+    },
+    "relationships": {
+     "associations": [
+      {
+       "id": "l1",
+       "parentId": "rect",
+       "childId": "ell",
+       "label": "then"
+      }
+     ]
+    }
+   },
+   {
+    "options": {
+     "id": "ell",
+     "xPos": 300,
+     "yPos": 0,
+     "width": 200,
+     "height": 100,
+     "text": "Ship it to everyone",
+     "vectorPath": "ellipse",
+     "shape": "ellipse",
+     "borderWidth": 2
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "dia",
+     "xPos": 600,
+     "yPos": 0,
+     "width": 200,
+     "height": 140,
+     "text": "Is it ready?",
+     "vectorPath": "diamond",
+     "shape": "diamond",
+     "borderWidth": 2,
+     "backgroundColor": "#fff2cc"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "defaults",
+     "xPos": 900,
+     "yPos": 0,
+     "width": 160,
+     "height": 80,
+     "text": "Default look, nothing set"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "textonly",
+     "xPos": 0,
+     "yPos": 200,
+     "width": 270,
+     "height": 40,
+     "text": "Text preset, no box",
+     "opacity": 0,
+     "borderOpacity": 0,
+     "textOpacity": 1,
+     "backgroundColor": "#ffffff",
+     "foregroundColor": "#000000",
+     "fontSize": 20,
+     "shape": "rectangle"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "sticky",
+     "xPos": 300,
+     "yPos": 200,
+     "width": 160,
+     "height": 68,
+     "text": "A sticky with words that wrap over lines and grow",
+     "shape": "roundedrectangle",
+     "vectorPath": "roundedrectangle",
+     "borderOpacity": 0,
+     "borderWidth": 0,
+     "backgroundColor": "#fdeea6",
+     "fontSize": 16
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "frame",
+     "xPos": 600,
+     "yPos": 200,
+     "width": 420,
+     "height": 260,
+     "text": "Frame title",
+     "textYAlign": "top",
+     "textXAlign": "left",
+     "borderWidth": 3,
+     "borderColor": "#4472c4",
+     "backgroundColor": "transparent"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "caps",
+     "xPos": 0,
+     "yPos": 320,
+     "width": 280,
+     "height": 90,
+     "text": "side by side",
+     "textTransform": "uppercase",
+     "fontFamily": "Anton",
+     "fontSize": 48,
+     "borderWidth": 0,
+     "backgroundColor": "#e23d10",
+     "fontColor": "#ffeccc",
+     "textXAlign": "left",
+     "textYAlign": "top"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "track",
+     "xPos": 300,
+     "yPos": 320,
+     "width": 280,
+     "height": 90,
+     "text": "Spaced out",
+     "letterSpacing": 0.12,
+     "fontFamily": "Space Grotesk",
+     "fontWeight": 700,
+     "fontSize": 26,
+     "borderWidth": 1
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "italic",
+     "xPos": 0,
+     "yPos": 440,
+     "width": 280,
+     "height": 90,
+     "text": "Bea is eighty!",
+     "fontFamily": "Fraunces",
+     "fontStyle": "italic",
+     "fontSize": 40,
+     "borderWidth": 0,
+     "backgroundColor": "#faf6ea"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "long",
+     "xPos": 300,
+     "yPos": 440,
+     "width": 180,
+     "height": 90,
+     "text": "Internationalization of supercalifragilisticexpialidocious",
+     "fontSize": 18,
+     "fontFamily": "Inter",
+     "fontWeight": 600
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "grad",
+     "xPos": 0,
+     "yPos": 560,
+     "width": 280,
+     "height": 100,
+     "text": "Gradient",
+     "fillGradient": {
+      "type": "linear",
+      "angle": 90,
+      "stops": [
+       {
+        "offset": 0,
+        "color": "#4361ee"
+       },
+       {
+        "offset": 1,
+        "color": "#f72585"
+       }
+      ]
+     },
+     "backgroundColor": "#4361ee",
+     "borderWidth": 0,
+     "fontColor": "#ffffff",
+     "fontSize": 30,
+     "fontFamily": "Manrope",
+     "fontWeight": 800,
+     "shape": "roundedrectangle"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "art",
+     "xPos": 300,
+     "yPos": 560,
+     "width": 160,
+     "height": 160,
+     "text": "",
+     "svgContent": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffd166\" data-sb-token-stop=\"sun\"/><stop offset=\"1\" stop-color=\"#ef476f\"/></linearGradient></defs><circle cx=\"50\" cy=\"50\" r=\"48\" fill=\"url(#g)\"/><path d=\"M20 70 Q50 95 80 70\" fill=\"none\" stroke=\"#1b2a49\" stroke-width=\"6\"/><circle cx=\"35\" cy=\"40\" r=\"6\" fill=\"#1b2a49\"/><circle cx=\"65\" cy=\"40\" r=\"6\" fill=\"#1b2a49\"/></svg>",
+     "artwork": {
+      "fit": "meet",
+      "align": "xMidYMid",
+      "viewBox": [
+       0,
+       0,
+       100,
+       100
+      ],
+      "tokens": {}
+     },
+     "backgroundColor": "#ffffff",
+     "borderWidth": 1,
+     "rotate": {
+      "rotationAngle": 20
+     }
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "art2",
+     "xPos": 480,
+     "yPos": 560,
+     "width": 100,
+     "height": 160,
+     "text": "",
+     "svgContent": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffd166\" data-sb-token-stop=\"sun\"/><stop offset=\"1\" stop-color=\"#ef476f\"/></linearGradient></defs><circle cx=\"50\" cy=\"50\" r=\"48\" fill=\"url(#g)\"/><path d=\"M20 70 Q50 95 80 70\" fill=\"none\" stroke=\"#1b2a49\" stroke-width=\"6\"/><circle cx=\"35\" cy=\"40\" r=\"6\" fill=\"#1b2a49\"/><circle cx=\"65\" cy=\"40\" r=\"6\" fill=\"#1b2a49\"/></svg>",
+     "artwork": {
+      "fit": "meet",
+      "align": "xMidYMid",
+      "viewBox": [
+       0,
+       0,
+       100,
+       100
+      ],
+      "tokens": {
+       "sun": "#06d6a0"
+      }
+     }
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "legacy",
+     "xPos": 620,
+     "yPos": 560,
+     "width": 160,
+     "height": 80,
+     "text": "x",
+     "svgContent": "<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M4 4h16v10H4z\" fill=\"#7b2cbf\"/><circle cx=\"12\" cy=\"18\" r=\"3\" fill=\"#f77f00\"/></svg>"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "seethru",
+     "xPos": 820,
+     "yPos": 500,
+     "width": 200,
+     "height": 90,
+     "text": "Half fill",
+     "backgroundColor": "#118ab2",
+     "opacity": 0.4,
+     "borderWidth": 4,
+     "borderColor": "#073b4c"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "dash",
+     "xPos": 820,
+     "yPos": 620,
+     "width": 200,
+     "height": 90,
+     "text": "Dashed\nand two lines",
+     "borderStyle": "dashed",
+     "borderWidth": 3,
+     "borderColor": "#d00000",
+     "textYAlign": "bottom",
+     "textXAlign": "right"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "styled",
+     "xPos": 0,
+     "yPos": 700,
+     "width": 280,
+     "height": 120,
+     "text": "Big headline\nsmall line below it that wraps around",
+     "textLines": [
+      {
+       "fontSize": 28,
+       "weight": "bold"
+      },
+      {
+       "fontSize": 13,
+       "color": "#555555"
+      }
+     ],
+     "textXAlign": "left",
+     "borderWidth": 1
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "tall",
+     "xPos": 300,
+     "yPos": 760,
+     "width": 200,
+     "height": 60,
+     "text": "Line height two\nsecond\nthird line",
+     "lineHeight": 2,
+     "fontSize": 16,
+     "fontFamily": "Lora"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "mono",
+     "xPos": 520,
+     "yPos": 760,
+     "width": 220,
+     "height": 60,
+     "text": "const x = 42 // Köln",
+     "fontFamily": "IBM Plex Mono",
+     "fontSize": 16
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "other",
+     "xPos": 760,
+     "yPos": 760,
+     "width": 260,
+     "height": 60,
+     "text": "Привет, мир 日本語 ✓",
+     "fontSize": 20
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "hex",
+     "xPos": 1060,
+     "yPos": 200,
+     "width": 180,
+     "height": 160,
+     "text": "Hexagon",
+     "shape": "hexagon",
+     "vectorPath": "hexagon",
+     "borderWidth": 2,
+     "borderColor": "#5e548e"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "stick2",
+     "xPos": 1060,
+     "yPos": 400,
+     "width": 150,
+     "height": 150,
+     "text": "Old sticky",
+     "shape": "stickynote",
+     "vectorPath": "stickynote",
+     "backgroundColor": "#ffd966"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "cust",
+     "xPos": 1060,
+     "yPos": 600,
+     "width": 160,
+     "height": 120,
+     "text": "Cloud",
+     "shape": "custom",
+     "vectorPath": "M25 60 A20 20 0 0 1 25 20 A25 25 0 0 1 75 15 A22 22 0 0 1 80 60 Z",
+     "fillRule": "nonzero",
+     "borderWidth": 2,
+     "backgroundColor": "#caf0f8"
+    },
+    "relationships": {
+     "associations": []
+    }
+   },
+   {
+    "options": {
+     "id": "link",
+     "xPos": 1060,
+     "yPos": 760,
+     "width": 200,
+     "height": 60,
+     "text": "Our plan with a link",
+     "link": {
+      "show": true,
+      "type": "url",
+      "data": "https://example.com"
+     }
+    },
+    "relationships": {
+     "associations": []
+    }
+   }
+  ]
+ },
+ "canvas": [
+  {
+   "id": "rect",
+   "height": 100,
+   "lines": [
+    "Plan the launch & ship"
+   ],
+   "width": 139.3
+  },
+  {
+   "id": "ell",
+   "height": 100,
+   "lines": [
+    "Ship it to everyone"
+   ],
+   "width": 116
+  },
+  {
+   "id": "dia",
+   "height": 140,
+   "lines": [
+    "Is it ready?"
+   ],
+   "width": 68.5
+  },
+  {
+   "id": "defaults",
+   "height": 80,
+   "lines": [
+    "Default look, nothing",
+    "set"
+   ],
+   "width": 127.6
+  },
+  {
+   "id": "textonly",
+   "height": 40,
+   "lines": [
+    "Text preset, no box"
+   ],
+   "width": 169
+  },
+  {
+   "id": "sticky",
+   "height": 74,
+   "lines": [
+    "A sticky with words",
+    "that wrap over lines",
+    "and grow"
+   ],
+   "width": 138.7
+  },
+  {
+   "id": "frame",
+   "height": 260,
+   "lines": [
+    "Frame title"
+   ],
+   "width": 66.1
+  },
+  {
+   "id": "caps",
+   "height": 90,
+   "lines": [
+    "SIDE BY SIDE"
+   ],
+   "width": 219.8
+  },
+  {
+   "id": "track",
+   "height": 90,
+   "lines": [
+    "Spaced out"
+   ],
+   "width": 175.5
+  },
+  {
+   "id": "italic",
+   "height": 90,
+   "lines": [
+    "Bea is eighty!"
+   ],
+   "width": 237.7
+  },
+  {
+   "id": "long",
+   "height": 90,
+   "lines": [
+    "Internationalization of",
+    "supercalifragilisticexpialidocious"
+   ],
+   "width": 286.5
+  },
+  {
+   "id": "grad",
+   "height": 100,
+   "lines": [
+    "Gradient"
+   ],
+   "width": 129.6
+  },
+  {
+   "id": "seethru",
+   "height": 90,
+   "lines": [
+    "Half fill"
+   ],
+   "width": 42
+  },
+  {
+   "id": "dash",
+   "height": 90,
+   "lines": [
+    "Dashed",
+    "and two lines"
+   ],
+   "width": 81.7
+  },
+  {
+   "id": "styled",
+   "height": 120,
+   "lines": [
+    "Big headline",
+    "small line below it that wraps around"
+   ],
+   "width": 209.6
+  },
+  {
+   "id": "tall",
+   "height": 100,
+   "lines": [
+    "Line height two",
+    "second",
+    "third line"
+   ],
+   "width": 116.6
+  },
+  {
+   "id": "mono",
+   "height": 60,
+   "lines": [
+    "const x = 42 // Köln"
+   ],
+   "width": 192
+  },
+  {
+   "id": "other",
+   "height": 60,
+   "lines": [
+    "Привет, мир 日本語 ✓"
+   ],
+   "width": 199.2
+  },
+  {
+   "id": "hex",
+   "height": 160,
+   "lines": [
+    "Hexagon"
+   ],
+   "width": 56
+  },
+  {
+   "id": "stick2",
+   "height": 150,
+   "lines": [
+    "Old sticky"
+   ],
+   "width": 60.7
+  },
+  {
+   "id": "cust",
+   "height": 120,
+   "lines": [
+    "Cloud"
+   ],
+   "width": 36.6
+  },
+  {
+   "id": "link",
+   "height": 60,
+   "lines": [
+    "Our plan with a link"
+   ],
+   "width": 119.1
+  }
+ ]
+}

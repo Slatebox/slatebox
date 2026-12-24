@@ -1,0 +1,71 @@
+// The credit a found picture keeps on its note (pure): who made it, whose collection it is from, its license and the page
+// it came from. It is two facts of the note's `cite` (the engine's key for what a note shows and where it is from), so it
+// is saved, copied, undone and exported with the note like every fact: the credit, and the stored picture it is for, by
+// its address. A note that shows another picture later no longer has this credit (pictureCreditOf answers null for it).
+// The address is kept whole because whatever stores the picture under a new name (a library package, a team's move to
+// another server) rewrites every address of it, this one too, and the credit goes along.
+// These facts are about the picture, not about what the slate says: nothing that reads a slate's facts counts them.
+const CREDIT = 'slatebox-picture'
+const FILE = 'slatebox-picture-file'
+const MAX_FACTS = 12
+
+// The stored file's own name, whichever address it is read at ('/files/…' or the full address).
+const fileName = (url) => String(url ?? '').split(/[?#]/)[0].split('/').pop()
+
+export const isPictureFact = (fact) => fact?.id === CREDIT || fact?.id === FILE
+
+const cut = (value, max) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text }
+
+/** "The Lighthouse at Two Lights, Edward Hopper, 1929. The Metropolitan Museum of Art. CC0 1.0." */
+export function creditLine(credit) {
+  const work = [credit.title, credit.by, credit.date].filter(Boolean).map((part) => cut(part, 90).replace(/ · /g, ', ')).join(', ')
+  // the collection and the license are never cut away by a long title
+  const from = `${cut(credit.source, 60)}. ${cut(credit.license, 40)}.`
+  return `${cut(work, 298 - from.length)}. ${from}`
+}
+
+/** The same as a presentation keeps it, one line of text with the page it came from: "<creditLine> · https://…". */
+export const creditText = (credit) => `${creditLine(credit)} · ${credit.page}`
+
+const factsOf = (cite) => (Array.isArray(cite?.facts) ? cite.facts : [])
+
+/**
+ * A note's cite with the credit for the picture stored at `url` (any earlier picture's credit goes), or without one when
+ * there is no credit. null: nothing left to cite. Its own facts are always kept, every one: a note that has no two places left
+ * for the credit (roomForCredit) goes without it, and the credit is then in the picture's file alone.
+ */
+export function citeWithPicture(cite, url, credit) {
+  const others = factsOf(cite).filter((fact) => !isPictureFact(fact))
+  if (!credit) return others.length ? { facts: others } : null
+  if (others.length > MAX_FACTS - 2) return { facts: others }
+  return { facts: [...others, ...factsFor(url, { line: creditLine(credit), page: credit.page, source: credit.source, license: credit.license })] }
+}
+
+/** Whether a note with this cite has the two places a picture's credit takes. */
+export const roomForCredit = (cite) => factsOf(cite).filter((fact) => !isPictureFact(fact)).length <= MAX_FACTS - 2
+
+const factsFor = (url, { line, page, source, license }) => [
+  { id: CREDIT, display: cut(license, 80), status: 'sourced', text: line, source: { kind: 'url', ref: page, title: cut(source, 200) } },
+  { id: FILE, display: 'Picture', status: 'sourced', source: { kind: 'doc', ref: String(url).slice(0, 2000) } },
+]
+
+/** The cite of a picture whose credit a presentation kept as text (creditText), or null for any other text. */
+export function citeFromText(url, text) {
+  const [, line, source, license, page] = /^(.*\S\. ([^·]*?)\. (CC0 1\.0|Public domain)\.) · (https:\/\/\S+)$/.exec(String(text ?? '')) ?? []
+  return line && url ? { facts: factsFor(url, { line, page, source, license }) } : null
+}
+
+/** Whether a note's options carry a picture credit, of this picture or an earlier one. */
+export const hasPictureCredit = (options) => factsOf(options?.cite).some(isPictureFact)
+
+/** The credit of the picture a note shows now: { line, page, source, license }, or null. */
+export function pictureCreditOf(options) {
+  if (typeof options?.image !== 'string' || !options.image) return null
+  const fact = factsOf(options.cite).find((f) => f?.id === CREDIT)
+  const file = factsOf(options.cite).find((f) => f?.id === FILE)
+  if (!fact || !file || fileName(file.source?.ref) !== fileName(options.image) || !/^https:\/\//.test(fact.source?.ref ?? '')) return null
+  return { line: String(fact.text ?? ''), page: fact.source.ref, source: String(fact.source.title ?? ''), license: String(fact.display ?? '') }
+}
+
+/** Said when a picture's credit finds no room among a note's own facts. */
+export const CREDIT_IN_FILE_LINE = 'This note\'s own facts fill its list, so the picture\'s credit is kept inside the picture file only.'

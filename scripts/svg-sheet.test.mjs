@@ -186,7 +186,7 @@ test('every animation the canvas gives a note is played by a deck of its slate, 
   const css = [...new Set(engine.match(/\.sb-animation-\w+\{(?:transform-origin:top;)?animation:[^`]*?\}@keyframes [\w-]+\{[^`]*?\}\}/g))]
   assert.ok(css.length >= 16, `${css.length} found`)
   for (const one of css) {
-    const written = one.replace(/\$\{\w+\}/, '.6s ease both')
+    const written = one.replace(/\$\{[\w$]+\}/, '.6s ease both') // the build names it, $ included
     const name = /sb-animation-(\w+)/.exec(one)[0]
     const out = read(`<svg><style type="text/css">${written}</style><g class="${name}"/></svg>`)
     const [steps] = /@keyframes.*$/.exec(written)

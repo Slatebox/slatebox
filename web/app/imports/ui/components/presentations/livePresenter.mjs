@@ -225,7 +225,7 @@ const CSS = `
 .sbp-canvas svg{pointer-events:none}
 .sbp-canvas .connector-handle,.sbp-canvas .connector-handle-glyph,.sbp-canvas [data-resize-proxy]{display:none!important}
 .sbp-canvas g[data-node-id],.sbp-canvas [data-source-node-id]{transition:opacity ${FADE_MS}ms ease}
-.sbp-credit{position:absolute;right:clamp(12px,2vw,24px);bottom:calc(var(--sbp-inset,0px) + 8px);max-width:60vw;font:400 11px/1.3 system-ui,sans-serif;color:var(--sbp-ink,#fff);opacity:.62;pointer-events:none;z-index:3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sbp-credit{position:absolute;right:clamp(12px,2vw,24px);bottom:calc(var(--sbp-inset,0px) + 8px);max-width:60vw;font:400 11px/1.3 system-ui,sans-serif;color:var(--sbp-ink,#fff);opacity:.62;pointer-events:none;z-index:3;text-align:right;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .sbp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 .sbp-reduced .sbp-canvas g[data-node-id],.sbp-reduced .sbp-canvas [data-source-node-id]{transition:none}
 .sbp-learn{touch-action:none}

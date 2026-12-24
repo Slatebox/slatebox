@@ -8,6 +8,8 @@
   z-index: 6;
 }
 .sb-style-layer > * { pointer-events: auto; }
+/* An open popover lies over the small map in the corner (z-index 100), never under it. */
+.sb-style-layer:has(.sb-pop) { z-index: 101; }
 
 /* Inside a group (an infographic's section, a grouped diagram): a chip at the top of the canvas names the note being
    edited and steps back out. 44px tall so a finger finds Exit. */
@@ -64,7 +66,7 @@
   user-select: none;
   touch-action: manipulation;
 }
-.sb-style-bar[data-mode='phone'] { gap: 0; padding: 4px; border-radius: 14px; }
+.sb-style-bar[data-mode='phone'] { gap: 0; padding: 4px; border-radius: 14px; box-sizing: border-box; max-width: calc(100vw - 16px); }
 
 /* A map's picked path: what it is, before "Change this board". */
 .sb-bar-note { padding: 0 8px 0 4px; color: var(--sb-secondary-ink); font-weight: 600; }
@@ -138,7 +140,11 @@
 .sb-textmark i { display: block; width: 16px; height: 3px; border-radius: 2px; margin-top: 2px; border: 1px solid rgba(0,0,0,0.15); }
 
 /* Phone: five 44px buttons with words under them. */
-.sb-phone-btn { flex-direction: column; height: 52px; min-width: 56px; gap: 3px; font-size: 11px; font-weight: 700; }
+/* Seven buttons (Replace, on a note with a picture) share the smallest phone's width, so Delete is never past its edge. */
+.sb-phone-btn { flex: 0 1 auto; flex-direction: column; height: 52px; min-width: 56px; gap: 3px; font-size: 11px; font-weight: 700; }
+.sb-style-bar:has(> :nth-child(6)) > .sb-phone-btn { min-width: min(56px, calc((100vw - 26px) / 6)); }
+.sb-style-bar:has(> :nth-child(7)) > .sb-phone-btn { min-width: min(56px, calc((100vw - 26px) / 7)); }
+@media (max-width: 359.95px) { .sb-phone-btn { padding: 0; font-size: 10px; } }
 .sb-phone-btn svg { width: 20px; height: 20px; }
 
 /* Popovers: a panel beside or above the bar, never over the note. */
@@ -238,6 +244,12 @@
 .sb-sheet .sb-sizes .sb-btn { flex: 1; height: 40px; }
 .sb-sheet .sb-row { min-height: 44px; grid-template-columns: 22px 1fr auto 14px; border-bottom: 1px solid var(--sb-border); border-radius: 0; }
 .sb-sheet .sb-btn { min-height: 44px; min-width: 44px; }
+/* Where designs are on, everything pressed in a sheet is a finger high, and a box typed in is 16px: under that, an iPhone
+   zooms the whole app in when it takes the keyboard. */
+.sb-sheet[data-design] .sb-swatches { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+.sb-sheet[data-design] .sb-swatch { width: 44px; height: 44px; }
+.sb-sheet[data-design] :is(.sb-tab, .sb-primary, .sb-quiet, .sb-choice-row, .sb-thing-chip, .sb-field input, .sb-custom input) { min-height: 44px; }
+.sb-sheet[data-design] :is(.sb-field, .sb-custom) input { font-size: 16px; }
 
 .sb-add { appearance: none; border: 0; border-radius: 22px; background: var(--sb-add); color: var(--sb-add-ink); font: 800 15px 'Manrope', system-ui, sans-serif; height: 44px; padding: 0 16px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .sb-add-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }

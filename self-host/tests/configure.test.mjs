@@ -22,7 +22,7 @@ async function configure(env) {
     `printf '%s${SEP}' "$code"`,
     `cat /run/slatebox-test.log; printf '${SEP}'`,
     // What the app process gets from app.env, with the container's own environment left out.
-    `[ -f /run/slatebox/app.env ] && env -i sh -c 'set -a; . /run/slatebox/app.env; set +a; node -e "process.stdout.write(JSON.stringify({ key: process.env.SLATEBOX_KEY_ENCRYPTION_KEY ?? null, settings: process.env.METEOR_SETTINGS, maps: [process.env.SLATEBOX_REPO_MAP ?? null, process.env.SLATEBOX_REPO_MAP_BLOCKED ?? null], oplog: process.env.MONGO_OPLOG_URL ? process.env.MONGO_OPLOG_URL.split(String.fromCharCode(64)).pop() : null }))"'; printf '${SEP}'`,
+    `[ -f /run/slatebox/app.env ] && env -i sh -c 'set -a; . /run/slatebox/app.env; set +a; node -e "process.stdout.write(JSON.stringify({ key: process.env.SLATEBOX_KEY_ENCRYPTION_KEY ?? null, settings: process.env.METEOR_SETTINGS, pictures: process.env.SLATEBOX_PICTURE_SEARCH ?? null, maps: [process.env.SLATEBOX_REPO_MAP ?? null, process.env.SLATEBOX_REPO_MAP_BLOCKED ?? null], oplog: process.env.MONGO_OPLOG_URL ? process.env.MONGO_OPLOG_URL.split(String.fromCharCode(64)).pop() : null }))"'; printf '${SEP}'`,
     'ls -A /data/secrets 2>/dev/null | wc -l',
   ].join('; ')
   const out = await ok(['run', '--rm', '--network', 'none',
@@ -51,6 +51,14 @@ test('SLATEBOX_REPO_MAP and SLATEBOX_REPO_MAP_BLOCKED reach the app as they were
   const wrong = await configure({ SLATEBOX_REPO_MAP: 'maybe' })
   assert.notEqual(wrong.code, 0)
   assert.match(wrong.log, /SLATEBOX_REPO_MAP is on or off/)
+})
+
+test('SLATEBOX_PICTURE_SEARCH reaches the app as it was set, and only when it was', async () => {
+  assert.equal((await configure({ SLATEBOX_PICTURE_SEARCH: 'off' })).app.pictures, 'off')
+  assert.equal((await configure({})).app.pictures, null)
+  const wrong = await configure({ SLATEBOX_PICTURE_SEARCH: 'maybe' })
+  assert.notEqual(wrong.code, 0)
+  assert.match(wrong.log, /SLATEBOX_PICTURE_SEARCH is on or off/)
 })
 
 test('SLATEBOX_KEY_ENCRYPTION_KEY may be given in URL-safe base64 without padding', async () => {

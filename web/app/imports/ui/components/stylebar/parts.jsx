@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import Tooltip from '@mui/material/Tooltip'
 import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import { popTop } from '../../../api/common/note-style.mjs'
+import { designHere } from '../../../api/common/design/flag.mjs'
 
 /**
  * A bar button. An icon-only button shows its name on hover and on keyboard focus (the same
@@ -127,10 +129,11 @@ export function focusInto(container) {
 /**
  * A popover of the bar. It opens away from the note (up, or beside it), stays inside the canvas,
  * takes the keyboard when opened from the keyboard, and closes on Escape (back to its button)
- * or a press outside.
+ * or a press outside. room: how much of the canvas's lower edge a tall one leaves free.
  */
-export function Pop({ id, open, onClose, anchor, layer, note, label, children, className = '', side = false, takeFocus = false }) {
+export function Pop({ id, open, onClose, anchor, layer, note, label, children, className = '', side = false, takeFocus = false, room = 8, follow = false }) {
   const ref = React.useRef(null)
+  const again = React.useRef(null)
   React.useLayoutEffect(() => { if (open) groupStops(ref.current) })
   const [at, setAt] = React.useState(null)
   React.useLayoutEffect(() => {
@@ -156,7 +159,7 @@ export function Pop({ id, open, onClose, anchor, layer, note, label, children, c
         const leftSide = (n?.left ?? bar.left) - 12 - own.width
         left = right + own.width <= box.right - edge ? right : leftSide >= box.left + edge ? leftSide : fitsX(a.left)
         // Below the bar when it is above the note (above it otherwise), so the bar stays usable.
-        top = Math.min(Math.max(barAboveNote ? bar.bottom + 8 : bar.top - own.height - 8, box.top + edge), box.bottom - edge - own.height)
+        top = popTop({ want: barAboveNote ? bar.bottom + 8 : bar.top - own.height - 8, height: own.height, box, room })
       }
       // Placed in the page's terms, then written relative to whatever holds the popover.
       const parent = ref.current.offsetParent?.getBoundingClientRect() ?? box
@@ -164,10 +167,14 @@ export function Pop({ id, open, onClose, anchor, layer, note, label, children, c
       setAt((prev) => (prev?.left === next.left && prev?.top === next.top ? prev : next))
     }
     place()
+    again.current = place
     const watch = new ResizeObserver(place)
     watch.observe(ref.current)
-    return () => watch.disconnect()
-  }, [open, anchor, layer, note?.top, note?.left, side])
+    return () => { again.current = null; watch.disconnect() }
+  }, [open, anchor, layer, note?.top, note?.left, side, room])
+  // follow: placed again whenever its bar was (a page made smaller in its own size panel moves the bar up, and the panel, held
+  // by the bar, went under the header with it).
+  React.useLayoutEffect(() => { if (follow) again.current?.() })
   React.useEffect(() => {
     if (!open) return undefined
     const outside = (event) => {
@@ -234,6 +241,7 @@ export function Sheet({ title, onClose, children, id, style }) {
       ref={ref}
       id={id}
       className="sb-sheet"
+      data-design={designHere() ? '' : undefined}
       style={style}
       role="dialog"
       aria-label={title}

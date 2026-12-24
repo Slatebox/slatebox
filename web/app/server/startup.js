@@ -59,11 +59,13 @@ import { contentHash as libraryContentHash } from './library/snapshot.mjs'
 import { ensureDeclaredIndexes } from './indexes/meteor'
 import { isStopping } from './shutdown.mjs'
 import { createHeartbeat, createMongoWatch, mountReadiness, readinessAnswer } from './readiness.mjs'
-import { bundleBuild, createStartupLease, seedOnce } from './startup-lease.mjs'
+import { bundleBuild, createStartupLease, seedBuild, seedOnce } from './startup-lease.mjs'
 import { seedingOf } from '../imports/api/common/library-talks/index.mjs'
+import { designStartersOn } from '../imports/api/common/library-designs/flag.mjs'
 import { statSync } from 'fs'
 import { mountPhonePage, roomsRouter } from './rooms/meteor'
 import { ROOMS_PATH } from './rooms/http.mjs'
+import { mountPhotoLinks } from './photos/meteor'
 import './bootstrap/all'
 import {
   IconPacks,
@@ -688,6 +690,8 @@ Meteor.startup(async () => {
   app.use(ROOMS_PATH, roomsRouter())
   // Join by phone: the phone page itself (/j, /j/<CODE>): plain HTML and one nonce script, not the app's bundle.
   mountPhonePage(app)
+  // Photos through a link, without an account (server/photos): 404 while the switch is off, as it is by default.
+  mountPhotoLinks(app)
   // app.slatebox.com/ for a browser with no session: a 302 to /new, so the first visit never waits on / (new-shell.mjs
   // homeRedirect); a known browser (the KNOWN_COOKIE flag the shell sets) keeps / and My slates.
   app.use(homeRedirectHandler())
@@ -855,7 +859,7 @@ Meteor.startup(async () => {
     const build = bundleBuild({ env: process.env, serverDir: globalThis.__meteor_bootstrap__?.serverDir, statSync, commit: Meteor.gitCommitHash }) || holder
     startBriefPublisher(lease)
     const seeding = seedOnce({
-      lease, name: 'library-seed', build: seedingOf(build), seed: seedLibrary, // (the same build again when 3D goes on or off)
+      lease, name: 'library-seed', build: seedBuild(seedingOf(build), { starters: designStartersOn(process.env, Meteor.settings) }), seed: seedLibrary, // (the same build again when 3D or the starters go on or off)
       log: (what, error) => console.error('[library] seed lease', what, error?.message || ''),
     })
     // The ship's seed check (roscoe-k8s slatebox-seed-check.sh) fails on any "[library] seed <...>" line and reads

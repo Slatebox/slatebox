@@ -38,6 +38,7 @@ export const NOT_REFERENCES = new Set([
   'slateEvents', 'meterEvents', 'meterTotals', 'walletLedger', 'wallets', 'stripeEvents',
   'aiAudit', 'audit', 'aiControlAudit', 'cachedImages', 'nounProjectResults', 'nounProjectResultsMetaData',
   'startupLeases', // start-up and singleton leases
+  'photoLinks', 'photoLinkCounts', // links people add photos through, and their limits (the photos waiting are in linkPhotos, which is read)
   // Delivery channels, not places a picture is kept (2026-12-14: the backfill read all 818k + 150k of them on PROD).
   // collaboration holds a slate's live edits; a canvas reads only those dated after its own last save
   // (publications.js, collaboration: dated $gt asOfDate), so an edit that is saved lives on in the slate, which is read.

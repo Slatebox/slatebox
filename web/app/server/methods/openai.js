@@ -45,6 +45,7 @@ import {
   validateWelcomeResponse,
   welcomeSystemPrompt,
 } from './ai/welcome-response.mjs'
+import { describedHere } from '../common/design-fields.mjs'
 import validateGenerationResponse from './ai/generation-response.mjs'
 import {
   naturalOperationFallback,
@@ -117,8 +118,9 @@ async function agentLeftNotice(action, shareId) {
 
 const method = {}
 const pendingSlateOperations = new Map()
-// The canvas plan a model writes, without note key solid and slate key space3d while 3D is off (they would be refused).
-const slateOperationTool = () => (solidsHere() ? SLATE_OPERATION_TOOL : withoutSolids(SLATE_OPERATION_TOOL))
+// The canvas plan a model writes, without note key solid and slate key space3d while 3D is off, and without the design
+// studio's keys while that is off (they would be refused).
+const slateOperationTool = () => describedHere(solidsHere() ? SLATE_OPERATION_TOOL : withoutSolids(SLATE_OPERATION_TOOL))
 
 async function initUsage({
   aid,

@@ -99,7 +99,7 @@ export function launchWelcome({ search = '', referrer = '', member = false, welc
   return { key, name, slate: WELCOME_SLATE, loading: `Welcome, ${name}. Opening a live slate, no sign-up…` }
 }
 
-export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false, wide = false, startSave = false }) {
+export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false, wide = false, startSave = false, door = false }) {
   if (hash && hash !== '#') {
     const source = new URLSearchParams(hash.replace(/^#/, '')).get('source')
     return source !== null && !knownSources.has(source) ? 'retired' : 'brief'
@@ -113,6 +113,8 @@ export function creationRoute({ hash = '', search = '', profileStart = null, mem
   if (Number.isInteger(tiles) && tiles > 0) return 'first'
   // (member or not yet: the account's save can reach /new before the page hears the guest is a member)
   if (startSave === true) return 'saved'
+  // "What should we make?" (designs on) opens for everyone, every time; a slate for a project is still made at once
+  if (door && !params.has('projectId')) return 'first'
   return member || hasStarted(profileStart, stored) ? 'blank' : 'first'
 }
 

@@ -13,7 +13,9 @@ import { rememberFetches } from '../imports/api/client/sliced-import-meteor'
 export const CHUNK_IMPORTS = {
   '../imports/ui/pages/DrawLink': () => import('../imports/ui/pages/DrawLink'),
   '../imports/ui/pages/FirstSlate': () => import('../imports/ui/pages/FirstSlate'),
+  '../imports/ui/components/make/DoorPage': () => import('../imports/ui/components/make/DoorPage'),
   '../imports/ui/pages/Canvas': () => import('../imports/ui/pages/Canvas'),
+  '../imports/ui/studioParts': () => import('../imports/ui/studioParts'),
   '../imports/ui/components/CanvasToolbar': () => import('../imports/ui/components/CanvasToolbar'),
   '../imports/ui/pages/NewCreativeSlate': () => import('../imports/ui/pages/NewCreativeSlate'),
   '../imports/ui/pages/MySlates': () => import('../imports/ui/pages/MySlates'),
@@ -50,6 +52,11 @@ Meteor.startup(() => {
   // what the prefetch brings is remembered, so the canvas still runs in slices when the page asks for it (SBRoutes.jsx);
   // a first visit on / goes straight to /new (first-load.mjs homeStart), so it is a slate's page too
   if (opensSlate(window.location.pathname) || homeStart(document, window.location.pathname) || opensHome(window.location.pathname, () => window.localStorage)) rememberFetches()
+  const designs = Meteor.settings.public?.design?.on === true
+  // "What should we make?" (designs on) is a part of the start page of its own: asked for first, beside it
+  if (designs && (/^\/(?:new|start)\/?$/.test(window.location.pathname) || homeStart(document, window.location.pathname))) prefetchSlateChunks(module, ['../imports/ui/pages/FirstSlate', '../imports/ui/components/make/DoorPage']).catch(() => { /* asked for again */ })
+  // the studio's part of the canvas is drawn with it (withStudio.mjs)
+  if (designs && (opensSlate(window.location.pathname) || homeStart(document, window.location.pathname))) prefetchSlateChunks(module, ['../imports/ui/studioParts']).catch(() => { /* asked for again */ })
   // a first visit on / goes straight to /new (first-load.mjs homeStart): the same chunks
   if (opensSlate(window.location.pathname) || homeStart(document, window.location.pathname)) prefetchSlateChunks(module, SLATE_CHUNKS).catch(() => { /* each loads again when the page asks for it */ })
   else if (opensHome(window.location.pathname, () => window.localStorage)) prefetchSlateChunks(module, HOME_CHUNKS).catch(() => { /* the same */ })

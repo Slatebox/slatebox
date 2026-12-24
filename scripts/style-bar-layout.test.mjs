@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { placeBar, barMode, NOTE_BAR_WIDTH } from '../web/app/imports/api/common/note-style.mjs'
+import { placeBar, popTop, barMode, NOTE_BAR_WIDTH } from '../web/app/imports/api/common/note-style.mjs'
 import { cardBar } from '../web/app/imports/api/common/note-style.mjs'
 
 const canvas = (left, width, top = 64, height = 836) => ({ left, top, right: left + width, bottom: top + height, width, height })
@@ -13,6 +13,19 @@ test('the bar sits 12px above the top connect dot, centred on the note', () => {
   assert.equal(at.below, false)
   assert.equal(at.top + 48, 460 - 52 - 12)
   assert.equal(at.left, 560 + 110 - 714 / 2)
+})
+
+test('a tall popover stays on the canvas, and the font shelf leaves the zoom control and the add button free', async () => {
+  const box = canvas(0, 1096)
+  assert.equal(popTop({ want: 246, height: 300, box }), 246)
+  assert.equal(popTop({ want: 246, height: 715, box }), 900 - 8 - 715)
+  // the zoom control and the add button reach 64px up from the lower edge
+  assert.ok(popTop({ want: 246, height: 580, box, room: 72 }) + 580 <= 900 - 64)
+  assert.ok(popTop({ want: 700, height: 580, box, room: 72 }) + 580 <= 900 - 64)
+  assert.equal(popTop({ want: 246, height: 2000, box, room: 72 }), 64 + 8, 'taller than the canvas: its top is what shows')
+  const { readFile } = await import('node:fs/promises')
+  const bar = await readFile(new URL('../web/app/imports/ui/components/stylebar/NoteBar.jsx', import.meta.url), 'utf8')
+  assert.match(bar, /label="More" side room=\{moreView === 'font' && designHere\(\) \? 72 : 8\}/)
 })
 
 test('with no room above it flips below the note, clear of the bottom dot', () => {
@@ -132,6 +145,22 @@ test('a card\'s bar keeps clear of the vote bar along the top of the canvas', ()
   const note = frame(560, 200, 220, 80, 52)
   const noteAt = placeBar({ frame: note, bar: { width: 714, height: 48 }, canvas: canvas(0, 1440), keepClear: [voteBar] })
   assert.ok(!overlaps(rect(noteAt.left, noteAt.top, 714, 48), voteBar))
+})
+
+test('a picture that fills the canvas: its bar keeps clear of the photo card at the foot', () => {
+  // The words card of a photo just added, 76px up from the foot (PhotoLayer.jsx); the picture leaves room nowhere else.
+  const card = rect(490, 764, 460, 60)
+  const size = { width: 710, height: 44 }
+  const tall = frame(430, 118, 582, 728, 44)
+  const whole = rect(0, 64, 1440, 772)
+  const old = placeBar({ frame: tall, bar: size, canvas: whole })
+  assert.ok(overlaps(rect(old.left, old.top, size.width, size.height), card), 'the case covers the card without keepClear')
+  const at = placeBar({ frame: tall, bar: size, canvas: whole, keepClear: [card] })
+  assert.ok(!overlaps(rect(at.left, at.top, size.width, size.height), card))
+  assert.equal(at.top + size.height, card.top - 12)
+  // A phone's card is at the top: the bar goes under it, as it did.
+  const top = rect(12, 76, 366, 60)
+  assert.equal(placeBar({ frame: frame(20, 60, 350, 700, 44), bar: { width: 290, height: 48 }, canvas: canvas(0, 390), keepClear: [top] }).top >= top.bottom + 12, true)
 })
 
 test('bars elsewhere, or none, leave the placement as it was', () => {

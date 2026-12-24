@@ -7,8 +7,7 @@ import { NOTE_LEAST_OFF, SOLIDS_OFF, solidsHere } from '../../imports/api/common
 /** The two keys whose value is a change merged into what is stored, never a replacement of it. */
 export const SPACE3D_FIELDS = Object.freeze(['mmPerUnit', 'unit', 'thickness'])
 export const SOLID_FIELDS = Object.freeze(['kind', 'thickness', 'depth', 'base', 'form'])
-const FIELDS = { solid: SOLID_FIELDS, space3d: SPACE3D_FIELDS }
-export const isMerged = (key) => Object.hasOwn(FIELDS, key)
+export { fieldsDiff, isMerged, mergeFields, stepFields } from './merged-fields.mjs'
 
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
@@ -17,37 +16,6 @@ export function space3dOf(slate) {
   const stored = slate?.options?.space3d
   const set = isObject(stored) ? SPACE3D_FIELDS.filter((field) => stored[field] !== null && stored[field] !== undefined) : []
   return set.length ? Object.fromEntries(set.map((field) => [field, stored[field]])) : null
-}
-
-/** The value after a change: `value` is a read (fields, or null). → a read. */
-export function mergeFields(value, change) {
-  if (change === undefined) return value ?? null
-  if (change === null) return null
-  const next = Object.fromEntries(Object.entries({ ...(value || {}), ...change }).filter(([, each]) => each !== null && each !== undefined))
-  return Object.keys(next).length ? next : null
-}
-
-/** The change that takes one read to another, null for a field that went away; null when nothing differs. */
-export function fieldsDiff(from, to) {
-  const was = from || {}, now = to || {}
-  const names = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((name) => (was[name] ?? null) !== (now[name] ?? null))
-  return names.length ? Object.fromEntries(names.map((name) => [name, now[name] ?? null])) : null
-}
-
-/**
- * The change that takes a slate as it stands (`now`) from what a step left (`from`) to what it is to be (`to`), one
- * field at a time: only the fields still as the step left them. All three are reads. → { change, left }: change null
- * when no field moves; left names the fields someone has changed since.
- */
-export function stepFields(from, to, now) {
-  const change = {}
-  const left = []
-  for (const [name, wanted] of Object.entries(fieldsDiff(from, to) || {})) {
-    const stands = now?.[name] ?? null
-    if (stands === (from?.[name] ?? null)) change[name] = wanted
-    else if (stands !== wanted) left.push(name)
-  }
-  return { change: Object.keys(change).length ? change : null, left }
 }
 
 // ---------- where a plan names them ----------

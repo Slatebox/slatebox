@@ -1,4 +1,5 @@
 // Where a new note goes so it lands on free space: no Meteor, shared by the canvas and its tests.
+import { notePos } from 'slateboxjs/operations'
 
 const overlaps = (a, b, gap) => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap
 
@@ -21,10 +22,14 @@ export function freeSpotNear(centre, size, taken, { gap = 24, step = 60, rings =
   return at(0, 0)
 }
 
+/** Where a note is: a note on an open canvas keeps its place in x and y, a stored one in xPos and yPos (the engine's own rule). */
+export const placeOf = (options) => notePos(options ?? {})
+
 /** The boxes of the notes on a canvas (engine notes, or stored ones). */
 export function noteBoxes(slate) {
   const engine = slate?.v2 ?? slate
   const nodes = engine?.nodes?.allNodes ?? slate?.nodes?.allNodes ?? []
-  return nodes.map((node) => node?.options ?? node).filter((o) => Number.isFinite(o?.xPos) && Number.isFinite(o?.yPos))
-    .map((o) => ({ x: o.xPos, y: o.yPos, width: Number(o.width) || 0, height: Number(o.height) || 0 }))
+  return nodes.map((node) => node?.options ?? node)
+    .map((o) => ({ ...placeOf(o), width: Number(o?.width) || 0, height: Number(o?.height) || 0 }))
+    .filter((box) => Number.isFinite(box.x) && Number.isFinite(box.y))
 }

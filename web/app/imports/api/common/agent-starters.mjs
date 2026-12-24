@@ -62,6 +62,8 @@ export function starterOrigin(slate, { openNotes = 0 } = {}) {
   // a start conversation's slate (firstSlate.open) gets starters once its plan is built, like any slate that opened filled
   const talkBuilt = options.startTalk?.state === 'built'
   if (options.firstRun || (options.creationBrief && !talkBuilt) || slate.library?.mode) return null
+  // a design picked on "What should we make?": Ask Slatebox says what it did with their words (make/starters.mjs toldOf)
+  if (options.made) return null
   const kind = slate.creative?.model?.kind ?? null
   // the full-page creative boards (a listening room, a darkroom) have no conversation
   if (kind && kind !== 'workshop') return null
@@ -354,11 +356,13 @@ export const slateTexts = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes 
 /**
  * The two or three starters for a slate of this origin, worked out from what is on it.
  * { origin, itemId (the library item, for a board), map (the board is a map of steps: its own sentences read "Add …"
- *   as a step), kind (the board's own kind, such as launch-plan), title (the slate's name), texts (its notes' words) }
+ *   as a step), kind (the board's own kind, such as launch-plan), title (the slate's name), texts (its notes' words), page (it has a page of a design) }
  *   → [{ id, text }]
  */
-export function agentStarters({ origin, itemId = null, map = false, kind = null, title = '', texts = [] } = {}) {
+export function agentStarters({ origin, itemId = null, map = false, kind = null, title = '', texts = [], page = false } = {}) {
   if (!ORIGINS.includes(origin)) return []
+  // a page of a design: Ask Slatebox itself says what to try on it (canvasStarters, sentencesFor), so no second card says it too
+  if (page && origin !== 'library-board') return []
   if (origin === 'library-board') {
     const known = BOARD_CASES[itemId]
     // a board that keeps its cards: its case (a rename) and a question, never "add"

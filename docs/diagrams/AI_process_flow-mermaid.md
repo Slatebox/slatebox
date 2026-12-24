@@ -58,7 +58,7 @@ graph TD
         S_ProcessConv --> S_ProcessNodesCats(Process Notes/Categories)
         S_ProcessNodesCats --> S_CreateNodeHelper(Internal createNode Helper)
         S_CreateNodeHelper --> S_GetIcons(`getNounPaths<br/><i>web/app/server/methods/ai/getNounPaths.js</i>`)
-        S_CreateNodeHelper --> S_GetImages(`images.searchGoogleImages<br/><i>web/app/server/methods/images.js</i>`)
+        S_CreateNodeHelper --> S_GetImages(`images.pictureForNote<br/><i>web/app/server/methods/images.js</i>`)
         S_CreateNodeHelper --> DB_AIContent_Upsert[(`AIContent Collection<br/><i>Upsert Nodes/Cats</i>`)]
         S_ProcessConv --> DB_AIContent_SaveResp[(`AIContent Collection<br/><i>Save Final Response</i>`)]
         S_ProcessConv --> DB_Messages_Suggestion[(`Messages Collection<br/><i>Insert Suggestion</i>`)]

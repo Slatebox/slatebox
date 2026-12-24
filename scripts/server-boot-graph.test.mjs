@@ -6,17 +6,19 @@
 // tree), the loader took that for "this build carries no enterprise code" and went on, and the app's own modules that
 // had started loading under it (the actions among them) stayed half-made. server/actions/index.mjs then read them.
 //
-// So this pins three things:
+// So this pins four things:
 // 1. server/actions/index.mjs loads on its own in a fresh Node process, every action whole (no TDZ, no hole);
 // 2. no import cycle runs through server/actions/index.mjs, from the server's entry with the enterprise code
 //    loaded where server/enterprise.js loads it (a cycle there is the other way to get the same error);
 // 3. the enterprise loader says "missing" only when the enterprise entry itself is absent; any other missing module
-//    stops the boot with its own name.
+//    stops the boot with its own name;
+// 4. the design starters (hundreds of KB of drawings, off by default) load only when the server is asked for them, and
+//    are in no browser file.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { isMissingModule, loadEnterprise, createEnterpriseHost } from '../web/app/server/enterprise-loader.mjs'
@@ -132,6 +134,85 @@ test('no import cycle runs through server/actions/index.mjs (server entry, enter
     'the walk did not follow server/enterprise.js into the enterprise code')
   assert.deepEqual(found.map((file) => relative(root, file)).sort(), [relative(root, INDEX)],
     'these modules import each other with server/actions/index.mjs, so one of them can be read before it finishes loading')
+})
+
+// --- the design starters, loaded only when asked for --------------------------------------------------------------
+
+const DESIGNS = join(app, 'imports/api/common/library-designs')
+const FLAG = join(DESIGNS, 'flag.mjs')
+const inDesigns = (file) => file.startsWith(DESIGNS + sep)
+// Every module a file names in any way: as edges() does, and with import() and the requires inside functions.
+const everyEdge = new Map()
+function allEdges(file) {
+  if (everyEdge.has(file)) return everyEdge.get(file)
+  if (!/\.(?:[cm]?js|jsx|tsx?)$/.test(file)) { everyEdge.set(file, []); return [] } // a stylesheet or a picture
+  const out = [...edges(file)]
+  everyEdge.set(file, out)
+  const source = readFileSync(file, 'utf8')
+  for (const [, spec] of source.matchAll(/\b(?:import|require)\s*\(\s*(?:\/\*[^]*?\*\/\s*)*['"`]([^'"`]+)['"`]/g)) {
+    const to = resolveFrom(file, spec)
+    if (to) out.push(to)
+  }
+  return out
+}
+function reachedFrom(entries, next) {
+  const seen = new Set(entries)
+  for (const file of seen) for (const to of next(file)) seen.add(to)
+  return seen
+}
+
+// "What should we make?" (make/starters.mjs) shows finished designs in a person's words, on the page and in the slate made of
+// one: it names each with import() and the server asks for it with import() too (2026-12-22).
+const PICKS = join(app, 'imports/api/common/make/starters.mjs')
+// the looks made of nothing but a person's own words (2026-12-23) are drawn with the designs' kit, and with no design
+const OWN = join(app, 'imports/api/common/make/your-words.mjs')
+test('the server loads no design starter at boot: only the setting that turns them on, and import() behind it', () => {
+  const boot = reachedFrom([join(app, 'server/main.js')], edges)
+  const pack = join(app, 'server/library/slate-pack.mjs')
+  assert.ok(boot.has(pack), 'server/main.js no longer reaches server/library/slate-pack.mjs: update this test')
+  assert.deepEqual([...boot].filter(inDesigns).map((file) => relative(root, file)), [relative(root, FLAG)])
+  const studio = join(app, 'imports/api/common/design/flag.mjs')
+  assert.deepEqual([edges(FLAG), edges(studio)], [[studio], []], 'the setting brings nothing with it but the studio\'s own')
+  const index = join(DESIGNS, 'index.mjs')
+  const everything = reachedFrom([join(app, 'server/main.js')], allEdges)
+  assert.deepEqual([...everything].filter((file) => !inDesigns(file) && allEdges(file).some((to) => inDesigns(to) && to !== FLAG)).sort(), [OWN, PICKS, pack].sort())
+  assert.ok(!boot.has(PICKS) && !boot.has(OWN), 'the picks wait for one to be picked')
+  assert.deepEqual(allEdges(OWN).filter(inDesigns), [join(DESIGNS, 'kit.mjs')], 'the looks of their own words bring no design')
+  assert.deepEqual([...everything].filter((file) => allEdges(file).includes(OWN)), [PICKS], 'and only the picks have them')
+  assert.deepEqual(edges(PICKS).filter(inDesigns), [join(DESIGNS, 'kit.mjs')], 'and each design in them waits for its own turn')
+  assert.ok(allEdges(pack).includes(index) && !edges(pack).includes(index), 'slate-pack.mjs asks for them with import()')
+})
+
+test('no design starter is in a file a browser loads at once, and later each comes alone, when it is shown', () => {
+  const { browser = {}, meteor } = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
+  const swap = new Map(Object.entries(browser).filter(([, to]) => typeof to === 'string').map(([from, to]) => [resolve(app, from), resolve(app, to)]))
+  const client = reachedFrom([join(app, meteor.mainModule.client)], (file) => allEdges(file).map((to) => swap.get(to) || to))
+  assert.ok(client.size > 300, `expected the whole browser graph, reached ${client.size} modules`)
+  assert.ok([...client].some((file) => file.startsWith(join(app, 'imports/ui/pages') + sep)), 'the walk followed the pages, which load with import()')
+  const door = join(app, 'imports/ui/components/make')
+  const others = reachedFrom([join(app, meteor.mainModule.client)], (file) => (file === PICKS || file.startsWith(door + sep) ? [] : allEdges(file).map((to) => swap.get(to) || to)))
+  assert.deepEqual([...others].filter(inDesigns), [], 'only What should we make? shows them')
+  const first = reachedFrom([join(app, meteor.mainModule.client)], (file) => edges(file).map((to) => swap.get(to) || to))
+  assert.deepEqual([...first].filter((file) => inDesigns(file) || file === PICKS || file === OWN), [], 'none with the page itself')
+  assert.ok(![...client].some((file) => file === join(DESIGNS, 'index.mjs')), 'never all of them together')
+})
+
+test('asked for the library with the starters off, Node loads no design; turned on, it loads all of them', () => {
+  const probe = `
+    import { registerHooks } from 'node:module'
+    const loaded = []
+    registerHooks({ load(url, context, next) { if (url.includes('/library-designs/')) loaded.push(url.split('/').pop()); return next(url, context) } })
+    const { librarySlatesFor } = await import(${JSON.stringify(join(app, 'server/library/slate-pack.mjs'))})
+    const off = await librarySlatesFor({}, {})
+    const before = [...loaded]
+    const on = await librarySlatesFor({}, { design: { on: true } })
+    console.log(JSON.stringify({ before, after: loaded.length - before.length, more: on.length - off.length }))
+  `
+  const out = execFileSync(process.execPath, ['--import', join(root, 'scripts/one-engine.mjs'), '--input-type=module', '-e', probe], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  const { before, after, more } = JSON.parse(out.trim().split('\n').pop())
+  assert.deepEqual(before, ['flag.mjs'])
+  // fourteen for a screen and the fourteen people ask for by name
+  assert.ok(more === 28 && after > more, `turned on: ${after} files for ${more} designs`)
 })
 
 // --- the enterprise loader ---------------------------------------------------------------------------------------

@@ -24,6 +24,8 @@ import { recalledLearning } from '../../../api/client/learn'
 import { isPlacement, workshopDelightKind } from '../../../api/common/delight.mjs'
 import { cheer } from '../../delight/cheer'
 import { holdTrade } from '../../../api/common/held-trades.mjs'
+import { PREVIEW_GONE, holdView, takeRememberedView, viewHeld, viewNow } from '../../../api/client/kept-view.mjs'
+import { VIEW_HELD } from '../../common/previewCamera.mjs'
 
 // The boards whose cards are numbers worked out from where they are: a move made anyway works them out again.
 const NUMBER_BOARDS = new Set(['pipeline', 'budget', 'launch-plan', 'hiring-plan'])
@@ -31,6 +33,8 @@ const NUMBER_BOARDS = new Set(['pipeline', 'budget', 'launch-plan', 'hiring-plan
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const validOrigin = origin => Number.isFinite(origin?.x) && Number.isFinite(origin?.y) ? { x: origin.x, y: origin.y } : undefined
 const lostRace = 'Someone else changed this workshop first. Your change was not saved.'
+// What shows a preview that frames itself: a draft of another board, or the notes of a preview (useConversationPreview.js).
+const DRAFTS = '[data-workshop-draft], [data-conversation-preview]'
 // The slate's first board; every further board has an id of its own (b2, b3…) and its own live record.
 const MAIN = 'main'
 // One save at a time when the page gives no queue of its own.
@@ -594,6 +598,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       return box ? [box.x, box.y, box.width, box.height].map(Math.round).join(',') : ''
     }
     let fitted = ''
+    // The view is where a Keep left it, all of the board in it: true until the board is next fitted.
+    let stays = false
     // The least room left around a fitted workshop on a wide canvas, in pixels.
     const margin = 24
     // The box of what the canvas shows: the workshop, or a proposal that may have more lanes.
@@ -676,30 +682,43 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
         engine.fitToWidth(view.region, 0, 1)
       }
       viewIsTheirs = false
+      stays = false
       fitted = framed()
       last = bounds()
       markWhole()
     }
     // The engine's own resize handling runs after animation-frame callbacks; fit once it has.
     // Only the board that frames the page fits the view on its own (one view for the page); any board does when put in focus.
-    const fitSoon = () => framesRef.current ? board.whenDrawn().then(() => requestAnimationFrame(() => requestAnimationFrame(() => fit()))) : Promise.resolve()
+    const fitSoon = () => framesRef.current ? board.whenDrawn().then(() => requestAnimationFrame(() => requestAnimationFrame(() => { if (!drawingHasView()) fit() }))) : Promise.resolve()
+    // A drawing previewed in Ask Slatebox, or just kept, has the view (previewCamera.mjs).
+    const drawingHasView = () => Boolean(element?.hasAttribute(VIEW_HELD))
     let width = measure()
-    fitSoon()
+    // Kept a moment ago from a preview that showed all of it (or notes kept beside it, opened again by the reload that
+    // Keep needs): the view stays where the person was looking (kept-view.mjs). A board just kept on a phone takes the
+    // whole screen instead, as the chat closes under it.
+    const back = framesRef.current ? takeRememberedView(shareId) : null
+    stays = Boolean(framesRef.current) && (back ? holdView(engine, back.box, back.view)
+      : !isPhoneView(measure()) && viewHeld(engine) && inView(bounds(viewNow(engine)?.zoom)))
+    // (Read once held: the hold may have moved it, to show all of what was kept.)
+    const stayed = stays ? { box: back?.box ?? bounds(), view: viewNow(engine) } : null
+    if (stays) { fitted = framed(); markWhole() } else fitSoon()
     // A slate that loads with no notes of its own keeps trying to frame its content for a few
     // seconds, and frames the workshop's notes when they appear. Until that has run its course,
     // put the view back where the board was fitted, unless the person has taken it.
     const settleUntil = Date.now() + 3600
     const settle = setInterval(() => {
       // A proposal shown meanwhile is brought into view by the conversation's preview: the view is left to it. So is a
-      // draft of another board (a library add right after a Keep), which frames itself.
-      const drafting = Boolean(element?.querySelector?.('[data-workshop-draft]'))
+      // draft of another board (a library add right after a Keep), which frames itself, and a preview of plain notes.
+      const drafting = Boolean(element?.querySelector?.(DRAFTS)) || drawingHasView()
       if (Date.now() > settleUntil || viewIsTheirs || shown.current || drafting || !framesRef.current) { clearInterval(settle); return }
-      if (fitted && framed() !== fitted) fit()
+      if (!fitted || framed() === fitted) return
+      if (stays) { holdView(engine, stayed.box, stayed.view); fitted = framed(); markWhole() } else fit()
     }, 120)
     // The board in focus is fitted once the canvas has stopped changing size (the chat panel opening
     // beside it, or over it on a phone), so it never ends up under the panel.
     let settling = 0
-    fitBoardRef.current = () => {
+    // `unlessSeen`: only when part of it is out of view (a board just kept where its preview was).
+    fitBoardRef.current = ({ unlessSeen = false } = {}) => {
       cancelAnimationFrame(settling)
       clearInterval(settle)
       let size = ''
@@ -710,11 +729,13 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
         const now = element ? element.clientWidth + 'x' + element.clientHeight : ''
         steady = now === size ? steady + 1 : 0
         size = now
-        if (steady >= 8 || Date.now() - started > 1500) board.whenDrawn().then(() => fit(true))
+        if (steady >= 8 || Date.now() - started > 1500) board.whenDrawn().then(() => (unlessSeen && inView(bounds(viewNow(engine)?.zoom)) ? markWhole() : fit(true)))
         else settling = requestAnimationFrame(wait)
       }
       settling = requestAnimationFrame(wait)
     }
+    // A change of width under a preview: the board is still to be fitted to it.
+    let owed = false
     const observer = typeof ResizeObserver === 'function' && element ? new ResizeObserver(() => {
       const next = measure()
       if (live.current !== board || next === width) return
@@ -724,10 +745,24 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       const wanted = kit ? kits.boardLayoutFor(next) : { lanesPerRow: lanesPerRow(next, board.value) }
       const rewrap = kit ? JSON.stringify(wanted) !== JSON.stringify(board.layout) : wanted.lanesPerRow !== board.layout.lanesPerRow
       if (rewrap) board.setLayout(wanted)
-      // A draft of another board on show keeps the view it framed for itself.
-      if ((rewrap || phone || !viewIsTheirs) && !element.querySelector('[data-workshop-draft]')) fitSoon()
+      // A draft of another board, or of plain notes, on show keeps the view it framed for itself: the board is fitted
+      // once that is discarded.
+      if (!(rewrap || phone || !(viewIsTheirs || stays))) return
+      if (element.querySelector(DRAFTS)) owed = true
+      else fitSoon()
     }) : null
     observer?.observe(element)
+    const previewGone = ({ detail }) => {
+      if (detail?.kept) owed = false
+      // Another take may be on show by the time the board is fitted: then it waits for that one. Every board on the slate
+      // hears this; only the one that frames the page fits the view (as in fitSoon).
+      if (owed) requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!owed || element.querySelector(DRAFTS)) return
+        owed = false
+        if (framesRef.current) fit()
+      }))
+    }
+    element?.addEventListener(PREVIEW_GONE, previewGone)
     // Any change of view (a pan, a zoom, a fit) changes what the canvas's viewBox says.
     let marking = 0
     const viewed = typeof MutationObserver === 'function' && engine.canvas?.node ? new MutationObserver(() => {
@@ -753,6 +788,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       cancelAnimationFrame(settling)
       fitBoardRef.current = null
       observer?.disconnect()
+      element?.removeEventListener(PREVIEW_GONE, previewGone)
       viewed?.disconnect()
       cancelAnimationFrame(marking)
       element?.removeAttribute('data-whole-in-view')
@@ -953,10 +989,10 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       return true
     },
     // Bring this board into view (a board just added beside the others: the person sees where it went),
-    // without putting it in focus.
+    // without putting it in focus. All of it in view already: the view stays.
     showBoard: () => {
       if (!controller) return false
-      fitBoardRef.current?.()
+      fitBoardRef.current?.({ unlessSeen: true })
       return true
     },
     leaveFocus: leaveRef.current = () => {

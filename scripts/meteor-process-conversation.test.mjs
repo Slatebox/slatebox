@@ -14,7 +14,7 @@ meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in 
 meteor.mock('server/methods/ai/req', { default: async (opts) => { asked.push(opts); return answers.shift() ?? { abort: true, abortMessage: 'no more answers' } } })
 let picturesHere = true
 const searched = []
-meteor.mock('server/methods/images', { picturesOpen: async () => picturesHere, searchGoogleImages: async ({ query }) => { searched.push(query); return { items: [] } } })
+meteor.mock('server/methods/images', { picturesOpen: async () => picturesHere, pictureForNote: async ({ query }) => { searched.push(query); return null } })
 meteor.mock('server/methods/ai/getNounPaths', { default: async () => 'M0,0' })
 const { default: processConversation } = await import('../web/app/server/methods/ai/processConversation.js')
 const { db } = meteor

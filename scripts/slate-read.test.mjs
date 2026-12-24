@@ -103,8 +103,8 @@ test("open-slate / collab:see-visibility / conv:conv-eligibility: the owner read
   assert.deepEqual(body.background, { color: "#fafafa" });
   assert.equal(body.nodeCount, 3);
   assert.deepEqual(body.nodes.map((n) => n.id), ["a", "b", "c"]);
-  // (what a note is in 3D is read only where 3D is on: scripts/solid-flag.test.mjs, and the round trip below)
-  for (const key of Object.keys(NODE_KEYS).filter((key) => key !== "solid")) assert.ok(key in body.nodes[0], `note key ${key} is read`);
+  // (what a note is in 3D, or in a design, is read only where that is on: scripts/solid-flag.test.mjs, scripts/design-keys.test.mjs, and the round trip below)
+  for (const key of Object.keys(NODE_KEYS).filter((key) => !["solid", "page", "design"].includes(key))) assert.ok(key in body.nodes[0], `note key ${key} is read`);
   assert.deepEqual(body.connections.map((c) => c.id), ["a->b"]);
   assert.equal(body.nextCursor, null);
   assert.equal(body.conversation.available, true);
@@ -112,10 +112,10 @@ test("open-slate / collab:see-visibility / conv:conv-eligibility: the owner read
 });
 
 test("open-slate: every key a write accepts reads back equal through the route", async (t) => {
-  // with 3D on: off (the default), its key is neither written nor read
-  const was = process.env.SLATEBOX_3D;
-  process.env.SLATEBOX_3D = "1";
-  t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was; });
+  // with 3D and the design studio on: off (the default), their keys are neither written nor read
+  const was = [process.env.SLATEBOX_3D, process.env.SLATEBOX_DESIGN];
+  process.env.SLATEBOX_3D = process.env.SLATEBOX_DESIGN = "1";
+  t.after(() => ["SLATEBOX_3D", "SLATEBOX_DESIGN"].forEach((name, i) => { if (was[i] === undefined) delete process.env[name]; else process.env[name] = was[i]; }));
   const world = makeWorld();
   const call = await serve(t, world.registry, world.authenticate);
   const token = await world.mint();
@@ -141,6 +141,9 @@ test("open-slate: every key a write accepts reads back equal through the route",
     cite: { facts: [{ id: "f1", display: "207 days", status: "sourced", value: 207, source: { kind: "url", ref: "https://example.com/report", title: "A report" } }] },
     // 3D (2026-12-21): what the note is as a solid.
     solid: { kind: "cut", depth: 4, base: 1.5 },
+    // the design studio (2026-12-22): the note as a page of its own size, and its part in a design.
+    page: { unit: "px", w: 150, h: 90, name: "Front", index: 1 },
+    design: { part: "Headline", fit: "shrink" },
   };
   // Only the keys the engine in node_modules has (the infographic keys arrive with feat/infographics-engine), so the
   // test pins whichever engine the app is built with; the deepEqual below still fails on any key left out.

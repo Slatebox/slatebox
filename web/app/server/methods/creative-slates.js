@@ -406,6 +406,9 @@ async function storeModel(slate, config, model, revision, userId, drawing = null
 
 export { boardRecordId, boardsCounterRecordId }
 
+const keptDrawing = ({ lastNativeCanvasProposal: last, nativeConversationRevision: now }) =>
+  (Number.isInteger(last?.at) && last.at === now && Array.isArray(last.revisions) ? { at: last.at, revisions: last.revisions } : null)
+
 async function publishPresentationState(shareId, native, opts = null) {
   const collection = native ? 'nativePresentationStates' : 'creativeSlateStates'
   const projectKey = typeof opts?.projectKey === 'string' ? opts.projectKey : null
@@ -461,6 +464,9 @@ async function publishPresentationState(shareId, native, opts = null) {
             liveDeck: live ? { sessionId: live.sessionId, ...deck } : null,
             canEdit: state.canEdit,
             nativeConversationRevision: state.slateBase.nativeConversationRevision ?? 0,
+            // The newest Keep in Ask Slatebox, when it only drew notes: open pages draw them as runs and are then up to
+            // date (api/client/keptElsewhere.mjs).
+            kept: keptDrawing(state.slateBase),
             // A board added to the slate (from the chat, the library or an agent): open pages draw it
             // where it was placed, live, with no reload.
             holdsBoard: state.slateBase.creative?.model?.kind === 'workshop',

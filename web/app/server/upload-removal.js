@@ -118,6 +118,23 @@ export function releaseUploads(keys, options) {
 }
 
 /**
+ * One file a person took away on purpose (a photo added by link): gone at once, the CDN's copy too, when nothing names it.
+ * Named by something still, or the store did not answer: queued like any other, so it goes when the last name does.
+ * Never throws.
+ */
+export async function removeUploadNow(key) {
+  try {
+    if (!(await fileKeyReferences.isUsed(new Set([key]))).size) {
+      if (await deleteStoredFile(key) !== false) await cdn?.invalidate([key])
+      return
+    }
+  } catch (error) {
+    log('could not remove an upload now', { name: error?.name })
+  }
+  await releaseUploads([key])
+}
+
+/**
  * The slates matching selector are about to be removed: the files they show, and the photos agents
  * suggested on them (their suggestions go with them, suggestions-removal.js), are released (removed
  * after the grace period when nothing else shows them). Never throws.

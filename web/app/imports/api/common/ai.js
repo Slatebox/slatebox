@@ -247,6 +247,8 @@ async function createAIConversationNode(
     image: nodeToCreate.image,
     imageOrigWidth: nodeToCreate.imageOrigWidth,
     imageOrigHeight: nodeToCreate.imageOrigHeight,
+    // a found picture's credit and license (picture-credit.mjs)
+    ...(nodeToCreate.cite && { cite: nodeToCreate.cite }),
     defaultShaped: nodeToCreate.defaultShaped,
     vectorPath, // aiContent.shape ||
     shapeHint: 'rectangle', // nodeToCreate.image ? 'custom' : 'rectangle', // custom enforces proportional resizing

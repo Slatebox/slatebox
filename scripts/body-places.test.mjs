@@ -27,6 +27,8 @@ async function world(t, { places = {}, clean = async () => { throw Object.assign
     deps: {
       photos: { clean, store: async () => ({}), remove: async () => {}, limit: { take: () => true } },
       authorizeTokenForSlate: async (token, shareId) => { loads.push(shareId); return { slate: { shareId }, authorized: shareId === 'mine', access: {} } },
+      // (a person's own check, since slates.addPhoto is Ask Slatebox's too: the same answers)
+      resolveSlateForUser: async (shareId) => { loads.push(shareId); return { slate: { shareId }, canRead: true, canEdit: shareId === 'mine' } },
     },
   })
   const app = express()

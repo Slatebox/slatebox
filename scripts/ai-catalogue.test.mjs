@@ -52,8 +52,8 @@ const ESTIMATES_BEFORE = {
 // minute), and folding a window of it into the slate as a conversation turn (2,000 and 50,000 µ$).
 // Living architecture's architect (2026-12-01) is one action of at most 8 forced calls over a repository's names, under
 // its own key so the free agent allowance pays for it first (20,000 and 500,000 µ$).
-const ESTIMATES_ADDED = { interview: 2000, 'personal.suggest': 3000, 'personal.build': 5000, 'start.interview': 2000, 'start.build': 5000, 'profile.sources': 2000, 'profile.import': 3000, voice: 50_000, 'voice-chat': 50_000, 'voice-interview': 50_000, 'call-listen': 8000, 'call-build': 2000, 'project-organize': 6000, 'picture-diagram': 8000, 'roster-picture': 4000, walkthrough: 3000, 'walkthrough-listen': 120_000, architecture: 20_000, infographic: 45_000, 'infographic-hero': 80_000, 'course-build': 8000, 'course-public-build': 8000 }
-const CEILINGS_ADDED = { interview: 50_000, 'personal.suggest': 50_000, 'personal.build': 50_000, 'start.interview': 50_000, 'start.build': 50_000, 'profile.sources': 50_000, 'profile.import': 50_000, voice: 200_000, 'voice-chat': 200_000, 'voice-interview': 200_000, 'call-listen': 20_000, 'call-build': 50_000, 'project-organize': 80_000, 'picture-diagram': 200_000, 'roster-picture': 100_000, walkthrough: 50_000, 'walkthrough-listen': 240_000, architecture: 500_000, infographic: 420_000, 'infographic-hero': 450_000, 'course-build': 120_000, 'course-public-build': 120_000 }
+const ESTIMATES_ADDED = { interview: 2000, 'personal.suggest': 3000, 'personal.build': 5000, 'start.interview': 2000, 'start.build': 5000, 'profile.sources': 2000, 'profile.import': 3000, voice: 50_000, 'voice-chat': 50_000, 'voice-interview': 50_000, 'call-listen': 8000, 'call-build': 2000, 'project-organize': 6000, 'picture-diagram': 8000, 'roster-picture': 4000, walkthrough: 3000, 'walkthrough-listen': 120_000, architecture: 20_000, infographic: 45_000, 'infographic-hero': 80_000, design: 23_000, 'course-build': 8000, 'course-public-build': 8000 }
+const CEILINGS_ADDED = { interview: 50_000, 'personal.suggest': 50_000, 'personal.build': 50_000, 'start.interview': 50_000, 'start.build': 50_000, 'profile.sources': 50_000, 'profile.import': 50_000, voice: 200_000, 'voice-chat': 200_000, 'voice-interview': 200_000, 'call-listen': 20_000, 'call-build': 50_000, 'project-organize': 80_000, 'picture-diagram': 200_000, 'roster-picture': 100_000, walkthrough: 50_000, 'walkthrough-listen': 240_000, architecture: 500_000, infographic: 420_000, 'infographic-hero': 450_000, design: 40_000, 'course-build': 120_000, 'course-public-build': 120_000 }
 const CEILINGS_BEFORE = { generation: 200_000, vision: 200_000, presentation: 200_000, shape: 60_000 }
 
 test('every request feature reaches the same choice as before the catalogue', () => {
@@ -130,6 +130,9 @@ test('library and connectors have landed: both are in this build; connectors run
   assert.deepEqual(followChain('infographic.critique'), ['infographic.critique', 'vision', 'default'])
   assert.deepEqual(followChain('images.accent'), ['images.accent', 'images', 'default'])
   assert.equal(surfaceForRequest('infographic'), 'infographic')
+  // designs in steps (server/design): the drawing follows the idea, looking follows Reading pictures
+  assert.deepEqual(followChain('design.draw'), ['design.draw', 'design.idea', 'generation', 'default'])
+  assert.deepEqual(followChain('design.look'), ['design.look', 'vision', 'default'])
   assert.equal(surfaceForRequest('infographic-critique'), 'infographic.critique')
   assert.equal(surfaceForRequest('image-accent'), 'images.accent')
   // Restated (project folders, 2026-11-30): Auto-organize with the agent is a part of its own (projects.organize),
@@ -192,6 +195,21 @@ test('the meter keeps every estimate and ceiling', () => {
   for (const [feature, ceiling] of Object.entries(CEILINGS_ADDED)) assert.equal(actionCeilingMicros(feature), ceiling, feature)
   // a ceiling the catalogue names for a feature always beats the default
   for (const [feature, ceiling] of Object.entries(METER_CEILINGS)) assert.equal(actionCeilingMicros(feature), ceiling, feature)
+})
+
+test('a design made in steps is served by the own AI that draws for the person; what Slatebox pays for is not', () => {
+  const mine = { name: 'mine', type: 'openai-compatible', baseUrl: 'https://my.example/v1', model: 'm', apiKey: 'k', capabilities: { tools: true, vision: true } }
+  const by = (feature, holders) => { const { own, scope } = resolveAIChoice({ feature: surfaceFor(feature), ...holders }); return [own, scope] }
+  const person = { connections: [mine], use: { default: 'me:mine' } }
+  for (const feature of ['design', 'design-idea', 'design-draw', 'design-look']) {
+    assert.deepEqual(by(feature, { person }), [true, 'me'], feature)
+    assert.deepEqual(by(feature, { team: { connections: [mine], use: { default: 'team:mine' } } }), [true, 'team'], feature)
+    assert.deepEqual(by(feature, { person, ownProviders: false }), [false, 'builtin'], feature)
+  }
+  const drafts = { connections: [mine], use: { generation: 'me:mine' } }
+  assert.deepEqual(['design-idea', 'design-draw', 'design-look'].map((feature) => by(feature, { person: drafts })[0]), [true, true, false], 'each follows its own part')
+  assert.ok(!USE_KEYS.some((key) => key.startsWith('design')), 'no choice of its own')
+  for (const id of ['eval', 'call.build', 'admin.test']) assert.equal(resolveAIChoice({ feature: id, person }).own, false, id)
 })
 
 test('useInput accepts every surface a choice may name, and nothing else', () => {

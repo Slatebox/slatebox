@@ -97,7 +97,7 @@ test("the canvas, My Slates, the toolbar and a brief's slate load with import(),
   const routes = readFileSync(join(app, "imports/ui/SBRoutes.jsx"), "utf8");
   assert.match(routes, /^const MySlates = lazy\(\(\) => import\('\.\/pages\/MySlates'\)\)$/m);
   // the canvas runs in slices once fetched (sliced-import-meteor.js), its literal import() beside it
-  assert.match(routes, /^const Canvas = lazy\(\(\) => slicedImport\(module, '\.\/pages\/Canvas', \(\) => import\('\.\/pages\/Canvas'\)\)\)$/m);
+  assert.match(routes, /^const Canvas = lazy\(\(\) => withStudio\(\(\) => slicedImport\(module, '\.\/pages\/Canvas', \(\) => import\('\.\/pages\/Canvas'\)\)\)\)$/m);
   assert.doesNotMatch(routes, /^import (MySlates|Canvas) from/m);
   const main = readFileSync(join(app, "imports/ui/Main.jsx"), "utf8");
   assert.match(main, /^const CanvasToolbarChunk = lazy\(\(\) => import\('\.\/components\/CanvasToolbar'\)\)$/m);
@@ -153,6 +153,10 @@ test("the shell reaches no payment code, no account menu and no registration she
     assert.ok(!shell.files.has(join(app, page)), page + " is in the first load");
   }
   assert.match(main, /\{signedIn && <MessagesMenu \/>\}/);
+  // a slate's bar is the same: a guest, who has no notifications, never fetches the bell's list
+  const bar = readFileSync(join(app, "imports/ui/components/CanvasToolbar.jsx"), "utf8");
+  assert.doesNotMatch(bar, /^import .*'\.\/MessagesMenu'/m);
+  assert.match(bar, /\{!narrow && user && !guest && <MessagesMenu \/>\}/);
   // the Help and support row is there at once; what it opens is fetched when it is pointed at or pressed
   assert.ok(shell.files.has(join(app, "imports/ui/components/HelpMenu.jsx")) && !shell.files.has(join(app, "imports/ui/components/HelpMenuList.jsx")) && !shell.files.has(join(app, "imports/ui/common/supportLinks.mjs")), "the help menu's list is in the first load");
   const help = readFileSync(join(app, "imports/ui/components/HelpMenu.jsx"), "utf8");

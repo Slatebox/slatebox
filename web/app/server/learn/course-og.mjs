@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { create as openFont } from 'fontkit'
+import { spareFont } from '../common/served-fonts.mjs'
 import { SCENES, paintTokens, sceneById } from '../../imports/api/common/infographics/kit/index.mjs'
 import { readableOn } from '../../imports/api/common/infographics/compile.mjs'
 import { sceneTokens } from '../../imports/api/common/learn/course-script.mjs'
@@ -53,8 +54,9 @@ export function loadFaces(home = fontsHome()) {
   if (!home) return out
   for (const [role, [folder, stem, weight]] of Object.entries(OG_FACES)) {
     const list = []
-    for (const subset of ['latin', 'latin-ext']) {
-      const file = join(home, folder, `${stem}-${subset}-${weight}-normal.woff2`)
+    // (a face whose license reserves its name is one whole file, not cut by script: scripts/design-fonts/build.py)
+    for (const name of [`${stem}-latin-${weight}-normal`, `${stem}-latin-ext-${weight}-normal`, `roman-${weight}`]) {
+      const file = join(home, folder, `${name}.woff2`)
       try {
         if (existsSync(file)) list.push(openFont(readFileSync(file)))
       } catch (error) {
@@ -66,12 +68,16 @@ export function loadFaces(home = fontsHome()) {
   return out
 }
 
-// The text split into runs, each in the first face of the list that has all of its letters.
+// The text split into runs, each in the first face of the list that has all of its letters. With the design studio on, a
+// letter none has (a title in Cyrillic or Greek) is drawn in the page's plain fonts, and one no font holds is left out.
 function runsOf(fonts, text) {
   const out = []
   for (const ch of Array.from(String(text))) {
     const cp = ch.codePointAt(0)
-    const font = fonts.find((f) => f.hasGlyphForCodePoint(cp)) || fonts[0]
+    let font = fonts.find((f) => f.hasGlyphForCodePoint(cp))
+    if (!font) font = spareFont(cp)
+    if (font === null) continue
+    font ??= fonts[0]
     const last = out[out.length - 1]
     if (last && last.font === font) last.text += ch
     else out.push({ font, text: ch })

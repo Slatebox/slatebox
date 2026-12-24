@@ -26,6 +26,16 @@ export function expectOwnRuns(slate, answer, revisionsOf = (value) => value) {
   return answer
 }
 
+// The slate each open canvas draws, by its share id: for a card or a window that asks for a run and holds no slate of its own.
+const open = new Map()
+/** The canvas showing `shareId` holds `slate`. Returns its end. */
+export function canvasOpened(shareId, slate) {
+  open.set(shareId, slate)
+  return () => { if (open.get(shareId) === slate) open.delete(shareId) }
+}
+/** The slate drawn for `shareId` on this page, or null. */
+export const openCanvas = (shareId) => open.get(shareId) ?? null
+
 /** Whether `run` was saved by a request of this page's own (waits for any still unanswered). */
 export async function isOwnRun(slate, run) {
   if (!slate || !run) return false

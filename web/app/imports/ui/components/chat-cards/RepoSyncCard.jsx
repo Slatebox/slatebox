@@ -18,7 +18,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import Link from '@mui/material/Link'
 import { pullRequestCall } from '../../../api/common/pr-ready-words.mjs'
-import { repoSyncWhere, syncedWhere } from '../../../api/common/chat-intents/facilitation-run.mjs'
+import { repoSyncWhere, syncedWhere } from '../../../api/common/chat-intents/facilitation-words.mjs'
 
 const frame = { border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1, mt: 0.5, minWidth: 0, overflowWrap: 'anywhere' }
 const row = { display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }

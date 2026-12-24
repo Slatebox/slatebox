@@ -46,6 +46,8 @@ import { SsoDone, SsoGate } from '../imports/ui/sso/sso'
 // page (its funnel rules, about 90 KB, were in every page's first load: r9 /new TBT, 2026-12-14); where the visit
 // started is read in the first load (landing.mjs), before the router can change the address.
 import '../imports/api/client/landing.mjs'
+// A slate's fonts are files of this app, never a font host's (set before any slate is made).
+import '../imports/api/client/hostFonts.mjs'
 // Continue with Google / GitHub / Microsoft: its login hooks load with the page, before a redirect's login ends
 import { SocialSignInReturn } from '../imports/ui/social/SocialSignIn'
 import { globalMessage } from '../imports/ui/jotai/atoms'
@@ -145,7 +147,7 @@ function CreationEntry({ alias = false }) {
   const stalled = useStartWait(Boolean(account.loading) && !alias && !decided.current, 'account')
   if (alias) return <Navigate replace to={'/new' + search + hash} />
   if (decided.current?.at !== search + hash) decided.current = null
-  const route = decided.current?.route ?? creationRoute({ ...arrival(), hash, search, profileStart: account.profileStart, member: account.member, startSave: savingFromStart(), stored: storedStart(), tiles: account.tiles, wide: wideScreen() })
+  const route = decided.current?.route ?? creationRoute({ ...arrival(), door: Meteor.settings.public?.design?.on === true, hash, search, profileStart: account.profileStart, member: account.member, startSave: savingFromStart(), stored: storedStart(), tiles: account.tiles, wide: wideScreen() })
   if (!account.loading && (route === 'first' || route === 'blank' || route === 'saved')) decided.current ??= { at: search + hash, route }
   // (its tags stay: the site's ref-pass adds them to the old Friday link, and a launch-day welcome reads them)
   if (route === 'retired') return <Navigate replace to={`/new${search}`} />

@@ -1,0 +1,456 @@
+// Designs in Ask Slatebox: what a sentence does to a page, the three to choose from, what waits for Keep, Undo and the slider
+// (docs: design/table.mjs has every action). One reading and one run with the bars (api/common/design/actions.mjs). Fetched once
+// a slate has a page or a design is asked for (useDesignTalk.mjs). Pure: the slate, the server and the clock come in as `host`,
+// so scripts/design-pane.test.mjs runs all of it without a browser.
+//
+// host: { shareId, nodes() as stored, selected() → ids or null, pageInView() → id or null, can, kit() → the brand kit,
+//   apply(plans, label) one own step, undo(), canUndo(), mark() the slate as it is, to know whether it has changed since, settled(),
+//   keep(id, n, label) saves a design of a run, look(box) brings a box into view, choose(id) selects a page, call(method, ...args), say(turnId, reply),
+//   prepare(plan) the part of the engine a plan needs, fetched; made() → { make, starter, text } what opened this slate; phone() → whether it is one,
+//   change(state) every change, watch: design/watch.mjs watchDesign,
+//   memory: { last, made, wake() } what outlives Ask Slatebox being closed: a phone closes it as a design is kept, often before its
+//   step is written down here. wake() says so to the conversation that is open by then, which calls recall() }
+// state: { choice, last } · choice: { turn, source: 'ops'|'keep'|'run'|'ready'|'drawing', phase: 'making'|'choose'|'finishing', step, items,
+//   chosen, message, yours } · last: { turn, slider, undo, others }
+import { afterOps, canvasOf, keepShown, pageCopy, rowBeside, smallPage, takesBeside } from '../../../api/common/design/shown.mjs'
+import { byHand, matchDesignAction, runDesignAction, sentencesFor } from '../../../api/common/design/actions.mjs'
+import { boxOf, optionsOf, readPages, readSelected, sizeWords, wordsOf } from '../../../api/common/design/pages.mjs'
+import { paletteWords, startAsk } from '../../../api/common/design/say.mjs'
+import { plainDesign } from '../../../api/common/design/request.mjs'
+import { designEndWords } from '../../../api/common/chat-words.mjs'
+import { pageInView } from '../../../api/common/design-art/brief.mjs'
+import { NO_AGENT, readyFor, readyWhy } from '../../../api/common/design/ready-for.mjs'
+import { slidesOf } from '../presentations/presentationPages.mjs'
+
+export { boxOf, pageInView, readPages, readSelected, sentencesFor }
+/** The page or the part that is selected, small, for its tag. */
+export function smallOf(nodes, { kind, page, notes }) {
+  if (kind === 'page' || kind === 'several') return smallPage(nodes, page)
+  const [o] = notes, box = boxOf(o)
+  return smallPage([{ options: o }], { id: o.id, options: page.options, box, parts: [o] })
+}
+
+const YES = /^(?:(?:yes|yeah|ok|okay|sure|great)[,! ]*)?(?:just do it|do it|keep (?:it|them|that|this)|yes|looks? good|perfect|use (?:it|this one))[.! ]*$/i
+const NO = /^(?:no|never ?mind|cancel|no thanks|discard(?: it| them)?|drop (?:it|them)|leave it(?: as it is)?)[.! ]*$/i
+const LOGO = 'A simple mark. Have a lawyer check a name or mark before you register it.'
+const NTH = ['first', 'second', 'third']
+const CHANGED = 'Your slate has changed since. Use Undo on the canvas to step back.'
+const CARD = { check: 'design-check', download: 'design-file', photos: 'photos', pictures: 'pictures' }
+const CARD_SAYS = { check: 'Here is what I looked at.', photos: 'Choose the photo.', pictures: 'These are free to use.' }
+const several = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0])
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+
+export function createDesignTalk(host) {
+  const memory = host.memory ?? {}
+  let choice = null, last = memory.last ?? null, watch = null, gone = false
+  const madeHere = memory.made ??= new Map() // page id → { make, starter, text }: the design it came from
+  const tell = () => { memory.last = last; if (gone) memory.wake?.(); else host.change({ choice, last }) }
+  const setChoice = (next) => { choice = next; tell() }
+  const leave = () => { watch?.leave(); watch = null }
+  const drop = () => { leave(); setChoice(null) }
+
+  function here() {
+    const nodes = host.nodes(), pages = readPages(nodes), ids = host.selected()
+    return { nodes, pages, selected: ids ? readSelected(nodes, ids, pages) : null, page: host.pageInView() }
+  }
+  const run = (id, input, { nodes, pages }, { target, named, kit = null }) => runDesignAction(id, input, { slate: { nodes }, pages, target, named, kit, can: host.can })
+
+  /**
+   * What a sentence does here, or null when it is not a design's: { reply, attach? } said and done · { does } the agent makes it
+   * for the page in view · { send, does? } other words to send. Nothing is charged for what this answers.
+   */
+  async function answer(message, { turn }) {
+    const words = String(message).trim(), at = here()
+    if (last?.slider) { last = { ...last, slider: null }; tell() }
+    if (choice && choice.phase !== 'finishing') {
+      if (YES.test(words)) return choice.source === 'keep' || choice.items.length === 1 ? pick(choice.items[0]?.key, { turn }) : { reply: `Which one? Say ${several(NTH.slice(0, choice.items.length).map((n) => `the ${n}`))}.` }
+      if (NO.test(words)) { drop(); return { reply: 'Gone. Nothing on your slate changed.' } }
+    }
+    const choosing = choice && ['making', 'choose'].includes(choice.phase) ? choice.items.map(({ name, also }) => ({ name, also })) : null
+    // what is said while a drawing waits is about that drawing, unless it names something else on the page
+    const drawn = choice?.source === 'drawing' && choice.phase === 'choose' ? choice : null
+    if (drawn && /^(?:(?:draw )?another(?: one| take)?|try again|three more|more|draw it again)[.! ]*$/i.test(words)) return more(null, { turn })
+    // (while the view is on the ones to choose from, the page they were made from is the page meant)
+    const found = matchDesignAction(words, { pages: at.pages, selected: at.selected, page: at.page ?? choice?.found?.target?.page ?? null, choosing, chosen: Boolean(last?.others), last: last?.ids ?? [] })
+    if (drawn && !(found && (found.named || ['pick', 'undo', 'draw', 'start'].includes(found.id)))) return redrawn(words, { turn })
+    if (!found && !choice) { const more_ = await toldMore(words, at, { turn }); if (more_) return more_ }
+    if (!found || found.id === 'start') return null
+    if (found.id === 'pick') return pick(choice.items[found.input.n - 1]?.key, { turn, then: found.input.then })
+    if (found.id === 'more') return found.input.back ? others({ turn }) : more(found.input.like ?? null, { turn, message: words })
+    if (choice?.source === 'run' && found.id !== 'undo') return { reply: `Choose one first, then I change it. You can say both: “the second one, ${words.charAt(0).toLowerCase()}${words.slice(1).replace(/[.!]+$/, '')}”.` }
+    if (found.ask) return { reply: 'Which page? Press it on the slate, then say it again.' }
+    if (choice) drop()
+    return doIt(found, at, { turn, message: words })
+  }
+
+  /** What a design was still without ("reply to 555 0100 by October 1"): put on it where it belongs. Null when it is something else. */
+  async function toldMore(words, { pages, selected, page: seen }, { turn }) {
+    const page = selected?.page ?? pages.find(({ id }) => id === seen) ?? (pages.length === 1 ? pages[0] : null)
+    if (!page || (selected && selected.kind !== 'page')) return null
+    const made = madeHere.get(page.id) ?? host.made?.()
+    if (!made?.starter) return null
+    const mates = [page, ...pages.filter((one) => one.id !== page.id && page.set && one.set === page.set)]
+    const more_ = await (await host.starters())?.moreSaid?.(made, words, mates)
+    if (!more_) return null
+    for (const one of mates) madeHere.set(one.id, { ...made, text: more_.text })
+    const said = more_.words.slice(0, 2).map((text) => `“${text.replace(/\s+/g, ' ')}”`), others_ = more_.pages.filter((one) => one.id !== page.id).map(({ name }) => name.toLowerCase())
+    return land(more_.plans, { say: `${several(said)} ${said.length > 1 ? 'are' : 'is'} on it now.${others_.length ? ` The ${others_.length > 2 ? 'other pages have' : `${several([...new Set(others_)])} ${new Set(others_).size > 1 ? 'have' : 'has'}`} it too.` : ''}` }, { turn, found: { target: { ids: [page.id], page: page.id } } })
+  }
+
+  /** One action, read or pressed, on the slate as it is. */
+  async function doIt(found, at, { turn, message }) {
+    let out = run(found.id, found.input, at, found)
+    if (out?.need === 'brand') out = run(found.id, found.input, at, { ...found, kit: await host.kit() })
+    if (!out) return null
+    if (out.agent) return ['rewrite', 'addWords', 'addPage'].includes(out.agent.does) ? { does: out.agent.does } : null
+    if (out.run?.kind === 'undo') return undo({ typed: true })
+    if (out.run?.kind === 'look') return { send: lookWords(at.pages.find(({ id }) => id === out.run.page), out.run.feel) }
+    if (out.run) return null
+    if (out.card) return card(out, at, { turn, message })
+    if (out.takes) {
+      const page = pageOf(at, found.target)
+      if (!out.takes.length) return { reply: 'I have no other for that. Say a color, a font or a feeling.' }
+      if (!page) return land([out.takes[0].ops], { ...out, say: `${out.takes[0].name}. Say “another” for a different one.` }, { turn, found })
+      const items = takesBeside(at.nodes, page, out.takes.map((take) => ({ ...take, also: paletteWords[take.id] ?? [] }))).map((one, i) => (out.takes[i]?.words ? { ...one, words: out.takes[i].words } : one))
+      setChoice({ turn, source: 'ops', phase: 'choose', items, chosen: null, message, found, yours: page.box, texts: textsOf(at.nodes, out.takes.flatMap(({ ops }) => ops)), seen: [...(found.input.skip ?? []), ...out.takes.map(({ id }) => id)] })
+      return { reply: out.say, attach: { type: 'design' } }
+    }
+    if (out.ops?.length && out.lands === 'keep') {
+      const items = keepShown(at.nodes, out.ops, out.pages ?? [pageOf(at, found.target)?.id].filter(Boolean))
+      setChoice({ turn, source: 'keep', phase: 'choose', items, chosen: null, message, found, ops: out.ops, say: out.say, yours: null, removes: ['remove', 'removePage'].includes(found.id) })
+      return { reply: `${out.say.replace(/ (?:is|are) gone\.$/, ': take that out?')} ${items.length ? 'It waits for your Keep.' : 'Say “do it”, or press Keep.'}`, attach: { type: 'design' } }
+    }
+    if (out.ops?.length) return land([out.ops], out, { turn, found })
+    return { reply: [out.ask ?? out.say, out.choices?.length ? `You can say: ${out.choices.join(', or ')}.` : ''].filter(Boolean).join(' ') }
+  }
+  /** What the notes said whose words a change replaces. */
+  function textsOf(nodes, ops) {
+    const ids = new Set(ops.filter((op) => op.changes?.text !== undefined).flatMap((op) => op.target.ids))
+    return Object.fromEntries(optionsOf(nodes).filter((o) => ids.has(o.id)).map((o) => [o.id, o.text]))
+  }
+  const pageOf = ({ pages }, target) => pages.find(({ id }) => id === target?.page) ?? pages.find((page) => target?.ids?.some((id) => id === page.id || page.parts.some((o) => o.id === id))) ?? null
+
+  /** Onto the slate as one step to undo. */
+  async function land(plans, { say, slider = null, pages = [], notes = null }, { turn, found = null, others = null, look = null }) {
+    await host.apply(plans, say)
+    await host.settled()
+    last = { turn, say, slider, found, ids: notes ?? found?.target?.ids ?? pages, others, undo: true, at: host.mark() }
+    if (pages.length || look) { const page = readPages(host.nodes()).find(({ id }) => id === (pages[0] ?? look)); if (page) { if (pages.length) host.choose(page.id); host.look(page.box) } }
+    // a phone shows a part of the page over the conversation: what changed is brought into it
+    else if (host.phone?.()) { const page = pageOf(here(), found?.target ?? { ids: last.ids }); if (page) host.look(page.box) }
+    tell()
+    return { reply: say, attach: { type: 'design' } }
+  }
+
+  /** What an agent's answer comes to: the action it named, landed as a press would, or a run that makes designs. */
+  async function take(answered, { turn, message }) {
+    if (answered.drawing) return drawingFor(answered, { turn, message })
+    if (answered.action) {
+      const at = here(), { id, input, target } = answered.action
+      return (await doIt({ id, input, target, named: true }, at, { turn, message })) ?? { reply: byHand(at.selected) }
+    }
+    return follow(answered, { turn, message })
+  }
+
+  // ---- the three to choose from ----------------------------------------------------------------------------------------
+
+  const runItem = (one, i) => ({ key: `n${one.n}`, n: one.n, name: one.name || `The ${NTH[i] ?? 'last'} one`, also: one.also ?? [], ours: one.ours ?? null, left: one.left ?? [], nodes: one.canvas.nodes, page: one.canvas.design, small: smallRun(one.canvas) })
+  function smallRun({ nodes, design }) {
+    const [page, ...parts] = optionsOf(nodes)
+    return smallPage(nodes, { id: page.id, options: page, box: design, parts })
+  }
+  function chooseWords(items) {
+    const ours = [...new Set(items.map((one) => one.ours).filter(Boolean))], left = [...new Set(items.flatMap((one) => one.left))]
+    return [items.length > 2 ? 'Three ways to do it. Which one?' : items.length === 2 ? 'Two ways to do it. Which one?' : 'Here it is. Use this one?',
+      ours.length === 1 ? `I added “${ours[0]}”. The rest is yours.` : ours.length ? 'Each has one line of mine. The rest is yours.' : '', left.length ? `Not on it: ${left.join('; ')}.` : ''].filter(Boolean).join(' ')
+  }
+
+  /** A run followed until there is one to look at: what it says then. It goes on after that, by itself. */
+  async function follow(answered, { turn, message, extra = '' }) {
+    leave()
+    last = null
+    const logo = /\blogo\b/i.test(answered.title ?? '')
+    setChoice({ turn, source: 'run', id: answered.id, label: answered.title, phase: 'making', step: 'idea', items: [], chosen: null, message, yours: null })
+    const mine = host.watch({ call: host.call, shareId: host.shareId, id: answered.id, onState(now) {
+      if (watch !== mine || !choice) return
+      const items = (now.takes?.length ? now.takes : now.n ? [{ ...now, n: now.n }] : []).map(runItem)
+      if (choice.phase === 'finishing') {
+        if (now.canvas && now.n) setChoice({ ...choice, step: now.step, items: [{ ...choice.items[0], ...runItem(now, 0), name: choice.items[0].name }] })
+        else setChoice({ ...choice, step: now.step })
+        const { turn: asked } = choice
+        if (!now.running) keepRun(choice.items[0], choice).then(({ reply }) => host.say(asked, reply), (error) => host.say(asked, words(error)))
+        return
+      }
+      const phase = now.running && now.state !== 'choose' ? 'making' : 'choose'
+      setChoice({ ...choice, phase, step: now.step, items })
+      if (items.length && phase === 'choose') host.say(turn, [extra, chooseWords(items), logo ? LOGO : ''].filter(Boolean).join(' '))
+      if (!now.running) watch = null
+    } })
+    watch = mine
+    const now = await mine.first
+    if (!now.n && !now.takes?.length) {
+      if (watch === mine) watch = null
+      if (choice?.turn === turn) setChoice(null)
+      return { reply: designEndWords({ ...now, label: answered.title }), failed: !(now.state === 'question' || now.reason === 'stopped') }
+    }
+    return { reply: choice?.phase === 'choose' ? [extra, chooseWords(choice.items), logo ? LOGO : ''].filter(Boolean).join(' ') : [extra, 'Here is the first. More are on their way.'].filter(Boolean).join(' '), attach: { type: 'design' } }
+  }
+  // ---- one drawing for the page ------------------------------------------------------------------------------------------
+
+  /** A drawing the agent made for a page: the page with it on, beside the page as it is. Each take and each change joins the others. */
+  function drawingFor(shown, { turn, message }) {
+    const { drawing } = shown, at = here(), page = at.pages.find(({ id }) => id === drawing.on?.pageId)
+    if (!page) return { reply: 'That page is gone, so the drawing went with it.' }
+    const placed = new Map((drawing.on.placed ?? []).map((one) => [one.candidateId, one.operations]))
+    const takes = drawing.candidates.filter((one) => placed.has(one.candidateId)).slice(-3).map((one) => ({ id: one.candidateId, name: one.title, ops: placed.get(one.candidateId) }))
+    const items = takesBeside(at.nodes, page, takes).map((one, i) => ({ ...one, name: takes.filter(({ name }) => name === one.name).length > 1 ? `${one.name} ${i + 1}` : one.name }))
+    if (!items.length) return { reply: 'That drawing does not fit on the page. Say it another way.' }
+    setChoice({ turn, source: 'drawing', id: shown.id, picked: drawing.picked, phase: 'choose', items, chosen: null, message, yours: page.box, target: page.id, own: Boolean(drawing.own) })
+    return { reply: items.length > 1 ? 'Here they are, on your page, beside yours. Which one? Or say what to change.' : 'Here it is, on your page, beside yours. Use it, or say what to change.', attach: { type: 'design' } }
+  }
+  async function redrawn(change, { turn }) {
+    const was = choice
+    const shown = await host.call('canvasConversation.redraw', host.shareId, was.id, change)
+    return choice === was ? drawingFor(shown, { turn, message: was.message }) : { reply: 'You went on to something else, so that drawing was left.' }
+  }
+  /** The drawing they chose, saved by the server as an ordinary note of the page and drawn here as their own step. */
+  async function keepDrawing(item, { turn, id, picked, target }) {
+    const before = host.mark()
+    if (item.key !== picked) await host.call('canvasConversation.pickDrawing', host.shareId, id, item.key)
+    leave()
+    setChoice(null)
+    await host.keep(id, null)
+    for (let i = 0; i < 40 && host.mark() === before; i += 1) await wait(host.beatMs ?? 150)
+    await host.settled()
+    const say = `${item.name}. Done, and on your page.`
+    last = { turn, say, slider: null, ids: [target], undo: host.mark() !== before, at: host.mark(), others: null }
+    tell()
+    return { reply: say, attach: { type: 'design' } }
+  }
+  const words = (error) => error?.reason || error?.message || 'That could not be done. Try again.'
+
+  /** One of them, chosen by a press, its number or its name. then: what else they said ("in green"), done right after. */
+  async function pick(key, { turn = choice?.turn, then = null } = {}) {
+    const was = choice, item = was?.items.find((one) => one.key === key)
+    if (was?.source !== 'keep' && !item) return { reply: 'I do not see that one. Press the one you want.' }
+    if (was.phase === 'finishing') return { reply: 'That one is being finished now.' }
+    if (was.source === 'drawing') return keepDrawing(item, { ...was, turn })
+    const others = was.items.filter((one) => one !== item)
+    if (was.source === 'run') {
+      const how = watch ? await host.call('canvasConversation.designPick', host.shareId, was.id, item.n) : 'made'
+      if (how === 'finish') {
+        setChoice({ ...was, turn, phase: 'finishing', step: 'finish', chosen: key, items: [item], others, then })
+        watch.now?.()
+        return { reply: `${item.name} it is. I am finishing it now.`, attach: { type: 'design' } }
+      }
+      return keepRun(item, { ...was, turn, others, then })
+    }
+    drop()
+    if (was.source === 'ready') return landReady(item, { turn, others, then })
+    const now = textsOf(host.nodes(), Object.keys(was.texts ?? {}).map((id) => ({ changes: { text: '' }, target: { ids: [id] } })))
+    const typed = Object.keys(was.texts ?? {}).find((id) => now[id] !== was.texts[id])
+    if (typed) return { reply: now[typed] === undefined ? 'Those words were taken out meanwhile, so I changed nothing.' : `Somebody changed those words meanwhile. They say “${wordsOf({ text: now[typed] }).slice(0, 60)}” now, so I left them. Ask again and I start from that.` }
+    const at = here(), source = was.source === 'keep' ? run(was.found.id, was.found.input, at, was.found) : null
+    // worked out again on the page as it is now: somebody may have changed it while this waited
+    const fresh = source ?? run(was.found.id, was.found.input, at, was.found)
+    const ops = was.source === 'keep' ? fresh?.ops : fresh?.takes?.find(({ id }) => id === key)?.ops ?? item.ops
+    if (!ops?.length) return { reply: fresh?.say ?? 'That page has changed. Ask for it again.' }
+    const done = await land([ops], { ...(was.source === 'keep' ? fresh : {}), say: was.source === 'keep' ? fresh.say.replace(/ It waits.*$/, '') : `${item.name}. Done, and on your slate.` },
+      { turn, found: was.source === 'keep' ? { ...was.found } : null, others: others.length && was.source === 'ops' ? { ...was, turn, items: others } : null, look: was.found.target?.page ?? null })
+    if (last && was.source === 'ops') last.ids = was.found.target.ids
+    return then ? andThen(then, done, pageOf(here(), was.found.target)?.id) : done
+  }
+
+  /** A design of a run, saved by the server as ordinary notes and drawn here as this person's own step. */
+  async function keepRun(item, { turn, id, label, others = [], then = null, message }) {
+    const before = new Set(readPages(host.nodes()).map((page) => page.id))
+    leave()
+    // the one they chose stays in sight until it is on the slate, so the slate is never empty in between
+    setChoice({ ...choice, turn, source: 'run', id, label, message, phase: 'finishing', step: 'keep', items: [item], chosen: item.key })
+    const shown = choice
+    let page = null
+    try {
+      await host.keep(id, item.n, label)
+      for (let i = 0; i < 120 && !page; i += 1) {
+        page = readPages(host.nodes()).find((one) => !before.has(one.id)) ?? null
+        if (!page) await wait(host.beatMs ? host.beatMs : 50)
+      }
+    } finally {
+      if (choice === shown) setChoice(null)
+      if (page) host.look(page.box)
+    }
+    await host.settled()
+    const say = `Done, and on your slate.${item.ours ? ` “${item.ours}” is mine. The rest is yours.` : ''} Say what to change, or press any part of it.`
+    last = { turn, say, slider: null, ids: page ? [page.id] : [], undo: Boolean(page), at: host.mark(), others: others.length ? { turn, source: 'run', id, label, message, phase: 'choose', items: others } : null }
+    if (page) { host.choose(page.id); nameIt(message, label) }
+    tell()
+    const done = { reply: say, attach: { type: 'design' } }
+    return then && page ? andThen(then, done, page.id) : done
+  }
+
+  /** A slate nobody named is called what was made on it is for, as one picked at the door is. */
+  function nameIt(message, label) {
+    const kind = plainDesign(message ?? '')?.id ?? startAsk(message ?? '')?.id ?? null
+    if (host.called) Promise.resolve(kind && host.starters()).then((lib) => host.called((kind && lib?.calledFrom(kind, lib.startersFit(kind, message).said)) || label)).catch(() => {})
+  }
+
+  /** "The second one, in green": the rest of the sentence, on the page that just landed, as a step of its own. */
+  async function andThen(then, done, pageId) {
+    const at = here(), said = then.replace(/^(?:but|and) /i, '').replace(/[.!]+$/, ''), others = last?.others ?? null, turn = last?.turn
+    const tries = [said, `make it ${said}`, `in ${said}`, `put it in ${said}`, `make the names ${said}`]
+    const found = tries.map((text) => matchDesignAction(text, { pages: at.pages, selected: readSelected(at.nodes, [pageId], at.pages), page: pageId, last: [] })).find((one) => one && !one.ask)
+    const colors = found ? null : paletteFor(said)
+    const out = found ? run(found.id, found.input, at, found) : colors ? run('colors', { palette: colors }, at, { target: { ids: [pageId], page: pageId } }) : null
+    const ops = out?.ops ?? out?.takes?.[0]?.ops
+    if (!ops?.length) return { ...done, reply: `Done, and on your slate. I could not do “${said}” with it: say it again now that it is there.` }
+    await land([ops], { say: `Done, and ${out.ops ? said : `${said}: ${out.takes[0].name}`}.` }, { turn, others })
+    return { reply: last.say, attach: { type: 'design' } }
+  }
+  const paletteFor = (said) => Object.keys(paletteWords).find((id) => id === said.toLowerCase() || paletteWords[id].includes(said.toLowerCase())) ?? null
+
+  /** Three more: of a run, a request of its own like the first; of colors or fonts, others than were shown. */
+  async function more(n = null, { turn = choice?.turn, message } = {}) {
+    const was = choice
+    if (!was) return null
+    if (was.source === 'run') {
+      const like = n ? was.items[n - 1] ?? null : null
+      const next = await host.call('canvasConversation.designMore', host.shareId, was.id, like?.n ?? null)
+      return follow({ ...next, title: next.title ?? was.label }, { turn, message: was.message, extra: like ? `More like ${like.name}.` : '' })
+    }
+    if (was.source === 'drawing') return redrawn(null, { turn })
+    if (was.source === 'ops') {
+      const at = here()
+      const found = { ...was.found, input: { ...was.found.input, skip: was.seen, ...(was.found.id === 'colors' && { feel: was.found.input.feel ?? null }) } }
+      const reply = await doIt(found, at, { turn, message: message ?? was.message })
+      return choice === was ? { reply: 'Those are all I have. Say a color, a font or a feeling.' } : reply
+    }
+    return { reply: 'Those are all I have ready-made.' }
+  }
+
+  // ---- after it landed ---------------------------------------------------------------------------------------------------
+
+  /** Undo below the reply, "undo that", or the slider's own. */
+  async function undo({ typed = false } = {}) {
+    if (last?.undo && host.mark() === last.at) {
+      const { turn, others } = last
+      await host.undo()
+      await host.settled()
+      last = { turn, others, ids: [], undo: false, slider: null }
+      tell()
+      return { reply: 'Back as it was.', turn }
+    }
+    if (typed && host.canUndo()) { await host.undo(); last = null; tell(); return { reply: 'Undone.' } }
+    return { reply: typed ? 'There is nothing of yours to undo.' : CHANGED, turn: last?.turn }
+  }
+  /** The same action with another number, in place of the step it made. */
+  async function slide(value) {
+    const { slider, found, turn } = last ?? {}
+    if (!slider || host.mark() !== last.at) return { reply: CHANGED, turn }
+    await host.undo()
+    await host.settled()
+    const at = here(), out = run(found.id, { ...slider.input, [slider.key]: value }, at, found)
+    if (!out?.ops?.length) { last = { ...last, undo: false, at: host.mark(), slider: { ...slider, value } }; tell(); return { reply: 'As it was.', turn } }
+    await land([out.ops], { say: out.say, slider: { ...slider, value } }, { turn, found })
+    return { reply: out.say, turn }
+  }
+  /** The ones not chosen, beside what is there now. */
+  function others({ turn = null } = {}) {
+    const back = last?.others
+    if (!back) return { reply: 'There are no others to bring back.', turn }
+    const nodes = host.nodes()
+    const items = back.source === 'ops' ? takesBeside(nodes, pageOf(here(), back.found.target) ?? { box: back.yours, parts: [] }, back.items.map(({ key, name, also, ops }) => ({ id: key, name, also, ops }))) : rowBeside(nodes, back.items)
+    if (!items.length) return { reply: 'That page is gone, so they went with it.', turn: last.turn }
+    last = { ...last, others: null }
+    setChoice({ ...back, turn: turn ?? back.turn, phase: 'choose', items, chosen: null })
+    return { reply: items.length > 1 ? 'Here are the others again. Yours stays.' : 'Here is the other one again. Yours stays.', turn: turn ?? back.turn, attach: { type: 'design' } }
+  }
+
+  // ---- no agent here -----------------------------------------------------------------------------------------------------
+
+  /** Finished designs in their words, when there is nobody to make one: null when there are none of this kind. */
+  async function ready(message, { turn, why = readyWhy({ error: 'ai-unavailable' }) }) {
+    const kind = plainDesign(message)?.id ?? startAsk(message)?.id ?? null
+    const lib = kind && await host.starters()
+    const { said, names } = lib ? lib.startersFit(kind, message) : { names: [] }
+    if (!names?.length) return null
+    const nodes = host.nodes(), found = []
+    for (const name of names.slice(0, 3)) {
+      const starter = await lib.loadStarter(name)
+      if (!starter) continue
+      const worded = { ...lib.wordStarter(starter, kind, said), made: { make: kind, starter: name, text: message } }
+      const only = worded.starter.pages.find(({ shape }) => shape.id === worded.page) ?? worded.starter.pages[0]
+      found.push({ key: name, name: starter.title ?? name, also: [], worded, only, small: only, page: { x: 0, y: 0, width: only.shape.width, height: only.shape.height }, nodes: [] })
+    }
+    if (!found.length) return null
+    const placed = rowBeside([{ options: { xPos: 0, yPos: 0, width: 1, height: 1 } }, ...nodes], found).map((one) => ({ one, plans: plansOf(lib, one, one.page) }))
+    // on an empty slate nothing has fetched the part of the engine that knows a page yet
+    for (const { plans } of placed) for (const plan of plans) await host.prepare?.(plan)
+    const items = placed.map(({ one, plans }, i) => {
+      const drawn = plans.reduce((all, plan) => afterOps(all, plan.operations), [])
+      const page = readPages(drawn)[0]
+      return { ...one, nodes: page ? pageCopy(drawn, page, { prefix: `ready${i + 1}-` }) : drawn }
+    })
+    setChoice({ turn, source: 'ready', phase: 'choose', items, chosen: null, message, yours: null })
+    return { reply: `${why} Change anything by hand.${kind === 'logo' ? ` ${LOGO}` : ''}`, attach: { type: 'design' } }
+  }
+  let nth = 0
+  const plansOf = (lib, { worded, only }, { x, y }) => lib.pagedPlans({ ...worded.starter, pages: [only] }, { at: { x, y }, prefix: `made${Date.now().toString(36)}${(nth += 1)}_` }).plans
+  async function landReady(item, { turn, others, then }) {
+    const lib = await host.starters(), nodes = host.nodes()
+    const [placed] = rowBeside(nodes, [item]), plans = plansOf(lib, item, nodes.length ? placed.page : item.page)
+    const id = plans[0].operations.find((op) => op.style?.page)?.ids[0]
+    const told = lib.toldOf(item.worded)
+    const done = await land(plans.map(({ operations }) => operations), { say: `Done, and on your slate. ${told}`, pages: id ? [id] : [] }, { turn, others: others.length ? { turn, source: 'ready', message: '', items: others } : null })
+    host.called?.(item.worded.called)
+    if (id) madeHere.set(id, item.worded.made)
+    return then && id ? andThen(then, done, id) : done
+  }
+
+  /** What to say when the server turned a request down because no agent is here: ready-made ones, or how to do it by hand. */
+  async function refused(error, message, { turn }) {
+    if (!readyFor(error)) return null
+    const none = NO_AGENT.includes(error.error), made = await ready(message, { turn, why: readyWhy(error) })
+    if (made || !none) return made
+    const { selected, pages } = here()
+    // something else to be made (a retro, a plan) is not the page's business: the usual words say it
+    if (/^\s*(?:please\s+)?(?:make|create|build|draw|start|set up|give (?:me|us)|add)\s+(?:(?:me|us)\s+)?(?:an?|another|some)\s/i.test(message)) return null
+    return pages.length && selected?.page ? { reply: `That needs the agent, and it is not on for you here. ${byHand(selected)}` } : null
+  }
+
+  /** A page's exact words in a message that asks for it another way. */
+  function lookWords(page, feel) {
+    const kind = startAsk(`make a ${page.name}`)?.label ?? 'poster', said = page.parts.map(wordsOf).filter(Boolean).map((text) => `“${text}”`)
+    return `Make ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind}, ${sizeWords(page.size)}, ${/look/.test(feel) ? 'in another look' : feel}. It says exactly ${said.join(', ')}`.slice(0, 1200)
+  }
+
+  function card(out, { pages, page, selected }, { turn }) {
+    const { card: name, props } = out
+    if (name === 'photos') { if (props.note) host.photos({ noteId: props.note }) }
+    if (name === 'share') return { reply: 'Here is who can see it.', attach: { type: 'sharePresent', match: { intent: props.anyone ? 'share.public' : 'share.copyLink', params: props.anyone ? {} : { role: 'view', copy: true }, typed: true } } }
+    if (name === 'present') return { reply: slidesOf(pages).length > 1 ? 'One slide for each page.' : 'One slide.', attach: { type: 'sharePresent', match: { intent: 'present.create', params: { brief: 'One slide for each page.' }, typed: true } } }
+    if (name === 'send') return { reply: 'Where should it go?', attach: { type: 'intent', intent: { intent: 'export.saveTo', card: 'save-to', args: { to: props.to } } } }
+    // a found picture goes into the photo it was asked for, or the page's first empty place for one
+    if (name === 'pictures' && !props.note) {
+      const on = pages.find(({ id }) => id === (selected?.page?.id ?? page))
+      const place = selected?.kind === 'photo' ? selected.notes[0] : on?.parts.find((o) => o.slot === 'picture' && !o.image && !o.isLocked)
+      if (place && !place.isLocked) props.note = place.id
+    }
+    const args = Object.fromEntries(Object.entries(props).filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value)))
+    const reply = name === 'download' ? args.print ? 'A PDF at its real size, sharp enough to print. Bleed and cut lines are not here yet, so tell your printer it has none.' + (args.perSheet ? ' It is one to a sheet: a print shop can set several on one.' : '') : 'Here is the file.' : props.behind ? 'Choose the photo, then say “put it behind the words”.' : CARD_SAYS[name] ?? 'Here it is.'
+    return { reply, attach: { type: 'intent', intent: { intent: `design.${name}`, card: CARD[name] ?? name, args } }, turn }
+  }
+
+  return {
+    answer, take, pick, more, undo, slide, others, ready, refused, drop, here,
+    /** An action pressed on a bar that has something to choose, to wait for or to say. */
+    press: (id, input, target, turn) => doIt({ id, input, target }, here(), { turn, message: '' }),
+    /** What the canvas draws of it, or null. */
+    canvas: () => (choice?.items.length ? { ...canvasOf(choice.items, choice.phase === 'finishing' ? choice.items[0].key : null), ...(choice.yours && { yours: choice.yours }) } : null),
+    /** "Keep it as it is", while one is being finished. */
+    enough: () => watch?.stop(),
+    leave() { leave(); choice = null },
+    close() { gone = true; leave() },
+    recall() { last = memory.last ?? null; tell() },
+    state: () => ({ choice, last }),
+  }
+}

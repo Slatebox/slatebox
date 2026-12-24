@@ -15,8 +15,8 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { drawnSlate } from './slate-view.mjs'
 import { waitingInText } from '../../imports/api/common/waiting-notes.mjs'
 import { audit } from '../audit/recorder.mjs'
-import { slateViewModel } from '../mcp/slate-view.mjs'
-import { ExportError, exportLane, exportSlateFile, FILE_FORMATS, FORMATS, waitingWarnings } from '../common/slate-export.mjs'
+import { slatePicture } from '../common/slate-picture.mjs'
+import { EXPORT_BUDGET_MS, ExportError, exportLane, exportSlateFile, exportTurns, FILE_FORMATS, FORMATS, waitingWarnings } from '../common/slate-export.mjs'
 import { EXPORT_FILE_TYPES, ExportRoomError, exportFileUrl } from './export-files.mjs'
 import { exportFileName, LAYOUTS, PAPER_IDS, PNG_SCALES } from '../../imports/api/common/export-layout.mjs'
 import { DIAGRAM_FORMATS, DiagramExportError, slateToDiagram } from '../../imports/api/common/diagram-export/index.mjs'
@@ -98,6 +98,14 @@ export async function runExport(principal, deps, make, { drawn = true } = {}) {
     throw exportProblem(error)
   }
 }
+
+/**
+ * A slate's picture file, for every surface that makes one (export_slate, the Drive save, a Canva graphic, an
+ * infographic's preview): drawn from slatePicture, so its drawings and warnings are in all of them alike.
+ * options: exportSlateFile's (format, scale, layout, paper, render). deadline: when its time is up, the reading of the slate included.
+ */
+export const makeSlateFile = async (slate, { deadline = Date.now() + EXPORT_BUDGET_MS, ...options } = {}) =>
+  exportSlateFile(await slatePicture(drawnSlate(slate), undefined, { pause: exportTurns({ deadline }) }), { name: slate.options?.name, shareId: slate.shareId, date: savedDate(slate), deadline, ...options })
 
 /** Keep a made file and answer with its address; note it in the team's activity log. */
 export async function deliverExport(principal, deps, slate, made, format) {
@@ -199,15 +207,12 @@ export default defineAction({
       }
     }
     const made = await runExport(principal, deps, (deadline) =>
-      exportSlateFile(slateViewModel(drawnSlate(slate)), {
+      makeSlateFile(slate, {
         format: input.format ?? 'pdf',
         scale: input.scale ?? 2,
         layout: input.layout ?? 'fit',
         paper: input.paper ?? 'letter',
-        name: slate.options?.name,
-        shareId: slate.shareId,
         link: slateLink(deps, slate),
-        date: savedDate(slate),
         deadline,
         ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),
       })

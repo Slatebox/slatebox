@@ -38,10 +38,10 @@ let signingKey = null
 // Pictures of the same version are the same picture: a few kept per process.
 const pictures = new Map()
 async function render(slate, footer) {
-  const { svg } = slateSvg(slate, { footer })
+  const { svg, leftOut } = slateSvg(slate, { footer })
   const key = createHash('sha256').update(svg).digest('hex')
   if (pictures.has(key)) return pictures.get(key)
-  const picture = await signedOffPicture(slate, footer, (drawn) => renderSvgToPng(drawn, { density: 72, timeoutMs: 30000, maxInputBytes: 24 * 1024 * 1024, limitInputPixels: 20e6 }))
+  const picture = { ...await signedOffPicture(slate, footer, (drawn) => renderSvgToPng(drawn, { density: 72, timeoutMs: 30000, maxInputBytes: 24 * 1024 * 1024, limitInputPixels: 20e6 })), leftOut }
   if (pictures.size >= 8) pictures.delete(pictures.keys().next().value)
   pictures.set(key, picture)
   return picture

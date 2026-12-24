@@ -1,9 +1,11 @@
 // The custom shape pane. Typing searches The Noun Project's icons (shapes.searchIcons: each one a
 // checked outline, normalised to a 0..100 box, with its credit); a picked icon goes on the selected
-// notes (one undo step) or on a new note, and into "Your shapes". "Create a custom shape with AI"
-// draws exactly one outline from the same words (the AI feature `shape`, counted like other AI
+// notes (one undo step) or on a new note, and into "Your shapes". "Create a custom shape with the agent"
+// draws exactly one outline from the same words (the feature `shape`, counted like other agent
 // use), shown first so it can be kept or drawn again. The library tabs reuse what you or your team
-// kept. Previews draw the outline as a `d` attribute only, never markup.
+// kept. Previews draw the outline as a `d` attribute only, never markup. "Describe a drawing" (DesignDrawingPane,
+// loaded when opened, where drawings are on: design/parts.mjs) draws a full-color picture from words instead, or changes
+// the one the selected note holds.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -32,6 +34,13 @@ import SearchIcon from '@mui/icons-material/Search'
 import { globalMessage } from '../../jotai/atoms'
 import { slateHere } from '../stylebar/useOutsideSearch'
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import { artOffer } from '../../../api/common/design-art/flag.mjs'
+import { drawingsHere } from '../../../api/common/design/parts.mjs'
+import { lazyInside as lazy } from '../../common/guarded'
+
+// Kinds of art, a design's own colors and hand, picture slots, and the person's drawings.
+const DesignDrawingPane = lazy(() => import('./DesignDrawingPane'))
+DesignDrawingPane.what = 'Describe a drawing'
 
 const viewBoxOf = (aspect = 1) => {
   const w = aspect >= 1 ? 100 : 100 * aspect
@@ -125,8 +134,10 @@ function SectionLabel({ children, id }) {
 /**
  * open, onClose; onApply(shape) puts { name, d, fillRule, aspect, textBox, id? } on the target;
  * target: 'new' (a new note) or the number of selected notes; fill / stroke colour the previews.
+ * slate: the open slate, where a described drawing goes; drawingNote: the selected note that holds a drawing, which opens
+ * on changing it.
  */
-export default function ShapeMaker({ open, onClose, onApply, target = 'new', fill, stroke, initialDescribe = '' }) {
+export default function ShapeMaker({ open, onClose, onApply, target = 'new', fill, stroke, initialDescribe = '', slate = null, drawingNote = null }) {
   const phone = useMediaQuery('(max-width:600px)')
   const setMessage = useSetAtom(globalMessage)
   const user = useTracker(() => Meteor.user(), [])
@@ -141,6 +152,7 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
   const [tab, setTab] = React.useState('mine')
   const [library, setLibrary] = React.useState([])
   const [applying, setApplying] = React.useState(false)
+  const [mode, setMode] = React.useState('shape')
   const input = React.useRef(null)
   const results = React.useRef(null)
   const latest = React.useRef(0)
@@ -161,8 +173,9 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
     if (open) {
       setDrawing({ busy: false, shape: null, problem: '' })
       setProblem('')
+      setMode(drawingNote ? 'drawing' : 'shape')
     }
-  }, [open])
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
     if (open) {
@@ -209,7 +222,7 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
   async function draw(fresh = false) {
     const describe = words.trim()
     if (!describe || drawing.busy) return
-    if (!signedIn) { setDrawing({ busy: false, shape: null, problem: 'Sign in to create shapes with AI.' }); return }
+    if (!signedIn) { setDrawing({ busy: false, shape: null, problem: 'Sign in to create shapes with the agent.' }); return }
     setDrawing({ busy: true, shape: null, problem: '' })
     try {
       const result = await call('shapes.generate', { describe, count: 1, fresh })
@@ -317,7 +330,7 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
           flexShrink: 0,
         }}
       >
-        <Typography id="shape-maker-title" variant="h6" component="h2" sx={{ flex: 1, fontSize: '1.0625rem', fontWeight: 600 }}>Custom shape</Typography>
+        <Typography id="shape-maker-title" variant="h6" component="h2" sx={{ flex: 1, fontSize: '1.0625rem', fontWeight: 600 }}>{!drawingNote ? 'Custom shape' : artOffer(drawingNote.options) === 'draw' ? 'Draw a picture' : 'Change the drawing'}</Typography>
         <IconButton aria-label="Close" onClick={onClose} sx={{ width: 40, height: 40 }}><CloseIcon /></IconButton>
       </Box>
       <Box
@@ -335,6 +348,17 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
           pb: 'max(20px, env(safe-area-inset-bottom))',
         }}
       >
+        {slate && !drawingNote && drawingsHere() && (
+          <Tabs value={mode} onChange={(_e, next) => setMode(next)} variant="fullWidth" aria-label="What to add" sx={{ minHeight: 40, flexShrink: 0 }}>
+            <Tab value="shape" label="Shapes and icons" sx={{ minHeight: 40, textTransform: 'none' }} />
+            <Tab value="drawing" label="Describe a drawing" sx={{ minHeight: 40, textTransform: 'none' }} />
+          </Tabs>
+        )}
+        {mode === 'drawing' && slate && drawingsHere() ? (
+          <React.Suspense fallback={<Skeleton variant="rounded" height={160} />}>
+            <DesignDrawingPane slate={slate} note={drawingNote} signedIn={signedIn} hasTeam={hasTeam} onDone={onClose} onSaid={(text) => setMessage({ visible: true, text, severity: 'info', autoHide: 6000 })} />
+          </React.Suspense>
+        ) : <>
         <Box component="section" aria-labelledby="shape-maker-icons" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           <Box component="form" role="search" onSubmit={(e) => { e.preventDefault(); runSearch(words) }}>
             <TextField
@@ -371,7 +395,7 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
               </Box>
             )}
             {searchState === 'done' && search.icons.length === 0 && (
-              <Typography variant="body2" color="text.secondary">No icons for “{search.q}”. Try other words, or create one with AI below.</Typography>
+              <Typography variant="body2" color="text.secondary">No icons for “{search.q}”. Try other words, or create one with the agent below.</Typography>
             )}
             {searchState === 'done' && search.icons.length > 0 && (
               <>
@@ -402,10 +426,10 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
             disabled={!hasWords || drawing.busy}
             sx={{ alignSelf: 'flex-start', minHeight: 40, textTransform: 'none' }}
           >
-            Create a custom shape with AI
+            Create a custom shape with the agent
           </Button>
           <Typography variant="body2" color="text.secondary">
-            {hasWords ? `Draws one shape of “${words.trim()}”.` : 'Type what you want above.'} Counted like your other AI use.
+            {hasWords ? `Draws one shape of “${words.trim()}”.` : 'Type what you want above.'} Counted like your other agent use.
           </Typography>
           {drawing.problem && <Typography variant="body2" color="error" role="alert">{drawing.problem}</Typography>}
           {(drawing.busy || drawing.shape) && (
@@ -472,6 +496,7 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
             </Box>
           </>
         )}
+        </>}
       </Box>
     </Drawer>
   )

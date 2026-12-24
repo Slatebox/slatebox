@@ -339,7 +339,8 @@ export function sourceLine(facts, used) {
       if (fact.approved === true) unsourced = true
       continue
     }
-    if (source.kind === 'computed') continue
+    // the person's own words are not a source to print on their page ("Source: Your words", sentence test, 2026-12-21)
+    if (source.kind === 'computed' || source.kind === 'person') continue
     let name = source.title || source.ref || ''
     if (!source.title && source.kind === 'url' && source.ref) {
       try {

@@ -12,6 +12,7 @@
 // can later drive the same turns from the same composer.
 import { tidyText } from './personal-facts.mjs'
 import { sensitive, questionCount } from './interview.mjs'
+import { designHere } from './design/flag.mjs'
 import { infographicsHere } from './infographics/flag.mjs'
 
 export const START_LIMITS = Object.freeze({
@@ -195,7 +196,9 @@ export function readPlan(args, { slateMode = false } = {}) {
     if (!why) { problems.push('Each board has a why: one line on what the person said that it fits.'); continue }
     // a drawing's brief goes to the drawing model as it stands: plain words only, no markup
     if (DRAWING_KINDS.includes(kind) && /[<>]/.test(brief)) { problems.push(`A ${kind} board's brief is plain words, with no < or >.`); continue }
-    boards.push({ kind, name, brief, why })
+    // the design the agent says this drawing is: "flyer", or several (design/request.mjs designOf)
+    const design = slateMode && designHere() && kind === 'slate' ? [readJSON(board.design)].flat().filter((label) => typeof label === 'string' && label.trim()).slice(0, 4) : []
+    boards.push({ kind, name, brief, why, ...(design.length && { design }) })
   }
   if (boards.filter((board) => DRAWING_KINDS.includes(board.kind)).length > START_LIMITS.slateBoards) problems.push('A plan holds at most one slate board (one drawing): a slate or an infographic.')
   const readLine = slateMode ? oneLine(raw.read, START_LIMITS.read + 1) : ''
@@ -258,7 +261,7 @@ export function readSuggestions(value) {
  * knows what it proposed): its title and each board's name, kind and why, in one bounded line.
  */
 export function planTurnText(plan) {
-  const boards = (plan?.boards || []).map((board) => `${board.name} (${BOARD_KIND_LABELS[board.kind] || board.kind}): ${board.why}`)
+  const boards = (plan?.boards || []).map((board) => `${board.name} (${board.design?.join(', ') || BOARD_KIND_LABELS[board.kind] || board.kind}): ${board.why}`)
   return `I proposed this plan: ${plan?.title || 'your slate'}. Boards: ${boards.join('; ')}. What would you change?`.slice(0, START_LIMITS.question)
 }
 
@@ -296,6 +299,8 @@ export const START_TALK_WORDS = Object.freeze({
   capped: 'I’ve read as many sites as I can today. I’ll go on with what you tell me.',
   // the first turn when Slatebox found sites a name in their words may mean: the agent's question must name one of them
   guess: 'Do you mean {hosts}? Tap the site and I’ll read it before we plan.',
+  // more than one design's brief holds: nothing of theirs is cut
+  designLong: 'That is more than I can put on one {kind}. Send me the final words in one message of up to {max} characters, and I’ll use those.',
   guessOther: 'Something else',
   guessSkip: 'Skip',
   outOfTurns: 'You’ve used today’s free agent turns. Everything on the canvas is saved.',
@@ -328,6 +333,10 @@ export const START_TALK_WORDS = Object.freeze({
 export const START_TALK_AUTO = Object.freeze({ askSeconds: 6, buildSeconds: 4 })
 /** The answer sent for the person when a question's wait runs out: the history carries it as their turn. */
 export const AUTO_GO = 'Go ahead with what I said so far.'
+/** What the "make the plan now" button says for them (StartTalkPanel.jsx). */
+export const PLAN_NOW = 'That is enough. Make the plan.'
+/** Words the page sent for the person: they mean go on, and are never part of what they asked for. */
+export const isGoOn = (text) => [AUTO_GO, PLAN_NOW].includes(String(text ?? '').trim())
 
 /**
  * The words a #brief slate that WAITS shows in the composer for one click — but only before the talk has begun. Once the

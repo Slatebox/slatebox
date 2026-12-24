@@ -71,6 +71,12 @@ test("below or beside the paths: 404 JSON or 405, never the app's page", async (
 });
 
 test("the served OpenAPI document names this server's absolute API base", async (t) => {
+  // with every part turned on: a server leaves the routes of the design studio out while it is off (studio-gate.test.mjs)
+  for (const name of ["SLATEBOX_DESIGN", "SLATEBOX_PHOTO_LINKS"]) {
+    const was = process.env[name];
+    process.env[name] = "1";
+    t.after(() => { if (was === undefined) delete process.env[name]; else process.env[name] = was; });
+  }
   const registry = createAppRegistry();
   const doc = buildOpenApi(registry);
   assert.deepEqual(doc.servers, [{ url: "/api/v1" }], "the generated document keeps the relative base");

@@ -19,7 +19,7 @@ import { KINDS } from './components/index.mjs'
 import { FALLBACK_STYLES } from './components/fallback-styles.mjs'
 import { LAYER, accentAt, cardPart, contrast, iconBadge, inkOn, mix, readable, textPart, typeOf, shapePart, pillShape, textStyle } from './components/parts.mjs'
 import { composePlate, illustratedPlan } from './plate.mjs'
-import { calloutChip } from './components/chrome.mjs'
+import { calloutChip, vectorDrawing } from './components/chrome.mjs'
 import { overlaps, MIN_NOTE } from './components/geometry.mjs'
 import { timelineAcross } from './components/timeline.mjs'
 import { lineWidth } from './components/text.mjs'
@@ -164,6 +164,9 @@ export function autoHero(content, ids = new Set()) {
   if (!sceneId) return null
   return { id: ids.has('hero') ? 'auto-hero' : 'hero', kind: 'hero', auto: true, data: { mode: 'vector', concept: concept.slice(0, 200), sceneId } }
 }
+
+/** Whether a hero has something to show: a picture, a drawing, or a kit scene that is about it. */
+export const heroDraws = (data, { sceneFor, scenes }) => data?.mode === 'raster' || Boolean(vectorDrawing(data || {})) || Object.hasOwn(scenes, data?.sceneId ?? sceneFor(data?.concept) ?? '')
 
 /** A portrait page's hero band, as a share of the page: as placed, at most after a growHero fix, and the least it gives back to. */
 // annotated: a hero its callouts point into (they need the room for their leaders), as every hero was before.
@@ -403,6 +406,8 @@ function compileAt(content, options, titleScale) {
       if (!result.problems.length) return result
     }
   }
+  // no drawing of its own and no kit scene about it: no picture, never a stock landscape (sentence test, 2026-12-21)
+  if (sections.hero && !heroDraws(sections.hero.data, base)) sections.hero = null
 
   const M = Math.round((wideFrame ? 64 : 60) * s)
   const more = fixes.some((f) => f.action === 'moreSpace') ? 1.4 : 1

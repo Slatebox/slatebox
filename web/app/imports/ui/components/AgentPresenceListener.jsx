@@ -28,7 +28,7 @@ import { DOCK_RESIZED } from './CanvasCornerDock'
 import { activityLine, agentsOnRoster, pendingCount, withWaiting, withoutRemoved } from '../../api/common/agent-roster.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
-import { expectOwnRuns } from '../../api/client/ownRuns.mjs'
+import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
 import { suggestionView } from '../../api/common/suggestion-view.mjs'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
@@ -101,14 +101,13 @@ export function coveredEdges(engine) {
   }
 }
 
-// The canvas each open slate draws on (AgentPresenceListener sets it). A Keep is this person's own change: the
-// run it saves is drawn on their canvas as one step of their undo history (ownRuns.mjs, SlateOperationListener
+// A Keep is this person's own change: the run it saves is drawn on their canvas (openCanvas, which this listener
+// names for ownRuns.mjs) as one step of their undo history (ownRuns.mjs, SlateOperationListener
 // draws it with ownStep), and on every other page as someone else's change. Discard saves nothing; an agent
 // action's Undo is that agent's own (per action), drawn as anyone else's change.
-const keepers = new Map()
 const decide = (shareId, input) => {
   const asked = Meteor.callAsync('suggestions.decide', { shareId, ...input })
-  const slate = input.decision === 'keep' ? keepers.get(shareId) : null
+  const slate = input.decision === 'keep' ? openCanvas(shareId) : null
   return slate ? expectOwnRuns(slate, asked, (out) => (out?.kept?.length ? out.revisions ?? out.revision : null)) : asked
 }
 /** Keep or Discard from outside the canvas (the conversation's SuggestionChoice): the same decision as the frame's buttons. */
@@ -150,8 +149,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   useEffect(() => {
     const shareId = slate?.shareId
     if (!shareId) return undefined
-    keepers.set(shareId, slate)
-    return () => { if (keepers.get(shareId) === slate) keepers.delete(shareId) }
+    return canvasOpened(shareId, slate)
   }, [slate])
   // The page holds the v1 facade; the engine's own slate (its svg.js canvas) is slate.v2.
   const engineOf = (s) => s?.v2 ?? s

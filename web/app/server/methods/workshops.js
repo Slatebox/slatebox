@@ -13,6 +13,7 @@ import { deletedSlates } from '../deleted-slates/meteor'
 import { runAIAction, showsAnswer } from '../metering/context.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
 import req from './ai/req'
+import { abortWords, choseTheirModel } from './ai/abort-words.mjs'
 import { surfaceOffFor } from './ai/ai-settings'
 import { prepareConstraintProposal } from '../../imports/api/common/workshop-constraints.mjs'
 import { constraintTool, constraintInstructions } from './workshop-constraint-draft.mjs'
@@ -42,6 +43,9 @@ async function guestRefused(user, feature) {
   // all the refusal carries goes with it: the pay action, and past a used-up allowance the next step (refusal-pay.mjs)
   return new Meteor.Error('guest', refusal?.code === 'guest' && refusal.message ? refusal.message : GUEST_AGENT_REASON, aiRefusalDetails(refusal))
 }
+
+// What a person reads when no draft came back, whatever the reason: their words are kept, and what to do next.
+const NO_DRAFT = 'I couldn’t finish that this time. Your words are still here: try again, or say it in one or two shorter lines.'
 
 function workshopChatTurn(input, map) {
   return runAIAction({ feature: map ? 'map-chat' : 'lane-chat', allOrNothing: true }, () => chatTurn(input, map))
@@ -137,7 +141,7 @@ async function chatTurn(input, map, forUser = null) {
     })
     if (turn.abort) {
       // a model that cannot do this, cannot be used, or a part an administrator turned off says so in its own words
-      if (turn.capability || turn.unusable || turn.disabled) throw new Meteor.Error('reply-unavailable', turn.abortMessage)
+      if (abortWords(turn)) throw new Meteor.Error('reply-unavailable', abortWords(turn))
       // The model called the tool; the change it proposed is one the board does not make. Said in the board's words,
       // which quote the agent's (a card it named): an answer, so the request counts.
       if (turn.rejected?.reason) throw showsAnswer(new Meteor.Error('reply-unavailable', 'That change could not be made: ' + turn.rejected.reason + ' Your board is still saved.'))
@@ -254,9 +258,10 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
     },
   })
   // a chosen model that cannot do this says so; a chosen model that failed is named, never replaced
-  if (plan.abort) throw new Meteor.Error('draft-unavailable', plan.capability || plan.unusable || plan.disabled ? plan.abortMessage : plan.chosen
+  // (abort-words.mjs: only a model they chose is named to them; its capability, else that it gave no draft)
+  if (plan.abort) throw new Meteor.Error('draft-unavailable', abortWords(plan) || (choseTheirModel(plan)
     ? `${plan.chosenLabel} could not return a usable draft. Check the model service and its tool-calling support, or choose another model in your AI settings.`
-    : 'The agent could not produce a valid draft. Revise the brief and try again.')
+    : NO_DRAFT))
   return parse(plan.toolCall.arguments)
 }
 

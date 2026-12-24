@@ -43,6 +43,9 @@ test("the plan gate is unchanged: only an account that may generate, with a pros
   assert.equal(aiQualifies({ canGenerate: true, message: "Intake → Review" }), false, "typed steps are drawn directly");
   assert.equal(aiQualifies({ canGenerate: true, message: "A -> B" }), false);
   assert.equal(aiQualifies({ canGenerate: true, message: "short" }), false);
+  for (const said of ["bolder", "thinner", "in red"]) assert.equal(aiQualifies({ canGenerate: true, message: said, page: true }), true, `on a page of a design, "${said}" is a change to it`);
+  assert.equal(aiQualifies({ canGenerate: true, message: "A -> B", page: true }), false);
+  assert.equal(aiQualifies({ canGenerate: false, message: "bolder", page: true }), false);
 });
 
 test("the direct path previews today's drawing as one plan, saves nothing, and Keep saves exactly it", async (t) => {

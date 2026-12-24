@@ -20,6 +20,7 @@ import { createTeamTransfer, createTicketStore } from '../web/app/server/team-ex
 import { mountTeamTransfer } from '../web/app/server/team-export/routes.mjs'
 import { createPlaceholderInvite } from '../web/app/server/team-export/invite.mjs'
 import { classifyUpload } from '../web/app/server/common/upload-kinds.mjs'
+import { citeWithPicture, pictureCreditOf } from '../web/app/imports/api/common/picture-credit.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 import { OVER, UNDER } from './drawing-samples.mjs'
@@ -330,6 +331,20 @@ test('isolation: a member in two teams brings to each team\'s export only what t
   db.users.rows.get(bob).teams = [{ orgId: A, owner: false }]
   const alone = await textOf(A)
   for (const word of ['Bob acme bot', 'Bob beta bot', 'Bob private draft']) assert.ok(alone.includes(word), `a one-team member's ${word} stays in the export`)
+})
+
+test('a team move stores a found picture under a new name, and its credit and license go with it', async () => {
+  const world = seed()
+  const url = `${CLOUD}/${world.aliceFile}`
+  const credit = { title: 'Lighthouse', by: 'Ada Painter', date: '1880', source: 'Art Institute of Chicago', page: 'https://www.artic.edu/artworks/1', license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' }
+  const options = world.db.slates.rows.get('slateA1').nodes[0].options
+  options.cite = citeWithPicture(null, url, credit)
+  const { bytes } = await exportBytes(world, world.A, { signer: signer() })
+  await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  const moved = world.db.slates.docs().find((slate) => slate.teamImportId && slate.options.name === 'Roadmap').nodes[0].options
+  assert.notEqual(moved.image, url)
+  assert.deepEqual(pictureCreditOf(moved), pictureCreditOf(options))
+  assert.match(pictureCreditOf(moved).line, /Lighthouse, Ada Painter, 1880\. Art Institute of Chicago\. CC0 1\.0\./)
 })
 
 test('the round trip: an export imports as a new hidden team with new ids, private slates, rules off and no secrets', async () => {

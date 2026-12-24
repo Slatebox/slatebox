@@ -21,6 +21,7 @@ import { pressFactCard, startFact, startRelayout } from './infographic-facts.mjs
 import { leftOutNotice } from '../left-out.mjs'
 import { unconfirmedNotice } from '../sign-off-words.mjs'
 import { KEEPER_RECIPE, namesKeeper } from '../sync-words.mjs'
+import { repoSyncWhere, syncedWhere } from './facilitation-words.mjs'
 
 const TRASH_DAYS = 30
 
@@ -143,16 +144,6 @@ export function settingNow(options = {}, key) {
     case 'defaultLineColor': return options.defaultLineColor || '#333333'
     default: return undefined
   }
-}
-
-/** The engine's update_slate keys for a settings change (followMe is not one: the page sends its own package). */
-export function engineSettingChanges(changes = {}) {
-  const out = {}
-  for (const [key, value] of Object.entries(changes)) {
-    if (key === 'autoResize') out.autoResizeNodesBasedOnText = value
-    else if (key !== 'followMe') out[key] = value
-  }
-  return out
 }
 
 async function saveSettings(ctx, changes, previous) {
@@ -281,12 +272,6 @@ function keeperOfSlate(recipes) {
 /** Where the recipes a chat looked through are: "in this slate's project", or also the ones keeping it from elsewhere. */
 const recipesWhere = (recipes) => (recipes.some((r) => r.elsewhere) ? 'in this slate\'s project or keeping this slate' : 'in this slate\'s project')
 
-/** "Slatebox/slatebox docs/architecture/billing.mmd @ 1a2b3c4, with changes waiting in its pull request". */
-export function syncedWhere(synced) {
-  const where = [synced?.repo || 'its repository', synced?.path].filter(Boolean).join(' ')
-  return `${where}${synced?.commit ? ` @ ${String(synced.commit).slice(0, 7)}` : ''}${synced?.pending ? ', with changes waiting in its pull request' : ''}`
-}
-
 /** The Sync to GitHub pull requests open in a project's recipes, one per pull request (recipes that share one name the first). */
 export function pullRequestsWaiting(recipes) {
   const seen = new Set()
@@ -309,16 +294,6 @@ async function recipeStatus(ctx, extra = {}, rows = null) {
 // ── Sync to GitHub (a recipe's slates kept in a repository) ─────────────────────────────────────
 // The refusal's details (over DDP they sit under details.details: web/app/server/actions/ddp.mjs).
 const detailsOf = (error) => error?.details?.details ?? error?.details ?? {}
-
-/** "acme/web docs/roadmap/, through a pull request you merge": where a recipe's slates go, in words. */
-export function repoSyncWhere(sync) {
-  if (!sync?.repo) return 'a repository you pick'
-  const repo = sync.repo === '@read' ? 'each repository it reads' : sync.repo
-  const where = [repo, sync.folder].filter(Boolean).join(' ')
-  if (sync.mode === 'branch') return `${where}, committed to ${sync.branch || 'its branch'}`
-  if (sync.mode === 'default_branch') return `${where}, committed to ${sync.branch || 'the default branch'} (no review)`
-  return `${where}, through a pull request you merge`
-}
 
 /**
  * The recipe the words name, in this slate's project or among the recipes that keep this slate from

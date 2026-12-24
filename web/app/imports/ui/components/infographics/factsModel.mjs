@@ -31,9 +31,12 @@ export const FACTS_WORDS = Object.freeze({
   badUrl: 'A source address starts with http:// or https://.',
 })
 
+// A found picture's credit is kept the same way (picture-credit.mjs isPictureFact, said again here so that the canvas
+// loads nothing for it) and is no fact of an infographic.
+const PICTURE_FACTS = ['slatebox-picture', 'slatebox-picture-file']
 const citeOf = (node) => {
   const o = node?.options || node || {}
-  const key = CITE_KEYS.find((k) => o[k] && Array.isArray(o[k].facts) && o[k].facts.length)
+  const key = CITE_KEYS.find((k) => o[k] && Array.isArray(o[k].facts) && o[k].facts.some((fact) => !PICTURE_FACTS.includes(fact?.id)))
   return key ? o[key] : null
 }
 

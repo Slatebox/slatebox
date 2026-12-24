@@ -2,6 +2,14 @@
 // size is still 20 while 3D is off), so exec:first, exec:fix and exec:noChange were captured again with
 // `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`; the diff in each is those comments of
 // the exec client's typings, nothing in it names 3D (off here), and every other site kept its bytes.
+// Designs made in steps (feat/beautiful-designs-1221, 2026-12-21): eleven sites born in the registry (prompts/design.mjs) and
+// recorded new (design:idea, :ideaRetry, :ideaAgain, :rough, :roughRetry, :main, :rest, :redraw, :stranger, :pick, :repair);
+// every site before them kept its bytes.
+// 2026-12-22: the design sites were captured again after their review (a price stays beside what it is for, every "no" is
+// kept, and the sentence and place for a photo are gone: those pages are drafted the older way). Every other site kept its bytes.
+// The agent says what is a design (train/designs-1222): with designs on (SLATEBOX_DESIGN, design/flag.mjs) the start talk's rules and
+// its propose_plan tool's `design` field say when to set it on a slate board and that a sheet to fill in by hand is a grid. Those three
+// start:talk sites (first, site, plan) are in start-talk-designs.golden.json; off, as here, every site kept its bytes.
 // Line label size (feat/edge-label-size-1217, r37 train): the engine's connector keys gained labelFontSize (8 to 72), so
 // the exec client's typings declare it and exec:first, exec:fix and exec:noChange were captured again with
 // `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`; the diff in each is that one
@@ -241,6 +249,7 @@ import { CODE_PROMPTS, CODE_SLOTS, PROMPT_IDS, prompts, promptRef, promptText } 
 import { promptFor } from '../web/app/server/ai-control/resolve.mjs'
 import { buildSnapshot, emptySnapshot } from '../web/app/server/ai-control/snapshot.mjs'
 import { generateShapes } from '../web/app/server/shapes/shape-core.mjs'
+import { createMemoryPlaces } from '../web/app/server/shapes/drawing-places.mjs'
 import { refinePrompt } from '../web/app/server/library/refine-ai.mjs'
 import { presentationPrompts } from '../web/app/server/methods/presentationRequest.mjs'
 import { SURFACES } from '../web/app/server/ai-control/catalogue.mjs'
@@ -251,7 +260,8 @@ const recorder = here('./ai-request-golden.mjs').pathname
 // The recorder loads app code, so it runs with one engine too (scripts/one-engine.mjs): a linked engine
 // checkout finds its peers (react, …) through the app, as in every suite.
 const oneEngine = here('./one-engine.mjs').href
-const run = (...args) => execFileSync(process.execPath, ['--no-deprecation', '--import', oneEngine, recorder, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+const runWith = (env, ...args) => execFileSync(process.execPath, ['--no-deprecation', '--import', oneEngine, recorder, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...env } })
+const run = (...args) => runWith({ SLATEBOX_DESIGN: '0' }, ...args)
 
 test('every prompt site sends the same bytes as before the prompts moved', () => {
   const golden = readFileSync(here('./fixtures/ai-request/prompt-sites.golden.json'), 'utf8')
@@ -260,6 +270,15 @@ test('every prompt site sends the same bytes as before the prompts moved', () =>
   for (const [site, request] of Object.entries(JSON.parse(golden))) assert.deepEqual(JSON.parse(now)[site], request, site)
   // the same text, in the same order: what reaches the provider
   assert.equal(now, golden)
+})
+
+test('designs on: the start talk is told what a design is, and nothing else it says changes with them', () => {
+  const golden = JSON.parse(readFileSync(here('./fixtures/ai-request/start-talk-designs.golden.json'), 'utf8'))
+  const on = JSON.parse(runWith({ SLATEBOX_DESIGN: '1' }, '--prompts'))
+  assert.deepEqual(Object.fromEntries(Object.keys(golden).map((site) => [site, on[site]])), golden)
+  // the exec client gains the design studio's own methods (scripts/exec-client-render.test.mjs); every other site is as it was
+  const off = JSON.parse(readFileSync(here('./fixtures/ai-request/prompt-sites.golden.json'), 'utf8'))
+  assert.deepEqual(Object.keys(off).filter((site) => JSON.stringify(on[site]) !== JSON.stringify(off[site])).sort(), ['exec:first', 'exec:fix', 'exec:noChange', ...Object.keys(golden)].sort())
 })
 
 test('every prompt in the registry is one those sites ask for, so the golden proves each one', () => {
@@ -294,7 +313,7 @@ test('a published version reaches the request; with none (or no snapshot) the bu
   const v3 = { ...v2, _id: 'shape.system@3', version: 3, body: 'Draw {{count}} outlines, simply.' }
   const sent = []
   const draw = () => generateShapes({ principal: { userId: 'ana' }, describe: 'a cloud', count: 2 }, {
-    request: async (opts) => { sent.push(opts); return { abort: true } }, run: (fn) => fn(), newId: () => 'id',
+    request: async (opts) => { sent.push(opts); return { abort: true } }, run: (fn) => fn(), newId: () => 'id', places: createMemoryPlaces({ perHour: 20 }),
   }).catch(() => {})
 
   use(snapshotWith({ heads: [{ _id: 'shape.system', surface: 'shape', kind: 'system', labels: { published: 2 } }], versions: [v2, v3] }))

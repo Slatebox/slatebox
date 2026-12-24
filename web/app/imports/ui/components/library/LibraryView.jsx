@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useNavigate } from '../../router'
-import { Box, Button, ButtonBase, Chip, IconButton, InputBase, Typography } from '@mui/material'
+import { Box, Button, ButtonBase, Chip, IconButton, InputBase, Typography, useMediaQuery } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import AddIcon from '@mui/icons-material/Add'
 import CallSplitIcon from '@mui/icons-material/CallSplit'
@@ -14,6 +14,12 @@ import { categoryLabel } from '../../../api/common/library-model.mjs'
 import { startGroup } from '../../../api/common/first-slate.mjs'
 import { startGoals } from '../../../api/common/start-goals.mjs'
 import ForYou from '../personal/ForYou'
+import { designHere } from '../../../api/common/design/flag.mjs'
+import held from '../../../api/common/design/held.mjs'
+import { lazyInside as lazy } from '../../common/guarded'
+
+const MakeDoor = lazy(() => import('../make/MakeDoor'))
+MakeDoor.what = 'What to make'
 
 // The library (library final.md §2.3): a view inside Ask Slatebox's conversation, in the panel's
 // 344px column and in the phone's sheet. Cards two to a row with a looping picture, a detail view
@@ -348,10 +354,18 @@ export default function LibraryView({ onBack, onAdd, onSay, onSend, onWhatCanItD
  * conversation with its question (onAsk); nothing is made before the person answers.
  * infographics: whether infographics are on here (Make an infographic shows only then).
  */
-export function FirstTurn({ onAdd, onOpen, onBrowse, onGoal, onAsk = null, onSend = null, build = null, infographics = false }) {
+export function FirstTurn({ onAdd, onOpen, onBrowse, onGoal, onAsk = null, onSend = null, build = null, infographics = false, text = '', all = false, onPicture = null }) {
+  const phone = useMediaQuery('(max-width:599.95px)')
   const navigate = useNavigate()
   const [more, setMore] = useState(false)
   if (build) return <BuildFirstTurn onSend={onSend ?? onGoal} />
+  // "What should we make?" (designs on): the same question and choices as the start page
+  const DOOR = designHere() ? held.ask?.DOOR : null
+  if (DOOR) return <Box component="section" aria-label="Opening message" sx={{ my: 1 }}>
+    <ChatTurn who="slatebox" as="div"><Typography variant="body2" component="span" sx={{ display: 'block', fontWeight: 600 }}>{DOOR.question}</Typography>
+      <Typography variant="body2" component="span" sx={{ display: 'block', color: 'text.secondary' }}>{DOOR.memberLine}</Typography></ChatTurn>
+    <React.Suspense fallback={<Box sx={{ minHeight: 300 }} />}><MakeDoor text={text} all={all} phone={phone} onAdd={onAdd} onAsk={onAsk} onPicture={onPicture} onBrowse={onBrowse} /></React.Suspense>
+  </Box>
   const firsts = ['retro', 'now-next-later', 'pros-cons', 'team-board'].map(catalogEntry).filter(Boolean)
   const goals = startGoals({ infographics })
   const go = goal => {

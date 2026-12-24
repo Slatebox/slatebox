@@ -141,8 +141,8 @@ test('off: a plan that only reads like one is not refused (a border drawn solid,
 engineTest('off: no schema, tool or refusal this server gives names solid or space3d, whatever the engine has', async (t) => {
   with3d(t, false)
   const names = (value) => JSON.stringify(value).match(/"solid":|space3d/g)
-  assert.ok(names(slateComponentsFor(true)), 'the engine has them')
-  assert.equal(names(slateComponentsFor(false)), null)
+  assert.ok(names(slateComponentsFor({ solids: true })), 'the engine has them')
+  assert.equal(names(slateComponentsFor({ solids: false })), null)
   assert.equal(names(withoutSolids(engine.SLATE_OPERATION_TOOL)), null)
   const described = withoutSolids(engine.describeOperations())
   assert.equal(names(described), null)
@@ -174,11 +174,11 @@ test('off: a read says nothing of what is stored for 3D, nor offers it as a fiel
 })
 
 engineTest('on: the published plan and a read carry both keys', async () => {
-  const on = JSON.stringify(slateComponentsFor(true).CanvasPlan)
+  const on = JSON.stringify(slateComponentsFor({ solids: true }).CanvasPlan)
   assert.match(on, /"solid":\{/)
   assert.match(on, /"space3d":\{/)
-  assert.ok(slateComponentsFor(true).SlateRead.properties.space3d)
-  assert.equal(JSON.stringify(slateComponentsFor(true).CanvasPlan), JSON.stringify(slateOperationPlanSchema()))
+  assert.ok(slateComponentsFor({ solids: true }).SlateRead.properties.space3d)
+  assert.equal(JSON.stringify(slateComponentsFor({ solids: true, design: true }).CanvasPlan), JSON.stringify(slateOperationPlanSchema()))
   const body = await reader(true)(storedPart, { role: 'EDIT', canEdit: true, isOwner: true })
   assert.deepEqual(body.space3d, { mmPerUnit: 0.1 })
   assert.deepEqual(body.nodes[0].solid, { kind: 'cut' })
@@ -222,10 +222,11 @@ test('a page draws fullPlan where there is one, and is sent it', () => {
   assert.equal(appliesToCanvas({ _id: 'r1', plan: plan() }), false)
   for (const canEdit of [true, false]) assert.equal(runFields(canEdit).fullPlan, 1)
   const listener = app('imports/ui/components/SlateOperationListener.jsx')
-  assert.match(listener, /plan: runPlan\(run\)/)
-  assert.doesNotMatch(listener, /run\.plan\b/)
+  assert.match(listener, /const plan = await knowsFonts\(runPlan\(run\)\) \? runPlan\(run\) : run\.plan\n/)
+  assert.match(listener, /\n              plan,\n/)
+  assert.equal(listener.split(/run\.plan\b/).length, 2, 'the other plan only for a page that does not have its font')
   // every place that saves a canvas plan's run splits it
-  for (const file of ['slate-operations', 'slate-import-core', 'slate-security']) assert.match(app(`server/actions/${file}.mjs`), /\.\.\.splitRunPlan\((?:result\.)?materializedPlan, (?:result\.slate|drawn)\)/, file)
+  for (const file of ['slate-operations', 'slate-import-core', 'slate-security']) assert.match(app(`server/actions/${file}.mjs`), /\.\.\.splitRun\((?:result\.)?materializedPlan, (?:result\.slate|drawn)\)/, file)
 })
 
 engineTest('on: a saved plan that sets 3D is kept twice, and its fullPlan draws what was saved', async (t) => {
@@ -644,7 +645,7 @@ engineTest('off: no note under 20 units is saved, previewed or described; on, on
     await assert.rejects(w.registry.run(agent, 'slates.applyOperations', { shareId: 'demo', expectedRevision: 0, plan: one, mode }, { mode }), (error) => error.status === 400 && /(width|height) must be a number from 20 to 5000/.test(JSON.stringify([error.message, error.details])))
   assert.deepEqual(w.slate('demo'), before)
   const least = (value) => new Set(JSON.stringify(value).match(/"(?:width|height)":\{[^{}]*?"min(?:imum)?":\d+,"max(?:imum)?":5000/g).map((each) => Number(each.match(/"min(?:imum)?":(\d+)/)[1])))
-  assert.deepEqual([least(slateComponentsFor(false)), least(slateComponentsFor(true)), least(withoutSolids(engine.describeOperations()))], [new Set([20]), new Set([2]), new Set([20])])
+  assert.deepEqual([least(slateComponentsFor({ solids: false })), least(slateComponentsFor({ solids: true })), least(withoutSolids(engine.describeOperations()))], [new Set([20]), new Set([2]), new Set([20])])
   // it is exactly what the engine says of itself when told so
   assert.deepEqual(withoutSolids(engine.describeOperations()), withoutSolids(engine.describeOperations({ noteMin: 20 })))
   with3d(t, true)

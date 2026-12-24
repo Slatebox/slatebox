@@ -10,7 +10,9 @@ const here = dirname(fileURLToPath(import.meta.url))
 const appTree = join(here, '../../web/app')
 // Meteor serves web/app/public from here; the app's fonts are in its fonts/ folder.
 const APP_FONTS = '/opt/slatebox/app/bundle/programs/web.browser/app/fonts'
-const APP_FONT_FAMILIES = readdirSync(join(appTree, 'public/fonts'), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name)
+const APP_FONT_FAMILIES = readdirSync(join(appTree, 'public/fonts'), { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name !== 'lib').map(entry => entry.name)
+// The fonts a slate asks for when it uses them: a folder each, with its license.
+const LIBRARY_FONTS = readdirSync(join(appTree, 'public/fonts/lib'), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name)
 
 // Read-only look inside the image, as root so that no directory is skipped.
 // No Slatebox process is started and the container has no network.
@@ -64,7 +66,7 @@ test('license notices say which parts are MIT and which are not', async () => {
     assert.ok(files.includes(`./${named}`), `NOTICE.md names ${named}, which is in the image`)
   }
   assert.match((await inside('head -c 400 /opt/slatebox/licenses/third-party/mongodb-server-third-party.md')).stdout, /MongoDB Third Party Dependencies/)
-  // Every bundled Google Fonts family is listed with its copyright and one of the two license texts.
+  // Every bundled family is listed with its copyright and one of the two license texts.
   const fonts = (await inside('cat /opt/slatebox/licenses/third-party/fonts.md')).stdout
   const families = (await inside("fc-list : family | tr ',' '\\n' | sort -u")).stdout.trim().split('\n')
   for (const family of ['Roboto', 'Caveat', 'EB Garamond', 'Permanent Marker', 'IBM Plex Mono']) {
@@ -80,6 +82,8 @@ test('license notices say which parts are MIT and which are not', async () => {
     assert.match(ofl, /Copyright/, `${family}/OFL.txt names the copyright`)
     assert.match(ofl, /SIL OPEN FONT LICENSE Version 1\.1/i, `${family}/OFL.txt is the OFL 1.1`)
   }
+  const kept = new Set((await inside(`cd ${APP_FONTS}/lib && ls -d */OFL.txt */LICENSE.txt`)).stdout.trim().split('\n').map(file => file.split('/')[0]))
+  for (const family of LIBRARY_FONTS) assert.ok(kept.has(family), `lib/${family} carries its license`)
   // The app's license is the repository's LICENSE as committed (the MIT License alone), and its
   // LICENSING.md beside it says the enterprise/ directory is under the Slatebox Enterprise License.
   const appLicense = (await inside('cat /opt/slatebox/licenses/slatebox-app-LICENSE.md')).stdout

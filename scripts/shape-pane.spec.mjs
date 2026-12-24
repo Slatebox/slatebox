@@ -3,7 +3,7 @@
 //   - typing searches icons (a stand-in for The Noun Project here) and shows them as tiles, with the credit;
 //   - clicking an icon puts it on a new note whose outline is stored normalised (a 0..100 box, never the
 //     canvas coordinates of where the note landed);
-//   - "Create a custom shape with AI" draws exactly one shape (a stand-in model answers), and Your shapes keeps it.
+//   - "Create a custom shape with the agent" draws exactly one shape (a stand-in model answers), and Your shapes keeps it.
 //   - every tile draws only its outline: no grey bar for the note's text (it read as a stray dash).
 //
 // The app must be started with settings that point the icon search and the shape model at the stand-in this
@@ -195,7 +195,7 @@ for (const { name, viewport } of SIZES) {
     expect(seen.searches.length).toBe(before + 1)
     expect(seen.signed, 'the API request is signed (OAuth 1.0a)').toBeGreaterThan(0)
     await expect(pane.getByRole('link', { name: 'Icons from Noun Project' })).toBeVisible()
-    await expect(pane.getByRole('button', { name: 'Create a custom shape with AI' })).toBeEnabled()
+    await expect(pane.getByRole('button', { name: 'Create a custom shape with the agent' })).toBeEnabled()
     expect(await inViewport(page, tiles.last()) || phone, 'the results are in view').toBe(true)
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-${name}-${viewport.width}-search.png` })
 
@@ -233,7 +233,7 @@ test('AI create draws exactly one shape, and Your shapes keeps it and the icon p
   // Icons first (the default), then the AI as the second choice, side by side.
   await expect(pane.getByRole('button', { name: 'Use a rocket' })).toBeVisible({ timeout: 20000 })
   const models = seen.models.length
-  await pane.getByRole('button', { name: 'Create a custom shape with AI' }).click()
+  await pane.getByRole('button', { name: 'Create a custom shape with the agent' }).click()
   const drawn = pane.getByRole('group', { name: 'Shape drawn' })
   await expect(drawn.getByRole('button', { name: 'Use this shape' })).toBeVisible({ timeout: 30000 })
   expect(seen.models.slice(models), 'one model call, asking for exactly one shape').toEqual([1])

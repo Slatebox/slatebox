@@ -3,7 +3,7 @@ import { Link as RouterLink } from '../../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { BOARD_KIND_LABELS, START_LIMITS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines } from '../../../api/common/start-interview.mjs'
+import { BOARD_KIND_LABELS, PLAN_NOW, START_LIMITS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines } from '../../../api/common/start-interview.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import PayNotice from '../PayNotice'
@@ -19,7 +19,6 @@ import { CARD } from '../../../api/common/card-tokens.mjs'
 // named (the server writes what it read, never the model), and proposes a plan: a drawing, smart components, or a mix.
 // Build it builds it on this slate; then Canvas.jsx gives the panel back to Ask Slatebox, with this talk kept above it.
 // The bundle check greps data-start-talk-panel.
-const PLAN_NOW = 'That is enough. Make the plan.'
 const CHANGE = 'Change something: '
 
 function PlanCard({ plan, onBuild, onChange, busy }) {

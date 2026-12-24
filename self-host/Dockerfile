@@ -124,6 +124,10 @@ RUN bash $SCRIPTS_FOLDER/build-meteor-bundle.sh
 # Brotli quality 11 beside every hashed JS and CSS file; server/precompressed-static.js serves them.
 RUN node $APP_SOURCE_FOLDER/scripts/precompress-static.mjs $APP_BUNDLE_FOLDER/bundle/programs
 
+# Meteor writes every public file once per browser build. The fonts a slate may ask for are the largest of them: the
+# build for older browsers reads the other's, so the image holds them once.
+RUN cd $APP_BUNDLE_FOLDER/bundle/programs/web.browser.legacy/app/fonts && rm -rf lib && ln -s ../../../web.browser/app/fonts/lib lib && test -s lib/names.json
+
 # The server's own source maps leave the bundle too: with them it held 834 MB of heap at rest, without them 290.
 RUN node $APP_SOURCE_FOLDER/scripts/server-source-maps.mjs $APP_BUNDLE_FOLDER/bundle/programs/server --keep /source-maps
 
@@ -216,29 +220,15 @@ COPY relay/src ./src
 COPY relay/LICENSE ./LICENSE
 
 # --- Fonts used when the server renders slate images --------------------------
-FROM node AS fonts
-ARG GOOGLE_FONTS="\
-Roboto:wght@400;700 \
-Courier+Prime \
-Indie+Flower \
-Abril+Fatface \
-Bangers \
-Caveat \
-EB+Garamond \
-IBM+Plex+Mono \
-IBM+Plex+Sans \
-IBM+Plex+Serif \
-PT+Sans \
-PT+Sans+Narrow \
-PT+Serif \
-Permanent+Marker \
-Roboto+Condensed \
-Roboto+Mono \
-Roboto+Slab"
-COPY self-host/build/fetch-fonts.mjs /build/fetch-fonts.mjs
-RUN node /build/fetch-fonts.mjs /out /fonts.md $GOOGLE_FONTS
-# The interface and note fonts are the app's own (web/app/public/fonts, each with its OFL.txt):
-# the app serves them at /fonts/, so a page view sends nothing to a font host.
+# The app's own font files (web/app/public/fonts, each family with its license) as TrueType: the build downloads no
+# font, and the app serves the same ones at /fonts/, so a page view sends nothing to a font host.
+FROM base AS fonts
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3-fonttools python3-brotli \
+ && rm -rf /var/lib/apt/lists/*
+COPY app/public/fonts/ /fonts/
+COPY app/scripts/system-fonts.py /build/system-fonts.py
+RUN python3 /build/system-fonts.py /fonts /out /fonts.md
 
 # --- MongoDB's notices for the libraries its programs embed --------------------
 # The official mongo image leaves its documentation out, so the notices come
@@ -271,7 +261,7 @@ COPY --from=cloudflared /out/cloudflared /opt/cloudflared/bin/cloudflared
 # container the host's updater.sh starts, with the Docker socket mounted, ever runs them.
 COPY --from=docker-cli /out/docker /opt/slatebox/libexec/docker
 COPY installer/ /opt/slatebox/installer/
-COPY --from=fonts /out/ /usr/share/fonts/googlefonts/
+COPY --from=fonts /out/ /usr/share/fonts/slatebox/
 RUN fc-cache -f
 
 COPY --from=relay /opt/slatebox/relay /opt/slatebox/relay

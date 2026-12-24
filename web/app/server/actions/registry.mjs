@@ -196,12 +196,18 @@ export function defineAction(definition) {
   if (definition.words != null && (typeof definition.words !== 'string' || !definition.words.trim() || definition.words.length > 400))
     fail(id, 'words is text of at most 400 characters')
 
+  // Inputs the method has everywhere (exec, describe, REST, the clients) and its listed tool does not show yet, for the
+  // same wait as heldTool. The tool still takes them.
+  const heldInputs = definition.heldInputs ?? []
+  if (!Array.isArray(heldInputs) || heldInputs.some((name) => !Object.hasOwn(definition.input?.properties ?? {}, name) || definition.input.required?.includes(name))) fail(id, 'heldInputs names optional inputs of its own')
+
   return Object.freeze({
     id,
     title,
     description,
     toolset,
     heldTool: definition.heldTool === true,
+    heldInputs: Object.freeze([...heldInputs]),
     words: definition.words || null,
     kind,
     readOnly: kind === 'read' || Boolean(definition.readOnly),
@@ -304,7 +310,8 @@ export function createRegistry({
   auditSpecs = {},
   audit = auditRecorder,
   // A feature this server has not turned on (createAppRegistry: infographics.* while SLATEBOX_INFOGRAPHICS is off):
-  // the action's refusal, or null. Asked on every call, so a flag read at start and one read later agree.
+  // the action's refusal, or null. Asked on every call, so a flag read at start and one read later agree, with the call
+  // ({ principal, input }), for an action only some of whose calls wait; without one it answers what a surface may list.
   gate = () => null,
 }) {
   const byId = new Map()
@@ -330,8 +337,8 @@ export function createRegistry({
   accept(actions)
   // A gated action (turned off on this server) is refused once the caller is admitted, before its input or slate is
   // read: who may call is answered first, so a token that may not call it hears that, as for any other action.
-  function refuseGated(action) {
-    const off = gate(action)
+  function refuseGated(action, principal, input) {
+    const off = gate(action, { principal, input: input && typeof input === 'object' ? input : {} })
     if (off) throw problem(off.status || 501, off.code || 'not_available', off.message)
   }
   // Whether an action is turned on here (the gated ones are left out of what a surface lists).
@@ -459,7 +466,7 @@ export function createRegistry({
     const meta = {}
     try {
       const principal = admit(action, caller)
-      refuseGated(action)
+      refuseGated(action, principal, rawInput)
       context.principal = principal
       // Tokens and visitors are always counted; anything that reaches an outside address
       // (openWorld) is counted per account for every caller, people included.
@@ -571,9 +578,23 @@ export function createRegistry({
     const action = byId.get(id)
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
     const principal = admit(action, caller)
-    refuseGated(action)
+    refuseGated(action, principal, input)
     const checked = action.precheck ? action.precheck(principal, input && typeof input === 'object' ? input : {}, { deps }) : null
     return checked && typeof checked.then === 'function' ? checked.then(() => principal) : principal
+  }
+
+  // Whether this caller has the right to what a call names (the slate, the drawing: the action's own load). Throws the
+  // refusal run would throw. The exec gate asks it of a change it is about to hold, so nobody is asked to agree to a change
+  // the caller may not make at all. An input run would refuse is left to run.
+  async function reaches(caller, id, rawInput = {}) {
+    const action = byId.get(id)
+    if (!action?.load) return
+    const principal = admit(action, caller)
+    const { mode: _ignored, ...input } = rawInput && typeof rawInput === 'object' ? rawInput : {}
+    for (const [name, schema] of Object.entries(action.input.properties))
+      if (input[name] === undefined && schema.default !== undefined) input[name] = schema.default
+    if (validate(action.input, input, components)) return
+    await action.load(principal, input, { action, deps, mode: 'save', now, idempotencyKey: null, resource: null })
   }
 
   // Whether this caller may send this call its input, asked before a large body is read (http.mjs): who calls, the action's
@@ -593,7 +614,7 @@ export function createRegistry({
     const action = byId.get(id)
     if (!action?.peek) return null
     const principal = admit(action, caller)
-    refuseGated(action)
+    refuseGated(action, principal, rawInput)
     const { mode: _ignored, ...input } = rawInput && typeof rawInput === 'object' ? rawInput : {}
     for (const [name, schema] of Object.entries(action.input.properties))
       if (input[name] === undefined && schema.default !== undefined) input[name] = schema.default
@@ -619,7 +640,7 @@ export function createRegistry({
     // What a surface lists as callable here: every action this server has turned on.
     available: () => [...byId.values()].filter(turnedOn),
     turnedOn: (id) => (byId.has(id) ? turnedOn(byId.get(id)) : false),
-    admits, mayStart,
+    admits, mayStart, reaches,
     peek,
     components,
     scopes,

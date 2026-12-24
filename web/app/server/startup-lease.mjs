@@ -62,6 +62,12 @@ export function createStartupLease({ locks, holder, now = Date.now, ttlMs = 5 * 
 }
 
 /**
+ * What a library run is recorded under: the build, and the parts of the library this server's settings turn on. A switch
+ * turned either way is then seeded at the next start, with no new build ({ starters: true } → 'sha+starters').
+ */
+export const seedBuild = (build, parts = {}) => [build, ...Object.keys(parts).filter((part) => parts[part])].join('+')
+
+/**
  * Run `seed` under the lease, once per build across the servers.
  *   lease     createStartupLease()
  *   name      the lease's _id

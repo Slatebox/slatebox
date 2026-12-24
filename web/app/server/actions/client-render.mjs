@@ -67,6 +67,8 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // LMS over LTI 1.3 and their class lists, one step a teacher asks for; a line of theirs would fold slates.*.
 // So are a teacher's classes and a district's school rosters (2026-12-03, classes.*, rosters.*): each one step a teacher
 // or a district admin asks for, never part of a slate script.
+// So are described drawings (2026-12-21, drawings.*): drawing a picture is one slow, metered model call and placing it
+// the step after; a line of theirs would fold slates.*.
 // So are library packages (2026-12-05, library.catalog, .package, .importPackage, .remoteCatalog, .setSync): bringing a
 // library item into a server, or the switch for it, is one step a person asks for, never part of a slate script; a line of
 // theirs would fold slates.*.
@@ -295,6 +297,8 @@ export const RESERVED_WORDS = new Set([
 // lists it, and the write modes a client method takes.
 function toolInput(action, components) {
   const input = inlineRefs(action.input, components)
+  // inputs the served lists do not show yet (registry.mjs heldInputs)
+  if (action.heldInputs?.length) input.properties = Object.fromEntries(Object.entries(input.properties).filter(([name]) => !action.heldInputs.includes(name)))
   const modes = action.modes.filter((mode) => mode !== 'propose')
   // As the client method and the contract: a write with more than one mode takes mode, even when propose (which a
   // typed tool never offers) leaves save alone (infographics.hero: save or propose).

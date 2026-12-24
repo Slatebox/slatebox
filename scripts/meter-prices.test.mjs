@@ -97,7 +97,7 @@ test('fixed prices, estimates and per-action ceilings', () => {
     architecture: 20_000,
     // Infographics (2026-12-02): one plan (a fact sheet, the content, a retry each and the vision check of its looks),
     // and one hero picture at its estimate (a picture has no token count: chargeProviderCall takes the estimate)
-    infographic: 45_000, 'infographic-hero': 80_000,
+    infographic: 45_000, 'infographic-hero': 80_000, design: 23_000,
     // Building courses with the agent (2026-12-03): one forced call proposing an outline or drafting one step
     'course-build': 8000,
     // Public courses (2026-12-03): one call of a public course build, on its own ledger (server/learn/public-caps.mjs),

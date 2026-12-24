@@ -36,10 +36,10 @@ const writeAction = (overrides = {}) => defineAction({
 const registryWith = (...extra) =>
   createRegistry({ actions: [...appActions, ...extra], components: appComponents, scopes: API_TOKEN_SCOPES });
 
-test("a method exists for each HTTP action an agent may call, except token management, exec itself, team moves, the activity log and the automation apps' presentation route", () => {
+test("a method exists for each HTTP action an agent may call, except token management, exec itself, team moves, the activity log, found pictures and the automation apps' presentation route", () => {
   const expected = appActions
     .filter((a) => a.mounts.http && a.principals.includes("agent"))
-    .filter((a) => !/^apiTokens\./.test(a.id) && !/^exec\./.test(a.id) && !/^teamMove\./.test(a.id) && a.id !== "slates.addPhoto" && a.id !== "presentations.createForSlate" && !/^audit\./.test(a.id))
+    .filter((a) => !/^apiTokens\./.test(a.id) && !/^exec\./.test(a.id) && !/^teamMove\./.test(a.id) && a.id !== "presentations.createForSlate" && !/^audit\./.test(a.id))
     .map((a) => a.id)
     .sort();
   assert.deepEqual(manifest.methods.map((m) => m.name), expected);
@@ -49,8 +49,12 @@ test("a method exists for each HTTP action an agent may call, except token manag
   assert.ok(NEVER_BOUND.some((rule) => rule.test("apiTokens.create")));
   // A move uploads an archive's bytes, which no script can send (exec-binding.mjs).
   assert.ok(NEVER_BOUND.some((rule) => rule.test("teamMove.start")));
-  // A photo (up to 8 MB) is more than a script or an MCP call carries: the phone app's and the API's door only.
-  assert.ok(NEVER_BOUND.some((rule) => rule.test("slates.addPhoto")));
+  // Restated (full parity, owner 2026-12-21): photos and found pictures are ordinary work, so a script has them. A photo is
+  // sent by its public address; their typed tools wait for the directory review (scripts/held-tools.mjs).
+  for (const id of ["slates.addPhoto", "pictures.search", "slates.addPicture"]) {
+    assert.ok(expected.includes(id), id);
+    assert.equal(registry.get(id).heldTool, true, id);
+  }
   assert.equal(manifest.methods.some((m) => m.name.startsWith("teamMove.")), false, "no team moves in client.json");
   // The activity log is the team admin's record, pulled by a SIEM; a script never carries it into a model.
   assert.ok(NEVER_BOUND.some((rule) => rule.test("audit.list")));

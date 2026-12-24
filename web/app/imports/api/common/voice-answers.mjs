@@ -37,15 +37,15 @@ const listOf = (items) => {
 
 /**
  * A preview waiting for Keep or Discard, as the screen shows it. heading: previewHeading or
- * drawingHeading's words; labels: what it adds; changes: [{ before, after }]; removed: [{ text }];
+ * drawingHeading's words; shown: previewShownLine; labels: what it adds, or paints anew (repaints); changes: [{ before, after }]; removed: [{ text }];
  * warnings: the warning sentences the screen shows; extra: the screen's own further lines
  * (previewSaidLine, previewKeepSentence).
  */
-export function previewAnswer({ heading = '', labels = [], changes = [], removed = [], warnings = [], extra = [] } = {}) {
+export function previewAnswer({ heading = '', shown = ANSWER_WORDS.shown, repaints = false, labels = [], changes = [], removed = [], warnings = [], extra = [] } = {}) {
   return sentences(
     String(heading).replace(/ · /g, ', '),
-    ANSWER_WORDS.shown,
-    labels.length ? `It adds: ${listOf(labels)}` : '',
+    shown,
+    labels.length ? `${repaints ? 'It paints' : 'It adds'}: ${listOf(labels)}` : '',
     changes.length ? `It rewrites ${changes.length === 1 ? '1 note' : `${changes.length} notes`}: ${listOf(changes.map((c) => `${c.before} becomes ${c.after}`))}` : '',
     removed.length ? `It removes ${removed.length === 1 ? '1 note' : `${removed.length} notes`}: ${listOf(removed.map((r) => r.text))}` : '',
     ...warnings,

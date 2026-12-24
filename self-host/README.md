@@ -99,6 +99,7 @@ Every setting is optional and is given with `-e NAME=value`.
 | `SLATEBOX_TUNNEL_TOKEN` | A Cloudflare Tunnel connector token. The container's cloudflared connects out to Cloudflare with it, which ends HTTPS for the `https://` `SLATEBOX_URL`: no ports to open, no certificates. `npx slatebox install --team-address <name>` gets one for `https://<name>.slatebox.team`; a tunnel in your own Cloudflare account works the same way. Built-in HTTPS is off with it. The token is passed to cloudflared in a private file, never to the app, and never written to the log. |
 | `SLATEBOX_MOBILE` | `on` or `off`: the Slatebox phone app. It needs an `https://` `SLATEBOX_URL` with a public name (never `http://` or localhost). Left out, a tunnel starts with phones on, and any other public https address lets an admin turn them on in Admin › Phones. `off` is final. Phones sign in on this server's own page; slates stay on this server and the app keeps a small offline copy. |
 | `SLATEBOX_SIGNUP` | `invite` or `open`: who can make an account. `invite`: only people a team invites (plus single sign-on, as `SLATEBOX_SSO_DEFAULT_ROLE` says); no guests. Left out: `invite` with a tunnel, `open` otherwise. |
+| `SLATEBOX_PICTURE_SEARCH` | `off`: nobody here can search for pictures and no search leaves this server; people still upload their own. Default `on`. See [Finding pictures](#finding-pictures). |
 | `SLATEBOX_REPO_MAP` | `on` turns on maps of public GitHub repositories at `/map`, for anyone who can open this server. Default `off`. Making one reads github.com from this server; with no internet access the page says so. `SLATEBOX_REPO_MAP_BLOCKED` names repositories (`owner/repo`) or owners with no map, separated by commas. See [docs/repo-maps.md](../docs/repo-maps.md). |
 
 A misspelled setting, or one in lower case, stops the container with the list
@@ -191,6 +192,79 @@ This server also fetches the Community integrations Slatebox reviewed from
 gallery. To stop it, set
 `SLATEBOX_SETTINGS='{"enterprise":{"cloudLibrary":false}}'`, or turn off
 everything the library fetches with `SLATEBOX_LIBRARY_SYNC=off`.
+
+## Finding pictures
+
+This is part of the design studio, which is still being built and is off. To turn the studio on, set
+`SLATEBOX_SETTINGS='{"design":{"on":true}}'`; to have it without these pictures, set
+`SLATEBOX_SETTINGS='{"design":{"on":true,"pictures":{"on":false}}}'`. While they are off, a picture
+search needs Google keys and is Google's alone.
+
+With them on, people here can search for pictures to use on a slate: **More › Picture** on a note, the
+slate's background, or "find a picture of a lighthouse" in Ask Slatebox. It needs no key and no account with a picture service; the person has to be signed in here.
+The pictures are public domain or CC0, from the Art Institute of Chicago, the Cleveland Museum of Art
+and The Metropolitan Museum of Art: free to use, also commercially. The museums free the work itself;
+people and brands shown in it may have rights of their own. A picture is copied into this server when
+someone picks it, and its credit and license stay on the note and inside the picture file.
+
+- This server asks the collections, over outbound https, only when someone searches or picks a
+  picture. It sends the search words and nothing about the person or this server (the collections see
+  that Slatebox is asking, and this server's own address). People's browsers never reach a collection.
+- The collections hold art, objects and older photographs, described in English. For present-day
+  photographs, make a free application at [Openverse](https://api.openverse.org) and put its two
+  values in `SLATEBOX_SETTINGS='{"pictureSearch":{"openverse":{"clientId":"…","clientSecret":"…"}}}'`.
+- Openverse does not check the licenses its photographs are listed under, so look at the page a
+  photograph is from before you rely on one.
+- Students, agents and presentations do not use these collections unless you turn them on for them.
+  Until then a student account and an agent have no picture search here, and presentations and the
+  agent's own notes come without found pictures (with Google keys they search Google, until Google
+  ends it on January 1, 2027). To turn the collections on for all of them, set
+  `SLATEBOX_SETTINGS='{"design":{"on":true},"pictureSearch":{"studentsAndAgents":true}}'`. All of
+  them then get only pictures
+  their museum has labeled with something plain, such as animals, plants, landscapes, buildings,
+  maps, vehicles or food. Pictures of people, sculpture, religion and myth are held back, and many
+  everyday words find nothing.
+- For everyone, pictures are held back by what the museums say of them: subject tags, kinds of work,
+  titles and descriptions that name nudity, bathing, gore, death or hate, and photographs that name a
+  child, a class or a playground. A print, drawing or painting that names a child is shown only when
+  the museum also says what the child is wearing. An age under 18 in a title, a label,
+  a tag or the short text for a picture names a child, wherever it stands ("at five", "aged V",
+  "6 ans"), and so does any number under 18 in the title of a portrait that is not a date, a count or
+  a number of a thing. "Little" with a first name does too. An age in hours, days, weeks or months is
+  a baby, which is never shown. Sculpture and figure studies come up only for searches that ask for
+  them, such as "marble bust".
+- That filter reads words, not pictures, so it can miss one. It does not read ages in a museum's
+  longer description, which are often the artist's, nor a bare number after a trade ("Dancer, 14", "A
+  Maid of Sixteen"), nor ages in languages other than English, French,
+  German, Italian, Spanish, Portuguese, Dutch and Latin. It also holds some harmless works: a photograph
+  of a quilting party, "The Little Pig Herd", a set of prints called "Twelve Months". Look at a
+  picture before you show it to a class.
+- The Art Institute of Chicago asks for a contact address with requests. Put one of yours in
+  `SLATEBOX_SETTINGS='{"pictureSearch":{"contact":"…"}}'` if you want them to write to you before
+  they limit this server. Only the Art Institute receives it. Without one it is given Slatebox's own,
+  info@slatebox.com.
+- To turn every picture search off, set `SLATEBOX_PICTURE_SEARCH=off`.
+
+## Photos from people without an account
+
+Someone who can edit a slate can make a link where anyone adds photos for it from their phone: a
+wedding, a class trip, a site visit. It is off. To turn it on, set
+`SLATEBOX_SETTINGS='{"design":{"on":true,"photoLinks":{"on":true}}}'`. The first `on` is the design
+studio, still being built, which the link is part of.
+
+- The page shows the slate's name and nothing else of it. Photos wait beside the slate until someone
+  who can edit it puts them on it or removes them. Removing one deletes its file at once.
+- A person can add 30 photos a day, a link takes 300 in all and 100 an hour, and one network address
+  120 a day. A link stops by itself after 30 days. Change the numbers beside
+  the second `on`: `perPersonDay`, `perLink`, `perLinkHour`, `perAddressDay` and `days`.
+- Every page has **Report this link**. When three people have reported it, the link stops, and only an
+  editor of the slate can start a new one. One network address counts once, so nobody can stop a link
+  alone; reports from an address this server cannot tell, such as one on your own network, count as one
+  between them. Each report that counts is one line in this server's log.
+- A photo's location is removed before it is kept. The address someone sends from is kept only as a
+  hash: one that changes every day, for the limit, and one with each report, which goes with the link.
+- Whoever has the link can add photos, so send it only to people you want photos from. You decide what
+  is kept on your server: nothing checks what a photo shows.
 
 ## The Slatebox library on your server
 

@@ -6,9 +6,10 @@
 // plan that puts back the "before" of each of those that still holds the "after"; a part someone else
 // has changed since is left as it is and listed in `left`. It is saved as any canvas plan is (the save
 // core, a receipt, drawn live on every open canvas), so a person watching sees it happen.
-import { NODE_KEYS, NODE_STYLE_KEYS, CONNECTOR_STYLE_KEYS, CONNECTOR_UNSET_KEYS, SLATE_KEYS, backgroundOf, readConnector } from 'slateboxjs/operations'
-import { NULLABLE_NOTE_KEYS, readWritableNote, writableValue } from './note-write.mjs'
-import { isMerged, space3dOf, stepFields } from '../common/solid-fields.mjs'
+import { NODE_STYLE_KEYS, CONNECTOR_STYLE_KEYS, CONNECTOR_UNSET_KEYS, SLATE_KEYS, backgroundOf, readConnector } from 'slateboxjs/operations'
+import { NULLABLE_NOTE_KEYS, readWritableNote, STEP_KEYS, writableValue } from './note-write.mjs'
+import { space3dOf } from '../common/solid-fields.mjs'
+import { isMerged, stepFields } from '../common/merged-fields.mjs'
 
 const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const nodesOf = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes : [])
@@ -109,6 +110,8 @@ export function stepPlan(record, current, direction) {
       // The step took this note away: it comes back, unless a note by this id is there again.
       if (now) { if (!same(now, to)) changedSince('note', id); continue }
       adds.push({ kind: 'add_nodes', count: 1, ids: [id], ...pick(to, ADD_KEYS), style: pick(to, NODE_STYLE_KEYS.filter((key) => writableValue(key, to[key]))) })
+      // a note that showed a picture comes back with it
+      if (to.photo && STEP_KEYS.includes('photo')) updates.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { photo: to.photo } })
     } else if (from && !to) {
       // The step made this note: it goes, unless someone else has changed it since.
       if (!now) continue
@@ -122,10 +125,10 @@ export function stepPlan(record, current, direction) {
     } else if (from && to) {
       if (!now) { changedSince('note', id); continue }
       const changes = {}
-      for (const key of Object.keys(NODE_KEYS)) {
+      for (const key of STEP_KEYS) {
         if (same(from[key], to[key])) continue
         if (isMerged(key)) {
-          // What the note is in 3D goes back one field at a time: another's change to one leaves the others to this step.
+          // What the note is in 3D or in a design goes back one field at a time: another's change to one leaves the others to this step.
           const step = stepFields(from[key], to[key], now[key])
           if (step.change) changes[key] = step.change
           if (step.left.length) changedSince('note', id, key)
@@ -133,7 +136,8 @@ export function stepPlan(record, current, direction) {
         }
         if (!same(now[key], from[key])) { if (!same(now[key], to[key])) changedSince('note', id, key); continue }
         // A value the note did not have before is taken off again where a plan can (null); else said, and left as it is.
-        if ((to[key] === null || to[key] === undefined) && NULLABLE_NOTE_KEYS.has(key)) changes[key] = null
+        // (a picture that cannot be written back is undefined, not null: the one there now stays)
+        if ((to[key] === null || (to[key] === undefined && key !== 'photo')) && NULLABLE_NOTE_KEYS.has(key)) changes[key] = null
         else if (to[key] === null || to[key] === undefined) left.push({ kind: 'note', id, key, reason: 'had no value of its own to put back' })
         // (an edit recorded before artwork was kept with its markup: it cannot be written back, so it stays)
         else if (!writableValue(key, to[key])) left.push({ kind: 'note', id, key, reason: 'recorded without its artwork to put back' })

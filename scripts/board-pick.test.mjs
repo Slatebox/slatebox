@@ -3,7 +3,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import '../web/app/imports/api/common/drawings.mjs'
 import { boardInMessage, boardNames, forTheSlate, pickBoard, whichBoard } from '../web/app/imports/api/common/board-pick.mjs'
+
+// Drawings are part of the design studio (design/parts.mjs): on here, as on a server that turned it on.
+process.env.SLATEBOX_DESIGN = '1'
 
 const board = (boardId, title, extra = {}) => ({ boardId, model: { title, lanes: [{ id: 'a', label: 'A' }] }, focus: null, selection: null, preview: null, ...extra })
 const retro = board('main', 'Retro')
@@ -76,4 +80,24 @@ test('the board chat adds a library entry beside the boards, and says "Add on a 
   assert.match(view, /full \? 'Add on a new slate' : 'Add'/)
   assert.match(view, /hasBoard \? 'Add beside the board'/)
   assert.doesNotMatch(view, /This slate already has a board/)
+})
+
+test('a picture goes to the slate, beside one board as beside two, unless its words name something on a board', () => {
+  const withFox = { ...sprint, model: { title: 'Sprint board', lanes: [{ id: 'todo', label: 'To do' }], cards: [{ id: 'c', label: 'Fox', laneId: 'todo' }] } }
+  const focused = { ...retro, focus: 'main' }
+  for (const boards of [[retro], [focused], [retro, sprint], [focused, sprint], [{ ...retro, selection: { kind: 'lane', id: 'a' } }, launch]])
+    for (const ask of ['draw a fox', 'draw a quokka', 'illustrate a tree', 'make an illustration of a whale', 'can you draw me a red bicycle?'])
+      assert.deepEqual(pickBoard(boards, ask), { slate: true, message: ask }, ask)
+  // its card, its title, its lane: that board reads the words first, on one board or two
+  for (const boards of [[withFox], [retro, withFox], [focused, withFox]]) assert.equal(pickBoard(boards, 'draw a fox').board, withFox)
+  assert.deepEqual(pickBoard([retro, withFox], 'draw an owl'), { slate: true, message: 'draw an owl' })
+  assert.equal(pickBoard([{ ...retro, model: { ...retro.model, title: 'Lighthouse' } }], 'draw a lighthouse at night').board.model.title, 'Lighthouse')
+  assert.equal(pickBoard([withFox], 'add a picture of a cat to this board').board, withFox)
+  assert.equal(pickBoard([retro, sprint], 'on the Sprint board, draw a fox').board, sprint)
+  // only the whole name counts: a card about a fox is not called Fox
+  const about = { ...withFox, model: { ...withFox.model, cards: [{ id: 'c', label: 'Buy a fox costume', laneId: 'todo' }] } }
+  assert.deepEqual(pickBoard([about], 'draw a fox'), { slate: true, message: 'draw a fox' })
+  // what is not a picture still goes where it did
+  for (const ask of ['draw a line from Fox to Owl', 'add a card called Fox', 'draw a conclusion']) assert.equal(pickBoard([withFox], ask).board, withFox, ask)
+  assert.equal(pickBoard([retro], 'draw a fox', retro).board, retro, 'a board the person picked is theirs')
 })

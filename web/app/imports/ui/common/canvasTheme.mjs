@@ -260,6 +260,22 @@ function noteBackdrop(path, view) {
 }
 
 /**
+ * The pages of a design under `root` (the engine names each with a label), as boxes on the screen. What lies on a page is
+ * read against that page, in the colors it was designed in, never against the canvas around it.
+ */
+function pageBoxes(root) {
+  // (a design that is only shown has the dashed line round it instead: conversation-preview.mjs PREVIEW_AROUND)
+  return [...[...root.querySelectorAll('[data-node-id] > [data-sb-page-label]')].map((label) => label.parentNode), ...root.querySelectorAll('[data-node-id^="preview-around"]')]
+    .map((page) => page.querySelector('[data-node-background-path]')?.getBoundingClientRect())
+    .filter((box) => box && box.width > 0 && box.height > 0)
+}
+const onPage = (pages, group) => {
+  if (!pages.length) return false
+  const { left, top, width, height } = group.getBoundingClientRect(), x = left + width / 2, y = top + height / 2
+  return pages.some((page) => x >= page.left && x <= page.right && y >= page.top && y <= page.bottom)
+}
+
+/**
  * Show the ink of every note, line and arrow under `root` as it reads on `scheme`'s canvas.
  * `scheme` 'dark' lifts ink that would vanish; any scheme shows the old default note as the new one.
  */
@@ -268,6 +284,7 @@ export function inkCanvas(root, scheme) {
   if (!view) return
   const touched = new Map()
   const bg = scheme === 'dark' ? CANVAS.dark.background : null
+  const pages = bg ? pageBoxes(root) : []
   root.querySelectorAll('[data-node-id]').forEach((group) => {
     const path = group.querySelector('[data-node-background-path]')
     const texts = [...group.querySelectorAll(':scope > text')]
@@ -290,7 +307,7 @@ export function inkCanvas(root, scheme) {
     }
     const { alpha, color } = noteBackdrop(path, view)
     // Words on a solid note are judged against it and left alone; a card shown dark lifts them.
-    if (alpha >= 0.99 && !paper) return
+    if ((alpha >= 0.99 && !paper) || onPage(pages, group)) return
     const backdrop = color ? mix(color, bg, alpha) : parseColor(bg)
     texts.forEach((t) => {
       const lifted = liftInk(t.getAttribute('fill'), backdrop, 4.5)
@@ -304,6 +321,11 @@ export function inkCanvas(root, scheme) {
     })
   })
   if (bg) {
+    // a page's name and size stand on the canvas, above the page
+    root.querySelectorAll('[data-sb-page-label] > text').forEach((words) => {
+      const lifted = liftInk(words.getAttribute('fill'), bg, 4.5)
+      if (lifted) paint(words, 'fill', lifted, touched)
+    })
     root.querySelectorAll('[data-connection-id]').forEach((line) => {
       const lifted = liftInk(line.getAttribute('stroke'), bg, 3, CANVAS.dark.line)
       if (lifted) paint(line, 'stroke', lifted, touched)

@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto'
 import { prepareShape } from 'slateboxjs/shapes'
 import { codePromptText, promptText, promptsKey } from '../ai-control/prompts/index.mjs'
+import { inPlace } from './drawing-places.mjs'
 
 export const SHAPE_FEATURE = 'shape'
 export const MAX_DESCRIBE = 200
@@ -15,10 +16,29 @@ export const DEFAULT_COUNT = 3
 // ShapeGenerations TTL index): a cached answer never hands out a candidate that expired.
 export const GENERATION_TTL_MS = 30 * 24 * 60 * 60 * 1000
 export const CANDIDATE_TTL_MS = GENERATION_TTL_MS
-// Drawings per person per hour, on every surface (canvas, chat, exec, MCP, HTTP).
+// Drawings and outlines per person per hour, on every surface (canvas, chat, exec, MCP, HTTP): drawing-places.mjs.
 export const DRAWINGS_PER_HOUR = 20
-export const RATE_LIMITED_MESSAGE = 'That is a lot of shapes for one hour. Try again a little later.'
+export const RATE_LIMITED_MESSAGE = 'That is a lot of drawing for one hour. Try again a little later.'
 export const UNAVAILABLE_MESSAGE = 'Could not draw that shape. Try describing it more simply.'
+
+/** Whether req.js sent this to a model: an administrator's or a policy's no, a missing model or no meter came before. */
+export const modelWasAsked = (response) => !response?.abort || Boolean(response.model && !response.disabled && !response.unmetered && !response.unusable)
+
+/**
+ * The model call, telling sent() once the request may have reached a model: by its answer, or because it threw (nothing
+ * says how far it got, so it counts).
+ */
+export async function askModel(request, sent) {
+  let response
+  try {
+    response = await request()
+  } catch (error) {
+    sent()
+    throw error
+  }
+  if (modelWasAsked(response)) sent()
+  return response
+}
 
 // The one tool the model answers with. Its description is a prompt (tool.propose_shapes,
 // server/ai-control/prompts/shape.mjs): shapeTool() sends the published one, SHAPE_TOOL holds the built-in.
@@ -207,6 +227,9 @@ export class ShapeProblem extends Error {
   }
 }
 
+/** The hourly limit's refusal, the same for a drawing and an outline: they share it. */
+export const tooMany = () => new ShapeProblem('rate_limited', RATE_LIMITED_MESSAGE, 429)
+
 /**
  * Draw shapes for a description.
  * deps: {
@@ -214,12 +237,13 @@ export class ShapeProblem extends Error {
  *   request(options, principal)  the model call; run(fn, principal) runs fn inside the metered
  *   AI action (runAIAction feature 'shape'); cache?: { get(key), put(doc) } (ShapeGenerations);
  *   model?: string | (principal) => string, the model that will serve (cache key only)
+ *   places: the hourly limit (drawing-places.mjs), a place taken before the model is asked
  *   newId(), now()
  * }
  * → { requestId, candidates: [{ candidateId, name, d, fillRule, aspect, textBox }], cached, charged }
  */
 export async function generateShapes({ principal, describe, count = DEFAULT_COUNT, fresh = false }, deps) {
-  if (!principal?.userId || principal.isAnonymous) throw new ShapeProblem('sign_in', 'Sign in to draw shapes with AI.', 401)
+  if (!principal?.userId || principal.isAnonymous) throw new ShapeProblem('sign_in', 'Sign in to draw shapes with the agent.', 401)
   const text = cleanDescribe(describe)
   if (!text) throw new ShapeProblem('invalid_request', `Describe the shape in 1 to ${MAX_DESCRIBE} characters.`)
   const wanted = Math.max(1, Math.min(MAX_COUNT, Number.isInteger(count) ? count : DEFAULT_COUNT))
@@ -236,9 +260,7 @@ export async function generateShapes({ principal, describe, count = DEFAULT_COUN
     }
   }
   // Only a new drawing counts toward the hourly limit (a cached answer is free).
-  if (deps.allowDrawing && !(await deps.allowDrawing(principal))) throw new ShapeProblem('rate_limited', RATE_LIMITED_MESSAGE, 429)
-
-  const shapes = await deps.run(async () => {
+  const shapes = await inPlace(deps.places, principal.userId, tooMany, (sent) => deps.run(async () => {
     const ask = async (missing, problems) => {
       const prompts = [shapeUserPrompt(text)]
       if (problems) {
@@ -247,12 +269,12 @@ export async function generateShapes({ principal, describe, count = DEFAULT_COUN
           content: [{ type: 'text', text: promptText('shape.retry', { problems: [...new Set(problems)].join(', '), missing }) }],
         })
       }
-      const response = await deps.request({
+      const response = await askModel(() => deps.request({
         system: shapeSystemPrompt(missing),
         prompts,
         functions: [shapeTool()],
         function_call: { name: SHAPE_TOOL.name },
-      }, principal)
+      }, principal), sent)
       if (response?.abort) throw new ShapeProblem('shape_unavailable', response.abortMessage || UNAVAILABLE_MESSAGE, 422)
       return readCandidates(response)
     }
@@ -266,7 +288,7 @@ export async function generateShapes({ principal, describe, count = DEFAULT_COUN
     }
     if (!kept.length) throw new ShapeProblem('shape_unavailable', UNAVAILABLE_MESSAGE, 422)
     return kept
-  }, principal)
+  }, principal))
 
   const requestId = deps.newId()
   const candidates = shapes.map((shape) => ({ candidateId: deps.newId(), ...shape }))

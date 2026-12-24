@@ -15,9 +15,7 @@ import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { safeFetch } from '../common/safe-fetch.mjs'
 import { SITE_USER_AGENT } from '../common/site-reader.mjs'
 import { readApart } from '../common/page-pool.mjs'
-import { exportSlateFile } from '../common/slate-export.mjs'
-import { slateViewModel } from '../mcp/slate-view.mjs'
-import { drawnSlate } from '../actions/slate-view.mjs'
+import { makeSlateFile } from '../actions/slate-export.mjs'
 import fetch from 'node-fetch'
 import { auxCredential, guardedFetch, resolveRequestConnection } from '../methods/ai/ai-settings'
 import { aiProviders } from '../config/index.cjs'
@@ -82,7 +80,7 @@ async function render(operations) {
     // in plans of at most 50 operations, as the engine takes them (a look past 50 is never left without its look)
     let slate = { options: { name: 'Preview' }, nodes: [] }
     for (const plan of plansOf(operations, 'Preview')) slate = applyNewPlan(slate, plan, { requireMatches: false }).slate
-    const out = await exportSlateFile(slateViewModel(drawnSlate(slate)), { format: 'png', scale: 1 })
+    const out = await makeSlateFile(slate, { format: 'png', scale: 1 })
     return Buffer.from(out.bytes)
   } catch (error) {
     console.warn('[infographics] preview not rendered:', error.message)

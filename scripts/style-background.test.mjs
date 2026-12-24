@@ -228,7 +228,9 @@ test('the Background control: Color, Gradient and Picture; upload through the on
   const images = read('server/methods/images.js')
   const ready = images.slice(images.indexOf('method[CONSTANTS.methods.images.searchReady]'), images.indexOf('async function searchForNote'))
   assert.match(ready, /if \(!user \|\| user\.isAnonymous\) return false/)
-  assert.match(ready, /return Boolean\(keys\?\.apiKey && keys\?\.engineKey\)/)
+  // Restated (open pictures, 2026-12-21): the open collections need no key, so only the operator's switch says no.
+  assert.match(ready, /return await pictureSourceNow\(\) !== 'off'/)
+  assert.doesNotMatch(ready, /return .*[kK]ey/)
   // Found pictures are offered only when a background may show them; the dim starts where words read.
   assert.match(parts, /filter\(\(item\) => isPictureUrl\(item\.link\)\)/)
   assert.ok(DIM_DEFAULT > 0 && DIM_DEFAULT <= 0.5)

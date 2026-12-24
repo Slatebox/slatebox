@@ -7,10 +7,11 @@ import { routeChatIntent, routeNeedsVendors } from '../common/chat-intents/route
 import { intentReply, storedIntent } from '../common/chat-intents/index.mjs'
 import { importReply } from '../common/chat-intents/import.mjs'
 import { openCard } from '../common/chat-intents/share-present-cards.mjs'
-import { startIntent } from '../common/chat-intents/facilitation-run.mjs'
+import { startIntent } from '../common/chat-intents/facilitation-later.mjs'
 import { enterpriseState } from '../common/edition.mjs'
 import { roomsHere } from '../common/rooms/flag.mjs'
 import { enterpriseSlots } from './enterprise-slots.mjs'
+import { amStudentSomewhere } from './studentSomewhere.js'
 import { liveCanOpen } from './chatActions'
 import { chatCard } from '../../ui/components/chat-cards/import-cards.jsx'
 
@@ -36,7 +37,7 @@ export function createIntentRouter({ shareId }) {
         importUnavailable: enterpriseSlots.get('chat.importUnavailable') || [],
         acceptImportCard: name => Boolean(chatCard(name)),
         rooms: roomsHere(), live: liveCanOpen(), places: enterpriseState(Meteor.settings).unlocked,
-        vendors: found, onSlate, shareId, integrations: integrationsOpen(), board, boardOwns,
+        vendors: found, onSlate, shareId, integrations: integrationsOpen(), student: amStudentSomewhere(), board, boardOwns,
       })
     },
     async answer(routed, { typed = true, session, context }) {

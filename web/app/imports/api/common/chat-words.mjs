@@ -80,6 +80,8 @@ const infographicTitle = (draft) => {
   return typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '') : ''
 }
 
+const plainTitle = (title) => String(title || 'a drawing').replace(/[.!?]+$/, '')
+
 function drawingReply(draft, labels) {
   // an infographic is named by its title, never listed note by note (its notes are its sections' words)
   const title = infographicTitle(draft)
@@ -96,7 +98,10 @@ function drawingReply(draft, labels) {
  * own add message ("Add a retro"), when the catalogue is to hand: it names the board as people say it.
  */
 export function keptReply(draft, { addSay = null } = {}) {
+  if (draft.format === 'design') return `Added the ${draft.title || 'design'}. Every word and shape on it can be changed.`
   const labels = draft.labels ?? []
+  if (draft.repaints) return stop(`Gave ${draft.repaints} ${plural(draft.repaints, 'drawing')} the design’s colors${labels.length ? `: ${labels.length > LISTED ? `${labels.slice(0, LISTED).join(', ')} and ${labels.length - LISTED} more` : listWords(labels)}` : ''}`)
+  if (draft.drawing) return stop(draft.drawing.change ? `Changed the drawing: ${plainTitle(labels[0])}` : `Added a drawing: ${plainTitle(labels[0])}`)
   if (draft.component) return componentReply(draft, labels, addSay)
   if (draft.said) return asSentence(draft.said)
   if (draft.format === 'lanes') return workshopReply(draft, labels)
@@ -110,7 +115,9 @@ export function keptReply(draft, { addSay = null } = {}) {
 // A plan the agent drafted that still broke the canvas's rules after its repairs (`problems`, grouped by
 // exec-chat) is said in one plain sentence with what to try, never as the checker's list of operations.
 // `builder`: the slate is building a smart component, whose first turn offers shapes to start from.
-export function chatUnavailableWords(error, { builder = false } = {}) {
+export function chatUnavailableWords(error, { builder = false, design = null } = {}) {
+  // a flyer, a menu, a card: what happened and what to do, with nothing about programs, plans or models
+  if (design) return `I couldn't finish the ${design} this time. Your words are still here: try again, or tell me in one line what it must say.`
   if (error?.reason === 'placeholder') return 'Slatebox\'s agent drafted only placeholder notes for that, so nothing was added. Try again, or name what the notes should say, for example "web app, API, database, queue and workers".'
   if (error?.reason === 'no_change') return 'Slatebox found nothing to change on this slate for that. Say what to add or change, for example "add three notes about the launch".'
   if (error?.reason === 'failed' && planRefusal(error)) {
@@ -140,6 +147,24 @@ function draftProblem(error) {
   return 'didn\'t follow the canvas\'s rules'
 }
 
+// What Ask Slatebox says while a design is made in steps (server/design), by the step it is at. `shown`: a whole one is on
+// the canvas already, and may be kept at any moment.
+const DESIGN_STEPS = { idea: 'Finding an idea…', draw: 'Trying a few ideas…', look: 'Looking at them side by side…', finish: 'Finishing the best one…', repair: 'Looking once more…' }
+export const designStepWords = (step, { shown = false } = {}) => `${DESIGN_STEPS[step] ?? 'Finishing…'}${shown ? ' You can keep this one now.' : ''}`
+
+/** What the person is told about a design's words: the line written for them, and what of theirs is not on it. */
+export const designWordNotes = ({ ours = null, left = [] } = {}) => [
+  ...(ours ? [`I wrote one line for you: “${ours}”`] : []),
+  ...(left?.length ? [`Not on it, from what you gave: ${left.join('; ')}. Add it after you keep this, or ask again.`] : []),
+]
+
+/** What it says when none was made: they stopped it, it asks for what is missing, or it did not come out. */
+export function designEndWords({ state, reason, question, label = 'design' } = {}) {
+  if (state === 'question' && question) return question
+  if (reason === 'stopped') return 'Stopped. Nothing was added.'
+  return chatUnavailableWords(null, { design: label })
+}
+
 /**
  * What Ask Slatebox says while the next drawing waits for the draft burst to free up (canvasConversation.preview
  * refuses with retryAfterMs): a moment, counted down in seconds, never a dead "please wait a minute".
@@ -162,6 +187,15 @@ export const DRAFT_WAIT_GAVE_WAY = 'I didn\'t start this drawing: your newer req
  * and "Preparing the preview…" alone for a minute reads as stuck.
  */
 export const PREVIEW_WAIT_STEPS = Object.freeze([8000, 25000, 50000])
+
+/** The same while the agent draws a picture asked for in words (drawings.mjs drawingAsk). */
+export const drawingWaitWords = (ms) => ((Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Drawing it. This can take up to a minute.' : 'Still drawing. Cancel to stop, or ask for something simpler.')
+
+/** Beside Keep while another take of a drawing, or a change to it, is being made: Keep waits for it. */
+export const REDRAWING_WORDS = 'Drawing the next one. Keep the one you want when it is done.'
+
+/** The same while the agent chooses between notes and a picture, and makes the one it chose (drawings.mjs drawingRead 'unsure'). */
+export const eitherWaitWords = (ms) => ((Number(ms) || 0) < PREVIEW_WAIT_STEPS[0] ? 'Preparing the preview…' : (Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Slatebox\'s agent is working on it. This can take a minute or two.' : 'Still working on it. Cancel to stop, or ask for something smaller.')
 
 /** What Ask Slatebox says after ms of drafting a preview: what is happening, then that a big drawing takes longer. */
 export function previewWaitWords(ms) {

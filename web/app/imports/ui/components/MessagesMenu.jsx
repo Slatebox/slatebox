@@ -21,18 +21,11 @@ import Box from '@mui/material/Box'
 import CONSTANTS from '../../api/common/constants'
 import { Messages } from '../../api/common/models'
 import { RESOLVED_WORDS, messageLinks } from './messageLinks.mjs'
+import { unreadColor, useUnreadNotifications } from './unreadNotifications'
 
 // A message's dialog (the confirm dialog, its own root): loads when a message that opens one is clicked, never in a
 // page's first load (perf/app-eager-headroom-1217).
 const showModal = (props) => import('../common/confirm').then(({ default: confirmService }) => confirmService.show(props))
-
-// The unread count is the notifications this list shows: system messages, nothing else.
-export function useUnreadNotifications() {
-  return useTracker(() => Messages.find({ type: CONSTANTS.messageTypes.system, read: false }).count())
-}
-
-// Readable on the dark and light header alike (about 4.8:1 against white text).
-export const unreadColor = '#c2412d'
 
 // Opening a notification (its slate, its details) counts it as read.
 const markRead = (message) => { if (!message.read) Messages.updateAsync({ _id: message._id }, { $set: { read: true } }).catch(() => {}) }

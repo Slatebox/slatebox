@@ -1,0 +1,14 @@
+// How wide a line of a page's words comes out, for the design check on the server (actions/designs.mjs): with the font files
+// the server draws with (common/note-fonts.mjs), so a design just made, or changed by an agent, is checked like one a canvas
+// has laid out.
+import { noteFont } from '../common/note-fonts.mjs'
+
+const weightOf = ({ fontWeight }) => (fontWeight === 'bold' ? 700 : Number(fontWeight) || 400)
+
+/** (line, the note's options, size) → its width in slate units. */
+export function designMeasure(line, options, size) {
+  const font = noteFont({ family: options.fontFamily ?? '', weight: weightOf(options), italic: options.fontStyle === 'italic' })
+  const words = String(line).split(' ')
+  // letters stand apart by a share of their size (slateboxjs core/Typography.ts letterSpacing)
+  return (words.reduce((sum, word) => sum + (word ? font.width(word, Boolean(options.letterSpacing)) : 0), 0) + (words.length - 1) * font.space + [...String(line)].length * (Number(options.letterSpacing) || 0)) * size
+}

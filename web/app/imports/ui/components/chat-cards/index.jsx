@@ -25,6 +25,18 @@ MyCoursesCard.what = 'My courses'
 // Classes reads the teacher's classes (classes.list): its own chunk too.
 const ClassesCard = lazy(() => import('./ClassesCard'))
 ClassesCard.what = 'Your classes'
+// Find a picture (pictures.search, slates.addPicture): its own chunk too.
+const PicturesCard = lazy(() => import('./PicturesCard'))
+PicturesCard.what = 'Find a picture'
+// The person's own photos, and photos people add by link: its own chunk too.
+const PhotosCard = lazy(() => import('./PhotosCard'))
+PhotosCard.what = 'Your photos'
+
+// A page of a design checked, or its file (the design studio): their own chunk.
+const DesignCheckCard = lazy(() => import('../design/PageCards').then((m) => ({ default: m.DesignCheckCard })))
+DesignCheckCard.what = 'The check'
+const DesignFileCard = lazy(() => import('../design/PageCards').then((m) => ({ default: m.DesignFileCard })))
+DesignFileCard.what = 'The page to download'
 
 export const CHAT_CARDS = Object.freeze({
   connect: ConnectCard,
@@ -46,6 +58,13 @@ export const CHAT_CARDS = Object.freeze({
   classes: ClassesCard,
   // "add everyone here to my team", "make a project for this" (team.fromSlate): the owner's worked-together card
   'together-team': TogetherTeamChatCard,
+  // "find a picture of a lighthouse": public domain and CC0 pictures, a press adds one
+  pictures: PicturesCard,
+  // "add my photos", "let guests add photos"
+  photos: PhotosCard,
+  // "is it ready to print?", "download it", about a page of a design
+  'design-check': DesignCheckCard,
+  'design-file': DesignFileCard,
 })
 
 export const isChatCard = (kind) => typeof kind === 'string' && Object.prototype.hasOwnProperty.call(CHAT_CARDS, kind)

@@ -199,6 +199,12 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   // how hard it thinks: what AI control says, else the part's own default (effort.mjs)
   const saidEffort = chosenConnection?.reasoningEffort ?? null
   let effort = chosenConnection ? effortFor({ said: saidEffort, model: chosenConnection.model, surface: aiOpts.surface, feature: aiOpts.feature }) : null
+  // A feature may work its cap out from the model that answers (maxTokensFor: a drawing's length by the model's price),
+  // so a fallback at another price has a cap of its own. Such a cap always holds on a connection (capAnswer).
+  if (typeof aiOpts.maxTokensFor === 'function') {
+    aiOpts.maxTokens = aiOpts.maxTokensFor({ model: chosenConnection?.model ?? null, connection: aiOpts.connectionRef, provider: aiOpts.priceProvider ?? null })
+    aiOpts.capAnswer = true
+  }
   const viaConnection = chosenConnection ? { ...connectionRequest(chosenConnection), fetcher: connectionFetch(chosenConnection.baseUrl, chosen.rules) } : null
   const anthropicConnection = viaConnection?.provider === 'anthropic' ? viaConnection : null
   // a person's endpoint on hosted Slatebox is reached only through a lookup that refuses private

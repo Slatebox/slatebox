@@ -47,7 +47,7 @@ const leftOf = async ({ collection }, ids, shareIds) => {
   const left = {}
   for (const name of NAMES) {
     const rows = await collection(name).find({}).toArray()
-    const theirs = rows.filter((row) => [row._id, row.slateId, row.slateShareId].some((value) => ids.includes(value) || shareIds.includes(value)))
+    const theirs = rows.filter((row) => [row._id, row.slateId, row.slateShareId, row.boardId].some((value) => ids.includes(value) || shareIds.includes(value)))
     if (theirs.length) left[name] = theirs.length
   }
   return left

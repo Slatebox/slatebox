@@ -135,8 +135,8 @@ test('arrowheads, labels, colors, widths, dashes and opacity come through', asyn
     assert.match(a, /<a:moveTo>.*<a:lnTo>.*<a:lnTo>.*<a:close\/>/s, 'a triangle')
     assert.match(a, /<\/a:custGeom><a:solidFill>/, 'filled')
   }
-  // Colors: the default line color, a hex, an rgb() with the line's opacity.
-  assert.match(groups.get('Plan to Build').stroke, /<a:ln w="\d+" cap="rnd"><a:solidFill><a:srgbClr val="333333"\/>/)
+  // Colors: the canvas's own for a line that has none (#666666, slateboxjs Relationship), a hex, an rgb() with the line's opacity.
+  assert.match(groups.get('Plan to Build').stroke, /<a:ln w="\d+" cap="rnd"><a:solidFill><a:srgbClr val="666666"\/>/)
   const elbow = groups.get('Plan to Ship')
   assert.match(elbow.stroke, /<a:srgbClr val="E11D48"\/>/)
   assert.match(elbow.arrows[0], /<a:srgbClr val="E11D48"\/>/, 'the arrowhead takes the line color')

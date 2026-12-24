@@ -9,8 +9,12 @@ import { LINE_WIDTHS, lineWidthKey, lineValues, linePackage, lineEnds, lineEndsP
 import { recentColoursBySlate } from '../../jotai/atoms'
 import { BarButton, Pop, Choices, useRoving } from './parts'
 import { CustomColour } from './ColourPanel'
-import SecurityPanel from './SecurityPanel'
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import { lazyInside as lazy } from '../../common/guarded'
+
+// Security properties: fetched when they are opened.
+const SecurityPanel = lazy(() => import('./SecurityPanel'))
+SecurityPanel.what = 'The security properties'
 
 const Curved = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M4 18 C 10 18, 14 6, 20 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
 const Elbow = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M5 19 V 12 H 19 V 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -191,7 +195,7 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
             <>
               <button type="button" className="sb-quiet" aria-expanded={security} style={{ justifySelf: 'start', marginTop: 6, padding: '6px 0' }}
                 onClick={() => setSecurity((on) => !on)}>{security ? 'Hide security' : 'Security: data, encryption, sign-in'}</button>
-              {security && <SecurityPanel slate={slate} kind="line" id={line.association.id} />}
+              {security && <React.Suspense fallback={<p className="sb-value" role="status">Reading security properties…</p>}><SecurityPanel slate={slate} kind="line" id={line.association.id} /></React.Suspense>}
             </>
           )}
         </div>

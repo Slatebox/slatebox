@@ -84,6 +84,13 @@ test("a line's pinned ends and curviness come through as numbers from 0 to 1, an
   assert.deepEqual([ac.fromAnchor, ac.toAnchor, ac.curviness], [null, null, null]);
 });
 
+test("outside apps' pages are sent the sizes, outlines and dashes they were built for", () => {
+  const pen = "M0,0" + " L1.25,1.75".repeat(1000);
+  const [plain, large, ink, dashed] = slateViewModel({ options: {}, nodes: [{}, { fontSize: 400 }, { shape: "custom", vectorPath: pen, backgroundColor: "#ff0000" }, { borderStyle: "-" }]
+    .map((extra, i) => ({ options: { id: "n" + i, xPos: 0, yPos: 0, width: 100, height: 50, ...extra } })) }).nodes;
+  assert.deepEqual([plain.fontSize, large.fontSize, ink.path, ink.fill, dashed.dash], [16, 300, null, "#ff0000", null]);
+});
+
 test("a note's own outline comes through as plain SVG path data only", () => {
   const note = (id, extra) => ({ options: { id, xPos: 0, yPos: 0, width: 100, height: 50, ...extra } });
   const picture = slateViewModel({ options: {}, nodes: [

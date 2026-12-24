@@ -20,6 +20,12 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { slateDrawing, slateDrawingOnCard } from '../jotai/atoms'
 import { usePayAction } from './PayNotice'
 import { drawingWayOn } from './ai/drawing.mjs'
+import { designHere } from '../../api/common/design/flag.mjs'
+import { lazy } from '../common/guarded'
+
+// "What should we make?" on the canvas (designs on): its own chunk.
+const DoorCanvas = lazy(() => import('./make/DoorCanvas'))
+DoorCanvas.what = 'The empty slate'
 
 const arrive = keyframes`from { opacity: 0; transform: translateY(8px) scale(.98) } to { opacity: 1; transform: none }`
 // Sized by the canvas it sits in (a container), not the screen: on a phone the canvas is what Ask
@@ -65,6 +71,8 @@ export default function SlateWelcome({ slate, canvasId, active, phone = false, a
     return () => setOnCard(false)
   }, [onCard, setOnCard])
   const payAction = usePayAction()
+  // (what the agent is drawing here, or that nothing came, is said by the card below, with designs on too)
+  if (active && designHere() && !onCard) return <React.Suspense fallback={null}><DoorCanvas slate={slate} canvasId={canvasId} empty={empty} phone={phone} askOpen={askOpen} canPick={canPick} /></React.Suspense>
   if (!empty) return null
   const undone = drawing?.state === 'nothing'
   const wayOn = undone ? drawingWayOn(drawing, payAction) : null

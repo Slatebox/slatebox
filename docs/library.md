@@ -61,6 +61,41 @@ seeded where recipes run.
 Where recipes do not run (a locked install, or recipes turned off), the library takes no recipe
 (`404 recipes_off`), lists none, and shows no Recipes tab.
 
+## Design starters
+
+Finished designs to start from (`web/app/imports/api/common/library-designs/`); `DESIGN_USES` in `index.mjs` lists the
+ones that are shown. Thirty are for a screen, five for each use: events, offers, news, thanks and celebration, join us, and
+tips and quotes. Sixteen of those (`WAITING_USES`) still break a rule below, so no one is shown them until they are put right.
+Each is one slate with three pages side by side: a post (1080 x 1350), a story (1080 x 1920) and a wide picture
+(1920 x 1080). Fourteen are the things people ask for by name, at their real size on paper (96 units to the inch): seven
+invitations (5 x 7 in, and a story to send), three flyers (Letter and A4, two of them 18 x 24 in too), a menu (Letter and
+A4), a folded thank-you card (its front, two insides and back, 5 x 7 in each) and two business cards (both sides, in the
+US size and the European one). `KINDS` in `kit.mjs` holds the pages of each kind. They are ordinary notes, drawn with the same operations an agent
+uses. Words, plain shapes and their colors change by hand or by asking; a drawing can be moved, stretched or swapped for
+a photo by hand, and its own colors change by asking. `CREDITS.json` in that folder says
+who made each drawing and which fonts are used, with their licenses.
+
+Each page is one group: drag any part of it and the whole page moves, alone. Click a page and then one part of it to
+move that part, and double-click words to change them. Longer words shrink together to fit their place. A slate can name
+the note a phone opens on (`options.openOn`, a note's id): these open on the post at phone width, and whole on a wider
+window. A search for flyer, poster, post, social post, invitation or design finds them.
+
+`scripts/design-starters-rules.mjs` holds the rules every starter keeps (among them: a click on any part leaves the
+picture as it was, and a drawing is cut only at its page's edge), and `scripts/design-starters.test.mjs` runs them.
+To check a new one before it joins:
+`node --import ./scripts/one-engine.mjs scripts/design-starters-check.mjs <starter or set file>`.
+
+They are part of the design studio, which is off by default: then they show nowhere, and the server does not load them
+(`scripts/server-boot-graph.test.mjs`). `design.on: true` in the server's settings (or `SLATEBOX_DESIGN=1`) adds them to
+the library at the next start, where **Open a copy** and `library.fork` open them like any slate;
+`design.starters.on: false` (or `SLATEBOX_DESIGN_STARTERS=0`) leaves them out of it. Turned off again, the next start
+takes them out; copies people already opened stay.
+
+The fourteen also say what they need to be told (`parts` in each file: who, the day, the place, who to reply to).
+`fillStarter(starter, said)` in `kit.mjs` puts a person's own words in. What they did not say is left off the page and
+named in `missing`, never left as the example, and `added` holds the words that are ours, so Slatebox can say so. A
+longer name is set smaller, on its one line.
+
 ## Demand
 
 Each published item counts how often it is looked at, played, shared, finished and copied

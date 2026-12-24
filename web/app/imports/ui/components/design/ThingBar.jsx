@@ -1,0 +1,130 @@
+// The bar over one photo or one drawing on a page: Crop and Swap, or Colors and Swap, then More and Ask. Each press is a row of
+// the design table (api/common/design/table.mjs), done by the same call a sentence ends in, one step to undo. "All the tools"
+// in More is the note's own bar (fallback), which every other note has.
+import React from 'react'
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
+import CropIcon from '@mui/icons-material/Crop'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
+import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
+import { BarButton, Pop, Sheet, useRoving } from '../stylebar/parts'
+import { act, colorWord } from '../../../api/common/design/act.mjs'
+import { plainColor } from '../../../api/common/svg-values.mjs'
+import { colorsOf } from '../../../api/common/design/palettes.mjs'
+import { readPages, readSelected } from '../../../api/common/design/pages.mjs'
+import executeSlateOperations from '../../../api/client/executeSlateOperations'
+import { askForPhotos } from '../photos/photoBus'
+import { deleteNotes } from '../stylebar/deleteNotes.mjs'
+import useSay from './useSay.mjs'
+import './page-bar.css'
+
+const reason = (error) => error?.reason || error?.message || 'That did not work. Try again.'
+
+export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, phoneSheet, setPhoneSheet, onAsk, canAsk, onReady, fallback = null }) {
+  const v2 = slate?.v2 ?? slate
+  const [open, setOpen] = React.useState(null)
+  const [all, setAll] = React.useState(null) // the note whose own bar was asked for
+  const [said, setSaid] = React.useState('')
+  const [problem, setProblem] = React.useState('')
+  const [crop, setCrop] = React.useState(null) // the engine's crop, while one is open
+  const [zoom, setZoom] = React.useState(1)
+  const anchors = React.useRef({})
+  const say = useSay(slate)
+  const stored = (v2?.getAllNodes?.() ?? []).map((node) => ({ options: node.options }))
+  const pages = readPages(stored), picked = readSelected(stored, nodes.map((node) => node.options?.id ?? node.id), pages)
+  const id = picked?.notes?.[0]?.id, phone = mode === 'phone'
+  const fits = picked?.page && ['photo', 'drawing'].includes(picked.kind) && picked.notes.length === 1 && !picked.notes[0].isLocked && all !== id
+  React.useLayoutEffect(() => { onReady?.() }, [fits, Boolean(crop)]) // eslint-disable-line react-hooks/exhaustive-deps
+  useRoving(barRef, [mode, id, fits])
+  React.useEffect(() => { setOpen(null); setSaid(''); setProblem('') }, [id])
+  // the engine says when a crop opens and ends, by a double-click as much as by this bar
+  React.useEffect(() => {
+    const events = v2?.options?.events
+    if (!events) return undefined
+    const was = events.onPictureCrop
+    let stop = null
+    events.onPictureCrop = (session) => { was?.(session); stop?.(); stop = session?.onChange(() => setZoom(session.zoom())) ?? null; if (session) setZoom(session.zoom()); setCrop(session) }
+    return () => { stop?.(); events.onPictureCrop = was }
+  }, [v2])
+  if (!fits) return fallback
+  const { kind, page } = picked
+
+  async function run(what, input = {}) {
+    const out = act(what, input, { slate: { nodes: stored }, target: { page: page.id, ids: [id] }, pages })
+    setSaid(out?.say ?? ''); setProblem('')
+    if (!out?.ops?.length) return
+    try { await executeSlateOperations({ slate, plan: { message: out.say, operations: out.ops }, userMessage: out.say, as: 'own' }); onReady?.() } catch (error) { setProblem(reason(error)) }
+  }
+  async function startCrop() {
+    setOpen(null)
+    try {
+      const { openCrop } = await import('slateboxjs/design/content')
+      if (!openCrop(v2.getNode(id))) setProblem('That picture cannot be cropped here.')
+    } catch (error) { setProblem(reason(error)) }
+  }
+  const close = (refocus) => { const was = open; setOpen(null); if (refocus && was) anchors.current[was]?.focus() }
+  const toggle = (key) => (phone ? setPhoneSheet?.(phoneSheet === key ? null : key) : setOpen((was) => (was === key ? null : key)))
+  const shut = () => { close(true); setPhoneSheet?.(null) }
+  const row = (key, label, press, danger = false) => <button key={key} type="button" className={`sb-row${danger ? ' sb-danger' : ''}`} data-thing-row={key} onClick={() => { shut(); press() }}><span>{label}</span></button>
+  const { paper, ink, others } = colorsOf(page)
+  const hexes = [...new Set([ink, ...others, paper].filter(Boolean))].slice(0, 8)
+  const faint = Number(picked.notes[0].opacity ?? 1) < 1
+  const panel = {
+    crop: () => <div className="sb-menu sb-plain-rows" role="group" aria-label="Crop">{[
+      row('closer', 'Closer', () => run('crop', {})), row('wider', 'Wider', () => run('crop', { by: 'wider' })), row('square', 'Square', () => run('crop', { shape: 'square' })), row('tall', 'Tall', () => run('crop', { shape: 'portrait' })),
+    ]}</div>,
+    colors: () => <div className="sb-page-panel sb-thing-colors" data-thing-panel="colors">
+      <div className="sb-thing-chips" role="group" aria-label="The page's colors">{hexes.map((hex) => <button key={hex} type="button" className="sb-thing-chip" style={{ background: plainColor(hex) }} aria-label={`Make it ${colorWord(hex)}`} title={hex} onClick={() => run('recolorDrawing', { color: hex, said: colorWord(hex).toLowerCase() })} />)}</div>
+      <label className="sb-page-color">Another color<input type="color" defaultValue={hexes[1] ?? ink} ref={(el) => { if (el) el.onchange = () => run('recolorDrawing', { color: el.value, said: el.value }) }} data-thing-color="" /></label>
+    </div>,
+    more: () => <div className="sb-menu sb-plain-rows" role="group" aria-label="More">{[
+      ...(kind === 'photo' ? [row('fill', 'Fill the page', () => run('fillPage'))] : []),
+      row('copy', 'Duplicate', () => run('copyThing')), row('front', 'Bring to front', () => run('order', { to: 'front' })), row('back', 'Send to back', () => run('order', { to: 'back' })),
+      row('fade', faint ? 'Solid' : 'See-through', () => run('fade', faint ? { to: 1 } : {})), row('lock', 'Lock', () => run('lock')),
+      ...(canAsk && phone ? [row('ask', 'Ask Slatebox', () => onAsk(nodes))] : []), row('all', 'All the tools', () => setAll(id)),
+      ...(phone ? [] : [row('delete', 'Delete', () => deleteNotes(slate, nodes), true)]),
+    ]}</div>,
+  }
+  const TITLES = { crop: 'Crop', colors: 'Colors', more: 'More' }
+  const swap = () => (kind === 'photo' ? askForPhotos({ noteId: id }) : say('draw it again'))
+  const lines = <>
+    <p className="sb-visually-hidden" role="status" data-thing-said="">{said}</p>
+    {problem && <p className="sb-error" role="alert">{problem}</p>}
+  </>
+  const what = kind === 'photo' ? 'photo' : 'drawing'
+  if (crop) {
+    return <div ref={barRef} className="sb-style-bar" data-mode={mode} role="toolbar" aria-label="Crop the photo" data-crop-bar="">
+      <label className="sb-thing-zoom">Closer<input type="range" min="1" max="4" step="0.02" value={Math.min(4, Math.max(1, zoom))} onChange={(event) => crop.zoomTo(Number(event.target.value))} aria-label="How close" /></label>
+      <span className="sb-sep" aria-hidden />
+      <BarButton label="Put the crop back as it was" tip={false} onClick={() => crop.cancel()}>Cancel</BarButton>
+      <BarButton label="Keep this crop" tip={false} className="sb-ask" onClick={() => crop.keep()} data-crop-keep="">Done</BarButton>
+    </div>
+  }
+  if (phone) {
+    const key = (name, label, icon, press) => <BarButton key={name} label={label} tip={false} className="sb-phone-btn" expanded={phoneSheet === name} onClick={press ?? (() => toggle(name))}>{icon}{label}</BarButton>
+    return <>
+      <div ref={barRef} className="sb-style-bar" data-mode="phone" role="toolbar" aria-label={`This ${what}`} data-thing-bar={kind}>
+        {kind === 'photo' ? key('crop', 'Crop', <CropIcon aria-hidden />) : key('colors', 'Colors', <PaletteOutlinedIcon aria-hidden />)}
+        {(kind === 'photo' || canAsk) && key('swap', 'Swap', <SwapHorizIcon aria-hidden />, swap)}
+        <BarButton label="Delete" tip={false} className="sb-phone-btn sb-danger" onClick={() => deleteNotes(slate, nodes)}><DeleteOutlineIcon aria-hidden />Delete</BarButton>
+        {key('more', 'More', <MoreHorizIcon aria-hidden />)}
+      </div>
+      {lines}
+      {panel[phoneSheet] && <Sheet title={TITLES[phoneSheet]} onClose={() => setPhoneSheet?.(null)} id={`sb-sheet-${phoneSheet}`}>{panel[phoneSheet]()}</Sheet>}
+    </>
+  }
+  const wide = mode === 'full'
+  const button = (name, label, content, more = {}) => <BarButton ref={(el) => { anchors.current[name] = el }} label={label} tip={!wide} caret expanded={open === name} controls={`sb-pop-${name}`} onClick={() => toggle(name)} {...more}>{content}</BarButton>
+  return <>
+    <div ref={barRef} className="sb-style-bar" data-mode={mode} role="toolbar" aria-label={`This ${what}`} data-thing-bar={kind}>
+      {kind === 'photo' ? <BarButton label="Crop the photo" tip={!wide} onClick={startCrop} data-thing-crop=""><CropIcon aria-hidden />{wide && 'Crop'}</BarButton>
+        : button('colors', 'Colors of the drawing', <><PaletteOutlinedIcon aria-hidden />{wide && 'Colors'}</>)}
+      {(kind === 'photo' || canAsk) && <BarButton label={kind === 'photo' ? 'Swap the photo for another' : 'Draw it another way'} tip={!wide} onClick={swap} data-thing-swap=""><SwapHorizIcon aria-hidden />{wide && 'Swap'}</BarButton>}
+      {button('more', 'More', <MoreHorizIcon aria-hidden />, { tip: true, caret: false })}
+      {canAsk && <><span className="sb-sep" aria-hidden /><BarButton className="sb-ask" tip={!wide} label={`Ask Slatebox about this ${what}`} onClick={() => onAsk(nodes)}><AutoAwesomeIcon aria-hidden style={{ width: 16, height: 16 }} />Ask</BarButton></>}
+    </div>
+    {lines}
+    {['colors', 'more'].map((name) => <Pop key={name} id={`sb-pop-${name}`} open={open === name} onClose={close} anchor={anchors.current[name] ?? anchors.current.more} layer={layer} note={noteRect} label={TITLES[name]}>{open === name && panel[name]()}</Pop>)}
+  </>
+}

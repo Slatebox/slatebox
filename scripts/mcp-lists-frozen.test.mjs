@@ -1,7 +1,8 @@
 // The MCP tool lists stay as they are while the directories review them (2026-12-21): what
 // /mcp lists with its instructions, /mcp?tools=all, and the directory profile (/mcp/apps), on the open source
-// registry and on the full Cloud one, with 3D (SLATEBOX_3D, solids/flag.mjs) off and on. The hashes below were
-// recorded on v2.70.9 (a class's sign-in cards ask whether they printed), which has no line of 3D; those of
+// registry and on the full Cloud one, with 3D (SLATEBOX_3D, solids/flag.mjs) off and on, and with it the design studio
+// (SLATEBOX_DESIGN, design/flag.mjs). The hashes below were
+// recorded on v2.70.9 (a class's sign-in cards ask whether they printed), which has no line of 3D or of the design studio; those of
 // /mcp?tools=all again on v2.70.16 (list_slate_versions says when a version is kept).
 //
 // A red test here means an agent, or a directory's reviewer, would be shown another list. If 3D work caused it, undo
@@ -19,7 +20,7 @@ const { buildClientManifest, instructionsFor, listedManifest, listedTools, rende
 const { DIRECTORY_INSTRUCTIONS, directoryTools } = await import('../web/app/server/mcp/directory.mjs')
 
 // Recorded on v2.70.9. "every feature on" also turns on what ships behind another switch (infographics, Join by
-// phone, SharePoint and OneDrive), so a server that has those on is held too.
+// phone, SharePoint and OneDrive, the design studio, photos by link), so a server that has those on is held too.
 const RECORDED = {
   'open source, as shipped': {
     '/mcp': '5d93678b9c1bd247bea6527dbf20b8e57449a57dba664c7b084d08c256b25779',
@@ -44,13 +45,13 @@ const RECORDED = {
 }
 
 const EDITIONS = { 'open source': () => [], Cloud: () => enterpriseActions('cloud') }
-const FEATURES = { 'as shipped': {}, 'every feature on': { infographics: true, rooms: true, microsoftImport: true } }
+const FEATURES = { 'as shipped': {}, 'every feature on': { infographics: true, rooms: true, microsoftImport: true, design: true, photoLinks: true } }
 
 // What a server started with this flag answers, built the way server/mcp/meteor.js builds it.
 function listsOf(extraActions, features, on) {
-  const before = process.env.SLATEBOX_3D
-  if (on) process.env.SLATEBOX_3D = '1'
-  else delete process.env.SLATEBOX_3D
+  // the design studio's setting moves no list either (its new inputs are heldInputs, its new tools heldTool)
+  const flags = ['SLATEBOX_3D', 'SLATEBOX_DESIGN'], before = flags.map((name) => process.env[name])
+  for (const name of flags) if (on) process.env[name] = '1'; else delete process.env[name]
   try {
     const registry = createAppRegistry({ extraActions, ...features })
     const tools = renderExecTool(listedManifest(buildClientManifest(registry), registry.turnedOn))
@@ -60,8 +61,7 @@ function listsOf(extraActions, features, on) {
       '/mcp/apps': { tools: directoryTools(tools).map(({ served }) => served), instructions: DIRECTORY_INSTRUCTIONS },
     }
   } finally {
-    if (before === undefined) delete process.env.SLATEBOX_3D
-    else process.env.SLATEBOX_3D = before
+    flags.forEach((name, i) => { if (before[i] === undefined) delete process.env[name]; else process.env[name] = before[i] })
   }
 }
 const hashOf = (list) => createHash('sha256').update(JSON.stringify(list)).digest('hex')
@@ -73,11 +73,11 @@ if (process.argv.includes('--record')) {
 } else {
   for (const { name, extra, features } of cases)
     for (const on of [false, true])
-      test(`the MCP lists are as recorded: ${name}, 3D ${on ? 'on' : 'off'}`, () => {
+      test(`the MCP lists are as recorded: ${name}, 3D and the design studio ${on ? 'on' : 'off'}`, () => {
         const lists = listsOf(extra, features, on)
         for (const [list, value] of Object.entries(lists)) {
           assert.ok(value.tools.length > 1 && value.instructions.length > 100, `${list} lists something`)
-          assert.equal(hashOf(value), RECORDED[name]?.[list], `${list} changed for ${name} with 3D ${on ? 'on' : 'off'}`)
+          assert.equal(hashOf(value), RECORDED[name]?.[list], `${list} changed for ${name} with 3D and the design studio ${on ? 'on' : 'off'}`)
         }
       })
 }

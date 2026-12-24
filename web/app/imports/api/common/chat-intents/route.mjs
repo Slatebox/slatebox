@@ -45,7 +45,7 @@ export function routeImport(message, ctx = {}) {
 /**
  * What a chat message asks the router for, or null (the message goes on: a board edit, the library, a drawing).
  * ctx: { origin (this app's, for the MCP address), importSources, importUnavailable, acceptImportCard(name) → boolean, rooms, live, places,
- *        vendors, onSlate (the agents invited here: slateAgentsForIntents), shareId, integrations, board (a workshop model, when the chat is a board's), boardOwns(text) → boolean (the board's own sentences read it),
+ *        vendors, onSlate (the agents invited here: slateAgentsForIntents), shareId, integrations, student (the person is one: no picture card), board (a workshop model, when the chat is a board's), boardOwns(text) → boolean (the board's own sentences read it),
  *        factsHere (the slate's notes carry facts: a fact edit is read only then) }
  * On a board, a slate control (facilitation: "turn on the grid", "set the background to blue") that is also one of the
  * board's own sentences stays the board's (its grid lines, its lanes' colors); connect, import, export, share and present
@@ -63,7 +63,7 @@ export function routeChatIntent(message, ctx = {}) {
   if (shared) return { kind: 'sharePresent', match: shared }
   const facilitation = matchFacilitationIntent(text, { factsHere: Boolean(here.factsHere) })
   if (facilitation) return here.board && typeof here.boardOwns === 'function' && here.boardOwns(text) ? null : { kind: 'facilitation', match: facilitation }
-  const intent = matchChatIntent(text, { vendors: here.vendors || [], onSlate: here.onSlate || [], shareId: here.shareId, integrations: here.integrations })
+  const intent = matchChatIntent(text, { vendors: here.vendors || [], onSlate: here.onSlate || [], shareId: here.shareId, integrations: here.integrations, student: here.student })
   if (intent) {
     if (here.board?.kind === 'grid' && intent.intent.startsWith('export.') && GRID_PRINT.test(text)) return null
     return { kind: 'intent', match: intent }

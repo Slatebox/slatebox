@@ -83,11 +83,38 @@ export function clearView({ content, view, size, reserved, padding = 50, maxZoom
   const panels = panelsOn(reserved, size)
   // Each panel on its own: the view stays as it is unless the diagram really lies under one of them.
   if (!panels.some((p) => overlaps(toScreen(content, view, size), p))) return null
+  return largest({ content, size, regions: freeRegions(panels, size, gap), zoomIn: (region) => Math.min(region.width / (content.width + 2 * padding), region.height / (content.height + 2 * padding), maxZoom) })
+}
+
+/**
+ * The view box that has `content` wholly in it, clear of everything over the canvas, as large as that allows and never past
+ * `maxZoom`; null when it is so already (`again`: place it anew all the same, the canvas having changed size). `margin`:
+ * pixels round it. Where the panels leave no room at all, the whole canvas is taken.
+ */
+export function wholeView({ content, view, size, reserved, margin = 16, maxZoom = 1, gap = 8, again = false }) {
+  if (!content || !view || !(size?.w > 0) || !(size?.h > 0) || !(view.width > 0)) return null
+  const panels = panelsOn(reserved, size)
+  const on = toScreen(content, view, size)
+  const whole = on.x >= -0.5 && on.y >= -0.5 && on.x + on.width <= size.w + 0.5 && on.y + on.height <= size.h + 0.5
+  if (!again && whole && !panels.some((p) => overlaps(on, p))) return null
+  const zoomIn = (region) => Math.min((region.width - 2 * margin) / content.width, (region.height - 2 * margin) / content.height, maxZoom)
+  return largest({ content, size, regions: freeRegions(panels, size, gap), zoomIn }) ?? largest({ content, size, regions: [{ x: 0, y: 0, width: size.w, height: size.h }], zoomIn })
+}
+
+/** `view`, moved aside so that `content` is wholly in it and clear of everything over the canvas: at the same size only, else null. */
+export function movedClear({ content, view, size, reserved }) {
+  if (!(view?.width > 0)) return null
+  const clear = wholeView({ content, view, size, reserved, maxZoom: size.w / view.width })
+  return clear && clear.width <= view.width * 1.001 ? clear : null
+}
+
+/** The view box with `content` in the middle of the region that shows it largest, or null when none shows it. */
+function largest({ content, size, regions, zoomIn }) {
   const off = (r) => Math.hypot(r.x + r.width / 2 - size.w / 2, r.y + r.height / 2 - size.h / 2)
   const area = (r) => r.width * r.height
   let best = null
-  for (const region of freeRegions(panels, size, gap)) {
-    const zoom = Math.min(region.width / (content.width + 2 * padding), region.height / (content.height + 2 * padding), maxZoom)
+  for (const region of regions) {
+    const zoom = zoomIn(region)
     if (!(zoom > 0)) continue
     // The largest zoom wins; at the same zoom, the region nearest the canvas's middle (the diagram stays
     // centred), then the larger one.

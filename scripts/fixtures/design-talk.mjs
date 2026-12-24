@@ -1,0 +1,103 @@
+// Two hundred things people write to Ask Slatebox on a slate with an invitation, its back, a story with a photo and two notes of a
+// board on it: what is selected, what they write, and where it has to go. More than a third are not about design at all.
+//   an action's id     read by rule, on what is selected or named, with no agent
+//   start:<kind>       a design made, by rule
+//   agent              nobody's rule: the agent reads it with the page in view. `says` is a stand-in answer, and `does` the action
+//                      it has to become (null: an answer that must be refused)
+//   elsewhere          not a design's: a board, a talk, a vote, a recipe, a question. No design rule may touch it.
+export const ON = Object.freeze({ page: ['inv'], names: ['inv-names'], line: ['inv-line'], date: ['inv-date'], bird: ['inv-bird'], photo: ['sto-photo'], title: ['sto-title'], three: ['inv-line', 'inv-date', 'inv-place'], note: ['n1'], none: null })
+const all = (on, id, texts) => texts.map((text) => ({ on, text, goes: id }))
+
+export const REQUESTS = Object.freeze([
+  // ---- something to make (22)
+  ...all('none', 'start:invitation', ['make a wedding invitation for Wren and Otis, September 18, in the orchard', 'a birthday invitation for Mina, turning six, on Saturday at 2', 'create an invitation to our housewarming', 'we need invitations for the summer party on July 4']),
+  ...all('none', 'start:flyer', ['a flyer for our open day on May 9', 'make a flyer for the bake sale', 'design a flyer about the free yoga class on Sundays']),
+  ...all('none', 'start:poster', ['a poster for space night at Maple Hill School', 'make us a poster for the spring concert', 'I need a poster for the plant swap']),
+  ...all('none', 'start:menu', ['a dinner menu for Ember Row', 'make a menu for our cafe: flat white 4, toast 6']),
+  ...all('none', 'start:business-card', ['a business card for Nadia Bell, dog walker', 'make business cards for our two baristas']),
+  ...all('none', 'start:logo', ['a logo for Paper Lane, a small bookshop', 'make a logo for our bakery']),
+  ...all('none', 'start:certificate', ['a certificate for the spelling bee winners', 'make a certificate for finishing the course']),
+  ...all('none', 'start:gift-card', ['a gift card for the pottery studio']),
+  ...all('none', 'start:postcard', ['make a postcard from Lisbon']),
+  ...all('none', 'start:bookmark', ['make a bookmark for the reading club']),
+  ...all('none', 'start:sticker', ['a sticker for our honey jars']),
+  // ---- a page selected (33)
+  ...all('page', 'size', ['make it A5', 'make it square', 'make this 8.5 x 11 inches', 'change it to 1080 x 1920 px', 'make it landscape']),
+  ...all('page', 'sizes', ['a post, a story and a poster of this', 'make a story of it', 'a square post of this']),
+  ...all('page', 'colors', ['make it warmer', 'try some other colors', 'cooler colors', 'other colors please', 'make it brighter']),
+  ...all('page', 'look', ['more formal', 'bolder', 'quieter', 'try another look']),
+  ...all('page', 'brand', ['use our brand', 'use our brand colors']),
+  ...all('page', 'background', ['put it on dark green', 'make the background yellow']),
+  ...all('page', 'addPage', ['add a back', 'add a page', 'add a page for directions']),
+  ...all('page', 'copyPage', ['copy this page', 'duplicate this page']),
+  ...all('page', 'ownPhoto', ['use our photo', 'put our photo behind it']),
+  ...all('page', 'check', ['is it ready to print?']),
+  ...all('page', 'download', ['download it', 'download it as a PDF', 'save it as a png']),
+  ...all('page', 'print', ['get it ready to print']),
+  // ---- something on a page selected, or named (49)
+  ...all('names', 'font', ['another font', 'set the names in Gloock', 'try a different font']),
+  ...all('names', 'textSize', ['bigger', 'a little smaller', 'make this 24 pt', 'make the names bigger']),
+  ...all('names', 'color', ['make the names red', 'another color', 'darker']),
+  ...all('names', 'textStyle', ['bold', 'all capitals', 'more space between letters', 'make it italic']),
+  ...all('line', 'rewrite', ['shorter', 'friendlier', 'in Spanish', 'make it funnier']),
+  ...all('date', 'words', ['it starts at three', 'change it to "Sunday, June 13 at 2 pm"']),
+  ...all('none', 'words', ['change "in the orchard" to "at the farm"', 'it starts at half past four']),
+  ...all('names', 'fitWords', ['make the words fit']),
+  ...all('photo', 'crop', ['crop it closer', 'crop to a square', 'zoom in a bit']),
+  ...all('photo', 'swap', ['swap it for another', 'use a different photo']),
+  ...all('photo', 'fillPage', ['fill the page with it']),
+  ...all('photo', 'cutOut', ['cut out the background', 'remove the background']),
+  ...all('bird', 'redraw', ['draw it again, simpler', 'draw it again']),
+  ...all('bird', 'recolorDrawing', ['make the bird blue', 'use our colors']),
+  ...all('bird', 'move', ['move it up a little', 'put it in the middle', 'a bit to the left']),
+  ...all('bird', 'resize', ['make it twice as big', 'a bit bigger']),
+  ...all('bird', 'turn', ['tilt it a little', 'turn it upside down']),
+  ...all('bird', 'order', ['put it behind the words', 'bring it to the front']),
+  ...all('bird', 'fade', ['fade it']),
+  ...all('bird', 'lock', ['lock it']),
+  ...all('three', 'align', ['line these up on the left', 'line them up']),
+  ...all('three', 'space', ['space these evenly']),
+  ...all('three', 'group', ['group these']),
+  ...all('none', 'remove', ['take out the bird']),
+  ...all('none', 'undo', ['undo that']),
+  ...all('none', 'addWords', ['add "Dinner to follow" under the date']),
+  // ---- only the agent can read it, with the page in view (22)
+  { on: 'names', text: 'these letters feel too heavy for a garden party', goes: 'agent', says: { id: 'textStyle', target: ['inv-names'], input: { fontWeight: 400 } }, does: 'textStyle' },
+  { on: 'page', text: 'the whole thing is a bit gloomy, my aunt will hate it', goes: 'agent', says: { id: 'colors', target: ['inv'], input: { feel: 'bright' } }, does: 'colors' },
+  { on: 'page', text: 'nobody over sixty will be able to read the bottom line', goes: 'agent', says: { id: 'textSize', target: ['inv-rsvp'], input: { by: 'bigger', much: 'some' } }, does: 'textSize' },
+  { on: 'line', text: 'say it the way my grandmother would', goes: 'agent', says: { id: 'rewrite', target: ['inv-line'], input: { takes: [{ name: 'Plain', words: [{ id: 'inv-line', text: 'are to be wed' }] }, { name: 'Warm', words: [{ id: 'inv-line', text: 'are marrying at last' }] }, { name: 'Short', words: [{ id: 'inv-line', text: 'are to marry' }] }] } }, does: 'rewrite' },
+  { on: 'page', text: 'we moved it to four in the afternoon because of the band', goes: 'agent', says: { id: 'words', target: ['inv-date'], input: { text: 'Saturday, June 12 at 4 pm' } }, does: 'words' },
+  { on: 'photo', text: 'you can hardly see the dog in this one', goes: 'agent', says: { id: 'crop', target: ['sto-photo'], input: { by: 'closer', much: 'lot' } }, does: 'crop' },
+  { on: 'page', text: 'the printer in town only takes A6 paper, can you fix that', goes: 'agent', says: { id: 'size', target: ['inv'], input: { size: 'A6' } }, does: 'size' },
+  { on: 'bird', text: 'it is crowding the names, give them some air', goes: 'agent', says: { id: 'move', target: ['inv-bird'], input: { way: 'up', much: 'little' } }, does: 'move' },
+  { on: 'none', text: 'can the invitation look like something from the seventies', goes: 'agent', says: { id: 'look', target: ['inv'], input: { feel: 'like the seventies' } }, does: 'look' },
+  { on: 'names', text: 'something with more of a swirl to it', goes: 'agent', says: { id: 'font', target: ['inv-names'], input: {} }, does: 'font' },
+  { on: 'page', text: 'my cousin wants to send it in the group chat', goes: 'agent', says: { id: 'download', target: ['inv'], input: { as: 'png' } }, does: 'download' },
+  { on: 'page', text: 'it should feel more like the sea', goes: 'agent', says: { id: 'colors', target: ['inv'], input: { colors: ['#e8f1f5', '#12343b', '#2b7a9e'] } }, does: 'colors' },
+  { on: 'three', text: 'these look a bit scattered', goes: 'agent', says: { id: 'align', target: ['inv-line', 'inv-date', 'inv-place'], input: { side: 'center' } }, does: 'align' },
+  { on: 'photo', text: 'my ex is on the left, get him out of the picture', goes: 'agent', says: { id: 'crop', target: ['sto-photo'], input: { by: 'closer', much: 'some' } }, does: 'crop' },
+  { on: 'page', text: 'tell them there is parking behind the barn', goes: 'agent', says: { id: 'addWords', target: ['inv'], input: { text: 'Parking behind the barn' } }, does: 'addWords' },
+  { on: 'bird', text: 'he looks tired, wake him up a bit', goes: 'agent', says: { id: 'turn', target: ['inv-bird'], input: { by: -8 } }, does: 'turn' },
+  // answers that must come to nothing: a note that is not on the page, nothing to do, a color that is none, words with nothing in them
+  { on: 'page', text: 'and tidy up the board next to it while you are there', goes: 'agent', says: { id: 'textSize', target: ['n1'], input: { by: 'bigger' } }, does: null },
+  { on: 'page', text: 'surprise me with the background', goes: 'agent', says: { id: 'background', target: ['inv'], input: { color: 'url(https://example.com)' } }, does: null },
+  { on: 'line', text: 'I am not sure about this wording', goes: 'agent', says: { id: 'rewrite', target: ['inv-line'], input: { takes: [{ name: 'Empty', words: [] }] } }, does: null },
+  { on: 'page', text: 'hang it in the gallery downtown', goes: 'agent', says: { id: 'publish', target: ['inv'], input: {} }, does: null },
+  { on: 'page', text: 'our printer jammed again today', goes: 'agent', says: { id: 'size', target: ['inv'], input: { size: 'huge' } }, does: null },
+  { on: 'none', text: 'what do you think of the invitation so far', goes: 'agent', says: null, does: null },
+  // ---- not about design at all (70)
+  ...all('none', 'elsewhere', [
+    'a retro for this week', 'start a retro', 'add a retro', 'run a retrospective with the team', 'make a launch plan for June 4', 'plan a launch for the poster campaign',
+    'poster campaign tasks', 'a flyer distribution plan', 'invite the team to the retro', 'menu of options for the new pricing', 'who sends the invitations?', 'track the invitation list',
+    'a to do list for the wedding', 'a budget for the wedding', 'a timeline for printing the posters', 'a checklist for the poster session', 'a board of poster ideas', 'cards for each interview',
+    'a kanban board for the menu redesign', 'map how a flyer gets approved', 'draw a flowchart of how we approve posters', 'draw a flow from order to delivery', 'an org chart of the design team', 'a mind map about logo ideas',
+    'make a presentation about our Q3 plan', 'a talk about poster design', 'a course on making better posters', 'an infographic about invitation costs', 'a sales pipeline', 'user story map for the menu',
+    'a story map of checkout', 'epics and stories for the ticket system', 'sort these support tickets', 'prioritize the tickets by age', 'sign off on this slate',
+    'start a vote', 'start a vote on the three posters', 'set a timer for 5 minutes', 'start a huddle', 'share this slate with ana@example.com', 'present to everyone here',
+    'connect to PostHog', 'import from Canva', 'show my courses', 'show my classes', 'delete this slate', 'turn on the grid', 'summarize the votes', 'what did we decide last week?',
+    'summarize this slate', 'add a note that says call the printer', 'add notes about our onboarding risks', 'connect these notes', 'what is the size of our market?',
+    'make a pros and cons board about renting', 'a decision board for the venue', 'collect feedback on the poster', 'who is working on the flyer?', 'when is the open day?', 'email the menu to Sam',
+    'every Monday, put open Linear bugs on a board', 'keep our roadmap from Linear up to date', 'make a recipe that watches our repo', 'a study plan for the exam', 'a lesson plan on fonts', 
+    'compare the two logos in a table', 'a table of ticket prices', 'a diagram of our print pipeline', 'brainstorm names for the bakery', 'hello',
+  ]),
+])

@@ -80,6 +80,7 @@ const ADMIN_METHODS = {
   'meter.setStaff': { args: [{ staffDomains: ['attacker.example'] }], expect: 'denied' },
   'meter.setFreeStopped': { args: [{ userId: VICTIM, stopped: true }], expect: 'denied' },
   'meter.setBudget': { args: [{ monthlyDollars: 1_000_000 }], expect: 'denied' },
+  'designs.lab': { args: [{ check: true }], expect: 'denied' },
   'education.admin.queue': { args: [], expect: 'forbidden' },
   'education.admin.decide': { args: [{ id: 'review-1', approve: true }], expect: 'forbidden' },
   'education.admin.search': { args: [{}], expect: 'forbidden' },

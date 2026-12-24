@@ -45,7 +45,7 @@ await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve) })
 after(() => { server.closeAllConnections(); server.close() })
 
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
-meteor.mock('server/methods/images', { picturesOpen: async () => true, searchGoogleImages: async () => ({ items: [] }) })
+meteor.mock('server/methods/images', { picturesOpen: async () => true, pictureForNote: async () => null })
 meteor.mock('server/methods/ai/getNounPaths', { default: async () => 'M0,0' })
 const { endpointRules } = await import('../web/app/server/methods/ai/endpoint-policy.mjs')
 const { setProviderSource } = await import('../web/app/server/methods/ai/connections.mjs')

@@ -158,11 +158,12 @@ export function unapprovedFacts(record) {
 }
 
 const escAttr = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-const TOKEN_COLOR = /^#[0-9a-fA-F]{3,8}$/
+// The colors the canvas paints a token with (slateboxjs core/ArtworkDraw.ts): hex, rgb(), hsl() or a color word.
+const TOKEN_COLOR = /^(#[0-9a-f]{3,8}|(rgb|rgba|hsl|hsla)\([\d\s.,%+-]{1,60}\)|[a-z]{3,30})$/i
 
 /** Paints an artwork's token slots: data-sb-token-fill|stroke|stop="name" gets fill, stroke or stop-color from tokens. A missing token keeps the markup's own color. */
 export function applyArtworkTokens(svg, tokens = {}) {
-  const map = Object.fromEntries(Object.entries(tokens || {}).filter(([, v]) => typeof v === 'string' && TOKEN_COLOR.test(v)))
+  const map = Object.fromEntries(Object.entries(tokens || {}).filter(([, v]) => typeof v === 'string' && TOKEN_COLOR.test(v.trim())).map(([name, v]) => [name, v.trim()]))
   if (!Object.keys(map).length) return String(svg || '')
   return String(svg || '').replace(/<([A-Za-z][\w:-]*)(\s[^<>]*?)?(\/?)>/g, (tag, name, attrs = '', close) => {
     if (!attrs || !/data-sb-token-/.test(attrs)) return tag

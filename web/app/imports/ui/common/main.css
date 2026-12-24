@@ -192,6 +192,8 @@ input[type='range']:active::-moz-range-thumb {
 .sb-board-toolbar:not(:has([data-build-bar])) .sb-board-name strong{font-size:17px;line-height:1.1;white-space:normal;overflow-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
 }
 @media(max-width:374.98px){.sb-board-toolbar:not(:has([data-build-bar])) .sb-board-name strong{font-size:16px}}
+/* The smallest phones (320px): the space between the controls goes to the name, so "Untitled" is never cut in two. */
+@media(max-width:340px){.sb-board-toolbar:not(:has([data-build-bar])){gap:2px;padding:0 6px 0 0}.sb-board-toolbar:not(:has([data-build-bar])) .sb-board-name{gap:0}}
 /* Phones: the minimap would cover notes on a canvas this small. */
 @media(max-width:700px){body:has(.sb-board-toolbar) .slateboxjs-birdseye{display:none}}
 /* A workshop slate: no minimap while the whole slate is on screen (it would only sit over a lane), and on a phone the canvas, the strip under it and the conversation end above a cookie notice not yet answered, so the notice covers none of them. */
@@ -213,6 +215,10 @@ body:has(.sb-cookie) .sb-canvas-page{box-sizing:border-box;padding-bottom:calc(m
    200x150 (the engine's default size, which the app keeps): the clamp cropped the map and its view box. Keep its size. */
 @media (max-width:768px){#slateCanvas .slateboxjs-birdseye{width:200px!important;height:150px!important}}
 
+/* A picture's empty place in a design shows its words when it has some ("Your picture"), else the canvas's small mark of a
+   picture: never the mark over the words. */
+g[data-node-id]:has(> text > tspan:not(:empty)) > [data-empty-slot] { display: none; }
+
 /* A line a workshop draws between its stations is part of the workshop. It has no ends to drag. */
 #slateCanvas [data-governed="line"] ~ .connector-handle { display: none; }
 
@@ -230,6 +236,24 @@ body:has(.sb-cookie) .sb-canvas-page{box-sizing:border-box;padding-bottom:calc(m
 /* The focus frame's "Done" tag, focused from the keyboard: outlined in the dark mode's amber, as the frame is. */
 [data-sb-canvas=dark] [data-board-layer="focus-done-box"]:focus-visible{outline-color:#f6cf86}
 
+/* A page that is only shown has the name it goes by over it, not its own label too. */
+#slateCanvas [data-node-id^="preview-"]>[data-sb-page-label]{display:none}
+#slateCanvas[data-choosing] .slateboxjs-birdseye,#slateCanvas[data-narrow-part] .slateboxjs-birdseye{display:none}
+/* While there is something to choose from, a page's own bar waits: it would lie over what is shown. */
+body:has(#slateCanvas[data-choosing]) .sb-style-anchor{display:none}
+@media(max-width:599.95px){
+  /* and beside a page in the short strip over the conversation there is no room for the zoom buttons: two fingers zoom */
+  body:has(aside [data-design-about]) .slatebox-zoom-slider,body:has(aside [data-conversation-composer]) #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider{visibility:hidden}
+  /* On a slate with a page, Undo and the zoom buttons lie in one row along the foot, a finger high: standing up, they
+     covered the page's lower corners (the place and the date of an invitation), for its maker and its guests. */
+  #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider{flex-direction:row-reverse!important;padding:0 4px!important}
+  #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider button{width:44px!important;height:44px!important}
+  #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider>[aria-hidden]{width:1px!important;height:20px!important;margin:0 2px!important}
+  #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-label{display:none!important}
+  #slateCanvas:has([data-sb-page-label]) .sb-undo-redo{flex-direction:row!important;padding:0 4px!important}
+  #slateCanvas:has([data-sb-page-label]) .sb-undo-redo button{width:44px;height:44px}}
+/* A page has an edge on the screen, so a white one is seen on a white slate. In no file: only the slate has this rule. */
+#slateCanvas [data-node-id]:has(>[data-sb-page-label]) [data-node-background-path]:is([stroke=none],[stroke=transparent],[stroke-width="0"]){stroke:rgb(25 53 41 / 22%);stroke-width:1px;vector-effect:non-scaling-stroke}
 /* The minimap and the zoom controls, in the app's own surface, border and ink (light and dark). */
 #slateCanvas .slateboxjs-birdseye{background-color:var(--sb-surface,#fffef8)!important;border:1px solid var(--sb-border,#c6d1bf)!important;
   border-radius:10px!important;box-shadow:0 4px 16px rgb(25 53 41 / 14%)!important}

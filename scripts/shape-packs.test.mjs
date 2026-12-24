@@ -30,7 +30,7 @@ function memory() {
     if (k === "$and") return v.every((s) => matches(doc, s));
     if (k === "$or") return v.some((s) => matches(doc, s));
     if (v && typeof v === "object" && "$regex" in v) return new RegExp(v.$regex, v.$options).test(doc[k] ?? "");
-    return doc[k] === v;
+    return (doc[k] ?? null) === v; // null finds a field that is missing too, as in MongoDB
   });
   return {
     docs,

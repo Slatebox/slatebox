@@ -53,6 +53,8 @@ import './presence/publication'
 import './agents/suggestions-publication'
 // learn.inFlight: how many courses the person has in flight, for the menu's My courses (2).
 import './learn/in-flight'
+// whether the person is a student somewhere, true or false and no more, for their own pages.
+import './classroom/student-publication'
 
 // opts.slateId: the Share window's slate. Someone who may manage its sharing (sharing/link-owner.js, as slateAccess.get
 // asks) gets every open row of that slate too, whoever's id they carry: rows an import or a handover left under another
@@ -152,7 +154,9 @@ Meteor.publish(
     // is drawn as it arrives, so those sent already are not sent again.
     const names = await followReader(this, slate)
     const name = CONSTANTS.publications.slateOperationRuns
-    const shown = (fields) => (fields.plan && !names.team() ? { ...fields, plan: { ...fields.plan, message: SAVED_EDIT } } : fields)
+    // (a run may hold its plan twice: common/run-plan.mjs)
+    const said = (fields, key) => (fields[key] ? { [key]: { ...fields[key], message: SAVED_EDIT } } : {})
+    const shown = (fields) => (names.team() ? fields : { ...fields, ...said(fields, 'plan'), ...said(fields, 'fullPlan') })
     const handle = await runs.observeChangesAsync({
       added: (id, fields) => this.added(name, id, shown(fields)),
       changed: (id, fields) => this.changed(name, id, shown(fields)),

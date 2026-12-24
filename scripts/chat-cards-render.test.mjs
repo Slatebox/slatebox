@@ -91,7 +91,59 @@ test('the card registry maps each kind to its component', () => {
   // Restated (free Pro for teachers, 2026-12-05): the Free for teachers card (chat-intents/education.mjs).
   // Restated (show my classes, 2026-12-06): the Classes card (chat-intents/classes.mjs; scripts/classes-intent.test.mjs).
   // Restated (Team from a shared slate, 2026-12-10): the worked-together card (chat-intents/team.mjs; scripts/together-card-render.test.mjs).
-  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['classes', 'connect', 'connected', 'course', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'save-to', 'teach', 'together-team'])
+  // Restated (pictures anyone may use, 2026-12-21): the Find a picture card (chat-intents/pictures.mjs).
+  // Restated (your own photos, 2026-12-21): the photos card (chat-intents/photos.mjs), off with the studio's setting.
+  // Restated (a page of a design checked, and its file, 2026-12-22): design/PageCards.jsx, in a chunk of their own.
+  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['classes', 'connect', 'connected', 'course', 'design-check', 'design-file', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'photos', 'pictures', 'save-to', 'teach', 'together-team'])
+})
+
+test('the Find a picture card shows what was asked for with its source and license, and a press adds one to this slate', async () => {
+  const { default: PicturesCard } = await import('../web/app/imports/ui/components/chat-cards/PicturesCard.jsx')
+  const credit = { source: 'Art Institute of Chicago', license: 'CC0 1.0' }
+  const picture = (id, title) => ({ id, title, credit, preview: 'data:image/webp;base64,AA' })
+  const intent = { intent: 'pictures.find', actionId: 'pictures.search', card: 'pictures', args: { query: 'lighthouse' }, confirm: false, personOnly: true, mcpTool: null }
+  const settled = []
+  calls.length = 0
+  answers = {
+    'pictures.search': ({ page }) => (page ? { pictures: [picture('aic:2', 'Harbor')], more: false } : { pictures: [picture('aic:1', 'Lighthouse')], more: true }),
+    'slates.addPicture': { message: 'Added "Lighthouse". Art Institute of Chicago, CC0 1.0.', revision: 7 },
+  }
+  const { canvasOpened, isOwnRun } = await import('../web/app/imports/api/client/ownRuns.mjs')
+  const slate = {}, closed = canvasOpened('s1', slate)
+  const { host, done } = await mount(h(PicturesCard, { intent, shareId: 's1', onSettled: (text) => settled.push(text) }))
+  assert.deepEqual(calls, [{ name: 'pictures.search', args: { q: 'lighthouse', page: 0, previews: true } }])
+  assert.equal(host.querySelector('[data-picture-id]').getAttribute('aria-label'), 'Add Lighthouse, Art Institute of Chicago, CC0 1.0')
+  await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'More pictures'))
+  assert.deepEqual([...host.querySelectorAll('[data-picture-id]')].map((b) => b.dataset.pictureId), ['aic:1', 'aic:2'])
+  await click(host.querySelector('[data-picture-id="aic:1"]'))
+  assert.deepEqual(calls.at(-1), { name: 'slates.addPicture', args: { shareId: 's1', pictureId: 'aic:1' } })
+  assert.deepEqual(settled, ['Added "Lighthouse". Art Institute of Chicago, CC0 1.0. It is beside your notes.'])
+  // the canvas on this page takes it as this person's own step, so their Undo takes it off; nobody else's run is
+  assert.equal(await isOwnRun(slate, { revision: 7 }), true)
+  assert.equal(await isOwnRun(slate, { revision: 8 }), false)
+  closed()
+  await done()
+  // the pictures come after the conversation scrolled to the turn: it goes on to them
+  answers = { 'pictures.search': { pictures: [picture('aic:1', 'Lighthouse')], more: false } }
+  const place = win.Element.prototype.getBoundingClientRect
+  win.Element.prototype.getBoundingClientRect = function () { return this.matches('[data-turn-choices]') ? { top: 150, height: 90 } : { top: 0, height: 0 } }
+  Object.defineProperties(win.HTMLElement.prototype, { clientHeight: { configurable: true, get: () => 190 }, scrollHeight: { configurable: true, get: () => 600 } })
+  const area = await mount(h('div', { 'data-conversation-history': 'bottom' }, h('div', { 'data-chat-turn': 'slatebox' }, h(PicturesCard, { intent, shareId: 's1' }))))
+  win.Element.prototype.getBoundingClientRect = place
+  delete win.HTMLElement.prototype.clientHeight
+  delete win.HTMLElement.prototype.scrollHeight
+  assert.equal(area.host.querySelector('[data-conversation-history]').scrollTop, 58)
+  await area.done()
+  // nothing found, and a failure: said calmly in words, with the search box still there
+  answers = { 'pictures.search': { pictures: [], more: false } }
+  const empty = await mount(h(PicturesCard, { intent, shareId: 's1' }))
+  assert.match(empty.host.querySelector('[data-pictures-said]').textContent, /\w/)
+  assert.ok(empty.host.querySelector('[data-pictures-words]'))
+  await empty.done()
+  answers = { 'pictures.search': () => { throw Object.assign(new Error('x'), { reason: 'The picture collections did not answer just now. Try again in a moment, or upload a picture.' }) } }
+  const failed = await mount(h(PicturesCard, { intent, shareId: 's1' }))
+  assert.match(failed.host.textContent, /did not answer just now/)
+  await failed.done()
 })
 
 test('the Classes card ("show my classes") lists the classes from classes.list and opens the Classes page; it changes nothing', async () => {

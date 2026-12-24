@@ -21,7 +21,7 @@ const appRequire = createRequire(appParent)
 const babel = appRequire('@babel/core')
 // './account-signin': the pay sheet's account step's way to the app's sign-in (providers, passkeys, the account form)
 // meteor/mongo: a client collection whose findOne the test answers (globalThis.__paySheetTest.collections[name]).
-const STUBS = { 'meteor/meteor': 'meteor', 'meteor/react-meteor-data': 'tracker', 'meteor/mongo': 'mongo', 'meteor/tracker': 'autorun', 'meteor/random': 'random', '@stripe/stripe-js/pure': 'stripe', './account-signin': 'signin' }
+const STUBS = { 'meteor/meteor': 'meteor', 'meteor/react-meteor-data': 'tracker', 'meteor/mongo': 'mongo', 'meteor/tracker': 'autorun', 'meteor/random': 'random', 'meteor/accounts-base': 'accounts', 'meteor/oauth': 'oauth', 'meteor/service-configuration': 'services', '@stripe/stripe-js/pure': 'stripe', './account-signin': 'signin' }
 const STUB_URL = 'pay-sheet-stub:'
 const MUI_WRAP = '?mui-default'
 const EXTS = ['', '.jsx', '.js', '.mjs', '/index.jsx', '/index.js']
@@ -92,6 +92,11 @@ function resolveHook(specifier, context, next) {
       const url = fileIn(parent, specifier)
       if (url) return { url, shortCircuit: true }
     }
+    // '/imports/…': from the app's own folder, as Meteor reads it
+    if (fromApp && specifier.startsWith('/imports/')) {
+      const url = fileIn(pathToFileURL(join(app, 'x')).href, `.${specifier}`)
+      if (url) return { url, shortCircuit: true }
+    }
     if (fromApp && /^@mui\/(material|icons-material)\//.test(specifier)) {
       // MUI's CommonJS build, as require() finds it (its ES build imports directories, which Node does not)
       return { url: pathToFileURL(appRequire.resolve(specifier)).href + MUI_WRAP, shortCircuit: true }
@@ -107,10 +112,13 @@ registerHooks({
       // each stand-in reads what the test put on globalThis.__paySheetTest
       const name = url.slice(STUB_URL.length)
       const source = {
-        meteor: 'const h = () => globalThis.__paySheetTest; export const Meteor = { get settings() { return h().settings }, userId: () => h().userId(), user: () => h().user(), subscribe: n => h().subscribe(n), callAsync: (n, a) => h().call(n, a), loggingIn: () => h().loggingIn?.() ?? false, loginWithToken: (t, cb) => h().loginWithToken(t, cb), isClient: true, isServer: false, startup: f => f() }',
+        meteor: 'const h = () => globalThis.__paySheetTest; export const Meteor = { get settings() { return h().settings }, userId: () => h().userId(), user: () => h().user(), subscribe: n => h().subscribe(n), callAsync: (n, ...args) => h().call(n, ...args), loggingIn: () => h().loggingIn?.() ?? false, loginWithToken: (t, cb) => h().loginWithToken(t, cb), connection: { _stream: { on() {} } }, absoluteUrl: (path = "") => window.location.origin + "/" + path, isClient: true, isServer: false, startup: f => f() }',
         tracker: "import React from 'react'; export const useTracker = fn => { const [, bump] = React.useState(0); React.useEffect(() => globalThis.__paySheetTest.watch(() => bump(n => n + 1)), []); return fn() }",
         mongo: 'const rows = n => (globalThis.__paySheetTest.collections || {})[n]; export const Mongo = { Collection: class { constructor(name) { this._name = name } findOne(selector) { const f = rows(this._name); return typeof f === "function" ? f(selector) : null } find(selector) { const f = rows(this._name); const all = typeof f === "function" ? [].concat(f(selector) ?? []) : []; return { fetch: () => all, count: () => all.length } } } }',
-        autorun: 'export const Tracker = { autorun: fn => { const c = { stop() {} }; fn(c); return c } }',
+        autorun: 'export const Tracker = { autorun: fn => { const c = { stop() {} }; fn(c); return c }, Dependency: class { depend() {} changed() {} } }',
+        accounts: 'export const Accounts = { onLogin() {}, onLoginFailure() {}, onLogout() {}, registerClientLoginFunction() {}, loginServicesConfigured: () => false, oauth: { registerService() {} } }',
+        oauth: 'export const OAuth = {}',
+        services: 'export const ServiceConfiguration = { configurations: { findOne: () => null } }',
         random: "import { randomBytes } from 'node:crypto'; export const Random = { secret: () => randomBytes(32).toString('base64url'), id: () => randomBytes(9).toString('hex').slice(0, 17) }",
         stripe: 'export const loadStripe = key => globalThis.__paySheetTest.loadStripe(key)',
         signin: 'const s = () => globalThis.__paySheetTest.signin || {}; export const useSignInProviders = () => s().providers || []; export const usePasskeysHere = () => Boolean(s().passkeys); export const startProvider = (p, o) => s().startProvider?.(p, o); export const useAccountActions = () => ({ passkey: e => s().passkey?.(e) ?? false, email: m => s().email?.(m) })',

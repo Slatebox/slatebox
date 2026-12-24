@@ -108,8 +108,10 @@ days.
 - **picture.png**: the diagram, drawn by the Slatebox server from slate.json. The server draws it in
   a separate process with no settings and a time limit, and the drawing names no outside address,
   so drawing it reaches no network. Pictures in notes that live at an outside address are drawn as a
-  labeled box.
-- **report.pdf**: a page with the record and a page with the picture.
+  labeled box. Drawings (icons and illustrations kept as SVG) are left out, and a line under the picture
+  says how many; slate.json holds them.
+- **report.pdf**: a page with the record and a page with the picture. When the picture leaves drawings
+  out, the record page says so too.
 - **evidence.zip**: report.pdf, slate.json, picture.png, record.json (this sign-off and its place in
   the chain), review-history.json (every sign-off of the slate up to this one) and a README that says
   how to check the hash.

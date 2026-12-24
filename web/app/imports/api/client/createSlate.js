@@ -11,12 +11,15 @@ import { createAINodes } from '../common/ai'
 import defaultShapes from '../../ui/components/node/defaultShapes'
 import { presetNoteStyle } from '../../ui/common/noteStyle.mjs'
 import { DEFAULT_PRESET_QUERY, defaultPreset as teamStyle } from '../common/brandSettings.mjs'
+import { designHere } from '../common/design/flag.mjs'
 import { loadSlateFaces } from '../../ui/components/presentations/slateFaces.mjs'
 import { backgroundColors, presetContainerStyle } from '../common/slateBackground.mjs'
 import { claimProjectForSave } from './pendingProject.mjs'
 import { drawRoomAtOnce, holdRoom, loadSlateInSlices } from './slate-load-slices.mjs'
 import { browserPause } from './boot-slices.mjs'
 import * as workshopModel from 'slateboxjs/workshops/model'
+import { openOnRegion, phoneOpening } from '../common/open-on.mjs'
+import { showPage } from '../../ui/common/showPage.mjs'
 import { PHONE_VIEW, boardNeedsRules, isPhoneView, phoneBoardRegion } from '../common/workshop-phone-view.mjs'
 import { lanesPerRow, workshopOrigin } from '../common/workshop-look.mjs'
 import { slateBoards } from '../common/slate-boards.mjs'
@@ -26,13 +29,22 @@ import { unseenUntilDrawn } from '../../ui/common/hiddenNotes.mjs'
 // row, at the board's full width, from its top; workshop-phone-view.mjs) before any note is drawn, and the load leaves it
 // there. Fitted to the slate's own notes first (the board's notes come later), a note beside the board was drawn large in
 // the middle of the phone and became the page's largest paint, after the server's first view (9.3 s, walk C 2026-12-13).
-// Returns the framing again (for after the load), or null: not a workshop slate, not a phone, a kit's board, or a board
-// that cannot be laid out here (the load fits the camera as before).
+// Returns the framing again (for after the load), or null: not a workshop slate (nor one that names the page it opens
+// on), not a phone, a kit's board, or a board that cannot be laid out here (the load fits the camera as before).
 async function phoneBoardCamera(slate, stored) {
+  // An empty slate where designs are on: nothing to frame yet. The engine would wait three seconds for its first notes and
+  // fit all of them, over a page picked or added that soon and just shown (make/DoorCanvas.jsx, addPage.mjs).
+  if (designHere() && !stored?.creative && !stored?.nodes?.length && !stored?.options?.creationBrief) return () => {}
   const model = stored?.creative?.model
   const workshop = model?.kind === 'workshop' ? model.workshop : null
   const engine = slate?.v2 ?? slate
   const width = engine?.element?.clientWidth
+  // not a board: the page the slate says a phone opens on, if it names one (open-on.mjs)
+  // (one picked on "What should we make?" opens on its page at every width, whole and clear of the zoom buttons: it is what they pressed)
+  const picked = !model && stored?.options?.made ? openOnRegion(stored) : null
+  const page = model ? null : (picked && (() => showPage(engine, picked))) ?? phoneOpening(engine, stored)
+  page?.()
+  if (page) return page
   if (!workshop || !width || !isPhoneView(width) || typeof engine?.fitToWidth !== 'function') return null
   try {
     // the board's rules lay out its legend (the canvas loads them before it draws the board)
@@ -243,6 +255,8 @@ async function createSlate(
   const loaded = newSlate.creative
     ? { ...newSlate, options: { ...newSlate.options, collabTrades: { through: newSlate.creative.revision ?? 0, trades: newSlate.creative.trades ?? {} } } }
     : newSlate
+  // The design studio's fonts, where it is on, join this page's list (a note's bar names the font it is in).
+  if (designHere()) import('../common/design/fonts/offer.mjs').then((m) => m.offerDesignFonts()).catch(() => null)
   // What a board still hides is on no frame before the board itself is drawn (hiddenNotes.mjs).
   const hiding = slateBoards(loaded).map(({ id, model }) => ({ id, workshop: model.workshop, notes: workshopModel.revealRule(model.workshop)?.notes ?? [] })).filter(({ notes }) => notes.length)
   if (hiding.length) await import('../common/waiting-notes.mjs').then(({ quotingArt, waitingOn }) => { for (const board of hiding) { board.notes = waitingOn(board.workshop); board.art = [...quotingArt(loaded.nodes, new Set(board.notes))] } }, () => { /* all of them, then */ })
@@ -258,6 +272,8 @@ async function createSlate(
   ;(slate.v2 ?? slate).collab?.sawTime?.(loaded.roomTime)
   // (a page that checks its room, Canvas.jsx followRoom: any but a new slate, also one whose connection comes later)
   if (!isNew) drawRoomAtOnce(slate)
+  // Canvas.jsx frames it again once a phone's toolbars are in
+  if (framedBoard && !loaded.creative) slate.phoneFrame = framedBoard
   letRoomIn()
 
   // if (currentAIContext?.aid && !currentAIContext?.isConversation) {

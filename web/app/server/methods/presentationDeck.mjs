@@ -7,10 +7,13 @@ import { upTo } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { sanitizeArtwork } from 'slateboxjs/operations'
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import {
+  SEEN_PICTURES, pictureCreditOfDeck, seenPictures,
   STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, pictureSlots, remixDirection, safeImageUrl, stepImageUrl, withLanes,
 } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef, resolveStyle } from '../../imports/ui/components/presentations/presentationStyles.mjs'
+import { creditText } from '../../imports/api/common/picture-credit.mjs'
 import { stampQuality } from '../../imports/api/common/presentation-quality.mjs'
+import { pictureFonts } from '../common/served-fonts.mjs'
 import { ogCardMeasure, ogCardText } from './presentationCard.mjs'
 import { artImage } from '../../imports/ui/components/presentations/presentationArt.mjs'
 import { MASKS, swoosh } from '../../imports/ui/components/presentations/presentationPaths.mjs'
@@ -41,10 +44,13 @@ export const MAX_DECK_IMAGES = 6
 export const MAX_DECK_GENERATIONS = 2
 /** The most new pictures one person's decks of one slate find in a day (refines included). */
 export const MAX_DECK_IMAGES_PER_DAY = 18
+/** Google search: only pictures licensed for reuse (public domain, attribution, share-alike). */
+export const LICENCE_FILTER = '&rights=cc_publicdomain|cc_attribute|cc_sharealike'
+// "Another picture" looks through this many pages of what the search found, and tries to copy this many of them.
+const NEXT_PICTURE_PAGES = [0, 1, 2]
+const NEXT_PICTURE_TRIES = 4
 /** How long a generated picture usually takes: with less time left, none is asked for. */
 export const GENERATE_TYPICAL_MS = 6000
-/** Search only pictures licensed for reuse (public domain, attribution, share-alike). */
-export const LICENCE_FILTER = '&rights=cc_publicdomain|cc_attribute|cc_sharealike'
 
 /**
  * What finding a deck's pictures may cost at most, for the meter's pre-check: one search for each
@@ -64,6 +70,8 @@ function wantedImages(direction, max = MAX_DECK_IMAGES) {
 }
 
 const https = (url) => (typeof url === 'string' && /^https:\/\//.test(url) ? url : null)
+// What a deck keeps of where a found picture is from: title, maker, collection, license and page, as one line of text.
+const creditOfItem = (item) => (item.picture ? creditText(item.picture) : [item.displayLink, https(item.image?.contextLink)].filter(Boolean).join(' · ') || undefined)
 const TIMED_OUT = Symbol('timed out')
 const within = (promise, ms) => {
   let timer
@@ -72,8 +80,8 @@ const within = (promise, ms) => {
 
 /**
  * The direction with its pictures found, within `timeLimitMs`. Each is searched for
- * (`search(query)` → { items: [{ link, displayLink, image: { contextLink } }] }, licensed for
- * reuse) and copied into Slatebox's own storage (`copy(link)` → url, so a published deck never
+ * (`search(query)` → { items: [{ link, displayLink, image: { contextLink }, picture }] }, public domain or
+ * CC0) and copied into Slatebox's own storage (`copy(link, item)` → url, so a published deck never
  * hotlinks a stranger's server); else generated (`generate(prompt)` → [url] or [{ error }]), at
  * most `maxGenerations` and only with the provider's usual time still left (a generation is paid
  * for when it is asked for: one that could not finish in time is never started). A picture that
@@ -103,8 +111,8 @@ export async function resolveDirectionImages(direction, {
     const result = await search(image.query)
     const items = (result?.items || []).filter((item) => https(item?.link)).slice(0, 3)
     for (const item of items) {
-      const url = copy ? await Promise.resolve().then(() => copy(item.link)).catch(() => null) : item.link
-      if (https(url)) return { url, credit: [item.displayLink, https(item.image?.contextLink)].filter(Boolean).join(' · ') || null }
+      const url = copy ? await Promise.resolve().then(() => copy(item.link, item)).catch(() => null) : item.link
+      if (https(url)) return { url, credit: creditOfItem(item) }
     }
     return null
   }
@@ -135,10 +143,12 @@ export async function resolveDirectionImages(direction, {
 /**
  * A person's choice about one of a deck's pictures (`slot`: its place in pictureSlots order):
  * 'art' keeps the style's own drawn art there for good; 'next' finds another picture for the same
- * query (`search(query, page)`, copied with `copy(link)`), never the one shown now. → the fields
+ * query (`search(query, page)`, copied with `copy(link, item)`), never the one shown now nor one shown before:
+ * they are told apart by the page each is from, as every copy has a name of its own. pages, tries: the pages of results looked
+ * through, and how many pictures it tries to copy. → the fields
  * to save ({ direction, viewpoints }), or null when the slot or a new picture is not there.
  */
-export async function pictureChange(row, { slot, action }, { search = null, copy = null } = {}) {
+export async function pictureChange(row, { slot, action }, { search = null, copy = null, pages = NEXT_PICTURE_PAGES, tries: most = NEXT_PICTURE_TRIES } = {}) {
   if (!row?.direction?.steps) return null
   let layout = row.presentationData
   if (typeof layout === 'string') {
@@ -152,18 +162,23 @@ export async function pictureChange(row, { slot, action }, { search = null, copy
     target.set({ url: undefined, source: undefined, credit: undefined, why: '', art: true })
   } else if (action === 'next') {
     if (!search || !target.image.query) return null
-    const seen = new Set([target.image.url, ...(target.image.seen || [])].filter(Boolean))
+    const from = (item) => https(item.image?.contextLink) || item.link
+    const now = / · (https:\/\/\S+)$/.exec(target.image.credit || '')?.[1]
+    const seen = [...new Set([...(target.image.seen || []), target.image.url, now].filter(Boolean))]
     let picked = null
-    for (const page of [1, 2]) {
+    let tries = 0
+    for (const page of pages) {
       const result = await search(target.image.query, page)
-      for (const item of (result?.items || []).filter((it) => https(it?.link)).slice(0, 4)) {
-        const url = copy ? await Promise.resolve().then(() => copy(item.link)).catch(() => null) : item.link
-        if (https(url) && !seen.has(url)) { picked = { url, credit: [item.displayLink, https(item.image?.contextLink)].filter(Boolean).join(' · ') || undefined }; break }
+      for (const item of (result?.items || []).filter((it) => https(it?.link) && !seen.includes(from(it)) && !seen.includes(it.link))) {
+        if (picked || tries >= most) break
+        tries += 1
+        const url = copy ? await Promise.resolve().then(() => copy(item.link, item)).catch(() => null) : item.link
+        if (https(url)) picked = { url, credit: creditOfItem(item) }
       }
-      if (picked) break
+      if (picked || tries >= most || !result?.queries?.nextPage?.length) break
     }
     if (!picked) return null
-    target.set({ url: picked.url, source: 'search', credit: picked.credit, seen: [...seen].slice(-6) })
+    target.set({ url: picked.url, source: 'search', credit: picked.credit, seen: seen.slice(-SEEN_PICTURES) })
   } else return null
   const deck = composeDeck(layout, direction, { style: row.style || direction.style })
   return { direction, viewpoints: deck.steps }
@@ -284,7 +299,7 @@ export function sanitizeBakedDeck(raw) {
     narrative: str(step.narrative, 200),
     nodeIds: ids(step.nodeIds),
     ...liftField(step),
-    ...(Array.isArray(step.credits) ? { credits: step.credits.slice(0, 6).map((c) => str(c, 60)).filter(Boolean) } : {}),
+    ...(Array.isArray(step.credits) ? { credits: step.credits.slice(0, 6).map((c) => str(c, 300)).filter(Boolean) } : {}),
     // a push-in's phone frame (presentationCamera.mjs stepForScreen); a step without one reads back as before
     ...(!learn && step.phone?.box && typeof step.phone.box === 'object' ? { phone: { box: { x: finite(step.phone.box.x), y: finite(step.phone.box.y), width: Math.max(1, finite(step.phone.box.width)), height: Math.max(1, finite(step.phone.box.height)) }, fill: Math.min(1, Math.max(0.2, finite(step.phone.fill) || 0.94)), ...placeField(step) } } : {}),
     ...(learn ? learnStepFields(step) : {}),
@@ -387,7 +402,7 @@ export function sanitizeDirectionShape(raw) {
   const image = (value) => {
     if (!value || typeof value !== 'object') return undefined
     const url = stepImageUrl(value.url)
-    return { query: str(value.query, 120), prompt: str(value.prompt, 300), why: str(value.why, 140), mask: str(value.mask, 20), role: str(value.role, 12), ...(url ? { url, source: str(value.source, 12) } : {}), ...(value.art ? { art: true } : {}) }
+    return { query: str(value.query, 120), prompt: str(value.prompt, 300), why: str(value.why, 140), mask: str(value.mask, 20), role: str(value.role, 12), ...(url ? { url, source: str(value.source, 12), ...(typeof value.credit === 'string' ? { credit: pictureCreditOfDeck(value.credit) } : {}) } : {}), ...(Array.isArray(value.seen) ? { seen: seenPictures(value.seen) } : {}), ...(value.art ? { art: true } : {}) }
   }
   return {
     style: cleanStyleRef(raw.style),
@@ -563,7 +578,8 @@ export async function ogCardReady({ direction, style, fetchImage = null }) {
     const image = await fetchImage(url).catch(() => null)
     if (image?.bytes) cover = `data:${image.contentType};base64,${Buffer.from(image.bytes).toString('base64')}`
   }
-  return ogCardSvg({ direction: url?.startsWith('https://') && !cover ? { ...direction, cover: null } : direction, style, cover, drawText: ogCardText, measureText: ogCardMeasure })
+  const fonts = pictureFonts({ leave: true })
+  return ogCardSvg({ direction: url?.startsWith('https://') && !cover ? { ...direction, cover: null } : direction, style, cover, drawText: (line) => ogCardText({ ...line, fonts }), measureText: (line) => ogCardMeasure({ ...line, fonts }) })
 }
 
 export { deckFor, deckRecord, withLanes }

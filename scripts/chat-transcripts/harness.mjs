@@ -9,6 +9,7 @@
 // proves what a click in the app does.
 // Run: npm run test:chat-transcripts
 import assert from 'node:assert/strict'
+import '../../web/app/imports/api/common/chat-intents/studio-rows.mjs'
 import { matchChatIntent } from '../../web/app/imports/api/common/chat-intents/index.mjs'
 import { connectState, connectView, connectedRows, runConnect, runDisconnect, runInvite } from '../../web/app/imports/api/common/chat-intents/connect-card.mjs'
 

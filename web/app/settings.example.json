@@ -43,9 +43,23 @@
     "sampleRate": 1
   },
   "googleImageSearch": {
-    "//": "Picture search (Google Programmable Search). Server only: never move these into public.",
+    "//": "Google Programmable Search for pictures. Google ends it on 2027-01-01, and the open collections (pictureSearch below) answer from then on. With no keys they answer now. Server only: never move these into public.",
     "engineKey": "",
     "apiKey": ""
+  },
+  "pictureSearch": {
+    "//": "Public domain and CC0 pictures (server/pictures), from three museums, no key needed. They are part of the design studio (design.on, below): while it is off, or design.pictures.on is false, a picture search is Google's alone and only source: off counts here. source: auto (Google while its keys are set and it still answers, else the open collections), open (the open collections now) or off (SLATEBOX_PICTURE_SEARCH=off wins). studentsAndAgents: true lets student accounts, agents, the agent's own notes and presentations use the collections too, and then only pictures a museum labeled with something plain (no people, sculpture, religion or myth); false, the default, leaves them with Google while it lasts and nothing after it. openverse: a free Openverse application's id and secret, which adds present-day photographs. contact: an address the Art Institute of Chicago may write to about this server's requests (it asks for one), sent to it and to nobody else; empty sends Slatebox's own, info@slatebox.com. Server only.",
+    "source": "auto",
+    "studentsAndAgents": false,
+    "contact": "",
+    "openverse": { "clientId": "", "clientSecret": "" }
+  },
+  "design": {
+    "//": "The design studio, still being built: off unless on is true (or SLATEBOX_DESIGN=1 in the environment). It brings about sixty more fonts, found by feeling, in a note's More > Font, in Ask Slatebox and for agents (fonts.list, docs/fonts.md); pasting, dropping and picking your own photos onto a slate; drawings that wear a design's colors; and finished designs in the library that open as ordinary slates (docs/library.md; starters.on: false, or SLATEBOX_DESIGN_STARTERS=0, leaves those out). Two parts of it follow it unless they are left out: drawings, a picture described in words, in the custom shape pane, Ask Slatebox and for agents (drawings.on: false, or SLATEBOX_DESIGN_DRAWINGS=0), and pictures, the public domain and CC0 pictures of pictureSearch above (pictures.on: false, or SLATEBOX_DESIGN_PICTURES=0). photoLinks: a link where people without an account add photos for a slate, a second switch on top of it (or SLATEBOX_PHOTO_LINKS=1); perPersonDay, perLink, perLinkHour, perAddressDay, days and reportsToStop change its limits (30, 300, 100, 120, 30 and 3). Server only.",
+    "on": false,
+    "photoLinks": { "on": false },
+    "steps": { "//": "Designs made in steps, a switch below design.on (server/design/README.md): ideas, roughs, a look at the picture, repairs. steps.on: off (the default), staff (the addresses or @domains in steps.staff) or everyone. steps.ceilingMicros: the most one design may cost, in micro-dollars (40000 is $0.04). lab: true opens designs.lab to administrators, only where public.env is dev or test. Values stored in AI control win over these.", "on": "off", "staff": [], "ceilingMicros": 40000 },
+    "lab": false
   },
   "aws": {
     "//": "S3 bucket for uploaded images.",
@@ -57,7 +71,7 @@
     "//cloudFrontDistributionId": "Optional: the CloudFront distribution that serves cloudUrl. When set, files the app removes (deleted notes, deleted accounts) are dropped from the CDN at once; the IAM user above then needs cloudfront:CreateInvalidation on it. Leave empty without a CDN. Either way stored files are sent with Cache-Control public, max-age=86400."
   },
   "nounProject": {
-    "//": "Icon search for custom shapes and the style bar (The Noun Project API key and secret, OAuth 1.0a). Leave both empty to turn icon search off: the custom shape pane then offers only drawing with AI.",
+    "//": "Icon search for custom shapes and the style bar (The Noun Project API key and secret, OAuth 1.0a). Leave both empty to turn icon search off: the custom shape pane then offers only drawing with the agent.",
     "key": "",
     "secret": ""
   },
@@ -241,6 +255,10 @@
     "contactUrl": "",
     "limits": { "perAddressHour": 10, "perAddressDay": 30, "perHour": 60, "perDay": 1000 },
     "prepare": false
+  },
+  "fonts": {
+    "//": "Where the font files are served from: a path on this site (default /fonts/lib, the app's own files) or an https address holding a copy of public/fonts/lib that answers with Access-Control-Allow-Origin. SLATEBOX_FONTS_URL in the environment wins. See docs/fonts.md.",
+    "url": ""
   },
   "feedback": {
     "//": "Send feedback (server/feedback). replyTo: the address replies from Admin > Feedback name as Reply-To (Slatebox Cloud: the team's inbox); empty sends from mailFrom only. On a self-hosted server, selfHosted.feedback.central false keeps sending feedback to Slatebox off for good (the Admin > Feedback switch is then locked off).",

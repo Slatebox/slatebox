@@ -525,7 +525,7 @@ test('Build it and Keep draw in place: no reload, the drawing brief handed over 
   assert.match(built, /setStartDraw\(\{ shareId: id, text: out\.drawBrief, nonce: Date\.now\(\) \}\)/)
   assert.match(built, /startTalk: \{ \.\.\.board\.options\?\.startTalk, state: 'built' \}/)
   assert.match(built, /if \(out\?\.boards > 0\) setAwaitingOwn\(true\)/)
-  // a Keep that added boards: drawn from the live record (takeBoard), never "a teammate updated this drawing"
+  // a Keep that added boards: drawn from the live record (takeBoard), never "a teammate updated this slate"
   assert.match(canvas, /setAwaitingOwn\(true\) \}\} onPreview=\{setDrawingPreview\}/)
   assert.match(canvas, /!boardArrived && !awaitingOwn && drawingState\.revision >/)
   // with no reload to clear it, Ask Slatebox frees itself after such a Keep (never stuck on "Adding the preview…")

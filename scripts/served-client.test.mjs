@@ -28,7 +28,18 @@ const none = () => ({})
 const enterprise = () => [...recipeActions(none), ...githubAppActions(() => null), ...connectorActions(none), ...integrationActions(none), ...googleActions(none)]
 
 test('a server serves its own exec client: every bound action, enterprise ones too, with their typed tools, to anyone', async (t) => {
-  const registry = createAppRegistry({ extraActions: enterprise() })
+  // Restated (the studio's switch, 2026-12-23): what is off on a server is not in its client, so every switch is on here;
+  // off, it is the same list without the studio's, and nothing else is missing.
+  const studio = process.env.SLATEBOX_DESIGN
+  t.after(() => { if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio })
+  delete process.env.SLATEBOX_DESIGN
+  const without = createAppRegistry({ extraActions: enterprise() })
+  const fewer = (await (await serve(t, without, async () => null))('/api/v1/client.json')).body.methods.map((method) => method.name)
+  const all = buildClientManifest(without).methods.map((method) => method.name)
+  const studios = /^(designs|drawings|fonts|photoLinks|pictures)\.|^slates\.add(Photo|Picture)$/
+  assert.deepEqual(fewer, all.filter((name) => !studios.test(name)))
+  process.env.SLATEBOX_DESIGN = '1'
+  const registry = createAppRegistry({ extraActions: enterprise(), photoLinks: true })
   const call = await serve(t, registry, async () => null)
   const answer = await call('/api/v1/client.json')
   assert.equal(answer.status, 200)

@@ -11,7 +11,10 @@ import { PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
 import { pptxInWorker, PptxWorkerError, PPTX_TIMEOUT_MS } from './pptx-worker.mjs'
 import { exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
 import { slidePage } from '../../imports/ui/components/presentations/presentationCamera.mjs'
-import { cutIn, drawingsLeftOutOf, pictureBounds, slateSvgSteps, wordlessIn } from './slate-export-svg.mjs'
+import { pictureBounds, slateSvgSteps, wordlessIn } from './slate-export-svg.mjs'
+import { leftOutOf } from './left-out.mjs'
+import { fontsMissing } from './note-fonts.mjs'
+import { lighterWhenSlow } from './lighter-picture.mjs'
 import { turns } from './turns.mjs'
 
 // One picture is at most this many pixels (a 4x PNG of a large slate is refused, not cut).
@@ -45,8 +48,18 @@ export class ExportError extends Error {
   }
 }
 
-/** A renderer refusal as an ExportError: too large is the caller's to change, busy and slow are retried. */
 const tooSlow = () => new ExportError(503, 'too_slow', 'That export took too long to draw. Try One page or a smaller scale, or try again shortly.')
+
+// The renderer ran out of time on it, at a smaller size too (lighter-picture.mjs): trying again would only repeat it.
+const tooHeavy = () => new ExportError(503, 'too_slow', 'This slate is too heavy to draw as a picture: it holds more words or detail than the server draws in time. Export it as SVG, or split it into smaller slates.')
+
+/** Turns (turns.mjs) for the work of one export: they end, with too_slow, when its time is up. */
+export function exportTurns({ deadline = Infinity, now = Date.now, pause = turns() } = {}) {
+  return async (always) => {
+    await pause(always)
+    if (!(deadline - now() > 0)) throw tooSlow()
+  }
+}
 
 /**
  * The slate as an SVG document, its notes in turns with the server's other requests. It is given up when the export's
@@ -54,20 +67,22 @@ const tooSlow = () => new ExportError(503, 'too_slow', 'That export took too lon
  */
 export async function slateSvgInTime(picture, options, { deadline = Infinity, now = Date.now, maxBytes = MAX_FILE_BYTES, pause = turns() } = {}) {
   const steps = slateSvgSteps(picture, options)
+  const turn = exportTurns({ deadline, now, pause })
   for (;;) {
     const { done, value } = steps.next()
     if (done) return value
     if (value > maxBytes) throw renderProblem(new SvgRenderError('too-large', 'That slate is too large to draw.'))
-    await pause()
-    if (!(deadline - now() > 0)) throw tooSlow()
+    await turn()
   }
 }
 
+/** A renderer refusal as an ExportError: too large is the caller's to change, busy and slow are retried. */
 export function renderProblem(error) {
   if (error instanceof ExportError) return error
   if (error instanceof SvgRenderError) {
     if (error.code === 'too-large') return new ExportError(413, 'too_large', 'That export is too large to draw. Try a smaller scale, or One page instead of tiles.')
-    if (['busy', 'timeout', 'failed'].includes(error.code)) return new ExportError(503, 'busy', 'The export could not be drawn right now. Try again shortly.')
+    if (error.code === 'timeout') return tooHeavy()
+    if (['busy', 'failed'].includes(error.code)) return new ExportError(503, 'busy', 'The export could not be drawn right now. Try again shortly.')
     if (error.code === 'unavailable') return new ExportError(503, 'unavailable', 'This server cannot draw exports.')
   }
   if (error instanceof PptxWorkerError) {
@@ -102,9 +117,14 @@ const notShown = (missing, { href = '', closed = false } = {}) => {
 /** The same line for a draw.io or Excalidraw file, whose notes keep all their words. */
 export const waitingWarnings = (waiting, link = {}) => notShown(waitingWords(waiting), link)
 
-/** What an export says of what its file does not show, of the notes drawn so far, in one line ([] when nothing is missing). drawings: false for a file that says of them itself. */
-export function leftOutWarnings(picture, link = {}, { drawings: named = true } = {}) {
-  const [drawings, cut] = [named ? drawingsLeftOutOf(picture).size : 0, cutIn(picture).size]
+/**
+ * What an export says of what its file does not show (left-out.mjs), in one line ([] when nothing is missing). drawings: false for a
+ * file that says of them itself; slow: the drawings the file took too long to draw with (lighter-picture.mjs).
+ */
+export function leftOutWarnings(picture, link = {}, { drawings: named = true, slow = 0 } = {}) {
+  const out = (picture?.nodes || []).map(leftOutOf).filter(Boolean)
+  const cut = out.filter((what) => what === 'words').length
+  const drawings = named ? out.length - cut + slow : 0
   return notShown([
     ...(drawings ? [count(drawings, 'drawing or icon is missing', 'drawings or icons are missing')] : []),
     ...(cut ? [count(cut, 'note has more words than fit', 'notes have more words than fit')] : []),
@@ -112,11 +132,18 @@ export function leftOutWarnings(picture, link = {}, { drawings: named = true } =
   ], link)
 }
 
+const some = (list, count = 5) => `${list.slice(0, count).join(', ')}${list.length > count ? ` and ${list.length - count} more` : ''}`
+
+/** The fonts whose words an export draws in Roboto, named. */
+export const inRoboto = (names) => `Words in ${some(names)}${names.length > 5 ? ` font${names.length > 6 ? 's' : ''}` : ''} are drawn in Roboto. Download from the slate in Slatebox to keep fonts.`
+
 function warningsOf(picture, hide = null) {
-  const out = []
+  const out = [...(picture?.warnings || [])]
   if (picture?.truncated) out.push(`Only the first ${picture.nodes.length} notes are drawn.`)
-  const pictures = (picture?.nodes || []).filter((node) => node.picture && !hide?.has(node.id)).length
+  const pictures = (picture?.nodes || []).filter((node) => node.picture && !node.drawing && !hide?.has(node.id)).length
   if (pictures) out.push(`${pictures === 1 ? '1 note holds' : `${pictures} notes hold`} a picture: the export draws its note without the picture. Download from the slate in Slatebox to keep pictures.`)
+  const swapped = fontsMissing((picture?.nodes || []).filter((node) => node.text).map((node) => node.fontFamily))
+  if (swapped.length) out.push(inRoboto(swapped))
   return out
 }
 
@@ -124,24 +151,30 @@ function warningsOf(picture, hide = null) {
 /**
  * Draws one part of the slate, inside the export's time budget: the page waits for a turn and
  * draws in what is left of it (PAGE_TIMEOUT_MS at most), never longer. jpeg: a quality (a PDF page).
+ * over: what the canvas's gradient is spread over, when that is more than the frame (a tile).
+ * pages: the picture's lighterWhenSlow, which draws it again when it takes too long: at `smallScale`, then without
+ * its heaviest drawings.
  */
-async function drawPicture(picture, frame, scale, { hide = null, roll = 0, render = renderSvgToPng, deadline = Infinity, now = Date.now, jpeg = null, pause = turns() } = {}) {
-  const width = Math.max(1, Math.round(frame.width * scale))
-  const height = Math.max(1, Math.round(frame.height * scale))
+async function drawPicture(pages, frame, scale, { hide = null, roll = 0, over = null, render = renderSvgToPng, deadline = Infinity, now = Date.now, jpeg = null, smallScale = scale, pause = turns() } = {}) {
+  const sizeAt = (s) => [frame.width, frame.height].map((side) => Math.max(1, Math.round(side * s)))
+  let [width, height] = sizeAt(scale)
   if (width * height > MAX_PICTURE_PIXELS)
     throw new ExportError(413, 'too_large', `At this size the picture would be ${width} × ${height} pixels, more than the export draws. Try a smaller scale.`, { width, height, maxPixels: MAX_PICTURE_PIXELS })
-  if (!(deadline - now() > 0)) throw tooSlow()
-  const svg = await slateSvgInTime(picture, { frame, width, height, hide, roll }, { deadline, now, maxBytes: MAX_DRAWN_BYTES, pause })
-  const rest = deadline - now()
-  if (!(rest > 0)) throw tooSlow()
-  const out = await render(svg, {
-    density: 72,
-    timeoutMs: Math.min(PAGE_TIMEOUT_MS, rest),
-    waitMs: rest,
-    maxInputBytes: MAX_DRAWN_BYTES,
-    limitInputPixels: MAX_PICTURE_PIXELS * 1.2,
-    ...(jpeg && { jpeg, background: picture?.background || '#ffffff' }),
-  })
+  const out = await pages.draw(async (picture, { again, small }) => {
+    if (small) [width, height] = sizeAt(smallScale)
+    if (!(deadline - now() > 0)) throw tooSlow()
+    const svg = await slateSvgInTime(picture, { frame, width, height, hide, roll, over }, { deadline, now, maxBytes: MAX_DRAWN_BYTES, pause })
+    const left = deadline - now()
+    if (!(left > 0)) throw tooSlow()
+    return render(svg, {
+      density: 72,
+      timeoutMs: Math.min(again ?? PAGE_TIMEOUT_MS, left),
+      waitMs: left,
+      maxInputBytes: MAX_DRAWN_BYTES,
+      limitInputPixels: MAX_PICTURE_PIXELS * 1.2,
+      ...(jpeg && { jpeg, background: picture?.background || '#ffffff' }),
+    })
+  }, roll ? null : frame)
   if (!(deadline - now() > 0)) throw tooSlow()
   return { png: new Uint8Array(out.png), width: out.width ?? width, height: out.height ?? height }
 }
@@ -170,12 +203,15 @@ function sized(bytes) {
   return bytes
 }
 
+/** What pages that took too long to draw go without. */
+const slowWarnings = (drawn) => [...(drawn.small ? ['Pages are drawn less sharp than usual: this slate takes long to draw.'] : []), ...drawn.warnings()]
+
 /** PDF pages drawn one by one; past MAX_FILE_BYTES it stops at once rather than drawing the rest. */
-async function drawPages(picture, pages, opts) {
+async function drawPages(drawn, pages, opts) {
   const pictures = []
   let bytes = 0
   for (const page of pages) {
-    const { png } = await drawPicture(picture, page.frame, page.pixelScale, { ...opts, jpeg: PAGE_JPEG_QUALITY })
+    const { png } = await drawPicture(drawn, page.frame, page.pixelScale, { ...opts, smallScale: page.pixelScale / 2, jpeg: PAGE_JPEG_QUALITY })
     bytes += png.length
     if (bytes > MAX_FILE_BYTES)
       throw new ExportError(413, 'too_large', 'That export is larger than 12 MB. Try One page instead of tiles.', { bytes, maxBytes: MAX_FILE_BYTES, pages: pages.length, drawn: pictures.length + 1 })
@@ -185,7 +221,7 @@ async function drawPages(picture, pages, opts) {
 }
 
 /**
- * A slate's file. picture: slateViewModel(drawnSlate(slate)). deadline: when the export's time is up
+ * A slate's file. picture: slatePicture(drawnSlate(slate)), its drawings in it (slate-picture.mjs). deadline: when the export's time is up
  * (ms since the epoch; EXPORT_BUDGET_MS from its turn). link: the slate's address, for the line about what the file leaves out.
  * → { bytes, mimeType, fileName, pages, width, height, scale?, warnings }
  */
@@ -206,17 +242,21 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
       // Like the browser's Download PNG: a size too large to draw comes down to the largest that fits, and says so.
       const s = drawableScale(bounds, asked)
       if (s < asked) warnings.push(`This slate is too large for ${asked}x: it is drawn at ${Number.isInteger(s) ? `${s}x` : 'the largest size that fits'}.`)
-      const out = await drawPicture(picture, bounds, s, draw)
-      warnings.push(...wordlessWarnings(picture), ...leftOutWarnings(picture, link))
+      const drawn = lighterWhenSlow(picture, { smaller: s > 1 })
+      const out = await drawPicture(drawn, bounds, s, { ...draw, smallScale: 1 })
+      warnings.push(...wordlessWarnings(picture))
+      const made = drawn.small ? 1 : s
+      if (made < s) warnings.push(`This slate takes too long to draw at ${Number.isInteger(s) ? `${s}x` : 'that size'}: it is drawn at 1x.`)
       // The file is named for the size drawn, never the size asked.
-      return { bytes: sized(out.png), mimeType: MIME.png, fileName: exportFileName(name, shareId, 'png', scaleSuffix(s)), pages: 1, width: out.width, height: out.height, scale: s, warnings }
+      return { bytes: sized(out.png), mimeType: MIME.png, fileName: exportFileName(name, shareId, 'png', scaleSuffix(made)), pages: 1, width: out.width, height: out.height, scale: made, warnings: [...warnings, ...drawn.warnings(), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
     }
     const { pages, trueSize } = slatePages(bounds, { layout, paper })
     if (!trueSize) warnings.push(SMALLER_TILES_NOTE)
-    const pictures = await drawPages(picture, withinPixelBudget(pages), draw)
-    warnings.push(...wordlessWarnings(picture), ...leftOutWarnings(picture, link))
+    const drawn = lighterWhenSlow(picture, { smaller: true })
+    const pictures = await drawPages(drawn, withinPixelBudget(pages), { ...draw, over: bounds })
+    warnings.push(...wordlessWarnings(picture))
     const bytes = sized(await picturesToPdf(pictures, { title: name || 'Slate', date }))
-    return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings }
+    return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings: [...warnings, ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
   } catch (error) {
     throw renderProblem(error)
   }
@@ -250,10 +290,11 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
     if (!pages.length) throw new ExportError(422, 'empty', 'This presentation has no steps to export.')
     const budgeted = withinPixelBudget(pages)
     const pictures = []
+    const drawn = lighterWhenSlow(picture, { smaller: true })
     const pause = turns()
     let bytes = 0
     for (const [i, page] of budgeted.entries()) {
-      const { png } = await drawPicture(picture, page.frame, page.pixelScale, { render, deadline, now, pause, hide: hides[i], roll: page.roll, jpeg: PAGE_JPEG_QUALITY })
+      const { png } = await drawPicture(drawn, page.frame, page.pixelScale, { smallScale: page.pixelScale / 2, render, deadline, now, pause, hide: hides[i], roll: page.roll, jpeg: PAGE_JPEG_QUALITY })
       bytes += png.length
       if (bytes > MAX_FILE_BYTES)
         throw new ExportError(413, 'too_large', `That presentation is larger than 12 MB as a ${format === 'pptx' ? 'PowerPoint file' : 'PDF'}.`, { bytes, maxBytes: MAX_FILE_BYTES, pages: pages.length, drawn: i + 1 })
@@ -265,7 +306,7 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
       ? await buildPptx(pictures, { title, date, timeoutMs: Math.min(PPTX_TIMEOUT_MS, deadline - now()) })
       : await picturesToPdf(pictures, { title, date }))
     const [width, height] = pictures[0].size
-    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...warningsOf(picture), ...wordlessWarnings(picture), ...leftOutWarnings(picture, link)] }
+    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...warningsOf(picture), ...wordlessWarnings(picture), ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
   } catch (error) {
     throw renderProblem(error)
   }

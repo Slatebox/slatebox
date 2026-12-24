@@ -26,7 +26,9 @@ An agent request is one ask of the agent on Slatebox's own models:
   no request on its own, but needs one left, and a message routed to an edit of the slate counts one),
 - drawing on the canvas, the agent on a note and board drafts (`workshop`),
 - the lane and map board conversations (`lane-chat`, `map-chat`),
-- custom shapes (`shape`),
+- custom shapes, and drawings described in words (`shape`),
+- a design the agent draws (`design`; one request however many it shows to choose from, and none when nothing was
+  shown, up to five times a day),
 - Auto-organize with the agent on a project (`project-organize`),
 - Living architecture's agent describing a repository (`architecture`; one request a run that asks it,
   however many parts it describes; a run with nothing new to describe takes none, and with none left the

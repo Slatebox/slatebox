@@ -4,6 +4,7 @@
 
 import { offeredFont } from './offered-font.mjs'
 import { plainColor } from './svg-values.mjs'
+import { citeWithPicture, hasPictureCredit } from './picture-credit.mjs'
 
 // ── Text size ────────────────────────────────────────────────────────────────────────────────
 export const SIZES = [
@@ -333,12 +334,16 @@ export function imagePackage(item) {
  * hero art, a drawn illustration) is drawn as its artwork whenever it has one, over any picture, so picking a picture
  * takes the artwork off first (onNodeArtworkChanged with none, the engine's own way to take it off, saved and shared
  * like every edit; Undo puts it back): the note then shows the picture, also after a reload. Removing a picture leaves
- * the artwork alone. (TEST v2.15.0 walk: More > Picture on ig-1-hero--art-0 set options.image, the art stayed.)
+ * the artwork alone. A picture from the open collections brings its credit and license, kept on the note (picture-credit.mjs),
+ * and any other picture, or none, takes the one before's off. (TEST v2.15.0 walk: More > Picture on ig-1-hero--art-0 set options.image, the art stayed.)
  */
 export function picturePackages(item, options = {}) {
-  const picture = imagePackage(item)
-  if (!item?.link || !options?.artwork) return [picture]
-  return [{ type: 'onNodeArtworkChanged', data: { svgContent: null, artwork: null } }, picture]
+  const packages = [imagePackage(item)]
+  if (item?.credit || hasPictureCredit(options)) {
+    packages.push({ type: 'onNodeOptionsChanged', data: { options: { cite: citeWithPicture(options?.cite, item?.link, item?.link ? item.credit : null) } } })
+  }
+  if (!item?.link || !options?.artwork) return packages
+  return [{ type: 'onNodeArtworkChanged', data: { svgContent: null, artwork: null } }, ...packages]
 }
 
 /** The picture a generation answered with, or null for an error answer or none at all. */
@@ -612,6 +617,9 @@ export function barMode({ kind = 'note', canvasWidth, phone = false }) {
   return (FULL_WIDTH[kind] ?? FULL_WIDTH.note) > canvasWidth - 32 ? 'compact' : 'full'
 }
 
+/** Where a popover's top goes: at `want`, but inside the canvas, and `room` px clear of its lower edge. */
+export const popTop = ({ want, height, box, room = 8 }) => Math.max(Math.min(want, box.bottom - room - height), box.top + 8)
+
 /**
  * Where the bar goes: centred over the selection, 12px clear of the engine's handles above it,
  * or below when there is no room above; always inside the visible canvas. Null while the
@@ -619,7 +627,8 @@ export function barMode({ kind = 'note', canvasWidth, phone = false }) {
  *
  * keepClear: rects of the bars along the top of the canvas (dot voting and the timer, a private
  * round of ideas). The bar never covers them: when it would, the canvas's top is taken as their
- * bottom and the bar is placed again, so a selected card's bar never sits over Reveal results.
+ * bottom and the bar is placed again, so a selected card's bar never sits over Reveal results. A card in the lower half
+ * (the photo card at the foot on a computer) is kept clear the same way: the canvas ends above it.
  */
 export function placeBar({ frame, bar, canvas, anchorTop = null, keepClear = [] }) {
   const first = placeWithin({ frame, bar, canvas, anchorTop })
@@ -632,8 +641,11 @@ export function placeBar({ frame, bar, canvas, anchorTop = null, keepClear = [] 
   for (let i = 0; i < clear.length; i++) {
     const hits = clear.filter((c) => covers(place, c))
     if (!hits.length) return place
-    // placeWithin keeps 8px inside the canvas's top, so this leaves BAR_GAP under the lowest bar hit.
-    area = { ...area, top: Math.max(area.top, ...hits.map((c) => c.bottom + BAR_GAP - 8)) }
+    // placeWithin keeps 8px inside the canvas's edges, so this leaves BAR_GAP under the lowest bar hit, and above the
+    // highest card hit at the foot.
+    const atFoot = (c) => (c.top + c.bottom) / 2 > (canvas.top + canvas.bottom) / 2
+    area = { ...area, top: Math.max(area.top, ...hits.filter((c) => !atFoot(c)).map((c) => c.bottom + BAR_GAP - 8)),
+      bottom: Math.min(area.bottom, ...hits.filter(atFoot).map((c) => c.top - BAR_GAP + 8)) }
     const next = placeWithin({ frame, bar, canvas: area, anchorTop })
     // The selection itself is under those bars (or the numbers went wrong): nothing better than where it was.
     if (!next || !Number.isFinite(next.left) || !Number.isFinite(next.top)) return place

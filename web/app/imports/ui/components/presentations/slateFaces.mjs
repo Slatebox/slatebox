@@ -4,25 +4,31 @@
 // another in the player. The canvas (createSlate) and the player (livePresenter, also the site's
 // player) both wait here, so both draw every note in its own face and wrap its words the same way.
 //
-// Only faces the page declares itself (its own @font-face: the app's and the site's fonts.css)
-// are waited for; nothing is fetched from a font host. A face that does not arrive within
-// `timeoutMs` is not waited for any longer.
+// Faces the page declares itself (its own @font-face: the app's and the site's fonts.css), and the families this
+// server keeps in stylesheets of their own (globalThis.SLATEBOX_FONTS, imports/api/client/hostFonts.mjs), are waited for;
+// nothing is fetched from a font host. A face that does not arrive within `timeoutMs` is not waited for any longer.
 
 const familyOf = (value) => String(value || '').split(',')[0].replace(/['"]/g, '').trim()
 
-/** The font shorthands (style, weight, family) the slate's notes are drawn in, among `declared` families. */
-export function slateFaces(slateJSON, declared) {
+const notesOf = (slateJSON) => {
   let json = slateJSON
   if (typeof json === 'string') {
     try { json = JSON.parse(json) } catch { return [] }
   }
+  return json?.nodes || []
+}
+
+/** The font shorthands (style, weight, family) the slate's notes are drawn in, among `declared` families. */
+export function slateFaces(slateJSON, declared) {
   const wanted = new Set()
-  for (const node of json?.nodes || []) {
+  for (const node of notesOf(slateJSON)) {
     const o = node?.options || {}
     const family = familyOf(o.fontFamily)
     if (!family || !declared.has(family.toLowerCase())) continue
-    // The weight and style the engine draws with (Node.textWeight: only "bold" is bold).
-    wanted.add(`${o.fontStyle === 'italic' ? 'italic ' : ''}${o.fontWeight === 'bold' ? 'bold ' : ''}16px "${family}"`)
+    // The weight and style the engine draws with (Node.textWeight): "bold", or a weight of its own, whose letters are a
+    // file of their own and as wide as they are; a design's words measured in another weight broke in other places.
+    const weight = o.fontWeight === 'bold' || (/^[1-9]00$/.test(String(o.fontWeight ?? '')) && Number(o.fontWeight) !== 400) ? `${o.fontWeight} ` : ''
+    wanted.add(`${o.fontStyle === 'italic' ? 'italic ' : ''}${weight}16px "${family}"`)
   }
   return [...wanted]
 }
@@ -40,6 +46,36 @@ export function facesLoaded(doc) {
 }
 
 /**
+ * Add the stylesheets of the families the slate's notes use that the page does not declare and this server has
+ * (SLATEBOX_FONTS). Resolves once each has been read, or could not be: its faces are then declared like any other.
+ */
+async function addHostFaces(slateJSON, declared, doc) {
+  const host = globalThis.SLATEBOX_FONTS
+  if (typeof host !== 'function' || !doc.head || !doc.createElement) return
+  const families = new Set(notesOf(slateJSON).map((node) => familyOf(node?.options?.fontFamily)).filter((f) => f && !declared.has(f.toLowerCase())))
+  await Promise.all([...families].map(async (family) => {
+    const href = await host(family)
+    if (!href) return
+    await new Promise((resolve) => {
+      const link = doc.createElement('link')
+      link.rel = 'stylesheet'
+      link.crossOrigin = 'anonymous'
+      link.href = href
+      link.onload = () => { declared.add(family.toLowerCase()); resolve() }
+      link.onerror = () => { link.remove(); resolve() }
+      doc.head.appendChild(link)
+    })
+  }))
+}
+
+/** The slate's letters that no Latin file holds, by font: the other scripts come in files of their own. */
+const otherLetters = (slateJSON) => {
+  const seen = new Set()
+  for (const node of notesOf(slateJSON)) for (const ch of String(node?.options?.text ?? '')) if (ch > '\u00ff') seen.add(ch)
+  return [...seen].slice(0, 200).join('')
+}
+
+/**
  * Load the declared faces `slateJSON`'s notes use; resolves when they are in (or after `timeoutMs`), with how many of
  * the page's faces have loaded by then (facesLoaded: the player tells a face that came in later from these).
  */
@@ -52,11 +88,18 @@ export async function loadSlateFaces(slateJSON, { doc = globalThis.document, tim
   } catch {
     return -1
   }
-  const wanted = slateFaces(slateJSON, declared)
-  if (!wanted.length) return facesLoaded(doc)
+  const others = otherLetters(slateJSON)
+  const all = async () => {
+    const load = (font) => Promise.all([fonts.load(font), others && fonts.load(font, others)]).catch(() => null)
+    const here = slateFaces(slateJSON, declared)
+    await Promise.all([
+      ...here.map(load),
+      addHostFaces(slateJSON, declared, doc).then(() => Promise.all(slateFaces(slateJSON, declared).filter((font) => !here.includes(font)).map(load))),
+    ])
+  }
   let timer = null
   await Promise.race([
-    Promise.all(wanted.map((font) => Promise.resolve(fonts.load(font)).catch(() => null))),
+    all().catch(() => null),
     new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs) }),
   ])
   clearTimeout(timer)
@@ -83,6 +126,7 @@ export function warmSlateFaces(slateJSON, { doc = globalThis.document } = {}) {
   }
   const asked = new Set()
   for (const font of slateFaces(slateJSON, declared)) {
+    asked.add(font)
     const italic = font.startsWith('italic ') ? 'italic ' : ''
     const family = font.slice(font.indexOf('16px '))
     for (const weight of WARM_WEIGHTS) asked.add(`${italic}${weight}${family}`)

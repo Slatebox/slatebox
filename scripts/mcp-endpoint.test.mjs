@@ -1,6 +1,7 @@
 // The hosted MCP endpoint (POST /mcp) on the in-memory app, driven by the MCP SDK's own client:
 // exec and describe byte-equal to generated/exec-tool.json, then one typed tool per client method
 // (each an exec script of one call, so it meets exec's checks), the prompts and the resources.
+import { isHeld } from "./held-tools.mjs";
 import assert from "node:assert/strict";
 import express from "express";
 import { readFile } from "node:fs/promises";
@@ -19,7 +20,6 @@ import { SERVER_CARD_PATH, buildServerCard, mountMcp } from "../web/app/server/m
 import { wantsBrowserPage } from "../web/app/server/mcp/browser-page.mjs";
 import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { makeExecWorld } from "./exec-test-world.mjs";
-import { isHeld } from "./held-tools.mjs";
 
 // Restated (2026-12-21): every method but the admin toolset's and the tools that wait by name (scripts/held-tools.mjs).
 const inFullList = (method) => method.toolset !== "admin" && !isHeld(method.tool.name);
@@ -340,6 +340,8 @@ const CORE_TOOLS = ["create_presentation", "create_slate", "edit_slate", "get_sl
 // Restated (make a course from a slate, 2026-12-10): make_course_from_slate (courses.fromSlate) added.
 // Restated (Team from a shared slate, 2026-12-10): team_from_slate (team.fromSlate) added. With the two above, on the
 // combined round-1210 train: 288 typed tools (290 with exec and describe); the default list is unchanged.
+// Describe a drawing (2026-12-21): draw_picture and place_drawing (drawings.create, drawings.place) wait with the other
+// held tools (scripts/held-tools.mjs), so the numbers stay.
 test("the app's server card comes from the action registry: 13 tools of 292, 7 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });

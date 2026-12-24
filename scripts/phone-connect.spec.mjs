@@ -116,6 +116,8 @@ test('the 390 layout: the simple bar with Connect fits with thumb-sized buttons,
       </div>
     </body></html>`)
   const bar = await page.getByRole('toolbar', { name: 'Note' }).boundingBox()
+  // six buttons at their full width: only a bar of seven makes them narrower on this screen
+  for (const width of await page.locator('.sb-phone-btn').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width))) expect(width).toBeGreaterThanOrEqual(56)
   expect(bar.x).toBeGreaterThanOrEqual(0)
   expect(bar.x + bar.width).toBeLessThanOrEqual(390)
   for (const name of ['Edit text', 'Color', 'Style', 'Ask Slatebox about this note', 'Connect to another note', 'Delete']) {
@@ -137,5 +139,26 @@ test('the 390 layout: the simple bar with Connect fits with thumb-sized buttons,
   const cancel = await page.getByRole('button', { name: 'Cancel' }).boundingBox()
   expect(cancel.height).toBeGreaterThanOrEqual(44)
   expect(cancel.width).toBeGreaterThanOrEqual(44)
+  await context.close()
+})
+
+for (const width of [390, 360, 320]) test(`the note bar with Replace, on a note that shows a picture, keeps all seven buttons on a ${width}-wide screen`, async ({ browser }) => {
+  const context = await browser.newContext({ ...PHONE, viewport: { width, height: 640 } })
+  const page = await context.newPage()
+  await page.goto(`${origin}/`)
+  const css = await readFile(join(root, 'web/app/imports/ui/components/stylebar/bar.css'), 'utf8')
+  const words = ['Text', 'Color', 'Style', 'Replace', 'Ask', 'Connect', 'Delete']
+  await page.setContent(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head>
+    <body style="margin:0"><div class="sb-style-layer" style="position:fixed;inset:0">
+      <div class="sb-style-bar" data-mode="phone" data-simple="true" role="toolbar" aria-label="Note" style="left:8px;top:300px">
+        ${words.map((word) => `<button type="button" class="sb-btn sb-phone-btn"><svg viewBox="0 0 24 24"></svg><span>${word}</span></button>`).join('')}
+      </div></div></body></html>`)
+  const at = await page.locator('.sb-phone-btn').evaluateAll((els) => els.map((el) => { const box = el.getBoundingClientRect(), text = el.querySelector('span').getBoundingClientRect(); return { left: box.left, right: box.right, top: box.top, width: box.width, from: text.left, to: text.right } }))
+  expect(at.at(-1).right).toBeLessThanOrEqual(width - 8)
+  expect(new Set(at.map((box) => Math.round(box.top))).size).toBe(1)
+  for (const [i, box] of at.entries()) {
+    expect(box.width, words[i]).toBeGreaterThanOrEqual(width < 360 ? 40 : 44)
+    if (i) expect(box.from, `${words[i - 1]} and ${words[i]} apart`).toBeGreaterThan(at[i - 1].to)
+  }
   await context.close()
 })

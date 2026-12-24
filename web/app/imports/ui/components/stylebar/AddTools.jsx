@@ -6,6 +6,8 @@ import HorizontalRuleIcon from '@mui/icons-material/HorizontalRule'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import DrawIcon from '@mui/icons-material/Draw'
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import ShapeMaker from '../shapes/ShapeMaker'
 import { noteBase } from '../node/addNote'
 import defaultShapes from '../node/defaultShapes'
@@ -14,6 +16,8 @@ import { Sheet } from './parts'
 import { loadBoardsRows } from '../library/libraryBus'
 import { PHONE_MORE_TOOLS } from '../../common/phoneView.mjs'
 import { lazyInside as lazy } from '../../common/guarded'
+import { designHere } from '../../../api/common/photos/flag.mjs'
+import { askForPhotos } from '../photos/photoBus'
 
 // The sheet's Boards and starters row: its own chunk, fetched when the sheet opens.
 const BoardsRow = lazy(() => loadBoardsRows().then((m) => ({ default: m.BoardsRow })))
@@ -59,6 +63,10 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
     : [
       { key: 'note', name: 'Note', icon: <CropSquareIcon />, shape: shape('roundedRect') },
       { key: 'text', name: 'Text', icon: <TitleIcon />, shape: { key: 'addText' } },
+      // A page of a design, at its own size (common/addPage.mjs, fetched here).
+      ...(designHere() ? [{ key: 'page', name: 'Page', icon: <DescriptionOutlinedIcon />, run: () => import('../../common/addPage.mjs').then((m) => m.default(slate)).catch((err) => console.error('That page could not be added', err)) }] : []),
+      // Photos from the phone's library or its camera (the photo layer opens the phone's own picker).
+      ...(designHere() ? [{ key: 'photos', name: 'Photos', icon: <ImageOutlinedIcon />, run: askForPhotos }] : []),
       ...(simple ? [] : [{ key: 'line', name: 'Line', icon: <HorizontalRuleIcon />, shape: shape('line') }]),
       // The Pen: draw freehand with a finger or a stylus (its bar opens at the foot of the canvas).
       ...(onDraw ? [{ key: 'draw', name: 'Draw', icon: <DrawIcon />, draw: true }] : []),
@@ -68,7 +76,7 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
   const base = noteBase((slate?.nodes?.allNodes ?? []).filter((n) => !slate.v2?.governanceOf?.(n.v2)))
   return (
     <>
-      <ShapeMaker open={maker} onClose={() => setMaker(false)} target={targets.length || 'new'} fill={base.backgroundColor} stroke={base.borderColor || '#333'}
+      <ShapeMaker slate={slate} open={maker} onClose={() => setMaker(false)} target={targets.length || 'new'} fill={base.backgroundColor} stroke={base.borderColor || '#333'}
         onApply={(s) => (targets.length && onShapeNotes ? onShapeNotes(targets, s) : add({ key: 'customShape', path: s.d, ...s }))} />
       <button ref={button} type="button" className="sb-add" aria-expanded={open} aria-controls="sb-add-sheet" disabled={holding && !open}
         aria-busy={holding || Boolean(waiting)} title={holding ? 'Joining… one moment' : undefined} onClick={() => setOpen((o) => !o)}>
@@ -79,7 +87,7 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
           {!commentOnly && !simple && <React.Suspense fallback={null}><BoardsRow onDone={() => setOpen(false)} /></React.Suspense>}
           <div className="sb-add-grid" role="group" aria-label="Add">
             {tools.map((t) => (
-              <button key={t.key} type="button" className="sb-btn" onClick={() => (t.draw ? (setOpen(false), onDraw()) : t.maker ? (setTargets(selectedNotes?.() ?? []), setOpen(false), setMaker(true)) : add(t.shape))}>{t.icon}<span>{t.name}</span></button>
+              <button key={t.key} type="button" className="sb-btn" disabled={Boolean(t.run && holding)} onClick={() => (t.run ? (setOpen(false), t.run()) : t.draw ? (setOpen(false), onDraw()) : t.maker ? (setTargets(selectedNotes?.() ?? []), setOpen(false), setMaker(true)) : add(t.shape))}>{t.icon}<span>{t.name}</span></button>
             ))}
           </div>
           {!commentOnly && (

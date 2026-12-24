@@ -2,6 +2,9 @@ import React from 'react'
 import { forExport, missingPicturesWords, slatePictures, slatePng } from '../../common/slatePicture.mjs'
 import { Meteor } from 'meteor/meteor'
 import { infographicsHere } from '../../../api/common/infographics/flag.mjs'
+import { designHere } from '../../../api/common/design/flag.mjs'
+import { drawingsHere } from '../../../api/common/design/parts.mjs'
+import held from '../../../api/common/design/held.mjs'
 import { Slatebox } from 'slateboxjs'
 import { useAtom, useSetAtom } from 'jotai'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
@@ -18,6 +21,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
 import CropSquareIcon from '@mui/icons-material/CropSquare'
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import AlignHorizontalLeftIcon from '@mui/icons-material/AlignHorizontalLeft'
 import AlignHorizontalCenterIcon from '@mui/icons-material/AlignHorizontalCenter'
 import AlignHorizontalRightIcon from '@mui/icons-material/AlignHorizontalRight'
@@ -26,6 +30,7 @@ import AlignVerticalCenterIcon from '@mui/icons-material/AlignVerticalCenter'
 import AlignVerticalBottomIcon from '@mui/icons-material/AlignVerticalBottom'
 import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined'
 import TableRowsOutlinedIcon from '@mui/icons-material/TableRowsOutlined'
+import TextFieldsIcon from '@mui/icons-material/TextFields'
 import EditNoteOutlinedIcon from '@mui/icons-material/EditNoteOutlined'
 import { PHONE_MORE_TOOLS } from '../../common/phoneView.mjs'
 import { PHONE_CONNECT_COPY } from '../../common/phoneConnect.mjs'
@@ -38,15 +43,17 @@ import noteOutline from '../node/noteOutline.mjs'
 import {
   SIZES, sizeChoice, sizePackage, selectionStyle, barControls, moreRows, panelsStillShown, fillPackages, borderPackages,
   textColourPackage, alignPackage, shapePackage, customShapePackage, fontPackage, boldPackage, effectPackage, animationPackage,
-  imagePackage, picturePackages, linkPackage, lockPackage, orderPackage, copyStyleOf, pasteStylePackages, recentColoursAfter,
+  picturePackages, linkPackage, lockPackage, orderPackage, copyStyleOf, pasteStylePackages, recentColoursAfter,
   MIN_SIZE, MAX_SIZE, DEFAULT_SWATCHES,
 } from '../../../api/common/note-style.mjs'
+import { CREDIT_IN_FILE_LINE, pictureCreditOf, roomForCredit } from '../../../api/common/picture-credit.mjs'
+import { askForPhotos } from '../photos/photoBus'
 import { recentColoursBySlate, copiedNoteStyle, globalMessage, registrationDetails, agentStarterRun, conversationOpen } from '../../jotai/atoms'
 import { BarButton, Pop, Sheet, Choices, useRoving, focusInto } from './parts'
 import { ColourPanel, CustomColour } from './ColourPanel'
-import { MoreRows, Back, FontPanel, PicturePanel, EffectsPanel, LinkPanel, OrderPanel } from './MoreMenu'
-import SecurityPanel from './SecurityPanel'
+import { MoreRows, Back, FontPanel, EffectsPanel, LinkPanel, OrderPanel } from './MoreMenu'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
+import { artOffer } from '../../../api/common/design-art/flag.mjs'
 import ShapeMaker, { ShapePreview } from '../shapes/ShapeMaker'
 import useOutsideSearch, { slateHere } from './useOutsideSearch'
 import { prepareShape } from 'slateboxjs/shapes'
@@ -61,6 +68,13 @@ import { lazyInside as lazy } from '../../common/guarded'
 // 3D's card (thickness, hole, flat): fetched when its row in More is opened.
 const SolidNotePanel = lazy(() => import('../solid/SolidNotePanel'))
 SolidNotePanel.what = 'Thickness and holes'
+// The picture row: fetched when More opens, so it is there when the row is pressed.
+const loadPictures = () => import('./PicturePanel')
+const PicturePanel = lazy(loadPictures)
+PicturePanel.what = 'Pictures'
+// Security properties: fetched when they are opened.
+const SecurityPanel = lazy(() => import('./SecurityPanel'))
+SecurityPanel.what = 'The security properties'
 
 const ALIGN_X = [
   { key: 'left', name: 'Left', icon: <FormatAlignLeftIcon /> },
@@ -248,6 +262,8 @@ export default function NoteBar({
   const setRegistration = useSetAtom(registrationDetails)
   const anchors = React.useRef({})
   const slateId = slate?.options?.id
+  // The studio's own part of this bar (ui/studioParts.js), only where it is on.
+  const studio = designHere() ? held.bar : null
   const [recent, addRecent] = useRecent(slateId)
   const slateColours = DEFAULT_SWATCHES
   const v2 = slate?.v2
@@ -289,6 +305,8 @@ export default function NoteBar({
   const register = (message) => setRegistration({ type: 'registration', registrationOpen: true, registrationMessage: message || 'Want to search pictures? It just takes a second to register.' })
 
   useRoving(barRef, [mode, nodes.length, locked])
+  const moreShown = open === 'more' || phoneSheet === 'more'
+  React.useEffect(() => { if (moreShown) loadPictures().catch(() => {}) }, [moreShown])
   React.useEffect(() => { setOpen(null); setCustom(null); setMoreView(null) }, [nodes.map((n) => n.id).join(',')])
   // A control hidden (by chat, exec or another person) or a lock arriving while its panel is
   // open closes that panel with its button: it cannot keep restyling the note.
@@ -341,7 +359,7 @@ export default function NoteBar({
     noteIconCredit(slate, e.pack).catch(() => {})
   }
   const describeShape = () => {
-    if (Meteor.user()?.isAnonymous || !Meteor.userId()) { register('Want to draw shapes with AI? It takes a second to register.'); return }
+    if (Meteor.user()?.isAnonymous || !Meteor.userId()) { register('Want the agent to draw a shape? It takes a second to register.'); return }
     close(false)
     setMakerOpen(true)
   }
@@ -410,9 +428,14 @@ export default function NoteBar({
   const moreDetail = moreView && (
     <div>
       <Back onBack={() => { moreOpened.current = true; setMoreView(null) }} title={rows.find((r) => r.key === moreView)?.label ?? ''} />
-      {moreView === 'font' && <FontPanel style={style} onFont={(k) => send([fontPackage(k)])} onBold={(on) => send([boldPackage(on)])} />}
-      {moreView === 'picture' && <PicturePanel hasPicture={Boolean(options[0].image)} onRegister={() => register()}
-        onPick={(item) => { forEach((o) => picturePackages(item, o)); close(false) }} onRemove={() => send([imagePackage(null)])} />}
+      {moreView === 'font' && <FontPanel style={style} shelf={studio ? <studio.Fonts options={options} send={send} /> : null} onFont={(k) => send([fontPackage(k)])} onBold={(on) => send([boldPackage(on)])} />}
+      {moreView === 'picture' && <React.Suspense fallback={<p className="sb-value">Loading…</p>}><PicturePanel hasPicture={Boolean(options[0].image)} credit={several ? null : pictureCreditOf(options[0])} onRegister={() => register()}
+        onPick={(item) => { forEach((o) => picturePackages(item, o))
+          if (item.credit && options.some((o) => !roomForCredit(o.cite))) setMessage({ visible: true, text: CREDIT_IN_FILE_LINE, severity: 'info', autoHide: 8000 })
+          close(false)
+        }} onRemove={() => forEach((o) => picturePackages(null, o))}
+        onOwn={studio && !several ? () => { close(false); askForPhotos({ noteId: nodes[0].id }) } : null}
+        words={studio && !several ? studio.altOf(options[0]) : ''} onWords={studio && !several && typeof (nodes[0]?.v2 ?? nodes[0])?.label === 'function' ? (words) => send([studio.altPackage(options[0], words)]) : null} /></React.Suspense>}
       {moreView === 'effects' && <EffectsPanel available={effects} animations={animations}
         current={{ vect: several ? null : options[0].filters?.vect, text: several ? null : options[0].filters?.text, animVect: several ? null : options[0].animations?.vect, animText: several ? null : options[0].animations?.text }}
         onEffect={(target, id) => send([effectPackage(target, id)])} onAnimation={(target, id) => send([animationPackage(target, id)])} />}
@@ -424,7 +447,7 @@ export default function NoteBar({
         show={{ border: true }} onFill={fill} onBorder={border} onText={text} onCustom={() => setCustom('border')} />}
       {moreView === 'alignment' && <AlignPanel style={style} onAlign={(a) => send([alignPackage(a)])} />}
       {moreView === 'solid' && <React.Suspense fallback={<p className="sb-value">Loading…</p>}><SolidNotePanel slate={slate} nodes={nodes} /></React.Suspense>}
-      {moreView === 'security' && <SecurityPanel slate={slate} kind="note" id={nodes[0].id} />}
+      {moreView === 'security' && <React.Suspense fallback={<p className="sb-value" role="status">Reading security properties…</p>}><SecurityPanel slate={slate} kind="note" id={nodes[0].id} /></React.Suspense>}
     </div>
   )
 
@@ -490,8 +513,13 @@ export default function NoteBar({
   )
   const isGroup = several && (() => { const g = options.map((o) => o.groupId || null); return g[0] && g.every((x) => x === g[0]) })()
 
+  // A described drawing (slateboxjs/draw): one note whose picture can be changed in words or recolored. An infographic's
+  // pieces carry color tokens of their own and are changed with their page.
+  // One that wears its design's colors too, and a picture slot that waits (flag.mjs artOffer). Nothing where drawings are off.
+  const offer = several ? null : artOffer(options[0])
+  const heldDrawing = drawingsHere() && !several && !locked && Boolean(offer || (options[0]?.svgContent && options[0]?.artwork && !Object.keys(options[0].artwork.tokens ?? {}).length))
   const shapeMaker = (
-    <ShapeMaker open={makerOpen} onClose={() => setMakerOpen(false)} target={nodes.length}
+    <ShapeMaker slate={slate} drawingNote={heldDrawing ? nodes[0] : null} open={makerOpen} onClose={() => setMakerOpen(false)} target={nodes.length}
       fill={options[0]?.backgroundColor} stroke={options[0]?.borderColor || '#333'} onApply={customShape} />
   )
 
@@ -502,6 +530,17 @@ export default function NoteBar({
   const canText = simple && !several && !locked && (typeof nodes[0]?.canEditTextInline === 'function' ? nodes[0].canEditTextInline() : !options[0]?.isComment)
   // Connect to… (phoneConnect.mjs): one plain line to the note tapped next. The canvas page starts it and says what to do.
   const canConnectTo = simple && !several && !locked && typeof onConnect === 'function' && (typeof connectable !== 'function' || connectable(nodes[0]))
+  // A phone's Replace: another photo in the same frame (the photo layer opens the phone's own picker).
+  const canReplace = simple && studio && !several && !locked && studio.takesPicture(options[0])
+  // Words on a page of a design: what is asked for first is their font, their size and their own color, not a box behind them.
+  const pageWords = Boolean(studio?.wordsOnPage(options))
+  const fontRow = studio && (
+    <>
+      <div className="sb-label" style={{ marginTop: 12 }}>Font</div>
+      {open === 'font' ? <studio.Fonts options={options} send={send} />
+        : <button type="button" className="sb-row" style={{ width: '100%' }} onClick={() => setOpen('font')}><TextFieldsIcon aria-hidden /><span>Choose a font</span><span className="sb-value">{rows.find((r) => r.key === 'font')?.value}</span><span /></button>}
+    </>
+  )
   const saveText = (words) => send([{ type: 'onNodeTextChanged', data: { text: words } }])
 
   if (mode === 'phone') {
@@ -515,13 +554,18 @@ export default function NoteBar({
             </BarButton>
           )}
           {!locked && (show.fill || show.border || show.textColour) && (
-            <BarButton className="sb-phone-btn" tip={false} label="Color" expanded={phoneSheet === 'colour'} onClick={() => setPhoneSheet('colour')}>
-              {fillDot}<span>Color</span>
+            <BarButton className="sb-phone-btn" tip={false} label="Color" expanded={phoneSheet === 'colour'} onClick={() => { if (pageWords && show.textColour) setColourTab('text'); setPhoneSheet('colour') }}>
+              {pageWords ? textMark : fillDot}<span>Color</span>
             </BarButton>
           )}
           {!locked && (show.sizes || show.shape) && (
             <BarButton className="sb-phone-btn" tip={false} label="Style" expanded={phoneSheet === 'style'} onClick={() => setPhoneSheet('style')}>
               <PaletteOutlinedIcon aria-hidden /><span>Style</span>
+            </BarButton>
+          )}
+          {canReplace && (
+            <BarButton className="sb-phone-btn" tip={false} label="Replace this picture" onClick={() => { setPhoneSheet(null); askForPhotos({ noteId: nodes[0].id }) }}>
+              <ImageOutlinedIcon aria-hidden /><span>Replace</span>
             </BarButton>
           )}
           {canAsk && show.ask && (
@@ -555,7 +599,8 @@ export default function NoteBar({
           <Sheet title="Style" onClose={() => setPhoneSheet(null)}>
             {custom ? customPanel : (
               <>
-                {show.fill && (
+                {pageWords && show.sizes && fontRow}
+                {show.fill && !pageWords && (
                   <>
                     <div className="sb-label">Fill color</div>
                     <div className="sb-swatches" role="radiogroup" aria-label="Fill color">
@@ -567,7 +612,7 @@ export default function NoteBar({
                     </div>
                   </>
                 )}
-                {show.textColour && (
+                {show.textColour && !pageWords && (
                   <>
                     <div className="sb-label" style={{ marginTop: 12 }}>Text color</div>
                     <Choices label="Text color" value={style.textColour.mixed ? null : style.textColour.value === 'auto' ? 'auto' : style.textColour.value}
@@ -594,6 +639,7 @@ export default function NoteBar({
                     </form>
                   </>
                 )}
+                {!pageWords && show.sizes && fontRow}
                 {show.shape && (
                   <>
                     <div className="sb-label" style={{ marginTop: 12 }}>Shape</div>
@@ -662,6 +708,7 @@ export default function NoteBar({
             <CategoryOutlinedIcon aria-hidden />
           </BarButton>
         )}
+        {heldDrawing && <BarButton label={offer === 'draw' ? 'Draw a picture' : 'Change drawing'} tip={false} onClick={describeShape}>{offer === 'draw' ? 'Draw a picture' : 'Change drawing'}</BarButton>}
         {canLine && (
           <BarButton label={LINE_TIP} aria-label="Line" pressed={drawing} onClick={drawLine}>
             <LineIcon />{!compact && 'Line'}
@@ -708,7 +755,7 @@ export default function NoteBar({
       <Pop id="sb-pop-arrange" open={open === 'arrange'} onClose={close} anchor={anchors.current.arrange} layer={layer} note={noteRect} label="Arrange">
         <ArrangePanel count={nodes.length} onAlign={(m) => slate.alignNodes(m, nodes)} onDistribute={(axis) => slate.distributeNodes(axis, nodes)} />
       </Pop>
-      <Pop id="sb-pop-more" open={open === 'more'} onClose={close} anchor={anchors.current.more} layer={layer} note={noteRect} label="More" side>
+      <Pop id="sb-pop-more" open={open === 'more'} onClose={close} anchor={anchors.current.more} layer={layer} note={noteRect} label="More" side room={moreView === 'font' && designHere() ? 72 : 8}>
         {moreDetail || <MoreRows rows={rows} open={moreView} onRow={onRow} />}
       </Pop>
       {picturePlaces.view}

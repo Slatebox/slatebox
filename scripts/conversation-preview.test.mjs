@@ -9,7 +9,7 @@ import { nativeSlateFromBrief } from '../web/app/imports/api/common/native-diagr
 import { canvasOfWrites } from '../web/app/server/exec/conversation.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import {
-  PREVIEW_CAPTION, PREVIEW_CAPTION_TEXT, READABLE_ZOOM, besideExisting, previewArtwork, previewCanvasOf, previewCaption, previewShown, previewView, previewWhole,
+  PREVIEW_CAPTION, PREVIEW_CAPTION_TEXT, READABLE_ZOOM, besideExisting, previewPlace, previewArtwork, previewCanvasOf, previewCaption, previewShown, previewView, previewWhole, previewCheck
 } from '../web/app/imports/api/common/conversation-preview.mjs'
 
 const req = 'pReViEw1234567890'
@@ -252,6 +252,24 @@ test('under the canvas, a preview too big for a zoomed-out phone is zoomed out u
   assert.ok(inside(small, panned))
 })
 
+// The checks of 2026-12-22: the line was the last of a reply that scrolls, so on a phone, or under a long menu, nobody saw
+// it before Keep; and a slate with a board on it never said it. Where it stands on the screen: check-beside-keep.spec.mjs.
+test('what to check on a drawing is said beside Keep, on a slate with a board too, and never where the reply scrolls', () => {
+  const words = 'Check it before you use it: 612 555 0142 is not on it.'
+  assert.equal(previewCheck({ warnings: [{ rule: 'removes', count: 1 }, { rule: 'design_check', words }] }), words)
+  for (const none of [null, {}, { warnings: [] }, { warnings: [{ rule: 'removes', count: 1 }] }]) assert.equal(previewCheck(none), '')
+  const read = (path) => readFileSync(new URL('../web/app/imports/ui/components/' + path, import.meta.url), 'utf8')
+  const native = read('NativeCanvasConversation.jsx'), board = read('workshop/WorkshopConversation.jsx')
+  assert.match(native, /const check = draft && !stale \? previewCheck\(draft\) : ''/)
+  assert.equal(native.match(/,check,actions:<>/g).length, 2, 'with Keep and Discard, and with Yes and No')
+  assert.match(native, /draft\.warnings\?\.filter\(w=>w\.rule!=='design_check'\)/)
+  assert.match(board, /check: drawingStale \? '' : previewCheck\(drawing\)/)
+  assert.match(board, /<PreviewBar [^\n]*check=\{hold\.check\}/)
+  assert.match(board, /warnings: \[previewCheck\(d\)\]\.filter\(Boolean\)/, 'and the voice says it')
+  assert.match(board, /warnings: \[previewCheck\(d\)\]\.filter\(Boolean\)\.concat\(.*'words_lost'\)\.map\(warning => held\.ask\?\.wordsLostLine\(warning\) \?\? ''\)\)/, 'and the voice says it, and the words a preview takes away')
+  for (const [source, panels] of [[native, 2], [board, 2]]) assert.equal(source.match(/<ConversationPanel [^\n]*checking=\{Boolean\((?:check|hold\?\.check)\)\}/g).length, panels)
+})
+
 test('beside the canvas (a desktop) and at a readable zoom, a preview is framed exactly as before', () => {
   const big = { x: 0, y: 2270, width: 3060, height: 2455 }
   const desk = view(0, 0, 1096 / 0.19, 756 / 0.19, 0.19)
@@ -271,7 +289,29 @@ test('the phone gives a canvas preview room: the sheet shrinks while it is shown
   assert.match(panel, /previewRoom \? UNDER_CANVAS_PREVIEW_SHARE : UNDER_CANVAS_SHARE/)
   // Beside the canvas (1000px and wider) the panel is not capped at all: the desktop is unchanged.
   assert.match(panel, /\[wide\]:\{width:344,maxHeight:'none',borderTop:0\}/)
-  assert.match(native, /<ConversationPanel [^>]*previewRoom=\{Boolean\(draft\?\.canvas && !stale\)\}/)
-  assert.match(hook, /matchMedia\?\.\('\(max-width:999\.98px\)'\)/)
-  assert.equal((hook.match(/previewView\([^\n]*\{ sheetUnder: sheetUnderCanvas\(\) \}\)/g) || []).length, 2, 'a drawing and a board draft both')
+  assert.match(native, /<ConversationPanel [^>]*previewRoom=\{Boolean\(draft\?\.canvas && !stale\) \|\| roomKept\}/)
+  assert.match(readFileSync(new URL('../web/app/imports/api/client/kept-view.mjs', import.meta.url), 'utf8'), /matchMedia\?\.\('\(max-width:999\.98px\)'\)/)
+  assert.match(hook, /previewPlace\([^\n]*sheetUnder: sheetUnderCanvas\(\) \}\)/)
+  assert.equal((hook.match(/camera\.show\(/g) || []).length, 2, 'a drawing and a board draft both')
+})
+
+test('designs are brought into view whole, however large; a drawing still never gets smaller than can be read', () => {
+  const desk = view(0, 0, 1040, 760, 1), post = { x: 900, y: -40, width: 1100, height: 1440 }
+  assert.ok(Math.abs(1040 / previewPlace({ box: post, view: desk }).width - READABLE_ZOOM) < 1e-9, 'a drawing: its start, at a size that can be read')
+  for (const [box, on] of [[post, desk], [{ x: 0, y: 700, width: 5400, height: 2500 }, desk], [post, view(0, 0, 390, 300, 1)]]) {
+    const next = previewPlace({ box, view: on, readable: 0 })
+    assert.ok(inside(box, next), JSON.stringify({ box, next }))
+  }
+  assert.equal(previewPlace({ box: { x: 100, y: 100, width: 300, height: 420 }, view: desk, readable: 0 }), null, 'one that is there already moves nothing')
+})
+
+test('designs to choose from stand each in a thin dashed line, two pixels on the screen for a card and for a poster', () => {
+  const row = (width, height) => [0, 1, 2].map((i) => ({ x: i * (width + 40), y: 0, width, height, name: `Number ${i + 1}` }))
+  const lines = (designs) => previewArtwork({ nodes: designs.map((one, i) => ({ options: { id: `p${i}`, text: '', xPos: one.x, yPos: 0, width: one.width, height: one.height } })), designs }).notes.filter((note) => note.options.id.startsWith('preview-around')).map((note) => note.options)
+  for (const { shape, borderStyle } of [...lines(row(320, 448)), ...lines(row(1080, 1350))]) assert.deepEqual([shape, borderStyle], ['roundedrectangle', 'dashed'], 'a plain rectangle stretches its line with it')
+  assert.deepEqual(lines(row(320, 448)).map((o) => o.borderWidth), [2, 2, 2])
+  const wide = lines(row(1080, 1350))
+  assert.equal(wide.length, 3)
+  // three posters across a window of 1080 pixels
+  assert.ok(Math.abs(wide[0].borderWidth * (1080 / (3 * 1080 + 80)) - 2) < 0.5)
 })

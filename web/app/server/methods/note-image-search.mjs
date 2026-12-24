@@ -1,4 +1,4 @@
-// Picture search for a note: on the server, with the search key kept there. The method runs it
+// Picture search for a note: on the server, with any search key kept there. The method runs it
 // inside a metered AI request (images.js), and the provider search charges each Google query to
 // that request: the included amount (Pro credits), then the balance; an own AI key never covers it. `deps` keeps the
 // search provider replaceable (and testable): search({ query, page, limit }) asks the provider.
@@ -28,6 +28,8 @@ export async function searchImagesForNote(deps, user, opts = {}) {
     thumbnail: item.image?.thumbnailLink ?? item.link,
     width: item.image?.width,
     height: item.image?.height,
+    // A picture from the open collections: what it is picked by, and its credit and license (server/pictures/search.mjs).
+    ...(item.picture && { id: item.picture.id, credit: item.picture }),
   }))
-  return { items, more: Boolean(res?.queries?.nextPage?.length) && page + 1 < PICTURE_PAGES }
+  return { items, more: Boolean(res?.queries?.nextPage?.length) && page + 1 < PICTURE_PAGES, ...(res?.notice && { notice: res.notice }) }
 }

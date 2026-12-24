@@ -21,7 +21,7 @@ meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Obje
 const answers = []
 let routes = 0 // how often a connection to a model was looked up
 meteor.mock('server/ai-control', { snapshotHolder: { current: () => null } })
-meteor.mock('server/common/photo-clean', { cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
+meteor.mock('server/common/photo-clean', { PHOTO_CLEAN_LIMITS: { maxBytes: 1e6 }, PhotoRefused: class extends Error {}, photoKind: () => 'png', cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
 meteor.mock('server/methods/ai/req', { default: async () => answers.shift() ?? { abort: true, abortMessage: 'no more answers' } })
 meteor.mock('server/methods/ai/ai-settings', {
   auxCredential: async (kind) => ({ 'google-cse': { apiKey: 'test', model: 'test' }, 'noun-project': { apiKey: 'test', apiSecret: 'test' }, stability: { apiKey: 'test' } })[kind] ?? null,
@@ -111,8 +111,8 @@ test('door 1, the page: a slate\'s first answer says whether it has the searches
   assert.equal(await meteor.call('images.searchReady', member, { shareId: 'plain' }), true)
   const page = (file) => readFileSync(new URL(`../web/app/imports/ui/${file}`, import.meta.url), 'utf8')
   assert.match(page('components/stylebar/NoteBar.jsx'), /\{searchOffered && <form[^>]*onSubmit=\{search\}>\s*<input type="search" aria-label="Search icons"/)
-  assert.match(page('components/stylebar/MoreMenu.jsx'), /\{searchOffered && <form[\s\S]{0,160}<input type="search" aria-label="Search for a picture"/)
-  assert.match(page('components/stylebar/MoreMenu.jsx'), /images\.search, \{ query: q, page, shareId: slateHere\(\) \}/)
+  assert.match(page('components/stylebar/PicturePanel.jsx'), /\{searchOffered && <form[\s\S]{0,160}<input type="search" aria-label="Search for a picture"/)
+  assert.match(page('components/stylebar/PicturePanel.jsx'), /images\.search, \{ query: q, page, shareId: slateHere\(\) \}/)
   assert.match(page('components/slate/StyleBackground.jsx'), /\{searchReady && \(/)
   assert.match(page('components/slate/StyleBackground.jsx'), /images\.searchReady, \{ shareId: slateHere\(\) \}[\s\S]*images\.search, \{ query: q, page, shareId: slateHere\(\) \}/)
   assert.match(page('components/stylebar/AskAboutNote.jsx'), /length === 1 && picturesOffered && \(/)
@@ -172,7 +172,7 @@ test('door 5, a presentation: "another picture" is refused before Google is aske
   // the pictures found while a deck is planned: asked for only past the same rule
   const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
   const found = source.slice(source.indexOf('async function deckPictures('), source.indexOf('// A picture that arrived after its deck was saved'))
-  assert.ok(found.indexOf('outsideSearchRefusal({ userId: user._id') > 0 && found.indexOf('outsideSearchRefusal(') < found.indexOf('searchGoogleImages('))
+  assert.ok(found.indexOf('outsideSearchRefusal({ userId: user._id') > 0 && found.indexOf('outsideSearchRefusal(') < found.indexOf('searchPictures('))
 })
 
 test('door 6, the shape pane and an agent\'s icon search: the built-in icons only, and The Noun Project is not asked', async (t) => {

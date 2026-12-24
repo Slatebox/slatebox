@@ -198,7 +198,7 @@ test('lint: the app\'s place hosts (Present menu, Export > Save to) name no vend
   assert.ok(vendors().includes('Gamma') && vendors().includes('Google'))
   for (const file of ['web/app/imports/ui/common/usePlaceItems.jsx', 'web/app/imports/ui/components/slate/placeDraw.js', 'web/app/imports/ui/components/slate/SlateExport.jsx', 'web/app/imports/ui/components/slate/ExportCards.jsx', 'web/app/imports/ui/components/slate/ExportCard.jsx']) assertNoVendor(read(file), file)
   // slice 3's hosts and the generic list (+ menu dock, the note bar, Library, the import dialog's own lines)
-  for (const file of ['web/app/imports/ui/components/stylebar/MoreMenu.jsx', 'enterprise/client/places/PlaceList.jsx']) assertNoVendor(read(file), file)
+  for (const file of ['web/app/imports/ui/components/stylebar/MoreMenu.jsx', 'web/app/imports/ui/components/stylebar/PicturePanel.jsx', 'enterprise/client/places/PlaceList.jsx']) assertNoVendor(read(file), file)
   const dock = read('web/app/imports/ui/components/library/BoardsRows.jsx')
   const dockPlaces = dock.slice(dock.indexOf('// Agent places (import.from)'), dock.indexOf('// On the dock\'s dark panel')) + read('web/app/imports/ui/components/library/PlaceDockRows.jsx')
   assert.ok(dockPlaces.length > 200)

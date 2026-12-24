@@ -23,6 +23,7 @@ import { signedOut as memberSignedOut, signedOutTarget } from '../api/client/sig
 import EnterpriseSlot from './common/EnterpriseSlot'
 import { brandingRedirectPath } from './components/teams/branding-path.mjs'
 import { slicedImport } from '../api/client/sliced-import-meteor'
+import { withStudio } from './withStudio.mjs'
 import RouteLoading from './components/RouteLoading'
 import { cleanProjectKey } from './common/canvasProjectKey.mjs'
 
@@ -37,7 +38,7 @@ const CSSUnicorn = lazy(() => import('./components/ai/Unicorn'))
 const MySlates = lazy(() => import('./pages/MySlates'))
 // The canvas runs in slices too (canvas cold load, 2026-12-13): fetched at start where a slate opens, it then ran in one
 // 0.65 s task of a phone's main thread (4x) when the page asked for it; its modules now run a few at a time.
-const Canvas = lazy(() => slicedImport(module, './pages/Canvas', () => import('./pages/Canvas')))
+const Canvas = lazy(() => withStudio(() => slicedImport(module, './pages/Canvas', () => import('./pages/Canvas'))))
 const TeamSlates = lazy(() => import('./pages/TeamSlates'))
 const Team = lazy(() => import('./pages/Team'))
 const Profile = lazy(() => import('./pages/Profile'))

@@ -2,6 +2,7 @@
 // board import): the slate the caller may add to, the plans applied by the engine's own applier,
 // the save, and one operation run per plan so open canvases draw the import as an agent's edit.
 import { problem } from './errors.mjs'
+import { splitRun } from '../common/run-plan.mjs'
 import { tokenLike } from './principal.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
@@ -10,7 +11,6 @@ import { importOrigin, lastNoteLook } from '../../imports/api/common/mermaid/ind
 import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
-import { splitRunPlan } from '../common/solid-fields.mjs'
 
 // The slate the caller may add to. A token is checked as every token write is (slate-access.mjs);
 // a person in the app as the canvas checks them (resolveSlateForUser).
@@ -119,7 +119,7 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
       slateShareId: slate.shareId,
       idempotencyKey: index === 0 ? idempotencyKey || null : null,
       revision: saved.revision,
-      ...splitRunPlan(materializedPlan, drawn),
+      ...splitRun(materializedPlan, drawn),
       userMessage,
       report,
       createdAt: at + index,

@@ -269,3 +269,27 @@ test('a styled deck keeps its style\'s backdrop in both modes, in the presenter 
   // background (a worn style's colour), read from the published slate, never a colour the player picks.
   assert.match(share, /styled \? styled\.background \|\| bg : bg/, 'the share page paints a live deck in its slate\'s own background')
 })
+
+test('words on a page of a design keep the colors they were designed in; the page\'s own label reads on the dark canvas', () => {
+  const { document } = new JSDOM(`<svg>
+    <g data-node-id="page"><path data-node-background-path="1" fill="#ffc52c"/><g data-sb-page-label=""><rect/><text fill="#000000">Post</text></g></g>
+    <g data-node-id="on"><path data-node-background-path="1" fill="transparent"/><text fill="#1d2359">First bowls</text></g>
+    <g data-node-id="off"><path data-node-background-path="1" fill="transparent"/><text fill="#1d2359">A note beside it</text></g>
+    <g data-node-id="preview-around"><path data-node-background-path="1" fill="transparent"/></g>
+    <g data-node-id="preview-on"><path data-node-background-path="1" fill="transparent"/><text fill="#1d2359">On one that is only shown</text></g></svg>`).window
+  const at = (el, left, top, width, height) => { el.getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height }) }
+  const one = (id) => document.querySelector(`[data-node-id="${id}"]`)
+  at(one('page').querySelector('path'), 100, 100, 400, 500)
+  at(one('on'), 120, 120, 200, 80)
+  at(one('off'), 700, 120, 200, 80)
+  at(one('preview-around').querySelector('path'), 1000, 100, 420, 520)
+  at(one('preview-on'), 1020, 120, 200, 80)
+  inkCanvas(document.querySelector('svg'), 'dark')
+  const shown = (el) => el.style.getPropertyValue('fill')
+  assert.equal(shown(one('on').querySelector('text')), '', 'navy on yellow stays navy')
+  assert.equal(shown(one('preview-on').querySelector('text')), '', 'and so it does on one shown to choose from')
+  assert.ok(contrast(shown(one('off').querySelector('text')), CANVAS.dark.background) >= 4.5, 'a note beside the page is still lifted')
+  assert.ok(contrast(shown(one('page').querySelector('[data-sb-page-label] > text')), CANVAS.dark.background) >= 4.5)
+  inkCanvas(document.querySelector('svg'), 'light')
+  assert.equal(shown(one('page').querySelector('[data-sb-page-label] > text')), '', 'and nothing is painted in light mode')
+})

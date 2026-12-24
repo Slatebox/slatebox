@@ -24,14 +24,17 @@ import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mj
 import { principalFromToken, principalFromVisitor } from '../web/app/server/actions/principal.mjs'
 import { createApiTokenService } from '../web/app/server/api-token-core.mjs'
 import { createExportFiles, EXPORT_FILE_TTL_MS, exportParentActive, hashTicket, MAX_LIVE_FILES, mountExportFiles } from '../web/app/server/actions/export-files.mjs'
-import { runExport } from '../web/app/server/actions/slate-export.mjs'
-import { playedDeckOf } from '../web/app/server/actions/presentations.mjs'
+import { makeSlateFile, runExport } from '../web/app/server/actions/slate-export.mjs'
+import { infographicDrawing } from '../web/app/server/actions/infographics/export.mjs'
+import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
+import { makeDeckFile, playedDeckOf } from '../web/app/server/actions/presentations.mjs'
 import { slateViewModel, viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
 import { drawnSlate } from '../web/app/server/actions/slate-view.mjs'
 import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
-import { cutIn, pictureBounds, slateSvg, wrapWords } from '../web/app/server/common/slate-export-svg.mjs'
+import { layoutOf, pictureBounds, slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
+import { layoutNote, wrapWords } from '../web/app/server/common/note-words.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
-import { createExportLane, drawableScale, exportDeckFile, exportSlateFile, ExportError, MAX_FILE_BYTES, MAX_PICTURE_PIXELS, PDF_PIXEL_BUDGET, withinPixelBudget } from '../web/app/server/common/slate-export.mjs'
+import { createExportLane, drawableScale, exportDeckFile, exportSlateFile, exportTurns, ExportError, MAX_FILE_BYTES, MAX_PICTURE_PIXELS, PDF_PIXEL_BUDGET, withinPixelBudget } from '../web/app/server/common/slate-export.mjs'
 import { picturesToPdf } from '../web/app/imports/api/common/export-pdf.mjs'
 import {
   DECK_PAGE, exportFileName, fitPage, MARGIN_PT, MAX_TILES, PAPERS, pageSize, slatePages, SMALLER_TILES_NOTE, tilePages,
@@ -39,7 +42,6 @@ import {
 import { slidePage } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
 import { buildDeck } from '../web/app/imports/api/common/library-decks/kit.mjs'
-import { ogCardMeasure } from '../web/app/server/methods/presentationCard.mjs'
 import { memoryDriverCollection, memoryMeteorCollection } from './action-test-stores.mjs'
 
 const webApp = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -125,7 +127,8 @@ test('the SVG draws every note and line, words as paths, people\'s text never as
   const picture = slateViewModel(slateRow())
   const svg = slateSvg(picture)
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="-40 -40 680 480" width="680" height="480"/)
-  assert.match(svg, /<rect x="0" y="0" width="200" height="100" rx="2" fill="#e2f0d9" stroke="#38761d"/)
+  // Restated (2026-12-21): the canvas's rectangle has square corners, and its border is drawn inside its box.
+  assert.match(svg, /<rect x="0" y="0" width="200" height="100" fill="#e2f0d9"\/><svg x="0" y="0" width="200" height="100" viewBox="0 0 100 60" preserveAspectRatio="none"><rect x="0" y="0" width="100" height="60" fill="none" stroke="#38761d"/)
   assert.match(svg, /<ellipse /)
   assert.match(svg, /<polygon points="500,300 600,350 500,400 400,350"/)
   // The line between a and b on the canvas's own path (slateboxjs/lines): it leaves a's side and its
@@ -200,11 +203,16 @@ test('the export draws the canvas\'s lines: over the boundaries, under every box
   assert.deepEqual(linesOverAndThrough(svg, containers), { lines: 12, over: 0, through: 0 })
 })
 
-test('words wrap to the note and a cut line ends with …', () => {
-  const width = (t) => t.length * 10
-  assert.deepEqual(wrapWords('one two three four', 85, 5, width), ['one two', 'three', 'four'])
-  assert.deepEqual(wrapWords('one two three four', 85, 2, width), ['one two', 'thre…'])
-  assert.deepEqual(wrapWords('abcdefghijkl', 50, 5, width), ['abcde', 'fghij', 'kl'])
+// Restated (2026-12-21): the canvas never cuts words, so neither does the export (it ended a full note with "…").
+test('words wrap to the note and none is cut: a note grows for its words, a long word shrinks to fit', () => {
+  const laid = (text, w, h) => layoutOf({ id: 'n', x: 0, y: 0, w, h, text, fontSize: 20, alignX: 'middle', alignY: 'middle', shape: 'rectangle' })
+  const grown = laid('one two three four five six seven', 100, 40)
+  assert.equal(grown.lines.map((line) => line.text).join(' '), 'one two three four five six seven')
+  assert.ok(grown.lines.length > 2 && grown.height > 40 && grown.shrink === null)
+  const long = laid('Internationalization', 120, 60)
+  assert.deepEqual(long.lines.map((line) => line.text), ['Internationalization'])
+  assert.ok(long.shrink.scale < 1 && long.shrink.scale > 0.4)
+  assert.ok(laid('https://example.com/a/very/long/address/that/goes/on/and/on/for/ever', 120, 60).lines.length > 2, 'an address breaks after its slashes')
 })
 
 const png1 = async () => new Uint8Array(await sharp({ create: { width: 4, height: 3, channels: 3, background: '#336699' } }).png().toBuffer())
@@ -673,11 +681,12 @@ test('the renderer busy, failing or timing out midway through tiles: 503, and no
     let calls = 0
     const render = async () => {
       calls += 1
-      if (calls === 2) throw new SvgRenderError(code, 'no')
+      if (calls >= 2) throw new SvgRenderError(code, 'no')
       return { png: await png1() }
     }
-    await assert.rejects(exportSlateFile(far, { format: 'pdf', layout: 'tiled', render }), (e) => e.status === 503 && e.code === 'busy')
-    assert.equal(calls, 2, code)
+    // out of time, the page is tried once more at a smaller size, and then the slate is said to be too heavy
+    await assert.rejects(exportSlateFile(far, { format: 'pdf', layout: 'tiled', render }), (e) => e.status === 503 && e.code === (code === 'timeout' ? 'too_slow' : 'busy'))
+    assert.equal(calls, code === 'timeout' ? 3 : 2, code)
   }
 })
 
@@ -921,9 +930,9 @@ const LONG_WORDS = {
 test('a line with letters that have no width of their own is the longest that fits, as ever', () => {
   // an accent alone is measured as one letter, after a letter as none
   const width = (t) => (/^\u0301+$/.test(t) ? t.length * 9 : t.replace(/\u0301/g, '').length * 9)
-  assert.deepEqual(wrapWords('\u0301\u0301office', 10, 9, width), ['\u0301\u0301o', 'f', 'f', 'i', 'c', 'e'])
+  assert.deepEqual(wrapWords('\u0301\u0301office', 10, width), ['\u0301\u0301o', 'f', 'f', 'i', 'c', 'e'])
   // (the two accents are one letter as people see them, so they stay together)
-  assert.deepEqual(wrapWords('n \u0301\u0301', 10, 9, width), ['n', '\u0301\u0301'])
+  assert.deepEqual(wrapWords('n \u0301\u0301', 10, width), ['n', '\u0301\u0301'])
 })
 
 test('a word far longer than its note is cut where the last letter fits, and little of it is measured', () => {
@@ -931,7 +940,7 @@ test('a word far longer than its note is cut where the last letter fits, and lit
     for (const maxWidth of [1, 9, 84, 700]) {
       let measured = 0
       const wide = (t) => [...t].reduce((n, c) => n + (c > '⺀' ? 16 : 9), 0)
-      const lines = wrapWords(word, maxWidth, 1000, (t) => { measured += t.length; return wide(t) })
+      const lines = wrapWords(word, maxWidth, (t) => { measured += t.length; return wide(t) })
       assert.equal(lines.join(''), word, `${name}: every letter is kept, in order`)
       lines.forEach((line, i) => {
         assert.ok(line.length === 1 || wide(line) <= maxWidth, `${name}: a line fits`)
@@ -942,21 +951,34 @@ test('a word far longer than its note is cut where the last letter fits, and lit
   }
 })
 
-test('only the lines a note has room for are looked for, and a long line of short words is measured little', () => {
+// Restated (2026-12-22): a note's words are never cut short now (note-words.mjs), so there are no lines a note has no room for.
+test('a long word and a long line of short words are measured little', () => {
   let measured = 0
   const width = (t) => { measured += t.length; return t.length * 9 }
-  assert.deepEqual(wrapWords(LONG_WORDS.letter, 90, 2, width), ['WWWWWWWWWW', 'WWWWWWWWW…'])
-  assert.ok(measured < 600, `${measured} letters measured for two lines of ten`)
+  for (const [name, text] of Object.entries(LONG_WORDS)) {
+    measured = 0
+    const font = { width: (t) => width(t) / 16, space: 0.3, ascent: 0.9, descent: 0.2 }
+    const laid = layoutNote({ id: 'n', x: 0, y: 0, w: 100, h: 60, text, fontSize: 16, alignX: 'middle', alignY: 'middle', shape: 'rectangle' }, () => font)
+    assert.equal(laid.lines.map((line) => line.text).join(''), text, `${name}: every letter is kept, in order`)
+    assert.ok(measured < 30 * text.length, `${name}: ${measured} letters measured for ${text.length}`)
+  }
   measured = 0
-  assert.deepEqual(wrapWords('a '.repeat(300), 1e6, 5, width), ['a '.repeat(300).trim()])
+  assert.deepEqual(wrapWords('a '.repeat(300), 1e6, width), ['a '.repeat(300).trim()])
   assert.ok(measured < 6000, `${measured} letters measured for one line of 599`)
 })
 
 test('no line of a note is ever left out of an export for how many there are', () => {
-  const lines = (text, options) => (slateSvg(slateViewModel({ ...slateRow(), nodes: [note('n', text, 0, 0, options)] })).match(/<path /g) || []).length
-  assert.equal(lines(LONG_WORDS.letter, { width: 20, height: 20000, fontSize: 4 }), 600, 'a letter a line')
-  assert.equal(lines('a\n'.repeat(300), { width: 200, height: 9000 }), 300)
-  assert.equal(lines(LONG_WORDS.address, { width: 100, height: 60 }), 2)
+  // (restated 2026-12-22: nor for how small the note is, which grows for its words as it does on the canvas)
+  const drawn = (text, options) => {
+    const picture = slateViewModel({ ...slateRow(), nodes: [note('n', text, 0, 0, options)] })
+    const { lines } = layoutOf(picture.nodes[0])
+    assert.equal((slateSvg(picture).match(/<path /g) || []).length, lines.length, 'each line laid out is drawn')
+    return lines.map((line) => line.text)
+  }
+  const letters = drawn(LONG_WORDS.letter, { width: 20, height: 20000, fontSize: 24 })
+  assert.deepEqual([letters.length, letters.join('')], [600, LONG_WORDS.letter], 'a letter a line')
+  assert.equal(drawn('a\n'.repeat(300), { width: 200, height: 9000 }).length, 300)
+  assert.equal(drawn(LONG_WORDS.address, { width: 100, height: 60 }).join(''), LONG_WORDS.address)
 })
 
 const longSlate = (count, extra) => slateViewModel({
@@ -1031,7 +1053,6 @@ test('a drawing larger than any file handed out stops there, long before all of 
 })
 
 test('an infographic and Save to Canva draw in turns too, until the export\'s own deadline', async () => {
-  const { infographicDrawing } = await import('../web/app/server/actions/infographics/export.mjs')
   const picture = longSlate(3)
   assert.equal(await infographicDrawing({}, Infinity).slateSvg(picture, {}), slateSvg(picture))
   await assert.rejects(infographicDrawing({}, Date.now() - 1).slateSvg(picture, {}), (e) => e.code === 'too_slow')
@@ -1043,12 +1064,12 @@ test('an infographic and Save to Canva draw in turns too, until the export\'s ow
 
 test('a word is cut between letters as people see them, never inside one', () => {
   const width = (t) => t.length * 9
-  assert.deepEqual(wrapWords('❤️❤️❤️', 10, 9, width), ['❤️', '❤️', '❤️'])
-  assert.deepEqual(wrapWords('ab👩‍👩‍👧‍👦cd', 20, 9, width), ['ab', '👩‍👩‍👧‍👦', 'cd'])
-  assert.deepEqual(wrapWords('3️⃣👍🏽', 10, 9, width), ['3️⃣', '👍🏽'])
-  assert.deepEqual(wrapWords('🚀🚀🚀🚀', 20, 2, width), ['🚀', '…'], 'the … takes the place of a whole one')
+  assert.deepEqual(wrapWords('❤️❤️❤️', 10, width), ['❤️', '❤️', '❤️'])
+  assert.deepEqual(wrapWords('ab👩‍👩‍👧‍👦cd', 20, width), ['ab', '👩‍👩‍👧‍👦', 'cd'])
+  assert.deepEqual(wrapWords('3️⃣👍🏽', 10, width), ['3️⃣', '👍🏽'])
+  assert.deepEqual(wrapWords('🚀🚀🚀🚀', 40, width), ['🚀🚀', '🚀🚀'])
   // one "letter" of hundreds of parts is taken apart: it can fill no line past the note
-  const chain = wrapWords('👩' + '\u200D👩'.repeat(150), 40, 200, width)
+  const chain = wrapWords('👩' + '\u200D👩'.repeat(150), 40, width)
   assert.ok(chain.length > 50 && chain.every((line) => line.length <= 5))
 })
 
@@ -1074,26 +1095,65 @@ test('one odd text never fails an export: a slate with it is drawn, all its othe
   }
 })
 
-test('words the font code cannot draw are left out alone: the export says in which note, the log why, never the words', async (t) => {
+// The fonts a note's words are drawn with (note-fonts.mjs) and a label's (presentationCard.mjs), both failing at one word.
+async function withoutSecret(run) {
   const { Font } = webApp('opentype.js')
-  const draw = Font.prototype.getPath
+  const { openSync } = await import(new URL('../web/app/node_modules/fontkit/dist/module.mjs', import.meta.url))
+  let shaper = openSync(webApp.resolve('@fontsource/roboto/files/roboto-latin-400-normal.woff'))
+  while (!Object.hasOwn(shaper, 'layout')) shaper = Object.getPrototypeOf(shaper)
+  const { getPath } = Font.prototype
+  const { layout } = shaper
+  const failing = (draw) => function (text, ...rest) { if (/Secret/.test(text)) throw new Error('no such glyph'); return draw.call(this, text, ...rest) }
+  Font.prototype.getPath = failing(getPath)
+  shaper.layout = failing(layout)
+  try { return await run() } finally {
+    Font.prototype.getPath = getPath
+    shaper.layout = layout
+  }
+}
+
+test('words the font code cannot draw are left out alone: the export says in which note, the log why, never the words', async (t) => {
   const said = []
   t.mock.method(console, 'warn', (...parts) => said.push(parts.join(' ')))
-  Font.prototype.getPath = function (text, ...rest) { if (/Secret/.test(text)) throw new Error('no such glyph'); return draw.call(this, text, ...rest) }
-  try {
-    const row = { ...slateRow(), nodes: [note('bad', 'Secret plan', 0, 0), note('fine', 'Ship it', 300, 0)] }
-    const steps = Array.from({ length: 3 }, () => ({ box: null, fill: 0.9 }))
-    const render = async () => ({ png: await png1() })
+  const row = { ...slateRow(), nodes: [note('bad', 'Secret plan', 0, 0, {}), { ...note('fine', 'Ship it', 300, 0), relationships: { associations: [{ id: 'l', parentId: 'fine', childId: 'bad', label: 'Secret line' }] } }] }
+  const steps = Array.from({ length: 3 }, () => ({ box: null, fill: 0.9 }))
+  const render = async () => ({ png: await png1() })
+  await withoutSecret(async () => {
     for (const make of [(p) => exportSlateFile(p, { format: 'svg' }), (p) => exportSlateFile(p, { format: 'png', render }), (p) => exportSlateFile(p, { render }), (p) => exportDeckFile(p, steps, { render })]) {
-      said.length = 0
-      const made = await make(slateViewModel(row))
-      assert.deepEqual(made.warnings, ['Some words could not be drawn and were left out, in 1 note or line (bad).'])
-      assert.equal(said.length, 1, 'one line in the log for one export')
-      assert.match(said[0], /"bad": no such glyph/)
-      assert.doesNotMatch(said[0], /Secret/)
+      for (const read of [slateViewModel, slatePicture]) {
+        said.length = 0
+        const picture = await read(row)
+        const made = await make(picture)
+        assert.deepEqual(made.warnings, ['Some words could not be drawn and were left out, in 2 notes or lines (bad, l).'])
+        assert.equal(said.length, 1, 'one line in the log for one export')
+        assert.match(said[0], /"bad": no such glyph/)
+        assert.doesNotMatch(said[0], /Secret/)
+        assert.match(slateSvg(picture), /data-note="bad">.*<path d="M[^"]{50}/, 'its other word is drawn')
+      }
     }
-  } finally { Font.prototype.getPath = draw }
+  })
   assert.deepEqual((await exportSlateFile(slateViewModel(slateRow()), { format: 'svg' })).warnings.filter((w) => /could not be drawn/.test(w)), [])
+})
+
+test('reading a slate and its drawings is part of the export\'s time: past it nothing more is read', async () => {
+  const slate = { ...slateRow(), nodes: Array.from({ length: 300 }, (_, i) => note(`n${i}`, LONG_WORDS.address, (i % 20) * 220, Math.floor(i / 20) * 120)) }
+  let asked = 0
+  const pause = exportTurns({ deadline: 40, now: () => (asked += 1), pause: async () => {} })
+  await assert.rejects(slatePicture(slate, undefined, { pause }), (e) => e instanceof ExportError && e.code === 'too_slow')
+  assert.equal(asked, 40, 'stopped at once')
+  await assert.rejects(makeSlateFile(slate, { format: 'svg', deadline: Date.now() - 1 }), (e) => e instanceof ExportError && e.code === 'too_slow')
+  await assert.rejects(infographicDrawing({}, Date.now() - 1).picture(slate), (e) => e.code === 'too_slow')
+  // a presentation's file too: a slate whose time is up is not read to its end first
+  let read = 0
+  const counted = { ...slate, nodes: slate.nodes.map((node) => ({ ...node, options: Object.defineProperty({ ...node.options }, 'svgContent', { enumerable: true, get: () => { read += 1; return undefined } }) })) }
+  const deck = async (deadline) => {
+    read = 0
+    await makeDeckFile({}, { renderSvgToPng: async () => ({ png: await png1() }) }, counted, { _id: 'p1', name: 'Launch deck', viewpoints: [{ nodeIds: ['n0'], narrative: 'Plan' }] }, 'pdf', deadline)
+  }
+  await deck(Infinity)
+  const whole = read
+  await assert.rejects(deck(Date.now() - 1), (e) => e instanceof ExportError && e.code === 'too_slow')
+  assert.ok(read <= whole - counted.nodes.length, `${read} of ${whole} looks at its notes`)
 })
 
 test('a text cut to its longest ends in a whole emoji or none', () => {
@@ -1169,33 +1229,34 @@ test('a zero-width space takes no room and is not drawn', () => {
   assert.equal(drawn('One\n\u200b\nTwo\ufeff'), drawn('One\n\nTwo'))
 })
 
-test('words that need a little more room than the box has are drawn smaller, all at one size, and none is cut', () => {
-  // the box holds one line, 184 wide
-  const picture = (text) => slateViewModel({ options: {}, nodes: [note('a', text, 0, 0, { width: 200, height: 48, fontSize: 32, fontFamily: 'Roboto' })] })
-  const wide = (text) => ogCardMeasure({ text, size: 32, family: 'Roboto', weight: 'normal' }) / 184
-  const tall = (p) => { const ys = [...slateSvg(p).matchAll(/<path [^>]*d="([^"]+)"/g)].flatMap(([, d]) => [...d.matchAll(/[ML]([\d.-]+)[ ,]?([\d.-]+)/g)].map(([, , y]) => +y)); return Math.max(...ys) - Math.min(...ys) }
-  const [fits, tight, much] = ['HEEL HEEL', 'HEEL HEEL H', 'HEEL HEEL HEEL'].map((text) => ({ text, p: picture(text) }))
-  assert.ok(wide(fits.text) < 1 && wide(tight.text) > 1 && wide(tight.text) < 1 / 0.86 && wide(much.text) > 1 / 0.84, [fits, tight, much].map((t) => wide(t.text)).join())
-  const smaller = tall(tight.p) / tall(fits.p)
-  assert.ok(smaller < 0.97 && smaller > 0.84, `drawn at ${smaller} of its size`)
-  assert.equal(tall(much.p), tall(fits.p), 'one that is cut keeps its size')
-  assert.deepEqual([fits, tight, much].map(({ p }) => cutIn(p).size), [0, 0, 1])
+// Restated (2026-12-23): no words are cut for room now; the note grows for them, or they shrink, as on the canvas (note-words.mjs).
+test('words that need more room than the box has are all drawn, and nothing is said of them', async () => {
+  for (const text of ['HEEL HEEL', 'HEEL HEEL H', 'HEEL HEEL HEEL', 'far too many words for this box '.repeat(9)]) {
+    const picture = await slatePicture({ options: {}, nodes: [note('a', text, 0, 0, { width: 200, height: 48, fontSize: 32, fontFamily: 'Roboto' })] })
+    assert.equal(layoutOf(picture.nodes[0]).lines.map((line) => line.text).join(' '), text.trim())
+    assert.deepEqual((await exportSlateFile(picture, { format: 'svg' })).warnings, [])
+  }
 })
 
 test('a file says in one line what it does not show, with the slate\'s link, and nothing when all is there', async () => {
   const link = 'https://app.slatebox.test/canvas/Plan1'
-  const said = async (nodes, more = {}) => (await exportSlateFile(slateViewModel({ options: {}, nodes }), { format: 'svg', link: { href: link }, ...more })).warnings
-  const art = (id, look) => note(id, '', 0, 0, { svgContent: '<svg viewBox="0 0 1 1"/>', ...look })
+  const picture = (nodes) => slatePicture({ options: {}, nodes })
+  const said = async (nodes, more = {}) => (await exportSlateFile(await picture(nodes), { format: 'svg', link: { href: link }, ...more })).warnings.filter((w) => /does not show everything/.test(w))
+  const art = (id, look) => note(id, '', 0, 0, { svgContent: 'not a drawing', ...look })
   const icon = note('i', '', 300, 0, { shape: 'custom', vectorPath: 'M0 0L100 30L36 100Z' })
-  const long = note('l', 'far too many words for this box '.repeat(9), 600, 0)
-  assert.deepEqual(await said([note('a', 'Plan', 0, 0)]), [])
+  const long = note('l', 'word '.repeat(2100), 600, 0)
+  assert.deepEqual(await said([note('a', 'Plan', 0, 0), icon, note('d', '', 0, 200, { svgContent: '<svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg>' })]), [], 'an outline of its own and a drawing are in the file')
   assert.deepEqual(await said([art('a')]), [`This file does not show everything on the slate: 1 drawing or icon is missing. Give people the slate's link with it: ${link}`])
-  assert.deepEqual(await said([art('a', { opacity: 0 }), icon, long]), [`This file does not show everything on the slate: 2 drawings or icons are missing, and 1 note has more words than fit. Give people the slate's link with it: ${link}`])
-  assert.deepEqual(await said([note('t', 'word '.repeat(200), 0, 0, { width: 900, height: 900, fontSize: 12 })], { link: undefined }), ['This file does not show everything on the slate: 1 note has more words than fit. Give people the slate\'s link with it.'], 'past the most letters a note is drawn with')
-  assert.deepEqual(await said([note('h', 'far too many words for this box '.repeat(9), 0, 0, { textOpacity: 0 }), { ...icon, options: { ...icon.options, opacity: 0 } }]), [], 'words and outlines nobody can see are not named')
-  for (const format of ['png', 'pdf']) assert.equal((await said([icon], { format, scale: 1 })).length, 1, format)
-  const deck = await exportDeckFile(slateViewModel({ options: {}, nodes: [icon] }), [{ box: null, fill: 0.9 }], { link: { href: link }, render: async () => ({ png: await png1() }) })
+  assert.deepEqual(await said([art('a'), art('b'), long]), [`This file does not show everything on the slate: 2 drawings or icons are missing, and 1 note has more words than fit. Give people the slate's link with it: ${link}`])
+  assert.deepEqual(await said([long], { link: undefined }), ['This file does not show everything on the slate: 1 note has more words than fit. Give people the slate\'s link with it.'], 'past the most letters a note is drawn with')
+  const render = async () => ({ png: await png1() })
+  for (const format of ['png', 'pdf']) assert.equal((await said([art('a')], { format, scale: 1, render })).length, 1, format)
+  const deck = await exportDeckFile(await picture([art('a')]), [{ box: null, fill: 0.9 }], { link: { href: link }, render })
   assert.equal(deck.warnings.filter((w) => w.endsWith(link)).length, 1)
+  // a drawing the file took too long to draw with is one of them
+  const drawing = note('d', '', 0, 200, { svgContent: '<svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg>' })
+  const slow = async (svg) => { if (/<path d="M0 0h9v9z"/.test(svg)) throw new SvgRenderError('timeout', 'no'); return render() }
+  assert.match((await said([note('a', 'Plan', 0, 0), drawing], { format: 'png', render: slow })).join(), /1 drawing or icon is missing/)
 })
 
 test('an agent whose file leaves drawings out is told so, with the slate\'s address; a presentation\'s file says it too', async (t) => {
@@ -1205,7 +1266,7 @@ test('an agent whose file leaves drawings out is told so, with the slate\'s addr
   const said = async (path) => (await call(`/api/v1/slates/Plan1/${path}`, token)).body.warnings.filter((w) => /does not show everything/.test(w))
   const paths = ['export?format=svg', 'presentation/export']
   for (const path of paths) assert.deepEqual(await said(path), [])
-  world.slates[0].nodes.push(note('art', '', 0, 120, { svgContent: '<svg viewBox="0 0 1 1"/>' }))
+  world.slates[0].nodes.push(note('art', '', 0, 120, { svgContent: 'not a drawing' }))
   for (const path of paths) assert.deepEqual(await said(path), ['This file does not show everything on the slate: 1 drawing or icon is missing. Give people the slate\'s link with it (only people with access can open it): https://app.example/canvas/Plan1'], path)
   for (const open of ['isPublic', 'isUnlisted']) {
     const { options } = world.slates[0]

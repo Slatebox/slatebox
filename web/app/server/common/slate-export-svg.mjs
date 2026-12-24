@@ -2,18 +2,26 @@
 // exports.presentation). It draws the picture show_slate's view draws (server/mcp/slate-view.mjs
 // slateViewModel: each note's box, shape, colors and words, each line between two notes with its
 // label and arrows) the way that view draws it (server/mcp/slate-viewer-html.mjs), as text: the
-// words as paths in a bundled face (presentationCard.mjs), since the PNG renderer has no web fonts
-// and fetches nothing. A person's own pictures are not fetched: a note with one draws its box.
+// words as paths in the canvas's own fonts (note-fonts.mjs), wrapped and fitted as the canvas does
+// (note-words.mjs; a design's, design-file.mjs), since the PNG renderer has no web fonts and fetches nothing. A note's drawing is
+// drawn in place, in the cleaned form the picture carries it (slate-picture.mjs); a note with no fill
+// and no border draws none. A person's own pictures are not fetched: a note with one draws its box.
 // Nothing is added: no footer, no mark.
+import pathBounds from 'svg-path-bounds'
 import { ogCardMeasure, ogCardText } from '../methods/presentationCard.mjs'
+import { flattenShape, parseShapePath } from 'slateboxjs/shapes'
 import { boxesMeet, validBox } from '../../imports/api/common/export-layout.mjs'
 import { finish } from '../../imports/api/common/steps.mjs'
 import { rotatedBounds } from '../../imports/ui/components/presentations/presentationFraming.mjs'
+import { noteFont, partsOf } from './note-fonts.mjs'
+import { displayText, layoutNote, plainText } from './note-words.mjs'
+import { pictureFonts } from './served-fonts.mjs'
+import { atPageEdge, designLays, layoutDesign } from './design-file.mjs'
 
 export const POLYGONS = Object.freeze({
   star: [[0.5, 0], [0.618, 0.382], [1, 0.382], [0.691, 0.618], [0.809, 1], [0.5, 0.764], [0.191, 1], [0.309, 0.618], [0, 0.382], [0.382, 0.382]],
   triangle: [[0.5, 0], [1, 1], [0, 1]],
-  pentagon: [[0.5, 0], [0.976, 0.381], [0.794, 1], [0.206, 1], [0.024, 0.381]],
+  pentagon: [[0.5, 0], [1, 0.381], [0.809, 1], [0.191, 1], [0, 0.381]],
   hexagon: [[0.25, 0], [0.75, 0], [1, 0.5], [0.75, 1], [0.25, 1], [0, 0.5]],
   octagon: [[0.293, 0], [0.707, 0], [1, 0.293], [1, 0.707], [0.707, 1], [0.293, 1], [0, 0.707], [0, 0.293]],
   trapezium: [[0.2, 0], [0.8, 0], [1, 1], [0, 1]],
@@ -24,8 +32,7 @@ export const POLYGONS = Object.freeze({
 })
 
 const PAD = 40
-// (without the few letters no SVG may hold: one in a name or an id would fail the whole picture)
-const esc = (text) => String(text ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const esc = (text) => plainText(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const r = (n) => Math.round(n * 100) / 100
 const f = (n) => r(n).toString()
 const attrs = (pairs) => Object.entries(pairs).filter(([, v]) => v !== null && v !== undefined && v !== false).map(([k, v]) => ` ${k}="${esc(v)}"`).join('')
@@ -35,7 +42,7 @@ const NOTE_SLACK = 24
 const LINE_SLACK = 160
 
 /** A note's bounds as turned on the canvas. */
-function turnedBounds(node) {
+export function turnedBounds(node) {
   if (!node.rotate) return { x: node.x, y: node.y, width: node.w, height: node.h }
   const angle = (node.rotate * Math.PI) / 180
   const cx = node.x + node.w / 2
@@ -71,179 +78,260 @@ export function pictureBounds(picture, hide = null) {
   return { x: minX - PAD, y: minY - PAD, width: maxX - minX + 2 * PAD, height: maxY - minY + 2 * PAD }
 }
 
-function shapeFor(node) {
-  const { x, y, w, h } = node
-  const paint = { fill: node.fill || '#ffffff', stroke: node.stroke || '#9aa3ae', 'stroke-width': node.strokeWidth === null || node.strokeWidth === undefined ? 1 : node.strokeWidth, 'stroke-opacity': node.borderOpacity ?? null, opacity: node.opacity ?? null }
-  if (node.dash === 'dashed') paint['stroke-dasharray'] = '8 5'
-  if (node.dash === 'dotted') paint['stroke-dasharray'] = '2 4'
-  if (node.shape === 'ellipse' || node.shape === 'circle') return `<ellipse${attrs({ cx: f(x + w / 2), cy: f(y + h / 2), rx: f(w / 2), ry: f(h / 2), ...paint })}/>`
-  const points = POLYGONS[node.shape]
-  if (points) return `<polygon${attrs({ points: points.map(([px, py]) => `${f(x + px * w)},${f(y + py * h)}`).join(' '), ...paint })}/>`
-  const rx = node.shape === 'roundedrectangle' ? Math.min(12, w / 4, h / 4) : node.shape === 'stickynote' ? 3 : 2
-  return `<rect${attrs({ x: f(x), y: f(y), width: f(w), height: f(h), rx: f(rx), ...paint })}/>`
+// The canvas draws a named shape's border inside its box, in the shape's own measures (slateboxjs
+// core/ShapeRegistry.ts): a border is as much wider as the note is larger than these, and the half of
+// it outside the box is cut off.
+const NATIVE = { rectangle: [100, 60], ellipse: [100, 60], circle: [100, 100], star: [100, 100], triangle: [100, 87], pentagon: [95.2, 90.5], hexagon: [100, 86.6], octagon: [100, 100], trapezium: [100, 60], parallelogram: [100, 60], rarrow: [100, 60], larrow: [100, 60], diamond: [100, 100] }
+const STICKY = 'M1 1l18 0.1l-0.1 17.8s-15.5 0.4-17.6-1c-0.4-2.1-0.3-16.9-0.3-16.9z'
+const DASHES = { dashed: [3, 1], dotted: [1, 1], combo: [8, 3, 1, 3] }
+// (an opacity of 1 is not written)
+const faint = (opacity) => (opacity === 1 ? null : opacity ?? null)
+const seen = (color) => color !== 'none' && color !== 'transparent'
+
+const bounds = new Map()
+/** An outline's own bounds [x, y, w, h], or null when it cannot be read. */
+function outlineBounds(d) {
+  if (bounds.has(d)) return bounds.get(d)
+  let box = null
+  const read = (left, top, right, bottom) => (right > left && bottom > top ? [left, top, right - left, bottom - top] : null)
+  try {
+    const points = flattenShape(parseShapePath(d)).flat()
+    const xs = points.map((p) => p[0])
+    const ys = points.map((p) => p[1])
+    box = read(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys))
+  } catch {
+    // longer than a shape someone draws by hand may be (a pen stroke): its points are read without being flattened
+    try { box = read(...pathBounds(d)) } catch { /* drawn as its box */ }
+  }
+  // (a long outline, a pen stroke, is one note's own: kept with its note, noteSvg, not here)
+  if (d.length > 8000) return box
+  if (bounds.size > 500) bounds.clear()
+  bounds.set(d, box)
+  return box
 }
 
-const weightOf = (node) => (node.bold ? 'bold' : 'normal')
+const idOf = (id) => String(id).replace(/[^A-Za-z0-9-]/g, (c) => `_${c.codePointAt(0)}_`)
+
+const stopsOf = (stops) => stops.map((stop) => `<stop${attrs({ offset: stop.offset, 'stop-color': stop.color, 'stop-opacity': stop.opacity ?? null })}/>`).join('')
+function gradientDef(id, g) {
+  const stops = stopsOf(g.stops)
+  if (g.type === 'radial') return `<radialGradient${attrs({ id, cx: g.x, cy: g.y, r: g.radius })}>${stops}</radialGradient>`
+  const angle = (g.angle * Math.PI) / 180
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+  const half = (Math.abs(cos) + Math.abs(sin)) / 2
+  const at = (n) => Math.round(n * 1e4) / 1e4
+  return `<linearGradient${attrs({ id, x1: at(0.5 - cos * half), y1: at(0.5 - sin * half), x2: at(0.5 + cos * half), y2: at(0.5 + sin * half) })}>${stops}</linearGradient>`
+}
+
+/**
+ * The canvas behind the notes (picture.backdrop, slate-picture.mjs): its color, its gradient over `over` the way a page
+ * paints one (slateboxjs core/containerBackground.ts), and its glows where they are on the slate. → { flat, glows }
+ */
+function backdropFor(picture, box, over) {
+  const area = { x: f(box.x), y: f(box.y), width: f(box.width), height: f(box.height) }
+  const plain = `<rect${attrs({ ...area, fill: picture?.background || '#ffffff' })}/>`
+  const { gradient = null, glows = [] } = picture?.backdrop || {}
+  let flat = plain
+  if (gradient) {
+    const [cx, cy] = [over.x + over.width / 2, over.y + over.height / 2]
+    let def
+    if (gradient.type === 'radial') def = `<radialGradient${attrs({ id: 'canvas-grad', gradientUnits: 'userSpaceOnUse', cx: f(cx), cy: f(cy), r: f(Math.hypot(over.width, over.height) / 2) })}>${stopsOf(gradient.stops)}</radialGradient>`
+    else {
+      const angle = (gradient.angle * Math.PI) / 180
+      const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
+      const half = (Math.abs(over.width * sin) + Math.abs(over.height * cos)) / 2
+      def = `<linearGradient${attrs({ id: 'canvas-grad', gradientUnits: 'userSpaceOnUse', x1: f(cx - half * sin), y1: f(cy + half * cos), x2: f(cx + half * sin), y2: f(cy - half * cos) })}>${stopsOf(gradient.stops)}</linearGradient>`
+    }
+    // (see-through stops show the color under them)
+    flat = `<defs>${def}</defs>${plain}<rect${attrs({ ...area, fill: 'url(#canvas-grad)' })}/>`
+  }
+  const lit = glows.map((glow, i) => `<defs>${`<radialGradient id="canvas-glow-${i}">${stopsOf([{ offset: 0, color: glow.color, opacity: glow.opacity }, { offset: 1, color: glow.color, opacity: 0 }])}</radialGradient>`}</defs><circle${attrs({ cx: f(glow.x), cy: f(glow.y), r: f(glow.radius), fill: `url(#canvas-glow-${i})` })}/>`).join('')
+  return { flat, glows: lit }
+}
+
+/** A note's fill and border as the canvas draws them; nothing for a note with neither to see. */
+function shapeFor(node) {
+  const { x, y, w, h } = node
+  if (node.opacity === 0) return ''
+  let fill = node.fill || '#f0f0f0'
+  // A person's own picture is not in the file: its place stays visible.
+  if (node.picture && !seen(fill)) fill = '#e8eaed'
+  let defs = ''
+  if (node.gradient) {
+    const id = `grad-${idOf(node.id)}`
+    defs = `<defs>${gradientDef(id, node.gradient)}</defs>`
+    fill = `url(#${id})`
+  }
+  const stroke = node.stroke || '#cccccc'
+  const width = node.strokeWidth === null || node.strokeWidth === undefined ? 1 : node.strokeWidth
+  const border = width > 0 && seen(stroke) && node.borderOpacity !== 0
+    ? { stroke, 'stroke-width': width, 'stroke-opacity': faint(node.borderOpacity), 'stroke-dasharray': DASHES[node.dash]?.map((n) => f(n * width)).join(' ') ?? null }
+    : null
+  if (!seen(fill) && !border) return ''
+
+  const own = node.shape === 'stickynote' ? STICKY : node.shape === 'custom' ? node.path : null
+  const box = own ? outlineBounds(own) : null
+  let out
+  if (box) {
+    // A custom outline keeps its border's width and shows all of it (textBox: only those have one).
+    const whole = Boolean(node.textBox)
+    const path = { d: own, fill, 'fill-rule': node.evenOdd ? 'evenodd' : null, ...border, 'vector-effect': whole && border ? 'non-scaling-stroke' : null }
+    out = `<svg${attrs({ x: f(x), y: f(y), width: f(w), height: f(h), viewBox: box.map(f).join(' '), preserveAspectRatio: 'none', overflow: whole ? 'visible' : null })}><path${attrs(path)}/></svg>`
+  } else if (node.shape === 'roundedrectangle') {
+    out = `<rect${attrs({ x: f(x), y: f(y), width: f(w), height: f(h), rx: f(Math.min(10, w / 2, h / 2)), fill, ...border })}/>`
+  } else {
+    const shape = NATIVE[node.shape] ? node.shape : 'rectangle'
+    // One outline, drawn where the note is (its fill) and again in the shape's own measures (its border).
+    const draw = (left, top, wide, tall, paint) => {
+      if (shape === 'ellipse' || shape === 'circle') return `<ellipse${attrs({ cx: f(left + wide / 2), cy: f(top + tall / 2), rx: f(wide / 2), ry: f(tall / 2), ...paint })}/>`
+      const points = POLYGONS[shape]
+      if (points) return `<polygon${attrs({ points: points.map(([px, py]) => `${f(left + px * wide)},${f(top + py * tall)}`).join(' '), ...paint })}/>`
+      return `<rect${attrs({ x: f(left), y: f(top), width: f(wide), height: f(tall), ...paint })}/>`
+    }
+    const [nativeW, nativeH] = NATIVE[shape]
+    const side = shape === 'circle' ? Math.min(w, h) : 0
+    const at = side ? [x + (w - side) / 2, y + (h - side) / 2, side, side] : [x, y, w, h]
+    out = seen(fill) ? draw(...at, { fill }) : ''
+    if (border) out += `<svg${attrs({ x: f(at[0]), y: f(at[1]), width: f(at[2]), height: f(at[3]), viewBox: `0 0 ${nativeW} ${nativeH}`, preserveAspectRatio: 'none' })}>${draw(0, 0, nativeW, nativeH, { fill: 'none', ...border })}</svg>`
+  }
+  return defs + (node.opacity === null || node.opacity === undefined || node.opacity === 1 ? out : `<g${attrs({ opacity: node.opacity })}>${out}</g>`)
+}
+
 function measure(text, size, family, weight) {
+  if (!LATIN.test(text)) {
+    const font = labelFont()
+    const words = plainText(text).split(' ').filter(Boolean)
+    return (words.reduce((sum, word) => sum + font.width(word), 0) + font.space * Math.max(0, words.length - 1)) * size
+  }
   const width = ogCardMeasure({ text, size, family, weight })
   return width > 0 ? width : String(text).length * size * 0.56
 }
 
+const fontOf = (node, weight) => noteFont({ family: node.fontFamily || '', weight: weight ?? node.weight ?? (node.bold ? 700 : 400), italic: Boolean(node.italic) })
+
+// Past this many letters a note's words are shaped a few at a time before they are laid out.
+const LONG_NOTE = 1000
+/** A long note's words shaped in short steps, for a caller that lets other work in between them: its layout then only adds them up. */
+export function* wordSteps(node) {
+  if (!(node.text?.length > LONG_NOTE)) return
+  const loose = Boolean(node.letterSpacing)
+  for (const [i, paragraph] of displayText(plainText(node.text), node.textTransform).split('\n').entries()) {
+    const font = fontOf(node, node.textLines?.[i]?.weight ?? null)
+    let letters = 0
+    for (const part of paragraph.split(/\s+/).filter(Boolean).flatMap(partsOf)) {
+      font.width(part, loose)
+      letters += part.length
+      if (letters < 200) continue
+      letters = 0
+      yield
+    }
+  }
+}
+
+// The notes and lines drawn without some of their words, which the font code could not read: → its error's message.
+const wordlessItems = new WeakMap()
+/** Those of a picture, of what is drawn of it so far: Map(id → its error's message). */
+export const wordlessIn = (picture) => new Map([...(picture?.nodes || []), ...(picture?.lines || [])].filter((item) => wordlessItems.has(item)).map((item) => [item.id, wordlessItems.get(item)]))
+
+const layouts = new WeakMap()
+/** Where a note's words go (note-words.mjs), or null with none. Kept while the note is. */
+export function layoutOf(node) {
+  const had = layouts.get(node)
+  if (had && had.h === node.h) return had.made
+  const made = designLays(node) ? layoutDesign(node, fontOf) : layoutNote(node, fontOf)
+  // (a note then drawn as tall as its words ask for is laid out the same)
+  layouts.set(node, { h: made?.height ?? node.h, made })
+  return made
+}
+
+// The families a run of text asks for: the note's own, then any plain face.
+const familiesOf = (family) => [...String(family || 'Arial').split(',').map((name) => name.trim().replace(/['"]/g, '')).filter(Boolean).map((name) => (/^(serif|sans-serif|monospace|cursive)$/i.test(name) ? name : `'${name}'`)), 'sans-serif'].join(', ')
+
+/** A run of letters no bundled font holds, as text: set by the side it is aligned to, since only the font that draws it knows its width. */
+const runOf = (text, { x, y, size, anchor = 'middle', fill, family = null, weight = 400, italic = false, spacing = 0 }) =>
+  `<text${attrs({ x: f(x), y: f(y), 'text-anchor': anchor === 'start' ? null : anchor, 'font-family': familiesOf(family), 'font-size': f(size), 'font-weight': weight === 400 ? null : weight, 'font-style': italic ? 'italic' : null, 'letter-spacing': spacing ? f(spacing * size) : null, fill })}>${esc(text)}</text>`
+
+const ANCHORS = { left: 'start', right: 'end' }
+
+/** A line that reads right to left as outlines, while the design studio is on and a font of ours holds every letter of it (Hebrew): the PNG renderer has no fonts for it. null: it stays text. */
+function hebrewOf(text, { x, y, size, fill, family, weight, italic, spacing }) {
+  const fonts = spacing ? null : pictureFonts()
+  if (!fonts) return null
+  try {
+    const line = fonts.line({ text, size, family: family || 'Roboto', weight, italic })
+    return line && !fonts.lacks.size ? line.draw({ x: r(x), y: r(y), fill }) : null
+  } catch {
+    return null
+  }
+}
+
+/** A note's words as paths, where the canvas draws them. A letter no bundled font holds is left as text (lacks: those letters). */
+function textFor(node, shared, lacks) {
+  const laid = node.text ? layoutOf(node) : null
+  if (!laid || node.textOpacity === 0) return ''
+  let out = ''
+  for (const line of laid.lines) {
+    const fill = line.color || node.color || '#000000'
+    const { d, missing, whole, failed } = line.font.draw(line.text, node.x + line.x, node.y + line.y, line.size, node.letterSpacing || 0, shared)
+    if (failed) wordlessItems.set(node, failed)
+    // A face with no bold of its own is thickened, as the browser does.
+    const paint = { fill, ...(line.font.bold && { stroke: fill, 'stroke-width': f(line.size / 30) }) }
+    if (d) out += shared ? `<g${attrs(paint)}>${d}</g>` : `<path${attrs({ d, ...paint })}/>`
+    const type = { y: node.y + line.y, size: line.size, fill, family: node.fontFamily, weight: line.weight ?? node.weight ?? (node.bold ? 700 : 400), italic: Boolean(node.italic), spacing: node.letterSpacing || 0 }
+    const drawn = whole ? hebrewOf(line.text, { ...type, x: node.x + line.x }) : null
+    if ((whole && !drawn) || missing.length) for (const letter of line.font.lacks(line.text)) lacks.add(letter)
+    for (const gap of missing) out += runOf(gap.text, { ...type, x: gap.x + gap.width / 2 })
+    // A line that reads right to left, or holds only such letters, is one run set by the note's own alignment.
+    if (drawn) out += drawn
+    else if (whole) out += runOf(line.text, { ...type, anchor: ANCHORS[node.alignX] ?? 'middle', x: node.x + line.x + (node.alignX === 'left' ? 0 : node.alignX === 'right' ? line.width : line.width / 2) })
+  }
+  const { shrink } = laid
+  const move = shrink ? { x: node.x + shrink.x, y: node.y + shrink.y, k: Math.round(shrink.scale * 1e4) / 1e4 } : null
+  const transform = move ? `translate(${f(move.x)} ${f(move.y)}) scale(${move.k}) translate(${f(-move.x)} ${f(-move.y)})` : null
+  const opacity = faint(node.textOpacity)
+  return transform || opacity ? `<g${attrs({ transform, opacity })}>${out}</g>` : out
+}
+
+// What is kept of the drawn notes and lines of one picture, in letters: every page of a file and every step of a
+// presentation shows many of the same ones. What is more is drawn again where it is shown.
+const KEPT_LETTERS = 16e6
+const keptOf = new WeakMap() // picture → the letters still kept of it
+function keep(drawn, item, made, picture) {
+  const left = (keptOf.get(picture) ?? KEPT_LETTERS) - made.svg.length
+  if (left < 0) return made
+  keptOf.set(picture, left)
+  drawn.set(item, made)
+  return made
+}
+
+const drawnNotes = new WeakMap()
+// Past this many letters a picture holds each letter's outline once and places it (its words as outlines would be
+// more than the renderer reads).
+const MANY_LETTERS = 8000
+const many = new WeakMap()
+/** Whether a picture holds so many words that its letters are shared (see noteSvg). */
+export function sharesLetters(picture) {
+  if (!many.has(picture)) many.set(picture, [...(picture.nodes || []), ...(picture.lines || [])].reduce((sum, item) => sum + ((item.text || item.label)?.length || 0), 0) > MANY_LETTERS)
+  return many.get(picture)
+}
+
 /**
- * The most, from `least` (always taken) to `all`, that fits, where more is never narrower. It is looked for from `guess` in
- * steps that double, then by halves, so nothing much longer than what fits is ever measured.
+ * One note of a picture, turned as it is on the canvas: its drawing, or its shape and words. Kept while the note is.
+ * → { svg, letters: of a picture that shares them, the outlines its words use (id → path data), lacks: the letters no bundled font holds }
  */
-function mostThatFits(fits, least, all, guess) {
-  let low = least
-  let high = all + 1
-  let step = 1
-  for (let next = Math.min(all, Math.max(least + 1, guess)); high - low > 1 && next > low && next < high; step *= 2) {
-    if (fits(next)) {
-      low = next
-      if (high <= all) break
-      next = Math.min(all, low + step)
-    } else {
-      high = next
-      if (low > least) break
-      next = high - step
-    }
-  }
-  while (high - low > 1) {
-    const half = (low + high) >> 1
-    if (fits(half)) low = half
-    else high = half
-  }
-  return low
-}
-
-// Letters as people see them: a heart and what makes it red, a family, an accent on its letter. One of more than
-// LONGEST_LETTER parts (no real one is) is taken apart again.
-const LONGEST_LETTER = 40
-const letterOf = new Intl.Segmenter('en', { granularity: 'grapheme' })
-const PLAIN = /^[\x20-\x7e]*$/
-
-/** Where each letter of a word ends. */
-function letterEnds(word) {
-  const ends = []
-  let at = 0
-  const parts = PLAIN.test(word) ? word : Array.from(letterOf.segment(word), ({ segment }) => segment)
-  for (const part of parts) for (const letter of part.length > LONGEST_LETTER ? part : [part]) ends.push(at += letter.length)
-  return ends
-}
-
-// A word up to this long is measured whole first.
-const SHORT_WORD = 40
-
-// A letter with no width of its own (an accent, a joiner) can make a longer line the one that fits: so far past a cut is
-// looked at too (never needed in a word of plain letters).
-const PAST = 6
-
-/** The words in lines that fit the width, at most maxLines (the last ends with … when cut). → { lines, cut } */
-function wrapped(text, maxWidth, maxLines, width) {
-  const out = []
-  let letters = 8 // that fitted the last line a word was cut for: the next one's guess
-  // the lines a word fills, each as many of its letters as fit, but for its last, which other words may follow
-  const cutWord = (word) => {
-    const ends = letterEnds(word)
-    const past = PLAIN.test(word) ? 0 : PAST
-    for (let from = 0, done = 0; out.length < maxLines;) {
-      const left = ends.length - done
-      const rest = word.slice(from)
-      if (left <= 1 || (left <= SHORT_WORD && width(rest) <= maxWidth)) return rest
-      const part = (n) => word.slice(from, ends[done + n - 1])
-      const fits = (n) => width(part(n)) <= maxWidth
-      const all = left <= SHORT_WORD ? left - 1 : left
-      let cut = mostThatFits(fits, 1, all, letters)
-      for (let n = Math.min(all, cut + past); n > cut; n--) if (fits(n)) cut = n
-      if (cut === left) return rest
-      out.push(part(cut))
-      letters = cut
-      done += cut
-      from = ends[done - 1]
-    }
-    return ''
-  }
-  for (const paragraph of String(text || '').split(/\r?\n/)) {
-    if (out.length >= maxLines) break
-    const words = paragraph.split(/\s+/).filter(Boolean)
-    if (!words.length) {
-      out.push('')
-      continue
-    }
-    let line = ''
-    for (let i = 0; i < words.length && out.length < maxLines;) {
-      if (!line) {
-        // a line begins with a word, or with what is left of one too long for a line of its own
-        line = cutWord(words[i])
-        if (out.length >= maxLines) break
-        i += 1
-      }
-      // then as many of the next words as fit
-      let more = mostThatFits((n) => width(`${line} ${words.slice(i, i + n).join(' ')}`) <= maxWidth, 0, words.length - i, 1)
-      const alone = words.slice(i, i + more).findIndex((word) => word.length > 1 && width(word) > maxWidth)
-      if (alone >= 0) more = alone
-      if (more) line = `${line} ${words.slice(i, i + more).join(' ')}`
-      i += more
-      if (i < words.length) {
-        out.push(line)
-        line = ''
-      }
-    }
-    if (line && out.length < maxLines) out.push(line)
-  }
-  while (out.length && out[out.length - 1] === '') out.pop()
-  const all = String(text || '').replace(/\s+/g, ' ').trim()
-  const shown = out.join(' ').replace(/\s+/g, ' ').trim()
-  const cut = shown.length < all.length
-  if (out.length && cut) out[out.length - 1] = `${out[out.length - 1].slice(0, letterEnds(out[out.length - 1]).at(-2) ?? 0)}…`
-  return { lines: out, cut }
-}
-export const wrapWords = (...how) => wrapped(...how).lines
-
-// The most lines of words one note is drawn with: as many as its longest text has letters (mcp/slate-view.mjs), so none of
-// a note is ever left out for it.
-export const MAX_NOTE_LINES = 600
-
-// Signs that take no room and show nothing (a zero-width space keeps an empty paragraph on the canvas): a face without them
-// would draw each as an empty box.
-const NO_WIDTH = /[\u200B\u2060\uFEFF]/g
-
-// The server's faces run a little wider than the canvas's, so words that fit there may not here: they are drawn smaller, all
-// at one size, when one of these has room for all of them. Words that need more are cut at their own size.
-const SMALLER = [0.95, 0.9, 0.85]
-
-function textFor(node, failed, leftOut) {
-  const text = String(node.text || '').replace(NO_WIDTH, '')
-  if (!text) return ''
-  const full = Number.isFinite(node.fontSize) ? node.fontSize : 16
-  const pad = 8
-  const family = node.fontFamily || 'Roboto'
-  const weight = weightOf(node)
-  const at = (size) => {
-    const lineHeight = size * 1.25
-    const width = (t) => measure(t, size, family, weight)
-    return { size, lineHeight, width, ...wrapped(text, Math.max(1, node.w - pad * 2), Math.min(MAX_NOTE_LINES, Math.max(1, Math.floor((node.h - pad) / lineHeight))), width) }
-  }
-  let drawn = at(full)
-  for (const k of drawn.cut ? SMALLER : []) {
-    const smaller = at(full * k)
-    if (smaller.cut) continue
-    drawn = smaller
-    break
-  }
-  if (drawn.cut || node.longer) leftOut()
-  const { size, lineHeight, width, lines } = drawn
-  if (!lines.length) return ''
-  const block = lines.length * lineHeight
-  const top = node.alignY === 'top' ? node.y + pad : node.alignY === 'bottom' ? node.y + node.h - pad - block : node.y + (node.h - block) / 2
-  const fill = node.color || '#1f2328'
-  const words = lines.map((line, i) => {
-    const w = width(line)
-    const x = node.alignX === 'left' ? node.x + pad : node.alignX === 'right' ? node.x + node.w - pad - w : node.x + (node.w - w) / 2
-    // The baseline: a line's top plus about four fifths of the size.
-    return ogCardText({ text: line, x: r(x), y: r(top + i * lineHeight + size * 0.8), size, family, weight, fill, failed })
-  }).join('')
-  return node.textOpacity === null || node.textOpacity === undefined || node.textOpacity === 1 ? words : `<g opacity="${node.textOpacity}">${words}</g>`
+export function noteSvg(node, picture = {}) {
+  const share = sharesLetters(picture)
+  const had = drawnNotes.get(node)
+  if (had && had.h === node.h && had.share === share) return had
+  const letters = share ? new Map() : null
+  const lacks = new Set()
+  const turn = node.rotate ? `rotate(${f(node.rotate)} ${f(node.x + node.w / 2)} ${f(node.y + node.h / 2)})` : null
+  // (a picture of a page in a conversation says only that a note holds one)
+  const inside = typeof node.drawing === 'string'
+    ? node.drawing.replace('<svg', () => `<svg${attrs({ x: f(node.x), y: f(node.y), width: f(node.w), height: f(node.h) })}`)
+    : shapeFor(node) + textFor(node, letters, lacks)
+  const svg = atPageEdge(node, `<g${attrs({ transform: turn, 'data-note': node.id })}>${inside}</g>`)
+  return keep(drawnNotes, node, { h: node.h, share, svg, letters, lacks }, picture)
 }
 
 function edgePoint(box, toward) {
@@ -267,6 +355,23 @@ function arrow(at, from, color, width) {
   return `<polygon${attrs({ points: [at, p1, p2].map((p) => `${f(p.x)},${f(p.y)}`).join(' '), fill: color })}/>`
 }
 
+// The letters the labels' own face holds (presentationCard.mjs); any other is drawn as a note's words are.
+const LATIN = /^[\u0020-\u007e\u00a0-\u00ff\u2010-\u2027\u20ac\u2122]*$/
+const labelFont = () => noteFont({ family: 'Roboto' })
+/** The letters of a line's label no bundled font holds. */
+export const labelLacks = (label) => (LATIN.test(label) ? [] : labelFont().lacks(plainText(label)))
+/** A label's words, their middle at x and their baseline at y. shared: the outlines of a picture of many words (see noteSvg). */
+function labelWords(line, x, y, size, width, fill, shared = null) {
+  const { label } = line
+  const failed = (error) => wordlessItems.set(line, String(error?.message ?? error))
+  if (!shared && LATIN.test(label)) return ogCardText({ text: label, x: r(x - width / 2), y: r(y), size, family: 'Roboto', weight: 'normal', fill, failed })
+  const text = plainText(label)
+  const { d, missing, whole, failed: why } = labelFont().draw(text, x - width / 2, y, size, 0, shared)
+  if (why) failed(why)
+  if (whole) return runOf(text, { x, y, size, fill, family: 'Roboto' })
+  return (d ? (shared ? `<g${attrs({ fill })}>${d}</g>` : `<path${attrs({ d, fill })}/>`) : '') + missing.map((gap) => runOf(gap.text, { x: gap.x + gap.width / 2, y, size, fill, family: 'Roboto' })).join('')
+}
+
 /** The canvas's arrowhead (slateboxjs utils/markers.js): `size` long, 0.8 of that wide, its tip on the note's edge. */
 function canvasArrow(tip, color) {
   const cos = Math.cos(tip.angle)
@@ -277,16 +382,23 @@ function canvasArrow(tip, color) {
   return `<polygon${attrs({ points: points.map((p) => `${f(p.x)},${f(p.y)}`).join(' '), fill: color })}/>`
 }
 
+// The canvas's own line color, and its dashes, which grow with the line (slateboxjs core/Connector.ts defaultLineColor, lineDashArray).
+const CANVAS_LINE = '#666666'
+const dashesOf = (dash, width) => {
+  const w = Math.max(1, width)
+  if (dash === 'dashed') return { 'stroke-dasharray': `${f(w * 4)} ${f(w * 3)}` }
+  return dash === 'dotted' ? { 'stroke-dasharray': `0.1 ${f(w * 2.5)}`, 'stroke-linecap': 'round' } : {}
+}
+
 /**
  * A line on the path the canvas draws it on (line.path, from slateboxjs/lines: routed around the
  * boxes in its way, ends on the notes' outlines, the arrowheads' tips on their edges), with its label
  * where the canvas puts it, on the canvas's chip.
  */
-function canvasLineFor(line, background, failed) {
-  const color = line.color || '#333333'
+function canvasLineFor(line, shared) {
+  const color = line.color || CANVAS_LINE
   const width = line.width === null || line.width === undefined ? 3 : line.width
-  const dash = line.dash === 'dashed' ? '8 6' : line.dash === 'dotted' ? '2 5' : null
-  let out = `<path${attrs({ d: line.path.d, fill: 'none', stroke: color, 'stroke-width': width, 'stroke-dasharray': dash })}/>`
+  let out = `<path${attrs({ d: line.path.d, fill: 'none', stroke: color, 'stroke-width': width, ...dashesOf(line.dash, width) })}/>`
   if (line.path.end) out += canvasArrow(line.path.end, color)
   if (line.path.start) out += canvasArrow(line.path.start, color)
   if (line.label && line.path.labelAt) {
@@ -295,16 +407,26 @@ function canvasLineFor(line, background, failed) {
     const w = measure(line.label, size, 'Roboto', 'normal')
     const { x, y } = line.path.labelAt
     out += `<rect${attrs({ x: f(x - w / 2 - 5), y: f(y - size / 2 - 4), width: f(w + 10), height: f(size + 8), rx: 3, fill: '#ffffff', 'fill-opacity': 0.85 })}/>`
-    out += ogCardText({ text: line.label, x: r(x - w / 2), y: r(y + size * 0.36), size, family: 'Roboto', weight: 'normal', fill: '#333333', failed })
+    out += labelWords(line, x, y + size * 0.36, size, w, '#333333', shared)
   }
   return `<g${attrs({ opacity: line.opacity ?? null, 'data-line': line.id })}>${out}</g>`
 }
 
-function lineFor(line, byId, background, failed) {
+const drawnLines = new WeakMap()
+/** A line on the canvas's path, as noteSvg keeps a note. → { svg, letters } */
+export function lineSvg(line, picture = {}) {
+  const share = sharesLetters(picture)
+  const had = drawnLines.get(line)
+  if (had && had.d === line.path.d && had.share === share) return had
+  const letters = share ? new Map() : null
+  return keep(drawnLines, line, { d: line.path.d, share, svg: canvasLineFor(line, letters), letters }, picture)
+}
+
+function lineFor(line, byId, background, take, picture) {
   const a = byId.get(line.from)
   const b = byId.get(line.to)
   if (!a || !b) return ''
-  if (line.path?.d) return canvasLineFor(line, background, failed)
+  if (line.path?.d) return take(lineSvg(line, picture))
   const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }
   const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
   const start = edgePoint(a, cb)
@@ -330,7 +452,7 @@ function lineFor(line, byId, background, failed) {
     const w = measure(line.label, size, 'Roboto', 'normal')
     // The label sits on the line: a patch of the canvas behind it keeps it readable.
     out += `<rect${attrs({ x: f((start.x + end.x) / 2 - w / 2 - 3), y: f((start.y + end.y) / 2 - 4 - size), width: f(w + 6), height: f(size + 4), rx: 2, fill: background })}/>`
-    out += ogCardText({ text: line.label, x: r((start.x + end.x) / 2 - w / 2), y: r((start.y + end.y) / 2 - 4), size, family: 'Roboto', weight: 'normal', fill: '#374151', failed })
+    out += labelWords(line, (start.x + end.x) / 2, (start.y + end.y) / 2 - 4, size, w, '#374151')
   }
   return `<g${attrs({ opacity: line.opacity ?? null })}>${out}</g>`
 }
@@ -352,7 +474,7 @@ export function lineGeometry(picture) {
     if (!a || !b) continue
     const routed = Boolean(line.path?.d)
     const width = line.width === null || line.width === undefined ? (routed ? 3 : 2) : line.width
-    const color = line.color || (routed ? '#333333' : '#6b7280')
+    const color = line.color || (routed ? CANVAS_LINE : '#6b7280')
     let d
     let start = null
     let end = null
@@ -404,38 +526,6 @@ export function lineGeometry(picture) {
   return out
 }
 
-// A picture's notes as drawn, kept while the picture is (up to KEPT_LETTERS of them): every page of a file and every step
-// of a presentation shows many of the same ones.
-const KEPT_LETTERS = 16e6
-const drawnPictures = new WeakMap() // picture → { left, notes: Map(note → its SVG), wordless: Map(id → why), cut and drawings: Set(id) }
-const drawnOf = (picture) => {
-  if (!drawnPictures.has(picture)) drawnPictures.set(picture, { left: KEPT_LETTERS, notes: new Map(), wordless: new Map(), cut: new Set(), drawings: new Set() })
-  return drawnPictures.get(picture)
-}
-
-/** The notes and lines of a picture drawn so far whose words, or some of them, the font code could not draw: Map(id → its error's message). */
-export const wordlessIn = (picture) => drawnPictures.get(picture)?.wordless ?? new Map()
-
-/** The ids of a picture's notes drawn so far whose box has no room for all their words (not of words nobody can see). */
-export const cutIn = (picture) => drawnPictures.get(picture)?.cut ?? new Set()
-
-/** The ids of a picture's notes drawn so far that hold a drawing, or have an outline of their own, of which only the box is drawn. */
-export const drawingsLeftOutOf = (picture) => drawnPictures.get(picture)?.drawings ?? new Set()
-
-function noteSvg(node, picture) {
-  const kept = drawnOf(picture)
-  if (kept.notes.has(node)) return kept.notes.get(node)
-  const cx = node.x + node.w / 2
-  const cy = node.y + node.h / 2
-  const svg = `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(cx)} ${f(cy)})` : null, 'data-note': node.id })}>${shapeFor(node)}${textFor(node, (error) => kept.wordless.set(node.id, String(error?.message)), () => node.textOpacity !== 0 && kept.cut.add(node.id))}</g>`
-  if (node.drawing || (node.shape === 'custom' && node.opacity !== 0)) kept.drawings.add(node.id)
-  if (svg.length <= kept.left) {
-    kept.notes.set(node, svg)
-    kept.left -= svg.length
-  }
-  return svg
-}
-
 /**
  * The picture as an SVG document, in short steps: one note or line at a time, so a server answers others between them
  * (slate-export.mjs). Each step says how long the drawing is so far. slateSvg draws it at once.
@@ -443,8 +533,9 @@ function noteSvg(node, picture) {
  * @param {{frame?: {x,y,width,height}, width?: number, height?: number, hide?: Iterable<string>}} [opts]
  *   frame: the part of the slate drawn (default: every note, with a margin); width/height: the
  *   document's size in px (default the frame's); hide: notes left out (a presentation step's).
+ *   over: what the canvas's gradient is spread over (default the frame; a tile's whole slate).
  */
-export function* slateSvgSteps(picture, { frame = null, width = null, height = null, hide = null, roll = 0 } = {}) {
+export function* slateSvgSteps(picture, { frame = null, width = null, height = null, hide = null, roll = 0, over = null } = {}) {
   const hidden = new Set(hide || [])
   const box = validBox(frame) ? frame : pictureBounds(picture, hidden) || { x: 0, y: 0, width: 400, height: 300 }
   // roll (degrees): the slate is turned about the frame's centre under a level frame, as the
@@ -456,6 +547,15 @@ export function* slateSvgSteps(picture, { frame = null, width = null, height = n
   const nodes = (picture?.nodes || []).filter((node) => !hidden.has(node.id))
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const background = picture?.background || '#ffffff'
+  const letters = new Map()
+  let length = 0
+  const take = (made) => {
+    for (const [id, d] of made.letters || []) {
+      if (!letters.has(id)) length += d.length
+      letters.set(id, d)
+    }
+    return made.svg
+  }
   // Only what crosses the frame is drawn (a tile of a large slate holds a few of its notes): a note
   // by its turned bounds, a line by the box around its two notes, with room for borders and labels.
   const onPage = (b, slack) => !validBox(frame) || boxesMeet(b, reach, slack)
@@ -469,8 +569,8 @@ export function* slateSvgSteps(picture, { frame = null, width = null, height = n
   })
   let lines = ''
   for (const line of crossing) {
-    lines += lineFor(line, byId, background, (error) => drawnOf(picture).wordless.set(line.id, String(error?.message)))
-    yield lines.length
+    lines += lineFor(line, byId, background, take, picture)
+    yield length + lines.length
   }
   // As the canvas paints them (slateboxjs core/lineLayer.ts): the frames at the back (a boundary, a
   // lane: picture.nodes[].under), then the lines, then every other note, so a line runs under the boxes
@@ -479,16 +579,19 @@ export function* slateSvgSteps(picture, { frame = null, width = null, height = n
   let under = ''
   let notes = ''
   for (const node of shown) {
-    if (node.under) under += noteSvg(node, picture)
-    else notes += noteSvg(node, picture)
-    yield lines.length + under.length + notes.length
+    const svg = take(noteSvg(node, picture))
+    if (node.under) under += svg
+    else notes += svg
+    yield length + lines.length + under.length + notes.length
   }
+  const defs = letters.size ? `<defs>${[...letters].map(([id, d]) => `<path id="${id}" d="${d}"/>`).join('')}</defs>` : ''
+  const behind = backdropFor(picture, box, validBox(over) ? over : box)
   return `<svg xmlns="http://www.w3.org/2000/svg"${attrs({ viewBox: `${f(box.x)} ${f(box.y)} ${f(box.width)} ${f(box.height)}`, width: f(w), height: f(h), preserveAspectRatio: 'xMidYMid meet' })}>` +
-    `<title>${esc(picture?.name || 'Slate')}</title>` +
-    `<rect${attrs({ x: f(box.x), y: f(box.y), width: f(box.width), height: f(box.height), fill: background })}/>` +
+    `<title>${esc(picture?.name || 'Slate')}</title>${defs}` +
+    behind.flat +
     (turn
-      ? `<g${attrs({ transform: `rotate(${f(turn)} ${f(box.x + box.width / 2)} ${f(box.y + box.height / 2)})` })}><g>${under}</g><g>${lines}</g><g>${notes}</g></g></svg>`
-      : `<g>${under}</g><g>${lines}</g><g>${notes}</g></svg>`)
+      ? `<g${attrs({ transform: `rotate(${f(turn)} ${f(box.x + box.width / 2)} ${f(box.y + box.height / 2)})` })}>${behind.glows}<g>${under}</g><g>${lines}</g><g>${notes}</g></g></svg>`
+      : `${behind.glows}<g>${under}</g><g>${lines}</g><g>${notes}</g></svg>`)
 }
 
 export const slateSvg = (picture, options) => finish(slateSvgSteps(picture, options))

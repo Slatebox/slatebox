@@ -17,15 +17,18 @@
 // On a phone the canvas shows a workshop board another way (workshop-phone-view.mjs): its lanes one per row, at its full
 // width (100% on a phone), from its top. Framed whole (a quarter of its size) the server's notes were smaller than the
 // canvas's, so the canvas's paint became the largest: 9.3 s on a phone for 'Our week' (walk C, 2026-12-13). A workshop
-// slate's first view carries that phone view too, and the shell shows it on a window under 600 wide.
+// slate's first view carries that phone view too, and the shell shows it on a window under 600 wide. So does a slate that
+// names the page a phone opens on (open-on.mjs: the design starters).
 //
 // MIT, runs without Meteor: server/startup.js reads the slate and canvas-shell.mjs draws what this returns.
 // a workshop board's rules, which drawing its notes needs (server/main.js loads them too)
 import 'slateboxjs/workshops/behaviour'
 import { publicSlate } from '../common/share-image.mjs'
 import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
+import { displayText } from '../common/note-words.mjs'
 import { safeColor, slateViewModel } from '../mcp/slate-view.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
+import { OPEN_ON_PAD, openOnRegion } from '../../imports/api/common/open-on.mjs'
 import { lanesPerRow, workshopOrigin } from '../../imports/api/common/workshop-look.mjs'
 import { KIT_BOARD_KINDS, PHONE_VIEW, fitWidthView, phoneBoardRegion } from '../../imports/api/common/workshop-phone-view.mjs'
 import * as engineModel from 'slateboxjs/workshops/model'
@@ -48,11 +51,12 @@ export const SHELL_BOARD = Object.freeze({
 // note). Nothing else of a note comes off the database, so a very large slate (long comment threads, artwork, rules,
 // history) does not slow the page's first byte. A note's artwork (svgContent) is the one field the line layout reads
 // that is left out: it can run to tens of KB a note, and without it the first view's lines meet such a note's shape
-// instead of its box (the canvas, drawn a moment later, has it).
+// instead of its box (the canvas, drawn a moment later, has it). That a note holds one (artwork.fit) is read, so the
+// first view leaves its place empty for the drawing instead of showing a gray box there.
 const NOTE_FIELDS = Object.freeze(['id', 'x', 'y', 'xPos', 'yPos', 'width', 'height', 'text', 'shape', 'shapeHint', 'vectorPath',
   'backgroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontColor', 'foregroundColor', 'fontSize', 'fontFamily',
   'fontWeight', 'fontStyle', 'textXAlign', 'textYAlign', 'lineHeight', 'rotate', 'opacity', 'image', 'isComment', 'hidden',
-  'groupId', 'filters.vect'])
+  'groupId', 'filters.vect', 'textTransform', 'borderOpacity', 'artwork.fit'])
 // A further board's id is 'b' and its number (slate-boards.mjs nextBoardId; numbers are never given out twice): its model
 // and its place, never its undo history or trades.
 const FURTHER_BOARDS = Array.from({ length: 63 }, (_, i) => `b${i + 2}`)
@@ -62,7 +66,7 @@ const FURTHER_BOARDS = Array.from({ length: 63 }, (_, i) => `b${i + 2}`)
  * color, a workshop's place, age and model (never its undo history), and only NOTE_FIELDS of each note and its lines.
  */
 export const SHELL_BOARD_FIELDS = Object.freeze(Object.fromEntries([
-  'options.isPublic', 'options.isPrivate', 'options.isUnlisted', 'options.containerStyle.backgroundColor', 'options.workshopOrigin',
+  'options.isPublic', 'options.isPrivate', 'options.isUnlisted', 'options.containerStyle.backgroundColor', 'options.workshopOrigin', 'options.openOn',
   'created', 'creative.model',
   ...FURTHER_BOARDS.flatMap((id) => [`boards.${id}.model`, `boards.${id}.origin`]),
   ...NOTE_FIELDS.map((field) => `nodes.options.${field}`),
@@ -133,6 +137,11 @@ function fillOf(value) {
   return safeColor(value) || safeColor(value.split('-')[0]) || null
 }
 
+const clear = (color) => color === 'none' || color === 'transparent'
+/** A note the canvas shows nothing for: no words, and neither a fill nor a border to see. */
+const unseen = (note) => !note.text.trim() && (note.opacity === 0 || (note.fill && clear(note.fill) && !note.gradient &&
+  ((note.stroke && clear(note.stroke)) || note.strokeWidth === 0 || note.borderOpacity === 0)))
+
 // A slate's notes as the shell draws them, in slate units (not yet shifted to a framed area): what the engine draws of
 // each note anyone sees as words, the lines between them, and the box of every note the engine draws (`box`, which a
 // fit frames). `visible(x, w)`: whether a note at x, w wide may be in the first view (left out, every note may). `hidden`:
@@ -157,12 +166,14 @@ export function drawnSlate(slate, limits, visible = () => true, hidden = waiting
 
   const raw = new Map(stored.map((node) => [String(node.options.id).slice(0, 128), node.options]))
   const laidOut = stored.length <= limits.maxLayoutNotes
-  const view = slateViewModel(laidOut ? slate : { ...slate, nodes: stored.map((node) => ({ options: node.options })) })
+  // (measure: where an outline holds its words is not drawn here, so it is not worked out)
+  const view = slateViewModel(laidOut ? slate : { ...slate, nodes: stored.map((node) => ({ options: node.options })) }, { measure: 0, outlines: 0, own: true })
   // Notes anyone sees as words on the slate; never a comment note, never a picture.
   const candidates = view.nodes.filter((note) => {
     const o = raw.get(note.id)
-    return o && !hidden.has(o.id) && !o.isComment && !note.picture && note.w > 0 && note.h > 0 && visible(finite(o.x ?? o.xPos, 0), sizeOf(o).w)
+    return o && !hidden.has(o.id) && !o.isComment && !o.artwork && !note.picture && !unseen(note) && note.w > 0 && note.h > 0 && visible(finite(o.x ?? o.xPos, 0), sizeOf(o).w)
   })
+  // (nor a note with no words, fill or border: a holder the canvas shows nothing for)
   // The largest first when there are too many (they decide the largest paint), drawn in the slate's own order.
   const kept = new Set((candidates.length > limits.maxNotes ? [...candidates].sort((a, b) => b.w * b.h - a.w * a.h).slice(0, limits.maxNotes) : candidates).map((note) => note.id))
   let budget = limits.maxTotalText
@@ -170,7 +181,7 @@ export function drawnSlate(slate, limits, visible = () => true, hidden = waiting
   for (const note of candidates) {
     if (!kept.has(note.id)) continue
     const o = raw.get(note.id)
-    const words = plainWords(o.text, Math.min(limits.maxText, Math.max(0, budget))).trim()
+    const words = displayText(plainWords(o.text, Math.min(limits.maxText, Math.max(0, budget))).trim(), note.textTransform)
     budget -= words.length
     const fontSize = Math.min(300, Math.max(4, finite(o.fontSize, NOTE_DEFAULTS.fontSize)))
     const inset = textInset(String(o.shape || note.shape || 'rectangle').toLowerCase())
@@ -184,7 +195,7 @@ export function drawnSlate(slate, limits, visible = () => true, hidden = waiting
       shape: note.shape,
       fill: fillOf(o.backgroundColor) ?? NOTE_DEFAULTS.fill,
       stroke: note.stroke ?? NOTE_DEFAULTS.stroke,
-      strokeWidth: note.strokeWidth ?? 1,
+      strokeWidth: note.borderOpacity === 0 ? 0 : note.strokeWidth ?? 1,
       dash: note.dash,
       color: note.color ?? NOTE_DEFAULTS.color,
       fontSize: round(fontSize * limits.textBias),
@@ -282,10 +293,33 @@ function phoneBoardOf(input, limits) {
   }
 }
 
+/** The first view on a phone of a slate that names the page it opens on: that page at the window's width (open-on.mjs). */
+function phonePageOf(slate, limits, hidden) {
+  const region = openOnRegion(slate)
+  if (!region) return null
+  // Only the notes across that page: the pages stand side by side.
+  const drawn = drawnSlate(slate, limits, (x, w) => x < region.x + region.width && x + w > region.x, hidden)
+  if (!drawn?.notes.length) return null
+  const ox = Math.floor(Math.min(region.x, ...drawn.notes.map((note) => note.x)))
+  const oy = Math.floor(Math.min(region.y, ...drawn.notes.map((note) => note.y)))
+  return {
+    w: round(Math.max(region.x + region.width, ...drawn.notes.map((note) => note.x + note.w)) - ox),
+    h: round(Math.max(region.y + region.height, ...drawn.notes.map((note) => note.y + note.h)) - oy),
+    ox,
+    oy,
+    region: { x: round(region.x - ox), y: round(region.y - oy), width: round(region.width), height: round(region.height) },
+    pad: OPEN_ON_PAD,
+    notes: shifted(drawn.notes, ox, oy),
+    lines: drawn.lines,
+    title: null,
+  }
+}
+
 /**
  * The first view of a public slate as the shell draws it, or null (nothing to draw: not public, a board of its own, no
  * notes). Coordinates are relative to the framed area's top-left corner, in slate units; `w` and `h` are its size. A
- * workshop slate has its phone view too (`phone`, phoneBoardOf), the one the shell shows on a window under 600 wide.
+ * workshop slate has its phone view too (`phone`, phoneBoardOf), the one the shell shows on a window under 600 wide, and
+ * so has a slate that names the page it opens on (phonePageOf).
  */
 export function canvasShellBoard(input, limits = SHELL_BOARD) {
   if (!input || !publicSlate(input)) return null
@@ -306,6 +340,7 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
   if (!drawn?.notes.length) return null
   const { minX, minY, maxX, maxY } = drawn.box
   const pad = limits.padding
+  const phone = kind === 'workshop' ? phoneBoardOf(input, limits) : phonePageOf(slate, limits, waitingNotes(input))
   const ox = minX - pad
   const oy = minY - pad
   return {
@@ -316,7 +351,7 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
     background: drawn.background,
     notes: shifted(drawn.notes, ox, oy),
     lines: drawn.lines,
-    ...(kind === 'workshop' && { phone: phoneBoardOf(input, limits) }),
+    ...((kind === 'workshop' || phone) && { phone }),
   }
 }
 

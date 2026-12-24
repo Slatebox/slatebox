@@ -20,6 +20,7 @@ import { createAdminOps } from '../web/app/server/ai-control/admin.mjs'
 import { fixtureFor, FIXTURES } from '../web/app/server/ai-control/fixtures/index.mjs'
 import { evalsFor, EVALS } from '../web/app/server/ai-control/evals/index.mjs'
 import { generateShapes } from '../web/app/server/shapes/shape-core.mjs'
+import { createMemoryPlaces } from '../web/app/server/shapes/drawing-places.mjs'
 import { createBindingOps } from '../web/app/server/ai-control/bindings.mjs'
 import { CODE_SLOTS, promptsKey } from '../web/app/server/ai-control/prompts/index.mjs'
 import { needsPlan, PLAN_VERSION } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
@@ -159,7 +160,7 @@ test('publish: the eval cases pass on the binding\'s model, the label moves, the
   assert.equal((await w.collections.promptVersions.findOne({ _id: 'shape.system@1' })).status, 'published')
   // what the call site sends next
   const sent = []
-  await generateShapes({ principal: { userId: 'ana' }, describe: 'a cloud', count: 2 }, { request: async (opts) => { sent.push(opts); return { abort: true } }, run: (fn) => fn(), newId: () => 'x' }).catch(() => {})
+  await generateShapes({ principal: { userId: 'ana' }, describe: 'a cloud', count: 2 }, { request: async (opts) => { sent.push(opts); return { abort: true } }, run: (fn) => fn(), newId: () => 'x', places: createMemoryPlaces({ perHour: 20 }) }).catch(() => {})
   assert.ok(sent[0].system.endsWith(ADDED))
   assert.match(sent[0].system, /exactly 2 clearly different takes/)
   const [row] = rows(w, 'ai.prompts.publish')
@@ -406,7 +407,7 @@ test('a publish or rollback reaches repeated descriptions and kept plans: the ca
   let n = 0
   const draw = () => generateShapes({ principal: { userId: 'ana' }, describe: 'a cloud', count: 1 }, {
     request: async (opts) => { sent.push(opts.system); return { json: { content: [{ type: 'tool_use', name: 'propose_shapes', input: { shapes: [SQUARE] } }] } } },
-    run: (fn) => fn(), newId: () => `r${++n}`, now: () => new Date(0),
+    run: (fn) => fn(), newId: () => `r${++n}`, now: () => new Date(0), places: createMemoryPlaces({ perHour: 20 }),
     cache: { get: async (key) => cache.get(key), put: async (doc) => cache.set(doc.key, doc) },
   })
   const first = await draw()

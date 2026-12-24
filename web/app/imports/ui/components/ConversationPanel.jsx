@@ -16,6 +16,8 @@ import { arrivalShown } from '../../api/common/conversation-toggle.mjs'
 import useVoiceAvailable from '../voice/useVoiceAvailable'
 import MentionList from './MentionList'
 import { filterMentions, insertMention, mentionAt, nextMention } from '../../api/common/agent-mention.mjs'
+import { designHere } from '../../api/common/design/flag.mjs'
+import useKeyboardRoom from '../common/useKeyboardRoom'
 import { lazyInside as lazy } from '../common/guarded'
 
 // Talking with the agent (the mic): its own chunk, loaded only where voice is offered.
@@ -30,11 +32,23 @@ const short = '@media (max-height:500px)'
 // Product Hunt" line hidden under them (arrival-friction-2).
 const under = '@media (max-width:999.98px)'
 export const UNDER_CANVAS_HISTORY_MIN = 'min(132px, 28dvh)'
+// With something to check pinned above Keep (`checking`), the conversation gives way to it.
+export const UNDER_CANVAS_CHECK_HISTORY_MIN = 'min(64px, 8dvh)'
 // How much of the screen the panel may take under the canvas: 57% while talking; 38% while a preview is drawn on the
 // canvas (`previewRoom`), so what the agent made has room above the sheet (at 390x844 the canvas strip was 243px and a
 // big drawing placed below the welcome page was framed behind the sheet; the kc3/kc4 walks, 2026-12-06).
 export const UNDER_CANVAS_SHARE = '57dvh'
 export const UNDER_CANVAS_PREVIEW_SHARE = '38dvh'
+// On a phone, what the conversation is for may ask for its own room (`room`), as much as the screen has: 'door' the choices
+// of an empty slate, with nothing on the canvas to cover; 'choose' a few names while the pages stand above; 'talk' a talk
+// about a page. The canvas keeps 130px whatever is asked.
+export const UNDER_CANVAS_ROOM = { door: '576px', choose: '366px', talk: '450px' }
+
+/**
+ * The ink of what to check on a drawing before it is kept (`hold.check`): the theme's warning orange, dark enough on a light panel to be read easily (its own is 3 to 1 on
+ * ours). `light` is also the ink on the bar over the canvas, whose ground is light amber in both modes.
+ */
+export const CHECK_INK = Object.freeze({ light: '#a84300', dark: '#ffa726' })
 
 // A page that reloads to show what was kept asks the message box to take focus when it is back.
 const focusKey = 'slatebox:conversation-focus'
@@ -65,10 +79,17 @@ function takeFocusAfterReload(shareId) {
  * and `returnFocus` is the control × gives focus back to (the one that opened it). `headingLevel`
  * puts its name under the page's own heading (h3 inside a section); inline, the name can take focus
  * (data-conversation-title), so the talk can be announced the moment it opens.
+ * `room`: on a phone, how much of the screen this part of the talk takes (UNDER_CANVAS_ROOM); absent, the shares above.
+ * `checking`: the message box's `hold` has something to check (`hold.check`), which stays in sight with Keep.
  */
-export default function ConversationPanel({ onClose, children, composer, anchor = 'bottom', title = 'Ask Slatebox', inline = false, returnFocus = '[data-conversation-toggle]', headingLevel = 'h2', previewRoom = false }) {
+export default function ConversationPanel({ onClose, children, composer, anchor = 'bottom', title = 'Ask Slatebox', inline = false, returnFocus = '[data-conversation-toggle]', headingLevel = 'h2', previewRoom = false, room = null, checking = false }) {
   const history = useRef(null)
+  const panel = useRef(null)
   const grown = useRef(0)
+  // Where designs are on, under the canvas: the message box and its button stay in sight (what goes with them scrolls), above
+  // a phone's keyboard too, where the panel stands on the keyboard and leaves its starters out.
+  const underRoom = designHere() && !inline
+  const keyboard = useKeyboardRoom(panel, underRoom && window.matchMedia?.(under.slice('@media '.length))?.matches === true)
   // In sight: a conversation the slate opened by itself is here now (its button closes it after a moment).
   const setArrival = useSetAtom(conversationArrival)
   // A builder slate's first words (BuildBar) are drawn here, under the heading, rather than over the canvas.
@@ -98,8 +119,10 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
   }
   // In a page's column: as wide as the column, a bordered card of its own height, under nothing.
   const placed = inline ? {zIndex:'auto',width:'100%',height:'min(70dvh, 640px)',maxHeight:'none',border:1,borderColor:'divider',borderRadius:2,[wide]:{width:'100%'}} : {}
-  const underHeight = `min(${previewRoom ? UNDER_CANVAS_PREVIEW_SHARE : UNDER_CANVAS_SHARE}, max(130px, calc(100dvh - 250px - var(--sb-cookie-room, 0px))))`
-  return <Paper component="aside" square={!inline} elevation={inline ? 0 : 3} aria-label={title} data-preview-room={previewRoom ? '' : undefined} sx={{position:'relative',zIndex:1200,flexShrink:0,boxSizing:'border-box',
+  const asked = !previewRoom && UNDER_CANVAS_ROOM[room]
+  const underHeight = `min(${asked || (previewRoom ? UNDER_CANVAS_PREVIEW_SHARE : UNDER_CANVAS_SHARE)}, max(130px, calc(100dvh - 250px - var(--sb-cookie-room, 0px))))`
+  return <Paper ref={panel} component="aside" square={!inline} elevation={inline ? 0 : 3} aria-label={title} data-preview-room={previewRoom ? '' : undefined}
+    data-over-keyboard={keyboard ? '' : undefined} style={keyboard ? {bottom:keyboard.lift,maxHeight:keyboard.room} : undefined} sx={{position:'relative',zIndex:1200,flexShrink:0,boxSizing:'border-box',
     display:'flex',flexDirection:'column',minHeight:0,width:'auto',borderTop:1,borderColor:'divider',
     // Under the canvas, it leaves the canvas at least 130px (after the header, the bar under it and an
     // unanswered cookie notice), so what a preview draws can be seen before it is kept; but it keeps
@@ -107,6 +130,8 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
     maxHeight:underHeight,
     // Held sideways, it takes all of that, and the conversation gets what the message box leaves.
     '@media (max-height:500px) and (max-width:999.98px)':{height:underHeight},
+    // the room asked for is taken whole, so what is in it does not jump as it changes
+    ...(asked && {'@media (max-width:599.95px) and (min-height:500.05px)':{height:underHeight}}),
     [wide]:{width:344,maxHeight:'none',borderTop:0},...placed}}>
     <Box sx={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:1,flex:'none',px:2.5,pt:1.5,pb:.5,[wide]:{pt:2.5},[short]:{pt:.5,pb:0}}}>
       <Typography component={headingLevel} variant="h6" tabIndex={inline ? -1 : undefined} data-conversation-title={inline ? '' : undefined} sx={inline ? {outline:'none'} : undefined}>{title}</Typography>
@@ -119,20 +144,27 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
         history out-shrank the message box, which kept 55px and hid Keep changes behind the bar (PROD launch walk
         2026-12-07, 390x844, the welcome's mind map). Now the box keeps its reason and Keep and Discard in sight. */}
     <Box ref={history} data-conversation-history={anchor} sx={{flex:'1 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',px:2.5,
-      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:UNDER_CANVAS_HISTORY_MIN,flexBasis:0},[short]:{flexBasis:0,minHeight:0}}}>
+      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:UNDER_CANVAS_HISTORY_MIN,flexBasis:0},...(checking && !inline && {[under]:{minHeight:UNDER_CANVAS_CHECK_HISTORY_MIN,flexBasis:0}}),[short]:{flexBasis:0,minHeight:0}}}>
       <Box sx={{ mt: anchor === 'bottom' ? 'auto' : 0, flex: 'none', minWidth: 0 }}>{children}</Box>
     </Box>
     {composer && <Box data-conversation-composer="" sx={{flex:'none',borderTop:1,borderColor:'divider',px:2.5,pt:1.5,pb:'max(12px, env(safe-area-inset-bottom))',[wide]:{pb:2},
-      [under]:inline ? {} : {flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain'},
+      [under]:inline ? {} : {flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',...(underRoom && {display:'flex',flexDirection:'column','& > form':{display:'flex',flexDirection:'column',flex:'0 1 auto',minHeight:0,'& > *:not([data-composer-around])':{flex:'none'}}})},
       // On a short screen (a phone held sideways) the message box scrolls rather than push the panel past its height.
       [short]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',pt:1,pb:'max(8px, env(safe-area-inset-bottom))'}}}>{composer}</Box>}
   </Paper>
+}
+
+/** What stands over the message box: nothing around it where designs are off. */
+function Around({ held, children }) {
+  if (!designHere()) return children
+  return <Box data-composer-around="" sx={held ? undefined : {[under]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',mx:-1,px:1,mb:1,pb:.5,'[data-over-keyboard] &':{display:'none'}}}}>{children}</Box>
 }
 
 /**
  * The message box and what goes with it. While the conversation cannot take a message (a
  * preview waits for Keep or Discard, a preview is being prepared, a change is being saved) the
  * box stays where it is, disabled, with the reason beside it and the way out (`hold.actions`).
+ * `hold.check`: what to check on a drawing before it is kept, right above them, never in the part that scrolls.
  * When that ends the box is enabled and takes focus again.
  *
  * `voice` { surface, shareId?, run }: the mic, so the person can talk with the agent instead of
@@ -261,9 +293,13 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
       if (event.relatedTarget === null && (event.target.disabled || !event.target.isConnected)) return
       if (!event.currentTarget.contains(event.relatedTarget)) focusInForm.current = false
     }}>
+    {/* Where designs are on, what goes with the box scrolls by itself when there is no room for all of it, so the box and its button
+        are never pushed under the edge (a phone's half screen); and it is left out while a phone's keyboard is up. */}
+    <Around held={held}>
     {/* 16px under Keep and Discard: the box's label rises about 9px above its outline and was drawn over them. */}
     {held ? <Box ref={actions} sx={{display:'flex',flexWrap:'wrap',alignItems:'center',columnGap:1,rowGap:.5,mb:2}}>
-      <Typography id={reasonId} ref={reasonRef} tabIndex={-1} role="status" variant="body2" sx={{flex:'1 1 100%',fontWeight:600,outline:'none'}}>{hold.reason}</Typography>
+      {hold.check && <Typography data-preview-check="" role="note" aria-live="polite" variant="body2" sx={{color:theme=>CHECK_INK[theme.palette.mode],flex:'1 1 100%',minWidth:0,overflowWrap:'anywhere'}}>{hold.check}</Typography>}
+      <Typography id={reasonId} ref={reasonRef} tabIndex={-1} role="status" variant="body2" sx={{flex:'1 1 100%',fontWeight:600,outline:'none',...(hold.check && {[short]:{flex:'0 1 auto'}})}}>{hold.reason}</Typography>
       {hold.actions}
     </Box> : <Box sx={{[short]:{display:'none'}}}>
       {prompt && <Typography variant="body2" sx={{fontWeight:600}}>{prompt}</Typography>}
@@ -273,14 +309,16 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
         whose label rises about 8px above it (boards S1). */}
     {extra && <Box data-composer-extra sx={{ mb: 1.5 }}>{extra}</Box>}
     {notice && <Box data-composer-notice="" sx={{ mb: 1.5 }}>{notice}</Box>}
+    </Around>
     <Box ref={boxRef}>
     <TextField inputRef={inputRef} label="Message Slatebox" multiline minRows={isShort ? 1 : 2} maxRows={6} fullWidth size="small" value={value}
-      // On a short screen the box is left out while it is off, so the reason and Keep and Discard fit.
-      sx={held ? {[short]:{display:'none'}} : undefined}
+      // On a short screen the box is left out while it is off, so the reason and Keep and Discard fit; under the canvas
+      // too when there is something to check.
+      sx={held ? {[short]:{display:'none'},...(hold.check && {[under]:{display:'none'}})} : undefined}
       disabled={held} placeholder={placeholder} helperText={held ? undefined : helperText}
       // The label always sits on the outline: a multiline box's label otherwise lies over its placeholder or its text.
       // Its name is "Message Slatebox" whatever the placeholder says (the placeholder changes with the slate).
-      slotProps={{ htmlInput: { maxLength, 'aria-label': 'Message Slatebox', 'aria-describedby': held ? reasonId : undefined,
+      slotProps={{ htmlInput: { maxLength, 'aria-label': 'Message Slatebox', 'aria-describedby': held ? reasonId : undefined, enterKeyHint: designHere() ? 'send' : undefined,
         // With the @ picker: the box is a combobox whose list is the agents to mention.
         ...(mentions && { role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': picking && choices.length > 0, 'aria-controls': picking ? listId : undefined,
           'aria-activedescendant': picking && active >= 0 && choices[active] ? `${listId}-${active}` : undefined }) }, inputLabel: { shrink: true } }}
@@ -305,7 +343,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
       {voiceOn && <Box data-composer-voice="" sx={{flex:'1 1 auto',minWidth:0}}>
         <Suspense fallback={null}><VoiceControl surface={voice.surface} shareId={voice.shareId ?? null} run={voice.run} status={voiceStatus} /></Suspense>
       </Box>}
-      {!held && <Button type="submit" variant="contained" size="small" disabled={!canSubmit} sx={{flex:'none'}}>{submitLabel}</Button>}
+      {!held && <Button type="submit" variant="contained" size="small" disabled={!canSubmit} sx={{flex:'none',...(designHere() && {[under]:{minHeight:44}})}}>{submitLabel}</Button>}
     </Box>}
   </Box>
 }

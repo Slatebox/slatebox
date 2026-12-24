@@ -1,0 +1,42 @@
+// The pages of a slate as files, drawn in the browser from what is on the slate, each at its own exact size
+// (api/common/design/page-file.mjs). Free, with nothing added.
+import { slatePictures, slatePng } from '../../common/slatePicture.mjs'
+import { saveFile } from '../slate/slatePdf.js'
+import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
+import { PAGE_FORMATS, fileNameOf, pagePixels, pagePoints, pageScale } from '../../../api/common/design/page-file.mjs'
+
+const FAILED = 'The picture could not be drawn. Try again.'
+/** One page drawn, cut to the exact pixels it should have (a page of 5.5 in is not a whole number of canvas pixels). */
+async function drawn(engine, page, { format, twice, pictures }) {
+  const scale = pageScale(page, twice)
+  const blob = await slatePng(engine, { frame: page.box, scale, asBinary: true }, null, { pictures })
+  if (!blob?.size) throw new Error(FAILED)
+  const bitmap = await createImageBitmap(blob)
+  const { width, height } = pagePixels(page, twice)
+  if (format !== 'jpg' && bitmap.width === width && bitmap.height === height) { bitmap.close?.(); return { blob, width, height } }
+  const canvas = Object.assign(document.createElement('canvas'), { width, height })
+  const ink = canvas.getContext('2d')
+  ink.fillStyle = '#ffffff'
+  ink.fillRect(0, 0, width, height)
+  ink.drawImage(bitmap, 0, 0, width, height)
+  bitmap.close?.()
+  const out = await new Promise((resolve) => canvas.toBlob(resolve, format === 'jpg' ? 'image/jpeg' : 'image/png', 0.92))
+  if (!out?.size) throw new Error(FAILED)
+  return { blob: out, width, height }
+}
+
+/** pages: readPages'; save(bytes, name, type): where each file goes. → { files, missing } missing: photos that could not be read. */
+export async function downloadPages(engine, pages, { format = 'png', twice = false, slateName = '', onPage = null, save = saveFile } = {}) {
+  const pictures = slatePictures({ pages: pages.length > 1 })
+  const { type } = PAGE_FORMATS.find((one) => one.id === format)
+  const sheets = []
+  for (const [i, page] of pages.entries()) {
+    onPage?.(i + 1, pages.length)
+    const { blob } = await drawn(engine, page, { format, twice, pictures })
+    const bytes = new Uint8Array(await blob.arrayBuffer())
+    if (format === 'pdf') sheets.push({ size: pagePoints(page), png: bytes })
+    else save(bytes, fileNameOf(slateName, page, format), type)
+  }
+  if (format === 'pdf') save(await picturesToPdf(sheets, { title: slateName, date: new Date() }), fileNameOf(slateName, pages[0], format, pages.length > 1), type)
+  return { files: format === 'pdf' ? 1 : pages.length, missing: pictures.missing }
+}

@@ -69,10 +69,21 @@ test('off: the generation actions refuse plainly and are not available; an infog
   await assert.rejects(off.run(ana, 'infographics.get', {}), (error) => error.status === 403 && error.message !== INFOGRAPHICS_OFF)
   assert.equal(INFOGRAPHICS_OFF, 'Infographics are not turned on on this server.')
   // Restated (Join by phone, 2026-12-03): rooms.* have their own switch (roomsGate); turned on too, every action is available.
-  const on = createAppRegistry({ infographics: true, rooms: true })
-  assert.equal(on.available().length, on.list().length)
+  const on = createAppRegistry({ infographics: true, rooms: true, photoLinks: true })
+  // Restated (the studio's switch, 2026-12-22): what is the design studio's follows its setting (studio-gate.mjs).
+  const studio = process.env.SLATEBOX_DESIGN
+  try {
+    process.env.SLATEBOX_DESIGN = '1'
+    assert.equal(on.available().length, on.list().length)
+    delete process.env.SLATEBOX_DESIGN
+    const waits = on.list().map((a) => a.id).filter((id) => !on.available().some((a) => a.id === id))
+    // (and the design methods, 2026-12-22)
+    assert.deepEqual(waits.sort(), ['designs.check', 'designs.export', 'designs.start', 'designs.starters', 'drawings.create', 'drawings.list', 'drawings.place', 'drawings.recolor', 'drawings.remove', 'drawings.update', 'fonts.list', 'pictures.search', 'slates.addPhoto', 'slates.addPicture'])
+  } finally { if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio }
   // Restated (Join by phone reveal, 2026-12-03): 18 rooms.* now (ask, asks, removeAsk, showJoinCard, reveal, seats, questions).
-  assert.equal(createAppRegistry({ infographics: true, rooms: false }).available().length, on.list().length - 18)
+  assert.equal(createAppRegistry({ infographics: true, rooms: false, photoLinks: true }).available().length, on.available().length - 18)
+  // Restated (photos by link, 2026-12-21): photoLinks.* have their own switch too (photoLinksGate), off by default.
+  assert.equal(createAppRegistry({ infographics: true, rooms: true }).available().length, on.available().length - 5)
   const themes = await on.run(ana, 'infographics.themes', {})
   assert.equal(themes.status, 200)
   assert.ok(themes.body.themes.length >= 4)

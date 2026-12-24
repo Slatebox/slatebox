@@ -30,12 +30,14 @@ export function validSelection(selection) {
 }
 
 // The model's view of a notes selection: the selected notes on this slate, by id and text.
+// facts: what more to say of a note on a page of a design (design/selected-facts.mjs, the server's: a page never loads it).
 // → { kind: 'notes', notes: [{ id, text }], count, notListed? } or null when none is on the slate.
-export function selectedNotesContext(board, selection) {
+export function selectedNotesContext(board, selection, facts = null) {
   if (selection?.kind !== 'notes' || !Array.isArray(selection.ids)) return null
   const byId = new Map((board?.nodes || []).map((node) => [node?.options?.id, node]).filter(([id]) => typeof id === 'string'))
+  const of = facts?.(board)
   const notes = selection.ids.filter((id) => byId.has(id)).slice(0, MAX_SELECTED_NOTES).map((id) => ({
-    id, text: String(byId.get(id).options.text ?? '').replace(/[<>]/g, '').trim().slice(0, MAX_TEXT),
+    id, text: String(byId.get(id).options.text ?? '').replace(/[<>]/g, '').trim().slice(0, MAX_TEXT), ...of?.(byId.get(id).options),
   }))
   if (!notes.length) return null
   // How many were selected, counting those past the cap (ids not on this slate are not counted).

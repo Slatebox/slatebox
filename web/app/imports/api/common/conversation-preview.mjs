@@ -1,4 +1,5 @@
 import { chromeScaleAt, chromeTagScaleAt, workshopToSlate } from 'slateboxjs/workshops/model'
+import { freeRegions, overlaps, panelsOn, sameView, toScreen } from './fit-clear.mjs'
 
 /*
  * What a conversation preview draws on the canvas, before anything is kept.
@@ -17,11 +18,15 @@ import { chromeScaleAt, chromeTagScaleAt, workshopToSlate } from 'slateboxjs/wor
 
 export const PREVIEW_PREFIX = 'preview-'
 export const PREVIEW_CAPTION = PREVIEW_PREFIX + 'caption'
+/** The line round a design's page. */
+export const PREVIEW_AROUND = PREVIEW_PREFIX + 'around'
 // The same words and colours the engine's draft frame uses (DRAFT_TAG): the brand's amber, with dark-green ink.
 export const PREVIEW_CAPTION_TEXT = 'Preview · not added yet'
 // A proposed change to a board already on the slate: nothing is being added, so it says what it is.
 export const PREVIEW_CHANGE_TEXT = 'Proposed change · not kept yet'
 const accent = '#8a6a1f'
+// round and over designs to choose from: the quiet of a page's own label, so nothing beside a design competes with it
+const quiet = { line: '#7f9086', ink: '#4c5a52', font: 'Manrope' }
 const tag = { fill: '#f6cf86', ink: '#1f3d33' }
 const provisional = { borderStyle: 'dashed', borderWidth: 2, borderColor: accent, opacity: 0.78 }
 const finite = value => (Number.isFinite(Number(value)) ? Number(value) : 0)
@@ -90,6 +95,7 @@ export function drawingHeading(drawing) {
   if (drawing.replace) return 'This board, rebuilt from your words'
   if (drawing.component || drawing.beside) return (drawing.title || 'A board') + ', beside the board'
   if (drawing.mode === 'play') return 'Interactive route'
+  if (drawing.drawing) return drawing.drawing.change ? 'This drawing, changed' : 'A drawing for the slate'
   const count = drawing.labels?.length ?? 0
   return count === 1 ? '1 note for the slate' : count + ' notes for the slate'
 }
@@ -111,8 +117,10 @@ export function previewKeepSentence(draft) {
  * @param canvas   the draft's `canvas` from nativeCanvas.preview: { nodes, links } or { workshop }
  * @param existing the slate's own notes as { id, x, y, width, height } in world units
  * @param style    the workshop note style, for a workshop draft
- * @returns { notes, links, bounds } where each note is a v1 note and each link is
- *   { holderId, targetId, association } (a v1 association held by a preview note)
+ * @returns { notes, links, bounds, page, change } where each note is a v1 note and each link is
+ *   { holderId, targetId, association } (a v1 association held by a preview note), `page` is whether it is one thing to
+ *   look at whole (a flyer, a menu, one note), not a drawing to read from its start, and `change` that it only changes
+ *   what is there
  */
 export function previewArtwork(canvas, existing = [], style = undefined) {
   const known = new Map(existing.map(note => [note.id, note]))
@@ -125,11 +133,28 @@ export function previewArtwork(canvas, existing = [], style = undefined) {
     source = canvas.nodes
     outside = Array.isArray(canvas.links) ? canvas.links : []
   } else throw new Error('This draft has nothing to show on the canvas.')
+  // A drawing painted anew (the server's `changed`) is drawn whole, right over the note it changes (`over`).
+  const changed = (canvas.changed ?? []).filter(({ options }) => known.has(options?.id)).map(({ options }) => ({
+    options: { ...options, ...provisional, opacity: options.opacity ?? 1, id: previewId(options.id) }, relationships: { associations: [] }, over: options.id,
+  }))
+  // a design is shown as it will be: its colors are what there is to judge. One quiet dashed line round its page, with the
+  // caption, says it is not on the slate yet.
+  const around = canvas.design && ['x', 'y', 'width', 'height'].every(key => Number.isFinite(canvas.design[key])) ? canvas.design : null
+  // several pages side by side, to choose from: each its own dashed line, and its name in place of the caption
+  const designs = Array.isArray(canvas.designs) && canvas.designs.length ? canvas.designs : null
+  const shown = designs ?? (around ? [around] : null)
   const fresh = new Set(source.map(node => node.options.id))
   const notes = source.map(node => ({
-    options: { ...node.options, ...provisional, id: previewId(node.options.id) },
+    options: { ...node.options, ...(shown ? {} : provisional), id: previewId(node.options.id), ...Object.fromEntries(['pageId', 'pageSet'].filter(key => fresh.has(node.options[key])).map(key => [key, previewId(node.options[key])])) },
     relationships: { associations: [] },
   }))
+  notes.push(...changed)
+  const names = designs ? pageNames(designs, canvas.yours) : []
+  // (a shape drawn at its own size, so its line is as thin as it says: a plain rectangle's is stretched with it; and two pixels
+  // on the screen, whether the pages in view are invitations or posters)
+  const line = shown ? Math.max(2, Math.round((Math.max(...shown.map(one => one.x + one.width)) - Math.min(...shown.map(one => one.x))) / 550)) : 2
+  if (shown) notes.unshift(...shown.map((one, i) => ({ options: { id: PREVIEW_AROUND + (i ? '-' + (i + 1) : ''), text: '', xPos: one.x - 10, yPos: one.y - 10, width: one.width + 20, height: one.height + 20,
+    shape: 'roundedrectangle', backgroundColor: 'transparent', borderStyle: 'dashed', borderWidth: line, borderColor: designs ? quiet.line : accent }, relationships: { associations: [] } })), ...names.slice(1))
   const links = []
   // A see-through preview note laid over an existing note, to hold the lines that start there.
   const over = id => {
@@ -151,9 +176,23 @@ export function previewArtwork(canvas, existing = [], style = undefined) {
   for (const node of source) for (const association of node.relationships?.associations ?? []) add(node.options.id, association)
   for (const { parentId, association } of outside) add(parentId, association)
   for (const link of links) Object.assign(link.association, { lineColor: accent, lineOpacity: 0.85 })
-  const drawn = notes.filter(note => !note.overlay).map(note => frame(note.options))
+  const drawn = shown ? shown.map(one => ({ x: one.x - 10, y: one.y - 10, width: one.width + 20, height: one.height + 20 })) : notes.filter(note => !note.overlay).map(note => frame(note.options))
   const bounds = boundsOf(drawn) ?? boundsOf(notes.map(note => frame(note.options)))
-  return { notes, links, bounds }
+  // One of its notes is as large as all of it, or it has pages (design-draft.mjs PAGE_ID).
+  const page = Boolean(designs) || drawn.some(f => f.x <= bounds.x + 1 && f.y <= bounds.y + 1 && f.x + f.width >= bounds.x + bounds.width - 1 && f.y + f.height >= bounds.y + bounds.height - 1) ||
+    source.some(node => String(node.options.id).startsWith('design-page'))
+  return { notes, links, bounds, page, ...(names.length && { caption: names[0] }), ...(changed.length > 0 && !source.length && !links.length && { change: true }) }
+}
+
+/** The names over pages that wait to be chosen, and "Yours" over the one they were made from: as large as can be read with those pages in view. */
+function pageNames(designs, yours) {
+  // (yours may be far to the left, past everything else on the slate: the view goes to the pages to choose from)
+  const wide = Math.max(...designs.map(one => one.x + one.width)) - Math.min(...designs.map(one => one.x))
+  const size = Math.max(15, Math.round(wide / 62)), height = Math.round(size * 2.1)
+  return [...designs, ...(yours ? [{ ...yours, name: 'Yours', own: true }] : [])].map((one, i) => ({ options: {
+    id: i ? PREVIEW_CAPTION + '-' + (i + 1) : PREVIEW_CAPTION, text: String(one.name ?? '').slice(0, 40), xPos: Math.round(one.x - 10), yPos: Math.round(one.y - 10 - height - size * 0.5),
+    width: Math.round(Math.min(Math.max(one.width + 20, size * 8), size * (String(one.name ?? '').length * 0.62 + 2))), height, fontSize: size, borderWidth: 0,
+    fontFamily: quiet.font, fontWeight: 600, textXAlign: 'left', foregroundColor: quiet.ink, backgroundColor: 'transparent' }, relationships: { associations: [] } }))
 }
 
 /** The smallest scale at which a preview note's text can still be read (1 = 100%). */
@@ -190,6 +229,66 @@ export function previewView(box, view, { margin = 24, readable = READABLE_ZOOM, 
   const x = needW <= width ? box.x + box.width / 2 - width / 2 : box.x - margin
   const y = needH <= height ? box.y + box.height / 2 - height / 2 : box.y - margin
   return { x, y, width, height }
+}
+
+// Centered on `art` (a preview without its caption) at the person's zoom, or zoomed out until `box` (all of it) fits, then
+// moved the little it takes to have the caption in view too. Null when it cannot be read whole here.
+function previewCentered(art, box, view, { margin = 8, readable = READABLE_ZOOM } = {}) {
+  const pxW = view.width * view.zoom, pxH = view.height * view.zoom
+  const fit = Math.min((pxW - margin * 2) / box.width, (pxH - margin * 2) / box.height)
+  const zoom = Math.min(view.zoom, fit)
+  if (!(zoom >= Math.min(readable, view.zoom) - 1e-9)) return null
+  const width = pxW / zoom, height = pxH / zoom, room = margin / zoom
+  const at = (artStart, artSize, start, size, extent) =>
+    Math.max(start + size + room - extent, Math.min(start - room, artStart + artSize / 2 - extent / 2))
+  return { x: at(art.x, art.width, box.x, box.width, width), y: at(art.y, art.height, box.y, box.height, height), width, height }
+}
+
+/**
+ * Where the canvas looks when a preview arrives: `box` (all of it, its caption too) in view as previewView shows it, or, on
+ * a slate with nothing else on it (`center`), with `art` (the preview without its caption) in the middle of the canvas.
+ * `bars`: what floats over the canvas (Undo, the zoom control; canvas pixels). When the preview would lie under one, it is
+ * placed in the part of the canvas they leave free, unless that would make it much smaller. Null when nothing need move.
+ * `readable`: how small it may get; 0 for designs, which are looked at whole before they are read.
+ */
+export function previewPlace({ box, art = box, view, bars = [], center = false, sheetUnder = false, readable = READABLE_ZOOM }) {
+  if (!box || !art || !view || !(view.width > 0) || !(view.height > 0) || !(view.zoom > 0)) return null
+  const size = { w: view.width * view.zoom, h: view.height * view.zoom }
+  const placedIn = region => {
+    const part = { x: view.x + region.x / view.zoom, y: view.y + region.y / view.zoom, width: region.width / view.zoom, height: region.height / view.zoom, zoom: view.zoom }
+    const next = (center && previewCentered(art, box, part, { readable })) || previewView(box, part, { sheetUnder, readable }) || part
+    const zoom = region.width / next.width
+    return { x: next.x - region.x / zoom, y: next.y - region.y / zoom, width: size.w / zoom, height: size.h / zoom }
+  }
+  const zoomOf = v => size.w / v.width
+  const usual = placedIn({ x: 0, y: 0, width: size.w, height: size.h })
+  const panels = panelsOn(bars, size)
+  let best = null
+  if (panels.some(panel => overlaps(toScreen(box, usual, size), panel))) {
+    const least = Math.max(Math.min(readable, view.zoom), zoomOf(usual) * 0.7)
+    const far = v => Math.hypot(v.x - usual.x, v.y - usual.y)
+    for (const region of freeRegions(panels, size)) {
+      const next = placedIn(region), on = toScreen(box, next, size)
+      const whole = on.x >= region.x - 0.5 && on.y >= region.y - 0.5 && on.x + on.width <= region.x + region.width + 0.5 && on.y + on.height <= region.y + region.height + 0.5
+      if (!whole || zoomOf(next) < least - 1e-9) continue
+      if (!best || zoomOf(next) > zoomOf(best) + 1e-9 || (zoomOf(next) > zoomOf(best) - 1e-9 && far(next) < far(best))) best = next
+    }
+  }
+  const next = best ?? usual
+  return sameView(next, view, 1e-6) ? null : next
+}
+
+/**
+ * Where the canvas looks once a preview is kept: where it does now (null) when all of `box` is in view, or when it is too
+ * big to be read whole and some of it is; otherwise the smallest move that shows all of it.
+ */
+export function keptView(box, view, { margin = 8, readable = READABLE_ZOOM, sheetUnder = false } = {}) {
+  if (!box || !view || !(view.width > 0) || !(view.height > 0) || !(view.zoom > 0)) return null
+  const seen = box.x >= view.x - 0.5 && box.y >= view.y - 0.5 && box.x + box.width <= view.x + view.width + 0.5 && box.y + box.height <= view.y + view.height + 0.5
+  if (seen) return null
+  const fit = Math.min(view.width * view.zoom / (box.width + margin * 2), view.height * view.zoom / (box.height + margin * 2))
+  if (fit < Math.min(readable, view.zoom) && overlaps(box, view)) return null
+  return previewView(box, view, { margin, readable, sheetUnder })
 }
 
 /**
@@ -241,14 +340,26 @@ export function previewShown(whole, focus, view, { margin = 24, readable = READA
 // ---- What the chat says of a preview (NativeCanvasConversation): pure, so the page and the tests read the same ----
 const BOARD_NAMES = { 'launch-plan': 'Launch plan', pipeline: 'Sales pipeline', budget: 'Budget', grid: 'Printable page' }
 
+const drawings = (n) => (n === 1 ? '1 drawing' : `${n} drawings`)
+
+/** Where to look, and what Keep does. A design's drawings painted anew (`repaints`) are changed, never added. */
+export function previewShownLine(draft) {
+  if (draft?.run) return 'Shown on the canvas as it will be. Nothing is added until you keep it.'
+  if (!draft?.repaints) return 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.'
+  return `Shown on the canvas in ${draft.repaints === 1 ? 'its' : 'their'} new colors, with dashed outlines. Nothing changes until you keep it.`
+}
+
 /**
  * The preview's heading: who made it (the agent, or Slatebox from the words) and what it is. A smart component
  * described on a builder slate (`smart`) is named as one, with its title.
  */
 export function previewHeading(draft) {
   const who = draft.provider === 'ai' ? 'Agent preview' : 'Preview'
+  if (draft.repaints) return `${who} · ${drawings(draft.repaints)} in the design’s colors`
   if (draft.smart) return `${who} · Smart component${draft.title ? ' · ' + draft.title : ''}`
   if (draft.component) return `${who} · ${draft.title}`
+  if (draft.drawing) return `${who} · ${draft.drawing.change ? 'Changed drawing' : 'Drawing'}`
+  if (draft.format === 'design') return `${who} · ${draft.title ? draft.title[0].toUpperCase() + draft.title.slice(1) : 'Design'}`
   const what = BOARD_NAMES[draft.format] ?? (draft.format === 'lanes' ? 'Workshop' : draft.mode === 'play' ? 'Interactive route' : 'Drawing')
   const links = draft.format !== 'lanes' && !BOARD_NAMES[draft.format] ? ` · ${draft.links} ${draft.links === 1 ? 'connection' : 'connections'}` : ''
   return `${who} · ${what}${links}`
@@ -260,6 +371,9 @@ export function previewSaidLine(draft) {
   const line = draft.said.replace(/^Added /, 'Keep this to add ')
   return /[.!?]$/.test(line) ? line : line + '.'
 }
+
+/** What to check on a drawing before keeping it: a contact or a price that is not theirs, or one the agent worked out. */
+export const previewCheck = (draft) => draft?.warnings?.find(({ rule }) => rule === 'design_check')?.words || ''
 
 /** Whether the preview asks for cards after Keep: only a board of lanes that comes with none. */
 export function previewAsksForCards(draft) {

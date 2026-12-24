@@ -17,6 +17,7 @@ import { slateVisibility } from './methods/slate-role.mjs'
 import { summarizeWorkshop } from './workshop-operation-api.mjs'
 import { MAIN_BOARD, boardSummary, slateAsBoard, slateBoards } from '../imports/api/common/slate-boards.mjs'
 import { boardEmbed } from '../imports/api/common/slate-embed.mjs'
+import { designHere } from '../imports/api/common/design/flag.mjs'
 import { readableFont } from '../imports/api/common/offered-font.mjs'
 import { leftOutOfRead, readerNotices } from './common/slate-for-reader.mjs'
 import { slateForReader } from '../imports/api/common/makers-words.mjs'
@@ -78,15 +79,18 @@ export function selectionFrom(input) {
   }
 }
 
-// The engine's read, with note key solid left out while 3D is off: from the notes, and from the words that refuse a
-// field and list the ones there are.
-function readWith(slate, selection, solids) {
-  if (solids) return readCanvas(slate, selection)
+// The engine's read, with note key solid left out while 3D is off, and note keys page and design while the design studio
+// is: from the notes, and from the words that refuse a field and list the ones there are.
+const STUDIO_FIELDS = ['page', 'design']
+function readWith(slate, selection, { solids, design }) {
+  const off = [...(solids ? [] : ['solid']), ...(design ? [] : STUDIO_FIELDS)]
+  if (!off.length) return readCanvas(slate, selection)
+  const refused = (field) => (off.includes(field) ? `${field} (${field === 'solid' ? '3D' : 'the design studio'} is off)` : field)
   try {
-    const read = readCanvas(slate, { ...selection, ...(selection.fields && { fields: selection.fields.map((field) => (field === 'solid' ? 'solid (3D is off)' : field)) }) })
-    return { ...read, nodes: read.nodes.map(({ solid: _off, ...note }) => note) }
+    const read = readCanvas(slate, { ...selection, ...(selection.fields && { fields: selection.fields.map(refused) }) })
+    return { ...read, nodes: read.nodes.map((note) => Object.fromEntries(Object.entries(note).filter(([key]) => !off.includes(key)))) }
   } catch (error) {
-    if (typeof error?.message === 'string') error.message = error.message.replace(/, solid(?=[,.])/, '')
+    if (typeof error?.message === 'string') error.message = off.reduce((said, key) => said.replace(new RegExp(`, ${key}(?=[,.])`), ''), error.message)
     throw error
   }
 }
@@ -107,8 +111,9 @@ const NO_EMBED = Object.freeze({ embedUrl: null, oembedUrl: null })
  * appOrigin() and embedOrigin() -> origins, now() -> ms, embedOf(slate) -> { embedUrl, oembedUrl }: the live
  * embed of the slate's own address when anyone with it may open it signed out, else nulls (server/oembed).
  * solids() -> whether 3D is on here: off, a read says nothing of note key solid or slate key space3d.
+ * design() -> whether the design studio is on: off, a read says nothing of note keys page and design.
  */
-export function createSlateReader({ listComments, findPresentation, appOrigin, embedOrigin, embedOf = async () => NO_EMBED, now = Date.now, solids = solidsHere }) {
+export function createSlateReader({ listComments, findPresentation, appOrigin, embedOrigin, embedOf = async () => NO_EMBED, now = Date.now, solids = solidsHere, design = designHere }) {
   async function commentCounts(slate) {
     const rows = (slate.options?.id ? await listComments(slate.options.id) : []).filter((row) => !leftOutOfRead(slate, row.nodeId))
     const byNote = new Map()
@@ -151,7 +156,7 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
     const workshop = isWorkshop(slate)
     // A workshop's lanes and cards are drawn as notes beside the slate's own; read them where
     // the canvas draws them.
-    const canvas = readWith(workshop ? slatePreview(slate) : slate, selection, solids())
+    const canvas = readWith(workshop ? slatePreview(slate) : slate, selection, { solids: solids(), design: design() })
     const comments = await commentCounts(slate)
     // A note made without a font holds the engine's default stack ('Arial, sans-serif'): it reads as the
     // font it draws in, so an agent that copies what it read writes a font the operations take.

@@ -20,6 +20,8 @@
 //                   to each of them
 //   builtinOnly     served by a built-in service, never a model choice (image search)
 //   useKey          false: not a choice people make (admin test runs name their model per call)
+//   ownServes       true with useKey false: no choice of its own, but a person's or team's own AI for the part it follows
+//                   serves it too, and pays for it (a step of something they ask for, not work Slatebox pays for)
 //   bindable        an administrator binds it to a model in AI control (default: when people choose it too);
 //                   true with useKey false: an administrator's choice only (the eval judge)
 //   ownRow          true: a row of its own on the AI settings page although it follows another
@@ -68,6 +70,7 @@ function defineSurfaces(rows) {
       ceiling: row.ceiling ?? null,
       builtinOnly: Boolean(row.builtinOnly),
       useKey: row.useKey !== false && !row.builtinOnly,
+      ownServes: row.ownServes === true,
       bindable: row.bindable ?? (row.useKey !== false && !row.builtinOnly),
       ownRow: Boolean(row.ownRow),
       branch: row.branch ?? null,
@@ -119,6 +122,15 @@ export const SURFACES = defineSurfaces([
   { id: 'infographic', title: 'Infographics: facts and content planning', follows: 'generation', needs: ['tools'], requestFeatures: ['infographic'], meterFeatures: ['infographic'], estimate: 45000, ceiling: 420000 },
   { id: 'infographic.critique', title: 'Infographics: checking the rendered design', follows: 'vision', needs: ['vision'], requestFeatures: ['infographic-critique'] },
   { id: 'images.accent', title: 'Infographic hero images', follows: 'images', needs: ['images'], requestFeatures: ['image-accent'], meterFeatures: ['infographic-hero'], estimate: 80000, ceiling: 450000 },
+  // Designs made in steps (server/design, README there; off unless settings.design.steps turns it on): the words and
+  // the ideas, the drawing, and looking at true pictures of the result. A run is one metered request under `design`,
+  // priced at the models these rows are bound to and held to settings.design.steps.ceilingMicros ($0.04 by default);
+  // the estimate is what a usual run costs, for one that can't be priced. Each step is bound on its own, so a stronger
+  // model can draw while a small one looks. They have no row of their own on the settings page; a person's or team's own
+  // AI for the part each follows serves it (ownServes).
+  { id: 'design.idea', title: 'Designs: the words and the idea', follows: 'generation', needs: ['tools'], requestFeatures: ['design-idea'], meterFeatures: ['design'], estimate: 23000, ceiling: 40000, useKey: false, ownServes: true, bindable: true },
+  { id: 'design.draw', title: 'Designs: drawing the picture', follows: 'design.idea', requestFeatures: ['design-draw'], useKey: false, ownServes: true, bindable: true },
+  { id: 'design.look', title: 'Designs: looking at the result', follows: 'vision', needs: ['vision'], requestFeatures: ['design-look'], useKey: false, ownServes: true, bindable: true },
   { id: 'shape', title: 'Drawing custom shapes', follows: 'default', needs: ['tools'], requestFeatures: ['shape'], meterFeatures: ['shape'], estimate: 8000, ceiling: 60000 },
   { id: 'workshop', title: 'Lane and map board conversation', follows: 'chat', needs: ['tools'], requestFeatures: ['lane-chat', 'map-chat'], meterFeatures: ['lane-chat', 'map-chat'], estimate: 3000, ceiling: 50000 },
   // Board drafting owns the `workshop` meter key; the canvas conversation and the agent meter under it too. A For you

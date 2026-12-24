@@ -93,6 +93,16 @@ export const LIVE = Object.freeze([
   ['translate all the notes on this board into Spanish', ['slates.applyOperations']],
   ['publish our retro template to the library', ['library.submit']],
   ['why did my recipe fail last night', ['recipes.runs']],
+  // photos, pictures, drawings and fonts of the design studio (2026-12-21)
+  ['put my photo on the slate', ['slates.addPhoto']],
+  ['swap the picture on that card', ['slates.addPhoto', 'slates.addPicture']],
+  ['find a picture of a lighthouse I can use', ['pictures.search']],
+  ['let the wedding guests add their photos', ['photoLinks.start']],
+  ['draw a seamless pattern', ['drawings.create']],
+  ['fill the picture slot with a drawing', ['drawings.create', 'drawings.place']],
+  ['use my fox drawing again', ['drawings.list', 'drawings.place']],
+  ['recolor the drawings to match the design', ['drawings.recolor']],
+  ...['find a font', 'typeface for a wedding', 'font pairing', 'handwriting'].map((q) => [q, ['fonts.list']]),
 ])
 
 // Who can open, see or change this slate. describe finds what it finds, in the ordinary order, never security.set first (it

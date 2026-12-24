@@ -190,6 +190,27 @@ export function measuredIn(plan, result, made) {
   return ids.size ? withThoseOver(made, (note) => ids.has(note.id)) : new Set()
 }
 
+/** Whether a new note is a part of a page that `slate` has already: it was put where it is on that page. */
+export const onPageOf = (slate, node) => {
+  const id = node?.options?.pageId
+  return typeof id === 'string' && (slate?.nodes || []).some((one) => idOf(one) === id && one.options?.page)
+}
+
+/**
+ * A piece of a design whose box reaches past its page (long names, a drawing that runs off the edge) is on that page all
+ * the same: it is in the group of the page's background. Without this the page was moved out from under its headline.
+ */
+function onItsPage(on, notes, nodes) {
+  const options = new Map(nodes.map((node) => [idOf(node), node.options ?? node])), pages = new Map()
+  for (const { id } of notes) { const o = options.get(id); if (o?.sbRole === 'background' && o.groupId && !pages.has(o.groupId)) pages.set(o.groupId, id) }
+  if (!pages.size) return on
+  const out = new Map(on)
+  for (const { id } of notes) { const page = pages.get(options.get(id)?.groupId); if (page && page !== id) out.set(id, page) }
+  // what lies on such a piece goes with the page too
+  for (const [id, host] of out) if (out.has(host)) out.set(id, out.get(host))
+  return out
+}
+
 /**
  * The plan with its new notes spread so none overlaps another. Each note that moves is placed where its own
  * add_nodes puts it, when that operation made it alone at a given x and y, else by an update_nodes at the end of the
@@ -202,11 +223,11 @@ export function deOverlapPlan(plan, slate, { apply } = {}) {
   let result
   try { result = apply(plan) } catch { return same }
   const before = new Set((slate?.nodes || []).map(idOf))
-  const made = (result?.slate?.nodes || []).filter((node) => !before.has(idOf(node))).map((node) => ({ id: idOf(node), box: boxOf(node) })).filter((n) => n.box)
+  const made = (result?.slate?.nodes || []).filter((node) => !before.has(idOf(node)) && !onPageOf(slate, node)).map((node) => ({ id: idOf(node), box: boxOf(node) })).filter((n) => n.box)
   if (made.length < 2) return same
   const measured = new Set([...measuredIn(plan, result, made)].map((n) => n.id))
   const loose = made.filter((n) => !measured.has(n.id))
-  const on = lyingOn(loose)
+  const on = onItsPage(lyingOn(loose), loose, result.slate.nodes)
   const free = loose.filter((n) => !on.has(n.id))
   const at = spreadNotes(free)
   if (!at.size) return same

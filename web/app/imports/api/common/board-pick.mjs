@@ -4,10 +4,14 @@
 // 3. a board the message names ("on the Sprint board, add a column called Blocked");
 // 4. the only board on the slate;
 // 5. otherwise a message for the slate itself (notes, a drawing, a question) goes to the slate;
+//    A picture ("draw a fox") goes to the slate before any of these, even beside one board, unless its words name
+//    something on a board: a card called Fox, a lane, the board's title, or a change to it;
 // 6. and only a change to a board makes the chat ask: "Which board, Retro or Sprint?", one chip per board.
 // Pure: `boards` are the page's boards ({ boardId, focus, selection, model }), first board first.
 import { noteRequest, noteRequestProblem } from './note-requests.mjs'
 import { asksWhatElse } from './board-focus.mjs'
+import { mayBeDrawingHere } from './drawings-here.mjs'
+import { talksAboutBoard } from './slate-ask.mjs'
 
 // "Impact × effort" is said "impact x effort": the sign is the letter.
 const words = text => String(text ?? '').toLowerCase().replace(/×/g, ' x ').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -76,6 +80,14 @@ export function forTheSlate(message, kind = 'draw') {
   return /\?$/.test(text) && !boardThings.test(text)
 }
 
+// Whether the words name something on this board: its title, a lane, card, step or path of it, or a change to it.
+function namesOnBoard(board, message) {
+  const model = board.model ?? {}
+  const said = ` ${words(message)} `
+  const labels = Object.values(model).filter(Array.isArray).flat().map(item => words(item?.label)).filter(label => label.length >= 2)
+  return [...boardNames(model), ...labels].some(name => said.includes(` ${name} `)) || talksAboutBoard(message, model)
+}
+
 /**
  * The board a message goes to: `{ board, message }` (the message less any naming of the board), or
  * `{ ask: boards }` when the chat has to ask which, or `{ slate: true, message }` when the message is for
@@ -84,6 +96,11 @@ export function forTheSlate(message, kind = 'draw') {
  */
 export function pickBoard(boards, message, chosen = null, kind = 'draw') {
   if (chosen) return { board: chosen, message }
+  if (kind === 'draw' && mayBeDrawingHere(message)) {
+    const naming = boards.filter(board => namesOnBoard(board, message))
+    if (!naming.length) return { slate: true, message }
+    if (naming.length === 1) return { board: naming[0], message: boardInMessage(naming, message)?.rest ?? message }
+  }
   if (boards.length <= 1) return { board: boards[0] ?? null, message }
   const held = boards.find(board => board.preview) ?? boards.find(board => board.focus) ?? boards.find(board => board.selection)
   if (held) return { board: held, message }

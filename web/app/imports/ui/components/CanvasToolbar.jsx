@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../../api/common/constants'
 import { firstShareLabel } from '../../api/common/first-slate.mjs'
+import { photoLinksHere } from '../../api/common/photos/flag.mjs'
 import { hasPrivacy, serverShellHeader } from '../../api/client/shell-header.mjs'
 import { forgetOwnName } from '../../api/client/offlineDevice'
 import { quietPaintedName } from '../../api/common/own-slate-names.mjs'
@@ -43,7 +44,7 @@ import { CONNECT_AGENT_WORDS } from '../../api/common/connect-agent-words.mjs'
 import HuddleUp from './HuddleUp'
 import CreativeSlate from './CreativeSlate'
 import AccountMenu, { Avatar, displayName, useSaveYourWork } from './AccountMenu'
-import MessagesMenu, { useUnreadNotifications, unreadColor } from './MessagesMenu'
+import { useUnreadNotifications, unreadColor } from './unreadNotifications'
 import HeaderMenu from './HeaderMenu'
 import { useLivePresentation } from './presentations/useLivePresentation'
 import { useWalkthroughs } from './walkthroughs/useWalkthroughs'
@@ -81,6 +82,14 @@ import { adoptsRoom } from './rooms/room-codes.mjs'
 import { joinerStartHref, rememberHeaderStart } from '../../api/common/joiner-keep.mjs'
 import { lazy } from '../common/guarded'
 
+// The bell, for someone signed in: it loads then, with a space its size meanwhile, as in the app's own header (Main.jsx).
+const MessagesMenuChunk = lazy(() => import('./MessagesMenu'))
+MessagesMenuChunk.what = 'Notifications'
+const MessagesMenu = () => <Suspense fallback={<Box component="span" aria-hidden="true" sx={{ display: 'block', width: 40, height: 40, flex: 'none' }} />}><MessagesMenuChunk /></Suspense>
+
+// Photos people add through a link (off by default: photos/flag.mjs)
+const LinkPhotosDialog = lazy(() => import('./photos/LinkPhotosDialog'))
+LinkPhotosDialog.what = 'Photos by link'
 // Join by phone (Present ▾ › Let people join, Ask the room): the presenter's room chrome is its own chunk, loaded
 // only when it is used (server/actions/rooms-drawing.mjs draws what goes on the slate).
 const RoomChrome = lazy(() => import('./rooms/RoomChrome'))
@@ -131,6 +140,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   // Linear cards (enterprise slot canvas.syncedCards): on a slate with a board, where enterprise code runs.
   const syncedCardsSlot = useSyncExternalStore(enterpriseSlots.subscribe, () => enterpriseSlots.get('canvas.syncedCards'))
   const [syncedCards, setSyncedCards] = useState(false)
+  const [linkPhotos, setLinkPhotos] = useState(false)
   const [roomOpen, setRoomOpen] = useState(false)
   // a room already open on the slate, taken up when presenting started (its id), and the rooms taken up so far
   const [roomAdopted, setRoomAdopted] = useState(null)
@@ -325,6 +335,8 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     manage && !overlayKind && { key: 'vote', label: 'Vote and timer', hint: 'Dot vote with a shared timer', icon: <HowToVote />, run: () => openVoting(true), disabled: busy },
     // A private round (free for everyone): everyone adds ideas only they see, revealed together as notes.
     manage && !overlayKind && { key: 'ideas', label: 'Private ideas', hint: 'Add ideas alone, reveal them together', icon: <LightbulbOutlined />, run: () => openIdeas(true), disabled: busy },
+    // Photos from people without an account, through a link (off by default).
+    manage && !guest && !overlayKind && photoLinksHere() && { key: 'photos', label: 'Photos by link', hint: 'Guests add theirs, you choose', icon: <LinkIcon />, run: () => setLinkPhotos(true), disabled: busy },
     // Cards that are live Linear issues, both ways (free, needs the person's Linear connection).
     manage && !guest && syncedCardsSlot && onWorkshop && draftBoards.length > 0 && { key: 'linear', label: 'Linear cards', hint: 'Cards that are live Linear issues', icon: <SyncIcon />, run: () => setSyncedCards(true), disabled: busy },
     // Signed-off versions (free for everyone): an editor, or someone in the slate's team, signs off the version
@@ -546,6 +558,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
       </Box> : null}>
       {slateItems.map((item, i) => item === 'divider' ? <Divider key={'d' + i} /> : menuItem(item, closeSlateMenu))}
     </HeaderMenu>
+    {linkPhotos && <Suspense fallback={null}><LinkPhotosDialog shareId={route} onClose={() => setLinkPhotos(false)} /></Suspense>}
     {syncedCards && <EnterpriseSlot name="canvas.syncedCards" shareId={route} boards={draftBoards} onClose={() => setSyncedCards(false)} />}
     <HeaderMenu label="Present" sheet={narrow} anchorEl={presentMenu} open={Boolean(presentMenu)} onClose={() => setPresentMenu(null)}
       footer={presentLeftOff ? PHONE_MORE_TOOLS : null}

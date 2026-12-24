@@ -41,6 +41,9 @@ import { LAUNCH_WELCOMES, START_SAVE_KEY, WELCOMED_KEY } from '../../imports/api
 import { ARRIVAL_TAGS, SIGNED_OUT_KEY } from '../../imports/api/common/sign-out.mjs'
 import { HOME_START_ATTR } from '../../imports/api/common/home-start.mjs'
 import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
+import { DOOR, GROUPS, firstMakes } from '../../imports/api/common/make/list.mjs'
+import { WELLS } from '../../imports/api/common/make/wells.mjs'
 
 export const NEW_SHELL_PATHS = Object.freeze(['/new', '/start'])
 /** The app's home (My slates), which a first visit only passes through on its way to /new. */
@@ -239,7 +242,7 @@ export function bareCanvasRedirectHandler() {
 /** How long an Enter in the served question waits for the app to send it before the plain form goes. */
 export const SHELL_SEND_WAIT_MS = 30000
 
-export function newShellScript({ home = false } = {}) {
+export function newShellScript({ home = false, line = NEW_SHELL_WORDS.line } = {}) {
   return '<script>(function(){'
     + 'var el=document.getElementById("sb-new");if(!el)return;'
     + 'try{'
@@ -268,7 +271,7 @@ export function newShellScript({ home = false } = {}) {
     + 'if(!g){try{g=new URL(document.referrer).hostname.toLowerCase()}catch(e){}}'
     + `try{wd=sessionStorage.getItem(${JSON.stringify(WELCOMED_KEY)})==="1"}catch(e){}`
     + 'var p=el.querySelector&&el.querySelector(".sb-new-line");'
-    + `if(g&&!wd&&p)for(var w=W.length;w--;){if(W[w].w.indexOf(g)!==-1||W[w].w.indexOf("www."+g)!==-1){p.textContent="Welcome, "+W[w].n+". "+${JSON.stringify(NEW_SHELL_WORDS.line)};break}}`
+    + `if(g&&!wd&&p)for(var w=W.length;w--;){if(W[w].w.indexOf(g)!==-1||W[w].w.indexOf("www."+g)!==-1){p.textContent="Welcome, "+W[w].n+". "+${JSON.stringify(line)};break}}`
     // the start page takes the question over (shellHandover.mjs): it is told when a word is mid-way in an input method, and
     // an Enter waits for it (sent once, by the app) unless the app never comes: then the plain form goes, as without script
     + 'var f=el.querySelector&&el.querySelector("form[data-new-say]"),n=f&&f.querySelector("input");'
@@ -284,8 +287,38 @@ export function newShellScript({ home = false } = {}) {
     + '})()</script>'
 }
 
+// "What should we make?" (designs on, ui/components/make/DoorPage.jsx): the same question, box, filters and first eight
+// choices the app draws, in the same places and the same words from the same list. A choice is a plain link: a board is
+// made at once, as a press on it is; the rest open the page with it picked. The pictures come with the app, into wells
+// that stand here already in their colors.
+const DOOR_STYLE = '<style>'
+  + '#sb-new .sb-new-line{margin-bottom:24px}'
+  + '#sb-new form{flex-wrap:nowrap;margin-bottom:16px}#sb-new input{border-color:#53685b;border-radius:28px;padding:0 18px;font-size:17px}#sb-new.sb-dark input{border-color:#bdcdbd}'
+  + '#sb-new .sb-new-groups{display:flex;gap:6px;min-height:32px;margin-bottom:12px}#sb-new .sb-new-groups a{box-sizing:border-box;min-height:32px;padding:0 13px;border-radius:16px;font-size:13px;line-height:30px;background:none}#sb-new .sb-new-groups a[aria-current]{background:#254b3b;color:#fff;border-color:#254b3b}#sb-new.sb-dark .sb-new-groups a[aria-current]{background:#f2ce8b;color:#17251f}'
+  + '#sb-new ul{gap:12px!important;grid-template-columns:repeat(2,minmax(0,1fr))}#sb-new li a{height:100%;min-height:0;padding:8px}'
+  + '#sb-new .sb-new-well{display:block;aspect-ratio:16/9;border-radius:8px}'
+  + '#sb-new .sb-new-job{padding:8px 6px 0;font-size:15px;line-height:23px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#sb-new .sb-new-job-line{padding:1px 6px 6px;font-size:13px;line-height:1.4}'
+  + '@media (max-width:599.95px){#sb-new form{flex-wrap:wrap}}@media (pointer:coarse){#sb-new .sb-new-groups a{min-height:40px;line-height:38px;border-radius:20px}}'
+  + '@media (min-width:600px){#sb-new .sb-new-job{font-size:17px}#sb-new .sb-new-job-line{font-size:14px}}@media (min-width:900px){#sb-new ul{grid-template-columns:repeat(4,minmax(0,1fr))}}'
+  + '</style>'
+/** A choice's link before the app is here: a board as a press makes it, anything else picked on the page. */
+export const doorHref = (row) => (row.opens === 'job' ? shellJobHref(row.id) : '/new?make=' + encodeURIComponent(row.id))
+function doorShellHtml({ home }) {
+  const rows = firstMakes({ on: { designs: true, infographics: true } })
+  const tiles = rows.map((row) => `<li><a href="${esc(doorHref(row))}" data-new-make="${esc(row.id)}"><span class="sb-new-well" style="background:${WELLS[row.id]}"></span>`
+    + `<span class="sb-new-job">${esc(row.label)}</span><span class="sb-new-job-line">${esc(row.line)}</span></a></li>`).join('')
+  const groups = GROUPS.map(({ id, label }) => `<a href="/new${id === 'all' ? '' : '?group=' + id}"${id === 'all' ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')
+  return `${STYLE}${DOOR_STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
+    + `<h1 id="sb-new-title">${esc(DOOR.question)}</h1><p class="sb-new-line">${esc(DOOR.line)}</p>`
+    + `<form action="/new" method="get" data-new-say=""><label class="sb-new-vh" for="sb-new-say">${esc(DOOR.question)}</label>`
+    + `<input id="sb-new-say" name="say" type="text" required maxlength="${FIRST_TEXT_LIMIT}" enterkeyhint="go" autocomplete="off" placeholder="${esc(DOOR.hint)}">`
+    + `<button type="submit">${esc(DOOR.make)}</button></form>`
+    + `<nav class="sb-new-groups" aria-label="Show">${groups}</nav><ul>${tiles}</ul></div></main>${newShellScript({ home, line: DOOR.line })}`
+}
+
 /** The shell: its style, the hidden <main> with the question, their own words and the jobs, and the script that shows it. */
-export function newShellHtml({ home = false } = {}) {
+export function newShellHtml({ home = false, door = designHere() } = {}) {
+  if (door) return doorShellHtml({ home })
   const jobs = JOBS.map((job) => `<li><a href="${esc(shellJobHref(job.id))}" data-new-job="${esc(job.id)}">`
     + `<span class="sb-new-job">${esc(job.title)}</span><span class="sb-new-job-line">${esc(job.line)}</span></a></li>`).join('')
   return `${STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`

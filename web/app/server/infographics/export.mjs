@@ -20,14 +20,16 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { sanitizeArtwork } from 'slateboxjs/operations'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { CANVA_TARGETS, EXPORT_FORMATS, PNG_SCALES, THEME_FONTS } from '../../imports/api/common/infographics/contract.mjs'
 import { canvaHandoffSet, sendFileToCanva, setCanvaHandoff } from '../canva/send.mjs'
 import { slateToEditablePptx, INFOGRAPHIC_PPTX_MIME } from '../../imports/api/common/infographics/pptx-native.mjs'
 import { LOCAL_REF, loadsNothing, sheetLoadsNothing } from '../../imports/api/common/svg-values.mjs'
+import { findFontsDir, fontsDirCandidates, parseFontFaces, pickFace } from '../common/font-files.mjs'
+import { lighterWhenSlow } from '../common/lighter-picture.mjs'
 import { lineGeometry } from '../common/slate-export-svg.mjs'
 import { leftOutWarnings, waitingWarnings, wordlessWarnings } from '../common/slate-export.mjs'
 import { withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
@@ -78,61 +80,8 @@ export class InfographicExportError extends Error {
 
 // ─── Faces ───────────────────────────────────────────────────────────
 
-/** The folder holding public/fonts: settings first, then the Meteor bundle's web folder, then the source tree. */
-export function fontsDirCandidates({ setting = null, cwd = process.cwd(), serverDir = globalThis.__meteor_bootstrap__?.serverDir } = {}) {
-  const out = []
-  if (setting) out.push(resolve(setting))
-  if (serverDir) out.push(resolve(serverDir, '..', 'web.browser', 'app', 'fonts'))
-  out.push(resolve(cwd, '..', 'web.browser', 'app', 'fonts'))
-  for (let dir = cwd; ; dir = dirname(dir)) {
-    out.push(join(dir, 'public', 'fonts'), join(dir, 'web', 'app', 'public', 'fonts'))
-    if (dirname(dir) === dir) break
-  }
-  return out
-}
-export function findFontsDir(options) {
-  return fontsDirCandidates(options).find((dir) => existsSync(join(dir, 'fonts.css'))) || null
-}
-
-const parseRanges = (text) => String(text || '').split(',').map((part) => part.trim().replace(/^U\+/i, '')).filter(Boolean).map((part) => {
-  const [a, b] = part.split('-')
-  const lo = parseInt(a, 16)
-  return [lo, b ? parseInt(b, 16) : lo]
-}).filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b))
-
-/** The @font-face rules of fonts.css: [{ family, style, min, max, file, ranges }]. */
-export function parseFontFaces(css) {
-  const faces = []
-  for (const block of String(css || '').match(/@font-face\s*\{[^}]*\}/g) || []) {
-    const prop = (name) => block.match(new RegExp(`${name}\\s*:\\s*([^;]+);`))?.[1]?.trim() || ''
-    const family = prop('font-family').replace(/^['"]|['"]$/g, '')
-    const file = prop('src').match(/url\(['"]?([^'")]+)['"]?\)/)?.[1] || ''
-    if (!family || !file || !/\.woff2$/.test(file) || file.includes('..') || file.startsWith('/')) continue
-    const [min, max = min] = prop('font-weight').split(/\s+/).map(Number)
-    faces.push({ family, style: prop('font-style') === 'italic' ? 'italic' : 'normal', min: min || 400, max: max || min || 400, file, ranges: parseRanges(prop('unicode-range')) })
-  }
-  return faces
-}
-
-const covers = (face, code) => !face.ranges.length || face.ranges.some(([a, b]) => code >= a && code <= b)
-
-/**
- * The face file for a used font: same family and style, the weight inside its range (or the
- * nearest), the file whose ranges hold most of the characters. → { face, missing } | null
- */
-export function pickFace(faces, used) {
-  const same = faces.filter((face) => face.family === used.family && face.style === used.style)
-  const pool = same.length ? same : faces.filter((face) => face.family === used.family)
-  if (!pool.length) return null
-  const distance = (face) => (used.weight >= face.min && used.weight <= face.max ? 0 : Math.min(Math.abs(used.weight - face.min), Math.abs(used.weight - face.max)))
-  const best = Math.min(...pool.map(distance))
-  const near = pool.filter((face) => distance(face) === best)
-  const codes = [...String(used.characters || '')].map((ch) => ch.codePointAt(0))
-  const score = (face) => codes.filter((code) => covers(face, code)).length
-  const face = near.reduce((a, b) => (score(b) > score(a) ? b : a))
-  const missing = codes.filter((code) => !covers(face, code)).map((code) => String.fromCodePoint(code)).join('')
-  return { face, missing }
-}
+// Which file draws a font lives with the other server drawings (common/font-files.mjs).
+export { fontsDirCandidates, findFontsDir, parseFontFaces, pickFace }
 
 // ─── Subsetting ──────────────────────────────────────────────────────
 
@@ -337,7 +286,7 @@ export async function picturesOf(slate, frame, { render, fetchImage = async () =
  * opacity), and the notes painted under the lines (frames). → { lines, under }
  */
 export function pptxLinesOf(slateJSON) {
-  const picture = slateViewModel(slateJSON)
+  const picture = slateViewModel(slateJSON, { own: true })
   return { lines: lineGeometry(picture), under: picture.nodes.filter((node) => node.under).map((node) => node.id) }
 }
 
@@ -387,18 +336,24 @@ export async function exportInfographicFile(slate, { format = 'pptx', scale = 2 
     return { bytes: sized(made.bytes), mimeType: INFOGRAPHIC_PPTX_MIME, fileName: exportNameOf(name, 'pptx'), pages: 1, width: Math.round(frame.width), height: Math.round(frame.height), warnings: [...warnings, ...made.warnings, ...waitingWarnings(shown.waiting, deps.link)] }
   }
   if (typeof deps.slateSvg !== 'function' || typeof deps.picture !== 'function') throw new InfographicExportError(503, 'unavailable', 'This server cannot draw infographic pictures.')
-  // The server's drawing: each note's box, shape, colors and words (as outlines). Gradients, shadows and artwork are the browser's.
-  const serverNote = 'Drawn by the server: words as outlines, flat colors, no artwork. Export from the slate in Slatebox for live text, embedded fonts, gradients and artwork.'
-  const picture = deps.picture(slate)
-  const svg = await deps.slateSvg(picture, { frame })
-  warnings.push(...wordlessWarnings(picture), ...leftOutWarnings(picture, deps.link, { drawings: false })) // (serverNote says it of the drawings)
+  // The server's drawing: each note's box, shape, colors and words (as outlines), gradients and artwork, and the canvas behind them. What it leaves out (shadows, paper grain) is in the picture's warnings.
+  const serverNote = 'Drawn by the server: words as outlines. Export from the slate in Slatebox for live text with its fonts.'
+  const picture = await deps.picture(slate)
+  warnings.push(...(picture.warnings || []))
   if (format === 'svg' || format === 'svg-design') {
+    const svg = await deps.slateSvg(picture, { frame })
+    warnings.push(...wordlessWarnings(picture), ...leftOutWarnings(picture, deps.link, { drawings: false })) // (the picture's own warnings say it of the drawings)
     return { bytes: sized(new TextEncoder().encode(svg)), mimeType: 'image/svg+xml', fileName: exportNameOf(name, format), pages: 1, width: Math.round(frame.width), height: Math.round(frame.height), warnings: [...warnings, serverNote] }
   }
   const s = PNG_SCALES.includes(scale) ? scale : 2
   if (typeof deps.render !== 'function') throw new InfographicExportError(503, 'unavailable', 'This server cannot draw infographic pictures.')
-  const out = await deps.render(svg, { density: 72 * s, maxInputBytes: 8 * 1024 * 1024, limitInputPixels: 48e6 })
-  return { bytes: sized(new Uint8Array(out.png)), mimeType: 'image/png', fileName: exportNameOf(name, 'png', s), pages: 1, width: out.width ?? Math.round(frame.width * s), height: out.height ?? Math.round(frame.height * s), scale: s, warnings: [...warnings, serverNote] }
+  // Drawings too heavy to draw in time: again at 1x, then without the heaviest, and said.
+  const drawn = lighterWhenSlow(picture, { smaller: s > 1 })
+  const out = await drawn.draw(async (shown, { small }) => deps.render(await deps.slateSvg(shown, { frame }), { density: 72 * (small ? 1 : s), maxInputBytes: 8 * 1024 * 1024, limitInputPixels: 48e6 }), frame)
+  const made = drawn.small ? 1 : s
+  if (made < s) warnings.push(`This takes too long to draw at ${s}x: it is drawn at 1x.`)
+  warnings.push(...wordlessWarnings(picture), ...drawn.warnings(), ...leftOutWarnings(picture, deps.link, { drawings: false }))
+  return { bytes: sized(new Uint8Array(out.png)), mimeType: 'image/png', fileName: exportNameOf(name, 'png', made), pages: 1, width: out.width ?? Math.round(frame.width * made), height: out.height ?? Math.round(frame.height * made), scale: made, warnings: [...warnings, serverNote] }
 }
 
 // ─── A graphic SVG a browser hands over (Send to Canva as a graphic) ──

@@ -14,7 +14,9 @@ import { freeSpot, noteBoxes } from './freeSpot.mjs'
  * its new-note look (the organisation's default preset, or the default note: common/noteStyle.mjs).
  * Never what that note is in 3D: the note added after a hole is not a hole. A copy of one is.
  */
-export function noteBase(ownNotes, noteStyle) {
+export function noteBase(notes, noteStyle) {
+  // nor does it take after a page of a design or what lies on one: a note added after a poster is a note, not a poster
+  const ownNotes = notes.filter(({ options }) => !options?.page && !options?.design)
   return withoutSolid(cloneDeep(ownNotes[ownNotes.length - 1]?.options)) || dockNoteStyle(noteStyle)
 }
 

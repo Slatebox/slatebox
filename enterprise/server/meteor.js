@@ -40,10 +40,7 @@ import { librarySync } from '/server/library/package-meteor'
 import { setProfileIntegrations } from '/server/profile/integration-hooks.mjs'
 import { setAccountIntegrations } from '/server/integrations/account-removal.mjs'
 import { loadMasterKey } from '/server/metering/vault.mjs'
-import { runExport } from '/server/actions/slate-export.mjs'
-import { drawnSlate } from '/server/actions/slate-view.mjs'
-import { slateViewModel } from '/server/mcp/slate-view.mjs'
-import { exportSlateFile } from '/server/common/slate-export.mjs'
+import { makeSlateFile, runExport } from '/server/actions/slate-export.mjs'
 import { publishShownComments } from '/server/common/outside-names.mjs'
 import { firstNamesReader, followReader } from '/server/common/outside-names-meteor'
 import { createMcpFetch } from './mcp-fetch.mjs'
@@ -639,14 +636,11 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // fitted Letter page, PNG at 2x), through the export lane and the person's hourly export allowance.
     renderSlate: (slate, format, { userId }) =>
       runExport({ kind: 'person', userId }, { exportQuota: deps.exportQuota, exportLane: deps.exportLane }, (deadline) =>
-        exportSlateFile(slateViewModel(drawnSlate(slate)), {
+        makeSlateFile(slate, {
           format,
           scale: 2,
           layout: 'fit',
           paper: 'letter',
-          name: slate.options?.name,
-          shareId: slate.shareId,
-          date: Number.isFinite(slate?.lastSaved) ? new Date(slate.lastSaved) : null,
           deadline,
           ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),
         })

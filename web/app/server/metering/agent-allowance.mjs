@@ -54,7 +54,7 @@ import { proPriceWords } from '../../imports/api/pro/prices.mjs'
 // vision check, one request) and its optional hero picture (one request a picture, capped per infographic by
 // settings.infographics.heroRegenerations, server/infographics/config.mjs).
 // 'course-build' (Slatebox Learn, 2026-12-03): the agent proposing a course outline or drafting one of its steps.
-export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'roster-picture', 'walkthrough-listen', 'walkthrough', 'architecture', 'infographic', 'infographic-hero', 'course-build'])
+export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'roster-picture', 'walkthrough-listen', 'walkthrough', 'architecture', 'infographic', 'infographic-hero', 'design', 'course-build'])
 // A TEST probe (probe.mjs, person.probe: only where the TEST probe allowance is on) may also ask an
 // outside agent ('connectors'), so the TEST walks can prove that path end to end.
 export const PROBE_FEATURES = Object.freeze([...AGENT_FEATURES, 'connectors'])

@@ -3,6 +3,7 @@ import { barColors } from './colors.mjs'
 import { useAtomValue } from 'jotai'
 import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
+import { notePos } from 'slateboxjs/operations'
 import { workshopDestinations, workshopNodeIds, workshopOverrideCandidate } from 'slateboxjs/workshops/model'
 import { placeBar, barMode, cardBar, forNote } from '../../../api/common/note-style.mjs'
 import NoteBar from './NoteBar'
@@ -11,17 +12,31 @@ import CardBar from './CardBar'
 import BoardBar from './BoardBar'
 import BoardGear from './BoardGear'
 import MaintainedBar from './MaintainedBar'
+import { PHOTO_CARD_MOVED } from '../photos/photoBus'
 import { groupCrumbName } from '../../../api/common/group-edit.mjs'
-import { maintainedNoteIds } from '../../jotai/atoms'
+import { conversationOpen, maintainedNoteIds } from '../../jotai/atoms'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
+import held from '../../../api/common/design/held.mjs'
+import { designHere } from '../../../api/common/design/flag.mjs'
+import { lazyInside as lazy } from '../../common/guarded'
 import './bar.css'
+
+// The bar over a page of a design: fetched when one is selected (designs on).
+const PageBar = lazy(() => import('../design/PageBar'))
+PageBar.what = "The page's bar"
+// Where the studio is off its helpers (ui/studioParts.js) are not here, and nothing asks for them.
+const NO_STUDIO = { besideControls: () => null, offPage: () => null, useSheetView: () => {}, useTalkView: () => {} }
+// The bar over a photo or a drawing on one.
+const ThingBar = lazy(() => import('../design/ThingBar'))
+ThingBar.what = 'The bar of a photo or a drawing'
 
 // The dot vote / timer and ideas bars along the top of the canvas (Canvas.jsx): the bar keeps clear of them.
 const FACILITATION_BARS = '[data-facilitation-bars]'
 function facilitationRects(root = typeof document === 'undefined' ? null : document) {
   const host = root?.querySelector?.(FACILITATION_BARS)
-  if (!host) return []
-  return [...host.children].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+  // The photo layer's card (PhotoLayer.jsx): there too on a phone, at the foot on a computer.
+  const cards = root?.querySelectorAll?.('[data-photo-card]') ?? []
+  return [...(host?.children ?? []), ...cards].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
 }
 
 // The client box of a selected map line. A map line is a stroked <path>; in Firefox getBoundingClientRect over-reports
@@ -42,6 +57,11 @@ function pathClientRect(el) {
   const bottom = Math.max(...ys)
   return { left, top, right, bottom, width: right - left, height: bottom - top }
 }
+
+const cornerControls = () => [...document.querySelectorAll('.slatebox-zoom-slider, .sb-undo-redo, [data-corner-presence], .sb-add-dock .MuiSpeedDial-fab')]
+  .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+
+const smallMap = () => [...document.querySelectorAll('#slateCanvas .slateboxjs-birdseye')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
 
 /**
  * The small bar over whatever is selected on the canvas, drawn from the engine's selection
@@ -85,6 +105,7 @@ export default function StyleBar({
   const keptNotes = selected.filter(isMaintained)
   const allKept = selected.length > 0 && keptNotes.length === selected.length
   const nodes = allKept ? selected : selected.filter((n) => !isMaintained(n))
+  const studio = (designHere() && held.bar) || NO_STUDIO
   const selectedCard = workshop?.ready && kind === 'node' && workshop.selection?.kind === 'card' ? workshop.selection.id : null
   const governed = nodes.some((n) => v2?.governanceOf?.(n))
   const line = kind === 'line' ? slate?.getSelectedLine?.() : null
@@ -122,6 +143,17 @@ export default function StyleBar({
   }
   // The board's bar sits above the board, clear of its lanes' names.
   if (what === 'board' && v2 && workshop.frame) anchorTop = v2.worldToClient({ x: workshop.frame.x, y: workshop.frame.y }).y
+  // Something on a page of a design: the bar stays off the whole page, where there is room beside it (note-style.mjs placeBar `avoid`).
+  const onPage = what === 'note' && designHere() && !frame?.avoid && nodes[0]?.options?.pageId ? v2.getNode?.(nodes[0].options.pageId)?.options : null
+  const at0 = onPage ? notePos(onPage) : null
+  const clearOf = at0 ? [v2.worldToClient(at0), v2.worldToClient({ x: at0.x + onPage.width, y: at0.y + onPage.height })] : null
+  const placed = clearOf ? { ...frame, avoid: [{ left: clearOf[0].x, top: clearOf[0].y, right: clearOf[1].x, bottom: clearOf[1].y }] } : frame
+  // A page, or words on one, spoken about on a phone: Ask Slatebox has the lower half, and a bar would lie over the page and under
+  // the zoom and undo buttons. The tag and its sentences do the bar's work until the conversation is closed.
+  const talking = useAtomValue(conversationOpen) && phone && designHere()
+  const spoken = talking && what === 'note' && Boolean(nodes[0]?.options?.page || (onPage && !nodes[0].options.image && !nodes[0].options.artwork))
+  // a page, or something on one, that is wholly out of view has no bar left behind at the edge
+  const ofDesign = designHere() && what === 'note' && nodes.length > 0 && nodes.every((n) => n.options?.page || n.options?.pageId)
   const cardModel = what === 'card' ? cardBar({
     workshop: workshop.visible ?? workshop.model,
     cardId: selectedCard,
@@ -138,10 +170,23 @@ export default function StyleBar({
     const layer = layerRef.current
     const bar = barRef.current
     const set = (next) => setAt((prev) => (prev?.left === next?.left && prev?.top === next?.top ? prev : next))
-    if (!layer || !bar || !what) { set(null); return }
+    // on a narrow canvas the small map would lie over this bar: it is put away while part of a page is selected
+    document.querySelector('#slateCanvas')?.toggleAttribute('data-narrow-part', Boolean(clearOf) && canvasWidth < 1000)
+    if (!layer || !bar || !what || spoken) { set(null); return }
     const box = layer.getBoundingClientRect()
+    const seen = ofDesign && frame?.rect
+    if (seen && (seen.right < box.left || seen.left > box.right || seen.bottom < box.top || seen.top > box.bottom)) { set(null); return }
     const size = bar.getBoundingClientRect()
-    const place = placeBar({ frame: what === 'path' ? pathFrame : frame, bar: { width: size.width, height: size.height }, canvas: box, anchorTop, keepClear: facilitationRects() })
+    const place = placeBar({ frame: what === 'path' ? pathFrame : placed, bar: { width: size.width, height: size.height }, canvas: box, anchorTop, keepClear: facilitationRects() })
+    const own = bar.hasAttribute('data-page-bar')
+    // (on a phone the bar of what lies on a page comes as low as those controls too, and was under them)
+    if (place && (own || (phone && ofDesign))) Object.assign(place, studio.besideControls(place, size, box, cornerControls()))
+    const page = place && !phone ? (own ? frame.rect : clearOf && placed.avoid[0]) : null
+    if (page) {
+      // (the small map lay over More and Delete on a laptop, also where the bar was off the page already)
+      Object.assign(place, studio.offPage(place, size, box, page))
+      Object.assign(place, studio.besideControls(place, size, box, [...cornerControls(), ...smallMap()]))
+    }
     // Never a NaN place: NaN !== NaN, so set would take it as new on every render and loop (React #185).
     const ok = place && Number.isFinite(place.left) && Number.isFinite(place.top)
     set(ok ? { left: Math.round(place.left - box.left), top: Math.round(place.top - box.top) } : null)
@@ -149,6 +194,11 @@ export default function StyleBar({
   // The vote and ideas bars at the top of the canvas grow and shrink (a vote starts, results come in):
   // place again when they do, so this bar never ends up over Reveal results.
   const [, setClearTick] = React.useState(0)
+  React.useEffect(() => {
+    const again = () => setClearTick((t) => t + 1)
+    window.addEventListener(PHOTO_CARD_MOVED, again)
+    return () => window.removeEventListener(PHOTO_CARD_MOVED, again)
+  }, [])
   React.useEffect(() => {
     const host = what ? document.querySelector(FACILITATION_BARS) : null
     if (!host || typeof ResizeObserver !== 'function') return undefined
@@ -159,7 +209,7 @@ export default function StyleBar({
 
   // A phone sheet keeps the note in view above it.
   React.useEffect(() => {
-    if (!phoneSheet || !frame?.rect || !v2) return
+    if (!phoneSheet || !frame?.rect || !v2 || ofDesign) return
     requestAnimationFrame(() => {
       const sheet = document.querySelector('.sb-sheet')
       if (!sheet) return
@@ -168,6 +218,8 @@ export default function StyleBar({
       if (overlap > 0) v2.panBy({ x: 0, y: overlap / (v2.getZoom?.() || 1) })
     })
   }, [phoneSheet]) // eslint-disable-line react-hooks/exhaustive-deps
+  studio.useTalkView(v2, talking)
+  studio.useSheetView(v2, phone ? phoneSheet : null, ofDesign ? nodes[0] : null)
   React.useEffect(() => { setPhoneSheet(null) }, [frame?.ids?.join(','), phone])
 
   // A note locked meanwhile (by someone else, before this bar heard of it) takes no style change.
@@ -256,18 +308,32 @@ export default function StyleBar({
   ) : null
 
   const noteRect = frame?.rect ?? null
+  const noteBar = what === 'note' ? (
+    <NoteBar slate={slate} nodes={nodes} mode={mode} simple={simple && mode === 'phone'} send={send} onAsk={onAsk} canAsk={conversation}
+      layer={layerRef.current} barRef={barRef} noteRect={noteRect} phoneSheet={phoneSheet} setPhoneSheet={setPhoneSheet}
+      onConnect={onConnect} connectable={connectable} />
+  ) : null
+  // a page (or a design's plain background, with its parts): the page's bar decides, and gives way to the note's
+  const page = noteBar && designHere() && nodes.some((n) => n.options?.page || n.options?.sbRole === 'background')
+  const [only] = nodes.length === 1 ? nodes : []
+  const thing = noteBar && !page && designHere() && only?.options?.pageId && (only.options.image || only.options.artwork)
+  const OfDesign = page ? PageBar : thing ? ThingBar : null
   const hidden = !at
-  const style = { left: at?.left ?? -9999, top: at?.top ?? -9999, visibility: hidden ? 'hidden' : 'visible' }
+  // A phone's sheet about something of a design does the bar's work: the bar would lie over the page shown above it. It is
+  // hidden and stays (taken down while the view moves for a taller sheet, it took the fonts just opened in the sheet with it).
+  const covered = phone && ofDesign && Boolean(phoneSheet)
+  const style = { left: at?.left ?? -9999, top: at?.top ?? -9999, visibility: hidden || covered ? 'hidden' : 'visible' }
   return (
     <div ref={layerRef} className="sb-style-layer" style={vars} data-tick={tick}>
       {crumb}
-      {what && !(hidden && frame?.moving) && (
+      {what && (covered || !(hidden && frame?.moving)) && (
         <div style={{ position: 'absolute', ...style }} className="sb-style-anchor" data-placement-ready={at ? 'true' : 'false'}>
-          {what === 'note' && (
-            <NoteBar slate={slate} nodes={nodes} mode={mode} simple={simple && mode === 'phone'} send={send} onAsk={onAsk} canAsk={conversation}
-              layer={layerRef.current} barRef={barRef} noteRect={noteRect} phoneSheet={phoneSheet} setPhoneSheet={setPhoneSheet}
-              onConnect={onConnect} connectable={connectable} />
-          )}
+          {OfDesign ? (
+            <React.Suspense fallback={null}>
+              <OfDesign slate={slate} nodes={nodes} mode={mode} onAsk={onAsk} canAsk={conversation} layer={layerRef.current} barRef={barRef} noteRect={noteRect}
+                phoneSheet={phoneSheet} setPhoneSheet={setPhoneSheet} onReady={() => setLocalTick((t) => t + 1)} fallback={noteBar} />
+            </React.Suspense>
+          ) : noteBar}
           {what === 'line' && (
             <LineBar slate={slate} line={line} mode={mode} sendLine={sendLine} layer={layerRef.current} barRef={barRef} noteRect={noteRect} />
           )}

@@ -17,6 +17,7 @@ const DIRS = ['web/app/server', 'web/app/imports', 'enterprise/server', 'enterpr
 const HOOKED = {
   'agents/suggestions.mjs removeSuggestionsOn': ['agentSuggestions', 'agentSlateControls'],
   'voting/meteor.js': ['slateVotes'],
+  'photos/meteor.js (with the files of the photos nobody put on the slate)': ['photoLinks', 'linkPhotos'],
   'ideas/meteor.js': ['slateIdeas'],
   'learn/meteor.js': ['learnKeys', 'learnAttempts', 'learnSessions'],
   'rooms/meteor.js (the room ends; its rows go by TTL)': ['rooms', 'roomAsks', 'roomSeats', 'roomResponses', 'roomTallies', 'roomQuestions'],
@@ -35,7 +36,7 @@ const KEPT = {
   'metering and billing records: what was spent stays, the slate id only says where': ['huddleCalls', 'voiceSessions', 'meterEvents', 'meterTotals', 'stripeEvents', 'walletLedger', 'wallets', 'pricingTiers', 'unlinkedSubscriptions'],
   'ids and counts only, no content: they expire or mean nothing without the slate': ['infographicHeroUses', 'syncedCardBoards', 'agentShareOffers', 'growthTogether', 'growthAgentSlates', 'togetherCards', 'slateJoinNotices'],
   'a deleted account\'s id and the names of its parts still to go, no slate in it; gone once they are (account-data/leftovers.mjs)': ['accountLeftovers'],
-  'gone within minutes or days by their TTL': ['agentPresence', 'slateLive', 'slateOperationRuns', 'slateEmailInvites', 'mcpSlateViews', 'exportFiles', 'relaySeats', 'placeHandoffs', 'placeResumes', 'mcpOutsideActions'],
+  'gone within minutes or days by their TTL': ['photoLinkCounts', 'drawingPlaces', 'agentPresence', 'slateLive', 'slateOperationRuns', 'slateEmailInvites', 'mcpSlateViews', 'exportFiles', 'relaySeats', 'placeHandoffs', 'placeResumes', 'mcpOutsideActions'],
   'audit, telemetry and analytics: the slate id is kept on purpose, rows expire by their own rules': ['auditEvents', 'audit', 'auditChains', 'auditCheckpoints', 'auditExports', 'auditLeases', 'auditEditWindows', 'aiAudit', 'aiControlAudit', 'execRuns', 'execConfirmations', 'execLocks', 'growthEvents', 'growthDays', 'growthPeople', 'growthSignups', 'growthVisibility', 'agentRunDays', 'agentClientDays', 'agentFirstActions', 'shareOfVoiceRuns', 'feedback', 'feedbackShots', 'siteReadCounts'],
   'a person\'s own rows that may name a slate they saw: removed with the account (fix/account-leftovers-1221)': ['joinedSlateHistory', 'classroomPosts', 'courseDrafts', 'courseResources', 'personalFacts', 'personalIdeas', 'personalSettings', 'personalTiles', 'userPersonalities', 'providerKeys'],
   'the library and courses: a published copy is its own, made to outlive its source': ['libraryItems', 'libraryVersions', 'libraryEvents', 'libraryCounters', 'learnCoursePacks', 'learnCertificates', 'learnProgress', 'learnAssignments', 'learnAssignmentMail', 'learnBuild', 'courseSuggestions', 'learnEnrollments', 'learnResponses', 'courseRatings', 'courseReports', 'learnEvidenceReports', 'learnEvidenceSchedules', 'learnReminders', 'learnTeamRules', 'learnMailOptOuts'],
@@ -48,7 +49,7 @@ const KEPT = {
   'the install and the servers': ['installHostnames', 'installPings', 'installRegistrations', 'installStats', 'instanceIdentity', 'selfhostFlows', 'startupLeases', 'systemSettings', 'relayServers', 'uploadRemovals', 'selfHostUpdateEvents'],
   'shared catalogs and look-ups': ['shapes', 'shapeGenerations', 'infographicPlans', 'cachedImages', 'iconPacks', 'nounProjectResults', 'nounProjectResultsMetaData', 'videoHelpGuides', 'videoHelpGuideLikes'],
   'recipes: an instance\'s, project\'s or owner\'s own rows (its notes on a slate go with the slate: recipeNotes)': ['recipeMigrationBackups', 'recipeMigrations', 'recipeInstances', 'recipeRuns', 'recipeGrants', 'recipeHooks', 'recipeDeliveries', 'recipeLedger', 'recipeInbox', 'recipeCards', 'recipeSettings', 'recipeInstalls'],
-  'shown to a page only, never stored': ['slateIdeaViews', 'slateVoteViews', 'joinedSlateRows', 'creativeSlateStates', 'nativePresentationStates', 'aiSurfacesStatus', 'liveSeats', 'roomReactions', 'learnInFlight', 'projectSlateChanges', 'projectLiveRoles', 'teamPeople'],
+  'shown to a page only, never stored': ['studentSomewhere', 'slateIdeaViews', 'slateVoteViews', 'joinedSlateRows', 'creativeSlateStates', 'nativePresentationStates', 'aiSurfacesStatus', 'liveSeats', 'roomReactions', 'learnInFlight', 'projectSlateChanges', 'projectLiveRoles', 'teamPeople'],
   'no longer written or read': ['featuredSlates', 'unicornFodder', 'archivedSlates', 'collaborators'],
   'Slatebox Live usage, per person': ['liveUsage', 'liveTickets'],
 }

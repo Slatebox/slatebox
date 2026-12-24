@@ -35,6 +35,10 @@ const { createWorkshopOperations } = await import(new URL("server/workshop-opera
 const { createRosterService } = await import(new URL("server/roster/service.mjs", app));
 const { readOneRosterZip } = await import(new URL("server/roster/oneroster-csv.mjs", app));
 const rosterStores = await import(new URL("../../scripts/fixtures/roster/memory-store.mjs", app));
+// Drawings (2026-12-21): the real service, with a drawing on file in the model's place and rows in memory
+const { createShapeService } = await import(new URL("server/shapes/shape-service.mjs", app));
+const { memoryCollection: drawingRows } = await import(new URL("../../scripts/fixtures/design-art/collection.mjs", app));
+const STICKER = readFileSync(new URL("../../scripts/fixtures/design-art/sticker-avocado.svg", app), "utf8");
 const { sampleZip } = await import(new URL("../../scripts/fixtures/roster/oneroster-sample.mjs", app));
 // Engine specifiers resolve through the app, so this file and the app's server code read one slateboxjs
 // copy: the root node_modules copy can be a different build on a dev machine, and the engine keeps
@@ -312,7 +316,33 @@ async function instance(t) {
     // copy forward (classes.copyForward): a slate copied into the new class, as the teacher's
     async copySlate({ source, owner, projectId, orgId }) { const _id = `copy${(rosterIds += 1)}`; await rosterStore.slates.insertOne({ ...source, _id, userId: owner._id, projectId, orgId }); return { slateId: _id }; },
   } });
-  const registry = createAppRegistry({ infographics: true, rooms: true, deps: {
+  // a design's drawings follow the design studio's setting: on here, as it was after
+  const studio = process.env.SLATEBOX_DESIGN;
+  process.env.SLATEBOX_DESIGN = "1";
+  t.after(() => { if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio; });
+  let drawingIds = 0;
+  const drawings = createShapeService({ shapes: drawingRows(), generations: drawingRows(), newId: () => `drawn${(drawingIds += 1)}`, model: "probe", run: (fn) => fn(), request: async () => ({ message: { content: STICKER } }) });
+  // photos people add through a link (their limits and page: scripts/photo-links.test.mjs)
+  const linkPhotos = [1, 2].map((n) => ({ _id: `lp${n}`, id: `lp${n}`, url: `https://files.example/2026/12/21/u_link_${n}.jpg`, width: 60, height: 40, addedAt: new Date(0) }));
+  let photoLink = null;
+  const photoLinks = {
+    start: async () => { photoLink ??= { token: "t".repeat(32), on: true, createdAt: new Date(0), endsAt: new Date(1), added: 2, most: 300, reports: 0 }; },
+    stop: async () => { photoLink.on = false; },
+    forSlate: async () => ({ link: photoLink, photos: linkPhotos.map(({ _id, ...photo }) => photo) }),
+    pick: async ({ ids }) => linkPhotos.filter((photo) => ids.includes(photo._id)),
+    placed: async (ids) => { for (const id of ids) linkPhotos.splice(linkPhotos.findIndex((photo) => photo._id === id), 1); },
+    remove: async ({ ids }) => { const before = linkPhotos.length; for (const id of ids) linkPhotos.splice(linkPhotos.findIndex((photo) => photo._id === id), 1); return before - linkPhotos.length; },
+  };
+  const pictureCredit = { id: "cma:1", title: "Lighthouse", source: "The Cleveland Museum of Art", license: "CC0 1.0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", page: "https://clevelandart.org/art/1" };
+  const registry = createAppRegistry({ infographics: true, rooms: true, photoLinks: true, deps: {
+    photoLinks,
+    photoAllowed: (url) => /^(\/files\/|https:\/\/files\.example\/)/.test(url),
+    fetchPicture: async () => ({ bytes: Buffer.from("photo") }),
+    pictures: {
+      search: async () => ({ items: [{ id: "cma:1", title: "Lighthouse", width: 60, height: 40, thumbnail: "", credit: pictureCredit }], more: false }),
+      take: async () => ({ key: "k", url: "/files/2026/12/21/u_owner_9.jpg", width: 60, height: 40, credit: pictureCredit }),
+      remove: async () => {},
+    },
     rooms,
     roomAsks: createRoomAsks({ collection: roomCollection("roomAsks") }),
     huddleLinks: createHuddleLinks({ openCall: async () => null, configured: () => null, appOrigin: () => "http://127.0.0.1" }),
@@ -320,6 +350,8 @@ async function instance(t) {
     photos: {
       store: async ({ userId, ext }) => { const key = `2026/12/03/u_${userId}_${roomFiles.size + 1}.${ext}`; roomFiles.set(key, true); return { key, url: `/files/${key}` }; },
       remove: async (key) => { roomFiles.set(key, false); },
+      clean: async (bytes) => ({ bytes, type: "image/jpeg", ext: "jpg", width: 60, height: 40 }),
+      limit: { take: () => true },
     },
     walkthroughs: {
       read: async (id) => walkthroughRows.get(id) || null,
@@ -586,8 +618,9 @@ async function instance(t) {
     // Custom shapes: drawing (a model) and the library have their own tests
     // (scripts/ai-shapes.test.mjs). Here: the routes and the calls.
     shapes: {
+      ...drawings,
       generate: async (who, input) => ({ requestId: "r1", cached: false, candidates: [{ candidateId: "c1", name: "Box", d: "M0 0H100V60H0Z", fillRule: "nonzero", aspect: 1.667, textBox: { x: 0.04, y: 0.07, w: 0.92, h: 0.86 }, describe: input.describe, who: who.userId }] }),
-      library: { list: async () => ({ shapes: [{ id: "s1", name: "Box", aspect: 1.667, fillRule: "nonzero", visibility: "private", mine: true, d: "M0 0H100V60H0Z" }] }), used: async () => {} },
+      library: { ...drawings.library, list: async () => ({ shapes: [{ id: "s1", name: "Box", aspect: 1.667, fillRule: "nonzero", visibility: "private", mine: true, d: "M0 0H100V60H0Z" }] }), used: async () => {} },
       icons: { search: async (who, input) => ({ icons: [{ iconId: "7", name: input.q, d: "M0 0H100V60H0Z", fillRule: "nonzero", aspect: 1.667, textBox: null, credit: { text: `${input.q} by Ann from Noun Project`, url: "https://thenounproject.com/icon/7/" }, license: null, who: who.userId }], hasMore: false, credit: { text: "Icons from Noun Project", url: "https://thenounproject.com" } }) },
       resolve: async (_who, shape) => (shape === "c1"
         ? { custom: { name: "Box", d: "M0 0H100V60H0Z", fillRule: "nonzero", aspect: 1.667, ref: { id: "s1", name: "Box" } }, libraryId: "s1" }
@@ -853,6 +886,23 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   assert.deepEqual([shaped.mode, shaped.shape.name], ["save", "Box"]);
   const boxed = (await stored("canvas")).nodes.find((n) => n.options.id === "b").options;
   assert.deepEqual([boxed.shape, boxed.shapeRef], ["custom", { id: "s1", name: "Box" }]);
+  // Drawings for a design: draw one, put it on the slate, find it again, rename it, give it other colors, take it out and back.
+  {
+    const { candidates: [avocado] } = await ok(`return slatebox.drawings.create({ describe: "a smiling avocado", kind: "sticker" })`);
+    const put = await ok(`return slatebox.drawings.place({ shareId: "canvas", candidateId: ${JSON.stringify(avocado.candidateId)} })`);
+    const [kept] = (await ok(`return slatebox.drawings.list({ q: "avocado" })`)).drawings;
+    assert.equal(kept.id, put.drawingId);
+    assert.equal((await ok(`return slatebox.drawings.update({ id: ${JSON.stringify(kept.id)}, title: "Avo" })`)).title, "Avo");
+    const placedTokens = async () => (await stored("canvas")).nodes.find((n) => n.options.id === put.noteId).options.artwork?.tokens ?? {};
+    const [worn] = Object.keys(await placedTokens());
+    if (worn) {
+      await ok(`return slatebox.drawings.recolor({ shareId: "canvas", colors: { ${JSON.stringify(worn)}: "#123456" } })`);
+      assert.equal((await placedTokens())[worn], "#123456");
+    } else assert.equal((await ok(`return slatebox.drawings.recolor({ shareId: "canvas", colors: { accent: "#123456" } })`)).changed, 0);
+    assert.equal((await confirmed(`return slatebox.drawings.remove({ id: ${JSON.stringify(kept.id)} })`, ["removes"])).ok, true);
+    assert.equal((await ok(`return slatebox.drawings.list({})`)).drawings.length, 0);
+    assert.equal((await ok(`await slatebox.drawings.update({ id: ${JSON.stringify(kept.id)}, restore: true }); return slatebox.drawings.list({})`)).drawings.length, 1);
+  }
   // Presentations: create one with Present's planner (a preview saves nothing and has no link).
   const made = await ok(`return slatebox.presentations.create({ shareId: "canvas", style: "calm", brief: "the risks" })`);
   assert.deepEqual([made.presentationId, made.version, made.link, made.automatic, made.mode], ["deck2", 2, "http://127.0.0.1/canvas/canvas?present=1", false, "save"]);
@@ -1039,6 +1089,24 @@ return { count: list.walkthroughs.length, summary: one.summary, said: one.chapte
   const added = await ok(`return slatebox.slates.addMedia({ shareId: "canvas", url: "https://youtu.be/dQw4w9WgXcQ", x: 900, y: 40 })`);
   assert.equal(added.media.id, "dQw4w9WgXcQ");
   assert.ok(added.nodeId);
+
+  // Photos and pictures (2026-12-21): an agent adds a photo by its address and finds pictures anyone may use, and has the
+  // slate's photo link: starting and stopping it, and the photos waiting. Deleting some waits for the person.
+  const snap = await ok(`return slatebox.slates.addPhoto({ shareId: "canvas", url: "https://pictures.example/dog.jpg", alt: "A dog", center: { x: 900, y: 600 } })`);
+  assert.ok(snap.nodeId);
+  assert.equal(roomFiles.size, 1, "the photo is stored");
+  roomFiles.clear(); // the QR picture's own file is counted further down
+  const [free] = (await ok(`return slatebox.pictures.search({ q: "lighthouse" })`)).pictures;
+  assert.equal(free.credit.license, "CC0 1.0");
+  assert.ok((await ok(`return slatebox.slates.addPicture({ shareId: "canvas", pictureId: "cma:1" })`)).nodeId);
+  const fonts = await ok(`return slatebox.fonts.list({ q: "tall poster", limit: 3 })`);
+  assert.equal(fonts.fonts.length, 3);
+  await confirmed(`return slatebox.photoLinks.start({ shareId: "canvas" })`, ["widens_access"]);
+  const waiting = await ok(`return slatebox.photoLinks.get({ shareId: "canvas" })`);
+  assert.deepEqual([waiting.link.on, waiting.photos.map((photo) => photo.id)], [true, ["lp1", "lp2"]]);
+  assert.equal((await ok(`return slatebox.photoLinks.place({ shareId: "canvas", photoIds: ["lp1"] })`)).nodeIds.length, 1);
+  assert.equal((await confirmed(`return slatebox.photoLinks.remove({ shareId: "canvas", photoIds: ["lp2"] })`, ["removes"])).removed, 1);
+  assert.equal((await ok(`return slatebox.photoLinks.stop({ shareId: "canvas" })`)).link.on, false);
 
   // The shared library (new): browse and use it, build and submit a component, review and publish it,
   // through scripts. The probe's owner is this server's only administrator, so it reviews its own
@@ -1633,6 +1701,17 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
   assert.ok((await done(`return slatebox.rosters.export({ connectionId: ${CONN} })`)).classes.length >= 1);
   await personsOnly(`return slatebox.rosters.deleteStudent({ connectionId: ${CONN}, studentId: "u1" })`);
   assert.equal((await done(`return slatebox.rosters.disconnect({ connectionId: ${CONN} })`)).status, "disconnected");
+
+  // A design: find one for the words, start it beside what the slate holds, check its page, and be told where its file is made.
+  {
+    const found = await ok(`return slatebox.designs.starters({ kind: "invitation", words: "a wedding invitation for Wren and Otis" })`);
+    assert.ok(found.starters.length > 0 && found.sizes.length > 0);
+    const started = await ok(`return slatebox.designs.start({ shareId: "canvas", kind: "invitation", words: "Wren and Otis are getting married, Saturday June 6 2027, 3 pm, in the orchard" })`);
+    assert.ok((await stored("canvas")).nodes.some((n) => /Wren/.test(n.options.text ?? "")));
+    const checked = await ok(`return slatebox.designs.check({ shareId: ${JSON.stringify(started.shareId)} })`);
+    assert.ok(Array.isArray(checked.pages));
+    assert.equal((await ok(`return slatebox.designs.export({ shareId: ${JSON.stringify(started.shareId)} })`)).file, null);
+  }
 
   assert.deepEqual([...called].sort(), [...defaultGenerated().methods.keys()].sort(), "every client method was called");
 });

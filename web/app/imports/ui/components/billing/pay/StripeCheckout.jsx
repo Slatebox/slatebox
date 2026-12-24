@@ -3,7 +3,7 @@ import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
 import { loadStripe } from '@stripe/stripe-js/pure'
 import { CheckoutElementsProvider, ExpressCheckoutElement, PaymentElement, useCheckoutElements } from '@stripe/react-stripe-js/checkout'
-import { PAY_FONTS, stripeAppearance } from './appearance.mjs'
+import { payFonts, stripeAppearance } from './appearance.mjs'
 import { FieldSkeleton, Fine, OrLine, PayAlert, PayButton, SheetBody, SheetFooter, Totals } from './SheetParts'
 import { COPY, FIELDS } from './sheet-machine.mjs'
 
@@ -168,7 +168,7 @@ export default function StripeCheckout({ publishableKey, clientSecret = null, re
     <CheckoutElementsProvider
       key={clientSecret}
       stripe={stripeFor(publishableKey)}
-      options={{ clientSecret, elementsOptions: { appearance, fonts: PAY_FONTS } }}
+      options={{ clientSecret, elementsOptions: { appearance, fonts: payFonts(window.location.origin) } }}
     >
       <CheckoutBody {...rest} />
     </CheckoutElementsProvider>

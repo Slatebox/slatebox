@@ -6,6 +6,7 @@ import { ActionError, errorBody, problem, requestFault } from './errors.mjs'
 import { pathParams } from './registry.mjs'
 import { buildOpenApi } from './openapi.mjs'
 import { buildServedClient } from './client-render.mjs'
+import { inClient, inReference } from './studio-gate.mjs'
 import { declaredProperty, resolveRef } from './schema.mjs'
 import { principalFromVisitor } from './principal.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
@@ -88,6 +89,26 @@ export function servedOpenApi(doc, origin) {
   return { ...doc, servers: [{ url: base + '/api/v1' }] }
 }
 
+/** The document without the routes of a part that is off on this server (studio-gate.mjs): a visitor reads of nothing that is not here. */
+export function openApiHere(doc, registry) {
+  const off = registry.list().filter((action) => action.mounts.http && !inReference(action.id, registry.turnedOn))
+  if (!off.length) return doc
+  const paths = { ...doc.paths }
+  for (const { mounts: { http } } of off) {
+    const { [http.method.toLowerCase()]: _off, ...rest } = paths[http.path]
+    if (Object.keys(rest).length) paths[http.path] = rest
+    else delete paths[http.path]
+  }
+  return { ...doc, paths }
+}
+/** The served client in the same way: its methods, and their typed tools. */
+export const clientHere = (client, registry) => {
+  const ids = new Map(client.methods.map(({ name, id }) => [name, id])), here = (name) => inClient(ids.get(name) ?? name, registry.turnedOn)
+  // (the words a method is asked for in are for the studio's search of describe: client-render.mjs)
+  const shown = registry.turnedOn('designs.starters') ? (method) => method : ({ words: _words, ...method }) => method
+  return { ...client, methods: client.methods.filter(({ name }) => here(name)).map(shown), typed: client.typed.filter(({ method }) => here(method)) }
+}
+
 // authenticate(req) -> principal or null. express is passed in so this module loads without it.
 // forwardedCount: the number of proxies in front of the app (default HTTP_FORWARDED_COUNT).
 // A public read (publicCache) answered to a visitor: cacheable, and readable from any origin
@@ -118,7 +139,7 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
   })
   router.get('/openapi.json', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store')
-    res.json(servedOpenApi(openApi, origin?.()))
+    res.json(servedOpenApi(openApiHere(openApi, registry), origin?.()))
   })
   // This server's own exec client: the methods a token may call here (enterprise actions included where they run)
   // and their typed MCP tools, as data. The published slatebox-mcp package and the slatebox CLI read it at start, so
@@ -129,7 +150,7 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
   router.get('/client.json', (_req, res) => {
     servedClient ??= buildServedClient(registry)
     res.setHeader('Cache-Control', 'no-store')
-    res.json(servedClient)
+    res.json(clientHere(servedClient, registry))
   })
   // The actions' own routes sit in a router of their own, ahead of the 404 below.
   const actionRoutes = express.Router()

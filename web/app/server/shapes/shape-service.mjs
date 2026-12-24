@@ -5,6 +5,8 @@
 // server/shapes/meteor.js supplies the stores, the model request and the meter. The presentation styles use the same service.
 import { NODE_KEYS, notePos } from 'slateboxjs/operations'
 import { CANDIDATE_TTL_MS, DRAWINGS_PER_HOUR, GENERATION_TTL_MS, ShapeProblem, generateShapes } from './shape-core.mjs'
+import { generateDrawings } from './drawing-core.mjs'
+import { createDrawingPlaces, createMemoryPlaces } from './drawing-places.mjs'
 import { createShapeLibrary } from './shape-library.mjs'
 import { prepareShape } from 'slateboxjs/shapes'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
@@ -23,7 +25,7 @@ const BUILTIN_DEFAULT = Object.freeze([
 ])
 
 /**
- * deps: { shapes (collection), generations (collection), request, run, model?, newId, now?, builtins?,
+ * deps: { shapes (collection), generations (collection), places (collection: the hourly limit), request, run, model?, newId, now?, builtins?,
  *         drawingsPerHour?, icons? (createIconSearch: The Noun Project's icons as shapes) }
  */
 export function createShapeService(deps) {
@@ -39,20 +41,35 @@ export function createShapeService(deps) {
   // The hourly drawing limit, kept in the store every pod shares, so it holds for every
   // surface (canvas, chat, exec, MCP, HTTP) and across pods.
   const perHour = deps.drawingsPerHour ?? DRAWINGS_PER_HOUR
-  const allowDrawing = deps.generations
-    ? async (principal) =>
-      (await deps.generations.countDocuments({ userId: principal.userId, createdAt: { $gte: new Date(now().getTime() - 60 * 60 * 1000) } })) < perHour
-    : null
-  const drawDeps = { request: deps.request, run: deps.run, cache, model: deps.model, newId: deps.newId, now, allowDrawing }
+  const places = deps.places ? createDrawingPlaces({ places: deps.places, perHour, newId: deps.newId, now }) : createMemoryPlaces({ perHour, now })
+  const drawDeps = { request: deps.request, run: deps.run, cache, model: deps.model, newId: deps.newId, now, places, allowTries: deps.allowTries === true, spent: deps.spent, requestSpent: deps.requestSpent, spentUp: deps.spentUp, stoppedAtCeiling: deps.stoppedAtCeiling }
 
-  async function findCandidate(principal, candidateId) {
-    if (!deps.generations || typeof candidateId !== 'string') return null
-    const doc = await deps.generations.findOne({
+  const generationOf = async (principal, candidateId) => (deps.generations && typeof candidateId === 'string'
+    ? deps.generations.findOne({
       'candidates.candidateId': candidateId,
       createdAt: { $gte: new Date(now().getTime() - CANDIDATE_TTL_MS) },
       $or: [{ userId: principal.userId }, ...(principal.teamId ? [{ teamId: principal.teamId }] : [])],
     })
+    : null)
+
+  // A drawn picture by its candidateId (drawings.create), for as long as it is kept, or one of the person's kept drawings
+  // ("lib:<id>", shape-library.mjs), which stay.
+  async function drawing(principal, candidateId) {
+    if (typeof candidateId === 'string' && candidateId.startsWith('lib:')) {
+      const kept = await library.getDrawing(principal, candidateId.slice(4))
+      if (!kept) throw new ShapeProblem('not_found', 'That drawing is not in your drawings. drawings.list names them.', 404)
+      return { candidateId, ...kept }
+    }
+    const doc = await generationOf(principal, candidateId)
+    const found = doc?.kind === 'drawing' ? doc.candidates.find((c) => c.candidateId === candidateId) : null
+    if (!found) throw new ShapeProblem('not_found', 'That drawing is no longer kept. Draw it again with drawings.create.', 404)
+    return found
+  }
+
+  async function findCandidate(principal, candidateId) {
+    const doc = await generationOf(principal, candidateId)
     if (!doc) return null
+    if (doc.kind === 'drawing') throw new ShapeProblem('invalid_request', 'That is a drawing, not an outline: drawings.place puts it on a slate.')
     const candidate = doc.candidates.find((c) => c.candidateId === candidateId)
     return candidate ? { candidate, describe: doc.describe, model: doc.model, own: doc.userId === principal.userId } : null
   }
@@ -110,7 +127,7 @@ export function createShapeService(deps) {
 
   const noun = deps.icons || {
     configured: false,
-    search: async () => { throw new ShapeProblem('icons_not_set_up', 'Icon search is not set up on this server. Create a shape with AI instead.', 503) },
+    search: async () => { throw new ShapeProblem('icons_not_set_up', 'Icon search is not set up on this server. Create a shape with the agent instead.', 503) },
   }
   // Icon search covers the packs: their matches come first, need no key and cost no API call.
   // Without a Noun Project key the packs still answer; with none matching either, the search says
@@ -153,6 +170,31 @@ export function createShapeService(deps) {
       return { shapes: packMatches(input.q, limit) }
     },
     generate: (principal, input) => generateShapes({ principal, ...input }, drawDeps),
+    /** Draw full-color pictures from a description, or change one (drawing-core.mjs). */
+    draw: (principal, input) => generateDrawings({ principal, ...input }, { ...drawDeps, run: deps.runDrawing ?? deps.run }),
+    drawing,
+    /**
+     * Keep a drawing that was put on a slate in the person's drawings, so it can be used again on any slate. Never a
+     * reason for the placing to fail: a full library says so in `problem`. → { id, problem }
+     */
+    async keepDrawing(principal, candidateId) {
+      try {
+        if (String(candidateId).startsWith('lib:')) {
+          await library.used(principal, candidateId.slice(4))
+          return { id: candidateId, problem: null }
+        }
+        const doc = await generationOf(principal, candidateId)
+        const found = doc?.kind === 'drawing' ? doc.candidates.find((c) => c.candidateId === candidateId) : null
+        if (!found) return { id: null, problem: null }
+        const kept = await library.saveDrawing(principal, { ...found, describe: doc.describe, model: doc.model })
+        return { id: `lib:${kept.id}`, problem: null }
+      } catch (error) {
+        if (error instanceof ShapeProblem) return { id: null, problem: error.message }
+        throw error
+      }
+    },
+    /** Whether this person has a drawing left in the hour, without taking it. */
+    roomToDraw: (principal) => drawDeps.places.room(principal.userId),
     /**
      * Find a shape by words, or draw one (count 1) when the library has none. Used by the chat
      * ("make these notes rockets"). → { shape: 'lib:<id>', name, generated }

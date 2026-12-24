@@ -113,7 +113,7 @@ test('subsets: open-license theme fonts only, one per face, cached; without font
   assert.deepEqual(calls, ['ABC', '62%'], 'the second Inter 700 "ABC" comes from the cache')
   const whole = await subsetFonts([{ family: 'Lora', weight: 400, style: 'normal', characters: 'Zz' }], { fontsDir, subset: async () => null })
   assert.equal(whole.subset, false)
-  assert.equal(Buffer.from(whole.fonts[0].woff2Base64, 'base64').length, readFileSync(`${fontsDir}lora/lora-latin-400-normal.woff2`).length)
+  assert.equal(Buffer.from(whole.fonts[0].woff2Base64, 'base64').length, readFileSync(`${fontsDir}lora/roman.woff2`).length)
   assert.deepEqual((await subsetFonts([], { fontsDir })).fonts, [])
 })
 

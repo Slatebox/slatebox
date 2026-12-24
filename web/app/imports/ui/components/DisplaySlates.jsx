@@ -27,6 +27,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import promisify from '../../api/client/promisify'
 import { forgetOwnName } from '../../api/client/offlineDevice'
 import CONSTANTS from '../../api/common/constants'
+import { designHere } from '../../api/common/design/flag.mjs'
 import getUserName from '../../api/common/getUserName'
 import { useTranslator, getTranslation } from '../common/i18n'
 import { COURSE_SLATES_HINT, courseSlatesLabel } from '../../api/common/course-slates.mjs'
@@ -431,7 +432,7 @@ export default function DisplaySlates({
       showSearch
       searchOptions={tags.map((t) => t.tag)}
       // New, among slates already made: a blank slate (the first run is for Create slate before any).
-      onAdd={() => history('/new?empty=1')}
+      onAdd={() => history(designHere() ? '/new' : '/new?empty=1')}
       onSearchInputChange={filterSlates}
       // A project page has its own selection (checkboxes, Ctrl/Cmd+A, Move to…) and lists every
       // slate of the project: no second Select all, no bulk delete, no Private filter it ignores.

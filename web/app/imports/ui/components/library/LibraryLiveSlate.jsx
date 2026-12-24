@@ -16,6 +16,8 @@ import { loadSlateFaces } from '../presentations/slateFaces.mjs'
 import { PlayLoading } from '../SlateLoading'
 import { composeCamera } from '../../common/gpuCamera.mjs'
 import { frameRegion } from './previewFrame.mjs'
+import { openOnRegion } from '../../../api/common/open-on.mjs'
+import { isPhoneView } from '../../../api/common/workshop-phone-view.mjs'
 import { loadSlateInSlices } from '../../../api/client/slate-load-slices.mjs'
 import { followWebLink } from '../../../api/common/web-link.mjs'
 import { browserPause, runInSlices } from '../../../api/client/boot-slices.mjs'
@@ -101,13 +103,17 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       const recenter = (slate.nodes?.allNodes || []).map((node) => () => { try { node.centerText?.() } catch { /* a note without words */ } })
       await runInSlices(recenter, () => {}, { pause, now, budget: LIVE_SLATE_SLICE.ms, hidden: () => Boolean(doc.hidden) })
       if (!alive) return
-      // the frame asked for (a presentation's first step), as large as the box allows; else the whole slate
+      // the frame asked for (a presentation's first step) or the page a phone opens on, as large as the box allows; else
+      // the whole slate
       const show = () => {
         const notes = (slate?.nodes?.allNodes || []).map((node) => {
           const o = node.options || {}
           return { id: o.id, x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width, height: o.height }
         })
-        const region = frame ? frameRegion(notes, frame, { width: host.clientWidth, height: host.clientHeight }) : null
+        // a slate that names the page it opens on shows that page in a box as narrow as a phone (open-on.mjs)
+        const page = isPhoneView(host.clientWidth) && openOnRegion(json) ? [json.options.openOn] : null
+        const region = frame ? frameRegion(notes, frame, { width: host.clientWidth, height: host.clientHeight })
+          : page && frameRegion(notes, page, { width: host.clientWidth, height: host.clientHeight })
         if (region && slate?.fitToWidth) slate.fitToWidth(region, 0, 8)
         else slate?.fitToContent?.()
       }

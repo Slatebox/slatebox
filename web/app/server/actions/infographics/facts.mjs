@@ -7,7 +7,7 @@ import { problem } from '../errors.mjs'
 import { loadSlate } from '../slate-access.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
 import { editableSlate, refuseOwnDrawing } from '../slate-import-core.mjs'
-import { CITE_KEY, CITE_SOURCE_KINDS, CITE_STATUS, SLATE_KEY } from '../../../imports/api/common/infographics/contract.mjs'
+import { CITE_KEY, CITE_MAX_FACTS, CITE_SOURCE_KINDS, CITE_STATUS, SLATE_KEY } from '../../../imports/api/common/infographics/contract.mjs'
 import { citeOfNode, citeSource, citesOf, parseNumber, readRecord, replaceDisplay, showsDisplay } from '../../../imports/api/common/infographics/model.mjs'
 import { installedSupport } from '../../../imports/api/common/infographics/compile.mjs'
 import { landOnSlate } from '../../infographics/land.mjs'
@@ -65,7 +65,7 @@ export function factEdit(slate, factId, { display, source }, { support = install
     if (changedNumber && cited.display && showsDisplay(text, cited.display)) changes.text = replaceDisplay(text, cited.display, nextDisplay)
     if (support[CITE_KEY]) {
       const cite = citeOfNode(o) || { facts: [] }
-      const facts = cite.facts.some((f) => f.id === factId) ? cite.facts.map((f) => (f.id === factId ? { ...fact, text: f.text || fact.text } : f)) : [...cite.facts, fact]
+      const facts = cite.facts.some((f) => f.id === factId) ? cite.facts.map((f) => (f.id === factId ? { ...fact, text: f.text || fact.text } : f)) : cite.facts.length < CITE_MAX_FACTS ? [...cite.facts, fact] : cite.facts
       changes[CITE_KEY] = { facts: facts.map(({ noteIds, ...f }) => f) }
     }
     if (Object.keys(changes).length) operations.push({ kind: 'update_nodes', target: { ids: [String(noteId)] }, changes })

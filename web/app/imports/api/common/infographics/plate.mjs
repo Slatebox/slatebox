@@ -67,7 +67,11 @@ export function illustratedPlan(sections, base) {
     const text = match[8].trim().replace(ref, (token, id) => {
       const fact = base.facts.get(id)
       return fact && (fact.status !== 'unsourced' || fact.approved) ? fact.display : token
-    })
+      // a fact's id left beside its words with no braces ("CALL: 555-0142 f5") is the program's mark, never theirs
+    }).replace(/(?:^|\s)(f\d{1,3})(?=$|[\s.,;:)])/g, (token, id) => {
+      const fact = base.facts.get(id)
+      return !fact ? token : match[8].trim() === id ? String(fact.display ?? '') : ''
+    }).trim()
     if (!text || /[{}<>]/.test(text) || x < 7 || y < 7 || w < 16 || x + w > 1073) return null
     const advance = lineWidth(text, { family: 'Arial', weight: bold ? 700 : 400, size: 1 })
     const size = Math.min(130, requested, Math.floor(w / (advance * 1.025)))

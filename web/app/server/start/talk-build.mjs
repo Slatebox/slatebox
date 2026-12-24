@@ -1,7 +1,7 @@
 // Building the plan a start conversation ended with, on the slate it was talked through beside (slate mode of
 // server/start/interview-core.mjs). No Meteor: server/start/meteor.js wires the real dependencies, the tests use
 // stand-ins. The plan is the one the server kept on the slate (options.startTalk.plan), never one the page sends.
-//   build(principal, { shareId, auto }) → { boards, drawBrief }
+//   build(principal, { shareId, auto }) → { boards, drawBrief, design? } (design: ["flyer"] when that is what the drawing is)
 //     auto: the page built it on its own when its countdown ran out (growth tick 61), not on a press; it says which in
 //     the first-change step, with how long after the slate opened (talk.openedAt) the build came.
 //     its smart components and printable pages are drafted (draftBoards, the tile build's own drafting, gated the
@@ -16,6 +16,7 @@
 // Once the boards are on the slate the talk is over (startTalk.state 'built'): Ask Slatebox is its usual self, with
 // the talk kept above it.
 import { StartError } from '../../imports/api/common/start-interview.mjs'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { TILE_WORDS } from '../../imports/api/common/personal-tiles.mjs'
 import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
@@ -57,7 +58,9 @@ export function drawBriefOf(plan) {
   // an infographic board only where infographics are turned on (a plan made before they were turned off draws nothing)
   const board = (plan?.boards || []).find((item) => item.kind === 'slate' || (item.kind === 'infographic' && infographicsHere()))
   if (!board) return null
-  const brief = String(board.brief || '').replace(/[<>]/g, '').trim()
+  // a design's is the person's own words, kept to the letter ("kids <5 free")
+  const said = String(board.brief || '')
+  const brief = (board.design ? said : said.replace(/[<>]/g, '')).trim()
   if (!brief) return null
   if (board.kind === 'infographic') return (/^make an infographic\b/i.test(brief) ? brief : `Make an infographic: ${brief}`).slice(0, 1200)
   return (/^draw\b/i.test(brief) ? brief : `Draw ${brief.charAt(0).toLowerCase()}${brief.slice(1)}`).slice(0, 1200)
@@ -92,6 +95,7 @@ export function createTalkBuild(deps) {
     const plan = talk.plan
     if (!plan?.boards?.length) throw fail(409, 'no_plan', 'There is no plan to build yet. Answer the question above, or ask for the plan.')
     const drawBrief = drawBriefOf(plan)
+    const design = designHere() ? plan.boards.find((board) => board.design)?.design : null
     if (talk.state === 'built') return { boards: 0, drawBrief: null, built: true }
     const boards = plan.boards.filter((board) => board.kind === 'component' || board.kind === 'grid')
     // boards already added in an earlier try that stopped part way stay; only the rest are drafted and added
@@ -125,13 +129,13 @@ export function createTalkBuild(deps) {
         await release()
       }
     }
-    await deps.setTalk(shareId, { state: 'built', builtAt: new Date(now()), ...(drawBrief && { drawBrief }) })
+    await deps.setTalk(shareId, { state: 'built', builtAt: new Date(now()), ...(drawBrief && { drawBrief }), ...(design && { design }) })
     deps.event?.(user, 'start-built')
     // the first change on the slate (growth tick 61): once per account (the funnel keeps the first), with how long it took
     const opened = talk.openedAt instanceof Date ? talk.openedAt.getTime() : Number(talk.openedAt)
     const kind = opened > 0 ? firstChangeKind('talk', auto === true ? 'auto' : 'press', now() - opened) : null
     if (kind) deps.event?.(user, 'first-change', kind)
-    return { boards: added.length, drawBrief }
+    return { boards: added.length, drawBrief, ...(design && { design }) }
   }
 
   /** A guest refused at Build: the job board their words name, on this slate (once), and the way on. */

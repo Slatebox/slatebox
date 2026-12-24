@@ -6,6 +6,7 @@
 // and the conversation on a new slate (server/start/interview-core.mjs), so all three agree on one reading.
 
 import { infographicsHere } from './infographics/flag.mjs'
+import { designHere } from './design/flag.mjs'
 
 /**
  * The kinds a person may name, each with the plan board that makes it: a drawing on the slate (slate) or a smart
@@ -81,7 +82,8 @@ function mentions(text) {
 /**
  * The kind the person names, or null: { id, label, board }. The one they ask it to become ("into a mind map") first,
  * else the first they name ("a mind map of our kanban process" is a mind map); a bare "diagram" only when nothing more
- * specific is named; a kind they turn down ("not a kanban") never.
+ * specific is named; a kind they turn down ("not a kanban") never. With designs on, a poster is `open`: one of facts is an
+ * infographic and one to hang up is a drawing, and the agent says which.
  */
 export function namedKind(text) {
   const found = mentions(text)
@@ -90,7 +92,7 @@ export function namedKind(text) {
   const pool = strong.length ? strong : found
   const pick = pool.find((item) => item.target) ?? pool[0]
   const { id, label, board } = pick.kind
-  return { id, label, board }
+  return { id, label, board, ...(designHere() && /^posters?$/i.test(pick.text) && { open: true }) }
 }
 
 /** The kind named in a talk: the person's latest turn that names one (they may change their mind), else null. */
@@ -117,7 +119,7 @@ export const namesDrawing = (text) => namedKind(text)?.board === 'slate' || name
 
 // what their words are about, with the kind and the asking taken off: "Make a mind map for our team offsite: goals"
 // → "our team offsite: goals"
-const ASKING = /^(?:(?:please|can you|could you|i need|we need|i want|we want|help me|let'?s|give me|show me)\s+)*(?:(?:make|create|build|draw|start|sketch|design|map out|put together|do|prepare|generate)\s+)?(?:me\s+|us\s+)?(?:an?\s+|the\s+|our\s+|my\s+|one\s+|simple\s+|quick\s+|clear\s+|visual\s+)*/i
+export const ASKING = /^(?:(?:please|can you|could you|i need|we need|i want|we want|help me|let'?s|give me|show me)\s+)*(?:(?:make|create|build|draw|start|sketch|design|map out|put together|do|prepare|generate)\s+)?(?:me\s+|us\s+)?(?:an?\s+|the\s+|our\s+|my\s+|one\s+|simple\s+|quick\s+|clear\s+|visual\s+)*/i
 export function kindTopic(text, kind) {
   const words = String(text ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()
   const named = kind ? BY_ID[kind.id] : null
@@ -130,7 +132,7 @@ export function kindTopic(text, kind) {
 
 const MAX_BRIEF = 1200
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1).replace(/\s+\S*$/, '')}…` : text)
-const BOARD_NAME = { min: 3, max: 40 }
+export const BOARD_NAME = { min: 3, max: 40 }
 const nameFor = (plan, kind) => {
   const title = String(plan?.title ?? '').trim()
   const name = title.length >= BOARD_NAME.min ? cut(title, BOARD_NAME.max) : kind.label.charAt(0).toUpperCase() + kind.label.slice(1)
@@ -160,7 +162,7 @@ const mentionsKind = (text, kind) => new RegExp(BY_ID[kind.id].pattern.source, '
  * they named is a slate board whose brief names it; a kanban or a retro is a smart component.
  */
 export function planKindProblem(plan, kind) {
-  if (!plan || !kind) return null
+  if (!plan || !kind || kind.open) return null
   const boards = Array.isArray(plan.boards) ? plan.boards : []
   if (kind.board === 'infographic') {
     if (boards.some((board) => board.kind === 'infographic')) return null

@@ -141,6 +141,8 @@ export function createExecService({
     confirm,
     idempotencyKey,
     writableShareIds = null,
+    // actions this run may not call, with why ({ actionId: words }): the server's own to set, like wallMs
+    refuses = null,
     // a longer wall clock for one run, set only by the server for its own program (the conversation's
     // infographics.create: exec-chat.mjs); never read from a caller's input (actions/exec-run.mjs names its fields)
     wallMs = null,
@@ -164,7 +166,7 @@ export function createExecService({
         confirmation = { id: confirm, fingerprints: claimed.fingerprints || [], used: new Set() }
       }
       const ctx = gate.newContext({
-        execId, principal, surface, mode, execKey, codeSha256, intent, confirmation, writableShareIds,
+        execId, principal, surface, mode, execKey, codeSha256, intent, confirmation, writableShareIds, refuses,
       })
       // Every call the script starts is tracked until it settles, so a call still running when
       // the script ends is waited for (and listed), never lost from the answer or the record.

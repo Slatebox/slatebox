@@ -1,8 +1,13 @@
 import { postersIn } from '../media/media-lookup.mjs'
 import { vendorIconAt } from '../../imports/api/common/vendor-icons/index.mjs'
 
-/** Every photo a plan names (a photo note added). */
-export const photosIn = (plan) => (plan?.operations || []).filter((op) => op?.photo !== undefined).map((op) => op.photo?.url)
+/** Every photo a plan names: a photo note added, or another picture on a note (null takes one off and names none). */
+export const photosIn = (plan) => (plan?.operations || [])
+  .flatMap((op) => [op?.photo, op?.kind === 'update_nodes' ? op.changes?.photo : undefined])
+  .filter((photo) => photo !== undefined && photo !== null)
+  .map((photo) => photo?.url)
+/** Whether a plan puts another picture on a note, or takes one off. */
+const setsPicture = (plan) => (plan?.operations || []).some((op) => op?.kind === 'update_nodes' && op.changes && Object.hasOwn(op.changes, 'photo'))
 /** Every background picture a plan sets (update_slate background.picture). */
 export const backgroundPicturesIn = (plan) => (plan?.operations || [])
   .filter((op) => op?.kind === 'update_slate' && op.changes?.background?.picture !== undefined)
@@ -15,9 +20,11 @@ import { ref, shareIdInput } from './slate-schemas.mjs'
 import { isWorkshopOperation } from '../workshop-operation-api.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { applyAddComponent, isAddComponentPlan } from './component-add-op.mjs'
+import { splitRun } from '../common/run-plan.mjs'
+import { designKeysRefusal } from '../common/design-fields.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
-import { fieldsDiff, realSizeSentence, solidsRefusal, space3dOf, splitRunPlan } from '../common/solid-fields.mjs'
+import { fieldsDiff, realSizeSentence, solidsRefusal, space3dOf } from '../common/solid-fields.mjs'
 import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { conflictWords, SlateSaveConflict } from '../slate-save-core.mjs'
@@ -31,6 +38,9 @@ import { besideBoardsPlan } from './beside-boards.mjs'
 import { deOverlapPlan, protectedPagePlan } from './drawing-keep-clear.mjs'
 import { answerKeysOf } from '../learn/split.mjs'
 import { splitAnswerKeys } from '../../imports/api/common/learn/quiz.mjs'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
+import { PHOTOS_OFF } from './studio-gate.mjs'
+import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
 
 // Where update_slate's keys are stored: the fields the engine applier writes on
@@ -164,8 +174,13 @@ export async function showAgent(principal, slate, body, deps) {
 export const EXPECTED_REVISION_REQUIRED =
   'expectedRevision is required: send the revision slates.get returned (GET /api/v1/slates/{shareId}). A workshop or map edit carries it in its plan operation instead.'
 // unset: an undo or redo (stepOf) may take a line's label position or size off again (CONNECTOR_UNSET_KEYS).
-// engine: more of the engine's options (noteLeast, for a plan that is neither an undo nor kept).
-function applyPlanTo(deps, target, plan, userMessage, requireMatches, unset = false, engine = noteLeast()) {
+// back: an undo or redo, made from this server's own record of what the slate showed: a picture that was on a note comes back
+// with it, wherever it is from (one chosen from a picture search is another site's), and never stops the rest coming back.
+// asWas: what was made earlier (an undo, a redo, a kept suggestion): notes as small as they were then (noteLeast).
+function applyPlanTo(deps, target, plan, userMessage, requireMatches, { unset = false, back = unset, kept = false, asWas = back || kept } = {}) {
+  // Another picture on a note that is there is the design studio's (studio-gate.mjs): off, no plan may set one. What was on
+  // the slate while it was on still comes back with an undo, and a kept suggestion still lands.
+  if (!back && !kept && !designHere() && setsPicture(plan)) throw problem(501, 'not_available', PHOTOS_OFF)
   // A video note's poster must be a picture this app stored: never another host's address (every
   // viewer's browser would fetch it) nor another path on the app.
   if (deps.posterAllowed && postersIn(plan).some((poster) => !deps.posterAllowed(poster)))
@@ -173,15 +188,18 @@ function applyPlanTo(deps, target, plan, userMessage, requireMatches, unset = fa
   // A photo note's picture must be one this app stored (slates.addPhoto stores it): never another
   // host's address nor another path on the app.
   // A vendor icon (AWS, Azure, Google Cloud, Kubernetes) is a file this app serves as it came: a photo note may show it.
-  if (deps.photoAllowed && photosIn(plan).some((url) => !vendorIconAt(url) && !deps.photoAllowed(url)))
+  if (!back && deps.photoAllowed && photosIn(plan).some((url) => !vendorIconAt(url) && !deps.photoAllowed(url)))
     throw problem(400, 'invalid_operation_plan', 'A photo note\'s picture must be a photo Slatebox stored. Add photos with slates.addPhoto, which stores them.')
   // A background picture is an https address (the engine refuses any other scheme) or, on this
   // app, a file a person uploaded: never another path on the app.
   if (deps.photoAllowed && backgroundPicturesIn(plan).some((url) => typeof url === 'string' && url.startsWith('/') && !deps.photoAllowed(url)))
     throw problem(400, 'invalid_operation_plan', 'A background picture is an https address or a picture a person uploaded to Slatebox (/files/...).')
+  // A design's new look reaches the notes that wear it and its drawings in the same step (an undo writes them back itself).
   try {
+    const named = (op) => deps.applySlateOperationPlanToJSON(target, { message: 'Which notes?', operations: [op] }, { requireMatches: false }).report?.updated ?? []
+    const whole = !unset && designHere() ? withWholeLook(target?.nodes, plan, { named }) : plan
     // A save refuses an operation that matched nothing (409 no_match); a preview reports it.
-    return deps.applySlateOperationPlanToJSON(target, plan, { ...engine, userMessage, requireMatches, ...(unset && { unset: true }) })
+    return deps.applySlateOperationPlanToJSON(target, whole, { ...(asWas ? {} : noteLeast()), userMessage, requireMatches, ...(unset && { unset: true }) })
   } catch (error) {
     // The engine's own refusals (no_match, id_taken, connector_limit, ambiguous_selector)
     // carry a status, a code and details; the caller reads them as sent.
@@ -236,9 +254,9 @@ function applyOrRefuseDeleted(apply, target, current, plan, expected) {
   refuseDeleted(current, plan, expected, applied.report?.created)
   return applied
 }
-/** A caller's own plan that sets anything for 3D is refused while 3D is off (solids/flag.mjs). */
-function refuseSolidsWhileOff(plan) {
-  const off = solidsRefusal(plan)
+/** A caller's own plan that sets anything for 3D, or what a note is in a design, is refused while that is off (solids/flag.mjs, design/flag.mjs). */
+function refuseWhileOff(plan) {
+  const off = solidsRefusal(plan) ?? designKeysRefusal(plan)
   if (off) throw problem(off.status, off.code, off.message)
 }
 
@@ -283,9 +301,9 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
   // update_slate never writes it (it could approve its own numbers or reset the hero count).
   if (principal.kind === 'agent' && !recordWrite && !attribution?.kept && !stepOf && (plan?.operations || []).some((op) => op?.kind === 'update_slate' && op.changes && Object.hasOwn(op.changes, 'infographic')))
     throw problem(403, 'infographic_record', 'An infographic changes through infographics.update (update_infographic), not update_slate.')
-  // (what was stored or suggested while 3D was on still goes back, or lands, with it off)
-  if (!attribution && !stepOf) refuseSolidsWhileOff(plan)
-  const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview', Boolean(stepOf), attribution || stepOf ? {} : noteLeast())
+  // (what was stored or suggested while 3D or the studio was on still goes back, or lands, with it off)
+  if (!attribution && !stepOf) refuseWhileOff(plan)
+  const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview', { unset: Boolean(stepOf), back: Boolean(stepOf || attribution?.undo), kept: Boolean(attribution?.kept), asWas: Boolean(attribution || stepOf) })
   // built: the revision the plan was applied on, when newer than the one the caller read.
   // refused: the drawings that can't be read, which the save leaves out (common/plain-stored.mjs).
   const respond = (result, revision, built = expectedRevision, refused = null) => ({
@@ -378,7 +396,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     slateShareId: slate.shareId,
     idempotencyKey: idempotencyKey || null,
     revision: saved.revision,
-    ...splitRunPlan(result.materializedPlan, result.slate),
+    ...splitRun(result.materializedPlan, result.slate),
     userMessage,
     report: result.report,
     response: { ...response, mode },
@@ -412,7 +430,7 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   const { plan, userMessage = '', expectedRevision } = input
   if (expectedRevision === undefined)
     throw problem(400, 'invalid_request', EXPECTED_REVISION_REQUIRED, { details: { field: 'expectedRevision' } })
-  refuseSolidsWhileOff(plan)
+  refuseWhileOff(plan)
   const settingOps = (plan?.operations || []).filter((operation) => operation?.kind === 'update_slate')
   if (settingOps.some(({ changes }) => !changes || Object.keys(changes).join() !== 'space3d'))
     throw problem(409, 'needs_direct_edit', SETTINGS_NEED_DIRECT)
@@ -481,7 +499,7 @@ function withGrammar(handler) {
   return async (principal, sent, ctx) => {
     const slate = ctx.resource
     // before the grammar, which would answer a key it does not know in words of its own
-    if (toCanvasCore(sent.plan)) refuseSolidsWhileOff(sent.plan)
+    if (toCanvasCore(sent.plan)) refuseWhileOff(sent.plan)
     const input = isAddComponentPlan(sent.plan) ? sent : readGrammar(sent, slate)
     try {
       return await handler(principal, input, ctx)

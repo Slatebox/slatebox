@@ -30,6 +30,7 @@ import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { deleteOwnedSlate, embedViewerOrigin, generateSlateShareId, slateOpenStores } from '../methods/slates'
 import { canCommentSlate, canReadComments, deckAuthorMayKeep } from '../common/slate-access'
 import { resolvePresentationSlate } from '../methods/creative-slates'
+import { searchPicturesFor, usePicture } from '../methods/images'
 import { slateSaveCore } from '../slate-save'
 import { replacedValues } from '../replaced-values-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
@@ -72,14 +73,14 @@ import { shapeService } from '../shapes/meteor'
 import { iconCreditStore } from '../vendor-icon-credits'
 import { asStored, createPresentationFor, deckRequestFor, decksAsHiddenNow, keepScenes, markedDeck, planDeckPointsFor, publishedDeckOf, saveDeck } from '../methods/presentations'
 import { mediaLookup } from '../media/meteor'
-import { posterAllowedFor, createHourlyLimit } from '../media/media-lookup.mjs'
-import { cleanPhoto } from '../common/photo-clean.mjs'
+import { posterAllowedFor } from '../media/media-lookup.mjs'
+import { photoStore } from '../photos/store'
+import { photoLinks } from '../photos/meteor'
+import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
-import { PICTURE_KINDS } from '../diagram-import/pictures.mjs'
 import { pictureReader } from '../diagram-import/reader-meteor'
-import { deleteStoredFile, newUploadKey, storeFile, storedFileBase, storedFileKey } from '../common/fileStore'
+import { deleteStoredFile, storedFileKey } from '../common/fileStore'
 import { uploadKeyFor } from '../common/upload-keys.mjs'
-import { PHOTO_LIMITS } from './photos.mjs'
 import { createAppLibrary, librarySync } from '../library/meteor'
 import { countApiCall, noticingFirstAction } from '../agent-reach/usage-meteor'
 import { profileStore } from '../profile/meteor'
@@ -393,17 +394,19 @@ export const deps = {
     posterAllowed: (url) => posterAllowedFor(Meteor.settings)(url),
     // slates.addPhoto (actions/photos.mjs): cleaned (no location data), stored in the one file store
     // under the editor's upload names, removed again when its note is not saved.
-    photos: {
-      clean: (bytes, { who } = {}) => cleanPhoto(bytes, { who }),
-      // A diagram import's pictures (diagram-import/pictures.mjs): cleaned the same way, a GIF's first frame too.
-      cleanPicture: (bytes, { who } = {}) => cleanPhoto(bytes, { kinds: PICTURE_KINDS, who }),
-      async store({ userId, bytes, type, ext, dryRun = false }) {
-        const key = newUploadKey(userId, ext)
-        const url = dryRun ? `${storedFileBase()}/${key}` : await storeFile({ body: bytes, key, contentType: type })
-        return { key, url: photoAddress(url) }
-      },
+    photos: photoStore,
+    // photoLinks.* (actions/photo-links.mjs): photos people add through a link.
+    photoLinks,
+    // A class account never opens a way for strangers to send it files.
+    photoLinkRefusal: async ({ userId }) => (isStudentAccount(await Meteor.users.findOneAsync({ _id: userId }, { fields: { 'classroom.student': 1 } })) ? 'Student accounts cannot make a photo link. Ask your teacher.' : null),
+    // pictures.search and slates.addPicture (actions/pictures.mjs): the app's one picture search (methods/images.js,
+    // server/pictures), counted for the account that calls, and a picture copied into the store as its upload. An agent
+    // gets none unless the operator turned that on (pictures/choice.mjs carefulPictures), and then only pictures their
+    // collection's labels vouch for: nobody has looked at them.
+    pictures: {
+      search: async (principal, input) => searchPicturesFor(await pictureUser(principal), input, { careful: principal.kind === 'agent' }),
+      take: async (principal, input) => usePicture({ user: await pictureUser(principal), ...input, careful: principal.kind === 'agent' }),
       remove: (key) => deleteStoredFile(key),
-      limit: createHourlyLimit({ perHour: PHOTO_LIMITS.perHour }),
     },
     // A picture an imported diagram links to: https and public addresses only, every redirect checked,
     // an image type, capped in bytes and time (common/safe-fetch.mjs). Never another fetch.
@@ -543,15 +546,11 @@ ensureExecCollections()
 
 const viewer = viewerClient(Meteor.settings)
 
-// A stored photo's address as a note names it: https in full; a self-host served over plain http
-// names the path on the app (/files/...), which the engine takes and every browser on it opens.
-function photoAddress(url) {
-  if (/^https:\/\//.test(url)) return url
-  try {
-    return new URL(url).pathname
-  } catch {
-    return url
-  }
+// The account a picture is found for: a registered person, or the one behind a token.
+async function pictureUser({ userId }) {
+  const user = userId ? await Meteor.users.findOneAsync({ _id: userId, isDisabled: { $ne: true } }, { fields: { _id: 1, orgId: 1, isAnonymous: 1, classroom: 1, teams: 1 } }) : null
+  if (!user || user.isAnonymous) throw new Meteor.Error('register', 'Register (it takes a second) to search for pictures.')
+  return user
 }
 
 export function mountActions(app) {

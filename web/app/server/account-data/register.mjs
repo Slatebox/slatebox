@@ -155,6 +155,13 @@ export const ACCOUNT_DATA = Object.freeze({
   shapes: row('My shapes', ['ownerId'], ownRows()),
   shapeGenerations: row('shapes they asked for', ['userId'], ownRows()),
   iconPacks: row('icons they added', ['userId'], ownRows()),
+  drawingPlaces: row('how many drawings they asked for in the last hour', ['_id'], goes('web/app/server/shapes/removal.mjs', 'places.deleteMany({ _id: userId })')),
+
+  // ---- designs ----
+  designRuns: row('a design the agent is making for them, with what they asked for', ['userId'], goes('web/app/server/design/meteor.js', 'store.forget(userId)')),
+  photoLinks: row('a link that lets others add photos to their slate', ['userId'], goes('web/app/server/photos/meteor.js', 'photoLinks.forget({ userId })')),
+  linkPhotos: row('a photo added through such a link, with the first name left with it', ['from'], goes('web/app/server/photos/meteor.js', 'photoLinks.forget({ userId })')),
+  photoLinkCounts: row('how many photos came from one place, by a keyed hash', [], expires('two days (expiresAt)')),
   iconCreditLegends: row('icon makers a slate credits', [], nobody()),
   nounProjectResults: row('icon searches kept for everyone', [], nobody()),
   nounProjectResultsMetaData: row('icon searches kept for everyone', [], nobody()),

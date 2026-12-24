@@ -8,7 +8,7 @@ import executeSlateOperations from './executeSlateOperations'
 import { recalledLearning } from './learn'
 import { commentOptions } from '../../ui/components/comment-calls.mjs'
 import { canvasProjectKey } from '../../ui/common/canvasProjectKey.mjs'
-import { engineSettingChanges } from '../common/chat-intents/facilitation-run.mjs'
+import { engineSettingChanges } from '../common/chat-intents/facilitation-words.mjs'
 
 const liveSlate = () => (typeof window === 'undefined' ? null : window.slate ?? null)
 

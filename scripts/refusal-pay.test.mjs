@@ -234,7 +234,7 @@ test('the nine surfaces offer the action in place, each with its retry (§4.1)',
   assert.match(calls, /action=\{noticeAction &&/)
   assert.match(calls, /action=\{joinAction &&/)
   // picture search
-  const pictures = read('imports/ui/components/stylebar/MoreMenu.jsx')
+  const pictures = read('imports/ui/components/stylebar/PicturePanel.jsx')
   assert.match(pictures, /<PayNotice plain refusal=\{refused\} from="pictures" retry=\{\(\) => search\(refused\.page\)\} \/>/)
   // presentations: the banner gains the action, and asks for the plan again
   const present = read('imports/ui/components/PresentSlate.jsx')

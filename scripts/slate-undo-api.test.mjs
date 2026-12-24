@@ -122,6 +122,26 @@ test("a caller's undo puts back what their edit changed, saved as an edit; redo 
   assert.equal(none.body.code ?? none.body.error?.code ?? none.body.type?.split("/").pop(), "nothing_to_redo");
 });
 
+test("a deleted note that showed another site's picture comes back with it, and the notes deleted with it come back too", async (t) => {
+  const env = await seeded(t);
+  env.deps.photoAllowed = (url) => url.startsWith("https://files.slatebox.test/");
+  const nodes = await stored(env);
+  Object.assign(nodes[0].options, { image: "https://pictures.example/a.jpg", imageOrigWidth: 400, imageOrigHeight: 300 });
+  await env.slates.updateOne({ _id: "s1" }, { $set: { nodes } });
+  await edit(env, "owner", { kind: "delete_nodes", target: { ids: ["a", "b"] } });
+  const undone = await undo(env, "owner");
+  assert.equal(undone.status, 200, JSON.stringify(undone.body));
+  assert.deepEqual((await stored(env)).map((n) => [n.options.id, n.options.image ?? null]).sort(), [["a", "https://pictures.example/a.jpg"], ["b", null]]);
+  // Only an undo or redo: a plan of the caller's own still names only pictures Slatebox stored, and with the design studio
+  // off it names none (studio-gate.mjs).
+  const swap = async () => env.call("/api/v1/slates/share1/operations", { token: "owner", method: "POST", body: { plan: plan({ kind: "update_nodes", target: { ids: ["b"] }, changes: { photo: { url: "https://pictures.example/a.jpg", width: 400, height: 300 } } }), expectedRevision: await revision(env) } });
+  assert.equal((await swap()).status, 501);
+  const was = process.env.SLATEBOX_DESIGN;
+  process.env.SLATEBOX_DESIGN = "1";
+  t.after(() => { if (was === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = was; });
+  assert.equal((await swap()).status, 400);
+});
+
 test("undo takes back only the caller's own edit: another person's later edit and another token's edit stay", async (t) => {
   const env = await seeded(t);
   await edit(env, "owner", { kind: "add_nodes", count: 1, ids: ["mine"], text: "Owner idea", shape: "rectangle" });

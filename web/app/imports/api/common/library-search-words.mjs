@@ -11,6 +11,11 @@ const ALIASES = Object.freeze([
   [['postmortem', 'post-mortem', 'post mortem', 'postmortems', 'post-mortems', 'blameless postmortem', 'incident postmortem'], ['incident review', 'postmortem', 'post-mortem']],
   [['org chart', 'org charts', 'orgchart', 'organization chart', 'organizational chart', 'org diagram'], ['org chart', 'reorg']],
   [['okr', 'okrs', 'objectives and key results'], ['okr', 'key results']],
+  // the design starters (library-designs/kit.mjs SEARCH_WORDS), by the other names people give a flyer or a post
+  [['flyers', 'flier', 'fliers', 'leaflet', 'leaflets', 'handout'], ['flyer']],
+  [['posters', 'banner', 'banners', 'sign', 'signs'], ['poster']],
+  [['invite', 'invites', 'invitations'], ['invitation']],
+  [['social media', 'social media post', 'social media posts', 'social posts', 'instagram', 'instagram post', 'instagram posts', 'facebook post', 'linkedin post', 'instagram story', 'post template'], ['social post']],
 ])
 
 const tidy = (query) => String(query ?? '').toLowerCase().replace(/\s+/g, ' ').trim()

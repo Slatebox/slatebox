@@ -1,0 +1,66 @@
+# Designs for agents
+
+[< Back to Documentation Home](./README.md)
+
+An agent, a script or a program makes the same designs a person does ([Making a design](designs.md)): real pages of ordinary
+notes that people go on changing. It works through `exec` (MCP, the command line, the in-app agent), the typed client and the REST
+API. Off (`design.on` in the server's settings), every method here answers `501 not_available`.
+
+There are no new names in the MCP tool lists. Ask `describe` for the words you have ("invitation", "flyer", "poster"), and it
+gives the methods below.
+
+## Make one
+
+```js
+// 1. what there is for this, and the words each design needs
+const { starters } = await slatebox.designs.starters({ kind: 'invitation', words: 'a wedding in an orchard' })
+
+// 2. start it in the person's own words, on a new private slate
+const made = await slatebox.designs.start({
+  kind: 'invitation',
+  words: 'Wren and Otis are getting married, Saturday June 6 2027, 3 pm, in the orchard at Hollow Farm',
+})
+// made.url, made.pages, made.missing (what was not said), made.message (what to tell the person)
+
+// 3. what is wrong with it, and the change that puts each thing right
+const { ok, pages } = await slatebox.designs.check({ shareId: made.shareId })
+```
+
+`kind` is `invitation`, `flyer`, `poster`, `menu`, `card`, `business-card`, `post` or `story`. Leave out `starter` for the best
+match. With `shareId`, the pages go beside what that slate holds.
+
+| Method | REST | What it does |
+| --- | --- | --- |
+| `designs.starters` | `GET /api/v1/designs/starters` | Finished designs, their pages, the words they need, and every page size |
+| `designs.start` | `POST /api/v1/designs` | One of them in the words given. No model runs and nothing is counted |
+| `designs.check` | `GET /api/v1/slates/{shareId}/design-check` | Words too long, too faint, over something or cut off; a picture too small |
+| `designs.export` | `GET /api/v1/slates/{shareId}/design-file` | The link where the person downloads the page |
+| `slates.applyOperations` | `POST /api/v1/slates/{shareId}/operations` | Every change: words, colors, sizes, notes of your own |
+| `fonts.list` | `GET /api/v1/fonts` | A font by feeling, use or script |
+| `drawings.create`, `drawings.place` | | A drawing from words, and where it goes. One agent request |
+
+## A page of your own
+
+A page is a note with `style.page`, and what is on it names that page:
+
+```js
+const { revision } = await slatebox.slates.get({ shareId })
+await slatebox.slates.applyOperations({ shareId, expectedRevision: revision, plan: { message: 'A flyer', operations: [
+  { kind: 'add_nodes', count: 1, shape: 'rectangle', ids: ['flyer'], x: 4000, y: 0, width: 816, height: 1056, style: { page: { w: 8.5, h: 11, unit: 'in', name: 'Flyer' }, backgroundColor: '#ffffff' } },
+  { kind: 'add_nodes', count: 1, shape: 'rectangle', ids: ['title'], x: 4080, y: 120, width: 656, height: 200, text: 'Open day',
+    style: { design: { page: 'flyer' }, fontFamily: 'Abril Fatface', fontSize: 96, foregroundColor: '#1f2933', backgroundColor: 'transparent' } },
+] } })
+```
+
+96 slate units are one inch, and one unit is one pixel of a page for a screen. Check it with `designs.check`.
+
+## What to know before you promise something
+
+- **A file is made in the browser.** `designs.export` answers a link and what to press, and `file: null`. Give the person both. The
+  PDF is a picture at the page's real size, with no bleed and no cut lines.
+- **Tell the person what is missing.** Say `message` as it is, and never fill in a date, a price or a name they did not give.
+- **Never call `unchecked` fine.** It names what could not be looked at, and why.
+- **Your change is a suggestion** on a slate where people work, until one of them keeps it (`202`), unless a person lets you edit.
+- **Museum pictures** (`pictures.search`) are for agents only where the server's administrator says so
+  (`pictureSearch.studentsAndAgents`).
+- **It costs nothing** to list, start, check or change a design. `drawings.create` is one agent request.

@@ -59,6 +59,8 @@ import { tileBuildWords } from '../../api/common/personal-tiles.mjs'
 import { sectionHeading, space } from '../common/AccountLayout'
 import { CARD } from '../../api/common/card-tokens.mjs'
 import { lazy } from '../common/guarded'
+import { designHere } from '../../api/common/design/flag.mjs'
+import { makeAtom } from '../jotai/make.mjs'
 
 // Import a diagram from another tool: its own chunk, loaded when someone opens it.
 const ImportDiagramDialog = lazy(() => import('../components/slate/ImportDiagramDialog'))
@@ -67,6 +69,10 @@ ImportDiagramDialog.what = 'Import a diagram'
 // first bytes stay as they were; its 48px spot is held while it loads, so nothing moves when it arrives.
 const StartAccountMenu = lazy(() => import('../components/start/StartAccountMenu'))
 StartAccountMenu.what = 'Your account menu'
+// "What should we make?" (components/make/DoorPage.jsx): the start page where designs are on, with this page's own ways to make
+// a board, to talk and to open a tile. Off, the page below is drawn as it always was.
+const DoorPage = lazy(() => import('../components/make/DoorPage'))
+DoorPage.what = 'The start page'
 const accountSpot = { width: 48, height: 48, flex: 'none' }
 
 // The start page's icon set: the eight jobs' and a few general ones (start-interview.mjs TILE_ICONS names them for the
@@ -99,6 +105,16 @@ const cardLine = { display: 'block', color: 'text.secondary', fontSize: { xs: 14
 
 /** The words typed into the served page's field (new-shell.mjs) before the app took over, so none are lost (nor when Try again started the page over). */
 const shellWords = () => { try { return String(document.querySelector('#sb-new input[name="say"]')?.value || keptShellWords()).slice(0, 1200) } catch { return '' } }
+
+/** The answer, kept in this browser: how they started, and what they made last ("What should we make?"). Never their words. */
+function keepStart(answer, make = null) {
+  try {
+    const { made } = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...startRecord(answer), ...(made && { made }) }))
+    // (the list of what can be made came with the start page it was picked on)
+    if (make) import('../../api/common/make/made.mjs').then(({ keepMade }) => keepMade(localStorage, make, Date.now())).catch(() => {})
+  } catch { /* Private browsing can block storage; the account remembers. */ }
+}
 
 /** This tab already had a launch-day welcome (sessionStorage), so the first run asks as usual. */
 const welcomedHere = () => { try { return sessionStorage.getItem(WELCOMED_KEY) === '1' } catch { return false } }
@@ -140,6 +156,7 @@ export default function FirstSlate() {
   const [params, setParams] = useSearchParams()
   const setPrompt = useSetAtom(initialPrompt)
   const setAIContext = useSetAtom(createSlateWithAIContent)
+  const setMake = useSetAtom(makeAtom)
   const linked = linkedAnswer(params)
   const stepJob = linked?.ask ? linked.job : null
   const talk = params.get('talk') === '1' && !linked
@@ -191,13 +208,14 @@ export default function FirstSlate() {
   useEffect(() => { if (stepJob && !building) heading.current?.focus() }, [stepJob, building])
 
   async function create(answer) {
-    const plan = answer.via === 'text' || answer.via === 'talk' || answer.via === 'fallback' || answer.welcome ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
+    const plan = answer.via === 'text' || answer.via === 'talk' || answer.via === 'fallback' || answer.starter || answer.welcome ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
     setError('')
     // eslint-disable-next-line no-nested-ternary
     const label = answer.via === 'talk' ? 'Opening…' : plan ? buildingLine(plan.title) : 'Building your board…'
-    setBuilding(answer.welcome ? welcome.loading : label)
+    // a finished design is on the page already: it stays in sight, large, while its slate is made
+    setBuilding(answer.picture ?? (answer.welcome ? welcome.loading : label))
     // The same answer, tried again, names the same request: the server makes its slate once.
-    const key = JSON.stringify([answer.job, answer.with, answer.text, answer.via, answer.welcome])
+    const key = JSON.stringify([answer.job, answer.with, answer.text, answer.via, answer.welcome, answer.starter])
     if (!requests.current.has(key)) requests.current.set(key, Random.id())
     try {
       // The guest is made on the click: a visitor who leaves before choosing leaves nothing behind.
@@ -208,11 +226,11 @@ export default function FirstSlate() {
         ? await startWait('talk', () => Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { ...(answer.job ? { job: answer.job } : { text: answer.text }), requestId: requests.current.get(key) }))
         : await startWait('first', () => Meteor.callAsync(CONSTANTS.methods.firstSlate.create, {
           job: answer.job ?? null, with: answer.with ?? null, text: answer.text ?? null, via: answer.via, requestId: requests.current.get(key),
-          ...(answer.welcome && { welcome: answer.welcome }),
+          ...(answer.welcome && { welcome: answer.welcome }), ...(answer.make && { make: answer.make }), ...(answer.starter && { starter: answer.starter }),
         }))
       if (answer.welcome) { try { sessionStorage.setItem(WELCOMED_KEY, '1') } catch { /* the route still asks once */ } }
       if (!shareId) throw new Error('Missing share ID')
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(startRecord({ job: plan?.job, with: plan?.with, via: answer.via === 'talk' || answer.via === 'fallback' ? 'text' : answer.via }))) } catch { /* Private browsing can block storage; the account remembers. */ }
+      keepStart({ job: plan?.job, with: plan?.with, via: answer.via === 'talk' || answer.via === 'fallback' ? 'text' : answer.via }, answer.make)
       setPrompt('')
       setAIContext(null)
       // made here: on a phone it opens editing (phoneView.mjs)
@@ -293,7 +311,7 @@ export default function FirstSlate() {
   const skip = () => (welcome ? create({ via: 'deeplink', welcome: welcome.key }) : create({ via: 'skip' }))
   // An empty slate, chosen: remembered in this browser, so the next "Create slate" doesn't ask again.
   const startEmpty = to => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(startRecord({ via: 'empty' }))) } catch { /* Asked again next time. */ }
+    keepStart({ via: 'empty' })
     navigate(to, { replace: true })
   }
   // Their own words: anything structured (a launch, pipeline or budget brief, columns, steps, a list) builds at once;
@@ -347,6 +365,7 @@ export default function FirstSlate() {
     if (now.read.sent) submitText()
   })
 
+  if (React.isValidElement(building)) return building
   if (building) return <Box component="main"><SlateLoading label={building} /></Box>
   if (error) return <Box component="main" sx={{ minHeight: '100svh', bgcolor: 'background.default', color: 'text.primary', p: 3,
     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textAlign: 'center' }}>
@@ -456,6 +475,30 @@ export default function FirstSlate() {
     {tileError && tileErrorCode === 'guest' && <Box sx={{ mb: space.group }}><Button size="small" variant="contained" disableElevation component={RouterLink} to="/signup?to=start" data-start-save-account="" sx={{ textTransform: 'none' }}>Save your work</Button></Box>}
     <ForYou variant="start" />
   </>
+  if (designHere()) {
+    const live = { onOpen: () => startEmpty('/new?empty=1'), sx: { card: rowCardSx, icon: iconBox, title: cardTitle, line: cardLine } }
+    const act = {
+      say: (words, make) => create({ text: words, make, via: Meteor.settings.public?.start?.textTalk === true && textRoute(words) === 'talk' ? 'talk' : 'text' }),
+      board: row => create({ ...cardAnswer(row.id), via: 'card', make: row.id }),
+      hand: pick => { setMake({ ...pick, via: 'page', at: Date.now() }); keepStart({ via: 'empty' }, pick.make); navigate('/new?empty=1', { replace: true }) },
+      empty: () => startEmpty('/new?empty=1'),
+      design: ({ name, make, text: words, picture }) => create({ starter: name, make, text: words.trim() || null, via: 'card', picture }),
+    }
+    const top = <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: space.tight, mb: { xs: space.tight, md: space.group } }}>
+      {welcome ? skipButton : <Box aria-hidden="true" sx={{ height: 48 }} />}
+      {member && <Button component={RouterLink} to="/" sx={{ minHeight: 48, px: 2, borderRadius: 6, fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }}>My slates</Button>}
+      {member && <React.Suspense fallback={<Box aria-hidden="true" data-start-account-spot="" sx={accountSpot} />}><StartAccountMenu /></React.Suspense>}
+    </Box>
+    return <Box component="main" sx={page}>
+      <Box sx={column}>
+        <React.Suspense fallback={<Box sx={{ minHeight: '80svh' }} />}>
+          <DoorPage search={`?${params.toString()}`} text={text} setText={setText} focusWords={text !== ''} returning={returning} member={member} welcome={welcome?.name ?? null}
+            top={top} mine={mineBlock} act={act} onTalk={oneDoor ? null : openTalk} onImport={member ? () => setImportOpen(true) : null} onLibrary={() => startEmpty('/new?empty=1&library=1')} live={live} />
+        </React.Suspense>
+        {importOpen && <React.Suspense fallback={null}><ImportDiagramDialog open onClose={() => setImportOpen(false)} /></React.Suspense>}
+      </Box>
+    </Box>
+  }
   const jobsBlock = <>
     <Box component="section" aria-labelledby={legendId} data-start-jobs="" sx={{ mb: jobsFirst ? space.section : 0 }}>
       <Typography id={legendId} component="h2" sx={{ ...sectionHeading, mb: space.text }}>{tiles.length ? 'Or start from a job' : 'Start from a job'}</Typography>

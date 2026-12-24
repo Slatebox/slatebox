@@ -290,7 +290,7 @@ whole: MongoDB Community Server is SSPL-1.0.
 - MongoDB major upgrades (8.0 to a later series) need a
   feature-compatibility step; the image pins 8.0.
 - Further plan-gated features: with no plans, some features still check for a
-  paid plan in the app (image search in the note drawer, team creation, AI
+  paid plan in the app (team creation, AI
   settings). On a self-hosted instance these need either the plan check
   lifted for `public.env = selfhost` or the feature hidden; that is an app
   change outside this directory.

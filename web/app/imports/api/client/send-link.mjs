@@ -26,3 +26,22 @@ export async function sendLink({ url, title = '' } = {}, nav = globalThis.naviga
     return error?.name === 'AbortError' ? 'cancelled' : 'failed'
   }
 }
+
+/** Whether this browser can hand a picture or a PDF to the share sheet (a phone's Messages, WhatsApp, Photos…). type: its MIME type. */
+export function canSendFile(type = 'image/png', nav = globalThis.navigator) {
+  if (typeof nav?.share !== 'function' || typeof nav.canShare !== 'function' || typeof File !== 'function') return false
+  try { return nav.canShare({ files: [new File([new Uint8Array(1)], 'picture', { type })] }) === true } catch { return false }
+}
+
+/**
+ * Opens the share sheet with these files. → 'sent', 'cancelled', 'again' (drawing them took longer than the press counts for: the next
+ * press opens it at once) or 'failed'. Never throws.
+ */
+export async function sendFiles(files, nav = globalThis.navigator) {
+  try {
+    await nav.share({ files })
+    return 'sent'
+  } catch (error) {
+    return error?.name === 'AbortError' ? 'cancelled' : error?.name === 'NotAllowedError' ? 'again' : 'failed'
+  }
+}

@@ -126,3 +126,23 @@ test('over /mcp a held method runs in exec, is in describe and answers by name; 
   assert.equal(refused.isError, true)
   assert.match(refused.content[0].text, /^unknown_tool/)
 })
+
+test('inputs that wait are on every surface but the typed tool’s own list: exec, describe, REST and the client have them', async () => {
+  const { createAppRegistry } = await import('../web/app/server/actions/index.mjs')
+  const { buildClientManifest, listedTools, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
+  const { buildOpenApi } = await import('../web/app/server/actions/openapi.mjs')
+  const registry = createAppRegistry()
+  const { heldInputs } = registry.get('drawings.create')
+  assert.deepEqual(heldInputs, ['kind', 'pageId', 'intoNoteId', 'words', 'take'])
+  const manifest = buildClientManifest(registry)
+  const tools = renderExecTool(manifest)
+  // (draw_picture waits too: the tool that answers by its name has none of them, and no list has the tool)
+  const typed = tools.typed.find((tool) => tool.name === 'draw_picture')
+  assert.equal(listedTools(tools, { typed: 'all' }).some((tool) => tool.name === 'draw_picture'), false)
+  const rest = JSON.stringify(buildOpenApi(registry).paths['/drawings'].post)
+  for (const name of heldInputs) {
+    assert.equal(typed.inputSchema.properties[name], undefined, name)
+    assert.match(rest, new RegExp(`"${name}"`))
+    assert.ok(registry.get('drawings.create').input.properties[name], name)
+  }
+})

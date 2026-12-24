@@ -1,7 +1,7 @@
 // The camera's fit keeps the diagram clear of what is docked over the canvas (fit-clear.mjs): every fit
 // (the slate opening, the zoom bar's Fit, an import) goes through the engine's fitToContent, which this
 // follows with clearView. A panel showing up later (the recipe chips answer after the slate is drawn)
-// fits again only while nobody has moved the view since the last fit.
+// fits again only while nobody has moved the view since the last fit, and never over a page being shown (showPage.mjs).
 import { useEffect } from 'react'
 import { canvasReserve } from '/imports/api/client/canvas-reserve.mjs'
 import { clearView, contentOf, sameView } from '/imports/api/common/fit-clear.mjs'
@@ -38,12 +38,13 @@ export default function useFitClear(v2, canvas) {
       return out
     }
     v2.fitToContent = fitClearOfPanels
+    const still = () => { const now = viewOf(v2); return sameView(now, fitted) && !sameView(now, v2.pageView) }
     let frame = 0
     const off = canvasReserve.subscribe(() => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => { if (sameView(viewOf(v2), fitted)) fitted = fitClear(v2, canvas) })
+      frame = requestAnimationFrame(() => { if (still()) fitted = fitClear(v2, canvas) })
     })
-    if (canvasReserve.boxes().length && sameView(viewOf(v2), fitted)) fitted = fitClear(v2, canvas)
+    if (canvasReserve.boxes().length && still()) fitted = fitClear(v2, canvas)
     return () => {
       off()
       cancelAnimationFrame(frame)

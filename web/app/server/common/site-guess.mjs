@@ -25,7 +25,7 @@ than that the their them then there these they this those through to too under u
 with would you your yours make build draw map show help track plan plans planning team teams our us new my overview architecture diagram flow process
 system systems design product products company project projects customer customers user users data model service services platform website site web
 online school schools class classes student students teacher teachers monday tuesday wednesday thursday friday saturday sunday january february
-march april may june july august september october november december today tomorrow week weeks month months year years quarter roadmap launch
+march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec mon tue tues wed thu thur thurs fri sat sun today tonight tomorrow week weeks month months year years quarter roadmap launch
 marketing sales hiring pipeline budget meeting meetings review reviews strategy goals okr okrs kpi kpis ai agent agents api ceo cto coo cfo vp hr it
 ui ux qa pm faq usa us uk eu nyc sf la mvp b2b b2c saas crm erp pdf csv sql html css json create give write describe compare
 list outline summarize summary walk set setup organize run manage get want need like let lets think brainstorm
@@ -36,7 +36,22 @@ idea ideas hi hello hey thanks okay ok yes`.split(/\s+/).filter(Boolean))
 // hunt.io (Threat Hunting Platform)?"). Their words are left out before names are found; a site named outright is still read.
 const KNOWN_PLACES = /\b(?:product\s+hunt|hacker\s+news|show\s+hn|ask\s+hn|y\s+combinator|indie\s+hackers|app\s+store|play\s+store|google\s+play|chrome\s+web\s+store|kickstarter|indiegogo|reddit|twitter|linkedin|facebook|instagram|tiktok|youtube|threads|bluesky|mastodon|discord|slack|zoom|google\s+meet|microsoft\s+teams)\b/gi
 
-const ORDINAL_OR_UNIT = /^(?:\d+(?:st|nd|rd|th|s|x|k|m|b|d|h|am|pm|px|gb|mb|kb|tb|ms|hz|mm|cm|km|kg|lb|lbs|ft|in|yr|yrs)|[qhv]\d{1,2}|\d+)$/i
+// A street and a person are not brands to look up (sentence test, 2026-12-21: "114 Alder st" and "Ana Ruiz and Tom Okafor"
+// were each answered "Did you mean alder.com ...?"). Left out before names are found: a name with a street's or a place's
+// word after it, a name after a title, and two plain capitalized words side by side, unless they are a company's: its own last
+// word says so (Acme Labs), or the request is about a company ("a competitor map: Home Depot and Best Buy") and the first word is
+// no first name.
+const STREET = 'st|street|ave|avenue|rd|road|ln|lane|dr|drive|blvd|boulevard|way|court|ct|place|pl|square|terrace|highway|hwy|park|hall|library|church|beach|lake|river|county'
+const STREETS = new RegExp(`\\b(?:\\d+[a-z]?\\s+(?:[A-Za-z]+\\s+){0,2}?(?:${STREET})|(?:[A-Z][a-z]+\\s+){1,2}(?:${STREET.replace(/\b[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`)}))\\b\\.?`, 'g')
+const TITLED = /\b(?:mr|mrs|ms|miss|mx|dr|prof|sir|aunt(?:ie)?|uncle|grandma|grandpa|nana|coach|pastor|father|sister|brother|señora?|sra?|herr|frau|mme|madame|monsieur)\.?\s+[A-Z][A-Za-z'’-]+(?:\s+[A-Z][A-Za-z'’-]+)?/gi
+const COMPANY = /^(?:inc|corp|corporation|labs?|co|company|llc|ltd|gmbh|cloud|group|studios?|software|systems?|technologies|health|bank|pay|ai|app|api|hq)$/i
+const PEOPLE = /(^|[^.!?\s]\s+|^[^.!?]*?[.!?]\s+)([A-Z][a-z]+)\s+(?:(?:de|da|del|van|von|der|la|el|bin|al)\s+)*([A-Z][a-z]+)(?![\w-])/g
+const ABOUT_A_COMPANY = /\b(?:pricing|prices|architecture|tech stack|competitors?|competitive|competition|compare|comparison|versus|vs|alternatives?|market|industry|stores?|brands?|compan(?:y|ies)|business(?:es)?|corporat\w+|startups?|vendors?|suppliers?|customers of|acqui\w+|research|swot|case study|supply chain|how (?:does |do |did )?(?:[A-Z][a-z]+ ){2,4}(?:works?|ships?|sells?|makes?|hires?|grows?|grew|scales?|alerts?|operates?|runs?|started)|explain|website|platform|products?)\b/
+const FIRST_NAMES = new Set(`aaron abby adam ahmed aisha alan albert alejandro alex alexander alexandra ali alice alicia alison amanda amber amelia amir amy ana anders andrea andrew andy angela anita ann anna anne anthony antonio arjun arthur ashley ava barbara beatriz becky ben benjamin beth betty bill bob brandon brenda brian bruce bruno caitlin carl carla carlos carmen carol caroline catherine cathy charles charlie charlotte chloe chris christina christine christopher claire clara colin connor craig cynthia dan daniel daniela david dawn deborah debra dennis derek diana diane diego donald donna dorothy doug douglas duncan dylan ed eduardo edward elena eli elizabeth ella ellen emily emma eric erica erin ethan eva evan evelyn fatima felix fernando fiona frances francisco frank fred gabriel gary george gina giulia gloria grace graham greg hannah harold harry hassan heather hector helen henry holly ian ibrahim ingrid irene isaac isabel ivan jack jacob james jamie jane janet jason javier jean jeff jennifer jenny jeremy jerry jessica jill jim joan joanna joe joel john jonathan jordan jorge jose joseph joshua joyce juan judith judy julia julie justin karen karl kate katherine kathleen katie keith kelly ken kenneth kevin kim kumar kyle lars laura lauren leah lee leila leo leon leslie liam lily linda lisa liz louis louise lucas lucia lucy luis luke lydia madison marco margaret maria marie mario mark marta martha martin mary matt matthew maya megan mei melissa michael michelle miguel mike mohamed mohammed molly monica nadia nancy naomi natalie nathan neil nicholas nick nicole nina noah nora oliver olivia omar oscar pablo pam pamela patricia patrick paul paula pedro peter phil philip priya rachel rafael raj ralph raymond rebecca ricardo richard rick rita robert roberto robin roger ron ronald rosa rose roy russell ruth ryan sally sam samantha samuel sandra sanjay sara sarah scott sean sergio sharon sheila simon sofia sophia sophie stella stephanie stephen steve steven stuart sue susan suzanne sylvia tanya ted teresa terry theo theresa thomas tim timothy tina todd tom tony tyler valerie vanessa vera veronica victor victoria vincent virginia walter wayne wendy will william yusuf zoe`.split(/\s+/))
+const blank = (text) => ' '.repeat(text.length)
+const withoutPeople = (text) => text.replace(PEOPLE, (all, before, first, last) => (COMPANY.test(last) || COMMON.has(first.toLowerCase()) || COMMON.has(last.toLowerCase()) || (ABOUT_A_COMPANY.test(text) && !FIRST_NAMES.has(first.toLowerCase())) ? all : before + blank(all.slice(before.length))))
+
+const ORDINAL_OR_UNIT = /^(?:\d+(?:st|nd|rd|th|ish|s|x|k|m|b|d|h|am|pm|px|gb|mb|kb|tb|ms|hz|mm|cm|km|kg|lb|lbs|ft|in|yr|yrs)|[qhv]\d{1,2}|\d+)$/i
 
 /** A token as a domain label ("k12", "acme-labs"), or null. */
 export function nameLabel(raw) {
@@ -52,7 +67,7 @@ export function nameLabel(raw) {
  * caller reads that site); hyphenated K-12 is a phrase, not a name.
  */
 export function nameCandidates(words, max = GUESS_LIMITS.names) {
-  const text = String(words ?? '').slice(0, 1200).replace(KNOWN_PLACES, (place) => ' '.repeat(place.length))
+  const text = withoutPeople(String(words ?? '').slice(0, 1200).replace(KNOWN_PLACES, blank).replace(STREETS, blank).replace(TITLED, blank))
   const found = []
   for (const match of text.matchAll(/(^|[\s(,;:"“‘'])([A-Za-z0-9][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*)(?=$|[\s),;:!?."”’']|’s|'s)/g)) {
     const token = match[2]
@@ -78,6 +93,19 @@ export function nameCandidates(words, max = GUESS_LIMITS.names) {
     if (found.length >= max) break
   }
   return found
+}
+
+// "BBQ at ours Saturday, 5pm, 18 Birch Lane": an evening, a sale or an opening says when, and what it costs or where. The names in
+// it are its people and its place, never a site to look up.
+const DAY = /\b(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:days?)?\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\b|\b(?:tonight|today|tomorrow|this weekend)\b/i
+const CLOCK = /\b\d{1,2}(?::\d\d)?\s?(?:[ap]\.?m\b|ish\b)|\b\d{1,2}:\d\d\b|\bat (?:\d{1,2}|noon)\b|\b\d{1,2}\s?(?:to|-|–)\s?\d{1,2}\b/i
+const COSTS = /[$€£]\s?\d|\d\s?% off|\bhalf (?:price|off)\b|\bfree (?:entry|admission)\b/i
+const WORK = /\b(?:plan(?:ning)?|roadmap|timeline|schedule|agenda|chart|diagram|map|board|deck|launch)\b/i
+/** Whether their words tell of an occasion: two of a day, a time, a price and a street. Not about a company or its software, nor work to plan. */
+export function occasion(words) {
+  const text = String(words ?? '').slice(0, 1200)
+  if (TECH.test(text) || ABOUT_A_COMPANY.test(text) || WORK.test(text)) return false
+  return [DAY, CLOCK, COSTS].filter((one) => one.test(text)).length + (new RegExp(`\\b\\d+[a-z]?\\s+(?:[A-Za-z]+\\s+){1,2}(?:${STREET})\\b`, 'i').test(text) ? 1 : 0) >= 2
 }
 
 /** Whether the person's words are about software, so .io and .dev come before .com. */

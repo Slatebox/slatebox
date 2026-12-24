@@ -270,8 +270,10 @@ function fromLegacy(holder, surfaceId, scope) {
 export function resolveAIChoice({ feature, person = null, team = null, ownProviders = true }) {
   const scopes = { me: person, team }
   // a part that is not a choice people make (catalogue useKey false: the eval judge, Slatebox Live's
-  // listening and building, which Slatebox pays for) is always the server's, whatever their default says
-  const own = ownProviders && surfaceById(feature)?.useKey !== false
+  // listening and building, which Slatebox pays for) is always the server's, whatever their default says,
+  // unless it is a step of something they ask for (ownServes: a design's steps), which their own AI serves
+  const part = surfaceById(feature)
+  const own = ownProviders && (part?.useKey !== false || part.ownServes === true)
   const steps = own
     ? [() => fromUse(person, feature, scopes, ['me', 'team']), () => fromLegacy(person, feature, 'me'),
       () => fromUse(team, feature, { team }, ['team']), () => fromLegacy(team, feature, 'team')]

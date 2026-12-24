@@ -14,6 +14,9 @@ import { textTalkOn } from '../start/text-talk.mjs'
 import { firstSlateContent, welcomeSlateContent } from '../first-slate-board.mjs'
 import { createWorkshopSlate } from './creative-slates'
 import { Slates } from '../../imports/api/common/models'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
+import { makeOf } from '../../imports/api/common/make/list.mjs'
+import { madeNow } from '../made.mjs'
 
 // fallback: the start page's talk could not get an answer from the agent, so its words open the job board they name
 // (keywordPlan, the team board when none), as their own words would, with no agent call
@@ -44,9 +47,22 @@ Meteor.methods({
       requestId: Match.Where(value => typeof value === 'string' && /^[a-zA-Z0-9]{17}$/.test(value)),
       // a launch-day welcome (?ref=hn, ?ref=producthunt): its first line says hello (first-slate-starters.mjs)
       welcome: Match.Optional(Match.OneOf(null, ...WELCOME_KEYS)),
+      // what they picked or named on "What should we make?" (make/list.mjs), and the finished design they picked:
+      // its pages open with the words they typed on them (first-slate-design.mjs)
+      make: Match.Optional(Match.OneOf(null, Match.Where(value => typeof value === 'string' && Boolean(makeOf(value))))),
+      starter: Match.Optional(Match.OneOf(null, Match.Where(value => typeof value === 'string' && value.length <= 40))),
     })
     const user = await Meteor.userAsync()
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to start a board.')
+    const made = answer.make && designHere() ? { 'profile.made': madeNow(user, answer.make) } : {}
+    if (answer.starter) {
+      if (!designHere()) throw new Meteor.Error('turned-off', 'Designs are off right now. Reload the page and try again.')
+      let design
+      try { design = await (await import('../first-slate-design.mjs')).designSlateContent({ make: answer.make, starter: answer.starter, text: answer.text ?? '' }) } catch (error) { throw new Meteor.Error('invalid-answer', error.message) }
+      const opened = await createWorkshopSlate(user, design, 'first-' + user._id + '-' + answer.requestId, 'first-run')
+      await Meteor.users.updateAsync({ _id: user._id }, { $set: { ...made, 'profile.start': { job: null, with: null, via: 'design', resolved: 'design.' + answer.starter, at: new Date(), v: FIRST_SLATE_VERSION } } })
+      return opened
+    }
     // A launch-day welcome opens its own slate, "Where Slatebox fits" (welcome-ecosystem.mjs), whatever job it names
     // (a page still holding the old bundle names the launch plan's).
     const plan = answer.welcome ? null : planOfAnswer(answer)
@@ -60,7 +76,7 @@ Meteor.methods({
     const start = plan
       ? { job: plan.job ?? null, with: plan.with ?? null, via: viaOfAnswer(answer), resolved: plan.key, at: new Date(), v: FIRST_SLATE_VERSION }
       : { job: null, with: null, via: 'deeplink', resolved: content.options.firstRun.key, at: new Date(), v: FIRST_SLATE_VERSION }
-    await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.start': start } })
+    await Meteor.users.updateAsync({ _id: user._id }, { $set: { ...made, 'profile.start': start } })
     return shareId
   },
   // Their own words, talked through (start.textTalk on): a slate with their words as its first note and nothing else,

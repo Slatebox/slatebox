@@ -1,7 +1,9 @@
 // The share card's words as paths. The PNG renderer (librsvg, in a child process) has none of
 // the styles' web fonts and fetches nothing, so a card's title would fall back to a system serif.
 // Each line is drawn here with opentype.js in a bundled font of the same kind (a condensed black
-// for Anton, a serif for Fraunces, the hand of Caveat itself), as a <path> any renderer draws.
+// for Anton, a serif for Fraunces, the hand of Caveat itself), as a <path> any renderer draws. With the
+// design studio on, a caller hands the picture's own fonts (fonts: common/served-fonts.mjs pictureFonts),
+// and a line in one of them, or with letters these faces lack, is drawn from the page's font files.
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import opentype from 'opentype.js'
@@ -21,7 +23,7 @@ const FALLBACK = ['roboto', 700]
 
 // The node_modules that holds @fontsource: the Meteor server bundle's npm folder, or (outside
 // Meteor, in the unit tests) the nearest one above this process's working directory.
-function fontHome() {
+export function fontHome() {
   const serverDir = globalThis.__meteor_bootstrap__?.serverDir
   const candidates = []
   if (serverDir) candidates.push(join(serverDir, 'npm'))
@@ -75,8 +77,22 @@ function readable(text, read, none, failed = () => {}) {
 // (never the words themselves in the log)
 const cardTextFailed = (error) => console.warn('A line of a share card could not be drawn:', error?.message)
 
+// A line in the picture's own fonts (common/served-fonts.mjs): what read(line) makes of it, or null for one the card's own
+// face draws. One its font code cannot draw is the card's own face's too; only a picture past its limits stops here.
+function inOwnFonts(fonts, how, read) {
+  try {
+    const line = fonts?.line(how)
+    return line ? read(line) : null
+  } catch (error) {
+    if (error?.stops) throw error
+    return null
+  }
+}
+
 /** One line of the card as a path (or, with no font to draw it, as text). failed(error): told when it cannot be drawn. */
-export function ogCardText({ text, x, y, size, family, weight = 'normal', fill, opacity = 1, failed = cardTextFailed }) {
+export function ogCardText({ text, x, y, size, family, weight = 'normal', italic = false, fill, opacity = 1, fonts = null, failed = cardTextFailed }) {
+  const own = inOwnFonts(fonts, { text, size, family, weight, italic }, (line) => line.draw({ x, y, fill, opacity }))
+  if (own !== null) return own
   const font = face(family, weight)
   if (!font) return `<text x="${x}" y="${y}" font-family="${esc(family)}, sans-serif" font-weight="${weight}" font-size="${size}" fill="${esc(fill)}" opacity="${opacity}">${esc(text)}</text>`
   const d = readable(text, (words) => font.getPath(words, x, y, size).toPathData(2), '', failed)
@@ -84,7 +100,9 @@ export function ogCardText({ text, x, y, size, family, weight = 'normal', fill, 
 }
 
 /** How wide a line is drawn (0 with no font: the card keeps its own size). */
-export function ogCardMeasure({ text, size, family, weight = 'normal' }) {
+export function ogCardMeasure({ text, size, family, weight = 'normal', italic = false, fonts = null }) {
+  const own = inOwnFonts(fonts, { text, size, family, weight, italic }, (line) => line.width)
+  if (own !== null) return own
   const font = face(family, weight)
   return font ? readable(text, (words) => font.getAdvanceWidth(words, size), 0) : 0
 }

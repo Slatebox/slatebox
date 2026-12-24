@@ -14,11 +14,17 @@ import { createHash } from 'node:crypto'
 import { nativeCanvasDraft } from '../../imports/api/common/native-canvas-conversation.mjs'
 import { draftToPlan } from '../../imports/api/common/canvas-draft-plan.mjs'
 import { lineRequest } from '../../imports/api/common/line-requests.mjs'
-import { previewCanvasOf } from '../../imports/api/common/conversation-preview.mjs'
+import { besideExisting, previewCanvasOf } from '../../imports/api/common/conversation-preview.mjs'
 import { applyNewPlan } from '../common/apply-plan.mjs'
+import { drawingPlan, redrawPlan } from 'slateboxjs/draw'
+import { placeArt } from '../../imports/api/common/design-art/plan.mjs'
+import { wordsLost } from './words-lost.mjs'
 import { deriveKey, newExecId as defaultExecId } from './keys.mjs'
 import { execChat } from '../methods/ai/exec-chat.mjs'
 import { bracketDrawing, bracketWhy, placeholderDrawing, placeholderWhy, unbracketOperations } from '../../imports/api/common/draft-placeholders.mjs'
+import { readGiven } from './design-words.mjs'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
+import { createDesigns, designFrame, designPages, designProblem, designWarning, fitDesignPlan } from './design-draft.mjs'
 import { isCreditNote } from '../../imports/api/common/vendor-icons/legend.mjs'
 
 export const sessionPrincipal = (userId, connectionId) => ({
@@ -33,9 +39,10 @@ export const sessionPrincipal = (userId, connectionId) => ({
 })
 
 // The AI gate, unchanged: a model drafts only for an account that may generate, and only for
-// a request that reads as prose (typed steps and pasted arrows are drawn directly).
-export const aiQualifies = ({ canGenerate, message }) =>
-  Boolean(canGenerate) && typeof message === 'string' && message.trim().length >= 10 && !/[→]|->/.test(message)
+// a request that reads as prose (typed steps and pasted arrows are drawn directly). page: a page of a design is in view, where
+// a few letters are a change to it ("bolder", "thinner"), never a note of those words.
+export const aiQualifies = ({ canGenerate, message, page = false }) =>
+  Boolean(canGenerate) && typeof message === 'string' && message.trim().length >= (page ? 2 : 10) && !/[→]|->/.test(message)
 
 // What Keep compares with what Preview saw: a change to the drawing in between refuses Keep.
 export const boardDigest = (board) =>
@@ -134,7 +141,9 @@ export function previewWarnings(write, reasons, shareId) {
   return out
 }
 
-export function canvasOfWrites(board, writes, shareId) {
+// art: the drawings the writes paint anew are drawn too, each over the note it changes (changed). A design's only: there
+// they are all of what is shown.
+export function canvasOfWrites(board, writes, shareId, { art = false } = {}) {
   try {
     const before = new Map((board?.nodes || []).map((node) => [node.options?.id, node]))
     let slate = structuredClone({ ...board, nodes: board?.nodes || [] })
@@ -152,7 +161,10 @@ export function canvasOfWrites(board, writes, shareId) {
       for (const association of node.relationships?.associations || [])
         if (!had.has(association.id ?? association.childId)) links.push({ parentId: node.options.id, association })
     }
-    return nodes.length || links.length ? { nodes, links } : null
+    // a picture is its drawing and the colors it is painted with
+    const picture = (node) => JSON.stringify([node.options.svgContent, node.options.artwork?.tokens])
+    const changed = art ? slate.nodes.filter((node) => before.has(node.options?.id) && node.options.svgContent && picture(node) !== picture(before.get(node.options.id))) : []
+    return nodes.length || links.length || changed.length ? { nodes, links, ...(changed.length && { changed: changed.map(({ options }) => ({ options })) }) } : null
   } catch {
     return null
   }
@@ -192,10 +204,14 @@ export function infographicPicker(writes, shareId) {
   return null
 }
 
+// A program never draws a picture: it would be paid for and shown to nobody. The call says only that a picture is wanted
+// (exec-chat.mjs PICTURE_CHOICE), and the conversation draws the one.
+const NOT_IN_A_PROGRAM = Object.freeze({ 'drawings.create': 'A picture cannot be made here. Make the change as notes with slates.applyOperations.' })
+
 export function createCanvasConversation({ registry, gate, service, manifest, tool, newExecId = defaultExecId, presence = null }) {
   // The reasons a script run would be held for, as warnings. The program's reads carry over:
   // what it read decides whether saving here puts content where more people can see it.
-  async function warningsFor(principal, writes, readRank = null, shareId = null) {
+  async function warningsFor(principal, writes, readRank = null, shareId = null, board = null) {
     const ctx = gate.newContext({ execId: newExecId(), principal, surface: 'app', codeSha256: '', intent: '' })
     ctx.minReadRank = readRank
     const warnings = []
@@ -204,17 +220,83 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       if (rewrites) ctx.counters.rewrittenText += rewrites
       warnings.push(...previewWarnings(write, reasons, shareId))
     }
-    return warnings
+    const lost = board && wordsLost(board, writes, shareId)
+    return lost ? [...warnings, lost] : warnings
   }
 
-  async function preview({ principal, shareId, board, message, history = [], useAI, id, model, selection = null, view = null }) {
+  /**
+   * One drawn picture as this conversation's preview: the plan that puts it beside what the slate holds, or in place of
+   * the drawing it changes, previewed through the registry like every other plan. Another candidate is previewed the
+   * same way when the person picks it (a new execId: Keep's keys follow what is kept).
+   *   drawn: { candidates, change: { noteId } | null }
+   */
+  async function previewDrawing({ principal, shareId, board, message, id, drawn, candidateId = drawn.candidates[0].candidateId }) {
+    const picked = drawn.candidates.find((candidate) => candidate.candidateId === candidateId)
+    if (!picked) throw new TurnRefused('invalid-turn', 'That drawing is no longer here. Ask for it again.')
+    const taken = (board.nodes || []).filter((node) => node?.options).map(({ options: o }) => ({ x: o.xPos, y: o.yPos, width: o.width, height: o.height }))
+    const answer = await previewPlan({ principal, shareId, board, message, id, labels: [picked.title], art: Boolean(drawn.design), plan: drawn.design ? placeArt(board.nodes, picked, drawn.design).plan : drawn.change ? redrawPlan(picked, drawn.change.noteId) : drawingPlan(picked, besideExisting(taken)) })
+    return {
+      ...answer, provider: 'ai',
+      drawing: { change: Boolean(drawn.change), ...(drawn.own && { own: true }), picked: picked.candidateId, candidates: drawn.candidates.map(({ candidateId: key, title, svg, width, height }) => ({ candidateId: key, title, svg, width, height })),
+        // for a page of a design: where each of them goes on it, so the page is shown with it (design/talk.mjs)
+        ...(drawn.design?.pageId && { on: { pageId: drawn.design.pageId, placed: drawn.candidates.map((candidate) => ({ candidateId: candidate.candidateId, operations: placeArt(board.nodes, candidate, drawn.design).plan.operations })) } }) },
+    }
+  }
+
+  /** A plan Slatebox made itself, with no agent asked, previewed through the registry like every other plan. */
+  async function previewPlan({ principal, shareId, board, message, id, plan, labels, art = false }) {
+    const input = { shareId, plan, userMessage: message, expectedRevision: board.revision ?? 0 }
+    const result = await registry.run(principal, 'slates.applyOperations', { ...input, mode: 'preview' })
+    const writes = [{ n: 1, method: 'slates.applyOperations', input, body: result.body }]
+    return {
+      id, mode: 'draw', format: 'drawing', provider: 'direct', labels, links: 0, changes: [], removed: [],
+      canvas: canvasOfWrites(board, writes, shareId, { art }),
+      warnings: await warningsFor(principal, writes, null, shareId, board),
+      calls: [{ n: 1, method: 'slates.applyOperations', mode: 'preview', ok: true, status: result.status }],
+      writes: writes.map(({ body: _body, ...write }) => write),
+      execId: newExecId(),
+    }
+  }
+
+  // A design's writes with its page put right (design-draft.mjs fitDesignPlan), previewed again as they will be
+  // saved; as the model drew them when it made no design, when nothing needs doing, or when the plan put right is refused.
+  async function designed({ principal, board, design, writes }) {
+    const at = writes.findIndex((write) => write.method === 'slates.applyOperations' && Array.isArray(write.body?.operations))
+    if (!design || at < 0 || writes.filter((write) => write.method === 'slates.applyOperations').length > 1) return writes
+    const { input, body } = writes[at]
+    try {
+      const before = new Set((board?.nodes || []).map((node) => node.options?.id))
+      const { slate, report } = applyNewPlan(structuredClone({ ...board, nodes: board?.nodes || [] }), { message: body.message || 'Preview', operations: body.operations }, { requireMatches: false })
+      const fitted = fitDesignPlan(body.operations, (report?.operations || []).map((op) => op?.changed ?? []), slate.nodes.filter((node) => !before.has(node.options?.id)), design)
+      // as a page of a design, else as put right alone
+      const plans = [designPages(fitted ?? body.operations, board, design), fitted].filter(Boolean)
+      for (const [i, operations] of plans.entries()) {
+        const right = { ...input, plan: { ...input.plan, operations } }
+        const result = await registry.run(principal, 'slates.applyOperations', { ...right, mode: 'preview' }).catch((error) => { if (i === plans.length - 1) throw error; return null })
+        if (result) return writes.map((write, index) => (index === at ? { ...write, input: right, body: result.body } : write))
+      }
+      return writes
+    } catch (error) {
+      console.warn('[canvasConversation] design left as drawn:', error?.code || error?.message) // eslint-disable-line no-console
+      return writes
+    }
+  }
+
+  // picture: the agent may choose a picture instead of notes; then the answer is { picture: true }, for the caller to draw.
+  async function preview({ principal, shareId, board, message, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null }) {
     let writes
     let execId
     let provider = 'direct'
     let calls
     let readRank = null
     let canvas = null
+    // a contact or a price on a design that differs from theirs, or a price worked out, said above Keep (design-draft.mjs designWarning)
+    let check = null
     if (useAI) {
+      // a flyer, a menu, a card: drawn on its own page with their words (design-draft.mjs), when the agent says that is what
+      // it makes. Never where a smart component is built (there a description is the board), nor while designs are off.
+      const designs = board.library?.mode === 'build' || !designHere() ? null : createDesigns({ message, board, history, settled })
+      let last = false
       const outcome = await execChat({
         model,
         manifest,
@@ -225,10 +307,20 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         history,
         selection,
         view,
+        picture,
+        actions,
         // a drawing whose notes are placeholders ("placeholder" five times, "Goal 1/2/3") or leave bracketed blanks
         // ("Owners: Product [Name]", "[Metric 1]") is drafted again, once
-        judge: (drawn) => {
+        judge: async (drawn, design) => {
           const nodes = canvasOfWrites(board, drawn, shareId)?.nodes
+          // a design that leaves out a contact or a price of their last message is drawn again, once; its words are the
+          // agent's, a blank it marks included ("[phone number]"), and are never changed here
+          if (design) {
+            await readGiven(design)
+            const why = last ? null : designProblem(nodes, design)
+            if (why) console.warn(`[canvasConversation] design draft: ${why.slice(0, 300)}`) // eslint-disable-line no-console
+            return why && { why, check: 'designDraft', stands: true }
+          }
           const verdict = placeholderDrawing(nodes, { message })
           if (verdict) {
             console.warn(`[canvasConversation] placeholder draft: ${verdict.junk} of ${verdict.notes} notes`) // eslint-disable-line no-console
@@ -238,19 +330,27 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
           if (blanks) console.warn(`[canvasConversation] bracketed blanks: ${blanks.blanks} in ${blanks.notes} notes`) // eslint-disable-line no-console
           return blanks ? bracketWhy(blanks) : null
         },
+        designs,
         // the second draft still leaves bracketed blanks: they are said in plain words ("[Name]" → "Name to be decided")
-        repair: (drawn) => unbracketWrites(drawn, shareId, message),
+        repair: (drawn, design) => { last = true; return design ? drawn : unbracketWrites(drawn, shareId, message) },
         // wallMs: the conversation's own infographics.create program only (exec-chat.mjs INFOGRAPHIC_WALL_MS)
         run: (intent, code, options) =>
-          service.run({ principal, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], ...(options?.wallMs && { wallMs: options.wallMs }) }),
+          service.run({ principal, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], refuses: NOT_IN_A_PROGRAM, ...(options?.wallMs && { wallMs: options.wallMs }) }),
       })
+      if (outcome.picture) return { picture: true }
+      if (outcome.action) return { action: outcome.action }
       if (outcome.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: outcome.reply, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [], writes: [] }
-      writes = outcome.writes
+      const { design } = outcome
+      writes = await designed({ principal, board, design, writes: outcome.writes })
+      check = design ? designWarning(canvasOfWrites(board, writes, shareId)?.nodes ?? [], design) : null
       execId = outcome.result.execId
       readRank = outcome.result.context?.minReadRank ?? null
       calls = outcome.result.calls
       provider = 'ai'
       canvas = canvasOfWrites(board, writes, shareId)
+      // a design is shown as it will be, one line round its page
+      const frame = design && designFrame(canvas?.nodes)
+      if (frame) canvas = { ...canvas, design: frame }
     } else {
       // A plain request about lines is its own plan; anything else is drawn from the words.
       const lines = lineRequest(board, message, selection)
@@ -288,7 +388,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       changes,
       removed,
       canvas,
-      warnings: await warningsFor(principal, writes, readRank, shareId),
+      warnings: [...await warningsFor(principal, writes, readRank, shareId, board), ...(check ? [{ rule: 'design_check', words: check }] : [])],
       calls,
       writes: writes.map(({ body: _body, ...write }) => write),
       execId,
@@ -319,5 +419,5 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     }
   }
 
-  return { preview, keep }
+  return { preview, previewDrawing, previewPlan, keep }
 }

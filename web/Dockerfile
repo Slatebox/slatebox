@@ -25,6 +25,10 @@ RUN cd "$APP_SOURCE_FOLDER" && \
     echo "== server source maps" && node $APP_SOURCE_FOLDER/scripts/server-source-maps.mjs $APP_BUNDLE_FOLDER/bundle/programs/server --keep /source-maps && \
     rm -rf "$APP_SOURCE_FOLDER/node_modules" "$APP_SOURCE_FOLDER/.meteor/local" "$HOME/.npm/_cacache"
 
+# Meteor writes every public file once per browser build. The fonts a slate may ask for are the largest of them: the
+# build for older browsers reads the other's, so the image holds them once.
+RUN cd $APP_BUNDLE_FOLDER/bundle/programs/web.browser.legacy/app/fonts && rm -rf lib && ln -s ../../../web.browser/app/fonts/lib lib && test -s lib/names.json
+
 # The server's source maps, which the image does without. A release keeps them beside its version, for scripts/translate-stack.mjs
 # (docs/releasing.md); a build that has no use for them needs no step more.
 FROM scratch AS source-maps
@@ -94,27 +98,6 @@ FROM node:26.13.1-alpine AS runtime
 ENV APP_BUNDLE_FOLDER /opt/bundle
 ENV SCRIPTS_FOLDER /docker
 
-# Add default Google Fonts list (can be overridden by build arg)
-ARG GOOGLE_FONTS="\
-Roboto:wght@400;700 \
-Courier+Prime \
-Indie+Flower \
-Abril+Fatface \
-Bangers \
-Caveat \
-EB+Garamond \
-IBM+Plex+Mono \
-IBM+Plex+Sans \
-IBM+Plex+Serif \
-PT+Sans \
-PT+Sans+Narrow \
-PT+Serif \
-Permanent+Marker \
-Roboto+Condensed \
-Roboto+Mono \
-Roboto+Slab"
-ENV GOOGLE_FONTS=${GOOGLE_FONTS}
-
 # Install OS runtime dependencies and font dependencies. py3-fonttools gives pyftsubset (an infographic's
 # SVG export embeds only the letters it uses, as woff2: py3-brotli; server/infographics/export.mjs runs it per
 # export, so it lives in the runtime image, not a build stage).
@@ -130,20 +113,13 @@ RUN apk --no-cache add \
     py3-brotli && \
     pyftsubset --help >/dev/null
 
-# Create fonts directory and install fonts
-RUN mkdir -p /usr/share/fonts/googlefonts && \
-    echo '#!/bin/sh' > /install-fonts.sh && \
-    echo 'for font in $GOOGLE_FONTS; do' >> /install-fonts.sh && \
-    echo '  echo "Downloading $font..."' >> /install-fonts.sh && \
-    echo '  curl -o font.css "https://fonts.googleapis.com/css2?family=$font&display=swap"' >> /install-fonts.sh && \
-    echo '  grep -o "https://fonts.gstatic.com/s/[^)]*.ttf" font.css | while read url; do' >> /install-fonts.sh && \
-    echo '    wget -P /usr/share/fonts/googlefonts "$url"' >> /install-fonts.sh && \
-    echo '  done' >> /install-fonts.sh && \
-    echo '  rm font.css' >> /install-fonts.sh && \
-    echo 'done' >> /install-fonts.sh && \
-    chmod +x /install-fonts.sh && \
-    /install-fonts.sh && \
-    fc-cache -f -v
+# The fonts the server draws a slate's picture in: the app's own files (public/fonts), as TrueType. Nothing is
+# downloaded here.
+COPY ./app/public/fonts /tmp/fonts/
+COPY ./app/scripts/system-fonts.py /tmp/system-fonts.py
+RUN python3 /tmp/system-fonts.py /tmp/fonts /usr/share/fonts/slatebox && \
+    rm -rf /tmp/fonts /tmp/system-fonts.py && \
+    fc-cache -f
 
 # How the app starts. Set before the app is copied in: after it, Docker walks 1.5 GB again for each of these lines.
 ENTRYPOINT ["/docker/entrypoint.sh"]

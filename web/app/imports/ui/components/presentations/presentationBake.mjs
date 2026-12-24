@@ -25,6 +25,7 @@ import { notePos } from 'slateboxjs/operations'
 import * as shapes from 'slateboxjs/shapes'
 import { composeDeck, deckQuality, engineTextHeight, fitNoteFont, frameBox, localDirection, normalizeDirection, showsOn } from './presentationCompose.mjs'
 import { PRESENTATION_STYLES_MARKER, STYLES, cleanStyleRef, darkText, resolveStyle, textOn } from './presentationStyles.mjs'
+import { citeFromText } from '../../../api/common/picture-credit.mjs'
 import { carried, hasHiddenLines, withoutMarks } from '../../../api/common/hidden-lines.mjs'
 import { layoutOfNodes, wordless } from '../../../api/common/slate-layout-core.mjs'
 import { readBackground, withBackground } from './presentationBackground.mjs'
@@ -51,8 +52,8 @@ export const DECOR_ROLES = Object.freeze(['decor', 'backdrop', 'underline', 'quo
 const DECOR = new Set(DECOR_ROLES)
 
 // The composer's bookkeeping, never stored on a note.
-// A searched picture's credit is the deck's (the player names it where the picture shows), never a note option.
-const STAGE_ONLY = new Set(['kind', 'steps', 'p', 'deco', 'detail', 'behind', 'why', 'art', 'w', 'h', 'caption', 'x', 'y', 'credit'])
+// A searched picture's credit as the player names it is the deck's; the note keeps it as every found picture does (cite, artNote).
+const STAGE_ONLY = new Set(['kind', 'steps', 'p', 'deco', 'detail', 'behind', 'why', 'art', 'w', 'h', 'caption', 'x', 'y', 'credit', 'creditText'])
 // What a style's art note is marked with; a note that is no longer the style's loses them all.
 const ART_MARKS = ['styleRole', 'styleSeal', 'styleMade']
 
@@ -579,6 +580,8 @@ function artNote(note, origin) {
     styleRole: role,
   })
   if (note.image) Object.assign(options, { imageOrigWidth: note.w, imageOrigHeight: note.h, imageFit: note.imageFit || 'cover' })
+  const cite = note.image && citeFromText(note.image, note.creditText)
+  if (cite) options.cite = cite
   if (options.shape === 'custom') options.shapeHint = 'custom'
   else if (options.shape) options.shapeHint = options.shape
   if (DECOR.has(role)) options.isLocked = true
@@ -631,7 +634,7 @@ function restyledArt(node, old) {
   const theirs = { ...made }
   if (change.words) theirs.text = old.options.text
   if (change.image) {
-    for (const key of ['image', 'imageOrigWidth', 'imageOrigHeight', 'imageFit', 'styleImage']) {
+    for (const key of ['image', 'imageOrigWidth', 'imageOrigHeight', 'imageFit', 'styleImage', 'cite']) {
       if (old.options[key] === undefined) delete theirs[key]
       else theirs[key] = old.options[key]
     }

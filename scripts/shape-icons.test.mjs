@@ -3,7 +3,7 @@
 //     normalised to a 0..100 box, with the credit Noun Project asks for, keeps answers for a while,
 //     and says plainly when it is not set up, busy or not answering (failures are never kept);
 //   - an icon picked is kept in "Your shapes" with its credit; an unknown credit link is dropped;
-//   - "Create a custom shape with AI" asks the shape feature for exactly one outline (count 1);
+//   - "Create a custom shape with the agent" asks the shape feature for exactly one outline (count 1);
 //   - agents reach the same search through the action contract (exec, MCP, HTTP).
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -197,7 +197,7 @@ test("icon search: not set up, busy, failing and bad input each say so, and fail
   await assert.rejects(mockedSearch().search.search(ada, { q: "x".repeat(ICON_LIMITS.query + 1) }), { code: "invalid_request" });
   await assert.rejects(mockedSearch({ fail: Object.assign(new Error("429"), { status: 429 }) }).search.search(ada, { q: "bird" }), { code: "icons_busy", status: 429 });
   const broken = mockedSearch({ fail: Object.assign(new Error("boom"), { status: 500 }) });
-  await assert.rejects(broken.search.search(ada, { q: "bird" }), (error) => error.code === "icons_unavailable" && error.status === 502 && /create a shape with AI/.test(error.message));
+  await assert.rejects(broken.search.search(ada, { q: "bird" }), (error) => error.code === "icons_unavailable" && error.status === 502 && /create a shape with the agent/.test(error.message));
   await assert.rejects(broken.search.search(ada, { q: "bird" }), { code: "icons_unavailable" });
   assert.equal(broken.requests.length, 2, "a failure is never kept");
   // Nothing found is an empty list, not an error.
@@ -215,7 +215,7 @@ function memory() {
     if (k === "$and") return v.every((s) => matches(doc, s));
     if (k === "$or") return v.some((s) => matches(doc, s));
     if (v && typeof v === "object" && "$regex" in v) return new RegExp(v.$regex, v.$options).test(doc[k] ?? "");
-    return doc[k] === v;
+    return (doc[k] ?? null) === v; // null finds a field that is missing too, as in MongoDB
   });
   return {
     docs,
@@ -248,7 +248,7 @@ test("an icon picked is kept in Your shapes as imported, normalised, with its cr
   assert.equal(cleanCredit({ text: "  " }), null);
 });
 
-// ---- "Create a custom shape with AI": exactly one outline ---------------------------------
+// ---- "Create a custom shape with the agent": exactly one outline ---------------------------------
 const ROCKET = "M50,0 C64,10 72,28 72,50 L72,74 L88,90 L88,100 L70,92 L30,92 L12,100 L12,90 L28,74 L28,50 C28,28 36,10 50,0 Z";
 const toolAnswer = (shapes) => ({ json: { content: [{ type: "tool_use", name: "propose_shapes", input: { shapes } }] } });
 
@@ -274,7 +274,7 @@ test("the pane searches icons by default and creates one shape with AI (count 1)
   assert.match(source, /'shapes\.searchIcons'/);
   assert.match(source, /'shapes\.generate', \{ describe[^}]*count: 1[,\s}]/);
   assert.doesNotMatch(source, /count: 3/);
-  assert.match(source, /Create a custom shape with AI/);
+  assert.match(source, /Create a custom shape with the agent/);
   assert.match(source, /source: 'imported'/);
 });
 

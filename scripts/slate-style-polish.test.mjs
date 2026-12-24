@@ -77,6 +77,9 @@ test('the canvas and the player wait for the slate\'s own faces before drawing i
   const declared = new Set(['anton', 'space grotesk'])
   const json = { nodes: [{ options: { fontFamily: 'Anton' } }, { options: { fontFamily: 'Space Grotesk', fontWeight: 'bold' } }, { options: { fontFamily: 'Arial, sans-serif' } }, { options: { fontFamily: 'Fraunces', fontStyle: 'italic' } }] }
   assert.deepEqual(slateFaces(json, declared), ['16px "Anton"', 'bold 16px "Space Grotesk"'])
+  // a weight of its own is a file of its own (a design's heading at 800); 400 is the plain one
+  const weighed = (fontWeight) => slateFaces({ nodes: [{ options: { fontFamily: 'Anton', fontWeight } }] }, declared)
+  assert.deepEqual([800, '600', 400, 'normal', undefined].flatMap(weighed), ['800 16px "Anton"', '600 16px "Anton"', '16px "Anton"', '16px "Anton"', '16px "Anton"'])
   const asked = []
   const faces = [{ family: '"Anton"' }, { family: 'Space Grotesk' }]
   const doc = { fonts: { forEach: (fn) => faces.forEach(fn), load: async (font) => { asked.push(font) } } }

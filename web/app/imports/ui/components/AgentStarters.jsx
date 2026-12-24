@@ -7,6 +7,7 @@ import { Box, Button, IconButton, Paper, Typography } from '@mui/material'
 import Close from '@mui/icons-material/Close'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import CONSTANTS from '../../api/common/constants'
+import { designHere } from '../../api/common/design/flag.mjs'
 import { automatedBrowser, growthOn, privacySignal } from '../../api/common/growth.mjs'
 import {
   STARTER_AUTO_KEY, STARTER_COPY, agentStarters, autoKind, autoStarter, slateTexts, starterOrigin, starterPlace, starterSeenKey,
@@ -123,7 +124,7 @@ export default function AgentStarters({ shareId = null, slate = null, available 
   const origin = loaded ? starterOrigin(slate, { openNotes: texts.length }) : null
   const starters = useMemo(() => (origin ? agentStarters({ origin, itemId: slate.libraryOrigin?.itemId ?? null,
     map: Boolean(slate.creative?.model?.workshop?.lanes?.[0]?.station), kind: slate.creative?.model?.workshop?.kind ?? null,
-    title: slate.options?.name ?? '', texts }) : []),
+    title: slate.options?.name ?? '', texts, page: designHere() && (slate.nodes || []).some(node => node?.options?.page) }) : []),
     [origin, shareId])
 
   // The screen changing size, and Slatebox Live coming and going, while they may show.

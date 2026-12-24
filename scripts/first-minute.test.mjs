@@ -163,6 +163,21 @@ test('#17 review: a reply taller than a phone\'s conversation opens at the quest
   assert.equal(newestTop(history(200, [['slatebox', 0, 280], ['you', 300, 40]])), null)
 })
 
+test('a reply with something to choose from opens at the choices, and at its question where both fit', () => {
+  const withChoices = (clientHeight, top, height) => {
+    const el = history(clientHeight, [['slatebox', 0, 280], ['you', 300, 40], ['slatebox', 350, 500]])
+    const last = el.querySelectorAll()[2]
+    last.querySelector = () => ({ getBoundingClientRect: () => ({ top, height }) })
+    return newestTop(el)
+  }
+  // a phone: two rows of pictures at 460, 180px high, end at the foot of the 190px in sight
+  assert.equal(withChoices(190, 460, 180), 458)
+  // more pictures than fit: from the first row
+  assert.equal(withChoices(190, 460, 300), 460)
+  // room for the question and all of them: the question, as before
+  assert.equal(withChoices(400, 460, 180), 292)
+})
+
 test('#17 review: in dark mode your bubble is the chrome\'s selected green, not amber over green', () => {
   const turn = ui('components/ChatTurn.jsx')
   assert.match(turn, /theme\.palette\.mode === 'dark' \? theme\.palette\.shell\.selected/)
@@ -188,9 +203,11 @@ test('#6 review: Ask Slatebox\'s first turn follows the slate as it is now: the 
   // A new slate starts empty; the loaded snapshot is only the answer until the drawing is watched.
   assert.match(native, /const drawnEmpty = useDrawnEmpty\(liveNodes\)/)
   assert.match(native, /const empty = \(drawnEmpty \?\? !\(board\.nodes\|\|\[\]\)/)
-  assert.match(native, /new MutationObserver\(check\)/)
+  // Restated (2026-12-22): the watch is a file of its own now, the same watch.
+  const watch = ui('components/useDrawnEmpty.mjs')
+  assert.match(watch, /new MutationObserver\(check\)/)
   // The notes are read only when a note's drawing comes or goes.
-  assert.match(native, /if \(now===drawn\) return/)
+  assert.match(watch, /if \(now===drawn\) return/)
 })
 
 test('#15 one way to browse at a time: no strip under the library or under the first turn\'s cards', () => {

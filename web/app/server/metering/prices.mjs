@@ -16,6 +16,7 @@ const META = 'https://dev.meta.ai/docs/pricing-rate-limits'
 const READ = '2026-11-19'
 const READ_2 = '2026-11-22'
 const READ_GEMINI_4 = '2026-12-03'
+const READ_EMBER_1_1 = '2026-12-22'
 
 // Dollars per million tokens. Dollars per million tokens equals micro-dollars per token.
 export const AI_PRICES = Object.freeze([
@@ -46,6 +47,8 @@ export const AI_PRICES = Object.freeze([
   // dearer than the dearest one above it (that would reprice every unknown model).
   { model: 'muse-spark-1.3', inPerMillion: 1.25, outPerMillion: 4.25, source: META, read: READ_2 },
   { model: 'muse-ember-1.0', inPerMillion: 0.3, outPerMillion: 1.5, source: META, read: READ_2 },
+  // one rate at any length
+  { model: 'muse-ember-1.1', inPerMillion: 0.07, outPerMillion: 0.35, source: META, read: READ_EMBER_1_1 },
 ])
 
 // A provider's web search tool, dollars per 1,000 searches, by the model that ran it (plain-chat.mjs counts each
@@ -209,7 +212,8 @@ export const CALL_PRICES = Object.freeze({
 })
 
 export const FIXED_PRICES = Object.freeze({
-  // Google Custom Search JSON API, $5 per 1,000 queries (closes 2027-01-01).
+  // Google Custom Search JSON API, $5 per 1,000 queries (closes 2027-01-01). A search in the open collections
+  // (server/pictures), which cost nothing to ask, is counted the same: what a search costs a person did not change.
   imageSearch: 5000,
   // Stability's current price for Stable Image Core (3 credits at $0.01).
   imageGeneration: 30000,

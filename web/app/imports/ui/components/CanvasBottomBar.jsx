@@ -31,9 +31,17 @@ export default function CanvasBottomBar({ conversation, huddle, add = null, mode
       // keeps its words on one line without its sparkle, and the Huddle pill shows its icon and
       // switch (the switch is still named "Huddle").
       ...((add || mode) && { '@media (max-width:420px)': {
-        '& [data-conversation-toggle] .MuiButton-startIcon': { display: 'none' },
+        '& [data-conversation-toggle] .MuiButton-startIcon, & [data-view-comment] .MuiButton-startIcon': { display: 'none' },
         '& [data-conversation-toggle]': { whiteSpace: 'nowrap', fontSize: 15, px: 1 },
         '& .sb-huddle-bar label > span:not([class])': { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' },
+      },
+      // The smallest phones: Ask Slatebox gives up its arrow (it is still a pressed button while open) and every
+      // button some of its padding, so none lies over another.
+      '@media (max-width:374.98px)': {
+        '& [data-conversation-toggle] .MuiButton-endIcon': { display: 'none' },
+        '& [data-conversation-toggle], & [data-view-comment]': { px: 0.5 },
+        '& .sb-add': { px: 1.5 },
+        '& [data-phone-mode]': { px: 1.25 },
       } }) }}>
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
       {add}

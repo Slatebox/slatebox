@@ -7,6 +7,7 @@
 // _id prefix: the security pack unpublishes builtin-slate-* items it does not list.
 import { BUILTIN_AUTHOR, LIBRARY_CATEGORIES, LIBRARY_LIMITS, LIBRARY_LICENSE } from '../../imports/api/common/library-model.mjs'
 import { LIBRARY_SLATES } from '../../imports/api/common/library-slates/index.mjs'
+import { designStartersOn } from '../../imports/api/common/library-designs/flag.mjs'
 import { drawSpec } from '../../imports/api/common/security/views.mjs'
 import { checkSize, contentHash, contentSize } from './snapshot.mjs'
 import { previewOf } from './core.mjs'
@@ -17,6 +18,13 @@ import { validateWorkshop } from 'slateboxjs/workshops/model'
 
 const SYSTEM = { kind: 'system', userId: null, name: 'Slatebox' }
 export const SLATE_PACK_PREFIX = 'builtin-slatepack-'
+
+/** The slates this server's library holds: the pack, and the design starters where they are turned on (flag.mjs). */
+export async function librarySlatesFor(env, settings) {
+  if (!designStartersOn(env, settings)) return LIBRARY_SLATES
+  const { DESIGN_STARTERS } = await import('../../imports/api/common/library-designs/index.mjs')
+  return [...LIBRARY_SLATES, ...DESIGN_STARTERS]
+}
 
 /**
  * An entry's library content: { kind: 'slate', slate }. apply is applyPlanToJSON. An entry with
@@ -34,6 +42,8 @@ export function librarySlateContent(entry, apply) {
   let nodes = entry.textPadding ? padWords(slate.nodes, entry.textPadding) : slate.nodes
   if (entry.cardsLike) nodes = cardsLike(nodes, entry.cardsLike, entry.slug)
   slate = { ...slate, nodes }
+  // what the operations have no word for (a design starter's fallback fonts, library-designs/kit.mjs finishStarter)
+  if (typeof entry.finish === 'function') slate = entry.finish(slate)
   const board = typeof entry.board === 'function' ? entry.board() : null
   if (!board) return { kind: 'slate', slate: { options: slate.options, nodes: slate.nodes } }
   const workshop = validateWorkshop(board.workshop)

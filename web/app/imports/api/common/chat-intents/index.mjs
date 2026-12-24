@@ -41,7 +41,7 @@ export { agentsOnSlateForReply, notOnSlateReply, resolveSlateAgent, slateAgentsF
 
 // Every area's rows: the one list of what Ask Slatebox can do by words (scripts/conversational-parity.test.mjs and
 // scripts/conversational-guard.test.mjs read it).
-export const INTENT_ROWS = Object.freeze([...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...SHARE_PRESENT_ROWS, ...FACILITATION_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS, ...TEAM_ROWS])
+export const INTENT_ROWS = [...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...SHARE_PRESENT_ROWS, ...FACILITATION_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS, ...TEAM_ROWS]
 
 // The rows this file's matcher answers (connect, export). Import, share/present and facilitation rows keep their own
 // matchers, each run earlier in NativeCanvasConversation send(): import-match.mjs matchImportIntent,
@@ -53,7 +53,21 @@ export const INTENT_ROWS = Object.freeze([...CONNECT_ROWS, ...IMPORT_ROWS, ...EX
 // classes: "show my classes" (classes.mjs), the Classes card (classes.list), which opens the Classes page
 // team: "add everyone here to my team", "make a project for this" (team.mjs), the worked-together card (team.fromSlate), first:
 // its words are anchored and never name a vendor
-export const ROUTED_ROWS = Object.freeze([...TEAM_ROWS, ...CONNECT_ROWS, ...EXPORT_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS])
+// pictures: "find a picture of a lighthouse" (pictures.mjs), the picture card (pictures.search, slates.addPicture)
+// photos: "add my photos", "let guests add photos" (photos.mjs), the photos card (slates.addPhoto, photoLinks.*)
+// design: the changes to a page of a design (design.mjs), read only where the page hands its reading in
+export const ROUTED_ROWS = [...TEAM_ROWS, ...CONNECT_ROWS, ...EXPORT_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS]
+
+/** The studio's rows (studio-rows.mjs hands them in, once): a page's changes are read before export, pictures and photos last. */
+export function joinStudioRows({ design, pictures, photos }) {
+  if (INTENT_ROWS.includes(design[0])) return
+  INTENT_ROWS.push(...design, ...pictures, ...photos)
+  ROUTED_ROWS.splice(ROUTED_ROWS.indexOf(EXPORT_ROWS[0]), 0, ...design)
+  ROUTED_ROWS.push(...pictures, ...photos)
+}
+
+/** A matched intent, or null where this person's request goes to the agent instead: a student gets no picture card. */
+export const intentForPerson = (intent, { student = false } = {}) => (student && intent?.intent === 'pictures.find' ? null : intent)
 
 function rowMatch(row, text, ctx) {
   if (typeof row.match === 'function') return row.match(text, ctx) || null

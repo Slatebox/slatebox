@@ -32,6 +32,8 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 /** The most coaching suggestions a presentation card offers at once (the rest stay in the checklist). */
 export const MAX_COACHING = 4
 // The quality bar's coaching (presentation-quality.mjs) as the card offers it: each a question with Keep and Discard.
+/** "Show the pages as slides" (presentationPages.mjs). */
+const BY_PAGE = /^one slide for each page/i
 const coachingOf = (result, gone = []) => (Array.isArray(result?.checklist?.coaching) ? result.checklist.coaching : [])
   .filter((entry) => entry && typeof entry.id === 'string' && typeof entry.ask === 'string' && !gone.includes(entry.id))
   .slice(0, MAX_COACHING).map((entry) => ({ id: entry.id, ask: entry.ask }))
@@ -135,8 +137,8 @@ function cardFor(match, here) {
     case 'present.create':
       return {
         ...base, kind: 'present', title: 'A presentation of this slate',
-        words: STYLE_NAMES[params.style] ? `The agent is grouping the notes into steps. The style is ${STYLE_NAMES[params.style]}.` : 'The agent is grouping the notes into steps.',
-        data: { shareId, asked: askedOf(params) },
+        words: BY_PAGE.test(params.brief ?? '') ? 'One slide for each page.' : STYLE_NAMES[params.style] ? `The agent is grouping the notes into steps. The style is ${STYLE_NAMES[params.style]}.` : 'The agent is grouping the notes into steps.',
+        data: { shareId, asked: askedOf(params), ...(BY_PAGE.test(params.brief ?? '') && { byPage: true }) },
         autoRun: { actionId: 'presentations.create', input: { shareId, ...(params.brief && { brief: params.brief }), ...(STYLE_NAMES[params.style] && { style: params.style }) } },
       }
     case 'present.lift':
@@ -322,7 +324,7 @@ export function settle(card, actionId, result, session = createCardSession()) {
       return { ...card, done: true, buttons: [], words: result?.public ? 'The link is withdrawn. The slate is still public; make it private in Share.' : 'The link is withdrawn. The slate is private again.' }
     case 'presentations.create': {
       const steps = Array.isArray(result?.steps) ? result.steps : []
-      const coaching = coachingOf(result)
+      const coaching = card.data?.byPage ? [] : coachingOf(result) // their own pages, as they are: nothing to make over
       return {
         ...card, error: null, autoRun: null,
         data: { ...card.data, presentationId: result.presentationId, link: result.link, steps: stepWords(steps), coaching, kept: [], discarded: [] },

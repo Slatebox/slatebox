@@ -3,7 +3,9 @@
 // deleteOne, countDocuments) so it runs without Meteor. Every path is validated and normalised
 // by slateboxjs/shapes on the way in; notes keep their own copy, so removing a shape never
 // changes a slate.
+import { createHash } from 'node:crypto'
 import { cleanShapeName, prepareShape } from 'slateboxjs/shapes'
+import { sanitizeArtwork } from 'slateboxjs/operations'
 import { ShapeProblem, cleanDescribe } from './shape-core.mjs'
 
 export const LIMITS = Object.freeze({ perPerson: 500, perTeam: 2000, list: 100, withPaths: 24 })
@@ -48,21 +50,99 @@ export function publicShape(doc, { withPath = true } = {}) {
   }
 }
 
+// A kept drawing is a row of the same library, told apart by its kind; an outline has none.
+const DRAWING = 'drawing'
+const OUTLINES = { kind: null }
+const DRAWINGS = { kind: DRAWING, removedAt: null }
+
+/** A kept drawing, as drawings.list answers it. withSvg: the picture too. */
+export function publicDrawing(doc, principal, { withSvg = true } = {}) {
+  return {
+    id: `lib:${doc._id}`, title: doc.name, describe: doc.describe ?? undefined, art: doc.art ?? undefined,
+    width: doc.width, height: doc.height, viewBox: doc.viewBox, visibility: doc.visibility, mine: doc.ownerId === principal.userId, usedAt: doc.usedAt ?? null,
+    ...(withSvg && { svg: doc.svg, tokens: doc.tokens ?? {}, fit: doc.fit, ...(doc.parts && { parts: doc.parts }) }),
+  }
+}
+
 const shown = (doc, principal, options) => ({ ...publicShape(doc, options), mine: doc.ownerId === principal.userId })
 
 export function createShapeLibrary({ collection, newId, now = () => new Date() }) {
-  async function get(principal, id) {
+  async function row(principal, id, kind) {
     if (typeof id !== 'string' || !ID.test(id)) return null
-    return collection.findOne({ $and: [{ _id: id }, visibleTo(principal)] })
+    return collection.findOne({ $and: [{ _id: id }, visibleTo(principal), kind] })
+  }
+  const get = (principal, id) => row(principal, id, OUTLINES)
+  // what can be renamed, shared and removed: a drawing as well as an outline
+  const either = async (principal, id) => (await get(principal, id)) ?? row(principal, id, DRAWINGS)
+
+  // The one this person may remove, or the refusal.
+  async function removable(principal, id) {
+    const doc = await either(principal, id)
+    if (!doc) throw new ShapeProblem('not_found', 'That shape is not in your library.', 404)
+    const admin = doc.visibility === 'team' && principal.teamAdmin && principal.teamId === doc.teamId
+    if (doc.ownerId !== principal.userId && !admin)
+      throw new ShapeProblem('forbidden', 'Only the person who saved a shape, or a team admin, can remove it.', 403)
+    return doc
+  }
+
+  // The room left for one more, for the person and, when it is shared, their team.
+  async function holdToRoom(principal, visibility, what) {
+    if ((await collection.countDocuments({ ownerId: principal.userId, removedAt: null })) >= LIMITS.perPerson)
+      throw new ShapeProblem('limit', `You have ${LIMITS.perPerson} shapes${what === 'drawings' ? ' and drawings' : ''}: remove some to keep more.`, 409)
+    if (visibility === 'team' && (await collection.countDocuments({ teamId: principal.teamId, visibility: 'team', removedAt: null })) >= LIMITS.perTeam)
+      throw new ShapeProblem('limit', `Your team has ${LIMITS.perTeam} shapes: remove some to share more.`, 409)
   }
 
   return {
     get,
 
+    async getDrawing(principal, id) {
+      const doc = await row(principal, id, DRAWINGS)
+      return doc && { title: doc.name, svg: doc.svg, width: doc.width, height: doc.height, viewBox: doc.viewBox, tokens: doc.tokens ?? {}, fit: doc.fit, ...(doc.art && { kind: doc.art }), ...(doc.parts && { parts: doc.parts }) }
+    },
+
+    // The person's drawings and their team's shared ones, the last used first; q: words of its name or of what was asked for.
+    // removed: those taken out in the last 30 days instead, the person's own.
+    async listDrawings(principal, { q, limit = 24, removed = false } = {}) {
+      const most = Math.max(1, Math.min(LIMITS.list, Number.isInteger(limit) ? limit : 24))
+      const parts = removed ? [{ ownerId: principal.userId, kind: DRAWING, removedAt: { $gte: new Date(0) } }] : [visibleTo(principal), DRAWINGS]
+      // every word, wherever it stands, singular or plural: "foxes" finds "a sleeping fox"
+      for (const word of (typeof q === 'string' ? q.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [] : []).filter((w) => !['a', 'an', 'the', 'my', 'our', 'of', 'with'].includes(w)).slice(0, 8))
+        parts.push({ words: { $regex: escapeRegex(word.length > 4 ? word.replace(/(?:es|s)$/, '') : word), $options: 'i' } })
+      const docs = await collection.find({ $and: parts }).sort({ usedAt: -1, createdAt: -1 }).limit(most).toArray()
+      return { drawings: docs.map((doc) => publicDrawing(doc, principal)) }
+    },
+
+    // Keep a drawing. The same picture kept again is the same row.
+    async saveDrawing(principal, { title, describe, svg, width, height, tokens, fit, kind, parts, model }) {
+      if (!principal?.userId || principal.isAnonymous) throw new ShapeProblem('sign_in', 'Sign in to keep drawings.', 401)
+      const safe = sanitizeArtwork(svg)
+      if (!safe.ok) throw new ShapeProblem('invalid_request', 'That drawing cannot be kept.')
+      const hash = createHash('sha256').update(safe.svg).digest('hex')
+      const existing = await collection.findOne({ ownerId: principal.userId, hash })
+      if (existing) {
+        if (existing.removedAt) await holdToRoom(principal, 'private', 'drawings')
+        await collection.updateOne({ _id: existing._id }, { $set: { usedAt: now(), removedAt: null } })
+        return { id: existing._id }
+      }
+      await holdToRoom(principal, 'private', 'drawings')
+      const at = now()
+      const name = cleanShapeName(String(title ?? '').slice(0, 60)) || 'Drawing'
+      const asked = String(describe ?? '').replace(/\s+/g, ' ').trim().slice(0, 600)
+      const doc = {
+        _id: newId(), kind: DRAWING, name, describe: asked || null, words: `${name} ${asked} ${kind ?? ''}`.toLowerCase().trim(), art: kind ?? null,
+        svg: safe.svg, hash, viewBox: safe.viewBox, width, height, tokens: tokens ?? {}, fit: fit ?? 'meet', ...(parts && { parts }),
+        ownerId: principal.userId, teamId: principal.teamId ?? null, visibility: 'private', source: 'generated',
+        model: typeof model === 'string' ? model.slice(0, 120) : null, createdAt: at, usedAt: at, uses: 1,
+      }
+      await collection.insertOne(doc)
+      return { id: doc._id }
+    },
+
     // → { shapes: [...] } newest-used first. scope: mine | team | all. q matches the name.
     async list(principal, { q, scope = 'all', limit = 48 } = {}) {
       const max = Math.max(1, Math.min(LIMITS.list, Number.isInteger(limit) ? limit : 48))
-      const parts = [visibleTo(principal)]
+      const parts = [visibleTo(principal), OUTLINES]
       if (scope === 'mine') parts.push({ ownerId: principal.userId })
       if (scope === 'team') parts.push({ visibility: 'team', teamId: principal.teamId ?? '__none__' })
       if (typeof q === 'string' && q.trim()) parts.push({ name: { $regex: escapeRegex(q.trim().slice(0, 60)), $options: 'i' } })
@@ -85,10 +165,7 @@ export function createShapeLibrary({ collection, newId, now = () => new Date() }
         await collection.updateOne({ _id: existing._id }, { $set: { usedAt: now() } })
         return shown({ ...existing, usedAt: now() }, principal)
       }
-      if ((await collection.countDocuments({ ownerId: principal.userId })) >= LIMITS.perPerson)
-        throw new ShapeProblem('limit', `You have ${LIMITS.perPerson} shapes: remove some to keep more.`, 409)
-      if (visibility === 'team' && (await collection.countDocuments({ teamId: principal.teamId, visibility: 'team' })) >= LIMITS.perTeam)
-        throw new ShapeProblem('limit', `Your team has ${LIMITS.perTeam} shapes: remove some to share more.`, 409)
+      await holdToRoom(principal, visibility)
       const at = now()
       const doc = {
         _id: newId(),
@@ -112,16 +189,22 @@ export function createShapeLibrary({ collection, newId, now = () => new Date() }
       return shown(doc, principal)
     },
 
-    // Rename, or share with / unshare from the team. Owner only.
-    async update(principal, id, { name, visibility } = {}) {
-      const doc = await get(principal, id)
+    // Rename, or share with / unshare from the team; restore: a drawing removed in the last 30 days is back. Owner only.
+    async update(principal, id, { name, visibility, restore = false } = {}) {
+      const removed = restore ? await collection.findOne({ _id: id, ownerId: principal.userId, kind: DRAWING }) : null
+      const doc = removed ?? await either(principal, id)
       if (!doc) throw new ShapeProblem('not_found', 'That shape is not in your library.', 404)
       if (doc.ownerId !== principal.userId) throw new ShapeProblem('forbidden', 'Only the person who saved a shape can change it.', 403)
       const set = {}
+      if (removed?.removedAt) {
+        await holdToRoom(principal, removed.visibility, 'drawings')
+        set.removedAt = null
+      }
       if (name !== undefined) {
         const clean = cleanShapeName(name)
         if (!clean) throw new ShapeProblem('invalid_request', 'A shape name is 1 to 60 characters.')
         set.name = clean
+        if (doc.kind === DRAWING) set.words = `${clean} ${doc.describe ?? ''} ${doc.art ?? ''}`.toLowerCase().trim()
       }
       if (visibility !== undefined) {
         if (!VISIBILITY.includes(visibility)) throw new ShapeProblem('invalid_request', 'visibility must be private or team.')
@@ -130,18 +213,18 @@ export function createShapeLibrary({ collection, newId, now = () => new Date() }
         set.teamId = visibility === 'team' ? principal.teamId : doc.teamId ?? null
       }
       if (Object.keys(set).length) await collection.updateOne({ _id: doc._id }, { $set: set })
-      return shown({ ...doc, ...set }, principal)
+      return doc.kind === DRAWING ? publicDrawing({ ...doc, ...set }, principal) : shown({ ...doc, ...set }, principal)
     },
+
+    removable,
 
     // The owner, or a team admin for a team shape. → the removed shape (for an undo).
     async remove(principal, id) {
-      const doc = await get(principal, id)
-      if (!doc) throw new ShapeProblem('not_found', 'That shape is not in your library.', 404)
-      const admin = doc.visibility === 'team' && principal.teamAdmin && principal.teamId === doc.teamId
-      if (doc.ownerId !== principal.userId && !admin)
-        throw new ShapeProblem('forbidden', 'Only the person who saved a shape, or a team admin, can remove it.', 403)
-      await collection.deleteOne({ _id: doc._id })
-      return shown(doc, principal)
+      const doc = await removable(principal, id)
+      // a drawing is put away first, so that it can be brought back; the collection's own index lets it go after 30 days
+      if (doc.kind === DRAWING) await collection.updateOne({ _id: doc._id }, { $set: { removedAt: now() } })
+      else await collection.deleteOne({ _id: doc._id })
+      return doc.kind === DRAWING ? publicDrawing(doc, principal) : shown(doc, principal)
     },
 
     // A shape was put on notes: newest-used first next time.

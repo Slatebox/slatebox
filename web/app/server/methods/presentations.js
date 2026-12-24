@@ -7,7 +7,7 @@ import { canEditSlate, deckAuthorMayKeep, findSlate } from '../common/slate-acce
 import { withShownAuthor } from '../common/outside-names-meteor'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { PUBLISHED_ORDER, playingDeck, replacedDecks } from './published-deck.mjs'
-import { svgToPng, searchGoogleImages } from './images'
+import { openPicturesForDecks, pictureForDeck, svgToPng, searchPictures } from './images'
 import { generateImagesFor } from './stabilityai'
 import { outsideSearchRefusal, refuseOutsideSearch } from '../classroom/outside-search-meteor.js'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
@@ -31,6 +31,8 @@ import {
 } from './presentationRequest.mjs'
 import { FIXED_PRICES, actionCeilingMicros, aiPrice } from '../metering/prices.mjs'
 import { composeInfographicDeck } from '../../imports/ui/components/presentations/presentationInfographic.mjs'
+import { asksForPages, composePagesDeck } from '../../imports/ui/components/presentations/presentationPages.mjs'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
 import req from './ai/req'
 import { keepActionOpen, runAIAction } from '../metering/context.mjs'
@@ -90,11 +92,9 @@ function layoutIds(layout) {
   return ids
 }
 
-// A searched picture, copied into Slatebox's own storage: a published deck never hotlinks a
-// stranger's server (their link may vanish, or count its viewers). Only a public https image
-// within the size cap is fetched (safe-fetch.mjs). → url or null
 // How the canvas names what a board draws (slateboxjs workshopNodeIds; b2:… on a further board).
 const BOARD_PART = /^(?:b\d+:)?(?:(?:lane|card|column|caption|image)-|rules-board$)/
+
 // A published deck's look, made on the server: its direction checked against the layout its
 // deck was planned for, its style, and the slate copy the player draws. → null without one.
 async function publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON: sent }) {
@@ -133,7 +133,12 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
   return { direction: { ...checked, style: ref }, style: ref, slateJSON }
 }
 
-async function copyPicture(link, userId) {
+// A searched picture, copied into Slatebox's own storage: a published deck never hotlinks a stranger's server (their link may
+// vanish, or count its viewers). One from the open collections goes by its id: cleaned, its credit and license inside the file, a
+// smaller size when the full one is too large (server/pictures). Google's is a public https image within the size cap
+// (safe-fetch.mjs). → url or null
+async function copyPicture(link, userId, item) {
+  if (item?.picture?.id) return pictureForDeck({ userId, id: item.picture.id, withinMs: 6000 })
   const image = await fetchPublicImage(link, { maxBytes: MAX_PICTURE_BYTES, timeoutMs: 4000 }).catch(() => null)
   if (!image?.bytes) return null
   const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[image.contentType] || 'img'
@@ -166,8 +171,9 @@ async function deckPictures(direction, { user, slateShareId, earlier = [], timeL
   return runAIAction({ feature: 'image-search', kind: 'imageSearch', estimateMicros, userId: user._id }, () => resolveDirectionImages(carried, {
     timeLimitMs,
     max: wanted,
-    search: (query) => searchGoogleImages({ query, limit: 5, filter: LICENCE_FILTER }),
-    copy: (link) => copyPicture(link, user._id),
+    // Google's, unless the operator turned the open collections on for presentations (methods/images.js); time is left for the copying
+    search: (query) => searchPictures({ query, limit: 5, filter: LICENCE_FILTER, strict: true, careful: true, withinMs: Math.max(800, Math.round(timeLimitMs * 0.6)) }),
+    copy: (link, item) => copyPicture(link, user._id, item),
     generate: (prompt) => generateImagesFor(user, { prompts: [prompt], width: 768, height: 512, slateShareId }),
     track: keepActionOpen,
     onLate,
@@ -919,6 +925,11 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     const doc = await Slates.findOneAsync({ _id: stored._id }, { fields: { nodes: 1, options: 1 } })
     if (doc?.nodes?.length) graphic = composeInfographicDeck(null, doc)
   }
+  // a slate's pages asked for as slides: one step a page, by rule (presentationPages.mjs)
+  if (!graphic && !refining && !scenes.length && designHere() && asksForPages(brief)) {
+    const doc = await Slates.findOneAsync({ _id: stored._id }, { fields: { nodes: 1 } })
+    graphic = doc ? composePagesDeck(doc) : null
+  }
   const planned = graphic ? {
     plan: { name: slate.name, viewpoints: graphic.steps }, automatic: true, trivial: true,
   } : await planWithAI({
@@ -1459,8 +1470,9 @@ async function updateOnce({
   if (picture) {
     if (picture.action === 'next') await refuseOutsideSearch({ userId: user._id, shareId: existingPresentation.slateShareId })
     const change = () => pictureChange(existingPresentation, picture, {
-      search: (query, page) => (found[`${page} ${query}`] ??= searchGoogleImages({ query, limit: 5, page, filter: LICENCE_FILTER })),
-      copy: (link) => (found[link] ??= copyPicture(link, user._id)),
+      search: (query, page) => (found[`${page} ${query}`] ??= searchPictures({ query, limit: openPicturesForDecks() ? 10 : 5, page, filter: LICENCE_FILTER, strict: true, careful: true })),
+      copy: (link, item) => (found[link] ??= copyPicture(link, user._id, item)),
+      ...(!openPicturesForDecks() && { pages: [1, 2], tries: 8 }),
     })
     // Only another picture is searched for (and counted); drawn art costs nothing.
     pictured = picture.action === 'next' && !found.counted ? await runAIAction({ feature: 'image-search', kind: 'imageSearch' }, change) : await change()

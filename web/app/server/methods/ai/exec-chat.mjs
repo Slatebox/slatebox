@@ -5,11 +5,15 @@
 // both are passed in, so the flow is tested with a fake model and the real runner.
 import { nativeDrawingContext } from '../../../imports/api/common/native-graph-draft.mjs'
 import { selectedNotesContext } from '../../../imports/api/common/chat-selection.mjs'
+import { selectedFacts } from '../../../imports/api/common/design/selected-facts.mjs'
 import { promptText } from '../../ai-control/prompts/index.mjs'
 import { groupPlanErrors, planErrorHints, planErrorsOf } from 'slateboxjs/operations'
 import { infographicsHere } from '../../../imports/api/common/infographics/flag.mjs'
 import { CREDIT_REFUSALS } from '../../../imports/api/common/native-canvas-conversation.mjs'
+import { designHere } from '../../../imports/api/common/design/flag.mjs'
 import { infographicAsk } from '../../../imports/api/common/start-goals.mjs'
+import { designLines } from '../../exec/design-draft.mjs'
+import { DESIGN_LABELS, frameAsked, pageLines } from '../../../imports/api/common/design/request.mjs'
 
 const CHAT_METHODS = ['slates.get', 'slates.applyOperations']
 // what the conversation may write besides a plan, where infographics are on (infographics/flag.mjs; the prompt names
@@ -18,8 +22,9 @@ export const INFOGRAPHIC_METHODS = Object.freeze(['infographics.create', 'infogr
 
 // The instructions are a prompt an administrator can edit (exec.chat.system,
 // server/ai-control/prompts/exec.mjs); the rules and declarations come from the registry.
-export function chatSystemValues(manifest, shareId) {
-  const methods = manifest.methods.filter((method) => CHAT_METHODS.includes(method.name))
+export function chatSystemValues(manifest, shareId, { designs = null } = {}) {
+  // (where the design studio is on, the fonts by feeling, so "make it look like a wedding" finds one)
+  const methods = manifest.methods.filter((method) => CHAT_METHODS.includes(method.name) || (method.name === 'fonts.list' && designHere()))
   const types = ['CanvasPlan'].filter((name) => manifest.types[name]).map((name) => manifest.types[name])
   const declarations = [...methods.map((method) => method.dts), manifest.errorDeclaration, ...types]
   return {
@@ -29,15 +34,21 @@ export function chatSystemValues(manifest, shareId) {
     declarations: declarations.join('\n\n'),
     // the infographic line only where infographics are turned on (infographics/flag.mjs)
     infographics: infographicsHere(),
+    // a flyer, a card (design-draft.mjs createDesigns): drawn on a page of its own, with their words and nothing else
+    ...(designs && { designs: true, ...(designs.settled ? { design: true } : { pages: pageLines() }) }),
   }
 }
-export const chatSystemPrompt = (manifest, shareId) => promptText('exec.chat.system', chatSystemValues(manifest, shareId))
+export const chatSystemPrompt = (manifest, shareId, options) => promptText('exec.chat.system', chatSystemValues(manifest, shareId, options))
 
 // A person on a narrow screen (a phone) reads a long row of notes one at a time: their drawing is asked to keep to
 // the width (a mind map round its center or in two columns, never one long row). The client says so (view.narrow).
 export const NARROW_SCREEN = 'narrow (a phone, about 400 points wide): keep the drawing about as wide as it is tall; lay a mind map out round its central idea (or its branches in two columns either side of it), never in one long row'
 
-export function chatPrompts({ board, shareId, message, history = [], selection = null, view = null }) {
+// "draw a quokka", "draw a raid log": the words alone do not say whether a picture or notes are wanted (drawings.mjs
+// drawingRead 'unsure'), so the agent says it with its one tool. It chooses only: Slatebox draws from the person's own words.
+export const PICTURE_CHOICE = 'You choose what this request gets. If the thing to draw is something a person would want to look at (an animal, a person, a place, food, an everyday object), call exec with the one line `return await slatebox.drawings.create({ describe: \'picture\' })` and nothing else: Slatebox then draws it as a full-color picture. If it is something a team writes down or works with (a log, a list, a document, a diagram, a plan, a process, a network, a part of software), or you are not sure, make it as notes with applyOperations.'
+
+export function chatPrompts({ board, shareId, message, history = [], selection = null, view = null, picture = false, designs = null, actions = null }) {
   const turns = history.slice(-2).flatMap((turn) => [
     { role: 'user', content: String(turn.message).slice(0, 1200) },
     { role: 'assistant', content: String(turn.reply).slice(0, 4000) },
@@ -49,10 +60,10 @@ export function chatPrompts({ board, shareId, message, history = [], selection =
     // plain notes by id and text), as context for the request: “this line” is that connector,
     // “these notes” are those notes.
     ...(selection?.kind === 'notes'
-      ? (notes => notes && { selected: notes })(selectedNotesContext(board, selection))
+      ? (notes => notes && { selected: notes })(selectedNotesContext(board, selection, selectedFacts))
       : selection && { selected: { kind: selection.kind, label: selection.label.replace(/[<>]/g, ''),
         ...(selection.kind === 'line' && typeof selection.id === 'string' && { connectorId: selection.id.replace(/[<>]/g, '').slice(0, 200) }) } }),
-    ...(view?.narrow === true && { screen: NARROW_SCREEN }), request: message }) }]
+    ...(view?.narrow === true && { screen: NARROW_SCREEN }), ...(picture && { pictureOrNotes: PICTURE_CHOICE }), ...(designs && (designs.settled ? { design: designLines(designs.settled) } : { newPage: designs.place })), ...(actions && { pageInView: actions.place }), request: message }) }]
 }
 
 // The writes a preview run made to this slate, with their exact inputs, numbered in order: plans, and infographics
@@ -95,6 +106,8 @@ export function infographicCall({ shareId, message, selection = null }) {
   const words = String(message ?? '').trim()
   const first = words.split(/\n\s*\n/)[0].trim()
   const urls = [...new Set(words.match(/https:\/\/[^\s<>"')\]]+/g) || [])].map((u) => u.replace(/[.,;:!?]+$/, '')).filter((u) => u.length >= 9 && u.length <= 2000).slice(0, 3)
+  // the shape they asked for ("as a story", "on an A4 page"), where a frame has it
+  const frame = frameAsked(words)
   const noteIds = selection?.kind === 'notes' && Array.isArray(selection.ids) ? selection.ids.filter((id) => typeof id === 'string' && id).slice(0, 200) : []
   return {
     shareId: String(shareId),
@@ -102,6 +115,7 @@ export function infographicCall({ shareId, message, selection = null }) {
     ...(first.length < words.length && { text: words.slice(0, 40000) }),
     ...(urls.length && { urls }),
     ...(noteIds.length && { noteIds }),
+    ...(frame && { frame }),
   }
 }
 
@@ -161,26 +175,61 @@ export function plainReply(text) {
     .trim()
 }
 
+// The conversation's own exec with room to say what is being designed (unless that is settled) and which prices on it are
+// sums they asked for. The tool other agents are served is not this one.
+const withDesign = (tool, names) => ({ ...tool, parameters: { ...tool.parameters, properties: { ...tool.parameters?.properties,
+  workedOut: { type: 'array', maxItems: 40, items: { type: 'string', maxLength: 40 }, description: 'Only for a design: each price on it that you worked out because the person asked you to (a total, half price, a raise), as it is drawn, such as "$48". Never a price they gave, and never one they did not ask for.' },
+  ...(names && { design: { type: 'array', maxItems: 4, items: { type: 'string', enum: [...DESIGN_LABELS] }, description: 'Only when this call makes a new design: what it is. Leave it out when it does not.' } }) } } })
+
 // model({system, prompts, tool}) -> {toolCall: {name, arguments} | null, text?, abort?, rejected?(code, final)}
 //   rejected: counts the call on its own record (aiAudit) as an answer that failed a quality check
 // run(intent, code) -> the exec output of a preview run limited to shareId
 // attempts: programs that may fail or change nothing (the first and its repairs, each sent back with
 // what was wrong). looks: programs that only read the slate, answered "now make the change" without
 // spending an attempt. Every model call is charged to the one request the caller opened.
-// judge(writes) -> null, or why a drawing that ran says nothing (its notes placeholders: draft-placeholders.mjs).
+// judge(writes, design) -> null, or why a drawing that ran says nothing (its notes placeholders: draft-placeholders.mjs).
 //   Such a drawing is sent back once (redrafts) with what to write instead; when the next one says nothing too, there
-//   is no preview but the usual failure (reason 'placeholder'), unless repair(writes) -> writes the judge passes (the
+//   is no preview but the usual failure (reason 'placeholder'), unless repair(writes, design) -> writes the judge passes (the
 //   bracketed blanks rewritten in plain words: draft-placeholders.mjs unbracketText), which are previewed instead.
-export async function execChat({ model, manifest, tool, shareId, board, message, history, selection = null, view = null, run, attempts = 3, looks = 1, judge = null, redrafts = 1, repair = null }) {
-  const system = chatSystemPrompt(manifest, shareId)
-  let prompts = chatPrompts({ board, shareId, message, history, selection, view })
+// picture: the agent may answer that this is a picture → { picture: true }, with nothing drawn yet: the caller draws it.
+//   A judge that checks something else answers { why, check, stands }: check is what the call's record counts it as.
+// actions: { place, tool(tool), read(said) } (design-action.mjs) with a page of a design in view, or null. An answer that names one
+//   → { action }, with nothing written.
+// designs: { settled, place, read(labels) } (design-draft.mjs createDesigns) where a design may be made, or null. The answer
+//   names the design it makes (`design` in its exec call), and only that makes it one: judge(writes, design) is given it and
+//   it comes back beside the writes. Its latest call stands: one that names none makes none, whatever an earlier one said.
+//   settled: the start conversation's agent said so before. Its call lists the prices it worked out too (`workedOut`), which
+//   the design carries to the judge.
+// A drawing the judge sends back that would still do (`stands`: it lacks a contact or a price) is what they get when the next
+// try draws nothing: words, a failure, no answer.
+export async function execChat(options) {
+  const first = {}
+  try {
+    const made = await drafted({ ...options, first })
+    return made.reply && first.drawing ? first.drawing : made
+  } catch (error) {
+    if (!first.drawing) throw error
+    console.warn('[execChat] the second try drew nothing, so the first is shown:', error?.message) // eslint-disable-line no-console
+    return first.drawing
+  }
+}
+async function drafted({ first, model, manifest, tool, shareId, board, message, history, selection = null, view = null, picture = false, run, attempts = 3, looks = 1, judge = null, redrafts = 1, repair = null, designs = null, actions = null }) {
+  const system = chatSystemPrompt(manifest, shareId, { designs })
+  let prompts = chatPrompts({ board, shareId, message, history, selection, view, picture, designs, actions })
+  let design = designs?.settled ?? null
+  const names = Boolean(designs && !design), withKind = designs ? withDesign(tool, names) : tool, asked = actions ? actions.tool(withKind) : withKind
+  const echo = () => ({ ...(design && names && { design: design.labels }), ...(design?.workedOut.length && { workedOut: design.workedOut }) })
+  // sent back, an answer says again whether it makes a design: what it said before does not carry over
+  const again = () => (design && names ? `. Give design again if this is still ${design.labels.join(', ')}, and leave it out if it is not one` : '')
   let last
   let failures = 0
   let looked = 0
   let redrafted = 0
   // an explicit ask for an infographic is made with infographics.create first; what it could not do (numbers with no
   // source, a plan that failed) goes to the model with the runner's words, as a repair does
-  const infographic = infographicsHere() && infographicAsk(message)
+  // (a poster may be one of facts or one to hang up: the agent says which)
+  const wanted = !design && infographicsHere() && infographicAsk(message)
+  const infographic = wanted && !(designs && !infographicAsk(message.replace(/\bposters?\b/gi, '')))
   if (infographic) {
     const input = infographicCall({ shareId, message, selection })
     const intent = 'Make the infographic the person asked for'
@@ -197,7 +246,7 @@ export async function execChat({ model, manifest, tool, shareId, board, message,
     ]
   }
   while (failures < attempts) {
-    const turn = await model({ system, prompts, tool })
+    const turn = await model({ system, prompts, tool: asked })
     // a chosen model that cannot do this says so (model returns { abort, message })
     if (!turn || turn.abort) throw Object.assign(new ChatUnavailable(turn?.message || 'The model could not prepare a change.'), { said: Boolean(turn?.message) })
     if (!turn.toolCall) {
@@ -206,28 +255,38 @@ export async function execChat({ model, manifest, tool, shareId, board, message,
       throw new ChatUnavailable('The model could not prepare a change.', 'no_answer')
     }
     const args = turn.toolCall.arguments || {}
+    // a change to the page in view, by its name (server/exec/design-action.mjs): the page that asked makes it
+    const action = actions?.read(args.designAction)
+    if (action) return { action }
     const code = typeof args.code === 'string' ? args.code : ''
     const intent = typeof args.intent === 'string' && args.intent.trim() ? args.intent.trim().slice(0, 200) : message.slice(0, 200)
-    last = code ? await run(intent, code, infographic && /infographics\.create/.test(code) ? { wallMs: INFOGRAPHIC_WALL_MS } : undefined) : { status: 'failed', error: { code: 'invalid_request', message: 'exec needs code.' }, calls: [] }
+    last = code ? await run(intent, code, wanted && /infographics\.create/.test(code) ? { wallMs: INFOGRAPHIC_WALL_MS } : undefined) : { status: 'failed', error: { code: 'invalid_request', message: 'exec needs code.' }, calls: [] }
     const writes = writesTo(last, shareId)
+    // The program asked for the picture, however it was written: the gate turned the call away and noted it (gate.mjs
+    // refuses), so nothing is drawn or paid for yet.
+    const draws = picture && Boolean(last.context?.turnedAway?.includes('drawings.create'))
+    if (draws && !writes.length) return { picture: true }
+    if (designs && !designs.settled) design = writes.some((write) => INFOGRAPHIC_METHODS.includes(write.method)) ? null : designs.read(args.design)
+    if (design) design = { ...design, workedOut: [args.workedOut ?? []].flat().slice(0, 40).map((price) => String(price).slice(0, 40)) }
     // an infographic ask is answered with an infographic or not at all: notes drawn to look like one are no answer
     const drawnInstead = infographic && writes.length > 0 && !writes.some((write) => write.method === 'infographics.create')
-    if (last.status === 'completed' && writes.length && !drawnInstead) {
-      const junk = judge ? judge(writes) : null
-      if (!junk) return { result: last, writes }
+    if (last.status === 'completed' && writes.length && !drawnInstead && !draws) {
+      const junk = judge ? await judge(writes, design) : null
+      if (!junk) return { result: last, writes, design }
       const final = redrafted >= redrafts
       // counted on the call's own record as an answer that failed its check (aiAudit invalid_response, placeholderDraft)
-      try { await turn.rejected?.('placeholderDraft', final) } catch { /* the count never fails the turn */ }
+      try { await turn.rejected?.(junk.check ?? 'placeholderDraft', final) } catch { /* the count never fails the turn */ }
       if (final) {
-        const repaired = repair ? repair(writes) : null
-        if (repaired && !judge(repaired)) return { result: last, writes: repaired }
+        const repaired = repair ? repair(writes, design) : null
+        if (repaired && !(await judge(repaired, design))) return { result: last, writes: repaired, design }
         throw new ChatUnavailable('Its drawing held only placeholder notes.', 'placeholder')
       }
+      if (junk.stands) first.drawing = { result: last, writes, design }
       redrafted += 1
       prompts = [
         ...prompts,
-        { role: 'assistant', content: `exec ${JSON.stringify({ intent, code: code.slice(0, 8000) })}` },
-        { role: 'user', content: promptText('exec.chat.fix', { why: junk, shareId: String(shareId) }) },
+        { role: 'assistant', content: `exec ${JSON.stringify({ intent, code: code.slice(0, 8000), ...echo() })}` },
+        { role: 'user', content: promptText('exec.chat.fix', { why: `${junk.why ?? junk}${again()}`, shareId: String(shareId) }) },
       ]
       continue
     }
@@ -236,14 +295,15 @@ export async function execChat({ model, manifest, tool, shareId, board, message,
     const look = last.status === 'completed' && looked < looks && onlyRead(last)
     if (look) looked += 1
     else failures += 1
-    const why = last.status !== 'completed'
+    const why = draws ? 'it asked for a picture and wrote notes too: make one of them, drawings.create alone or applyOperations alone'
+      : last.status !== 'completed'
       ? failureWhy(last.error)
       : drawnInstead ? INFOGRAPHIC_ONLY
         : look ? 'it only read the slate and changed nothing; now make the change' : 'it made no change to this slate'
     prompts = [
       ...prompts,
-      { role: 'assistant', content: `exec ${JSON.stringify({ intent, code: code.slice(0, 8000) })}` },
-      { role: 'user', content: promptText('exec.chat.fix', { why, shareId: String(shareId) }) },
+      { role: 'assistant', content: `exec ${JSON.stringify({ intent, code: code.slice(0, 8000), ...echo() })}` },
+      { role: 'user', content: promptText('exec.chat.fix', { why: `${why}${again()}`, shareId: String(shareId) }) },
     ]
   }
   if (last?.status === 'completed') throw new ChatUnavailable('It made no change to this slate.', 'no_change')

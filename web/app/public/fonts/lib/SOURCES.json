@@ -1,0 +1,2116 @@
+[
+ {
+  "family": "Indie Flower",
+  "designer": "Kimberly Geswein",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2010 The Indie Flower Authors (kimberlygeswein.com)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/indieflower/IndieFlower-Regular.ttf",
+    "sha256": "ccc94b22b156e9c5dfe50fd051f01b097600b252c24473e624bb43a143140a94"
+   }
+  ],
+  "files": {
+   "indie-flower/roman-latin-more.woff2": "16eb615c0ee8cc8d1e1a13a523379786fa5ea9d53c21d3fa893110144cb32c22",
+   "indie-flower/roman-latin.woff2": "61a861e1a2f80130980002824f3445a7d713a1cead97a263303c71b1d186325a"
+  }
+ },
+ {
+  "family": "Abril Fatface",
+  "designer": "TypeTogether",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011, Copyright (c) 2011, TypeTogether (www.type-together.com), with Reserved Font Names \"Abril\" and \"Abril Fatface\"",
+  "reservedNames": [
+   "Abril",
+   "Abril Fatface"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/abrilfatface/AbrilFatface-Regular.ttf",
+    "sha256": "5971d4a3758a922a9fedc7f6fb825a96341a2e718c45a4b2c9a6b417c8c4dbe9"
+   }
+  ],
+  "files": {
+   "abril-fatface/roman.woff2": "9b99bcfba7437c121903e508f18d606687215d5eed0b9f5acf314e0f517b4e57"
+  }
+ },
+ {
+  "family": "Bangers",
+  "designer": "Vernon Adams",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/bangers/Bangers-Regular.ttf",
+    "sha256": "4160a7311de9342674cce9160cde9fcbb30f48190397d86ff1b70b455af65824"
+   }
+  ],
+  "files": {
+   "bangers/roman-latin-more.woff2": "3cab3752e2a3209413ba2f37bc4cf57c6efd9844d200a3d7a26843f2e4b74928",
+   "bangers/roman-latin.woff2": "40b5d13fde8a8ea9103f8f4f8e3148871f29d039290bbbbb723976c107d2a942"
+  }
+ },
+ {
+  "family": "EB Garamond",
+  "designer": "Georg Duffner, Octavio Pardo",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf",
+    "sha256": "ef9512f92f6d579e5dc75af59a5a4b1b8b47d2eda89e00b954d44520e5369027"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf",
+    "sha256": "bba2c4499c93c9612b90b9825d32b07da52fce2fe57562a1eb6b833553f93c4e"
+   }
+  ],
+  "files": {
+   "eb-garamond/italic-cyrillic.woff2": "68e3b349ddea5dcdada6b58037c0d4f79b00612d6e02c5e75ad9d31ea3a52610",
+   "eb-garamond/italic-greek.woff2": "ece3256bcb234b226e9cac88fdc0975f044e5cf454e2882eea66bee8d4556459",
+   "eb-garamond/italic-latin-more.woff2": "9229c0536d126dcca13c400783152354965d4fc8bda714bf79902db92be855c8",
+   "eb-garamond/italic-latin.woff2": "5172a695e6da4bc469467fef99eba5d4ca1bc4662b747b61191a3fa69cfe0557",
+   "eb-garamond/roman-cyrillic.woff2": "6e67353c87e79b8f758218c91b36d80b24000e09b271bd76ac37109dc0f4cbce",
+   "eb-garamond/roman-greek.woff2": "9d16f881181f77583a8b2de2c207953cc4f23d653a644c0857a15778af25078b",
+   "eb-garamond/roman-latin-more.woff2": "c2848a2a7eda5c4e1df6eae6f825fb9f5106cb2412ac29ce21283445c90cb6e7",
+   "eb-garamond/roman-latin.woff2": "e6e61bc0722c54a35a36796a98c414125a4edfe27914dc2e1d148d37c77d1304"
+  }
+ },
+ {
+  "family": "Fredoka One",
+  "designer": "Milena Brandao",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011 Milena B Brandao (milenabbrandao@gmail.com), with Reserved Font Name \"Fredoka\"",
+  "reservedNames": [
+   "Fredoka"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/90abd17b4f97671435798b6147b698aa9087612f/ofl/fredokaone/FredokaOne-Regular.ttf",
+    "sha256": "a2fbb1416510efe20330272bc182d667efe1507db5faecde893084fb15953973"
+   }
+  ],
+  "files": {
+   "fredoka-one/roman.woff2": "c722b9c490f90f4213e85a92318f471e85d975bfc3380fe65f2eb1c85fab1793"
+  }
+ },
+ {
+  "family": "Graduate",
+  "designer": "Eduardo Tunni",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2012 The Graduate Project Authors (https://github.com/etunni/graduate) with Reserved Font Name \"Graduate\"",
+  "reservedNames": [
+   "Graduate"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/graduate/Graduate-Regular.ttf",
+    "sha256": "971222b309851d86f2513f89b510dc52d52ef7798b5f43af2c6f58d43df568e5"
+   }
+  ],
+  "files": {
+   "graduate/roman.woff2": "ca8efa69040e5eaeb16651354dd0d8dd4ed049f02aabd778e85f6bae15b9c018"
+  }
+ },
+ {
+  "family": "Gravitas One",
+  "designer": "Riccardo De Franceschi",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011, Sorkin Type Co (www.sorkintype.com)\nwith Reserved Font Name \"Gravitas\".\n\nThis Font Software is licensed under the SIL Open Font License,\nVersion 1.1. This license is available with a FAQ at:\nhttp://scripts.sil.org/OFL",
+  "reservedNames": [
+   "Gravitas"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/gravitasone/GravitasOne.ttf",
+    "sha256": "b40dc45f3354f282107286acf1542072d258c717c8edf1d118ef0105f25e627b"
+   }
+  ],
+  "files": {
+   "gravitas-one/roman.woff2": "bfb329fe2b5bfc91fe592c021b1df84d25ffa6562786a79f776505fd6d40738e"
+  }
+ },
+ {
+  "family": "IBM Plex Mono",
+  "designer": "Mike Abbink, Bold Monday",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2017 IBM Corp. All rights reserved.",
+  "reservedNames": [
+   "Plex"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexmono/IBMPlexMono-Regular.ttf",
+    "sha256": "6a3412f058c7d8dfd9170c41e85ade48e5156ecb89356110ca57a0a27734af46"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexmono/IBMPlexMono-Bold.ttf",
+    "sha256": "ac27abd6450a64dd94467580a02fe6235156d5b92f2926ebbc8e7489df64e0be"
+   }
+  ],
+  "files": {
+   "ibm-plex-mono/roman-700.woff2": "9f9e5597981645d576b209a25021c5221e8644a4580581f44e8b4ef954d95d03",
+   "ibm-plex-mono/roman.woff2": "13b16cd770a73f60304510221c3e7186d396ba6ca5d64c52b5c6fb983d0e900a"
+  }
+ },
+ {
+  "family": "IBM Plex Sans",
+  "designer": "Mike Abbink, Bold Monday",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 IBM Corp. All rights reserved.",
+  "reservedNames": [
+   "Plex"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexsans/IBMPlexSans%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "3b031aa4216174205bd8471f88a49b91f093169e9e87bd5262242bc5967fe2e3"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexsans/IBMPlexSans-Italic%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "0b94c5e981993764db32bf9c610ecc60cbd34ad77ec2f10ba03c64ab75124d8e"
+   }
+  ],
+  "files": {
+   "ibm-plex-sans/italic.woff2": "e5382a9c6b83ace97cd0da0b2da67c5e4877ab08cd35574ecd30f500c4a30a07",
+   "ibm-plex-sans/roman.woff2": "4aea8c49bb04155bced7cdea9ed0ed86b5a45da94b2ca54065ac9cb4098efcdb"
+  }
+ },
+ {
+  "family": "IBM Plex Serif",
+  "designer": "Mike Abbink, Bold Monday",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 IBM Corp. All rights reserved.",
+  "reservedNames": [
+   "Plex"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexserif/IBMPlexSerif-Regular.ttf",
+    "sha256": "e882efa9c41949a528ac2369079ec5ef050c1c996bbd0bacce3c3326d44cf80d"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexserif/IBMPlexSerif-Bold.ttf",
+    "sha256": "534c02c295999dd86e770457ece1d43db0de9256dd98bf741426f63ae904209e"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexserif/IBMPlexSerif-Italic.ttf",
+    "sha256": "4b75b38be4673527231f49c48818d090c913d5042dd5c747b525bf6185d29ecb"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexserif/IBMPlexSerif-BoldItalic.ttf",
+    "sha256": "2a32b76ac19c1942bf5942dbbd2a1566e5f1ae9833e421ebcf36d3522715e153"
+   }
+  ],
+  "files": {
+   "ibm-plex-serif/italic-700.woff2": "2747646ab682bb48f7bcfb670beb1bc656afd1ecd86ae6908aaf68cf526bd1e6",
+   "ibm-plex-serif/italic.woff2": "82fb5613e752b1c10d8f70b48bdf06658cd5bfbc194cded061f0b92109b07795",
+   "ibm-plex-serif/roman-700.woff2": "d3ef172ab8b39faab369936ec8018057055fba4940624b863d956eda51568ef0",
+   "ibm-plex-serif/roman.woff2": "6b30f49d793549eb4b31773a762c74e1e01a1e13d076e16bbceefb539a0ed629"
+  }
+ },
+ {
+  "family": "Lemon",
+  "designer": "Eduardo Tunni",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 The Lemon Project Authors (https://github.com/etunni/lemon) with Reserved Font Name \"Lemon\"",
+  "reservedNames": [
+   "Lemon"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/lemon/Lemon-Regular.ttf",
+    "sha256": "6a3973a9ea7c05e6041969d0a5e8f2b04db3b2ccd5e5bc98bc7ff52c0940ce2f"
+   }
+  ],
+  "files": {
+   "lemon/roman.woff2": "b9838765835fe014a7fcee6c5f5c7a4fe545821c3115dbe0b70837e18eef1522"
+  }
+ },
+ {
+  "family": "Lora",
+  "designer": "Cyreal",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name \"Lora\".",
+  "reservedNames": [
+   "Lora"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/lora/Lora%5Bwght%5D.ttf",
+    "sha256": "822a6621ccbe8d97d20ac88c1c41f5615c9c2c202eaa75f272cd452aac6475a7"
+   }
+  ],
+  "files": {
+   "lora/roman.woff2": "7c514f026f03de1b0fc344c0c0f0df141fcf16b6f9ab672db191908ba740dab6"
+  }
+ },
+ {
+  "family": "Nixie One",
+  "designer": "Jovanny Lemonad",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011, Jovanny Lemonad (lemonad@jovanny.ru), with Reserved Font Name \"Nixie\"",
+  "reservedNames": [
+   "Nixie"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/nixieone/NixieOne-Regular.ttf",
+    "sha256": "69030eb096d2590d00f4ac79fefa1e6e9c12f2d396a37527a1f7d6c047cd0f5d"
+   }
+  ],
+  "files": {
+   "nixie-one/roman.woff2": "e140c24cd4c38c12cf94a4695768080c39b1dadd659881af491d8d4aaac2dc69"
+  }
+ },
+ {
+  "family": "Noto Sans",
+  "designer": "Google",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notosans/NotoSans-Italic%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "58e6e0ebd1931b29a365aa2d3e2ee9a9e831a3af7cf3ad1462d4e72154f0b291"
+   }
+  ],
+  "files": {
+   "noto-sans/italic-cyrillic.woff2": "5a6014267fbefb83aa3ebe593a88cf56b07263265df9bc2c3bf6e98ea2cd3f13",
+   "noto-sans/italic-devanagari.woff2": "1296b9d3065c27c47bd21370501f41d31d9cdc2613babd2912705feb0b4c9e27",
+   "noto-sans/italic-greek.woff2": "7ac1b1310c729302abf30bde5dc9ef5bf54c4d3feb7fe2ed33049c34802a63ec",
+   "noto-sans/italic-latin-more.woff2": "9c1c6eaf95059043db8369c45e23d05dce3cbeb160edb37dd9136a9c06d1e42c",
+   "noto-sans/italic-latin.woff2": "e2a9761a98c6c5e27a0a6730d3d4f3ea66c45bd803de745d40615a9398c40cb0",
+   "noto-sans/roman-cyrillic.woff2": "167491fa5777d56327e86fcb83f2931bdc944cc703192a2c148156acd3b48f5e",
+   "noto-sans/roman-devanagari.woff2": "015c712ca612392b3dfc26946429d85fb6d7aa7e9681dedf7b62d2163109e4db",
+   "noto-sans/roman-greek.woff2": "d9889ccf3229406b43cd8eacb3bf8653e7c92ebc18e6354965ca58c2d2786961",
+   "noto-sans/roman-latin-more.woff2": "837fd46605b742673b67512f59d5294c46d3700c73df1ef6d43f07737179d9ba",
+   "noto-sans/roman-latin.woff2": "b8cfca8472135e00a13b759a887be3201f57d2aeb6b11662a7a009914350d61c"
+  }
+ },
+ {
+  "family": "Open Sans",
+  "designer": "Steve Matteson",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/opensans/OpenSans%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/opensans/OpenSans-Italic%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b"
+   }
+  ],
+  "files": {
+   "open-sans/italic-cyrillic.woff2": "8b389db73af024ca14532570729a2e3d93c71f8d10447e262b758b7815bb39c8",
+   "open-sans/italic-greek.woff2": "74b0a6601a9ae606f382b7f1eea8548dca17f7125daac18579c1c4855db1a686",
+   "open-sans/italic-hebrew.woff2": "b15b13dd2ebeed009d072bb4270ab5187d2510f9daf64fb50f4704c1ca47406f",
+   "open-sans/italic-latin-more.woff2": "ec179e9d603c95833e36ea7d279585f2f7a9a87ea96b9db2adf8ca53160890d0",
+   "open-sans/italic-latin.woff2": "8c0c01a4f5301be1ad74df4d9a4b27cf49a4bdc648106fb24f51907b2b22a1cd",
+   "open-sans/roman-cyrillic.woff2": "07ee2b570d597f204478fc98393aee5f343a51e1d8bb56b23c7bbf166e2386be",
+   "open-sans/roman-greek.woff2": "da965407c627249faf5a9000e7a2cd17a8b40169ba1fd4e8fc32bc4d2e0c5e3f",
+   "open-sans/roman-hebrew.woff2": "da78960d34cdaaca96bc26cc41b60072d3ee7eca3f55668aa9f89ab0aa2249ca",
+   "open-sans/roman-latin-more.woff2": "c7b98a7c14df2772bf996189addd1604da756b1fa792c6363b1de7af7dfec8ab",
+   "open-sans/roman-latin.woff2": "6ef556aa1975fdeaee8b95cb5a7188e28237d745851a6b613ca5ab0e0c5085a4"
+  }
+ },
+ {
+  "family": "Poppins",
+  "designer": "Indian Type Foundry, Jonny Pinhorn, Ninad Kale",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/poppins/Poppins-Regular.ttf",
+    "sha256": "7e65201e9b79159e2300267cc885e16c8dcef2424cdfa09a29bfb0980a94a7ba"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/poppins/Poppins-Medium.ttf",
+    "sha256": "90373e7d838d32468438fc3e152dca0bdb12edcab99ea639f158790b1ba1fd05"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/poppins/Poppins-SemiBold.ttf",
+    "sha256": "d3bf1bdaf0550e83da9ac0b1d1d9fe6db086835a83aa28578e609a394b9a0286"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/poppins/Poppins-Bold.ttf",
+    "sha256": "983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/poppins/Poppins-ExtraBold.ttf",
+    "sha256": "f2ab17c1a63a0ecc12c2461848fc8a469395e3cd2d641803e889c643d9f958e1"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/poppins/Poppins-Italic.ttf",
+    "sha256": "4fa76ae75b40f926420514044722cb97f32186cafd3b38263cc34dad7174d46d"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/poppins/Poppins-BoldItalic.ttf",
+    "sha256": "3572ac8116a0ac7317d342262b29937bcbaf94d8f03f90df6fe666fa7e2fb43a"
+   }
+  ],
+  "files": {
+   "poppins/italic-700-devanagari.woff2": "ec2059d1b8d5f7e52b7fdd7c56a329fdfa7e0ad0efcbc7c08d612a895e48a022",
+   "poppins/italic-700-latin-more.woff2": "cec8d1e5d98a26c011b5455b8984b429bea1c8ccce45318c74681837a6f64f4f",
+   "poppins/italic-700-latin.woff2": "e95acb928f6d97d98072400e134c25400c86f5028c716b045ba021e48ab6eb36",
+   "poppins/italic-devanagari.woff2": "74a1f5900ec62f09ea81c281eb23fd783988e416bf21aa653f2daea9ca3fd9ad",
+   "poppins/italic-latin-more.woff2": "03d40ae8bfaeef509165f32f5a601330051cb5f65cc0db91ad1ec65229b18253",
+   "poppins/italic-latin.woff2": "fd053d7414be3408892730c9513f7796992e20b02dfdc4b0591564eb50d35ab3",
+   "poppins/roman-500-devanagari.woff2": "fbdff87d5978d0e2d24d0293be05e92ce25c4fa8848d73d6437bfcc05902284e",
+   "poppins/roman-500-latin-more.woff2": "a2d240373a211699e868fff481d884d88d37de75404315f5c98b68bd96624e47",
+   "poppins/roman-500-latin.woff2": "b3ace8b6fbc96e1cc5d4a20da98e6e35c4255d3f691fde18edc237dca81daaa0",
+   "poppins/roman-600-devanagari.woff2": "f47247f199c306fa30dace25d2e887c164a5fe50d8d0d44930911a62f28f29b7",
+   "poppins/roman-600-latin-more.woff2": "04b50cf2cdd6aff3a8e5f489f310432cab19526dc9b71a9a83523b544b4dc6c4",
+   "poppins/roman-600-latin.woff2": "7dd44f233a7377894cd3a9186b965011d73855f779f10f11d034b4b50b96e948",
+   "poppins/roman-700-devanagari.woff2": "a81960353a8729ef88f65dc046b12c9816f43f09c96d5cffc4a7539d4dac540a",
+   "poppins/roman-700-latin-more.woff2": "33daccb972194424b67952e0db3536b3ea4f589079ca543d9dd1cb21c149ce90",
+   "poppins/roman-700-latin.woff2": "bd88d3e5ee581c566b8485da2dcd81c4c6d331c91133ff1f1a4616b742a56f0d",
+   "poppins/roman-800-devanagari.woff2": "67bcf01903d46dc0f9276621b239eda50c6da3323afd194998cde9a957c2bbf6",
+   "poppins/roman-800-latin-more.woff2": "a243a344344c0b23e66b4c4679cfa2552c92467f86698cc1d7e351a8a09a2f0c",
+   "poppins/roman-800-latin.woff2": "1f5348d9a858a7e3111516a96bf12d3d422502d05f154c772f0134a010eb2df0",
+   "poppins/roman-devanagari.woff2": "c9c48980219e651e71f21ab494612ba2a93038cacb849b2526dc3962150853e4",
+   "poppins/roman-latin-more.woff2": "d842b887456d8124be1b025d8a92491abd8f163c00f3537113db2cdd379eaa71",
+   "poppins/roman-latin.woff2": "1d0ad5ff938fd60d74e7d761f9b044a8add20fda9547aeac7aa4c4c9a7440e36"
+  }
+ },
+ {
+  "family": "PT Sans",
+  "designer": "ParaType",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright © 2009 ParaType Ltd. All rights reserved.",
+  "reservedNames": [
+   "PT Sans",
+   "PT Serif",
+   "ParaType"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptsans/PT_Sans-Web-Regular.ttf",
+    "sha256": "9cc831490532009bae2b3ce0d39c62adfc889060beb421593bfd9d2396d0f10a"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptsans/PT_Sans-Web-Bold.ttf",
+    "sha256": "3128bd5ecf01816e59a23d54c57a7a6b14615b07db53ff277c77376010265b05"
+   }
+  ],
+  "files": {
+   "pt-sans/roman-700.woff2": "42c146434fc864334177a92fe03dafe012acd8d608cdc1bc1ad128bef600f572",
+   "pt-sans/roman.woff2": "39a0e43efc7d04d7ce3624c63e8c044e7cd3e1c489a56cc88fbf0dc270efc619"
+  }
+ },
+ {
+  "family": "PT Sans Narrow",
+  "designer": "ParaType",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright © 2009 ParaType Ltd. All rights reserved.",
+  "reservedNames": [
+   "PT Sans",
+   "PT Serif",
+   "ParaType"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptsansnarrow/PT_Sans-Narrow-Web-Regular.ttf",
+    "sha256": "4102edda03059163771869d258df54ac8563c408fa6e9ef75b2ddc85eabea6f4"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptsansnarrow/PT_Sans-Narrow-Web-Bold.ttf",
+    "sha256": "e69d83bcf5bd647892b4e2b22f5098dabd55c989413513197722fc156fb9f00e"
+   }
+  ],
+  "files": {
+   "pt-sans-narrow/roman-700.woff2": "b591d79ba256df03f89e35766ca13564f359c6b4870b6065938b788beca66efb",
+   "pt-sans-narrow/roman.woff2": "76ec14da01ecbe784184cd3631aa25e3c7fbc84c9940d627b8f7442cf8d7c56e"
+  }
+ },
+ {
+  "family": "PT Serif",
+  "designer": "ParaType",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright © 2010 ParaType Ltd. All rights reserved.",
+  "reservedNames": [
+   "PT Sans",
+   "PT Serif",
+   "ParaType"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptserif/PT_Serif-Web-Regular.ttf",
+    "sha256": "a4951fade06ff8f09b7673aa81ffb65a8cd409e24d3289a6dc670bc4dda2557a"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptserif/PT_Serif-Web-Bold.ttf",
+    "sha256": "038ba7336bd7ea14f12ad155bed51a4345cac5153275d521dec3ba04021c526e"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptserif/PT_Serif-Web-Italic.ttf",
+    "sha256": "f57e95ff9dc85691a3b2e193f2028db36f6663939a46c0fc4f286d618b80b7ce"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptserif/PT_Serif-Web-BoldItalic.ttf",
+    "sha256": "f003788ba08981eb0988b3557a6f224a53dab49c20e283e8b74d5af3c466f8be"
+   }
+  ],
+  "files": {
+   "pt-serif/italic-700.woff2": "52a8c66ce940ea145c2c4dcef868fe6a21b0915e3b40ddbc2f3e84399780c1c0",
+   "pt-serif/italic.woff2": "8e3cad367eb1a9205fd9bed8438af210dd9d2152af606ddc547e86ded49627c6",
+   "pt-serif/roman-700.woff2": "91af5739ac34b3b69ff34ad92bc46c5115933014b722e4b0208ca15f2ec0d644",
+   "pt-serif/roman.woff2": "fa58f4524d1a937117a119f1d2a71974e82d2d5632c3034fe479fd81cca39133"
+  }
+ },
+ {
+  "family": "Permanent Marker",
+  "designer": "Font Diner",
+  "license": "Apache License 2.0",
+  "copyright": "Copyright (c) 2010 by Font Diner, Inc. All rights reserved.",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/apache/permanentmarker/PermanentMarker-Regular.ttf",
+    "sha256": "28f82c8a7943cb8e9d599f8554da1d4fc75dbcf69b9885ad6c0611d20c6946c5"
+   }
+  ],
+  "files": {
+   "permanent-marker/roman-latin.woff2": "ef195b04f98e90418f67f4510895ddb9ea566b54ba36609687ee600a23dd2d0c"
+  }
+ },
+ {
+  "family": "Rammetto One",
+  "designer": "Vernon Adams",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 The Rammetto Project Authors (https://github.com/googlefonts/RammettoFont), with Reserved Font Name Rammetto.",
+  "reservedNames": [
+   "Rammetto"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/rammettoone/RammettoOne-Regular.ttf",
+    "sha256": "0063c5480f7868be5dd95dd668575643ff953199541dce65fe5a88310bd7733f"
+   }
+  ],
+  "files": {
+   "rammetto-one/roman.woff2": "59478e80bfecc405368bc4a4966af61d8d972531552a5d8c0fdd08e04da0dd10"
+  }
+ },
+ {
+  "family": "Roboto",
+  "designer": "Christian Robertson, ParaType, Font Bureau",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/roboto/Roboto%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/roboto/Roboto-Italic%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "9725a847af6b460ffca162ae66d20dad48b01876137947180b42d7dcd7887182"
+   }
+  ],
+  "files": {
+   "roboto/italic-cyrillic.woff2": "4a4602c6fb493f71f060e65d4164e38b0b0c32c6e7792d84073ba140938b67d6",
+   "roboto/italic-greek.woff2": "a09d8c3372177abe593352b53f7ca255135c2f29a77b188537da4b6e50bc0657",
+   "roboto/italic-latin-more.woff2": "436c1202bab4ec4cebfb5792d173481524cb1d12d79310c5d81689a6c0655619",
+   "roboto/italic-latin.woff2": "9cb58796c3d9acda35c9633764e4e183c099978dd510d3a560a168366f0af3aa",
+   "roboto/roman-cyrillic.woff2": "81ef9430d0fdebc0e44cc894b9a752523d55e32c17e0019a5d675ae22e7a3dce",
+   "roboto/roman-greek.woff2": "44201e6f5132eca36041e5ef33b80f9a5bb521d9bf462b81d7c0c3d38c0d1697",
+   "roboto/roman-latin-more.woff2": "d75dc0ae22c15e033d00abb6e18f7fdee623e93494068a5698948c68aa193370",
+   "roboto/roman-latin.woff2": "a6f800d50f6138e9669117a7cb50b86fabf4f7a84db35c3770e28acecda21f50"
+  }
+ },
+ {
+  "family": "Roboto Condensed",
+  "designer": "Christian Robertson",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 Google Inc. All Rights Reserved.",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/robotocondensed/RobotoCondensed%5Bwght%5D.ttf",
+    "sha256": "dace262afcee68a5276f200d8026c57221735c0118ab5fda8c2c0d3dc409a8d0"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/robotocondensed/RobotoCondensed-Italic%5Bwght%5D.ttf",
+    "sha256": "78f643b1923008b00dfc9b371a2ecd4d80a017722925f1a3fac9940be56d1b7d"
+   }
+  ],
+  "files": {
+   "roboto-condensed/italic-cyrillic.woff2": "64fc5662e08c44dddb21fdd5883875b5309c7422919fbcbaee087653c0e42c2b",
+   "roboto-condensed/italic-greek.woff2": "527d50dedffeb2f0c26b99291b965410d998996320eff62bc514e5f04e9abbc5",
+   "roboto-condensed/italic-latin-more.woff2": "e2a5ef35f0dda28e4a5af9e857e121fdae00c130a284f9658c9d969eeff375db",
+   "roboto-condensed/italic-latin.woff2": "d228183b0d7e8e78be40d506fc75aa88695817bdbf50df635b07a0fb660f0b2d",
+   "roboto-condensed/roman-cyrillic.woff2": "e7ed764acaf91cc19bf326a6a77ac0bc33db733d3cfe8fb0b71ddcd52689a6cd",
+   "roboto-condensed/roman-greek.woff2": "7a89949b8dcc6116eb0349d7a27558c49e9b6505f79d3e891501f37036b1bb74",
+   "roboto-condensed/roman-latin-more.woff2": "5589820245e29d9bec7eec8433e725f08b57c45ebaeb03053212055f4a2475fb",
+   "roboto-condensed/roman-latin.woff2": "3d79b72a272930ed465a331a2a28483dc62e5e6d344ade3c45d36a3d7a1209b3"
+  }
+ },
+ {
+  "family": "Roboto Mono",
+  "designer": "Christian Robertson",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2015 The Roboto Mono Project Authors (https://github.com/googlefonts/robotomono)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/robotomono/RobotoMono%5Bwght%5D.ttf",
+    "sha256": "66a80e79d17e4c7cabd162e2916578a4cc08fd19eef6e2a643305eae9c567b2b"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/robotomono/RobotoMono-Italic%5Bwght%5D.ttf",
+    "sha256": "49ac343bb7b070071e53f0a8a501d68d140ed98ebd0a43b6b8fb96cf22f09ff7"
+   }
+  ],
+  "files": {
+   "roboto-mono/italic-cyrillic.woff2": "63ade1bebc9104f8b059897b82bc03f872d5bcba290c5ea18dea42641a2b0278",
+   "roboto-mono/italic-greek.woff2": "f3c4e814e86748589740158ef3455a45e34919ece57e58cab3ba54fcdf1ee7b1",
+   "roboto-mono/italic-latin-more.woff2": "ea68b6fc1f75d365d38e5b5004db515d1de31c6c6e76451eeb4151aaeabd2f0d",
+   "roboto-mono/italic-latin.woff2": "eee83dd1acc55a513322fd1c7058965dc6dd5c62b008c87f2ac0f7fe256faa70",
+   "roboto-mono/roman-cyrillic.woff2": "b491bda640438d1199dd0445246b595cdb9171f3ac96b8e3f8c3f60abb65dedd",
+   "roboto-mono/roman-greek.woff2": "242998c5421cd93a73f8c971feba4c7f4a82e7cff3e81992b4efdaa5d12ca436",
+   "roboto-mono/roman-latin-more.woff2": "d5fff0d41484cf8b692ac95038a4213c4f548cf1436b883fb36432a0b0bfc4d9",
+   "roboto-mono/roman-latin.woff2": "34b04aca6795f3ce05cda28c5586241a067d26d76ed9c547840efc7cea9e5178"
+  }
+ },
+ {
+  "family": "Roboto Slab",
+  "designer": "Christian Robertson",
+  "license": "Apache License 2.0",
+  "copyright": "Copyright 2018 The Roboto Slab Project Authors (https://github.com/googlefonts/robotoslab)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/apache/robotoslab/RobotoSlab%5Bwght%5D.ttf",
+    "sha256": "786ae192477447d33c6672c3055fba7cbfe45184c9a79e77a14f15716ca05b16"
+   }
+  ],
+  "files": {
+   "roboto-slab/roman-cyrillic.woff2": "f802678b90519ac169f375cacc627c37ef618c861f6a1f08eeb539a603b0a1c5",
+   "roboto-slab/roman-greek.woff2": "08c73fa088163c4a548dfe510964cc2f83f20b2b67ed6aafffa0f832e97858dc",
+   "roboto-slab/roman-latin-more.woff2": "0a8068ed70b286dae6a259977c71b62c800a9bd59bcb875607ef77f17c3e369c",
+   "roboto-slab/roman-latin.woff2": "bbd7a9168f480325cc7bc20046a4184703fec8726a654199f8940232b8dc5ad8"
+  }
+ },
+ {
+  "family": "Rubik",
+  "designer": "Hubert and Fischer, Meir Sadan, Cyreal, Daniel Grumer, Omaima Dajani",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/rubik/Rubik%5Bwght%5D.ttf",
+    "sha256": "1b3a7437ba2af80e465e773ed60c5036d1ba6ace492d89046dbcf18fb31e4e88"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/rubik/Rubik-Italic%5Bwght%5D.ttf",
+    "sha256": "08c6c4018a5ada8b517407b46897e46cf6ebb106853fbd3e89addb51d3b59c62"
+   }
+  ],
+  "files": {
+   "rubik/italic-cyrillic.woff2": "119c4bff5fdf44e00d6776bc2e2c214760f81e79592aa96cacbd0d7ef16970ab",
+   "rubik/italic-hebrew.woff2": "82cb1fb8ca6294c66f5a3dcdaf09df27ab7dc4efcdfa96aa110ad41a462e035d",
+   "rubik/italic-latin-more.woff2": "94c2ec0bcfc9964eb124e75dbb2cecaf844a1e993b939988212347dcc04df0c9",
+   "rubik/italic-latin.woff2": "673353dc8e190fc2b30bda5cbcb8c6e77ad3c86eedbb4d25dc6ca40c776b1073",
+   "rubik/roman-cyrillic.woff2": "091c3a73622977d0befb31193524206588b56bc7773de1ee5b67835b49d4f89f",
+   "rubik/roman-hebrew.woff2": "bf8b93dded94368f6dbcc7f53d4f3331b038d136b4402f95a05e90aaac1f3ff1",
+   "rubik/roman-latin-more.woff2": "0290cff750eb837ed61611a835741f4dba34faf822e4af0913b1048fd35446fc",
+   "rubik/roman-latin.woff2": "d2a22cee2c99ef14ac2458e4e47ac6790c642e842778f1a684a6a3312f2fe60d"
+  }
+ },
+ {
+  "family": "Titan One",
+  "designer": "Rodrigo Fuenzalida",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011 Rodrigo Fuenzalida (hello@rfuenzalida.com), with Reserved Font Name \"Titan One\"",
+  "reservedNames": [
+   "Titan",
+   "Titan One"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/titanone/TitanOne-Regular.ttf",
+    "sha256": "563ff6de179bbd44bcd7d2a6c448d6dc3bf935834237cf1250e506e65cd86ff1"
+   }
+  ],
+  "files": {
+   "titan-one/roman.woff2": "6c1091359496db029ffe6af4cb78d7a475c077a1f40ca63643b7871396704ce2"
+  }
+ },
+ {
+  "family": "Urbanist",
+  "designer": "Corey Hu",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2021 The Urbanist Project Authors (https://github.com/coreyhu/Urbanist)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/urbanist/Urbanist%5Bwght%5D.ttf",
+    "sha256": "748362d51eb276840e9f0023cd2d98299bf709a95fb3a5ae4ffcb624c638ebb9"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/urbanist/Urbanist-Italic%5Bwght%5D.ttf",
+    "sha256": "05ac7a65decda23806d1678d44b8ef23dd656d6793555499dd79ee24c3e777ed"
+   }
+  ],
+  "files": {
+   "urbanist/italic-latin-more.woff2": "a6d1b88728670efe1aa971d17a26af673267b8c30167ae9ab412617845045f78",
+   "urbanist/italic-latin.woff2": "bb83aa965c8dbc64af4e8cdc48dbcfedf124d5179f4078123fe032bf1152ebec",
+   "urbanist/roman-latin-more.woff2": "e73a3dc248f7be1125baf01362039e1e27e9a084af2214a596a0a71bbe1d487e",
+   "urbanist/roman-latin.woff2": "0087bb1ed64d177ff8601c4c59cb74ccfdfdbf248b9d9ddea843462eeea39a7f"
+  }
+ },
+ {
+  "family": "Bebas Neue",
+  "designer": "Ryoichi Tsunekawa",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 The Bebas Neue Project Authors (https://github.com/dharmatype/Bebas-Neue)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/bebasneue/BebasNeue-Regular.ttf",
+    "sha256": "08e4623805102d819f58601e46e345648846075e363b2ceb23313c2d1c83ec73"
+   }
+  ],
+  "files": {
+   "bebas-neue/roman-latin-more.woff2": "e0084f4e5128adb69104242f4c306a99e72139eef62738e7dc9f424bcede4be4",
+   "bebas-neue/roman-latin.woff2": "40b058a8c0c84c73e9fb9f128e816dc1544cf3fb54cbcf1475d6fcef6ac0b52f"
+  }
+ },
+ {
+  "family": "League Gothic",
+  "designer": "Tyler Finck, Caroline Hadilaksono, Micah Rich",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The League Gothic Project Authors (https://github.com/theleagueof/league-gothic)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/leaguegothic/LeagueGothic%5Bwdth%5D.ttf",
+    "sha256": "3b0e998c9a0034222394ffecdd383e6948259ad037b95555b139a217629ce1d0"
+   }
+  ],
+  "files": {
+   "league-gothic/roman-latin-more.woff2": "1bae9b8d0c2d40303bd47f88a9204a00b32918e9f49f67b0634c3959be4ec321",
+   "league-gothic/roman-latin.woff2": "dc3768bc93072478572b17890b7b43cc6c29dda0ce9b653489c3472a83579840"
+  }
+ },
+ {
+  "family": "Oswald",
+  "designer": "Vernon Adams, Kalapi Gajjar, Cyreal",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/oswald/Oswald%5Bwght%5D.ttf",
+    "sha256": "5b38c246e255a12f5712d640d56bcced0472466fc68983d2d0410ec0457c2817"
+   }
+  ],
+  "files": {
+   "oswald/roman-cyrillic.woff2": "a8ff0055cccd2242fbc4c7cc672bef7f44e7a311885d5ae1e51689903defe5ae",
+   "oswald/roman-latin-more.woff2": "68d5303d5b43414010351229ff3e362add35fd1120c0b4893c9b6243ac5ff4e0",
+   "oswald/roman-latin.woff2": "72ddf44b9dc3df5342badbd612eb80230185e9e2148ae3c3875f1bb4f422445a"
+  }
+ },
+ {
+  "family": "Barlow Condensed",
+  "designer": "Jeremy Tribby",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/barlowcondensed/BarlowCondensed-Regular.ttf",
+    "sha256": "583cec5da3b84bc4dc7c9c72e2a565c94d34e431518b19d7e250b7830ad5f996"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/barlowcondensed/BarlowCondensed-Medium.ttf",
+    "sha256": "262bd143292ce479ee0cd09a42b47ab173fca8e9c6eb5ed0b5c8a845bc371d17"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/barlowcondensed/BarlowCondensed-SemiBold.ttf",
+    "sha256": "7b619d14bc2327509a9ef32b0890f709626f7ecc9ff61191c2a4314c5499d2d9"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/barlowcondensed/BarlowCondensed-Bold.ttf",
+    "sha256": "e476562ec9c1e16cf16475895b511f08c804f438cc9a9f80a44ea50a0eeb5b65"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/barlowcondensed/BarlowCondensed-ExtraBold.ttf",
+    "sha256": "724c9c25952d5f4a2d87185d9767aa006144c5f0d944dc05bf7d5d603551c260"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/barlowcondensed/BarlowCondensed-Italic.ttf",
+    "sha256": "063615da0a64f318397de2afac330dfbfbbf4cdb562a9987cb72bfdcbd37ba7c"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/barlowcondensed/BarlowCondensed-BoldItalic.ttf",
+    "sha256": "d8694f65cd70c3e5e600ead37657aab0adb5f63b275d0c1f6f4a7046de222145"
+   }
+  ],
+  "files": {
+   "barlow-condensed/italic-700-latin-more.woff2": "03e298f5a9fb56272f2f40ecf5ee9b0e5c671e6fd00067c9b9ea6b0fa1c1e87c",
+   "barlow-condensed/italic-700-latin.woff2": "00acd01c2e9f18909f27ff741657a7f767856bde93b51f855d34ce98ed22dc7d",
+   "barlow-condensed/italic-latin-more.woff2": "01d6d6412588f77dbe105f258f8529abc2d36b5b71708fa0de276daa325deca0",
+   "barlow-condensed/italic-latin.woff2": "45ea287656c8a48ed449f6dbbeb3b2eb043ec5d02bd4d7debc77f86df4f72eec",
+   "barlow-condensed/roman-500-latin-more.woff2": "21a95bd931923b5ce46856e0acffd560ebd8a632084a50d05a915dfb0007a59c",
+   "barlow-condensed/roman-500-latin.woff2": "1772ac2268a5454a491f7520d2f971bd804b6d185f558d5b286f34666ecf9de2",
+   "barlow-condensed/roman-600-latin-more.woff2": "4920113177735349afeee1500db38da4800d01db76ca153bd0a51375d6e17900",
+   "barlow-condensed/roman-600-latin.woff2": "7cf5ba0a9c4a007b62768af11251964fdb532f97d5226a50e68c450802b428d7",
+   "barlow-condensed/roman-700-latin-more.woff2": "cb2d042fad212182d48c0ac1b690f6eeb3cc0ffe55147d46e025d1553b29f5b8",
+   "barlow-condensed/roman-700-latin.woff2": "0362c7210fe0b05fd9773a18b02fbab2682f0e0b29147a33b63dcbe7d50d090e",
+   "barlow-condensed/roman-800-latin-more.woff2": "81d58d3af591d575070a697211dfea911c9563a7dc6208712d8b75e4114cf324",
+   "barlow-condensed/roman-800-latin.woff2": "bf0353b324ccaec589f3f6dedd39e9ab300d1ca66aa6addf218521264cc538b8",
+   "barlow-condensed/roman-latin-more.woff2": "23a80ccd8cc03f2eed0816af4b45b7cf6dc18b82bba0f56aae8b135bd34677a9",
+   "barlow-condensed/roman-latin.woff2": "9d12009aa1b7db35b86eb22def9eb1f5189ed4fb1376e270ddb6b6b5afdf9f59"
+  }
+ },
+ {
+  "family": "Sofia Sans Extra Condensed",
+  "designer": "Lettersoup, Botio Nikoltchev, Ani Petrova",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 The Sofia Sans Project Authors (https://github.com/lettersoup/Sofia-Sans)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/sofiasansextracondensed/SofiaSansExtraCondensed%5Bwght%5D.ttf",
+    "sha256": "69b42c883ad334def49b044fffa5391358f6b1a668259f18fdcdc0bfe854fc45"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/sofiasansextracondensed/SofiaSansExtraCondensed-Italic%5Bwght%5D.ttf",
+    "sha256": "442c2c3d9e50229f1cbab4981241e72204c974495aff872296a95e0cb9013f30"
+   }
+  ],
+  "files": {
+   "sofia-sans-extra-condensed/italic-cyrillic.woff2": "9cc96754bd0b15bf45f5e97d96c12416f42ce098b721949f3a5fc3a51bd88550",
+   "sofia-sans-extra-condensed/italic-greek.woff2": "98b989092d941d3b526f16207c393663b4e63df969e30a8e54f84b7975ed9901",
+   "sofia-sans-extra-condensed/italic-latin-more.woff2": "1c13065fe114f5e2e29682f942ae8abf0a16cd4f49ea8fd320710a6ab5c42b4d",
+   "sofia-sans-extra-condensed/italic-latin.woff2": "0dd85214d066b880d7a03a8bb3b5f55a508ffde02fa900307f408f456896f401",
+   "sofia-sans-extra-condensed/roman-cyrillic.woff2": "6b7b0a9508c63ed27d980013ee35bec8bd50223d4c6ff183e100c0f2f61d0175",
+   "sofia-sans-extra-condensed/roman-greek.woff2": "5a578abf0fe2228f9762adb686ade938c5c3f3045d61e02e576dc93d8eb659b3",
+   "sofia-sans-extra-condensed/roman-latin-more.woff2": "bedf78b7a61dad2b10610dd9db666677dac1a76cab1bea349b38c7609867e3ce",
+   "sofia-sans-extra-condensed/roman-latin.woff2": "e2f91cea0f9166fdf99eb5c1b6c19b333dddeb65ffbf65593111539b9850aa0f"
+  }
+ },
+ {
+  "family": "Big Shoulders",
+  "designer": "Patric King",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 The Big Shoulders Project Authors (https://github.com/xotypeco/big_shoulders)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/bigshoulders/BigShoulders%5Bopsz%2Cwght%5D.ttf",
+    "sha256": "4b4b24aa6f799aa73cdcd5b6fa840cbcbbb38b81fa9fa82c25126a4530c1ba44"
+   }
+  ],
+  "files": {
+   "big-shoulders/roman-latin-more.woff2": "f8753e4376261c096f6fa68e10baf09102e00a6eb42cb46b1e6ca47254613db1",
+   "big-shoulders/roman-latin.woff2": "06ae7f4a8b23cac82ab0f05f627f65cd553d04096d03bf76f08938245ed56f8c"
+  }
+ },
+ {
+  "family": "Alfa Slab One",
+  "designer": "JM Solé",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2016 The Alfa Slab One Project Authors (http://www.jmsole.cl | info@jmsole.cl), with Reserved Font Name \"Alfa Slab\".",
+  "reservedNames": [
+   "Alfa Slab"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/alfaslabone/AlfaSlabOne-Regular.ttf",
+    "sha256": "28664afa698a3393bd5a29eec750230a0645c5301d62200e5f2d3a027fb2299d"
+   }
+  ],
+  "files": {
+   "alfa-slab-one/roman.woff2": "63eaee544f5bfa800eb224de32e128c267eb4ab9a817f9bc8f21e96738ec7607"
+  }
+ },
+ {
+  "family": "Unbounded",
+  "designer": "NaN",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/unbounded/Unbounded%5Bwght%5D.ttf",
+    "sha256": "323b511be380c8d474ef030686b71aedde501f8d9cd46da558b7c40454372c3f"
+   }
+  ],
+  "files": {
+   "unbounded/roman-cyrillic.woff2": "c57fd0f40377f6f0aec2f14f7be4885e8f53c088ba02ebc342d681463e6b9bb7",
+   "unbounded/roman-latin-more.woff2": "0c1ccd08cafb6901de92c6ec5ae64a6011531e7a23a030da663d57baf18ecd26",
+   "unbounded/roman-latin.woff2": "52fe4664458a6471af29d313fb42e3ad45338447b27a088bf7faeb3e4f506fda"
+  }
+ },
+ {
+  "family": "Bungee",
+  "designer": "David Jonathan Ross",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/bungee/Bungee-Regular.ttf",
+    "sha256": "c4f5361ce120af3e6b9156d0bf379fa19cda2ea0cd18ac01fd99596c6bf66e3f"
+   }
+  ],
+  "files": {
+   "bungee/roman-latin-more.woff2": "d65d7df47102e9451e1c12e6b0647bbaf7a37498987c6d8917edf65d66ffd218",
+   "bungee/roman-latin.woff2": "bb40dbbc72ac1edb7d6c289ecfeb44ac2203cb5ec7fabe6f40672ac371fbbdcc"
+  }
+ },
+ {
+  "family": "Shrikhand",
+  "designer": "Jonny Pinhorn",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2015 Jonny Pinhorn (jonpinhorn.typedesign@gmail.com)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/shrikhand/Shrikhand-Regular.ttf",
+    "sha256": "8ba32f6d6a96fb8dbc92fc1acfbc4d2123d5348063d89b2c3dd784e7afcb81af"
+   }
+  ],
+  "files": {
+   "shrikhand/roman-latin-more.woff2": "a0234e6764967e322ef48f810ac73eea7b80391cd90e699a049cca02615ac47b",
+   "shrikhand/roman-latin.woff2": "572078da0fbd454c5ff3df31b5e6c86d7511689a61a1ec2c66ab1490c2e34109"
+  }
+ },
+ {
+  "family": "DM Sans",
+  "designer": "Colophon Foundry",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/dmsans/DMSans%5Bopsz%2Cwght%5D.ttf",
+    "sha256": "8cd08d97e89c24d0aa92edd2f0f4c8ee6195eee9b7c9f154865a58b02f0c1c0d"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/dmsans/DMSans-Italic%5Bopsz%2Cwght%5D.ttf",
+    "sha256": "22259c0cc8237221b80f44c76ba8d36e6bce3cda72779f5b2773643d499720ae"
+   }
+  ],
+  "files": {
+   "dm-sans/italic-latin-more.woff2": "a84eb0a7b2920404030755fa99ccc4d0c9731936a6c5789f113da0ffede05c2a",
+   "dm-sans/italic-latin.woff2": "72ba7720ed95021de02c65b7ef7207a22ba41fe13fa898c5d670a888e1e99837",
+   "dm-sans/roman-latin-more.woff2": "762e5ea664ae6b7582f47abb0eabec142b6c1d4877bc1a6b59442bfaf0d7b9e3",
+   "dm-sans/roman-latin.woff2": "832d7472f5d8bfc39b7e3d6f2c8e9dedeb6415f8ee0707c5eece2843572a5572"
+  }
+ },
+ {
+  "family": "Outfit",
+  "designer": "Smartsheet Inc, Rodrigo Fuenzalida",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/outfit/Outfit%5Bwght%5D.ttf",
+    "sha256": "fc7287273e66929776e2ba54f144fe699080bec29f61bf649d70d871468aeade"
+   }
+  ],
+  "files": {
+   "outfit/roman-latin-more.woff2": "3ab93da4cfc6ee22b0f4ff23bf0fb32d822896cb973346c1b418ef7d53a0bdaf",
+   "outfit/roman-latin.woff2": "972b46bee20f00e7b59233d4f5c809aaafb7cd0462087e2354ae588894dcefa8"
+  }
+ },
+ {
+  "family": "Plus Jakarta Sans",
+  "designer": "Tokotype",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/plusjakartasans/PlusJakartaSans%5Bwght%5D.ttf",
+    "sha256": "89b3fb38aa0d275d7a731d0d817a4f1622b316b4d7fbdedcf02ee9099ff68bc8"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/plusjakartasans/PlusJakartaSans-Italic%5Bwght%5D.ttf",
+    "sha256": "9529eb888668b6a3c6dd75b6341a2fc5263fb6c9e788822e6117c29dd9e8b115"
+   }
+  ],
+  "files": {
+   "plus-jakarta-sans/italic-latin-more.woff2": "3a07710a351a956662faef7224f243253458f90d1ba3db863af8fb3f7f97d5fc",
+   "plus-jakarta-sans/italic-latin.woff2": "3e694bdd62ca2a046b50e81db77d6fcfc83206f3408285c5fd67aa9457ba4a94",
+   "plus-jakarta-sans/roman-latin-more.woff2": "e36911994b7edd76451a4242432c6320d769e8b32ef9a7d4a89fcf2846bea0d4",
+   "plus-jakarta-sans/roman-latin.woff2": "c711c1c3b392bac363254e2ce0660f3412c9b8237c1c383dec917391b189aead"
+  }
+ },
+ {
+  "family": "Instrument Sans",
+  "designer": "Rodrigo Fuenzalida, Jordan Egstad",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/instrumentsans/InstrumentSans%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "b24f1812584816958afcf22e22d08e44318c5e51651e25d2438efdde389b33b1"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/instrumentsans/InstrumentSans-Italic%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "a74203cc5066a3b2f8de1a7b0887ef897773c2319dc86c911f8e85350cde0d07"
+   }
+  ],
+  "files": {
+   "instrument-sans/italic-latin-more.woff2": "ef0e223f0276104bc114dd0aed507dd9943c3ad71ba0c7f430d34d56c4f2b212",
+   "instrument-sans/italic-latin.woff2": "ccd9fa45582446aef5cd08706f34d1a75ec0b1897eb5051d72d41a382369e3d8",
+   "instrument-sans/roman-latin-more.woff2": "db492b099e80ef2137ea477589b1e861bd2b1add9dc80b96419c03764ac5f620",
+   "instrument-sans/roman-latin.woff2": "c8e16c8398ef22dbc8d1e3fcbc11ebdd0e37e6f3cbec471ba5b16f2f1aa16c60"
+  }
+ },
+ {
+  "family": "Work Sans",
+  "designer": "Wei Huang",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 The Work Sans Project Authors (https://github.com/weiweihuanghuang/Work-Sans)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/worksans/WorkSans%5Bwght%5D.ttf",
+    "sha256": "f50f61f2ba738e239442d40bf1069adb195c224b6a5a73a581fc2f3ed62a9f63"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/worksans/WorkSans-Italic%5Bwght%5D.ttf",
+    "sha256": "0a9f935ea490d3477fc97e40248f356c29bce11a1973939056c4316b122341ec"
+   }
+  ],
+  "files": {
+   "work-sans/italic-latin-more.woff2": "8b4a9909536b5fdd3c14e06472d54249cc838931d8a61f7e6e90b39618c53e50",
+   "work-sans/italic-latin.woff2": "d7160d2f50248bd779d81df283c26abb24c7f5942f3979a51e55862c3dc45f41",
+   "work-sans/roman-latin-more.woff2": "3a524e4c73c95f7da1afed79def253ba85284f36dc1258efe973f71c4340092c",
+   "work-sans/roman-latin.woff2": "3cb578650be02c7abebb346ffa667545f62397ccb45613968958bfa13a34f95c"
+  }
+ },
+ {
+  "family": "Libre Franklin",
+  "designer": "Impallari Type",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Libre Franklin Project Authors (https://github.com/googlefonts/Libre-Franklin)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/librefranklin/LibreFranklin%5Bwght%5D.ttf",
+    "sha256": "2329f394b10ed1c71107df20fddc11e2bb1b68c1ecbb385f975b36fd64a971f8"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/librefranklin/LibreFranklin-Italic%5Bwght%5D.ttf",
+    "sha256": "b8d2f40203bd4d90fe3e805953d9b79d62a6486db756d984b0d8ef4435b367ba"
+   }
+  ],
+  "files": {
+   "libre-franklin/italic-cyrillic.woff2": "91f6d0142b32eedf6b601213b5249be58abcacc881cc48471a3195b496f156a6",
+   "libre-franklin/italic-latin-more.woff2": "190502c7aecdf14d50d0ab50035e4ccf0088e500860aa74e66a494e310c33d79",
+   "libre-franklin/italic-latin.woff2": "cdd3efe6e0bcd6d0a9960c00255cf37f575bab13f20f5fa20ed932cf128e9520",
+   "libre-franklin/roman-cyrillic.woff2": "ad210443af36aac2baaf11dfae5e5541095b41bb424b719b9b2d2a35f445db0c",
+   "libre-franklin/roman-latin-more.woff2": "e9a69be9137802101a6e267505f9373f0dc0b612832776e7fb12140aeac4222d",
+   "libre-franklin/roman-latin.woff2": "c1aebad02ce46824c812cbaca3adb86b80f16138af5142d38a1adbb0b0aee07b"
+  }
+ },
+ {
+  "family": "Montserrat",
+  "designer": "Julieta Ulanovsky, Sol Matas, Juan Pablo del Peral, Jacques Le Bailly",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/montserrat/Montserrat%5Bwght%5D.ttf",
+    "sha256": "0f7b311b2f3279e4eef9b2f968bcdbab6e28f4daeb1f049f4f278a902bcd82f7"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/montserrat/Montserrat-Italic%5Bwght%5D.ttf",
+    "sha256": "51607f316bc020e59f03cbf51543eecffbea501c0b31d73e5b82927c5cca442c"
+   }
+  ],
+  "files": {
+   "montserrat/italic-cyrillic.woff2": "61f354e1f51d081b5154c3eb09534be91699b39f916588d2c1f5957c56bf1ca6",
+   "montserrat/italic-latin-more.woff2": "adec98c3f138627057866abfc3f43863e7ac57d597a424b52f21c9f06b57a822",
+   "montserrat/italic-latin.woff2": "29bf48f7a6d5ba332484b3044234dbdb0fbfd0d7c636651a873dca286bb9f7af",
+   "montserrat/roman-cyrillic.woff2": "6cecb77cd66a574f0e96f5477106bfd1c2de14018984f0c9985dc254e269b95a",
+   "montserrat/roman-latin-more.woff2": "6b162ce31eff2e3a097709007a6fd4af63a9f65b2f855b9f1d6ff74f399fb79e",
+   "montserrat/roman-latin.woff2": "3c1e89f203e6be828c12142df6f4361dc6873e8b7cc3f8026bae7969cd513604"
+  }
+ },
+ {
+  "family": "Bricolage Grotesque",
+  "designer": "Mathieu Triay",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/bricolagegrotesque/BricolageGrotesque%5Bopsz%2Cwdth%2Cwght%5D.ttf",
+    "sha256": "413e7357809ddd12fd80a96a8a396de0e401638d4acd3cb3e37532f0472ac682"
+   }
+  ],
+  "files": {
+   "bricolage-grotesque/roman-latin-more.woff2": "05ffbcc6ae640afc351f1a12dc7729bd962453438e30c6819ec68e5f462da1d3",
+   "bricolage-grotesque/roman-latin.woff2": "4d54179d82c4996c523c6874d59521066c014f85b56938c684565145b431ee4a"
+  }
+ },
+ {
+  "family": "Playfair Display",
+  "designer": "Claus Eggers Sørensen",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name \"Playfair Display\".",
+  "reservedNames": [
+   "Playfair Display"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf",
+    "sha256": "c40f2293766a503bc70cce9e512ef844a4ccb7cbcde792fe2ea31d191917d8d6"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/playfairdisplay/PlayfairDisplay-Italic%5Bwght%5D.ttf",
+    "sha256": "a5e26dc5e2e77fb2803a0bf02fd4f81ee136ec8dea863ccdb0c59a263b21378b"
+   }
+  ],
+  "files": {
+   "playfair-display/italic.woff2": "07dd1cb3a11ed07a7d706e25b64b1a1a46c0ab1bbd53f7e4b5dff9052fc6dd26",
+   "playfair-display/roman.woff2": "4297e9ec39f1b8157623d048fb99eab03c90e482669599e8fc662ee178994c49"
+  }
+ },
+ {
+  "family": "Bodoni Moda",
+  "designer": "Owen Earl",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/bodonimoda/BodoniModa%5Bopsz%2Cwght%5D.ttf",
+    "sha256": "550f5e34ee0a828d7941b1fe9bc58b34e5260d3f33a61532e6d0a0114e79a5cf"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/bodonimoda/BodoniModa-Italic%5Bopsz%2Cwght%5D.ttf",
+    "sha256": "dfff1619f8f6871c6372f8855b67211f9a73b4e93d45aca868cd8f46a48622de"
+   }
+  ],
+  "files": {
+   "bodoni-moda/italic-latin-more.woff2": "2315ce4603ec075763cff77295b35469cf86b8fdab5db9de786e7f3268068819",
+   "bodoni-moda/italic-latin.woff2": "6f420b01eb74dad1a7bdb3017f502e9b0973895f313934795a446f461f8ebe13",
+   "bodoni-moda/roman-latin-more.woff2": "8d169588f28c2cbc0e8e8c63fe005adaf5c83a223283dfd589e1ff2a5826df5f",
+   "bodoni-moda/roman-latin.woff2": "64459644dd1035a9e15101f48fc7c113650f123d2669b6cd8141e269203b2dc2"
+  }
+ },
+ {
+  "family": "Cormorant Garamond",
+  "designer": "Christian Thalmann",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/cormorantgaramond/CormorantGaramond%5Bwght%5D.ttf",
+    "sha256": "b20b7d9626dd956b2c5e558692ad328b1f19e3275e2782db4fa07670d83f35e0"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/cormorantgaramond/CormorantGaramond-Italic%5Bwght%5D.ttf",
+    "sha256": "0f48ea6abb2084537854f7174c470991a463b13036309e3b50a81511611c530d"
+   }
+  ],
+  "files": {
+   "cormorant-garamond/italic-cyrillic.woff2": "efa091ef1d8f2994fee2255e09a67262357bcf9f07d3f5a53aaa9e9166b2d719",
+   "cormorant-garamond/italic-latin-more.woff2": "95b58382f678d9f92a988057aac975d51386c2e7964a0ca301ec81419fc55084",
+   "cormorant-garamond/italic-latin.woff2": "2f9386c56662915b55134c350a4094bbe80ea13621533ab5e45ddcce8f6b961e",
+   "cormorant-garamond/roman-cyrillic.woff2": "d37b4e1e0bb39b44f3946b868f9b0d4df9f74fad35de7cdce1a85c670e7484f0",
+   "cormorant-garamond/roman-latin-more.woff2": "6919353dffb3090157ed9fb9d7974eddb616e933b3f81324f79f3d6f79780c61",
+   "cormorant-garamond/roman-latin.woff2": "c2df6366ffc9a8470fe1e164c73bda18eb8522c8ce7e9ee0df5490d0bdeb3ada"
+  }
+ },
+ {
+  "family": "Instrument Serif",
+  "designer": "Rodrigo Fuenzalida, Jordan Egstad",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/instrumentserif/InstrumentSerif-Regular.ttf",
+    "sha256": "498efd461f6ddfcb7a111bf9a565709d2085d48201d501ead960d93e84ffbb88"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/instrumentserif/InstrumentSerif-Italic.ttf",
+    "sha256": "08939b8bdf534afec24ae0ef5e03f948940cd9a8fe08e7fecbad040e62327385"
+   }
+  ],
+  "files": {
+   "instrument-serif/italic-latin-more.woff2": "c23ab8332ef100aae767ce7169306e8a330ae91541b99465e2026f08eda4b9fb",
+   "instrument-serif/italic-latin.woff2": "930ab27001512a819ac684f576068bbd0c796c7ad66b36bcbdeb3c923c47a4d4",
+   "instrument-serif/roman-latin-more.woff2": "a21331e5f05858512d75036cdd54e66b58ef072a93f331b16b247cad19a27882",
+   "instrument-serif/roman-latin.woff2": "fd32cd711a244fbab639ee62bbd5883b7f4ab98a741db640927cbea2691f35a6"
+  }
+ },
+ {
+  "family": "Gloock",
+  "designer": "Duarte Pinto",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2022 The Gloock Project Authors (https://github.com/duartp/gloock)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/gloock/Gloock-Regular.ttf",
+    "sha256": "c3a67e0212f7da01764796ae721cb9bab3e122d142354f97cf9c63fb763e6d77"
+   }
+  ],
+  "files": {
+   "gloock/roman-latin-more.woff2": "99dfaec2a36f4aaddc7720b44452b5295f12652dd85ff67cf91c3f2d2cfe4147",
+   "gloock/roman-latin.woff2": "48b8821a79464da726b88bf5134db281286e085d4ba3b6e94753388eed20a69e"
+  }
+ },
+ {
+  "family": "DM Serif Display",
+  "designer": "Colophon Foundry",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC.",
+  "reservedNames": [
+   "Source"
+  ],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/dmserifdisplay/DMSerifDisplay-Regular.ttf",
+    "sha256": "8cc3643535edf039aa5d95440a8542735e9197e4f4b8d9303e980fefbf5ab616"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/dmserifdisplay/DMSerifDisplay-Italic.ttf",
+    "sha256": "df74c0ac387baeaeb0fe4f2324e1668e6a3ed8c09cd9796fe162c71753e19e45"
+   }
+  ],
+  "files": {
+   "dm-serif-display/italic-latin-more.woff2": "548c3b240522a24b88d726ead844de336ad0863a526e224dbe2f5659ba47da46",
+   "dm-serif-display/italic-latin.woff2": "e5bfdbad84c3beec958195e5ca9b86421c8d3f1115d624297da2097f8a66ae32",
+   "dm-serif-display/roman-latin-more.woff2": "154c085bd16c4e15b2c1ef730a46c2b3e51a1f1d753ff896d625e5bb051bd333",
+   "dm-serif-display/roman-latin.woff2": "a88803957012310c161ceefcc1a20991c0e70a52859a8ee13ad461c9af45fe22"
+  }
+ },
+ {
+  "family": "Cinzel",
+  "designer": "Natanael Gama",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/cinzel/Cinzel%5Bwght%5D.ttf",
+    "sha256": "f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34"
+   }
+  ],
+  "files": {
+   "cinzel/roman-latin-more.woff2": "ce846e0c32b9a3fa37b5a83b692702b39e10e23934b7c67ad39d226ba8131229",
+   "cinzel/roman-latin.woff2": "25b2b4099ff420e4ff94cd939d69259df8db5436a37d04905f953dacf08a3ab2"
+  }
+ },
+ {
+  "family": "Newsreader",
+  "designer": "Production Type",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/newsreader/Newsreader%5Bopsz%2Cwght%5D.ttf",
+    "sha256": "8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/newsreader/Newsreader-Italic%5Bopsz%2Cwght%5D.ttf",
+    "sha256": "796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792"
+   }
+  ],
+  "files": {
+   "newsreader/italic-latin-more.woff2": "1ba4a61f48be3af8540f04a5511c9880130bf69c50a4eefb6918f341919f63cf",
+   "newsreader/italic-latin.woff2": "1fe8ca0feb459e7b4b7e736d470d2c15e8f4e36eadd47a91ffd6bb31e058d68f",
+   "newsreader/roman-latin-more.woff2": "a3cbb9c44c3ab3ba635d196002d226abe209560cabd47e6963e05f1ac99c2b63",
+   "newsreader/roman-latin.woff2": "5b766c2895f9ecc2d2e1529af5f31ce7cec937b43f6fc8bcd6c2966473c66f27"
+  }
+ },
+ {
+  "family": "Source Serif 4",
+  "designer": "Frank Grießhammer",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "© 2014 - 2021 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name ‘Source’.",
+  "reservedNames": [
+   "Source"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/sourceserif4/SourceSerif4%5Bopsz%2Cwght%5D.ttf",
+    "sha256": "97b2d4da6e3cb494b5a1e66ae176914d852ccabef49e0c02c0df25f3e39aca0b"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/sourceserif4/SourceSerif4-Italic%5Bopsz%2Cwght%5D.ttf",
+    "sha256": "15fbc7e4679489a501998c3669272637a6646388ef7e4bd77eebb5bf967a1f42"
+   }
+  ],
+  "files": {
+   "source-serif-4/italic.woff2": "a5e93099350c2768f7939fa51503641c961550830fb2a02083f5cf11adf227b5",
+   "source-serif-4/roman.woff2": "4453d73855919eb67a8291bf2bad07782ecaf8af0e4e363d58948ff993209d51"
+  }
+ },
+ {
+  "family": "Literata",
+  "designer": "TypeTogether",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/literata/Literata%5Bopsz%2Cwght%5D.ttf",
+    "sha256": "b41138c9373112f32abb589cc22e8674b06ed4048b0c513be922bdd26f274440"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/literata/Literata-Italic%5Bopsz%2Cwght%5D.ttf",
+    "sha256": "d483dfaeba9cbf4ce71d32a52ee65df82f7e35b15fff8d1011cdb242d1fcd465"
+   }
+  ],
+  "files": {
+   "literata/italic-cyrillic.woff2": "984d51562b62d6864a8ce5185f4e9f4a835e5b21dff21c9eec19ba1aac651bad",
+   "literata/italic-greek.woff2": "1961e19fe79c34fb2cedc18a3b9d370ef4c4701c92a5fedfeb8bb82f23fd4a7e",
+   "literata/italic-latin-more.woff2": "60c5d5cb10014274677dda16bc870fa5b5fcc07a82fb2c446d19ac8186054341",
+   "literata/italic-latin.woff2": "26aabbaf9a3496d1e3011d8f3e1983c5f5a4ca36b7a00850fa047cd84b3f3575",
+   "literata/roman-cyrillic.woff2": "6efb9adfe4dcb15e947720e80b101bacad91927c439770c836b557ee8d20dd88",
+   "literata/roman-greek.woff2": "7a605cc350f42b753798665de50b3cf4f90144ecfe52c9fb1fcf5bfb0e67caac",
+   "literata/roman-latin-more.woff2": "4c89a350d1681ed10ac1e43344b509c35f53a6ab8dc796e449da1827987bf23a",
+   "literata/roman-latin.woff2": "27d4f2f845fb6708762a02b5d46ab920823e63d472fa289c81a10e5ee998d819"
+  }
+ },
+ {
+  "family": "Alegreya",
+  "designer": "Juan Pablo del Peral, HT Fonts",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 The Alegreya Project Authors (https://github.com/huertatipografica/Alegreya)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/alegreya/Alegreya%5Bwght%5D.ttf",
+    "sha256": "ba5564634b93a8f8ba57b48cd4f1ae7417d2b4656fbac779028679b00de3cf12"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/alegreya/Alegreya-Italic%5Bwght%5D.ttf",
+    "sha256": "fa915eec76227935dc5fb678953c94b71287c360928013cfdb441dfe52f5a391"
+   }
+  ],
+  "files": {
+   "alegreya/italic-cyrillic.woff2": "7aba3cc75e4f3ab870acba8da71fca2c2d92a24da7a79c5924d69cb5d2f5af9a",
+   "alegreya/italic-greek.woff2": "f8e3329d8117774d363a66fc6bd2792231475ccc165084ac3eee67830cfbec45",
+   "alegreya/italic-latin-more.woff2": "963db94189b135bb14655d9bc33402b7f42d9d0dc85aefc21e519ffe53601fdf",
+   "alegreya/italic-latin.woff2": "6d66e2641ac9423e6210fadd6180994398497c786da52a9ea23d4438ddaf54ec",
+   "alegreya/roman-cyrillic.woff2": "e704a02c25c5443452878d17cb971b952da53ca4d0b1ad9559529a06ae869a4c",
+   "alegreya/roman-greek.woff2": "47a93145983054f6483c64d270654bc95247e1f2d1352d8b9b22f946f7d0cbc2",
+   "alegreya/roman-latin-more.woff2": "e9afd4372c7c46a40d0c3246254e0b49e1afbdaa5326a39bdd5605326f1cb8d9",
+   "alegreya/roman-latin.woff2": "f3689b4ffd6760e8387a839adbb179e433b49788e8ce58a5a839e66d51b60fc7"
+  }
+ },
+ {
+  "family": "Noto Serif",
+  "designer": "Google",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notoserif/NotoSerif%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notoserif/NotoSerif-Italic%5Bwdth%2Cwght%5D.ttf",
+    "sha256": "e87acbc6c0efd0d9a20d6a8cbbda2b266c14be3a3a6f5af8ec9d7b2460570ad1"
+   }
+  ],
+  "files": {
+   "noto-serif/italic-cyrillic.woff2": "76116fc13b2606938fabea50f087e138fabf05401403e74ffff29ec228d04319",
+   "noto-serif/italic-greek.woff2": "2b923e94766d0dae7eef326380d708b4cc2bec4394ee7ab1d4986e2cbd0b8231",
+   "noto-serif/italic-latin-more.woff2": "3f8db5245215cc62e4a2c1070fc5eb54cee8f15258d2a7a2d2d0d9b9f17618fb",
+   "noto-serif/italic-latin.woff2": "174460979e1f95a75bcf29948a913a56689cb5489dd273a485c32617692ea337",
+   "noto-serif/roman-cyrillic.woff2": "f8ed683001ba82b5540581a06e519cc951fb3b3863a0223ac0513cc064849868",
+   "noto-serif/roman-greek.woff2": "fc8d4713e10f8e3b8b0f136e6ca3065970ac2a44571a6de0a7214dd07aeb5fe1",
+   "noto-serif/roman-latin-more.woff2": "185d2d2d2a878da808a5ecce477c4451dae952023cad25cf60e17bab32e87a5d",
+   "noto-serif/roman-latin.woff2": "2f525fbb77a9503c81b37d9d189ca55e1e9fdffd135142fd992ceaab77200c0e"
+  }
+ },
+ {
+  "family": "Young Serif",
+  "designer": "Bastien Sozeau",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2023 The Young Serif Project Authors (https://github.com/noirblancrouge/YoungSerif)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/youngserif/YoungSerif-Regular.ttf",
+    "sha256": "42bb2602364b28569fdce5eeb6ab3d81cf8090ba81b211f1229ed69f33155523"
+   }
+  ],
+  "files": {
+   "young-serif/roman-latin-more.woff2": "17ae6174476242f86bd3b848cb8162e1fc2e0b3f7168904535ce0e0b01450e8e",
+   "young-serif/roman-latin.woff2": "2da7d384db2897503c4190b2904308d8ef6f7d7e62ef8e82d6dba8d8b2fe0bb4"
+  }
+ },
+ {
+  "family": "Zilla Slab",
+  "designer": "Typotheque",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2017, The Mozilla Foundation",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/zillaslab/ZillaSlab-Regular.ttf",
+    "sha256": "41a4626844da9216b031308d4423045c765fe4231d99862d85d7d74509d37703"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/zillaslab/ZillaSlab-Medium.ttf",
+    "sha256": "04328e442f8c079a8c57e2cc3d06d1a2792bd34c377160c11de26cf149e3960b"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/zillaslab/ZillaSlab-SemiBold.ttf",
+    "sha256": "c337e1d25bffc555988958ba3b9cf02264a5af60ecd0e8d7a2432566f014f453"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/zillaslab/ZillaSlab-Bold.ttf",
+    "sha256": "4ec3a04a4eef37074b42ef542e4d874e13646668cfe65256e0bf100441cf8719"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/zillaslab/ZillaSlab-Italic.ttf",
+    "sha256": "ff0cd7a2f0db59d017d51b4ed9003f58bf21ae218ab2a965aa3bc1dd894c152b"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/zillaslab/ZillaSlab-BoldItalic.ttf",
+    "sha256": "5891a78d63aab318fac4a89d40d4d663d18f6b55b4b0644caf463df6190113f1"
+   }
+  ],
+  "files": {
+   "zilla-slab/italic-700-latin-more.woff2": "cc50263f7f8f5382d31c78bbc9cdcdb249f29cf9499b1d02a191ebeb4b7d0c5e",
+   "zilla-slab/italic-700-latin.woff2": "5ef7715a289995992c365af474d99642a7fdde6c511d01b828139d5e8088b597",
+   "zilla-slab/italic-latin-more.woff2": "35beab52f4dd166f9d6b9e201493205104437597f535471dd0a309ed1b96e199",
+   "zilla-slab/italic-latin.woff2": "557176dcef0bf46da666db73fd778cc4c7ecac10f79b2f319299740e0a3b69cb",
+   "zilla-slab/roman-500-latin-more.woff2": "ad386001785307fa87bbaf4b603b6a36bb24033b05dd0e6a3b55ae407098d3a7",
+   "zilla-slab/roman-500-latin.woff2": "a04b1c2a5567e4113697a0f2e4f49b9788beabdd55b5c9631b428ab22dc04c0d",
+   "zilla-slab/roman-600-latin-more.woff2": "bef45b3bf86bd8bcd1046549eef5c91b4befe80fc4993c2cf5cec05f34cc9c1b",
+   "zilla-slab/roman-600-latin.woff2": "d97c06c8374e8254a3becbf0526adf6d6607fb4d16db10b124fcff4bdda833ac",
+   "zilla-slab/roman-700-latin-more.woff2": "aefdd75078174bb922a0b9c82d0ee9a233f25f86b37efdf6fce4745a67c955c1",
+   "zilla-slab/roman-700-latin.woff2": "c5a07ca2110b6b04b9e1421745806f2ff3ffe0540b96b8d5f3be2b6ae6d9ff5a",
+   "zilla-slab/roman-latin-more.woff2": "6d40be59f8cb5e17490ae525526cd85aa102572c8938bfa1a30777f47b3a6ed8",
+   "zilla-slab/roman-latin.woff2": "0f29e97eb654e2611de7b551be79eb71ae9f5ae8b3a474bc21c04b788b2a7b00"
+  }
+ },
+ {
+  "family": "Bitter",
+  "designer": "Sol Matas",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 The Bitter Project Authors (https://github.com/solmatas/BitterPro)",
+  "reservedNames": [
+   "Bitter Pro"
+  ],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/bitter/Bitter%5Bwght%5D.ttf",
+    "sha256": "ef2b9a711fb02f1e5823b34da1b7450e0fc76793b7d733a8b41006e24916d4a7"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/bitter/Bitter-Italic%5Bwght%5D.ttf",
+    "sha256": "5e6e0af503171c9d7b4be7a22c16f474d7a638cf83a80051d825bcc58d664bc3"
+   }
+  ],
+  "files": {
+   "bitter/italic-cyrillic.woff2": "a665a712e197b7484b0f27c5b02b7f631ae7776ac2a7c3b86cc852765c339659",
+   "bitter/italic-latin-more.woff2": "e2f6cf96dd871c34ce68e7bec5e7a8eec6e17cd05d774066b8621c393fcbffd0",
+   "bitter/italic-latin.woff2": "e690fec1d85e20b03bd8978a4eb531c4704cb14e02c352ec5fa88e78a4cf4c8f",
+   "bitter/roman-cyrillic.woff2": "c765a8aa7a58a8263299c7501991cfab09ebf440a581047c13bd636d8875a960",
+   "bitter/roman-latin-more.woff2": "590600ecdc25f8b55373fe7f972d7420c854b30f46c10245beeaf7c7291a9dbc",
+   "bitter/roman-latin.woff2": "d158df61a3c448b162c205bc152b4d88263e731db1431336d27523c263aa54f3"
+  }
+ },
+ {
+  "family": "Rokkitt",
+  "designer": "Vernon Adams",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2016 The Rokkit Project Authors (https://github.com/googlefonts/RokkittFont)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/rokkitt/Rokkitt%5Bwght%5D.ttf",
+    "sha256": "737b2881d2e98f85424b473ab049da3216289a1f84266becb972c87664de2b40"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/rokkitt/Rokkitt-Italic%5Bwght%5D.ttf",
+    "sha256": "acd236589a7fb42b60735c37a4d0d6dcd22bdad364e9503be428f5dd9e8615d5"
+   }
+  ],
+  "files": {
+   "rokkitt/italic-latin-more.woff2": "76843a02fe3f56f4717c128b9cf36b34a6dedbfceba761cdd22e820488828214",
+   "rokkitt/italic-latin.woff2": "da76bd06d3e1780fb3989752ae258ddbd2941db87feafb64ab3ff65a3e0db997",
+   "rokkitt/roman-latin-more.woff2": "1ecac454e71ccdea64886ed8aeb58ee4ae25281aaf78c9a8ce77d82b662a318f",
+   "rokkitt/roman-latin.woff2": "6be17d104e5331ffb6ffdd245990c9b015318f6b34f3c291ce847b330e542538"
+  }
+ },
+ {
+  "family": "Nunito",
+  "designer": "Vernon Adams, Cyreal, Jacques Le Bailly",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/nunito/Nunito%5Bwght%5D.ttf",
+    "sha256": "bb55a5ca5c2042335b3991af27c4d0705d0ef41cac6164ac737fd8f2a1e85207"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/nunito/Nunito-Italic%5Bwght%5D.ttf",
+    "sha256": "b520cc871868b0acfca1beda875df7f4a44ebce914f8a89f83977fc9c09529c8"
+   }
+  ],
+  "files": {
+   "nunito/italic-cyrillic.woff2": "5b61d523dce76b074817a7c506fa696e504888ca8a47112d0b1dbbedc8093079",
+   "nunito/italic-latin-more.woff2": "185bc61eb48d6c05373a41c3645fbf905d88324699f94a4e78a0e983ac57d284",
+   "nunito/italic-latin.woff2": "6d93d86c0ea8a7b10c5eedf3a25bb778ac7e80417296fe7ca761b1eb8ee02a3a",
+   "nunito/roman-cyrillic.woff2": "02523138d1fa4ce611ea218d1b3149082f9ed0abe01582b2fccba9c90a616a45",
+   "nunito/roman-latin-more.woff2": "d975d643bb1add9061817a1ce579e44e279d26c0fa65e9e736a1020ba289dbf0",
+   "nunito/roman-latin.woff2": "4f12e825955ceb610bf47b566f74c8d6f53b682b314e071d3ce6b06e0dd8efb0"
+  }
+ },
+ {
+  "family": "Baloo 2",
+  "designer": "Ek Type",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/baloo2/Baloo2%5Bwght%5D.ttf",
+    "sha256": "d47a6852548059b1db49a1319d06d499d546c3fa2237cf9eee9c43c8abb025c2"
+   }
+  ],
+  "files": {
+   "baloo-2/roman-devanagari.woff2": "db7d360ec4577228dba02138f17d9b2dd31f6e557604cd5b5188c3b5d71c15b1",
+   "baloo-2/roman-latin-more.woff2": "c46a9dd571d79fa5508fc15fe3da2ca389e66130876dbb1d8231ed55a8cdf95c",
+   "baloo-2/roman-latin.woff2": "e0d5f5ea9a2083a5e021debf6e14e167a42aac06c78945bf8cfe51f1d7fd2636"
+  }
+ },
+ {
+  "family": "Grandstander",
+  "designer": "Tyler Finck, ETC",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Grandstander Project Authors (https://github.com/Etcetera-Type-Co/Grandstander)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/grandstander/Grandstander%5Bwght%5D.ttf",
+    "sha256": "fbc7d1d934e6aa7842f7e8420cd833eca9eb123d61880075eec68751369e2f13"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/grandstander/Grandstander-Italic%5Bwght%5D.ttf",
+    "sha256": "22ba556757942fd2b3d87aa087ce88d7222492c5440c4f009144770dcb68bd0d"
+   }
+  ],
+  "files": {
+   "grandstander/italic-latin-more.woff2": "2f4f8087063292d2bc4ebf53b195814a121dd0b37afee8b0dc98e52391b26592",
+   "grandstander/italic-latin.woff2": "f67aab7697ef8823b5913d6a6843646812a7d679c9ccfcda4e35811cfaa9d120",
+   "grandstander/roman-latin-more.woff2": "582b46600d1787110f997a4184a382c40464638c747e83269b4306b08825551b",
+   "grandstander/roman-latin.woff2": "9788ed3c4a53433f11a14a095a25b15a762f246cc29b6cf50034bcfbbe0ed132"
+  }
+ },
+ {
+  "family": "Lilita One",
+  "designer": "Juan Montoreano",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Names \"Lilita One\"",
+  "reservedNames": [
+   "Lilita",
+   "Lilita One"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/lilitaone/LilitaOne-Regular.ttf",
+    "sha256": "f5b641c45c69d772ee4eda687bc9fda411d5cad6b0b45371491da4580cbc8d59"
+   }
+  ],
+  "files": {
+   "lilita-one/roman.woff2": "fd882d2519e6eb27b4fb4fe9906149cb29d31a995a6b139c9e1e2a29c9525505"
+  }
+ },
+ {
+  "family": "Patrick Hand",
+  "designer": "Patrick Wagesreiter",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2012 Patrick Wagesreiter (mail@patrickwagesreiter.at)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/patrickhand/PatrickHand-Regular.ttf",
+    "sha256": "0f173b3e6cb6d1af25babf7f0057c5ac4ee11f9992b0469bb817e967ef4ad0fc"
+   }
+  ],
+  "files": {
+   "patrick-hand/roman-latin-more.woff2": "d9ce0ba8b5a60fc2afd8f7d85ca9af0981b5a6fd94c964573b049065ad0b6527",
+   "patrick-hand/roman-latin.woff2": "b0fefabc0a8b8500e8806bc7a16ed34b56a4b213e651ffdf622abca8dba48519"
+  }
+ },
+ {
+  "family": "Kalam",
+  "designer": "Indian Type Foundry",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/kalam/Kalam-Regular.ttf",
+    "sha256": "57cecb63d4608019371954274ae1d8c397764debd5b19d4a33c1efa4dc923c0b"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/kalam/Kalam-Bold.ttf",
+    "sha256": "2f6576601db015d4f6c08678120277fc8510b98c06e932ce7a6a9cbff4cbdded"
+   }
+  ],
+  "files": {
+   "kalam/roman-700-devanagari.woff2": "add9419cc931fc47d1da26e1aa130ad8f08565581703567aba9d8cba3d38a1ab",
+   "kalam/roman-700-latin-more.woff2": "a00c286a040269dde7b24379483e0b61ddd25b49f92457d478d862665506011f",
+   "kalam/roman-700-latin.woff2": "5a7015714965c7cb38870240552603a274101c1df0be3ebaba8dbbe3c244658b",
+   "kalam/roman-devanagari.woff2": "d4b87e4108a2195988c7f40e643c1ebca40b623313b6dbab8bd857a17d562b13",
+   "kalam/roman-latin-more.woff2": "feaaba2b4ed7f46c9d96556224439292cef7c98892f6645de7fa5b211a55f14a",
+   "kalam/roman-latin.woff2": "46e46027d7f02478263b00a03156bc3853cc039febdfe3cbff60e1dcaa6af0d5"
+  }
+ },
+ {
+  "family": "Shadows Into Light",
+  "designer": "Kimberly Geswein",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/shadowsintolight/ShadowsIntoLight.ttf",
+    "sha256": "1347863151acdc00fa281daaba1a3543dbce5870b55f9cf7479a15bb84007681"
+   }
+  ],
+  "files": {
+   "shadows-into-light/roman-latin-more.woff2": "b01769f85786a5233a5b0a9f1a2c19bb3681fd426d2a0cbf93caba55207fa780",
+   "shadows-into-light/roman-latin.woff2": "af538a1c93b6e9c9805c46b50aaadbef64b5701181b2adede2a4cdf4fbdb5040"
+  }
+ },
+ {
+  "family": "Architects Daughter",
+  "designer": "Kimberly Geswein",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/architectsdaughter/ArchitectsDaughter-Regular.ttf",
+    "sha256": "6159718a08898e34bc1cb7354086141a5f9a70b73e54dbec27ead0d59a697359"
+   }
+  ],
+  "files": {
+   "architects-daughter/roman-latin-more.woff2": "f4054f584e7a20b0734d1c32f5744ba85ae0913e4e4a2c9e65549f7e14c3ba27",
+   "architects-daughter/roman-latin.woff2": "2b10a3d853f8ac32ba738df09c80b8cd5035b18345627bc4ddc96c31faa4781c"
+  }
+ },
+ {
+  "family": "Amatic SC",
+  "designer": "Vernon Adams, Ben Nathan, Thomas Jockin",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2015 The Amatic SC Project Authors (https://github.com/googlefonts/AmaticSC)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/amaticsc/AmaticSC-Regular.ttf",
+    "sha256": "513a76f96d39a5366bd27c258674aaea35ee51c42b8f3060387f74649ee8c8aa"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/amaticsc/AmaticSC-Bold.ttf",
+    "sha256": "d367beadee66efbb657d24d3d8f30f3b60633e9d5c8ded7385541cf775cabb4d"
+   }
+  ],
+  "files": {
+   "amatic-sc/roman-700-cyrillic.woff2": "8e924b9d55332ea316aeab9d88863e2513d9cf9ec46269cbf7f27a7cedcc4aa8",
+   "amatic-sc/roman-700-hebrew.woff2": "7600aba87b49256dfd4e0db5a0c437df411acf4e1f288cd991584171399e1533",
+   "amatic-sc/roman-700-latin-more.woff2": "f5ae8ee8fa3c35403011194d746cd90734e5d65c5d026034a962dc16c6f0f904",
+   "amatic-sc/roman-700-latin.woff2": "7b1349da723da5e5a51f4f73f49d092a1dc0bb8cfdd40afcde2a6dfd935ba287",
+   "amatic-sc/roman-cyrillic.woff2": "3cea1d960b19acb248457dc6fb22c2c2e3562d4f656c92e5f02862b313f27165",
+   "amatic-sc/roman-hebrew.woff2": "fb332a3d76944b72ba50b8707eb6df889e02b7ddb7ddba4f22fff2467e49a909",
+   "amatic-sc/roman-latin-more.woff2": "0b717cdb350cec63d106b0bd509c6ade5eb5633a77dbd3111b2e2dade1194a7e",
+   "amatic-sc/roman-latin.woff2": "732fb6ce8045bbbbbf271f773faf7b9b7ee93ca48ff9c6c91bd7f009a6d8e049"
+  }
+ },
+ {
+  "family": "Rock Salt",
+  "designer": "Sideshow",
+  "license": "Apache License 2.0",
+  "copyright": "Copyright (c) 2010 by Font Diner, Inc DBA Sideshow. All rights reserved.",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/apache/rocksalt/RockSalt-Regular.ttf",
+    "sha256": "c5421d1ced1949488f29d11b75b7ef967abe2d870f816246bf18fdc0f3e29c96"
+   }
+  ],
+  "files": {
+   "rock-salt/roman-latin.woff2": "d0bcaed48441ba2ded2a9437b34eea09475a98b51b3fdb3044b0058fe822ad9b"
+  }
+ },
+ {
+  "family": "Pacifico",
+  "designer": "Vernon Adams, Jacques Le Bailly, Botjo Nikoltchev, Ani Petrova",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2018 The Pacifico Project Authors (https://github.com/googlefonts/Pacifico)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/pacifico/Pacifico-Regular.ttf",
+    "sha256": "5b6c0d5334a7bf77dea52b975c5a0c408878c0f7115ed5b6fb151f634b7bf701"
+   }
+  ],
+  "files": {
+   "pacifico/roman-cyrillic.woff2": "d64a240b378d185b774c2a54cd49a986d44c684c5d64ba25537ee5aa922a9c6d",
+   "pacifico/roman-latin-more.woff2": "0f5263731dde4a2466118e648cc2fba9e3e2ad328722e9cacf32bca942d857ce",
+   "pacifico/roman-latin.woff2": "0107ea271319ae3d41319d70cde958add4fd1d58e75c2806f1d193ab866b66cd"
+  }
+ },
+ {
+  "family": "Lobster",
+  "designer": "Impallari Type",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2010 The Lobster Project Authors (https://github.com/impallari/The-Lobster-Font), with Reserved Font Name \"Lobster\".",
+  "reservedNames": [
+   "Lobster"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/lobster/Lobster-Regular.ttf",
+    "sha256": "d6568e697fd50cedc0be04d8aae4127fe95add607e7bff954ca88604be80c205"
+   }
+  ],
+  "files": {
+   "lobster/roman.woff2": "df179cd26cc5dd55abf2dc0e904d7df8df79b14c127c2ad5db8db2fc62c60066"
+  }
+ },
+ {
+  "family": "Dancing Script",
+  "designer": "Impallari Type",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2016 The Dancing Script Project Authors (https://github.com/googlefonts/DancingScript), with Reserved Font Name \"Dancing Script\".",
+  "reservedNames": [
+   "Dancing Script"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/dancingscript/DancingScript%5Bwght%5D.ttf",
+    "sha256": "21808625578fe8d8cd10cb684be546dca077b27cd03a53a2f1ec11dc743c924c"
+   }
+  ],
+  "files": {
+   "dancing-script/roman.woff2": "7641e43dcbe5ba3217a3f12080621a041978249b8a6dacaf3d7ff10a7517f8e9"
+  }
+ },
+ {
+  "family": "Great Vibes",
+  "designer": "Robert Leuschke",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2010 The Great Vibes Pro Project Authors (https://github.com/googlefonts/great-vibes)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/greatvibes/GreatVibes-Regular.ttf",
+    "sha256": "8d509802186f1b51572531ecf313e8098f9a5bfdfaca93f0c9b34467f9982d15"
+   }
+  ],
+  "files": {
+   "great-vibes/roman-cyrillic.woff2": "6d515e4aea4d87ecbcb086fbfcfb4eab0cbce82cfd5966e03594a2ef95a14290",
+   "great-vibes/roman-latin-more.woff2": "e0d6ccb987de1d84341b92d382031a6cfe26fbc7caade03b39effd8e7b8c4b90",
+   "great-vibes/roman-latin.woff2": "fcfd0bd5cca4169d94e9514f33da973416f921b0f1c9eca64f340b59b3ebe292"
+  }
+ },
+ {
+  "family": "Yellowtail",
+  "designer": "Astigmatic",
+  "license": "Apache License 2.0",
+  "copyright": "Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence.\nhttp://www.apache.org/licenses/LICENSE-2.0.html",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/apache/yellowtail/Yellowtail-Regular.ttf",
+    "sha256": "3e06841b13000975f3cc38aa84e326e601a4378a4c52d50b5e9fee3598c5d236"
+   }
+  ],
+  "files": {
+   "yellowtail/roman-latin-more.woff2": "7699a60059462d5bb0c2bfeede75488f4df844cc6cb34dc2933adff2909c405e",
+   "yellowtail/roman-latin.woff2": "77103d54b1ebe003dc1db40a1f9656d9ceaef598d7a1e05e54d768f7b492659e"
+  }
+ },
+ {
+  "family": "Kaushan Script",
+  "designer": "Impallari Type",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011, Pablo Impallari (www.impallari.com|impallari@gmail.com),\rCopyright (c) 2011, Igino Marini. (www.ikern.com|mail@iginomarini.com),\rwith Reserved Font Name Kaushan Script.",
+  "reservedNames": [
+   "Kaushan Script"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/kaushanscript/KaushanScript-Regular.ttf",
+    "sha256": "6d8d379d9bba98178bee476d68114c8f83812c18005ecccf679e70f60e03d8f6"
+   }
+  ],
+  "files": {
+   "kaushan-script/roman.woff2": "ca0b2240f21eba6adcc85e16d5318186bc2e11805ce975a5141f587f47198af7"
+  }
+ },
+ {
+  "family": "Limelight",
+  "designer": "Nicole Fally, Sorkin Type",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2010 by Sorkin Type Co with Reserved Font Name Limelight.\r\rThis Font Software is licensed under the SIL Open Font License, Version 1.1.\rThis license is copied below, and is also available with a FAQ at:\rhttp://scripts.sil.org/OFL",
+  "reservedNames": [
+   "Limelight"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/limelight/Limelight-Regular.ttf",
+    "sha256": "f5bf8a9159adfc5b9c756c85d812a4fd1299b8916fefdf39ad4b24ade6d8d0cf"
+   }
+  ],
+  "files": {
+   "limelight/roman.woff2": "5d86410f5ee8a4e890ba9a5c82f5ca4abf2d015095b93e0496d7f1fee953b04e"
+  }
+ },
+ {
+  "family": "Poiret One",
+  "designer": "Denis Masharov",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 The Poiret One Project Authors (https://github.com/alexeiva/poiretone)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/poiretone/PoiretOne-Regular.ttf",
+    "sha256": "457f2d03263f58e5a6dbcc1b607b10dff6581e7cf9c4ebdf330ec3e6772a3558"
+   }
+  ],
+  "files": {
+   "poiret-one/roman-cyrillic.woff2": "54f92758378e12e84807194e13c8ad4ff1821c493f4ae47fa68ef61e1d3f0c38",
+   "poiret-one/roman-latin-more.woff2": "a0f6fd04db4c2896a504fbb1f7c6b88c71cad909758fea42dd249f1794cf4db2",
+   "poiret-one/roman-latin.woff2": "e948abb679fc5101593db9f40ec8025bee00831c5238e8d9139f364bae4a0d9d"
+  }
+ },
+ {
+  "family": "Josefin Sans",
+  "designer": "Santiago Orozco",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2010 The Josefin Sans Project Authors (https://github.com/ThomasJockin/JosefinSansFont-master), with Reserved Font Name \"Josefin Sans\".",
+  "reservedNames": [
+   "Josefin Sans"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/josefinsans/JosefinSans%5Bwght%5D.ttf",
+    "sha256": "9255abdb5f393bc51e101abbd07a716a977fd3e15472b1b84b260f426a342bfd"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/josefinsans/JosefinSans-Italic%5Bwght%5D.ttf",
+    "sha256": "c22b42ca690be7ea07d04415ac70b48603dff88e854738cba4bd87027b905ef1"
+   }
+  ],
+  "files": {
+   "josefin-sans/italic.woff2": "a7e200897e2f5cfe750842b3d5f8143c010d4f546a30300d2d1529b3b48ef263",
+   "josefin-sans/roman.woff2": "ab5c169aeb65caf9ee0e5ae152b99e9c3c7ca5629f527c8efccc17bab7d24e58"
+  }
+ },
+ {
+  "family": "Rye",
+  "designer": "Nicole Fally",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2010 by Sorkin Type Co with Reserved Font Name Rye.\r\rThis Font Software is licensed under the SIL Open Font License, Version 1.1. This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL",
+  "reservedNames": [
+   "Rye"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/rye/Rye-Regular.ttf",
+    "sha256": "b7edee5e615ae1b6b07e9d030c1309152bf3672a0e8a2a46293e273730f5adba"
+   }
+  ],
+  "files": {
+   "rye/roman.woff2": "9f38ee239ffed2375dd6d1fe8b973cfb8b0451fa7f1fe81be3e310fd9eabe7cd"
+  }
+ },
+ {
+  "family": "Monoton",
+  "designer": "Vernon Adams",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011 by vernon adams. All rights reserved.",
+  "reservedNames": [
+   "Monoton"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/monoton/Monoton-Regular.ttf",
+    "sha256": "951c4cea65ffede784a7c9672feec5d329a7e1e12216c42d53ecf36c90d04dea"
+   }
+  ],
+  "files": {
+   "monoton/roman.woff2": "5f022d9cc3769b81a46d46ae5bedb9ffd5d1a3fc6fc05308b9ab9481a14e8441"
+  }
+ },
+ {
+  "family": "Special Elite",
+  "designer": "Astigmatic",
+  "license": "Apache License 2.0",
+  "copyright": "Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence.\rhttp://www.apache.org/licenses/LICENSE-2.0.html",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/apache/specialelite/SpecialElite-Regular.ttf",
+    "sha256": "a776fcb4ceb8bdf03e2967688ebdad42680de5b91a7e62c17e718ae212d14bc4"
+   }
+  ],
+  "files": {
+   "special-elite/roman-latin-more.woff2": "a578627c493bbf494182b879a6507fe36871502a489017129349562b979844ab",
+   "special-elite/roman-latin.woff2": "755a30c33a30d8e23f82fce17813fbdc9d0a1357787837a812779f7ae927d8bc"
+  }
+ },
+ {
+  "family": "UnifrakturCook",
+  "designer": "j. \\'mach\\' wust",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2010 j. 'mach' wust with Reserved Font Name UnifrakturCook.\nCopyright (c) 2009 Peter Wiegel.\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.",
+  "reservedNames": [
+   "UnifrakturCook"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/unifrakturcook/UnifrakturCook-Bold.ttf",
+    "sha256": "ea002fa9c65f1a612af100e00d87ab65f16381f450020ec3d021f3dbf79a6dcd"
+   }
+  ],
+  "files": {
+   "unifrakturcook/roman-700.woff2": "9ac7992c766ecce90ec8ef86e7975173118662c1a82c5700311e66d057402aa4"
+  }
+ },
+ {
+  "family": "Stardos Stencil",
+  "designer": "Vernon Adams",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011 by vernon adams. All rights reserved.",
+  "reservedNames": [
+   "Stardos",
+   "Stardos Stencil"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/stardosstencil/StardosStencil-Regular.ttf",
+    "sha256": "208b13d15387c282a1c0c439a8e4c38809243d15c361b31da440b25a7e4f39ae"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/stardosstencil/StardosStencil-Bold.ttf",
+    "sha256": "6b15f50b1b358512d922b5f11937af17e90704587e1d7fb009f1715d2d5dfa74"
+   }
+  ],
+  "files": {
+   "stardos-stencil/roman-700.woff2": "088b6af003d0d9b1fa915d47a102e7eb46d0e785c1d9083bb58477dba347dc5e",
+   "stardos-stencil/roman.woff2": "a55ed398965e762b7ed1af3780851ef1f063f4fb19dcffd4d2429f5d830d43e2"
+  }
+ },
+ {
+  "family": "JetBrains Mono",
+  "designer": "JetBrains, Philipp Nurullin, Konstantin Bulenkov",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf",
+    "sha256": "48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/jetbrainsmono/JetBrainsMono-Italic%5Bwght%5D.ttf",
+    "sha256": "85ae2a5cd3f56baf1ce1c21a851322c58e3d8fbe8e8ad4a4d090a820dd7fe558"
+   }
+  ],
+  "files": {
+   "jetbrains-mono/italic-cyrillic.woff2": "c0641d82060c834883270d973900d12381931a1c771a30255d563ace6ccdabeb",
+   "jetbrains-mono/italic-greek.woff2": "2e4071d32af7429c69b4d3b3e5c3f51650289533b2b96156db4a0a9ca2d30d00",
+   "jetbrains-mono/italic-latin-more.woff2": "d41f59d6ecfa7ae5145dac9a6fde3a226f8c45b864fd6a4d5610bf92dbd2447b",
+   "jetbrains-mono/italic-latin.woff2": "51fda65d845cea76646bb17bfc371b2980cbbe30137ebec41dfc50bfd644efa2",
+   "jetbrains-mono/roman-cyrillic.woff2": "1f7e2c2be3130618a20159233b9a7855cfff3f4cf29f4074ddc491fac86c2604",
+   "jetbrains-mono/roman-greek.woff2": "8a9f05553635f3f41cbb03efbe27b52b0801db56b00273c4786510d5d3784e07",
+   "jetbrains-mono/roman-latin-more.woff2": "86af37fd895f1f62664568a3cb82bad70665e6896b2dd8c79eeabec06f39ac16",
+   "jetbrains-mono/roman-latin.woff2": "a0c684c0e294ea21c400d7417520d201dafcd7e2cbcf19fb4d4e4e42af6248e9"
+  }
+ },
+ {
+  "family": "Space Mono",
+  "designer": "Colophon Foundry",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2016 The Space Mono Project Authors (https://github.com/googlefonts/spacemono)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/spacemono/SpaceMono-Regular.ttf",
+    "sha256": "95837e182baeeada83368f7748db28357f0a1b75c6b84ff7065b5edf933c8e18"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/spacemono/SpaceMono-Bold.ttf",
+    "sha256": "405e73d41afb7e5906efce206a326af5c956f38e255f35421c260e861e599c59"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/spacemono/SpaceMono-Italic.ttf",
+    "sha256": "eca264c8690a91fe837d19a6badf2d88961610c4c8aafcb196526192a9f258c5"
+   },
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/spacemono/SpaceMono-BoldItalic.ttf",
+    "sha256": "cdcc95eddee312879a9728494e595f591cb159f3f276d79bc58673dec7e57138"
+   }
+  ],
+  "files": {
+   "space-mono/italic-700-latin-more.woff2": "21cc57fd252e3fe7b7cce3be00f2aa1da7c33f7a3f98347ebf386329f58b3015",
+   "space-mono/italic-700-latin.woff2": "6257520b219ca9e87192553bdae01cadc47c7c799f3c82634333208032772743",
+   "space-mono/italic-latin-more.woff2": "11f137b57f601bab40774fa7626943cf660b2cdbf293cf25925e6977492c3c9e",
+   "space-mono/italic-latin.woff2": "3e2d2400e06368d389e66b534a20ad1c038d6a184c5dd4e78ba17ccf261803c9",
+   "space-mono/roman-700-latin-more.woff2": "2feeaabc75aa8fd7ea4e63999f9830fc0b5da93d0839a56588f834d427dfc7e7",
+   "space-mono/roman-700-latin.woff2": "854bf4382ba01c3e1a8995a3fe06384934a79c60f64b8ad2918960f1b327580a",
+   "space-mono/roman-latin-more.woff2": "651d6b80203a4a77eadc54f548bf5c370208f6957537902980f6635fbf51950e",
+   "space-mono/roman-latin.woff2": "50acf8a46b0a1465c0b75d2f001ab4d351edc88552709c4b9fb6e125bfab9e78"
+  }
+ },
+ {
+  "family": "VT323",
+  "designer": "Peter Hull",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)",
+  "reservedNames": [],
+  "served": "split by script",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/vt323/VT323-Regular.ttf",
+    "sha256": "cf4de751ada78ceac033dbe16a687742939995b77bc2a052ae17a4957958594d"
+   }
+  ],
+  "files": {
+   "vt323/roman-latin-more.woff2": "c75e39eb5e5dc293ca8b08b07eff8e87392a189d3c8a511366e6d9cc468de2b1",
+   "vt323/roman-latin.woff2": "80f2fa4f8acc79639713b51561e8f128fab7de7ce4b2284b35e1e08d8d40330a"
+  }
+ },
+ {
+  "family": "Press Start 2P",
+  "designer": "CodeMan38",
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2012 The Press Start 2P Project Authors (cody@zone38.net), with Reserved Font Name \"Press Start 2P\"",
+  "reservedNames": [
+   "Press Start 2P"
+  ],
+  "served": "whole",
+  "from": [
+   {
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/pressstart2p/PressStart2P-Regular.ttf",
+    "sha256": "034c77f1f05ec89421e4a63f0e3a4ca1ecf852cc6d2bf611f126f275728e017d"
+   }
+  ],
+  "files": {
+   "press-start-2p/roman.woff2": "ec0a835d8047efb59e51434c40cce52997d5dd235a0968f611b286c5f6fce743"
+  }
+ }
+]

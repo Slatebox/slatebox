@@ -4,7 +4,7 @@ import { OFFER_TTL_DAYS } from '../mcp/share-offers.mjs'
 import { JOIN_NOTICE_TTL_DAYS } from '../presence/join-notice.mjs'
 import { DELETED_SLATE_TTL_SECONDS } from '../deleted-slates/core.mjs'
 /** The collections that name stored files today (a slate, a snapshot, a deck, a library item, a suggestion, a logo). */
-export const FILE_KEY_COLLECTIONS = Object.freeze(['slates', 'slateSnapshots', 'slateTrash', 'slatePresentations', 'libraryItems', 'libraryVersions', 'learnCoursePacks', 'agentSuggestions', 'organizations', 'organizationSettings', 'users'])
+export const FILE_KEY_COLLECTIONS = Object.freeze(['slates', 'slateSnapshots', 'slateTrash', 'slatePresentations', 'libraryItems', 'libraryVersions', 'learnCoursePacks', 'agentSuggestions', 'organizations', 'organizationSettings', 'users', 'linkPhotos'])
 
 /** How long a slate's snapshots are kept: 3 rolling days. */
 export const SNAPSHOT_TTL_SECONDS = 3 * 24 * 60 * 60
@@ -41,6 +41,14 @@ export default [
   // the upload-removal check (common/file-keys.mjs): the keys each document names, multikey. These are the collections
   // that hold pictures today; any other collection the check reads gets the same index the first time it is read.
   ...FILE_KEY_COLLECTIONS.map((name) => [name, { fileKeys: 1 }]),
+  // photos through a link (server/photos): a slate's and a person's links, the photos waiting, and the limits' counts
+  ['photoLinks', { slateId: 1, createdAt: -1 }],
+  ['photoLinks', { userId: 1 }],
+  ['photoLinks', { endsAt: 1 }],
+  ['photoLinks', { stoppedAt: 1 }, { sparse: true }],
+  ['linkPhotos', { slateId: 1, createdAt: 1 }],
+  ['linkPhotos', { linkId: 1 }],
+  ['photoLinkCounts', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
   // team import and transfer (server/team-export)
   ['teamImportMap', { importId: 1, section: 1 }],
   ['teamImports', { state: 1, updatedAt: 1 }],

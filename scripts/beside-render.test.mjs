@@ -390,6 +390,7 @@ test('a new part of the canvas page has a guard, or is named here: these are dra
     'CollaborationUsers', // the huddle: its part has its own guard
     'CreativeSlate', // the slate itself
     'LibrarySlot', // the build bar and the review panel: each has its own
+    'NewerSlate', // a line of words and a button
     'Part', // a conversation, in Ask Slatebox's own guard
     'PhoneModeButton', // handed on as a prop, drawn in the bar
     'SlateLoading', 'SlateOperationListener', // the slate's own work

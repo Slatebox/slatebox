@@ -18,8 +18,8 @@ import { undoRecord } from './slate-undo-record.mjs'
 import { showAgent } from './slate-operations.mjs'
 import { picturedCaptions, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { drawnSlate } from './slate-view.mjs'
-import { slateViewModel } from '../mcp/slate-view.mjs'
-import { DECK_FORMATS, exportDeckFile } from '../common/slate-export.mjs'
+import { slatePicture } from '../common/slate-picture.mjs'
+import { DECK_FORMATS, exportDeckFile, exportTurns } from '../common/slate-export.mjs'
 import { deliverExport, EXPORT_TOOLSET, exportFileOutput, exportProblem, runExport, slateLink } from './slate-export.mjs'
 import { MAX_SPEAKER_NOTE_CHARS, MAX_SPEAKER_NOTE_STEPS, hiddenNotes, notesForSteps, withNotes } from '../../imports/api/common/speaker-notes.mjs'
 import { applyCoaching, checklistOf, presentationQuality, stampQuality, storedQuality } from '../../imports/api/common/presentation-quality.mjs'
@@ -875,12 +875,12 @@ export const presentationsSetNotes = defineAction({
  * speakerNotes false: no speaker notes in the file (one sent outside Slatebox, such as to Canva).
  * The caller runs it inside runExport. → exportDeckFile's { bytes, mimeType, fileName, pages, ... }
  */
-export function makeDeckFile(principal, deps, slate, row, format, deadline, { speakerNotes = true } = {}) {
+export async function makeDeckFile(principal, deps, slate, row, format, deadline, { speakerNotes = true } = {}) {
   const { steps: summary } = deckSummary(row, slate, { withNotes: speakerNotes && format === 'pptx' && ownDeck(row, principal) })
   const frames = framesOf(row, slate)
   const shown = picturedCaptions(row, slate)
   const steps = summary.map((step, i) => ({ ...step, captionAsText: !shown(i), camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
-  return exportDeckFile(slateViewModel(drawnSlate(slate)), steps, {
+  return exportDeckFile(await slatePicture(drawnSlate(slate), undefined, { pause: exportTurns({ deadline }) }), steps, {
     format,
     name: row.name || slate.options?.name,
     shareId: slate.shareId,

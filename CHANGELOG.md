@@ -422,6 +422,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
   gone, and stops the tips of a newer account with the same address.
 - Restoring or importing a slate now says when some pictures or drawings couldn't be kept.
 - **Picture and icon search are off for student accounts, and for students and guests on class slates.**
+- **The view stays put.** Keep a drawing or a flow and it stays where you saw it, whether you leave the chat open or close it. A board
+  no longer pulls the view away while you look at a preview.
+- **Turn your phone during a preview.** Discard the preview and the board is fitted to the screen's new width.
+- **The smallest phones.** On a screen 320 pixels wide the buttons under the canvas no longer cover each other, and a
+  slate's name is not cut inside a word.
+- **When a teammate changes the slate you have open,** the notice says so in plain words, with a Reload button.
+- **No needless Reload.** When a teammate keeps a drawing or notes in Ask Slatebox and you already see them, you are not told to
+  reload, and what you change next is saved.
+- **Undo brings back what an agent took away.** Notes joined by lines come back with their lines, and a removal too large for one save
+  can be undone.
 
 #### Fixed
 
@@ -441,6 +451,25 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Presentations show their notes and words in Firefox.
 - The card about the people you worked with no longer opens during a call, a presentation or listening. It shows
   once that ends, with anything you already did on it.
+- **What you keep stays in view.** After Keep, the canvas used to jump back to where you were. Now the new note is
+  what you see, whole and clear of the panels, on a phone too, and a drawing kept beside a board appears without a reload.
+  Move the canvas yourself and it is yours. Undo what you just kept and you are back where you were. On a phone, a small
+  drawing is shown at a size you can read, not at the size of the board around it. A drawing that has to wait its turn beside
+  a board now starts by itself.
+- **Infographics print only what belongs to the topic.** No more "Source: Your words", and no landscape that has nothing to do
+  with it.
+- **Plain words when a draft fails.** You read what happened and what to try next, not the name of a model you never chose.
+- **No more "Did you mean" for a street or a person's name.** Names of people and places in your first message are no longer taken
+  for a company's website.
+- **A file your agent exports looks like your slate.** PNG, PDF, SVG and PowerPoint files made by an agent left out drawings
+  and could end words with "…". Now drawings are in place, words are whole and in their own font, and nothing hidden is
+  drawn. A pen stroke is the line you drew, however long, and the slate's background gradient and glows are there. When
+  something can't be drawn, the result says so. A slate that takes too long to draw is tried at a smaller size first.
+- **A signed-off picture says what it leaves out.** When a slate holds drawings, a line under the picture and a line in the PDF
+  tell how many are only in the signed slate file.
+- **Locked notes stay where they are.** If someone locks a note or a page after an agent suggested a change to it, Keep and Undo
+  say that it is locked. They used to say it was done.
+- **A note comes back in the font it had.** Undo used to give some older notes another font, or could not bring them back.
 
 #### Security
 

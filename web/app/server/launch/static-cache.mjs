@@ -38,12 +38,17 @@ export function publicFileCacheControl(pathname) {
  */
 export function staticCacheHandler(req, res, next) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next()
-  const value = publicFileCacheControl((req.url || '').split('?')[0])
+  const pathname = (req.url || '').split('?')[0]
+  const value = publicFileCacheControl(pathname)
   if (!value) return next()
   const writeHead = res.writeHead
   res.writeHead = function patchedWriteHead(statusCode, ...rest) {
     const type = String(res.getHeader('content-type') || headerIn(rest, 'content-type') || '')
-    if ((statusCode === 200 || statusCode === 304) && !/text\/html/i.test(type)) res.setHeader('Cache-Control', value)
+    if ((statusCode === 200 || statusCode === 304) && !/text\/html/i.test(type)) {
+      res.setHeader('Cache-Control', value)
+      // a browser reads a font for another origin only when it is allowed: the payment fields' frame, an exported file
+      if (FONT.test(pathname)) res.setHeader('Access-Control-Allow-Origin', '*')
+    }
     return writeHead.call(this, statusCode, ...rest)
   }
   return next()

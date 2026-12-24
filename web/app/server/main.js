@@ -22,6 +22,8 @@ import 'slateboxjs/workshops/rules'
 // method that reads a board or an add request ("Add a retro").
 import 'slateboxjs/workshops/behaviour'
 import '../imports/api/common/library.mjs'
+// The fonts: where their files are, and the design studio's own in every list, before a schema is written out from them.
+import './design/fonts-meteor'
 import { engineIdentity } from './engine-identity.mjs'
 import { WebApp } from 'meteor/webapp'
 import { exitOnTerminate, ROLLOUT } from './shutdown.mjs'
@@ -81,6 +83,7 @@ import './methods/educator-start'
 import './methods/native-conversation'
 import './methods/recipe-conversation'
 import './methods/canvas-conversation'
+import './design/lab'
 // Ask Slatebox's cards run registry actions as the person who pressed (server/chat-actions)
 import './chat-actions/meteor'
 // the interview in About you: the agent gets to know the person's work (server/interview/core.mjs)

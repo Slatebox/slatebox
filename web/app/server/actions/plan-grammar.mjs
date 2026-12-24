@@ -22,6 +22,7 @@ import {
 } from 'slateboxjs/operations'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { withoutSolids } from '../common/solid-fields.mjs'
+import { describedHere } from '../common/design-fields.mjs'
 
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const isId = (value) => typeof value === 'string' && value.trim().length > 0
@@ -474,8 +475,10 @@ const COMMON_LINE_KEYS = ['label', 'lineColor', 'lineWidth', 'lineType', 'lineDa
 /** What each kind's look object takes: where it lives, every key, the common ones. */
 function keysOf(kind) {
   const keys = keysFor(kind)
-  // Never a key this server refuses: 3D's two are left out while 3D is off.
-  return keys && !solidsHere() ? { ...keys, all: withoutSolids({ allowed: keys.all }).allowed } : keys
+  // Never a key this server refuses: 3D's two, and the design studio's two, are left out while each is off.
+  if (!keys) return keys
+  const named = describedHere({ allowed: keys.all })
+  return { ...keys, all: (solidsHere() ? named : withoutSolids(named)).allowed }
 }
 
 function keysFor(kind) {

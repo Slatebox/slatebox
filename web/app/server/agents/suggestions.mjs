@@ -25,12 +25,13 @@
 //
 // No Meteor here: the store takes a MongoDB driver collection (server/agents/suggestions-meteor.js).
 import { createHash } from 'node:crypto'
-import { NODE_KEYS, notePos, readConnector } from 'slateboxjs/operations'
+import { notePos, readConnector } from 'slateboxjs/operations'
 import { problem } from '../actions/errors.mjs'
-import { NULLABLE_NOTE_KEYS } from '../actions/note-write.mjs'
+import { NULLABLE_NOTE_KEYS, STEP_KEYS } from '../actions/note-write.mjs'
 import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFields } from '../common/solid-fields.mjs'
+import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
-import { KEEP_OPS_PER_SAVE, addNoteOps, lineOps, linesById, nodesById, pendingOf, planKeep, removeOps, unlinkOps, updateOps, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
+import { KEEP_OPS_PER_SAVE, addNoteOps, isOnPage, lineOps, linesById, nodesById, pendingOf, planKeep, removeOps, unlinkOps, updateOps, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 
 export { KEEP_OPS_PER_SAVE, addNoteOps, lineOps, writableNote }
@@ -76,15 +77,17 @@ const linesTouching = (nodes, nodeId) => [...linesById(nodes).values()].filter((
 
 /**
  * The note's keys that differ between two stored versions of it: { changes, previous } in engine keys. A value taken
- * off is null where an edit takes null for it; what a note is in 3D is the change to it, field by field.
+ * off is null where an edit takes null for it; what a note is in 3D, or in a design, is the change to it, field by field.
  */
 export function noteChanges(before, after) {
   const a = writableNote(before)
   const b = writableNote(after)
   const changes = {}
   const previous = {}
-  for (const key of Object.keys(NODE_KEYS)) {
+  for (const key of STEP_KEYS) {
     if (same(a[key], b[key])) continue
+    // (undefined for a picture: one that no edit can write back)
+    if (key === 'photo' && b[key] === undefined) continue
     const off = b[key] === null || b[key] === undefined
     if (off && !NULLABLE_NOTE_KEYS.has(key)) continue
     changes[key] = isMerged(key) ? fieldsDiff(a[key], b[key]) : off ? null : b[key]
@@ -526,6 +529,7 @@ export function createSuggestionStore({
         // A value the note did not have goes back to none (null) where an edit takes null for it.
         return updateOps(item.nodeId, Object.fromEntries(Object.keys(item.changes).map((key) => {
           if (isMerged(key)) return [key, fieldsDiff(mergeFields(current[key], item.changes[key]), current[key])]
+          if (key === 'photo') return [key, current[key]] // (undefined: a picture no edit can write back)
           return [key, current[key] ?? (NULLABLE_NOTE_KEYS.has(key) ? null : undefined)]
         }).filter(([key, value]) => value !== undefined && (value !== null || (!isMerged(key) && NULLABLE_NOTE_KEYS.has(key))))))
       }
@@ -558,6 +562,65 @@ export function createSuggestionStore({
     return picked
   }
 
+  // A design's new look and what it changes with it (the notes that wear it, its drawings: design-art/look.mjs) are one
+  // choice: kept or discarded one by one, a Keep of the look would save them all and leave them waiting with nothing in them.
+  function withItsLook(picked, nodes) {
+    const ids = new Set(picked.map(({ item }) => item.id))
+    const more = []
+    for (const { action, item } of picked) {
+      if (item.kind !== 'update' || !item.changes.page?.look) continue
+      const brings = new Set(withWholeLook(nodes, { operations: updateOps(item.nodeId, item.changes) }).operations.slice(1).flatMap((op) => op.target.ids.flatMap((id) => Object.keys(op.changes).map((key) => `${id} ${key}`))))
+      for (const entry of pendingOf([action])) {
+        if (entry.item.kind !== 'update' || ids.has(entry.item.id) || !Object.keys(entry.item.changes).every((key) => brings.has(`${entry.item.nodeId} ${key}`))) continue
+        ids.add(entry.item.id)
+        more.push(entry)
+      }
+    }
+    return [...picked, ...more]
+  }
+
+  // A page's removal takes the notes on it with it (slateboxjs operations/apply-json.ts), so its removal and theirs are one
+  // choice: the page's kept on its own took them all and left their removals waiting, and an Undo brought back a bare page.
+  function withRemovedPage(picked, nodes) {
+    const notes = nodesById(nodes), ids = new Set(picked.map(({ item }) => item.id)), more = []
+    for (const action of new Set(picked.map((entry) => entry.action))) {
+      const removals = pendingOf([action]).filter(({ item }) => item.kind === 'remove').map((entry) => ({ entry, options: notes.get(entry.item.nodeId)?.options })).filter(({ options }) => options)
+      for (const page of removals) {
+        if (!page.options.page) continue
+        const all = [page, ...removals.filter(({ options }) => isOnPage(options, page.options.id))]
+        if (!all.some(({ entry }) => ids.has(entry.item.id))) continue
+        for (const { entry } of all) {
+          if (ids.has(entry.item.id)) continue
+          ids.add(entry.item.id)
+          more.push(entry)
+        }
+      }
+    }
+    return [...picked, ...more]
+  }
+
+  // A page takes the notes on it along (slateboxjs design/along.ts), so its move and theirs are one choice too: a note's
+  // move kept on its own, then the page's, would carry that note twice as far.
+  function withItsPage(picked, nodes) {
+    const notes = nodesById(nodes), ids = new Set(picked.map(({ item }) => item.id)), more = []
+    const stepOf = ({ kind, changes, previous }) => (kind === 'update' && (changes.x !== undefined || changes.y !== undefined) ? ['x', 'y'].map((key) => (changes[key] === undefined ? 0 : changes[key] - previous[key])) : null)
+    for (const action of new Set(picked.map((entry) => entry.action))) {
+      const moves = pendingOf([action]).map((entry) => ({ entry, options: notes.get(entry.item.nodeId)?.options, step: stepOf(entry.item) })).filter(({ options, step }) => options && step)
+      for (const page of moves) {
+        if (!page.options.page) continue
+        const along = moves.filter(({ options, step }) => !options.page && options.pageId === page.options.id && step.every((n, i) => Math.abs(n - page.step[i]) < 0.01))
+        if (![page, ...along].some(({ entry }) => ids.has(entry.item.id))) continue
+        for (const { entry } of [page, ...along]) {
+          if (ids.has(entry.item.id) || (entry !== page.entry && !Object.keys(entry.item.changes).every((key) => key === 'x' || key === 'y'))) continue
+          ids.add(entry.item.id)
+          more.push(entry)
+        }
+      }
+    }
+    return [...picked, ...more]
+  }
+  const withItsDesign = (picked, nodes) => withRemovedPage(withItsPage(withItsLook(picked, nodes), nodes), nodes)
+
   const decider = async (principal) => ({ userId: principal.userId, name: await findName(principal.userId).catch(() => 'Someone'), kind: principal.kind })
 
   /**
@@ -569,13 +632,13 @@ export function createSuggestionStore({
     const nodes = slate.nodes || []
     // What comes along with what was picked, what can no longer land, and the saves it takes (suggestion-keep.mjs: a page
     // that shows a suggestion before it is kept works it out with the same code).
-    const picked = chosen(actions, choice)
+    const picked = withItsDesign(chosen(actions, choice), nodes)
     // A person approves on the slate: no agent keeps suggestions, its own or another agent's
     // (otherwise one token, or a prompt-injected client, could save another agent's work unreviewed).
     if (principal.kind === 'agent')
       throw problem(403, 'people_only', 'Only a person on the slate keeps what agents suggest (or lets an agent edit directly).')
     if (!picked.length) return { kept: [], refused: [], revision: slate.revision ?? 0, revisions: [] }
-    const { landing, refused, batches, onSlate } = planKeep(nodes, actions, picked)
+    const { landing, refused, batches, onSlate, pagesGoing } = planKeep(nodes, actions, picked)
     for (const { item, why } of refused) Object.assign(item, { state: 'refused', reason: why, decidedAt: at() })
     let revision = slate.revision ?? 0
     // Every revision this Keep was stored at: the page that asked draws each of them as its person's own step, and
@@ -586,6 +649,12 @@ export function createSuggestionStore({
     let failed = null
     if (landing.length) {
       for (const { item } of landing) item.undo = undoOps(item, nodes)
+      // What someone put on a removed page since the agent suggested it goes with the page, and comes back with it on an Undo.
+      const named = new Set(landing.filter(({ item }) => item.kind === 'remove').map(({ item }) => item.nodeId))
+      for (const { item } of landing) {
+        if (item.kind !== 'remove' || !pagesGoing.has(item.nodeId)) continue
+        for (const node of nodes) if (isOnPage(node?.options, item.nodeId) && !named.has(nodeIdOf(node))) item.undo.push(...undoOps({ kind: 'remove', nodeId: nodeIdOf(node) }, nodes))
+      }
       const first = landing[0].action
       for (const part of batches) {
         try {
@@ -692,7 +761,7 @@ export function createSuggestionStore({
   async function discard(principal, slate, choice, { withdraw = false } = {}) {
     const all = await forSlate(slate._id)
     const actions = withdraw && choice?.agentId ? all : shownTo(all, principal.userId)
-    const picked = chosen(actions, choice)
+    const picked = withItsDesign(chosen(actions, choice), slate.nodes)
     const gone = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
     const ids = new Set(picked.map(({ item }) => item.id))
     for (const entry of pendingOf(actions))
@@ -741,14 +810,22 @@ export function createSuggestionStore({
     const nodes = slate.nodes || []
     const notes = nodesById(nodes)
     const lines = linesById(nodes)
-    const operations = []
-    const undone = []
+    const steps = []
     const left = []
-    // Last kept first: a line goes before the note it ends at.
-    for (const item of [...items].reverse()) {
+    // Last kept first: a line goes before the note it ends at. Removed notes come back first, in the order they were drawn, so
+    // that words stay over their picture, and a page before the notes on it; an added page goes after them, since it takes
+    // along what is still on it. A removed note's line waits for the note at its other end.
+    const pageLast = ({ node }) => (node?.options?.page ? 1 : 0)
+    const removed = items.filter(({ kind }) => kind === 'remove').sort((a, b) => pageLast(b) - pageLast(a))
+    const rest = items.filter(({ kind }) => kind !== 'remove').reverse().sort((a, b) => (a.kind === 'add' ? pageLast(a) : 0) - (b.kind === 'add' ? pageLast(b) : 0))
+    const linesBack = new Map()
+    const there = new Set(notes.keys())
+    for (const item of [...removed, ...rest]) {
       let ops = item.undo
       let why = null
       if (item.kind === 'add' && !notes.has(item.nodeId)) why = 'The note is no longer on the slate.'
+      const isLocked = notes.get(item.nodeId)?.options?.isLocked === true
+      if (item.kind === 'add' && isLocked) why = 'The note is locked. Unlock it first.'
       if (item.kind === 'update') {
         const note = notes.get(item.nodeId)
         if (!note) why = 'The note is no longer on the slate.'
@@ -766,6 +843,7 @@ export function createSuggestionStore({
           }
           ops = updateOps(item.nodeId, back)
           if (!ops.length) why = 'Someone changed the note since.'
+          else if (isLocked && back.locked !== false) why = 'The note is locked. Unlock it first.'
         }
       }
       if (item.kind === 'remove' && notes.has(item.nodeId)) why = 'A note with this id is on the slate again.'
@@ -776,25 +854,61 @@ export function createSuggestionStore({
         left.push({ itemId: item.id, reason: why || 'Nothing to undo.' })
         continue
       }
-      operations.push(...ops)
-      undone.push(item)
+      if (item.kind === 'remove') {
+        // each line once, with the note that completes it
+        const own = ops.filter((op) => op.kind !== 'connect_nodes')
+        for (const op of ops) if (op.kind === 'connect_nodes' && !lines.has(op.ids[0])) linesBack.set(op.ids[0], op)
+        for (const op of own) if (op.kind === 'add_nodes') op.ids.forEach((id) => there.add(id))
+        const whole = [...linesBack.values()].filter((op) => there.has(op.from.ids[0]) && there.has(op.to.ids[0]))
+        for (const op of whole) { linesBack.delete(op.ids[0]); lines.set(op.ids[0], op) }
+        ops = [...own, ...whole]
+      }
+      steps.push({ item, ops })
     }
     // The real size it brought goes back too, as far as nobody changed it since.
     const size = action.settingsUndo?.space3d
     const step = size ? stepFields(size.after, size.before, space3dOf(slate)) : null
-    if (step?.change) operations.push({ kind: 'update_slate', changes: { space3d: step.change } })
+    if (step?.change) steps.push({ item: null, ops: [{ kind: 'update_slate', changes: { space3d: step.change } }] })
     if (step?.left.length) left.push({ setting: 'space3d', reason: 'Someone changed the real size since.' })
     let revision = slate.revision ?? 0
-    if (operations.length) {
-      const what = [undone.length && summarize(undone), step?.change && 'the real size'].filter(Boolean).join(' and ')
-      const saved = await apply(principal, slate, { message: `Undid ${action.label}: ${what}`, operations }, {
-        agentId: action.agentId, label: action.label, origin: action.origin, undo: true,
-      })
-      revision = saved.revision
+    const undone = []
+    if (steps.length) {
+      // As a Keep is, in as few saves as the engine's most operations in one plan allow: a page comes back with all that was on it.
+      const parts = [[]]
+      const sizeOf = (part) => part.reduce((sum, { ops }) => sum + ops.length, 0)
+      for (const { item, ops } of steps) {
+        const last = parts.at(-1)
+        if (last.length && sizeOf(last) + ops.length > KEEP_OPS_PER_SAVE) parts.push([])
+        for (let from = 0; from < ops.length; from += KEEP_OPS_PER_SAVE) {
+          if (from) parts.push([])
+          const rest = from + KEEP_OPS_PER_SAVE < ops.length
+          parts.at(-1).push({ item: rest ? null : item, ops: ops.slice(from, from + KEEP_OPS_PER_SAVE) })
+        }
+      }
       const by = await decider(principal)
-      const back = new Set(undone.map((item) => item.id))
-      for (const item of undone) Object.assign(item, { state: 'undone', undoneBy: by.name, revision })
-      await settle([action], (item) => (back.has(item.id) ? { ...item, state: 'undone', undoneBy: by.name, revision } : item))
+      let failed = null
+      for (const part of parts) {
+        const saving = part.map(({ item }) => item).filter(Boolean)
+        const whole = saving.length ? saving : steps.map(({ item }) => item).filter(Boolean)
+        const sized = part.some(({ ops }) => ops.some(({ kind }) => kind === 'update_slate'))
+        const what = [whole.length && (saving.length || !sized) && summarize(whole), sized && 'the real size'].filter(Boolean).join(' and ')
+        try {
+          const saved = await apply(principal, { ...slate, revision }, { message: `Undid ${action.label}: ${what}`, operations: part.flatMap(({ ops }) => ops) }, {
+            agentId: action.agentId, label: action.label, origin: action.origin, undo: true,
+          })
+          revision = saved.revision
+        } catch (error) {
+          failed = error
+          break
+        }
+        for (const item of saving) { Object.assign(item, { state: 'undone', undoneBy: by.name, revision }); undone.push(item) }
+      }
+      if (undone.length) {
+        const back = new Map(undone.map((item) => [item.id, item.revision]))
+        await settle([action], (item) => (back.has(item.id) ? { ...item, state: 'undone', undoneBy: by.name, revision: back.get(item.id) } : item))
+      }
+      // What was not saved is still kept, so Undo can be pressed again for the rest of it.
+      if (failed) throw failed
       await collection.updateOne({ _id: action._id }, { $set: { undoneAt: at(), undoneBy: by.name, ...(step?.change && { settingsUndo: null }) } })
     }
     return { actionId, undone: undone.map((item) => item.id), left, revision }

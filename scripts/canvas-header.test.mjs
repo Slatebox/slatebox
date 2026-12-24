@@ -58,7 +58,10 @@ test("the account menu has no unguarded Chatwoot call, no legacy plan or billing
 });
 
 test("the notifications count is system messages only, the same set the list shows", async () => {
-  const source = await read("components/MessagesMenu.jsx");
+  const source = await read("components/unreadNotifications.js"), menu = await read("components/MessagesMenu.jsx"), bar = await read("components/CanvasToolbar.jsx");
+  assert.match(menu, /const unread = useUnreadNotifications\(\)/);
+  assert.match(bar, /const unread = useUnreadNotifications\(\)/);
+  assert.doesNotMatch(menu + bar, /Messages\.find\(\{\s*(?:type:[^}]*)?read:/);
   assert.doesNotMatch(source, /Messages\.find\(\{\s*read:\s*false\s*\}\)/);
   assert.match(source, /type:\s*CONSTANTS\.messageTypes\.system,\s*read:\s*false/);
 });

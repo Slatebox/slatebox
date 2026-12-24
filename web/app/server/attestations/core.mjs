@@ -216,7 +216,7 @@ export function sourcesOf(slate, given = []) {
  *                         the slate, as { seq, chain, at }, or null
  *   findSlate(shareId)    → the stored slate (any reader: the public verifier's "is it public")
  *   record(entry)         audit.record
- *   render(slate, footer) → { png, width, height }
+ *   render(slate, footer) → { png, width, height, leftOut? }
  *   pdf(record, picture)  → Buffer
  *   zip(entries, { at })  → Buffer
  *   newId()  now()  origin()  retention() (days or null)  signingKey() → Buffer

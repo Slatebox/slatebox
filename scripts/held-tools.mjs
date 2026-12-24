@@ -13,7 +13,25 @@
 //   toolset: 'exports',                                       // or another of TOOL_ONLY_TOOLSETS (client-render.mjs)
 //   tool: { name: 'start_design', description: '...' },       // the words the listed tool will have
 export const HELD_TOOLS = Object.freeze([
-  // 'start_design', // designs.start, since 2026-12-__
+  'draw_picture', // drawings.create, since 2026-12-21
+  'place_drawing', // drawings.place, since 2026-12-21
+  'list_drawings', // drawings.list, since 2026-12-21
+  'update_drawing', // drawings.update, since 2026-12-21
+  'remove_drawing', // drawings.remove, since 2026-12-21
+  'recolor_drawings', // drawings.recolor, since 2026-12-21
+  'add_photo', // slates.addPhoto, since 2026-12-21
+  'find_pictures', // pictures.search, since 2026-12-21
+  'add_picture', // slates.addPicture, since 2026-12-21
+  'start_photo_link', // photoLinks.start, since 2026-12-21
+  'get_photo_link', // photoLinks.get, since 2026-12-21
+  'stop_photo_link', // photoLinks.stop, since 2026-12-21
+  'place_link_photos', // photoLinks.place, since 2026-12-21
+  'remove_link_photos', // photoLinks.remove, since 2026-12-21
+  'list_fonts', // fonts.list, since 2026-12-21
+  'list_design_starters', // designs.starters, since 2026-12-22
+  'start_design', // designs.start, since 2026-12-22
+  'check_design', // designs.check, since 2026-12-22
+  'export_design', // designs.export, since 2026-12-22
   'lift_presentation_steps', // presentations.setLift, since 2026-12-22 (only where 3D is on)
 ])
 // The methods whose listed tool keeps an old sentence for the same wait (HELD_WORDS, web/app/server/actions/agent-surface.mjs).

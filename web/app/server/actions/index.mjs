@@ -2,6 +2,7 @@
 import { createRegistry } from './registry.mjs'
 import { slateComponents, slateComponentsFor } from './slate-schemas.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import slatesGet from './slate-get.mjs'
 import infographicActions from './infographics/index.mjs'
@@ -62,6 +63,9 @@ import slateVersionActions from './slate-versions.mjs'
 import teamTransfer from './team-transfer.mjs'
 import teamScimActions from './team-scim.mjs'
 import rosterActions from './rosters.mjs'
+import { fontsList } from './fonts.mjs'
+import { designActions } from './designs.mjs'
+import { studioGate } from './studio-gate.mjs'
 import shapeActions from './shapes.mjs'
 import presentationActions, { presentationsLift } from './presentations.mjs'
 import livePresentationActions from './presentations-live.mjs'
@@ -73,6 +77,10 @@ import agentTaskActions from './agent-tasks.mjs'
 import agentSuggestionActions from './agent-suggestions.mjs'
 import mediaActions from './media.mjs'
 import photoActions from './photos.mjs'
+import pictureActions from './pictures.mjs'
+import photoLinkActions from './photo-links.mjs'
+import { PHOTO_LINKS_OFF } from '../photos/links.mjs'
+import { photoLinksOn } from '../../imports/api/common/photos/flag.mjs'
 import libraryRead from './library-read.mjs'
 import libraryPackage from './library-package.mjs'
 import libraryAuthor from './library-author.mjs'
@@ -206,6 +214,10 @@ export const actions = [
   ...mediaActions,
   // photos from the phone app (slates.addPhoto)
   ...photoActions,
+  // public domain and CC0 pictures: pictures.search, slates.addPicture (server/pictures)
+  ...pictureActions,
+  // photos added through a link, without an account; off by default (photoLinksGate)
+  ...photoLinkActions,
   // The review routes and the more specific reads first: Express matches /library/{itemId} last.
   ...libraryReview,
   ...libraryAuthor,
@@ -289,6 +301,10 @@ export const actions = [
   ...slateTrailActions,
   // Join by phone (server/rooms): the host's side of a room people answer in from their phones
   ...roomActions,
+  // the fonts, by feeling and use, for an agent (the design studio)
+  fontsList,
+  // finished designs to start from, a page checked, and where its file is made (the design studio)
+  ...designActions,
 ]
 
 export const components = { ...slateComponents }
@@ -336,7 +352,16 @@ const withoutSolidPrompts = (action) => {
   const properties = { ...action.input.properties, ...Object.fromEntries(names.map(([name, schema]) => [name, { ...schema, enum: schema.enum.filter((id) => !SOLID_PROMPT_IDS.includes(id)) }])) }
   return Object.freeze({ ...action, input: { ...action.input, properties } })
 }
-export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, solids = solidsHere(), ...options } = {}) => {
-  const gates = [infographicsGate(infographics), roomsGate(rooms), microsoftImportGate(microsoftImport)]
-  return createRegistry({ actions: [...(solids ? [...actions, ...solidActions, presentationsLift] : actions.map(withoutSolidPrompts)), ...extraActions], components: slateComponentsFor(solids), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action) => gates.reduce((off, gate) => off || gate(action), null), ...options })
+// photoLinks: whether photoLinks.* (photos added through a link, without an account) run here, the same way; by default
+// settings.design.photoLinks.on with the studio on (imports/api/common/photos/flag.mjs). Off (the default), they refuse with
+// PHOTO_LINKS_OFF and are left out of what a surface lists.
+export const photoLinksGate = (on) => {
+  const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : () => photoLinksOn(globalThis.process?.env, globalThis.Meteor?.settings)
+  return (action) => (action.id.startsWith('photoLinks.') && !isOn() ? { status: 501, code: 'not_available', message: PHOTO_LINKS_OFF } : null)
+}
+// design: whether what is part of the design studio runs here (studio-gate.mjs), the same way; by default SLATEBOX_DESIGN or
+// settings.design.on.
+export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, solids = solidsHere(), design, photoLinks, ...options } = {}) => {
+  const gates = [infographicsGate(infographics), roomsGate(rooms), microsoftImportGate(microsoftImport), studioGate(design), photoLinksGate(photoLinks)]
+  return createRegistry({ actions: [...(solids ? [...actions, ...solidActions, presentationsLift] : actions.map(withoutSolidPrompts)), ...extraActions], components: slateComponentsFor({ solids, design: typeof design === 'function' ? design() : design ?? designHere() }), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action, call) => gates.reduce((off, gate) => off || gate(action, call), null), ...options })
 }

@@ -167,7 +167,7 @@ test('a chunk fetched at start (installed already) still runs in slices: its mod
 
 test('the canvas imports in slices, and the start prefetch on a slate page remembers what it fetched', () => {
   const routes = read('imports/ui/SBRoutes.jsx')
-  assert.match(routes, /^const Canvas = lazy\(\(\) => slicedImport\(module, '\.\/pages\/Canvas', \(\) => import\('\.\/pages\/Canvas'\)\)\)$/m)
+  assert.match(routes, /^const Canvas = lazy\(\(\) => withStudio\(\(\) => slicedImport\(module, '\.\/pages\/Canvas', \(\) => import\('\.\/pages\/Canvas'\)\)\)\)$/m)
   const glue = read('imports/api/client/sliced-import-meteor.js')
   assert.match(glue, /export function rememberFetches\(\)/)
   assert.match(glue, /known: \(\) => remembered/)

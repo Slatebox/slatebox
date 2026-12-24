@@ -1,0 +1,51 @@
+// A drawing kept in Ask Slatebox on another page. Its notes reach this page as runs (SlateOperationListener), and the slate's
+// conversation revision moves with it: a page that names an older one has its saves refused, so that a tab that never heard
+// of the change cannot write over it. A page that drew those runs has the change: it takes the new revision and goes on
+// saving, and its person is asked nothing. Anything else since (a board, a change whose runs it cannot draw) still is
+// "A teammate updated this slate", with Reload. Pure.
+const pages = new WeakMap()
+
+function of(slate) {
+  let page = pages.get(slate)
+  if (!page) pages.set(slate, (page = { drawn: new Set(), keeps: new Map(), hear: null }))
+  return page
+}
+
+/** This page drew every note of the run the server saved at `revision`. */
+export function runDrawn(slate, revision) {
+  if (!slate || !Number.isInteger(revision)) return
+  const page = of(slate)
+  page.drawn.add(revision)
+  page.hear?.()
+}
+
+/** `hear` is called after each run drawn. Returns its end. */
+export function onRunsDrawn(slate, hear) {
+  const page = of(slate)
+  page.hear = hear
+  return () => { if (page.hear === hear) page.hear = null }
+}
+
+/**
+ * What a page that holds conversation revision `held` has of the slate's `now`:
+ *   'same'     nothing changed
+ *   'drawn'    only drawings were kept, and all of them are on this page
+ *   'drawing'  only drawings were kept, and one is still on its way here
+ *   'newer'    something else changed
+ * kept: the newest Keep as the server says it, { at, revisions }: the conversation revision it made and the revisions its
+ * notes were saved at. Each is remembered, for a page that is several behind. loaded: the revision this page's notes were
+ * loaded at, which holds everything up to it.
+ */
+export function keptElsewhere(slate, { held = 0, now = 0, kept = null, loaded = 0 }) {
+  if (!slate) return now > held ? 'newer' : 'same'
+  const page = of(slate)
+  if (Number.isInteger(kept?.at) && Array.isArray(kept.revisions)) page.keeps.set(kept.at, kept.revisions)
+  if (now <= held) return 'same'
+  let here = true
+  for (let at = held + 1; at <= now; at += 1) {
+    const revisions = page.keeps.get(at)
+    if (!revisions?.length) return 'newer'
+    if (!revisions.every((revision) => revision <= loaded || page.drawn.has(revision))) here = false
+  }
+  return here ? 'drawn' : 'drawing'
+}

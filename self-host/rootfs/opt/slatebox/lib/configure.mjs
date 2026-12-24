@@ -152,6 +152,13 @@ function repoMapEnv() {
   return { ...(on && { SLATEBOX_REPO_MAP: on }), ...(blocked && { SLATEBOX_REPO_MAP_BLOCKED: blocked }) }
 }
 
+// Picture search in the open collections (server/pictures): SLATEBOX_PICTURE_SEARCH=on|off, passed on to the app as it is.
+function pictureSearchEnv() {
+  const said = setting('SLATEBOX_PICTURE_SEARCH')
+  if (said && !['on', 'off'].includes(said)) throw new Plain(`SLATEBOX_PICTURE_SEARCH is on or off (received ${shown(said)})`)
+  return said ? { SLATEBOX_PICTURE_SEARCH: said } : {}
+}
+
 // The Slatebox library (server/library/cloud-source.mjs): SLATEBOX_LIBRARY_SYNC=on|off, SLATEBOX_LIBRARY_ORIGIN=<a Slatebox
 // server's address> (app.slatebox.com when left out). Passed to the app as they are; off is final for this start.
 function librarySettings() {
@@ -389,6 +396,7 @@ function main() {
     SLATEBOX_KEY_ENCRYPTION_KEY: kek.value,
     // the Slatebox library: off fetches nothing (the image's snapshot answers); another origin reads that server's catalog
     ...repoMapEnv(),
+    ...pictureSearchEnv(),
     ...(library.sync && { SLATEBOX_LIBRARY_SYNC: library.sync }),
     ...(library.origin && { SLATEBOX_LIBRARY_ORIGIN: library.origin }),
   }))

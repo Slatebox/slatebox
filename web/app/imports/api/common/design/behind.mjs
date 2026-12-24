@@ -1,0 +1,97 @@
+// What a drawing paints at a spot: the shape on top there, by the name of its color where it has one. For words that lie on a
+// drawing, so new colors keep them readable on what is really behind them and not on a guess. Pure.
+import { IDENTITY, matrixOf, numbers, pathRings, times } from './svg-points.mjs'
+
+const PAINTED = new Set(['path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline'])
+const GROUPS = new Set(['svg', 'g'])
+const ALIGN = { Min: 0, Mid: 0.5, Max: 1 }
+/** The spot itself is not known: a gradient, a picture, something cut out. */
+export const UNKNOWN = Symbol('unknown')
+
+function ringsOf(name, a) {
+  const n = (key) => Number(a[key] ?? 0)
+  if (name === 'path') return pathRings(a.d ?? '')
+  if (name === 'rect') return [[[n('x'), n('y')], [n('x') + n('width'), n('y')], [n('x') + n('width'), n('y') + n('height')], [n('x'), n('y') + n('height')]]]
+  if (name === 'circle' || name === 'ellipse') {
+    const rx = name === 'circle' ? n('r') : n('rx'), ry = name === 'circle' ? n('r') : n('ry')
+    return [Array.from({ length: 32 }, (_, i) => [n('cx') + Math.cos((i * Math.PI) / 16) * rx, n('cy') + Math.sin((i * Math.PI) / 16) * ry])]
+  }
+  const all = numbers(a.points)
+  return [Array.from({ length: Math.floor(all.length / 2) }, (_, i) => [all[i * 2], all[i * 2 + 1]])]
+}
+/** Whether a point is inside rings, by the rule the shape fills by. */
+function inside(rings, [x, y], evenOdd) {
+  let turns = 0, crossed = 0
+  for (const ring of rings) for (let i = 0; i < ring.length; i += 1) {
+    const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % ring.length]
+    if ((ay > y) === (by > y) || x >= ((bx - ax) * (y - ay)) / (by - ay) + ax) continue
+    crossed += 1
+    turns += by > ay ? 1 : -1
+  }
+  return evenOdd ? crossed % 2 === 1 : turns !== 0
+}
+/** A color as the drawing says it: { name, hex } of a color that can change, { hex } of one that stays, or UNKNOWN. */
+function paintOf(value, token) {
+  if (token) return { name: token, hex: value }
+  const named = /^var\(\s*--(?:sb-)?([\w-]+)\s*(?:,\s*([^()]*))?\)$/.exec(value)
+  if (named) return { name: named[1], hex: named[2]?.trim() }
+  return /^#[0-9a-f]{6}$/i.test(value) ? { hex: value.toLowerCase() } : UNKNOWN
+}
+
+/** The shapes of a drawing, the last drawn last: [{ rings, matrix, evenOdd, paint }], or null when it cannot be read. */
+export function shapesOf(svg) {
+  const out = [], stack = [{ at: IDENTITY, fill: '#000000', token: null, rule: null, faint: 1, cut: false }]
+  let hidden = 0, view = null
+  try {
+    for (const [, closing, name, rest, own] of String(svg ?? '').matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g)) {
+      const holds = GROUPS.has(name) || (!PAINTED.has(name) && !own)
+      if (closing) { if (GROUPS.has(name)) stack.pop(); else if (hidden && !PAINTED.has(name)) hidden -= 1; continue }
+      if (!GROUPS.has(name) && !PAINTED.has(name)) { if (holds) hidden += 1; if (/^(use|image|foreignObject|text)$/i.test(name) && !hidden) return null; continue }
+      const a = Object.fromEntries([...rest.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map(([, key, one, two]) => [key, one ?? two]))
+      if (a.style) for (const [, key, value] of a.style.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) a[key] = value.trim()
+      if (name === 'svg' && !view) view = numbers(a.viewBox).length === 4 ? numbers(a.viewBox) : [0, 0, Number(a.width), Number(a.height)]
+      const over = stack.at(-1)
+      const here = {
+        at: a.transform ? times(over.at, matrixOf(a.transform)) : over.at, fill: a.fill ?? over.fill, token: a.fill ? a['data-sb-token-fill'] ?? null : over.token,
+        rule: a['fill-rule'] ?? over.rule, faint: over.faint * Number(a.opacity ?? 1) * (a['fill-opacity'] ? Number(a['fill-opacity']) : 1), cut: over.cut || Boolean(a['clip-path'] && a['clip-path'] !== 'none') || Boolean(a.mask),
+      }
+      if (GROUPS.has(name)) { if (!own) stack.push(here); continue }
+      if (hidden || here.fill === 'none' || here.faint < 0.2) continue
+      out.push({ rings: ringsOf(name, a), matrix: here.at, evenOdd: here.rule === 'evenodd', paint: here.cut || here.faint < 0.85 ? UNKNOWN : paintOf(here.fill, here.token) })
+    }
+  } catch { return null }
+  return view?.every(Number.isFinite) && view[2] > 0 && view[3] > 0 ? { view, shapes: out } : null
+}
+
+const read = new Map()
+/** What a drawing paints at spots of its box ([x, y] from 0 to 1): a paint, UNKNOWN, or null where nothing is drawn. Null when it cannot be read. */
+export function paintsAt({ svg, fit = 'meet', align = 'xMidYMid' }, { width, height }, spots) {
+  if (!read.has(svg)) { if (read.size > 24) read.clear(); read.set(svg, shapesOf(svg)) }
+  const drawing = read.get(svg)
+  if (!drawing || !(width > 0) || !(height > 0)) return null
+  const { view: [vx, vy, vw, vh], shapes } = drawing
+  const each = [width / vw, height / vh], same = fit === 'fill' || fit === 'none' || fit === 'stretch' ? null : (fit === 'meet' || fit === 'contain' ? Math.min : Math.max)(...each)
+  const [sx, sy] = same ? [same, same] : each
+  const [, ax = 'Mid', ay = 'Mid'] = /x(Min|Mid|Max)Y(Min|Mid|Max)/.exec(align) ?? []
+  const left = (width - vw * sx) * ALIGN[ax], top = (height - vh * sy) * ALIGN[ay]
+  return spots.map(([px, py]) => {
+    const x = (px * width - left) / sx + vx, y = (py * height - top) / sy + vy
+    if (x < vx || y < vy || x > vx + vw || y > vy + vh) return null
+    for (let i = shapes.length - 1; i >= 0; i -= 1) {
+      const { rings, matrix: [a, b, c, d, e, f], evenOdd, paint } = shapes[i], det = a * d - b * c
+      if (!det) continue
+      if (inside(rings, [(d * (x - e) - c * (y - f)) / det, (a * (y - f) - b * (x - e)) / det], evenOdd)) return paint
+    }
+    return null
+  })
+}
+
+/** A drawing cut to a part of its box ([x, y, width, height] of 1): the same drawing, seen through a smaller window. Null when it cannot be read. */
+export function cutTo({ svg, fit = 'meet', align = 'xMidYMid' }, { width, height }, [x, y, w, h]) {
+  const view = shapesOf(svg)?.view ?? null, all = /<svg\b[^>]*>/.exec(svg)?.[0]
+  if (!view || !all || !/\sviewBox="[^"]*"/.test(all) || !/^(?:meet|contain)$/.test(fit)) return null
+  const by = Math.min(width / view[2], height / view[3]), [, ax = 'Mid', ay = 'Mid'] = /x(Min|Mid|Max)Y(Min|Mid|Max)/.exec(align) ?? []
+  const left = (width - view[2] * by) * ALIGN[ax], top = (height - view[3] * by) * ALIGN[ay]
+  const box = [view[0] + (x * width - left) / by, view[1] + (y * height - top) / by, (w * width) / by, (h * height) / by].map((n) => Math.round(n * 100) / 100)
+  return svg.replace(all, all.replace(/\sviewBox="[^"]*"/, ` viewBox="${box.join(' ')}"`))
+}

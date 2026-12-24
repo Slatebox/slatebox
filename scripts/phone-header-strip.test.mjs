@@ -1,7 +1,7 @@
 // Two launch papercuts a Hacker News visitor on a phone meets first (2026-12-06 audit):
 //  (a) the canvas header cut the slate's name to its first letter ("W…" for "Where Slatebox fits" at 390px), next to
 //      the 44px phone buttons. On a phone the name must be read: laid out here in a real browser with the app's own
-//      main.css and font, at 390 and 360, it shows whole (on one line or two), and nothing spills out of the row.
+//      main.css and font, at 390, 360 and 320, it shows whole (on one line or two), and nothing spills out of the row.
 //  (b) on a course stop the check strip said how to answer under its status ("Drag the answer chip into the column you
 //      choose, then Submit.") right above the board's own instruction line ("Drag your answer into a column"): the
 //      docked strip keeps that how-to line for a screen reader only, at every width.
@@ -55,7 +55,7 @@ const NAMES = ['Where Slatebox fits', 'Untitled slate', 'Launch plan for the mob
 test('a phone header shows the slate name readably at 390 and 360 (never "W…")', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
   const browser = await chromium.launch()
   try {
-    for (const width of [390, 360]) {
+    for (const width of [390, 360, 320]) {
       const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
       const tab = await context.newPage()
       for (const name of NAMES) {
@@ -74,6 +74,13 @@ test('a phone header shows the slate name readably at 390 and 360 (never "W…")
             cutX: strong.scrollWidth > strong.clientWidth + 1, cutY: strong.scrollHeight > strong.clientHeight + line / 2, // (a descender may pass the box by a pixel or two)
             spills: bar.scrollWidth > bar.clientWidth || end > bar.getBoundingClientRect().right + 0.5,
             presentShown: getComputedStyle(present).display !== 'none', present: present.getBoundingClientRect().width,
+            // a word that stands on two lines is broken inside itself
+            broken: [...strong.textContent.matchAll(/\S+/g)].filter((word) => {
+              const range = document.createRange()
+              range.setStart(strong.firstChild, word.index)
+              range.setEnd(strong.firstChild, word.index + word[0].length)
+              return range.getClientRects().length > 1
+            }).map(([word]) => word),
             font: getComputedStyle(strong).fontFamily, fontReady: document.fonts.check('700 16px "Archivo Narrow"'),
           }
         })
@@ -84,7 +91,8 @@ test('a phone header shows the slate name readably at 390 and 360 (never "W…")
         assert.ok(got.lines <= 2, `${at}: two lines at most (${got.lines})`)
         // a short name reads whole; a long one is cut only after two lines of a readable width
         if (name.length <= 20) assert.ok(!got.cutX && !got.cutY, `${at}: the name reads whole (${JSON.stringify(got)})`)
-        assert.ok(got.width >= 72, `${at}: the name has room to be read (${Math.round(got.width)}px)`)
+        if (!got.cutY) assert.deepEqual(got.broken, [], `${at}: no word is cut in two`)
+        if (width >= 360) assert.ok(got.width >= 72, `${at}: the name has room to be read (${Math.round(got.width)}px)`)
       }
       await context.close()
     }

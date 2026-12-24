@@ -91,6 +91,7 @@ export const passkeys = createPasskeys({
             transcribeOnStart: true,
             audioMutedOnStart: false,
             ...(user.profile?.start && { start: user.profile.start }),
+            ...(user.profile?.made && { made: user.profile.made }),
           },
         },
         $unset: { 'services.password': '' },

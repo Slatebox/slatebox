@@ -19,10 +19,9 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
 import { drawnSlate } from './slate-view.mjs'
 import { canvasEdit } from './slate-operations.mjs'
-import { exportProblem, runExport } from './slate-export.mjs'
+import { exportProblem, makeSlateFile, runExport } from './slate-export.mjs'
 import { makeDeckFile, playedDeckOf } from './presentations.mjs'
-import { slateViewModel } from '../mcp/slate-view.mjs'
-import { ExportError, exportSlateFile, MAX_FILE_BYTES } from '../common/slate-export.mjs'
+import { ExportError, MAX_FILE_BYTES } from '../common/slate-export.mjs'
 import { CANVA_TARGETS } from '../../imports/api/common/infographics/contract.mjs'
 import { exportFileName } from '../../imports/api/common/export-layout.mjs'
 import { recordView as recordOf } from '../../imports/api/common/infographics/model.mjs'
@@ -54,7 +53,7 @@ export function notesBox(slate, margin = SLIDE_MARGIN) {
 export async function canvaFileOf(principal, deps, slate, target, deadline) {
   const drawing = { ...deps, ...infographicDrawing(deps, deadline) }
   if (target === 'graphic') {
-    const made = await exportSlateFile(slateViewModel(drawnSlate(slate)), { format: 'svg', name: slate.options?.name, shareId: slate.shareId, deadline })
+    const made = await makeSlateFile(slate, { format: 'svg', deadline })
     return { made, what: recordOf(slate) ? 'infographic' : 'slate' }
   }
   if (recordOf(slate)) return { made: await exportInfographicFile(slate, { format: 'pptx' }, drawing), what: 'infographic' }

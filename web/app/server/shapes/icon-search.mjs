@@ -11,8 +11,8 @@ import { ShapeProblem } from './shape-core.mjs'
 
 export const ICON_LIMITS = Object.freeze({ query: 100, perPage: 24, pages: 5, cacheEntries: 200, perAccountPerMinute: 30 })
 export const ICON_CACHE_TTL_MS = 6 * 60 * 60 * 1000
-export const NOT_SET_UP_MESSAGE = 'Icon search is not set up on this server. Create a shape with AI instead.'
-export const UNAVAILABLE_MESSAGE = 'Icon search is not answering just now. Try again, or create a shape with AI.'
+export const NOT_SET_UP_MESSAGE = 'Icon search is not set up on this server. Create a shape with the agent instead.'
+export const UNAVAILABLE_MESSAGE = 'Icon search is not answering just now. Try again, or create a shape with the agent.'
 const NOUN_HOST = /(^|\.)thenounproject\.com$/i
 const NOUN_SITE = 'https://thenounproject.com'
 
@@ -227,7 +227,7 @@ export function createIconSearch(deps) {
         return { ...hit.value, cached: true }
       }
       if (!spend(principal.userId)) {
-        throw new ShapeProblem('icons_busy', 'That is a lot of icon searches in a minute. Wait a moment, or create a shape with AI.', 429)
+        throw new ShapeProblem('icons_busy', 'That is a lot of icon searches in a minute. Wait a moment, or create a shape with the agent.', 429)
       }
       // A few more than asked for: some icons cannot be one outline.
       const ask = Math.min(50, want + Math.ceil(want / 2))
@@ -237,7 +237,7 @@ export function createIconSearch(deps) {
         answer = await deps.requestJson(url)
       } catch (error) {
         if (error?.status === 404) answer = { icons: [] }
-        else if (error?.status === 429) throw new ShapeProblem('icons_busy', 'Icon search is busy just now. Try again in a minute, or create a shape with AI.', 429)
+        else if (error?.status === 429) throw new ShapeProblem('icons_busy', 'Icon search is busy just now. Try again in a minute, or create a shape with the agent.', 429)
         else throw new ShapeProblem('icons_unavailable', UNAVAILABLE_MESSAGE, 502)
       }
       const found = Array.isArray(answer?.icons) ? answer.icons.filter((icon) => icon && icon.id != null) : []

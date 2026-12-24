@@ -164,11 +164,11 @@ const vendors = byName({
 const namespaces = byName({
   account:'account', delegation:'agentTasks', controls:'ai|teamAgentPolicy',
   architecture:'architecture', evidence:'attestations|signoffs|evidence|vanta',
-  style:'brand|media|shapes', design:'canva', tracker:'cards', classroom:'classes|classroom|education|ltiClasses|ltiPlatforms|rosters',
+  style:'brand|media|shapes|fonts|pictures', design:'canva|designs|drawings', tracker:'cards', classroom:'classes|classroom|education|ltiClasses|ltiPlatforms|rosters',
   comments:'comments|feedback', boards:'components|smartComponents', client:'connectors|integrations',
   course:'courses|learn', formats:'exports', workspace:'google|places|slack',
   huddle:'huddle', workshop:'ideas|timer', infographic:'infographics', hosting:'instance|packages',
-  permissions:'invites', library:'library|embeds', linear:'linear', listen:'live', imports:'miro',
+  permissions:'invites|photoLinks', library:'library|embeds', linear:'linear', listen:'live', imports:'miro',
   context:'personal|profile', together:'presence', present:'presentations|walkthroughs', projects:'projects|team|teamImports',
   recipes:'recipes', poll:'rooms|votes', access:'security', diagram:'slates|trail', edit:'suggestions', history:'trash|versions',
 })

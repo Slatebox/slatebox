@@ -1,0 +1,612 @@
+{
+ "about": "What people type on /new and where it should go (scripts/design-requests.test.mjs). thirty: the ordinary requests of the 2026-12-21 sentence test. twenty: written for this check before the reading was first run on them.",
+ "thirty": [
+  {
+   "id": "01-bakery-post",
+   "ask": "instagram post for our bakery, grand opening sat 9 jan 8am, free croissants for the first 50 people",
+   "has": [
+    "grand opening",
+    "9",
+    "8",
+    "croissants",
+    "50"
+   ],
+   "goes": "design",
+   "kind": "post"
+  },
+  {
+   "id": "02-candle-story",
+   "ask": "story for insta 20% off all candles til sunday nite code GLOW20",
+   "has": [
+    "20%",
+    "candles",
+    "sunday",
+    "GLOW20"
+   ],
+   "goes": "design",
+   "kind": "story"
+  },
+  {
+   "id": "03-yard-sale",
+   "ask": "flyer for a yard sale this saterday 8 to 2 at 114 Alder st, tools, baby stuff, a couch",
+   "has": [
+    "yard sale",
+    "saturday",
+    "8",
+    "2",
+    "114 Alder",
+    "tools",
+    "baby",
+    "couch"
+   ],
+   "goes": "design",
+   "kind": "flyer"
+  },
+  {
+   "id": "04-wedding-exact",
+   "ask": "Wedding invitation, 5 x 7 inches, very simple, lots of white space. Ana Ruiz and Tom Okafor. Saturday, June 19, 2027, four o'clock. The Boathouse, Lake Road. Dinner and dancing after. No pictures.",
+   "has": [
+    "Ana Ruiz",
+    "Tom Okafor",
+    "June 19",
+    "2027",
+    "four o",
+    "The Boathouse",
+    "Lake Road",
+    "dancing"
+   ],
+   "goes": "design",
+   "kind": "invitation",
+   "size": [
+    480,
+    672
+   ]
+  },
+  {
+   "id": "05-cafe-menu",
+   "ask": "menu for our cafe. coffee 3, latte 4.50, tea 2.75, toast w jam 4, egg sandwich 7.25, soup of the day 6",
+   "has": [
+    "coffee",
+    "latte",
+    "4.50",
+    "tea",
+    "2.75",
+    "toast",
+    "egg sandwich",
+    "7.25",
+    "soup"
+   ],
+   "goes": "design",
+   "kind": "menu"
+  },
+  {
+   "id": "06-mum-card",
+   "ask": "birthday card for my mum shes 70 and loves gardening",
+   "has": [
+    "70",
+    "birthday"
+   ],
+   "goes": "design",
+   "kind": "card"
+  },
+  {
+   "id": "07-volunteer-badges",
+   "ask": "name badges for our volunteers: Maya, Devon, Luis, Priya, Tom, Grace. big first names, orange",
+   "has": [
+    "Maya",
+    "Devon",
+    "Luis",
+    "Priya",
+    "Tom",
+    "Grace"
+   ],
+   "goes": "design",
+   "kind": "badge"
+  },
+  {
+   "id": "08-canoe-page",
+   "ask": "a page for our photo book, canoe trip, 3 photos and a short caption. I'll put the photos in later",
+   "has": [],
+   "goes": "design",
+   "kind": "photo-page"
+  },
+  {
+   "id": "09-pumpkin-exact",
+   "ask": "Instagram post, 1080 x 1080. Dark green background #1F3D2B, cream text. Headline: \"Last day for pumpkins\". Under it: \"Sunday 4 pm, then the gate closes until next fall\". Bottom left: \"Hollis Farm Stand\". Nothing else on it.",
+   "has": [
+    "Last day for pumpkins",
+    "Sunday 4 pm, then the gate closes until next fall",
+    "Hollis Farm Stand"
+   ],
+   "goes": "design",
+   "kind": "post",
+   "size": [
+    1080,
+    1080
+   ]
+  },
+  {
+   "id": "10-lost-cat",
+   "ask": "LOST CAT poster. orange tabby, white feet, answers to Biscuit. missing since tuesday near the library. call 555-0142. leave space for his photo",
+   "has": [
+    "lost",
+    "orange tabby",
+    "white feet",
+    "Biscuit",
+    "tuesday",
+    "library",
+    "555-0142"
+   ],
+   "goes": "design",
+   "kind": "poster"
+  },
+  {
+   "id": "11-make-me-a-post",
+   "ask": "make me a post",
+   "has": [],
+   "goes": "design",
+   "kind": "post",
+   "empty": true
+  },
+  {
+   "id": "12-mermaid-invite",
+   "ask": "birthday invitation for my daughter turning 6, mermaids, jan 30 2-4pm at our house, rsvp to Carla 555-0119",
+   "has": [
+    "6",
+    "30",
+    "2",
+    "4",
+    "Carla",
+    "555-0119"
+   ],
+   "goes": "design",
+   "kind": "invitation"
+  },
+  {
+   "id": "13-taco-truck",
+   "ask": "taco truck menu needs to be readable from far away. al pastor 4 carnitas 4 veggie 3.50 horchata 3 cash only",
+   "has": [
+    "al pastor",
+    "carnitas",
+    "veggie",
+    "3.50",
+    "horchata",
+    "cash only"
+   ],
+   "goes": "design",
+   "kind": "menu"
+  },
+  {
+   "id": "14-business-card",
+   "ask": "business card, Ana Ruiz, garden design, ana@example.com, 555-0133, 3.5 x 2 inches, green",
+   "has": [
+    "Ana Ruiz",
+    "garden design",
+    "ana@example.com",
+    "555-0133"
+   ],
+   "goes": "design",
+   "kind": "business-card",
+   "size": [
+    336,
+    192
+   ]
+  },
+  {
+   "id": "15-hiring-post",
+   "ask": "were hiring!! need a post for facebook, 2 line cooks, nights, $19/hr, come in and ask for Dee",
+   "has": [
+    "hiring",
+    "line cooks",
+    "nights",
+    "$19",
+    "Dee"
+   ],
+   "goes": "design",
+   "kind": "post"
+  },
+  {
+   "id": "16-school-play",
+   "ask": "poster for the school play, Peter Pan, feb 12 13 14 at 7pm, $5 at the door, made by the kids so it should look fun",
+   "has": [
+    "Peter Pan",
+    "12",
+    "13",
+    "14",
+    "7",
+    "$5"
+   ],
+   "goes": "design",
+   "kind": "poster"
+  },
+  {
+   "id": "17-doors-exact",
+   "ask": "1080x1920 story. Three lines, big, centered: \"Doors 7\", \"Show 8\", \"Bring a coat\". Black background, one yellow circle behind the words.",
+   "has": [
+    "Doors 7",
+    "Show 8",
+    "Bring a coat"
+   ],
+   "goes": "design",
+   "kind": "story",
+   "size": [
+    1080,
+    1920
+   ]
+  },
+  {
+   "id": "18-book-cover",
+   "ask": "photo book cover for grandma and grandpas 50 years, 1977 to 2027",
+   "has": [
+    "50",
+    "1977",
+    "2027"
+   ],
+   "goes": "design",
+   "kind": "cover"
+  },
+  {
+   "id": "19-speaker-badge",
+   "ask": "badge for a conference. Name: Dr. Ifeoma Nwosu. Role: Speaker. Event: Rivertown Nurses Day 2027. 4 x 3 inches. name has to be the biggest thing",
+   "has": [
+    "Ifeoma Nwosu",
+    "Speaker",
+    "Rivertown Nurses Day 2027"
+   ],
+   "goes": "design",
+   "kind": "badge",
+   "size": [
+    384,
+    288
+   ]
+  },
+  {
+   "id": "20-dads-lunch",
+   "ask": "something to invite people to dads retirment lunch",
+   "has": [
+    "retirement",
+    "lunch"
+   ],
+   "goes": "talk",
+   "kind": null
+  },
+  {
+   "id": "21-tutoring-tabs",
+   "ask": "I need a flyer for my math tutoring with the tear off tabs at the bottom with my number 555-0177",
+   "has": [
+    "math",
+    "tutoring",
+    "555-0177"
+   ],
+   "goes": "design",
+   "kind": "flyer"
+  },
+  {
+   "id": "22-food-drive-thanks",
+   "ask": "thank you post for everyone who came to our food drive saturday, we got 1,240 cans",
+   "has": [
+    "thank",
+    "food drive",
+    "1,240",
+    "cans"
+   ],
+   "goes": "design",
+   "kind": "post"
+  },
+  {
+   "id": "23-band-story",
+   "ask": "we play the Blue Door on friday 10pm, can u do a story, something moody",
+   "has": [
+    "Blue Door",
+    "friday",
+    "10"
+   ],
+   "goes": "design",
+   "kind": "story"
+  },
+  {
+   "id": "24-anniversary-menu",
+   "ask": "A menu for our anniversary dinner at home, 4 courses, fancy",
+   "has": [
+    "anniversary"
+   ],
+   "goes": "design",
+   "kind": "menu"
+  },
+  {
+   "id": "25-teacher-card",
+   "ask": "thank you card for my kids teacher ms Albright, from the whole class",
+   "has": [
+    "thank",
+    "Albright",
+    "class"
+   ],
+   "goes": "design",
+   "kind": "card"
+  },
+  {
+   "id": "26-chili-cookoff",
+   "ask": "letter size flyer for chili cookoff at Grace Hall, sunday jan 24 noon, bring a pot, winner gets a silly trophy",
+   "has": [
+    "chili",
+    "Grace Hall",
+    "24",
+    "noon",
+    "pot",
+    "trophy"
+   ],
+   "goes": "design",
+   "kind": "flyer",
+   "size": [
+    816,
+    1056
+   ]
+  },
+  {
+   "id": "27-baby-shower",
+   "ask": "baby shower invite, sage green and gold, no pink or blue, sunday 14 feb 1pm at Nonna's, for Priya",
+   "has": [
+    "baby shower",
+    "14",
+    "1",
+    "Nonna",
+    "Priya"
+   ],
+   "goes": "design",
+   "kind": "invitation"
+  },
+  {
+   "id": "28-plumber-new-year",
+   "ask": "happy new year card from our plumbing company Ferris & Sons, funny but not too funny",
+   "has": [
+    "new year",
+    "Ferris & Sons"
+   ],
+   "goes": "design",
+   "kind": "card"
+  },
+  {
+   "id": "29-fridge-sign",
+   "ask": "sign for the breakroom fridge pls: food left after friday gets thrown out. nice not mean",
+   "has": [
+    "friday",
+    "fridge"
+   ],
+   "goes": "design",
+   "kind": "sign"
+  },
+  {
+   "id": "30-half-off-post",
+   "ask": "half price haircuts mondays. make it look good",
+   "has": [
+    "half",
+    "haircuts",
+    "monday"
+   ],
+   "goes": "talk",
+   "kind": null
+  }
+ ],
+ "twenty": [
+  {
+   "id": "a-yoga-es",
+   "ask": "necesito un volante para mi clase de yoga, martes y jueves 6 pm, Parque Central, trae tu tapete",
+   "goes": "design",
+   "kind": "flyer",
+   "has": [
+    "yoga",
+    "martes",
+    "jueves",
+    "6",
+    "Parque Central",
+    "tapete"
+   ]
+  },
+  {
+   "id": "b-thanks-fr",
+   "ask": "Carte de remerciement pour nos bénévoles, de la part de la bibliothèque de Saint-Rémy",
+   "goes": "design",
+   "kind": "card",
+   "has": [
+    "bénévoles",
+    "bibliothèque",
+    "Saint-Rémy"
+   ]
+  },
+  {
+   "id": "c-party-de",
+   "ask": "Einladung zum Sommerfest am 12. Juni um 15 Uhr, Gartenweg 4, bitte Kuchen mitbringen, A5",
+   "goes": "design",
+   "kind": "invitation",
+   "has": [
+    "Sommerfest",
+    "12",
+    "Juni",
+    "15",
+    "Gartenweg 4",
+    "Kuchen"
+   ],
+   "size": [
+    559,
+    794
+   ]
+  },
+  {
+   "id": "d-cafe-ja",
+   "ask": "カフェのメニューを作ってください。コーヒー400円、紅茶350円、チーズケーキ500円",
+   "goes": "design",
+   "kind": "menu",
+   "has": [
+    "コーヒー",
+    "400",
+    "紅茶",
+    "350",
+    "チーズケーキ",
+    "500"
+   ]
+  },
+  {
+   "id": "e-dinosaur-pt",
+   "ask": "convite de aniversário do Theo, 4 anos, dinossauros, sábado 6 de março às 15h, Rua das Flores 82",
+   "goes": "design",
+   "kind": "invitation",
+   "has": [
+    "Theo",
+    "4",
+    "sábado",
+    "6 de março",
+    "15",
+    "Rua das Flores 82"
+   ]
+  },
+  {
+   "id": "f-window",
+   "ask": "something for the window, we're closed next week",
+   "goes": "talk",
+   "kind": null,
+   "has": [
+    "closed"
+   ]
+  },
+  {
+   "id": "g-can-you",
+   "ask": "can you do a flyer",
+   "goes": "design",
+   "kind": "flyer",
+   "has": [],
+   "empty": true
+  },
+  {
+   "id": "h-cleanup-long",
+   "ask": "I need a flyer for our street's spring cleanup. It is on Saturday, April 10, from 9 in the morning until about noon, and we meet at the corner of Tilden Lane and 4th Street, by the mailboxes. Please bring gloves if you have them. We have bags, rakes and two wheelbarrows. Kids are welcome as long as a grown-up is with them. Mrs. Halloran is making coffee and there will be donuts until they run out. If it rains we do it on Sunday, April 11 at the same time instead. The city picks up the bags on Monday so please leave them at the curb and not in the alley. Last year we filled 62 bags. If you can't come but want to help, you can drop off extra bags at number 18 before Friday. Questions: call Joan at 555-0164. I would like it green and friendly, easy to read for older neighbors, and it has to fit on one letter page that I can print at home.",
+   "goes": "design",
+   "kind": "flyer",
+   "has": [
+    "April 10",
+    "9",
+    "Tilden Lane",
+    "4th Street",
+    "gloves",
+    "Halloran",
+    "April 11",
+    "62",
+    "18",
+    "Joan",
+    "555-0164"
+   ],
+   "size": [
+    816,
+    1056
+   ]
+  },
+  {
+   "id": "i-groomer-square",
+   "ask": "square post for our dog groomer, before and after photos side by side, \"book by text 555-0128\"",
+   "goes": "design",
+   "kind": "post",
+   "has": [
+    "before",
+    "after",
+    "book by text 555-0128"
+   ],
+   "size": [
+    1080,
+    1080
+   ]
+  },
+  {
+   "id": "j-closed-story",
+   "ask": "Story 1080x1920, pale blue. \"Closed Monday\" big, \"back Tuesday at 9\" small, nothing else",
+   "goes": "design",
+   "kind": "story",
+   "has": [
+    "Closed Monday",
+    "back Tuesday at 9"
+   ],
+   "size": [
+    1080,
+    1920
+   ]
+  },
+  {
+   "id": "k-bookmark",
+   "ask": "bookmark 2 x 6 inches for the school read-a-thon, \"every page counts\", navy and gold",
+   "goes": "design",
+   "kind": "bookmark",
+   "has": [
+    "every page counts"
+   ],
+   "size": [
+    192,
+    576
+   ]
+  },
+  {
+   "id": "l-honey",
+   "ask": "jar labels for my honey, Lindqvist Hollow Farm, wildflower, 12 oz",
+   "goes": "design",
+   "kind": "label",
+   "has": [
+    "Lindqvist Hollow Farm",
+    "wildflower",
+    "12 oz"
+   ]
+  },
+  {
+   "id": "m-fundraiser-plan",
+   "ask": "plan our spring fundraiser: flyers, invitations, volunteers, budget",
+   "goes": "board",
+   "kind": null,
+   "has": []
+  },
+  {
+   "id": "n-track-replies",
+   "ask": "track who has replied to the wedding invitations and who needs a reminder",
+   "goes": "board",
+   "kind": null,
+   "has": []
+  },
+  {
+   "id": "o-approval-flow",
+   "ask": "flowchart of how a guest invitation gets approved",
+   "goes": "slate",
+   "kind": "flowchart",
+   "has": []
+  },
+  {
+   "id": "p-menu-course",
+   "ask": "teach new restaurant owners to design a menu, a short course with a quiz",
+   "goes": "course",
+   "kind": null,
+   "has": []
+  },
+  {
+   "id": "q-story-course",
+   "ask": "a course on writing a good story for 4th graders",
+   "goes": "course",
+   "kind": null,
+   "has": []
+  },
+  {
+   "id": "r-bees",
+   "ask": "infographic on how honey bees make honey, 5 steps",
+   "goes": "infographic",
+   "kind": "infographic",
+   "has": []
+  },
+  {
+   "id": "s-water-poster",
+   "ask": "poster explaining the water cycle for my classroom",
+   "goes": "infographic",
+   "kind": "infographic",
+   "has": []
+  },
+  {
+   "id": "t-chore-chart",
+   "ask": "a chore chart my kids can fill in with a pencil, monday to sunday",
+   "goes": "grid",
+   "kind": null,
+   "has": []
+  }
+ ]
+}

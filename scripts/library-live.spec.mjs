@@ -68,7 +68,7 @@ test('Keep adds a board and keeps a rule live on every open page; Undo and the n
   await expect(other.locator('[data-creative-revision]')).toBeVisible({ timeout: 30000 })
   await doingHolds(other, 3)
   expect(navigations).toEqual({ a: 0, b: 0 })
-  await expect(other.getByText('A teammate updated this drawing')).toHaveCount(0)
+  await expect(other.getByText('A teammate updated this slate')).toHaveCount(0)
   // The board's own chat takes over the panel.
   await expect(panel(page).getByRole('button', { name: 'What can this do?' })).toBeVisible()
   const all = await frames(page)

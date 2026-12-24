@@ -1,7 +1,8 @@
 // The payment fields drawn in Slatebox's colours and type (design §5.3): the MUI theme mapped to the
 // processor's Appearance API. The theme names 'stripe' and 'night' are its built-in base themes. Pure.
 
-export const PAY_FONTS = Object.freeze([{ cssSrc: 'https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700' }])
+/** Slatebox's lettering for the payment fields, from this site's own file (the fields are the processor's frame). */
+export const payFonts = (origin) => ['400', '600', '700'].map((weight) => ({ family: 'Manrope', weight, src: `url(${origin}/fonts/manrope/manrope-latin-wght-normal.woff2)` }))
 
 export function stripeAppearance({ mode, palette }) {
   const dark = mode === 'dark'

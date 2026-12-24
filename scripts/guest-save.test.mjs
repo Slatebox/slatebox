@@ -272,7 +272,7 @@ test('the nudge after a Keep: both conversations mark it, the nudge asks with th
   assert.match(native, /const kept=await keeping\n\s*\/\/[^\n]*\n\s*markAgentKept\(shareId\)/)
   const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
   assert.match(workshop, /markAgentKept\(shareId\)\n\s*const said = preview\.override/)
-  assert.match(workshop, /'\.keep', shareId, drawing\.id\)\n\s*markAgentKept\(shareId\)/)
+  assert.match(workshop, /const kept = await keeping\n\s*markAgentKept\(shareId\)/)
   // the server tells a guest what saving brings (meter.agentAllowance summary)
   assert.match(read('web/app/server/metering/agent-allowance.mjs'), /const saving = tier === 'guest' \? \{ savedPerDay: agentPerDay\('unconfirmed', settings, level\) \} : \{\}/)
 })

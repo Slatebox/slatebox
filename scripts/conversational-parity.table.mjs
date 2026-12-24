@@ -24,6 +24,10 @@
 //   askPhrase         words a person types in Ask Slatebox for it (Library > Recipes rows: Ask Slatebox reads them as a
 //                     recipe request, scripts/places-slice3.test.mjs checks each one routes there).
 
+import '../web/app/imports/api/common/chat-intents/studio-rows.mjs'
+import { DESIGN_ACTIONS } from '../web/app/imports/api/common/design/table.mjs'
+import { DESIGN_ROWS } from '../web/app/imports/api/common/chat-intents/design.mjs'
+
 export const UNITS = Object.freeze({
   u1: 'u1-router-connect',
   u2: 'u2-import-pickers',
@@ -47,6 +51,10 @@ const SLATE_MENU = [
   { uiAction: 'Rename the slate', where: 'Slate menu > Rename', actionId: 'slates.applyOperations', askIntent: 'route:draw', card: 'reply-with-undo', mcpTool: 'edit_slate' },
   { uiAction: 'Slate settings (grid, snap, mind map, auto-size)', where: 'Slate menu > Slate settings', actionId: 'slates.updateSettings', askIntent: 'settings', card: 'settings-changed', mcpTool: 'update_slate_settings' },
   { uiAction: 'Slate style (background, line color)', where: 'Slate menu > Slate style', actionId: 'slates.applyOperations', askIntent: 'route:draw', card: 'preview-keep-discard', mcpTool: 'edit_slate' },
+  { uiAction: 'Find a picture', where: 'Note bar > More > Picture', actionId: 'pictures.search', askIntent: 'pictures.find', card: 'pictures', mcpTool: null, personOnlyReason: 'Choosing a picture is by eye. An agent on the API calls pictures.search and slates.addPicture; their MCP tools wait for the next directory submission.', handoff: 'card:pictures' },
+  { uiAction: 'Add a found picture', where: 'Note bar > More > Picture > a picture', actionId: 'slates.addPicture', askIntent: 'pictures.find', card: 'pictures', mcpTool: null, personOnlyReason: 'Choosing a picture is by eye. An agent on the API calls pictures.search and slates.addPicture; their MCP tools wait for the next directory submission.', handoff: 'card:pictures' },
+  { uiAction: 'Add your own photos (paste, drop, Photos, Replace)', where: '+ Add > Photos', actionId: 'slates.addPhoto', askIntent: 'photos.add', card: 'photos', mcpTool: null, personOnlyReason: 'The photos are on the person\'s own phone or computer. An agent that has a photo calls slates.addPhoto with it; its MCP tool waits for the next directory submission.', handoff: 'card:photos' },
+  { uiAction: 'Let people add photos by link', where: 'Slate menu > Photos by link', actionId: 'photoLinks.start', askIntent: 'photos.link', card: 'photos', mcpTool: null, personOnlyReason: 'Off by default. The person sends the link and chooses the photos by eye; an agent on the API calls photoLinks.* and hands them the link. Its MCP tools wait for the next directory submission.', handoff: 'card:photos' },
   { uiAction: 'Start a vote', where: 'Slate menu > Vote and timer', actionId: 'votes.start', askIntent: 'vote.start', card: 'vote', mcpTool: 'start_vote' },
   { uiAction: 'Reveal the votes', where: 'Slate menu > Vote and timer', actionId: 'votes.reveal', askIntent: 'vote.reveal', card: 'vote', mcpTool: 'reveal_votes' },
   { uiAction: 'Summarize the votes', where: 'Voting bar > Summarize', actionId: 'votes.summarize', askIntent: 'vote.summarize', card: 'vote-timer', mcpTool: 'summarize_votes' },
@@ -93,7 +101,17 @@ const TOOLBAR = [
   { uiAction: 'Make private', where: 'Share dialog', actionId: 'slates.revokeInvite', askIntent: 'share.private', card: 'share', mcpTool: 'revoke_slate_invite' },
   { uiAction: 'Make public', where: 'Share dialog', actionId: null, askIntent: 'share.public', card: 'share', mcpTool: 'get_slate', personOnlyReason: 'A public slate is open to anyone on the web. Only its owner makes one, with a click in Share or on this card (slateAccess.configureLink); an agent gives them the slate\'s link.', handoff: 'card:share' },
   { uiAction: 'Add notes, text, lines and shapes', where: '+ Add', actionId: 'slates.applyOperations', askIntent: 'route:draw', card: 'preview-keep-discard', mcpTool: 'edit_slate' },
+  { uiAction: 'Set the words in a font', where: 'Note bar > More > Font', actionId: 'slates.applyOperations', askIntent: 'route:draw', card: 'preview-keep-discard', mcpTool: 'edit_slate' },
+  // the design studio, off by default: the shelf's search, which the chat and an agent have as fonts.list
+  { uiAction: 'Find a font by feeling, use or language', where: 'Note bar > More > Font', actionId: 'fonts.list', askIntent: 'route:draw', card: 'reply', mcpTool: 'list_fonts' },
   { uiAction: 'Custom shape', where: '+ Add > Custom shape', actionId: 'shapes.generate', askIntent: 'shape.generate', card: 'preview-keep-discard', mcpTool: 'generate_shape', pending: u5 },
+  { uiAction: 'Describe a drawing', where: '+ Add > Custom shape > Describe a drawing', actionId: 'drawings.create', askIntent: 'route:draw', card: 'preview-keep-discard', mcpTool: 'draw_picture' },
+  { uiAction: 'Draw art for a design (a kind of art, a picture slot, its colors and hand)', where: 'Picture slot > Draw a picture', actionId: 'drawings.create', askIntent: 'route:draw', card: 'preview-keep-discard', mcpTool: 'draw_picture' },
+  { uiAction: 'Use one of your drawings again', where: '+ Add > Custom shape > Describe a drawing > Your drawings', actionId: 'drawings.place', askIntent: 'route:draw', card: 'preview-keep-discard', mcpTool: 'place_drawing' },
+  { uiAction: 'Match a design\'s drawings to its colors', where: 'Change drawing > Match the design\'s colors', actionId: 'drawings.recolor', askIntent: 'route:draw', card: 'preview-keep-discard', mcpTool: 'recolor_drawings' },
+  { uiAction: 'Rename, share or bring back one of your drawings', where: 'Your drawings > a drawing', actionId: 'drawings.update', askIntent: 'route:draw', card: 'reply', mcpTool: 'update_drawing' },
+  { uiAction: 'Remove one of your drawings', where: 'Your drawings > a drawing > Remove', actionId: 'drawings.remove', askIntent: 'route:draw', card: 'reply', mcpTool: 'remove_drawing' },
+  { uiAction: 'Find one of your drawings', where: 'Your drawings > Find a drawing', actionId: 'drawings.list', askIntent: 'route:draw', card: 'reply', mcpTool: 'list_drawings' },
   { uiAction: 'Comment', where: '+ Add > Comment', actionId: 'comments.add', askIntent: 'comments.add', card: 'comment', mcpTool: 'add_comment' },
   { uiAction: 'Boards and starters', where: '+ Add > Boards and starters', actionId: 'library.fork', askIntent: 'route:catalog', card: 'catalog', mcpTool: 'use_library_item' },
   { uiAction: 'Build a smart component', where: 'Builder slate', actionId: 'smartComponents.draft', askIntent: 'route:builder', card: 'preview-keep-discard', mcpTool: 'draft_smart_component' },
@@ -214,4 +232,12 @@ const TEAM_FROM_SLATE = [
   { uiAction: 'Start a project with a shared slate', where: 'Worked-together card > Start a project with this slate', actionId: 'team.fromSlate', askIntent: 'team.project', card: 'together-team', mcpTool: 'team_from_slate' },
 ]
 
-export const ROWS = Object.freeze([...SLATE_MENU, ...PRESENT_MENU, ...TOOLBAR, ...PLACE_ENTRIES, ...GALLERY_CARDS, ...INTEGRATIONS, ...COURSES, ...INFOGRAPHIC_FACTS, ...TEAM_FROM_SLATE].map((row) => Object.freeze(row)))
+// The design studio (2026-12-22): a line for each design action, read from the one table the bars, Ask Slatebox and the agent's
+// list are made from (api/common/design/table.mjs), so an action added there without a sentence or a call fails here. What waits
+// for something this Slatebox does not have yet (cut out) has no line until it does.
+const DESIGN = DESIGN_ACTIONS.filter(({ needs }) => !needs).map(({ id, hand, says }) => {
+  const { actionId, card, mcpTool, personOnlyReason } = DESIGN_ROWS.find((row) => row.intent === `design.${id}`)
+  return { uiAction: `Design: ${says[0]}`, where: hand, actionId, askIntent: `design.${id}`, card, mcpTool, ...(personOnlyReason && { personOnlyReason, handoff: mcpTool ? 'places.run' : `card:${card}` }) }
+})
+
+export const ROWS = Object.freeze([...SLATE_MENU, ...PRESENT_MENU, ...TOOLBAR, ...PLACE_ENTRIES, ...GALLERY_CARDS, ...INTEGRATIONS, ...COURSES, ...INFOGRAPHIC_FACTS, ...TEAM_FROM_SLATE, ...DESIGN].map((row) => Object.freeze(row)))

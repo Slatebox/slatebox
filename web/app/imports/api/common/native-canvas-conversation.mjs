@@ -3,6 +3,8 @@ import {GUEST_AGENT_REASON} from './guest-save.mjs'
 import {noteRequest,noteRequestProblem} from './note-requests.mjs'
 import {workshopOrigin} from './workshop-look.mjs'
 import {slateBoards} from './slate-boards.mjs'
+import {designHere} from './design/flag.mjs'
+import {nextPage} from './design/next-page.mjs'
 import {nativeBriefPaths,nativeSlateFromBrief} from './native-diagram-brief.mjs'
 import {workshopFromTeamBrief} from './team-map-brief.mjs'
 
@@ -81,7 +83,8 @@ export function drawsRequestAsNote(message) {
 // needs AI turned on, and where it is on, a member who has signed in.
 // The refusals the pay sheet or the profile's Credits page answers (credit-refusals.mjs, which needs no engine).
 export {CREDIT_REFUSALS} from './credit-refusals.mjs'
-export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null}) {
+// picture: a picture was asked for (drawings.mjs), which only the agent draws.
+export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null,picture=false}) {
   if(!selfHosted) {
     // Today's free agent requests used up (the meter's allowance 'used-up'): it says so, with the next step as links (next-step.mjs).
     const usedUp=meter?.allowance==='used-up' ? {allowance:'used-up',...(meter.limit && {limit:meter.limit}),next:Array.isArray(meter.next) ? meter.next : []} : {}
@@ -90,10 +93,14 @@ export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null}) 
     if(meter?.code==='guest') return {error:'guest',reason:meter.message||GUEST_AGENT_REASON,...usedUp}
     if(guest) return {error:'guest',reason:GUEST_AGENT_REASON}
     if(meter?.code && meter?.message) return {error:meter.code,reason:meter.message,...(meter.pay && {pay:meter.pay}),...usedUp}
-    return {error:'ai-unavailable',reason:'AI drafting is not available just now. Try again in a moment.'}
+    if(picture) return {error:'ai-unavailable',reason:'Drawing a picture needs the agent, which is not available just now. Try again in a moment.'}
+    return {error:'ai-unavailable',reason:'The agent is not available just now. Try again in a moment.'}
   }
-  if(aiOn && guest) return {error:'drafting-off',reason:'Drafting from a request is for signed-in members of this install. Sign in to use it.'}
-  return {error:'drafting-off',reason:'Drafting from a request needs an AI model, and this install does not have one turned on. Ask your administrator to turn on AI drafting.'}
+  // (a guest is never told that there is no agent here: a member's own connection, or their team's, may well be one)
+  const what=picture ? 'Drawing a picture' : 'Making something from your words'
+  if(guest) return {error:'drafting-off',reason:aiOn ? `${what} needs the agent, which is for signed-in members of this install. Sign in to use it.`
+    : `${what} needs the agent, and guests cannot use it on this install. Sign in if you have an account here.`}
+  return {error:'drafting-off',reason:`${what} needs the agent, and it is not turned on for this install. Ask your administrator to turn it on.`}
 }
 
 // The box a workshop on this slate fills, in world units, or null when it has none.
@@ -147,7 +154,13 @@ export function unrecordedWorkshopOrigin(board) {
 // The panel and every read of the slate take them from here, worked out from the notes as
 // they are now.
 const starter = (label, text, from = text.length) => ({ label, text, ...(from < text.length && { select: [from, text.length] }) })
+// On a slate with a page of a design they are about the page: what somebody most often wants of one next.
 export function canvasStarters(nodes = []) {
+  if (designHere()) {
+    const sizes = nodes.map(node => node?.options?.page).filter(page => page && typeof page === 'object')
+    const other = nextPage(sizes)
+    if (sizes.length) return [starter('Try other colors', 'Try some other colors'), ...(other ? [starter(`Make a ${other} of it`, `A ${other} of this`)] : []), starter('Check it', 'Is it ready to print?')]
+  }
   const named = nodes.filter(node => !node?.options?.isComment)
     .map(node => String(node?.options?.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean)
   const last = named.at(-1)

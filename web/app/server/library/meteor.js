@@ -19,7 +19,7 @@ import { seedShowcase } from './showcase.mjs'
 import { seedCatalogDecks } from './catalog-decks.mjs'
 import { pinLatestHere, seedInfographicShowcase } from './infographic-showcase.mjs'
 import { seedSecurityTemplates } from './security-pack.mjs'
-import { seedLibrarySlates } from './slate-pack.mjs'
+import { librarySlatesFor, seedLibrarySlates } from './slate-pack.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { LibraryCounters } from './counters'
 import { countLibraryCopy } from './demand-meteor'
@@ -229,8 +229,9 @@ export function retireLibraryReplaced() {
 }
 
 /** The slates Slatebox built for each library category (library-slates/), as published library slates, refreshed at every start. */
-export function seedLibrarySlatePack() {
-  return seedLibrarySlates({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON })
+export async function seedLibrarySlatePack() {
+  const slates = await librarySlatesFor(process.env, Meteor.settings)
+  return seedLibrarySlates({ slates, items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON })
 }
 
 /** Community slates, templates and featured presentations as library items (QUEUE runs it at startup). */

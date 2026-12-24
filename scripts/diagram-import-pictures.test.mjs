@@ -388,7 +388,9 @@ test('a linked picture is fetched only through the SSRF-safe fetcher, https only
   assert.match(mount, /fetchPicture: \(url, \{ maxBytes, timeoutMs \}\) => fetchPublicImage\(url,/)
   assert.match(mount, /import \{ fetchPublicImage \} from '\.\.\/common\/safe-fetch\.mjs'/)
   // ...and each picture is cleaned as a phone's photo is, a GIF's first frame too.
-  assert.match(mount, /cleanPicture: \(bytes, \{ who \} = \{\}\) => cleanPhoto\(bytes, \{ kinds: PICTURE_KINDS, who \}\)/)
+  // Restated (2026-12-21): the one photo store moved from actions/mount.js to server/photos/store.js.
+  assert.match(mount, /photos: photoStore,/)
+  assert.match(readFileSync(new URL('../web/app/server/photos/store.js', import.meta.url), 'utf8'), /cleanPicture: \(bytes, \{ who \} = \{\}\) => cleanPhoto\(bytes, \{ kinds: PICTURE_KINDS, who \}\)/)
 })
 
 // ---- what is stored is removed when nothing uses it ----------------------------------------------------

@@ -3,6 +3,7 @@
 // meter is on and no action is running, so a new code path cannot spend uncounted.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { ownKeyCovers } from './policy.mjs'
+import { aiCostMicros } from './prices.mjs'
 
 export const UNMETERED_MESSAGE = 'This AI request is not counted, so it was not sent.'
 export const CEILING_MESSAGE = 'This request grew too large. Try a shorter brief.'
@@ -65,13 +66,16 @@ export function showsAnswer(error) {
 
 // opts: { feature, estimateMicros?, kind? ('ai' | 'imageSearch' | 'imageGeneration'), countsAsDraft?,
 //         ceilingMicros? (a request priced whole may reach this, above its feature's ceiling), perCallMicros? (what an
-//         unanswered attempt is charged, for a request of many calls), allOrNothing? }
+//         unanswered attempt is charged, for a request of many calls), allOrNothing?,
+//         apart? }
 // allOrNothing: fn gives its whole result or throws, with nothing shown, saved or sent to the person before it returns (a
 // board draft, a board chat's turn, an infographic's plan, its picture). Then a throw made nothing, and on the free agent
 // allowance the request's use goes back when it ends (once: holds.mjs releaseHold), whatever it spent. What it spent still
 // counts on the person's day and Cloud's. An error that says the agent's own words is an answer (showsAnswer): its use is
 // kept. Never set it on a request that shows its work as it goes. A request that joins a
 // running one is part of that one, which decides for itself.
+// apart: someone else pays for this part (a picture in a chat turn, when an own key covers only one of the two): a request
+// of its own inside the running one, which the meter routes like any other, so each payer is charged for their part only.
 export async function runAIAction(opts, fn) {
   if (!meterOn()) return fn(null)
   const running = currentAIAction()
@@ -79,7 +83,7 @@ export async function runAIAction(opts, fn) {
   // whole (ceilingMicros: an infographic made in a conversation turn) and what the outer action may still spend cannot
   // cover it: then it is a request of its own, with its own hold (refused up front when that cannot be had), so it never
   // stops half-done at the outer request's ceiling.
-  if (running && !running.finished && !outgrows(running, opts)) return fn(running)
+  if (running && !running.finished && opts.apart !== true && !outgrows(running, opts)) return fn(running)
   const action = await meter.begin(opts)
   action.pending = new Set()
   let ok = false
@@ -140,6 +144,12 @@ export async function chargeProviderCall(entry) {
   if (!meterOn() || !action) return { stop: false }
   if (action.finished) return { stop: true, abortMessage: UNMETERED_MESSAGE }
   const priced = entry.usage ? entry : { ...entry, costMicros: action.perCallMicros || action.estimateMicros || 5000 }
+  // nothing to show for it yet (holdCharges): what it cost waits, and still counts toward the request's ceiling
+  if (action.waiting && priced.absorbed !== true) {
+    action.waiting.push(priced)
+    action.spentMicros = (action.spentMicros || 0) + (priced.costMicros ?? aiCostMicros({ model: priced.model, usage: priced.usage, connection: priced.connection ?? null, provider: priced.provider ?? null }).costMicros)
+    return action.spentMicros >= action.ceilingMicros ? { stop: true, abortMessage: action.agentShare ? AGENT_SHARE_MESSAGE : CEILING_MESSAGE } : { stop: false }
+  }
   const { costMicros = 0, absorbed = false } = await meter.record(action, priced)
   if (absorbed) return { stop: false }
   action.spentMicros = (action.spentMicros || 0) + costMicros
@@ -148,6 +158,44 @@ export async function chargeProviderCall(entry) {
     return { stop: true, abortMessage: action.agentShare ? AGENT_SHARE_MESSAGE : CEILING_MESSAGE }
   }
   return { stop: false }
+}
+
+// Whether the running request has spent all one request may (its ceiling): a caller that would ask a model again stops
+// instead. Never with an own key, which has no ceiling. stoppedAtCeiling: whether req.js's answer says it was stopped so.
+export function requestSpentUp() {
+  const action = currentAIAction()
+  return Boolean(meterOn() && action && action.route !== 'byok' && (action.spentMicros || 0) >= action.ceilingMicros)
+}
+/** What the running request has cost so far, in millionths of a dollar, retries included. Null with no meter. */
+export const requestSpent = () => (meterOn() && currentAIAction() ? currentAIAction().spentMicros || 0 : null)
+export const stoppedAtCeiling = (response) => Boolean(response?.abort && [CEILING_MESSAGE, AGENT_SHARE_MESSAGE].includes(response.abortMessage))
+
+/**
+ * The running request's calls are not charged yet: it has nothing to show the person. settleCharges(true), when the first
+ * whole thing is shown, charges them all and every later one as it comes; settleCharges(false), at the end of one that
+ * never had anything, records them as Slatebox's own cost ('absorbed', as a failed attempt is), so the person pays nothing.
+ * A server that stops before either charges nobody. Never on an own key: the provider has charged its owner already.
+ * → whether they are held.
+ */
+export function holdCharges() {
+  const action = currentAIAction()
+  if (!meterOn() || !action || action.finished || action.route === 'byok') return false
+  action.waiting ??= []
+  return true
+}
+export async function settleCharges(made) {
+  const action = currentAIAction()
+  const waiting = action?.waiting
+  if (!waiting) return
+  action.waiting = null
+  if (!made && action.hold?.agent) action.hold.nothingMade = true
+  for (const entry of waiting) {
+    try {
+      await meter.record(action, made ? entry : { ...entry, absorbed: true })
+    } catch (error) {
+      console.error('AI meter could not record a call', error.message) // eslint-disable-line no-console
+    }
+  }
 }
 
 // Whether today's absorbed spend reached its ceiling (absorbed.mjs): req.js then makes one attempt only, with no

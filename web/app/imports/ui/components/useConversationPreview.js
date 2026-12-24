@@ -1,13 +1,24 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { compat } from 'slateboxjs'
-import { PREVIEW_CAPTION, draftShownBox, previewArtwork, previewBoardOf, previewCaption, previewShown, previewView, previewWhole } from '../../api/common/conversation-preview.mjs'
+import { PREVIEW_CAPTION, READABLE_ZOOM, draftShownBox, previewArtwork, previewBoardOf, previewCaption, previewPlace, previewShown, previewView, previewWhole } from '../../api/common/conversation-preview.mjs'
+import { movedClear, overlaps, wholeView } from '../../api/common/fit-clear.mjs'
 import { workshopStyle } from '../../api/common/workshop-look.mjs'
+import { PREVIEW_GONE, PREVIEW_SHOWN, holdView, keptHere, letGo, previewOnShow, sheetUnderCanvas } from '../../api/client/kept-view.mjs'
+import { overCanvas, previewCamera, releaseView, viewOf } from '../common/previewCamera.mjs'
 import { drawBoard } from './workshop/boardRender'
 
 // A preview note is drawn but not part of the slate: nobody can select, move, edit, connect or
 // delete it, and the engine leaves it out of saves, undo, exports and what it sends to collaborators.
 const inert = Object.freeze({ canMove: false, canResize: false, canRotate: false, canDelete: false, canDuplicate: false,
   canConnect: false, canEditText: false, canSelect: false, persist: false, exportable: false })
+
+// Every preview (a drawing, notes, a flow, a board, a proposal) leaves the same way: a board that waited to be fitted while
+// it was up hears that it can (useWorkshopOnCanvas.js).
+const said = (engine, kept) => engine.element?.dispatchEvent?.(new CustomEvent(PREVIEW_GONE, { detail: { kept } }))
+
+// The fonts a design's preview has waited for already: the next ones to choose from are drawn without a wait.
+const fontsIn = new Set()
+const fontsOf = notes => [...new Set(notes.filter(({ options: o }) => o.text && o.fontFamily).map(({ options: o }) => `${o.fontStyle ?? ''} ${o.fontWeight ?? ''} ${o.fontFamily}`))]
 
 /**
  * Draw a conversation preview on the live slate (`engine`, the page's v2 Slate) as native notes
@@ -18,11 +29,19 @@ const inert = Object.freeze({ canMove: false, canResize: false, canRotate: false
  * workshop's proposal), which only gains the caption above `frame`. `focus` is what the proposal
  * changes (boxes, most context first; see previewShown), brought into view when the whole cannot be
  * read at once (stacked lanes on a phone).
+ *
+ * Once kept (`keepView()`, or stayAtPreview in kept-view.mjs) the view stays with what was made when the preview goes,
+ * instead of returning to where the person was. Returns `keepView()`, for the page to call as a drawing on show is kept; it
+ * answers { page, small } (page: a flyer, a menu, one thing to look at whole; small: a phone's canvas has no room to read
+ * it above Ask Slatebox), or null with no drawing on show.
  */
 export default function useConversationPreview(engine, preview, { plainCards = false } = {}) {
+  const shown = useRef(null)
+  useEffect(() => () => { if (engine) { releaseView(engine); letGo(engine) } }, [engine])
   useEffect(() => {
     if (!engine || !preview || typeof engine.setDragPolicy !== 'function') return undefined
     const existing = engine.freeNodes().map(({ id, options: o }) => ({ id, x: o.x, y: o.y, width: o.width, height: o.height }))
+    const had = new Set(existing.map(({ id }) => id))
     // A whole board (a library add, an interactive route) is drawn by the board renderer itself, see-through in
     // its dashed "Preview · not added yet" frame: every kind of board shows, a plan's bars and grid included.
     const draftBoard = preview.canvas ? previewBoardOf(preview.canvas, existing) : null
@@ -36,14 +55,21 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       return undefined
     }
     if (!artwork.bounds) return undefined
-    // A proposal for a board already here (no canvas of its own, only that board's frame) is a change, not an addition.
-    const caption = previewCaption(artwork.bounds, { change: !preview.canvas })
+    // A proposal for a board already here (no canvas of its own, only that board's frame) is a change, not an addition,
+    // and so are drawings painted anew.
+    const change = !preview.canvas || Boolean(artwork.change)
+    const alone = !existing.length && !engine.nodes?.allNodes?.length
+    const caption = artwork.caption ?? previewCaption(artwork.bounds, { change })
+    const designed = Boolean(preview.canvas?.design || preview.canvas?.designs)
     const notes = [...artwork.notes, caption]
     const wanted = new Set(notes.map(note => note.options.id))
     const owned = new Map()
     const linked = new Map()
+    const covered = new Set()
     let gone = false
     let drawing = Promise.resolve()
+    const mine = { page: Boolean(artwork.page), kept: false, small: () => sheetUnderCanvas() && viewOf(engine)?.zoom < READABLE_ZOOM * 0.99 }
+    if (preview.canvas) shown.current = mine
 
     const release = engine.setDragPolicy({
       governs: node => (wanted.has(node?.id) ? inert : null),
@@ -57,7 +83,14 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       if (!group) return
       group.style.pointerEvents = 'none'
       if (note.overlay) return
-      if (note.options.id === PREVIEW_CAPTION) group.setAttribute('aria-hidden', 'true')
+      // A drawing painted anew takes the place of the one it changes, at its height in the stack, while it is on show.
+      const under = note.over && engine.nodes.one(note.over)?.svgGroup?.node
+      if (under) {
+        under.after(group)
+        under.style.opacity = '0'
+        covered.add(under)
+      }
+      if (note.options.id.startsWith(PREVIEW_CAPTION)) group.setAttribute('aria-hidden', 'true')
       else {
         group.setAttribute('data-conversation-preview', '')
         group.setAttribute('aria-label', 'Preview, not kept yet: ' + String(note.options.text ?? ''))
@@ -82,42 +115,42 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       engine.notifyNodeChanged?.()
     }
 
-    // Bring the preview into view at a size that can be read (see previewView), and remember the
-    // view the person had (where its centre was, and its zoom) to give it back when the preview goes.
-    // The canvas can change size meanwhile (on a phone, the panel under it grows as a preview
-    // arrives), so it is the centre and zoom that come back, not the exact box. Both are read the
-    // way the engine keeps them across a resize: from the canvas's own width in pixels, so a view
-    // box the engine has not yet re-fitted to a resized canvas still gives the person's zoom.
-    let before = null
-    function current() {
-      const view = engine.canvas?.viewbox?.()
-      const rect = engine.element?.getBoundingClientRect?.()
-      if (!view || !rect || !(rect.width > 0) || !(rect.height > 0) || !(view.width > 0)) return null
-      const zoom = rect.width / view.width
-      const cx = view.x + view.width / 2, cy = view.y + view.height / 2
-      const height = rect.height / zoom
-      return { x: view.x, y: cy - height / 2, width: view.width, height, zoom, cx, cy, rect }
-    }
-    function reveal() {
-      const whole = previewWhole(artwork.bounds, caption, preview.focus)
-      const view = current()
-      if (!whole || !view) return
+    // Bring the preview into view at a size that can be read (see previewView), a page of a design whole and clear of what
+    // floats over the canvas (wholeView), a small drawing too where there is room for it (movedClear), and one on a slate
+    // with nothing else on it in the middle (previewPlace); and give the person's view back when it goes (previewCamera.mjs).
+    const whole = previewWhole(artwork.bounds, caption, preview.focus)
+    const camera = previewCamera(engine, (view, { again, kept, zoom }) => {
+      const size = { w: view.rect.width, h: view.rect.height }, reserved = overCanvas(view.rect)
+      // On a phone, someone far out (a board, a flyer at a quarter of its size) could read none of it at their size: it is
+      // shown whole, as large as there is room for, up to a size that can be read. Discard gives their view back.
+      if (preview.canvas && !artwork.page && zoom < READABLE_ZOOM && sheetUnderCanvas()) {
+        return wholeView({ content: kept ? artwork.bounds : whole, view, size, reserved, maxZoom: READABLE_ZOOM, again: again || (!kept && view.zoom < READABLE_ZOOM) })
+      }
       const box = previewShown(whole, preview.focus ?? null, view)
-      const next = previewView(box, view, { sheetUnder: sheetUnderCanvas() })
-      if (!next) return
-      before = { cx: view.cx, cy: view.cy, zoom: view.zoom }
-      engine.canvas.viewbox(next.x, next.y, next.width, next.height)
-    }
-    function giveViewBack() {
-      if (!before) return
+      if (alone && !change && !kept && !(artwork.page && zoom < READABLE_ZOOM)) {
+        // (the canvas changed size meanwhile: from their own zoom again, not the one it was shown at)
+        const theirs = again ? { x: view.cx - size.w / zoom / 2, y: view.cy - size.h / zoom / 2, width: size.w / zoom, height: size.h / zoom, zoom } : view
+        return previewPlace({ art: artwork.bounds, box, view: theirs, bars: reserved, center: true, ...(artwork.page && { readable: 0 }), sheetUnder: sheetUnderCanvas() }) ?? (again ? theirs : null)
+      }
+      if (artwork.page) return wholeView({ content: kept ? artwork.bounds : whole, view, size, reserved, maxZoom: Math.max(zoom, READABLE_ZOOM), again })
+      const read = whole && previewView(box, view, { sheetUnder: sheetUnderCanvas() })
+      return movedClear({ content: kept ? artwork.bounds : whole, view: read || view, size, reserved }) ?? read
+    }, { hold: Boolean(preview.canvas),
+      // a note that was not here before, wherever it stands now, or one of theirs that the drawing changed in its place
+      made: () => engine.freeNodes().some(({ id, options: o }) => !had.has(id) || overlaps({ x: o.x, y: o.y, width: o.width, height: o.height }, artwork.bounds)) })
+    // The preview goes. Kept, the view stays: to the pixel where it can be read, and growing with the canvas where it cannot
+    // yet; a change to what is there leaves it as the person has it.
+    function leave() {
+      const kept = keptHere(engine) || mine.kept
+      if (shown.current === mine) shown.current = null
+      previewOnShow(engine, null)
       try {
-        const view = current()
-        if (view) {
-          const width = view.rect.width / before.zoom, height = view.rect.height / before.zoom
-          engine.canvas.viewbox(before.cx - width / 2, before.cy - height / 2, width, height)
-        }
+        if (!kept) camera.end()
+        else if (change) camera.leave()
+        else if (viewOf(engine)?.zoom < READABLE_ZOOM * 0.99 && (artwork.page || mine.small())) camera.keep()
+        else camera.rest(hears => holdView(engine, artwork.bounds, undefined, hears))
       } catch { /* The page is leaving. */ }
-      before = null
+      said(engine, kept)
     }
 
     function draw(show) {
@@ -138,10 +171,17 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       drawing = Promise.all([drawing, ...waiting]).then(() => {
         if (gone) return
         connect()
-        if (show) reveal()
+        if (!show) return
+        previewOnShow(engine, artwork.bounds)
+        camera.show()
+        engine.element?.dispatchEvent?.(new CustomEvent(PREVIEW_SHOWN))
       })
     }
-    draw(true)
+    // a design's words are fitted with its own fonts, so those are in first; one that has them is drawn at once
+    const fonts = designed ? fontsOf(notes).filter(font => !fontsIn.has(font)) : []
+    if (!fonts.length) draw(true)
+    else import('./presentations/slateFaces.mjs').then(faces => faces.loadSlateFaces({ nodes: notes }, { timeoutMs: 2500 })).catch(() => null)
+      .then(() => { fonts.forEach(font => fontsIn.add(font)); if (!gone) draw(true) })
 
     return () => {
       gone = true
@@ -149,13 +189,19 @@ export default function useConversationPreview(engine, preview, { plainCards = f
         for (const [id, holder] of linked) holder.relationships?.removeAssociation(id)
         for (const [id, node] of owned) if (engine.nodes.one(id) === node) engine.nodes.remove(id)
       })
+      for (const under of covered) under.style.removeProperty('opacity')
       linked.clear()
       owned.clear()
       release()
-      giveViewBack()
+      leave()
       engine.notifyNodeChanged?.()
     }
   }, [engine, preview, plainCards])
+  return useCallback(() => {
+    if (!shown.current) return null
+    shown.current.kept = true
+    return { page: shown.current.page, small: Boolean(shown.current.small()) }
+  }, [])
 }
 
 /**
@@ -165,7 +211,12 @@ export default function useConversationPreview(engine, preview, { plainCards = f
 function drawBoardDraft(engine, { workshop, origin }, preview, plainCards = false) {
   let gone = false
   let board = null
-  let before = null
+  const alone = !engine.nodes?.allNodes?.length
+  const camera = previewCamera(engine, view => {
+    // On a phone the toolbar's floating buttons lie over the canvas's top (52px, as for a board's own fit).
+    const whole = draftShownBox(board.frame, { zoom: view.zoom, above: view.rect.width < 600 ? 52 : 0 })
+    return previewPlace({ art: board.frame, box: previewShown(whole, preview.focus ?? null, view), view, bars: overCanvas(view.rect), center: alone, sheetUnder: sheetUnderCanvas() })
+  }, { hold: false })
   ;(async () => {
     try {
       // The one renderer (boardRender.js): the same kit, rules and layout as the kept board, drawn as a draft.
@@ -176,46 +227,21 @@ function drawBoardDraft(engine, { workshop, origin }, preview, plainCards = fals
       await board.whenDrawn()
       if (gone) return
       // Into view at a size that can be read, the dashed frame and its tag included; the person's view comes back after.
-      const view = viewOf(engine)
-      if (!view) return
-      // On a phone the toolbar's floating buttons lie over the canvas's top (52px, as for a board's own fit).
-      const narrow = view.rect.width < 600
-      const whole = draftShownBox(board.frame, { zoom: view.zoom, above: narrow ? 52 : 0 })
-      const next = previewView(previewShown(whole, preview.focus ?? null, view), view, { sheetUnder: sheetUnderCanvas() })
-      if (!next) return
-      before = { cx: view.cx, cy: view.cy, zoom: view.zoom }
-      engine.canvas.viewbox(next.x, next.y, next.width, next.height)
+      previewOnShow(engine, board.frame)
+      camera.show()
     } catch (err) {
       console.warn('The preview could not be drawn on the canvas.', err)
     }
   })()
   return () => {
     gone = true
+    const kept = keptHere(engine), box = board?.frame
+    previewOnShow(engine, null)
     try { board?.destroy() } catch { /* The slate is already gone. */ }
-    if (before) {
-      try {
-        const view = viewOf(engine)
-        if (view) {
-          const width = view.rect.width / before.zoom, height = view.rect.height / before.zoom
-          engine.canvas.viewbox(before.cx - width / 2, before.cy - height / 2, width, height)
-        }
-      } catch { /* The page is leaving. */ }
-    }
+    try {
+      if (!kept) camera.end()
+      else { camera.leave(); if (box) holdView(engine, box) }
+    } catch { /* The page is leaving. */ }
+    said(engine, kept)
   }
-}
-
-/** Ask Slatebox under the canvas, not beside it (ConversationPanel: narrower than 1000px). */
-function sheetUnderCanvas() {
-  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width:999.98px)').matches)
-}
-
-/** The view now, as the preview reads it: the box, the zoom (from the canvas's width in pixels) and its centre. */
-function viewOf(engine) {
-  const view = engine.canvas?.viewbox?.()
-  const rect = engine.element?.getBoundingClientRect?.()
-  if (!view || !rect || !(rect.width > 0) || !(rect.height > 0) || !(view.width > 0)) return null
-  const zoom = rect.width / view.width
-  const cx = view.x + view.width / 2, cy = view.y + view.height / 2
-  const height = rect.height / zoom
-  return { x: view.x, y: cy - height / 2, width: view.width, height, zoom, cx, cy, rect }
 }

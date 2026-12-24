@@ -9,6 +9,10 @@ import { newUploadKey, readDatabaseFile, storeFile, storedFileKey } from './comm
 import { uploadKeyFor } from './common/upload-keys.mjs'
 import { storedFileHeaders } from './common/stored-file-headers.mjs'
 import app from './expressApp'
+import { PHOTO_CLEAN_LIMITS } from './common/photo-clean.mjs'
+import { photoUpload } from './photos/upload.mjs'
+import { photoStore } from './photos/store'
+import { designOn } from '../imports/api/common/design/flag.mjs'
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
@@ -24,6 +28,16 @@ async function signedInUser(req) {
 }
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 10 } }).single('file')
+
+// A photo pasted, dropped or picked on the canvas: cleaned, so its location is never stored (server/photos).
+const readPhoto = multer({ storage: multer.memoryStorage(), limits: { fileSize: PHOTO_CLEAN_LIMITS.maxBytes, files: 1, fields: 2 } }).single('file')
+app.post('/sbupload/photo', photoUpload({
+  on: () => designOn(process.env, Meteor.settings),
+  signedInUser,
+  readFile: (req, res) => new Promise((resolve, reject) => readPhoto(req, res, (error) => (error ? reject(error) : resolve()))),
+  photos: photoStore,
+  log: (...said) => console.error(...said),
+}))
 
 // The stored key of an upload, when the url is one this app stored for that person.
 export const uploadKeyOf = (url, userId) => uploadKeyFor(storedFileKey(url), userId)

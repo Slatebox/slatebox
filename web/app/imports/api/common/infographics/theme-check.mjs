@@ -23,7 +23,7 @@ export const FONT_FACES = Object.freeze({
   Manrope: Object.freeze([200, 300, 400, 500, 600, 700, 800]),
   Fraunces: Object.freeze([400, 600, 700, 800]),
   'Space Grotesk': Object.freeze([400, 500, 700]),
-  Lora: Object.freeze([400, 700]),
+  Lora: Object.freeze([400, 500, 600, 700]),
   Anton: Object.freeze([400]),
   'IBM Plex Mono': Object.freeze([400, 700]),
 })

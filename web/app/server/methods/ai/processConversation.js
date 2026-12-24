@@ -16,7 +16,8 @@ import { AIContent, Messages } from '../../../imports/api/common/models'
 import defaultShapes from '../../../imports/ui/components/node/defaultShapes'
 import noteOutline from '../../../imports/ui/components/node/noteOutline.mjs'
 import req from './req'
-import { picturesOpen, searchGoogleImages } from '../images'
+import { pictureForNote, picturesOpen } from '../images'
+import { citeWithPicture } from '../../../imports/api/common/picture-credit.mjs'
 import getNounPaths from './getNounPaths'
 import { outsideSearchRefusal } from '../../classroom/outside-search-meteor.js'
 import { getNormalizedAssistantContent } from './provider.mjs'
@@ -142,34 +143,22 @@ async function converse(aiOpts, skynet) {
     // a student's note, or a guest's on a class's slate, is made without a searched picture
     if (pictures && pendingNode.imageSearch && !(await outsideSearchRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
       try {
-        const getImages = await searchGoogleImages(
-          { query: pendingNode.imageSearch, limit: 1, page: 0, filter: '' }
-        )
-        const firstImage = getImages.items[0]
-        pendingNode.image = firstImage.link
-        pendingNode.imageOrigWidth = firstImage.image.width
-        pendingNode.imageOrigHeight = firstImage.image.height
+        // Only a picture whose own words say what was asked for, copied into this server's store with its credit;
+        // none is a note without a picture (never one that shows something else).
+        const picture = await pictureForNote({ query: pendingNode.imageSearch, userId: aiOpts.userId })
+        if (picture) {
+          pendingNode.image = picture.url
+          pendingNode.imageOrigWidth = picture.width
+          pendingNode.imageOrigHeight = picture.height
+          pendingNode.cite = citeWithPicture(null, picture.url, picture.credit) ?? undefined
 
-        // Calculate scale factors based on the maximum allowed dimensions.
-        const widthFactor = pendingNode.width / firstImage.image.width
-        const heightFactor = pendingNode.height / firstImage.image.height
-        // Use the smaller factor so that neither dimension exceeds the allowed size.
-        const scaleFactor = Math.min(widthFactor, heightFactor)
-        // Adjust both the width and height proportionately.
-        pendingNode.width = Math.round(firstImage.image.width * scaleFactor)
-        pendingNode.height = Math.round(firstImage.image.height * scaleFactor)
-
-        // console.log(
-        //   'got image details',
-        //   firstImage.image.width,
-        //   firstImage.image.height,
-        //   widthFactor,
-        //   heightFactor,
-        //   scaleFactor,
-        //   pendingNode.image,
-        //   pendingNode.width,
-        //   pendingNode.height
-        // )
+          // The smaller factor, so that neither side exceeds the allowed size; both sides scale together.
+          const scaleFactor = Math.min(pendingNode.width / picture.width, pendingNode.height / picture.height)
+          if (Number.isFinite(scaleFactor) && scaleFactor > 0) {
+            pendingNode.width = Math.round(picture.width * scaleFactor)
+            pendingNode.height = Math.round(picture.height * scaleFactor)
+          }
+        }
       } catch (err) {
         console.error('error searching for images', err)
       }

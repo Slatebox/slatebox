@@ -1,0 +1,199 @@
+// Facts that can go wrong with every word still theirs: a "no" that is dropped ("No dogs allowed" → "Dogs allowed"), a
+// price beside another dish, a day beside the other word ("open Monday"), a name nobody put on the page. words.mjs asks.
+//
+// What they wrote is read in short stretches (a clause, a line). In each, every number, weekday and month is tied to the
+// words beside it. A value on the page is turned round only when three things hold: the words beside it there are not the
+// ones beside it in the request, it has words of its own there, and those words have another value of the same sort. So a
+// value set alone, or one the request says little about, is never called wrong. Pure.
+import { monthsIn, weekdaysIn } from './given.mjs'
+
+const plain = (text) => String(text ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[’‘`´]/g, "'")
+  .replace(/\b(do|does|did|is|are|was|were|wo|should|would|could|has|have|must|need)n'?t\b/g, '$1 not').replace(/\bcan(?:'?t|not)\b/g, 'can not')
+const NOT = /^(?:not?|never|without|neither|nor|sin|sem|nao|nunca|ni|pas|sans|non|senza|nicht|nie|ohne|kein\w{0,2})$/
+// words that carry no fact of their own, and units, which belong to the number
+const SMALL = new Set(`a an and at by for from in is are be of on or the to with de del el la las los en y e da do das dos em o os au aux le les du et un une der die das den dem ein eine im am um und von zum zur il lo gli di
+  am pm uhr h hr hrs hour hours each per person ea st nd rd th o clock oclock no tel this that it its our your my we you they there s t just only so if as until till till til about hier este esta son es est sont ist sind sono sao`.split(/\s+/))
+const same = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (`${a}s` === b || `${b}s` === a)) || (a.length >= 5 && b.length >= 5 && Math.abs(a.length - b.length) <= 1 && oneOff(a, b))
+function oneOff(a, b) {
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i += 1
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+}
+const has = (list, word) => list.some((each) => same(each, word))
+const meets = (a, b) => a.some((word) => has(b, word))
+const number = (text) => text.replace(/,(?=\d{3}\b)/g, '').replace(/[.,:]0+$/, '').replace(/,/g, '.').replace(/^0+(?=\d)/, '')
+
+// ---- reading ---------------------------------------------------------------------------------------------------------
+
+const TOKENS = /(\d{3,}(?:[-. ]\d{3,})+|\d{3}[-. ]\d{4})|(\d+(?:[.,:]\d+)*)|([\p{L}][\p{L}\p{N}']*)|([;,\n()、。•·|]|[.!?](?=\s|$)|:(?=\s+\p{L})|\s[-–—]\s(?=\D))/gu
+// the size of the page is not a fact on it
+const SIZES = /\d+(?:\.\d+)?\s*(?:"|in(?:ch(?:es)?)?|cm|mm)?\s*[x×]\s*\d+(?:\.\d+)?/gi
+
+/** The stretches of a text, each a list of { word } and { value, sort: day | month | phone | time | date | money | share | any }. */
+function stretches(text) {
+  const said = plain(text).replace(SIZES, ' ')
+  const out = [[]]
+  let comma = false
+  for (const match of said.matchAll(TOKENS)) {
+    const [whole, phone, digits, word, stop] = match
+    const before = said.slice(Math.max(0, match.index - 3), match.index), after = said.slice(match.index + whole.length, match.index + whole.length + 12)
+    let last = out.at(-1)
+    if (stop) { if (last.length) out.push([]); comma = /[,\s]/.test(stop); if (last.length) out.at(-1).comma = comma; continue }
+    if (word) {
+      const [day] = weekdaysIn(word), [month] = monthsIn(word)
+      if (day !== undefined && word !== 'sun' && word !== 'mon') last.push({ value: `day${day}`, sort: 'day', said: word })
+      else if (month !== undefined) last.push({ value: `month${month}`, sort: 'month', said: word })
+      else last.push({ word, said: word })
+      continue
+    }
+    const value = number(phone ?? digits)
+    let sort = 'any'
+    if (phone) sort = 'phone'
+    else if (/^\s*(?:am\b|pm\b|a\.m|p\.m|uhr\b|h\b|o'? ?clock)/.test(after) || /:\d\d$/.test(digits)) sort = 'time'
+    else if (/[$€£¥₹]\s?$/.test(before) || /^\s?[€£¥円]/.test(after) || /[.,]\d\d$/.test(digits)) sort = 'money'
+    else if (/^\s?%/.test(after)) sort = 'share'
+    else if (/^(?:st|nd|rd|th)\b/.test(after) || /^(?:19|20)\d\d$/.test(digits)) sort = 'date'
+    last.push({ value, sort, said: whole.trim(), joined: /^\s?(?:[-–—]|to\b|a\b|bis\b|until\b)/.test(after) })
+  }
+  // "2-4 pm": both are times. A number beside a month is its day
+  for (const line of out) line.forEach((each, i) => {
+    if (each.sort !== 'any') return
+    const next = line.slice(i + 1).find((other) => other.value || !SMALL.has(other.word)), last = line.slice(0, i).reverse().find((other) => other.value || !SMALL.has(other.word))
+    if (each.joined && next?.sort === 'time') each.sort = 'time'
+    else if (last?.sort === 'month' || next?.sort === 'month' || (last?.sort === 'date' && next?.value)) each.sort = 'date'
+  })
+  // "June 12, 6 pm": nothing but values goes with what is before it
+  const joined = []
+  for (const line of out.filter((each) => each.length)) {
+    if (joined.length && line.comma && line.every((each) => each.value || SMALL.has(each.word))) joined.at(-1).push(...line)
+    else joined.push(line)
+  }
+  return joined
+}
+
+/**
+ * The values of one stretch, each with the words beside it: [{ value, sort, words, group }]. loose: a word between two
+ * values may belong to either (how a request is read); else to the ones it stands on the same side of as the rest do.
+ */
+function tied(line, loose) {
+  const groups = []
+  let open = null
+  let words = []
+  let lead = null // whether this group began with a day, and whether the other sort has followed
+  for (const each of line) {
+    if (each.value) {
+      const kind = each.sort === 'day' ? 'day' : 'other'
+      if (!open || (lead.other && kind === lead.kind)) { open = { values: [], before: words, after: [] }; groups.push(open); words = []; lead = { kind, other: false } }
+      else if (kind !== lead.kind) lead.other = true
+      open.values.push(each)
+    } else if (!SMALL.has(each.word) && !NOT.test(each.word)) { if (open) { open.after.push(each.word); words = open.after } else words.push(each.word); open = null }
+  }
+  if (!groups.length) return []
+  const ends = groups.at(-1).after.length > 0, starts = groups[0].before.length > 0
+  return groups.flatMap((group, i) => {
+    const next = groups[i + 1]
+    // the words after a group are the ones before the next: the same list
+    const after = group.after, before = group.before
+    const own = loose && starts === ends ? [...before, ...after]
+      : starts ? [...before, ...(next ? [] : after)] : [...after, ...(i ? [] : before)]
+    const days = group.values.filter((each) => each.sort === 'day').map((each) => each.value)
+    return group.values.map((each) => ({ ...each, group, words: each.sort === 'day' ? own : [...own, ...days] }))
+  })
+}
+
+const near = (a, b) => a === b || (['any', 'money', 'time'].includes(a) && ['any', 'money', 'time'].includes(b) && (a === 'any' || b === 'any'))
+const wordsIn = (list) => [...new Set(list.map(String))]
+const show = (text) => `"${String(text).replace(/\s+/g, ' ').trim().slice(0, 60)}"`
+
+// ---- values turned round ----------------------------------------------------------------------------------------------
+
+function swaps(text, given) {
+  const wrong = new Map()
+  for (const at of stretches(text).flatMap((line) => tied(line, false))) {
+    if (!at.words.length) continue
+    const theirs = given.filter((each) => each.value === at.value)
+    if (!theirs.length) continue
+    const own = wordsIn(theirs.flatMap((each) => each.words))
+    if (!own.length || meets(at.words, own)) continue
+    const other = given.find((each) => each.value !== at.value && theirs.some(({ sort }) => near(sort, each.sort)) && meets(at.words, each.words))
+    if (other) wrong.set(at.value, { said: theirs[0].said, own: own.find((word) => !/^day\d/.test(word)), here: at.words.find((word) => has(other.words, word) && !/^day\d/.test(word)), other: other.said })
+  }
+  return wrong
+}
+
+// ---- a "no" ----------------------------------------------------------------------------------------------------------
+
+/** Clauses with what each "no" is about: { text, words: [content words], nots: [[head, next?]] }. */
+function clauses(text) {
+  const said = plain(text).replace(/\bno\.?\s*(?=\d)/g, ' ').replace(/\s+but\s+|\s+aber\s+|\s+pero\s+|\s+mais\s+/g, ', ')
+  return said.split(/[;,\n()、。•·|]|[.!?](?=\s|$)|:(?=\s+\p{L})|\s[-–—]\s/u).map((part) => {
+    const tokens = part.match(/[\p{L}\p{N}]+/gu) ?? []
+    const nots = []
+    tokens.forEach((token, i) => {
+      if (!NOT.test(token) || tokens.slice(0, i).includes('if')) return
+      const next = tokens.slice(i + 1).filter((word) => !SMALL.has(word) && !NOT.test(word)).slice(0, 2)
+      const head = next.length ? next : tokens.slice(0, i).filter((word) => !SMALL.has(word) && !NOT.test(word)).slice(-1)
+      if (head.length) nots.push(head)
+    })
+    return { text: part.trim(), words: tokens.filter((word) => !SMALL.has(word) && !NOT.test(word)), nots, no: tokens.some((token) => NOT.test(token)) }
+  }).filter((each) => each.words.length)
+}
+const all = (words, inside) => words.every((word) => has(inside, word))
+
+function noes(text, given) {
+  const wrong = []
+  // a break inside a piece is only where its line ends: "NO / DOGS"
+  for (const here of clauses(String(text).replace(/\n/g, ' '))) {
+    for (const each of given) for (const head of each.nots) {
+      if (here.no || !all(head, here.words) || given.some((other) => !other.no && all(head, other.words))) continue
+      wrong.push(`they said ${show(each.text)}, and ${show(text)} says the opposite: keep their "no" or "not"`)
+    }
+    for (const head of here.nots) {
+      if (given.some((other) => other.no && all(head, other.words)) || !given.some((other) => !other.no && all(head, other.words))) continue
+      wrong.push(`${show(text)} says no to something they did not`)
+    }
+  }
+  return wrong
+}
+
+// ---- the page against the request -----------------------------------------------------------------------------------------
+
+/** What the pieces of a page say that is their words turned round, in sentences for the retry. said: all they wrote. */
+export function turnedRound(pieces, said) {
+  const given = stretches(said).flatMap((line) => tied(line, true))
+  const spoken = clauses(said)
+  const wrong = []
+  const priced = given.filter((each) => ['money', 'any'].includes(each.sort) && each.words.some((word) => !/^day\d/.test(word)))
+  const groups = (list) => new Set(list.map((each) => each.group)).size
+  const money = priced.filter((each) => each.sort === 'money')
+  const list = groups(money) > 1 || (money.length > 0 && groups(priced) > 2)
+  for (const text of pieces) {
+    wrong.push(...noes(text, spoken))
+    // a line of a list by itself, and the piece as one: only what is wrong both ways is
+    const [whole, lines] = [swaps(String(text).replace(/\n/g, ' '), given), swaps(text, given)]
+    const upward = swaps(String(text).replace(/\n(?=\W*\d)/g, ' '), given)
+    for (const [value, { said: at, own, here, other }] of whole) {
+      if (!lines.has(value) && !upward.has(value)) continue
+      wrong.push(`${show(text)} puts ${at} in the wrong place${own ? `: they gave it for ${show(own)}` : ''}${here ? `, and ${other} for ${show(here)}` : ''}`)
+    }
+    // "7 / 4.50 / 3.25" apart from the dishes: nothing says which is which
+    const words = plain(text).match(/\p{L}+/gu)?.filter((word) => !SMALL.has(word)) ?? []
+    const alone = list && !words.length && stretches(text).flat().find((each) => priced.some((other) => other.value === each.value))
+    if (alone) wrong.push(`${show(text)} stands apart from what it is the price of: put each price in the same piece as its thing`)
+  }
+  return [...new Set(wrong)]
+}
+
+// What a reader must know that begins with a "no". A "no" about the job ("no pictures", "not too funny") is not one.
+const NOTICE = /\b(?:allowed|permitted|need(?:ed)?|necessary|required|refunds?|returns?|exchanges?|cash|cards?|cost|charge|fee|free|smoking|dogs?|pets?|animals|kids|children|parking|alcohol|food|drinks?|glass|experience|reservations?|bookings?|tickets?|appointments?|walk[- ]?ins?|phones?|cameras?|strollers?|deliver\w*|entry|admission|open|hiring)\b/i
+const JOB = /\b(?:pictures?|photos?|images?|drawings?|illustrations?|graphics?|borders?|fonts?|text|words|colou?rs?|emojis?|clip ?art|logos?|background|make|use|put|include|add|want|look)\b/i
+/** Their notices that begin with a "no" and are nowhere on the page, as they wrote them. */
+export function noticesLeftOut(pieces, said) {
+  const page = pieces.flatMap((text) => clauses(String(text).replace(/\n/g, ' ')))
+  const original = String(said ?? '').split(/[;,\n()]|[.!?](?=\s|$)|:(?=\s+\p{L})/u).map((part) => part.trim()).filter(Boolean)
+  return original.filter((part) => {
+    const [read] = clauses(part)
+    if (!read?.nots.length || !NOTICE.test(part) || JOB.test(part)) return false
+    return !page.some((here) => here.no && read.nots.some((head) => all(head, here.words)))
+  }).map((part) => part.replace(/\s+/g, ' ').slice(0, 80))
+}

@@ -1071,6 +1071,36 @@ test('the files of a signed-off version are always made: photos too large togeth
   assert.equal(createHash('sha256').update(files.get('slate.json')()).digest('hex'), attestation.contentHash)
 })
 
+test('a signed picture says, on it and in its PDF, when it leaves a drawing out', async () => {
+  const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><circle cx="4" cy="4" r="4"/></svg>'
+  const slate = { options: {}, nodes: [note('a', 'Web'), note('i', '', { svgContent: icon }), note('j', '', { svgString: icon })] }
+  const { svg, width, height, leftOut } = slateSvg(slate, { footer: 'Signed off by Ana' })
+  assert.equal(leftOut, 'This picture leaves out 2 drawings. The signed slate JSON holds them.')
+  assert.ok(svg.includes(`>${leftOut}</text>`))
+  const ys = [...svg.matchAll(/<rect x="[-\d.]+" y="([-\d.]+)" width="[\d.]+" height="([\d.]+)" fill="#f/g)].map((m) => [Number(m[1]), Number(m[2])])
+  const [footer, line] = ys.slice(-2)
+  assert.equal(line[0], footer[0] + footer[1], 'under the footer, not over it')
+  assert.equal(Number(svg.match(/viewBox="[-\d.]+ ([-\d.]+)/)[1]) + Number(svg.match(/viewBox="[-\d. ]+ ([\d.]+)"/)[1]), line[0] + line[1])
+  const whole = slateSvg({ options: {}, nodes: [note('a', 'Web'), note('p', '', { image: 'https://tracker.example/pixel.png' })] }, { footer: 'Signed off by Ana' })
+  assert.deepEqual([whole.leftOut, whole.svg.includes('leaves out')], ['', false])
+  assert.equal(slateSvg({ nodes: [note('i', '', { svgContent: icon })] }).leftOut, 'This picture leaves out 1 drawing. The signed slate JSON holds it.')
+  // photos left out as well: both lines, neither over the other
+  const both = slateSvg(slate, { footer: 'Signed off by Ana', photos: false })
+  const at = (words) => Number(both.svg.match(new RegExp(`<text x="[-\\d.]+" y="([-\\d.]+)"[^>]*>${words}`))[1])
+  assert.ok(at('Signed off') + 15 < at('Photos are left out') && at('Photos are left out') + 15 < at('This picture leaves out 2'))
+  const picture = await renderSvgToPng(svg, { timeoutMs: 20000 })
+  assert.ok(width >= 560 && height > 0)
+  const record = { name: 'n', reviewer: { name: 'Ana' }, reviewedAt: '2026-11-30T10:00:00.000Z', note: 'n', revision: 1, seq: 1, contentHash: 'a'.repeat(64), verifyUrl: 'https://example.com/verify/x' }
+  const [with_, without] = [await attestationPdf(record, { ...picture, leftOut }), await attestationPdf(record, picture)]
+  assert.ok(with_.length > without.length, 'the record page says it too')
+})
+
+test('the server keeps what a signed picture leaves out with the picture, for its PDF', () => {
+  const wiring = readFileSync(new URL('../web/app/server/attestations/meteor.js', import.meta.url), 'utf8')
+  assert.match(wiring, /const \{ svg, leftOut \} = slateSvg\(slate, \{ footer \}\)/)
+  assert.match(wiring, /limitInputPixels: 20e6 \}\)\), leftOut \}/)
+})
+
 // ------------------------------------------------------------------ zip and XML
 
 test('zips: written and read back; a zip bomb and a file that is not a zip are refused', () => {

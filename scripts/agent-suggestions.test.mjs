@@ -238,6 +238,97 @@ test("a line is kept when both its ends are: keeping the notes one by one brings
   assert.equal(after.items.filter((i) => i.state === "pending").length, 0);
 });
 
+test("undo of an agent's removal brings back a note that showed another site's picture", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  w.deps.photoAllowed = (url) => url.startsWith("https://files.slatebox.test/");
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  Object.assign(w.slate("demo").nodes[1].options, { image: "https://pictures.example/a.jpg", imageOrigWidth: 400, imageOrigHeight: 300 });
+  const before = ids(w).sort();
+  const out = await edit(w, agent, [{ kind: "delete_nodes", target: { ids: ["second"] } }]);
+  await keepAll(w, person(), out.body.suggestion.agentId);
+  assert.ok(!ids(w).includes("second"));
+  await decide(w, person(), { decision: "undo", actionId: out.body.suggestion.actionId });
+  assert.deepEqual(ids(w).sort(), before);
+  assert.equal(w.slate("demo").nodes.find((node) => node.options.id === "second").options.image, "https://pictures.example/a.jpg");
+});
+
+test("a note stored without a font, or with a stack, comes back in the font it was drawn in", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const options = () => w.slate("demo").nodes.find((node) => node.options.id === "second").options;
+  for (const stored of [undefined, "Arial, sans-serif", "Georgia"]) {
+    if (stored) options().fontFamily = stored;
+    else delete options().fontFamily;
+    const { body } = await edit(w, agent, [{ kind: "delete_nodes", target: { ids: ["second"] } }]);
+    await decide(w, person(), { decision: "keep", actionId: body.suggestion.actionId });
+    assert.ok(!ids(w).includes("second"));
+    await decide(w, person(), { decision: "undo", actionId: body.suggestion.actionId });
+    assert.equal(options().fontFamily, stored === "Georgia" ? "Georgia" : "Arial", String(stored));
+    // and a font an agent gave it goes back too
+    if (stored) options().fontFamily = stored;
+    else delete options().fontFamily;
+    const font = await edit(w, agent, [{ kind: "update_nodes", target: { ids: ["second"] }, changes: { fontFamily: "Manrope" } }]);
+    await decide(w, person(), { decision: "keep", actionId: font.body.suggestion.actionId });
+    assert.equal(options().fontFamily, "Manrope");
+    await decide(w, person(), { decision: "undo", actionId: font.body.suggestion.actionId });
+    assert.equal(options().fontFamily, stored === "Georgia" ? "Georgia" : "Arial", String(stored));
+  }
+});
+
+test("what someone locked since is not marked as kept or undone: it says so and stays", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const options = (id = "second") => w.slate("demo").nodes.find((node) => node.options.id === id).options;
+  const suggest = async (operation) => (await edit(w, agent, [operation])).body.suggestion.actionId;
+  const operations = [{ kind: "delete_nodes", target: { ids: ["second"] } }, { kind: "update_nodes", target: { ids: ["second"] }, changes: { text: "Sharper" } }];
+  for (const operation of operations) {
+    const actionId = await suggest(operation);
+    options().isLocked = true;
+    const revision = w.slate("demo").revision ?? 0;
+    const { body } = await decide(w, person(), { decision: "keep", actionId });
+    assert.deepEqual([body.kept, body.refused.map(({ reason }) => reason)], [[], ["The note is locked. Unlock it first."]]);
+    assert.deepEqual([options().text, w.slate("demo").revision ?? 0], ["Second", revision]);
+    options().isLocked = false;
+  }
+  // a new note kept and then locked is not undone behind its lock
+  const actionId = await suggest(add("Fresh"));
+  const { body: { kept } } = await decide(w, person(), { decision: "keep", actionId });
+  assert.equal(kept.length, 1);
+  const fresh = w.slate("demo").nodes.find((node) => node.options.text === "Fresh").options;
+  fresh.isLocked = true;
+  const undone = (await decide(w, person(), { decision: "undo", actionId })).body;
+  assert.deepEqual([undone.undone, undone.left.map(({ reason }) => reason)], [[], ["The note is locked. Unlock it first."]]);
+  assert.ok(ids(w).includes(fresh.id));
+});
+
+test("a page locked since is not removed by a Keep, nor what is on it; unlocked, it goes whole", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const node = (id) => w.slate("demo").nodes.find((one) => one.options.id === id);
+  const made = structuredClone(node("second"));
+  const on = (id, extra) => ({ options: { ...structuredClone(made.options), id, name: id, ...extra }, relationships: { associations: [] } });
+  w.slate("demo").nodes.push(
+    on("page", { text: "", xPos: 4000, yPos: 4000, width: 800, height: 800, page: { v: 1, preset: "custom", w: 800, h: 800, unit: "px", name: "P" } }),
+    on("words", { text: "On it", xPos: 4100, yPos: 4100, pageId: "page" }),
+  );
+  const suggest = async () => (await edit(w, agent, [{ kind: "delete_nodes", target: { ids: ["page", "words"] } }])).body.suggestion.actionId;
+  const locked = await suggest();
+  node("page").options.isLocked = true;
+  const refused = (await decide(w, person(), { decision: "keep", actionId: locked })).body;
+  assert.deepEqual([refused.kept, refused.refused.map(({ reason }) => reason).sort()], [[], ["Its page is locked. Unlock the page first.", "The page is locked. Unlock it first."]]);
+  assert.ok(ids(w).includes("page") && ids(w).includes("words"));
+  // a locked note on a page that goes, goes with it
+  node("page").options.isLocked = false;
+  const whole = await suggest();
+  node("words").options.isLocked = true;
+  assert.equal((await decide(w, person(), { decision: "keep", actionId: whole })).body.kept.length, 2);
+  assert.ok(!ids(w).includes("page") && !ids(w).includes("words"));
+});
+
 test("undo is per agent action: it never undoes another agent's work, and leaves what a person changed since", async (t) => {
   const w = world();
   t.after(() => w.close());
@@ -488,9 +579,9 @@ test("the roster: people, then agents as their own group; an agent with suggesti
   assert.match(listener, /toNode: compat\.v1NodeToV2/);
   // A person's Keep is a step of their own undo history: the run it saves is expected as this page's own
   // (drawn with ownStep), only when something was kept; Discard and an agent action's Undo are not.
-  assert.match(listener, /input\.decision === 'keep' \? keepers\.get\(shareId\) : null/);
+  assert.match(listener, /input\.decision === 'keep' \? openCanvas\(shareId\) : null/);
   assert.match(listener, /expectOwnRuns\(slate, asked, \(out\) => \(out\?\.kept\?\.length \? out\.revisions \?\? out\.revision : null\)\)/);
-  assert.match(listener, /keepers\.set\(shareId, slate\)/);
+  assert.match(listener, /return canvasOpened\(shareId, slate\)/);
   const canvas = await readFile(new URL("../web/app/imports/ui/pages/Canvas.jsx", import.meta.url), "utf8");
   // viewOnly and commentOnly are the sharing's read and comment levels, with a phone viewing only (phone-view.test.mjs).
   // mounted from the presence chunk (common/later-parts.mjs, 2026-12-15), with the same props

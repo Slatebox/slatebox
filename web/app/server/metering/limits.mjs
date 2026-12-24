@@ -4,7 +4,7 @@
 import { isProxyAddress } from './client-address.mjs'
 
 const AI = ['openai.chat', 'openai.welcome', 'openai.routeSlateMessage', 'workshops.draft', 'workshops.laneChat', 'workshops.mapChat',
-  'nativeCanvas.preview', 'canvasConversation.preview', 'presentations.analyze', 'images.search', 'stabilityai.generate',
+  'nativeCanvas.preview', 'canvasConversation.preview', 'canvasConversation.designMore', 'presentations.analyze', 'images.search', 'stabilityai.generate',
   // the interview in About you: each turn asks the agent
   'interview.start', 'interview.turn',
   // For you: new ideas ask the agent, and building one drafts it
@@ -18,7 +18,9 @@ const AI = ['openai.chat', 'openai.welcome', 'openai.routeSlateMessage', 'worksh
   // the start page: its use-case interview's turns, and building a tile (first build or a fresh version)
   'start.interview.turn', 'start.tiles.build', 'start.tiles.rebuild',
   // a start conversation's plan built on its slate (its components drafted)
-  'start.talk.build']
+  'start.talk.build',
+  // a found picture copied into this server's store (server/pictures)
+  'images.use']
 const CALLS = ['daily.join', 'daily.useVideo']
 const MONEY = ['wallet.refund', 'pro.portal',
   // the pay sheet's Manage pane (server/pro-manage.mjs): changes to Pro itself
@@ -59,6 +61,10 @@ export const METER_RATE_LIMITS = Object.freeze([
   // The machine's own address (a developer's or a test run's) is not counted.
   { method: 'users.createAnonymous', per: 'address', count: guestLimitPerAddress(), intervalMs: 10 * 60_000, exceptLocal: true },
   ...rules(AI, 20, 60),
+  // a design being made is asked after once a second, then every two (common/design/watch.mjs): a read of the person's own
+  // run, which spends nothing. An address holds a class of forty all making one at once.
+  ...rules(['canvasConversation.designProgress'], 100, 2400),
+  ...rules(['canvasConversation.designStop', 'canvasConversation.designPick'], 20, 60),
   ...rules(CALLS, 10, 40),
   ...rules(MONEY, 3, 10),
   ...rules(SESSIONS, 10, 30),

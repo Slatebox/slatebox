@@ -292,7 +292,12 @@ test('a request that needs drafting is answered truthfully for the account and t
   // A guest on an install that has AI is not told the install has none.
   const guest = draftingRefusal({ selfHosted: true, aiOn: true, guest: true })
   assert.equal(guest.error, 'drafting-off')
-  assert.equal(guest.reason, 'Drafting from a request is for signed-in members of this install. Sign in to use it.')
+  assert.equal(guest.reason, 'Making something from your words needs the agent, which is for signed-in members of this install. Sign in to use it.')
+  // nor one on an install where only members' own connections answer: nothing here says there is no agent
+  const quiet = draftingRefusal({ selfHosted: true, aiOn: false, guest: true })
+  assert.doesNotMatch(quiet.reason, /does not have|turned on|administrator/)
+  assert.match(quiet.reason, /guests cannot use it/)
+  for (const picture of [false, true]) for (const person of [false, true]) for (const aiOn of [false, true]) assert.doesNotMatch(draftingRefusal({ selfHosted: true, aiOn, guest: person, picture }).reason, /\bAI\b/, 'agent, not AI')
 })
 
 // aicontrol fixes (2026-11-24): with no AI to draft it, a board described in the builder or Ask Slatebox
@@ -312,8 +317,10 @@ test('a described board with no AI is refused with the real reason, never drawn 
     assert.equal(drawsRequestAsNote(message), false, message)
   // The method asks before drawing anything: the refusal (meter, AI off, not set up) comes first.
   const method = readFileSync(new URL('../web/app/server/methods/canvas-conversation.js', import.meta.url), 'utf8')
-  const gate = method.indexOf('if (!canGenerate && !lines && (needsDrafting(message) || drawsRequestAsNote(message))) {')
+  const gate = method.indexOf("if (!canGenerate && !lines && (change || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed)) {")
   assert.ok(gate > 0, 'the no-AI gate covers a described board')
   assert.ok(gate < method.indexOf('conversation.preview({'), 'refused before the direct path draws')
   assert.match(method.slice(gate, gate + 600), /throw new Meteor\.Error\(\.\.\.refusalErrorArgs\(refusal\)\)/)
+  // a guest where a model is connected is told to sign in, not that the server has none
+  assert.match(method, /const aiOn = selfHosted && \([^\n]*isAnonymous && await resolveRequestConnection\(\{ feature: 'workshop'/)
 })

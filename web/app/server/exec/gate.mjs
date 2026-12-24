@@ -137,6 +137,7 @@ export function createGate({
     intent,
     confirmation = null,
     writableShareIds = null,
+    refuses = null,
   }) {
     return {
       execId,
@@ -149,6 +150,8 @@ export function createGate({
       intent,
       confirmation, // {id, fingerprints, used: Set}
       writableShareIds,
+      refuses, // { actionId: why }: what this run may not call, whatever the program looks like
+      turnedAway: [], // the ids of those it called
       counters: { calls: 0, operations: 0, notesCreated: 0, rewrittenText: 0 },
       minReadRank: null,
       held: null, // {id, expiresAt, reasons}
@@ -280,6 +283,10 @@ export function createGate({
     if (!isPlain(input))
       return refuse(problem(400, 'invalid_request', `${name} takes one plain object as its argument.`))
     const action = registry.get(method.id)
+    if (ctx.refuses && Object.hasOwn(ctx.refuses, action.id)) {
+      ctx.turnedAway.push(action.id)
+      return refuse(problem(403, 'not_here', ctx.refuses[action.id]))
+    }
     const write = action.kind === 'write'
     let given = { ...input }
     if (write && ctx.mode === 'preview') {
@@ -313,6 +320,8 @@ export function createGate({
       const assessed = await assess(ctx, action, given)
       rewrites = assessed.rewrites || 0
       if (assessed.reasons.length) {
+        const beyond = await outOfReach(ctx.principal, action, given)
+        if (beyond) return refuse(beyond, { mode })
         const fingerprint = callFingerprint(name, assessed.fingerprintInput ?? given)
         const confirmed =
           ctx.confirmation &&
@@ -375,6 +384,18 @@ export function createGate({
     if (typeof registry.admits !== 'function') return null
     try {
       await registry.admits(principal, action.id, input)
+      return null
+    } catch (error) {
+      return error instanceof ActionError ? error : toActionError(error)
+    }
+  }
+
+  // The same for the right to what the call names: someone who may not change a slate hears that, and is not first asked to
+  // agree to the change. Asked only of a call about to be held.
+  async function outOfReach(principal, action, input) {
+    if (typeof registry.reaches !== 'function') return null
+    try {
+      await registry.reaches(principal, action.id, input)
       return null
     } catch (error) {
       return error instanceof ActionError ? error : toActionError(error)
@@ -563,6 +584,7 @@ export function createGate({
     if (await refusedBeforeHold(principal, action, input)) return registry.run(principal, actionId, input, { idempotencyKey })
     const assessed = await assess(ctx, action, input)
     if (assessed.reasons.length) {
+      if (await outOfReach(principal, action, input)) return registry.run(principal, actionId, input, { idempotencyKey })
       const fingerprint = callFingerprint(actionId, assessed.fingerprintInput ?? input)
       if (confirm !== undefined) {
         // Single use: the first request that presents the id takes it.

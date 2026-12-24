@@ -31,6 +31,7 @@ import { PERSON_ONLY, fullRegistry, servedClient } from './advertised-surface.mj
 import { BUILT_ROUTES, ROWS } from './conversational-parity.table.mjs'
 import { GALLERY, NATIVE_CARDS, OWN_ADDRESS_CARDS } from '../enterprise/common/gallery.mjs'
 import { PLACES } from '../enterprise/common/places.mjs'
+import '../web/app/imports/api/common/chat-intents/studio-rows.mjs'
 import { INTENT_ROWS } from '../web/app/imports/api/common/chat-intents/index.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')

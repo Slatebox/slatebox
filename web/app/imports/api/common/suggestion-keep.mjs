@@ -87,6 +87,8 @@ export function addNoteOps(node) {
     const value = note[key]
     if (value !== null && value !== undefined && value !== '') changes[key] = value
   }
+  // Any other note that shows a picture gets it back with its words and shape.
+  if (!add.photo && !add.media && note.photo) changes.photo = note.photo
   // A note whose picture is its whole face (a photo, or a video's poster): the add stores the fill the
   // picture sits on, and an open canvas draws a fill change by painting the note over its picture
   // (onNodeColorChanged: setColors fills the shape with the color, and the image pattern is gone), so a
@@ -112,16 +114,29 @@ export function lineOps(line) {
 export const unlinkOps = (lineId) => [{ kind: 'disconnect_nodes', connectionIds: [lineId] }]
 export const removeOps = (nodeId) => [{ kind: 'delete_nodes', target: { ids: [nodeId] } }]
 
+/** Whether a note (its stored options) is part of this page of a design. */
+export const isOnPage = (options, pageId) => !options?.page && options?.pageId === pageId
+
 // Whether an item can still land on the slate as it is now, and why not.
-function refusal(item, nodes, adding) {
+function refusal(item, nodes, adding, pagesGoing) {
   const notes = nodesById(nodes)
+  const locked = (id) => notes.get(id)?.options?.isLocked === true
   const has = (id) => notes.has(id) || adding.has(id)
   switch (item.kind) {
     case 'add':
       return notes.has(item.nodeId) ? 'A note with this id is already on the slate.' : null
     case 'update':
-    case 'remove':
-      return notes.has(item.nodeId) ? null : 'The note is no longer on the slate.'
+      if (!notes.has(item.nodeId)) return 'The note is no longer on the slate.'
+      return locked(item.nodeId) && item.changes?.locked !== false ? 'The note is locked. Unlock it first.' : null
+    case 'remove': {
+      const note = notes.get(item.nodeId)
+      if (!note) return 'The note is no longer on the slate.'
+      // the engine passes over what is locked, unless its page goes; a page that is locked keeps what is on it
+      const page = [...pagesGoing].find((id) => isOnPage(note.options, id))
+      if (page !== undefined) return locked(page) ? 'Its page is locked. Unlock the page first.' : null
+      if (!locked(item.nodeId)) return null
+      return note.options.page ? 'The page is locked. Unlock it first.' : 'The note is locked. Unlock it first.'
+    }
     case 'link':
       if (linesById(nodes).has(item.association.id)) return 'The line is already on the slate.'
       return has(item.association.parentId ?? item.parentId) && has(item.association.childId) ? null : 'A note at one end of the line is no longer on the slate.'
@@ -160,7 +175,8 @@ const around = (outer, inner) => outer && inner && outer.width * outer.height > 
  *   landing: [{ action, item }] what lands, in the order it lands, with what comes along;
  *   refused: [{ action, item, why }];
  *   batches: [[{ entry (null for the order of framed notes), operations }]] the saves, one after the other;
- *   onSlate: the ids of the notes there now }
+ *   onSlate: the ids of the notes there now;
+ *   pagesGoing: the ids of the pages of a design that are taken away }
  */
 export function planKeep(nodes, actions, picked) {
   picked = [...picked]
@@ -212,12 +228,17 @@ export function planKeep(nodes, actions, picked) {
     const b = item.kind === 'add' ? boxOf(item.node) : null
     return b ? b.width * b.height : 0
   }
-  picked.sort((a, b) => ORDER[a.item.kind] - ORDER[b.item.kind] || area(b) - area(a))
+  // (and a page moves before the notes on it: each save puts a note where it was suggested, and a page after it would carry it on)
+  const pagesOnSlate = new Set(nodes.filter((node) => node?.options?.page).map(nodeIdOf))
+  const pageFirst = ({ item }) => (['update', 'remove'].includes(item.kind) && pagesOnSlate.has(item.nodeId) ? 0 : 1)
+  picked.sort((a, b) => ORDER[a.item.kind] - ORDER[b.item.kind] || pageFirst(a) - pageFirst(b) || area(b) - area(a))
   const adding = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
+  const pagesOf = (entries) => new Set(entries.filter(({ item }) => item.kind === 'remove' && pagesOnSlate.has(item.nodeId)).map(({ item }) => item.nodeId))
+  const removing = pagesOf(picked)
   const refused = []
   const landing = []
   for (const entry of picked) {
-    const why = refusal(entry.item, nodes, adding)
+    const why = refusal(entry.item, nodes, adding, removing)
     if (why) {
       refused.push({ ...entry, why })
       if (entry.item.kind === 'add') adding.delete(entry.item.nodeId)
@@ -240,11 +261,15 @@ export function planKeep(nodes, actions, picked) {
   // The engine takes at most KEEP_OPS_PER_SAVE operations in one plan, and an agent's answer (a
   // recipe's first diagram: 31 notes and 19 lines) can hold more: it is saved in as few saves as
   // that allows, in order (new notes before the lines that join them), never splitting an item.
+  // Removed pages take what is on them: the notes suggested with them need no operation of their own (a note already gone
+  // would refuse the whole save).
+  const pagesGoing = pagesOf(landing), notes = nodesById(nodes)
+  const goesAlong = (item) => item.kind === 'remove' && [...pagesGoing].some((id) => isOnPage(notes.get(item.nodeId)?.options, id))
   const batches = []
   let batch = []
   let size = 0
   for (const entry of landing) {
-    const operations = forwardOps(entry.item)
+    const operations = goesAlong(entry.item) ? [] : forwardOps(entry.item)
     if (batch.length && size + operations.length > KEEP_OPS_PER_SAVE) {
       batches.push(batch)
       batch = []
@@ -261,7 +286,7 @@ export function planKeep(nodes, actions, picked) {
     if (size + 1 <= KEEP_OPS_PER_SAVE) last.push({ entry: null, operations: [front] })
     else batches.push([{ entry: null, operations: [front] }])
   }
-  return { landing, refused, batches, onSlate }
+  return { landing, refused, batches, onSlate, pagesGoing }
 }
 
 /**

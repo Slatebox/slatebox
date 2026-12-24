@@ -258,7 +258,7 @@ test('G: Build it and Keep land in place: one navigation entry, the mark survive
     // an error that takes the app off the page leaves the first loading screen up for good (AgentStarters.jsx, 2026-12-21)
     expect(crashes).toEqual([])
     await expect.poll(async () => page.locator('g[data-node-id]').count(), { timeout: 60000 }).toBeGreaterThan(1)
-    await expect(page.getByText('A teammate updated this drawing.')).toHaveCount(0)
+    await expect(page.getByText('A teammate updated this slate.')).toHaveCount(0)
     await samePage(page, 'before-build')
     expect(crashes).toEqual([])
   } finally {

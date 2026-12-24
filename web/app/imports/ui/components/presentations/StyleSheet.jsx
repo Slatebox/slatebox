@@ -101,8 +101,8 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
                 <Box component="img" src={picture.url} alt={picture.why || picture.query || 'Presentation picture'} loading="lazy"
                   sx={{ width: '100%', height: 84, objectFit: 'cover', borderRadius: '8px', display: 'block', bgcolor: 'rgba(255,255,255,.08)' }} />
                 <Typography variant="caption" component="p" sx={{ mt: 0.5, lineHeight: 1.25, opacity: 0.9, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{picture.why}</Typography>
-                <Typography variant="caption" component="p" sx={{ opacity: 0.6, fontSize: 10.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {picture.source === 'generated' ? 'Generated for this deck' : picture.credit ? `From ${picture.credit.split(' · ')[0]}` : 'Searched (licensed for reuse)'}
+                <Typography variant="caption" component="p" title={picture.credit?.split(' · ')[0]} sx={{ opacity: 0.6, fontSize: 10.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {picture.source === 'generated' ? 'Generated for this deck' : picture.credit ? `${/\. (?:CC0 1\.0|Public domain)\.$/.test(picture.credit.split(' · ')[0]) ? '' : 'From '}${picture.credit.split(' · ')[0]}` : 'Found picture'}
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 0.5, mt: 0.5 }}>
                   <Chip size="small" label="Another" disabled={busy || !onPicture || picture.source === 'generated'} onClick={() => onPicture?.(picture.slot, 'next')} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,.14)' }} />

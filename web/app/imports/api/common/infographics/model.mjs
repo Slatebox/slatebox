@@ -10,6 +10,7 @@ import { notePos } from 'slateboxjs/operations'
 import { CITE_KEY, CITE_MAX_FACTS, CREDIT_TEXT, LEGACY_RECORD_VERSION, RECORD_MAX_CHARS, RECORD_VERSION, SLATE_KEY } from './contract.mjs'
 import { CITE_SCHEMA, CONTENT_SCHEMA, KIND_DATA_SCHEMAS, LEGACY_RECORD_SCHEMA, RECORD_SCHEMA } from './schema.mjs'
 import { KINDS } from './components/index.mjs'
+import { isPictureFact } from '../picture-credit.mjs'
 
 // ─── a small JSON Schema reader (the subset schema.mjs uses) ─────────
 
@@ -438,9 +439,11 @@ export function citesOf(slate) {
   let cited = false
   for (const node of nodes) {
     const cite = citeOfNode(node)
-    if (!cite) continue
+    const facts = (cite?.facts || []).filter((fact) => fact?.id && !isPictureFact(fact))
+    if (!facts.length) continue
     cited = true
-    for (const fact of cite.facts) if (fact?.id) add(fact, node.options?.id)
+    // a found picture's credit (picture-credit.mjs) is no fact of the slate
+    for (const fact of facts) add(fact, node.options?.id)
   }
   if (cited) return [...out.values()]
   const record = recordView(slate)

@@ -11,8 +11,8 @@ import { problem } from '../errors.mjs'
 import { loadSlate } from '../slate-access.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
 import { drawnSlate } from '../slate-view.mjs'
-import { slateViewModel } from '../../mcp/slate-view.mjs'
-import { slateSvgInTime } from '../../common/slate-export.mjs'
+import { slatePicture } from '../../common/slate-picture.mjs'
+import { exportTurns, slateSvgInTime } from '../../common/slate-export.mjs'
 import { renderSvgToPng } from '../../common/render-svg.mjs'
 import { fetchPublicImage } from '../../common/safe-fetch.mjs'
 import { runExport, deliverExport, exportProblem, slateLink } from '../slate-export.mjs'
@@ -24,7 +24,7 @@ export const INFOGRAPHIC_EXPORT_TOOLSET = 'exports'
 /** What the infographic exports draw with on the server (a test passes its own), until the export's deadline. */
 export const infographicDrawing = (deps = {}, deadline = Infinity) => ({
   slateSvg: (picture, options) => slateSvgInTime(picture, options, { deadline }),
-  picture: (slate) => slateViewModel(drawnSlate(slate)),
+  picture: (slate) => slatePicture(drawnSlate(slate), undefined, { pause: exportTurns({ deadline }) }),
   render: deps.renderSvgToPng || renderSvgToPng,
   fetchImage: deps.fetchInfographicImage || (async (url) => (await fetchPublicImage(url, { maxBytes: 8 * 1024 * 1024 })).bytes),
 })

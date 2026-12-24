@@ -1,0 +1,31 @@
+/* The font shelf (FontShelf.jsx), inside the bar's popover and the phone's sheet. Colors are the bar's --sb-* ones. */
+.fs { width: 328px; max-width: 100%; }
+.fs-feelings { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.fs-feelings .sb-pack, .fs-with .sb-pack { min-height: 28px; padding: 4px 11px; }
+.fs-feelings .sb-pack[aria-pressed='true'] { background: var(--sb-selected); color: var(--sb-selected-ink); }
+.fs .sb-pack:focus-visible, .fs-half:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 1px; }
+.fs-count { margin: 10px 2px 6px; font-size: 12px; color: var(--sb-secondary-ink); }
+.fs-list, .fs-pairs { max-height: clamp(200px, 100vh - 640px, 380px); overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 2px; }
+.fs-group { display: flex; align-items: baseline; gap: 8px; padding: 12px 10px 4px; font-size: 12px; color: var(--sb-secondary-ink); }
+.fs-group:first-child { padding-top: 2px; }
+.fs-group b { font-size: 13px; color: var(--sb-ink); flex: none; }
+/* (47px: the name, the gap and the line under it, without the padding; more, and the list moves under a finger as it scrolls.) */
+.fs-font { appearance: none; display: grid; gap: 1px; width: 100%; box-sizing: border-box; padding: 6px 10px 8px; border: 2px solid transparent; border-radius: 10px; background: transparent; color: var(--sb-ink); text-align: left; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 47px; }
+.fs-font:hover, .fs-half:hover { background: var(--sb-hover); }
+.fs-font[aria-checked='true'] { border-color: var(--sb-ask); background: var(--sb-selected); color: var(--sb-selected-ink); }
+.fs-font:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: -2px; }
+.fs-name { display: block; max-width: 100%; }
+.fs-plain { display: flex; align-items: center; font-size: 19px; }
+.fs-use { font: 500 12px/1.35 'Manrope', system-ui, sans-serif; color: var(--sb-secondary-ink); }
+.fs-with { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--sb-border); font-size: 12px; color: var(--sb-secondary-ink); }
+.fs-pairs { list-style: none; display: grid; gap: 10px; }
+.fs-pair { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--sb-border); border-radius: 12px; }
+.fs-half { appearance: none; border: 0; border-radius: 8px; background: transparent; color: var(--sb-ink); padding: 4px 6px; text-align: left; cursor: pointer; overflow: hidden; }
+.fs-pair p { margin: 4px 6px 0; font: 500 12px/1.45 'Manrope', system-ui, sans-serif; }
+.fs-pair p span { color: var(--sb-secondary-ink); }
+.fs-pair .sb-primary { margin-top: 8px; }
+.sb-sheet .fs { width: 100%; }
+.sb-sheet .fs-list, .sb-sheet .fs-pairs { max-height: 40vh; }
+.sb-sheet .fs-feelings { flex-wrap: nowrap; overflow-x: auto; margin: 10px -16px 0; padding: 2px 16px; scrollbar-width: none; }
+.sb-sheet .fs-feelings .sb-pack, .sb-sheet .fs-with .sb-pack { min-height: 44px; padding: 8px 14px; flex: none; }
+.sb-sheet .fs-half { min-height: 44px; }

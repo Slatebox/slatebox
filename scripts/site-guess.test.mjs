@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FetchRefused } from '../web/app/server/common/safe-fetch.mjs'
 import { createSiteReader, memoryCounter, siteHostsFromText } from '../web/app/server/common/site-reader.mjs'
-import { GUESS_LIMITS, chipFor, guessHosts, guessLines, nameCandidates, probeSummary, techWords } from '../web/app/server/common/site-guess.mjs'
+import { GUESS_LIMITS, chipFor, guessHosts, guessLines, nameCandidates, occasion, probeSummary, techWords } from '../web/app/server/common/site-guess.mjs'
 
 test('candidates: short distinctive tokens and names, never common words, at most two', () => {
   assert.deepEqual(nameCandidates('explanation for k12 architecture'), ['k12'])
@@ -134,4 +134,10 @@ test('the counter: a refused address gives the person\'s read back', async () =>
   assert.equal((await reader.read('k12.io', actor)).reason, 'capped')
   assert.equal(taken.length, 3)
   assert.match(taken[2], /^give .*\|person\|gus$/)
+})
+
+test('an evening, a sale or an opening names people and places, not a site to look up; work and companies still may', () => {
+  for (const said of ['BBQ at ours Saturday, 5pm, 18 Birch Lane. Theo + Nina', 'baby shower for Lena, Sunday Feb 8 at 2, Rosewood Hall', 'big sale this weekend at Juniper & Oak, 40% off candles', 'open mic at The Rusty Nail Thursdays 8pm', 'BINGO NIGHT friday 6pm']) assert.equal(occasion(said), true, said)
+  for (const said of ['explanation for k12 architecture', 'a launch plan for Stripe, March 3 at 10am', 'a roadmap for Figma by March 3', 'compare Stripe and Adyen by Friday 5pm', 'something for Juniper']) assert.equal(occasion(said), false, said)
+  assert.deepEqual([nameCandidates('we open around 6ish'), nameCandidates('something for our fair, Oct 4')], [[], []])
 })

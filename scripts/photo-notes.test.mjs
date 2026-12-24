@@ -258,11 +258,12 @@ test("one action: POST /slates/{shareId}/photos, the narrow slates:add-photo sco
   assert.deepEqual(action.modes, ["save", "preview"]);
   assert.equal(action.idempotency, "optional");
   assert.equal(action.bodyLimit, "12mb");
-  // In the API's document; never an exec method or an MCP tool (a photo is more than a script or an MCP call carries).
+  // In the API's document, and restated (full parity, owner 2026-12-21) an exec method too, its typed tool held.
   const openapi = JSON.parse(readFileSync(new URL("../web/app/server/actions/generated/openapi.json", import.meta.url), "utf8"));
   assert.equal(openapi.paths["/slates/{shareId}/photos"].post.operationId, "addPhotoNote");
   const generated = readFileSync(new URL("../web/app/server/actions/generated/slatebox.d.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(generated, /function addPhoto\(/);
+  assert.match(generated, /function addPhoto\(/);
+  assert.equal(action.heldTool, true);
   assert.equal(readFileSync(new URL("../packages/slatebox-mcp/generated/slatebox.d.ts", import.meta.url), "utf8"), generated);
 });
 
@@ -477,8 +478,10 @@ test("one name for every upload: the editor's and the phone's, which images.remo
   assert.match(read("sbImages.js"), /const key = newUploadKey\(user\._id, kind\.ext\)/);
   assert.match(read("sbImages.js"), /export const uploadKeyOf = \(url, userId\) => uploadKeyFor\(storedFileKey\(url\), userId\)/);
   // The app wires the real service: cleaned, stored in the one file store, removed when its note is not saved.
-  const mount = read("actions/mount.js");
-  assert.match(mount, /photos: \{\s*clean: \(bytes, \{ who \} = \{\}\) => cleanPhoto\(bytes, \{ who \}\),/);
+  // Restated (2026-12-21): the service moved to photos/store.js, shared with the editor's own photos and photo links.
+  assert.match(read("actions/mount.js"), /photos: photoStore,/);
+  const mount = read("photos/store.js");
+  assert.match(mount, /photoStore = Object\.freeze\(\{\s*clean: \(bytes, \{ who \} = \{\}\) => cleanPhoto\(bytes, \{ who \}\),/);
   assert.match(mount, /const key = newUploadKey\(userId, ext\)/);
   assert.match(mount, /storeFile\(\{ body: bytes, key, contentType: type \}\)/);
   assert.match(mount, /remove: \(key\) => deleteStoredFile\(key\)/);

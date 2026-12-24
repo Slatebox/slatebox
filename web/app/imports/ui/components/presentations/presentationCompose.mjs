@@ -575,6 +575,12 @@ export const safeImageUrl = (url) => (typeof url === 'string' && url.length <= 2
 /** A picture a deck's cover or step keeps: a web address. (The style's own art is drawn where the deck is shown.) */
 export const stepImageUrl = (url) => (/^https:/i.test(url) ? safeImageUrl(url) : null)
 
+/** The pictures "another picture" remembers for a slot, by the page each is from. */
+export const SEEN_PICTURES = 24
+export const seenPictures = (seen) => (Array.isArray(seen) ? seen.filter((at) => /^https:\/\/[^\s"'<>]{1,390}$/.test(at)).slice(-SEEN_PICTURES) : [])
+/** A picture's credit as a deck keeps it ("title, maker. Collection. License. · page"): one line, whole or not at all past 700. */
+export const pictureCreditOfDeck = (credit) => { const text = String(credit).replace(/\s+/g, ' ').trim(); return text.length <= 700 ? text : text.slice(0, 300) }
+
 const cleanImage = (image) => {
   if (!image || typeof image !== 'object') return null
   const query = short(image.query, 120)
@@ -586,7 +592,8 @@ const cleanImage = (image) => {
   const source = ['search', 'generated', 'upload'].includes(image.source) ? image.source : 'search'
   // No reason, no picture: an image the AI cannot tie to the slate is the style's own art.
   if (!why && !isHiddenLine(image, 'why')) return heldBlank({ art: true, query: query || prompt, role, mask }, image)
-  return heldBlank({ query, prompt, why, role, mask, ...(url ? { url, source, ...(typeof image.credit === 'string' ? { credit: short(image.credit, 120) } : {}) } : { art: !query && !prompt && !image[HIDDEN_LINES] }) }, image)
+  const seen = seenPictures(image.seen)
+  return heldBlank({ query, prompt, why, role, mask, ...(url ? { url, source, ...(typeof image.credit === 'string' ? { credit: pictureCreditOfDeck(image.credit) } : {}), ...(seen.length ? { seen } : {}) } : { art: !query && !prompt && !image[HIDDEN_LINES] }) }, image)
 }
 
 const queryKey = (query) => String(query || '').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -614,7 +621,7 @@ export function carryImages(direction, sources = []) {
     const list = Array.isArray(source) ? source : pictureSlots(JSON.parse(JSON.stringify(source || {}))).map(({ image }) => image)
     for (const image of list) {
       const url = safeImageUrl(image?.url)
-      if (url && !url.startsWith('data:') && image.query && !found.has(queryKey(image.query))) found.set(queryKey(image.query), { url, source: image.source || 'search', ...(image.credit ? { credit: image.credit } : {}) })
+      if (url && !url.startsWith('data:') && image.query && !found.has(queryKey(image.query))) found.set(queryKey(image.query), { url, source: image.source || 'search', ...(image.credit ? { credit: image.credit } : {}), ...(image.seen?.length ? { seen: image.seen } : {}) })
     }
   }
   pictureSlots(out).forEach(({ image, set }) => {
@@ -1624,12 +1631,13 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   })
   // Every outline goes through the shapes service's checks and is stored as a custom shape.
   Object.keys(skin).forEach((id) => { skin[id] = P.asCustomShape(skin[id], roleOf(id), shapes) })
-  // A searched picture carries its source's credit, so the player can name it where it shows
-  // (the licence asks for attribution); generated pictures and the style's art need none.
+  // A searched picture carries its credit, so the player can name it where it shows: what it is, who made it, its
+  // collection and license. creditText has the page too, for the note it becomes when the slate wears the deck
+  // (presentationBake.mjs). Generated pictures and the style's art need none.
   const credits = new Map()
   ;[direction.cover, ...direction.steps.flatMap((step) => [step.image, ...(Array.isArray(step.images) ? step.images : [])])]
-    .forEach((image) => { if (image?.url && image.source !== 'generated' && typeof image.credit === 'string' && image.credit) credits.set(image.url, image.credit.split(' · ')[0].slice(0, 60)) })
-  stageNotes.forEach((note) => { if (note.image && credits.has(note.image)) note.credit = credits.get(note.image) })
+    .forEach((image) => { if (image?.url && image.source !== 'generated' && typeof image.credit === 'string' && image.credit) credits.set(image.url, image.credit) })
+  stageNotes.forEach((note) => { if (note.image && credits.has(note.image)) Object.assign(note, { credit: credits.get(note.image).split(' · ')[0].slice(0, 300), creditText: credits.get(note.image) }) })
   const staged = [...decor, ...stageNotes].map((note) => P.asCustomShape(note, note.kind, shapes))
   return { version: DECK_VERSION, style: ref, skin, lines, stageNotes: staged, steps, ...(bake ? { baked: true } : {}) }
 }

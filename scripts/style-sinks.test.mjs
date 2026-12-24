@@ -59,6 +59,8 @@ const SAFE = {
     'web/app/imports/ui/common/canvasTheme.mjs | attribute | style | style',
   ],
   'a file made in the page, or one it has already read': [
+    'web/app/imports/api/client/uploadPhoto.js | address | src | address',
+    'web/app/imports/ui/components/shapes/DrawingImage.jsx | address | src | drawingUrl(drawing.svg)',
     'web/app/imports/ui/common/exportPictures.mjs | address | src | url',
     'web/app/imports/ui/common/slatePicture.mjs | address | src | url',
     'web/app/imports/ui/components/solid/SolidPicture.jsx | address | src | url',
@@ -82,13 +84,16 @@ const SAFE = {
     'enterprise/client/live/ZoomInviteEntry.jsx | css | sx | dockLinkSx(dark)',
   ],
   'a picture or a sound by its address, which a slate, a kit or a search may have': [
+    'web/app/imports/ui/components/chat-cards/PicturesCard.jsx | address | src | picture.preview',
+    'web/app/imports/ui/components/photos/LinkPhotos.jsx | address | src | photo.url',
+    'web/app/imports/ui/components/photos/PhotoLayer.jsx | address | src | picture',
     'web/app/imports/ui/components/PresentSlate.jsx | address | src | surface.backgroundImage',
     'web/app/imports/ui/components/SlateAudioPlayer.jsx | address | src | audioSrc',
     'web/app/imports/ui/components/brand/pullColors.js | address | src | src',
     'web/app/imports/ui/components/feedback/capture.mjs | address | src | src',
     'web/app/imports/ui/components/presentations/BasePresent.jsx | address | src | curPresentation.logoUrl || \'/images/sb_yellow_boxes.svg\'',
     'web/app/imports/ui/components/slate/StyleBackground.jsx | address | src | item.thumbnail',
-    'web/app/imports/ui/components/stylebar/MoreMenu.jsx | address | src | item.thumbnail',
+    'web/app/imports/ui/components/stylebar/PicturePanel.jsx | address | src | item.thumbnail',
     'web/app/imports/ui/components/stylebar/NoteBar.jsx | address | src | e.src',
   ],
   'numbers read from a picture\'s pixels': [
@@ -139,6 +144,12 @@ const SAFE = {
   ],
   'an archived email, in a frame with no permissions and a policy that loads only our own pictures (plain-text-pages.test.mjs)': [
     'web/app/imports/ui/pages/admin/AdminEmail.jsx | address | srcDoc | source',
+  ],
+  'a sheet of this app\'s own files, or of the place its server names; the family\'s name is only letters, digits and dashes (hostFonts.mjs fontSheet)': [
+    'web/app/imports/ui/components/presentations/slateFaces.mjs | address | href | href',
+  ],
+  'a plan\'s own key, never an element\'s style: the engine reads it as data': [
+    'web/app/imports/api/common/design-art/plan.mjs | style | design | { page, slot: target.slot, ...(target.partName && { part: target.partName }) }',
   ],
   'the router\'s own redirect, checked there': [
     'web/app/imports/ui/router.vendor.mjs | address | href | target',

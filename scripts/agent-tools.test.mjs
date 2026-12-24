@@ -3,6 +3,7 @@
 // of the promotional words the Claude and ChatGPT directories refuse, and the prompts and
 // resources. exec and the typed tools meeting the same checks at run time is proved in
 // mcp-endpoint.test.mjs (hosted) and packages/slatebox-mcp/test/typed-tools.test.js (local).
+import { isHeld } from "./held-tools.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
@@ -11,7 +12,6 @@ import { boundActions } from "../web/app/server/actions/exec-binding.mjs";
 import { buildContract } from "../web/app/server/actions/contract.mjs";
 import { defineAction } from "../web/app/server/actions/registry.mjs";
 import { buildClientManifest, listedTools, renderExecTool } from "../web/app/server/actions/client-render.mjs";
-import { isHeld } from "./held-tools.mjs";
 import {
   CLIENT_DOCS_URL, INSTALLER_PUBLISHED, INSTALL_PROMPT, PROMOTIONAL_WORDS, PROMPTS, RESOURCES, RESOURCE_TEMPLATES, TYPED_INPUT_BUDGET,
   clientGuide, matchSlateResource, promotionalWords, promptMessages, resourceExecArgs, typedExecArgs,
@@ -43,7 +43,7 @@ test("one typed tool per client method, generated from the contract", () => {
     // Its input is the contract's input: every field, the write modes, and for a write the
     // confirm and idempotencyKey exec takes. Nothing is added by hand.
     const input = contract.actions.find((a) => a.id === tool.method).input;
-    const fields = Object.keys(input.properties).filter((f) => !(f === "mode" && action.kind === "read"));
+    const fields = Object.keys(input.properties).filter((f) => !(f === "mode" && action.kind === "read") && !action.heldInputs.includes(f)); // an input that waits is in exec and REST only (registry.mjs)
     const extra = action.kind === "write" ? ["confirm", "idempotencyKey"] : [];
     assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), [...fields, ...extra].sort(), tool.name);
     assert.equal(tool.inputSchema.type, "object");

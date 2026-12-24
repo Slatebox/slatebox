@@ -32,8 +32,9 @@ export const OPERATION_RUN_TTL_MS = 90 * 24 * 3600_000
 export const runExpiry = (createdAt) => new Date(new Date(createdAt).getTime() + OPERATION_RUN_TTL_MS)
 
 /**
- * The plan a saved run made. One that sets anything for 3D is kept twice: fullPlan as it was, and plan without the 3D
- * keys, for a page opened before 3D, whose engine refuses a whole plan over a key it does not know.
+ * The plan a saved run made. One that names something a page opened before this version does not know is kept twice:
+ * fullPlan as it was, and plan without it, since that page's engine refuses a whole plan over one name it does not know
+ * (server/common/run-plan.mjs).
  */
 export const runPlan = (run) => run?.fullPlan ?? run?.plan
 

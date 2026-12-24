@@ -111,6 +111,16 @@ test('every redirect is checked again: to a private address, to a name that reso
   } finally { await s.close() }
 })
 
+test('a header a service asks for goes with the request, and never in place of the authorization', { skip }, async () => {
+  const s = await server({ '/h': (req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify([req.headers['aic-user-agent'], req.headers.authorization])) } })
+  try {
+    const out = await safeFetch(`https://public.test:${s.port}/h`, { lookup: lookupWith(), ca: tls.cert, timeoutMs: 3000, headers: { 'AIC-User-Agent': 'Slatebox (https://slatebox.com)', authorization: 'no' }, bearer: 'token' })
+    const [name, authorization] = JSON.parse(out.bytes)
+    assert.equal(name, 'Slatebox (https://slatebox.com)')
+    assert.match(authorization, /^Bearer token$/)
+  } finally { await s.close() }
+})
+
 test('DNS rebinding: the name is resolved once, every answer checked, and the connection goes to the checked address', { skip }, async () => {
   const s = await server({ '/a': (req, res) => { res.writeHead(200, { 'content-type': 'image/png' }); res.end(String(req.headers.host)) } })
   try {

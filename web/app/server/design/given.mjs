@@ -1,0 +1,206 @@
+// Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
+//
+// What a design made in steps is held to: the person's own words, numbers, days and colors. Here code sets the words and
+// the agent only cuts them into pieces, so a page is checked against the request to the letter (words.mjs), far closer than
+// a design drafted in one answer is (exec/design-draft.mjs, where the words are the agent's own and only a contact or a
+// price is compared).
+//
+//   designProblem(nodes, design)   why a page is not what they asked for, in words for a second try, or null
+//   kindIn(text)                   the design their words name first, where it is known that they ask for one
+//   designEmpty(design)            whether they named what to make and gave nothing to put on it
+//   readsAs(drawn, wanted)         whether a drawn color reads as the one they named
+//   weekdaysIn, monthsIn(text)     the days and months some words name
+//
+// No Meteor, no model.
+import { dateLine, designNamed, designOf, DESIGNS, DESIGN_LABELS } from '../../imports/api/common/design/request.mjs'
+import { inventedLines } from './invented.mjs'
+
+const wordsOf = (node) => String(node?.options?.text ?? '').trim()
+
+
+/** The design whose name comes first in some words, else a plain "design": for a caller that knows they ask for one. */
+export function kindIn(text) {
+  const words = String(text ?? '').toLowerCase()
+  const [first] = DESIGNS.map(({ label }) => ({ label, at: words.search(new RegExp(`(?<![\\p{L}-])${label}(?![\\p{L}-])`, 'u')) })).filter(({ at }) => at >= 0).sort((a, b) => a.at - b.at || b.label.length - a.label.length)
+  return designOf(first?.label ?? 'design')
+}
+
+// ---- days and months ---------------------------------------------------------------------------------------------------
+
+const tokensOf = (text) => String(text ?? '').toLowerCase().normalize('NFC').match(/[\p{L}\p{N}]+/gu) ?? []
+
+const MONTHS = [
+  ['january', 'jan', 'enero', 'janeiro', 'janvier', 'januar', 'jänner', 'gennaio', 'januari', 'stycznia'], ['february', 'feb', 'febrero', 'fevereiro', 'février', 'fevrier', 'februar', 'febbraio', 'februari', 'lutego'],
+  ['march', 'mar', 'marzo', 'março', 'marco', 'mars', 'märz', 'maerz', 'maart', 'marca'], ['april', 'apr', 'abril', 'avril', 'aprile', 'kwietnia'], ['may', 'mayo', 'maio', 'mai', 'maggio', 'mei', 'maja'],
+  ['june', 'jun', 'junio', 'junho', 'juin', 'juni', 'giugno', 'czerwca'], ['july', 'jul', 'julio', 'julho', 'juillet', 'juli', 'luglio', 'lipca'], ['august', 'aug', 'agosto', 'août', 'aout', 'augustus', 'sierpnia'],
+  ['september', 'sept', 'sep', 'septiembre', 'setembro', 'septembre', 'settembre', 'września'], ['october', 'oct', 'octubre', 'outubro', 'octobre', 'oktober', 'ottobre', 'października'],
+  ['november', 'nov', 'noviembre', 'novembro', 'novembre', 'listopada'], ['december', 'dec', 'diciembre', 'dezembro', 'décembre', 'decembre', 'dezember', 'dicembre', 'grudnia'],
+]
+const MONTH_OF = Object.freeze(Object.fromEntries(MONTHS.flatMap((names, i) => names.map((name) => [name, i]))))
+const WEEKDAYS = [
+  ['sunday', 'sun', 'domingo', 'dimanche', 'sonntag', 'domenica', 'zondag', 'niedziela'], ['monday', 'mon', 'lunes', 'segunda-feira', 'lundi', 'montag', 'lunedì', 'maandag', 'poniedziałek'],
+  ['tuesday', 'tues', 'tue', 'martes', 'terça-feira', 'mardi', 'dienstag', 'martedì', 'dinsdag', 'wtorek'], ['wednesday', 'wed', 'miércoles', 'quarta-feira', 'mercredi', 'mittwoch', 'mercoledì', 'woensdag', 'środa'],
+  ['thursday', 'thurs', 'thu', 'jueves', 'quinta-feira', 'jeudi', 'donnerstag', 'giovedì', 'donderdag', 'czwartek'], ['friday', 'fri', 'viernes', 'sexta-feira', 'vendredi', 'freitag', 'venerdì', 'vrijdag', 'piątek'],
+  ['saturday', 'sat', 'sábado', 'sabado', 'samedi', 'samstag', 'sonnabend', 'sabato', 'zaterdag', 'sobota'],
+]
+const DAY_OF = Object.freeze(Object.fromEntries(WEEKDAYS.flatMap((names, i) => names.map((name) => [name, i]))))
+const alternatives = (names) => [...names].sort((a, b) => b.length - a.length).join('|')
+const DAY_WORDS = alternatives(Object.keys(DAY_OF))
+const MONTH_WORDS = alternatives(Object.keys(MONTH_OF))
+const WEEKDAY = new RegExp(`(?<![\\p{L}])(${DAY_WORDS})s?(?![\\p{L}-])`, 'giu')
+
+/** Misspelled weekdays count as the day they mean: "saterday", "wensday". One letter added, missing or changed. */
+function nearWeekday(word) {
+  if (word.length < 6) return null
+  const near = (a, b) => {
+    if (Math.abs(a.length - b.length) > 1) return false
+    let i = 0; let j = 0; let edits = 0
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i += 1; j += 1; continue }
+      edits += 1
+      if (edits > 1) return false
+      if (a.length > b.length) i += 1
+      else if (b.length > a.length) j += 1
+      else { i += 1; j += 1 }
+    }
+    return edits + (a.length - i) + (b.length - j) <= 1
+  }
+  const found = WEEKDAYS.findIndex(([name]) => near(word, name))
+  return found < 0 ? null : found
+}
+
+/** The weekdays named in some words, by number (0 is Sunday). */
+export function weekdaysIn(text) {
+  const words = String(text ?? '')
+  const days = new Set([...words.matchAll(WEEKDAY)].filter((match) => match[1].toLowerCase() !== 'sun' || /^\s*(?:\d|$|,)/.test(words.slice(match.index + match[0].length))).map((match) => DAY_OF[match[1].toLowerCase()]))
+  for (const word of tokensOf(words)) {
+    const day = DAY_OF[word] === undefined ? nearWeekday(word) : null
+    if (day !== null) days.add(day)
+  }
+  return days
+}
+export const monthsIn = (text) => new Set(tokensOf(text).map((word) => (word === 'may' || word === 'mars' || word === 'mar' ? null : MONTH_OF[word])).filter((month) => Number.isInteger(month)))
+
+// ---- nothing to put on it ----------------------------------------------------------------------------------------------
+
+const FILLERS = new Set(('a an the my our your his her their me us we i you it this that some something of for to with and or on in at by is are be please pls plz hey hi can could would u ' +
+  'make create design draw do build generate write draft prepare need want like get have give put together new nice good great cool cute simple quick fun modern clean pretty beautiful look looks looking ' +
+  'post story flyer poster invitation invite menu card badge sign page cover banner label ticket image picture graphic social media instagram insta ig facebook fb linkedin ' +
+  'un una uno el la los las de del para por mi mis nuestro haz hazme crea quiero necesito une le les des pour mon ma mes je veux fais ein eine einen der die das für mein meine ich brauche mach mache um uma o os as meu minha quero').split(' '))
+const NAMES = new Set(DESIGN_LABELS.flatMap(tokensOf))
+/** Whether they named what to make and gave nothing to put on it ("make me a post", "I need a nice flyer"). */
+export const designEmpty = (design) => tokensOf(design.words).every((word) => FILLERS.has(word) || NAMES.has(word))
+
+// ---- what is wrong with a page -----------------------------------------------------------------------------------------
+
+const plain = (text) => String(text ?? '').normalize('NFKC').toLowerCase().replace(/[’‘`´]/g, "'").replace(/["“”„«»]/g, '').replace(/[‐‑–—]/g, '-').replace(/\s+/g, ' ').trim()
+const tight = (text) => plain(text).replace(/[^\p{L}\p{N}]+/gu, '')
+const SPOKEN = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, noon: 12, midnight: 12, first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 }
+// "4.50", "1,240", "555-0142": a number as they wrote it, its separators kept out of the comparison
+const numbersIn = (text) => (plain(text).match(/\d+(?:[.,:-]\d+)*/g) ?? []).map((n) => n.replace(/[.,:]0+$/, '').replace(/\D/g, '')).filter(Boolean)
+const SIZE_WORDS = /#[0-9a-f]{3,8}\b|\d+(?:[.,]\d+)?\s*(?:in(?:ch(?:es)?)?|["”″]|cm|mm|px)?\s*(?:x|×|by)\s*\d+(?:[.,]\d+)?\s*(?:in(?:ch(?:es)?)?\b|["”″]|cm\b|mm\b|px\b|pixels?\b)?|\b(?:din[ -]?)?a[3-6]\b|\b\d+ ?: ?\d+(?= (?:ratio|format|shape))/gi
+// numbers that say how the design is made up, not what is printed on it: "3 photos and a short caption", "4 courses"
+const COUNTED = /\b\d{1,2}\s+(?:big\s+|small\s+|short\s+)?(?:photos?|pictures?|images?|lines?|words?|copies|columns?|pages?|sides?|courses?|tabs?|colou?rs?|fonts?)\b/gi
+// what a design is often given and nobody asked for
+const PROMISES = [
+  [/\bsources?:|\byour words\b|\bmade (?:with|by) slatebox\b/i, 'a source or credit line'],
+  [/(?:https?:\/\/|www\.)\S+|\b[\w-]+\.(?:com|org|net|co|io|shop|store)\b/i, 'a web address'],
+  [/[\w.+-]+@[\w-]+\.\w+/, 'an email address'],
+  [/(?:^|\s)[@#][\p{L}_][\p{L}\d_]{2,}/u, 'a handle or hashtag'],
+  [/\b(?:limited[- ]time|while (?:supplies|stocks?) last|guarantee\w*|best (?:in|price)|award[- ]winning|(?:100|one hundred) ?%|satisfaction|don'?t miss|act (?:now|fast)|hurry)\b/i, 'a promise or sales line'],
+  [/\b(?:free (?:entry|admission|parking|delivery|shipping|samples?|refreshments)|refreshments|raffle|prizes?|giveaway|discounts?|all (?:ages|are) welcome|everyone(?: is|'s)? welcome|(?:tickets?|parking) available)\b/i, 'an offer'],
+  [/\b(?:rsvp|book (?:now|today)|order (?:now|today|online)|call (?:now|today)|tap to|swipe up|link in bio|apply (?:now|today)|shop now|scan)\b/i, 'a call to act'],
+]
+// kinds whose name is a plain heading of their own: "Menu", "Invitation", "Certificate"
+const SAYS_ITS_NAME = new Set(['menu', 'invitation', 'certificate', 'gift-card', 'ticket', 'label', 'cover'])
+const has = (pattern, text) => { pattern.lastIndex = 0; return pattern.test(text) }
+
+const rgb = (color) => {
+  const hex = /^#([0-9a-f]{6}|[0-9a-f]{3})(?:[0-9a-f]{2})?$/i.exec(String(color ?? '').trim())?.[1]
+  if (!hex) return { white: [255, 255, 255], black: [0, 0, 0] }[String(color ?? '').trim().toLowerCase()] ?? null
+  const six = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex
+  return [0, 2, 4].map((i) => parseInt(six.slice(i, i + 2), 16))
+}
+const hsl = ([r, g, b]) => {
+  const [R, G, B] = [r / 255, g / 255, b / 255]
+  const max = Math.max(R, G, B), min = Math.min(R, G, B), d = max - min, l = (max + min) / 2
+  const h = d === 0 ? 0 : max === R ? ((G - B) / d + 6) % 6 : max === G ? (B - R) / d + 2 : (R - G) / d + 4
+  return { h: h * 60, s: d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1)), l, c: d }
+}
+/** Whether a drawn color reads as the color they named: near its hue, or as light or dark as it when it has none. */
+export function readsAs(drawn, wanted) {
+  const a = rgb(drawn), b = rgb(wanted)
+  if (!a || !b) return false
+  const x = hsl(a), y = hsl(b)
+  if (y.c < 0.12) return x.c < 0.16 && Math.abs(x.l - y.l) < 0.2
+  const turn = Math.abs(x.h - y.h)
+  return x.c >= 0.06 && Math.min(turn, 360 - turn) <= 32 && Math.abs(x.l - y.l) < 0.42
+}
+/** The numbers of theirs a drawing leaves out, and the ones on it they never gave. */
+function numberProblems(said, drawn, design) {
+  const theirs = said.replace(SIZE_WORDS, ' ')
+  const printed = numbersIn(theirs.replace(COUNTED, ' '))
+  const known = new Set([...numbersIn(`${said}\n${design.known ?? ''}`), ...design.dates.flatMap((d) => [String(d.year), String(d.day), String(d.month + 1)])])
+  for (const word of plain(said).match(/\p{L}+/gu) ?? []) if (SPOKEN[word]) known.add(String(SPOKEN[word]))
+  const on = numbersIn(drawn)
+  const flat = drawn.replace(/\D+/g, ' ')
+  const spokenOn = new Set((plain(drawn).match(/\p{L}+/gu) ?? []).filter((word) => SPOKEN[word]).map((word) => String(SPOKEN[word])))
+  const missing = [...new Set(printed)].filter((n) => !on.includes(n) && !spokenOn.has(n) && !tight(drawn).includes(n) && !flat.split(' ').includes(n))
+  const extra = [...new Set(on)].filter((n) => !known.has(n) && ![...known].some((k) => k.length >= 4 && (k.includes(n) || n.includes(k)))) // a phone number split in two
+  return { missing, extra }
+}
+
+const quote = (list) => list.map((words) => `"${words.replace(/\s+/g, ' ').slice(0, 60)}"`).join(', ')
+
+/** What is wrong with the words of a page, in sentences for a second try. */
+function designFaults(nodes, design) {
+  if (!design || !Array.isArray(nodes) || !nodes.length) return []
+  const said = `${design.words}\n${design.known ?? ''}`
+  const wrong = []
+  const drawnNotes = nodes.map(wordsOf).filter(Boolean)
+  const drawn = drawnNotes.join('\n')
+  const left = design.quoted.filter((words) => !tight(drawn).includes(tight(words)))
+  // "Carte de remerciement pour nos bénévoles": what they called the piece is not what it says
+  if (!SAYS_ITS_NAME.has(design.id)) {
+    const printed = drawnNotes.find((text) => designNamed(text) && !design.quoted.some((words) => tight(words).includes(tight(text))))
+    if (printed) wrong.push(`it prints what they asked for ("${printed.replace(/\s+/g, ' ').slice(0, 60)}") instead of what the ${design.label} says`)
+  }
+  if (left.length) wrong.push(`these exact words are missing: ${quote(left)}`)
+  const { missing, extra } = numberProblems(design.words, drawn, design)
+  if (missing.length) wrong.push(`it leaves out ${missing.slice(0, 6).join(', ')}, which they gave (a price, a time, a date or a phone number)`)
+  if (extra.length) wrong.push(`it says ${extra.slice(0, 6).join(', ')}, which they never gave`)
+  // own: a line the design steps wrote for them on purpose and point out (design/words.mjs); every other rule holds for it
+  const added = drawnNotes.filter((text) => !design.own?.includes(text)).flatMap((text) => inventedLines(text, design))
+  if (added.length) wrong.push(`it adds words they never gave (${quote(added.slice(0, 5))}): leave them out`)
+  for (const [pattern, name] of PROMISES) if (has(pattern, drawn) && !has(pattern, said)) wrong.push(`it adds ${name} they did not ask for ("${(drawn.match(pattern)?.[0] ?? '').trim().slice(0, 40)}")`)
+  const days = wrongDays(drawnNotes, design)
+  if (days.length) wrong.push(`it names a weekday they did not give (${days.join(', ')})${design.dates.length ? `; ${design.dates.map(dateLine).join('; ')}` : ''}`)
+  const months = [...monthsIn(drawn)].filter((month) => !monthsIn(said).has(month) && !design.dates.some((d) => d.month === month))
+  if (months.length) wrong.push('it names a month they did not give')
+  const marks = drawn.match(/(?<![\w-])[fs]\d{1,2}(?![\w-])|\bundefined\b|\bnull\b|\{\{?[^}\n]*\}|\[[^\]\n]{1,40}\]|\\n/g)?.filter((mark) => !said.includes(mark))
+  if (marks?.length) wrong.push(`it leaves marks from the program in the words (${[...new Set(marks)].slice(0, 3).join(', ')})`)
+  const seen = new Map()
+  for (const text of drawnNotes.filter((t) => tight(t).length >= 12)) seen.set(tight(text), (seen.get(tight(text)) ?? 0) + 1)
+  if ([...seen.values()].some((n) => n > 1) && !/\btabs?\b|\btear[- ]?off\b|\bcopies\b/i.test(said)) wrong.push('it says the same thing twice')
+  return wrong
+}
+
+/** Why a drawing is not the design they asked for, in words for the redraft, or null. `nodes`: the notes it adds. */
+export function designProblem(nodes, design) {
+  const wrong = designFaults(nodes, design)
+  if (!wrong.length) return null
+  return `the ${design.label} is not what they asked for: ${wrong.join('; ')}. Draw the whole ${design.label} again with only their words, every fact they gave and nothing they did not`
+}
+
+/** The weekdays on a drawing that they neither gave nor could be worked out from a date they gave. */
+function wrongDays(texts, design) {
+  const given = weekdaysIn(`${design.words}\n${design.known ?? ''}`)
+  const right = new Set(design.dates.map((date) => date.weekday))
+  const out = new Set()
+  for (const text of texts) for (const match of text.matchAll(WEEKDAY)) {
+    if (/^sun$/i.test(match[1]) && !/^\s*(?:\d|$|,)/.test(text.slice(match.index + match[0].length))) continue // the sun, not a Sunday
+    const [day] = weekdaysIn(match[0])
+    if (day !== undefined && !given.has(day) && !right.has(day)) out.add(match[0])
+  }
+  return [...out]
+}

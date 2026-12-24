@@ -37,6 +37,16 @@ until we delete them. A team's activity log keeps a keyed hash of the address ea
 a year.
 Details for every kind of data are in the [privacy policy](https://slatebox.com/privacy/).
 
+## Finding pictures
+
+When someone searches for a picture to use on a slate, the search words go to Google's picture search,
+a student's too, with nothing about who is searching. Google ends that search on January 1, 2027.
+
+Pictures from museums are part of the design studio, which is not on yet. Once it is, our server also
+sends the search words, and nothing about who is searching, to the Art Institute of Chicago, the
+Cleveland Museum of Art and The Metropolitan Museum of Art. A student's search words do not go to the
+museums.
+
 ## Deletion
 
 - A school, a teacher or a parent (through the school) can ask us to delete a student's data:

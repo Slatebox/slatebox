@@ -24,6 +24,9 @@ import { slateHere } from '../stylebar/useOutsideSearch'
 import CONSTANTS from '../../../api/common/constants'
 import uploadImage from '../../../api/client/uploadImage'
 import PayNotice from '../PayNotice'
+import { museumPicturesHere } from '../../../api/common/design/parts.mjs'
+import { NO_PICTURES, NO_WEB_PICTURES, OPEN_PICTURES_LINE, WEB_PICTURES_LINE, READ_OUT, foundLine, withMore } from '../../../api/common/picture-words.mjs'
+import { creditLine } from '../../../api/common/picture-credit.mjs'
 import { textOn } from '../presentations/presentationStyles.mjs'
 import { DIM_DEFAULT, DIM_MAX, GRADIENT_PRESETS, cssUrl, gradientCss, isPictureUrl, pictureAddress, sameGradient } from '../presentations/presentationBackground.mjs'
 import { plainBackground, plainColor } from '../../../api/common/svg-values.mjs'
@@ -153,6 +156,29 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
       if (input.current) input.current.value = ''
     }
   }
+  // Google's search alone where the museums' pictures are off (design/parts.mjs): shown as it was before them.
+  const museums = museumPicturesHere()
+  const none = museums ? NO_PICTURES : NO_WEB_PICTURES
+  // A found picture from the open collections is copied into this server's store first, its credit written in the file.
+  const [adding, setAdding] = useState(false)
+  const [credited, setCredited] = useState(null)
+  const pick = async (item) => {
+    if (adding || busy) return
+    setProblem('')
+    if (!item.id) { setCredited(null); await use(item.link); return }
+    setAdding(true)
+    try {
+      const kept = await Meteor.callAsync(CONSTANTS.methods.images.use, { id: item.id, shareId: slateHere() })
+      const url = pictureAddress(kept.url, window.location.origin)
+      if (!url) throw new Error('That picture could not be used as a background.')
+      await use(url)
+      setCredited({ url, credit: kept.credit })
+    } catch (error) {
+      setProblem(error.reason || error.message || 'That picture could not be added just now. Try another one.')
+    } finally {
+      setAdding(false)
+    }
+  }
   const search = async (page = 0) => {
     const q = page === 0 ? query.trim() : found.query
     if (!q || searching) return
@@ -163,8 +189,8 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
       const res = await Meteor.callAsync(CONSTANTS.methods.images.search, { query: q, page, shareId: slateHere() })
       // Only pictures a background may show (an https address with nothing that could end a url()).
       const items = (res.items || []).filter((item) => isPictureUrl(item.link))
-      setFound((was) => ({ items: page === 0 ? items : [...was.items, ...items], more: res.more, page, query: q }))
-      if (!items.length && page === 0) setProblem('No pictures found. Try other words.')
+      setFound((was) => ({ items: page === 0 ? items : withMore(was.items, items), more: res.more, page, query: q, notice: res.notice || '' }))
+      if (!items.length && page === 0) setProblem(none)
     } catch (error) {
       setProblem(error.reason || 'Pictures could not be searched just now.')
       if (error.details?.pay) setRefused({ error: error.error, reason: error.reason, details: error.details, page })
@@ -203,16 +229,20 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
           {found.items.length > 0 && (
             <Box role="group" aria-label="Pictures found" sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.5, mt: 1 }}>
               {found.items.map((item) => (
-                <ButtonBase key={item.link} aria-label={`Use picture: ${item.title || 'untitled'}`} disabled={busy} onClick={() => use(item.link)} sx={{ borderRadius: '6px', overflow: 'hidden', height: 56 }}>
+                <ButtonBase key={item.id || item.link} aria-label={`Use picture: ${item.title || 'untitled'}${item.credit ? `, ${item.credit.source}, ${item.credit.license}` : ''}`} aria-disabled={busy || adding || undefined} onClick={() => pick(item)} sx={{ borderRadius: '6px', overflow: 'hidden', height: 56 }}>
                   <img src={item.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 </ButtonBase>
               ))}
             </Box>
           )}
-          {found.more && <Button size="small" disabled={searching} onClick={() => search(found.page + 1)} sx={{ mt: 0.5 }}>More pictures</Button>}
+          {adding && <Typography variant="caption" component="p" role="status" sx={{ mt: 0.5 }}>Adding the picture…</Typography>}
+          {museums && found.items.length > 0 && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }} data-slate-pictures-line>{found.items.some((item) => item.credit) ? `${OPEN_PICTURES_LINE}${found.notice ? ` ${found.notice}` : ''}` : WEB_PICTURES_LINE}</Typography>}
+          <Box component="span" role="status" sx={READ_OUT} data-slate-pictures-count>{found.items.length > 0 && !searching ? foundLine(found.items.length) : ''}</Box>
+          {credited && credited.url === current?.url && <Typography variant="caption" component="p" sx={{ mt: 0.5 }} data-slate-picture-credit>{creditLine(credited.credit)}</Typography>}
+          {found.more && <Button size="small" aria-disabled={searching || undefined} onClick={() => search(found.page + 1)} sx={{ mt: 0.5 }}>More pictures</Button>}
         </>
       )}
-      {problem && <Typography role="alert" variant="caption" color="error" sx={{ display: 'block', mt: 1 }} data-slate-picture-problem>{problem}</Typography>}
+      {problem && <Typography role={problem === none ? 'status' : 'alert'} variant="caption" color={problem === none ? 'text.secondary' : 'error'} sx={{ display: 'block', mt: 1 }} data-slate-picture-problem>{problem}</Typography>}
       {current && (
         <>
           <Typography variant="caption" component="p" sx={label}>Picture fit</Typography>

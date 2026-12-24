@@ -269,3 +269,23 @@ test('a big drawing written one note per operation is spread within the 50 opera
     await w.close()
   }
 })
+
+test('a drawing made for a page of a design stays on that page, over what stands there', () => {
+  const at = (options) => ({ options: { text: '', shape: 'rectangle', ...options }, relationships: { associations: [] } })
+  const slate = { options: {}, nodes: [at({ id: 'page', xPos: 0, yPos: 0, width: 480, height: 672, page: { v: 1, unit: 'in', w: 5, h: 7 } }), at({ id: 'names', text: 'Wren', pageId: 'page', xPos: 30, yPos: 200, width: 420, height: 200 })] }
+  const plan = { message: 'Drew two chairs.', operations: [{ kind: 'add_nodes', count: 1, ids: ['chairs'], x: 132, y: 255, width: 216, height: 162 }] }
+  const lands = (pageId) => (one) => ({ slate: { ...slate, nodes: [...slate.nodes, at({ id: 'chairs', xPos: one.operations[0].x, yPos: one.operations[0].y, width: 216, height: 162, ...(pageId && { pageId }) })] }, materializedPlan: one, report: { operations: [{ changed: ['chairs'] }] } })
+  assert.equal(besideBoardsPlan(plan, slate, { apply: lands('page') }).plan, plan)
+  assert.equal(deOverlapPlan(plan, slate, { apply: lands('page') }).plan, plan)
+  assert.notDeepEqual(besideBoardsPlan(plan, slate, { apply: lands(null) }).plan, plan, 'any other drawing goes beside the notes, as before')
+})
+
+test('a design is kept as it was drawn: a headline or a drawing wider than its page does not push the page away', () => {
+  const piece = (id, text, x, y, width, height) => ({ kind: 'add_nodes', count: 1, ids: [id], shape: 'rectangle', text, x, y, width, height, style: { backgroundColor: 'transparent', borderWidth: 0, groupId: 'design-page-group' } })
+  const page = { kind: 'add_nodes', count: 1, ids: ['design-page'], shape: 'rectangle', text: '', x: 0, y: 0, width: 480, height: 672, style: { backgroundColor: '#f5cf2f', borderWidth: 0, role: 'background', groupId: 'design-page-group' } }
+  const plan = { message: 'An invitation.', operations: [page, piece('sun', '', -40, 300, 560, 420), piece('names', 'Maximiliana Wolfeschlegelsteinhausen', 4.4, 3.1, 484, 179), piece('day', 'June 19 at 4 pm', 16.6, 523.2, 180, 48)] }
+  assert.equal(deOverlapPlan(plan, plainSlate(), { apply: apply(plainSlate()) }).plan, plan)
+  // another drawing's notes, in no page's group, are spread as before
+  const loose = { ...plan, operations: plan.operations.map((op) => ({ ...op, style: { backgroundColor: op.style.backgroundColor } })) }
+  assert.notDeepEqual(deOverlapPlan(loose, plainSlate(), { apply: apply(plainSlate()) }).plan, loose)
+})

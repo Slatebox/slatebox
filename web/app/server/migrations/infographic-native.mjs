@@ -11,12 +11,15 @@
 // infographic's content becomes a slate's content made native the same way (nativeLibraryContent: what the item page
 // shows, a copy makes, a package carries and an import takes all agree). One-shot and idempotent, at every boot. Pure
 // apart from the injected collections and save core.
-import { CITE_KEY, LIBRARY_FORMAT, LIBRARY_TAG, MIGRATED_KEY } from '../../imports/api/common/infographics/contract.mjs'
+import { CITE_KEY, CITE_MAX_FACTS, LIBRARY_FORMAT, LIBRARY_TAG, MIGRATED_KEY } from '../../imports/api/common/infographics/contract.mjs'
 import { citeFor, factsOf, linkCredit, readLegacyRecord, recordFromView, recordView, showsDisplay, showsFacts } from '../../imports/api/common/infographics/model.mjs'
+import { isPictureFact } from '../../imports/api/common/picture-credit.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { backgroundFor, installedSupport, styleFor } from '../../imports/api/common/infographics/compile.mjs'
 
 export const INFOGRAPHIC_NATIVE = 'migration:infographic-native-001'
+// The facts a note cites already; a found picture's credit is none.
+const ownFacts = (o) => (o[CITE_KEY]?.facts || []).filter((fact) => !isPictureFact(fact))
 const MIGRATION_ACTOR = Object.freeze({ kind: 'system', userId: null, name: 'Slatebox' })
 
 /**
@@ -46,12 +49,12 @@ export function nativeSlate(stored, { origin = '' } = {}) {
     }
     const section = sections.get(o.sbPart?.section)
     const text = String(o.text ?? '')
-    if (section && text && !o[CITE_KEY]) {
+    if (section && text && !ownFacts(o).length) {
       // a fact the note prints as a whole number, in a note that prints values (never a step badge or a source line)
       const shown = showsFacts(o) ? factsOf(section).filter((id) => facts.get(id)?.display && showsDisplay(text, facts.get(id).display)) : []
       const cite = shown.length ? citeFor(shown, legacy.content) : null
       if (cite) {
-        nodes.push({ ...node, options: { ...o, [CITE_KEY]: cite } })
+        nodes.push({ ...node, options: { ...o, [CITE_KEY]: { facts: [...cite.facts, ...(o[CITE_KEY]?.facts || [])].slice(0, CITE_MAX_FACTS) } } })
         continue
       }
     }

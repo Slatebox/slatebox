@@ -10,6 +10,7 @@ import Title from '@mui/icons-material/Title'
 import ChatBubbleOutline from '@mui/icons-material/ChatBubbleOutline'
 import EditOutlined from '@mui/icons-material/EditOutlined'
 import Tooltip from '@mui/material/Tooltip'
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined'
 import SvgIcon from '@mui/material/SvgIcon'
 import SpeedDial from '@mui/material/SpeedDial'
 import SpeedDialIcon from '@mui/material/SpeedDialIcon'
@@ -24,6 +25,8 @@ import { loadBoardsRows } from '../library/libraryBus'
 import ShapeMaker from '../shapes/ShapeMaker'
 import { lazyInside as lazy } from '../../common/guarded'
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import { designHere } from '../../../api/common/photos/flag.mjs'
+import { askForPhotos } from '../photos/photoBus'
 
 // The dock's Boards and starters row: its own chunk, fetched when the dock first draws.
 const BoardsDock = lazy(() => loadBoardsRows().then((m) => ({ default: m.BoardsDock })))
@@ -131,6 +134,19 @@ export default function QuickNodeActions({
       onDraw?.()
       return
     }
+    if (shape.key === 'photos') {
+      setActionMenuPinned(false)
+      setActionMenuOpen(false)
+      askForPhotos()
+      return
+    }
+    // A page of a design, at its own size (common/addPage.mjs, fetched here).
+    if (shape.key === 'page') {
+      setActionMenuPinned(false)
+      setActionMenuOpen(false)
+      import('../../common/addPage.mjs').then((m) => m.default(slate)).catch((err) => console.error('That page could not be added', err))
+      return
+    }
     if (shape.key === 'searchCustom') {
       setShapeTargets(selectedNotes?.() ?? [])
       setShapeMakerOpen(true)
@@ -166,6 +182,9 @@ export default function QuickNodeActions({
       type: 'button',
     },
   ]
+
+  if (designHere()) customActions.push({ key: 'photos', text: 'Photos', type: 'button' })
+  if (designHere()) customActions.unshift({ key: 'page', text: 'Page', icon: DescriptionOutlined, type: 'button' })
 
   // Commenting needs an account, not a team.
   if (mayStartComments(Meteor.user())) {
@@ -231,6 +250,7 @@ export default function QuickNodeActions({
   return (
     <div>
       <ShapeMaker
+        slate={slate}
         open={shapeMakerOpen}
         onClose={() => setShapeMakerOpen(false)}
         onApply={addCustomShape}

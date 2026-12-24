@@ -1,6 +1,4 @@
 import React from 'react'
-import { Meteor } from 'meteor/meteor'
-import PayNotice from '../PayNotice'
 import TextFieldsIcon from '@mui/icons-material/TextFields'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import AutoAwesomeMotionIcon from '@mui/icons-material/AutoAwesomeMotion'
@@ -20,8 +18,6 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
 import InsertChartOutlinedIcon from '@mui/icons-material/InsertChartOutlined'
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
-import CONSTANTS from '../../../api/common/constants'
-import useOutsideSearch, { SEARCH_NOT_HERE, slateHere } from './useOutsideSearch'
 import { FONTS, effectName, offeredKeyFont } from '../../../api/common/note-style.mjs'
 
 const ICONS = {
@@ -74,13 +70,13 @@ export function Back({ onBack, title }) {
  * Font: four fonts in a 2x2 grid, each written in its own lettering, and Bold. A note in another offered font
  * (Arial, from the API or MCP) shows that font first, checked, so the panel says what the canvas draws.
  */
-export function FontPanel({ style, onFont, onBold }) {
+export function FontPanel({ style, onFont, onBold, shelf = null }) {
   const current = style.font.mixed ? null : style.font.value
   const offered = offeredKeyFont(current)
   const fonts = offered ? [{ key: current, name: offered, family: offered }, ...FONTS] : FONTS
   return (
     <div>
-      <div className="sb-fonts" role="radiogroup" aria-label="Font">
+      {shelf ?? <div className="sb-fonts" role="radiogroup" aria-label="Font">
         {fonts.map((f) => (
           <button key={f.key} type="button" className="sb-font" role="radio" aria-checked={current === f.key}
             style={f.key === current && offered ? { gridColumn: '1 / -1' } : undefined}
@@ -89,7 +85,7 @@ export function FontPanel({ style, onFont, onBold }) {
             <span>{f.name}</span>
           </button>
         ))}
-      </div>
+      </div>}
       {current === 'other' && <p className="sb-value" style={{ margin: '8px 0 0' }}>This note uses another font until you pick one.</p>}
       <button type="button" className="sb-row" role="switch" aria-checked={Boolean(style.bold.value)} style={{ marginTop: 8, width: '100%' }}
         onClick={() => onBold(!style.bold.value)}>
@@ -99,59 +95,6 @@ export function FontPanel({ style, onFont, onBold }) {
           <span className="sb-switch" data-on={Boolean(style.bold.value)} aria-hidden />
         </span><span />
       </button>
-    </div>
-  )
-}
-
-/** Picture: search (on the server, behind the AI meter), pick one, or remove the one there. */
-export function PicturePanel({ hasPicture, onPick, onRemove, onRegister }) {
-  const [query, setQuery] = React.useState('')
-  const [results, setResults] = React.useState({ items: [], more: false, page: 0, query: '' })
-  const [busy, setBusy] = React.useState(false)
-  const [problem, setProblem] = React.useState('')
-  // a refusal by the meter (no Pro, the included amount used up): the pay sheet in place, then this search again
-  const [refused, setRefused] = React.useState(null)
-  const searchOffered = useOutsideSearch()
-  async function search(page = 0) {
-    const q = page === 0 ? query.trim() : results.query
-    if (!q || busy) return
-    setBusy(true)
-    setProblem('')
-    setRefused(null)
-    try {
-      const res = await Meteor.callAsync(CONSTANTS.methods.images.search, { query: q, page, shareId: slateHere() })
-      setResults((prev) => ({ items: page === 0 ? res.items : [...prev.items, ...res.items], more: res.more, page, query: q }))
-      if (!res.items.length && page === 0) setProblem('No pictures found. Try other words.')
-    } catch (err) {
-      if (err.error === 'register') onRegister?.()
-      setProblem(err.reason || 'Pictures could not be searched just now.')
-      if (err.details?.pay) setRefused({ error: err.error, reason: err.reason, details: err.details, page })
-    } finally { setBusy(false) }
-  }
-  return (
-    <div style={{ width: 300 }}>
-      {searchOffered === false && <p className="sb-value" style={{ margin: 0 }}>{SEARCH_NOT_HERE}</p>}
-      {searchOffered && <form className="sb-field" style={{ display: 'flex', gap: 6 }} onSubmit={(e) => { e.preventDefault(); search(0) }}>
-        <input type="search" aria-label="Search for a picture" placeholder="Search for a picture" value={query} data-autofocus=""
-          onChange={(e) => setQuery(e.target.value)} />
-        <button type="submit" className="sb-primary" disabled={busy || !query.trim()}>{busy ? 'Searching…' : 'Search'}</button>
-      </form>}
-      {searchOffered && <p className="sb-value" style={{ margin: '6px 0 0', fontSize: 12 }}>A search counts as AI use.</p>}
-      {problem && <p className="sb-error" role="alert">{problem}</p>}
-      {refused && <PayNotice plain refusal={refused} from="pictures" retry={() => search(refused.page)} />}
-      {results.items.length > 0 && (
-        <div className="sb-results" role="group" aria-label="Pictures found">
-          {results.items.map((item) => (
-            <button key={item.link} type="button" aria-label={`Use picture: ${item.title || 'untitled'}`} onClick={() => onPick(item)}>
-              <img src={item.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" />
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="sb-actions" style={{ marginTop: 8 }}>
-        {results.more && <button type="button" className="sb-quiet" disabled={busy} onClick={() => search(results.page + 1)}>More pictures</button>}
-        {hasPicture && <button type="button" className="sb-quiet" onClick={onRemove}>Remove picture</button>}
-      </div>
     </div>
   )
 }

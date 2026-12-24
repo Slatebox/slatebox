@@ -1,0 +1,119 @@
+// The finished designs in a person's own words (make/said.mjs, make/starters.mjs): what a sentence says, sorted; the designs
+// that fit it; and the plans that put one on a slate as real pages, the same from the page, the server and an open slate.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { loadContent } from 'slateboxjs/design'
+import { MAKE } from '../web/app/imports/api/common/make/list.mjs'
+import { saidOf } from '../web/app/imports/api/common/make/said.mjs'
+import { LOOK_NAMES } from '../web/app/imports/api/common/make/your-words.mjs'
+import { hasStarters } from '../web/app/imports/api/common/make/kinds.mjs'
+import { isStarter, loadStarter, pagedPlans, starterNames, startersFit, toldOf, wordStarter } from '../web/app/imports/api/common/make/starters.mjs'
+import { DESIGN_STARTERS } from '../web/app/imports/api/common/library-designs/index.mjs'
+
+const now = new Date(2026, 11, 22)
+await loadContent()
+for (const [text, occasion, parts, kind = null] of JSON.parse(readFileSync(new URL('./fixtures/make-door/said.json', import.meta.url), 'utf8'))) test(`said: "${text}"`, () => {
+  const said = saidOf(text, now, kind)
+  assert.equal(said.occasion, occasion)
+  assert.deepEqual(Object.fromEntries(Object.keys(parts).map((id) => [id, said.parts[id]])), parts)
+  if (!Object.keys(parts).length) assert.deepEqual(said.parts, {}, 'nothing is made up')
+})
+test('only designs that are ready are shown, and only for what is in the list', async () => {
+  const shown = new Set(DESIGN_STARTERS.map(({ slug }) => slug))
+  for (const { id } of MAKE) for (const name of starterNames(id)) { const one = await loadStarter(name); assert.ok(one.plain || shown.has(one.slug), name) }
+  for (const { id } of MAKE) assert.equal(hasStarters(id), starterNames(id).length > 0, id)
+  assert.equal(isStarter('invitation', 'unzipped'), false)
+  assert.equal(await loadStarter('nothing'), null)
+})
+test('what it is for comes first: a birthday shows no wedding', () => {
+  assert.deepEqual(startersFit('invitation', 'Wren and Otis, September 18', now).names, ['reef-knot', 'full-bloom', 'two-brushes'])
+  // the drawn ones for it, and looks made of their own words up to three: a fourth card is one drawn for them, so a row is full
+  assert.deepEqual(startersFit('invitation', 'Leo is turning 5', now).names, ['toasted', 'hat-dinosaur', 'paper-shapes'])
+  assert.deepEqual(startersFit('invitation', 'Ines is turning 40', now).names, ['toasted', 'paper-shapes', 'quiet-frame'], 'no dinosaur for a grown person')
+  assert.equal(startersFit('invitation', '', now).names.length, 7)
+  for (const { id } of MAKE) if (hasStarters(id)) for (const text of ['', 'a wedding, June 5', 'Lost dog, call 555 0142', 'Ana Ruiz is retiring']) assert.equal(startersFit(id, text, now).names.length % 4, 3, `${id}: ${text}`)
+})
+const LOOKS = ['big-words', 'paper-shapes', 'quiet-frame', 'evening', 'one-stem']
+test('no design drawn for one thing is shown for another: a memorial is quiet, a bake sale is no space night', () => {
+  assert.deepEqual(startersFit('invitation', 'A celebration of life for Joe Park, March 4, Grace Chapel', now).names, ['one-stem', 'evening', 'quiet-frame'])
+  for (const [kind, text] of [['invitation', 'Ana Ruiz is retiring, June 5'], ['invitation', 'Bat mitzvah for Noa Levi, April 10'], ['invitation', 'New Year’s Eve party at our place'], ['flyer', 'Lost dog, brown, call 555 0142'], ['flyer', 'Bake sale for the food bank, March 5'],
+    ['flyer', 'Yoga on Mondays at 6 pm, River Studio'], ['flyer', 'Parent evening at Maple Hill School, September 9'], ['poster', 'Recycling week for class 4B, May 3'], ['card', 'Get well soon, Bill'], ['business-card', 'Ana Ruiz, photographer, 555 0142'], ['post', 'We are open late on Fridays from May 2'], ['story', 'The new menu starts Monday']]) assert.ok(startersFit(kind, text, now).names.every((name) => LOOKS.includes(name)), text)
+  assert.equal(startersFit('poster', 'Space night at Maple Hill School, January 22', now).names[0], 'gym-planets')
+  assert.equal(startersFit('flyer', 'Alder & Finch is hiring a bookbinder', now).names[0], 'empty-seat')
+  assert.equal(startersFit('card', 'Thank you, Beatriz, for the sofa', now).names[0], 'wont-forget')
+  assert.equal(startersFit('business-card', 'Juno Park, walks dogs, 555 0142', now).names[0], 'long-leash')
+})
+const tell = async (kind, text, name = null) => { const { said, names } = startersFit(kind, text, now), made = wordStarter(await loadStarter(name ?? names[0]), kind, said); return { made, told: toldOf(made), on: made.starter.pages.filter(({ shape }) => shape.id === made.page || kind === 'card' || shape.id === 'us_back').flatMap(({ notes }) => notes.map(({ text: words }) => words).filter(Boolean)).join(' | ') } }
+test('what of theirs is not on it is said, never "every word you gave me"', async () => {
+  const tie = await tell('invitation', 'Wren and Otis are getting married, June 5, 3 pm, in the orchard, reply to 555 0142. Black tie. Parking at the church')
+  assert.deepEqual(tie.made.left, ['Black tie', 'Parking at the church'])
+  assert.match(tie.told, /^I left off “Black tie” and “Parking at the church”: say add “Black tie” and I will\./)
+  assert.doesNotMatch(tie.told, /Every word/)
+  const whole = await tell('invitation', 'Wren and Otis, Saturday, September 18 at half past four, in the orchard, reply by August 1 to wren@example.com')
+  assert.match(whole.told, /^Every word you gave me is on it\./)
+  const dishes = Array.from({ length: 8 }, (_, i) => `dish number ${i + 1} ${i + 5}`).join(', ')
+  assert.match((await tell('menu', `Ember Row: ${dishes}`, 'one-skewer')).told, /^I left off/)
+  assert.match((await tell('menu', `Ember Row: ${dishes}`)).told, /^Every word/, 'a menu with more dishes than the skewer holds is offered a list that holds them')
+})
+test('a page made of their own words holds all of them', async () => {
+  for (const [kind, text] of [['flyer', 'a flyer for our open day at Alder & Finch, October 8, four to eight, 22 Mill Lane, free coffee, bring your dog'], ['flyer', 'Lost dog, brown, answers to Biscuit, call 555 0142'], ['invitation', 'Wedding of Ana and Luis, June 5 at 4 pm, St Mary’s Church, then dinner at the Rex. RSVP by May 1 to ana@example.com'], ['invitation', 'A celebration of life for Joe Park, March 4 at 2 pm, Grace Chapel, no flowers please'],
+    ['business-card', 'Ana Ruiz, photographer, 555 0142, ana@example.com, River North'], ['menu', 'Casa Lupe: birria tacos 14, elote 6, ceviche 16'], ['post', 'We are open late on Fridays from May 2. Come by!'], ['card', 'Congratulations Leo on graduating. We are so proud of you. Love from Aunt May'], ['invitation', 'Quarterly planning day for the design team, January 14, Room 4']]) {
+    for (const look of ['big-words', 'quiet-frame']) { const { made, told, on } = await tell(kind, text, look); assert.deepEqual(made.left, [], `${look}: ${on}`); assert.doesNotMatch(told, /left off/) }
+  }
+})
+test('a card is signed the way they signed it', async () => {
+  const { on, made } = await tell('card', 'Congratulations Leo on graduating. We are so proud of you. Love from Aunt May', 'quiet-frame')
+  assert.ok(/of you\.? \| Love, Aunt May$/.test(on), on)
+  assert.deepEqual(made.left, [])
+})
+test('a day that does not add up is said, and only the date goes on', async () => {
+  const { told, on } = await tell('invitation', 'Jo and Max, Friday September 18, 4 pm, Oak Barn')
+  assert.match(told, /^September 18 is a Saturday, not a Friday\./)
+  assert.ok(on.includes('September 18') && !/Friday|Saturday/.test(on), on)
+  assert.match((await tell('invitation', 'Jo and Max, 5/6, Oak Barn')).told, /^I read 5\/6 as May 6, not June 5\./)
+})
+test('in another language none of our English stands beside their words', async () => {
+  for (const [text, joined] of [['Einladung zur Hochzeit von Anna und Ben am 5. Juni, Schloss Berg', 'und Ben'], ['invitación de boda para Ana y Luis, 5 de junio, 4 pm, en la playa', 'y Luis']]) {
+    const { on, told, made } = await tell('invitation', text, 'full-bloom')
+    assert.ok(on.includes(joined) && !/married|joining|and /i.test(on), on)
+    assert.deepEqual(made.added, [])
+    assert.doesNotMatch(told, /I kept/)
+  }
+  assert.ok(startersFit('invitation', 'Свадьба Анны и Ивана, 5 июня', now).names.every((name) => LOOKS.includes(name)))
+})
+test('their words, nothing of ours left in their place, and what is missing said', async () => {
+  const { said } = startersFit('invitation', 'Wren and Otis, September 18, in the orchard', now)
+  const made = wordStarter(await loadStarter('reef-knot'), 'invitation', said)
+  const words = made.starter.pages[0].notes.map(({ text }) => text).filter(Boolean)
+  assert.ok(words.includes('Wren') && words.includes('& Otis') && words.includes('Saturday, September 18') && words.includes('The orchard'))
+  assert.ok(!words.some((text) => /Nell|Boathouse|555/.test(text)))
+  assert.match(toldOf(made), /^You did not say what time it starts and who to reply to, and by when, so they are not on there\./)
+  assert.match(toldOf(made), /I kept “are tying the knot”/)
+  const none = wordStarter(await loadStarter('reef-knot'), 'invitation', saidOf('', now))
+  assert.equal(none.filled, false)
+})
+test('every design opens as real pages at their exact sizes, each part on its page, in one or two steps', async () => {
+  for (const { id } of MAKE) for (const name of starterNames(id)) {
+    const starter = await loadStarter(name)
+    const made = wordStarter(starter, id, saidOf('Wren and Otis, September 18, in the orchard', now))
+    const { plans, pages, open } = pagedPlans(made.starter, { first: made.page, prefix: 'a_', at: { x: 40, y: 60 } })
+    assert.ok(plans.length <= 2, `${name}: ${plans.length}`)
+    const slate = plans.reduce((s, plan) => applyPlanToJSON(s, plan, { requireMatches: true }).slate, { options: {}, nodes: [], associations: [] })
+    const byId = new Map(slate.nodes.map(({ options }) => [options.id, options]))
+    assert.equal(open, `a_${made.page}_page`, name)
+    assert.deepEqual([byId.get(open).x ?? byId.get(open).xPos, byId.get(open).y ?? byId.get(open).yPos], [40, 60], name)
+    for (const page of pages) assert.ok(byId.get(page).page?.w > 0 && byId.get(page).pageName, `${name} ${page}`)
+    for (const [key, options] of byId) if (!pages.includes(key)) {
+      assert.ok(pages.includes(options.pageId), `${name} ${key} is on a page`)
+      assert.equal(options.groupId ?? null, null)
+    }
+  }
+})
+
+test('the looks made of their own words are our own drawings, and credited', async () => {
+  const { looks } = JSON.parse(readFileSync(new URL('../web/app/imports/api/common/library-designs/CREDITS.json', import.meta.url)))
+  assert.deepEqual(Object.keys(looks.drawings).sort(), [...LOOK_NAMES].sort())
+  for (const kind of ['invitation', 'menu', 'card', 'business-card', 'post']) for (const { notes } of (await loadStarter('big-words')).example(kind).pages) for (const { fontFamily } of notes.map((note) => note.style ?? note)) if (fontFamily) assert.ok(looks.fonts.includes(fontFamily), fontFamily)
+})

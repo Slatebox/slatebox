@@ -14,6 +14,8 @@ import repoMaps from './repo-maps.mjs'
 import accounts from './accounts.mjs'
 import roster from './roster.mjs'
 import installs from './installs.mjs'
+import shapes from './shapes.mjs'
+import designs from './designs.mjs'
 
-export const INDEX_GROUPS = Object.freeze({ launch, publications, projects, slateApi, sweeps, learn, startup, slates, messages, email, repoMaps, accounts, roster, installs })
+export const INDEX_GROUPS = Object.freeze({ launch, publications, projects, slateApi, sweeps, learn, startup, slates, messages, email, repoMaps, accounts, roster, installs, shapes, designs })
 export const ALL_INDEXES = Object.freeze(Object.values(INDEX_GROUPS).flat())

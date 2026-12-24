@@ -1,0 +1,352 @@
+// A design run from start to Keep (web/app/server/design/runs.mjs, run-store.mjs): who pays and when, what a page is told,
+// Stop, a server that stops, a second Keep. The meter is the real one (meter-core.mjs, context.mjs) over an in-memory
+// store, the rows are scripts/fakes/mongo-memory.mjs, the painter is the server's, the model is a stand-in.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { createMemoryCollection } from './fakes/mongo-memory.mjs'
+import { NOW, meterWorld } from './fixtures/meter-world.mjs'
+import { chargeProviderCall, holdCharges, installMeter, runAIAction, settleCharges } from '../web/app/server/metering/context.mjs'
+import { METER_RATE_LIMITS } from '../web/app/server/metering/limits.mjs'
+import { aiPrice } from '../web/app/server/metering/prices.mjs'
+import { dayKey } from '../web/app/server/metering/policy.mjs'
+import { designContext } from '../web/app/server/exec/design-draft.mjs'
+import { kindIn } from '../web/app/server/design/given.mjs'
+import { tooDear } from '../web/app/server/design/budget.mjs'
+import { designConfig } from '../web/app/server/design/config.mjs'
+import { createRunStore, LEFT_MS, QUIET_MS } from '../web/app/server/design/run-store.mjs'
+import { createDesignRuns, placeOn } from '../web/app/server/design/runs.mjs'
+import { pictureOf, pixelsOf } from '../web/app/server/design/picture.mjs'
+import { watchDesign } from '../web/app/imports/api/common/design/watch.mjs'
+import { designEndWords, designStepWords, designWordNotes, keptReply } from '../web/app/imports/api/common/chat-words.mjs'
+import { previewArtwork, previewCaption, previewHeading } from '../web/app/imports/api/common/conversation-preview.mjs'
+import { REQUESTS, answers, standIn } from './design-steps-model.mjs'
+
+const PRICE = { inPerMillion: 0.07, outPerMillion: 0.35 }
+const ROUTES = { idea: { own: false, price: PRICE }, draw: { own: false, price: PRICE, sees: true }, look: { own: false, price: PRICE, sees: true } }
+const BOARD = { _id: 'b1', revision: 4, nodes: [{ options: { id: 'mine', text: 'Mine', xPos: 10, yPos: 20, width: 100, height: 60 }, relationships: { associations: [] } }] }
+const names = 'abcdefghij'
+let made = 0
+
+// Charges every call to the running request as req.js does, at Ember 1.1's price.
+function charging(model) {
+  let n = 0
+  return async (step, request, options) => {
+    const answer = await model.ask(step, request, options)
+    n += 1
+    if (answer?.usage) await chargeProviderCall({ ref: `call${made}-${n}`, provider: 'x', model: 'm', usage: answer.usage, costMicros: Math.ceil(answer.usage.inputTokens * PRICE.inPerMillion + answer.usage.outputTokens * PRICE.outPerMillion) })
+    return answer
+  }
+}
+
+async function world({ which = 'bakery', overrides, meter = {}, config = {}, now, routes = ROUTES, overspent = async () => false, rows = createMemoryCollection('designRuns'), beatMs = 5 } = {}) {
+  installMeter(null)
+  const w = meter ? await meterWorld(meter) : null
+  const store = createRunStore(rows, { ...(now && { now }) })
+  const model = standIn(which, overrides)
+  const runs = createDesignRuns({ store, metered: (opts, fn) => runAIAction({ feature: 'design', kind: 'ai', ...opts }, fn), holdCharges, settleCharges, overspent, ask: charging(model), picture: pictureOf, pixels: pixelsOf, examples: async () => [], beatMs, warn() {} })
+  // page: their page asks after the run until it ends, as watch.mjs does; false: it was closed
+  const start = async ({ page = true, ...more } = {}) => {
+    made += 1
+    const id = `run${String(made).padStart(14, names)}`
+    const message = REQUESTS[which]
+    const { done } = await runs.start({ id, userId: 'u1', boardId: 'b1', shareId: 's1', message, design: designContext(kindIn(message), message, BOARD, new Date('2026-12-21')), config: designConfig({ design: { steps: config } }, null, () => {}), routes, ...more })
+    let seen = 0
+    const asking = page && setInterval(() => { runs.read({ id, userId: 'u1', seen }).then((now) => { seen = now?.n ?? seen }, () => {}) }, 3)
+    if (asking) done.then(() => {}, () => {}).finally(() => clearInterval(asking))
+    return { id, done }
+  }
+  return { w, store, rows, runs, model, start }
+}
+const free = { person: { included: false }, address: '203.0.113.9' }
+const agentDay = (w) => w.stores.counters.get(`user:u1:${dayKey(NOW)}`) ?? {}
+const kinds = (w) => [...w.events.values()].reduce((all, event) => ({ ...all, [event.route]: (all[event.route] ?? 0) + 1 }), {})
+
+test('a design is one free request, charged once there is something to show, and its hold goes back', async () => {
+  const { w, runs, start } = await world({ meter: free })
+  const { id, done } = await start()
+  assert.equal((await runs.read({ id, userId: 'u1' })).state, 'running')
+  await done
+  const end = await runs.read({ id, userId: 'u1' })
+  assert.deepEqual([end.state, end.n >= 1, end.label], ['made', true, 'post'])
+  const day = agentDay(w)
+  assert.equal(day.allowance_agent, 1)
+  assert.ok(day.agentMicros > 0 && day.agentMicros <= 40_000)
+  assert.equal(day.agentHeldMicros || 0, 0)
+  assert.deepEqual(Object.keys(kinds(w)), ['allowance'])
+  assert.equal([...w.events.values()].reduce((sum, event) => sum + event.costMicros, 0), day.agentMicros, 'every call is counted once')
+})
+
+test('a run that never had a design costs the person nothing: not a cent, not a request; Slatebox\'s cost is on its own line', async () => {
+  for (const overrides of [{ idea: () => ({ message: { content: 'no' }, usage: { inputTokens: 3000, outputTokens: 500 } }) }, { idea: () => ({ toolCall: { name: 'design_ideas', arguments: { question: 'What day is it?', words: [], ideas: [] } }, usage: { inputTokens: 3000, outputTokens: 60 } }) }]) {
+    for (const meter of [free, { person: { included: true } }, { person: { included: false }, wallet: { paidMicros: 5_000_000 } }]) {
+      const { w, runs, start } = await world({ meter, overrides })
+      const before = JSON.stringify(w.wallet() ?? null)
+      const { id, done } = await start()
+      await done
+      assert.match((await runs.read({ id, userId: 'u1' })).state, /none|question/)
+      assert.deepEqual(Object.keys(kinds(w)), ['absorbed'])
+      const day = agentDay(w)
+      assert.deepEqual([day.allowance_agent || 0, day.agentMicros || 0, day.agentHeldMicros || 0, day.freeMicros || 0, day.heldMicros || 0], [0, 0, 0, 0, 0])
+      if (meter.wallet) assert.equal(w.wallet().paidMicros, JSON.parse(before).paidMicros)
+    }
+  }
+})
+
+test('failing on purpose is not free for ever: past the day\'s misses, or our own ceiling, a run is charged as any request', async () => {
+  const overrides = { idea: () => ({ message: { content: 'no' }, usage: { inputTokens: 3000, outputTokens: 500 } }) }
+  const { w, start } = await world({ meter: { person: { included: true } }, overrides, config: { freeMisses: 2 } })
+  for (let i = 0; i < 3; i += 1) await (await start()).done
+  assert.equal(kinds(w).absorbed, 4)
+  assert.equal(kinds(w).free, 2)
+  const full = await world({ meter: { person: { included: true } }, overrides, overspent: async () => true })
+  await (await full.start()).done
+  assert.deepEqual(Object.keys(kinds(full.w)), ['free'])
+})
+
+test('the meter says no before anything is sent, and nothing is left behind', async () => {
+  const { rows, model, start } = await world({ meter: { person: { included: false, emailVerified: true, freeStopped: true } } })
+  await assert.rejects(start(), (error) => typeof error.error === 'string')
+  assert.equal(model.sent.length, 0)
+  assert.equal(await rows.countDocuments({}), 0)
+  const wait = await world({ meter: free })
+  await assert.rejects(wait.start({ slot: async () => { throw Object.assign(new Error('wait'), { error: 'busy' }) } }), { error: 'busy' })
+  assert.equal(wait.model.sent.length, 0)
+  assert.equal(agentDay(wait.w).allowance_agent || 0, 0, 'a request that had to wait is not used up')
+})
+
+test('Stop: no more is sent, the best so far stays, and a run nobody asks after stops by itself', async () => {
+  let shown
+  const first = new Promise((resolve) => { shown = resolve })
+  const slow = (info) => new Promise((resolve) => { shown(); setTimeout(() => resolve(undefined), 40) })
+  const { runs, model, start } = await world({ meter: free, overrides: { draw: slow } })
+  const { id, done } = await start()
+  await first
+  assert.equal(await runs.stop({ id, userId: 'someone else' }), false)
+  assert.equal(await runs.stop({ id, userId: 'u1' }), true)
+  await done
+  const end = await runs.read({ id, userId: 'u1' })
+  assert.deepEqual([end.state, end.reason, end.n], ['made', 'stopped', 1])
+  assert.ok(model.count.draw <= 2 && !model.count.pick)
+
+  let at = NOW
+  const left = await world({ meter: null, now: () => at, overrides: { draw: () => { at += LEFT_MS + 1000; return new Promise((r) => { setTimeout(() => r(undefined), 40) }) } } })
+  const run = await left.start({ page: false })
+  await run.done
+  assert.equal(left.model.count.finish, undefined)
+  assert.ok(!left.model.count.pick, 'the page was closed: nothing more is spent')
+})
+
+const secondsPass = (at) => { const clock = setInterval(() => { at.now += 5000 }, 5); return () => clearInterval(clock) }
+const nothingPaid = (w) => { const day = agentDay(w); assert.deepEqual([day.allowance_agent || 0, day.agentMicros || 0, day.agentHeldMicros || 0], [0, 0, 0]); assert.deepEqual(Object.keys(kinds(w)), ['absorbed']) }
+
+test('a design their page never had costs them nothing: the page was closed, or Stop came first', async () => {
+  // closed right after asking: a design is made, and nobody ever asks for it
+  const at = { now: NOW }
+  const closed = await world({ meter: free, now: () => at.now })
+  const { id, done } = await closed.start({ page: false })
+  const stop = secondsPass(at)
+  await done
+  stop()
+  nothingPaid(closed.w)
+  assert.equal(await closed.store.unmade('u1'), 1, 'it counts toward the day\'s free ones')
+  assert.equal((await closed.store.read(id, 'u1')).sent, undefined)
+
+  // Stop with nothing on the screen, and a design ready before the run's server next looks
+  const slow = await world({ meter: free, beatMs: 60_000, overrides: { idea: () => new Promise((resolve) => { setTimeout(() => resolve(undefined), 60) }) } })
+  const run = await slow.start({ page: false })
+  assert.equal((await slow.runs.read({ id: run.id, userId: 'u1' })).n, 0)
+  await slow.runs.stop({ id: run.id, userId: 'u1' })
+  await run.done
+  const end = await slow.runs.read({ id: run.id, userId: 'u1' })
+  assert.deepEqual([end.state, end.reason, end.n, end.canvas], ['none', 'stopped', 0, undefined], 'nothing is added after Stop')
+  nothingPaid(slow.w)
+})
+
+test('a design that is done before the page asks again is charged when the page has it, once', async () => {
+  const { w, runs, start } = await world({ meter: free, beatMs: 20 })
+  const { id, done } = await start({ page: false })
+  let now = await runs.read({ id, userId: 'u1', seen: 99 })
+  while (!now.n) { await new Promise((r) => { setTimeout(r, 5) }); now = await runs.read({ id, userId: 'u1', seen: 99 }) }
+  assert.equal(agentDay(w).agentMicros || 0, 0, 'made, and not yet theirs')
+  assert.ok((await runs.read({ id, userId: 'u1' })).canvas)
+  await done
+  assert.equal(agentDay(w).allowance_agent, 1)
+  assert.equal([...w.events.values()].reduce((sum, event) => sum + event.costMicros, 0), agentDay(w).agentMicros)
+  assert.deepEqual(Object.keys(kinds(w)), ['allowance'])
+})
+
+test('a row that can no longer be read never holds a run open for good, and charges nobody', { timeout: 20_000 }, async (t) => {
+  const { w, store, start } = await world({ meter: free })
+  const { now } = Date
+  let ahead = 0
+  t.mock.method(Date, 'now', () => now() + ahead)
+  const { show } = store
+  store.show = async (...args) => { const on = await show(...args); store.beat = async () => { ahead += LEFT_MS; throw new Error('no database') }; return on }
+  const { done } = await start({ page: false })
+  await done
+  nothingPaid(w)
+})
+
+test('Keep saves the version on the screen while a newer one is on its way', async () => {
+  const { runs, store, start } = await world({ meter: null, overrides: { pick: () => new Promise((resolve) => { setTimeout(() => resolve(undefined), 60) }) } })
+  const { id, done } = await start({ page: false })
+  let screen = null
+  let coming = null
+  const watch = watchDesign({ everyMs: 2, shareId: 's1', id, onState: (state) => { screen = state }, call: async (name, _share, _id, seen) => {
+    if (name.endsWith('designStop')) return runs.stop({ id, userId: 'u1' })
+    const answer = await runs.read({ id, userId: 'u1', seen })
+    if (seen && answer.n > seen) { coming = answer.n; await new Promise(() => {}) }
+    return answer
+  } })
+  await watch.first
+  while (!coming) await new Promise((r) => { setTimeout(r, 3) })
+  watch.leave()
+  const kept = await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n: screen.n })
+  const { versions } = await store.read(id, 'u1')
+  assert.ok(coming > screen.n)
+  assert.notDeepEqual(versions[screen.n].notes, versions[coming].notes)
+  const colors = (notes) => notes.map((note) => note.style.backgroundColor)
+  assert.deepEqual(colors(kept.writes[0].input.plan.operations), colors(versions[screen.n].notes))
+  await done
+})
+
+test('a price the ceiling does not cover is known before anything starts; Ember 1.1 has its own in the list', () => {
+  const config = designConfig({}, null)
+  const at = (model) => { const { inPerMillion, outPerMillion } = aiPrice(model); return { idea: { inPerMillion, outPerMillion }, draw: { inPerMillion, outPerMillion } } }
+  assert.deepEqual(at('muse-ember-1.1').idea, PRICE)
+  assert.equal(tooDear(config, at('muse-ember-1.1')), null)
+  assert.equal(tooDear(config, at('muse-ember-1.0')), null)
+  for (const model of ['claude-sonnet-4-6', 'google/gemini-3.5-flash', 'a model nobody priced']) assert.match(tooDear(config, at(model)), /the ceiling is \$0\.040: enter each model's price/)
+  assert.equal(tooDear({ ...config, ceilingMicros: 300_000 }, at('claude-sonnet-4-6')), null)
+  assert.equal(tooDear(config, { idea: null, draw: null }), null, 'an own key and a server without a meter have no price to pass')
+})
+
+test('a new design stops the one before it', async () => {
+  const { runs, start } = await world({ meter: null, overrides: { draw: () => new Promise((r) => { setTimeout(() => r(undefined), 30) }) } })
+  const one = await start()
+  const two = await start()
+  await Promise.all([one.done, two.done])
+  assert.equal((await runs.read({ id: one.id, userId: 'u1' })).reason, 'stopped')
+  assert.notEqual((await runs.read({ id: two.id, userId: 'u1' })).reason, 'stopped')
+})
+
+test('a server that stops in the middle: what it had is offered, by any other server', async () => {
+  let at = NOW
+  const rows = createMemoryCollection('designRuns')
+  const { store } = await world({ meter: null, now: () => at, rows })
+  await store.open({ id: 'r1', userId: 'u1', boardId: 'b1', shareId: 's1', message: 'x', label: 'post', page: { x: 0, y: 0, id: 'design-page' } })
+  await store.show('r1', { n: 1, stage: 'first', notes: [{ kind: 'add_nodes', count: 1, ids: ['page'], shape: 'rectangle', text: '', x: 0, y: 0, width: 100, height: 100, style: {} }], words: [] })
+  const other = await world({ meter: null, now: () => at, rows })
+  assert.equal((await other.runs.read({ id: 'r1', userId: 'u1' })).state, 'running')
+  at += QUIET_MS + 1
+  const now = await other.runs.read({ id: 'r1', userId: 'u1' })
+  assert.deepEqual([now.state, now.n, now.canvas.nodes.length], ['made', 1, 1])
+  assert.equal(await other.runs.read({ id: 'r1', userId: 'u2' }), null, 'nobody else\'s')
+})
+
+test('Keep saves what is on the screen, once, beside what the slate holds by then; a run is over once kept', async () => {
+  const { runs, store, start } = await world({ meter: null })
+  const { id, done } = await start()
+  await done
+  const seen = await runs.read({ id, userId: 'u1' })
+  // a later version lands that the page has not drawn
+  await store.show(id, { n: seen.n + 1, stage: 'better', notes: [], words: [] })
+  const kept = await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n: seen.n })
+  const [write] = kept.writes
+  assert.equal(kept.writes.length, 1)
+  assert.equal(write.input.expectedRevision, 4)
+  const { slate } = applyPlanToJSON({ options: {}, nodes: structuredClone(BOARD.nodes) }, write.input.plan)
+  assert.equal(slate.nodes.length - 1, seen.canvas.nodes.length)
+  assert.deepEqual(slate.nodes.slice(1).map((node) => node.options), seen.canvas.nodes.map((node) => node.options), 'the same notes, in the same places, as the preview drew')
+  assert.ok(slate.nodes[1].options.xPos >= 110)
+  // pressed twice, and once more after the save, when the slate holds the design itself
+  const twice = await runs.kept({ id, userId: 'u1', board: { ...BOARD, revision: 5, nodes: slate.nodes }, shareId: 's1', n: seen.n })
+  assert.deepEqual([twice.writes, twice.execId], [kept.writes, kept.execId])
+  await runs.saved({ id, userId: 'u1' })
+  assert.equal((await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n: seen.n })).kept, true)
+  assert.equal(await runs.kept({ id, userId: 'u2', board: BOARD, shareId: 's1', n: seen.n }), null)
+  assert.equal(await runs.kept({ id, userId: 'u1', board: { ...BOARD, _id: 'b2' }, shareId: 's2', n: seen.n }), null)
+  for (const n of [undefined, null, 0, -1, 99, '1', { $ne: 1 }]) assert.equal(await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n }), null, 'a version nobody made')
+})
+
+test('Keep in the middle of a run stops it, and a save that was refused can be made again', async () => {
+  const { runs, start, model } = await world({ meter: null, overrides: { pick: () => new Promise((r) => { setTimeout(() => r(undefined), 25) }) } })
+  const { id, done } = await start()
+  let now = await runs.read({ id, userId: 'u1' })
+  while (!now.n) { await new Promise((r) => { setTimeout(r, 10) }); now = await runs.read({ id, userId: 'u1' }) }
+  const one = await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n: now.n })
+  await runs.unkeep({ id, userId: 'u1' })
+  const again = await runs.kept({ id, userId: 'u1', board: { ...BOARD, revision: 9 }, shareId: 's1', n: now.n })
+  assert.deepEqual([one.writes[0].input.expectedRevision, again.writes[0].input.expectedRevision], [4, 9])
+  await done
+  assert.ok(!model.count.repairs)
+})
+
+test('two designs on one slate never share an id or a place', () => {
+  assert.deepEqual(placeOn({ nodes: [] }), { x: 0, y: 0, id: 'design-page' })
+  const first = { options: { id: 'design-page', xPos: 0, yPos: 0, width: 1080, height: 1350 } }
+  assert.deepEqual(placeOn({ nodes: [first, { options: { id: 'design-page-w1', xPos: 5, yPos: 5, width: 10, height: 10 } }] }), { x: 1160, y: 0, id: 'design-page-of2' })
+})
+
+// ---- the page's side -----------------------------------------------------------------------------------------------------------
+
+test('the page follows a run: the first whole design, better ones, the end; a lost answer is asked for again', async () => {
+  const told = [{ state: 'running', step: 'idea', n: 0 }, new Error('offline'), { state: 'running', step: 'draw', n: 1, canvas: 'one', labels: ['A'], ours: null }, { state: 'running', step: 'look', n: 1 }, { state: 'made', step: 'done', n: 3, canvas: 'three', labels: ['A'], ours: 'B' }]
+  const asked = []
+  const states = []
+  const run = watchDesign({ call: async (...args) => { asked.push(args); const next = told.shift(); if (next instanceof Error) throw next; return next }, shareId: 's1', id: 'r1', everyMs: 0, onState: (state) => states.push(state) })
+  assert.equal((await run.first).canvas, 'one')
+  const end = await run.done
+  assert.deepEqual([end.canvas, end.ours, end.running], ['three', 'B', false])
+  assert.deepEqual(asked.map((args) => args[3]), [0, 0, 0, 1, 1])
+  assert.equal(states[2].canvas, 'one', 'an answer with no picture leaves the last one')
+  const gone = watchDesign({ call: async (name) => { if (name.endsWith('Progress')) throw Object.assign(new Error('x'), { error: 'unavailable' }) }, shareId: 's1', id: 'r1', everyMs: 0 })
+  assert.deepEqual([(await gone.done).state, (await gone.first).reason], ['none', 'lost'])
+})
+
+test('too many asking from one address: the page waits as it is told and goes on, however often', async () => {
+  const waits = []
+  let asked = 0
+  const run = watchDesign({ shareId: 's1', id: 'r1', everyMs: 1000, wait: async (ms) => { waits.push(ms) }, call: async () => {
+    asked += 1
+    if (asked === 1) return { state: 'running', step: 'draw', n: 1, canvas: 'one', labels: [] }
+    if (asked < 30) throw Object.assign(new Error('slow down'), { error: 'too-many-requests', details: { timeToReset: asked === 2 ? 4000 : 55_000 } })
+    return { state: 'made', step: 'done', n: 2, canvas: 'two', labels: [], left: ['Union Hall'] }
+  } })
+  const end = await run.done
+  assert.deepEqual([end.state, end.canvas, end.left], ['made', 'two', ['Union Hall']])
+  assert.deepEqual([waits[0], waits[1]], [1000, 2000], 'once a second until there is one to look at, then every two')
+  assert.ok(waits[2] >= 4000 && waits[2] <= 5000)
+  assert.ok(waits.slice(3, 30).every((ms) => ms === 10_000), 'never so long that the server thinks the page was closed')
+  const rule = (per) => METER_RATE_LIMITS.find((each) => each.method === 'canvasConversation.designProgress' && each.per === per).count
+  assert.ok(rule('user') >= 60 && rule('address') >= 40 * 60, 'a class of forty behind one address, each asking every second')
+})
+
+test('leaving stops the run, once, and nothing more is told', async () => {
+  const calls = []
+  const run = watchDesign({ call: async (name) => { calls.push(name); return { state: 'running', step: 'idea', n: 0 } }, shareId: 's1', id: 'r1', everyMs: 1, onState: () => {} })
+  await new Promise((r) => { setTimeout(r, 15) })
+  run.leave(); run.leave()
+  await run.done
+  assert.equal(calls.filter((name) => name.endsWith('designStop')).length, 1)
+})
+
+test('what the conversation says is plain, and a design is previewed as it will be', () => {
+  assert.equal(designStepWords('idea'), 'Finding an idea…')
+  assert.deepEqual(designWordNotes({ ours: 'See you there.', left: ['Dana Reyes', 'No dogs allowed'] }), ['I wrote one line for you: “See you there.”', 'Not on it, from what you gave: Dana Reyes; No dogs allowed. Add it after you keep this, or ask again.'])
+  assert.deepEqual([designWordNotes({}), designWordNotes({ ours: null, left: [] })], [[], []])
+  assert.match(designStepWords('look', { shown: true }), /You can keep this one now/)
+  assert.equal(designEndWords({ state: 'question', question: 'What day?' }), 'What day?')
+  assert.match(designEndWords({ state: 'none', label: 'flyer' }), /couldn't finish the flyer/)
+  assert.equal(keptReply({ format: 'design', title: 'flyer', labels: ['a'] }), 'Added the flyer. Every word and shape on it can be changed.')
+  assert.equal(previewHeading({ format: 'design', provider: 'ai', title: 'flyer' }), 'Agent preview · Flyer')
+  const node = { options: { id: 'design-page', text: '', xPos: 100, yPos: 50, width: 400, height: 500, backgroundColor: '#c8372d', borderWidth: 0 }, relationships: { associations: [] } }
+  const art = previewArtwork({ nodes: [node], links: [], design: { x: 100, y: 50, width: 400, height: 500 } })
+  const page = art.notes.find((note) => note.options.id === 'preview-design-page')
+  assert.deepEqual([page.options.opacity, page.options.borderStyle, page.options.backgroundColor], [undefined, undefined, '#c8372d'])
+  assert.deepEqual(art.bounds, { x: 90, y: 40, width: 420, height: 520 })
+  assert.ok(previewCaption(art.bounds).options.yPos < 40)
+  assert.equal(previewArtwork({ nodes: [node], links: [] }).notes[0].options.borderStyle, 'dashed', 'any other drawing keeps its look')
+  assert.ok(answers.WORDS.bakery.length)
+})

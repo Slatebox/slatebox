@@ -21,7 +21,7 @@ import { BOARD_GAP, boardBoxes, slateBoards } from '../../imports/api/common/sla
 import { boardRoom } from '../board-room.mjs'
 import { boardChromeBox } from 'slateboxjs/workshops/model'
 import { ECOSYSTEM_PAGE_ID } from '../../imports/api/common/welcome-ecosystem.mjs'
-import { measuredIn } from './drawing-keep-clear.mjs'
+import { measuredIn, onPageOf } from './drawing-keep-clear.mjs'
 
 /** The space kept between the moved drawing and a note or board it passes. */
 const GAP = 48
@@ -130,7 +130,8 @@ export function besideBoardsOffset(group, areas, notes = []) {
  * that made notes is given the place they were drawn at, moved: its x and y, and the arrangement and gap it was
  * laid out with, so the notes it makes keep their layout; a connected note keeps the note it grows from. A plan
  * whose new notes come from anything else (a stroke, a copy) is left as it is, and so is one that says what its notes
- * are in 3D (note key solid): a part stays where its measurements put it. `changes` says what was done.
+ * are in 3D (note key solid): a part stays where its measurements put it. A drawing made for a page of a design (its
+ * notes name the page) stays on that page, over what stands there. `changes` says what was done.
  */
 export function besideBoardsPlan(plan, slate, { apply, areas = keepClearAreas(slate) } = {}) {
   const same = { plan, changes: [] }
@@ -140,7 +141,7 @@ export function besideBoardsPlan(plan, slate, { apply, areas = keepClearAreas(sl
   try { result = apply(plan) } catch { return same } // the plan is checked, and refused, where it is saved
   const before = new Set((slate?.nodes || []).map(idOf))
   const made = (result?.slate?.nodes || []).filter((node) => !before.has(idOf(node)))
-  if (!made.length) return same
+  if (!made.length || made.every((node) => onPageOf(slate, node))) return same
   if (measuredIn(plan, result, made.map((node) => ({ id: idOf(node), box: boxOf(node) })).filter((note) => note.box)).size) return same
   const offset = besideBoardsOffset(made.map(boxOf), areas, (slate?.nodes || []).map(boxOf))
   if (!offset) return same

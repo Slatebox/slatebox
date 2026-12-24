@@ -18,7 +18,11 @@
 //     on purpose (a panel behind its words) stay as they were; the notes already on the slate
 //     never move, the new ones move down past them. A note the plan makes a part in 3D (note key solid), and every new
 //     note lying over one (the plate a hole is cut in), stays where and as big as the plan says: its measurements are
-//     the point of it.
+//     the point of it. A panel the model drew behind notes grows with
+//     them, keeping the margin it had below them, and what stood below the panel moves down by as
+//     much, so words never run off the page they were written on (sentence test, 2026-12-21).
+//   - Words nobody can see. opacity is the whole note's, its words too: a note written with words and
+//     opacity 0 (meaning no fill) keeps its words and has no fill instead.
 //
 // Pure: a plan in, a plan out. The input is not changed.
 import { notePos } from 'slateboxjs/operations'
@@ -100,8 +104,13 @@ export function fitModelPlan(plan, nodes = []) {
       const text = unescapeModelText(op.text)
       if (text !== op.text) {
         changes.push(`Operation ${index + 1} text: escaped line breaks read as line breaks.`)
-        return { ...op, text }
+        op = { ...op, text }
       }
+      if (text.trim() && op.style?.opacity === 0) {
+        changes.push(`Operation ${index + 1} opacity 0 would hide its words: the note has no fill instead.`)
+        op = { ...op, style: { ...op.style, opacity: 1, backgroundColor: 'transparent' } }
+      }
+      return op
     }
     if (op.kind === 'update_nodes' && op.changes && typeof op.changes.text === 'string') {
       const text = unescapeModelText(op.changes.text)
@@ -141,6 +150,24 @@ export function fitModelPlan(plan, nodes = []) {
       }
     }
     settled.push(note)
+  }
+
+  // Each panel that held notes as placed, the innermost first, reaches past them again by the margin it had.
+  const inside = (outer, inner) => outer !== inner && inner.original.width * inner.original.height < outer.original.width * outer.original.height &&
+    inner.original.x >= outer.original.x && inner.original.y >= outer.original.y &&
+    inner.original.x + inner.original.width <= outer.original.x + outer.original.width && inner.original.y + inner.original.height <= outer.original.y + outer.original.height
+  const bottom = (box) => box.y + box.height
+  for (const panel of [...free].sort((a, b) => a.original.width * a.original.height - b.original.width * b.original.height)) {
+    const held = free.filter((note) => inside(panel, note))
+    const lowest = held.length ? Math.max(...held.map((note) => bottom(note.box))) : -Infinity
+    if (lowest <= bottom(panel.box)) continue
+    const margin = Math.min(MIN_GAP * 3, Math.max(0, bottom(panel.original) - Math.max(...held.map((note) => bottom(note.original)))))
+    const grown = Math.ceil(lowest + margin - bottom(panel.box))
+    const below = free.filter((note) => note !== panel && !held.includes(note) && !inside(note, panel) && note.original.y >= bottom(panel.original) &&
+      note.original.x < panel.original.x + panel.original.width && panel.original.x < note.original.x + note.original.width)
+    panel.box.height += grown
+    const shift = new Set(below.flatMap((note) => [note, ...free.filter((each) => inside(note, each))]))
+    for (const note of shift) if (note.box.y < bottom(panel.box) + MIN_GAP) note.box.y += grown
   }
 
   for (const { index, original, box } of free) {

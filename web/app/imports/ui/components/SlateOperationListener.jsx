@@ -6,11 +6,13 @@ import { SlateOperationRuns } from '../../api/common/models'
 import executeSlateOperations from '../../api/client/executeSlateOperations'
 import { drawBubble } from '../../api/client/drawBubble.mjs'
 import { bubbleOfPlan } from '../../api/common/comment-bubble.mjs'
+import { knowsFonts } from '../../api/client/planFonts.mjs'
 import { waitForRun } from '../../api/client/waitForRun.mjs'
 import { appliesToCanvas, askWhileOpen, runPlan, runsSince } from '../../api/common/slate-operation-runs.mjs'
 import { exportForSave } from '../../api/client/saveSlateLite'
 import { foldIntoBase, foldOptionsIntoBase, optionsOfPlan, removedByRun } from '../../api/common/slate-save-patch.mjs'
 import { isOwnRun } from '../../api/client/ownRuns.mjs'
+import { runDrawn } from '../../api/client/keptElsewhere.mjs'
 
 // The notes as this page has them, by id, as text: to see what a run it drew changed.
 function notesAsText(slate) {
@@ -63,18 +65,21 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           // A comment bubble someone started is nobody's step here: it goes when its comments do.
           const bubble = bubbleOfPlan(runPlan(run))
           const own = !bubble && await isOwnRun(slate, run)
-          // The page as it is right before the drawing (not before that wait, which can take seconds: what the person
+          // (a font from after this page was opened: the plan kept without it)
+          const plan = await knowsFonts(runPlan(run)) ? runPlan(run) : run.plan
+          if (!plan.operations.length) return
+          // The page as it is right before the drawing (not before those waits, which can take seconds: what the person
           // changed meanwhile is theirs to save), and of its settings only those the run's plan changes (an
           // infographic's record, a background), so a setting the person changes while it is drawn is still sent.
           const before = slate.saveBase ? notesAsText(slate) : null
-          const settings = optionsOfPlan(runPlan(run))
+          const settings = optionsOfPlan(plan)
           const settingsBefore = slate.saveBase && settings.size ? exportForSave(slate).options || {} : null
           let drawing
           try {
             drawing = bubble ? drawBubble(slate, bubble) : executeSlateOperations({
               as: own ? 'own' : 'others',
               slate,
-              plan: runPlan(run),
+              plan,
               userMessage: run.userMessage || '',
               // A saved run's plan is already carried out: ids it names that
               // this canvas already holds were made by that run.
@@ -101,7 +106,7 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           slate.onRunDrawn?.() // 3D reads the slate again (SolidStage)
           if (before && slate.saveBase) {
             const after = exportForSave(slate).nodes || []
-            const removed = removedByRun(runPlan(run), [...before.values()].map((note) => JSON.parse(note)), after)
+            const removed = removedByRun(plan, [...before.values()].map((note) => JSON.parse(note)), after)
             const drawn = after.filter((note) => before.get(note?.options?.id) !== JSON.stringify(note))
             const added = drawn.map((note) => note?.options?.id).filter((one) => one && !slate.saveBase.notes.has(one))
             foldIntoBase(slate.saveBase, drawn, removed)
@@ -112,6 +117,8 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
             onRun?.(added, removed, reworded)
           }
           if (settingsBefore && slate.saveBase) foldOptionsIntoBase(slate.saveBase, settingsBefore, exportForSave(slate).options || {}, settings)
+          // All of it is on this page: a Keep on another page asks nothing more of this one (keptElsewhere.mjs).
+          if (plan === runPlan(run) && outcome === 'finished') runDrawn(slate, run.revision)
         })
       },
     })

@@ -22,14 +22,18 @@ import { toolLines } from '../../imports/api/common/interview.mjs'
 import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
 import { keywordPlan } from '../../imports/api/common/first-slate.mjs'
 import {
-  ASK_TOOL_NAME, AUTO_GO, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, slateBoardKinds, START_LIMITS, START_OPENING, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, mustPlan, readStartTurn, talkWords,
+  ASK_TOOL_NAME, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, slateBoardKinds, START_LIMITS, START_OPENING, START_TALK_WORDS, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, isGoOn, mustPlan, readStartTurn, talkWords,
 } from '../../imports/api/common/start-interview.mjs'
 import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
+import { DESIGN_LABELS, designOf, designNamed, designRoom, opensDesign, plainDesign } from '../../imports/api/common/design/request.mjs'
 import { fitPlanToKind, namedKindOf, planKindProblem } from '../../imports/api/common/start-kind.mjs'
+import { designPlan } from '../../imports/api/common/design/start-plan.mjs'
 import { siteHostsFromTurns } from '../common/site-reader.mjs'
-import { chipFor, guessLines, nameCandidates } from '../common/site-guess.mjs'
+import { chipFor, guessLines, nameCandidates, occasion } from '../common/site-guess.mjs'
 import { TILE_WORDS, validTileId } from '../../imports/api/common/personal-tiles.mjs'
 import { rejectionOf } from '../methods/ai/rejection.mjs'
+import { abortWords } from '../methods/ai/abort-words.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { usSpellingTurn } from '../../imports/api/common/us-spelling.mjs'
 import { wrapData } from '../ai-control/render.mjs'
@@ -83,7 +87,7 @@ export const TALK_ASK_PARAMETERS = Object.freeze({
   },
 })
 /** Slate mode's plan parameters with the board kinds this server offers (slateBoardKinds). */
-export const talkPlanParameters = (kinds = SLATE_BOARD_KINDS) => Object.freeze({
+export const talkPlanParameters = (kinds = SLATE_BOARD_KINDS, designs = designHere()) => Object.freeze({
   ...PLAN_PARAMETERS,
   properties: {
     ...PLAN_PARAMETERS.properties,
@@ -92,7 +96,12 @@ export const talkPlanParameters = (kinds = SLATE_BOARD_KINDS) => Object.freeze({
     boards: {
       ...PLAN_PARAMETERS.properties.boards,
       maxItems: START_LIMITS.talkBoards,
-      items: { ...PLAN_PARAMETERS.properties.boards.items, properties: { ...PLAN_PARAMETERS.properties.boards.items.properties, kind: { type: 'string', enum: [...kinds] } } },
+      items: { ...PLAN_PARAMETERS.properties.boards.items, properties: {
+        ...PLAN_PARAMETERS.properties.boards.items.properties,
+        kind: { type: 'string', enum: [...kinds] },
+        // set when the slate is something to post, hand out, hang up, send or wear: the agent's word is what makes it a design
+        ...(designs && { design: { type: 'array', maxItems: 4, items: { type: 'string', enum: [...DESIGN_LABELS] }, description: 'Only for a flyer, a card or the like (something to post, hand out, hang up, send or wear): its kind.' } }),
+      } },
     },
   },
 })
@@ -124,7 +133,7 @@ export function talkValues({ site = '', siteNote = '', guesses = [] } = {}) {
   const note = typeof siteNote === 'string' ? siteNote.trim() : ''
   const maybe = Array.isArray(guesses) && guesses.length ? guessLines(guesses) : ''
   return {
-    maxBoards: START_LIMITS.talkBoards, planBy: START_LIMITS.talkPlanBy, icons: iconLines(), infographics: infographicsHere(),
+    maxBoards: START_LIMITS.talkBoards, planBy: START_LIMITS.talkPlanBy, icons: iconLines(), infographics: infographicsHere(), designs: designHere(),
     hasSite: Boolean(read), hasSiteNote: Boolean(note), hasGuesses: Boolean(maybe),
     ...(read && { site: read }), ...(note && { siteNote: note }), ...(maybe && { guesses: maybe }),
   }
@@ -154,7 +163,7 @@ export function guessTurn(turn, guesses) {
 export function talkRequest({ site = '', siteNote = '', guesses = [], history = [], message, planNow = false, text = promptText } = {}) {
   const planOnly = mustPlan(history, planNow, { slateMode: true })
   // the kind they named (a mind map, an org chart, a kanban): a plan that builds something else is asked for again
-  const named = namedKindOf([...history, { role: 'user', content: message }])
+  const named = kindAsked([...history, { role: 'user', content: message }])
   const { ask, plan } = talkTools(text)
   const first = history.length === 0
   const tail = planOnly ? text('start.talk.plan', { maxBoards: START_LIMITS.talkBoards, infographics: infographicsHere() }) : first ? text('start.interview.first') : ''
@@ -175,7 +184,7 @@ export function talkRequest({ site = '', siteNote = '', guesses = [], history = 
       try {
         const turn = readStartTurn({ toolCall, text: textOf(answer) }, { planOnly, slateMode: true })
         if (guessing && turn.kind !== 'ask') throw new StartError('invalid-answer', `Call ${ASK_TOOL_NAME} and ask which site they mean.`)
-        const misfit = turn.kind === 'plan' ? planKindProblem(turn.plan, named) : null
+        const misfit = turn.kind === 'plan' && !designOfPlan(turn.plan) ? planKindProblem(turn.plan, named) : null
         if (misfit) throw new StartError('invalid-answer', misfit)
         return null
       } catch (error) {
@@ -186,6 +195,22 @@ export function talkRequest({ site = '', siteNote = '', guesses = [], history = 
     },
   }
 }
+
+// Everything about designs in a talk is off with the design studio (design/flag.mjs): it then goes as it did before there were any.
+/** The design an agent's plan makes, by its own answer, or null: it stands, whatever the words name. */
+export const designOfPlan = (plan) => (designHere() ? designOf(plan?.boards?.find((board) => board.design)?.design) : null)
+// Whether a talk is about a design: what the agent's latest plan makes (as planTurnText writes it), and before any plan what
+// the first message opens with.
+const PLANNED = /^I proposed this plan: /
+const PLANNED_DESIGN = new RegExp(`\\((?:${DESIGN_LABELS.join('|')})(?:, (?:${DESIGN_LABELS.join('|')}))*\\): `)
+function aboutDesign(turns) {
+  if (!designHere()) return false
+  const plan = turns.findLast((turn) => turn.role === 'assistant' && PLANNED.test(turn.content))
+  return plan ? PLANNED_DESIGN.test(plan.content) : opensDesign(turns.find((turn) => turn.role === 'user')?.content)
+}
+// The kind a talk names (a mind map, a kanban), for a plan that is no design. A first message that was plainly a design named
+// that design and nothing else.
+const kindAsked = (turns) => namedKindOf(designHere() ? turns.filter((turn) => !plainDesign(turn.content)) : turns)
 
 /** The status line the server writes for a site it read, or could not (never the model's words). */
 export function siteStatusLine(digest) {
@@ -260,7 +285,7 @@ export const fallsBack = (answer) => Boolean(answer?.abort && !answer.disabled &
  * words. → { key, job, with, title } | null when nothing they said names a job (`orTeam`: the team board then).
  */
 export function talkFallback(turns, { orTeam = false } = {}) {
-  const said = (Array.isArray(turns) ? turns : []).filter((turn) => turn?.role === 'user' && typeof turn.content === 'string' && turn.content.trim() && turn.content !== AUTO_GO).map((turn) => turn.content.trim())
+  const said = (Array.isArray(turns) ? turns : []).filter((turn) => turn?.role === 'user' && typeof turn.content === 'string' && turn.content.trim() && !isGoOn(turn.content)).map((turn) => turn.content.trim())
   const plan = keywordPlan(said.join('\n'), { orTeam, title: said[0] || '' })
   return plan ? { key: plan.key, job: plan.job, with: plan.with, title: plan.title } : null
 }
@@ -319,12 +344,21 @@ export function createStartInterview(deps) {
     if (off) throw new StartError('turned-off', offWords(off.message), 403)
     if (await deps.modelMissing(user._id)) throw new StartError('no-model', START_WORDS.noModel, 409)
     const words = message.trim()
+    const turns = [...history, { role: 'user', content: words }]
+    // The first message, when it is plainly a design ("make me a flyer for our bake sale"), is planned from its own words with
+    // no model asked. Everything else, and every later message, is the agent's to read: its latest answer stands.
+    const first = history.length === 0 && designHere() ? plainDesign(words) : null
+    // what they said, for a design's brief: every turn of theirs but the page's own "go ahead"; after "that is too long, send me
+    // the final words", what they sent since
+    const tooLong = START_TALK_WORDS.designLong.split('{kind}')[0]
+    const theirs = turns.slice(turns.findLastIndex((turn) => turn.role === 'assistant' && turn.content.startsWith(tooLong)) + 1).filter((turn) => turn.role === 'user' && !isGoOn(turn.content)).map((turn) => turn.content)
     try {
       await deps.allowed(user)
     } catch (refusal) {
       // a guest out of agent turns still gets a working board from their words (never a one-note slate); the refusal
       // still says how to go on (save the account to keep tailoring it)
-      const plan = user.isAnonymous ? await addFallback(user, input.shareId, [...history, { role: 'user', content: words }], { orTeam: true }) : null
+      // (a talk about a flyer is never answered with a task board)
+      const plan = user.isAnonymous && !aboutDesign(turns) ? await addFallback(user, input.shareId, turns, { orTeam: true }) : null
       // the page says the board is there (START_TALK_WORDS.guestBoard) beside the way on
       if (plan && refusal && typeof refusal === 'object') refusal.details = { ...(refusal.details || {}), fallback: plan }
       throw refusal
@@ -334,16 +368,16 @@ export function createStartInterview(deps) {
     const siteStatus = []
     const sites = []
     try {
+      if (first) return await keepPlan(designPlan(theirs, first), words.slice(0, START_LIMITS.summary))
       const turn = await deps.run(user._id, async () => {
         // the sites the person named (their own turns only: a chip they tapped is their words), read or from the cache
-        const turns = [...history, { role: 'user', content: words }]
         let site = ''
         const notes = []
         const named = siteHostsFromTurns(turns)
         // their first words name a brand but no site ("explanation for k12 architecture"): find the sites it may mean
         // (k12.io, k12.com) before the agent's first turn, so the agent offers them instead of guessing what the name is
         let guesses = []
-        if (deps.siteReader?.guess && history.length === 0 && !named.length && !planNow) {
+        if (deps.siteReader?.guess && !(designHere() && (designNamed(words) || occasion(words))) && history.length === 0 && !named.length && !planNow) {
           const names = nameCandidates(words)
           if (names.length) {
             const found = await deps.siteReader.guess(names, { userId: user._id, guest: Boolean(user.isAnonymous), address: principal?.address ?? null }, words)
@@ -367,7 +401,7 @@ export function createStartInterview(deps) {
         if (answer?.abort) {
           if (answer.disabled) throw new StartError('turned-off', offWords(answer.abortMessage), 403)
           if (answer.unusable && !answer.chosenLabel) throw new StartError('no-model', START_WORDS.noModel, 409)
-          if ((answer.capability || answer.unusable) && answer.abortMessage) throw new StartError('reply-unavailable', answer.abortMessage, 409)
+          if (abortWords(answer)) throw new StartError('reply-unavailable', abortWords(answer), 409)
           throw new StartError('reply-unavailable', START_WORDS.failed, 409)
         }
         try {
@@ -386,21 +420,31 @@ export function createStartInterview(deps) {
       deps.talk.event?.(user, 'start-site', sites)
       if (turn === FALLBACK) {
         // the agent could not answer: the job board their words name, on this slate, instead of an error
-        const plan = await addFallback(user, input.shareId, [...history, { role: 'user', content: words }])
+        const plan = aboutDesign(turns) ? null : await addFallback(user, input.shareId, turns)
         if (!plan) throw new StartError('reply-unavailable', START_WORDS.failed, 409)
         return { fallback: 'job', plan, siteStatus }
       }
       if (turn.kind === 'ask') return { reply: turn.question, ...(turn.suggestions && { suggestions: turn.suggestions }), siteStatus }
+      const design = designOfPlan(turn.plan)
+      // a design keeps their words; what the agent learned on a site they named goes under them
+      const read = design && sites.find((site) => site.ok)
+      if (design) return await keepPlan(designPlan(theirs, design, { plan: turn.plan, site: read ? { host: read.host, says: turn.plan.boards.find((board) => board.design).brief } : null }), turn.summary)
       // the kind they named wins: when the agent's plan (after its retry) still builds something else, the plan is
       // made to fit (their mind map as the slate's drawing, their kanban as a component), never kept as it was
-      const turns = [...history, { role: 'user', content: words }]
-      const named = namedKindOf(turns)
+      const named = kindAsked(turns)
       const said = [...turns].reverse().find((t) => t.role === 'user' && namedKindOf([t]))?.content ?? words
       const { plan } = fitPlanToKind(turn.plan, named, said)
-      await deps.talk.savePlan(user, input.shareId, { plan, summary: turn.summary, turns: history.filter((t) => t.role === 'user').length + 1 })
-      return { plan, siteStatus }
+      return await keepPlan({ ...plan, boards: plan.boards.map(({ design: _none, ...board }) => board) }, turn.summary)
     } finally {
       await release()
+    }
+
+    // the plan, kept on the slate; a design whose words are more than one page's brief holds is asked for shorter ones
+    async function keepPlan(plan, summary) {
+      const long = plan.boards.find((board) => board.brief === null)
+      if (long) return { reply: talkWords('designLong', { kind: long.design[0], max: designRoom(designOf(long.design)).toLocaleString('en-US') }), siteStatus }
+      await deps.talk.savePlan(user, input.shareId, { plan, summary, turns: history.filter((t) => t.role === 'user').length + 1 })
+      return { plan, siteStatus }
     }
   }
 
@@ -452,7 +496,7 @@ export function createStartInterview(deps) {
           if (answer?.abort) {
             if (answer.disabled) throw new StartError('turned-off', offWords(answer.abortMessage), 403)
             if (answer.unusable && !answer.chosenLabel) throw new StartError('no-model', START_WORDS.noModel, 409)
-            if ((answer.capability || answer.unusable) && answer.abortMessage) throw new StartError('reply-unavailable', answer.abortMessage, 409)
+            if (abortWords(answer)) throw new StartError('reply-unavailable', abortWords(answer), 409)
             throw new StartError('reply-unavailable', START_WORDS.failed, 409)
           }
           try {
