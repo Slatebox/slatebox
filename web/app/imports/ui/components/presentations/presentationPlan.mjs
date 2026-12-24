@@ -542,6 +542,47 @@ export function planKey(layout) {
   return `${hash.toString(36)}.${parts.length}`
 }
 
+/** Every note of a layout by id: under which note, its words, its box and turn, from the notes' own corner (a style's art moves the corner a browser measures from). */
+function notesFromCorner(layout) {
+  const notes = new Map()
+  const visit = (nodes, parent) => (nodes || []).forEach((node) => {
+    if (node?.nodeId == null) return
+    const box = node.metrics?.bbox || {}
+    notes.set(String(node.nodeId), { parent, words: String(node.description || ''), at: [box.x, box.y, box.width, box.height, node.metrics?.rotation].map((value) => Number(value) || 0) })
+    visit(node.childrenNodes, String(node.nodeId))
+  })
+  visit(layout?.nodes, '')
+  const corner = [0, 1].map((axis) => [...notes.values()].reduce((least, { at }) => Math.min(least, at[axis]), Infinity))
+  notes.forEach((one) => corner.forEach((from, axis) => { one.at[axis] -= from }))
+  return notes
+}
+
+/** Whether two layouts hold the same notes: their words, connections and places (within SAME_PLACE units). */
+const SAME_PLACE = 5
+function sameNotes(one, other) {
+  const [a, b] = [notesFromCorner(one), notesFromCorner(other)]
+  return a.size === b.size && a.size > 0 && [...a].every(([id, note]) => {
+    const now = b.get(id)
+    return now && now.parent === note.parent && now.words === note.words && now.at.every((value, i) => Math.abs(value - note.at[i]) <= SAME_PLACE)
+  })
+}
+
+/**
+ * Whether a deck's plan was made for this slate. `drawn` is there for a slate that wears a style: its layout with the
+ * style's notes counted, as plans were kept by before those were left out (such a plan still counts). A plan made
+ * before the style was worn is the same slate when the person's own notes are (its kept layout says).
+ */
+function plannedFor(deck, layout, drawn) {
+  if (deck.layoutKey === planKey(layout)) return true
+  if (!drawn) return false
+  if (deck.layoutKey === planKey(drawn)) return true
+  let was = deck.presentationData
+  if (typeof was === 'string') {
+    try { was = JSON.parse(was) } catch { return false }
+  }
+  return sameNotes(was, layout)
+}
+
 // Earlier library posters came with a single whole-page framing. Rebuild
 // that placeholder from the live slate without replacing an authored deck.
 export function isPagePlaceholder(deck) {
@@ -557,8 +598,9 @@ export function isPagePlaceholder(deck) {
  * one a person edited and a copy of a library presentation (libraryCopy: the deck as it was
  * published, with its look) are kept (completeDeck brings them up to date when they are played).
  * options.prompts: the presentation prompts' versions the server plans with now (promptsKey).
+ * options.drawn: the layout with a worn style's notes, when the slate wears one (plannedFor).
  */
-export function needsPlan(deck, layout = null, { prompts } = {}) {
+export function needsPlan(deck, layout = null, { prompts, drawn = null } = {}) {
   if (!deck?.viewpoints?.length) return true
   if (deck.automatic) return true
   if (deck.isPublished || deck.libraryCopy || changedByHand(deck)) return false
@@ -567,7 +609,7 @@ export function needsPlan(deck, layout = null, { prompts } = {}) {
   // server passes the versions it plans with now ('' while every one is built in)
   if (prompts !== undefined && (deck.promptsKey || '') !== prompts) return true
   // A plan made for this very slate is kept; the slate changed since, it is planned again.
-  if (deck.layoutKey && layout) return deck.layoutKey !== planKey(layout)
+  if (deck.layoutKey && layout) return !plannedFor(deck, layout, drawn)
   return Boolean(layout) && slateMovedOn(deck, layout)
 }
 
@@ -578,9 +620,9 @@ export function needsPlan(deck, layout = null, { prompts } = {}) {
  * on from the one it was planned for (`layout`: the slate as Present measured it now); a deck saved without a key, by
  * the notes it shows (slateMovedOn).
  */
-export function deckBehindSlate(deck, layout) {
+export function deckBehindSlate(deck, layout, { drawn = null } = {}) {
   if (!deck?.viewpoints?.length || !layout) return false
-  if (deck.layoutKey) return deck.layoutKey !== planKey(layout)
+  if (deck.layoutKey) return !plannedFor(deck, layout, drawn)
   return slateMovedOn(deck, layout)
 }
 

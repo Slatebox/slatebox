@@ -112,7 +112,7 @@ export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', 
  * captions (a deck that wears a style). Empty when the slate has no presentation.
  */
 export async function presentationSteps({ shareId, slateJSON, call }) {
-  const { playableDeck } = await import('../presentations/presentationBake.mjs')
+  const { picturesShowCaptions, playableDeck } = await import('../presentations/presentationBake.mjs')
   // Your own latest deck, else the slate's published one: the deck the agents' export takes too.
   const plays = (p) => Array.isArray(p?.viewpoints) && p.viewpoints.length > 0
   const own = await call('presentations.forPlayer', { slateShareId: shareId, asPublished: false })
@@ -131,7 +131,7 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
   // The words go with their steps only when the player plays a step for each of the deck's.
   const points = Array.isArray(row.viewpoints) && row.viewpoints.length === deck?.steps?.length ? row.viewpoints : []
   const said = notesForSteps(points, row.speakerNotes)
-  const worn = Boolean(row.style?.id)
+  const shown = picturesShowCaptions(row)
   return (deck?.steps || []).map((step, i) => ({
     box: step.box || null,
     fill: step.camera?.fill,
@@ -142,7 +142,7 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
     kicker: String(points[i]?.kicker || ''),
     caption: String(points[i]?.narrative || ''),
     speakerNotes: said[i] || '',
-    captionAsText: !worn,
+    captionAsText: !shown,
   }))
 }
 

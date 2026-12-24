@@ -61,7 +61,7 @@ import { completeDeck, isTrivialLayout, planFailureReason, presentedDeck, publis
 import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from './presentations/presentationPushIns.mjs'
-import { hasStyleOriginal, isBakedDeck, ownNotesOf, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
+import { hasStyleOriginal, isBakedDeck, ownLayout, ownNotesOf, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
 import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
 import { missingNotes, sameOrient, stageCopy, whenDrawn } from './presentations/stageCopy.mjs'
 import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
@@ -302,6 +302,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     }
   }, [containerRef.current, curPresentation.orientData])
 
+  // The slate as a plan sees it: without a worn style's own title cards, captions and art.
+  const asPlanned = (layout) => ownLayout(layout, (noteId) => (slate.v2 || slate).nodes?.one?.(noteId)?.options)
+
   // A deck replaces the one being played, from its start (the overview).
   const applyDeck = (deck) => {
     keptDeck.current = Boolean(deck.kept)
@@ -353,11 +356,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           }
         }
         const preziData = surface.layout
+        const ownData = asPlanned(preziData)
 
         // Install a complete local presentation before asking for a better one. Presentation
         // rendering must not depend on a provider key or a saved deck, and the local sequence
         // stays playable while the planner works.
-        const fallback = buildFallbackPresentation(preziData, slate.options.name, { scenes })
+        const fallback = buildFallbackPresentation(ownData, slate.options.name, { scenes })
         // A workshop's local sequence plays as a styled deck that keeps its lanes in the host's order: a title, a
         // push-in per lane, a pull-back and an ending (workshopDeck), as the server's plan of it does. It plays over
         // the board's own drawing, dressed in the deck's style (the slate's, else the workshop style: boardDress).
@@ -370,11 +374,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // The local deck, styled: the slate's kind picks its style, composed at once (no AI). A
         // workshop (its lanes are drawn by the host, not notes) and a slate of one or two notes
         // play over the slate's SVG instead.
-        const styledOK = !scenes.length && !isTrivialLayout(preziData)
+        const styledOK = !scenes.length && !isTrivialLayout(ownData)
         // An infographic slate plays section group by section group over its own notes (presentationInfographic.mjs),
         // wherever it is: the infographics switch gates only making new ones, never how a slate plays.
         const graphic = infographicDeck(slate)
-        const local = !graphic && styledOK ? pushInDeckRecord({ layout: preziData, name: slate.options.name, scenes }) : null
+        const local = !graphic && styledOK ? pushInDeckRecord({ layout: ownData, name: slate.options.name, scenes }) : null
         const localLook = graphic ? { deck: graphic, direction: null, style: graphic.style } : local ? { direction: local.direction, style: local.style } : null
         // A kept deck plays in its kept style, boards or not: a style the slate wears is on the
         // slate itself, so its deck is the camera over the slate's notes, lanes and cards included.
@@ -423,7 +427,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               isTemplate: slate.options.basedOnTemplate,
               name: slate.options.name,
             },
-            presentationData: JSON.stringify(preziData),
+            presentationData: JSON.stringify(ownData),
+            ...(ownData !== preziData && { drawnData: JSON.stringify(preziData) }),
             useInfographicSteps: Boolean(graphic),
           }
         ), PLAN_TIMEOUT_MS, 'Slatebox took too long to plan this slate.')
@@ -707,7 +712,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             refinementMessage,
             slateChanged,
             // The slate as it is drawn now: the refined plan is checked against it.
-            presentationData: JSON.stringify(presentationData || curPresentation.presentationData),
+            presentationData: JSON.stringify(asPlanned(presentationData || curPresentation.presentationData)),
           }
         )
       } catch (err) {

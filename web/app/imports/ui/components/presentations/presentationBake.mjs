@@ -765,6 +765,34 @@ export const ownNotesOf = (slateJSON) => {
 }
 
 /**
+ * A layout as the browser measures it (extractPresentationLayout), as a plan should see it: a worn style's own notes
+ * (its title cards, captions, art) are no stops, and the person's notes have the size and turn they had before the
+ * style, so wearing one does not look like a changed slate. `noteOf(id)` → the note's options. A note connected under
+ * one of the style's notes takes its place. → the same layout when nothing on it is a style's.
+ */
+export function ownLayout(layout, noteOf) {
+  let dressed = false
+  const walk = (nodes) => (nodes || []).flatMap((node) => {
+    const options = node?.nodeId == null ? null : noteOf(String(node.nodeId))
+    const below = walk(node?.childrenNodes)
+    if (options?.styleRole) {
+      dressed = true
+      return below
+    }
+    const box = node?.metrics?.bbox
+    if (!options?.styleBase || !box) return [{ ...node, childrenNodes: below }]
+    const back = unworn(options)
+    const width = num(back.width)
+    const height = num(back.height)
+    dressed = true
+    return [{ ...node, childrenNodes: below, metrics: { ...node.metrics, rotation: Math.ceil(angleOf(back.rotate)),
+      bbox: { x: box.x + (num(box.width) - width) / 2, y: box.y + (num(box.height) - height) / 2, width, height } } }]
+  })
+  const nodes = walk(layout?.nodes)
+  return dressed && nodes.length ? { ...layout, nodes } : layout
+}
+
+/**
  * The deck for a slate that wears no style (or a deck saved before styles were worn): the camera
  * over the slate's own notes, nothing added. Each step frames its notes and lights them.
  * `viewpoints` are the saved steps ({ nodeIds, narrative, duration }).
@@ -814,6 +842,12 @@ export function revertedPresentation(back, kept = null, ...fallbackSteps) {
 
 /** Whether a saved presentation row plays a worn style's deck (so a revert of its slate must put it back). */
 export const playsWornStyle = (row) => isBakedDeck(row?.deck) && Boolean(row.deck.style || row.style)
+
+/**
+ * Whether a presentation's pictures already show its captions: only a worn style has them, as notes on the slate. A
+ * style that is only named (planned, asked for, never worn) shows none, so an export writes them itself.
+ */
+export const picturesShowCaptions = (row) => Boolean(row?.style?.id) && isBakedDeck(row.deck)
 
 /**
  * The deck the player plays for a presentation as it is saved: a worn style's deck as is; any

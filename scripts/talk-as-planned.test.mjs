@@ -1,0 +1,127 @@
+// A talk is planned from the person's own notes. A style worn on the slate adds notes of its own (title cards, captions,
+// art) and sizes or tilts the person's: that is not a changed slate, so the deck stays. And an export writes a
+// presentation's captions itself unless its pictures already show them.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { makeDeckFile } from '../web/app/server/actions/presentations.mjs'
+import { readZip } from '../web/app/server/diagram-import/zip.mjs'
+import { presentationSteps } from '../web/app/imports/ui/components/slate/slatePdf.js'
+import { ownLayout, picturesShowCaptions, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { deckBehindSlate, needsPlan, planKey, PLAN_VERSION } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
+import { STYLE_IDS } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
+
+const LONG = 'Put two hives by the pond, close to the old stone wall and the path that leads down to the orchard, before the first warm week of spring'
+const note = (id, xPos, yPos, text, extra = {}, to = null) => ({
+  options: { id, xPos, yPos, width: 180, height: 90, text, fontSize: 18, shape: 'rectangle', backgroundColor: '#eeeeee', fontColor: '#222222', ...extra },
+  relationships: { associations: to ? [{ parentId: id, childId: to }] : [] },
+})
+const bees = () => ({
+  _id: 's1', shareId: 'abc', options: { name: 'Bees', containerStyle: { backgroundColor: '#ffffff' } },
+  nodes: [note('a', 100, 100, 'Why bees matter', {}, 'b'), note('b', 400, 120, LONG, {}, 'c'), note('c', 700, 100, 'Plant wildflowers', { shape: 'ellipse' }),
+    note('d', 400, 400, 'Count visits', { rotate: { rotationAngle: 10 } })],
+})
+/** The engine's layout (Presentation.extractPresentationLayout): every note that can be selected, from the drawing's corner. */
+const cents = (value) => Number(value.toFixed(2))
+const measured = (slate) => {
+  const stops = slate.nodes.filter(({ options }) => !options.isLocked)
+  const left = Math.min(...slate.nodes.map(({ options }) => options.xPos)) - 20
+  const top = Math.min(...slate.nodes.map(({ options }) => options.yPos)) - 20
+  const byId = new Map(stops.map((one) => [one.options.id, one]))
+  const under = (one) => one.relationships.associations.filter((a) => a.parentId === one.options.id && byId.has(a.childId)).map((a) => a.childId)
+  const children = new Set(stops.flatMap(under))
+  const read = (one) => ({
+    nodeId: one.options.id, description: one.options.text || '',
+    metrics: { rotation: Math.ceil(one.options.rotate?.rotationAngle || 0), bbox: { x: cents(one.options.xPos - left), y: cents(one.options.yPos - top), width: cents(one.options.width), height: cents(one.options.height) } },
+    childrenNodes: under(one).map((id) => read(byId.get(id))),
+  })
+  return { nodes: stops.filter(({ options }) => !children.has(options.id)).map(read) }
+}
+const planned = (slate) => {
+  const drawn = measured(slate)
+  const own = ownLayout(drawn, (id) => slate.nodes.find(({ options }) => options.id === id)?.options)
+  return { own, drawn: own === drawn ? null : drawn }
+}
+const idsOf = (nodes) => nodes.flatMap((one) => [one.nodeId, ...idsOf(one.childrenNodes)]).sort()
+const deckOf = (layout, extra = {}) => ({ planVersion: PLAN_VERSION, viewpoints: [{ nodeIds: ['a', 'b', 'c', 'd'] }], presentationData: JSON.stringify(layout), layoutKey: planKey(layout), ...extra })
+
+test('a slate that wears nothing is measured as before', () => {
+  assert.deepEqual(planned(bees()), { own: measured(bees()), drawn: null })
+})
+
+for (const id of STYLE_IDS) {
+  test(`a deck stays when its slate wears ${id}`, () => {
+    const before = planned(bees())
+    const { slate, deck } = wearStyle(bees(), { id }, { name: 'Bees' })
+    const { own, drawn } = planned(slate)
+    assert.ok(drawn && idsOf(drawn.nodes).length > 4, 'the style has notes of its own that can be selected')
+    assert.deepEqual(idsOf(own.nodes), ['a', 'b', 'c', 'd'])
+    const kept = { ...deckOf(before.own), deck, style: { id }, viewpoints: deck.steps }
+    assert.equal(needsPlan(kept, own, { drawn }), false, 'planned by Present before the style was worn')
+    assert.equal(needsPlan({ ...kept, layoutKey: null }, own, { drawn }), false, 'made by an agent, without a key')
+    assert.equal(deckBehindSlate({ ...kept, isPublished: true }, own, { drawn }), false)
+  })
+}
+
+test('a deck stays wherever its notes are: turning a note back leaves fractions of a unit', () => {
+  for (let at = 0; at < 40; at += 1) {
+    const slate = () => ({ ...bees(), nodes: bees().nodes.map((one, i) => ({ ...one, options: { ...one.options, xPos: 100 + i * 305 + at * 2.5, yPos: 95 + (i % 2) * 115 + at * 1.25, width: 175 } })) })
+    const { slate: dressed, deck } = wearStyle(slate(), { id: 'neon' })
+    const { own, drawn } = planned(dressed)
+    assert.equal(needsPlan({ ...deckOf(planned(slate()).own), deck, style: { id: 'neon' } }, own, { drawn }), false, `place ${at}`)
+  }
+})
+
+test('a deck kept by the older key, which counted the style\'s notes, still counts', () => {
+  const { own, drawn } = planned(wearStyle(bees(), { id: 'neon' }).slate)
+  const older = { ...deckOf(drawn), presentationData: null }
+  assert.equal(needsPlan(older, own, { drawn }), false)
+  assert.equal(needsPlan(deckOf(measured(bees())), measured(bees())), false, 'and on a slate without a style nothing changes')
+})
+
+test('a slate that did change is planned again, with a style or without', () => {
+  const { slate, deck } = wearStyle(bees(), { id: 'neon' })
+  const kept = { ...deckOf(planned(bees()).own), deck, style: { id: 'neon' }, viewpoints: deck.steps }
+  const changed = (change) => {
+    const now = structuredClone(slate)
+    change(now.nodes, now.nodes.find(({ options }) => options.id === 'c').options)
+    const { own, drawn } = planned(now)
+    return [needsPlan(kept, own, { drawn }), needsPlan({ ...kept, layoutKey: null }, own, { drawn })]
+  }
+  assert.deepEqual(changed((nodes) => nodes.push(note('e', 900, 400, 'Harvest in fall'))), [true, true], 'a new note')
+  assert.equal(changed((_, c) => { c.text = 'Plant clover' })[0], true, 'other words')
+  assert.equal(changed((_, c) => { c.xPos += 300 })[0], true, 'a note moved')
+})
+
+test('a note connected under one of the style\'s notes is still planned', () => {
+  const { slate } = wearStyle(bees(), { id: 'neon' })
+  const card = slate.nodes.find(({ options }) => options.styleRole && !options.isLocked)
+  card.relationships.associations.push({ parentId: card.options.id, childId: 'a' })
+  assert.deepEqual(idsOf(planned(slate).own.nodes), ['a', 'b', 'c', 'd'])
+})
+
+const SAID = ['Bees feed the orchard', 'Two hives by the pond']
+const plain = (style) => ({ _id: 'p', userId: 'u', name: 'Bees', style, viewpoints: SAID.map((narrative, i) => ({ nodeIds: ['ab'[i]], narrative, duration: 4000 })) })
+const worn = () => {
+  const { slate, deck } = wearStyle(bees(), { id: 'neon' }, { name: 'Bees' })
+  return [{ _id: 'p', userId: 'u', name: 'Bees', style: { id: 'neon' }, deck, viewpoints: deck.steps }, { ...slate, _id: 's1', shareId: 'abc' }]
+}
+
+test('a PowerPoint file has the captions, once: as text unless the pictures show them', async () => {
+  const words = async (row, slate) => {
+    const file = await makeDeckFile({ userId: 'u' }, {}, slate, row, 'pptx', Date.now() + 90000)
+    return [...readZip(Buffer.from(file.bytes))].filter(([name]) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).map(([, open]) => [...Buffer.from(open()).toString().matchAll(/<a:t>([^<]*)/g)].map((m) => m[1]).join(' '))
+  }
+  assert.deepEqual(await words(plain(null), bees()), SAID)
+  assert.deepEqual(await words(plain({ id: 'neon' }), bees()), SAID, 'a style that is only named')
+  assert.ok((await words(...worn())).every((one) => one === ''), 'a worn style shows them itself')
+})
+
+test('the browser\'s own export follows the same rule', async () => {
+  const stepsOf = (row, slateJSON) => presentationSteps({ shareId: 'abc', slateJSON, call: async () => ({ presentations: [row] }) })
+  for (const [row, slate, asText] of [[plain(null), bees(), true], [plain({ id: 'neon' }), bees(), true], [...worn(), false]]) {
+    const steps = await stepsOf(row, slate)
+    assert.ok(steps.length >= 2)
+    assert.ok(steps.every((step) => step.captionAsText === asText), `${row.style?.id ?? 'no style'}, worn ${Boolean(row.deck)}`)
+    assert.equal(picturesShowCaptions(row), !asText)
+  }
+})

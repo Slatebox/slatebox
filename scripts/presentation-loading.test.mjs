@@ -293,7 +293,7 @@ test('the Refine wand glows when the slate changed since a kept deck was planned
 
 test('Present wires the glow: the kept deck answers slateChanged, the presenter shows it and a refine clears it', () => {
   const server = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
-  assert.match(server, /const kept = await loadPresentation\(args\)\n[^\n]*\n\s*return kept && \{ \.\.\.kept, slateChanged: deckBehindSlate\(current, layout\) \}/)
+  assert.match(server, /const kept = await loadPresentation\(args\)\n[^\n]*\n\s*return kept && \{ \.\.\.kept, slateChanged: deckBehindSlate\(current, layout, \{ drawn \}\) \}/)
   const present = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
   assert.match(present, /refineGlow\(analyzedChange\.current, getPrezis\.slateHasChangedSincePresentationWasCreated\)/)
   assert.match(present, /const result = await analyze\(\)\n\n\s*if \(result && isMounted\) \{\n[^\n]*\n\s*analyzedChange\.current = result\.slateChanged === true\n\s*setSlateHasChangedSincePresentationWasCreated\(analyzedChange\.current\)/)
