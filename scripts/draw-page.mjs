@@ -29,6 +29,8 @@ export const PUBLIC = join(app, 'public/draw-link')
 export const LIST = join(app, 'server/first-load/draw-files.mjs')
 const ENTRIES = { page: 'imports/api/client/draw-page/page.entry.mjs', layout: 'imports/api/client/draw-page/layout.entry.mjs', code: 'imports/api/client/draw-page/code.entry.mjs' }
 
+// What the engine fetches only once a slate has the pages of a design. A diagram of /draw has none, so its file goes without them.
+const LATER = ['design', 'design-content', 'view-*']
 const sha = (value) => createHash('sha256').update(value).digest('hex')
 
 const GROWTH = 'imports/api/common/growth.mjs'
@@ -110,7 +112,8 @@ async function write() {
       const out = join(dir, `${name}.js`)
       const esbuild = (cwd, ...args) => execFileSync('npx', ['--yes', `esbuild@${ESBUILD_VERSION}`, '--bundle', '--platform=browser', '--target=es2022', '--charset=utf8', '--legal-comments=none', '--log-level=warning', ...args], { cwd, stdio: ['ignore', 'inherit', 'inherit'] })
       // joined first with the icon list left out, then again beside the cut one
-      esbuild(app, entry, '--format=esm', '--external:./manifest.mjs', `--metafile=${meta}`, `--outfile=${joined}`)
+      esbuild(app, entry, '--format=esm', '--external:./manifest.mjs', ...LATER.map((name) => `--external:./${name}.mjs`), `--metafile=${meta}`, `--outfile=${joined}`)
+      for (const [, later] of readFileSync(joined, 'utf8').matchAll(/import\("\.\/([\w-]+\.mjs)"\)/g)) writeFileSync(join(dir, later), "throw new Error('No diagram has pages of a design.')\n")
       esbuild(dir, `./${name}.mjs`, '--format=iife', '--minify', '--define:process.env.NODE_ENV="production"', `--outfile=${out}`)
       for (const file of Object.keys(JSON.parse(readFileSync(meta, 'utf8')).inputs)) if (/^(imports|client|server)\//.test(file)) sources.add(file)
       made[name] = `// Slatebox, MIT License: made by scripts/draw-page.mjs, do not edit\n${readFileSync(out, 'utf8')}`
