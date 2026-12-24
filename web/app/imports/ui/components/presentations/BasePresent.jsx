@@ -467,6 +467,13 @@ const BasePresent = forwardRef(
       goToView(startAt)
     }, [svgHasLoaded, curPresentation.viewpoints])
 
+    // The deck got shorter under one of its last steps (Revert to original takes a style's own steps along): the last
+    // step it has now, never "7 / 4". A follower is moved by the presenter.
+    useEffect(() => {
+      const last = (curPresentation.viewpoints?.length || 0) - 1
+      if (viewIndex === undefined && svgHasLoaded && started.current && last >= 0 && curPresentation.currentView > last) goToView(last)
+    }, [svgHasLoaded, curPresentation.viewpoints])
+
     // A plan opens on its overview: at the start (and after a restart) the presenter moves to it,
     // narrative and all. A follower is moved by the presenter; a published deck that plays itself
     // starts from the whole slate.

@@ -45,7 +45,7 @@ async function mount(currentView) {
   }
   const swipe = async (target, from, to) => { await touch(target, 'touchstart', ...from); await touch(containerRef.current, 'touchend', ...to) }
   const press = async (name) => { await act(async () => { button(name).click() }) }
-  return { host, root, view, button, swipe, press, stage: () => containerRef.current, svgPart: (selector) => containerRef.current.querySelector(selector), unmount: () => act(async () => root.unmount()) }
+  return { host, root, store, view, button, swipe, press, stage: () => containerRef.current, svgPart: (selector) => containerRef.current.querySelector(selector), unmount: () => act(async () => root.unmount()) }
 }
 
 test('the first step has Previous (back to the cover), never Restart; the cover has no Previous', async () => {
@@ -75,6 +75,22 @@ test('Restart shows only on the last step, in Next\'s place', async () => {
     assert.ok(deck.button('Previous'))
     await deck.press('Restart')
     assert.equal(deck.view(), -1, 'Restart goes back to the cover')
+  } finally { await deck.unmount() }
+})
+
+test('a deck that gets shorter under its last step goes to the last step it has now, and counts from there', async () => {
+  const deck = await mount(2)
+  const count = () => deck.host.querySelector('.sb-presentation-steps').textContent
+  try {
+    assert.equal(count(), '3 / 3')
+    const shorter = (n) => act(async () => { deck.store.set(currentPresentation, (prev) => ({ ...prev, viewpoints: viewpoints.slice(0, n) })) })
+    await shorter(2)
+    assert.equal(deck.view(), 1)
+    assert.equal(count(), '2 / 2')
+    await deck.press('Previous')
+    assert.equal(deck.view(), 0, 'and Previous goes on from there')
+    await shorter(1)
+    assert.equal(deck.view(), 0, 'a step the deck still has stays')
   } finally { await deck.unmount() }
 })
 
