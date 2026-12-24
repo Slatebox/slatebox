@@ -28,10 +28,11 @@ export function deletingWords({ emptying, going }, { connected = true } = {}) {
 
 /**
  * How "Delete all" of count slates ended: { text, again }. purged, failed, more: the server's answers; reason: why a call
- * was refused; listed: what the trash holds now, null when it could not be read. "Slatebox keeps trying" only of slates the
- * server said it had begun: any other may be restored elsewhere, someone else's now, or untouched.
+ * was refused; unsure: a call stopped before some of its slates, so those out of the list may only be waiting; listed: what
+ * the trash holds now, null when it could not be read. "Slatebox keeps trying" only of slates the server said it had begun:
+ * any other may be restored elsewhere, someone else's now, or untouched.
  */
-export function emptiedWords({ count, purged, failed, more, reason, listed }) {
+export function emptiedWords({ count, purged, failed, more, reason, unsure = false, listed }) {
   const say = []
   if (purged) say.push(`${slatesWord(purged)} deleted.`)
   if (failed) say.push(`${slatesWord(failed)} could not be deleted yet. Slatebox keeps trying until ${failed === 1 ? 'it is' : 'they are'} gone.`)
@@ -47,7 +48,7 @@ export function emptiedWords({ count, purged, failed, more, reason, listed }) {
     again = true
     say.push(`${slatesWord(listed)} could not be deleted and ${listed === 1 ? 'is' : 'are'} back in the list. ${why}`)
   } else if (listed && rest) say.push(`${slatesWord(listed)} ${listed === 1 ? 'is' : 'are'} still in your trash.`)
-  else if (rest) say.push(`The ${others} no longer in your trash.${reason ? ` Slatebox could not confirm that ${rest === 1 ? 'it is' : 'they are'} deleted.` : ''}`)
+  else if (rest) say.push(`The ${others} no longer in your trash.${reason || unsure ? ` Slatebox could not confirm that ${rest === 1 ? 'it is' : 'they are'} deleted.` : ''}`)
   return { text: say.join(' '), again }
 }
 
@@ -58,7 +59,7 @@ function removedWords(row, failure, { rows, total }) {
   // begun, here or by another deletion, and not finished (server/trash/core.mjs purge)
   if (failure.error === 'being_deleted') return { text: `${row.name} is out of the trash. Slatebox finishes deleting it by itself.` }
   // another deletion has it and has not come to it: it may still be let go
-  if (failure.error === 'delete_waiting') return { text: `${row.name} is waiting to be deleted with your other slates. If that stops, it is back in this list.` }
+  if (failure.error === 'delete_waiting') return { text: `${row.name} is waiting to be deleted with your other slates. If that stops, it may be back in this list.` }
   // restored or deleted elsewhere, or someone else's now
   if (failure.error === 'not_found' || failure.error === 'forbidden') return { text: `${row.name} is no longer in your trash.` }
   if (!rows || total > rows.length) return { text: `Slatebox could not confirm that ${row.name} is deleted. ${reasonOf(failure)}`, again: row }
@@ -137,7 +138,7 @@ export function createTrashPage({ call, newKey, wait = (ms) => new Promise((reso
       if (!count || state.emptying) return
       const { userId } = state
       set({ emptying: { count }, note: null })
-      const end = { purged: 0, failed: 0, more: false, reason: '' }
+      const end = { purged: 0, failed: 0, more: false, reason: '', unsure: false }
       try {
         for (let time = 0; time < CALLS; time += 1) {
           // eslint-disable-next-line no-await-in-loop -- each answers whether there is more
@@ -145,6 +146,7 @@ export function createTrashPage({ call, newKey, wait = (ms) => new Promise((reso
           end.purged += answer.purged || 0
           end.failed += answer.failed || 0
           end.more = Boolean(answer.more)
+          end.unsure ||= end.more
           if (!end.more || answer.failed) break
         }
       } catch (error) {

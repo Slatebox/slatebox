@@ -82,6 +82,27 @@ test('Delete all: the count is said at once, one call with a key, then the end',
   assert.equal(s.page.snapshot().note, null, 'read, so not shown on the next visit')
 })
 
+test('the store fails in Delete all and the next call finds nothing: the page says that nobody confirmed the deletion', async () => {
+  const unknown = { purged: 0, failed: 0, more: true }
+  const s = server(58)
+  await s.page.open('ana')
+  s.purgeAll.push(() => { s.rows = []; return unknown }, () => ({ purged: 0, failed: 0, more: false }))
+  await s.page.empty()
+  assert.deepEqual(s.page.snapshot().note, { text: 'The slates are no longer in your trash. Slatebox could not confirm that they are deleted.', again: false })
+  // part of them went before it failed
+  const t = server(3)
+  await t.page.open('ana')
+  t.purgeAll.push(() => { t.rows = []; return { ...unknown, purged: 2 } }, () => ({ purged: 0, failed: 0, more: false }))
+  await t.page.empty()
+  assert.equal(t.page.snapshot().note.text, '2 slates deleted. The other slate is no longer in your trash. Slatebox could not confirm that it is deleted.')
+  // and the next call does finish them: nothing is left to doubt
+  const u = server(3)
+  await u.page.open('ana')
+  u.purgeAll.push(() => unknown, () => { u.rows = []; return { purged: 3, failed: 0, more: false } })
+  await u.page.empty()
+  assert.equal(u.page.snapshot().note.text, '3 slates deleted.')
+})
+
 test('the connection is lost meanwhile: the same request is asked again with its key, never a second deletion', async () => {
   const s = server(3)
   await s.page.open('ana')
@@ -150,7 +171,7 @@ test('Delete on one slate: "Slatebox finishes deleting" only when the server say
   assert.deepEqual(await said(2, refusal('internal_error', 'The request could not be completed.')), { text: 'Plan 2 is no longer in your trash. Slatebox could not confirm that it is deleted.' })
   assert.deepEqual(await said(3, refusal('being_deleted', 'It is still being deleted.')), { text: 'Plan 3 is out of the trash. Slatebox finishes deleting it by itself.' })
   // another deletion has it and may still let it go
-  assert.deepEqual(await said(4, refusal('delete_waiting', 'Another deletion has it.')), { text: 'Plan 4 is waiting to be deleted with your other slates. If that stops, it is back in this list.' })
+  assert.deepEqual(await said(4, refusal('delete_waiting', 'Another deletion has it.')), { text: 'Plan 4 is waiting to be deleted with your other slates. If that stops, it may be back in this list.' })
 })
 
 test('neither the deletion nor the list is answered: it is not known, with the reason and Try again, until the list is read', async () => {

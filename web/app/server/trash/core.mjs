@@ -446,7 +446,7 @@ export function createTrash({
    * One slate for good. Answers purged: true only once it is gone. When this call could not take the row, it looks what
    * became of it: restored (404), someone else's now (403), or held by another deletion, which it waits for a moment. Still
    * there then and begun, or begun here and failed half way: being_deleted (409); the sweep finishes those. One the other deletion
-   * has not begun is delete_waiting (409): it is back in the trash if that deletion stops before it.
+   * has not begun is delete_waiting (409): it may be back in the trash if that deletion stops before it.
    */
   async function purge(principal, shareId, { onFailure = () => {} } = {}) {
     let row = await rowFor(principal, shareId, { brief: true })
@@ -472,7 +472,7 @@ export function createTrash({
       await mustManage(principal, row)
     }
     if (await isRecorded(_id)) throw unfinished()
-    throw problem(409, 'delete_waiting', 'Another deletion has this slate too and has not come to it yet. If it stops before that, the slate is back in the trash.')
+    throw problem(409, 'delete_waiting', 'Another deletion has this slate too and has not come to it yet. If it stops before that, the slate may be back in the trash.')
   }
 
   /**
