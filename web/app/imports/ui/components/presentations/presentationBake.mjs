@@ -817,6 +817,24 @@ export function cameraDeck(slateJSON, viewpoints = []) {
   return { version: BAKED_DECK_VERSION, style: wornStyle(doc), decor: [], steps }
 }
 
+/** Whether a frame shows enough of a note to see it: a quarter of the smaller of the two. */
+const inFrame = (box, note) => {
+  const across = Math.min(box.x + box.width, note.x + note.width) - Math.max(box.x, note.x)
+  const down = Math.min(box.y + box.height, note.y + note.height) - Math.max(box.y, note.y)
+  return across > 0 && down > 0 && across * down >= Math.min(box.width * box.height, note.width * note.height) / 4
+}
+
+/**
+ * Whether a worn style's step shows nothing it is about any more: a note it was made with (a title card, a copy, a
+ * caption) is gone from the slate, and none of its notes that are left is in its frame. A step on another slate (`slate`)
+ * is not asked.
+ */
+function emptied(step, boxes) {
+  if (!step?.box || step.slate) return false
+  const made = [step.lit, step.own, step.nodeIds].flatMap((ids) => (Array.isArray(ids) ? ids.map(String) : []))
+  return made.some((id) => !boxes.has(id)) && !made.some((id) => boxes.has(id) && inFrame(step.box, boxes.get(id)))
+}
+
 /** Whether a saved deck plays a worn style (version 5). */
 export const isBakedDeck = (deck) => deck?.version === BAKED_DECK_VERSION && Array.isArray(deck.steps)
 
@@ -860,20 +878,28 @@ export function picturedCaptions(row, slateJSON) {
     const note = notes.get(String(id))
     return Boolean(note && !note.hidden && String(note.text || '').trim()) && (!note.styleRole || note.styleRole === 'caption')
   }
+  const played = doc ? playableDeck({ deck: row.deck, slateJSON: doc }).steps : []
   return (index) => {
     const step = steps[index]
-    if (!step) return false
+    if (!step || played[index] !== step) return false // (one framed anew shows the slate's notes, not the style's)
     return step.own?.length ? step.own.some(says) : worn
   }
 }
 
 /**
- * The deck the player plays for a presentation as it is saved: a worn style's deck as is; any
- * older deck as the camera over the slate as drawn (the look it once had was drawn by the player,
- * which never happens now). → deck (version 5) or null.
+ * The deck the player plays for a presentation as it is saved: a worn style's deck as is, but for
+ * steps that would be empty since the style's notes left the slate (emptied): those frame the notes
+ * they are about, each in its place, so the steps count the same for presenter, followers and files.
+ * Any older deck is the camera over the slate as drawn (the look it once had was drawn by the
+ * player, which never happens now). → deck (version 5) or null.
  */
 export function playableDeck({ deck = null, viewpoints = null, slateJSON = null } = {}) {
-  if (isBakedDeck(deck)) return deck
+  if (isBakedDeck(deck)) {
+    if (!slateJSON) return deck
+    const boxes = boxesOf(typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON)
+    if (!boxes.size || !deck.steps.some((step) => emptied(step, boxes))) return deck
+    return { ...deck, steps: deck.steps.map((step) => (emptied(step, boxes) && cameraDeck(slateJSON, [step]).steps[0]) || step) }
+  }
   if (!slateJSON) return null
   return cameraDeck(slateJSON, viewpoints || deck?.steps || [])
 }

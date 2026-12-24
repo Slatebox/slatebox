@@ -3,10 +3,10 @@
 // presentation's captions itself unless its pictures already show them.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { makeDeckFile } from '../web/app/server/actions/presentations.mjs'
+import { deckSummary, makeDeckFile } from '../web/app/server/actions/presentations.mjs'
 import { readZip } from '../web/app/server/diagram-import/zip.mjs'
 import { presentationSteps } from '../web/app/imports/ui/components/slate/slatePdf.js'
-import { ownLayout, revertToOriginal, revertedPresentation, takeOffStyle, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { ownLayout, playableDeck, revertToOriginal, revertedPresentation, takeOffStyle, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { deckBehindSlate, needsPlan, planKey, PLAN_VERSION } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { STYLE_IDS } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 
@@ -177,4 +177,62 @@ test('an older deck without a key, whose steps also show the style\'s notes, sta
   const older = { planVersion: PLAN_VERSION, viewpoints: [{ nodeIds: idsOf(drawn.nodes) }] }
   assert.equal(needsPlan(older, own, { drawn }), false)
   assert.equal(needsPlan(older, own), true, 'without the style\'s notes to look at, most of it seems gone')
+})
+
+/** The person's notes of which a step shows at least a corner's worth, lit. */
+const seen = (step, slate) => slate.nodes.filter(({ options: o }) => {
+  const across = Math.min(step.box.x + step.box.width, o.xPos + o.width) - Math.max(step.box.x, o.xPos)
+  const down = Math.min(step.box.y + step.box.height, o.yPos + o.height) - Math.max(step.box.y, o.yPos)
+  return across > 0 && down > 0 && across * down >= Math.min(o.width * o.height, step.box.width * step.box.height) / 4 && (step.lit === 'all' || step.lit.includes(o.id))
+}).map(({ options }) => options.id)
+
+for (const id of STYLE_IDS) {
+  test(`${id} removed: no step of the kept deck is empty, in the player and in both files`, async () => {
+    const { slate, deck: made } = wearStyle(bees(), { id }, { name: 'Bees' })
+    const deck = { ...made, steps: made.steps.map((step, i) => ({ ...step, narrative: `Our words ${i}`, duration: 4000 + i })) }
+    const off = { ...takeOffStyle(slate), _id: 's1', shareId: 'abc' }
+    assert.ok(deck.steps.some((step) => !seen(step, off).length), 'as saved, some steps show nothing')
+    for (const slateJSON of [off, JSON.stringify(off)]) {
+      const played = playableDeck({ deck, slateJSON })
+      assert.deepEqual(played.steps.map((step) => [step.narrative, step.duration]), deck.steps.map((step) => [step.narrative, step.duration]), 'every step in its place, with the person\'s words and time')
+      played.steps.forEach((step, i) => {
+        assert.ok(seen(step, off).length, `step ${i} (${step.layout})`)
+        if (seen(deck.steps[i], off).length) assert.equal(step, deck.steps[i], `step ${i} still shows notes: as saved`)
+      })
+    }
+    // no new plan for it
+    const { own, drawn } = planned(off)
+    assert.equal(needsPlan({ ...deckOf(planned(bees()).own), deck, style: { id }, viewpoints: deck.steps }, own, { drawn }), false)
+    // both files frame what the player does, and write the words
+    const row = { _id: 'p', userId: 'ana', name: 'Bees', style: { id }, deck, viewpoints: deck.steps }
+    const frames = playableDeck({ deck, slateJSON: off }).steps.map((step) => step.box)
+    const call = async () => ({ presentations: [row] })
+    const browser = await presentationSteps({ shareId: 'abc', slateJSON: JSON.stringify(off), call })
+    assert.deepEqual(browser.map((step) => step.box), frames)
+    assert.ok(browser.every((step) => step.captionAsText))
+    assert.deepEqual(deckSummary(row, off).steps.map((step) => step.box), frames.map(({ x, y, width, height }) => ({ x, y, width, height })))
+  })
+}
+
+test('a worn style plays as saved: the very same deck, also when its title card or a caption was reworded', () => {
+  for (const id of STYLE_IDS) {
+    const { slate, deck } = wearStyle(bees(), { id }, { name: 'Bees' })
+    assert.equal(playableDeck({ deck, slateJSON: slate }), deck, id)
+    const reworded = { ...slate, nodes: slate.nodes.map((one) => (one.options.styleRole && one.options.text ? { ...one, options: { ...one.options, text: 'Ours' } } : one)) }
+    assert.equal(playableDeck({ deck, slateJSON: reworded }), deck, id)
+  }
+})
+
+test('a step on another slate, and a deck whose notes are all there, are left alone', () => {
+  const there = { version: 5, style: null, steps: [{ box: { x: 5000, y: 5000, width: 10, height: 10 }, lit: ['a'], own: [], nodeIds: ['a'] }] }
+  assert.equal(playableDeck({ deck: there, slateJSON: bees() }), there, 'a frame somebody chose, beside its note')
+  const other = { version: 5, style: null, steps: [{ slate: 'other', box: { x: 0, y: 0, width: 9, height: 9 }, lit: ['z'], own: [], nodeIds: ['z'] }] }
+  assert.equal(playableDeck({ deck: other, slateJSON: bees() }), other)
+})
+
+test('all of a presentation\'s notes gone: it is planned again', () => {
+  const { slate, deck } = wearStyle(bees(), { id: 'neon' }, { name: 'Bees' })
+  const off = { ...takeOffStyle(slate), nodes: [note('new', 0, 0, 'Something else')] }
+  const { own, drawn } = planned(off)
+  assert.equal(needsPlan({ ...deckOf(planned(bees()).own), deck, style: { id: 'neon' }, viewpoints: deck.steps }, own, { drawn }), true)
 })

@@ -41,7 +41,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Administrators no longer get "This page isn't here" when they open an admin page by its address or reload it.
 - **A presentation keeps its style when you open it again.** Present no longer plans it anew because the style added its own
   title cards and captions to the slate.
-- **PowerPoint files have their captions** also when a style was chosen for the presentation but the slate doesn't wear it.
+- **PowerPoint files have their captions** also when a style was chosen for the presentation but the slate doesn't wear it,
+  or no longer does.
+- **No empty steps after "Remove style".** The steps that showed the style's own cards now show the notes they are about.
 
 ## [2.70.14] - 2026-12-24
 
