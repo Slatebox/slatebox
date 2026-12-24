@@ -28,7 +28,9 @@ const PHRASES = {
   "project.move": ["move this to project Launch", "move this slate into the Launch project", "put it in folder Drafts", "file this under project Q4", "move this to a project"],
   "cards.sync": ["sync with Linear", "sync the cards with linear", "sync linear", "update the board from Linear"],
   "cards.bind": ["bind Linear cards", "link the cards to Linear", "bind the card Fix login to ENG-212", "connect this board to linear"],
-  signoff: ["mark as reviewed", "mark this as reviewed", "sign off", "sign off on this", "approve this version"],
+  signoff: ["mark as reviewed", "mark this as reviewed", "sign off", "sign off on this", "approve this version",
+    "sign off this slate", "Sign off this slate.", "sign off on this slate", "sign off this board", "sign off on this board", "sign off on it", "sign off the slate", "sign this slate off", "sign it off",
+    "can you sign off this slate?", "please sign off our slate", "sign-off this version", "mark this slate as reviewed", "mark the board as reviewed", "approve this slate"],
   "evidence.training": ["send our security training evidence to Sprinto", "send the training report to Drata", "upload our annual security training completions to Vanta", "send the tabletop after-action report to Drata", "send our ransomware tabletop to compliance"],
   "evidence.send": ["send to Vanta", "send this to Drata", "send the evidence to Sprinto", "upload it to secureframe", "send to compliance", "send it to the compliance tool"],
   settings: ["turn on grid", "turn off the grid", "hide the grid", "snap to objects", "stop snapping to objects", "mind map mode", "turn on mind map mode", "turn on follow me", "everyone follow me", "stop follow me", "make the background dark", "change the background to #112233", "set the line color to blue", "turn on auto-size", "turn on snapping", "make the background navy blue"],
@@ -73,6 +75,9 @@ test("drawing requests and look-alikes go to the drawing model, not a command", 
     // Sync to GitHub: drawing it, or making a new recipe that mentions a repository, is never the sync command
     "draw a repo sync flow", "Draw how we sync the repo to GitHub", "make a recipe that keeps our roadmap in acme/web docs", "create a recipe that syncs our board to GitHub",
     "stop syncing with linear", "is this board synced with linear", "is my code synced", "is the code synced", "keep these notes tidy", "keep this in mind", "save this", "diagram the GitHub sync",
+    // about sign-offs, or something else than what is on screen: never the card
+    "who signed off this slate?", "has this been signed off?", "is this slate signed off?", "was this board signed off", "when was this signed off?", "who can sign off this slate?", "how do I sign off this slate?",
+    "don't sign off this slate", "sign off this slate and send it to Vanta", "sign off flow: request, review, approve", "draw a sign-off process", "sign off the budget", "approve the budget", "approve it", "approve",
     // the facts on an infographic slate: drawing them is never the fact edit or the re-layout
     "draw a timeline of facts", "make an infographic about NIST SP 800-61r3", "tidy the layout", "relayout the slate", "add a source for the diagram",
   ]) {

@@ -46,6 +46,10 @@ export function commandWords(message) {
   return words
 }
 
+// "sign off this slate", "sign it off", "mark the board as reviewed", "approve this slate": what is on screen, nothing else named
+const ON_SCREEN = String.raw`(?:this|it|(?:this|the|my|our)\s+(?:slate|board|version))`
+const SIGN_OFF = re(String.raw`sign[\s-]off(?:\s+(?:on\s+)?${ON_SCREEN})?|sign\s+${ON_SCREEN}\s+off|mark\s+(?:${ON_SCREEN}\s+)?(?:as\s+)?reviewed|approve\s+this(?:\s+slate|\s+version)?|attest(?:\s+this)?`)
+
 const quoted = (value) => String(value ?? '').trim().replace(/^["“'‘]|["”'’]$/g, '').trim()
 
 // the words a colour is said in, as a hex the engine takes
@@ -268,7 +272,7 @@ export const FACILITATION_ROWS = [
   // ── sign-off and compliance evidence ───────────────────────────────────────────────────────────
   { intent: 'signoff', actionId: 'slates.attest', card: 'sign-off', personOnly: true, mcpTool: 'request_sign_off',
     personOnlyReason: 'A sign-off is the person\'s own word that they reviewed this version, so only their click signs it. An agent asks for one with request_sign_off.',
-    match: (w) => re(String.raw`mark\s+(?:this|it|the\s+slate)?\s*(?:as\s+)?reviewed|sign\s+(?:it\s+|this\s+)?off(?:\s+on\s+(?:this|it|the\s+slate|this\s+version))?|approve\s+this(?:\s+slate|\s+version)?|attest(?:\s+this)?`).test(w) ? {} : null },
+    match: (w) => SIGN_OFF.test(w) ? {} : null },
   // training and exercise evidence (a team's course completions, a tabletop's after-action report): before the slate's
   // own evidence row, so "send our security training evidence to Sprinto" is never read as this slate's sign-off
   { intent: 'evidence.training', actionId: 'learn.evidence.send', card: 'evidence', personOnly: true, mcpTool: 'make_training_evidence',
