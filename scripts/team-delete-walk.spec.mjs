@@ -53,12 +53,13 @@ async function ownerWithSignOn(label, { requireElsewhere = false } = {}) {
     const other = `other-${label}-${run}`
     await db.collection('organizations').insertOne({ _id: other, name: `Harbor ${run}`, createdByUserId: 'nobody' })
     teams.push(membership(other))
-    await db.collection('ssoConnections').insertOne(samlConnection(`${label}-req-${run}`, other, `harbor-${run}.invalid`, { requireSso: true }))
+    await db.collection('ssoConnections').insertOne(samlConnection(`${label}req${run}`, other, `harbor-${run}.invalid`, { requireSso: true }))
     await db.collection('users').updateOne({ _id: person.userId }, { $push: { emails: { address: `${label}@harbor-${run}.invalid`, verified: true } } })
-    await db.collection('ssoDomainClaims').insertOne({ _id: `harbor-${run}.invalid`, connectionId: `${label}-req-${run}`, orgId: other })
+    await db.collection('ssoDomainClaims').insertOne({ _id: `harbor-${run}.invalid`, connectionId: `${label}req${run}`, orgId: other })
   }
   await db.collection('users').updateOne({ _id: person.userId }, { $set: { orgId, isOrgOwner: true, teams } })
-  const connection = samlConnection(`${label}-${run}`, orgId, domain)
+  // connection ids are letters and digits (the SAML routes take no other)
+  const connection = samlConnection(`${label}${run}`, orgId, domain)
   await db.collection('ssoConnections').insertOne(connection)
   await db.collection('ssoDomainClaims').insertOne({ _id: domain, connectionId: connection._id, orgId })
   return { person, orgId, email, connection, teamName: `${label} team ${run}` }
