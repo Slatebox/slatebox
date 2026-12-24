@@ -10,11 +10,14 @@ import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { deflateSync } from 'node:zlib'
 import { crc32, readZip } from '../web/app/server/diagram-import/zip.mjs'
-import { clearWhatIsRight, grainSide, LIGHT, lightPicture, packedPng, pngRows, repeatedGrain } from '../web/app/imports/ui/common/smallPictures.mjs'
+import { closeJpeg } from '../web/app/imports/ui/common/closeJpeg.mjs'
+import { grainSide, LIGHT, lightPicture, packedPng, pngRows, repeatedGrain } from '../web/app/imports/ui/common/smallPictures.mjs'
 import { drawPng, slatePng } from '../web/app/imports/ui/common/slatePicture.mjs'
 import { deckPdfBytes, deckPptxBytes, deckSlideImages, PNG_MAIL_BYTES, smallerPngWords } from '../web/app/imports/ui/components/slate/slatePdf.js'
 
-const sharp = createRequire(new URL('../web/app/package.json', import.meta.url))('sharp')
+const require = createRequire(new URL('../web/app/package.json', import.meta.url))
+const sharp = require('sharp')
+const { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } = require('pdf-lib')
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
 // ─── A browser's canvas, of bare pixels ────────────────────────────────────────────────────────────
@@ -95,9 +98,9 @@ function browser(t) {
 // ─── The pictures ──────────────────────────────────────────────────────────────────────────────────
 
 /** A slate as the engine's svg() writes it, `width` × `height` from (-140, -40), with paper grain or without. */
-const slateSvg = (width, height, { grain = true, body = '' } = {}) => {
+const slateSvg = (width, height, { grain = true, body = '', ground = '#1f1b2e' } = {}) => {
   const box = `x="-140" y="-40" width="${width}" height="${height}"`
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="-140 -40 ${width} ${height}"><rect ${box} data-background="" fill="#1f1b2e"/>`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="-140 -40 ${width} ${height}"><rect ${box} data-background="" fill="${ground}"/>`
     + (grain ? `<defs><filter id="sb-export-grain" filterUnits="userSpaceOnUse" ${box}><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="1" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter></defs><rect ${box} data-background-grain="" filter="url(#sb-export-grain)" opacity="0.05" pointer-events="none"/>` : '')
     + `${body}</svg>`
 }
@@ -117,7 +120,8 @@ const small = { ...LIGHT, bytes: 10_000 }
 
 /** The most any red, green or blue of the two differs, of 255. */
 const farthest = (a, b) => { let most = 0; for (let i = 0; i < a.length; i += 1) if (i % 4 < 3) most = Math.max(most, Math.abs(a[i] - b[i])); return most }
-const together = async ({ png, over }) => bare(over ? await sharp(png).composite([{ input: over }]).png().toBuffer() : png)
+/** The most a slide's picture may be from what was drawn, anywhere: more than this can be seen. */
+const SEEN = 14
 
 test('grain is one tile, repeated to the pixel: the PNG is a fraction of the size, and as grained as before', async (t) => {
   browser(t)
@@ -166,37 +170,48 @@ test('a PNG written here holds the very pixels drawn, repeated or not; one that 
   assert.ok(clear.size)
 })
 
-test('a slide with a photo is a JPEG with its words and lines put back over it: smaller, and no pixel is off by more than can be seen', async (t) => {
+test('a slide with a photo is one JPEG, close to the drawing at its words and lines too, where a browser\'s own is not', async (t) => {
   browser(t)
   const png = await slide(1200, 675)
   const light = await lightPicture(png, small)
-  assert.ok(light.over, 'two pictures')
-  assert.deepEqual([...light.png.subarray(0, 3)], [0xff, 0xd8, 0xff])
-  const bytes = light.png.length + light.over.length
-  assert.ok(bytes < png.length / 2, `${bytes} bytes, before ${png.length}`)
-  const [was, is, alone] = [await bare(png), await together(light), await bare(light.png)]
-  assert.ok(farthest(was.data, is.data) <= LIGHT.differs, `off by ${farthest(was.data, is.data)}`)
-  assert.ok(farthest(was.data, alone.data) > LIGHT.differs * 3, 'the JPEG alone would show it at the words')
+  assert.deepEqual([...light.subarray(0, 3)], [0xff, 0xd8, 0xff])
+  assert.ok(light.length < png.length / 2, `${light.length} bytes, before ${png.length}`)
+  const [was, is, plain] = [await bare(png), await bare(light), await bare(await sharp(png).jpeg({ quality: LIGHT.quality }).toBuffer())]
+  assert.ok(farthest(was.data, is.data) <= SEEN, `off by ${farthest(was.data, is.data)}`)
+  assert.ok(farthest(was.data, plain.data) > SEEN * 3, 'an ordinary JPEG would show it at the words')
+})
+
+test('the JPEG opens at any size and stays close to any picture: the hardest colors, one color, one pixel', async () => {
+  let n = 11
+  const any = () => { n = (Math.imul(n, 1103515245) + 12345) >>> 0; return (n >>> 16) & 255 }
+  const pictures = {
+    'every pixel red, green, blue, black or white': [203, 77, () => [[255, 0, 0], [0, 255, 0], [0, 0, 255], [0, 0, 0], [255, 255, 255]][any() % 5]],
+    noise: [64, 200, () => [any(), any(), any()]],
+    'thin blue lines on yellow': [131, 90, (x, y) => (x % 7 && y % 11 ? [255, 255, 0] : [0, 0, 255])],
+    'one color': [300, 41, () => [247, 240, 230]],
+    'one pixel': [1, 1, () => [12, 200, 99]],
+    'nine by one': [9, 1, (x) => [x * 28, 0, 255 - x * 28]],
+  }
+  for (const [name, [width, height, color]] of Object.entries(pictures)) {
+    const drawn = new Uint8ClampedArray(width * height * 4)
+    for (let i = 0; i < width * height; i += 1) drawn.set([...color(i % width, Math.floor(i / width)), 255], i * 4)
+    const jpeg = Buffer.from(closeJpeg(drawn, width, height, LIGHT))
+    const opened = await sharp(jpeg, { failOn: 'warning' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    assert.deepEqual([opened.info.width, opened.info.height], [width, height], name)
+    assert.ok(farthest(drawn, opened.data) <= SEEN, `${name}: off by ${farthest(drawn, opened.data)}`)
+    const { chromaSubsampling, isProgressive } = await sharp(jpeg).metadata()
+    assert.deepEqual([chromaSubsampling, isProgressive], ['4:4:4', false], 'every pixel\'s own color, and the kind every viewer opens')
+  }
 })
 
 test('a slide that is small already, or see-through, stays the PNG it was', async (t) => {
   browser(t)
   const png = await slide(400, 225)
   const kept = await lightPicture(png, { ...small, bytes: png.length })
-  assert.ok(kept.png === png && !kept.over, 'small: as it was')
+  assert.ok(kept === png, 'small: as it was')
   const clear = new Uint8Array(await sharp(await photo(400, 225)).ensureAlpha(0.5).png().toBuffer())
   const left = await lightPicture(clear, small)
-  assert.ok(left.png === clear && !left.over, 'see-through: as it was')
-})
-
-test('only the parts the JPEG shows wrong are kept, whole', () => {
-  const drawn = new Uint8ClampedArray(20 * 10 * 4).fill(255), packed = drawn.slice()
-  packed[(3 * 20 + 9) * 4 + 2] = 255 - LIGHT.differs - 1 // one pixel, in the second part of the first row
-  packed[0] = 255 - LIGHT.differs // as far as may be
-  assert.deepEqual(clearWhatIsRight(drawn, packed, 20, 10), { kept: 1, parts: 6 })
-  const left = Array.from({ length: 200 }, (_, i) => drawn[i * 4 + 3])
-  assert.equal(clearWhatIsRight(drawn, packed, 20, 10), null, 'one with see-through parts is left alone')
-  assert.ok(left.every((alpha, i) => alpha === (i % 20 >= 8 && i % 20 < 16 && i < 160 ? 255 : 0)))
+  assert.ok(left === clear, 'see-through: as it was')
 })
 
 /** An engine whose slate holds a photo over its whole width, and words. */
@@ -240,13 +255,76 @@ test('PowerPoint and the presentation PDF hold the light slides; the pictures a 
   assert.ok(whole.length > LIGHT.bytes)
   const made = await deckPptxBytes(engine, steps, { title: 'Visit' })
   const parts = new Map([...readZip(Buffer.from(made.bytes))].map(([name, open]) => [name, open()]))
-  assert.deepEqual([...parts.keys()].filter((name) => name.includes('media')), ['ppt/media/image1.jpeg', 'ppt/media/over1.png'])
+  assert.deepEqual([...parts.keys()].filter((name) => name.includes('media')), ['ppt/media/image1.jpeg'])
   assert.ok(made.bytes.length < whole.length / 2, `${made.bytes.length} bytes, its picture alone ${whole.length}`)
-  const [was, is] = [await bare(whole), await together({ png: parts.get('ppt/media/image1.jpeg'), over: parts.get('ppt/media/over1.png') })]
-  assert.ok(farthest(was.data, is.data) <= LIGHT.differs)
+  const [was, is] = [await bare(whole), await bare(parts.get('ppt/media/image1.jpeg'))]
+  assert.ok(farthest(was.data, is.data) <= SEEN)
   const pdf = Buffer.from((await deckPdfBytes(engine, steps, { title: 'Visit' })).bytes)
   assert.ok(pdf.length < whole.length / 2)
-  assert.equal(pdf.toString('latin1').match(/\/Subtype \/Image/g).length, 3, 'the JPEG, the PNG over it and what is see-through of that')
+  assert.equal(pdf.toString('latin1').match(/\/Subtype \/Image/g).length, 1, 'one picture on the page')
+})
+
+// ─── The finished slide, as a viewer draws it: never at its own size ───────────────────────────────
+
+/** The pictures of a presentation PDF's first page, in the order they are drawn: { color (RGB), clear (one value a pixel, or null) }. */
+async function picturesOnPage(bytes) {
+  const pdf = await PDFDocument.load(bytes), page = pdf.getPage(0)
+  const stream = page.node.normalizedEntries().Contents.asArray().map((ref) => { const it = pdf.context.lookup(ref); return Buffer.from(it instanceof PDFRawStream ? decodePDFRawStream(it).decode() : it.getUnencodedContents()).toString('latin1') }).join('\n')
+  const held = page.node.Resources().lookup(PDFName.of('XObject'))
+  const open = async (it) => {
+    const [width, height] = ['Width', 'Height'].map((name) => it.dict.lookup(PDFName.of(name)).asNumber())
+    if (it.dict.lookup(PDFName.of('Filter')) === PDFName.of('DCTDecode')) return sharp(Buffer.from(it.contents)).raw().toBuffer({ resolveWithObject: true })
+    const data = Buffer.from(decodePDFRawStream(it).decode())
+    return { data, info: { width, height, channels: data.length / width / height } }
+  }
+  return Promise.all([...stream.matchAll(/\/(\S+) Do/g)].map(async ([, name]) => {
+    const it = held.lookup(PDFName.of(name)), clear = it.dict.lookup(PDFName.of('SMask'))
+    return { color: await open(it), clear: clear ? await open(clear) : null }
+  }))
+}
+/** And a PowerPoint file's first slide's. */
+async function picturesOnSlide(bytes) {
+  const parts = readZip(Buffer.from(bytes)), text = (name) => parts.get(name)().toString('utf8')
+  const files = new Map([...text('ppt/slides/_rels/slide1.xml.rels').matchAll(/<Relationship [^>]*>/g)].map(([it]) => [/ Id="([^"]*)"/.exec(it)[1], / Target="\.\.\/([^"]*)"/.exec(it)?.[1]]))
+  return Promise.all([...text('ppt/slides/slide1.xml').matchAll(/<a:blip r:embed="(\w+)"/g)].map(async ([, id]) => {
+    const file = parts.get(`ppt/${files.get(id)}`)(), raw = (it) => it.raw().toBuffer({ resolveWithObject: true })
+    const { hasAlpha } = await sharp(file).metadata()
+    return { color: await raw(sharp(file).removeAlpha()), clear: hasAlpha ? await raw(sharp(file).extractChannel('alpha')) : null }
+  }))
+}
+/** The pictures over one another at another size. As PDF viewers do it: a picture's colors are scaled on their own, what is see-through on its own. */
+async function drawnAt(pictures, width, height) {
+  const scaled = async ({ data, info }) => sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } }).resize(width, height, { fit: 'fill', kernel: 'linear' }).raw().toBuffer()
+  const page = new Float64Array(width * height * 3).fill(255)
+  for (const { color, clear } of pictures) {
+    const [colors, shown] = [await scaled(color), clear && await scaled(clear)]
+    const each = shown ? shown.length / width / height : 0
+    for (let i = 0; i < page.length; i += 1) { const on = shown ? shown[Math.floor(i / 3) * each] / 255 : 1; page[i] = colors[i] * on + page[i] * (1 - on) }
+  }
+  return page
+}
+
+test('a pale slide drawn at another size, from the PDF or the PowerPoint file, is the slide: no lines around its words', async (t) => {
+  browser(t)
+  const [width, height] = [1600, 900], ground = '#f6efe4'
+  const picture = `data:image/png;base64,${(await photo(640, height)).toString('base64')}`
+  const said = [40, 28, 20, 16, 13].map((size, i) => `<text x="-90" y="${60 + i * 150}" font-size="${size}" font-family="sans-serif" fill="${i % 2 ? '#1f2937' : '#e2552b'}">Walk the timeline: facts in order, what people saw and knew</text>`).join('')
+  const body = `<image href="${picture}" x="820" y="-40" width="640" height="${height}"/><rect x="-100" y="640" width="700" height="120" fill="#ffffff" stroke="#e2552b"/><text x="-80" y="710" font-size="26" fill="#1f2937">Set the frame</text>${said}`
+  const engine = { nodes: { allNodes: [] }, options: { containerStyle: { backgroundColor: ground } }, svg: () => slateSvg(width, height, { body, ground }) }
+  const steps = [{ box: { x: -140, y: -40, width, height }, camera: { fill: 1 }, hide: [] }]
+  const whole = Buffer.from((await deckSlideImages(engine, steps))[0].image.split(',')[1], 'base64')
+  assert.ok(whole.length > LIGHT.bytes, 'large enough to be made lighter')
+  const drawn = [{ color: await sharp(whole).removeAlpha().raw().toBuffer({ resolveWithObject: true }), clear: null }]
+  const files = { PDF: await picturesOnPage((await deckPdfBytes(engine, steps, {})).bytes), PowerPoint: await picturesOnSlide((await deckPptxBytes(engine, steps, {})).bytes) }
+  for (const [file, pictures] of Object.entries(files)) {
+    for (const [w, h] of [[960, 540], [1467, 825], [640, 360]]) {
+      const [was, is] = [await drawnAt(drawn, w, h), await drawnAt(pictures, w, h)]
+      let past = 0, most = 0
+      for (let i = 0; i < was.length; i += 1) { const off = Math.abs(was[i] - is[i]); if (off > SEEN) past += 1; if (off > most) most = off }
+      assert.equal(past, 0, `${file} at ${w} × ${h}: ${past} values are off, by up to ${Math.round(most)}`)
+    }
+    assert.ok(pictures.length === 1 && !pictures[0].clear, `${file}: one picture, nothing of it see-through (a viewer may scale that in a way of its own)`)
+  }
 })
 
 test('a slide whose camera is turned is as light, and nothing of it is see-through', async (t) => {
@@ -255,5 +333,5 @@ test('a slide whose camera is turned is as light, and nothing of it is see-throu
   engine.options.containerStyle.backgroundColor = '#1f1b2e'
   const { bytes } = await deckPptxBytes(engine, [{ box: { x: -140, y: -40, width: 1600, height: 900 }, camera: { fill: 1, roll: 4 }, hide: [] }], { title: 'Turned' })
   const names = [...readZip(Buffer.from(bytes)).keys()].filter((name) => name.includes('media'))
-  assert.deepEqual(names, ['ppt/media/image1.jpeg', 'ppt/media/over1.png'])
+  assert.deepEqual(names, ['ppt/media/image1.jpeg'])
 })

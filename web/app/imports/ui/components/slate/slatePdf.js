@@ -163,8 +163,8 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
   }))
 }
 
-// Each step's page: its frame, drawn by the engine, with the step's words beside it. light: one still large is two pictures,
-// one over the other (png and over: smallPictures.mjs), for a file that can hold both.
+// Each step's page: its frame, drawn by the engine, with the step's words beside it. light: one still large may be a JPEG
+// (smallPictures.mjs), for a file that takes both kinds.
 async function deckPictures(engine, steps, onPage, { light = true } = {}) {
   if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
   const bounds = contentBounds(engine)
@@ -190,7 +190,7 @@ async function deckPictures(engine, steps, onPage, { light = true } = {}) {
       }).catch(() => null) : null
       const png = lifted || await draw(nodes)
       pictures.push({
-        size: page.size, place: page.place, ...(light ? await lightPicture(png) : { png }),
+        size: page.size, place: page.place, png: light ? await lightPicture(png) : png,
         kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: Boolean(step.captionAsText),
       })
     }

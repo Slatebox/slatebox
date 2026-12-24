@@ -195,19 +195,14 @@ export function pptxBuilder() {
     + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>'
 
   // A slide: its picture over the whole slide (alt text: the step's words, so a screen reader says
-  // them; one that comes as two, a JPEG and the see-through PNG over it, is one group), and, when
-  // the picture does not hold the step's words, a caption as real, editable text along the bottom.
-  function slideXml({ name, width, height, kicker, caption, captionAsText, index, over }) {
+  // them), and, when the picture does not hold the step's words, a caption as real, editable text
+  // along the bottom.
+  function slideXml({ name, width, height, kicker, caption, captionAsText, index }) {
     const words = [kicker, caption].map((part) => String(part ?? '').trim()).filter(Boolean)
     const alt = words.join(': ') || `Step ${index + 1}`
-    const place = `<a:off x="0" y="0"/><a:ext cx="${width}" cy="${height}"/>`
-    const pic = (id, rel, title, words) => `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${xmlText(title)}" descr="${xmlText(words)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`
-      + `<p:blipFill><a:blip r:embed="${rel}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>`
-      + `<p:spPr><a:xfrm>${place}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`
-    const picture = !over ? pic(2, 'rId2', name, alt)
-      : `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="4" name="${xmlText(name)}" descr="${xmlText(alt)}"/><p:cNvGrpSpPr><a:grpSpLocks noChangeAspect="1"/></p:cNvGrpSpPr><p:nvPr/></p:nvGrpSpPr>`
-        + `<p:grpSpPr><a:xfrm>${place}<a:chOff x="0" y="0"/><a:chExt cx="${width}" cy="${height}"/></a:xfrm></p:grpSpPr>`
-        + `${pic(2, 'rId2', `${name}, picture`, '')}${pic(5, 'rId4', `${name}, words and lines`, '')}</p:grpSp>`
+    const picture = `<p:pic><p:nvPicPr><p:cNvPr id="2" name="${xmlText(name)}" descr="${xmlText(alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`
+      + '<p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+      + `<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${width}" cy="${height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`
     let text = ''
     if (captionAsText && words.length) {
       const band = Math.round(height * 0.16)
@@ -225,11 +220,10 @@ export function pptxBuilder() {
 
   /**
    * The slides as a .pptx file.
-   * @param {Array<{size: [number, number], png: Uint8Array|ArrayBuffer, kicker?: string, caption?: string, over?: Uint8Array, notes?: string, captionAsText?: boolean}>} slides
+   * @param {Array<{size: [number, number], png: Uint8Array|ArrayBuffer, kicker?: string, caption?: string, notes?: string, captionAsText?: boolean}>} slides
    *   size: the slide in points (every slide takes the first one's size); png: a PNG or JPEG of the
-   *   whole slide; over: a see-through PNG that belongs on top of it; captionAsText: put the kicker
-   *   and caption on the slide as real text (when the picture does not already show them); notes: the
-   *   speaker notes.
+   *   whole slide; captionAsText: put the kicker and caption on the slide as real text (when the
+   *   picture does not already show them); notes: the speaker notes.
    * @param {{title?: string, date?: Date}} [meta]
    * @returns {Uint8Array}
    */
@@ -246,10 +240,6 @@ export function pptxBuilder() {
       const ext = isJpeg(bytes) ? 'jpeg' : isPng(bytes) ? 'png' : null
       if (!ext) throw new Error('A slide\'s picture is a PNG or a JPEG.')
       kinds.add(ext)
-      if (slide.over) {
-        if (!isPng(slide.over)) throw new Error('What belongs over a slide\'s picture is a PNG.')
-        kinds.add('png')
-      }
       return Object.assign({}, slide, { bytes, ext, n: i + 1 })
     })
 
@@ -314,10 +304,8 @@ export function pptxBuilder() {
         ['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'],
         ['rId2', 'image', `../media/image${n}.${ext}`],
         ['rId3', 'notesSlide', `../notesSlides/notesSlide${n}.xml`],
-        ...(slide.over ? [['rId4', 'image', `../media/over${n}.png`]] : []),
       ]))
       add(`ppt/media/image${n}.${ext}`, slide.bytes)
-      if (slide.over) add(`ppt/media/over${n}.png`, slide.over)
       add(`ppt/notesSlides/notesSlide${n}.xml`, notesSlide(slide.notes || ''))
       add(`ppt/notesSlides/_rels/notesSlide${n}.xml.rels`, rels([
         ['rId1', 'notesMaster', '../notesMasters/notesMaster1.xml'],
