@@ -9,6 +9,7 @@
 // is a plan, and "invite the team to the retro" is a retro. scripts/make-read.test.mjs holds the sentences.
 import { datesAsked, sizeAsked } from '../design/request.mjs'
 import { SIZES, boxOf, saidSize, sizeOf } from '../design/sizes.mjs'
+import { DAYS, MONTHS, daysIn } from './days.mjs'
 import { DOOR, MAKE, makeOf } from './list.mjs'
 
 const escaped = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[ -]')
@@ -61,64 +62,17 @@ function kindsIn(text) {
   return kinds
 }
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-const DAY = `(?:${DAYS.join('|')})`
-const WEEKDAY = new RegExp(`(?<!\\p{L})(${DAYS.join('|')})(s?)(?!\\p{L})`, 'iu')
-// "every Monday", "Tuesday to Sunday", "next Friday": theirs, as they said it
-const WHICH = new RegExp(`(?<!\\p{L})(?:(?:every|each|this|next) ${DAY}|${DAY}s?,? (?:to|through|and|&|-|–) ${DAY}s?)(?!\\p{L})`, 'iu')
-const HOLIDAYS = [[/(?<!\p{L})new year['’]?s eve(?!\p{L})/iu, 11, 31], [/(?<!\p{L})new year['’]?s day(?!\p{L})/iu, 0, 1], [/(?<!\p{L})christmas eve(?!\p{L})/iu, 11, 24], [/(?<!\p{L})christmas day(?!\p{L})/iu, 11, 25], [/(?<!\p{L})valentine['’]?s day(?!\p{L})/iu, 1, 14], [/(?<!\p{L})(?:the )?(?:fourth|4th) of july(?!\p{L})/iu, 6, 4]]
-const NUMBERS = /(?<![\d./$€£-])(\d{1,2})([/.])(\d{1,2})(?:\2(20\d{2}|\d{2}))?(?![\d/%]|\.\d)/g
-const capital = (words) => words.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase())
-const dated = (year, month, day, said, now, more = {}) => {
-  let on = new Date(Date.UTC(year ?? now.getFullYear(), month, day))
-  if (year === undefined && new Date(now.getFullYear(), month, day, 23, 59) < now) on = new Date(Date.UTC(now.getFullYear() + 1, month, day))
-  return on.getUTCMonth() === month && on.getUTCDate() === day ? { year: on.getUTCFullYear(), month, day, weekday: on.getUTCDay(), said, ...more } : null
-}
-/** "5/6", "12.6.2027": the month first, as most of our people write it, unless only the other way is a day. alt: the other reading. */
-function numbered(text, now) {
-  for (const [said, a, mark, b, y] of text.matchAll(NUMBERS)) {
-    // "24/7", "half off 1/2", "4.50" and a time are no dates
-    if (/^(?:24\/7|[13]\/[234])$/.test(said) || (mark === '.' && !y)) continue
-    const year = y ? Number(y.length === 2 ? `20${y}` : y) : undefined, [m, d] = mark === '.' || Number(a) > 12 ? [b, a] : [a, b]
-    const date = Number(m) <= 12 && dated(year, Number(m) - 1, Number(d), said, now)
-    if (!date) continue
-    const other = mark === '/' && Number(a) <= 12 && Number(b) <= 12 && a !== b ? dated(year, Number(b) - 1, Number(a), said, now) : null
-    return { ...date, ...(other && { alt: `${MONTHS[other.month]} ${other.day}` }) }
-  }
-  return null
-}
-/** "today", "tomorrow", and the days everybody knows. */
-function known(text, now) {
-  const near = /(?<!\p{L})(today|tonight|tomorrow)(?!\p{L}|['’]s special)/iu.exec(text)?.[1]
-  if (near) { const on = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (/^tom/i.test(near) ? 1 : 0)); return dated(on.getFullYear(), on.getMonth(), on.getDate(), near, now) }
-  for (const [name, month, day] of HOLIDAYS) { const said = name.exec(text)?.[0]; if (said) return dated(undefined, month, day, said, now, { holiday: true }) }
-  return null
-}
 /**
- * The day they gave: { line: "Friday, September 18", iso, said }, or { line: "Saturday", iso: null } for a weekday alone.
- * other: the weekday they said, when the date falls on another one; alt: the day "5/6" may mean instead; holiday: `said` is a name
- * of its own ("New Year's Eve"), which stays where they said it.
+ * The day they gave: { line: "Friday, September 18", print, iso, said }, or { line: "Saturday", iso: null } for a weekday alone
+ * (days.mjs). A day something is due by ("reply by May 1") is only taken when there is no other.
+ * other: the weekday they said, when the date falls on another one.
  */
 export function dayIn(text, now = new Date()) {
-  // ("turns 6 March 3": the 6 is how old she is)
-  const words = String(text ?? '').replace(/(?<!\p{L})(?:turns|turning|is) \d{1,3}(?=\s)/giu, (age) => ' '.repeat(age.length))
-  const [named] = datesAsked(words, now), date = named ?? numbered(words, now) ?? known(words, now)
-  const own = WEEKDAY.exec(words), which = WHICH.exec(words)?.[0]
-  if (date) {
-    const weekday = DAYS[date.weekday], on = `${MONTHS[date.month]} ${date.day}`
-    const till = /^\s*(?:-|–|to|and|through|&)\s*(\d{1,2})(?:st|nd|rd|th)?(?!\d|[:.]\d|\s*(?:[ap]\.?m|o['’]clock))/iu.exec(words.slice(words.indexOf(date.said) + date.said.length))
-    if (named && till && Number(till[1]) > date.day && Number(till[1]) <= 31) return { line: `${on} to ${till[1]}`, iso: iso(date), said: date.said + till[0] }
-    return { line: `${weekday}, ${on}`, iso: iso(date), said: date.said, ...(date.alt && { alt: date.alt }), ...(date.holiday && { holiday: true }),
-      // they said another weekday than the date falls on: theirs is never put on a page unasked
-      ...(own && !own[2] && !which && own[1].toLowerCase() !== weekday.toLowerCase() && { other: DAYS.find((name) => name.toLowerCase() === own[1].toLowerCase()) }) }
-  }
-  if (which) return { line: capital(which.replace(/\p{L}+/gu, (word) => DAYS.find((name) => word.toLowerCase().replace(/s$/, '') === name.toLowerCase())?.concat(/days$/i.test(word) ? 's' : '') ?? word.toLowerCase())), iso: null, said: which }
-  return own ? { line: `${DAYS.find((name) => name.toLowerCase() === own[1].toLowerCase())}${own[2].toLowerCase()}`, iso: null, said: own[0] } : null
+  const words = String(text ?? ''), days = daysIn(words, now)
+  return days.find(({ start }) => !/(?<!\p{L})(?:by|until|till|before|after|since)\s*$/iu.test(words.slice(Math.max(0, start - 12), start))) ?? days[0] ?? null
 }
-const iso = ({ year, month, day }) => `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 /** What to say of a day that does not add up, "September 18 is a Saturday, not a Friday.", or null. */
-export const dayDoubt = (day) => (day?.other ? `${day.line.replace(/^\w+, /, '')} is a ${day.line.split(',')[0]}, not a ${day.other}.` : day?.alt ? `I read ${day.said} as ${day.line.replace(/^\w+, /, '')}, not ${day.alt}.` : null)
+export const dayDoubt = (day) => (day?.other ? `${day.line.replace(/^\w+, /, '')} is a ${day.line.split(',')[0]}, not a ${day.other}.` : null)
 /** A day no calendar has, "September 31", or null. */
 export function noDay(text) {
   const said = new RegExp(`(?<!\\p{L})(${MONTHS.join('|')}) (\\d{1,2})(?!\\d|[:.]\\d)`, 'iu').exec(String(text ?? ''))
@@ -139,6 +93,7 @@ export function tongueOf(text) {
   return (words.match(/(?!\p{Script=Latin})\p{L}/gu) ?? []).length >= 3 ? { id: 'other', and: '&' } : null
 }
 
+const WEEKDAY = new RegExp(`(?<!\\p{L})(${DAYS.join('|')})(s?)(?!\\p{L})`, 'iu')
 const LEAD = /(?<!\p{L})(?:please|can you|could you|i(?:['’]d like| need| want)|we need|we want|make|create|design|draw|build|write|print|me|us|our|my|an?|the|new|some|for|of|with|on|in|at|to|by|and|about|that|quick|simple|nice|beautiful|wedding|birthday|printed?|x|we(?:['’]re)?|are|is|have|hochzeit|geburtstag|boda|cumpleaños|mariage|anniversaire|für|zur|zum|de|una?|einen?)(?!\p{L})/giu
 /** Whether they said anything to put on it: what is left once its name, the day, its size and the small words are gone. */
 function saysWho(text, kinds, day) {
@@ -155,7 +110,8 @@ const inUnits = ({ width, height, said }) => {
 export function readMake(text, { tag = null, now = new Date() } = {}) {
   const words = String(text ?? '').slice(0, 1200)
   const tagged = makeOf(tag)
-  const kinds = [...new Set([...(tagged ? [tagged] : []), ...kindsIn(words)])]
+  const named = kindsIn(words)
+  const kinds = [...new Set([...(tagged ? [tagged] : []), ...(tagged || named.length ? named : announced(words, now))])]
   // ("a talk about our retro", asked for as a talk: the retro is what it is about)
   const itself = tagged ? kinds.filter((row) => row === tagged || (row.group === tagged.group && row.opens === tagged.opens && tagged.opens === 'design')) : kinds
   const [first] = kinds
@@ -173,13 +129,37 @@ export function readMake(text, { tag = null, now = new Date() } = {}) {
     ...(!day && /[\u0590-\u06ff]/.test(words) && /\d/.test(words) && { dated: true }),
     brand: /(?<!\p{L})(?:our|my|the company['’]?s?) (?:brand|logo|colou?rs|style)(?!\p{L})/iu.test(words),
     ofThis: /(?<!\p{L})(?:of|from|out of) (?:this|these|it|that)(?!\p{L})(?!\s+\p{L}{4,})/iu.test(words),
-    noDay: day ? null : noDay(words), dayless: NO_DAY.test(words),
+    noDay: day ? null : noDay(words), dayless: !eventful(words) && first?.id !== 'invitation',
     line: first && words.trim() ? [`${first.label}${isDesign && said ? `, ${saidSize(said)}` : ''}.`, ...(day ? [dayDoubt(day) ?? `${day.line}.`] : [])].join(' ') : null,
   }
 }
 
-// a lost dog, a job, a room to rent: there is no day to ask for
-const NO_DAY = /(?<!\p{L})(?:lost|missing|hiring|hire|help wanted|for (?:rent|sale|hire)|apprentice)(?!\p{L})/iu
+// What has a day to ask for: people come together for it. A lost dog, a job, a room to rent, the class rules and "Wash your hands" have none.
+const COMES_TOGETHER = /(?<!\p{L})(?:part(?:y|ies)|sale|fair|fest(?:ival)?|concert|gig|shows?|nights?|dinner|supper|lunch|brunch|breakfast|picnic|barbecue|bbq|cookout|potluck|reunion|shower|meetings?|meet-?up|workshops?|wedding|ceremony|celebration|opening|open (?:day|house|studio|mic|doors)|event|tournament|race|run|walkathon|marathon|recital|the play|school play|rehearsal|storytime|story time|screening|tastings?|market|drive|clean-?up|vigil|memorial|retreat|camp|exhibition|swap|raffle|auction|bazaar|carnival|parade|graduation|get-?together|bingo|karaoke|trivia|quiz|bake-?off|gala|fundraiser|benefit|performance|premiere|seminar|conference|webinar|hackathon|fiesta|feria|boda|cumpleaños|konzert|feier|flohmarkt|fête|vide-grenier)(?!\p{L})/iu
+const NO_DAY = /(?<!\p{L})(?:lost|missing|found|stolen|hiring|hire|help wanted|for (?:rent|sale|hire)|to rent|to let|apprentice|tutoring|rules)(?!\p{L})/iu
+/** Whether what they say is something people come to, on a day. */
+export const eventful = (words) => (COMES_TOGETHER.test(words) && !NO_DAY.test(words)) || (words.match(/(?!\p{Script=Latin})\p{L}/gu) ?? []).length >= 3
+// ---- a sentence that is the thing itself: "Wedding of Ana and Luis, June 5 at 4 pm, St Mary's Church" names no kind and is an invitation
+const WORKS = /^\s*(?:(?:please|hi|hello|can|could|would|let['’]?s|we (?:need|have|want)|i (?:need|have|want)|help)(?!\p{L}).{0,20}?)?(?:plan|organi[sz]e|track|list|schedule|arrange|prepare|discuss|brainstorm|assign|review|compare|book|collect|remind|move|add|change|delete|find|show|tell|what|when|where|who|why|how|is|are|do|does|can|could|should|budget|tasks?|todo|agenda|notes?|ideas?|steps?|checklist)(?!\p{L})/iu
+const WORK = /(?<!\p{L})(?:tasks?|to-?dos?|agenda|budget|checklist|vendors?|deadline|assign(?:ed)?|owner|status|sprint|milestones?|stakeholders?|roles?|planning|timeline|follow-?up|action items?|kpis?|okrs?|logistics|suppliers?)(?!\p{L})|\?\s*$/iu
+const PRIVATE = /^\s*(?:(?:the|our|my|a|an|come to|join us (?:for|at)|please join us (?:for|at|in celebrating)|you['’]re invited to|you are invited to|come celebrate|celebrate|help us celebrate)(?!\p{L}) *)*(?:[\p{L}\d'’&.-]+ ){0,5}?(?:wedding|marriage|birthday|bday|baby shower|bridal shower|anniversary|housewarming|graduation(?: party)?|retirement(?: party)?|engagement(?: party)?|dinner party|birthday party|party|(?:bar|bat) mitzvah|christening|baptism|quincea[nñ]era|reunion|celebration of life|memorial(?: service)?|funeral|farewell|turn(?:s|ing) (?:\d{1,3}|\p{L}+)|(?:are |is )?getting married|invite you to)(?!\p{L})/iu
+const PUBLIC = /^\s*(?:(?:the|our|a|an|annual|big|huge|community|neighborhood|multi-family|come to|join us (?:for|at)|free)(?!\p{L}) *)*(?:[\p{L}\d'’&.-]+ ){0,4}?(?:(?:yard|garage|bake|book|rummage|plant|tag|estate|jumble|sidewalk|moving) sale|fair|festival|concert|open (?:day|house|mic|studio)|grand opening|bake-?off|car wash|food drive|blood drive|clean-?up day|farmers['’]? market|flea market|craft market|book swap|clothing swap|fun run|5k|trivia night|bingo night|movie night|game night|pub quiz|recital|bazaar|carnival|fundraiser|potluck|yoga(?: class)?|storytime|story time)(?!\p{L})/iu
+const PET = /^\s*(?:(?:help!?|please help,?) )?(?:lost|missing|found|stolen)[: ]+(?:[\p{L}'’-]+ ){0,4}?(?:dog|cat|puppy|kitten|bird|parrot|rabbit|bunny|tortoise|turtle|bike|bicycle|keys|wallet|ring|phone|backpack|teddy|toy)(?!\p{L})/iu
+const HIRES = /^\s*(?:(?:[Ww]e['’]?re|[Ww]e are|[Nn]ow|[\p{Lu}][^,.;]{1,50} is) (?:now )?hiring|[Hh]elp wanted|[Ss]taff wanted)(?!\p{L})/u
+const REACHED = /\d{3}[ .-]?\d{4}|@|(?<!\p{L})(?:apply|call|text|email|reward|last seen|answers to)(?!\p{L})/iu
+const HAS_TIME = /\d{1,2}(?:[:.]\d{2})? ?(?:[ap]\.?m|h(?!\p{L}))|\d:\d\d|(?<!\p{L})(?:at|from|noon|midnight)(?!\p{L})|\d ?(?:to|-|–) ?\d|,/iu
+const AT_OURS = /(?<!\p{L})(?:dinner|supper|lunch|brunch|drinks|bbq|barbecue|cookout|party|picnic|game night|movie night) (?:with us )?at (?:our|my) (?:place|house|home|flat|apartment|garden|backyard)(?!\p{L})/iu
+const KIND_FIRST = /^\s*(?:(?:(?:we |i )?(?:need|want)|make|create)\s+)?(?:an?\s+)?(?:flyer|flier|poster)\s+(?=\p{Ll})(?!(?:for|of|about|to|saying|says|that|which|with|in|on|at|from|and|or|is|are|was|has)(?!\p{L}))(?!(?:\p{Ll}+ )?(?:sessions?|contests?|competitions?|exhibitions?|shows?|displays?|designs?|making|makers?|workshops?|art|paint|boards?|paper|print(?:ing|er|s)?|sizes?|costs?|routes?|delivery|drops?|tubes?|frames?|plans?|lists?|campaigns?|ideas?|reviews?|templates?|tasks?|distribution|budgets?|timelines?|schedules?|checklists?)(?!\p{L}))/iu
+/** "flyer room for rent, 650 a month": the kind first and what it says right after it. → the words that ask for it, or null */
+export const kindFirst = (text) => KIND_FIRST.exec(text)?.[0] ?? null
+function announced(words, now) {
+  if (words.length < 12 || WORKS.test(words) || WORK.test(words)) return []
+  const first = kindFirst(words)
+  if (first && (REACHED.test(words) || dayIn(words, now))) return [makeOf(/poster\s+$/iu.test(first) ? 'poster' : 'flyer')]
+  if (PET.test(words) && REACHED.test(words) || HIRES.test(words) && REACHED.test(words)) return [makeOf('flyer')]
+  if (!HAS_TIME.test(words) || !dayIn(words, now)) return []
+  return PUBLIC.test(words) ? [makeOf('flyer')] : PRIVATE.test(words) || AT_OURS.test(words) || /^\s*(?:come |join us to )?celebrate \p{Lu}/iu.test(words) ? [makeOf('invitation')] : []
+}
 /** The one thing to ask before a thing is made, with the words that go on without it, or null. */
 export function gap(row, read) {
   if (!row || row.opens === 'job' || row.opens === 'empty' || read.ofThis) return null

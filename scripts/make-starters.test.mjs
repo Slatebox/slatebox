@@ -72,7 +72,8 @@ test('a day that does not add up is said, and only the date goes on', async () =
   const { told, on } = await tell('invitation', 'Jo and Max, Friday September 18, 4 pm, Oak Barn')
   assert.match(told, /^September 18 is a Saturday, not a Friday\./)
   assert.ok(on.includes('September 18') && !/Friday|Saturday/.test(on), on)
-  assert.match((await tell('invitation', 'Jo and Max, 5/6, Oak Barn')).told, /^I read 5\/6 as May 6, not June 5\./)
+  // May 6 or June 5, nobody but them knows: it stands as they wrote it
+  assert.ok((await tell('invitation', 'Jo and Max, 5/6, Oak Barn')).on.split(' | ').includes('5/6'))
 })
 test('in another language none of our English stands beside their words', async () => {
   for (const [text, joined] of [['Einladung zur Hochzeit von Anna und Ben am 5. Juni, Schloss Berg', 'und Ben'], ['invitación de boda para Ana y Luis, 5 de junio, 4 pm, en la playa', 'y Luis']]) {

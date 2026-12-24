@@ -19,7 +19,7 @@ import { DOOR } from '../../../api/common/make/list.mjs'
 import { BOARD_ENTRY } from '../../../api/common/make/pane.mjs'
 import { ALL_THERE, pagedPlans } from '../../../api/common/make/starters.mjs'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
-import { makeAtom, starterAtom } from '../../jotai/make.mjs'
+import { makeAtom, starterAtom, typesNext } from '../../jotai/make.mjs'
 import { currentSlateName } from '../../jotai/atoms'
 import { addNoteInView } from '../../common/newNote.mjs'
 import { showPage } from '../../common/showPage.mjs'
@@ -90,9 +90,11 @@ function Quiet({ slate, canvasId, phone }) {
 
 function Card({ slate, canvasId, phone, canPick }) {
   const user = useTracker(() => Meteor.user({ fields: { 'profile.made': 1 } }), [])
-  const setMake = useSetAtom(makeAtom)
+  const [make, setMake] = useAtom(makeAtom)
   const [text, setText] = useState('')
   const inputRef = useRef(null)
+  // an empty slate was asked for with Ask Slatebox closed: this box is where they type next
+  useEffect(() => { if (typesNext(make)) { setMake(null); inputRef.current?.focus() } }, [make?.at]) // eslint-disable-line react-hooks/exhaustive-deps
   const door = useDoor({ text, user, count: 6, across: 3 })
   const hand = (make, words) => setMake({ make, text: words, via: 'card', at: Date.now() })
   const pick = (row) => hand(row.id, BOARD_ENTRY[row.id] ? '' : text.trim())

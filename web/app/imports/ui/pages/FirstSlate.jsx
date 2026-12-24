@@ -481,7 +481,8 @@ export default function FirstSlate() {
       say: (words, make) => create({ text: words, make, via: Meteor.settings.public?.start?.textTalk === true && textRoute(words) === 'talk' ? 'talk' : 'text' }),
       board: row => create({ ...cardAnswer(row.id), via: 'card', make: row.id }),
       hand: pick => { setMake({ ...pick, via: 'page', at: Date.now() }); keepStart({ via: 'empty' }, pick.make); navigate('/new?empty=1', { replace: true }) },
-      empty: () => startEmpty('/new?empty=1'),
+      // (what is typed next goes in the slate's own message box; on a phone that would only bring the keyboard up over it)
+      empty: () => { if (!phone) setMake({ make: null, text: '', box: true, via: 'page', at: Date.now() }); startEmpty('/new?empty=1') },
       design: ({ name, make, text: words, picture }) => create({ starter: name, make, text: words.trim() || null, via: 'card', picture }),
     }
     const top = <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: space.tight, mb: { xs: space.tight, md: space.group } }}>

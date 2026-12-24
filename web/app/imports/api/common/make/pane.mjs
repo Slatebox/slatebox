@@ -33,7 +33,11 @@ export function paneNext(goal, text) {
   if (goal.first && goal.need === 'who' && NOT_YET.test(words)) return { ask: { ...goal, need: null, question: 'That can wait. What is it for, and whose is it?' } }
   if (goal.first && NOT_YET.test(words)) return { send: paneMessage(goal, '') }
   // (the day can wait, and is not asked for again)
-  if (!goal.first && NOT_YET.test(words)) return { ask: goal.need === 'day' ? { ...goal, need: null, asked: true, question: 'That can wait. What is it for, and whose is it?' } : goal }
+  if (!goal.first && NOT_YET.test(words)) {
+    if (goal.need === 'day') return { ask: { ...goal, need: null, asked: true, question: 'That can wait. What is it for, and whose is it?' } }
+    // (put off twice: the finished designs instead of the same question, and after those the box is theirs again)
+    return hasStarters(row.id) && !goal.showing ? { ask: { ...goal, question: 'Here are some to pick from. Or tell me what it is for, any time.', showing: true } } : { stop: true }
+  }
   const said = [goal.first, words].filter(Boolean).join('. ')
   const missing = goal.asked ? null : gap(row, readMake(said, { tag: row.id }))
   return missing ? { ask: { ...paneGoal(row, { said, missing }), asked: true } } : { send: paneMessage(goal, text) }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAtom } from 'jotai'
-import { handsOver, makeAtom } from '../../jotai/make.mjs'
+import { handsOver, makeAtom, typesNext } from '../../jotai/make.mjs'
 import { makeOf } from '../../../api/common/make/list.mjs'
 import { makeMessage } from '../../../api/common/make/message.mjs'
 import { BOARD_ENTRY, firstAsk, paneGoal } from '../../../api/common/make/pane.mjs'
@@ -10,12 +10,13 @@ import { BOARD_ENTRY, firstAsk, paneGoal } from '../../../api/common/make/pane.m
  * words are sent, a pick with none is asked its question, a board is shown to keep, a picture opens its reader.
  * → { all }: the card's See everything was pressed.
  */
-export default function useMakeTurn({ ready, askGoal, addEntry, openPicture, send }) {
+export default function useMakeTurn({ ready, askGoal, addEntry, openPicture, send, toBox }) {
   const [make, setMake] = useAtom(makeAtom)
   const [all, setAll] = useState(false)
   useEffect(() => {
     if (!make || !ready) return
     setMake(null)
+    if (typesNext(make)) { toBox?.(); return }
     if (!handsOver(make)) return
     const row = makeOf(make.make), words = String(make.text ?? '').trim()
     if (make.all) setAll(true)

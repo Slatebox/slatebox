@@ -2,15 +2,20 @@
 // presentation, a course or an infographic as their questions are answered today (start-goals.mjs goalMessage), a board or a
 // flow as their own words. Words that already ask for the thing go as they were typed.
 import { goalMessage } from '../start-goals.mjs'
+import { plainDesign } from '../design/request.mjs'
+import { startAsk } from '../design/say.mjs'
 import { readMake } from './read.mjs'
 
 const LONGEST = 1200
 // a kind whose own name reads as something else in a sentence, by the name designs are asked for (design/request.mjs)
-const ASKED_AS = { story: 'Instagram story', logo: 'logo', shirt: 't-shirt design', 'photo-page': 'photo book page', size: 'design' }
+const ASKED_AS = { post: 'social post', card: 'greeting card', story: 'Instagram story', logo: 'logo', shirt: 't-shirt design', 'photo-page': 'photo book page', size: 'design' }
 const a = (label) => `${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label.replace(/^[A-Z](?=[a-z])(?!nstagram)/, (letter) => letter.toLowerCase())}`
 export function makeMessage(row, text) {
   const words = String(text ?? '').trim()
-  if (!row || !words || readMake(words).kinds.includes(row.id)) return words.slice(0, LONGEST)
+  if (!row || !words) return words.slice(0, LONGEST)
+  // The page reads "back to school night flyer, September 9" as a flyer; the conversation it is sent to reads fewer sentences.
+  // So the words go as they were typed only where it reads the same thing in them, and with the kind's name before them otherwise.
+  if (readMake(words).kinds.includes(row.id) && (row.opens !== 'design' || (plainDesign(words) ?? startAsk(words))?.id === (row.id === 'size' ? null : row.id))) return words.slice(0, LONGEST)
   if (row.opens === 'topic') return goalMessage(row.id, words)
   if (row.opens !== 'design') return words.slice(0, LONGEST)
   return `Make ${a(ASKED_AS[row.id] ?? row.label)}: ${words}`.slice(0, LONGEST)

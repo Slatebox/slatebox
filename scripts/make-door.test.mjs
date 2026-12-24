@@ -118,6 +118,14 @@ test('an answer that is no answer is not put on the page: no date yet, show me d
   assert.equal(day.question, 'When is it?')
   assert.equal(paneNext(day, 'No date yet').send, 'Make an invitation: Wren and Otis')
   for (const text of ['Show me designs first', 'show me some examples']) assert.deepEqual([paneNext(goal, text).ask.showing, paneNext(goal, text).send], [true, undefined], text)
+  // put off for good: the same question never comes round again
+  for (const [row, ends] of [['invitation', true], ['flyer', true], ['talk', false]].filter(([id]) => makeOf(id))) for (const off of ['skip', 'later', 'I don’t know']) {
+    let now = paneGoal(makeOf(row)), shown = false, turns = 0
+    const seen = new Set()
+    while (now && turns < 6) { assert.ok(!seen.has(now.question), `${row}: asked twice: ${now.question}`); seen.add(now.question); const next = paneNext(now, off); turns += 1; shown ||= Boolean(next.ask?.showing); now = next.ask ?? null }
+    assert.ok(turns <= 3, `${row}, ${off}: ${turns}`)
+    assert.equal(shown, ends, row)
+  }
   for (const text of ['cancel', 'never mind', 'forget it']) assert.deepEqual(paneNext(day, text), { stop: true }, text)
   assert.match(paneNext(goal, 'Cancel culture book club, June 5').send, /Cancel culture book club, June 5$/, 'words that only begin so are an answer')
   // for a talk or a course what they said first is kept

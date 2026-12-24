@@ -4,25 +4,29 @@
 // server and an open slate make them from the same call, so what was picked is what opens. No agent, nothing counted.
 import { fillStarter, onPage, pagePlaces, r1 } from '../library-designs/kit.mjs'
 import { makeOf } from './list.mjs'
-import { dayDoubt } from './read.mjs'
-import { OCCASIONS, saidOf } from './said.mjs'
+import { dayDoubt, eventful } from './read.mjs'
+import { FACT, TYPE } from './facts.mjs'
+import { saidOf } from './said.mjs'
 import { LOOK_NAMES, looksFor, looksOf, yourWords } from './your-words.mjs'
 
+// (its own words are in the picture: "Space night" is no headline for a telescope evening, "Open day" none for a house on sale)
 // occasion: the one it is drawn for; who: the part it says largest, without which it says nothing; when: anything else it needs
 const file = (load, occasion = null, who = null, when = null) => Object.freeze({ load, occasion, who, when })
 const KIDS = new Set(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'])
 const isKid = ({ parts: { age } }) => !age || KIDS.has(String(age).toLowerCase()) || Number(age) <= 12
+// ("Ada and Max" cannot stand over "is five.")
+const isOne = ({ many, parts }) => !many || !parts.age
 const FILES = Object.freeze({
   'reef-knot': file(() => import('../library-designs/reef-knot.mjs'), 'wedding', 'names'),
   'full-bloom': file(() => import('../library-designs/full-bloom.mjs'), 'wedding', 'names'),
   'two-brushes': file(() => import('../library-designs/two-brushes.mjs'), 'wedding', 'names'),
-  toasted: file(() => import('../library-designs/toasted.mjs'), 'birthday', 'name'),
-  'hat-dinosaur': file(() => import('../library-designs/hat-dinosaur.mjs'), 'birthday', 'name', isKid),
-  'one-more-peg': file(() => import('../library-designs/one-more-peg.mjs'), 'shower', 'name'),
-  'ruin-the-cloth': file(() => import('../library-designs/ruin-the-cloth.mjs'), 'dinner', 'host'),
-  unzipped: file(() => import('../library-designs/unzipped.mjs'), 'open'),
-  'empty-seat': file(() => import('../library-designs/empty-seat.mjs'), 'hiring'),
-  'gym-planets': file(() => import('../library-designs/gym-planets.mjs'), 'school', 'school'),
+  toasted: file(() => import('../library-designs/toasted.mjs'), 'birthday', 'name', isOne),
+  'hat-dinosaur': file(() => import('../library-designs/hat-dinosaur.mjs'), 'birthday', 'name', (said) => isKid(said) && isOne(said)),
+  'one-more-peg': file(() => import('../library-designs/one-more-peg.mjs'), 'shower', 'name', ({ text }) => /(?<!\p{L})baby shower(?!\p{L})/iu.test(text)),
+  'ruin-the-cloth': file(() => import('../library-designs/ruin-the-cloth.mjs'), 'dinner', 'host', ({ text }) => /(?<!\p{L})dinner at (?!\p{Ll})/iu.test(text)),
+  unzipped: file(() => import('../library-designs/unzipped.mjs'), 'open', null, ({ text }) => /(?<!\p{L})open day(?!\p{L})/iu.test(text)),
+  'empty-seat': file(() => import('../library-designs/empty-seat.mjs'), 'hiring', 'team'),
+  'gym-planets': file(() => import('../library-designs/gym-planets.mjs'), 'school', 'school', ({ text }) => /(?<!\p{L})space night(?!\p{L})/iu.test(text)),
   'one-skewer': file(() => import('../library-designs/one-skewer.mjs'), null, 'dishes', ({ parts }) => (parts.dishes?.length ?? 0) <= 6),
   'wont-forget': file(() => import('../library-designs/wont-forget.mjs'), null, 'to', ({ parts }) => Boolean(parts.why || /thank/i.test(parts.title ?? ''))),
   'long-leash': file(() => import('../library-designs/long-leash.mjs'), null, 'name', ({ text }) => /(?<!\p{L})(?:dogs?|pupp(?:y|ies)|pets?|walks?)(?!\p{L})/iu.test(text)),
@@ -73,8 +77,12 @@ export function startersFit(kind, text, now = new Date()) {
     return fill(fits.length || said.occasion ? fits : drawn, !said.occasion && drawn.length > THREE ? 7 : THREE)
   }
   // (another language: only a design none of whose words are ours in English once ours are left off)
-  const fits = drawn.filter((name) => { const { occasion, who, when } = FILES[name]; return !SOCIAL.includes(name) && (!occasion || occasion === said.occasion) && (!who || said.parts[who]) && (!when || when(said)) && (!said.tongue || occasion === 'wedding') })
-  return fill(fits)
+  // (nor one that has no room for much of what they said, or for a line as long as theirs)
+  const { place = '', reply = '', day = '', time = '', about = '' } = said.parts, long = place.length > 90 || place.split('\n').some((line) => line.length > 48) || reply.length > 84 || day.length > 36 || time.length > 40 || about.length > 150 || said.lines > 3
+  const fits = long ? [] : drawn.filter((name) => { const { occasion, who, when } = FILES[name]; return !SOCIAL.includes(name) && (!occasion || occasion === said.occasion) && (!who || said.parts[who]) && (!when || when(said)) && (!said.tongue || occasion === 'wedding') })
+  // when each of the three drawn ones would lose something they said, the third is one that has room for all of it
+  const { names = [], title = '' } = said.parts, others = names.reduce((left, name) => left.replace(name, ''), title)
+  return fill(fits.length >= THREE && (said.lines > 0 || (names.length > 0 && /\p{Lu}\p{L}+/u.test(others.slice(1)) && title.length > 0)) ? fits.slice(0, THREE - 1) : fits)
 }
 /** Whether they said anything a page can hold. */
 const says = ({ parts }, kind) => Object.keys(parts).some((id) => !['what', 'team', 'host', 'hours', 'sign'].includes(id)) && Boolean(parts.title || parts.names || parts.name || kind !== 'post' && kind !== 'story')
@@ -87,25 +95,60 @@ export function calledFrom(kind, said) {
 }
 
 // ---- what of their words is not on it ---------------------------------------------------------------------------------------
-const SMALL = new Set('a an the and or & of for to at in on by with from is are am be been will was were we our ours us my me i you your they their he she his her it its this that these those there please make create design draw print build write need want like would let lets can could some one new turning turns starts starting start begins getting get come join have has o clock oclock sharp pm am about saying says say called named hosted held featuring where when who what time date day place location address party ceremony celebration invitation invitations invite invites save flyer flyers flier fliers leaflet handout poster posters card cards menu menus logo post posts story sign ad announcement business visiting greeting social instagram facebook linkedin letter small large big square printed simple nice beautiful x inch inches size'.split(' '))
-const plainWord = (word) => word.toLowerCase().replace(/[’']s?$/u, '').replace(/[’']/g, '').replace(/[.\-_]+$/, '')
+// words that say nothing by themselves: a page without one of these has lost nothing. Every other word is accounted for.
+const SMALL = new Set('a an the and or & of for to at in on by with from is are am be been was were it its this that these those there they we our ours us my me i you your so then also but as please his her their when where what who time date place starts starting start begins beginning open opens happening will'.split(' '))
+// what a drawn design says by its picture and its own words, so it is not missing from it
+const JOINS = new Set('para por de del la el los las y e i en a al con le les et du des à au aux pour avec il lo gli per di da em no na um und der die das den dem am um im in zu zur zum für von mit bei op om voor van het een'.split(' '))
+const PICTURED = Object.freeze({
+  wedding: /weds|marries|(?:you['’]re |you are )?invited(?: to)?|(?:(?:are|we['’]re|is|will be) )?(?:getting married|getting hitched|to be married|tying the knot|tie the knot|marry(?:ing)?)|(?:joyfully |warmly )?invites? you (?:to|to join us)|requests? the pleasure of your company|(?:the )?(?:wedding|marriage)(?: day| ceremony| celebration)?|save the dates?|hochzeit|heiraten|boda|mariage|matrimonio|casamento|bruiloft|casamos|join us|(?:in )?celebrat(?:e|ing)(?: the (?:wedding|marriage))?/giu,
+  birthday: /(?:you['’]re |you are )?invited(?: to)?|(?:birthday|bday)(?: part(?:y|ies))?|party|turning|turns|years? old|celebrat(?:e|ing)|join us/giu,
+  shower: /baby shower|honou?ring|(?:you['’]re |you are )?invited|join us/giu, dinner: /dinner/giu, open: /open day|join us/giu, school: /space night|join us/giu, hiring: /hiring/giu,
+})
+const folded = (words) => String(words ?? '').toLowerCase().replace(/[’‘]/g, "'").replace(/[“”„]/g, '"').replace(/\s+/g, ' ').trim()
+const plainWord = (word) => folded(word).replace(/'s?$/u, '').replace(/'/g, '').replace(/[.\-_]+$/, '')
 const wordsOf = (text) => [...String(text ?? '').matchAll(/[\p{L}\p{N}&](?:[\p{L}\p{N}@_+’'./-]*[\p{L}\p{N}])?/gu)]
 const TH = { one: 'first', two: 'second', three: 'third', five: 'fifth', eight: 'eighth', nine: 'ninth', twelve: 'twelfth', twenty: 'twentieth', thirty: 'thirtieth', forty: 'fortieth', fifty: 'fiftieth', sixty: 'sixtieth', seventy: 'seventieth', eighty: 'eightieth', ninety: 'ninetieth' }
-/** What they said that a page does not say, in their own words: ["Black tie", "Parking at the church"]. */
+const PARTED = new RegExp(`[\\p{L}\\p{N}&](?:[\\p{L}\\p{N}@_+’'./-]*[\\p{L}\\p{N}])?|${FACT}`, 'gu')
+// words that go with what follows them when it is named: "hosted by Ana and Ben", "their daughter"
+const LEADS = /(?:(?:^|(?<=\s))(?:hosted|sponsored|made|led|held)?\s?(?:by|with|from|for|near|the|their|our|my|his|her|no|every|a|an|until|of|at|to|on|in)\s+){1,3}$/iu
+/**
+ * What they said that a page does not say, in their own words: ["Black tie", "Parking at the church", "3 pm"]. A time, a day, a
+ * price or a number is on it only as they wrote it; `small` is set when all that is missing is what the design says in its own way.
+ */
 export function leftOff(said, shown, { occasion = null } = {}) {
-  const on = new Set(shown.flatMap((text) => wordsOf(text).map(([word]) => plainWord(word))))
-  if (said.parts.age && on.has(plainWord(said.parts.age))) for (const word of [TH[said.parts.age] ?? `${said.parts.age}th`, `${said.parts.age}st`, `${said.parts.age}nd`, `${said.parts.age}rd`, 'years', 'old', 'birthday']) on.add(word)
-  if (said.day && wordsOf(said.parts.day).every(([word]) => on.has(plainWord(word)))) for (const [word] of wordsOf(`${said.day.said} ${said.day.other ?? ''} ${said.day.line}`)) on.add(plainWord(word))
-  const pictured = occasion ? [...said.text.matchAll(new RegExp(OCCASIONS[occasion].source, 'giu'))].map(({ index, 0: found }) => [index, index + found.length]) : []
-  const missing = wordsOf(said.text).filter((match) => { const word = plainWord(match[0]); return !SMALL.has(word) && !on.has(word) && !/^(?:20\d\d)$/.test(word) && !pictured.some(([from, to]) => match.index >= from && match.index < to) })
+  const page = ` ${folded(shown.join(' '))} `, on = new Set(shown.flatMap((text) => wordsOf(text).map(([word]) => plainWord(word))))
+  for (const word of [...on]) for (const part of word.split('/')) on.add(part)
+  const has = (fact) => {
+    const plain = folded(fact)
+    // ("March 1" is not on a page that says "March 12", nor "6" on one that says "6:30")
+    for (let at = page.indexOf(plain); plain && at >= 0; at = page.indexOf(plain, at + 1)) if (!/[\p{L}\p{N}]|\d[.:,]$/u.test(page.slice(Math.max(0, at - 2), at).slice(/\d[.:,]$/.test(page.slice(at - 2, at)) && /^\d/.test(plain) ? 0 : -1)) && !/^(?:[\p{L}\p{N}]|[.:,]\d)/u.test(page.slice(at + plain.length))) return true
+    return false
+  }
+  if (said.parts.age && on.has(plainWord(said.parts.age))) for (const word of [TH[said.parts.age.toLowerCase()] ?? `${said.parts.age}th`, `${said.parts.age}st`, `${said.parts.age}nd`, `${said.parts.age}rd`, 'years', 'old']) on.add(word)
+  const { t, full, of } = said.content, words = t.replace(/\uf8ff/g, '.')
+  const pictured = occasion ? [...words.matchAll(PICTURED[occasion])].map(({ index, 0: found }) => [index, index + found.length]) : []
+  let small = false
+  const missing = [...words.matchAll(PARTED)].filter((match) => {
+    const [fact] = new RegExp(`^${FACT}$`, 'u').test(match[0]) ? of(match[0]) : []
+    if (!fact) { const word = plainWord(match[0]); if (SMALL.has(word) || on.has(word) || (said.greeted && on.has(`${word}s`)) || (said.tongue && JOINS.has(word))) return false; if (pictured.some(([from, to]) => match.index >= from && match.index < to)) { small = true; return false } return true }
+    if (has(fact.said) || (fact.kind === 'time' && has(fact.said.replace(/^(?:from|at|between) /i, '')))) return false
+    if (fact.kind === 'short') return !on.has(plainWord(fact.said))
+    if (fact.kind === 'quote') return !has(fact.said.slice(1, -1))
+    // (a day that was given with the wrong weekday stands without it, and that is said; a holiday stands as its date)
+    if (fact.kind === 'day') return !has(fact.day.print) && !(fact.day.line && has(fact.day.line))
+    return true
+  })
   const runs = []
   for (const match of missing) {
-    const last = runs.at(-1), end = match.index + match[0].length
+    const last = runs.at(-1), end = match.index + match[0].length, between = last && words.slice(last.end, match.index)
     // two words with only small ones between them are one thing they said
-    if (last && !/[,;:.!?\n]\s/.test(said.text.slice(last.end, match.index)) && wordsOf(said.text.slice(last.end, match.index)).every(([word]) => SMALL.has(plainWord(word)))) last.end = end
+    if (last && !/[,;:.!?\n()]/.test(between) && wordsOf(between).every(([word]) => SMALL.has(plainWord(word)))) last.end = end
     else runs.push({ start: match.index, end })
   }
-  return [...new Set(runs.map(({ start, end }) => said.text.slice(start, end)))]
+  // "dress code garden party" is one thing they said, though a party is what the picture shows
+  for (const run of runs) for (const [from, to] of pictured) if (from > run.end - 1 && /^ *$/.test(words.slice(run.end, from))) run.end = to
+  const left = [...new Set(runs.map(({ start, end }) => { const lead = LEADS.exec(words.slice(Math.max(0, start - 30), start).split(/[,;:.!?\n()]/).at(-1)); return full(words.slice(start - (lead?.[0].length ?? 0), end)).trim() }))]
+  return Object.assign(left, { small })
 }
 /** The parts a page of their own words goes without, and what somebody who made one would miss. */
 function wants(kind, { occasion, parts, text }) {
@@ -113,6 +156,8 @@ function wants(kind, { occasion, parts, text }) {
   if (kind === 'menu') return ['dishes']
   if (['card', 'post', 'story'].includes(kind)) return []
   if (occasion === 'hiring' || /(?<!\p{L})(?:lost|missing|found|for (?:rent|sale)|tutoring|lessons)(?!\p{L})/iu.test(text)) return ['reply']
+  // (class rules, "Wash your hands", a poster about recycling: nobody comes to it, so nothing is missing)
+  if (kind !== 'invitation' && !eventful(text) && !parts.day && !parts.time) return []
   return parts.place || kind !== 'poster' ? ['day', 'time', 'place'] : ['day', 'place']
 }
 
@@ -123,44 +168,91 @@ function wants(kind, { occasion, parts, text }) {
  */
 export function wordStarter(starter, kind, said) {
   const page = HAS[kind]?.[0], none = { missing: [], added: [], left: [], doubt: null }
-  const parts = starter.plain ? starter.partsOf(kind) : starter.parts ?? []
+  const parts = starter.plain ? starter.partsOf(kind) : starter.parts ?? [], own = new Set(said.own ?? [])
   if (!says(said, kind) || !parts.some(({ id }) => said.parts[id])) return { starter: starter.plain ? starter.example(kind) : starter, page, called: starter.title, filled: false, ...none }
   const called = calledFrom(kind, said) ?? starter.title, doubt = said.parts.day ? dayDoubt(said.day) : null
   // (a card says it over four sides, a business card over two)
   const shownOn = ({ pages }) => pages.filter(({ shape }) => kind === 'card' || shape.id === page || (kind === 'business-card' && shape.id === 'us_back')).flatMap(({ notes }) => notes.map(({ text }) => text).filter(Boolean))
+  const told = (left, missing) => ({
+    left: [...left], missing: missing.map(({ is }) => is), unsure: missing.filter(({ id }) => left.length > 0 || maySay(said, id)).map(({ is }) => is), nearly: left.small, looks: said.looks ?? [], cut: Boolean(said.cut),
+  })
   if (starter.plain) {
-    const made = starter.draw(kind, said.parts, said.occasion)
-    return { starter: made, page, called, filled: true, added: [], doubt, left: leftOff(said, shownOn(made)), missing: parts.filter(({ id }) => wants(kind, said).includes(id) && !said.parts[id]).map(({ is }) => is) }
+    // (a day that stands in a line of theirs is not said a second time)
+    const made = starter.draw(kind, Object.fromEntries(Object.entries(said.parts).filter(([id]) => !own.has(id))), said.occasion)
+    const crowded = ['card', 'business-card'].includes(kind) ? [] : made.pages.filter(({ shape, short }) => short && shape.id !== page).map(({ shape }) => shape.name)
+    return { starter: made, page, called, filled: true, added: [], doubt, crowded, ...told(leftOff(said, shownOn(made)), parts.filter(({ id }) => wants(kind, said).includes(id) && !said.parts[id] && !isThere(said, id))) }
   }
   // "Open day at Alder & Finch": who it is and where it is are one, so the page says it once
   const { place, ...rest } = said.parts
+  // (nor the jobs a second time under what the work is like)
+  if (rest.jobs && rest.about && parts.some(({ id }) => id === 'jobs')) rest.about = rest.about.startsWith(rest.jobs) ? rest.about.slice(rest.jobs.length).replace(/^[.,\s]+/, '') || undefined : rest.about
   const once = place && parts.some(({ id }) => rest[id] === place)
-  const { starter: filled, missing, added } = fillStarter(starter, once ? rest : said.parts, { ours: !said.tongue })
+  const { starter: filled, missing, added } = fillStarter(starter, once || !place ? rest : { ...rest, place }, { ours: !said.tongue })
   const { occasion } = FILES[nameOf(starter)] ?? {}
-  return { starter: filled, page, called, filled: true, added, doubt, left: leftOff(said, shownOn(filled), { occasion }), missing: missing.filter(({ id }) => !(once && id === 'place')).map(({ is }) => is) }
+  // ("Space night" on the space night poster is what they called it too)
+  const plain = (words) => ` ${String(words).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `, typed = plain(said.text ?? '')
+  return { starter: filled, page, called, filled: true, added: added.filter((words) => !typed.includes(plain(words))), doubt, ...told(leftOff(said, shownOn(filled), { occasion }), missing.filter(({ id }) => !(once && id === 'place') && !isThere(said, id))) }
+}
+/** A time or a day that stands in a line of theirs ("Doors 7 pm for members"): the page says it, so nobody is asked for it. */
+const isThere = ({ timed, dated, reached }, id) => (['phone', 'reply'].includes(id) && reached) || (id === 'time' && timed) || (id === 'day' && dated)
+/** Whether a line of theirs may say what no place was found for: then it is never said that they did not say it. */
+function maySay({ loose, parts }, id) {
+  // (an age, a price and "30th" are no time)
+  const lines = `${parts.title ?? ''} ${parts.about ?? ''}`.replace(/(?:turning|turns|is) (?:\d+|\p{L}+)(?!\p{L})|\d+(?:st|nd|rd|th)(?!\p{L})|[$€£₹]\s?\d[\d.,]*|\d[\d.,]*\s?[€%]/giu, ' ')
+  // ("11 Rosie's Cafe" may be the hour and where; "11 Mill Lane" is not)
+  if (id === 'time' && /^\d{1,2}(?:[-–]\d{1,2})? /.test(parts.place ?? '') && !new RegExp(`(?<!\\p{L})${TYPE}(?!\\p{L})`, 'u').test(parts.place)) return true
+  if (id === 'time') return /\d|(?<!\p{L})(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight|morning|afternoon|evening|night|sunset|sunrise|dusk|dawn|after|before|all day)s?(?!\p{L})/iu.test(lines)
+  if (id === 'day') return /\d|(?<!\p{L})(?:week(?:end)?s?|month|day|january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|fall|autumn|winter|soon|christmas|thanksgiving|easter|halloween|hanukkah|diwali|passover|eid|nowruz)(?!\p{L})/iu.test(lines)
+  // ("Garage sale Sat & Sun 8am rain or shine 42 W 3rd Ave", "Karaoke @ The Anchor": one line of theirs may hold the place)
+  return Boolean(loose) || (id === 'place' && /\d|@|\S \p{Lu}/u.test(lines))
 }
 const nameOf = ({ slug }) => String(slug).replace(/^design-/, '')
 
 /**
- * What was said after a design was opened ("reply to 555 0100 by October 1"), put where its designer has room for it: the design in
- * the words before and in both, compared. made: { make, starter, text }; pages: readPages'. → { plans, words, pages, text } or
- * null when it says nothing the design was still without. A note somebody has changed since is left as they have it.
+ * What was said after a design was opened, put where its designer has room for it: the design in the words before and in both,
+ * compared. made: { make, starter, text, more? }; more: a sentence ("photographer, from noon"), or the facts a page was without
+ * ({ time: "3 pm", place: "The orchard" }: design/facts.mjs reads them), which are never read again; pages: readPages'.
+ * → { plans, words, pages, moved, smaller, made } or null when it says nothing the design was still without, or has no place for it. A note
+ * somebody has changed since keeps its words.
  */
 export async function moreSaid(made, more, pages, now = new Date()) {
   const starter = made && HAS[made.make] && await loadStarter(made.starter)
-  const said = String(more ?? '').trim().replace(/^(?:(?:and|also|please|oh)[, ]+)*(?:(?:can|could) you )?(?:(?:add|put(?: on)?|write|say) (?:that )?(?!["“]))?(?:(?:it['’]?s|it is) (?=(?:on|at|in|from) ))?(?:(?:the |our )?(?:date|day|time|place|address|location|venue|reply(?: line)?|rsvp|phone(?: number)?|number|email) is )?/iu, '')
-  if (!starter || !said || said.length > 300 || /\?\s*$/.test(said) || /^(?:make|change|turn|set|move|delete|remove|draw|try|give|show|find|create|build|start|open|send|share|undo|use|replace|swap|what|who|how|why|can|could|do|does|is|are|i|let['’]?s|plan|schedule|vote|invite|remind)(?![\p{L}])/iu.test(said)) return null
+  return !starter ? null : typeof more === 'string' ? toldText(starter, made, more, pages, now) : toldParts(starter, made, more, pages, now)
+}
+function toldText(starter, made, more, pages, now) {
+  const said = more.trim().replace(/^(?:(?:and|also|please|oh)[, ]+)*(?:(?:can|could) you )?(?:(?:add|put(?: on)?|write|say) (?:that )?(?!["“]))?(?:(?:it['’]?s|it is) (?=(?:on|at|in|from) ))?(?:(?:the |our )?(?:date|day|time|place|address|location|venue|reply(?: line)?|rsvp|phone(?: number)?|number|email) is )?/iu, '')
+  if (!said || said.length > 300 || /\?\s*$/.test(said) || /^(?:make|change|turn|set|move|delete|remove|draw|try|give|show|find|create|build|start|open|send|share|undo|use|replace|swap|what|who|how|why|can|could|do|does|is|are|i|let['’]?s|plan|schedule|vote|invite|remind)(?![\p{L}])/iu.test(said)) return null
   const text = [made.text?.trim().replace(/[.\s]+$/, ''), said].filter(Boolean).join('. ')
-  const [was, next] = [made.text ?? '', text].map((words) => { const { said: read } = startersFit(made.make, words, now); return { read, one: wordStarter(starter, made.make, read) } })
+  const [was, next] = [made.text ?? '', text].map((words) => { const { said: read } = startersFit(made.make, words, now), full = withMore(read, made.more); return { read: full, one: wordStarter(starter, made.make, full) } })
   if (!next.one.filled) return null
   const fills = Object.keys(next.read.parts).filter((id) => !was.read.parts[id] && ASKED.has(id))
   // only when it adds: what was read before is read the same, and all of what they say now is on it
   if (!fills.length || Object.entries(was.read.parts).some(([id, value]) => id !== 'about' && JSON.stringify(next.read.parts[id]) !== JSON.stringify(value)) || next.one.left.length > was.one.left.length) return null
-  const page = pages.find(({ id }) => next.one.starter.pages.some(({ shape }) => id.endsWith(`${shape.id}_page`)))
+  const out = relaid(was.one, next.one, pages)
+  return out && { ...out, made: { ...made, text } }
+}
+/** What was read, with the facts given since in their places. */
+const withMore = (read, more) => { if (!more || !Object.keys(more).length) return read; const parts = { ...read.parts, ...more }; return { ...read, parts: { ...parts, hours: [parts.day, parts.time].filter(Boolean).join(', ') } } }
+function toldParts(starter, made, facts, pages, now) {
+  const { said } = startersFit(made.make, made.text ?? '', now)
+  const parts = starter.plain ? starter.partsOf(made.make) : starter.parts ?? [], has = new Set(parts.map(({ id }) => id))
+  if (!wordStarter(starter, made.make, said).filled || !Object.keys(facts).every((id) => has.has(id) || (id === 'day' || id === 'time') && has.has('hours'))) return null
+  // what the page has by now and its first words did not say was given in between, whoever keeps that
+  const given = { ...made.more }
+  for (const id of ['day', 'time', 'place', 'reply']) if (!said.parts[id] && !given[id] && !facts[id]) { const own = pages[0]?.parts.find(({ partName: name }) => String(name ?? '').toLowerCase() === id)?.text; if (own) given[id] = String(own) }
+  const more = { ...given, ...facts }, [was, next] = [given, more].map((one) => wordStarter(starter, made.make, withMore(said, one)))
+  const out = relaid(was, next, pages), flat = (words) => String(words).replace(/\s+/g, ' ').toLowerCase()
+  // every fact is on it word for word, or this is not the place for it
+  return out && Object.values(facts).every((fact) => out.words.some((words) => flat(words).includes(flat(fact)))) ? { ...out, made: { ...made, more } } : null
+}
+/** From a design as it was laid out to the same one with more to say, on pages somebody may have changed: each note's own change. */
+function relaid(was, next, pages) {
+  const page = pages.find(({ id }) => next.starter.pages.some(({ shape }) => id.endsWith(`${shape.id}_page`)))
   if (!page) return null
-  const prefix = page.id.slice(0, page.id.length - next.one.starter.pages.map(({ shape }) => `${shape.id}_page`).find((end) => page.id.endsWith(end)).length)
-  const drawn = [was, next].map(({ one }) => new Map(pagedPlans(one.starter, { first: one.page, prefix }).plans.flatMap(({ operations }) => operations).map((op) => [op.ids[0], op])))
+  const prefix = page.id.slice(0, page.id.length - next.starter.pages.map(({ shape }) => `${shape.id}_page`).find((end) => page.id.endsWith(end)).length)
+  const drawn = [was, next].map((one) => new Map(pagedPlans(one.starter, { first: one.page, prefix }).plans.flatMap(({ operations }) => operations).map((op) => [op.ids[0], op])))
   const operations = [], words = [], on = []
+  let moved = false, smaller = false
   for (const here of pages) {
     const at = drawn[1].get(here.id)
     if (!at || Math.abs(at.width - here.box.width) > 1 || Math.abs(at.height - here.box.height) > 1) continue
@@ -170,10 +262,14 @@ export async function moreSaid(made, more, pages, now = new Date()) {
       const old = drawn[0].get(id), now_ = parts.get(id)
       if (!now_ && old) continue // they took it out
       if (!now_) { operations.push({ ...op, x: r1(op.x + dx), y: r1(op.y + dy) }); words.push(op.text); continue }
-      if (!old || String(now_.text) !== String(old.text) || now_.isLocked) continue
-      const changes = { ...(op.text !== old.text && { text: op.text }), ...Object.fromEntries(['x', 'y', 'width', 'height'].filter((key) => op[key] !== old[key]).map((key) => [key, r1(op[key] + (key === 'x' ? dx : key === 'y' ? dy : 0))])), ...(op.style.fontSize !== old.style.fontSize && { fontSize: op.style.fontSize }) }
+      if (!old || now_.isLocked) continue
+      // (words somebody has changed, or a line somebody has moved, stay as they have them; what makes room still makes it)
+      const own = String(now_.text) !== String(old.text), stands = ['x', 'y'].every((key) => Math.abs(Number(now_[key] ?? now_[`${key}Pos`]) - old[key] - (key === 'x' ? dx : dy)) < 2)
+      if (own && op.text !== old.text) continue
+      const changes = { ...(op.text !== old.text && { text: op.text }), ...(stands && Object.fromEntries(['x', 'y', 'width', 'height'].filter((key) => op[key] !== old[key]).map((key) => [key, r1(op[key] + (key === 'x' ? dx : key === 'y' ? dy : 0))]))), ...(op.style.fontSize !== old.style.fontSize && !own && { fontSize: op.style.fontSize }) }
       if (Object.keys(changes).length) operations.push({ kind: 'update_nodes', target: { ids: [id] }, changes })
       if (changes.text) words.push(op.text)
+      else if (Object.keys(changes).length) { moved = true; smaller ||= changes.fontSize < old.style.fontSize }
     }
     const gone = [...drawn[0]].filter(mine).filter(([id, op]) => !drawn[1].has(id) && parts.has(id) && String(parts.get(id).text) === String(op.text) && !parts.get(id).isLocked).map(([id]) => id)
     if (gone.length) operations.push({ kind: 'delete_nodes', target: { ids: gone } })
@@ -182,7 +278,7 @@ export async function moreSaid(made, more, pages, now = new Date()) {
   if (!words.length) return null
   const plans = []
   for (let k = 0; k < operations.length; k += OPS) plans.push(operations.slice(k, k + OPS))
-  return { plans, words: [...new Set(words)], pages: on, text }
+  return { plans, words: [...new Set(words)], pages: on, moved, smaller }
 }
 const ASKED = new Set(['names', 'name', 'day', 'time', 'place', 'reply', 'phone', 'work', 'from', 'dishes', 'hours', 'jobs', 'age', 'school', 'team', 'to', 'why'])
 
@@ -225,13 +321,19 @@ export const ALL_THERE = 'Every word you gave me is on it.'
  * What Slatebox says beside a design it filled: a day that does not add up, which of their words are not on it, what they did not
  * say, and which words are its own. Plain sentences, and never that all of it is there when it is not.
  */
-export function toldOf({ filled, missing, added, left = [], doubt = null }) {
+export function toldOf({ filled, missing, added, left = [], doubt = null, unsure = left.length ? missing : [], looks = [], cut = false, nearly = false, crowded = [] }) {
   if (!filled) return 'These are example words. Double-click any of them, or tell me what it should say.'
-  const out = doubt ? [doubt] : [], some = left.slice(0, 2).map((words) => `“${words}”`)
-  if (left.length) out.push(`I left off ${left.length > 2 ? `${some.join(', ')} and ${left.length - 2 === 1 ? 'one more thing' : `${left.length - 2} more things`}` : list(some)}: say add “${left[0]}” and I will.`)
-  if (missing.length) out.push(left.length ? `I did not find ${list(missing)} in your words.` : `You did not say ${list(missing)}, so ${missing.length > 1 ? 'they are' : 'it is'} not on there. Tell me and I will add ${missing.length > 1 ? 'them' : 'it'}.`)
-  if (!left.length && !missing.length) out.push(ALL_THERE)
+  const quoted = (words) => { const line = words.replace(/\s+/g, ' '); return `“${line.length > 90 ? `${line.slice(0, 80).replace(/\s+\S*$/, '')}…` : line}”` }
+  const out = doubt ? [doubt] : [], sure = missing.filter((is) => !unsure.includes(is))
+  // each thing that is not on it is named, so nobody finds out at the printer's
+  if (left.length) out.push(`I left off ${list(left.slice(0, 12).map(quoted))}${left.length > 12 ? ', and more after that' : ''}: say add ${quoted(left[0])} and I will.`)
+  if (looks.length) out.push(`${list(looks.map(quoted))} ${looks.length > 1 ? 'are' : 'is'} about how it looks, so say it again once it is open.`)
+  if (cut) out.push('I read the first 1,200 characters. What comes after them is not on it.')
+  if (crowded.length) out.push(`On the page${crowded.length > 1 ? 's' : ''} ${list(crowded)} there is no room for all of it.`)
+  if (sure.length) out.push(`You did not say ${list(sure)}, so ${sure.length > 1 ? 'they are' : 'it is'} not on there. Tell me and I will add ${sure.length > 1 ? 'them' : 'it'}.`)
+  if (unsure.length) out.push(`I did not find ${list(unsure)} in your words.${left.length || sure.length ? '' : ` Tell me and I will add ${unsure.length > 1 ? 'them' : 'it'}.`}`)
+  if (!left.length && !missing.length && !cut && !looks.length) out.push(nearly ? 'All the details you gave me are on it.' : ALL_THERE)
   const ours = added.filter((words) => /\p{L}{3}/u.test(words)).slice(0, 2)
-  if (ours.length) out.push(`I kept “${list(ours)}”. The rest is yours.`)
+  if (ours.length) out.push(`I kept ${list(ours.map(quoted))}. The rest is yours.`)
   return out.join(' ')
 }

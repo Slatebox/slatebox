@@ -1,0 +1,653 @@
+# Everyday sentences for scripts/make-corpus.test.mjs, written the way people write them. One a line: kind | sentence.
+# ">flyer" is a kind the page must read by itself, without one picked. Marks in the sentence, for what a reader would say of it:
+# [c Ana] one of the two who marry, [h Leo] whose day it is, [n Ms. Ortiz] anybody else, [d June 5] the day, [t 4 pm] the time,
+# [p Oak Barn] the place, [r reply ...] how to reply, [x make a flyer for] words that ask and are not for the page.
+# ---- weddings
+>invitation | [x a wedding invitation for] [c Wren] and [c Otis], [d September 18], in [p the orchard]
+>invitation | Wedding of [c Ana] and [c Luis], [d June 5] at [t 4 pm], [p St Mary's Church], then dinner at the Rex, [r reply to 555 0142]
+>invitation | [n Mr and Mrs Patel] invite you to the wedding of their daughter [c Asha] to [c Dev], [d July 3], [t 11 am], [p The Grand]
+invitation | [n Mr. and Mrs. James Hale] request the pleasure of your company at the marriage of their daughter [c Lucy] to [c Mark Reid], [d May 1]
+invitation | [c Wren] and [c Otis], [d September 18] at [t 3 pm], in [p the orchard], dancing from 8 to 11 pm
+invitation | [c Wren] and [c Otis], [d June 5], [t 4 pm], [p St Mary's Church]. Cocktails 5 to 6 at The Rex
+>invitation | we're getting married, [c Ana] and [c Luis], [d June 5], [p Oak Barn]
+>invitation | [c Femi] and [c Adaeze] are getting married! [d August 14] at [t 1:30 pm], [p Holy Cross Cathedral]
+invitation | [c Mei Lin] and [c Tom], [d October 9 2027], [t 16:00], [p Jade Garden Restaurant]. [r RSVP by September 1 to mei@example.com]
+invitation | [c Siobhán] & [c Séamus], [d 5 June], [t 14:30], [p St Brigid's Church], Galway
+invitation | Our wedding: [c José] and [c Zoë], [d Saturday May 8], [t 5 pm], [p Casa Lupe], black tie
+invitation | [c Priya] and [c Arjun], [d March 6], [t 10 am], [p Shri Ganesh Temple], lunch to follow
+invitation | [c Yusuf] and [c Amira], [d April 24], [t 7 pm], [p Al Noor Hall]. [r Call 020 7946 0018 to reply]
+>invitation | [x wedding invitation:] [c Hanna] and [c Björn], [d 12 June], [t 15:00], Strandkirche
+invitation | [c Noor] and [c Ben], [d June 5], [t noon], [p Town Hall]
+invitation | [c Lena] and [c Sam], [d September 4], [t 4:30 pm], [p 12 Mill Lane], parking behind the barn
+invitation | [n Rosa and Miguel Diaz] invite you to the marriage of their son [c Mateo] and [c Claire Dubois], [d May 22], [t 3 pm], [p St Anne's Chapel]
+invitation | together with their families, [c Chidi] and [c Eleanor] invite you to their wedding, [d July 10], [t half past four], [p Rose Hill Farm]
+invitation | [c Kai] and [c Jonah] are tying the knot, [d May 30], [p Stinson Beach], bring a sweater
+invitation | [c Olu] and [c Grace], [d Saturday 19 June], [t 2 p.m.], [p All Saints Church]. Reception 5 p.m. at the Lake House
+>invitation | [x make me a wedding invitation for] [c Ines] and [c Theo] on [d June 12] at [p the lighthouse]
+invitation | [c Dana] and [c Ruth], [d 5/6], [t 6 pm], [p Oak Barn]
+invitation | [c Sana] and [c Bilal], Mehndi June 3 at 6 pm, Baraat June 5 at 11 am, [p Crystal Ballroom]
+>invitation | wedding of [c Marta] and [c Jakub], [d 28 August], [t 13:00], [p Villa Rosa], [r reply by July 1 to 07700 900123]
+invitation | [c Emma] and [c Noah], [d June 5], ceremony at 3, dinner at 5, [p Oak Barn]
+invitation | [c Wren] and [c Otis], [d September 18], from [t 3 to 11 pm], [p the old mill], no gifts please
+invitation | [c Tui] and [c Anahera], [d 20 February], [t 2 pm], [p Piha Beach], bare feet welcome
+invitation | [x a rustic] rehearsal dinner for [n Ana and Luis], [d June 4], [t 7 pm]
+invitation | Rehearsal dinner, [d June 4], [t 7:15 pm], [p Lucia's Trattoria], hosted by [n the Romano family]
+invitation | Save the date: [c Ana] and [c Luis], [d June 5 2027]
+invitation | Welcome drinks for [n Ana and Luis's] guests, [d June 3], [t 8 pm], [p Hotel Miramar]
+invitation | Morning-after brunch, [d June 6], [t 10 to 1], [p Lou's Diner], come as you are
+invitation | Engagement party for [n Keiko and Daniel], [d March 13], [t 7 pm], [p 48 Pine Street]
+invitation | Bridal shower for [n Thandiwe], [d April 17], [t 2 pm], [p Aunt May's house], [r reply to Lindiwe at 555 0188]
+# ---- birthdays
+>invitation | [h Leo] is turning 5! [d Saturday April 17], [t 2 to 4 pm], [p Maple Park]
+invitation | [h Ada] is turning six, [d May 8] at [t 3 pm], [p our house], [r text Mum on 07700 900456]
+invitation | [h Ines] is turning forty, [d March 7] [t from eight], dress code garden party
+invitation | [n Ada and Max] are turning 5, [d Saturday] at [t 2]
+>invitation | birthday party for [h Mina], [d June 12], [t 11 am], [p Splash Pool], bring a towel
+invitation | Birthday dinner for [h Mina], [d Friday] at [t 7], [p Nonna's]
+>invitation | [h Leo's] party, [d Sat June 5], [t 2 pm]
+invitation | [h Grandma Rose] turns 90, [d February 21], [t 12:30 pm], [p St Luke's Hall], cake at 2
+invitation | [h Kofi's] 30th birthday, [d 6 March], [t 19:00], [p Bar Sol], [r reply by 1 March to ama@example.com]
+invitation | [h Yuki's] 7th birthday, [d May 15], [t 1 pm to 3 pm], [p Riverside Climbing Gym], wear socks
+invitation | surprise party for [h Dad], [d October 2], [t 6:45 pm], [p Lou's Diner]. Please don't tell him
+invitation | [n Tomás and Lucía] are turning 8, [d July 11], [t 4 pm], [p Parque Central], pinata at 5
+invitation | my sister [h Bea] turns 21 on [d January 30], drinks at The Anchor, [t 8 pm]
+invitation | Pool party! [h Zuri] is 10, [d August 1], [t 12 to 3], [p 77 Cedar Court]
+>invitation | [x an invitation for] [h Omar's] fifth birthday, [d April 18], [t 10:30 am], [p Discovery Museum]
+invitation | [h Nana] is 80, open house [d Sunday March 14], [t 1 to 5], [p 9 Birch Road], no presents
+invitation | Dinosaur party for [h Finn], who is turning 4, [d March 20], [t 2:30 pm], [p Town Hall]
+invitation | [h Priyanka's] sweet sixteen, [d Nov 6], [t 7 pm], [p Lotus Banquet Hall], dress to dance
+invitation | Movie night for [h Eli's] birthday, [d Friday May 7], [t 6:30 pm], [p our garage], popcorn and pizza
+invitation | Quinceañera for [h Sofia Reyes], [d July 24], Mass at 2 pm, [p Our Lady of Guadalupe], dancing at 7 pm
+invitation | Bat mitzvah for [h Noa Levi], [d April 10], [p Temple Beth El]
+invitation | Bar mitzvah of [h Ezra Cohen], [d May 29], [t 9:30 am], [p Congregation Beth Shalom], kiddush lunch
+invitation | Baby shower for [h Hannah], [d February 13], [t 11 am], [p the community room], [r RSVP to Jess 555 0110]
+invitation | Baby shower for [h Mei], [d May 9] at [t noon] at [p Lou's house]
+invitation | First birthday of baby [h Arjun], [d January 23], [t 5 pm], [p Saffron House], vegetarian buffet
+invitation | [h Hugo] is turning 9 and wants a treasure hunt, [d June 26], 10, [p Dog park]
+# ---- family and friends
+invitation | Dinner at our house, [d Friday] at [t 7], hosted by [n Ana and Ben] for [n Priya]
+invitation | Dinner at [n Sam's], [d Friday May 7], [t 7:30 pm], bring wine
+invitation | Dinner on [d 5 June] at [t 19:30], [p Bar Sol]
+invitation | Supper club, [d March 11], [t 7 for 7:30 pm], [p 3 Quay Street], five courses, $65
+invitation | Housewarming, [d May 2], [t 6 pm], [p 12 Oak Ave Apt 3B]
+invitation | Housewarming at [p 12 Oak Avenue], [d May 2], [t from 3 pm], bring a plant
+invitation | Drinks, [d June 4], [t 7 pm], [p Rooftop at the Ace]
+invitation | Retirement party for [n Dr. Okafor], [d June 18], [t 5:30 pm], [p Faculty Club], [r reply to dean@example.edu by June 1]
+invitation | [n Ana Ruiz] is retiring after 32 years, [d March 26], [t 4 pm], [p the staff room], cake
+invitation | Graduation party for [n Diego], [d June 19], [t 3 pm], [p 210 Vine Street], tacos and a band
+invitation | 50th anniversary of [n Bill and Joan], [d September 5], [t 2 pm], [p Elks Lodge]
+invitation | Vow renewal, [n Marcus and Tanya], [d October 16], [t 5 pm], [p Harbor View Inn]
+invitation | A celebration of life for [n Joe Park], [d March 4], [t 11 am], [p Grace Chapel]
+invitation | In loving memory of [n Eleanor Wells], [d January 16], [t 2 pm], [p St Paul's Church], donations to the hospice
+invitation | Christening of [n Oliver James], [d April 25], [t 10:45 am], [p St John's Church], lunch at the Swan after
+invitation | Family reunion, the [n Washingtons], [d July 17 to 18], [p Lake Lodge], bring a dish and folding chairs
+invitation | Diwali dinner, [d November 7], [t 6 pm], [p the Mehta home], wear something bright
+invitation | Iftar with [n the Rahman family], [d February 20], [t 5:48 pm], [p 31 Chestnut Drive]
+invitation | Eid lunch, [d March 10], [t 1 pm], [p Al Huda Center], all neighbors welcome
+invitation | Seder at [n the Golds'], [d April 21], [t 6 pm], [r let us know by April 10]
+invitation | Lunar New Year dinner, [d February 6], [t 6:30 pm], [p Golden Lantern Restaurant], $38 each
+invitation | Nowruz picnic, [d March 21], [t 12 to 5 pm], [p Lincoln Park], kabob and music
+invitation | Thanksgiving potluck, [d November 25], [t 2 pm], [p Room 4], sign the list on the fridge
+invitation | New Year's Eve party at [p our place], [t 9 pm to late]
+invitation | Halloween party, [d October 31], [t 7 pm], [p 13 Raven Court], costumes or no candy
+invitation | Book club, [d Tuesday March 9], [t 7 pm], [p Nadia's flat], we read chapters 1 to 12
+invitation | Game night, [d every Thursday], [t 8 pm], [p Pete's garage]
+invitation | Farewell lunch for [n Chloé], [d January 29], [t 12:15], [p the canteen], card on Jo's desk
+invitation | Naming ceremony for baby [n Amara], [d May 16], [t 3 pm], [p 5 Hawthorn Close]
+invitation | Gender reveal, [n Jen and Carlos], [d March 27], [t 1 pm], [p Riverside Park], wear pink or blue
+# ---- school
+>flyer | back to school night [x flyer], [d September 9], [t 6 pm], [p Maple Hill School]
+>flyer | Science fair, grades 3 to 5, [d March 12], [t 5 to 7 pm], [p cafeteria]. [r Sign up with Ms. Ortiz by March 1]
+flyer | PTA meeting, [d March 5] at [t 6:30], [p the library]
+>flyer | Open house, [d March 5], [t 4:30 to 6:30], [p Maple Hill School]
+>flyer | Bake sale, [d March 5], [t 10 to 2], [p school gym]
+flyer | Book fair, [d May 4 to May 6], [p the library]
+flyer | Book swap, [d March 5], [t 10 to 2], [p Library steps]
+flyer | Spring concert, [d April 22], [t 7 pm], [p Lincoln High auditorium], tickets $5 at the door
+flyer | School play: Peter Pan, [d May 14 and 15], [t 7:30 pm], [p Roosevelt Middle School], $8 adults, $4 kids
+flyer | Picture day is [d Tuesday, October 12]. Wear your class shirt
+flyer | Math tutoring, grades 6 to 9, $25 an hour, [r call Mr. Nguyen 555 0166]
+flyer | Chess club, [d Wednesdays], [t 3:15 to 4:30 pm], [p Room 12], all levels
+flyer | Career day, [d February 11], [t 9 am to noon], [p gym], bring 3 questions
+flyer | Walkathon, [d October 1], [t 8:30 am], [p Jefferson Track], $10 per lap goes to the library
+flyer | Summer camp, [d June 14 to July 2], ages 6 to 11, $180 a week, [r register at camp.example.org]
+flyer | Parent evening, [d 4 February], [t 17:30 to 19:00], [p Oakfield Primary School]
+flyer | Kindergarten registration, [d March 1 to 12], [t 8 am to 3 pm], [p Front office], bring a birth certificate
+flyer | Spelling bee, [d January 28], [t 1:45 pm], [p Room 204], judges [n Mrs. Bell and Mr. Osei]
+flyer | Used uniform sale, [d August 21], [t 9 to 12], [p School Hall], everything under £5
+flyer | Dance recital, [d May 28], [t 6 pm], [p Civic Theater], [n Miss Tanaka's] students
+poster | Class rules: be kind, raise your hand, listen
+poster | Wash your hands
+poster | The water cycle
+>poster | [x a poster about] recycling for my class
+poster | Quiet please, testing in progress
+poster | Read for 20 minutes every day
+poster | Lunch is at 11:45, line up at the blue door
+poster | Room 12 readers: 1,000 books by June
+poster | Science week, [d March 8 to 12], build, break, fix
+poster | Bus 7 leaves at 2:55 pm
+# ---- clubs, church, community
+flyer | Yoga class, [d Mondays] at [t 6 pm], doors open 5:45 pm, [p Town Hall]
+flyer | Free yoga, [d Sundays], [t 9 am], [p Alamo Park], bring a mat
+flyer | Fun run, [d April 11], [t 8 am], [p Harbor Pier], 5K and 10K, $30
+flyer | Pancake breakfast, [d Saturday March 6], [t 7:30 to 11 am], [p Fire Station 9], $7, kids under 5 free
+flyer | Blood drive, [d February 9], [t 10 am to 4 pm], [p First Baptist Church], [r book at 555 0125]
+flyer | Food bank drive, [d March 5]. [r Call 555 0142 to help]
+flyer | Community clean-up, [d April 24], [t 9 am], meet at [p the boathouse], gloves provided
+flyer | Easter service, [d March 28], [t 10 am], [p St Mark's], egg hunt at 11:15
+flyer | Sunday mass, [t 8 am and 10:30 am], [p St Joseph's Church]
+flyer | Choir practice, [d Tuesdays], [t 7 to 8:30 pm], [p Bethel Chapel], no audition
+flyer | Bible study with [n Pastor Kim], [d Wednesdays], [t 6:30 pm], [p Room 3]
+flyer | Christmas concert, [d December 19], [t 4 pm], [p Holy Trinity Church], mince pies after
+flyer | Garden club, [d first Saturday of the month], [t 10 am], [p Community Garden], new members welcome
+flyer | Knitting circle, [d Thursdays], [t 2 to 4], [p Wool & Co], first visit free
+flyer | Farmers market, [d every Saturday], [t 8 am to 1 pm], [p Courthouse Square], rain or shine
+flyer | Raffle, 1,000 prizes, [d May 2], [p Town Hall]
+flyer | Bingo night, [d Friday January 22], [t 7 pm], [p VFW Hall], $20 for 10 cards
+flyer | Neighborhood watch meeting, [d March 16], [t 6:30 pm], [p Fire Station], [n Officer Daniels] speaks
+flyer | Family day, [d Saturday the ninth of October 2027], [p Town Hall]
+flyer | Salsa night, [d Fridays], lesson at 8, party at 9, [p Club Havana], $12
+flyer | Open mic, [d first Thursday], [t 7:30 pm], [p Blue Door Cafe], sign up at the bar
+flyer | Quiz night, [d 11 March], [t 19:30], [p The Red Lion], teams of 6, £2 each
+flyer | Volunteer day, [d June 5], [t 9 to 1], [p Riverside Park]. Lunch for everyone
+flyer | Shakespeare in the Park, [d July 8 to 25], [t 8 pm], free, bring a blanket
+flyer | Swim lessons, [d Mondays and Wednesdays], [t 4 pm], [p YMCA pool], $90 for 8 classes
+flyer | Bike repair workshop, [d May 15], [t 1 pm], [p The Hub], tools provided
+flyer | Poetry reading with [n Amira Haddad], [d April 8], [t 7 pm], [p City Lights Bookstore]
+flyer | Film club: Tokyo Story, [d February 25], [t 19h30], [p Salle Lumière], entrée 6 €
+flyer | Tai chi, [d daily], [t 7 am], [p Portsmouth Square]
+flyer | Car wash, [d May 8], [t 10 to 3], [p Lincoln High parking lot], $10 a car, all for the band
+flyer | Town hall on the new bike lanes, [d March 23], [t 6 pm], [p City Hall], speak for 2 minutes each
+poster | Jazz in the garden, [d June 18], [t 7 pm], [p Villa Rosa]
+poster | Battle of the bands, [d April 30], doors at 6, show at 7, [p The Fillmore], $15
+poster | Earth Day, [d April 22], plant a tree with us, [p Civic Park]
+poster | Soccer tryouts, [d August 9 and 10], [t 4 pm], [p Field 2], cleats and shin guards
+poster | The Glass Menagerie, [d October 7 to 16], [p Little Theater], tickets 555 0119
+poster | Vote [d November 2]
+poster | No parking, fire lane
+poster | Ladies' night, [d every Tuesday], half price cocktails 5 to 8 pm, [p Bar Sol]
+poster | Tag der offenen Tür, [d 5. Juni], [t 10 bis 16 Uhr], [p Rathaus]
+# ---- sales, homes, rooms
+>flyer | yard sale [x flyer] [d Saturday] [t 9 to 2], [p 14 Elm Street]
+>flyer | Yard sale, [d Saturday and Sunday], [t 8 am to 2 pm], [p 210 Vine Street], tools, toys, lamps
+>flyer | Garage sale [d May 15], [t 7 am], [p 88 Larch Lane], everything must go
+flyer | Moving sale: sofa $120, desk $45, bike $80, [r text 555 0133]
+flyer | Home for sale, $425,000, open house Sunday 1 to 3, [p 14 Elm Street]
+flyer | Room to rent near the university, $700, [r call 555 0142]
+flyer | 2 bedroom apartment, $1,850 a month, no pets, [r call (555) 010-0199]
+flyer | Plant sale, [d May 1], [t 9:00 to 13:00], [p Botanical Garden], tomatoes from £1.50
+flyer | Estate sale, [d June 11 to 13], [t 10 am to 4 pm], [p 6 Magnolia Court], cash only
+flyer | Winter sale, 50% off coats until January 31, Main Street Outfitters
+flyer | Buy 2 get 1 free, all candles, this week only
+flyer | Grand opening! Alder & Finch, [d October 8], [t 10 am], [p 22 Mill Lane], first 50 guests get a tote bag
+flyer | Open day at [p Alder & Finch], [d October 8], [t four to eight], free coffee, bring your dog
+flyer | 1998 Honda Civic, 142,000 miles, $2,900, [r call Ray at 555-0171]
+flyer | Christmas trees, $40 to $90, [d daily] [t 9 to 9], [p St Anthony's parking lot]
+flyer | Puppies for sale, 8 weeks old, $300, [r email litter@example.com]
+flyer | Haircuts $18, [d Tuesday to Saturday], [t 9 to 6], [p 402 Center Street], no appointment
+flyer | House cleaning, 3 hours for $75, [r call Marta 555 0107]
+flyer | Guitar lessons, all ages, $30 for 45 minutes, [r text Dev at 555 0184]
+flyer | Dog walking, $15 a walk, [r call Juno 555 0142]
+flyer | Lawn mowing, $35, [r call the Ortiz brothers, 555 0190]
+flyer | Vide-grenier, [d dimanche 6 juin], [t 8h à 17h], [p Place du Marché]
+flyer | Flohmarkt, [d Samstag 12. Juni], [t 9 bis 15 Uhr], [p Marktplatz]
+# ---- lost and found
+>flyer | Lost dog, brown, answers to [n Biscuit], [r call 555 0142]
+>poster | lost cat [x poster], [r call 555 0177]
+>flyer | Found cat on [d December 22], grey, [r call 555 0177]
+>flyer | Lost cat, grey tabby, [n Mochi], last seen on Elm Street December 20, reward, [r call 555 0177]
+flyer | Lost: [n Pepper], black and white cat, one ear bent, near Oak Park, [r call or text 555 0151]
+flyer | Missing parrot, green with a red tail, says hello, $100 reward, [r 555 0129]
+flyer | Lost keys on a blue ribbon, Tuesday near the bus stop, [r call Lin 555 0103]
+flyer | Found: child's bike, red, at [p Riverside Park], [r email found@example.org]
+poster | Lost dog [n Coco], small, white, shy, please don't chase, [r call +1 415 555 0132]
+flyer | Our tortoise [n Sheldon] is missing since June 3, he is slow, [r call 555 0118]
+flyer | Lost wallet, [d December 21], Bus 38, brown leather, [r call Ibrahim 555 0195]
+# ---- hiring
+>flyer | We're hiring! Two dishwashers and a server, $18/hr, [r apply at Rosie's Diner, 200 Main St]
+flyer | They're hiring
+flyer | Now hiring baristas, mornings, $17 an hour plus tips, [r apply at jobs@example.com]
+flyer | Help wanted: weekend cashier, ask for Tony, [p Corner Market]
+flyer | Lou's Garage is hiring a mechanic, 5 years experience, [r call 555 0137]
+flyer | Seasonal farm hands needed, April to October, $16 an hour, [r call Hector 555 0176]
+poster | We're hiring. Line cook, full time, health insurance, [r apply inside]
+flyer | Babysitter wanted, Tuesdays and Thursdays 3 to 6 pm, two kids, [r text 555 0148]
+flyer | Bakery seeks apprentice, start at 4 am, learn everything, [r apply by February 1 to hr@example.com]
+flyer | Bright Smiles Dental is hiring a receptionist, 32 hours a week, [r send your resume to hello@example.com]
+flyer | Volunteers needed for the food pantry, Saturdays 9 to 11, [r call Sister Agnes 555 0162]
+post | We're hiring! Line cooks, $22 an hour, email jobs@example.com
+# ---- menus
+menu | [x lunch menu:] tomato soup 6, green salad 8, pie 4
+menu | [n Casa Lupe]: birria tacos 14, elote 6, ceviche 16
+menu | [x a menu for] [n Rosie's Diner]: pancakes $9.50, eggs any style $8, coffee $2.75
+menu | Drinks: lemonade $4, iced tea $3.50, cold brew $5
+menu | [n Bar Sol]. Olives 5, Anchovies on toast 9, Lamb skewer 14, Half chicken 18
+menu | Wedding dinner: soup, lamb, cake
+menu | [n Pho 79]: pho tai $13, bun cha $14, ca phe sua da $5
+menu | [n Trattoria Lucia]: Margherita €9.50, Diavola €11, Tiramisù €6
+menu | Kids menu: grilled cheese 5, spaghetti 6, apple slices 2
+menu | [n The Blue Door Cafe], breakfast until 11. Porridge 4.50, Shakshuka 9, Flat white 3.20
+menu | [n Sakura]: salmon roll 8, miso soup 3, bento box 15
+menu | Thanksgiving dinner: turkey, stuffing, green beans, pumpkin pie
+menu | [n Mama Ngozi's Kitchen]: jollof rice $12, suya $9, puff puff $4
+menu | [n Curry Leaf]: masala dosa ₹120, idli ₹60, filter coffee ₹40
+menu | Coffee cart: espresso £2.40, latte £3.10, flapjack £2
+menu | Taco Tuesday: 3 tacos $10, nachos $8, horchata $3
+menu | [n Zum Hirsch]: Schnitzel 14,50 €, Spätzle 9,80 €, Apfelstrudel 6 €
+# ---- business cards
+business-card | [n Wong Dental], [r 555 0142], [p 12 Mill Lane]
+business-card | [n Ana Ruiz], photographer, 555 0142, ana@example.com, [p River North]
+business-card | [n Juno Park], walks dogs, 555 0142, [p River North]
+business-card | [n Dr. Amara Obi], pediatrician, 555 0170, [p 88 Lake Street], Suite 4
+business-card | [n Luca Bianchi], piano tuner, +39 055 012 3456, luca@example.it
+business-card | [n O'Neill & Sons Plumbing], 24 hours, 555 0124
+business-card | [n Mei Tanaka], tax advice for freelancers, mei.example.com
+business-card | [n Hassan's Auto Repair], [p 1200 Route 9], 555 0181, open Mon to Sat
+business-card | [n Jean-Luc Moreau], chef privé, 06 12 34 56 78
+business-card | [n Sunrise Yoga], [n Priya Shah], teacher, hello@sunrise.example.com
+business-card | [n Smith, Lee & Park], attorneys, 555 0101
+business-card | [n Bea], babysitter, 16, 555 0164
+# ---- posts and stories
+post | New hours: open late Fridays. Call 555 0142
+post | Email hello@rosies.com by May 1
+post | Three dates left: May 2, June 6, July 4
+post | We are open late on Fridays from May 2. Come by!
+post | Our new menu is here. Birria on weekends, 14 dollars
+post | Closed Monday December 28. Back Tuesday at 7 am
+post | Free shipping over $50 until midnight
+post | Thank you for 10,000 followers!
+post | Tip 3: water your fern on Sundays, not every day
+post | Live music tonight, 8 pm, no cover
+post | Meet [n Dr. Osei], our new vet. Book at www.example.com/vet
+post | Sourdough, $7. Sells out by 10
+post | Doors 7:30, show 8:15. See you there
+post | It took 3 years, 2 floods and 1 very patient landlord. We open June 5
+post | "The best pie in town" says [n Mrs. Alvarez]
+post | Order by Dec. 18 for pickup Dec. 24
+story | Today only: 2 for 1 croissants until 11 am
+story | Poll: beach or mountains?
+story | Swipe up for tickets, $12, March 5
+story | We moved! Find us at 40 Harbor Street
+story | Last call for St. Patrick's Day orders, call 555 0156
+story | 48 hours left. 20% off with code SPRING20
+story | New class: beginners' pottery, Tuesdays 6 to 8 pm
+story | Lunch at 12:30? We saved you a seat
+# ---- greeting cards
+card | Dear [n Mr. Lee], thank you for a wonderful year. From class 4B
+card | [x a birthday card for] [n Grandma Rose], we love you to the moon. Love, Mia and Theo
+card | Congratulations [n Leo] on graduating. We are so proud of you. Love from Aunt May
+card | Thank you [n Ms. Ortiz] for teaching me fractions. From Sam
+card | Get well soon, [n Coach Daniels]! From the whole team
+card | Happy 50th anniversary, [n Bill and Joan]
+card | [x thank you card for] [n Dr. Shah], for the late nights. From the Kim family
+card | Sorry for your loss. We are thinking of you, [n Ruth]
+card | Happy Mother's Day, Mom. Breakfast is at 9. Love, Eli
+card | Good luck in Lisbon, [n João]! We will miss you on Fridays
+card | Happy birthday [n Abuela], 80 years young
+card | Welcome baby [n Kiran], born December 3, 7 lb 2 oz
+# ---- teams and work
+invitation | Quarterly planning day for the design team, [d January 14], [p Room 4]
+invitation | Team lunch, [d January 21], [t 12:30 pm], [p Lou's Diner], tell [n Marc] what you can't eat
+invitation | Product launch, [d March 17], [t 17:00 to 20:00], [p Factory 21], bring your badge
+invitation | Founders' breakfast, [d February 4], [t 8:30 am], [p Hotel Miramar], 20 seats
+invitation | Offsite in Lisbon, [d April 12 to 14], flights by March 1
+flyer | Office potluck, [d December 30], [t noon], [p the kitchen], sign up by the coffee machine
+flyer | Fire drill [d Thursday] at [t 10:15 am]. Use the stairs
+flyer | Lunch and learn: how we price, [d February 3], [t 12 to 1], [p Room 7], pizza
+flyer | Parking lot closed January 11 to 15, use Lot C
+flyer | Holiday party, [d December 29], [t 6 pm], [p The Loft], plus one welcome
+flyer | Wellness week, [d May 3 to 7], free massages, [r book at wellness.example.com]
+flyer | Hackathon, [d March 19 to 21], 48 hours, $5,000 in prizes, [r register by March 5]
+poster | Lift with your legs
+poster | 214 days without an accident
+poster | Visitors sign in at the front desk
+# ---- a few that are hard
+invitation | [c Wren] and [c Otis], [d September 18], in [p the orchard]. [t 3 pm]
+invitation | [c Wren] and [c Otis], [d September 18], in [p the orchard]. at [t 3 pm], [r reply to 555 0142]
+invitation | [c Wren] and [c Otis], [d September 18], in [p the orchard]. [t noon]
+invitation | [c Ana] and [c Luis], [d June 5], [t 4 pm], [p St Mark's]
+invitation | [c Wren] and [c Otis], [d June 5] at [t 5:30], [p Oak Barn]
+invitation | Dinner on [d 5 June] at [t 14h30], [p Bar Sol]
+>flyer | Bake sale, [d March 5] at [t 6.30 pm], [p St. Mark's Hall], cakes from $1.50
+flyer | May Day fair, [d May 1], [t 11 to 4], [p the village green], ask for [n May]
+flyer | March for the river, [d March 20], [t 10 am], [p City Hall steps]
+invitation | [n April and June] are turning 6, [d June 1], [t 2 pm], [p May Street Hall]
+flyer | Class of 1987 reunion, [d August 7], [t 6 pm], [p Elks Lodge], $40 a head
+flyer | 7 Bridges walk, 14 miles, [d June 6], [t 7:07 am], start at [p Pier 7]
+flyer | Table 9 needs a fourth, bridge on [d Mondays], [t 1 pm], [p Senior Center]
+flyer | Flight 212 crew dinner, [d January 9], [t 20:15], [p Bar Sol]
+invitation | Tea with [n Ms. Lee], [d May 1], [t 3 p.m.], [p St. James Hall], [r reply to Ms. Ito by April 20]
+flyer | Opening hours: Mon to Fri 9 to 5, Sat 10 to 2, closed Sunday
+flyer | Pop-up shop, [d Sat 9 to 5, Sun 10 to 2], [p 7 Dock Street]
+flyer | Bridge closed from 6 pm Friday to 5 am Monday
+flyer | Free concert, [d June 5], [t 6 pm], [p Riverside Park], rain date June 6
+flyer | Tickets $12, two for $20, [d March 5], [t 7 pm], [p The Rex]
+invitation | [h Max] turns 1! [d Feb. 27], [t 11 a.m. to 1 p.m.], [p Apt. 4, 9 King St.]
+flyer | Lecture: the year 1066, [d October 14], [t 18:00], [p Room 101], [n Prof. Adeyemi]
+flyer | Tag sale [d 10/9], [t 8-12], [p 55 Ridge Rd]
+flyer | Meditation, [d weekdays], [t 7:15 to 7:45 am], [p online], zoom.example.com/j/5550142
+# ---- a second set, written after the reader and read by it unseen
+>invitation | Come celebrate Wren & Otis! Saturday, September 18, 2027 · 3:00 PM · The Orchard at Bell Farm
+>invitation | you're invited to Leo's 5th birthday party on Saturday April 17 from 2-4pm at Maple Park. RSVP to Sarah 555-0142
+invitation | Please join us for the wedding of [c Emily Rose Carter] and [c James Lee], Saturday the 5th of June, 4 o'clock in the afternoon, Trinity Church
+invitation | [c Ana] & [c Luis] - [d June 5] - [t 4pm] - [p Oak Barn]
+invitation | ana and luis june 5 4pm oak barn
+>invitation | wedding of [c ana] and [c luis] [d june 5] [t 4pm] [p oak barn]
+invitation | Marriage of [c Mr. Omar Haddad] and [c Ms. Layla Aziz], 7/3/2027, 6:30pm, Marriott Hotel
+invitation | [c Mark] and [c Lucy]'s wedding, June 5, 4 pm
+invitation | [c Lucy] is marrying [c Mark] on June 5 at Oak Barn
+invitation | Join the Kims for dinner, Friday 7pm, 14 Elm St, Apt 2
+invitation | The Garcias invite you to a barbecue on July 4 at 1 pm, 22 Vine Road. Bring swimsuits!
+invitation | Kids' party for Ada (6) on May 8, 3-5pm, at 22 Vine Road
+invitation | Surprise! It's Nan's 70th. May 8, 7pm, The Crown. Shh.
+invitation | Anniversary dinner, Mum and Dad, 40 years, August 2, 7 pm, Chez Marie
+invitation | Alice's hen party, May 1, 8pm, London
+invitation | Drinks with Sam at 6 on Friday at the Anchor
+invitation | Ben's bar mitzvah service 10 am, lunch 1 pm, June 12, Beth Israel
+invitation | Poker night at Joe's, Friday 9pm, $20 buy-in
+invitation | Cena de cumpleaños para Lucía, sábado 5 de junio, 8 pm, Casa Azul
+invitation | [x Einladung zum] Geburtstag von Max, 5. Juni um 15 Uhr, Gartenstraße 12
+invitation | Baby shower honoring Priya Nair, hosted by Meena and Dev, May 9, 11:30 AM, 5 Lotus Lane
+invitation | Our son Noah turns one! Sunday May 2, noon to 3, backyard at 19 Fern Ct
+>invitation | bbq at our place on saturday at 5, bring your own meat
+>invitation | birthday party for my dad who turns 60, June 3 7pm at the Elks Lodge
+flyer | GARAGE SALE! Sat & Sun 8am-3pm, 1420 Oak Street. Furniture, clothes, kids toys
+flyer | HUGE SALE 70% OFF everything ends Sunday
+flyer | Bake sale fundraiser for Room 12, Friday after school, main hall, cookies 50¢
+flyer | Lost cat "Mittens", gray, microchipped, last seen 6/12 near 5th & Main, reward $200, call Kim (555) 010-0142 or 555 0143
+flyer | Found: set of keys on Oak St on Monday at 7 am, call 555 0142
+flyer | MISSING since May 3: Rex, brown lab, 3 yrs old, 555-0142
+flyer | Babysitting, $15/hour, evenings and weekends, call Mia at 555 0142 after 4 pm
+flyer | Math tutor: SAT, algebra, calculus. $40/hr. mia@example.com
+flyer | Snow shoveling $20 per driveway, text 5550142
+flyer | Piano lessons with Mr. Chen, ages 5+, first lesson free, 555.010.0142
+flyer | Now hiring: servers, hosts, line cooks. Walk in Mon-Fri 2-4pm at 88 Main Street
+flyer | Taqueria El Sol is hiring cooks and drivers. Apply in person at 12 Mission Street
+flyer | We need volunteers for the 2027 Harvest Festival, October 2, 8 am - 5 pm, contact Lee at lee@example.org
+flyer | Church picnic after the 10:30 service on June 13, bring a salad
+flyer | Neighborhood block party on Elm Street, Saturday July 10, 3 PM till late, live band at 7
+flyer | Farmers' market every Saturday, 8 to 1, Main Square, now with 40 vendors
+flyer | 10K run for the hospital, May 9, start 8:00, City Park, register at run10k.example.org by April 30
+flyer | Bingo! Wednesdays 7 pm. $1 a card. St. Mary's Hall, 4th & Pine
+flyer | Free flu shots, ages 18+, Oct 3 to Oct 10, 9-5, Walgreens on 3rd Ave
+flyer | Ballet for beginners, 6 weeks, $90, starts January 12, Tuesdays 5:30-6:30, Studio B
+flyer | Yard sale at 14 Elm Street this weekend, 8 to noon
+flyer | Community meeting about the new park. Tuesday, 6:30 p.m., Lincoln Elementary, childcare provided
+flyer | Concert in the park, Friday June 11, gates at 5, music at 6, bring chairs
+flyer | Open house at 220 Birch Lane on Sunday from 1 to 4, 3 bed 2 bath, $389,000, call Dana 555 0142
+flyer | Pizza night every Friday, 2 large for $25, order at 555 0142
+flyer | Pub quiz w/ Dave, Thurs 8pm, £2 pp, max 6 per team
+flyer | Karate class for kids 7-12, Mon/Wed 4:15pm, $60/month
+flyer | Museum late opening: Thursdays until 9 pm, free for under 18s
+flyer | Lecture by Dr. Maya Singh, "Oceans in 2050", March 3, 6 pm, Room 210
+flyer | Repair café, 1st Sunday of each month, 14:00–17:00, De Hoeksteen
+flyer | Women's soccer league sign-ups, $75 per player, deadline March 31
+flyer | Spring break camp March 29 - April 2, 9 am - 3 pm, $250, ages 5 to 10, Kidville
+flyer | Puppet show at 11 and 2, Saturday, the library
+flyer | Ramadan food drive: drop off rice, dates and oil at Masjid An-Nur until March 1
+flyer | Movie night: Up, Friday at 7 pm, the gym, popcorn $1
+flyer | Voter registration, Sept 21, noon-6, Student Center
+flyer | Trunk or treat, Oct 30, 5-7, First Methodist parking lot
+flyer | Try our new lunch special! Soup + sandwich $9.99, 11am-2pm weekdays
+flyer | Garden tour, 12 gardens, $15, June 19 and 20
+poster | Save water. Turn off the tap
+poster | No running in the halls
+poster | Be kind to one another
+poster | Hamlet, by William Shakespeare. March 4-14. Tickets $18 at hamlet.example.com
+poster | Mon 9-5 Tue 9-5 Wed closed
+poster | Welcome back students! First day September 2, 8:10 am
+poster | Our solar system: 8 planets, 1 star
+poster | Congratulations class of 2027
+poster | Caution: wet floor
+poster | Parent-teacher conferences Nov 11-12, sign up at the office
+poster | Blood pressure checks, free, Mondays 1-3 pm, Pharmacy
+poster | [x A5 poster for] our gig at the Cavern, 12 March, doors 19:30, £8/£10
+menu | [x Menu for] Saturday: roast chicken with lemon, potatoes, green beans, apple tart
+menu | Bella's Bakery menu - croissant 3.25, pain au chocolat 3.75, loaf 6.00
+menu | Starters: soup 6, bruschetta 8. Mains: lasagna 15, risotto 16. Dessert: tiramisu 7
+menu | coffee 3 tea 2.50 cake 4
+menu | Joe's Grill: burger $12 (add cheese $1), fries $4, shake $6, open 11 to 9, 555 0142
+menu | Sunday roast £16.95, served 12-4
+menu | Drinks menu: Negroni 11, Spritz 10, 0.0% beer 5
+business-card | Maria Santos, realtor, 555-0142, maria@example.com, www.example.com
+business-card | [x business card for] Tom Baker, plumber, 07700 900123
+business-card | Dr. Lee, DDS | 200 Main St, Suite 300 | 555 0142
+business-card | K. O'Connor Photography
+business-card | Alex Kim, Founder at Brightside, alex@example.com, +44 20 7946 0018
+post | Flash sale! 30% off all plants. Today till 6 pm. 14 Elm St.
+post | We're closed for the holidays Dec 24 - Jan 2
+post | 5 reasons to visit: pie, pie, pie, coffee, Dave
+post | Congrats to our employee of the month, Priya!
+story | Open now! 7am - 3pm
+story | New drop Friday 10 am ET
+card | Happy birthday Mom! Love, Ana
+card | Thank you, Mrs. O'Brien, for everything. Love, Class 3C
+card | To Grandpa: happy 80th! From all 12 grandkids
+card | Merry Christmas from the Lees
+card | Congrats on the new house, Sam & Jo
+card | [x a get well card for] Tim
+invitation | Team dinner for Marc's last day, Friday the 15th at 6:30, Bar Sol, tell Ana by Wednesday
+invitation | All hands, January 12, 10 am PT / 1 pm ET, Zoom
+invitation | Board meeting 1/14 2pm Conference Room B
+invitation | You are invited to the opening of "Light and Salt", March 4, 6-9 pm, Gallery 22
+invitation | Wine tasting with Chef Rosa, €35 per person, 12 May, 18h, Cave du Port
+flyer | Guitar for sale, 1964 Fender, $3,200 or best offer, 555 0142
+flyer | Apartment for rent: 2BR/1BA, $1,400/mo, avail. June 1, no smoking, 555 0142
+flyer | Drop-in tutoring M-Th 3-5 in the library
+flyer | Trivia at The Rex. Tuesdays. 8. Free.
+flyer | Clases de español, martes y jueves, 18:00, $12
+flyer | Happy hour 4-6, $5 wells, $6 wine
+flyer | Kids eat free Tuesday
+flyer | Join the choir! No experience needed. Rehearsals Mondays 7:30-9pm at St Luke's. Ask for Beth
+# ---- a third set, unseen as well
+invitation | Tía Carmen cumple 60, sábado 12 de junio, 19:00, Salón Azul
+>flyer | Come to our bake sale this Friday from 3 till 5 in the school lobby!
+>invitation | Please join us in celebrating the marriage of our children, [c Nadia] & [c Elias], on 14 August 2027 at 5:30 in the evening at Villa Cedar, Beirut
+invitation | [c Reem] weds [c Karim], 9 April, 8 pm, Four Seasons Ballroom
+invitation | Nikah ceremony of [n Aisha Khan] and [n Imran Malik], Sunday 11 July, 2:15 pm, Regent's Park Mosque, followed by dinner at 6
+invitation | Sangeet night for Neha & Rohan | Thursday June 3 | 7 pm onwards | Taj Banquets, 44 Curry Hill Road
+invitation | Kwame and Abena's traditional engagement, 27 March, 9 am, Kumasi
+invitation | Two hearts, one day. [c Olivia] + [c Liam]. 08.08.2027. 14:00. Schloss Berg
+invitation | Dinner for eight at eight, Saturday, our place
+invitation | Leo and Mia's joint 5th birthday, April 17, 2 pm, Jump Zone
+invitation | Max is three! Party at Jump Zone, 1 May, 10-12. Text Ola 0791 234 5678
+invitation | Grandpa Joe's 85th birthday lunch: Sunday, Jan 31, 1 o'clock, at Rosa's house in Troy
+invitation | High tea with the Duchess Society at 3, May 19, hats required
+invitation | Will you come to Rose's party? June 4, 5 pm, Hope Street 3
+invitation | Joy and Hope are hosting Friendsgiving, November 20, 6ish, 9B Pine Court
+invitation | Coffee with May on June 1 at 9:30
+invitation | Summer BBQ, 3 July, 1pm, BYOB, kids welcome, no dogs
+invitation | Sign the papers with us! [c Ana] & [c Luis], City Hall, June 5, 11:00
+invitation | Alumni dinner, class of '98, September 25, $75, black tie optional
+invitation | 40 & fabulous: Tasha's party, 21 August, 9 pm until 2 am, Club Nine
+flyer | 1st annual chili cook-off! 11/6, noon to 4, Fire Station 3, $10 all you can eat, under 12 free
+flyer | Stop the 5G tower: public hearing Jan 19, 7:00 p.m., City Council Chambers, 400 Civic Ave
+flyer | 24-hour gym, $29.99/month, no contract, call 1-800-555-0142
+flyer | Clean gutters from $99. Licensed & insured. (312) 555-0142
+flyer | Cat sitting Dec 20 - Jan 5. $25/visit. Text Sam, 555 0142
+flyer | Sat 12 Dec Christmas market 11am-6pm Old Town Square free entry
+flyer | Help us find Bella! She is a 4-year-old beagle with a pink collar. Last seen Saturday at 6 pm by the river. Call Jo, 555 0142
+flyer | Storage unit 12B for rent, 10x12 ft, $85 monthly, 555 0142
+flyer | Teatro: Romeo y Julieta, 5 y 6 de junio, 20:00, Teatro Real, 15 €
+flyer | St. Patrick's Day parade, March 17, 11 am, Main St. to 5th Ave.
+flyer | Dr. Kim's free dental day for kids 0-5, Feb 6, 8 am-noon
+flyer | Vaccines A, B and C, walk in, Mon-Fri 8:30-4:30, Dr. Patel's Clinic, Suite 210
+flyer | Learn to code in 10 weeks, starts Jan 11, $0 down, apply at code.example.com/apply?ref=9
+flyer | WE ARE OPEN 7 days, 7 to 7
+flyer | Two free tickets with every $40 order, March only
+flyer | Reward $500: stolen red Trek bike, serial WTU123X4567, call Det. Ruiz 555 0142
+flyer | Mom & Pop's Diner now open at 7 Elm St, breakfast all day from $4.99
+flyer | Knit night @ Purl, 8 Yarn Alley, Thursday 6-8, @purlknits
+poster | Mind the gap
+poster | 3 R's: reduce, reuse, recycle
+poster | Room 8 rules: 1. Listen 2. Share 3. Clean up
+poster | The Tempest | [d 4, 5 & 6 March] | 7.30pm | Village Hall | £6 / £4
+poster | July 4th fireworks at 9:15 pm, Lakefront, blankets ok, no glass
+poster | Wanted: your old books by May 1, box in Room 3
+menu | Breakfast 7-11: eggs 6, toast 2.5, juice 3
+menu | Menu del día 12,50 €: gazpacho, pollo asado, flan
+menu | Bubble tea: classic 5, taro 5.5, matcha 6. Toppings +0.75
+menu | Fish & chips £9, mushy peas £1.50, 2 for £16 on Tuesdays
+menu | Tasting menu $95: oyster, crudo, duck, plum tart
+business-card | Nkechi Eze-Obi
+business-card | The Corner Barber, walk-ins welcome, Tue-Sat 10-7, 12 Hope St, 555 0142
+business-card | Olga Petrova / translator (RU, EN, DE) / olga@example.com
+business-card | A1 Locksmith 24/7 555 0142
+card | Dear [n Dr. and Mrs. Shah], thank you for dinner on Saturday. Warmly, Tom and Lee
+card | Happy 1st birthday, little Theo!
+card | Thank you for 25 years, Dad
+card | Feel better soon Max, love Room 12
+card | To my wife: 10 years, 3 kids, 1 dog. I love you. Dan
+card | With deepest sympathy. St. Mary's choir
+post | Q: what's 5 minutes long and tastes of summer? A: our lemon tart, $4
+post | Kitchen closes at 9. Bar at 11. Always.
+post | Mrs. Hale's class raised $1,204.50 for St. Jude!
+story | Sale ends in 3...2...1
+story | 1/2 off everything until 12/31
+# ---- a fourth
+flyer | Lost: grey parrot. Flew off on Dec 21 at 4 pm from 12 Oak Ave. Says "hola". Call 555 0142
+flyer | Yoga at 6 pm on Mondays at Town Hall with Ana Ruiz
+flyer | Yoga, 6 pm for beginners, 7:30 pm for everyone, Mondays, Town Hall
+flyer | Soup kitchen needs 12 cooks by January 9, email chef@example.org
+flyer | Family swim, Sat 9-11, Sun 1-3, YMCA, $4
+flyer | Easter egg hunt, ages 2 to 9, 500 eggs, April 4 at 10 sharp, Miller Farm, rain or shine
+flyer | Meet the author: Zadie Cole, Thursday 14 January, 6.30pm for 7pm, Waterstones, £5 incl. wine
+flyer | Drama club presents Grease, Feb 11-13, 7 pm, matinee Feb 13 at 2 pm, $12/$8 students
+flyer | Free soil test on Saturdays in March, 9 to noon, County Extension, bring 1 cup of soil
+invitation | Sam and Alex's housewarming, 12 June, any time after 3, 7 Hill Road
+invitation | Help us surprise Priya for her 30th! 6 pm Friday, her place, be quiet
+invitation | Our little girl [h Anya] is turning two. Saturday, February 6, 11 am to 1 pm, Peekaboo Playhouse, 77 Broad Street
+invitation | Ruth & Dan's silver wedding anniversary, 25 years, September 11, 6 pm, the Old Library
+invitation | [h Mina's] birthday, June 12, dinner at 7 at Lou's, dancing after
+invitation | [h Bill] turns 50 on March 5; join us at The Swan from 7.30pm; no gifts
+invitation | Wedding: [n Ana (London)] & [n Luis (Lima)], 5 June 2027, 4pm
+invitation | Alice and Bob invite you to dinner on Friday at 8
+invitation | Mum's 60th, lunch, Sunday 7 March, 12.30, Villa Rosa, RSVP Jo 07700 900123
+invitation | Ladies who lunch, first Tuesday, 12:30, Cafe Nero, just turn up
+card | Happy 40th Ben! You're not old, you're vintage. Love, the Friday five-a-side lot
+card | Thank you so much to Nurse Joy and everyone on Ward 7
+post | Meet the team: Ana, Ben, Chidi and Dee
+menu | Specials for June 5: crab cakes 18, corn soup 9
+menu | Rosie's. Mon-Fri 7-3. Pancakes $9.50, Eggs $8. Cash only
+business-card | Ana Ruiz, 555 0142
+business-card | Ruiz & Daughters, roofing since 1974, Austin TX, 512 555 0142, ruizroof.example.com
+poster | Reading week, Jan 25-29: 20 minutes a day, 5 days, 1 prize
+poster | Speed limit 5 mph, children playing
+# ---- a fifth
+invitation | Свадьба Анны и Ивана, 5 июня, 16:00, Усадьба
+invitation | 田中さんの誕生日会 6月5日 18:00
+invitation | Tom & Jerry's joint retirement do, 5pm Fri 4 June, Red Lion
+invitation | Hen do for Lucy (bride-to-be!) 12-14 March, Brighton
+invitation | Lucy's 21st!! 9pm. Saturday. The Vault. Be there
+invitation | [c Ana Maria] and [c José Luis Ortega Pérez], 5 de junio de 2027, [t 17:00 horas], Hacienda San Miguel
+invitation | Sip & see for baby Noah: Sunday, 2-4, Grandma's house, 5 Elm Rd., RSVP by the 3rd to (555) 010-0177
+invitation | You are cordially invited to the 25th wedding anniversary of Rose and Hal, 8 May 2027, half past six, Assembly Rooms, carriages at midnight
+flyer | Half-price haircuts Monday 9-12 with Jo
+flyer | Kids' coding club, years 4-6, Wed 3.30-4.30pm, £4.50 a week, Room B2
+flyer | 2-for-1 pizza, Tues only, 5pm-close, Sal's, 88 Main
+flyer | Missing: one grey sock. Reward: a hug. Room 9
+flyer | March madness sale, March 1 to 31, up to 30% off
+flyer | Sunday Funday: May sunshine, 11 May 2027, 11-3, May Park
+flyer | Speak up! Meeting 7pm 4/2 at the library re: bus route 7
+poster | Class of 2027, you did it! June 12, 10 am, football field
+poster | 1 in 4 adults can't read this. Volunteer: 555 0142
+menu | Set lunch £12.50: soup of the day, fish pie, crumble. Served noon to 2:30, Mon-Fri
+menu | Oysters (6) 18, Oysters (12) 32, Bread & butter 4
+card | Happy Diwali from the Mehtas!
+card | To Ms. Lee and the front desk, thank you for finding my hat. Bo
+business-card | Sam O'Dell — Violins repaired & sold — by appointment — 07700 900123
+business-card | DJ K-Rock, weddings, parties, 555.010.0142, @djkrock
+>flyer | our school concert is on May 6 at 7 in the gym, tickets 5 dollars
+# ---- people named like a month
+invitation | [h June] is turning forty, March 7 at 8 pm, 31 Alder Street
+invitation | birthday party for [h April], June 5, 2 pm
+invitation | [h April's] birthday, June 5
+invitation | [c May] and [c August] are getting married, June 5
+invitation | [h Autumn] turns 5 on May 2
+invitation | [h Eve's] 40th birthday, March 7
+invitation | [h Dawn] is turning 60, March 7
+invitation | [h Grace] turns 6, April 2
+# ---- a sixth
+invitation | Bea & Jo's wedding breakfast, 11.30, Sat 5 June, The Orangery, Kew
+invitation | [x please make an invitation for] my grandmother's 85th birthday on Sunday the 14th of March from noon to 4 at the Lakeside Inn, RSVP to me at 555 0142 by March 1
+invitation | [c Ines] and [c Theo] request the honour of your presence at their marriage on Saturday, the fifth of June, two thousand twenty-seven, at three o'clock, Oak Barn
+invitation | Dinner party for 8 at Marcus's, Friday 7:45, bring dessert
+invitation | Rosh Hashanah lunch at the Cohens', September 11, 1:15 pm
+invitation | Ugadi feast, 7 April, 12:30, Sri Venkateswara Temple, veg only
+invitation | surprise 40th for Dan, Sat 6 Feb, 7.30pm, The Vic, don't tell him!
+>flyer | [x hello can you make a flyer for] my piano lessons, $40 per hour, call Lena 555 0142
+>poster | [x make a poster that says] no shoes inside please
+>menu | [x a menu for our] cafe Little Fern: latte 4, scone 3.50, soup of the day 7
+>card | [x thank you card for] my teacher Mrs. Abara from Tomi
+>post | [x instagram post:] we open at 7 am tomorrow!
+flyer | Community garden plots available, $35 for the season, 10 left, apply by March 15 at garden.example.org
+flyer | Basketball camp, boys and girls 8-14, July 5-9, 9:00 a.m.-12:00 p.m., Westside Gym, $120 (siblings $90)
+flyer | Need a ride? Shuttle every 20 min from Lot B, 6 am-11 pm
+flyer | Tenants meeting: rent goes up 12% on March 1. Wednesday 7 pm, laundry room, bring your lease
+flyer | Winter coats needed, sizes 4T to XL, drop box at St Ann's until Feb 14
+flyer | Grief support group, first and third Tuesdays, 6:30-8 pm, Hope Center, Room 2, free
+flyer | Night market 5-11 pm Fri 21 May, Pier 3, 60 stalls, live taiko at 8
+flyer | FOR SALE 2015 Subaru Outback 98k miles one owner $11,500 obo text 555-0142
+flyer | Se busca: gato negro, se llama Tito, calle Sol 14, 612 345 678
+poster | Open auditions! Annie. Jan 12 & 13, 3:30-5, choir room. Ages 7+
+menu | Pasta Monday: penne 11 / rigatoni 12 / gnocchi 13
+menu | Kaffee 3,20 €, Kuchen 4,50 €, Tee 2,80 €
+business-card | Priya Nair, MD, Family Medicine, Lakeview Clinic, 555 0142, fax 555 0143
+# ---- read by somebody who had not written the reader (December 24)
+flyer | Garage sale Sat & Sun 8am-1pm rain or shine 42 W 3rd Ave
+flyer | Karaoke Wednesdays 9 'til close @ The Anchor
+flyer | Women's self-defense, 4 weeks, [d Feb 2, 9, 16, 23], [t 7pm], $80
+flyer | Rummage sale 5/8 8-2 & 5/9 9-12, First United Methodist
+flyer | Good Friday fish fry, [t 5 to 8 pm], [p St. Anne's]
+flyer | Black Friday sale, 30% off, doors 6 am
+flyer | We need a drummer, [r call 555 0123]
+flyer | Need a ride to the polls? [r Call 1-866-555-0123], 24/7
+flyer | Poster session [d Friday] [t 3 pm], atrium
+flyer | Moving sale: sofa $150, desk $40, lamp $10, everything must go by the 30th, Apt 5C, 19 King St
+flyer | Trivia night [d Tuesdays] @ 8, [p The Fox & Hound], $5/person, teams of 4-6
+flyer | Neighborhood watch meets 1st Monday, 7:30, Fire Station 4
+flyer | Lost dog. Answers to Mr. Pickles. Last seen 12/20 near 5th & Main. $200 reward. [r 555-0166]
+>flyer | [x flyer] room for rent 650 a month no smokers [r call Dee 555 0134]
+>flyer | [x flyer] yard sale [d saturday] [t 9 to 2] [p 14 elm street]
+>poster | [x need a poster for the] talent show [d thursday may 6] at [t 6pm] in [p the auditorium]
+>poster | [x poster] science night [d friday] [t 6 pm] gym
+poster | Jazz trio, 9 & 11 pm sets, [d Fri 22 Jan], [p The Cellar], 21+
+invitation | [c Mina] & [c Yusuf] / [d 3 July 2027] / [t 4 pm] / [p Villa Rossa]
+invitation | John and Susan Clarke, along with Peter and Ruth Adeyemi, invite you to the wedding of their children [c Beth] and [c Tunde], [d May 22] at [t 1 pm], [p Trinity Church]
+invitation | Our son [n Jude] is being baptized on [d Easter Sunday], [t 11 am], First Lutheran, lunch after at Grandma's
+invitation | Company holiday party, [d December 16], [t 6:30-10], [p The Glass House]. Plus ones welcome. [r RSVP to HR by Dec 3]
+invitation | Dinner on [d Christmas Eve], [t 6 pm], [p our house]
+invitation | Thanksgiving at [p Nana's], [t 3 pm], bring a pie
+invitation | [n Kai] is 1! [d Sat 6 March], [t 10-12], [p Parish Hall], no gifts, just cake
+invitation | Hanukkah party, December 8 at sundown, [p 6 Fern St]
+invitation | [n Lucy and Tom's] leaving do, [d 28 January], from 7.30, [p The Crown] upstairs
+menu | Tacos al pastor $4 / Horchata $3.50 / Churros $5
+menu | Wine list: Malbec 9/34, Riesling 8/30, house red 7
+menu | Starters: soup $6, salad $7. Mains: steak $24, trout $21. Desserts: pie $6
+card | So sorry about [n Rex]. He was a good boy. - Kim
+card | [x thank you card] for my nurse Angela
+card | [x birthday card] for my neighbors downstairs
+card | [x a birthday card] for my aunt Rosa who turns 70
+card | [x get well card] for our coach Ines, from the whole team
+card | [x holiday card] from the Reyes family
+card | [x a get-well card] for the well-loved Mr. Tan — Class 4B
+business-card | Dr. Amara Osei DDS, 400 Elm St Suite 2, (312) 555-0143, osei-dental.example
+invitation | [c Nora] & [c Eli], [d 8.14.27], [p Asheville, NC]
+invitation | [c Nora] & [c Eli], [d 8-14-2027], [p Asheville, North Carolina]
+flyer | Yard sale, [d Saturday] [t 9 to 2], [p 14 Elm Street], Austin, TX 78701
+flyer | Trivia [d Tuesday] [t 7:30pm] at [p Murphy's], teams of 4, $5 per person
+flyer | Taco [d Tuesday] at [p El Sol], [t 5 to 9]
+flyer | Yoga, [d Mondays] [t 6pm GMT], online
+flyer | Webinar: Taxes made easy, [d March 3], [t 1-2 pm ET], [r webinar.example]
+flyer | Garage sale [d Sat] [t 8-1] [p Oak Park], 9 Birch Road
+flyer | Blood drive, [d Tuesday] [t 10-4], First Baptist Church, [p 200 Main St], walk-ins welcome
+flyer | Car wash [d May 1] [t 10-2] Shell station on 5th
+flyer | What: Bake sale. When: [d Friday], [t 9 to 2]. Where: [p the gym]. Cost: free. [r Contact: Jo Reed, 555 0142]
+flyer | Where: [p Lucky 7]. When: [d Friday] [t at 8]. What: Open mic
+invitation | [c Wren] and [c Otis]. When: [d September 18], [t 3 pm]. Where: [p Asheville, NC]
+flyer | Yard sale [d Saturday] [t 9 to 2], [p 14 Elm Street], parking: Oak Park lot, rain date: May 16
+invitation | Dinner, [d Friday January 8], [t 7 pm], [p 40 Lake Drive], [r RSVP: Bo, 555 0142, by January 2]
+invitation | Bridal shower for Kate, [d Saturday, April 24th], [t 11:00 AM], [p The Tea Room], [r regrets only: 555 0109]
+flyer | Lost dog: Biscuit, brown beagle, last seen: Oak Park, Dec 20. [r Call: 555 0133]
+flyer | Chess club. When: [d Tuesdays] [t 3:15]. Where: [p room 12]. Ask Mr. Cole.
+flyer | Matinees [d Saturday], [t 2 pm, 5 pm], [p the Rialto]

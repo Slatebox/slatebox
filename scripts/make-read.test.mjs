@@ -50,9 +50,10 @@ test('a weekday that does not fit the date is said, never changed silently', () 
 test('what they say of a day is read as they say it, and a doubt is said out loud', () => {
   const line = (text) => dayIn(text, now)?.line ?? null
   assert.deepEqual(['on 5/6', '13/6/2027', 'today', 'tonight at 8', 'tomorrow', 'next Friday', 'every Monday', 'Mondays', 'Tuesday to Sunday', 'June 5 to 7', "New Year's Eve", 'open 24/7', 'the 1/2 price table', 'June 5, 4 to 7'].map(line),
-    ['Thursday, May 6', 'Sunday, June 13', 'Tuesday, December 22', 'Tuesday, December 22', 'Wednesday, December 23', 'Next Friday', 'Every Monday', 'Mondays', 'Tuesday to Sunday', 'June 5 to 7', 'Thursday, December 31', null, null, 'Saturday, June 5'])
+    ['5/6', 'Sunday, June 13', 'Tuesday, December 22', 'Tuesday, December 22', 'Wednesday, December 23', 'Next Friday', 'Every Monday', 'Mondays', 'Tuesday to Sunday', 'June 5 to 7', 'Thursday, December 31', null, null, 'Saturday, June 5'])
   assert.equal(dayDoubt(dayIn('Friday September 18', now)), 'September 18 is a Saturday, not a Friday.')
-  assert.equal(dayDoubt(dayIn('5/6', now)), 'I read 5/6 as May 6, not June 5.')
+  // May 6 or June 5: it stands as they wrote it, and nothing is guessed
+  assert.equal(dayDoubt(dayIn('5/6', now)), null)
   assert.equal(dayDoubt(dayIn('Saturday, September 18', now)), null)
   assert.equal(readMake('an invitation for Jo and Max, Friday September 18', { now }).line, 'Invitation, 5 x 7 in. September 18 is a Saturday, not a Friday.')
   const none = readMake('an invitation for Jo and Max on September 31', { now })
