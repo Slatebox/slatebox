@@ -300,6 +300,19 @@ test('a request that needs drafting is answered truthfully for the account and t
   for (const picture of [false, true]) for (const person of [false, true]) for (const aiOn of [false, true]) assert.doesNotMatch(draftingRefusal({ selfHosted: true, aiOn, guest: person, picture }).reason, /\bAI\b/, 'agent, not AI')
 })
 
+// With the design studio off, a refusal says what it said before there was one, word for word.
+test('with the design studio off the refusals are the ones from before it', async () => {
+  const { draftingRefusal } = await import('../web/app/imports/api/common/native-canvas-conversation.mjs')
+  const off = (given) => draftingRefusal({ ...given, studio: false }).reason
+  assert.equal(off({ selfHosted: true }), 'Drafting from a request needs an AI model, and this install does not have one turned on. Ask your administrator to turn on AI drafting.')
+  assert.equal(off({ selfHosted: true, guest: true }), off({ selfHosted: true }))
+  assert.equal(off({ selfHosted: true, aiOn: true, guest: true }), 'Drafting from a request is for signed-in members of this install. Sign in to use it.')
+  assert.equal(off({ selfHosted: false }), 'AI drafting is not available just now. Try again in a moment.')
+  assert.match(off({ selfHosted: true, picture: true }), /^Drawing a picture needs the agent/)
+  const method = readFileSync(new URL('../web/app/server/methods/canvas-conversation.js', import.meta.url), 'utf8')
+  assert.match(method, /draftingRefusal\(\{[^\n]*studio: designHere\(\) \}\)/)
+})
+
 // aicontrol fixes (2026-11-24): with no AI to draft it, a board described in the builder or Ask Slatebox
 // is answered with the real refusal (the meter's reason, AI off, not set up), never drawn as a note holding it.
 test('a described board with no AI is refused with the real reason, never drawn as a note of the prompt', async () => {
@@ -317,10 +330,15 @@ test('a described board with no AI is refused with the real reason, never drawn 
     assert.equal(drawsRequestAsNote(message), false, message)
   // The method asks before drawing anything: the refusal (meter, AI off, not set up) comes first.
   const method = readFileSync(new URL('../web/app/server/methods/canvas-conversation.js', import.meta.url), 'utf8')
-  const gate = method.indexOf("if (!canGenerate && !lines && (change || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed)) {")
+  const gate = method.indexOf("if (!canGenerate && !lines && (change || besidePage || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed)) {")
   assert.ok(gate > 0, 'the no-AI gate covers a described board')
   assert.ok(gate < method.indexOf('conversation.preview({'), 'refused before the direct path draws')
   assert.match(method.slice(gate, gate + 600), /throw new Meteor\.Error\(\.\.\.refusalErrorArgs\(refusal\)\)/)
+  // Beside a page of a design nothing that was only said becomes a note either; steps with arrows, and notes asked for, still do.
+  const { drawnAsTyped } = await import('../web/app/imports/api/common/native-canvas-conversation.mjs')
+  assert.match(method, /const besidePage = designHere\(\) && open && [^\n]*!drawnAsTyped\(message\)[^\n]*designAt\(/)
+  for (const message of ['Intake → Review → Reply', 'Intake -> Review', 'draw a flow from idea to launch', 'make a mind map of the venue']) assert.equal(drawnAsTyped(message), true, message)
+  for (const message of ['Mia, Leo and Ana', 'we moved it because of the rain', 'noon', 'no date yet', 'add a chair', 'make it a story']) assert.equal(drawnAsTyped(message), false, message)
   // a guest where a model is connected is told to sign in, not that the server has none
   assert.match(method, /const aiOn = selfHosted && \([^\n]*isAnonymous && await resolveRequestConnection\(\{ feature: 'workshop'/)
 })

@@ -500,7 +500,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // A phone-wide screen asks for a drawing that keeps to its width (a mind map round its center, not one long row).
       const narrow=via==='canvasConversation' && typeof window!=='undefined' && window.innerWidth<600
       // The page of a design in view is what a drawing asked for here is for.
-      const pageId=via==='canvasConversation' && drawingsHere() ? (await import('../../api/common/design-art/brief.mjs')).pageInView(JSON.parse(readNodes()),readFrame?.()) : null
+      const pageId=via==='canvasConversation' && (drawingsHere() || design.on) ? (await import('../../api/common/design-art/brief.mjs')).pageInView(JSON.parse(readNodes()),readFrame?.()) : null
       const seen=narrow || pageId || design.on ? {...(narrow && {narrow:true}),...(pageId && {pageId}),...(design.on && via==='canvasConversation' && {choose:true}),...(changed?.does && {does:changed.does})} : null
       const res=await Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),...(selection || seen ? [selection ?? null] : []),...(seen ? [seen] : []))
       if(turn!==asked.current) return
@@ -550,7 +550,10 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         if(without) {
           // used up: finished designs to choose from, and the ways on under them
           setRefusal(isCreditRefusal(e.error) || Boolean(e.details?.pay) || isGuestRefusal(e) ? {error:e.error,reason:e.reason,details:e.details,message,beside:true} : null)
-          remember({id,message,...without})
+          const {keep:unread,...kept}=without
+          remember({id,message,...kept})
+          // what nobody read is theirs to say another way: it goes back in the box, unless they have begun something new
+          if(unread && !outside) setText(now=>now.trim() ? now : message)
           return replyAnswer(without.reply)
         }
         // A refusal the pay sheet answers is said in the conversation, its ways on inside the message. Anything else is
@@ -713,7 +716,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   }
   const browse = (start={}) => setView({start})
   // what the start page or the empty slate's card was asked for ("What should we make?")
-  const handed=useMakeTurn({ready:canEdit && !busy && !draft,askGoal:picked=>{setView(null);askGoal(picked)},addEntry,openPicture:()=>openImport('picture'),send:value=>{setView(null);ask(value,{to:'slatebox',outside:true})}})
+  const handed=useMakeTurn({ready:canEdit && !busy && !draft,askGoal:picked=>{setView(null);askGoal(picked)},addEntry,openPicture:()=>openImport('picture'),send:value=>{setView(null);ask(value,{to:'slatebox',outside:true})},
+    toBox:()=>requestAnimationFrame(()=>{holdFocus.current?.();holdFocus.current=focusChatBox(()=>input.current,{within:4000})})})
   // the finished design just opened, and what to say beside it, until the first message
   const [madeHere,setMadeHere]=useState(null)
   const made=madeHere ?? board.options?.made

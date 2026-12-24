@@ -11,7 +11,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { AIAudit, SlateAccess, Slates } from '../../imports/api/common/models'
-import { draftingRefusal, drawsRequestAsNote, nativeRequestKind, needsDrafting, unrecordedWorkshopOrigin } from '../../imports/api/common/native-canvas-conversation.mjs'
+import { draftingRefusal, drawnAsTyped, drawsRequestAsNote, nativeRequestKind, needsDrafting, unrecordedWorkshopOrigin } from '../../imports/api/common/native-canvas-conversation.mjs'
 import { noteRequest, noteRequestProblem } from '../../imports/api/common/note-requests.mjs'
 import { lineRequest } from '../../imports/api/common/line-requests.mjs'
 import { renderExecTool } from '../actions/client-render.mjs'
@@ -28,7 +28,7 @@ import { placeOn } from '../design/runs.mjs'
 import { designContext } from '../exec/design-draft.mjs'
 import { comesToNothing, createDesignActions } from '../exec/design-action.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
-import { asksChange, startAsk } from '../../imports/api/common/design/say.mjs'
+import { asksChange, doorAsk, startAsk } from '../../imports/api/common/design/say.mjs'
 import { actionOf } from '../../imports/api/common/design/actions.mjs'
 import { resolvePresentationSlate } from './creative-slates'
 import { sharedSaveConditions } from './native-slate-save.mjs'
@@ -328,7 +328,7 @@ async function noAgentHere({ picture = false } = {}) {
   const user = await Meteor.userAsync(), selfHosted = Meteor.settings.public?.env === 'selfhost'
   // a model connected in the settings or AI control counts too (canStartAI offers it to members): a guest is told to sign in
   const aiOn = selfHosted && (Meteor.settings.selfHosted?.workshopAI === true || Boolean(user?.isAnonymous && await resolveRequestConnection({ feature: 'workshop', userId: user._id }).then((choice) => choice?.connection && !choice.error, () => false)))
-  return draftingRefusal({ selfHosted, aiOn, guest: Boolean(user?.isAnonymous), meter: await aiRefusal(user), picture })
+  return draftingRefusal({ selfHosted, aiOn, guest: Boolean(user?.isAnonymous), meter: await aiRefusal(user), picture, studio: designHere() })
 }
 
 Meteor.methods({
@@ -377,8 +377,13 @@ Meteor.methods({
     // So is a picture, or what may be one ("sketch a quokka"), or a change to the one selected ("more stars"): never a
     // note of those words. "sketch a plan" is no picture, and stays a note.
     // Nor a design by its bare name ("a wedding invitation"): the page offers the finished ones instead.
-    const designNamed = open && !does && designHere() && Boolean(plainDesign(message) ?? startAsk(message))
-    if (!canGenerate && !lines && (change || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed)) {
+    // (on an empty slate what the front door reads as one is one here too: "yard sale flyer Saturday 9 to 2")
+    const meant = open && !does && designHere() ? plainDesign(message) ?? startAsk(message) ?? (board.nodes?.length ? null : doorAsk(message)) : null
+    const designNamed = Boolean(meant)
+    // Nor is anything said beside a page of a design ("seven", "Mia and Leo", "we moved it"): a note of it is never what was
+    // meant. The page says what it can do by rule instead, and the words stay in the box (design/talk.mjs refused).
+    const besidePage = designHere() && open && Boolean(view?.pageId) && !drawnAsTyped(message) && Boolean(designAt(board.nodes, { pageId: view.pageId }))
+    if (!canGenerate && !lines && (change || besidePage || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed)) {
       const refusal = await noAgentHere({ picture: Boolean(wanted) || read !== 'notes' })
       throw new Meteor.Error(...refusalErrorArgs(refusal))
     }
@@ -401,7 +406,7 @@ Meteor.methods({
       // A design made in steps (server/design, off unless its switch says otherwise): started here, as a metered request of
       // its own, and followed by the page (designProgress) while it is made: one the start conversation settled, or a message
       // that is plainly a design and nothing else (any other is the agent's to say, below). Null: it is drafted below, as before.
-      const kind = design ? designOf(design) : open && !does ? plainDesign(message) ?? (designHere() ? startAsk(message) : null) : null
+      const kind = design ? designOf(design) : open && !does ? plainDesign(message) ?? meant : null
       if (useAI && kind) {
         const asked = designContext(kind, message, board, new Date(), history)
         const run = await startDesign({ id, user: await Meteor.userAsync(), board, shareId, message, design: asked, choose: view?.choose === true && designHere(),

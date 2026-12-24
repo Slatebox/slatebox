@@ -171,10 +171,12 @@ test('small words', () => {
   assert.equal(text('set the names in Gloock', null, 'inv-names').fontFamily, 'Gloock')
   assert.equal(text('all capitals', ['inv-line'], 'inv-line').textTransform, 'uppercase')
   const added = does(nodes, 'add "Dinner to follow" under the date').out
-  const note = by(applied(structuredClone(nodes), added.ops), added.notes[0])
+  // (the lines after it move down to make room, and the reply says so: it is the page as it is then that nothing may lie over)
+  const now = applied(structuredClone(nodes), added.ops), note = by(now, added.notes[0])
+  assert.match(added.say, /I moved the other lines a little to make room\.$/)
   assert.equal(note.pageId, 'inv')
   assert.ok(boxOf(note).y > boxOf(by(nodes, 'inv-date')).y)
-  assert.ok(!optionsOf(nodes).filter((o) => o.pageId === 'inv').some((o) => { const a = boxOf(o), b = boxOf(note); return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height }), 'it lies over something')
+  assert.ok(!optionsOf(now).filter((o) => o.pageId === 'inv' && o.id !== note.id).some((o) => { const a = boxOf(o), b = boxOf(note); return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height }), 'it lies over something')
 })
 
 test('dark paper keeps every line readable, and says what it changed', () => {

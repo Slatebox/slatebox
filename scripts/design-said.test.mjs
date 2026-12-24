@@ -154,7 +154,9 @@ test('new words are on the story beside an invitation too, in the same step, and
   assert.ok(/barn/.test(w.words('story_page')))
   await w.talk.undo()
   assert.ok(/orchard/.test(w.words('story_page')) && /orchard/.test(w.words('invitation_page')))
-  assert.match((await w.ask('add “Black tie”')).reply, /^Added “Black tie”, on the invitation only\./)
+  // (it was put on the invitation only, at its very edge: a line of the design is on every page of it, as its other lines are)
+  assert.match((await w.ask('add “Black tie”')).reply, /^Added “Black tie”\. The story has it too\./)
+  assert.ok(/Black tie/.test(w.words('story_page')) && /Black tie/.test(w.words('invitation_page')))
   assert.notDeepEqual(w.nodes(), before)
 })
 

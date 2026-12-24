@@ -61,7 +61,8 @@ export const setOf = (pages, page) => (page?.set ? pages.filter((other) => other
 
 /** Where these words stand in a text as whole words, from its start: "it" is not in "invited". -1 when they do not. */
 export function wordAt(text, said) {
-  const found = new RegExp(`(?<![\\p{L}\\p{N}])${String(said).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'iu').exec(String(text ?? ''))
+  // (never inside an e-mail or web address: a new name leaves those as they are)
+  const found = new RegExp(`(?<![\\p{L}\\p{N}@]|[\\p{L}\\p{N}]\\.)${String(said).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['‘’]/g, "['‘’]").replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}]|[^\\s@]*@|[\\p{L}\\p{N}-]*\\.\\p{L})`, 'iu').exec(String(text ?? ''))
   return found && String(said).trim() ? found.index : -1
 }
 
@@ -131,7 +132,11 @@ const DAY = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(?:january|februar
 const CLOCK = /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\bnoon\b|\bmidnight\b/i
 const PRICE = /[$€£]\s?\d|\bfree\b/i
 const ADDRESS = /\b\d{1,5} \p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*)* (?:St|Street|Ave|Avenue|Rd|Road|Ln|Lane|Dr|Drive|Blvd|Way|Place)\b/u
+const PHONE = /\+?\d[\d\s().-]{6,}\d/
 const CONTACT = /\S+@\S+\.\S+|\bwww\.|\b\S+\.(?:com|org|net|co|io)\b|\+?\d[\d\s().-]{7,}\d/
+
+/** A page's name in a sentence: "the story", "the A4", "the back for Europe". */
+export const spoken = (name) => String(name).toLowerCase().replace(/^a\d$/, (paper) => paper.toUpperCase()).replace(/^(?:wide|square|tall)$/, '$& page').replace(/, (\p{L})(.*)$/u, (_, first, rest) => ` for ${first.toUpperCase()}${rest}`)
 
 /**
  * The parts of a page some words mean ("the names", "the date", "the photo", "the bird"), or [] when none is meant for
@@ -147,16 +152,19 @@ export function thingsSaid(page, said) {
   if (/^(?:words|text|lettering|letters|type|writing)$/.test(name)) return words
   if (/^(?:names?|title|headline|heading|header|big (?:words|letters|text)|main (?:words|text|title))$/.test(name)) return top
   if (/^(?:small (?:words|text|print|letters)|details|facts|rest|other words|rest of the (?:words|text))$/.test(name)) return words.filter((o) => !top.includes(o))
-  const like = { date: DAY, day: DAY, dates: DAY, time: CLOCK, 'start time': CLOCK, hour: CLOCK, price: PRICE, cost: PRICE, address: ADDRESS, contact: CONTACT, website: CONTACT, phone: CONTACT, 'phone number': CONTACT, email: CONTACT }[name]
+  const like = { date: DAY, day: DAY, dates: DAY, time: CLOCK, 'start time': CLOCK, hour: CLOCK, price: PRICE, cost: PRICE, address: ADDRESS, contact: CONTACT, website: CONTACT, phone: PHONE, 'phone number': PHONE, number: PHONE, email: /\S@\S/, 'email address': /\S@\S/ }[name]
   if (like) {
     // "the date" is the one written large, not the "Reply by May 1" at the foot
     const found = largest.filter((o) => like.test(String(o.text)))
-    return found.length === 1 || (found.length > 1 && sizeOf(found[0]) > sizeOf(found[1])) ? [found[0]] : []
+    if (found.length === 1 || (found.length > 1 && sizeOf(found[0]) > sizeOf(found[1]))) return [found[0]]
+    // (written as large as each other: the one its design calls so)
+    const called = { date: 'day', dates: 'day', address: 'place', contact: 'reply', 'start time': 'time', hour: 'time' }[name] ?? name, own = words.filter((o) => plain(o.partName) === called)
+    return own.length === 1 ? own : []
   }
   if (/^(?:photos?|pictures?|images?)$/.test(name)) return /s$/.test(name) ? pictures : pictures.length === 1 ? pictures : []
   if (/^(?:drawings?|illustrations?|art|artwork)$/.test(name)) return /^(?:drawing|illustration)$/.test(name) && drawings.length !== 1 ? [] : drawings
   if (/^logo$/.test(name)) return page.parts.filter((o) => o.slot === 'logo' || /logo/i.test(o.partName ?? ''))
-  const named = page.parts.filter((o) => plain(o.partName) === name)
+  const named = page.parts.filter((o) => plain(o.partName) === (/^(?:reply|rsvp)(?: line)?$/.test(name) ? 'reply' : /^(?:location|venue)$/.test(name) ? 'place' : name))
   if (named.length === 1) return named
   const one = name.replace(/s$/, '')
   const holds = (text) => new RegExp(`(?:^| )${one.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|es)?(?: |$)`).test(plain(text))

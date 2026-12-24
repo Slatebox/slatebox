@@ -1,7 +1,8 @@
 // A wedding told by two toothbrushes in one glass, leaning on each other, bristles to bristles.
 import { SHAPES, brushes, circle, describe, drawing, group, oval, page, part, path, plain, r1, rect, words } from './kit.mjs'
 
-const C = Object.freeze({ sun: '#ffc62b', shade: '#eba50c', ink: '#201a52', blue: '#2b4be0', navy: '#1a2f9e', sky: '#8fb0ff', red: '#f1462f', brick: '#b3261a', blueWords: '#2645cf', redWords: '#a62217', rose: '#ffb3a1', milk: '#fffaf0', glass: '#d6f4f2', rim: '#8fd3d0', mint: '#58c9b0' })
+// (each brush's colors by the names a palette knows, so that the two stay two colors in any other one)
+const C = Object.freeze({ sun: '#ffc62b', shade: '#eba50c', ink: '#201a52', main: '#2b4be0', 'main-dark': '#1a2f9e', 'main-light': '#8fb0ff', accent: '#f1462f', 'accent-dark': '#b3261a', blueWords: '#2645cf', redWords: '#a62217', 'accent-light': '#ffb3a1', milk: '#fffaf0', 'glass-light': '#fffaf0', glass: '#d6f4f2', rim: '#8fd3d0', mint: '#58c9b0' })
 const { fill, line } = brushes(C)
 const FONT = 'Space Grotesk'
 
@@ -22,14 +23,14 @@ function pair() {
   const back = oval(0, -262, 118, 17, fill('rim')) + oval(0, -262, 108, 12, fill('glass'))
   const wall = 'M-118 -262L-98 -14C-96 0 -86 6 -70 6H70C86 6 96 0 98 -14L118 -262C104 -238 -104 -238 -118 -262Z'
   const front = path(wall, fill('glass', 0.55)) + path('M-96 -20C-60 -6 60 -6 96 -20L98 -14C96 0 86 6 70 6H-70C-86 6 -96 0 -98 -14Z', fill('rim', 0.85))
-    + path('M-118 -262C-104 -240 104 -240 118 -262', line('milk', 5)) + path('M-94 -214L-80 -56', line('milk', 10)) + path('M-72 -206L-68 -160', line('milk', 5))
+    + path('M-118 -262C-104 -240 104 -240 118 -262', line('glass-light', 5)) + path('M-94 -214L-80 -56', line('glass-light', 10)) + path('M-72 -206L-68 -160', line('glass-light', 5))
   const lean = 3.7
-  const left = group(brush(['blue', 'navy', 'sky'], ['milk', 'sky']), `translate(-74 -22) rotate(${lean})`)
-  const right = group(brush(['red', 'brick', 'rose'], ['milk', 'rose']), `translate(74 -22) scale(-1 1) rotate(${lean})`)
+  const left = group(brush(['main', 'main-dark', 'main-light'], ['glass-light', 'main-light']), `translate(-74 -22) rotate(${lean})`)
+  const right = group(brush(['accent', 'accent-dark', 'accent-light'], ['glass-light', 'accent-light']), `translate(74 -22) scale(-1 1) rotate(${lean})`)
   return oval(26, 6, 150, 13, fill('ink', 0.14)) + path(`M-118 -262C-104 -280 104 -280 118 -262L98 -14H-98Z`, fill('glass', 0.8)) + back + left + right + front
 }
 /** A tube of toothpaste on its side, squeezed from the middle. */
-const tube = (x, y, s) => group(oval(6, 5, 128, 8, fill('ink', 0.14)) + path('M-118 -52H-108V4H-118Z', fill('brick')) + path('M-108 -52C-70 -50 -40 -26 -8 -34C30 -46 58 -56 84 -52L92 -44V-8L84 0C50 6 -60 4 -108 4Z', fill('mint')) + path('M-108 -14C-60 -8 30 -10 90 -14L92 -8L84 0C50 6 -60 4 -108 4Z', fill('rim')) + path('M-88 -36C-60 -30 -40 -14 -10 -20C20 -28 44 -38 74 -38', line('milk', 7)) + rect(92, -40, 9, 28, fill('rim')) + rect(101, -44, 26, 36, fill('red'), 3) + path('M107 -42V-10M114 -42V-10M121 -42V-10', line('brick', 2.4)), `translate(${r1(x)} ${r1(y)}) scale(${s})`)
+const tube = (x, y, s) => group(oval(6, 5, 128, 8, fill('ink', 0.14)) + path('M-118 -52H-108V4H-118Z', fill('accent-dark')) + path('M-108 -52C-70 -50 -40 -26 -8 -34C30 -46 58 -56 84 -52L92 -44V-8L84 0C50 6 -60 4 -108 4Z', fill('mint')) + path('M-108 -14C-60 -8 30 -10 90 -14L92 -8L84 0C50 6 -60 4 -108 4Z', fill('rim')) + path('M-88 -36C-60 -30 -40 -14 -10 -20C20 -28 44 -38 74 -38', line('glass-light', 7)) + rect(92, -40, 9, 28, fill('rim')) + rect(101, -44, 26, 36, fill('accent'), 3) + path('M107 -42V-10M114 -42V-10M121 -42V-10', line('accent-dark', 2.4)), `translate(${r1(x)} ${r1(y)}) scale(${s})`)
 
 const PARTS = Object.freeze([
   part('names', 'who is getting married', { needed: true, notes: ['first', 'second'], put: ([a, b]) => ({ first: a, second: b ? `& ${b}` : '' }) }),

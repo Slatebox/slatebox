@@ -65,6 +65,8 @@ export function needsDrafting(message) {
   return /\?$/.test(words) || /^(?:can|could|would|will|please|add|make|create|draw|build|generate|write|give|put|show|help|list|brainstorm|suggest|fill|turn|summari[sz]e|explain|plan|i want|i need|i(?:'|’)?d like|let(?:'|’)?s|what|which|who|why|how|where|when)\b/i.test(words)
 }
 
+// What is drawn as it is typed, whoever types it: steps with arrows between them, or a path from one thing to another.
+export const drawnAsTyped=message=>/→|->/.test(message) || /^(?:draw|map|diagram|show|build|create|make)\s+(?:(?:a|the)\s+)?(?:flow(?:chart)?|diagram|path|mind ?map)\b/i.test(String(message).trim())
 // Whether the direct path would draw the request itself as one note: a description of a board or a
 // drawing ("A board where ideas go in piles of five") read as a single step. With no AI to draft it,
 // that note is never what was asked for, so the person is told why it can't be drafted instead.
@@ -83,8 +85,9 @@ export function drawsRequestAsNote(message) {
 // needs AI turned on, and where it is on, a member who has signed in.
 // The refusals the pay sheet or the profile's Credits page answers (credit-refusals.mjs, which needs no engine).
 export {CREDIT_REFUSALS} from './credit-refusals.mjs'
-// picture: a picture was asked for (drawings.mjs), which only the agent draws.
-export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null,picture=false}) {
+// picture: a picture was asked for (drawings.mjs), which only the agent draws. studio: whether the design studio is on; off, the words are the ones from before it.
+export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null,picture=false,studio=true}) {
+  const before=!studio && !picture
   if(!selfHosted) {
     // Today's free agent requests used up (the meter's allowance 'used-up'): it says so, with the next step as links (next-step.mjs).
     const usedUp=meter?.allowance==='used-up' ? {allowance:'used-up',...(meter.limit && {limit:meter.limit}),next:Array.isArray(meter.next) ? meter.next : []} : {}
@@ -94,8 +97,10 @@ export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null,pi
     if(guest) return {error:'guest',reason:GUEST_AGENT_REASON}
     if(meter?.code && meter?.message) return {error:meter.code,reason:meter.message,...(meter.pay && {pay:meter.pay}),...usedUp}
     if(picture) return {error:'ai-unavailable',reason:'Drawing a picture needs the agent, which is not available just now. Try again in a moment.'}
-    return {error:'ai-unavailable',reason:'The agent is not available just now. Try again in a moment.'}
+    return {error:'ai-unavailable',reason:before ? 'AI drafting is not available just now. Try again in a moment.' : 'The agent is not available just now. Try again in a moment.'}
   }
+  if(before) return {error:'drafting-off',reason:aiOn && guest ? 'Drafting from a request is for signed-in members of this install. Sign in to use it.'
+    : 'Drafting from a request needs an AI model, and this install does not have one turned on. Ask your administrator to turn on AI drafting.'}
   // (a guest is never told that there is no agent here: a member's own connection, or their team's, may well be one)
   const what=picture ? 'Drawing a picture' : 'Making something from your words'
   if(guest) return {error:'drafting-off',reason:aiOn ? `${what} needs the agent, which is for signed-in members of this install. Sign in to use it.`

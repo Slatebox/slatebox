@@ -184,7 +184,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       return (await open()).answer(message, about)
     },
     take: async (answered, about) => (await open()).take(answered, about),
-    refused: async (error, message, about) => (on && readyFor(error) ? (await open()).refused(error, message, about) : null),
+    refused: async (error, message, about) => (on && (readyFor(error) || error?.error === 'guest') ? (await open()).refused(error, message, about) : null),
     leave() { talk.current?.drop() },
     canvas: useMemo(() => (choice ? talk.current?.canvas() ?? null : null), [choice]),
     /** What is selected, when it is not to be told to the agent. */
