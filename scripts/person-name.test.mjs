@@ -12,6 +12,7 @@ import { slateInviteMail } from '../web/app/server/sharing/email-invites.mjs'
 import { courseAssignedMail } from '../web/app/server/learn/assignment-mail.mjs'
 import { enrollAccount, firstNameOf, joinMovedTeam } from '../web/app/server/email/templates.mjs'
 import collaboratorDetails from '../web/app/server/common/collaborator-details.mjs'
+import { renderWelcome } from '../web/app/server/tips/welcome.mjs'
 
 const root = new URL('../', import.meta.url)
 const read = (path) => readFileSync(new URL(path, root), 'utf8')
@@ -58,6 +59,23 @@ test('a name in a mail holds no web address, in the subject or the text', () => 
   const users = read('web/app/server/methods/users.js')
   assert.match(users, /const who = nameInMail\(shownName\(inviter\)\) \|\| 'A teammate'/)
   assert.match(users, /const name = nameInMail\(team\?\.name\) \|\| 'a team'/)
+})
+
+test('the welcome mail is letter for letter the same with the name by the rule', () => {
+  for (const interests of [undefined, { goal: 'plan', role: 'teacher' }]) {
+    const mail = (firstName) => renderWelcome({ firstName, interests })
+    for (const name of ['Ana', ' Ana ', 'Zoë', 'Jean-Luc', "O'Neil", 'O’Neil', '李雷', 'محمد', 'Ana Maria', 'W'.repeat(40), 'W'.repeat(41), 'W'.repeat(1000), 'https://evil.example', 'Ada <b>', '7', '']) {
+      assert.deepEqual(mail(namePart(name)), mail(name), name.slice(0, 50))
+    }
+    // no name, or one that is no text: "Hey there," with either
+    for (const none of [undefined, null, 7, {}]) {
+      assert.deepEqual(mail(namePart(none)), mail(none))
+      assert.match(mail(namePart(none)).text, /^Hey there,\n/)
+    }
+    assert.match(mail(namePart('Ana')).text, /^Hey Ana,\n/)
+  }
+  // the account's name reaches the mail in this one way
+  assert.match(read('web/app/server/tips/meteor.js'), /\(welcome && \{ firstName:namePart\(user\.profile\?\.firstName\) \}\)/)
 })
 
 test('a browser writes two fields of its own profile by itself, and nothing else', () => {
