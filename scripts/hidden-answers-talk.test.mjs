@@ -14,6 +14,7 @@ import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-cou
 import { slateLayout, storedSlateLayout } from '../web/app/server/methods/presentationLayout.mjs'
 import { deckRecord, wearDeckOnSlate } from '../web/app/server/methods/presentationDeck.mjs'
 import { wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { decksWithoutHidden, stillShows } from '../web/app/server/methods/hidden-decks.mjs'
 import { compiledCourse } from '../web/app/server/learn/course-pack.mjs'
 import { courseSlateDoc } from '../web/app/server/learn/course-publish.mjs'
 
@@ -34,6 +35,10 @@ const note = (id, text, x, y) => ({ options: { id, text, xPos: x, yPos: y, width
 const nodes = () => [note('intro', 'Your turn', 0, 0), note('two', 'Second', 300, 0), note('three', 'Third', 600, 0), note('answer', ANSWER, 300, 700)]
 // the board that hides it: the slate's first, or a further one
 const PLACES = { first: (at) => ({ creative: { revision: 1, model: { kind: 'workshop', workshop: board(at) } } }), further: (at) => ({ boards: { b2: { model: { kind: 'workshop', workshop: board(at) }, origin: { x: 0, y: 5000 } } } }) }
+
+// a layout as the page's engine makes it: a style's captions are notes of their own in it
+const caption = (id, text) => ({ options: { id, text } })
+const withCaptions = (layout, added) => ({ ...layout, nodes: [...layout.nodes, ...added.map(({ options }) => ({ nodeId: options.id, description: options.text, metrics: { rotation: 0, bbox: { x: 0, y: 0, width: 100, height: 50 } }, childrenNodes: [] }))] })
 
 const { db } = meteor
 const store = async (slate) => { await db.slates.deleteMany({}); await db.slates.insertOne({ _id: 'plan', shareId: 'planShare', userId: 'own', orgId: 'A', options: { name: 'Plan', isPrivate: true }, nodes: nodes(), ...slate }) }
@@ -56,6 +61,10 @@ for (const [which, held] of Object.entries(PLACES)) test(`a talk made on the ser
     assert.ok(planned.viewpoints.length > 1)
     assert.equal(says(planned), told, `${at}: Present's plan`)
     assert.equal(says(await db.slatePresentations.find({}).toArray()), told, `${at}: Present's plan as it is stored`)
+    await db.slatePresentations.deleteMany({})
+    // (a style's caption in that layout says the note's words too, whether or not the slate still wears the style)
+    const quoted = await meteor.call('presentations.analyze', { userId: 'own' }, { slate: { shareId: 'planShare', name: 'Plan' }, presentationData: JSON.stringify(withCaptions(slateLayout({ options: {}, nodes: nodes().filter(({ options }) => options.id !== 'answer') }).layout, [caption('sb-stage-3-quote', ANSWER)])) })
+    if (!told) assert.deepEqual([says(quoted), says(await db.slatePresentations.find({}).toArray())], [false, false], 'a plan from a layout with a caption, and as it is stored')
     await db.slatePresentations.deleteMany({})
   }
 })
@@ -200,11 +209,20 @@ test('a style put on while the board was answered: what it wrote out of the note
     assert.ok(says([worn.deck, worn.direction]), 'and its steps say it')
     await db.slates.updateOne({ _id: 'plan' }, { $set: { nodes: worn.slate.nodes, options: worn.slate.options, ...held(at) } })
     const drawn = svg.replace('</svg>', `<g data-node-id="${added[0].options.id}"><text>${ANSWER}</text></g></svg>`)
-    await leftEmpty((leftOut) => meteor.call('presentations.publish', { userId: 'own' }, { slateShareId: 'planShare', version: row.version, svg: drawn, rawSVG: '', presentationData: layout, viewpoints: row.viewpoints, direction: worn.direction, style: { id: 'editorial' }, leftOut }))
+    await leftEmpty((leftOut) => meteor.call('presentations.publish', { userId: 'own' }, { slateShareId: 'planShare', version: row.version, svg: drawn, rawSVG: '', presentationData: withCaptions(layout, added), viewpoints: row.viewpoints, direction: worn.direction, style: { id: 'editorial' }, leftOut }))
     const out = await meteor.call('presentations.forPlayer', { userId: null }, { slateShareId: 'planShare', asPublished: true })
     assert.ok(out.presentation?.slateJSON, `${label}: the player has its copy`)
     if (worn.deck?.version === 5) assert.ok(out.presentation.deck, `${label}: and its deck`)
     assert.equal(tells(out), told, `${label}: ${JSON.stringify(out).match(/.{80}(?:quokka|tripled|merger).{40}/i)?.[0]}`)
+    // published while it was answered, and the board cleared since, with the style taken off or its captions written anew: whoever
+    // reads the deck gets none of it, and the notice says that the published one still shows it
+    if (told) for (const more of [[], added.map(({ options }) => ({ options: { ...options, text: 'Something else' } }))]) {
+      const stored = await db.slatePresentations.findOne({}), kept = { ...stored, presentationData: typeof stored.presentationData === 'string' ? JSON.parse(stored.presentationData) : stored.presentationData }, now = { ...held('tray'), nodes: [...nodes(), ...more] }
+      assert.ok(tells(kept.presentationData))
+      assert.equal(tells(decksWithoutHidden([kept], now)[0].presentationData), false, `${label}, cleared since`)
+      const captions = { ...kept.presentationData, nodes: kept.presentationData.nodes.map((one) => (one.nodeId === 'answer' ? { ...one, description: '' } : one)) }
+      assert.deepEqual([kept.presentationData, captions, { nodes: [] }].map((presentationData) => stillShows({ presentationData }, now)), [true, true, false], 'the notice')
+    }
     await db.slatePresentations.deleteMany({})
   }
   const art = (id, text) => ({ options: { id, text, styleRole: 'caption' } }), hidden = new Set(['h'])

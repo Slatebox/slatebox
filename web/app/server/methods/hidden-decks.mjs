@@ -26,9 +26,14 @@ const layoutOf = (raw) => { try { return raw ? sanitizeLayout(raw).layout : null
 
 function forgetNotes(slate, hidden, kept, sent) {
   if (!hidden.size) return null
-  const forget = forgetting(slate.nodes, hidden, [...[kept].flat().map((row) => row?.presentationData), sent].map(layoutOf))
-  return Object.assign(forget, { hidden, undrawn: new Set([...hidden, ...quotingArt(slate.nodes, hidden)].map(String)) })
+  const layouts = [...[kept].flat().map((row) => row?.presentationData), sent].map(layoutOf)
+  return Object.assign(forgetting(slate.nodes, hidden, layouts), { hidden, undrawn: undrawnOf(slate.nodes, hidden, layouts) })
 }
+// The page's layout holds a style's titles and captions as notes of their own (presentationCompose.mjs names them so), with the
+// words they had then: the style may be off the slate by now, or a caption of the same name say something else.
+const artIn = (layout) => (layout?.nodes || []).flatMap((node) => [...(/^sb-stage-/.test(node.nodeId) ? [{ options: { id: node.nodeId, text: node.description, styleRole: 'caption' } }] : []), ...artIn({ nodes: node.childrenNodes })])
+/** The ids of those notes and of what a style wrote out of them, on the slate or in these layouts. */
+export const undrawnOf = (nodes, hidden, layouts = []) => new Set([...hidden, ...quotingArt([...(nodes || []), ...layouts.flatMap(artIn)], hidden)].map(String))
 /**
  * What takes the words of the notes the slate's boards hide now out of a deck (untold.mjs forgetting), or null when they hide
  * none. slate: as stored (HIDING_FIELDS); kept: the deck's row, or several of one slate; sent: a layout the page sent with it.
@@ -61,7 +66,7 @@ export function decksWithoutHidden(rows, slate, { marker = null } = {}) {
     const shown = forget(saidIn(row), marker?.(row))
     return {
       ...row, ...shown,
-      ...(row.presentationData && { presentationData: layoutWithout(row.presentationData, forget.hidden) }),
+      ...(row.presentationData && { presentationData: layoutWithout(row.presentationData, forget.undrawn) }),
       // (a version published before: its drawing and its copy of the slate)
       ...(row.svg && { svg: drawnWithout(row.svg, forget.undrawn) }), ...(typeof row.slateJSON === 'string' && { slateJSON: copyWithout(row.slateJSON, forget.hidden) }),
     }
@@ -75,7 +80,7 @@ export function stillShows(row, slate) {
   const said = Object.fromEntries(SHOWN_IN.filter((key) => row[key] != null).map((key) => [key, row[key]]))
   if (!same(forget(said), said)) return true
   const has = (raw, tells) => { try { const one = typeof raw === 'string' ? JSON.parse(raw) : raw; return Boolean(one) && tells(one) } catch { return false } }
-  if (has(row.presentationData, (layout) => !same(wordless(layout, forget.hidden), layout))) return true
+  if (has(row.presentationData, (layout) => !same(wordless(layout, forget.undrawn), layout))) return true
   if (has(row.slateJSON, (copy) => (copy.nodes || []).some((node) => forget.undrawn.has(String(node?.options?.id))))) return true
   return typeof row.svg === 'string' && drawnWithout(row.svg, new Set()) !== drawnWithout(row.svg, forget.undrawn)
 }
@@ -274,10 +279,10 @@ export function deckChange(row, held, set, slate) {
   if (!held) return { $set: set }
   // (no longer published: it is its owner's alone, and whole again)
   if (row.isPublished !== true) return { $set: { ...held.words, ...set }, $unset: { [HELD_WORDS]: '' } }
-  const forget = forgetNotes(slate ?? { nodes: [] }, new Set([...held.ids, ...(slate ? waitingNotes(slate) : [])]), { ...row, ...held.words }, null)
+  const forget = forgetNotes(slate ?? { nodes: [] }, new Set([...held.ids, ...(slate ? waitingNotes(slate) : [])]), { ...row, ...held.words }, set.presentationData)
   const words = { ...held.words }, out = { ...set }
   for (const key of Object.keys(set)) {
-    if (key === 'presentationData') out[key] = layoutWithout(set[key], forget.hidden)
+    if (key === 'presentationData') out[key] = layoutWithout(set[key], forget.undrawn)
     else if (SAID_IN.includes(key) && key !== 'speakerNotes') out[key] = forget({ [key]: set[key] })[key]
     delete words[key]
     if (!same(out[key], set[key])) words[key] = set[key]

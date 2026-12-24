@@ -56,7 +56,7 @@ import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes
 import { drawnWithout } from '../../imports/ui/components/presentations/untold.mjs'
 import {
   HIDING_FIELDS, SAID_FIELDS, canShowAgain, conversationWithout, deckChange, deckMarker, decksWithoutHidden, forgetHeldOf, forgetHiddenOf, heldWords, layoutKept, layoutWithout, linesBack, linesBlanked, linesLeftOut, lookBeforeStyle, losesLines, revertedSteps, rewriteLines,
-  saidIn, stepsLose, stillShows, storedDeck,
+  saidIn, stepsLose, stillShows, storedDeck, undrawnOf,
 } from './hidden-decks.mjs'
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
@@ -94,7 +94,7 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
   // The saved slate, when it has every note the deck shows; otherwise (an edit not saved yet) the
   // editor's own copy, cut down the same way to what the player draws.
   const wanted = [], hidden = saved ? waitingNotes(saved) : new Set(), art = quotingArt(saved?.nodes, hidden)
-  const layout = wordless(planned, hidden) // (its steps are checked, and filled in, without the words a board hides by now)
+  const layout = wordless(planned, undrawnOf(saved?.nodes, hidden, [planned])) // (its steps are checked, and filled in, without the words a board hides by now)
   const walk = (nodes) => (nodes || []).forEach((node) => { wanted.push(String(node.nodeId)); walk(node.childrenNodes) })
   walk(layout.nodes)
   const covers = (copy) => {
@@ -554,7 +554,7 @@ async function publishOnce(user, {
         : lines.filter((one) => one.text === text).map(({ line }) => ({ line, step, what })))) })
     }
     const shown = forget(full), ownLayout = presentationData
-    if (presentationData) presentationData = layoutWithout(presentationData, forget.hidden)
+    if (presentationData) presentationData = layoutWithout(presentationData, forget.undrawn)
     if (shown.name !== full.name) shown.name = slateOf.options?.name || 'Presentation';
     ({ viewpoints, direction, viewpointsManuallyChanged: manualViewpointChanges } = shown)
     // The page that sent the drawing may not know yet that a board was cleared: its notes go here at the latest.
@@ -1072,9 +1072,10 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
 }
 
 // The layout the page sent, checked and capped, without the words of a note the stored slate's boards still hide.
-function toPlan(raw, stored) {
-  const sent = sanitizeLayout(raw)
-  return { ...sent, layout: sent.layout && wordless(sent.layout, waitingNotes(stored)) }
+async function toPlan(raw, stored) {
+  const sent = sanitizeLayout(raw), hidden = waitingNotes(stored)
+  if (!sent.layout || !hidden.size) return sent
+  return { ...sent, layout: wordless(sent.layout, undrawnOf((await hidingSlate(stored.shareId))?.nodes, hidden, [sent.layout])) }
 }
 
 // Present: the deck this person keeps, or a new plan. The layout is checked and capped before
@@ -1091,7 +1092,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
   check(args?.slate, Match.ObjectIncluding({ shareId: String }))
   check(args.refinementMessage, Match.Maybe(String))
   const stored = await guardPresentation(args.slate.shareId, user._id, { inPage: true })
-  const { layout, count, tooMany } = toPlan(args.presentationData, stored)
+  const { layout, count, tooMany } = await toPlan(args.presentationData, stored)
   if (tooMany) return { automatic: true, viewpoints: [], reason: TOO_MANY_NOTES }
   if (!count) return { empty: true, automatic: true, viewpoints: [], reason: EMPTY_SLATE }
   const kept = await keptDeck(args, user, layout)
