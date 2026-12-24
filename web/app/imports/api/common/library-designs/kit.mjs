@@ -360,9 +360,9 @@ export function designStarter(starter) {
 /**
  * One thing a person says that goes on the page: who, the day, the time, the place, "reply by". Each is a note of its own
  * on every page, named after the part (or the notes `put` names), so a sentence can fill it, and one that was not said can
- * be asked for. `is` says it to a person, `needed` that the page makes no sense without it.
+ * be asked for. `is` says it to a person, `needed` that the page makes no sense without it, `asked: false` that nobody misses it.
  */
-export const part = (id, is, { needed = false, notes = [id], put = (said) => ({ [id]: said }) } = {}) => Object.freeze({ id, is, needed, notes: Object.freeze(notes), put })
+export const part = (id, is, { needed = false, asked = true, notes = [id], put = (said) => ({ [id]: said }) } = {}) => Object.freeze({ id, is, needed, ...(!asked && { asked }), notes: Object.freeze(notes), put })
 
 /**
  * A starter in a person's own words. said: { part id: words } (a list where the part's `put` takes one).
@@ -390,7 +390,7 @@ export function fillStarter(starter, said, { ours = true } = {}) {
     const given = Array.isArray(words) ? words.some((w) => String(w?.name ?? w ?? '').trim()) : String(words ?? '').trim() !== ''
     const put = given ? p.put(words) : {}
     for (const id of p.notes) text.set(id, String(put[id] ?? '').trim())
-    if (!given) missing.push({ id: p.id, is: p.is, needed: p.needed })
+    if (!given && p.asked !== false) missing.push({ id: p.id, is: p.is, needed: p.needed })
   }
   const added = new Set()
   // A longer name is set smaller on its one line, down to under a third of its size, and two names of one part by the same

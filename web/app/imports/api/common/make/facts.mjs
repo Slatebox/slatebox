@@ -28,7 +28,9 @@ const QUOTE = /"[^"\n]{1,200}"|“[^”\n]{1,200}”|„[^“”\n]{1,200}[“�
 const SHORT = /(?<![\p{L}\d.])(?:(?:Mr|Mrs|Ms|Mx|Dr|Prof|Rev|Fr|Sr|Sra|Srta|Dra|Jr|St|Ste|Mt|Ft|Hon|Capt|Det|Cllr|Lt|Sgt|Col|Gen|Gov|Mme|Mlle|No|Nr|Hr|Fr|vs|etc|e\.g|i\.e|approx|Dept|Inc|Ltd|Co|Bros|Apt|Ave|Rd|Blvd|[Aa]vail|[Ii]ncl|[Mm]ax|[Mm]in|[Ee]xt)\.|(?:\p{Lu}\.){1,4})(?=\s|,|$)/gu
 export const TYPE = '(?:Street|St|Road|Rd|Lane|Ln|Avenue|Ave|Drive|Dr|Boulevard|Blvd|Court|Ct|Way|Place|Pl|Square|Sq|Row|Hill|Terrace|Close|Crescent|Parkway|Pkwy|Highway|Hwy|Circle|Cir|Trail|Alley|Quay|Walk|Mews|Broadway|Gardens)'
 const ROOM = '(?:,? (?:(?:Apt|Apartment|Suite|Ste|Unit|Floor|Room|Rm)\\.? ?#?[\\p{L}\\d-]{1,6}|# ?[\\p{L}\\d-]{1,6}))?'
-const STREET = new RegExp(`(?<![\\p{L}\\d.,:$€£-])\\d{1,5}[A-Za-z]?(?:[-–]\\d{1,5})? (?:(?:[NSEW]|North|South|East|West)\\.? )?(?:(?:\\p{Lu}[\\p{L}'’.-]{0,24}|\\d{1,3}(?:st|nd|rd|th)|de|la|del|of|the) ){1,4}${TYPE}(?:\\.|(?![\\p{L}'’]))${ROOM}|(?<![\\p{L}\\d.,:$€£-])\\d{1,5} (?!(?:min|hour|day|week|month|year|foot|mile|am|pm)[\\p{L}]{0,5} )(?:[\\p{L}'’-]{2,24} ){1,3}(?:street|st|road|rd|lane|avenue|ave|drive|blvd|boulevard)(?:\\.|(?!\\p{L}))${ROOM}|(?<!\\p{L})(?:Calle|Avenida|Av\\.|Rua|Via|Viale|Corso|Piazza|Plaza|Carrer) (?:\\p{L}[\\p{L}'’.-]{0,24} ?){1,4},? ?\\d{1,4}(?!\\d|[:.]\\d)|(?<!\\p{L})\\p{Lu}\\p{L}{1,24}(?:straße|strasse|str\\.|weg|platz|gasse|allee|laan|straat|gade|gatan) \\d{1,4}[a-z]?(?![\\p{L}\\d]|[:.]\\d)|(?<![\\p{L}\\d.,:$€£-])\\d{1,4}(?: bis)?,? (?:rue|avenue|boulevard|place|impasse|chemin|quai) (?:(?:de|du|des|la|le|les|l['’]) ?){0,2}\\p{Lu}[\\p{L}'’-]{1,24}(?: \\p{Lu}[\\p{L}'’-]{1,24}){0,2}`, 'gu')
+// "55 Queen St W", "210 Main Street North": the side of town it ends with
+const SIDE = "(?: (?:NE|NW|SE|SW|[NSEW]|North|South|East|West)(?=\\s*(?:$|[,.;\\n)])))?"
+const STREET = new RegExp(`(?<![\\p{L}\\d.,:$€£-])\\d{1,5}[A-Za-z]?(?:[-–]\\d{1,5})? (?:(?:[NSEW]|North|South|East|West)\\.? )?(?:(?:\\p{Lu}[\\p{L}'’.-]{0,24}|\\d{1,3}(?:st|nd|rd|th)|de|la|del|of|the) ){1,4}${TYPE}(?:\\.|(?![\\p{L}'’]))${SIDE}${ROOM}|(?<![\\p{L}\\d.,:$€£-])\\d{1,5} (?!(?:min|hour|day|week|month|year|foot|mile|am|pm)[\\p{L}]{0,5} )(?:[\\p{L}'’-]{2,24} ){1,3}(?:street|st|road|rd|lane|avenue|ave|drive|blvd|boulevard)(?:\\.|(?!\\p{L}))${ROOM}|(?<!\\p{L})(?:Calle|Avenida|Av\\.|Rua|Via|Viale|Corso|Piazza|Plaza|Carrer) (?:\\p{L}[\\p{L}'’.-]{0,24} ?){1,4},? ?\\d{1,4}(?!\\d|[:.]\\d)|(?<!\\p{L})\\p{Lu}\\p{L}{1,24}(?:straße|strasse|str\\.|weg|platz|gasse|allee|laan|straat|gade|gatan) \\d{1,4}[a-z]?(?![\\p{L}\\d]|[:.]\\d)|(?<![\\p{L}\\d.,:$€£-])\\d{1,4}(?: ?(?:bis|ter))?,? (?:[Rr]ue|[Aa]venue|[Bb]oulevard|[Pp]lace|[Ii]mpasse|[Cc]hemin|[Qq]uai|[Cc]ours|[Aa]llée) (?:(?:de|du|des|la|le|les|l['’]) ?){0,2}\\p{Lu}[\\p{L}'’-]{1,24}(?: \\p{Lu}[\\p{L}'’-]{1,24}){0,2}`, 'gu')
 
 // ---- times -----------------------------------------------------------------------------------------------------------------
 const WORD = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)'
@@ -65,6 +67,13 @@ const phoneLike = (said) => {
 
 /** The zone a time is in, written behind it: "1 pm EST". By its capitals: "à 8h et demie" has none. */
 export const ZONE = /^ (?:[ECMP][SD]?T|GMT|BST|UTC|CES?T|IST|AE[SD]T)(?!\p{L})/u
+// "10am PT / 1pm ET" is one time said twice, and stays one
+const AGAIN = new RegExp(`^(?: ?[/|] ?| \\(| or )${SURE}(?: (?:[ECMP][SD]?T|GMT|BST|UTC|CES?T|IST|AE[SD]T)(?!\\p{L}))\\)?`, 'iu')
+function zoned(words) {
+  let said = ZONE.exec(words)?.[0] ?? ''
+  for (let n = 0; said && n < 3; n += 1) { const more = AGAIN.exec(words.slice(said.length))?.[0]; if (!more) break; said += more }
+  return said
+}
 /** The time a match is, or null when it counts something else. */
 function timeAt(kind, match, words, dayEnds) {
   const said = match[0], before = words.slice(Math.max(0, match.index - 24), match.index), after = words.slice(match.index + said.length, match.index + said.length + 40)
@@ -106,7 +115,7 @@ export function factsIn(text, now = new Date(), { listed = false } = {}) {
   for (const [kind, pattern] of [['range', RANGE], ['at', AT], ['bare', BARE], ['bare', ON_THE_DOT]]) for (const match of [...left.matchAll(pattern)].slice(0, 48)) {
     if (left.slice(match.index, match.index + match[0].length).includes(GONE)) continue
     const lead = /^open /iu.exec(match[0])?.[0].length ?? 0
-    if (timeAt(kind, match, left, spans.filter((one) => one.kind === 'day').map(({ end }) => end))) claim('time', match.index + lead, match[0].slice(lead) + (ZONE.exec(left.slice(match.index + match[0].length))?.[0] ?? ''), { range: kind === 'range' })
+    if (timeAt(kind, match, left, spans.filter((one) => one.kind === 'day').map(({ end }) => end))) claim('time', match.index + lead, match[0].slice(lead) + zoned(left.slice(match.index + match[0].length)), { range: kind === 'range' })
   }
   each('number', NUMBER)
   each('short', SHORT)

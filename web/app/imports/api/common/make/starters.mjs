@@ -130,7 +130,7 @@ export function leftOff(said, shown, { occasion = null } = {}) {
   let small = false
   const missing = [...words.matchAll(PARTED)].filter((match) => {
     const [fact] = new RegExp(`^${FACT}$`, 'u').test(match[0]) ? of(match[0]) : []
-    if (!fact) { const word = plainWord(match[0]); if (SMALL.has(word) || on.has(word) || (said.greeted && on.has(`${word}s`)) || (said.tongue && JOINS.has(word))) return false; if (pictured.some(([from, to]) => match.index >= from && match.index < to)) { small = true; return false } return true }
+    if (!fact) { const word = plainWord(match[0]); if (SMALL.has(word) || on.has(word) || (said.greeted && (on.has(`${word}s`) || on.has(word.replace(/s$/, '')) || /^(?:sympathy|condolences?|xmas)$/.test(word))) || (said.tongue && JOINS.has(word))) return false; if (pictured.some(([from, to]) => match.index >= from && match.index < to)) { small = true; return false } return true }
     if (has(fact.said) || (fact.kind === 'time' && has(fact.said.replace(/^(?:from|at|between) /i, '')))) return false
     if (fact.kind === 'short') return !on.has(plainWord(fact.said))
     if (fact.kind === 'quote') return !has(fact.said.slice(1, -1))
@@ -186,6 +186,10 @@ export function wordStarter(starter, kind, said) {
   const { place, ...rest } = said.parts
   // (nor the jobs a second time under what the work is like)
   if (rest.jobs && rest.about && parts.some(({ id }) => id === 'jobs')) rest.about = rest.about.startsWith(rest.jobs) ? rest.about.slice(rest.jobs.length).replace(/^[.,\s]+/, '') || undefined : rest.about
+  // (its one line for what guests should know: how old somebody turns is said above it, and more than a line is named as left off)
+  if (rest.about && nameOf(starter) === 'toasted') { if (rest.age) rest.about = rest.about.replace(/(?:(?:^|(?<=[.!?] ))(?:(?:he|she|they)(?:['’]s| is|['’]re| are) )?(?:turning|turns) [\p{L}\d-]+(?:[.!?] ?|$))/iu, ''); if (rest.about.length > 64) delete rest.about }
+  // ("Birthday dinner for Lou": how old Lou is was not said, and what it is stands in that place)
+  if (rest.name && !rest.age && nameOf(starter) === 'toasted') { const called = calledIn(rest); if (called) rest.age = { called } }
   const once = place && parts.some(({ id }) => rest[id] === place)
   const { starter: filled, missing, added } = fillStarter(starter, once || !place ? rest : { ...rest, place }, { ours: !said.tongue })
   const { occasion } = FILES[nameOf(starter)] ?? {}
@@ -193,8 +197,14 @@ export function wordStarter(starter, kind, said) {
   const plain = (words) => ` ${String(words).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `, typed = plain(said.text ?? '')
   return { starter: filled, page, called, filled: true, added: added.filter((words) => !typed.includes(plain(words))), doubt, ...told(leftOff(said, shownOn(filled), { occasion }), missing.filter(({ id }) => !(once && id === 'place') && !isThere(said, id))) }
 }
+/** What a day for somebody is called, without the name: "Birthday dinner for Lou", "Lou's birthday dinner" → "Birthday dinner", or null. */
+function calledIn({ name, title = '', what }) {
+  const at = title.indexOf(name), before = title.slice(0, Math.max(0, at)).trim(), after = title.slice(at + name.length).trim()
+  const said = at < 0 || title === name ? what : !after ? /^(.+?) (?:for|of)$/iu.exec(before)?.[1] : !before ? /^['’]s? (.+)$/u.exec(after)?.[1] : null
+  return said && said.length <= 26 && !/\d/.test(said) ? said.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()) : null
+}
 /** A time or a day that stands in a line of theirs ("Doors 7 pm for members"): the page says it, so nobody is asked for it. */
-const isThere = ({ timed, dated, reached }, id) => (['phone', 'reply'].includes(id) && reached) || (id === 'time' && timed) || (id === 'day' && dated)
+const isThere = ({ timed, dated, reached, own }, id) => (id === 'place' && Boolean(own?.includes('place'))) || (['phone', 'reply'].includes(id) && reached) || (id === 'time' && timed) || (id === 'day' && dated)
 /** Whether a line of theirs may say what no place was found for: then it is never said that they did not say it. */
 function maySay({ loose, parts }, id) {
   // (an age, a price and "30th" are no time)
@@ -332,7 +342,7 @@ export function toldOf({ filled, missing, added, left = [], doubt = null, unsure
   if (crowded.length) out.push(`On the page${crowded.length > 1 ? 's' : ''} ${list(crowded)} there is no room for all of it.`)
   if (sure.length) out.push(`You did not say ${list(sure)}, so ${sure.length > 1 ? 'they are' : 'it is'} not on there. Tell me and I will add ${sure.length > 1 ? 'them' : 'it'}.`)
   if (unsure.length) out.push(`I did not find ${list(unsure)} in your words.${left.length || sure.length ? '' : ` Tell me and I will add ${unsure.length > 1 ? 'them' : 'it'}.`}`)
-  if (!left.length && !missing.length && !cut && !looks.length) out.push(nearly ? 'All the details you gave me are on it.' : ALL_THERE)
+  if (!left.length && !missing.length && !cut && !looks.length) out.push(nearly ? 'All the details you gave me are on it.' : doubt ? 'Every other word you gave me is on it.' : ALL_THERE)
   const ours = added.filter((words) => /\p{L}{3}/u.test(words)).slice(0, 2)
   if (ours.length) out.push(`I kept ${list(ours.map(quoted))}. The rest is yours.`)
   return out.join(' ')

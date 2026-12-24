@@ -63,7 +63,7 @@ function ageIn(text) {
  */
 export const OCCASIONS = Object.freeze({
   memorial: word('memorial|funeral|celebration of (?:life|the life)|in (?:loving )?memory|remembering|remembrance|condolences?|sorry for your loss|passed away|rest in peace|scattering|obituary|vigil'),
-  other: word('retire(?:s|d|ment)?|retiring|anniversary|graduat(?:es?|ed|ing|ion)|housewarming|house warming|engagement|engaged|rehearsal|vow renewal|renew(?:al|ing)? (?:of )?(?:our |their )?vows|(?:welcome|bridal) (?:dinner|shower|brunch|breakfast|drinks)|wedding (?:shower|brunch|breakfast|drinks)|morning[- ]after brunch|bachelor(?:ette)?|christening|baptism|naming ceremony|(?:bar|bat|b[’\']nai) mitzvah|quincea[nñ]era|reunion|farewell|goodbye|going away|christmas|holiday|halloween|thanksgiving|easter|passover|seder|ramadan|iftar|hanukkah|chanukah|diwali|nowruz|holi|lunar new year|eid|new year(?:[’\']?s)?|book club|baby[’\']?s first|gender reveal'),
+  other: word('retire(?:s|d|ment)?|retiring|anniversary|graduat(?:es?|ed|ing|ion)|housewarming|house warming|engagement|engaged|rehearsal|vow renewal|renew(?:al|ing)? (?:of )?(?:our |their )?vows|(?:welcome|bridal) (?:dinner|shower|brunch|breakfast|drinks)|wedding (?:shower|brunch|breakfast|drinks)|morning[- ]after brunch|bachelor(?:ette)?|christening|baptism|naming ceremony|(?:bar|bat|b[’\']nai) mitzvah|quincea[nñ]era|reunion|farewell|goodbye|going away|christmas|holiday|halloween|thanksgiving|easter|passover|seder|ramadan|iftar|hanukkah|chanukah|diwali|nowruz|holi|lunar new year|eid|new year(?:[’\']?s)?|book club|baby[’\']?s first|gender reveal|nikk?aa?h|walima|valima|(?:house |baby )?blessing|commitment ceremony|civil (?:union|ceremony|partnership)'),
   wedding: word('weddings?|marry|marries|married|marrying|marriage|getting hitched|tie the knot|tying the knot|save the dates?|bride|groom|hochzeit|heiraten|boda|casamos|mariage|marions|matrimonio|casamento|bruiloft'),
   shower: word('baby shower|baby sprinkle|shower for'),
   birthday: re(`(?<!\\p{L})(?:birthday|bday|(?:turning|turns?) ${AGE}|sweet sixteen|sweet 16|geburtstag|cumpleaños|anniversaire|compleanno|aniversário|verjaardag)(?!\\p{L})`),
@@ -83,7 +83,7 @@ const PLEASE = `^\\s*(?:(?:please|hi|hello|can you|could you|make|create|design|
 const ASKS = /^\s*(?:(?:(?:please|hi|hello|can you|could you)[\s,]+){1,3}(?:make|create|design|draw|print|build|write)|(?:make|create|design|draw|build|write) (?=(?:me|us)(?!\p{L})))(?!\p{L}) *(?:(?:me|us)(?!\p{L}) *)?(?:(?:something|one)(?!\p{L}) *)?(?:(?:for|about|that says)(?!\p{L}) *)?/iu
 const LEAD = re(`${PLEASE}(?:(?:an?|the|some|one|our|my)(?![\\p{L}\\d]) *(?=(?:[\\p{L}\\d'’\\ue000-\\uf8fe-]{1,24} ){0,5}?(?:invit|save the|flyer|flier|poster|card|menu|leaflet|handout|sign|logo|post|stor|announce|ad(?!\\p{L})|plakat|affiche|einladung|faire)))?`)
 const KIND = /^((?:[\p{L}\d'’&\ue000-\uf8fe-]{1,24} ){0,6}?)((?:invitations?|invitaci[oó]n|invites?|einladung|faire-part|convite|invito|uitnodiging|save the dates?|announcements?|flyers?|fliers?|leaflets?|handouts?|posters?|plakat|affiche|business cards?|visiting cards?|cards?|menus?(?! (?:del|du) )|speisekarte|price lists?|signs?|logos?|posts?|stor(?:y|ies)|ads?)(?!\p{L}))[,:.]?\s*/iu
-const JOIN = /^(?:(?:for|of|about|to|saying|that says|which says|zur?|zum|von|de|del|para|pour|per|voor|für)(?!\p{L})\s*){1,3}/iu
+const JOIN = /^(?:(?:for|of|about|to|saying|that says|which says|(?:announcing|announces|advertising|promoting|that reads|reading)(?: that)?|with (?:just |only )?(?:the |these |this )?(?:words?|text|message|title|headline|wording)(?: saying| reading| that says?)?:?|zur?|zum|von|de|del|para|pour|per|voor|für)(?!\p{L})\s*){1,3}/iu
 // how it should look or where it goes, not what it says: only in front, before the first word of anything else
 const LOOKS = /^(?:(?:a[3-6]|us letter|letter|simple|nice|beautiful|pretty|cute|elegant|modern|quick|printed|printable|folded|greeting|double-sided|instagram|insta|facebook|fb|linkedin|whatsapp|social(?: media)?|\d+(?:\.\d+)? ?(?:x|by) ?\d+(?:\.\d+)?(?: ?(?:inch(?:es)?|in|cm|mm|px))?|wall|square|an?|the|our|my)(?!\p{L})[\s,]*)+/iu
 const ONLY_LOOKS = /^(?:(?:fun|new|small|large|big|tall|wide|cool|colorful|great|quick|matching)(?!\p{L})[\s,]*)+$/iu
@@ -97,7 +97,8 @@ function unasked(text, card = false) {
   const own = tidy(match[1].replace(LOOKS, '')), what = /^save/i.test(match[2]) ? tidy(`${own} ${match[2]}`) : ONLY_LOOKS.test(own) ? '' : own
   // ("Lost dog flyer, brown, answers to Biscuit": what the flyer is of is the first thing they said)
   if (what && !card && (!after || /[,:.]\s*$/.test(match[0]) || re(`^${FACT}`, 'u').test(after))) { const own = /^(?:menus?|speisekarte|price lists?)$/iu.test(match[2]) ? `${what} ${match[2].toLowerCase()}` : what; return { what: '', rest: after ? `${own}${/:\s*$/.test(match[0]) ? ':' : ','} ${after}` : own } }
-  return { what, rest: after.replace(JOIN, '') }
+  // ("poster with classroom rules", "flyer with our new hours": "with" is how they asked for it, unless it is "with love")
+  return { what, rest: after.replace(JOIN, '').replace(what ? /^$/ : /^with (?!love|thanks|gratitude|deep|great|a heavy|heavy)(?=\S)/iu, '') }
 }
 const COLOR = '(?:red|crimson|burgundy|pink|coral|peach|orange|terracotta|yellow|mustard|gold|green|sage|olive|mint|teal|turquoise|blue|navy|purple|lavender|lilac|brown|beige|cream|ivory|white|black|gr[ae]y|silver|pastels?|earth tones|our colou?rs)'
 const STYLE = '(?:simple|elegant|modern|fun|playful|colou?rful|minimal(?:ist)?|classy|bold|bright|rustic|vintage|clean|fancy|formal|warm|cozy|cute|pretty|floral)'
@@ -117,6 +118,12 @@ const NOT_PLACE = /^(?:(?:the|a|an|my|our) )?(?:morning|afternoon|evening|night|
 const UNIT = /^(?:apt|apartment|suite|ste|unit|floor|flat|room)\.? ?#?[\dA-Z][\dA-Za-z]{0,3}$|^\d{1,2}(?:st|nd|rd|th) floor$|^#\d{1,4}$/iu
 const STATE = /^(?:(?!AM|PM|DJ|TV|MC|ID|OK)\p{Lu}{2}|(?:North|South) (?:Carolina|Dakota)|New (?:York|Jersey|Mexico|Hampshire)|West Virginia|Rhode Island|Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|Ohio|Oklahoma|Oregon|Pennsylvania|Tennessee|Texas|Utah|Vermont|Virginia|Washington|Wisconsin|Wyoming)(?: \d{5})?$/u
 const TOWN = /^\p{Lu}[\p{L}'’.-]{1,30}(?: \p{Lu}[\p{L}'’.-]{1,30}){0,2}(?:,? \d{5})?$/u
+// a town with its code, in every way one is written: "Leeds LS1 4AB", "10827 Berlin", "1012 LG Amsterdam", "Newtown NSW 2042", "ON M5H 2N2", "NY 10014"
+const CODE = '(?:\\p{Lu}{1,2}\\d[\\p{Lu}\\d]? ?\\d\\p{Lu}{2}|\\p{Lu}\\d\\p{Lu} ?\\d\\p{Lu}\\d|(?:NSW|VIC|Vic|QLD|Qld|SA|WA|TAS|Tas|ACT|NT) \\d{4}|\\p{Lu}{2} \\d{5}(?:-\\d{4})?|\\d{5}(?:-\\d{4})?)'
+const CITY = "\\p{Lu}[\\p{L}'’.-]{1,30}(?:(?: (?:am|an der|upon|under|on|de|la|le|sur|der|den|in|im|ob der))? \\p{Lu}[\\p{L}'’.-]{1,30}){0,3}"
+const POSTED = re(`^(?:(?:${CITY},? )?(?:\\p{Lu}{2} )?${CODE}|(?:\\p{Lu}{1,2}[- ])?(?:\\d{5}|\\d{3} \\d{2}|\\d{2}-\\d{3}|\\d{4}-\\d{3}|(?!19|20)\\d{4}|\\d{4} ?\\p{Lu}{2}) ${CITY})$`, 'u')
+// the county, the province or the country behind a town
+const REGION = /^(?:\p{Lu}\p{Ll}+(?:shire|sex)|(?:North|South|East|West|Greater|Co\.?|County) \p{Lu}\p{L}+|Norfolk|Suffolk|Kent|Surrey|Devon|Cornwall|Dorset|Somerset|Cumbria|Merseyside|Rutland|Ontario|Quebec|Québec|British Columbia|Alberta|Manitoba|Saskatchewan|Nova Scotia|New Brunswick|Newfoundland|ON|QC|BC|AB|MB|SK|NS|NB|NL|PE|NSW|VIC|QLD|TAS|Victoria|Queensland|Tasmania|New South Wales|England|Scotland|Wales|Ireland|Northern Ireland|UK|U\.K\.?|USA|US|U\.S\.A?\.?|United (?:Kingdom|States)|Canada|Australia|New Zealand|Germany|Deutschland|France|Spain|España|Portugal|Italy|Italia|Netherlands|The Netherlands|Belgium|Austria|Switzerland|Denmark|Sweden|Norway|Finland|Poland|India|Mexico|México|Brazil|Brasil|Japan|Singapore|South Africa)$/u
 const AT = /^(?:in|at|on|am|auf|en|em|à|au|im|no|na|bei|beim|in der|bij|op)\s+(?=\S)/iu
 const NEAR = /^(?:near|by(?= (?:the|our|my) )|under|behind|inside|outside|next to|beside|across from|opposite|above|below|upstairs|downstairs)(?: (?:at|in|from))?\s+(?=\S)/iu
 const DETERMINED = /^(?:(?:chez|the|our|my|a|an|his|her|their|la|el|le|los|las|les|der|den|dem|die|nuestra|notre|unser(?:em|er)?|casa)(?!\p{L})|\p{Lu}|\d)/u
@@ -125,11 +132,19 @@ const ROOF = re(`^(?:rooftop|patio|garden|courtyard|terrace|upstairs|downstairs|
 function whereIs(piece, full) {
   const only = re(`^(?:(?:in|at|on|near|by) )?(${STREET})$`).exec(piece)?.[1]
   if (only) return { address: full(only) }
+  // "14 High Street Leeds LS1 4AB", "42 Elm St Austin TX 78701": the street and its town with no mark between them
+  const [, street, town] = re(`^(?:(?:in|at|on|near|by) )?(${STREET}),? (\\P{Lo}+)$`).exec(piece) ?? []
+  if (street && POSTED.test(tidy(full(town)))) return { address: `${full(street)}, ${tidy(full(town))}`, whole: true }
+  // "our place 42 Elm St", "The Crown 12 Mill Road": what it is called and where it stands
+  const [, called, at] = re(`^((?:\\p{L}|[ '’.-]){3,40}?),? (${STREET})$`, 'u').exec(piece) ?? [], named = at && !re(FACT, 'u').test(called) ? whereIs(called, full) : null
+  if (named?.name) return { name: named.name, address: full(at) }
   if (re(FACT, 'u').test(piece) && !re(`^[^${FACT.slice(1, -1)}]*, ?${STREET}$`, 'u').test(piece)) return null
   const said = tidy(full(piece)), bare = tidy(said.replace(AT, '')), near = NEAR.test(said)
   if (/^(?:online|on zoom|virtual)$/i.test(said)) return { name: capital(said) }
   if (LOOSE_ADDRESS.test(bare)) return { address: bare }
   if (!bare || said.length > 70 || NOT_PLACE.test(bare) || /(?<!\p{L})(?:is|are|has|have|will|needs?|you|we|I|please|bring|come|wear|with|for)(?!\p{L})/u.test(bare)) return null
+  // ("in the cafeteria all proceeds to the library": it goes on about something else, so the line stands as it was said)
+  if (re(`^(?:the|our|my) (?:\\p{Ll}+ ){0,2}?(?:${VENUE}) (?!(?:at|in|on|of|behind|near|by|and|next|across|under|above|below|upstairs|downstairs|entrance|steps|lobby|room|roof|lawn|garden|patio|annex|building|parking|gym|hall|(?:${VENUE}))(?!\\p{L}))\\p{Ll}+ \\p{Ll}`, 'u').test(bare)) return null
   if (bare !== said) return DETERMINED.test(bare) || LOWER_PLACE.test(bare) ? { name: capital(bare) } : null
   if (near) return DETERMINED.test(tidy(said.replace(NEAR, ''))) ? { name: capital(said) } : null
   if (NO_VENUE.test(said)) return null
@@ -157,7 +172,7 @@ const CONTACT_ONLY = re(`^(?:(?:tel|phone|ph|cell|mobile|email|e-mail|web|websit
 const LABEL = word("on|at|from|the|when|where|time|date|day|place|location|address|venue|it|it['’]s|its|is|will be|starts?|starting|start|begins?|beginning|in|and|hours|open|opens|we|are|we['’]re|every|each|happening|event|held|come|join us|party|am|um|le|el|la|los|der|den|dem|à|a las|uhr").source
 const FACTS_ONLY = (piece, kinds) => re(`^${kinds}$`, 'u').test(piece.replace(re(LABEL, 'giu'), ' ').replace(/[\s,.;:–&()-]+/gu, '')) && re(kinds, 'u').test(piece)
 // a piece that ends so has lost the day it was about when the day is taken from it
-const HANGS = /(?:^|\s)(?:by|until|till|before|after|since|from|to|than|between|starts?|starting|begins?|beginning|opens?|opening|closes?|closing|ends?|ending|is|are|was|were|be|been|and|or|of|for|with|the|an?|on|at|in|about|every|each|due|seen|born|died|as|if|when|while|our|my|your|their|this|next|last|only|except|not|through|now|should|can|may|must|will|please|just|run|runs|running|arrives?|leaves?|returns?|back|moved|moves|changed|changes|expires?|deadline|date|meets?|we|they|he|she|it|I|come|join|see you|re|avail\.?|available|valid|moved in)$/iu
+const HANGS = /(?:^|\s)(?:by|until|till|til|thru|thro|before|after|since|from|to|than|between|starts?|starting|begins?|beginning|opens?|opening|closes?|closing|ends?|ending|is|are|was|were|be|been|and|or|of|for|with|the|an?|on|at|in|about|every|each|due|seen|born|died|as|if|when|while|our|my|your|their|this|next|last|only|except|not|through|now|should|can|may|must|will|please|just|run|runs|running|arrives?|leaves?|returns?|back|moved|moves|changed|changes|expires?|deadline|date|meets?|we|they|he|she|it|I|come|join|see you|re|avail\.?|available|valid|moved in)$/iu
 const DOINGS = 'doors?|ceremony|reception|show|music|drinks|cocktails?|dinner|lunch|kick-?off|games?|gates?|service|speeches|cake|dancing|party|first act|headliner|registration|check-in|warm-?up'
 const DOING = re(`^(?:the )?(?:${DOINGS})(?: opens?| starts?| begins?)?,? ?(?:at |from |by )?${T}(?:(?:,| and|,? then)? (?:the )?(?:${DOINGS})(?: opens?| starts?| begins?)?,? ?(?:at |from )?${T})*$`)
 const LATER = /^(?:then|afterwards?|followed by|after that|later)(?!\p{L})/iu
@@ -213,7 +228,8 @@ const LOWER = re(`(?:(?:^|(?<!\\p{L})(?:for|of|between) ))((?!(?:me|my|our|us|th
 function pairIn({ lines, pieces, whole, occasion, tongue, may }) {
   const and = tongue ? '(?:and|\\+|&|y|und|et|e|en|и)' : '(?:and|\\+|&)', found = []
   const put = (match) => {
-    const two = match ? [match[1], match[2]].map(nameIn) : []
+    // ("Union of Yusuf and Mariam": what stands before "of" is no part of a name, so it is not certain who they are)
+    const two = match && !/\p{L}{3} of /u.test(`${match[1]} ${match[2]}`) ? [match[1], match[2]].map(nameIn) : []
     if (two[0] && two[1] && !two.some((one) => /^(?:Mr|Mrs|Ms|Mx|Dr)\.?$/u.test(one)) && !found.some((one) => one.join() === two.join())) found.push(two)
   }
   for (const line of lines) put(re(`${WED}(?: ceremony| celebration| day)? (?:of|between|for|von|de|para|di|entre)(?: the)? ${KIN}(${NAME}),? (?:and|&|\\+|to|with|y|und|et|e|en) ${KIN}(${NAME})`, 'u').exec(line))
@@ -268,7 +284,8 @@ export function saidOf(text, now = new Date(), kind = null) {
   const asked = unasked(read.t, isCard)
   // "Make a flyer: back to school night flyer, September 9": the kind may be named twice
   const { what, rest } = asked.what || !KIND.test(asked.rest) || isCard ? asked : (({ what: more, rest: left }) => ({ what: more, rest: left }))(unasked(asked.rest, isCard))
-  const about_ = occasionIn(full(read.t))
+  // (a mehndi is no wedding when it is what they ask for; beside the wedding day it is one of its lines)
+  const about_ = word('mehn?di|mehendi|sangeet|henna (?:night|party)').test(full(what || rest.split(/[,.\n]/)[0])) ? 'other' : occasionIn(full(read.t))
   // ("Emma and Noah, June 5, ceremony at 3, dinner at 5" is no dinner party)
   const occasion = about_ === 'dinner' && re(`^\\s*${NAME} (?:and|&) ${NAME}[,.]`, 'u').test(rest) && word('ceremony|vows').test(rest) ? 'wedding' : about_
   const done = (parts, more = {}) => ({
@@ -346,6 +363,8 @@ export function saidOf(text, now = new Date(), kind = null) {
   const extra = []
   // "Vaccines A, B and C": the list is one thing and stays with its beginning
   const second = head && pieces[head.n + 1]
+  // ("dinner party with Mom, Dad and Aunt Jo": so is everybody it is with)
+  if (second && !second.is && head.stop === ',' && second.line === head.line && re(`(?:^| )(?:with|from|by|for) ${NAME}$`, 'u').test(head.t) && re(`^${NAME} (?:and|&) ${NAME}$`, 'u').test(second.t) && head.t.length + second.t.length < 70 && !['wedding', 'hiring'].includes(occasion)) { head.t += `, ${second.t}`; head.stop = second.stop; second.is = 'head' }
   if (second && !second.is && head.stop === ',' && /^(?:\p{L}|\p{Ll}\S*) (?:and|or|&) (?:\p{L}|\p{Ll}\S*)$/u.test(second.t) && head.t.length + second.t.length < 44 && !eats) { head.t += `, ${second.t}`; head.stop = second.stop; second.is = 'head' }
   /** The day and time at the end, the front or the middle of what it is, when what is left of it still says the same. */
   function peel(piece) {
@@ -372,6 +391,14 @@ export function saidOf(text, now = new Date(), kind = null) {
         const where = whereIs(right, full)
         if (where && !places.name && !places.address) Object.assign(places, where)
         else if (/^(?:with|hosted by|featuring) \S/iu.test(right)) extra.push({ ...piece, t: right, n: piece.n + 0.5, is: null })
+        // "bake sale fri from 11:30 to 1 in the cafeteria all proceeds to the library", "garage sale this saturday 8am to 2pm 1420 Maple Ave rain or
+        // shine", with no mark in it: what it is, when, and the rest of their words as a line of their own
+        else if (!front && re(`(?:^|[^\\p{L}])${GATHERING}$`).test(before) && re(`^(?:${STREET}|(?:in|at|on|near|behind|outside|all|free|rain|bring|no|proceeds|tickets|everyone|kids)(?!\\p{L}))`).test(right)) {
+          const [, street, more] = re(`^(${STREET})[\\s,]*(.*)$`, 'su').exec(right) ?? []
+          if (street && !places.name && !places.address) places.address = full(street)
+          const line = street && places.address === full(street) ? more : right
+          if (line) extra.push({ ...piece, t: line, n: piece.n + 0.5, is: null })
+        }
         else return
       }
       take(has); piece.t = before
@@ -381,6 +408,8 @@ export function saidOf(text, now = new Date(), kind = null) {
   for (const piece of pieces) if (piece.street) places.address = piece.street
   if (head && !(eats && re(PRICE, 'u').test(head.t))) peel(head)
   if (head && GENERIC.test(full(head.t)) && !dayText) { const next = rests()[rests().indexOf(head) + 1]; if (next) peel(next) }
+  // ("Together with their families, Hannah and Marcus invite you to celebrate their marriage on Saturday, May 22 at 4": the line that asks people to come says when)
+  if (!dayText && !time) { const asks = rests().find((piece) => piece !== head && /(?<!\p{L})(?:invites? you to|requests? the (?:pleasure|hono[u]?r) of your)(?!\p{L})/iu.test(piece.t)); if (asks) peel(asks) }
   // "April 18 at our house": a day and a place, and nothing else
   for (const piece of open()) {
     if (piece === head || combined) continue
@@ -403,7 +432,7 @@ export function saidOf(text, now = new Date(), kind = null) {
   for (const piece of open()) {
     if (piece === head && !AT.test(full(piece.t)) || LATER.test(piece.t) || (eats && dishOf(piece.t, full))) { after = null; continue }
     // "Asheville, NC": a town and its state are one place
-    if (piece !== head && state(piece) && (places.address ? next_(piece) && !places.town : !places.name) && TOWN.test(tidy(full(piece.t))) && !NOBODY.has(flat(full(piece.t).trim().split(' ')[0]))) { places[places.address ? 'town' : 'name'] = `${tidy(full(piece.t))}, ${tidy(full(pieces[piece.n + 1].t))}`; pieces[piece.n + 1].is = 'where'; piece.is = 'where'; after = pieces[piece.n + 1]; continue }
+    if (piece !== head && state(piece) && (places.address || places.name ? next_(piece) && !places.town : true) && TOWN.test(tidy(full(piece.t))) && (/^New \p{Lu}/u.test(full(piece.t).trim()) || !NOBODY.has(flat(full(piece.t).trim().split(' ')[0])))) { places[places.address || places.name ? 'town' : 'name'] = `${tidy(full(piece.t))}, ${tidy(full(pieces[piece.n + 1].t))}`; pieces[piece.n + 1].is = 'where'; piece.is = 'where'; after = pieces[piece.n + 1]; continue }
     const where = whereIs(piece.t, full) ?? (labeled && !places.name && !places.address && flat(tidy(full(piece.t))) === flat(`at ${labeled}`) ? { name: capital(labeled) } : null), follows = next_(piece)
     const said = tidy(full(piece.t)), next = pieces[piece.n + 1]
     // "Apt. 4, 9 King St.", "88 Lake Street, Suite 4": one address
@@ -412,7 +441,11 @@ export function saidOf(text, now = new Date(), kind = null) {
       piece.is = 'where'; after = follows ? piece : next; continue
     }
     if (piece.is) { after = piece; continue }
-    if (where?.name && !places.name && !(places.address && !follows && piece.n > (after?.n ?? 0) + 3)) { places.name = where.name; piece.is = 'where'; after = piece } else if (where?.address && !places.address) { places.address = where.address; piece.is = 'where'; after = piece } else if (follows && !places.town && (TOWN.test(said) || re(`^\\p{Lu}[\\p{L}'’.-]{1,24} \\d{5}$|^\\p{Lu}{2} \\d{5}$`, 'u').test(said)) && !NOBODY.has(flat(said.split(' ')[0])) && !NO_VENUE.test(said)) { places.town = said; piece.is = 'where' } else after = null
+    // what stands right before a town and its code is the address, whatever it is called: "Damrak 1, 1012 LG Amsterdam"
+    if (piece !== head && !where && !places.address && !places.name && next && !next.is && next.line === piece.line && re(`^${STREET}$`, 'u').test(next.t) && /^The \p{Lu}[\p{L}'’-]+(?: (?:(?:and|&|of|the) )?\p{Lu}[\p{L}'’-]+){0,3}$/u.test(said)) { places.name = said; piece.is = 'where'; after = piece; continue }
+    if (piece !== head && !where && !places.address && next && !next.is && next.line === piece.line && POSTED.test(tidy(full(next.t))) && /^(?:\d|\p{Lu})/u.test(said) && said.split(' ').length < 7 && !re(FACT, 'u').test(piece.t)) { places.address = said; piece.is = 'where'; after = piece; continue }
+    if (follows && (places.address || places.name) && (POSTED.test(said) || places.town && REGION.test(said))) { places.town = [places.town, said].filter(Boolean).join(', '); piece.is = 'where'; after = piece; continue }
+    if (where?.name && !places.name && !(places.address && !follows && piece.n > (after?.n ?? 0) + 3)) { places.name = where.name; if (where.address) places.address ??= where.address; piece.is = 'where'; after = piece } else if (where?.address && !places.address) { places.address = where.address; piece.is = 'where'; after = piece } else if (follows && !places.town && (TOWN.test(said) || re(`^\\p{Lu}[\\p{L}'’.-]{1,24} \\d{5}$|^\\p{Lu}{2} \\d{5}$`, 'u').test(said)) && !NOBODY.has(flat(said.split(' ')[0])) && !NO_VENUE.test(said)) { places.town = said; piece.is = 'where'; after = piece } else after = null
     if (piece.is && piece === head) head = rests().find((one) => !one.is) ?? null
   }
   const theirs = head ? tidy(full(head.t)) : ''
@@ -493,6 +526,8 @@ export function saidOf(text, now = new Date(), kind = null) {
   if (!dayText && inLines.days.length === 1 && !deadline(inLines.days[0].sign)) { day = inLines.days[0].day; dayText = day.print; own.push('day') }
   if (!time && !combined && inLines.times.length === 1 && head && holds(head.t).times.length === 1 && !deadline(inLines.times[0].sign)) { time = inLines.times[0].said; own.push('time') }
 
+  // the place that stands inside a line of theirs and nowhere else ("apply at Rosie's Diner", "1420 Maple Ave rain or shine"): nobody is told it was not found
+  if (!place && re(`${STREET}|(?:\\p{Lu}[\\p{L}'’.-]+ ){1,3}(?:${PLACE_NOUN})(?!\\p{L})|(?<!\\p{L})(?:in|at) (?:the|our|my) (?:${VENUE})(?!\\p{L})`, 'u').test([title_, reply ?? '', ...left.map(({ t }) => t)].join(' ; '))) own.push('place')
   const at = time && (/^from .*(?:to|-|–|until|till)/iu.test(time) ? time.replace(/^from /i, '') : time)
   const work = !kind && !dishes.length && !dayText ? left.find((piece) => /^\p{Ll}/u.test(piece.t) && !/^(?:on|at|in) /u.test(piece.t)) : null
   const phone = read.facts.find(({ kind: is }) => is === 'phone')?.said ?? null

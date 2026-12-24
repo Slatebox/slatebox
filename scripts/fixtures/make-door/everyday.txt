@@ -651,3 +651,42 @@ invitation | Bridal shower for Kate, [d Saturday, April 24th], [t 11:00 AM], [p 
 flyer | Lost dog: Biscuit, brown beagle, last seen: Oak Park, Dec 20. [r Call: 555 0133]
 flyer | Chess club. When: [d Tuesdays] [t 3:15]. Where: [p room 12]. Ask Mr. Cole.
 flyer | Matinees [d Saturday], [t 2 pm, 5 pm], [p the Rialto]
+# ---- the last check before it shipped
+>flyer | [x flyer:] book signing, [d Saturday 6 March], [t 2pm], [p 14 High Street, Leeds LS1 4AB]
+>invitation | [x invite] Sommerfest, [d 5. Juni 2027], [t 14 Uhr], [p Hauptstraße 12, 10827 Berlin]
+flyer | open studio, [p 55 Queen St W, Toronto, ON M5H 2N2], [d Saturday] [t 2pm]
+flyer | concert, [p 12 Rue de Rivoli, 75001 Paris], [d 5 June], [t 19h]
+flyer | jazz night, [p Damrak 1, 1012 LG Amsterdam], [d 5 June], [t 8pm]
+flyer | yard sale, [p 12 King St, Newtown NSW 2042], [d Saturday] [t 9am]
+invitation | [x invite to a] housewarming, [p 212 W 10th St, Apt 4B, New York, NY 10014], [d May 2], [t 4pm]
+flyer | coats, [p 14 High Street, Leeds LS1 4AB], [d Saturday] [t 2pm]
+flyer | [x flyer for] a talk, [d 5 March], [t 7pm], [p Leeds Town Hall, The Headrow, Leeds LS1 3AD]
+>invitation | [x wedding invitation] [c Ana] and [c Rui], [d 5 June], [t 3pm], [p St John's Church, Oxford OX1 3JP]
+>invitation | [x wedding invitation] [c Ana] and [c Rui], [d 5 June], [t 3pm], [p Oak Barn, Ludlow, Shropshire]
+>invitation | birthday lunch for [h Nan], [d Sunday 7 March], [t 1pm], [p The Crown, 12 Mill Road, Cambridge CB1 2AD]
+invitation | birthday party for [h Leo], turning 6, [d 5 March], [t 3pm], [p 22 Vine Road, Brighton, BN1 1AA]
+>poster | [x poster for] the drama club play Romeo and Juliet, [d May 6, 7, 8] at [t 7pm], tickets $5 students $8 adults
+>flyer | [x flyer for] soccer camp [d July 6, 13, 20] from [t 9 to 12], [p Mill Park]
+>flyer | [x flyer:] story time, [d March 2, 9, 16, 23] at [t 10am], [p library]
+>flyer | [x flyer:] art camp, [d June 7-11, 14-18], [t 9am], [p Hill School]
+poster | the play, [d Thursday to Saturday May 6, 7, 8] at [t 7pm], [p gym]
+>flyer | [x flyer:] open thru June 5, Oak Lane Goods
+>poster | [x poster:] tickets on sale thru May 5, box office
+>flyer | [x flyer:] yearbooks on sale now thru March 1
+>invitation | [x invitation to the] Nikkah of [n Yusuf and Mariam], [d 27 February 2027], [t 2pm], [p Al-Noor Center]
+>invitation | walima [x invitation], [n Yusuf and Mariam], [d March 1], [t 6pm], [p Al-Noor Center]
+>invitation | birthday party for [h Max], turning 6, [d April 3] at [t 2], [p 14 Oak St], bring a swimsuit
+invitation | Birthday dinner for [h Lou], [d October 3] at [t 7 pm], [p 14 Quince Lane], no gifts
+>post | [x post announcing] we raised $4.2M Series A led by Northwind
+>poster | [x poster with] classroom rules: be kind, raise your hand, clean up, try your best
+>poster | [x poster with the words] Be kind
+>flyer | [x flyer with] our new hours
+>invitation | [x invitation] dinner party with [n Mom, Dad and Aunt Jo], [d May 5] at [t 7]
+>poster | WELCOME BACK STUDENTS [x poster]
+>flyer | [x flyer] yoga studio first class free, 14 Elm St
+>flyer | [x flyer:] All hands [d Thursday] [t 10am PT / 1pm ET], Zoom link in calendar
+>invitation | team offsite [x invite], [n March 3-4 Austin], flights by Feb 10
+flyer | garage sale [d this saturday] [t 8am to 2pm] [p 1420 Maple Ave] rain or shine
+>invitation | [x invite for] [h Maya's] 5th birthday, unicorn theme, [d Sunday 1/17] [t 11am-1pm], [p our place], 42 Elm St
+>poster | [x Poster for] school bake sale [d fri] from [t 11:30 to 1] in the cafeteria all proceeds to the library
+>invitation | rehearsal dinner [x invitation] [d Friday] [t 6pm], [p Osteria Nonna], 212 W 10th St

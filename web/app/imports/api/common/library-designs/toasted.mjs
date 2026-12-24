@@ -51,8 +51,10 @@ const marshmallow = () => path('M-62 12L420 -118', line('stick', 8)) + path('M-6
 const warmth = (x, y, rx, ry) => `<radialGradient id="warm">${stop('ember', 0, 0.62)}${stop('glow', 0.55, 0.55)}${stop('night', 1, 0)}</radialGradient><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#warm)"/>`
 
 const PARTS = Object.freeze([
-  part('name', 'whose birthday it is', { needed: true, notes: ['name'] }), part('age', 'how old they are turning', { put: (n) => ({ age: `is ${n}.` }) }),
+  part('name', 'whose birthday it is', { needed: true, notes: ['name'] }), part('age', 'how old they are turning', { put: (n) => ({ age: n.called ?? `is ${n}.` }) }),
   part('day', 'the day', { needed: true }), part('time', 'what time it starts'), part('place', 'where it is', { needed: true }), part('reply', 'who to reply to, and by when'),
+  // (what guests are asked for is theirs to say: without it the line is empty, never marshmallows)
+  part('about', 'what guests should know', { asked: false, notes: ['what'], put: (said) => ({ what: said }) }),
 ])
 const SAYS = 'A birthday cake ablaze with forty candles, and two marshmallows toasting over them on a stick'
 const HEAD = 'Anton'

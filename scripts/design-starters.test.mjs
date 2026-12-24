@@ -304,7 +304,7 @@ test('what somebody did not say is left off the page and named, and our own word
   for (const starter of byName) {
     const { bare } = FILLS[starter.slug]
     const { starter: filled, missing, added } = fillStarter(starter, bare)
-    assert.deepEqual(missing.map((m) => m.id), starter.parts.filter((p) => !(p.id in bare)).map((p) => p.id), starter.slug)
+    assert.deepEqual(missing.map((m) => m.id), starter.parts.filter((p) => !(p.id in bare) && p.asked !== false).map((p) => p.id), starter.slug)
     for (const m of missing) assert.equal(m.is, starter.parts.find((p) => p.id === m.id).is)
     const left = new Set(filled.pages.flatMap((p) => p.notes).map((n) => n.ids[0]))
     for (const { id } of missing) for (const note of starter.parts.find((p) => p.id === id).notes) assert.equal(left.has(note), false, `${starter.slug}: ${note} was not said`)

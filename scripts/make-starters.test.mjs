@@ -118,3 +118,26 @@ test('the looks made of their own words are our own drawings, and credited', asy
   assert.deepEqual(Object.keys(looks.drawings).sort(), [...LOOK_NAMES].sort())
   for (const kind of ['invitation', 'menu', 'card', 'business-card', 'post']) for (const { notes } of (await loadStarter('big-words')).example(kind).pages) for (const { fontFamily } of notes.map((note) => note.style ?? note)) if (fontFamily) assert.ok(looks.fonts.includes(fontFamily), fontFamily)
 })
+test('what is asked of guests is what they said, never a line of ours', async () => {
+  const swim = await tell('invitation', 'birthday party for Max, turning 6, April 3 at 2, 14 Oak St, bring a swimsuit', 'toasted')
+  assert.match(swim.on, /^Max \| is 6\. \| Bring a swimsuit\. \|/)
+  const dinner = await tell('invitation', 'Birthday dinner for Lou, October 3 at 7 pm, 14 Quince Lane, no gifts', 'toasted')
+  assert.match(dinner.on, /^Lou \| Birthday dinner \| No gifts \|/)
+  const bare = await tell('invitation', 'birthday party for Ana, turning 9, April 3 at 2, our house', 'toasted')
+  for (const { on, told } of [swim, dinner, bare]) assert.doesNotMatch(on + told, /marshmallow|guests should know/i)
+  const long = await tell('invitation', 'birthday party for Max, turning 6, April 3 at 2, 14 Oak St, bring a swimsuit and a towel for the pool, park on the street behind the house', 'toasted')
+  assert.match(long.told, /^I left off “bring a swimsuit and a towel for the pool” and “park on the street behind the house”/, 'more than its line holds is named')
+})
+test('a couple is only two names: a Nikkah or a Union of two people is what they called it', async () => {
+  for (const text of ['invitation to the Nikkah of Yusuf and Mariam, 27 February 2027, 2pm, Al-Noor Center', 'invitation to the Union of Yusuf and Mariam, 27 February 2027, 2pm, Al-Noor Center']) {
+    const { made, on } = await tell('invitation', text)
+    assert.match(on, /(?:Nikkah|Union)\s+of\s+Yusuf\s+and\s+Mariam/)
+    assert.deepEqual(made.added, [])
+  }
+})
+test('the reply is true: a place that is printed was found, and a dropped weekday is not "every word"', async () => {
+  for (const [kind, text] of [['flyer', 'garage sale this saturday 8am to 2pm 1420 Maple Ave rain or shine'], ['invitation', 'Bday party for the twins, Feb 20 at 3, Riverside Park shelter #2, rsvp to Mom 555-0177'], ['flyer', "We're hiring! Two dishwashers, $18/hr, apply at Rosie's Diner, 200 Main St"]]) assert.doesNotMatch((await tell(kind, text)).told, /where/, text)
+  const off = await tell('invitation', 'housewarming sat 2 may from 18h30, 3 rue des Lilas, Lyon, code 24B7')
+  assert.match(off.told, /^May 2 is a Sunday, not a Saturday\. Every other word you gave me is on it\./)
+  assert.doesNotMatch((await tell('invitation', 'team offsite invite, March 3-4 Austin, flights by Feb 10')).told, /“4”/)
+})
