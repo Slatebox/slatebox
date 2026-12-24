@@ -338,6 +338,10 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
             {openAgent.waiting > 0 && (
               <Box sx={{ mt: 1.5, display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
                 <Typography variant="body2" sx={{ flex: '1 1 140px' }}>{openAgent.waiting} suggestion{openAgent.waiting === 1 ? '' : 's'} on the slate</Typography>
+                {/* What Keep all also does to the slate's real size (publicAction alsoSets): the latest, which is what it ends as. */}
+                {openAgent.actions.some((action) => action.alsoSets) && (
+                  <Typography variant="body2" sx={{ width: '100%', color: 'text.secondary' }} data-agent-also-sets="">{openAgent.actions.filter((action) => action.alsoSets).pop().alsoSets}</Typography>
+                )}
                 {canEdit && (
                   <>
                     <Button size="small" variant="contained" disabled={busy} data-keep-all="" onClick={() => decideAll(openAgent, 'keep')}>Keep all</Button>

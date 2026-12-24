@@ -25,14 +25,15 @@
 //
 // No Meteor here: the store takes a MongoDB driver collection (server/agents/suggestions-meteor.js).
 import { createHash } from 'node:crypto'
-import { CONNECTOR_STYLE_KEYS, NODE_KEYS, notePos, readConnector, readNote, readPhoto, readPhotoValue } from 'slateboxjs/operations'
+import { NODE_KEYS, notePos, readConnector } from 'slateboxjs/operations'
 import { problem } from '../actions/errors.mjs'
-import { readWritableNote } from '../actions/note-write.mjs'
+import { NULLABLE_NOTE_KEYS } from '../actions/note-write.mjs'
+import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFields } from '../common/solid-fields.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
+import { KEEP_OPS_PER_SAVE, addNoteOps, lineOps, linesById, nodesById, pendingOf, planKeep, removeOps, unlinkOps, updateOps, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 
-// The most operations one save takes: the engine's operationsPerPlan (slateboxjs/operations limits).
-export const KEEP_OPS_PER_SAVE = 50
+export { KEEP_OPS_PER_SAVE, addNoteOps, lineOps, writableNote }
 
 export const SUGGESTION_LIMITS = Object.freeze({
   itemsPerAction: 120,
@@ -71,122 +72,26 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const nodeIdOf = (node) => node?.options?.id
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
-// ---- reading a stored slate ------------------------------------------------------------------
-
-function nodesById(nodes) {
-  const map = new Map()
-  for (const node of nodes || []) if (typeof nodeIdOf(node) === 'string') map.set(nodeIdOf(node), node)
-  return map
-}
-
-// Every line on the slate, by id, each with the note that holds it.
-function linesById(nodes) {
-  const map = new Map()
-  for (const node of nodes || [])
-    for (const association of node?.relationships?.associations || [])
-      if (association?.id) map.set(association.id, { ...association, parentId: association.parentId ?? nodeIdOf(node) })
-  return map
-}
-
 const linesTouching = (nodes, nodeId) => [...linesById(nodes).values()].filter((line) => line.parentId === nodeId || line.childId === nodeId)
 
-// ---- engine operations for an item -----------------------------------------------------------
-// A kept item is saved as engine operations (slateboxjs/operations), so the save and every open
-// canvas's replay of it agree. NODE_KEYS read the stored note; the rest are written as a change.
-
-const PLACED_KEYS = new Set(['text', 'shape', 'x', 'y', 'width', 'height'])
-// The fields add_nodes takes for a video note (slateboxjs/operations readMediaValue).
-const MEDIA_KEYS = ['url', 'provider', 'id', 'hash', 'start', 'title', 'author', 'poster', 'posterWidth', 'posterHeight']
-
 /**
- * A stored note read as operations write it. readNote gives a custom outline (a database's cylinder,
- * an architecture view's gateway) as "custom:<name>", which add_nodes and update_nodes refuse: they
- * take it as { name, d, fillRule } (and the shape pack's ref), so it is rebuilt from what the note
- * stores. Every other key is readNote's.
+ * The note's keys that differ between two stored versions of it: { changes, previous } in engine keys. A value taken
+ * off is null where an edit takes null for it; what a note is in 3D is the change to it, field by field.
  */
-export function writableNote(node) {
-  // every key as an edit takes it back: artwork with its markup (note-write.mjs)
-  const note = readWritableNote(node)
-  if (typeof note.shape === 'string' && /^custom(:|$)/.test(note.shape)) {
-    const options = node?.options || {}
-    const d = String(options.vectorPath || '')
-    if (/^\s*[Mm]/.test(d)) {
-      const ref = options.shapeRef && typeof options.shapeRef === 'object' ? options.shapeRef : {}
-      const { name: _name, ...rest } = ref
-      note.shape = { name: String(ref.name || note.shape.slice(7) || 'custom'), d, fillRule: options.fillRule === 'evenodd' ? 'evenodd' : 'nonzero', ...(Object.keys(rest).length && { ref: rest }) }
-    } else note.shape = null
-  }
-  return note
-}
-
-/** The operations that put this stored note on a slate, as it is (with its own id). */
-export function addNoteOps(node) {
-  const note = writableNote(node)
-  const add = { kind: 'add_nodes', count: 1, ids: [note.id], text: note.text ?? '' }
-  for (const key of ['shape', 'x', 'y', 'width', 'height']) if (note[key] !== null && note[key] !== undefined) add[key] = note[key]
-  // A video note is added as its video (add_nodes media), which draws its poster and play button.
-  const media = node?.options?.media
-  if (media && typeof media === 'object' && typeof media.url === 'string') {
-    add.media = Object.fromEntries(Object.entries(media).filter(([key, value]) => MEDIA_KEYS.includes(key) && value !== null && value !== undefined))
-    // its caption is the video's title and its shape the player's frame: add_nodes takes neither
-    delete add.text
-    delete add.shape
-  }
-  // A photo note is added as its photo (add_nodes photo), which sets the picture, its size and its
-  // fit. Without it the note lands as a plain rectangle and the stored photo is pointed at by nothing.
-  // Only a photo add_nodes takes (an https address or the app's own stored copy): another picture
-  // address would refuse the whole plan, so that note lands as it did before, without its picture.
-  const photo = add.media ? null : readPhoto(node?.options)
-  if (photo && readPhotoValue(photo).ok) {
-    add.photo = photo
-    // the picture is the whole note: add_nodes takes no words or shape with it
-    delete add.text
-    delete add.shape
-  }
-  const changes = {}
-  for (const key of Object.keys(NODE_KEYS)) {
-    if (PLACED_KEYS.has(key)) continue
-    const value = note[key]
-    if (value !== null && value !== undefined && value !== '') changes[key] = value
-  }
-  // A note whose picture is its whole face (a photo, or a video's poster): the add stores the fill the
-  // picture sits on, and an open canvas draws a fill change by painting the note over its picture
-  // (onNodeColorChanged: setColors fills the shape with the color, and the image pattern is gone), so a
-  // kept photo note showed as a plain blue box until a reload drew it from the saved slate. The fill is
-  // never seen under the picture: it is left out, and so is an opacity that is the default one (the
-  // same package carries it).
-  if (add.photo || add.media) {
-    delete changes.backgroundColor
-    if (changes.opacity === 1) delete changes.opacity
-  }
-  return Object.keys(changes).length ? [add, { kind: 'update_nodes', target: { ids: [note.id] }, changes }] : [add]
-}
-
-/** The note's keys that differ between two stored versions of it: { changes, previous } in engine keys. */
 export function noteChanges(before, after) {
   const a = writableNote(before)
   const b = writableNote(after)
   const changes = {}
   const previous = {}
   for (const key of Object.keys(NODE_KEYS)) {
-    if (same(a[key], b[key]) || b[key] === null || b[key] === undefined) continue
-    changes[key] = b[key]
+    if (same(a[key], b[key])) continue
+    const off = b[key] === null || b[key] === undefined
+    if (off && !NULLABLE_NOTE_KEYS.has(key)) continue
+    changes[key] = isMerged(key) ? fieldsDiff(a[key], b[key]) : off ? null : b[key]
     previous[key] = a[key]
   }
   return { changes, previous }
 }
-
-const updateOps = (nodeId, changes) => (Object.keys(changes).length ? [{ kind: 'update_nodes', target: { ids: [nodeId] }, changes }] : [])
-
-/** The operation that draws this stored line, with its own id and style. */
-export function lineOps(line) {
-  const read = readConnector(line)
-  const style = {}
-  for (const key of CONNECTOR_STYLE_KEYS) if (read[key] !== null && read[key] !== undefined) style[key] = read[key]
-  return [{ kind: 'connect_nodes', from: { ids: [line.parentId] }, to: { ids: [line.childId] }, ids: [line.id], ...(Object.keys(style).length && { style }) }]
-}
-const unlinkOps = (lineId) => [{ kind: 'disconnect_nodes', connectionIds: [lineId] }]
-const removeOps = (nodeId) => [{ kind: 'delete_nodes', target: { ids: [nodeId] } }]
 
 // ---- what an edit changes, as items ----------------------------------------------------------
 
@@ -256,9 +161,29 @@ export function choreography(items) {
   return { targets: [...new Set(targets)], point }
 }
 
+// ---- the real size held with an agent's notes --------------------------------------------------
+// An agent's measured parts come with the slate's real size (update_slate space3d), which has no ghost: it is held in
+// the action's settings as the change to it, said on the waiting card, and saved when a person keeps a note of the action.
+
+const sizeIn = (op) => (op?.kind === 'update_slate' && op.changes?.space3d ? op.changes.space3d : null)
+/** The space3d change an action still holds (null when it holds none, or it is saved already). */
+export const heldSizeOf = (action) => (Array.isArray(action?.settings) && !action.settingsApplied ? action.settings.map(sizeIn).filter(Boolean).pop() ?? null : null)
+/** The settings operations with this space3d change in place of any they held; null takes it out. */
+function withHeldSize(settings, change) {
+  const others = (settings || []).flatMap((op) => {
+    if (!sizeIn(op)) return [op]
+    const { space3d: _held, ...changes } = op.changes
+    return Object.keys(changes).length ? [{ ...op, changes }] : []
+  })
+  return change ? [...others, { kind: 'update_slate', changes: { space3d: change } }] : others
+}
+const waits = (action) => action.items.some((item) => item.state === 'pending')
+
+const NO_NOTES_FOR_SIZE = 'Send space3d in the same plan as the notes, or pass mmPerUnit to solids.*.'
+
 // ---- applying items to a stored slate in memory (an agent building on its own suggestions) -----
 
-/** The slate as the agent sees it: as stored, with its own waiting new notes and lines in it. */
+/** The slate as the agent sees it: as stored, with its own waiting new notes and lines in it, and the real size it holds. */
 export function withOwnGhosts(slate, actions) {
   const out = { ...slate, nodes: clone(slate.nodes || []) }
   const ids = nodesById(out.nodes)
@@ -278,6 +203,11 @@ export function withOwnGhosts(slate, actions) {
       holder.relationships.associations ??= []
       if (!holder.relationships.associations.some((line) => line.id === item.association.id)) holder.relationships.associations.push(clone(item.association))
     }
+  const held = actions.filter(waits).map(heldSizeOf).filter(Boolean)
+  if (held.length) {
+    const size = held.reduce(mergeFields, space3dOf(slate))
+    out.options = { ...out.options, space3d: size && { v: 1, ...size } }
+  }
   return out
 }
 
@@ -333,6 +263,9 @@ export function publicAction(doc) {
     undone: Boolean(doc.undoneAt),
     // its agent was removed from the slate (the roster drops it)
     ...(doc.agentRemovedAt && { agentRemoved: true }),
+    // What keeping it also does to the slate's real size, in words ("Also sets the real size: 0.1 mm per unit.").
+    // space3d: the change itself, for a page that shows the slate as it would be kept (3D).
+    ...(waits(doc) && heldSizeOf(doc) && { alsoSets: realSizeSentence(heldSizeOf(doc)), space3d: heldSizeOf(doc) }),
     // Shown only to the person who asked (onlyFor): their screen can say so.
     ...(doc.onlyFor && { onlyAsker: true }),
     items: doc.items.map((item) => {
@@ -409,7 +342,6 @@ export function createSuggestionStore({
   }
 
   const forSlate = (slateId) => collection.find({ slateId }, { sort: { createdAt: 1 } }).toArray()
-  const pendingOf = (actions) => actions.flatMap((action) => action.items.filter((item) => item.state === 'pending').map((item) => ({ action, item })))
 
   async function controlsOf(slateId) {
     const row = await controls.findOne({ _id: slateId })
@@ -449,8 +381,11 @@ export function createSuggestionStore({
    * An agent's edit, as suggestions. base: the slate the plan was applied to (the stored slate with
    * the agent's own waiting notes, withOwnGhosts); after: the slate as the plan leaves it.
    * A change to one of the agent's own waiting notes changes that suggestion; removing one takes it back.
+   * settings: update_slate operations held with it. space3d: the change to the slate's real size held with it (null:
+   * the plan sets what is there already, so none is held; undefined: the plan says nothing of it). A plan with only
+   * that is held with the agent's latest waiting action.
    */
-  async function suggest(principal, slate, { base, after, message, identity, settings = null }) {
+  async function suggest(principal, slate, { base, after, message, identity, settings = null, space3d = undefined }) {
     const who = identity || (await identify(principal, slate))
     const actions = await forSlate(slate._id)
     const own = actions.filter((action) => action.agentId === who.agentId)
@@ -482,14 +417,22 @@ export function createSuggestionStore({
       throw problem(413, 'too_many_suggestions', `One edit suggests at most ${SUGGESTION_LIMITS.itemsPerAction} changes. Split it into smaller edits.`)
     if (pendingOf(actions).length + items.length > SUGGESTION_LIMITS.pendingPerSlate)
       throw problem(429, 'suggestions_waiting', 'This slate has too many suggestions waiting. Ask someone on it to keep or discard some first.')
-    // Held settings that come with changes to the agent's own waiting notes only replace that action's.
-    const heldOn = !items.length && Array.isArray(settings) && settings.length ? [...touched.values()].pop() : null
+    // Held settings that come with changes to the agent's own waiting notes only replace that action's (its real size
+    // stays unless this edit gives one).
+    const withSettings = Array.isArray(settings) && settings.length > 0
+    const heldOn = !items.length && (withSettings || space3d !== undefined) ? [...touched.values()].pop() : null
+    const heldFor = (action) => {
+      const waiting = action.settingsApplied ? [] : action.settings || []
+      return withHeldSize(withSettings ? settings : waiting, space3d === undefined ? heldSizeOf(action) : space3d)
+    }
+    if (!items.length && !touched.size && space3d !== undefined) return holdSize(own, space3d)
     await Promise.all([...touched.values()].map(async (action) => {
-      const held = action === heldOn ? { settings, settingsApplied: false } : {}
+      const held = action === heldOn ? { settings: heldFor(action), settingsApplied: false } : {}
       await collection.updateOne({ _id: action._id }, { $set: { items: action.items, ...held, updatedAt: at() }, $inc: { rev: 1 } })
       await holdFiles(action, [...action.items, ...replaced.filter((entry) => entry.action === action).map((entry) => entry.item)])
     }))
-    if (!items.length) return { action: null, items: [], changedEarlier: touched.size > 0 }
+    if (!items.length) return { action: null, items: [], changedEarlier: touched.size > 0, heldSize: heldOn ? space3d ?? null : null }
+    const holds = withHeldSize(settings, space3d ?? null)
     const doc = {
       _id: newId(),
       slateId: slate._id,
@@ -510,7 +453,7 @@ export function createSuggestionStore({
       items,
       // Slate settings held with the suggestion (an infographic's record, a person's propose of a background):
       // saved only when a person keeps a note of it, never on discard (docs/infographics-contract.md §5.2).
-      ...(Array.isArray(settings) && settings.length && { settings, settingsApplied: false }),
+      ...(holds.length && { settings: holds, settingsApplied: false }),
       ...(principal.onlyOwnerSees === true && typeof principal.userId === 'string' && { onlyFor: principal.userId }),
       createdAt: stamp(),
       updatedAt: at(),
@@ -518,7 +461,23 @@ export function createSuggestionStore({
     }
     await collection.insertOne(doc)
     await holdFiles(doc, items)
-    return { action: doc, items, changedEarlier: touched.size > 0 }
+    return { action: doc, items, changedEarlier: touched.size > 0, heldSize: space3d ?? null }
+  }
+
+  // A real size on its own: held with the agent's latest waiting action, in place of the one that action held. Written
+  // only on the action as it was read, so a Keep at the same moment is never left with a size nobody was shown.
+  async function holdSize(own, change) {
+    let action = own.filter(waits).pop()
+    for (let attempt = 0; attempt < 8 && action; attempt++) {
+      if (!waits(action)) break
+      if (!change && !heldSizeOf(action)) return { action: null, items: [], changedEarlier: false, heldSize: null }
+      const settings = withHeldSize(action.settingsApplied ? [] : action.settings, change)
+      const result = await collection.updateOne({ _id: action._id, rev: action.rev ?? null }, { $set: { settings, settingsApplied: false, updatedAt: at(), rev: (action.rev ?? 0) + 1 } })
+      if (result?.matchedCount !== 0) return { action: null, items: [], changedEarlier: true, heldSize: change }
+      action = await collection.findOne({ _id: action._id })
+    }
+    if (!change) return { action: null, items: [], changedEarlier: false, heldSize: null }
+    throw problem(409, 'needs_direct_edit', NO_NOTES_FOR_SIZE)
   }
 
   /** An agent allowed to edit directly saved: its save, filed as one action (one undo). */
@@ -537,12 +496,21 @@ export function createSuggestionStore({
       label: who.label, initial: who.initial, colorIndex: who.colorIndex, origin: who.origin ?? null, via: who.via ?? null,
       invitedBy: who.invitedBy ?? null, iconUrl: who.iconUrl ?? null,
       message: cleanStepText(message) || null, summary: summarize(items), mode: 'direct', items,
+      ...sizeUndo(null, { before: space3dOf(before), after: space3dOf(after) }),
       createdAt: stamp(), updatedAt: at(), expiresAt: expiry(),
     }
     await collection.insertOne(doc)
     // A picture this edit removed or replaced (its undo names it) or added is held past the action.
     await holdFiles(doc, items)
     return doc
+  }
+
+  // What the undo of an action puts the slate's real size back to: as it was before the action's first save of it, unless
+  // someone changed it between two of its saves. Nothing when the save did not change it.
+  function sizeUndo(action, { before, after }) {
+    if (!fieldsDiff(before, after)) return {}
+    const earlier = action?.settingsUndo?.space3d
+    return { settingsUndo: { space3d: { before: earlier && !fieldsDiff(earlier.after, before) ? earlier.before : before, after } } }
   }
 
   // The operations that undo an item, read from the slate as it is just before the item lands.
@@ -555,7 +523,11 @@ export function createSuggestionStore({
         const note = notes.get(item.nodeId)
         if (!note) return []
         const current = writableNote(note)
-        return updateOps(item.nodeId, Object.fromEntries(Object.keys(item.changes).map((key) => [key, current[key]]).filter(([, value]) => value !== null && value !== undefined)))
+        // A value the note did not have goes back to none (null) where an edit takes null for it.
+        return updateOps(item.nodeId, Object.fromEntries(Object.keys(item.changes).map((key) => {
+          if (isMerged(key)) return [key, fieldsDiff(mergeFields(current[key], item.changes[key]), current[key])]
+          return [key, current[key] ?? (NULLABLE_NOTE_KEYS.has(key) ? null : undefined)]
+        }).filter(([key, value]) => value !== undefined && (value !== null || (!isMerged(key) && NULLABLE_NOTE_KEYS.has(key))))))
       }
       case 'remove': {
         const note = notes.get(item.nodeId)
@@ -570,38 +542,6 @@ export function createSuggestionStore({
       }
       default:
         return []
-    }
-  }
-
-  // Whether an item can still land on the slate as it is now, and why not.
-  function refusal(item, nodes, adding) {
-    const notes = nodesById(nodes)
-    const has = (id) => notes.has(id) || adding.has(id)
-    switch (item.kind) {
-      case 'add':
-        return notes.has(item.nodeId) ? 'A note with this id is already on the slate.' : null
-      case 'update':
-      case 'remove':
-        return notes.has(item.nodeId) ? null : 'The note is no longer on the slate.'
-      case 'link':
-        if (linesById(nodes).has(item.association.id)) return 'The line is already on the slate.'
-        return has(item.association.parentId ?? item.parentId) && has(item.association.childId) ? null : 'A note at one end of the line is no longer on the slate.'
-      case 'unlink':
-        return linesById(nodes).has(item.association.id) ? null : 'The line is no longer on the slate.'
-      default:
-        return 'Unknown suggestion.'
-    }
-  }
-
-  const ORDER = { add: 0, update: 1, link: 2, unlink: 3, remove: 4 }
-  function forwardOps(item) {
-    switch (item.kind) {
-      case 'add': return addNoteOps(item.node)
-      case 'update': return updateOps(item.nodeId, item.changes)
-      case 'remove': return removeOps(item.nodeId)
-      case 'link': return lineOps(item.association)
-      case 'unlink': return unlinkOps(item.association.id)
-      default: return []
     }
   }
 
@@ -626,79 +566,17 @@ export function createSuggestionStore({
    */
   async function keep(principal, slate, choice, apply = applyPlan) {
     const actions = shownTo(await forSlate(slate._id), principal.userId)
-    let picked = chosen(actions, choice)
-    // A kept line brings the waiting new notes at its ends (of any action of the same agent).
-    const pendingAdds = new Map(pendingOf(actions).filter(({ item }) => item.kind === 'add').map((entry) => [entry.item.nodeId, entry]))
-    const ids = new Set(picked.map(({ item }) => item.id))
-    for (const { action, item } of [...picked]) {
-      if (item.kind !== 'link') continue
-      for (const end of [item.association.parentId ?? item.parentId, item.association.childId]) {
-        const add = pendingAdds.get(end)
-        if (add && add.action.agentId === action.agentId && !ids.has(add.item.id)) {
-          picked.push(add)
-          ids.add(add.item.id)
-        }
-      }
-    }
-    // A kept note brings the waiting lines of the same agent whose both ends are then on the slate
-    // (a line is kept when both its ends are kept; it goes with either end when one is discarded).
-    const onSlate = new Set((slate.nodes || []).map((node) => node?.options?.id).filter(Boolean))
-    const keptAdds = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
-    if (keptAdds.size) {
-      const agents = new Set(picked.map(({ action }) => action.agentId))
-      for (const entry of pendingOf(actions)) {
-        const { action, item } = entry
-        if (item.kind !== 'link' || ids.has(item.id) || !agents.has(action.agentId)) continue
-        const ends = [item.association.parentId ?? item.parentId, item.association.childId]
-        if (!ends.some((end) => keptAdds.has(end))) continue
-        if (ends.every((end) => keptAdds.has(end) || onSlate.has(end))) {
-          picked.push(entry)
-          ids.add(item.id)
-        }
-      }
-    }
-    // A kept note brings the waiting note of the same agent drawn around it (a frame, such as a
-    // recipe's "In this project"), so the frame lands first and is drawn behind the notes inside it,
-    // however the notes are kept (one by one, or with Keep all).
-    const boxOf = (node) => {
-      const n = readNote(node)
-      return [n.x, n.y, n.width, n.height].every(Number.isFinite) ? n : null
-    }
-    const around = (outer, inner) => outer && inner && outer.width * outer.height > inner.width * inner.height &&
-      outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height
-    for (const kept of picked.filter(({ item }) => item.kind === 'add')) {
-      const inner = boxOf(kept.item.node)
-      for (const entry of pendingOf(actions)) {
-        if (entry.item.kind !== 'add' || ids.has(entry.item.id) || entry.action.agentId !== kept.action.agentId) continue
-        if (around(boxOf(entry.item.node), inner)) {
-          picked.push(entry)
-          ids.add(entry.item.id)
-        }
-      }
-    }
+    const nodes = slate.nodes || []
+    // What comes along with what was picked, what can no longer land, and the saves it takes (suggestion-keep.mjs: a page
+    // that shows a suggestion before it is kept works it out with the same code).
+    const picked = chosen(actions, choice)
     // A person approves on the slate: no agent keeps suggestions, its own or another agent's
     // (otherwise one token, or a prompt-injected client, could save another agent's work unreviewed).
     if (principal.kind === 'agent')
       throw problem(403, 'people_only', 'Only a person on the slate keeps what agents suggest (or lets an agent edit directly).')
     if (!picked.length) return { kept: [], refused: [], revision: slate.revision ?? 0, revisions: [] }
-    // new notes largest first: a frame is added (and drawn) before the notes it holds
-    const area = ({ item }) => {
-      const b = item.kind === 'add' ? boxOf(item.node) : null
-      return b ? b.width * b.height : 0
-    }
-    picked = picked.sort((a, b) => ORDER[a.item.kind] - ORDER[b.item.kind] || area(b) - area(a))
-    const nodes = slate.nodes || []
-    const adding = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
-    const refused = []
-    const landing = []
-    for (const entry of picked) {
-      const why = refusal(entry.item, nodes, adding)
-      if (why) {
-        refused.push(entry)
-        if (entry.item.kind === 'add') adding.delete(entry.item.nodeId)
-        Object.assign(entry.item, { state: 'refused', reason: why, decidedAt: at() })
-      } else landing.push(entry)
-    }
+    const { landing, refused, batches, onSlate } = planKeep(nodes, actions, picked)
+    for (const { item, why } of refused) Object.assign(item, { state: 'refused', reason: why, decidedAt: at() })
     let revision = slate.revision ?? 0
     // Every revision this Keep was stored at: the page that asked draws each of them as its person's own step, and
     // any between them (a teammate's save) as someone else's.
@@ -708,45 +586,7 @@ export function createSuggestionStore({
     let failed = null
     if (landing.length) {
       for (const { item } of landing) item.undo = undoOps(item, nodes)
-      // A new note kept around notes already on the slate (a frame kept on its own, after the notes it
-      // holds): those notes come in front of it, in their own order, so the frame is drawn behind them.
-      const landingIds = new Set(landing.filter(({ item }) => item.kind === 'add' || item.kind === 'remove').map(({ item }) => item.nodeId))
-      const enclosed = new Set()
-      for (const { item } of landing) {
-        if (item.kind !== 'add') continue
-        const outer = boxOf(item.node)
-        for (const node of nodes) {
-          const id = node?.options?.id
-          if (!id || landingIds.has(id) || enclosed.has(id)) continue
-          const inner = boxOf(node)
-          if (inner && !inner.locked && around(outer, inner)) enclosed.add(id)
-        }
-      }
       const first = landing[0].action
-      // The engine takes at most KEEP_OPS_PER_SAVE operations in one plan, and an agent's answer (a
-      // recipe's first diagram: 31 notes and 19 lines) can hold more: it is saved in as few saves as
-      // that allows, in order (new notes before the lines that join them), never splitting an item.
-      const batches = []
-      let batch = []
-      let size = 0
-      for (const entry of landing) {
-        const operations = forwardOps(entry.item)
-        if (batch.length && size + operations.length > KEEP_OPS_PER_SAVE) {
-          batches.push(batch)
-          batch = []
-          size = 0
-        }
-        batch.push({ entry, operations })
-        size += operations.length
-      }
-      if (batch.length) batches.push(batch)
-      // The enclosed notes come in front after the last save that adds a note (in it when it has room).
-      if (enclosed.size) {
-        const front = { kind: 'update_nodes', target: { ids: [...enclosed] }, changes: { order: 'front' } }
-        const last = batches[batches.length - 1]
-        if (size + 1 <= KEEP_OPS_PER_SAVE) last.push({ entry: null, operations: [front] })
-        else batches.push([{ entry: null, operations: [front] }])
-      }
       for (const part of batches) {
         try {
           const items = part.filter(({ entry }) => entry).map(({ entry }) => entry.item)
@@ -778,6 +618,10 @@ export function createSuggestionStore({
           })
           revision = saved.revision
           revisions.push(revision)
+          const held = action.settings.map(sizeIn).filter(Boolean).pop()
+          // (an apply that does not say what it changed: from the slate as this Keep read it)
+          const undone = held && sizeUndo(action, saved.space3d ?? { before: space3dOf(slate), after: mergeFields(space3dOf(slate), held) })
+          if (undone?.settingsUndo) await collection.updateOne({ _id: action._id }, { $set: undone })
         } catch (error) {
           await collection.updateOne({ _id: action._id }, { $set: { settingsApplied: false, updatedAt: at() }, $inc: { rev: 1 } })
           action.rev += 1
@@ -912,7 +756,14 @@ export function createSuggestionStore({
           // Only the keys still as the agent left them go back; a key someone changed since stays.
           const current = writableNote(note)
           const back = { ...(ops[0]?.changes || {}) }
-          for (const key of Object.keys(back)) if (!same(current[key], item.changes[key])) delete back[key]
+          for (const key of Object.keys(back)) {
+            if (isMerged(key)) {
+              // one field at a time: another's change to one leaves the others to this undo
+              const { change } = stepFields(item.changes[key], back[key], current[key])
+              if (change) back[key] = change
+              else delete back[key]
+            } else if (!same(current[key], item.changes[key])) delete back[key]
+          }
           ops = updateOps(item.nodeId, back)
           if (!ops.length) why = 'Someone changed the note since.'
         }
@@ -928,9 +779,15 @@ export function createSuggestionStore({
       operations.push(...ops)
       undone.push(item)
     }
+    // The real size it brought goes back too, as far as nobody changed it since.
+    const size = action.settingsUndo?.space3d
+    const step = size ? stepFields(size.after, size.before, space3dOf(slate)) : null
+    if (step?.change) operations.push({ kind: 'update_slate', changes: { space3d: step.change } })
+    if (step?.left.length) left.push({ setting: 'space3d', reason: 'Someone changed the real size since.' })
     let revision = slate.revision ?? 0
     if (operations.length) {
-      const saved = await apply(principal, slate, { message: `Undid ${action.label}: ${summarize(undone)}`, operations }, {
+      const what = [undone.length && summarize(undone), step?.change && 'the real size'].filter(Boolean).join(' and ')
+      const saved = await apply(principal, slate, { message: `Undid ${action.label}: ${what}`, operations }, {
         agentId: action.agentId, label: action.label, origin: action.origin, undo: true,
       })
       revision = saved.revision
@@ -938,7 +795,7 @@ export function createSuggestionStore({
       const back = new Set(undone.map((item) => item.id))
       for (const item of undone) Object.assign(item, { state: 'undone', undoneBy: by.name, revision })
       await settle([action], (item) => (back.has(item.id) ? { ...item, state: 'undone', undoneBy: by.name, revision } : item))
-      await collection.updateOne({ _id: action._id }, { $set: { undoneAt: at(), undoneBy: by.name } })
+      await collection.updateOne({ _id: action._id }, { $set: { undoneAt: at(), undoneBy: by.name, ...(step?.change && { settingsUndo: null }) } })
     }
     return { actionId, undone: undone.map((item) => item.id), left, revision }
   }

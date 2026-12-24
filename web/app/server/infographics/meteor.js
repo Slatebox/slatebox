@@ -7,7 +7,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
-import { applyPlanToJSON } from 'slateboxjs/operations'
+import { applyNewPlan } from '../common/apply-plan.mjs'
 import req from '../methods/ai/req'
 import { runAIAction, chargeProviderCall } from '../metering/context.mjs'
 import { actionEstimateMicros, aiPrice } from '../metering/prices.mjs'
@@ -81,7 +81,7 @@ async function render(operations) {
   try {
     // in plans of at most 50 operations, as the engine takes them (a look past 50 is never left without its look)
     let slate = { options: { name: 'Preview' }, nodes: [] }
-    for (const plan of plansOf(operations, 'Preview')) slate = applyPlanToJSON(slate, plan, { requireMatches: false }).slate
+    for (const plan of plansOf(operations, 'Preview')) slate = applyNewPlan(slate, plan, { requireMatches: false }).slate
     const out = await exportSlateFile(slateViewModel(drawnSlate(slate)), { format: 'png', scale: 1 })
     return Buffer.from(out.bytes)
   } catch (error) {

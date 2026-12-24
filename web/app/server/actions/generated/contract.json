@@ -2782,17 +2782,16 @@
                                 "name",
                                 "d"
                               ],
-                              "description": "A custom shape: one SVG path (several closed parts and holes allowed, no markup), as shapes.generate or shapes.list return it.",
                               "properties": {
                                 "name": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 60
+                                  "maxLength": 60,
+                                  "minLength": 1
                                 },
                                 "d": {
                                   "type": "string",
-                                  "minLength": 1,
                                   "maxLength": 8000,
+                                  "minLength": 1,
                                   "description": "Path data: commands and plain numbers only."
                                 },
                                 "fillRule": {
@@ -2809,7 +2808,6 @@
                                   "required": [
                                     "id"
                                   ],
-                                  "description": "The shape library entry it came from.",
                                   "properties": {
                                     "id": {
                                       "type": "string",
@@ -2819,9 +2817,11 @@
                                       "type": "string",
                                       "maxLength": 60
                                     }
-                                  }
+                                  },
+                                  "description": "The shape library entry it came from."
                                 }
-                              }
+                              },
+                              "description": "A custom shape: one SVG path (several closed parts and holes allowed, no markup), as shapes.generate or shapes.list return it."
                             }
                           ]
                         },
@@ -2896,7 +2896,6 @@
                         "placement": {
                           "type": "object",
                           "additionalProperties": false,
-                          "description": "add_nodes: where to put the notes. With x and y, only arrangement and gap apply. connect: true with relativeTo makes notes that copy that note's look and are joined to it, 75 from its edge, as the canvas's connection handles do.",
                           "properties": {
                             "relativeTo": {
                               "type": "string"
@@ -2927,7 +2926,8 @@
                             "connect": {
                               "type": "boolean"
                             }
-                          }
+                          },
+                          "description": "add_nodes: where to put the notes. With x and y, only arrangement and gap apply. connect: true with relativeTo makes notes that copy that note's look and are joined to it, 75 from its edge, as the canvas's connection handles do."
                         },
                         "media": {
                           "type": "object",
@@ -2935,7 +2935,6 @@
                           "required": [
                             "url"
                           ],
-                          "description": "add_nodes, count 1, no shape, preset or text: a media note, a video from YouTube, Vimeo or Loom drawn as its poster with a play button; it plays where it sits when someone presses play, never on its own. Hosts add videos through their own add-media action, which fetches the title and stores the poster.",
                           "properties": {
                             "url": {
                               "type": "string",
@@ -2972,7 +2971,8 @@
                               "minimum": 1,
                               "maximum": 10000
                             }
-                          }
+                          },
+                          "description": "add_nodes, count 1, no shape, preset or text: a media note, a video from YouTube, Vimeo or Loom drawn as its poster with a play button; it plays where it sits when someone presses play, never on its own. Hosts add videos through their own add-media action, which fetches the title and stores the poster."
                         },
                         "photo": {
                           "type": "object",
@@ -2982,7 +2982,6 @@
                             "width",
                             "height"
                           ],
-                          "description": "add_nodes, count 1, no shape, preset, text or media: a photo note, a picture the host stored, drawn as the whole note at 320 on its longer side. Hosts add photos through their own add-photo action, which turns the picture upright, shrinks it and removes its location data.",
                           "properties": {
                             "url": {
                               "type": "string",
@@ -3007,7 +3006,8 @@
                               "maxLength": 300,
                               "description": "What the photo shows, for a screen reader."
                             }
-                          }
+                          },
+                          "description": "add_nodes, count 1, no shape, preset, text or media: a photo note, a picture the host stored, drawn as the whole note at 320 on its longer side. Hosts add photos through their own add-photo action, which turns the picture upright, shrinks it and removes its location data."
                         },
                         "ink": {
                           "type": "object",
@@ -3197,7 +3197,8 @@
                                   },
                                   "color": {
                                     "type": "string",
-                                    "maxLength": 64
+                                    "maxLength": 64,
+                                    "description": "A CSS color, such as #336699."
                                   },
                                   "weight": {
                                     "type": "string",
@@ -3304,7 +3305,6 @@
                                 "type",
                                 "stops"
                               ],
-                              "description": "A gradient fill that wins over backgroundColor (which stays the plain fallback color), or null to remove it. Linear: angle in whole degrees clockwise from left to right (90 runs top to bottom). Radial: center {x, y} and radius as shares of the note's box.",
                               "properties": {
                                 "type": {
                                   "type": "string",
@@ -3312,36 +3312,6 @@
                                     "linear",
                                     "radial"
                                   ]
-                                },
-                                "angle": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 359
-                                },
-                                "center": {
-                                  "type": "object",
-                                  "additionalProperties": false,
-                                  "required": [
-                                    "x",
-                                    "y"
-                                  ],
-                                  "properties": {
-                                    "x": {
-                                      "type": "number",
-                                      "minimum": 0,
-                                      "maximum": 1
-                                    },
-                                    "y": {
-                                      "type": "number",
-                                      "minimum": 0,
-                                      "maximum": 1
-                                    }
-                                  }
-                                },
-                                "radius": {
-                                  "type": "number",
-                                  "minimum": 0.05,
-                                  "maximum": 1.5
                                 },
                                 "stops": {
                                   "type": "array",
@@ -3373,8 +3343,39 @@
                                       }
                                     }
                                   }
+                                },
+                                "angle": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 359
+                                },
+                                "center": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "x",
+                                    "y"
+                                  ],
+                                  "properties": {
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  }
+                                },
+                                "radius": {
+                                  "type": "number",
+                                  "minimum": 0.05,
+                                  "maximum": 1.5
                                 }
-                              }
+                              },
+                              "description": "A gradient fill that wins over backgroundColor (which stays the plain fallback color), or null to remove it. Linear: angle in whole degrees clockwise from left to right (90 runs top to bottom). Radial: center {x, y} and radius as shares of the note's box."
                             },
                             "elevation": {
                               "type": [
@@ -3409,7 +3410,6 @@
                                 "radius",
                                 "opacity"
                               ],
-                              "description": "A soft colored glow around the note's shape, or null to remove it.",
                               "properties": {
                                 "color": {
                                   "type": "string",
@@ -3426,7 +3426,8 @@
                                   "minimum": 0,
                                   "maximum": 1
                                 }
-                              }
+                              },
+                              "description": "A soft colored glow around the note's shape, or null to remove it."
                             },
                             "fontWeight": {
                               "type": "integer",
@@ -3611,8 +3612,8 @@
                                       },
                                       "display": {
                                         "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 80
+                                        "maxLength": 80,
+                                        "minLength": 1
                                       },
                                       "status": {
                                         "type": "string",
@@ -3972,17 +3973,16 @@
                                     "name",
                                     "d"
                                   ],
-                                  "description": "A custom shape: one SVG path (several closed parts and holes allowed, no markup), as shapes.generate or shapes.list return it.",
                                   "properties": {
                                     "name": {
                                       "type": "string",
-                                      "minLength": 1,
-                                      "maxLength": 60
+                                      "maxLength": 60,
+                                      "minLength": 1
                                     },
                                     "d": {
                                       "type": "string",
-                                      "minLength": 1,
                                       "maxLength": 8000,
+                                      "minLength": 1,
                                       "description": "Path data: commands and plain numbers only."
                                     },
                                     "fillRule": {
@@ -3999,7 +3999,6 @@
                                       "required": [
                                         "id"
                                       ],
-                                      "description": "The shape library entry it came from.",
                                       "properties": {
                                         "id": {
                                           "type": "string",
@@ -4009,9 +4008,11 @@
                                           "type": "string",
                                           "maxLength": 60
                                         }
-                                      }
+                                      },
+                                      "description": "The shape library entry it came from."
                                     }
-                                  }
+                                  },
+                                  "description": "A custom shape: one SVG path (several closed parts and holes allowed, no markup), as shapes.generate or shapes.list return it."
                                 }
                               ],
                               "description": "A shape registered with the engine (custom shapes read back as custom:<name>)."
@@ -4191,7 +4192,8 @@
                                   },
                                   "color": {
                                     "type": "string",
-                                    "maxLength": 64
+                                    "maxLength": 64,
+                                    "description": "A CSS color, such as #336699."
                                   },
                                   "weight": {
                                     "type": "string",
@@ -4306,7 +4308,6 @@
                                 "type",
                                 "stops"
                               ],
-                              "description": "A linear or radial gradient fill with 2 to 8 stops, or null to remove it. It wins over backgroundColor, which stays the plain fallback color (text contrast and flat exports use it).",
                               "properties": {
                                 "type": {
                                   "type": "string",
@@ -4314,36 +4315,6 @@
                                     "linear",
                                     "radial"
                                   ]
-                                },
-                                "angle": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 359
-                                },
-                                "center": {
-                                  "type": "object",
-                                  "additionalProperties": false,
-                                  "required": [
-                                    "x",
-                                    "y"
-                                  ],
-                                  "properties": {
-                                    "x": {
-                                      "type": "number",
-                                      "minimum": 0,
-                                      "maximum": 1
-                                    },
-                                    "y": {
-                                      "type": "number",
-                                      "minimum": 0,
-                                      "maximum": 1
-                                    }
-                                  }
-                                },
-                                "radius": {
-                                  "type": "number",
-                                  "minimum": 0.05,
-                                  "maximum": 1.5
                                 },
                                 "stops": {
                                   "type": "array",
@@ -4375,8 +4346,39 @@
                                       }
                                     }
                                   }
+                                },
+                                "angle": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 359
+                                },
+                                "center": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "x",
+                                    "y"
+                                  ],
+                                  "properties": {
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  }
+                                },
+                                "radius": {
+                                  "type": "number",
+                                  "minimum": 0.05,
+                                  "maximum": 1.5
                                 }
-                              }
+                              },
+                              "description": "A linear or radial gradient fill with 2 to 8 stops, or null to remove it. It wins over backgroundColor, which stays the plain fallback color (text contrast and flat exports use it)."
                             },
                             "elevation": {
                               "type": [
@@ -4412,7 +4414,6 @@
                                 "radius",
                                 "opacity"
                               ],
-                              "description": "A soft colored glow around the note's shape {color, radius 1 to 60, opacity 0 to 1}, or null to remove it.",
                               "properties": {
                                 "color": {
                                   "type": "string",
@@ -4429,7 +4430,8 @@
                                   "minimum": 0,
                                   "maximum": 1
                                 }
-                              }
+                              },
+                              "description": "A soft colored glow around the note's shape {color, radius 1 to 60, opacity 0 to 1}, or null to remove it."
                             },
                             "fontWeight": {
                               "type": "integer",
@@ -4623,8 +4625,8 @@
                                       },
                                       "display": {
                                         "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 80
+                                        "maxLength": 80,
+                                        "minLength": 1
                                       },
                                       "status": {
                                         "type": "string",
@@ -4841,7 +4843,6 @@
                                   "required": [
                                     "type"
                                   ],
-                                  "description": "colors (spaced evenly) or stops (each at its own offset); stops win when both are given.",
                                   "properties": {
                                     "type": {
                                       "type": "string",
@@ -4905,7 +4906,8 @@
                                       "maximum": 359,
                                       "description": "Degrees, as CSS: 0 runs bottom to top, 90 left to right. Linear only."
                                     }
-                                  }
+                                  },
+                                  "description": "colors (spaced evenly) or stops (each at its own offset); stops win when both are given."
                                 },
                                 "picture": {
                                   "type": "object",
@@ -4943,7 +4945,6 @@
                                   "required": [
                                     "opacity"
                                   ],
-                                  "description": "Paper grain over the background. 0.05 to 0.1 reads as print.",
                                   "properties": {
                                     "opacity": {
                                       "type": "number",
@@ -4961,7 +4962,8 @@
                                       "minimum": 0,
                                       "maximum": 9999
                                     }
-                                  }
+                                  },
+                                  "description": "Paper grain over the background. 0.05 to 0.1 reads as print."
                                 },
                                 "glows": {
                                   "type": "array",
@@ -4976,13 +4978,16 @@
                                       "color",
                                       "opacity"
                                     ],
-                                    "description": "A soft radial glow on the background, its center and radius in canvas units.",
                                     "properties": {
                                       "x": {
-                                        "type": "number"
+                                        "type": "number",
+                                        "minimum": -1000000,
+                                        "maximum": 1000000
                                       },
                                       "y": {
-                                        "type": "number"
+                                        "type": "number",
+                                        "minimum": -1000000,
+                                        "maximum": 1000000
                                       },
                                       "radius": {
                                         "type": "number",
@@ -4999,7 +5004,8 @@
                                         "minimum": 0,
                                         "maximum": 1
                                       }
-                                    }
+                                    },
+                                    "description": "A soft radial glow on the background, its center and radius in canvas units."
                                   }
                                 }
                               }
@@ -5055,10 +5061,7 @@
                                     },
                                     "background": {
                                       "type": "object",
-                                      "description": "The background beside bg: {gradient} or {picture}, as background takes them.",
                                       "additionalProperties": false,
-                                      "minProperties": 1,
-                                      "maxProperties": 1,
                                       "properties": {
                                         "gradient": {
                                           "type": "object",
@@ -5066,7 +5069,6 @@
                                           "required": [
                                             "type"
                                           ],
-                                          "description": "colors (spaced evenly) or stops (each at its own offset); stops win when both are given.",
                                           "properties": {
                                             "type": {
                                               "type": "string",
@@ -5130,7 +5132,8 @@
                                               "maximum": 359,
                                               "description": "Degrees, as CSS: 0 runs bottom to top, 90 left to right. Linear only."
                                             }
-                                          }
+                                          },
+                                          "description": "colors (spaced evenly) or stops (each at its own offset); stops win when both are given."
                                         },
                                         "picture": {
                                           "type": "object",
@@ -5162,7 +5165,10 @@
                                             }
                                           }
                                         }
-                                      }
+                                      },
+                                      "description": "The background beside bg: {gradient} or {picture}, as background takes them.",
+                                      "minProperties": 1,
+                                      "maxProperties": 1
                                     }
                                   }
                                 }

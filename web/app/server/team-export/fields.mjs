@@ -25,7 +25,7 @@ const SLATE = {
 
 const OPTIONS = {
   // what the canvas stores with a slate (the engine's own list: slateboxjs core/Serialization.ts serializeSlateOptions)
-  name: text(2000), description: words, containerStyle: isPlain, viewPort: isPlain, defaultLineColor: text(200), style: isPlain, styleOriginal: isPlain,
+  name: text(2000), description: words, containerStyle: isPlain, viewPort: isPlain, defaultLineColor: text(200), style: isPlain, styleOriginal: isPlain, space3d: isPlain,
   nodeOrder: list, layoutType: either(text(40), isPlain), disableAutoLayoutOfManuallyPositionedNodes: flag, useLayoutQuadrants: flag, useLayoutQuandrants: flag,
   mindMapMode: flag, autoResizeNodesBasedOnText: flag, autoEnableDefaultFilters: flag, followMe: flag, isLocked: flag,
   enabled: flag, allowDrag: flag, showbirdsEye: flag, sizeOfbirdsEye: number, showMultiSelect: flag, showZoom: flag, showUndoRedo: flag, showStatus: flag, showLocks: flag,
@@ -66,7 +66,9 @@ const OURS = {
   library: new Set(),
   slates: new Set(['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'projectId', 'sharingRevision', 'archivedDate',
     // which hidden notes its picture was made without: this server's own word, so until it makes the picture again a slate that hides some shows none
-    'previewHid']),
+    'previewHid',
+    // what this server knows of its own pages and saves: a room's clock, and the sizes an older page took away
+    'roomTime', 'solidGone']),
   options: new Set(['id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isPublic', 'isUnlisted', 'searchName', 'searchText', 'searchDescription', 'accessKey', 'url_name', 'urlName',
     'container', 'instance', 'collabBaseline', 'isTemplate', 'templateApproved', 'isFeatured', 'isCommunity', 'isSharing', 'allowCollaboration']),
   comments: new Set(['_id', 'slateId', 'createdByUserId']),

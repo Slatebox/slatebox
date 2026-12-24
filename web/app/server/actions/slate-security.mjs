@@ -12,6 +12,7 @@ import { slateForReader } from '../common/slate-for-reader.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { splitRunPlan } from '../common/solid-fields.mjs'
 import {
   AT_REST, AUTH, CARRIES, DATA_CLASSES, ELEMENTS, IN_TRANSIT, PROTOCOLS, SECURITY_LIMITS,
   SecurityError, applySecurityPatch, canonicalSecurity, lineSummary, readSecurity, securityReport, slateParts,
@@ -83,7 +84,7 @@ function plainSlate(slate) {
 
 async function recordRuns(deps, principal, slate, revision, applied, { idempotencyKey, now, message, replaced = {} }) {
   const at = now()
-  for (const [index, { materializedPlan, report }] of applied.entries()) {
+  for (const [index, { materializedPlan, report, slate: drawn }] of applied.entries()) {
     await deps.operationRuns.insertAsync({
       userId: principal.userId,
       tokenId: principal.tokenId,
@@ -91,7 +92,7 @@ async function recordRuns(deps, principal, slate, revision, applied, { idempoten
       slateShareId: slate.shareId,
       idempotencyKey: index === 0 ? idempotencyKey || null : null,
       revision,
-      plan: materializedPlan,
+      ...splitRunPlan(materializedPlan, drawn),
       userMessage: message,
       report,
       ...(index === 0 && replaced),

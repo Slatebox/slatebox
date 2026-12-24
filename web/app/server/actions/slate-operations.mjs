@@ -16,6 +16,8 @@ import { isWorkshopOperation } from '../workshop-operation-api.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { applyAddComponent, isAddComponentPlan } from './component-add-op.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
+import { fieldsDiff, realSizeSentence, solidsRefusal, space3dOf, splitRunPlan } from '../common/solid-fields.mjs'
 import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { conflictWords, SlateSaveConflict } from '../slate-save-core.mjs'
@@ -45,6 +47,8 @@ export const SLATE_OPTION_PATHS = {
   defaultLineColor: 'options.defaultLineColor',
   // an infographic's record (engine keys/slate.ts infographic; docs/infographics-contract.md §2.3)
   infographic: 'options.infographic',
+  // the slate's real size and 3D ({v, mmPerUnit, unit, thickness})
+  space3d: 'options.space3d',
 }
 
 // Slate keys only an undo or redo of a caller's own edit writes back (slates.undo after
@@ -160,7 +164,8 @@ export async function showAgent(principal, slate, body, deps) {
 export const EXPECTED_REVISION_REQUIRED =
   'expectedRevision is required: send the revision slates.get returned (GET /api/v1/slates/{shareId}). A workshop or map edit carries it in its plan operation instead.'
 // unset: an undo or redo (stepOf) may take a line's label position or size off again (CONNECTOR_UNSET_KEYS).
-function applyPlanTo(deps, target, plan, userMessage, requireMatches, unset = false) {
+// engine: more of the engine's options (noteLeast, for a plan that is neither an undo nor kept).
+function applyPlanTo(deps, target, plan, userMessage, requireMatches, unset = false, engine = noteLeast()) {
   // A video note's poster must be a picture this app stored: never another host's address (every
   // viewer's browser would fetch it) nor another path on the app.
   if (deps.posterAllowed && postersIn(plan).some((poster) => !deps.posterAllowed(poster)))
@@ -176,7 +181,7 @@ function applyPlanTo(deps, target, plan, userMessage, requireMatches, unset = fa
     throw problem(400, 'invalid_operation_plan', 'A background picture is an https address or a picture a person uploaded to Slatebox (/files/...).')
   try {
     // A save refuses an operation that matched nothing (409 no_match); a preview reports it.
-    return deps.applySlateOperationPlanToJSON(target, plan, { userMessage, requireMatches, ...(unset && { unset: true }) })
+    return deps.applySlateOperationPlanToJSON(target, plan, { ...engine, userMessage, requireMatches, ...(unset && { unset: true }) })
   } catch (error) {
     // The engine's own refusals (no_match, id_taken, connector_limit, ambiguous_selector)
     // carry a status, a code and details; the caller reads them as sent.
@@ -231,6 +236,11 @@ function applyOrRefuseDeleted(apply, target, current, plan, expected) {
   refuseDeleted(current, plan, expected, applied.report?.created)
   return applied
 }
+/** A caller's own plan that sets anything for 3D is refused while 3D is off (solids/flag.mjs). */
+function refuseSolidsWhileOff(plan) {
+  const off = solidsRefusal(plan)
+  if (off) throw problem(off.status, off.code, off.message)
+}
 
 // What a save left out, in its words, with what a caller may do about a drawing that is more than a slate draws at once.
 const USE_LESS = ' Use fewer copies, patterns, masks or clips, or a smaller drawing.'
@@ -273,7 +283,9 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
   // update_slate never writes it (it could approve its own numbers or reset the hero count).
   if (principal.kind === 'agent' && !recordWrite && !attribution?.kept && !stepOf && (plan?.operations || []).some((op) => op?.kind === 'update_slate' && op.changes && Object.hasOwn(op.changes, 'infographic')))
     throw problem(403, 'infographic_record', 'An infographic changes through infographics.update (update_infographic), not update_slate.')
-  const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview', Boolean(stepOf))
+  // (what was stored or suggested while 3D was on still goes back, or lands, with it off)
+  if (!attribution && !stepOf) refuseSolidsWhileOff(plan)
+  const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview', Boolean(stepOf), attribution || stepOf ? {} : noteLeast())
   // built: the revision the plan was applied on, when newer than the one the caller read.
   // refused: the drawings that can't be read, which the save leaves out (common/plain-stored.mjs).
   const respond = (result, revision, built = expectedRevision, refused = null) => ({
@@ -294,6 +306,8 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
         // A slate key the engine accepts but this route cannot save is a contract gap, not a silent no-op.
         if (!path) throw problem(500, 'unsaved_slate_key', `The slate key ${key} cannot be saved by this server.`)
         set[path] = path.split('.').reduce((value, part) => value?.[part], applied.slate)
+        // Taken off again: stored as null, which reads as none (an undefined in $set is dropped, and would leave it).
+        if (key === 'space3d') set[path] ??= null
         // A slate that wears a style keeps its background in the style's record too (the engine
         // writes overrides.bg and overrides.background), so Revert to original and the style worn
         // again keep it: the record is saved with it.
@@ -364,7 +378,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     slateShareId: slate.shareId,
     idempotencyKey: idempotencyKey || null,
     revision: saved.revision,
-    plan: result.materializedPlan,
+    ...splitRunPlan(result.materializedPlan, result.slate),
     userMessage,
     report: result.report,
     response: { ...response, mode },
@@ -383,7 +397,8 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
 }
 
 // Slate settings are not suggested (there is no ghost of a background): a person changes them, or
-// an agent a person lets edit directly.
+// an agent a person lets edit directly. One is held with the agent's notes: the slate's real size and 3D
+// (space3d), which its measured parts mean nothing without. The waiting card says so.
 const SETTINGS_NEED_DIRECT =
   'Slate settings (update_slate) are changed by a person, or by an agent a person lets edit directly. Suggest notes and lines instead.'
 
@@ -397,7 +412,9 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   const { plan, userMessage = '', expectedRevision } = input
   if (expectedRevision === undefined)
     throw problem(400, 'invalid_request', EXPECTED_REVISION_REQUIRED, { details: { field: 'expectedRevision' } })
-  if ((plan?.operations || []).some((operation) => operation?.kind === 'update_slate'))
+  refuseSolidsWhileOff(plan)
+  const settingOps = (plan?.operations || []).filter((operation) => operation?.kind === 'update_slate')
+  if (settingOps.some(({ changes }) => !changes || Object.keys(changes).join() !== 'space3d'))
     throw problem(409, 'needs_direct_edit', SETTINGS_NEED_DIRECT)
   const store = deps.suggestions
   const own = (await store.list(slate._id)).filter((action) => action.agentId === who.agentId)
@@ -405,7 +422,7 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   let applied
   try {
     applied = applyOrRefuseDeleted((target) => applyPlanTo(deps, target, plan, userMessage, true), base, slate, plan, expectedRevision)
-    const checked = await deps.saveCore.check({ current: slate, set: { nodes: applied.slate.nodes }, expectedRevision })
+    const checked = await deps.saveCore.check({ current: slate, set: { nodes: applied.slate.nodes, ...(settingOps.length && { 'options.space3d': applied.slate.options?.space3d ?? null }) }, expectedRevision })
     refuseLeftOut(checked?.refused, base, applied.slate)
   } catch (error) {
     if (error?.code === 'slate_changed') throw problem(409, 'slate_changed', error.message, { details: error.details })
@@ -414,7 +431,11 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   const message = applied.materializedPlan.message || userMessage
   // input.settings: slate settings held with the suggestion, saved when a person keeps it (server callers only)
   const settings = Array.isArray(input.settings) && input.settings.length ? input.settings : null
-  const { action, changedEarlier } = await store.suggest(principal, slate, { base, after: applied.slate, message, identity: who, settings })
+  // The real size this plan sets, as the change from what the slate stores now (base may hold a size of the agent's own
+  // that still waits): null when the plan sets none, or sets what is there already.
+  const wanted = settingOps.length ? space3dOf(applied.slate) : null
+  const space3d = settingOps.length ? fieldsDiff(space3dOf(slate), wanted) : undefined
+  const { action, changedEarlier, heldSize } = await store.suggest(principal, slate, { base, after: applied.slate, message, identity: who, settings, space3d })
   // Shown only to the person who asked (action.onlyFor): its pointer, which every screen draws, says
   // neither the answer's words nor where its ghosts are.
   const onlyAsker = Boolean(action?.onlyFor)
@@ -431,6 +452,7 @@ export async function suggestToCanvas(principal, input, ctx, who) {
       ? `Suggested on the slate: ${action.summary}, shown only to the person who asked, for them to keep or discard. Nothing is saved until then; the new notes' ids work in your next edit.`
       : `Suggested on the slate: ${action.summary}, shown live to everyone there for a person to keep or discard. Nothing is saved until then; the new notes' ids work in your next edit.`
     : changedEarlier ? 'Your waiting suggestions were changed.' : 'Nothing to suggest: the edit changes nothing.'
+  if (heldSize) said += ` ${realSizeSentence(heldSize)}`
   // Suggested on the slate as it is now, newer than the revision the caller read.
   if (action && (slate.revision ?? 0) > expectedRevision) said = rebasedWords(said, expectedRevision, slate.revision ?? 0)
   return {
@@ -458,6 +480,8 @@ const toCanvasCore = (plan) => !isAddComponentPlan(plan) && !(Array.isArray(plan
 function withGrammar(handler) {
   return async (principal, sent, ctx) => {
     const slate = ctx.resource
+    // before the grammar, which would answer a key it does not know in words of its own
+    if (toCanvasCore(sent.plan)) refuseSolidsWhileOff(sent.plan)
     const input = isAddComponentPlan(sent.plan) ? sent : readGrammar(sent, slate)
     try {
       return await handler(principal, input, ctx)
@@ -549,7 +573,7 @@ export default defineAction({
       // breaks, and each note it places is as tall as its words, the notes below flowed down so none
       // overlaps (model-plan-fit.mjs).
       // (with the applier the edit itself is made with: a copy refused over a color would leave the drawing where it is)
-      const onCopy = (plan) => ctx.deps.applySlateOperationPlanToJSON(structuredClone({ ...slate, nodes: slate.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { requireMatches: false })
+      const onCopy = (plan) => ctx.deps.applySlateOperationPlanToJSON(structuredClone({ ...slate, nodes: slate.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { ...noteLeast(), requireMatches: false })
       // Its slips with one meaning only (an id written as "id", a shape or a look the canvas names another way or
       // does not have) are mended first, so a draft is not refused, and its repair paid for, over a word (model-plan-mend.mjs).
       const mended = mendModelPlan(inputs.plan)

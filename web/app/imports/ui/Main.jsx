@@ -652,7 +652,11 @@ export default function Main() {
       sx={{
         display: 'flex',
         height: '100vh',
+        // The page beside a slate reaches 64px past the foot (MainPaper: a screen's height, under the header). hidden can
+        // still be scrolled, by a focus, a find in the page or anything brought into view, and nothing scrolled it back:
+        // the slate stood under the header with an empty strip below. clip cannot be.
         overflow: 'hidden',
+        '@supports (overflow: clip)': { overflow: 'clip' },
         position: 'fixed',
         width: '100%',
         top: 0,

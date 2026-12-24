@@ -5,7 +5,7 @@
 // administrator's removals (repoMap.admin.*). Its indexes are declared in server/indexes/repo-maps.mjs.
 // Off until settings.repoMap.on or SLATEBOX_REPO_MAP (imports/api/common/repo-map/setting.mjs); docs/repo-maps.md.
 /* global Assets */
-import { applyPlanToJSON } from 'slateboxjs/operations'
+import { applyNewPlan } from '../common/apply-plan.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { check, Match } from 'meteor/check'
@@ -141,7 +141,7 @@ Meteor.methods({
       const words = answer.state === 'problem' ? problemWords(answer.code, answer.retryAfter) : 'There is nothing to copy yet. Open the map and try again.'
       throw new Meteor.Error('no-map', words)
     }
-    const content = slateContent(answer.value.map, { apply: applyPlanToJSON, origin: origin(), layout: answer.value.layouts.wide })
+    const content = slateContent(answer.value.map, { apply: applyNewPlan, origin: origin(), layout: answer.value.layouts.wide })
     const shareId = await createWorkshopSlate(user, content, `map-${user._id}-${input.requestId}`, 'repo-map')
     growth.anonymousStep({ step: 'map-copy', headers: this.connection?.httpHeaders || {} }).catch(() => {})
     return shareId

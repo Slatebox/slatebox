@@ -19,6 +19,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
 import InsertChartOutlinedIcon from '@mui/icons-material/InsertChartOutlined'
+import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
 import CONSTANTS from '../../../api/common/constants'
 import useOutsideSearch, { SEARCH_NOT_HERE, slateHere } from './useOutsideSearch'
 import { FONTS, effectName, offeredKeyFont } from '../../../api/common/note-style.mjs'
@@ -27,10 +28,10 @@ const ICONS = {
   border: BorderStyleIcon, alignment: FormatAlignCenterIcon, font: TextFieldsIcon, picture: ImageOutlinedIcon,
   effects: AutoAwesomeMotionIcon, link: LinkIcon, locked: LockOutlinedIcon, order: FlipToFrontIcon,
   duplicate: ContentCopyIcon, 'copy-style': BrushOutlinedIcon, 'paste-style': FormatPaintIcon,
-  'copy-picture': PhotoCameraOutlinedIcon, 'selection-svg': CodeIcon, behaviour: SettingsOutlinedIcon, security: ShieldOutlinedIcon, infographic: InsertChartOutlinedIcon,
+  'copy-picture': PhotoCameraOutlinedIcon, 'selection-svg': CodeIcon, behaviour: SettingsOutlinedIcon, security: ShieldOutlinedIcon, infographic: InsertChartOutlinedIcon, solid: LayersOutlinedIcon,
 }
 // Rows that open a list of their own (the rest act at once).
-const OPENS = new Set(['border', 'alignment', 'font', 'picture', 'effects', 'link', 'order', 'security'])
+const OPENS = new Set(['border', 'alignment', 'font', 'picture', 'effects', 'link', 'order', 'security', 'solid'])
 
 /** The rows of More, each with its current value. */
 export function MoreRows({ rows, open, onRow }) {

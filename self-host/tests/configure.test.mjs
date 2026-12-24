@@ -345,6 +345,16 @@ test('a team address: the phone app on, sign-up by invitation, Keycloak console 
   assert.match(run.log, /Sign-up: +by invitation only/)
 })
 
+test('3D is off, SLATEBOX_SETTINGS turns it on, and SLATEBOX_3D is no setting of the container: the docs name the first', async () => {
+  assert.equal(appSettings(await configure({})).solids, undefined)
+  const on = await configure({ SLATEBOX_SETTINGS: '{"solids":{"on":true}}' })
+  assert.equal(on.code, 0, on.log)
+  assert.deepEqual(appSettings(on).solids, { on: true })
+  const refused = await configure({ SLATEBOX_3D: '1' })
+  assert.notEqual(refused.code, 0)
+  assert.match(refused.log, /Unknown setting SLATEBOX_3D/)
+})
+
 test('SLATEBOX_MOBILE=off and SLATEBOX_SIGNUP=open win on a team address; SLATEBOX_SETTINGS may name the app but not switch phones on', async () => {
   const run = await configureTunnel({
     SLATEBOX_URL: 'https://acme.slatebox.team', SLATEBOX_TUNNEL_TOKEN: TUNNEL_TOKEN, SLATEBOX_MOBILE: 'off', SLATEBOX_SIGNUP: 'open',

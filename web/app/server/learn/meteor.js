@@ -48,7 +48,7 @@ import { createCompiledFallback } from './course-compiled.mjs'
 import { setLibraryCourses } from '../library/course-hooks.mjs'
 import { setLibraryPackageHooks } from '../library/package-hooks.mjs'
 import { COMPILE_VERSION, createCourseImporter, createCourseSource } from './course-import.mjs'
-import { applyPlanToJSON } from 'slateboxjs/operations'
+import { applyNewPlan } from '../common/apply-plan.mjs'
 import { validateWorkshop, gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import req from '../methods/ai/req'
@@ -185,7 +185,7 @@ const certificates = Object.assign(createCertificates({
 const slateIO = createSlateIO({
   // read when called, as the other services here are (the save core loads with the slate methods)
   saveCore: { save: (request) => slateSaveCore.save(request) },
-  applyPlan: applyPlanToJSON,
+  applyPlan: applyNewPlan,
   validate: validateWorkshop,
   samples: catalogSamples,
   removeSlate: (principal, slate) => trash.put(slate, { by: principal?.userId || null }),
@@ -346,7 +346,7 @@ export const coursePublisher = createCoursePublisher({
   keys,
   // read when called: methods/slates.js loads its own dependencies
   generateShareId: async () => (await import('../methods/slates')).generateSlateShareId(),
-  applyPlan: applyPlanToJSON,
+  applyPlan: applyNewPlan,
   validate: validateWorkshop,
   linkTo: (shareId) => new URL(`/canvas/${shareId}`, appOrigin()).href,
   newKey: () => Random.id(8),

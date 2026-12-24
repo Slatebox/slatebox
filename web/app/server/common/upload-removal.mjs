@@ -137,7 +137,7 @@ export async function uploadKeysOfTrash(trash, rows, { breathe = () => new Promi
 }
 
 const readPath = (doc, path) => path.split('.').reduce((value, part) => (value == null ? undefined : value[part]), doc)
-const IGNORED_PATHS = new Set(['lastSaved', 'revision', 'recentTouches'])
+const IGNORED_PATHS = new Set(['lastSaved', 'revision', 'recentTouches', 'solidGone', 'roomTime'])
 
 /**
  * The upload keys a save stops using: named by the stored slate at a path the save's $set writes,

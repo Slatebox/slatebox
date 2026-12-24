@@ -13,6 +13,7 @@ import { Box, Button, ButtonBase, ButtonGroup, Dialog, Divider, IconButton, Inpu
 import MenuIcon from '@mui/icons-material/Menu'
 import CloseIcon from '@mui/icons-material/Close'
 import PlayArrow from '@mui/icons-material/PlayArrow'
+import ViewInAr from '@mui/icons-material/ViewInArOutlined'
 import ArrowDropDown from '@mui/icons-material/ArrowDropDown'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import Lock from '@mui/icons-material/Lock'
@@ -37,6 +38,7 @@ import UploadFile from '@mui/icons-material/UploadFile'
 import HowToVote from '@mui/icons-material/HowToVote'
 import LightbulbOutlined from '@mui/icons-material/LightbulbOutlined'
 import HubOutlined from '@mui/icons-material/HubOutlined'
+import { solidsHere } from '../../api/common/solids/flag.mjs'
 import { CONNECT_AGENT_WORDS } from '../../api/common/connect-agent-words.mjs'
 import HuddleUp from './HuddleUp'
 import CreativeSlate from './CreativeSlate'
@@ -341,6 +343,8 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     { key: 'mermaid', label: 'Mermaid', hint: manage ? 'Export or import a diagram' : 'Copy this slate as a diagram', icon: <AccountTree />, run: () => openMermaid('export') },
     // Your own agent on this slate over MCP (ConnectAgentSheet): for everyone, a guest and a reader too, on a phone too.
     { key: 'mcp', label: CONNECT_AGENT_WORDS.label, hint: CONNECT_AGENT_WORDS.hint, icon: <HubOutlined />, run: () => setConnectAgent(true) },
+    // The slate in 3D (where it is turned on): the zoom control's switch, for someone looking in the menu.
+    solidsHere() && slate && !overlayKind && { key: 'solid', label: 'See it in 3D', icon: <ViewInAr />, run: () => window.dispatchEvent(new CustomEvent('slatebox:solid-view', { detail: '3d' })) },
     manage && { key: 'export', label: 'Export', icon: <Download />, run: () => onOutput('export') },
     // A diagram from draw.io, Visio, Lucidchart, Excalidraw, Miro and more: onto this slate, or a new one of the person's own.
     user && !guest && { key: 'import', label: 'Import a diagram', hint: 'draw.io, Visio, Lucidchart and more', icon: <UploadFile />, run: () => openImport(true) },

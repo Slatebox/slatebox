@@ -5,7 +5,7 @@
 // (guest-client.js). An action appears here because exec-binding.mjs binds it; nothing below
 // names an action.
 import { CONTRACT_VERSION } from './registry.mjs'
-import { MAKES, listedMakes } from '../../imports/api/common/start-goals.mjs'
+import { MAKES, SOLID_MAKE, listedMakes } from '../../imports/api/common/start-goals.mjs'
 import { httpLayout, modeDescription } from './openapi.mjs'
 import { inlineRefs, resolveRef } from './schema.mjs'
 import { checkBinding } from './exec-binding.mjs'
@@ -71,6 +71,10 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // library item into a server, or the switch for it, is one step a person asks for, never part of a slate script; a line of
 // theirs would fold slates.*.
 export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics', 'learning', 'education', 'classes', 'packages'])
+// Areas whose methods are in the client, describe, REST and exec but are no typed tool yet, in any list (/mcp?tools=all too):
+// the lists stay as they are while the agent directories review them (2026-12-21, scripts/mcp-lists-frozen.test.mjs).
+// 3D's are to be typed tools once those reviews end: take the area out of here and give each action its `tool`.
+export const NOT_YET_TYPED = Object.freeze(['solids'])
 // heldTool: a method exec, describe, REST and the clients have, whose typed tool waits (no served tool list changes).
 const inExecDescription = (method) => listedForEveryone(method) && !method.heldTool && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 // The most a detailed describe answer (area, q or methods) is, in characters (about 10,000 tokens): past it, the methods
@@ -478,7 +482,7 @@ export function buildClientManifest(registry) {
     limits: publicLimits(),
     recipes: RECIPES,
     // What Slatebox makes (start-goals.mjs MAKES: the same kinds the empty slate's first turn offers), for describe's index.
-    makes: MAKES,
+    makes: methods.some((method) => method.name === 'solids.export') ? [...MAKES, SOLID_MAKE] : MAKES,
     // Each area's one-line purpose (AREA_PURPOSES), for the describe index; only the areas a method is in.
     areas: Object.fromEntries([...new Set(methods.map((method) => areaOf(method.name)))].sort().map((area) => [area, AREA_PURPOSES[area] ?? null])),
     types: Object.fromEntries([...named.entries()].sort(([a], [b]) => a.localeCompare(b))),
@@ -616,7 +620,7 @@ export { MCP_INSTRUCTIONS }
 // names is SLATEBOX_MCP_TYPED_TOOLS (core by default, all, off: listedTools); every one answers tools/call.
 // instructions go with all, instructionsCore with core, instructionsExecOnly with off (instructionsFor).
 export function renderExecTool(manifest) {
-  const typed = manifest.methods.filter(listedForEveryone).map((method) => ({ ...method.tool, method: method.name, kind: method.kind, ...(method.heldTool && { held: true }) }))
+  const typed = manifest.methods.filter((method) => listedForEveryone(method) && !NOT_YET_TYPED.includes(areaOf(method.name))).map((method) => ({ ...method.tool, method: method.name, kind: method.kind, ...(method.heldTool && { held: true }) }))
   return {
     server: { ...MCP_SERVER_INFO },
     instructions: MCP_INSTRUCTIONS,

@@ -7,7 +7,7 @@ import executeSlateOperations from '../../api/client/executeSlateOperations'
 import { drawBubble } from '../../api/client/drawBubble.mjs'
 import { bubbleOfPlan } from '../../api/common/comment-bubble.mjs'
 import { waitForRun } from '../../api/client/waitForRun.mjs'
-import { appliesToCanvas, askWhileOpen, runsSince } from '../../api/common/slate-operation-runs.mjs'
+import { appliesToCanvas, askWhileOpen, runPlan, runsSince } from '../../api/common/slate-operation-runs.mjs'
 import { exportForSave } from '../../api/client/saveSlateLite'
 import { foldIntoBase, foldOptionsIntoBase, optionsOfPlan, removedByRun } from '../../api/common/slate-save-patch.mjs'
 import { isOwnRun } from '../../api/client/ownRuns.mjs'
@@ -67,14 +67,14 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           // changed meanwhile is theirs to save), and of its settings only those the run's plan changes (an
           // infographic's record, a background), so a setting the person changes while it is drawn is still sent.
           const before = slate.saveBase ? notesAsText(slate) : null
-          const settings = optionsOfPlan(run.plan)
+          const settings = optionsOfPlan(runPlan(run))
           const settingsBefore = slate.saveBase && settings.size ? exportForSave(slate).options || {} : null
           let drawing
           try {
             drawing = bubble ? drawBubble(slate, bubble) : executeSlateOperations({
               as: own ? 'own' : 'others',
               slate,
-              plan: run.plan,
+              plan: runPlan(run),
               userMessage: run.userMessage || '',
               // A saved run's plan is already carried out: ids it names that
               // this canvas already holds were made by that run.
@@ -98,9 +98,10 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
             // eslint-disable-next-line no-console
             console.warn('A replayed slate operation run stopped drawing; drawing the next one.')
           }
+          slate.onRunDrawn?.() // 3D reads the slate again (SolidStage)
           if (before && slate.saveBase) {
             const after = exportForSave(slate).nodes || []
-            const removed = removedByRun(run.plan, [...before.values()].map((note) => JSON.parse(note)), after)
+            const removed = removedByRun(runPlan(run), [...before.values()].map((note) => JSON.parse(note)), after)
             const drawn = after.filter((note) => before.get(note?.options?.id) !== JSON.stringify(note))
             const added = drawn.map((note) => note?.options?.id).filter((one) => one && !slate.saveBase.notes.has(one))
             foldIntoBase(slate.saveBase, drawn, removed)

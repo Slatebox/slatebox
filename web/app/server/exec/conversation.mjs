@@ -15,7 +15,7 @@ import { nativeCanvasDraft } from '../../imports/api/common/native-canvas-conver
 import { draftToPlan } from '../../imports/api/common/canvas-draft-plan.mjs'
 import { lineRequest } from '../../imports/api/common/line-requests.mjs'
 import { previewCanvasOf } from '../../imports/api/common/conversation-preview.mjs'
-import { applyPlanToJSON } from 'slateboxjs/operations'
+import { applyNewPlan } from '../common/apply-plan.mjs'
 import { deriveKey, newExecId as defaultExecId } from './keys.mjs'
 import { execChat } from '../methods/ai/exec-chat.mjs'
 import { bracketDrawing, bracketWhy, placeholderDrawing, placeholderWhy, unbracketOperations } from '../../imports/api/common/draft-placeholders.mjs'
@@ -141,7 +141,7 @@ export function canvasOfWrites(board, writes, shareId) {
     for (const { method, input, body } of writes) {
       // an infographic made or changed on this slate (infographics.create, update) previews its operations the same way
       if (!PREVIEWED.includes(method) || input?.shareId !== shareId || !Array.isArray(body?.operations)) return null
-      slate = applyPlanToJSON(slate, { message: body.message || 'Preview', operations: body.operations }, { requireMatches: false }).slate
+      slate = applyNewPlan(slate, { message: body.message || 'Preview', operations: body.operations }, { requireMatches: false }).slate
     }
     const nodes = slate.nodes.filter((node) => !before.has(node.options?.id))
     const links = []

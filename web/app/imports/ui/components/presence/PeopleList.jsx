@@ -2,9 +2,14 @@
 // On a phone viewing the slate it lists the agents too, each with who added it and what it is doing.
 import React from 'react'
 import Box from '@mui/material/Box'
+import ButtonBase from '@mui/material/ButtonBase'
 import Popover from '@mui/material/Popover'
 import { agentColor } from '../AgentPresenceListener'
 import { AgentMark, PersonMark } from './marks'
+import { solidsHere } from '../../../api/common/solids/flag.mjs'
+
+// solids/page.mjs VIEW_EVENT, written out: this list loads with the slate and 3D's words do not.
+const VIEW_EVENT = 'slatebox:solid-view'
 
 const headSx = (colors) => ({ m: 0, px: 1, pt: 0.75, pb: 0.5, fontSize: 12, fontWeight: 600, color: colors.ink2 })
 const rowSx = { display: 'flex', alignItems: 'center', gap: 1, px: 1, py: 0.625, fontSize: 13.5 }
@@ -24,6 +29,10 @@ export default function PeopleList({ anchorEl, open, onClose, people, rows = [],
             <PersonMark person={person} colors={colors} size={24} />
             <Box component="span" sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{person.name}</Box>
             {person.speaking && <Box component="span" sx={{ ml: 'auto', fontSize: 12, color: colors.ink2 }}>speaking</Box>}
+            {person.solid && solidsHere() && (
+              <ButtonBase data-join-solid="" aria-label={`${person.name} is in 3D. Join in 3D`} sx={{ ml: person.speaking ? 0 : 'auto', flex: 'none', minHeight: 28, px: 1, borderRadius: 1.5, border: `1px solid ${colors.border}`, fontFamily: 'inherit', fontSize: 12, fontWeight: 600, color: 'inherit' }}
+                onClick={() => { onClose(); window.dispatchEvent(new CustomEvent(VIEW_EVENT, { detail: '3d' })) }}>Join in 3D</ButtonBase>
+            )}
           </Box>
         ))}
       </Box>

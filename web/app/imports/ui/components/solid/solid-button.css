@@ -1,0 +1,31 @@
+/* 2D | 3D in the zoom control (SolidButton.jsx), and what of the 2D canvas steps aside in 3D: said once on <html>, as
+   data-sb-solid (moving, open), so no part of the page is drawn again for it while the camera moves. */
+.slatebox-zoom-slider > .sb-solid-switch { order: 9; }
+.sb-solid-switch { display: flex; align-items: center; gap: 2px; font: 600 12px/1 'Manrope', system-ui, sans-serif; }
+.slatebox-zoom-slider > .sb-solid-switch::before { content: ''; width: 1px; height: 16px; background: var(--sb-border, #c6d1bf); margin: 0 4px 0 2px; }
+#slateCanvas > .sb-solid-switch { position: absolute; right: 16px; bottom: 21px; z-index: 1000; height: 34px; padding: 0 4px; border-radius: 18px; background: var(--sb-surface, #fffef8); color: var(--sb-ink, #193c2f); border: 1px solid var(--sb-edge, #819786); }
+.sb-solid-sides { display: inline-flex; gap: 2px; padding: 2px; border-radius: 14px; background: var(--sb-offset, #edf0e5); }
+.slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-side,
+.sb-solid-side { all: unset; box-sizing: border-box; min-width: 32px; height: 24px; padding: 0 8px; border-radius: 12px; display: inline-grid; place-items: center; font: 700 12px/1 'Manrope', system-ui, sans-serif; color: var(--sb-secondary-ink, #486351); cursor: pointer; }
+.slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-side:hover, .sb-solid-side:hover { color: var(--sb-ink, #193c2f); }
+.slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-side[aria-pressed='true'],
+.sb-solid-side[aria-pressed='true'] { background: var(--sb-surface, #fffef8); color: var(--sb-ink, #193c2f); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16); }
+.sb-solid-side:focus-visible { outline: 2px solid var(--sb-focus, #1f6feb); outline-offset: 1px; }
+.sb-solid-side[aria-busy] { position: relative; color: transparent !important; }
+.sb-solid-side[aria-busy]::after { content: ''; position: absolute; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--sb-secondary-ink, #486351); border-top-color: transparent; animation: sb-solid-turn 0.7s linear infinite; }
+@keyframes sb-solid-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .sb-solid-side[aria-busy]::after { animation-duration: 2.4s; } }
+.sb-solid-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* A phone's column: one more 40px button at its foot. */
+.sb-solid-switch[data-phone] { flex-direction: column; }
+.slatebox-zoom-slider > .sb-solid-switch[data-phone]::before { width: 20px; height: 1px; margin: 2px 0; }
+.sb-solid-switch[data-phone] .sb-solid-side.sb-solid-side { width: 40px; height: 40px; padding: 0; font-size: 13px; color: var(--sb-ink, #193c2f); }
+
+/* In 3D the control is 3D's, and the tools that draw in 2D are out of the way. */
+html[data-sb-solid] .slatebox-zoom-slider > :not(.sb-solid-switch) { display: none !important; }
+html[data-sb-solid] .slatebox-zoom-slider > .sb-solid-switch::before { display: none; }
+html[data-sb-solid] :is(.sb-add-dock, .sb-style-layer, .sb-style-layer *, .sb-ink, .sb-line-tool-status, .slateboxjs-birdseye, [data-slate-welcome], [data-drill-hint]) { visibility: hidden !important; pointer-events: none !important; }
+html[data-sb-solid] .sb-canvas-bar .sb-add { display: none; }
+/* The canvas is covered: once the camera rests it is not drawn at all. */
+html[data-sb-solid='open'] #slateCanvas > :not(.slatebox-zoom-slider, .sb-undo-redo, .sb-solid-switch) { visibility: hidden; }

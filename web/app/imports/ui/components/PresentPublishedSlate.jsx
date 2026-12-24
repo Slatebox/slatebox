@@ -28,12 +28,13 @@ import { PHONE_QUERY, phoneAskShown } from './presentations/presenterBar.mjs'
 import { PlayLoading } from './SlateLoading'
 import { PLAY_BG, PLAY_INK } from './library/playLoading.mjs'
 import { plainBackground } from '../../api/common/svg-values.mjs'
+import { solidsHere } from '../../api/common/solids/flag.mjs'
 
 // load: where the deck comes from (default: the slate's published presentation); a library item's Play hands in its own.
 const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId, asPublished: true })
 
 // loadingLabel: what a screen reader hears while it loads (a library item says what it is: "Loading infographic")
-// ending({ replay }): what the deck's last step shows over the stage once the viewer gets there (a library item's next
+// ending({ replay }): what the bar shows on the deck's last step once the viewer gets there (a library item's next
 // step, LibraryNext.jsx LibraryPlayEnd); nothing by default.
 // copyTo: a library deck's Copy this, beside "Made with Slatebox" (Present.jsx libraryCopyPath); none for a slate's own.
 export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation', ending = null, copyTo = null }) {
@@ -164,6 +165,9 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
     <Typography sx={{ mt: 1 }}>Ask the presenter for a published presentation link.</Typography>
   </Box>
 
+  // the last step of a deck of more than one, once drawn: the page's ending (a library item's next step). In the bar, where
+  // it covers nothing of the step; over the stage, as before, where 3D is not turned on.
+  const atLast = ending && drawn && published && curPresentation.viewpoints?.length > 1 && curPresentation.currentView === curPresentation.viewpoints.length - 1
   return (
     <>
       {curPresentation.autoplayOnPublish && (
@@ -303,10 +307,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
           )}
         </>
       )}
-      {/* the last step of a deck of more than one, once drawn: the page's ending (a library item's next step) */}
-      {ending && drawn && published && !curPresentation.autoplayOnPublish && curPresentation.viewpoints?.length > 1
-        && curPresentation.currentView === curPresentation.viewpoints.length - 1
-        && ending({ replay: () => refMethods.current?.handleRestart?.() })}
+      {!solidsHere() && !curPresentation.autoplayOnPublish && atLast && ending({ replay: () => refMethods.current?.handleRestart?.() })}
       {!(drawn && published) && !stageFailed && <PlayLoading label={loadingLabel} bg={PLAY_BG} ink={PLAY_INK} fixed={false} zIndex={12} />}
       {/* "Made with Slatebox" (made-with.mjs): a published presentation is shared with whoever opens it. */}
       <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published) && askShown}
@@ -322,6 +323,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
           curPresentation.presentationControlsColorKey
         }
         showControls={!curPresentation.autoplayOnPublish}
+        ending={atLast && solidsHere() ? ending({ replay: () => refMethods.current?.handleRestart?.() }) : null}
         onReady={() => setDrawn(true)}
         onFailed={() => setStageFailed(true)}
       />

@@ -33,6 +33,7 @@ https://github.com/Slatebox/slatebox).
 | Meteor, the app's framework | MIT | `third-party/meteor-LICENSE.txt` |
 | tini, the container's init | MIT | `third-party/tini-LICENSE.txt` |
 | npm packages used by the app and the relay | Each package's own license | In each package's folder under `/opt/slatebox/app/bundle` and `/opt/slatebox/relay/node_modules` |
+| Geometry libraries inside the app's own worker files (manifold, earcut, fflate) | Apache License 2.0, ISC and MIT | in the app, `/solid/LICENSE.txt` |
 | Fonts for rendering slate images (Google Fonts families and Liberation) | SIL Open Font License 1.1 or Apache License 2.0, per family | `third-party/fonts.md` lists each family's copyright and license; `third-party/fonts-OFL-1.1.txt`, `third-party/fonts-Apache-2.0.txt`, `/usr/share/doc/fonts-liberation/copyright` |
 | Interface and note fonts (Manrope, Lora, Courier Prime, Caveat), served to browsers by the app at /fonts/ | SIL Open Font License 1.1 | each font's folder in the app (`/fonts/<family>/OFL.txt`) carries its copyright and license |
 | Ubuntu base system | Each package's own license | `/usr/share/doc/*/copyright` |

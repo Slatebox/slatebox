@@ -24,7 +24,8 @@ import { dailyCall, leavePageCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
 import { mirrorLoadedOptions } from '../../api/client/slate-load-slices.mjs'
 import addMediaNote from '../../api/client/addMediaNote'
-import saveSlateLite, { DRAWING_LEFT, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
+import saveSlateLite, { DRAWING_LEFT, drewChange, followSlate, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
+import { followNotes, hearing } from '../../api/common/came-back.mjs'
 import { flushLeave, watchLeave } from '../../api/client/leaveSave'
 import { SLATE_CLOSED } from '../../api/common/slate-closed.mjs'
 import { hiddenNotes } from '../common/hiddenNotes.mjs'
@@ -215,6 +216,7 @@ import CanvasCornerDock from '../components/CanvasCornerDock'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { CreativeStates, livePresentationTicket, NativePresentationStates } from '../../api/client/creativeSlateStates'
 import { nameTeammates, presentPeople } from '../../api/common/presence.mjs'
+import { solidsHere } from '../../api/common/solids/flag.mjs'
 import { sidePanels } from '../../api/common/side-panels.mjs'
 import SlateOutputDialog from '../components/slate/SlateOutputDialog'
 import SlateWelcome from '../components/SlateWelcome'
@@ -242,7 +244,7 @@ import LibrarySlot from '../components/library/LibrarySlot'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import ViewerCopyCard from '../components/ViewerCopyCard'
 import { huddleShownTo } from '../../api/common/huddle-visitor.mjs'
-import { copyAllowed } from '../../api/common/viewer-copy.mjs'
+import { copyAllowed, viewerCanCopy } from '../../api/common/viewer-copy.mjs'
 import { premadeBoard } from '../../api/common/own-slate-step.mjs'
 import { markOwnChange } from '../common/ownChange.mjs'
 import ViewerDwell from '../components/ViewerDwell'
@@ -282,6 +284,9 @@ const viewEvents = new Set(['onZoom', 'onCanvasMove', 'onMouseMoved', 'onCursorM
   'onFollowMeChanged', 'onSlateFollowMeChanged', 'onSlateHuddleChanged', 'onCollaborationUserCustomDataChanged',
   'onSlateChanged'])
 
+// 2D | 3D in the zoom control, where 3D is turned on (solids/flag.mjs); 3D itself comes when it is first asked for.
+const SolidButton = lazy(() => import('../components/solid/SolidButton'))
+SolidButton.what = '3D'
 // Mermaid's dialog (and the Mermaid code with it) loads only when someone opens it.
 const MermaidDialog = lazy(() => import('../components/slate/MermaidDialog'))
 MermaidDialog.what = 'Mermaid'
@@ -598,6 +603,8 @@ export default function Canvas() {
   // What is selected on the canvas and where, from the engine (contextToolbar: 'host').
   const [selectionFrame, setSelectionFrame] = React.useState(null)
   const [enteredGroup, setEnteredGroup] = React.useState(null)
+  // While 3D is open it hears of every change to the slate and of the people on it (solid/SolidStage.jsx sets it).
+  const solidFeed = React.useRef(null)
   // Nested-slate navigation: the engine asks here before it follows a note's link (onFollowLink), so a
   // link to another slate of this install opens it in place (openSlateRef, set below once rendered).
   const openSlateRef = React.useRef(null)
@@ -919,8 +926,10 @@ export default function Canvas() {
         if (!slate.current) {
           return
         }
+        solidFeed.current?.heard(pkg)
 
         if (!asEmbed && pkg.type && !viewEvents.has(pkg.type)) editsOf(id).mine(pkg)
+        if (pkg.type && !viewEvents.has(pkg.type)) drewChange(slate.current, pkg, true)
         if (pkg.type && !viewEvents.has(pkg.type)) pendingEdit = pkg
         // a guest's own first change is when the save nudge asks (GuestSaveNudge, once per slate; members never)
         markGuestEdit(id, pkg.type)
@@ -1024,13 +1033,19 @@ export default function Canvas() {
         }
       },
       onCollaborationUsersChanged: (users) => {
-        setCurrentCollaborators(presentPeople(nameTeammates(users, collaborator.current?.teamNames), collaborator.current?.personKey))
+        const named = nameTeammates(users, collaborator.current?.teamNames)
+        solidFeed.current?.users(named)
+        setCurrentCollaborators(presentPeople(named, collaborator.current?.personKey))
       },
       onCollaborationUsersRemoved: (users) => {
-        setCurrentCollaborators(presentPeople(nameTeammates(users, collaborator.current?.teamNames), collaborator.current?.personKey))
+        const named = nameTeammates(users, collaborator.current?.teamNames)
+        solidFeed.current?.users(named)
+        setCurrentCollaborators(presentPeople(named, collaborator.current?.personKey))
       },
       onCollaboration: async (pkg) => {
         if (!asEmbed && !viewEvents.has(pkg?.type)) editsOf(id).theirs(pkg)
+        if (pkg?.type && !viewEvents.has(pkg.type)) drewChange(slate.current, pkg, false)
+        solidFeed.current?.heard(pkg)
         switch (pkg.type) {
           case 'onCollaborationUserCustomDataChanged': {
             break
@@ -1336,9 +1351,11 @@ export default function Canvas() {
     setEnteredGroup(null)
 
     loadedRevision.current = Number.isInteger(sBase.revision) ? sBase.revision : 0
+    // Every change, this page's and other people's, also tells which notes go and come back (came-back.mjs).
+    const cameBack = followNotes((sBase.nodes ?? []).map((note) => note?.options?.id).filter(Boolean))
     const draw = () => createSlate(
       sBase,
-      events,
+      hearing(events, cameBack.heard),
       isNew,
       isGuest,
       currentAIContext,
@@ -1348,6 +1365,7 @@ export default function Canvas() {
     slate.current = wasMadeHere(id) ? await draw()
       : await startWait('draw', draw, { limitMs: DATA_MS, recover: null, gone: () => settledWriter.current !== settled, onStalled: () => setOpenStalled(true) })
 
+    followSlate(slate.current, cameBack)
     slate.current.nativeConversationRevision = sBase.nativeConversationRevision ?? 0
     slate.current.creativeKind = sBase.creative?.model?.kind
     // A first-run slate (methods/first-slate.js): the toolbar's one-time Share label reads it.
@@ -2712,6 +2730,13 @@ export default function Canvas() {
                 onConnect={onPhone && barEditable ? startPhoneConnect : null} connectable={phoneConnectable} />
             )}
             </Beside>
+            {/* The slate in 3D (behind its flag): the switch in the zoom control, for everyone here, and what it opens. */}
+            {solidsHere() && boardLoaded && !overlayKind && !asEmbed && slate.current && (
+              <React.Suspense fallback={null}>
+                <SolidButton key={slate.current.shareId ?? id} again={id} slate={slate.current} frame={selectionFrame} feed={solidFeed} phone={onPhone || phone}
+                  editable={barEditable} canExport={manageNow} copyable={viewerCanCopy({ isPublic: slate.current.options?.isPublic === true, allowCopy: slate.current.options?.allowCopy })} onOpenNote={(noteId) => { if (barEditable) slate.current?.v2?.getNode?.(noteId)?.editor?.startInline?.() }} />
+              </React.Suspense>
+            )}
             <Beside again={drawingLine}>
             {drawingLine && !overlayKind && !asEmbed &&
               <LineToolStatus phone={phone} onCancel={() => slate.current?.v2?.cancelLineTool?.()} />}
@@ -2966,6 +2991,7 @@ export default function Canvas() {
             }}
             getOrientation={() => slate.current.getOrientation()}
             slate={slate.current}
+            editable={barEditable}
           />
           </GuardedOpen>
           <Guarded what="The agent's request" again={id}>

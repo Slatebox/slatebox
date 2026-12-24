@@ -447,7 +447,7 @@ export function panelsStillShown({ open = null, colourTab = 'fill', moreView = n
 }
 
 /** The rows of More, each with its current value. */
-export function moreRows(nodes, { copiedStyle = null, template = false, phone = false, animations = {}, security = false, infographic = false } = {}) {
+export function moreRows(nodes, { copiedStyle = null, template = false, phone = false, animations = {}, security = false, infographic = false, solid = false } = {}) {
   const list = nodes.map(opts)
   const one = list.length === 1
   const style = selectionStyle(list)
@@ -475,6 +475,11 @@ export function moreRows(nodes, { copiedStyle = null, template = false, phone = 
   if (one && !template) rows.push({ key: 'link', label: 'Link', value: list[0].link?.show ? 'Edit' : 'Add' })
   // What the note is in security terms (a service, a data store, a trust boundary ...): security.get and .set.
   if (one && !template && security) rows.push({ key: 'security', label: 'Security', value: 'Data, encryption, sign-in' })
+  // What the note is in 3D (where it is turned on): SolidNotePanel.
+  if (solid) {
+    const kind = shared(list.map((o) => o.solidKind ?? null))
+    rows.push({ key: 'solid', label: 'Thickness and holes', value: kind.mixed ? 'Mixed' : { add: 'Solid', cut: 'Hole', flat: 'Flat' }[kind.value] ?? 'Automatic' })
+  }
   rows.push({ key: 'locked', label: 'Locked', value: style.locked.mixed ? 'Mixed' : style.locked.value ? 'On' : 'Off', toggle: true })
   rows.push({ key: 'order', label: 'Order', value: 'Front, back', divider: true })
   rows.push({ key: 'duplicate', label: 'Duplicate' })

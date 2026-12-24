@@ -6,14 +6,16 @@ import defaultShapes from './defaultShapes'
 import { dockNoteStyle, stickyNoteLook } from '../../common/noteStyle.mjs'
 import pathAtOrigin from './pathAtOrigin'
 import { BUBBLE_SIZE, bubbleOptions } from '../../../api/common/comment-bubble.mjs'
+import { withoutSolid } from '../../../api/common/solids/note-options.mjs'
 import { freeSpot, noteBoxes } from './freeSpot.mjs'
 
 /**
  * The style a new note starts from: the slate's last note of its own or, on a slate without one,
  * its new-note look (the organisation's default preset, or the default note: common/noteStyle.mjs).
+ * Never what that note is in 3D: the note added after a hole is not a hole. A copy of one is.
  */
 export function noteBase(ownNotes, noteStyle) {
-  return cloneDeep(ownNotes[ownNotes.length - 1]?.options) || dockNoteStyle(noteStyle)
+  return withoutSolid(cloneDeep(ownNotes[ownNotes.length - 1]?.options)) || dockNoteStyle(noteStyle)
 }
 
 /**

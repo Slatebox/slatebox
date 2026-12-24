@@ -44,7 +44,6 @@ import { Slatebox } from 'slateboxjs'
 import BasePresent from './presentations/BasePresent'
 import { currentPresentation, slateBackgroundColorAtom } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
-import { replaceInOwnStep } from '../../api/client/replaceSlate.mjs'
 import calculateViewpointMetrics from './presentations/calculateViewpointMetrics'
 import { presentationEmbed } from './presentations/presentationEmbed.mjs'
 import { presentationShareUrl, presentationShareLinks } from './presentations/presentationShare.mjs'
@@ -65,11 +64,12 @@ import { completeDeck, isTrivialLayout, planFailureReason, presentedDeck, publis
 import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from './presentations/presentationPushIns.mjs'
-import { hasStyleOriginal, isBakedDeck, ownLayout, ownNotesOf, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
+import { replaceInOwnStep } from '../../api/client/replaceSlate.mjs'
+import { hasStyleOriginal, isBakedDeck, ownLayout, ownNotesOf, playableDeck, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
 import { layoutOfNodes, wordless } from '../../api/common/slate-layout-core.mjs'
 import { carried, isHiddenLine, withoutMarks } from '../../api/common/hidden-lines.mjs'
 import { keptByHand } from '../../api/common/refinement-words.mjs'
-import { missingNotes, stageCopy, whenDrawn } from './presentations/stageCopy.mjs'
+import { missingNotes, sameOrient, stageCopy, whenDrawn } from './presentations/stageCopy.mjs'
 import { useCleanStage } from './presentations/useCleanStage.js'
 import { showReverted } from './presentations/revertedStage.mjs'
 import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
@@ -78,6 +78,11 @@ import StyleSheet from './presentations/StyleSheet'
 import SpeakerNotes from './presentations/SpeakerNotes'
 import PayNotice from './PayNotice'
 import { plainColor } from '../../api/common/svg-values.mjs'
+import { solidsHere } from '../../api/common/solids/flag.mjs'
+import { LiftButton, LiftOptions, liftState } from './presentations/LiftButton'
+import { drawsSolids, flatWords } from './presentations/liftLoader.mjs'
+import { liftAsk } from '../../api/common/lift-ask.mjs'
+import { keepIn3D, keyed, liftScenes, liftedSteps, stepFields, withLifts } from '../../api/common/presentation-lift.mjs'
 
 // How long the presenter waits for the AI's plan before it keeps the automatic one.
 // The server stops at 30 s (PLAN_TIME_LIMIT_MS: the model's slowest answers in a day took 24.5 s), and finds the
@@ -401,6 +406,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // A kept deck plays in its kept style, boards or not: a style the slate wears is on the
         // slate itself, so its deck is the camera over the slate's notes, lanes and cards included.
         const styledDeckOf = (saved) => (playsLook(saved, { boards: scenes.length > 0, trivial: isTrivialLayout(preziData) }) ? styledDeck(saved, preziData) : null)
+        // A kept automatic deck gives the local sequence its steps in 3D (docs/3d.md), and nothing else.
+        const in3D = (played, kept) => (solidsHere() && kept?.automatic ? keepIn3D(played, kept.viewpoints) : played)
         // The local sequence plays first; a kept deck that arrives says so (applyDeck).
         keptDeck.current = false
         // A pair of notes already has its local steps, so there is no model to wait for.
@@ -465,11 +472,13 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           let deck = savedStyled ? savedStyled.viewpoints : saved?.presentation?.viewpoints && !saved.presentation.automatic
             ? playDeck(saved.presentation.viewpoints, preziData, scenes) : []
           let name = deck.length ? saved.presentation.name || fallback.name : fallback.name
+          let unplanned = null // the kept deck of a person whose slate no agent planned
           if (!deck.length && livePlanning) {
             try {
               const result = await analyze()
               if (!isMounted) return
               if (result?.automatic) {
+                unplanned = result
                 setPlanNotice(noticeFor(result))
                 setPlanRefusal(refusalOfPlan(result))
               } else if (result) {
@@ -485,15 +494,20 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             if (!isMounted) return
             setPlanning(false)
           }
-          const viewpoints = deck.length ? deck : graphic ? graphic.steps : local ? local.viewpoints : fallback.viewpoints
-          if (!deck.length) look = localLook
+          let viewpoints = deck.length ? deck : graphic ? graphic.steps : local ? local.viewpoints : fallback.viewpoints
+          if (!deck.length) {
+            const own = in3D({ viewpoints, look: localLook }, unplanned ?? saved?.presentation)
+            if (own.viewpoints !== viewpoints) setCurPresentation((prev) => ({ ...prev, viewpoints: own.viewpoints, deckLook: own.look }))
+            ;({ viewpoints, look } = own)
+          }
           if (deck.length) {
             // The deck replaces the local sequence (see arrive).
             setCurPresentation((prev) => ({ ...prev, showNarrative: saved?.presentation?.showNarrative ?? true }))
             arrive({ name, viewpoints: look ? viewpoints : processViewpoints(viewpoints, preziData), look, kept: true }, { live: Boolean(live) })
           }
+          const fieldsOf = stepFields(viewpoints)
           // Followers get the deck with its look, and compose it over their own drawing of the slate.
-          live?.onDeck({ name, viewpoints: viewpoints.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration })), ...(look ? { style: look.style, direction: withoutMarks(look.direction) } : {}) })
+          live?.onDeck({ name, viewpoints: viewpoints.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, ...fieldsOf(step) })), ...(look ? { style: look.style, direction: withoutMarks(look.direction) } : {}) })
           return
         }
 
@@ -511,8 +525,10 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             const pictured = local && result.direction ? carryImages(local.direction, [result.direction]) : null
             if (pictured && JSON.stringify(pictured) !== JSON.stringify(local.direction)) {
               const deck = composeDeck(preziData, pictured, { style: local.style })
-              arrive({ name: result.name, viewpoints: deck.steps, look: { direction: pictured, style: deck.style } })
+              arrive({ name: result.name, ...in3D({ viewpoints: deck.steps, look: { direction: pictured, style: deck.style } }, result) })
             }
+            // The steps this person put in 3D before are in 3D where they are: the talk is the same one.
+            setCurPresentation((prev) => { const now = in3D({ viewpoints: prev.viewpoints, look: prev.deckLook }, result); return now.viewpoints === prev.viewpoints ? prev : { ...prev, viewpoints: now.viewpoints, deckLook: now.look } })
           }
           // A saved deck plays over the slate as it is now. An automatic one is the local
           // sequence, which is already built from the slate as it is now.
@@ -685,6 +701,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
 
   const handleRefinementClose = async ({ addMore, addLess, customPrompt, presentationData = null, slateChanged = false }) => {
     setRefinementAnchorEl(null)
+    // "make it 3D" alone changes how it is shown, not what it says: no agent is asked
+    const asked = customPrompt && solidsHere() ? liftAsk(customPrompt) : null
+    if (asked && customPrompt.trim().split(/\s+/).length <= 9 && !/[.;\n]\s*\S/.test(customPrompt)) { await handleLiftAsk(asked); return }
     let refinementMessage = customPrompt
     if (addMore) {
       refinementMessage = `Please recreate the viewpoints for this presentation with ${
@@ -736,6 +755,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         setCurrentVersion(result.version)
         setPresentationId(result.presentationId)
         setCurPresentation((prev) => ({ ...prev, viewpoints: refined.viewpoints, deckLook: refined.look }))
+        // a talk in 3D is planned anew without it, so it is asked for again; "make it flat" in the refine box does the opposite
+        setLiftNext(solidsHere() ? asked || (liftedSteps(curPresentation.viewpoints).length && !liftedSteps(refined.viewpoints).length ? { want: 'on' } : null) : null)
       } else if (result) {
         setPlanNotice(null)
         const processedViewpoints = processViewpoints(
@@ -828,6 +849,66 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       if (changedMeanwhile(err)) { setMeanwhile({ at: 'page' }); return }
       setPublishMessage(`The original could not be brought back: ${err?.reason || err?.message || 'try again'}`)
       setTimeout(() => setPublishMessage(null), 6000)
+    }
+  }
+  // 3D (docs/3d.md): this step rises or settles where it is, or the whole talk does. Which steps go into 3D is chosen here,
+  // with no agent (liftPlan.mjs, fetched on the first press); only the steps' lift is saved.
+  const lifting = solidsHere()
+  const lifts = liftState(curPresentation.viewpoints, curPresentation.currentView)
+  const [liftSays, setLiftSays] = useState({ up: false, failed: false })
+  const [liftNext, setLiftNext] = useState(null)
+  useEffect(() => {
+    if (!liftNext) return
+    setLiftNext(null)
+    void handleLiftAsk(liftNext)
+  })
+  const liftTimer = useRef(null)
+  const sayLift = (words) => {
+    clearTimeout(liftTimer.current)
+    setPublishMessage(words)
+    liftTimer.current = setTimeout(() => setPublishMessage(null), 6000)
+  }
+  // Where this browser shows no 3D ('' where it does): whoever asks for it reads so, each time, and nothing is changed.
+  const [liftDark, setLiftDark] = useState('')
+  const liftAsked = useRef(false)
+  useEffect(() => { setLiftDark(''); liftAsked.current = false }, [presentationId])
+  const sayFlat = (code) => {
+    clearTimeout(liftTimer.current)
+    setLiftDark(code)
+    setPublishMessage(null) // said anew, so that a screen reader reads it again
+    liftTimer.current = setTimeout(() => sayLift(flatWords(code)), 60)
+  }
+  const handleLiftAsk = async ({ here = false, ...ask }) => {
+    if (ask.want === 'on') {
+      const dark = liftDark || (drawsSolids() ? '' : 'no_webgl')
+      if (dark) { sayFlat(dark); return }
+      liftAsked.current = true
+    }
+    const look = curPresentation.deckLook
+    const saved = curPresentation.slateJSON
+    if (!look || !saved) return
+    try {
+      const { applyLiftHere } = await import('./presentations/liftApply.mjs')
+      const drawn = typeof saved === 'string' ? JSON.parse(saved) : saved
+      const { viewpoints, currentView } = curPresentation
+      const deck = playableDeck({ deck: look.deck, viewpoints, slateJSON: saved })
+      const row = { viewpoints, deck: look.deck, direction: look.direction }
+      const steps = deck.steps.map((step, k) => ({ ...step, lift: viewpoints[k]?.lift }))
+      // a board's lanes stay flat, and so does a step that shows them
+      const lanes = new Set(workshopScenes(workshop).flatMap((scene) => scene.nodeIds.map(String)))
+      const boards = deck.steps.filter((step) => step.box && [step.nodeIds ?? []].flat().some((id) => lanes.has(String(id)))).map((step) => step.box)
+      const done = applyLiftHere({ ask, here: here ? currentView : null, deck: { ...deck, steps }, slate: drawn, boards })
+      if (!done.lifts.length) { if (done.refused) sayLift(done.say); return }
+      if (!here) sayLift(done.say)
+      const next = withLifts(row, done.lifts)
+      setCurPresentation((prev) => ({ ...prev, viewpoints: next.viewpoints, deckLook: { ...prev.deckLook, ...(next.deck && { deck: next.deck }), ...(next.direction && { direction: next.direction }) } }))
+      // each step is named by its notes as the server has them (one that was deleted since may be missing here)
+      const kept = slatePresentations.find((one) => one._id === presentationId)
+      const named = kept && (kept.deck?.steps?.length || kept.viewpoints?.length) === steps.length ? kept : row
+      if (presentationId) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, scenes: keyed(named, liftScenes(row, done.lifts)) })
+    } catch (err) {
+      console.error('3D could not be set:', err)
+      sayLift(`3D could not be saved: ${planFailureReason(err)}`)
     }
   }
   // One click: the slate wears the style ("Wear this style"), the same steps remixed for it, and
@@ -1783,6 +1864,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       </IconButton>
     </Tooltip>
   )
+  const barColor = curPresentation?.presentationControlsColorKey || 'common.white'
+  const liftButton = lifting && (
+    <Box sx={{ display: { xs: 'none', sm: 'contents' } }}>
+      <LiftButton state={liftDark ? { ...lifts, on: false, here: false } : lifts} busy={lifts.here && !liftDark && !liftSays.up && !liftSays.failed} disabled={planning} color={barColor} onAsk={handleLiftAsk} />
+    </Box>
+  )
   const deckTools = (
     <>
             <Tooltip title="Presentation Settings">
@@ -1963,6 +2050,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           window.dispatchEvent(new CustomEvent('slatebox:present-view', { detail: { shareId: slate.shareId, index: step, count: curPresentation?.viewpoints?.length ?? 0 } }))
         }}
         startAt={resume?.step}
+        onLift={({ up, failed, late }) => {
+          setLiftSays({ up, failed: Boolean(failed || late) })
+          // told to who presents, once they asked for it or had it on screen; whoever only watches sees the talk go on flat
+          if (failed && authoring && (liftAsked.current || liftSays.up)) sayFlat(failed)
+          else if (failed) setLiftDark(failed)
+        }}
         showFooter={showFooter}
         baseUrl={baseUrl}
         renderCustomControls={authoring ? () => (
@@ -1971,6 +2064,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               {planStatus}
               {refineButton}
               {styleButton}
+              {liftButton}
               {notesButton}
               <Tooltip title="Publish, share, versions and settings" disableTouchListener disableFocusListener>
                 <IconButton
@@ -2189,6 +2283,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
           {deckTools}
         </Box>
+        {lifting && <LiftOptions state={lifts} disabled={planning} onAsk={handleLiftAsk} />}
       </Popover>
 
       <StyleSheet

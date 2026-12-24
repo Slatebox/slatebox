@@ -16,6 +16,7 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
+import { space3dOf } from '../common/solid-fields.mjs'
 import { publicAction, readerOf, shownTo } from '../agents/suggestions.mjs'
 
 const id64 = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
@@ -41,12 +42,15 @@ const loadFor = (write) => async (principal, input, ctx) => {
   return loadSlate(write)(principal, input, ctx)
 }
 
-// Saves a kept suggestion or an undo through the edit path, as whoever kept or undid it.
+// Saves a kept suggestion or an undo through the edit path, as whoever kept or undid it. Also answers the slate's real
+// size just before and after the save, which the undo of a kept size puts back.
 const saverFor = (ctx) => async (principal, slate, plan, attribution) => {
+  let space3d
   const result = await applyToCanvas(principal, { plan, userMessage: '', expectedRevision: slate.revision ?? 0 }, {
     ...ctx, mode: 'save', idempotencyKey: null, resource: slate, attribution, ...(attribution?.undo && { source: 'undo' }),
+    onApplied: ({ before, after }) => { space3d = { before: space3dOf(before), after: space3dOf(after) } },
   })
-  return { revision: result.body.revision }
+  return { revision: result.body.revision, space3d }
 }
 
 const editDirectlyOn = (deps) => Boolean(deps.agentOptions?.editDirectly?.())

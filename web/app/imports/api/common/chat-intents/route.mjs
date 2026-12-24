@@ -59,7 +59,7 @@ export function routeChatIntent(message, ctx = {}) {
   if (agent) return { kind: 'agentConnect', match: agent }
   const imported = routeImport(text, here)
   if (imported) return imported
-  const shared = matchSharePresent(text, { rooms: Boolean(here.rooms), live: Boolean(here.live), places: here.places })
+  const shared = matchSharePresent(text, { rooms: Boolean(here.rooms), live: Boolean(here.live), places: here.places, solids: Boolean(here.solids) })
   if (shared) return { kind: 'sharePresent', match: shared }
   const facilitation = matchFacilitationIntent(text, { factsHere: Boolean(here.factsHere) })
   if (facilitation) return here.board && typeof here.boardOwns === 'function' && here.boardOwns(text) ? null : { kind: 'facilitation', match: facilitation }

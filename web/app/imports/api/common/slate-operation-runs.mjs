@@ -1,6 +1,6 @@
 // The receipts SlateOperationListener sees (slateOperationRuns): an agent's saved canvas plan,
 // which every open canvas draws, and a workshop edit's receipt, which it must not: a workshop
-// reaches screens through creativeSlates.state, and the canvas applier refuses its operations.
+// reaches screens through creativeSlates.state, and the canvas applier knows none of its operations.
 
 /** The plan operations that edit a workshop or map, not the canvas (workshop-operation-api.mjs). */
 export const WORKSHOP_OPERATION_KINDS = Object.freeze([
@@ -16,7 +16,7 @@ export const WORKSHOP_OPERATION_KINDS = Object.freeze([
 ])
 
 // add_component adds a whole board (an agent's, exec's): it reaches open canvases through
-// slates.presentationState (Canvas.jsx draws an arrived board), and the canvas applier refuses it.
+// slates.presentationState (Canvas.jsx draws an arrived board), and the canvas applier does not know it.
 export const BOARD_OPERATION_KINDS = Object.freeze(['add_component'])
 
 const workshopKinds = new Set([...WORKSHOP_OPERATION_KINDS, ...BOARD_OPERATION_KINDS])
@@ -31,10 +31,16 @@ export const OPERATION_RUN_TTL_MS = 90 * 24 * 3600_000
 /** The expiresAt a receipt saved at `createdAt` (a number or a Date) carries. */
 export const runExpiry = (createdAt) => new Date(new Date(createdAt).getTime() + OPERATION_RUN_TTL_MS)
 
+/**
+ * The plan a saved run made. One that sets anything for 3D is kept twice: fullPlan as it was, and plan without the 3D
+ * keys, for a page opened before 3D, whose engine refuses a whole plan over a key it does not know.
+ */
+export const runPlan = (run) => run?.fullPlan ?? run?.plan
+
 /** Whether a saved run is a canvas plan the canvas applier should draw. */
 export function appliesToCanvas(run) {
   if (!run || typeof run._id !== 'string' || run._id.startsWith('workshop-')) return false
-  const operations = run.plan?.operations
+  const operations = runPlan(run)?.operations
   return Array.isArray(operations) && operations.length > 0 && !operations.some((op) => workshopKinds.has(op?.kind))
 }
 
@@ -55,6 +61,7 @@ export function runFields(canEdit) {
   return {
     slateShareId: 1,
     plan: 1,
+    fullPlan: 1,
     revision: 1,
     createdAt: 1,
     ...(canEdit ? { userMessage: 1 } : {}),

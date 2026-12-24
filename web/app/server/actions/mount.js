@@ -70,7 +70,7 @@ import { teamScim } from '../scim/meteor'
 import { rosters } from '../roster/meteor'
 import { shapeService } from '../shapes/meteor'
 import { iconCreditStore } from '../vendor-icon-credits'
-import { asStored, createPresentationFor, deckRequestFor, decksAsHiddenNow, markedDeck, planDeckPointsFor, publishedDeckOf, saveDeck } from '../methods/presentations'
+import { asStored, createPresentationFor, deckRequestFor, decksAsHiddenNow, keepScenes, markedDeck, planDeckPointsFor, publishedDeckOf, saveDeck } from '../methods/presentations'
 import { mediaLookup } from '../media/meteor'
 import { posterAllowedFor, createHourlyLimit } from '../media/media-lookup.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
@@ -109,6 +109,8 @@ import { publicCourses } from '../learn/public-courses-meteor'
 import { mountPublicCourseRoutes, publicCatalog } from '../learn/public-catalog-meteor'
 import { slateTrail } from '../methods/slate-trail'
 import { rooms, roomFeeds, roomAsks } from '../rooms/meteor'
+import '../solids/meteor'
+import { solidRunner } from '../solids/runner'
 import { walkthroughs } from '../walkthroughs/meteor'
 import { createComponentReader } from '../apart/components.mjs'
 import { createDiagramReader } from '../apart/diagrams.mjs'
@@ -247,6 +249,8 @@ export const deps = {
     },
     // → null, and nothing written, when another save came since
     savePresentation: (id, set, since) => saveDeck(id, set, since),
+    // presentations.setLift: how steps are seen, field by field
+    saveScenes: keepScenes,
     // presentations.create: Present's plan, on the server (methods/presentations.js).
     createPresentation: (request) => createPresentationFor(request),
     // create_presentation from a one-line topic: the agent plans its points, in one metered request with the plan
@@ -521,6 +525,8 @@ export const limiter = createRateLimiter({ collection: RateWindows.rawCollection
 export const quota = createWindowQuota({ collection: RateWindows.rawCollection() })
 // exports.slate and exports.presentation: so many an hour per person, in the same windows.
 deps.exportQuota = quota
+// solids.*: a slate worked out in 3D, in a thread of its own (server/common/solid-worker.mjs)
+deps.solids = solidRunner
 // huddle.link: the slate's call link, never a new call (server/huddle/link.mjs); asked so many times per slate an hour
 deps.huddleLinks = meteorHuddleLinks({ quota, appOrigin })
 // invites.email: the invitation link by email, a person's click sends, an agent's waits (server/sharing)

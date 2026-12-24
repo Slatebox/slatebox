@@ -1,0 +1,288 @@
+// What keeping an agent's suggestion does to a slate, worked out in one place: the operations a waiting item is saved as,
+// what comes with the items a person picked, what can no longer land and why, and the saves it takes, in order. The
+// server's Keep (server/agents/suggestions.mjs) saves what planKeep gives, and a page that shows a suggestion before it
+// is kept (3D: solids/suggested.mjs) applies the same operations to its own copy (keptSlate), so what a person is shown is
+// what Keep stores. Pure: no Meteor, no database.
+import { CONNECTOR_STYLE_KEYS, NODE_KEYS, applyPlanToJSON, readConnector, readNote, readPhoto, readPhotoValue } from 'slateboxjs/operations'
+import { readWritableNote } from './note-write.mjs'
+
+// The most operations one save takes: the engine's operationsPerPlan (slateboxjs/operations limits).
+export const KEEP_OPS_PER_SAVE = 50
+
+const nodeIdOf = (node) => node?.options?.id
+
+// ---- reading a stored slate ------------------------------------------------------------------
+
+export function nodesById(nodes) {
+  const map = new Map()
+  for (const node of nodes || []) if (typeof nodeIdOf(node) === 'string') map.set(nodeIdOf(node), node)
+  return map
+}
+
+// Every line on the slate, by id, each with the note that holds it.
+export function linesById(nodes) {
+  const map = new Map()
+  for (const node of nodes || [])
+    for (const association of node?.relationships?.associations || [])
+      if (association?.id) map.set(association.id, { ...association, parentId: association.parentId ?? nodeIdOf(node) })
+  return map
+}
+
+// ---- engine operations for an item -----------------------------------------------------------
+// A kept item is saved as engine operations (slateboxjs/operations), so the save and every open
+// canvas's replay of it agree. NODE_KEYS read the stored note; the rest are written as a change.
+
+const PLACED_KEYS = new Set(['text', 'shape', 'x', 'y', 'width', 'height'])
+// The fields add_nodes takes for a video note (slateboxjs/operations readMediaValue).
+const MEDIA_KEYS = ['url', 'provider', 'id', 'hash', 'start', 'title', 'author', 'poster', 'posterWidth', 'posterHeight']
+
+/**
+ * A stored note read as operations write it. readNote gives a custom outline (a database's cylinder,
+ * an architecture view's gateway) as "custom:<name>", which add_nodes and update_nodes refuse: they
+ * take it as { name, d, fillRule } (and the shape pack's ref), so it is rebuilt from what the note
+ * stores. Every other key is readNote's.
+ */
+export function writableNote(node) {
+  // every key as an edit takes it back: artwork with its markup (note-write.mjs)
+  const note = readWritableNote(node)
+  if (typeof note.shape === 'string' && /^custom(:|$)/.test(note.shape)) {
+    const options = node?.options || {}
+    const d = String(options.vectorPath || '')
+    if (/^\s*[Mm]/.test(d)) {
+      const ref = options.shapeRef && typeof options.shapeRef === 'object' ? options.shapeRef : {}
+      const { name: _name, ...rest } = ref
+      note.shape = { name: String(ref.name || note.shape.slice(7) || 'custom'), d, fillRule: options.fillRule === 'evenodd' ? 'evenodd' : 'nonzero', ...(Object.keys(rest).length && { ref: rest }) }
+    } else note.shape = null
+  }
+  return note
+}
+
+/** The operations that put this stored note on a slate, as it is (with its own id). */
+export function addNoteOps(node) {
+  const note = writableNote(node)
+  const add = { kind: 'add_nodes', count: 1, ids: [note.id], text: note.text ?? '' }
+  for (const key of ['shape', 'x', 'y', 'width', 'height']) if (note[key] !== null && note[key] !== undefined) add[key] = note[key]
+  // A video note is added as its video (add_nodes media), which draws its poster and play button.
+  const media = node?.options?.media
+  if (media && typeof media === 'object' && typeof media.url === 'string') {
+    add.media = Object.fromEntries(Object.entries(media).filter(([key, value]) => MEDIA_KEYS.includes(key) && value !== null && value !== undefined))
+    // its caption is the video's title and its shape the player's frame: add_nodes takes neither
+    delete add.text
+    delete add.shape
+  }
+  // A photo note is added as its photo (add_nodes photo), which sets the picture, its size and its
+  // fit. Without it the note lands as a plain rectangle and the stored photo is pointed at by nothing.
+  // Only a photo add_nodes takes (an https address or the app's own stored copy): another picture
+  // address would refuse the whole plan, so that note lands as it did before, without its picture.
+  const photo = add.media ? null : readPhoto(node?.options)
+  if (photo && readPhotoValue(photo).ok) {
+    add.photo = photo
+    // the picture is the whole note: add_nodes takes no words or shape with it
+    delete add.text
+    delete add.shape
+  }
+  const changes = {}
+  for (const key of Object.keys(NODE_KEYS)) {
+    if (PLACED_KEYS.has(key)) continue
+    const value = note[key]
+    if (value !== null && value !== undefined && value !== '') changes[key] = value
+  }
+  // A note whose picture is its whole face (a photo, or a video's poster): the add stores the fill the
+  // picture sits on, and an open canvas draws a fill change by painting the note over its picture
+  // (onNodeColorChanged: setColors fills the shape with the color, and the image pattern is gone), so a
+  // kept photo note showed as a plain blue box until a reload drew it from the saved slate. The fill is
+  // never seen under the picture: it is left out, and so is an opacity that is the default one (the
+  // same package carries it).
+  if (add.photo || add.media) {
+    delete changes.backgroundColor
+    if (changes.opacity === 1) delete changes.opacity
+  }
+  return Object.keys(changes).length ? [add, { kind: 'update_nodes', target: { ids: [note.id] }, changes }] : [add]
+}
+
+export const updateOps = (nodeId, changes) => (Object.keys(changes).length ? [{ kind: 'update_nodes', target: { ids: [nodeId] }, changes }] : [])
+
+/** The operation that draws this stored line, with its own id and style. */
+export function lineOps(line) {
+  const read = readConnector(line)
+  const style = {}
+  for (const key of CONNECTOR_STYLE_KEYS) if (read[key] !== null && read[key] !== undefined) style[key] = read[key]
+  return [{ kind: 'connect_nodes', from: { ids: [line.parentId] }, to: { ids: [line.childId] }, ids: [line.id], ...(Object.keys(style).length && { style }) }]
+}
+export const unlinkOps = (lineId) => [{ kind: 'disconnect_nodes', connectionIds: [lineId] }]
+export const removeOps = (nodeId) => [{ kind: 'delete_nodes', target: { ids: [nodeId] } }]
+
+// Whether an item can still land on the slate as it is now, and why not.
+function refusal(item, nodes, adding) {
+  const notes = nodesById(nodes)
+  const has = (id) => notes.has(id) || adding.has(id)
+  switch (item.kind) {
+    case 'add':
+      return notes.has(item.nodeId) ? 'A note with this id is already on the slate.' : null
+    case 'update':
+    case 'remove':
+      return notes.has(item.nodeId) ? null : 'The note is no longer on the slate.'
+    case 'link':
+      if (linesById(nodes).has(item.association.id)) return 'The line is already on the slate.'
+      return has(item.association.parentId ?? item.parentId) && has(item.association.childId) ? null : 'A note at one end of the line is no longer on the slate.'
+    case 'unlink':
+      return linesById(nodes).has(item.association.id) ? null : 'The line is no longer on the slate.'
+    default:
+      return 'Unknown suggestion.'
+  }
+}
+
+const ORDER = { add: 0, update: 1, link: 2, unlink: 3, remove: 4 }
+function forwardOps(item) {
+  switch (item.kind) {
+    case 'add': return addNoteOps(item.node)
+    case 'update': return updateOps(item.nodeId, item.changes)
+    case 'remove': return removeOps(item.nodeId)
+    case 'link': return lineOps(item.association)
+    case 'unlink': return unlinkOps(item.association.id)
+    default: return []
+  }
+}
+
+/** Every item that waits, with its action. actions: as stored, or as a page has them (publicAction). */
+export const pendingOf = (actions) => actions.flatMap((action) => action.items.filter((item) => item.state === 'pending').map((item) => ({ action, item })))
+
+const boxOf = (node) => {
+  const n = readNote(node)
+  return [n.x, n.y, n.width, n.height].every(Number.isFinite) ? n : null
+}
+const around = (outer, inner) => outer && inner && outer.width * outer.height > inner.width * inner.height &&
+  outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height
+
+/**
+ * What keeping these waiting items does to these stored notes. picked: [{ action, item }] of `actions`, all this person
+ * may see. Changes none of them. → {
+ *   landing: [{ action, item }] what lands, in the order it lands, with what comes along;
+ *   refused: [{ action, item, why }];
+ *   batches: [[{ entry (null for the order of framed notes), operations }]] the saves, one after the other;
+ *   onSlate: the ids of the notes there now }
+ */
+export function planKeep(nodes, actions, picked) {
+  picked = [...picked]
+  // A kept line brings the waiting new notes at its ends (of any action of the same agent).
+  const pendingAdds = new Map(pendingOf(actions).filter(({ item }) => item.kind === 'add').map((entry) => [entry.item.nodeId, entry]))
+  const ids = new Set(picked.map(({ item }) => item.id))
+  for (const { action, item } of [...picked]) {
+    if (item.kind !== 'link') continue
+    for (const end of [item.association.parentId ?? item.parentId, item.association.childId]) {
+      const add = pendingAdds.get(end)
+      if (add && add.action.agentId === action.agentId && !ids.has(add.item.id)) {
+        picked.push(add)
+        ids.add(add.item.id)
+      }
+    }
+  }
+  // A kept note brings the waiting lines of the same agent whose both ends are then on the slate
+  // (a line is kept when both its ends are kept; it goes with either end when one is discarded).
+  const onSlate = new Set(nodes.map(nodeIdOf).filter(Boolean))
+  const keptAdds = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
+  if (keptAdds.size) {
+    const agents = new Set(picked.map(({ action }) => action.agentId))
+    for (const entry of pendingOf(actions)) {
+      const { action, item } = entry
+      if (item.kind !== 'link' || ids.has(item.id) || !agents.has(action.agentId)) continue
+      const ends = [item.association.parentId ?? item.parentId, item.association.childId]
+      if (!ends.some((end) => keptAdds.has(end))) continue
+      if (ends.every((end) => keptAdds.has(end) || onSlate.has(end))) {
+        picked.push(entry)
+        ids.add(item.id)
+      }
+    }
+  }
+  // A kept note brings the waiting note of the same agent drawn around it (a frame, such as a
+  // recipe's "In this project"), so the frame lands first and is drawn behind the notes inside it,
+  // however the notes are kept (one by one, or with Keep all).
+  for (const kept of picked.filter(({ item }) => item.kind === 'add')) {
+    const inner = boxOf(kept.item.node)
+    for (const entry of pendingOf(actions)) {
+      if (entry.item.kind !== 'add' || ids.has(entry.item.id) || entry.action.agentId !== kept.action.agentId) continue
+      if (around(boxOf(entry.item.node), inner)) {
+        picked.push(entry)
+        ids.add(entry.item.id)
+      }
+    }
+  }
+  // new notes largest first: a frame is added (and drawn) before the notes it holds
+  const area = ({ item }) => {
+    const b = item.kind === 'add' ? boxOf(item.node) : null
+    return b ? b.width * b.height : 0
+  }
+  picked.sort((a, b) => ORDER[a.item.kind] - ORDER[b.item.kind] || area(b) - area(a))
+  const adding = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
+  const refused = []
+  const landing = []
+  for (const entry of picked) {
+    const why = refusal(entry.item, nodes, adding)
+    if (why) {
+      refused.push({ ...entry, why })
+      if (entry.item.kind === 'add') adding.delete(entry.item.nodeId)
+    } else landing.push(entry)
+  }
+  // A new note kept around notes already on the slate (a frame kept on its own, after the notes it
+  // holds): those notes come in front of it, in their own order, so the frame is drawn behind them.
+  const landingIds = new Set(landing.filter(({ item }) => item.kind === 'add' || item.kind === 'remove').map(({ item }) => item.nodeId))
+  const enclosed = new Set()
+  for (const { item } of landing) {
+    if (item.kind !== 'add') continue
+    const outer = boxOf(item.node)
+    for (const node of nodes) {
+      const id = node?.options?.id
+      if (!id || landingIds.has(id) || enclosed.has(id)) continue
+      const inner = boxOf(node)
+      if (inner && !inner.locked && around(outer, inner)) enclosed.add(id)
+    }
+  }
+  // The engine takes at most KEEP_OPS_PER_SAVE operations in one plan, and an agent's answer (a
+  // recipe's first diagram: 31 notes and 19 lines) can hold more: it is saved in as few saves as
+  // that allows, in order (new notes before the lines that join them), never splitting an item.
+  const batches = []
+  let batch = []
+  let size = 0
+  for (const entry of landing) {
+    const operations = forwardOps(entry.item)
+    if (batch.length && size + operations.length > KEEP_OPS_PER_SAVE) {
+      batches.push(batch)
+      batch = []
+      size = 0
+    }
+    batch.push({ entry, operations })
+    size += operations.length
+  }
+  if (batch.length) batches.push(batch)
+  // The enclosed notes come in front after the last save that adds a note (in it when it has room).
+  if (enclosed.size && batches.length) {
+    const front = { kind: 'update_nodes', target: { ids: [...enclosed] }, changes: { order: 'front' } }
+    const last = batches[batches.length - 1]
+    if (size + 1 <= KEEP_OPS_PER_SAVE) last.push({ entry: null, operations: [front] })
+    else batches.push([{ entry: null, operations: [front] }])
+  }
+  return { landing, refused, batches, onSlate }
+}
+
+/**
+ * The slate as it is once a person keeps this action: the very saves the server makes, applied to this copy, and the real
+ * size held with it (`space3d` of a public action). actions: all this person may see, `action` among them.
+ * → { slate, landing: [{ action, item }], noteIds: the notes it adds or changes, removed: those it takes away }, or null
+ *   when nothing of it can land any more.
+ */
+export function keptSlate(slate, actions, action) {
+  const { landing, batches } = planKeep(slate.nodes ?? [], actions, pendingOf([action]))
+  let kept = null
+  const save = (operations) => {
+    const { options, nodes } = kept ?? { options: slate.options ?? {}, nodes: slate.nodes ?? [] }
+    kept = applyPlanToJSON({ options, nodes }, { message: 'Kept', operations }, { userMessage: '', requireMatches: true }).slate
+  }
+  // As on the server: a save that is refused ends it there, and what landed before it stays.
+  try {
+    for (const part of batches) save(part.flatMap(({ operations }) => operations))
+    for (const { space3d } of new Set(landing.map((entry) => entry.action))) if (space3d) save([{ kind: 'update_slate', changes: { space3d } }])
+  } catch { /* what landed is in kept */ }
+  if (!kept) return null
+  const of = (...kinds) => [...new Set(landing.filter(({ item }) => kinds.includes(item.kind)).map(({ item }) => item.nodeId))]
+  return { slate: { ...slate, options: kept.options, nodes: kept.nodes }, landing, noteIds: of('add', 'update'), removed: of('remove') }
+}

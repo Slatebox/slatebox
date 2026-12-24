@@ -11,7 +11,7 @@ import { MAKERS_WORDS } from '../../imports/api/common/makers-words.mjs'
 // `library` (a builder or review slate's mode) is the source's; `libraryOrigin` (the library item a
 // slate was forked from) is not listed: it carries through every later copy, the provenance chain.
 // `projectId` (the project the source sits in) is the source's: a copy goes where its maker puts it.
-export const sourceOnly = ['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches',
+export const sourceOnly = ['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'solidGone', 'roomTime',
   'sharingRevision', 'nativeConversationRevision', 'lastNativeCanvasProposal', 'livePresentation', 'archivedDate', 'library', 'projectId']
 // The source's own sharing and search fields, and what belongs to its author's work on it: their own
 // words to the agent and the files they gave it (makers-words.mjs), the address of their slate above it (up), the

@@ -1,10 +1,11 @@
 // Schemas shared by the slate actions. They are registry components: the OpenAPI document
 // publishes them under #/components/schemas and the tool contract inlines them.
-import { CONNECTOR_KEYS, NODE_KEYS, slateOperationPlanSchema } from 'slateboxjs/operations'
+import { CONNECTOR_KEYS, NODE_KEYS, SLATE_KEYS, slateOperationPlanSchema } from 'slateboxjs/operations'
 // The plans' edits and rule keys join the engine's table as the rules load: load them before reading it.
 import 'slateboxjs/workshops/rules'
 import { describeWorkshopEdits, WORKSHOP_BOARD_KINDS } from 'slateboxjs/workshops/model'
 import { catalog } from 'slateboxjs/catalog'
+import { withoutSolids } from '../common/solid-fields.mjs'
 
 const text = { type: 'string' }
 const object = { type: 'object' }
@@ -66,7 +67,8 @@ export const inviteRole = { type: 'string', enum: ['read', 'comment', 'edit'] }
 export const inviteId = { type: 'string', pattern: '^[a-f0-9]{32}$' }
 export const ref = (name) => ({ $ref: '#/components/schemas/' + name })
 
-export const slateComponents = {
+// With 3D's keys in (note key solid, slate key space3d); slateComponentsFor leaves them out while 3D is off.
+const everyComponent = {
   // The published plan: a shape is a name or a custom shape {name, d, fillRule, ref} (the model
   // tool SLATE_OPERATION_TOOL lists names only).
   CanvasPlan: slateOperationPlanSchema(),
@@ -332,6 +334,7 @@ export const slateComponents = {
       ),
       brief: { type: ['string', 'null'], description: 'The brief the slate was created from.' },
       background: { type: ['object', 'null'], description: 'As update_slate takes it: {color, gradient?}.' },
+      ...(SLATE_KEYS.space3d && { space3d: { type: ['object', 'null'], description: 'As update_slate takes it, the fields that are set. ' + SLATE_KEYS.space3d.description } }),
       bounds: { type: ['object', 'null'], properties: { x: number, y: number, width: number, height: number } },
       nodeCount: { type: 'integer', minimum: 0, description: 'Notes the selection matches, on every page.' },
       suggestions: {
@@ -398,3 +401,7 @@ export const slateComponents = {
   }),
 }
 
+/** The slate components as this server describes them: 3D's keys only where 3D is on (solids/flag.mjs). */
+export const slateComponentsFor = (solids) => (solids ? everyComponent : withoutSolids(everyComponent))
+/** The published contract's: without 3D while it is off by default. */
+export const slateComponents = slateComponentsFor(false)

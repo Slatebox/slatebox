@@ -9,6 +9,8 @@ import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { importOrigin, lastNoteLook } from '../../imports/api/common/mermaid/index.mjs'
 import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
+import { splitRunPlan } from '../common/solid-fields.mjs'
 
 // The slate the caller may add to. A token is checked as every token write is (slate-access.mjs);
 // a person in the app as the canvas checks them (resolveSlateForUser).
@@ -39,7 +41,7 @@ export function applyAll(deps, target, plans, userMessage) {
 
 function applyOne(deps, slate, plan, userMessage) {
   try {
-    return deps.applySlateOperationPlanToJSON(slate, plan, { userMessage, requireMatches: true })
+    return deps.applySlateOperationPlanToJSON(slate, plan, { ...noteLeast(), userMessage, requireMatches: true })
   } catch (error) {
     if (error?.code && error?.status) throw problem(error.status, error.code, error.message, { details: error.details })
     throw problem(400, 'invalid_operation_plan', error.message)
@@ -109,7 +111,7 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
   const left = leftOutOf(saved.refused)
   if (left) warnings.push(left)
   const at = now()
-  for (const [index, { materializedPlan, report }] of result.applied.entries()) {
+  for (const [index, { materializedPlan, report, slate: drawn }] of result.applied.entries()) {
     await deps.operationRuns.insertAsync({
       userId: principal.userId,
       tokenId: principal.tokenId,
@@ -117,7 +119,7 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
       slateShareId: slate.shareId,
       idempotencyKey: index === 0 ? idempotencyKey || null : null,
       revision: saved.revision,
-      plan: materializedPlan,
+      ...splitRunPlan(materializedPlan, drawn),
       userMessage,
       report,
       createdAt: at + index,

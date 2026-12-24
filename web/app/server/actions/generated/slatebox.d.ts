@@ -13691,7 +13691,7 @@ interface CanvasPlan {
       textLines?: Array<{
         /** (1 to 500) */
         fontSize?: number;
-        /** (at most 64 characters) */
+        /** A CSS color, such as #336699. (at most 64 characters) */
         color?: string;
         weight?: "normal" | "bold";
       } | null>;
@@ -13709,6 +13709,15 @@ interface CanvasPlan {
       /** A gradient fill that wins over backgroundColor (which stays the plain fallback color), or null to remove it. Linear: angle in whole degrees clockwise from left to right (90 runs top to bottom). Radial: center {x, y} and radius as shares of the note's box. */
       fillGradient?: {
         type: "linear" | "radial";
+        /** (2–8 items) */
+        stops: Array<{
+          /** Where the stop sits, 0 to 1; stops in ascending order. (0 to 1) */
+          offset: number;
+          /** A CSS color, such as #336699. (at most 64 characters) */
+          color: string;
+          /** (0 to 1) */
+          opacity?: number;
+        }>;
         /** (0 to 359) */
         angle?: number;
         center?: {
@@ -13719,15 +13728,6 @@ interface CanvasPlan {
         };
         /** (0.05 to 1.5) */
         radius?: number;
-        /** (2–8 items) */
-        stops: Array<{
-          /** Where the stop sits, 0 to 1; stops in ascending order. (0 to 1) */
-          offset: number;
-          /** A CSS color, such as #336699. (at most 64 characters) */
-          color: string;
-          /** (0 to 1) */
-          opacity?: number;
-        }>;
       } | null;
       elevation?: "e0" | "e1" | "e2" | "e3" | "e4" | null;
       /** A CSS color, such as #336699. (at most 64 characters) */
@@ -13917,7 +13917,7 @@ interface CanvasPlan {
       textLines?: Array<{
         /** (1 to 500) */
         fontSize?: number;
-        /** (at most 64 characters) */
+        /** A CSS color, such as #336699. (at most 64 characters) */
         color?: string;
         weight?: "normal" | "bold";
       } | null>;
@@ -13940,6 +13940,15 @@ interface CanvasPlan {
       /** A linear or radial gradient fill with 2 to 8 stops, or null to remove it. It wins over backgroundColor, which stays the plain fallback color (text contrast and flat exports use it). */
       fillGradient?: {
         type: "linear" | "radial";
+        /** (2–8 items) */
+        stops: Array<{
+          /** Where the stop sits, 0 to 1; stops in ascending order. (0 to 1) */
+          offset: number;
+          /** A CSS color, such as #336699. (at most 64 characters) */
+          color: string;
+          /** (0 to 1) */
+          opacity?: number;
+        }>;
         /** (0 to 359) */
         angle?: number;
         center?: {
@@ -13950,15 +13959,6 @@ interface CanvasPlan {
         };
         /** (0.05 to 1.5) */
         radius?: number;
-        /** (2–8 items) */
-        stops: Array<{
-          /** Where the stop sits, 0 to 1; stops in ascending order. (0 to 1) */
-          offset: number;
-          /** A CSS color, such as #336699. (at most 64 characters) */
-          color: string;
-          /** (0 to 1) */
-          opacity?: number;
-        }>;
       } | null;
       /** A soft two-layer shadow under the note's shape, e0 (flat) to e4 (highest), or null for none. */
       elevation?: "e0" | "e1" | "e2" | "e3" | "e4" | null;
@@ -14105,7 +14105,9 @@ interface CanvasPlan {
         };
         /** Each item: A soft radial glow on the background, its center and radius in canvas units. (at most 4 items) */
         glows?: Array<{
+          /** (-1000000 to 1000000) */
           x: number;
+          /** (-1000000 to 1000000) */
           y: number;
           /** (20 to 5000) */
           radius: number;

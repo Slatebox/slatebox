@@ -20,6 +20,8 @@ import {
   CONNECTOR_KEYS, CONNECTOR_STYLE_KEYS, NODE_INTENT_KEYS, NODE_KEYS, NODE_STYLE_KEYS, OPERATION_FIELDS,
   SLATE_KEYS, SLATE_OPERATION_KINDS, groupPlanErrors, naturalOperationFallback, normalizePlan,
 } from 'slateboxjs/operations'
+import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
+import { withoutSolids } from '../common/solid-fields.mjs'
 
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const isId = (value) => typeof value === 'string' && value.trim().length > 0
@@ -471,6 +473,12 @@ const COMMON_LINE_KEYS = ['label', 'lineColor', 'lineWidth', 'lineType', 'lineDa
 
 /** What each kind's look object takes: where it lives, every key, the common ones. */
 function keysOf(kind) {
+  const keys = keysFor(kind)
+  // Never a key this server refuses: 3D's two are left out while 3D is off.
+  return keys && !solidsHere() ? { ...keys, all: withoutSolids({ allowed: keys.all }).allowed } : keys
+}
+
+function keysFor(kind) {
   if (kind === 'add_nodes') return { at: 'style', all: NODE_STYLE_KEYS, common: COMMON_NOTE_KEYS.filter((key) => NODE_STYLE.has(key)) }
   if (kind === 'update_nodes') return { at: 'changes', all: NODE_CHANGE_KEYS, common: COMMON_NOTE_KEYS }
   if (kind === 'connect_nodes') return { at: 'style', all: CONNECTOR_STYLE_KEYS, common: COMMON_LINE_KEYS }

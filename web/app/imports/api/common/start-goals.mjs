@@ -188,6 +188,9 @@ export const MAKES = Object.freeze([
   Object.freeze({ id: 'course', label: 'Build a course', say: 'Make a course about photosynthesis', methods: Object.freeze(['courses.build.start']) }),
 ])
 
+/** And this, where 3D is on (server/actions/client-render.mjs adds it when the server has solids.*). */
+export const SOLID_MAKE = Object.freeze({ id: 'solid', label: 'Make a part or a model in 3D (CAD, laser cut, 3D print, games)', say: 'Make a bracket with two 5 mm holes and give me a STEP file', methods: Object.freeze(['slates.applyOperations', 'solids.check', 'solids.export']) })
+
 /** MAKES as a server lists them: only kinds whose every method it has. methods: the method names it lists. */
 export function listedMakes(makes, methods) {
   const have = new Set(methods)

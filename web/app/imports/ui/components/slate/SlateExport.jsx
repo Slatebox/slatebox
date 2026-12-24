@@ -14,6 +14,8 @@
 //   Send to: the agents the person connected that keep a copy of the slate (Agent places, enterprise code,
 //     free): the place.export.saveTo slot, one row per tool, empty where enterprise code does not run or
 //     nothing is connected. The app names no vendor; the entries, their words and logos come from the server.
+//   3D and fabrication (where 3D is turned on): STEP, DXF, SVG at true size, 3MF, STL, GLB, USDZ and OBJ
+//     (solid/SolidExport.jsx).
 //   Infographic (an infographic slate only): its page as SVG, SVG for design tools, PNG, an
 //   editable PowerPoint file, and a send to a design tool (infographics/InfographicExportCard.jsx).
 import React, { useEffect, useState } from 'react'
@@ -32,6 +34,8 @@ import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
 import ExportCards from './ExportCards.jsx'
 import { placeDrawer } from './placeDraw'
 import { readExportOptions, writeExportOptions } from './exportOptions.mjs'
+import SolidExport from '../solid/LazySolidExport.jsx'
+import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import InfographicExportCard from '../infographics/LazyInfographicExportCard.jsx'
 import { infographicsHere } from '../../../api/common/infographics/flag.mjs'
 
@@ -45,7 +49,7 @@ const defaultPaper = () => (/-(US|CA|MX)$/i.test(globalThis.navigator?.language 
 // The size word a PNG's file name and message carry: the scale drawn, not the one asked.
 const scaleWord = (s) => (Number.isInteger(s) ? `${s}x` : 'a smaller size')
 
-export default function SlateExport({ onExport, slate: canvasSlate }) {
+export default function SlateExport({ onExport, slate: canvasSlate, editable = true }) {
   const slate = useAtomValue(currentSlate)
   // The options start as the person left them in this browser (else 2x, one page, the locale's paper).
   const [options, setOptions] = useState(() => readExportOptions(globalThis.localStorage, defaultPaper()))
@@ -313,6 +317,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
         openMermaid('export')
       }}
       saveTo={<EnterpriseSlot name="place.export.saveTo" variant="card" shareId={slate?.shareId} draw={draw} />}
+      solids={solidsHere() && canvasSlate ? <SolidExport slate={canvasSlate} editable={editable} /> : null}
     />
     </>
   )

@@ -46,6 +46,7 @@ import { BarButton, Pop, Sheet, Choices, useRoving, focusInto } from './parts'
 import { ColourPanel, CustomColour } from './ColourPanel'
 import { MoreRows, Back, FontPanel, PicturePanel, EffectsPanel, LinkPanel, OrderPanel } from './MoreMenu'
 import SecurityPanel from './SecurityPanel'
+import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import ShapeMaker, { ShapePreview } from '../shapes/ShapeMaker'
 import useOutsideSearch, { slateHere } from './useOutsideSearch'
 import { prepareShape } from 'slateboxjs/shapes'
@@ -55,6 +56,11 @@ import { noteIconCredit } from './iconCredits'
 import { deleteNotes } from './deleteNotes.mjs'
 import PhoneTextSheet from './PhoneTextSheet'
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import { lazyInside as lazy } from '../../common/guarded'
+
+// 3D's card (thickness, hole, flat): fetched when its row in More is opened.
+const SolidNotePanel = lazy(() => import('../solid/SolidNotePanel'))
+SolidNotePanel.what = 'Thickness and holes'
 
 const ALIGN_X = [
   { key: 'left', name: 'Left', icon: <FormatAlignLeftIcon /> },
@@ -274,7 +280,9 @@ export default function NoteBar({
   const selection = nodes.map((n) => n.id)
   const placesHere = security && mode !== 'phone'
   const picturePlaces = usePlaceItems('make.picture', { enabled: placesHere && !locked, shareId: slate?.shareId, selection })
-  const rows = moreRows(options, { copiedStyle: copied, template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security, infographic })
+  // Thickness and holes, where 3D is turned on; on a phone they are in 3D itself, with a slider.
+  const solid = solidsHere() && mode !== 'phone' && !template
+  const rows = moreRows(options, { copiedStyle: copied, template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security, infographic, solid })
     .filter((r) => !locked || ['locked', 'copy-picture', 'selection-svg', 'order'].includes(r.key))
     .filter((r) => r.key !== 'line' || canLine)
     .concat(picturePlaces.items.map((item, i) => ({ key: item.key, label: item.label, value: item.hint, icon: item.icon, divider: i === 0, place: item })))
@@ -284,7 +292,7 @@ export default function NoteBar({
   React.useEffect(() => { setOpen(null); setCustom(null); setMoreView(null) }, [nodes.map((n) => n.id).join(',')])
   // A control hidden (by chat, exec or another person) or a lock arriving while its panel is
   // open closes that panel with its button: it cannot keep restyling the note.
-  const allRowKeys = moreRows(options, { template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security }).map((r) => r.key)
+  const allRowKeys = moreRows(options, { template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security, solid }).map((r) => r.key)
   const shownKey = JSON.stringify([show, allRowKeys, locked])
   React.useEffect(() => {
     const still = panelsStillShown({ open, colourTab, moreView, phoneSheet: mode === 'phone' ? (phoneSheet ?? null) : undefined }, show, allRowKeys, locked)
@@ -415,6 +423,7 @@ export default function NoteBar({
       {moreView === 'border' && <ColourPanel tab="border" onTab={() => {}} style={style} recent={recent} slateColours={slateColours}
         show={{ border: true }} onFill={fill} onBorder={border} onText={text} onCustom={() => setCustom('border')} />}
       {moreView === 'alignment' && <AlignPanel style={style} onAlign={(a) => send([alignPackage(a)])} />}
+      {moreView === 'solid' && <React.Suspense fallback={<p className="sb-value">Loading…</p>}><SolidNotePanel slate={slate} nodes={nodes} /></React.Suspense>}
       {moreView === 'security' && <SecurityPanel slate={slate} kind="note" id={nodes[0].id} />}
     </div>
   )

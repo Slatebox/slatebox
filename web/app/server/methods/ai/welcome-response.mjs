@@ -1,4 +1,5 @@
 import { operationPlanRetryPrompt, validatePlan } from 'slateboxjs/operations'
+import { noteLeast } from '../../../imports/api/common/solids/flag.mjs'
 
 export const WELCOME_INSTRUCTION_MIN_WORDS = 60
 
@@ -35,6 +36,7 @@ export function validateWelcomeResponse(
 ) {
   if (toolCall?.name === 'applySlateOperations') {
     const validation = validatePlan(toolCall.arguments, {
+      ...noteLeast(),
       userMessage,
       existingNodeIds,
     })
@@ -73,6 +75,7 @@ export function validateSlateMessageRoute(
   if (toolCall?.name === 'delegateToConversation') return null
   if (toolCall?.name === 'applySlateOperations') {
     const validation = validatePlan(toolCall.arguments, {
+      ...noteLeast(),
       userMessage,
       existingNodeIds,
     })

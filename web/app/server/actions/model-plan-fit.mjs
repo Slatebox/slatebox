@@ -16,11 +16,14 @@
 //     size (textLines) with the engine's leading (1.3), and then flows the notes below it down,
 //     each by as much as it must, so no two of them overlap. Notes the model laid over each other
 //     on purpose (a panel behind its words) stay as they were; the notes already on the slate
-//     never move, the new ones move down past them.
+//     never move, the new ones move down past them. A note the plan makes a part in 3D (note key solid), and every new
+//     note lying over one (the plate a hole is cut in), stays where and as big as the plan says: its measurements are
+//     the point of it.
 //
 // Pure: a plan in, a plan out. The input is not changed.
 import { notePos } from 'slateboxjs/operations'
 import { DEFAULT_FONT, TEXT, wrapLines, textArea } from '../../imports/api/common/architecture/geometry.mjs'
+import { solidOperations, withThoseOver } from '../common/solid-fields.mjs'
 
 /** The engine's vertical padding around a note's words (Node.ts fitHeightToText). */
 const ENGINE_PAD = 14
@@ -69,6 +72,20 @@ const placesOneNote = (op) =>
   [op.x, op.y, op.width, op.height].every(isNumber) && op.width > 0 && op.height > 0 &&
   op.media === undefined && op.photo === undefined && op.ink === undefined && (op.shape === undefined || typeof op.shape === 'string')
 
+/** Which of the notes a plan places are parts in 3D, or lie over one. */
+function measuredNotes(operations, placed) {
+  const { adds, updates } = solidOperations({ operations })
+  if (!adds.size && !updates.size) return new Set()
+  const ids = new Set()
+  for (const index of updates) {
+    const named = operations[index].target?.ids
+    // a target in words (its text, all) could be any of them: none is moved
+    if (!Array.isArray(named)) return new Set(placed)
+    named.forEach((id) => ids.add(id))
+  }
+  return withThoseOver(placed, (note) => adds.has(note.index) || (operations[note.index].ids || []).some((id) => ids.has(id)), (note) => note.original)
+}
+
 /**
  * The plan with its words unescaped, the notes it places at x and y as tall as their words, and
  * those notes flowed down so none overlaps another (or a note already on the slate) that it did
@@ -104,11 +121,13 @@ export function fitModelPlan(plan, nodes = []) {
     const original = { x: op.x, y: op.y, width: op.width, height: op.height }
     placed.push({ index, original, box: { ...original, height: Math.max(op.height, needed) } })
   })
-  const fixed = (Array.isArray(nodes) ? nodes : []).map(boxOfNode).filter(Boolean)
+  const measured = measuredNotes(operations, placed)
+  const fixed = [...(Array.isArray(nodes) ? nodes : []).map(boxOfNode).filter(Boolean), ...placed.filter((note) => measured.has(note)).map((note) => note.original)]
 
   // Top to bottom: each note moves down below every note above it that it now overlaps and did not
   // overlap as placed, keeping the gap the model kept between them (at least MIN_GAP).
-  const order = [...placed].sort((a, b) => a.original.y - b.original.y || a.original.x - b.original.x || a.index - b.index)
+  const free = placed.filter((note) => !measured.has(note))
+  const order = [...free].sort((a, b) => a.original.y - b.original.y || a.original.x - b.original.x || a.index - b.index)
   const settled = []
   for (const note of order) {
     const others = [...fixed.map((box) => ({ box, original: box })), ...settled]
@@ -124,7 +143,7 @@ export function fitModelPlan(plan, nodes = []) {
     settled.push(note)
   }
 
-  for (const { index, original, box } of placed) {
+  for (const { index, original, box } of free) {
     if (box.height === original.height && box.y === original.y) continue
     const op = operations[index]
     if (box.height !== original.height) changes.push(`Operation ${index + 1} height ${original.height} grown to ${box.height} to fit its words.`)

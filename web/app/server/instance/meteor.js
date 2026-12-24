@@ -18,6 +18,9 @@ import { RATE_LIMITS } from '../actions/rate-limit.mjs'
 import { createAccounts } from './account-summary.mjs'
 import { agentAllowanceFor, canStartAI, educatorFor, includedThisMonth, meterOn, meterSettings, proSummaryFor } from '../metering/meteor'
 import { createInstanceDescriber } from './describe.mjs'
+import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
+import { withoutSolids } from '../common/solid-fields.mjs'
+import '../solids/meteor'
 import { cloudOn } from '../cloud-lock-meteor'
 import { resolveInstanceIdentity } from './identity.mjs'
 import { packageVersion } from './package-version.mjs'
@@ -85,7 +88,7 @@ export const describer = createInstanceDescriber({
   identity: instanceIdentity,
   engine: {
     version: engineVersion(),
-    operations: describeOperations(),
+    operations: solidsHere() ? describeOperations() : withoutSolids(describeOperations()),
     workshopEdits: describeWorkshopEdits(),
     limits: LIMITS,
   },

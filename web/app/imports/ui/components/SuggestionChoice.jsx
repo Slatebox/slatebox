@@ -13,6 +13,8 @@ export default function SuggestionChoice({ shareId, actionId }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const state = actionChoice(actions.find((action) => action.actionId === actionId))
+  // What keeping it also does to the slate's real size, in the server's words.
+  const alsoSets = actions.find((action) => action.actionId === actionId)?.alsoSets
   if (!state) return null
   if (state !== 'pending') return <Typography variant="body2" color="text.secondary" data-suggestion-choice={state}>{CHOICE_WORDS[state]}</Typography>
   const choose = async (decision) => {
@@ -31,6 +33,7 @@ export default function SuggestionChoice({ shareId, actionId }) {
       <Button size="small" variant="contained" disabled={busy} data-suggestion-keep="" onClick={() => choose('keep')}>Keep</Button>
       <Button size="small" disabled={busy} data-suggestion-discard="" onClick={() => choose('discard')}>Discard</Button>
       <Button size="small" disabled={busy} data-suggestion-show="" onClick={() => revealSuggestion(shareId, actionId)}>Show it</Button>
+      {alsoSets && <Typography variant="body2" color="text.secondary" sx={{ width: '100%' }} data-suggestion-also-sets="">{alsoSets}</Typography>}
       {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
     </Box>
   )

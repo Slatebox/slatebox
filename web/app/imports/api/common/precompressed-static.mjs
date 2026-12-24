@@ -3,7 +3,9 @@
 // does not answer (no brotli in Accept-Encoding, not a hashed bundle, no .br beside it) falls through to Meteor as before.
 
 const HASHED = /^\/[0-9a-f]{40}\.(js|css)$/
-const TYPES = { js: 'application/javascript; charset=UTF-8', css: 'text/css; charset=UTF-8' }
+// Public files named by their content: 3D's worker and mesh kernel (scripts/solid-files.mjs).
+const NAMED = /^\/solid\/[a-z]+\.[0-9a-f]{10}\.(js|wasm)$/
+const TYPES = { js: 'application/javascript; charset=UTF-8', css: 'text/css; charset=UTF-8', wasm: 'application/wasm' }
 
 /** Whether an Accept-Encoding header takes brotli ("br", "gzip, br", not "br;q=0"). */
 export function acceptsBrotli(header) {
@@ -26,18 +28,19 @@ export function precompressedHandler({ lookup, statBr, open }) {
   return function servePrecompressed(req, res, next) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next()
     const pathname = String(req.url || '').split('?')[0]
-    const kind = HASHED.exec(pathname)?.[1]
+    const named = NAMED.exec(pathname)?.[1]
+    const kind = named || HASHED.exec(pathname)?.[1]
     if (!kind || !acceptsBrotli(req.headers?.['accept-encoding'])) return next()
     let info
     try { info = lookup(req, pathname) } catch { info = null }
-    if (!info || !info.cacheable || !info.absolutePath || (info.type && info.type !== kind)) return next()
+    if (!info || !info.absolutePath || (named ? info.type !== 'asset' : !info.cacheable || (info.type && info.type !== kind))) return next()
     const brPath = info.absolutePath + '.br'
     if (!sizes.has(brPath)) sizes.set(brPath, statBr(brPath))
     const size = sizes.get(brPath)
     if (!size) return next()
-    const etag = `"${info.hash || pathname.slice(1, 41)}-br"`
+    const etag = `"${info.hash || pathname.slice(1).replace(/\W/g, '-').slice(0, 40)}-br"`
     res.setHeader('Vary', 'Accept-Encoding')
-    res.setHeader('Cache-Control', 'public, max-age=31536000')
+    res.setHeader('Cache-Control', named ? 'public, max-age=31536000, immutable' : 'public, max-age=31536000')
     res.setHeader('ETag', etag)
     if (req.headers?.['if-none-match'] === etag) {
       res.statusCode = 304

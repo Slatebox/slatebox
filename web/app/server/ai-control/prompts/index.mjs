@@ -49,3 +49,5 @@ export const promptsKey = (surface) => prompts.list
 export const CODE_PROMPTS = prompts.codePrompts
 export const CODE_SLOTS = prompts.codeSlots
 export const PROMPT_IDS = Object.freeze(prompts.ids())
+/** Prompts that are sent only where 3D is on (solids/flag.mjs): with it off no list, contract or page names them. */
+export const SOLID_PROMPT_IDS = Object.freeze(['presentation.depth', 'presentation.points.looks'])

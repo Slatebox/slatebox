@@ -15,6 +15,8 @@ import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
 import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
 import { slatePages, validBox } from '../../../api/common/export-layout.mjs'
 import { slidePage } from '../presentations/presentationCamera.mjs'
+import { solidsHere } from '../../../api/common/solids/flag.mjs'
+import { liftedStep } from '../../../api/common/presentation-lift.mjs'
 
 // A browser draws a canvas up to about 16k pixels a side, and far fewer in all than 16k × 16k:
 // Safari and Firefox refuse a canvas past roughly 64 to 268 million pixels, and a tab runs out of
@@ -49,9 +51,9 @@ export function drawableScale(bounds, scale) {
 /** A PNG data URL the engine drew, or null when it came back empty ("data:," or nothing). */
 export const drawnDataUrl = (dataUrl) => (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png') && dataUrl.length >= 32 ? dataUrl : null)
 
-async function framedPng(engine, frame, scale, nodes, pictures) {
+async function framedPng(engine, frame, scale, nodes, pictures, options = null) {
   // In the slate's own faces, without the live overlays (slatePicture.mjs).
-  const blob = await slatePng(engine, { frame, scale, asBinary: true, ...(nodes && { nodes }) }, null, { pictures })
+  const blob = await slatePng(engine, { frame, scale, asBinary: true, ...(nodes && { nodes }), ...options }, null, { pictures })
   if (!blob || !blob.size) throw new Error('The picture could not be drawn.')
   return new Uint8Array(await blob.arrayBuffer())
 }
@@ -61,9 +63,9 @@ async function framedPng(engine, frame, scale, nodes, pictures) {
  * a level frame, as the presenter turns it. The engine draws the level box that holds the turned
  * frame (page.bounds); a canvas turns it and keeps the frame.
  */
-async function rolledPng(engine, page, scale, nodes, photos) {
+async function rolledPng(engine, page, scale, nodes, photos, options = null) {
   const { frame, bounds, roll } = page
-  const drawn = await framedPng(engine, bounds, scale, nodes, photos)
+  const drawn = await framedPng(engine, bounds, scale, nodes, photos, options)
   const width = Math.max(1, Math.round(frame.width * scale))
   const height = Math.max(1, Math.round(frame.height * scale))
   const picture = await createImageBitmap(new Blob([drawn], { type: 'image/png' }))
@@ -143,6 +145,8 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
     caption: String(points[i]?.narrative || ''),
     speakerNotes: said[i] || '',
     captionAsText: !shown(i),
+    // shown in 3D (docs/3d.md): its page is drawn from the whole deck, as the talk plays it (liftStills.mjs)
+    ...(liftedStep(step) && solidsHere() && { lifted: { index: i, deck, slateJSON } }),
   }))
 }
 
@@ -153,18 +157,30 @@ async function deckPictures(engine, steps, onPage) {
   const all = engine?.nodes?.allNodes ?? []
   const pictures = []
   const photos = slatePictures({ pages: true })
-  for (const [i, step] of steps.entries()) {
-    onPage?.(i + 1, steps.length)
-    // Where the presenter's camera comes to rest on this step: the player's own frame, no pan, no zoom.
-    const page = slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds)
-    if (!page) continue
-    const hidden = new Set(step.hide)
-    const nodes = hidden.size ? all.filter((node) => !hidden.has(node.id)) : null
-    const scale = pageScale(page)
-    pictures.push({
-      size: page.size, place: page.place, png: page.roll ? await rolledPng(engine, page, scale, nodes, photos) : await framedPng(engine, page.frame, scale, nodes, photos),
-      kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: Boolean(step.captionAsText),
-    })
+  const lifts = steps.find((step) => step.lifted)?.lifted
+  const stills = lifts ? await import('../presentations/liftStills.mjs').then((m) => m.openLiftStills({ engine, ...lifts })).catch(() => null) : null
+  try {
+    for (const [i, step] of steps.entries()) {
+      onPage?.(i + 1, steps.length)
+      // Where the presenter's camera comes to rest on this step: the player's own frame, no pan, no zoom.
+      const page = slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds)
+      if (!page) continue
+      const hidden = new Set(step.hide)
+      const nodes = hidden.size ? all.filter((node) => !hidden.has(node.id)) : null
+      const scale = pageScale(page)
+      const draw = (these, options) => (page.roll ? rolledPng(engine, page, scale, these, photos, options) : framedPng(engine, page.frame, scale, these, photos, options))
+      // a step in 3D that cannot be drawn here has the flat page it always had
+      const lifted = step.lifted && stills ? await stills.page(step.lifted.index, {
+        width: Math.round(page.frame.width * scale), height: Math.round(page.frame.height * scale),
+        ground: () => draw(null, { backgroundOnly: true, lines: false }), words: (these) => draw(these, { alpha: true, noBackground: true, lines: false }),
+      }).catch(() => null) : null
+      pictures.push({
+        size: page.size, place: page.place, png: lifted || await draw(nodes),
+        kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: Boolean(step.captionAsText),
+      })
+    }
+  } finally {
+    stills?.close()
   }
   if (!pictures.length) throw new Error('This slate has nothing to export yet.')
   return { pictures, missing: photos.missing }

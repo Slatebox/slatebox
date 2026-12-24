@@ -19,6 +19,7 @@ function coerceQuery(schema, value, components) {
   const s = resolveRef(schema, components) || {}
   if (typeof value !== 'string') return value
   if (s.type === 'integer' && /^-?\d+$/.test(value)) return Number(value)
+  if (s.type === 'number' && /^-?\d{1,12}(\.\d{1,12})?(e-?\d{1,2})?$/i.test(value)) return Number(value)
   if (s.type === 'boolean' && (value === 'true' || value === 'false')) return value === 'true'
   return value
 }

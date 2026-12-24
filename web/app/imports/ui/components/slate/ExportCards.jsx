@@ -7,6 +7,8 @@
 //     remembers them (exportOptions.mjs).
 //   Send to: the agent place's list (saveTo: enterprise/client/places/SaveToList.jsx), one row per
 //     connected tool; nothing where enterprise code does not run or nothing is connected.
+//   3D and fabrication: the slate's notes as solids (solids: solid/SolidExport.jsx), across the full width; nothing where
+//     3D is not turned on.
 // Every button waits while a file is being made (busy), and a status line says how far it is.
 // Props only, no Meteor: a test renders it.
 import React, { useId, useRef, useState } from 'react'
@@ -119,7 +121,7 @@ export default function ExportCards({
   busy = false, cloudLinks = false, slides = null, progress = '',
   pngScale = 2, onPngScale, layout = 'fit', onLayout, paper = 'letter', onPaper,
   onPng, onPngLink, onSvg, onSvgLink, onPdf, onDeckPdf, onPptx, onDiagram, onMermaid,
-  saveTo = null, optionsOpen = false,
+  saveTo = null, solids = null, optionsOpen = false,
 }) {
   const [options, setOptions] = useState(optionsOpen)
   const optionsId = useId()
@@ -179,6 +181,7 @@ export default function ExportCards({
 
         {saveTo}
       </Box>
+      {solids && <Box sx={{ mt: 2 }}>{solids}</Box>}
       <Typography variant="body2" role="status" aria-live="polite" data-export-progress="" sx={{ mt: progress ? 2 : 0 }}>{progress}</Typography>
     </Box>
   )

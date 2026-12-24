@@ -162,6 +162,7 @@ export const AREA_PURPOSES = Object.freeze({
   signoffs: 'Ask your person to sign off a slate',
   slates: 'Read, create, edit, copy, share and delete slates',
   smartComponents: 'Draft and change smart components in words',
+  solids: 'Slates in 3D: real size, thickness and holes; check, picture, and STEP, DXF, SVG, 3MF, STL, GLB, OBJ and USDZ files',
   suggestions: 'Keep, discard or undo agent suggestions',
   team: 'Export the team',
   teamImports: 'Import a team from another tool',

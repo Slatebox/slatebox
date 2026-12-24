@@ -3,15 +3,19 @@
 // person, the chat or an agent names ("lib:<id>", "pack:<pack>/<key>", a candidate id, a library or
 // pack shape name, a built-in name) into the value the operation contract stores. Meteor-free:
 // server/shapes/meteor.js supplies the stores, the model request and the meter. The presentation styles use the same service.
-import { notePos } from 'slateboxjs/operations'
+import { NODE_KEYS, notePos } from 'slateboxjs/operations'
 import { CANDIDATE_TTL_MS, DRAWINGS_PER_HOUR, GENERATION_TTL_MS, ShapeProblem, generateShapes } from './shape-core.mjs'
 import { createShapeLibrary } from './shape-library.mjs'
 import { prepareShape } from 'slateboxjs/shapes'
+import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
 import { PACK_IDS, packShape, packShapesNamed, searchPackShapes } from '../../imports/api/common/shape-packs.mjs'
 import { VENDOR_PACK_IDS, searchVendorIcons, vendorIcon, vendorIconOut, vendorIconsNamed, vendorPhoto } from '../../imports/api/common/vendor-icons/index.mjs'
 
 /** Every pack shapes.list and shapes.apply know: the outline packs, then the vendor icon packs (AWS, Azure, Google Cloud, Kubernetes). */
 export const ALL_PACK_IDS = Object.freeze([...PACK_IDS, ...VENDOR_PACK_IDS])
+
+/** The least a note may be on a side: the limit a plan is checked against, so one made here is never refused. */
+const leastSide = () => noteLeast().noteMin ?? NODE_KEYS.height.spec().min
 
 const BUILTIN_DEFAULT = Object.freeze([
   'rectangle', 'roundedrectangle', 'ellipse', 'circle', 'star', 'triangle', 'pentagon', 'hexagon',
@@ -234,7 +238,7 @@ export function shapePlan(resolved, ids, { nodes = [], keepProportions = true } 
     for (const id of ids) {
       const node = nodes.find((n) => n?.options?.id === id)
       const width = Number(node?.options?.width) || 180
-      const height = Math.max(20, Math.min(5000, Math.round(width / Math.min(10, Math.max(0.1, aspect)))))
+      const height = Math.max(leastSide(), Math.min(5000, Math.round(width / Math.min(10, Math.max(0.1, aspect)))))
       operations.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { shape: strip(resolved.custom), height, ...rows } })
     }
   } else {
@@ -276,6 +280,7 @@ export function vendorIconBox(note, aspect = 1) {
   const side = Math.max(24, Math.min(48, note.height * 0.45, note.width * 0.4))
   let width = a >= 1 ? side : side * a
   let height = a >= 1 ? side / a : side
+  // (an icon under 20 cannot be made out, however small a note may be)
   const grow = Math.max(1, 20 / Math.min(width, height))
   width = Math.round(width * grow * 10) / 10
   height = Math.round(height * grow * 10) / 10

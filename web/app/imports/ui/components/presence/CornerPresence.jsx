@@ -110,7 +110,7 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
 
   const people = useMemo(() => [
     { key: 'you', name: 'You', color: localCollaborator?.color, you: true, speaking: Boolean(speaking?.you) },
-    ...others.map((person) => ({ key: person.key, name: person.userName, color: person.color, speaking: Boolean(speaking?.name && speaking.name === person.userName) })),
+    ...others.map((person) => ({ key: person.key, name: person.userName, color: person.color, solid: Boolean(person.solid), speaking: Boolean(speaking?.name && speaking.name === person.userName) })),
   ], [others, localCollaborator?.color, speaking])
   const agents = useMemo(() => roster.map((agent) => ({ ...agent, name: agent.label || 'Agent', byline: agentOrigin(agent) })), [roster])
   const compact = useShortRoom(presenceOnly)

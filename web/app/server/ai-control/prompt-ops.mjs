@@ -17,11 +17,13 @@
 // or an outside service may be switched to wrap 'data' per variable.
 //
 // Pure apart from the injected collections, store and request.
+import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { ModelError } from './models.mjs'
 import { surface as surfaceById } from './catalogue.mjs'
 import { BINDABLE_SURFACES } from './bindings.mjs'
 import { TemplateError, templateNames } from './render.mjs'
 import { MAX_BODY, lintPrompt } from './lint.mjs'
+import { SOLID_PROMPT_IDS } from './prompts/index.mjs'
 import { PromptTestError, buildTestRequest, runEvals, runPromptTest } from './prompt-tests.mjs'
 
 const NOTE_MAX = 200
@@ -99,6 +101,7 @@ export function createPromptOps({ store, prompts, versions, registry, live, fixt
     const problems = health() || []
     const groups = new Map()
     for (const prompt of registry.list) {
+      if (SOLID_PROMPT_IDS.includes(prompt.id) && !solidsHere()) continue
       const stored = heads[prompt.id]
       const published = stored?.labels?.published ?? null
       const draft = drafts[prompt.id] && drafts[prompt.id].version > (published ?? 0) ? drafts[prompt.id] : null

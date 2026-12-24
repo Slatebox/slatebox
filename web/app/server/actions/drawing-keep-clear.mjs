@@ -12,11 +12,14 @@
 //   - deOverlapPlan: notes one drawing adds do not overlap each other. A layout the model wrote with notes partly over
 //     one another is spread, its order kept (who is left of, above whom): the notes' places are scaled out from the
 //     drawing's top-left corner just enough on one axis per pair, and anything still over another moves down. A note
-//     lying on another (an icon on its note, words on a panel) moves with the note it lies on, as it was drawn.
+//     lying on another (an icon on its note, words on a panel) moves with the note it lies on, as it was drawn. A note
+//     the plan makes a part in 3D (note key solid), and every new note over one, is where its measurements put it: it
+//     does not move, and nothing is moved onto it.
 //
 // Pure apart from the injected `apply` (applyPlanToJSON on a copy of the slate): a plan in, a plan out.
 import { notePos } from 'slateboxjs/operations'
 import { ECOSYSTEM_PAGE_ID } from '../../imports/api/common/welcome-ecosystem.mjs'
+import { solidOperations, withThoseOver } from '../common/solid-fields.mjs'
 
 /** The space kept between two notes of one drawing that were drawn over each other. */
 const GAP = 16
@@ -176,6 +179,17 @@ const tagOf = (value) => {
   return (h >>> 0).toString(36)
 }
 
+/** Which of the notes a plan made (as `apply` answered) are parts in 3D, or lie over one. */
+export function measuredIn(plan, result, made) {
+  const { adds, updates } = solidOperations(plan)
+  const ids = new Set([...adds, ...updates].flatMap((index) => {
+    const { changed = [], matched = [] } = result?.report?.operations?.[index] || {}
+    const named = plan.operations[index]
+    return [...(changed || []), ...(matched || []), ...(named.ids || []), ...(named.target?.ids || [])]
+  }))
+  return ids.size ? withThoseOver(made, (note) => ids.has(note.id)) : new Set()
+}
+
 /**
  * The plan with its new notes spread so none overlaps another. Each note that moves is placed where its own
  * add_nodes puts it, when that operation made it alone at a given x and y, else by an update_nodes at the end of the
@@ -190,8 +204,10 @@ export function deOverlapPlan(plan, slate, { apply } = {}) {
   const before = new Set((slate?.nodes || []).map(idOf))
   const made = (result?.slate?.nodes || []).filter((node) => !before.has(idOf(node))).map((node) => ({ id: idOf(node), box: boxOf(node) })).filter((n) => n.box)
   if (made.length < 2) return same
-  const on = lyingOn(made)
-  const free = made.filter((n) => !on.has(n.id))
+  const measured = new Set([...measuredIn(plan, result, made)].map((n) => n.id))
+  const loose = made.filter((n) => !measured.has(n.id))
+  const on = lyingOn(loose)
+  const free = loose.filter((n) => !on.has(n.id))
   const at = spreadNotes(free)
   if (!at.size) return same
 
@@ -232,7 +248,7 @@ export function deOverlapPlan(plan, slate, { apply } = {}) {
       alone.set(changed[0], index)
   })
   const moves = []
-  for (const note of made) {
+  for (const note of loose) {
     const host = on.get(note.id) ?? note.id
     const to = at.get(host)
     if (!to) continue
@@ -248,7 +264,10 @@ export function deOverlapPlan(plan, slate, { apply } = {}) {
   try { check = apply(next) } catch { return same }
   const after = (check?.slate?.nodes || []).filter((node) => !before.has(idOf(node))).map((node) => ({ id: idOf(node), box: boxOf(node) })).filter((n) => n.box)
   if (after.length !== made.length) return same
-  const onAfter = lyingOn(after)
-  if (clashes(after.filter((n) => !onAfter.has(n.id))).length) return same
+  const still = new Set([...measured].map(name))
+  const looseAfter = after.filter((n) => !still.has(n.id))
+  const onAfter = lyingOn(looseAfter)
+  if (clashes(looseAfter.filter((n) => !onAfter.has(n.id))).length) return same
+  if (looseAfter.some((n) => after.some((part) => still.has(part.id) && overlaps(n.box, part.box)))) return same
   return { plan: next, changes: [`Spread ${at.size} of the drawing's ${made.length} notes so none overlaps another.`] }
 }

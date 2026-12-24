@@ -11,10 +11,14 @@ import { brotliCompress, constants } from 'node:zlib'
 
 const compress = promisify(brotliCompress)
 
-/** The files to precompress in one browser build: its hashed JS and CSS (the URLs cached for a year). */
+/**
+ * The files to precompress in one browser build: its hashed JS and CSS (the URLs cached for a year), and 3D's worker and
+ * mesh kernel, public files named by their content too (/solid/, scripts/solid-files.mjs).
+ */
 export function filesToCompress(programJson) {
-  return (programJson?.manifest || []).filter((item) => item.where === 'client' && item.cacheable && item.path
-    && (item.type === 'js' || item.type === 'css') && /^\/[0-9a-f]{40}\.(js|css)(\?|$)/.test(item.url || ''))
+  return (programJson?.manifest || []).filter((item) => item.where === 'client' && item.path
+    && ((item.cacheable && (item.type === 'js' || item.type === 'css') && /^\/[0-9a-f]{40}\.(js|css)(\?|$)/.test(item.url || ''))
+      || (item.type === 'asset' && /^\/solid\/[a-z]+\.[0-9a-f]{10}\.(js|wasm)$/.test(item.url || ''))))
 }
 
 export async function brotliBest(raw) {

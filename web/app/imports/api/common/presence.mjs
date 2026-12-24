@@ -30,11 +30,14 @@ export function presentPeople(users, selfKey) {
     if (selfKey && key === selfKey) continue
     const guestName = user.key ? guestNameFor(user.key) : ''
     const guest = !name || name === guestName
+    // In 3D on any of their tabs (solid/SolidStage.jsx says so in the room).
+    const solid = user.view === '3d'
     const tab = { clientID: user.clientID, userName: name || 'Guest', color: plainColor(user.color, '#999'), guest }
     const person = people.get(key)
-    if (!person) people.set(key, { key, clientIDs: [user.clientID], ...tab })
+    if (!person) people.set(key, { key, clientIDs: [user.clientID], ...tab, ...(solid && { solid }) })
     else {
       person.clientIDs.push(user.clientID)
+      if (solid) person.solid = true
       // One tab signed in while another is still a guest: the account's name is the newer.
       if (person.guest && !guest) Object.assign(person, tab)
     }

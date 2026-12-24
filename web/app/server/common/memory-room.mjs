@@ -20,6 +20,16 @@ export function spareBytes(at = MEMORY.at) {
   }
 }
 
+/** How much of the container's limit is in use, 0 to 1; 0 where there is no limit. */
+export function usedShare(at = MEMORY.at) {
+  try {
+    const most = Number(readFileSync(`${at}/memory.max`, 'utf8'))
+    return Number.isFinite(most) && most > 0 ? 1 - spareBytes(at) / most : 0
+  } catch {
+    return 0
+  }
+}
+
 // What the app itself takes when nothing is being done (measured: 675 MB), and some to spare.
 const AT_REST = 800 * 1024 * 1024
 /** The most there is for one piece of work when this server is at rest. */

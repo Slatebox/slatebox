@@ -1,0 +1,189 @@
+/* What stands beside the slate in 3D (SolidStage.jsx). Colors come from the theme, as the style bar's do (--sb-*). */
+.sb-solid-stage { position: absolute; inset: 0; z-index: 4; pointer-events: none; --sb-solid-y: calc(12px + var(--sb-phone-banner, 0px)); font: 500 13px/1.4 'Manrope', system-ui, sans-serif; color: var(--sb-ink); }
+:is([data-slate-trail], [data-learn-bar], [data-check-bar], [data-facilitation-bars]:not(:empty)) ~ .sb-solid-stage { --sb-solid-y: calc(56px + var(--sb-phone-banner, 0px)); }
+.sb-solid-host { position: absolute; inset: 0; }
+html[data-sb-solid] .sb-solid-host { pointer-events: auto; }
+/* The cards come once the camera rests, and are gone before it moves again. */
+.sb-solid-stage > :not(.sb-solid-host) { pointer-events: auto; animation: sb-solid-in 140ms ease-out; }
+@keyframes sb-solid-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sb-solid-stage > :not(.sb-solid-host) { animation: none; } }
+.sb-solid-stage h2 { margin: 0; font: 700 15px/1.35 'Manrope', system-ui, sans-serif; }
+.sb-solid-stage p, .sb-sheet .sb-solid-size p, .sb-sheet .sb-solid-check p { margin: 0; }
+
+.sb-solid-top { position: absolute; top: var(--sb-solid-y); left: 16px; display: flex; gap: 8px; }
+.sb-solid-chip { appearance: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--sb-border); background: var(--sb-surface); color: var(--sb-ink); font: 700 13px/1 'Manrope', system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; box-shadow: 0 2px 10px rgba(20, 40, 30, 0.12); }
+.sb-solid-chip[data-unset] { color: var(--sb-secondary-ink); border-style: dashed; border-color: var(--sb-edge); }
+.sb-solid-chip:disabled { cursor: default; opacity: 1; }
+.sb-solid-chip:not(:disabled):hover, .sb-solid-chip[aria-expanded='true'] { background: var(--sb-selected); color: var(--sb-selected-ink); }
+.sb-solid-stage :is(button, select, .sb-solid-ask input, .sb-solid-slide input[type='range']):focus-visible, .sb-sheet .sb-solid-check button:focus-visible, .sb-solid-views button:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 2px; }
+
+.sb-solid-pop, .sb-solid-side-card, .sb-solid-foot, .sb-solid-empty { position: absolute; box-sizing: border-box; border: 1px solid var(--sb-border); border-radius: 16px; background: var(--sb-surface); box-shadow: 0 10px 30px rgba(20, 40, 30, 0.18), 0 1px 3px rgba(20, 40, 30, 0.1); padding: 16px; }
+.sb-solid-pop { top: calc(var(--sb-solid-y) + 46px); left: 16px; width: 340px; max-width: calc(100% - 32px); max-height: calc(100% - var(--sb-solid-y) - 128px); overflow: auto; }
+.sb-solid-side-card { top: var(--sb-solid-y); right: 16px; width: 264px; max-height: calc(100% - var(--sb-solid-y) - 78px); overflow: auto; }
+.sb-solid-foot { left: 12px; right: 64px; bottom: 12px; padding: 12px 14px; }
+
+/* What an agent suggests: over the foot of the slate, clear of the zoom control and the corners. */
+.sb-solid-offer { position: absolute; box-sizing: border-box; left: 50%; bottom: 72px; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100% - 32px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px 20px; padding: 14px 16px; border: 1px solid var(--sb-border); border-radius: 16px; background: var(--sb-surface); box-shadow: 0 10px 30px rgba(20, 40, 30, 0.18), 0 1px 3px rgba(20, 40, 30, 0.1); }
+.sb-solid-offer h2 { font-size: 14px; }
+.sb-solid-offer p { color: var(--sb-secondary-ink); }
+/* The view's own tag for a suggestion says less, and could be pressed before anything is shown. */
+.sb-solid-host .sbv-ghost { display: none; }
+
+/* The card */
+.sb-solid-card { display: grid; gap: 12px; }
+.sb-solid-card header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sb-solid-card header i { flex: none; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); }
+.sb-solid-card header h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-solid-value { margin-left: auto; flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sb-solid-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: 11px; background: var(--sb-offset); }
+.sb-solid-kinds button { appearance: none; border: 0; background: transparent; color: var(--sb-secondary-ink); height: 30px; border-radius: 8px; font: 700 13px/1 'Manrope', system-ui, sans-serif; cursor: pointer; }
+.sb-solid-kinds button[aria-checked='true'] { background: var(--sb-surface); color: var(--sb-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16); }
+.sb-solid-kinds button:disabled { cursor: default; }
+.sb-solid-field { display: grid; grid-template-columns: 1fr 124px; align-items: center; column-gap: 12px; row-gap: 2px; }
+.sb-solid-name { font-weight: 600; }
+.sb-solid-about { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; min-width: 0; font-size: 12px; color: var(--sb-secondary-ink); }
+.sb-solid-field > .sb-solid-auto { grid-column: 1 / -1; justify-self: start; }
+.sb-solid-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding-top: 12px; border-top: 1px solid var(--sb-border); }
+.sb-solid-form label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--sb-secondary-ink); }
+.sb-solid-form select { width: 100%; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--sb-edge); border-radius: 9px; background: var(--sb-surface); color: var(--sb-ink); font: 600 13px/1 'Manrope', system-ui, sans-serif; cursor: pointer; }
+.sb-solid-form select:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 1px; }
+.sb-solid-form .sb-solid-line { grid-column: 1 / -1; margin: 0; }
+.sb-solid-card[data-phone] .sb-solid-form select { height: 44px; font-size: 16px; }
+.sb-solid-auto { appearance: none; border: 0; padding: 0; background: transparent; color: var(--sb-ink); font: 600 12px/1.6 'Manrope', system-ui, sans-serif; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--sb-edge); cursor: pointer; }
+.sb-length { position: relative; display: flex; min-width: 0; width: 100%; align-items: center; height: 34px; box-sizing: border-box; border: 1px solid var(--sb-edge); border-radius: 9px; background: var(--sb-surface); }
+.sb-length:focus-within { outline: 2px solid var(--sb-focus); outline-offset: 1px; }
+.sb-length input { all: unset; flex: 1; min-width: 0; height: 100%; padding: 0 0 0 10px; font: 600 13px/1 'Manrope', system-ui, sans-serif; font-variant-numeric: tabular-nums; color: inherit; }
+.sb-length input::placeholder { color: var(--sb-secondary-ink); opacity: 1; font-weight: 500; }
+.sb-length input:disabled { opacity: 0.75; }
+.sb-length i { flex: none; padding: 0 10px 0 6px; font-style: normal; font-size: 12px; color: var(--sb-secondary-ink); }
+.sb-length[data-bad] { border-color: var(--sb-danger); }
+.sb-length em { position: absolute; top: calc(100% + 4px); right: 0; z-index: 2; padding: 4px 8px; border-radius: 7px; background: var(--sb-danger); color: var(--sb-surface); font: 600 12px/1.3 'Manrope', system-ui, sans-serif; white-space: nowrap; }
+.sb-solid-more { appearance: none; border: 0; border-top: 1px solid var(--sb-border); margin: 0 -16px -16px; padding: 11px 16px; background: transparent; color: var(--sb-ink); font: 600 13px/1.4 'Manrope', system-ui, sans-serif; display: flex; align-items: center; gap: 8px; cursor: pointer; text-align: left; }
+.sb-solid-more b { margin-left: auto; font-weight: 500; font-size: 12px; color: var(--sb-secondary-ink); font-variant-numeric: tabular-nums; }
+.sb-solid-more svg { width: 18px; height: 18px; color: var(--sb-secondary-ink); }
+.sb-solid-more[aria-expanded='true'] { margin-bottom: 0; padding-bottom: 0; }
+.sb-solid-more[aria-expanded='true'] svg { margin-left: auto; transform: rotate(180deg); }
+.sb-solid-card:has(.sb-solid-more[aria-expanded='false']) .sb-solid-wide { margin-top: 16px; }
+.sb-solid-pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.sb-solid-pairs label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--sb-secondary-ink); }
+.sb-solid-pairs .sb-length { color: var(--sb-ink); }
+.sb-solid-wide { width: 100%; }
+.sb-solid-line { font-size: 12px; color: var(--sb-secondary-ink); }
+.sb-solid-row { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+
+/* The real size, and the check */
+.sb-solid-size { display: grid; gap: 10px; }
+.sb-solid-size p { color: var(--sb-secondary-ink); }
+.sb-solid-size p b { color: var(--sb-ink); }
+.sb-solid-size p.sb-error { color: var(--sb-danger); font-size: 13px; }
+.sb-solid-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; margin-top: 2px; }
+.sb-solid-ask :is(input, select) { box-sizing: border-box; width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--sb-edge); border-radius: 9px; background: var(--sb-surface); color: var(--sb-ink); font: 600 14px/1 'Manrope', system-ui, sans-serif; }
+.sb-solid-ask .sb-primary { height: 38px; }
+.sb-solid-check { display: grid; gap: 12px; }
+.sb-solid-check h2 { display: flex; align-items: center; gap: 8px; }
+.sb-solid-check h2 svg { width: 20px; height: 20px; color: var(--sb-selected-ink); }
+
+.sb-solid-issues { list-style: none; margin: 0; padding: 0; display: grid; }
+.sb-solid-issues li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--sb-border); }
+.sb-solid-issues li:last-child { border-bottom: 1px solid var(--sb-border); }
+.sb-solid-issues li svg { width: 18px; height: 18px; color: var(--sb-secondary-ink); }
+.sb-solid-issues li svg.sb-solid-stop { color: var(--sb-danger); }
+.sb-solid-acts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
+.sb-solid-acts button { appearance: none; border: 0; padding: 2px 0; background: transparent; color: var(--sb-ink); font: 700 12.5px/1.5 'Manrope', system-ui, sans-serif; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--sb-edge); cursor: pointer; }
+
+/* Nothing to show, and what is said for a moment */
+.sb-solid-empty { left: 50%; top: 44%; transform: translate(-50%, -50%); width: 340px; max-width: calc(100% - 32px); display: grid; gap: 8px; justify-items: center; text-align: center; padding: 22px 24px; }
+.sb-solid-empty p { color: var(--sb-secondary-ink); }
+.sb-solid-empty .sb-primary { margin-top: 8px; }
+.sb-solid-empty .sb-solid-row { margin-top: 8px; }
+.sb-solid-empty .sb-solid-row .sb-primary { margin: 0; }
+.sb-solid-note { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); max-width: min(420px, calc(100% - 32px)); padding: 9px 14px; border-radius: 12px; background: var(--sb-ink); color: var(--sb-surface); font-weight: 600; text-align: center; }
+/* clear of the list of notes beside a picture */
+.sb-solid-note[data-over] { bottom: 124px; }
+
+.sb-solid-stage:focus { outline: none; }
+
+/* 3D's part of the zoom control */
+.sb-solid-views { display: inline-flex; align-items: center; gap: 2px; }
+/* On the way out the 2D control is back a moment before 3D's is gone. */
+html:not([data-sb-solid]) .sb-solid-views { display: none; }
+.slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-tool,
+.sb-solid-tool { all: unset; box-sizing: border-box; height: 28px; min-width: 28px; padding: 0 6px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font: 600 12px/1 'Manrope', system-ui, sans-serif; color: var(--sb-ink); cursor: pointer; white-space: nowrap; }
+.sb-solid-tool svg { width: 17px; height: 17px; }
+.sb-solid-tool .sb-solid-caret { width: 14px; height: 14px; margin-left: -2px; opacity: 0.7; }
+.slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-tool:hover { background: var(--sb-hover); }
+.slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-tool[aria-pressed='true'], .slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-tool[aria-expanded='true'] { background: var(--sb-selected); color: var(--sb-selected-ink) !important; }
+.sb-solid-angle { position: relative; display: inline-flex; }
+.sb-solid-menu { position: absolute; bottom: calc(100% + 10px); left: 0; display: grid; min-width: 128px; padding: 5px; border-radius: 12px; border: 1px solid var(--sb-border); background: var(--sb-surface); box-shadow: 0 10px 30px rgba(20, 40, 30, 0.2); }
+.slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-menu button,
+.sb-solid-menu button { all: unset; box-sizing: border-box; padding: 0 12px; height: 34px; display: flex; align-items: center; border-radius: 8px; font: 600 13px/1 'Manrope', system-ui, sans-serif; color: var(--sb-ink); cursor: pointer; }
+.slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-menu button:is(:hover, [aria-checked='true']) { background: var(--sb-selected); color: var(--sb-selected-ink) !important; }
+.sb-solid-switch[data-phone] .sb-solid-views { flex-direction: column; }
+.sb-solid-switch[data-phone] .sb-solid-tool.sb-solid-tool { width: 40px; height: 40px; padding: 0; }
+.sb-solid-switch[data-phone] .sb-solid-tool svg { width: 21px; height: 21px; }
+.sb-solid-switch[data-phone] .sb-solid-menu { left: auto; right: calc(100% + 10px); bottom: 0; }
+.sb-solid-switch[data-phone] .sb-solid-menu.sb-solid-menu button { height: 44px; }
+.sb-solid-switch:not([data-phone]) .sb-solid-views + .sb-solid-sides { margin-left: 4px; }
+
+/* The picture, where there is no WebGL2 */
+.sb-solid-picture { position: absolute; inset: 0; display: grid; place-items: center; background: var(--sb-canvas-bg, var(--sb-offset)); animation: none !important; }
+.sb-solid-picture img { width: 100%; height: 100%; object-fit: contain; }
+.sb-solid-pick { position: absolute; left: 16px; bottom: 72px; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-radius: 18px; border: 1px solid var(--sb-border); background: var(--sb-surface); font-weight: 600; }
+.sb-solid-pick select { height: 30px; max-width: 190px; padding: 0 8px; border: 1px solid var(--sb-edge); border-radius: 9px; background: var(--sb-surface); color: var(--sb-ink); font: 600 13px/1 'Manrope', system-ui, sans-serif; }
+
+/* A phone: finger-sized, and the card at the foot */
+/* A card at the foot has the corner to itself; Undo, who is here and the Made with mark are back when it is put away. */
+html:has(.sb-solid-stage[data-phone][data-card], .sb-solid-stage[data-phone] .sb-solid-offer) :is(.sb-undo-redo, [data-corner-presence], [data-made-with-chip]) { visibility: hidden; }
+/* the foot is the card's, so what is said is under the size */
+.sb-solid-stage[data-phone] .sb-solid-note { top: calc(var(--sb-solid-y) + 56px); bottom: auto; width: max-content; }
+.sb-solid-stage[data-phone] .sb-solid-top { left: 12px; right: 12px; }
+.sb-solid-stage[data-phone] .sb-solid-offer { left: 12px; right: 64px; bottom: 12px; transform: none; width: auto; max-width: none; grid-template-columns: minmax(0, 1fr); padding: 14px; }
+.sb-solid-stage[data-phone] .sb-solid-offer .sb-solid-row > * { min-height: 44px; }
+.sb-solid-stage[data-phone] .sb-solid-chip { height: 44px; border-radius: 22px; }
+.sb-solid-card[data-phone] { gap: 10px; }
+.sb-solid-card[data-phone] .sb-solid-kinds button { height: 40px; }
+.sb-solid-slide { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.sb-solid-slide input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--sb-selected-ink); }
+
+.sb-solid-card[data-phone] .sb-solid-slide { margin: -4px 0 -6px; }
+.sb-solid-slide .sb-length { flex: none; width: 104px; height: 44px; }
+.sb-solid-slide .sb-length input { font-size: 16px; }
+/* A word in place of a number (Through, Mixed) has all of the box: it has no unit. */
+.sb-solid-slide .sb-length input:placeholder-shown:not(:focus) + i { display: none; }
+.sb-solid-card[data-phone] .sb-solid-auto { min-height: 32px; }
+.sb-solid-back { margin-right: auto; }
+.sb-sheet :is(.sb-solid-size, .sb-solid-check) { padding-bottom: 8px; font-size: 14px; }
+.sb-sheet :is(.sb-solid-size, .sb-solid-check) h2 { margin: 0; font: 700 17px/1.3 'Manrope', system-ui, sans-serif; }
+.sb-sheet .sb-solid-ask :is(input, select, .sb-primary) { height: 46px; font-size: 16px; }
+.sb-sheet .sb-solid-acts button { min-height: 44px; }
+/* the sheet's title says what is asked (SizeSheet); a long one stays clear of the close button */
+.sb-sheet .sb-solid-size > h2 { display: none; }
+.sb-sheet:has(> .sb-solid-size) .sb-sheet-head { gap: 12px; }
+.sb-sheet:has(> .sb-solid-size) .sb-sheet-close { flex: none; }
+.sb-sheet .sb-solid-row > * { flex: 1; }
+.sb-sheet .sb-solid-row :is(.sb-quiet, .sb-primary) { min-height: 44px; }
+
+/* The same card in the note bar's More */
+.sb-solid-in-2d { width: 248px; display: grid; gap: 12px; font-size: 13px; color: var(--sb-ink); }
+.sb-solid-in-2d p { margin: 0; }
+.sb-solid-see { justify-self: stretch; border: 1px solid var(--sb-edge); }
+.sb-sheet .sb-solid-in-2d { width: auto; }
+
+/* The Export dialog's files */
+.sb-solid-files { display: grid; gap: 14px; }
+.sb-solid-real { display: flex; align-items: center; gap: 8px; min-height: 32px; font-variant-numeric: tabular-nums; }
+.sb-solid-asks, .sb-solid-told { padding: 14px 16px; border-radius: 12px; background: var(--sb-offset); color: var(--sb-ink); font: 500 13px/1.4 'Manrope', system-ui, sans-serif; }
+.sb-solid-asks { max-width: 420px; }
+.sb-solid-asks h2 { margin: 0; font: 700 15px/1.35 'Manrope', system-ui, sans-serif; }
+.sb-solid-asks p, .sb-solid-told .sb-solid-issues p { margin: 0; }
+.sb-solid-told .sb-solid-issues { margin-top: 10px; }
+.sb-solid-told .sb-solid-issues li:last-child { border-bottom: 0; padding-bottom: 0; }
+/* The files of one row stand on one line across the groups, however their words wrap. */
+.sb-solid-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0 28px; }
+.sb-solid-groups section { display: grid; grid-row: span var(--sb-solid-lines); grid-template-rows: subgrid; align-content: start; }
+.sb-solid-groups section:not(:last-child) { margin-bottom: 14px; }
+.sb-solid-groups ul { display: contents; list-style: none; margin: 0; padding: 0; }
+.sb-solid-groups li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--sb-border); min-height: 64px; box-sizing: border-box; }
+.sb-solid-groups li:first-child { border-top: 0; }
+.sb-solid-groups li .MuiButton-root { min-width: 96px; }
+.sb-solid-stage .sb-solid-says { color: var(--sb-secondary-ink); }

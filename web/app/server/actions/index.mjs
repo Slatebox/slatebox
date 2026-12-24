@@ -1,6 +1,7 @@
 // Every action the app serves. A package adds its actions here, one file per action.
 import { createRegistry } from './registry.mjs'
-import { slateComponents } from './slate-schemas.mjs'
+import { slateComponents, slateComponentsFor } from './slate-schemas.mjs'
+import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import slatesGet from './slate-get.mjs'
 import infographicActions from './infographics/index.mjs'
@@ -62,7 +63,7 @@ import teamTransfer from './team-transfer.mjs'
 import teamScimActions from './team-scim.mjs'
 import rosterActions from './rosters.mjs'
 import shapeActions from './shapes.mjs'
-import presentationActions from './presentations.mjs'
+import presentationActions, { presentationsLift } from './presentations.mjs'
 import livePresentationActions from './presentations-live.mjs'
 import slatesList from './slate-list.mjs'
 import slatesDelete from './slate-delete.mjs'
@@ -82,6 +83,7 @@ import personalActions from './personal.mjs'
 import startTileActions from './start-tiles.mjs'
 import auditActions from './audit.mjs'
 import { ACTION_AUDIT } from '../audit/action-specs.mjs'
+import { solidActions } from './solids/index.mjs'
 import teamSsoActions from './team-sso.mjs'
 import ltiActions from './lti.mjs'
 import projectsList from './projects-list.mjs'
@@ -120,6 +122,7 @@ import coursesPublishActions from './courses-publish.mjs'
 import coursesReadActions from './courses-read.mjs'
 import coursesMyActions from './courses-my.mjs'
 import slateTrailActions from './slate-trail.mjs'
+import { SOLID_PROMPT_IDS } from '../ai-control/prompts/index.mjs'
 
 export const actions = [
   slatesGet,
@@ -323,7 +326,17 @@ export const microsoftImportGate = (on) => {
   const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : microsoftImportHere
   return (action) => (action.id.startsWith('microsoft.') && !isOn() ? { status: 501, code: 'not_available', message: MICROSOFT_IMPORT_OFF } : null)
 }
-export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, ...options } = {}) => {
+// solids: whether the schemas describe 3D (note key solid, slate key space3d); by default SLATEBOX_3D or
+// settings.solids.on (imports/api/common/solids/flag.mjs), read once, as the registry is built. Off, a plan that sets
+// either is refused with solids_off (slate-operations.mjs), and solids.check, solids.picture and solids.export are not in
+// the registry at all, so no contract, client or description says a word of them. Nor do the two prompts of 3D.
+const withoutSolidPrompts = (action) => {
+  const names = Object.entries(action.input?.properties ?? {}).filter(([, { enum: list } = {}]) => list?.some((id) => SOLID_PROMPT_IDS.includes(id)))
+  if (!names.length) return action
+  const properties = { ...action.input.properties, ...Object.fromEntries(names.map(([name, schema]) => [name, { ...schema, enum: schema.enum.filter((id) => !SOLID_PROMPT_IDS.includes(id)) }])) }
+  return Object.freeze({ ...action, input: { ...action.input, properties } })
+}
+export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, solids = solidsHere(), ...options } = {}) => {
   const gates = [infographicsGate(infographics), roomsGate(rooms), microsoftImportGate(microsoftImport)]
-  return createRegistry({ actions: [...actions, ...extraActions], components, scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action) => gates.reduce((off, gate) => off || gate(action), null), ...options })
+  return createRegistry({ actions: [...(solids ? [...actions, ...solidActions, presentationsLift] : actions.map(withoutSolidPrompts)), ...extraActions], components: slateComponentsFor(solids), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action) => gates.reduce((off, gate) => off || gate(action), null), ...options })
 }
