@@ -42,13 +42,13 @@ Object.assign(DESIGNS, {
   'big-words sunday': ['flyer', 'flyer: sale Sunday the 14th 9am, 14 Oak St'],
   'big-words yoga': ['flyer', 'flyer: yoga, Mon Wed Fri at 6am, 12 Oak St, Dayton, OH 45402'], 'big-words maple': ['flyer', 'flyer yard sale at 1420 Maple Ave, Minneapolis, MN 55407, Saturday 9am'],
 })
-async function opened(starter, said = DESIGNS[starter]?.[1], make = DESIGNS[starter][0]) {
+async function opened(starter, said = DESIGNS[starter]?.[1], make = DESIGNS[starter][0], host = {}) {
   await pageWords()
   const one = wordStarter(await loadStarter(starter.split(' ')[0]), make, startersFit(make, said, NOW).said)
   let slate = { options: { id: 's' }, nodes: [] }
   for (const plan of pagedPlans(one.starter, { first: one.page }).plans) slate = applyPlanToJSON(slate, plan).slate
   const page = `${one.page}_page`, made = { make, starter: starter.split(' ')[0], text: said, told: toldOf(one) }
-  return { ...world({ nodes: slate.nodes, host: { pageInView: () => page, made: () => made, now: () => NOW } }), page }
+  return { ...world({ nodes: slate.nodes, host: { pageInView: () => page, made: () => made, now: () => NOW, ...(host.held && { selected: () => [page] }) } }), page }
 }
 const flat = (text) => String(text).replace(/\s+/g, ' ').trim()
 const byPart = (page) => Object.fromEntries(page.parts.filter(wordsOf).map((o) => [o.partName, flat(o.text)]))
@@ -415,11 +415,12 @@ test('when the ceremony starts is changed where the page says it, and the time o
   assert.ok(Object.values(page()).includes('Ceremony at 4:30, dinner at 6'), JSON.stringify(page()))
 })
 test('"X not Y" finds the word on another side of the card, and without its "the"', async () => {
-  for (const [starter, said, ask, from, to] of [['wont-forget', undefined, 'it’s for Bea not Beatriz', 'Beatriz', 'Bea'], ['wont-forget', undefined, 'for the couch not the sofa', 'sofa', 'couch'], ['paper-shapes card', undefined, 'she’s the designer not the architect', 'Architect', 'Designer'], ['toasted swim', undefined, 'he’s turning 7 not 6', 'is 6', 'is 7']]) {
-    const w = await opened(starter, said), all = () => readPages(w.nodes()).flatMap(({ parts }) => parts.map(wordsOf)).join(' | ')
+  // ("Use this one" leaves the front selected)
+  for (const held of [false, true]) for (const [starter, said, ask, from, to] of [['wont-forget', undefined, 'it’s for Bea not Beatriz', 'Beatriz', 'Bea'], ['wont-forget', undefined, 'for the couch not the sofa', 'sofa', 'couch'], ['paper-shapes card', undefined, 'she’s the designer not the architect', 'Architect', 'Designer'], ['toasted swim', undefined, 'he’s turning 7 not 6', 'is 6', 'is 7']]) {
+    const w = await opened(starter, said, undefined, { held }), all = () => readPages(w.nodes()).flatMap(({ parts }) => parts.map(wordsOf)).join(' | ')
     assert.match(all(), new RegExp(from), ask)
     const { reply } = await w.ask(ask)
-    assert.match(reply, / now/, `${ask}: ${reply}`)
+    assert.match(reply, / now/, `${ask}, front selected ${held}: ${reply}`)
     assert.doesNotMatch(all(), new RegExp(from), ask); assert.match(all(), new RegExp(to), ask)
   }
 })

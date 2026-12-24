@@ -354,7 +354,7 @@ function aboutOf(row, input, ctx) {
     // (whole words only; "not 6" is a 6 that stands alone, never the one in "16" or "6:30", and only when there is one)
     // ("its otto not otis": in the letters they typed, else in any)
     // (the other sides of a card, when the one in view does not say it)
-    const says = (one) => one.parts.some((o) => alone(input.from, 'giu').exec(wordsOf(o))), side = page && !selected && !says(page) ? setOf(pages, page).find(says) : null
+    const says = (one) => one.parts.some((o) => alone(input.from, 'giu').exec(wordsOf(o))), side = page && (!selected || selected.kind === 'page') && !says(page) ? setOf(pages, page).find(says) : null
     const among = selected && ['words', 'note'].includes(selected.kind) ? selected.notes : (side ? [side] : where).flatMap(({ parts }) => parts), named = (flags) => among.filter((o) => alone(input.from, flags).exec(wordsOf(o)))
     const exact = named('gu'), flags = exact.length ? 'gu' : 'giu', found = exact.length ? exact : named('giu')
     if (found.length && [...wordsOf(found[0]).matchAll(alone(input.from, flags))].length !== 1) return null
