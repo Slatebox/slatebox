@@ -13,6 +13,7 @@ import { moreRows } from '../web/app/imports/api/common/note-style.mjs'
 import { presentPeople } from '../web/app/imports/api/common/presence.mjs'
 import { asShown, liveSlate } from '../web/app/imports/ui/components/solid/liveSlate.mjs'
 import { openSession } from '../web/app/imports/ui/components/solid/solidSession.mjs'
+import { hiddenSettled, hideInFiles } from '../web/app/imports/ui/common/hiddenNotes.mjs'
 
 const MM = { mmPerUnit: 0.1, unit: 'mm' }, NONE = { mmPerUnit: null, unit: 'mm' }
 const note = (id, x, y, width, height, more = {}) => ({ id, text: id, xPos: x, yPos: y, width, height, shape: 'rectangle', backgroundColor: '#336699', ...more })
@@ -388,6 +389,23 @@ test('a note that only the slate as it is has, or only the suggestion, is in vie
     without.session.changed(null); await without.settle()
     assert.equal(without.view.fits, 1, 'and a change someone else makes does not move it again')
   } finally { without.end() }
+})
+
+test('3D that is open draws what a board shows or hides the moment it does, and no longer once it is closed', async () => {
+  const { session, view, v2, settle, end } = await stay(PLATE), drawn = () => JSON.parse(view.drawn).map(({ options }) => options.id)
+  try {
+    let waiting = ['disc']
+    assert.deepEqual([drawn(), session.hides('disc')], [['plate', 'disc'], false])
+    const stop = hideInFiles(v2, 'main', () => waiting); await settle()
+    assert.deepEqual([drawn(), session.hides('disc')], [['plate'], true])
+    waiting = []; hiddenSettled(v2); await settle()
+    assert.deepEqual([drawn(), session.hides('disc')], [['plate', 'disc'], false])
+    stop()
+  } finally { end() }
+  const last = view.drawn, stop = hideInFiles(v2, 'main', () => ['disc'])
+  await settle()
+  assert.equal(view.drawn, last)
+  stop()
 })
 
 test('a suggestion waits to be asked for while someone has a note in hand, and for who only looks; choosing a note shows the slate as it is', async () => {

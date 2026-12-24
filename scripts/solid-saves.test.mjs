@@ -73,7 +73,7 @@ async function world(slate) {
     slateId: 's1', actor: { kind: 'agent', userId: 'owner' }, source: 'operations',
     build: (current) => ({ set: { nodes: applyPlanToJSON(clone(current), { message: 'Agent', operations }, { userMessage: 'Agent' }).slate.nodes } }),
   })
-  return { stored, open, agent, saveCore, noteOf: (id) => stored().nodes.find((each) => each.options.id === id)?.options }
+  return { stored, open, agent, send, saveCore, noteOf: (id) => stored().nodes.find((each) => each.options.id === id)?.options }
 }
 const solidOf = (options) => Object.fromEntries(SOLID_NOTE_OPTIONS.filter((key) => options?.[key] !== undefined).map((key) => [key, options[key]]))
 
