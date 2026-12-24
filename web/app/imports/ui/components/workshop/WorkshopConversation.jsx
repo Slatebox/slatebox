@@ -704,7 +704,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (!here()) return undefined
       answer(...(without ? [{ ...designTurn(id, without), ...(signIn && { signIn }) }] : []), ...(pays ? [{ role: 'assistant', content: err.reason || why, pay: true }] : without ? [] : [{ role: 'assistant', id, content: why, ...(signIn ? { signIn } : { retry: true }) }]))
       setPayRefusal(pays ? { error: err.error, reason: err.reason, details: err.details, message: said } : null)
-      if (without?.keep || signIn) setRequest(now => now.trim() ? now : said)
+      if (without?.keep || (signIn && !without)) setRequest(now => now.trim() ? now : said)
       return { text: without?.reply || why, ok: false }
     } finally {
       if (turn === asked.current) { running.current = false; if (mounted.current) setBusy(false) }
