@@ -78,6 +78,7 @@ export const ACTION_AUDIT = Object.freeze({
   'invites.protect': own('sharing.linkProtected'),
   // Comments (never their text)
   'comments.add': own('comment.added'),
+  'comments.start': own('comment.added'),
   'comments.resolve': own('comment.resolved'),
   'comments.remove': own('comment.removed'),
   // Export and import

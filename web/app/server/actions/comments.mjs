@@ -6,15 +6,21 @@
 //                       A project link opens the slate at its role for the page it was opened with (ctx.projectKey):
 //                       a link for commenting or editing shows the comments, and an account posts by it; a link for
 //                       viewing shows none (canReadComments, server/common/slate-access.js)
-//   remove              your own comment; the Slatebox agent's replies, by anyone who may edit
+//   start               a comment on a new bubble, by the same right as add: the page's own ("Comment" in "+"), never a tool
+//   remove              your own comment; the Slatebox agent's replies, by anyone who may edit. The last comment of a
+//                       bubble its author started takes the bubble with it
 // "@Slatebox ..." in a comment asks the Slatebox agent here, on the server, whichever surface
 // posted it (the drawer, REST, MCP add_comment, exec).
 // slates.get counts each note's comments; these read and write the comments themselves.
+import { createHash } from 'node:crypto'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate, loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateboxRequest } from '../../imports/api/common/agent-mention.mjs'
+import { addBubblePlan, bubbleOptions, removeBubblePlan } from '../../imports/api/common/comment-bubble.mjs'
+import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 
 const noteId = { type: 'string', minLength: 1, maxLength: 128, description: 'The note\'s id, as slates.get gives it.' }
 const commentId = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
@@ -159,25 +165,128 @@ export const commentsAdd = defineAction({
   tool: { name: 'add_comment', title: 'Comment on a note', description: 'Leave a comment on a note of a shared slate, under the person\'s name, where the team sees it live.', annotations: { openWorldHint: true } },
   async handler(principal, input, { deps, now, resource: slate, access, projectKey, inPage }) {
     if (!hasNote(slate, input.noteId)) throw noNote()
-    const text = input.text.trim()
-    if (!text) throw problem(400, 'invalid_request', 'Write the comment.')
-    const row = {
-      timestamp: now(),
-      createdByUserId: principal.userId,
-      createdByUserName: (await deps.userName(principal.userId)) || '',
-      mentionedTeamMembers: [],
-      text,
-      read: false,
-      priority: 5,
-      slateId: slate._id,
-      nodeId: input.noteId,
-      resolved: false,
-    }
-    const id = await deps.comments.add(row)
-    const asked = await askFromComment({ principal, deps, slate, canEdit: Boolean(access?.canEdit), byLink: principal.kind === 'person' && Boolean(projectKey || inPage === true), text, nodeId: input.noteId, commentId: id })
-    return { ...commentEntry({ ...row, _id: id }, principal.userId), ...asked }
+    return posted({ principal, deps, now, slate, access, projectKey, inPage, sent: input.text, nodeId: input.noteId, store: (row) => deps.comments.add(row) })
   },
 })
+
+// One comment posted as this person, on a note (add) or with the bubble it starts (start). store(row) → its id.
+async function posted({ principal, deps, now, slate, access, projectKey, inPage, sent, nodeId, store }) {
+  const text = sent.trim()
+  if (!text) throw problem(400, 'invalid_request', 'Write the comment.')
+  const row = {
+    timestamp: now(),
+    createdByUserId: principal.userId,
+    createdByUserName: (await deps.userName(principal.userId)) || '',
+    mentionedTeamMembers: [],
+    text,
+    read: false,
+    priority: 5,
+    slateId: slate._id,
+    nodeId,
+    resolved: false,
+  }
+  const id = await store(row)
+  const asked = await askFromComment({ principal, deps, slate, canEdit: Boolean(access?.canEdit), byLink: principal.kind === 'person' && Boolean(projectKey || inPage === true), text, nodeId, commentId: id })
+  return { ...commentEntry({ ...row, _id: id }, principal.userId), ...asked }
+}
+
+// Who started a bubble, kept on it: a name only the server matches to an account, as everyone on the slate is sent it.
+const starter = (slateId, userId) => createHash('sha256').update(JSON.stringify(['bubble', slateId, userId])).digest('base64url').slice(0, 16)
+
+// A bubble stored or taken away, with what goes with it (also(session)): the slate's next revision, its other notes, their
+// order and its settings as they are, and the run open pages draw it from. All of it, or none.
+function saveBubble({ principal, deps, now, slate, build, plan, also = async () => {} }) {
+  return deps.withTransaction(async (session) => {
+    let nodes = null
+    const saved = await deps.saveCore.save({
+      slateId: slate._id,
+      actor: principal,
+      source: 'comments',
+      conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
+      session,
+      async build(current) {
+        nodes = await build(current)
+        return nodes && { set: { nodes } }
+      },
+    })
+    if (!saved.saved) return
+    await also(session)
+    await deps.bubbleRuns.insertOne({
+      _id: deps.newId(),
+      userId: principal.userId,
+      tokenId: principal.tokenId ?? null,
+      slateId: slate._id,
+      slateShareId: slate.shareId,
+      idempotencyKey: null,
+      revision: saved.revision,
+      plan,
+      userMessage: '',
+      ...deps.replaced?.of(slate._id, saved.slate?.nodes, nodes),
+      createdAt: now(),
+      expiresAt: runExpiry(now()),
+    }, { session })
+  })
+}
+
+export const commentsStart = defineAction({
+  id: 'comments.start',
+  title: 'Start a comment',
+  description: 'A comment on a new bubble at a place on the slate, by the comment role. The bubble and the comment are saved together.',
+  toolset: 'slates',
+  kind: 'write',
+  scope: 'slates:write',
+  // the page's own: no token, tool or script starts one
+  principals: ['person'],
+  // a second press, or a call sent again after a drop, is answered with the first
+  idempotency: 'required',
+  mounts: { ddp: true },
+  input: {
+    type: 'object',
+    properties: { shareId: shareIdInput, x: { type: 'number' }, y: { type: 'number' }, text: commentsAdd.input.properties.text },
+    required: ['shareId', 'x', 'y', 'text'],
+    additionalProperties: false,
+  },
+  output: commentsAdd.output,
+  load: loadCommenter,
+  async handler(principal, input, { deps, now, resource: slate, access, projectKey, inPage }) {
+    const nodeId = deps.newId()
+    const note = { options: { ...bubbleOptions({ id: nodeId, x: input.x, y: input.y }), startedBy: starter(slate._id, principal.userId) }, relationships: { associations: [] } }
+    return posted({
+      principal, deps, now, slate, access, projectKey, inPage, sent: input.text, nodeId,
+      async store(row) {
+        const id = deps.newId()
+        try {
+          await saveBubble({
+            principal, deps, now, slate, plan: addBubblePlan(note),
+            build: (current) => [...(current.nodes || []), note],
+            also: (session) => deps.comments.addWithin({ _id: id, ...row }, session),
+          })
+        } catch (error) {
+          if (error?.code !== 'save_refused' && error?.code !== 'slate_changed') throw error
+          throw problem(409, 'slate_changed', 'The slate changed while your comment was posted. Try again.')
+        }
+        return id
+      },
+    })
+  },
+})
+
+// A bubble goes with its last comment when the person who started it takes back their own. Asked again as it is saved.
+async function clearBubble({ principal, deps, now, slate, noteId }) {
+  const bare = async (current) => {
+    const note = (current.nodes || []).find((node) => node?.options?.id === noteId)
+    return note?.options?.isComment === true && note.options.startedBy === starter(slate._id, principal.userId) &&
+      (await deps.comments.left({ slateId: slate._id, nodeId: noteId })) === 0
+  }
+  if (!(await bare(slate))) return
+  await saveBubble({
+    principal, deps, now, slate, plan: removeBubblePlan(noteId),
+    build: async (current) => ((await bare(current)) ? current.nodes.filter((node) => node?.options?.id !== noteId) : null),
+  }).catch((error) => {
+    // the comment is gone, as asked; a bubble that could not go with it stays, empty
+    if (error?.code !== 'save_refused' && error?.code !== 'slate_changed') console.error('[comments.remove]', error?.message) // eslint-disable-line no-console
+  })
+}
 
 export const commentsResolve = defineAction({
   id: 'comments.resolve',
@@ -233,15 +342,19 @@ export const commentsRemove = defineAction({
   successStatus: 200,
   load: loadSlateForCaller(false, { byProjectLink: true }),
   tool: { name: 'remove_comment', title: 'Remove your comment', description: 'Remove a comment the person wrote on a slate.' },
-  async handler(principal, input, { deps, resource: slate, access }) {
+  async handler(principal, input, { deps, now, resource: slate, access, projectKey, inPage }) {
     const row = await deps.comments.get({ slateId: slate._id, commentId: input.commentId })
     if (!row) throw problem(404, 'not_found', 'There is no such comment on this slate.')
     const agentReply = row.fromAgent === true && row.createdByUserId === 'slatebox-agent'
     if (row.createdByUserId !== principal.userId && !(agentReply && access?.canEdit))
       throw problem(403, 'forbidden', 'Only its author can remove a comment; the Slatebox agent\'s replies, whoever may edit the slate.')
     await deps.comments.remove({ slateId: slate._id, commentId: input.commentId })
+    // (someone who may no longer comment here takes back their words, and changes nothing on the slate)
+    const mayComment = access?.canEdit || COMMENT_ROLES.includes(access?.role) ||
+      (principal.kind === 'person' && await deps.canComment?.(slate, principal.userId, { projectKey, inPage: inPage === true }))
+    if (mayComment && row.createdByUserId === principal.userId) await clearBubble({ principal, deps, now, slate, noteId: row.nodeId })
     return { commentId: input.commentId, removed: true }
   },
 })
 
-export default [commentsList, commentsAdd, commentsResolve, commentsRemove]
+export default [commentsList, commentsAdd, commentsStart, commentsResolve, commentsRemove]

@@ -192,6 +192,9 @@ export const deps = {
     }),
     saveCore: slateSaveCore,
     operationRuns: SlateOperationRuns,
+    // comments.start, and the bubble that goes with its last comment: slate, comment and run in one transaction
+    bubbleRuns: SlateOperationRuns.rawCollection(),
+    withTransaction: store.withTransaction,
     replaced: replacedValues,
     // The session rule the canvas uses: what this account may open and edit.
     // The drawer's comment rule (comments.add for a signed-in page): the sharing comment role.
@@ -341,6 +344,8 @@ export const deps = {
         return shown ? shown(rows) : rows
       },
       add: (row) => Comments.insertAsync(row),
+      addWithin: (row, session) => Comments.rawCollection().insertOne(row, { session }),
+      left: ({ slateId, nodeId }) => Comments.find({ slateId, nodeId }, { limit: 1 }).countAsync(),
       resolve: ({ slateId, nodeId, resolved }) =>
         Comments.updateAsync({ slateId, nodeId }, { $set: { resolved } }, { multi: true }),
       get: ({ slateId, commentId }) => Comments.findOneAsync({ _id: commentId, slateId }),
