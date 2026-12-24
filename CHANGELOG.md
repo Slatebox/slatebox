@@ -31,6 +31,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **People who can comment can open comments and start a new one anywhere on the slate.** One press on a comment bubble
+  opens it. You can add comments without a team.
 - **When you open a slate online, words an agent changed and notes it moved stay that way.** This holds for changes made
   from this release on.
 - **A presentation is saved with the style you ask for.** "Make a presentation in the neon style" in Ask Slatebox saves Neon,
