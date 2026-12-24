@@ -3,7 +3,7 @@
 // Modeled on the slate's Share dialog (components/slate/SlateSharing.jsx). Owners and managers share;
 // a manager hands out at most manager. Each change is one projects.share call, checked and recorded
 // in the activity log on the server.
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Dialog from '@mui/material/Dialog'
@@ -48,6 +48,8 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
   }, [])
   const [grants, setGrants] = useState(null)
   const [who, setWho] = useState('')
+  const [unsent, setUnsent] = useState(false)
+  const whoField = useRef(null)
   const [newRole, setNewRole] = useState('editor')
   const [teamRole, setTeamRole] = useState('viewer')
   const [busy, setBusy] = useState(false)
@@ -57,7 +59,7 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
   useEffect(() => {
     if (!open || !drive?._id) return undefined
     let live = true
-    setGrants(null); setError(''); setCopied(''); setWho('')
+    setGrants(null); setError(''); setCopied(''); setWho(''); setUnsent(false)
     projectsApi.access({ projectId: drive._id }).then((a) => { if (live) setGrants(a?.grants ?? []) }, (e) => { if (live) { setGrants([]); setError(projectErrorWords(e)) } })
     return () => { live = false }
   }, [open, drive?._id])
@@ -82,6 +84,12 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
     if (!looksLikeEmail(who)) { setError('Enter the email address of the person to invite.'); return }
     if (await share({ email: who.trim(), role: newRole })) setWho('')
   }
+  // An address typed and not sent would be lost on the way out: say so, and leave the cursor in it.
+  function leave() {
+    if (!who.trim()) { onClose(); return }
+    setUnsent(true)
+    whoField.current?.focus()
+  }
   const rows = grants ? accessRows({ drive, grants }) : []
   const link = linkGrant(grants)
   const linkUrl = projectLinkUrl(window.location.origin, link.accessKey)
@@ -90,7 +98,7 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
     try { await navigator.clipboard.writeText(linkUrl); setCopied('Link copied.') } catch { setCopied('Select the link and copy it.') }
   }
   return (
-    <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm" aria-labelledby="project-share-title">
+    <Dialog open={open} onClose={busy ? undefined : leave} fullWidth maxWidth="sm" aria-labelledby="project-share-title">
       <DialogTitle id="project-share-title">Share “{drive?.name}”</DialogTitle>
       <DialogContent dividers sx={{ display: 'grid', gap: 2 }}>
         <Typography variant="body2" color="text.secondary">
@@ -98,7 +106,8 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
         </Typography>
         {options.length > 0 && (
           <Box component="form" onSubmit={invite} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-            <TextField size="small" label="Invite by email" type="email" value={who} onChange={(e) => setWho(e.target.value)} sx={{ flex: '1 1 220px' }} />
+            <TextField size="small" label="Invite by email" type="email" value={who} onChange={(e) => { setWho(e.target.value); setUnsent(false) }} inputRef={whoField}
+              error={unsent} helperText={unsent ? 'Send the invitation first, or clear the address.' : undefined} sx={{ flex: '1 1 220px' }} />
             <RoleSelect value={newRole} options={options} onChange={setNewRole} label="Role for the person invited" disabled={busy} />
             <Button type="submit" variant="contained" disableElevation disabled={busy || !who.trim()}>Invite</Button>
           </Box>
@@ -161,7 +170,7 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
         )}
         {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
       </DialogContent>
-      <DialogActions><Button onClick={onClose} disabled={busy}>Done</Button></DialogActions>
+      <DialogActions><Button onClick={leave} disabled={busy}>Done</Button></DialogActions>
     </Dialog>
   )
 }

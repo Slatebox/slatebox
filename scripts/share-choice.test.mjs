@@ -18,7 +18,7 @@ export const Meteor = { get settings() { return h().settings }, userId: () => h(
   models: `const rows = (n) => globalThis.__paySheetTest.rows[n] ?? []
 const fits = (q) => (row) => Object.entries(q ?? {}).every(([k, v]) => (v && typeof v === 'object' ? v.$in?.includes(row[k]) : v === undefined || row[k] === v))
 const all = (n) => ({ find: (q) => ({ fetch: () => rows(n).filter(fits(q)) }), findOne: (q) => rows(n).find(fits(q)) })
-export const Permissions = all('permissions'), SlateAccess = all('access'), Slates = all('slates')`,
+export const Permissions = all('permissions'), SlateAccess = all('access'), Slates = all('slates'), Organizations = all('organizations')`,
   router: "import React from 'react'; export const Link = ({ to, children }) => React.createElement('a', { href: to }, children); export const useLocation = () => ({ search: '' }); export const useNavigate = () => () => {}",
   nudge: 'export const markShareAttempt = () => {}',
   phone: 'export default () => false',
@@ -61,6 +61,8 @@ globalThis.__paySheetTest = {
   settings: { public: {} }, rows: {}, userId: () => 'ada', user: () => ({ _id: 'ada', profile: { firstName: 'Ada' } }), connected: () => world.connected,
   watch: (tell) => { world.watchers.add(tell); return () => world.watchers.delete(tell) },
   call: async (name, input) => {
+    if (name.startsWith('projects.')) { world.calls.push({ name, ...input }); return { grants: [] } }
+    if (name === 'slateAccess.projectReach') return world.reach
     if (name !== 'slateAccess.configureLink' && name !== 'invites.protect') return name.endsWith('recipients') ? [] : null
     world.calls.push({ name, ...input })
     if (world.answer) await world.answer()
@@ -107,7 +109,7 @@ async function show(options = { isUnlisted: true }, access = [link('EDIT')]) {
   await act(async () => root.render(React.createElement(Provider, { store }, React.createElement(SlateSharing, { slate: { shareId: 'share1', options: { id: 's1', name: 'Plan' } } }))))
   await settle()
 }
-beforeEach(() => { Object.assign(world, { calls: [], connected: true, answer: null }) })
+beforeEach(() => { Object.assign(world, { calls: [], connected: true, answer: null, reach: null }) })
 after(async () => { if (root) await act(async () => root.unmount()); win.close() })
 
 test('the rule', () => {
@@ -264,4 +266,31 @@ test('a private slate with an invited editor on it is never called kept to yours
   assert.doesNotMatch(words(), /Keep this slate to yourself/)
   await show({}, [ben('NONE')])
   assert.match(words(), /Keep this slate to yourself/, 'taken off again')
+  world.reach = { name: 'Spring flyer', people: true, link: null }
+  await show({}, [])
+  assert.match(words(), /Only you, people you add, and people in the project Spring flyer\./, 'invited to the project, not to the slate')
+  assert.doesNotMatch(words(), /Keep this slate to yourself/)
+})
+
+test("a project's Share window: an address typed and not sent is not lost on the way out", async () => {
+  const { default: ProjectShareDialog } = await import('../web/app/imports/ui/components/projects/ProjectShareDialog.jsx')
+  let closed = 0
+  const drive = { _id: 'p1', name: 'Field school' }
+  await act(async () => root.unmount())
+  root = createRoot(win.document.getElementById('root'))
+  await act(async () => root.render(React.createElement(Provider, { store }, React.createElement(ProjectShareDialog, { open: true, drive, role: 'owner', onClose: () => { closed += 1 } }))))
+  await settle()
+  const words = /Send the invitation first, or clear the address\./
+  for (const way of [() => press(button('Done')), escape, outside]) {
+    await type('input[type="email"]', 'ben@school.example'); await way()
+    assert.equal(closed, 0)
+    assert.match(box().textContent, words)
+    assert.equal(win.document.activeElement.type, 'email')
+    await type('input[type="email"]', '')
+    assert.doesNotMatch(box().textContent, words)
+  }
+  await type('input[type="email"]', 'ben@school.example'); await press(button('Invite'))
+  assert.deepEqual(world.calls.filter(({ name }) => name === 'projects.share').map(({ email, role }) => `${email} ${role}`), ['ben@school.example editor'])
+  await press(button('Done'))
+  assert.equal(closed, 1, 'sent: it closes at once')
 })

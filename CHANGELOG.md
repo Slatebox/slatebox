@@ -45,7 +45,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   or no longer does.
 - **No empty steps after "Remove style".** The steps that showed the style's own cards now show the notes they are about.
 - **Done in the Share window applies what you picked,** and the window stays open when it can't. Leave it another way and it
-  asks whether to apply or discard. Under Unlisted and Public it says what the link lets people do now.
+  asks whether to apply or discard. Under Unlisted and Public it says what the link lets people do now. A project's Share
+  window tells you when an email address you typed hasn't been invited yet.
 
 ## [2.70.14] - 2026-12-24
 
