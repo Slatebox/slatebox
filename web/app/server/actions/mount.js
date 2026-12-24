@@ -345,6 +345,9 @@ export const deps = {
       },
       add: (row) => Comments.insertAsync(row),
       addWithin: (row, session) => Comments.rawCollection().insertOne(row, { session }),
+      // A transaction goes past Meteor, and an open page heard of its comment only at the next look, up to ten seconds later.
+      // This writes nothing new: it is a write of Meteor's own, by which the open lists look at once.
+      stored: ({ slateId, commentId }) => Comments.updateAsync({ _id: commentId, slateId }, { $set: { slateId } }),
       left: ({ slateId, nodeId }) => Comments.find({ slateId, nodeId }, { limit: 1 }).countAsync(),
       resolve: ({ slateId, nodeId, resolved }) =>
         Comments.updateAsync({ slateId, nodeId }, { $set: { resolved } }, { multi: true }),

@@ -15,6 +15,7 @@ await import('../web/app/server/publications.js')
 const { registry } = await import('../web/app/server/actions/mount.js')
 const { ddpMethodsFor } = await import('../web/app/server/actions/ddp.mjs')
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
+const { Comments } = await import('../web/app/imports/api/common/models.js')
 const { bubbleOfPlan, bubbleOptions } = await import('../web/app/imports/api/common/comment-bubble.mjs')
 const { Meteor, db } = meteor
 Meteor.methods(ddpMethodsFor(registry, registry.list().filter((action) => action.id.startsWith('comments.')), {
@@ -116,6 +117,31 @@ test('a second press or a call sent again makes one comment; another comment mak
   await start('eve', null, { id: 's2', name: 'other' })
   assert.deepEqual([(await bubbles('s2')).length, await db.comments.countDocuments({ slateId: 's2' })], [2, 2])
   assert.equal((await said(meteor.call('comments.start', as('eve'), { shareId: 'share-s2', x: 1, y: 1, text: 'No name' }))).no, 400, 'a try has a name')
+})
+
+// An open drawer's list looks again when Meteor itself writes a comment (its lists have a limit, and are otherwise looked at every
+// ten seconds): so one write of Meteor's own once everything is stored, and none for a comment that was not.
+test('open drawers are told of a started comment once it is stored, and of one that failed nothing', async () => {
+  await slateLink('COMMENT')
+  const told = []
+  const own = Object.getOwnPropertyDescriptor(Comments, 'updateAsync')
+  Comments.updateAsync = async function updateAsync(selector, ...rest) {
+    told.push({ id: selector._id, stored: await db.comments.countDocuments({ _id: selector._id }), bubbles: (await bubbles('s2')).length })
+    return Object.getPrototypeOf(Comments).updateAsync.call(this, selector, ...rest)
+  }
+  try {
+    const { ok } = await start('eve', null, { id: 's2' })
+    assert.deepEqual(told, [{ id: ok.commentId, stored: 1, bubbles: 1 }])
+    const [comment] = await db.comments.find({ slateId: 's2' }).toArray()
+    assert.deepEqual([comment.text, comment.resolved, comment.slateId], ['Right here', false, 's2'], 'the comment as it was posted')
+    const insert = db.slateOperationRuns.insertOne
+    db.slateOperationRuns.insertOne = async () => { throw new Error('the database went away') }
+    try { assert.ok((await start('eve', null, { id: 's2' })).no) } finally { db.slateOperationRuns.insertOne = insert }
+    assert.equal(told.length, 1)
+  } finally { if (own) Object.defineProperty(Comments, 'updateAsync', own); else delete Comments.updateAsync }
+  // a list that could not be told is not a comment that failed
+  Comments.updateAsync = async () => { throw new Error('busy') }
+  try { assert.ok((await start('eve', null, { id: 's2' })).ok?.commentId) } finally { delete Comments.updateAsync }
 })
 
 test('its words and its place have limits: the words those of any comment, the place kept on the canvas', async () => {

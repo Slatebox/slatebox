@@ -265,6 +265,8 @@ export const commentsStart = defineAction({
           if (error?.code !== 'save_refused' && error?.code !== 'slate_changed') throw error
           throw problem(409, 'slate_changed', 'The slate changed while your comment was posted. Try again.')
         }
+        // open drawers list it now; the comment is stored either way
+        await deps.comments.stored({ slateId: slate._id, commentId: id }).catch((error) => console.error('[comments.start]', error?.message)) // eslint-disable-line no-console
         return id
       },
     })
