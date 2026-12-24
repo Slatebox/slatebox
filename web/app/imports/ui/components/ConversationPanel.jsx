@@ -107,9 +107,9 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
   const started = (glide) => {
     gliding.current = glide
     // A card that grew meanwhile was held back: now it has its room, and the newest is brought in sight again (design/useNewest.mjs).
-    // Once the page has been painted at rest: a glide that starts in the frame another ends in is counted as a jump.
+    // Not while the browser draws a frame (onfinish is told then): a glide started there shows a frame late, and what was said jumps first.
     const release = () => { if (gliding.current === glide && letGo(turns.current)) { settle(true); history.current?.dispatchEvent(new window.Event('scroll')) } }
-    if (glide) glide.onfinish = () => window.requestAnimationFrame(() => window.requestAnimationFrame(release))
+    if (glide) glide.onfinish = () => setTimeout(release)
   }
   // While designs are spoken about, the message box keeps its place: what goes with it (the sentences to try, the tag, why it waits)
   // stands on it, over the foot of the conversation, which ends above it. In the row it pushed the box's edge about with every reply.
