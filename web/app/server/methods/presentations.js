@@ -93,6 +93,8 @@ function layoutIds(layout) {
 // A searched picture, copied into Slatebox's own storage: a published deck never hotlinks a
 // stranger's server (their link may vanish, or count its viewers). Only a public https image
 // within the size cap is fetched (safe-fetch.mjs). → url or null
+// How the canvas names what a board draws (slateboxjs workshopNodeIds; b2:… on a further board).
+const BOARD_PART = /^(?:b\d+:)?(?:(?:lane|card|column|caption|image)-|rules-board$)/
 // A published deck's look, made on the server: its direction checked against the layout its
 // deck was planned for, its style, and the slate copy the player draws. → null without one.
 async function publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON: sent }) {
@@ -106,10 +108,18 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
   const layout = wordless(planned, undrawnOf(saved?.nodes, hidden, [planned])) // (its steps are checked, and filled in, without the words a board hides by now)
   const walk = (nodes) => (nodes || []).forEach((node) => { wanted.push(String(node.nodeId)); walk(node.childrenNodes) })
   walk(layout.nodes)
+  const idsIn = (copy) => new Set(JSON.parse(copy).nodes.map((node) => String(node.options.id)))
+  // Published again as it is (publishAgain): what its own copy never had is not missed now. The layout names a board's lanes and
+  // cards, which are no notes of the saved slate: a talk planned before the board came was published without them. One that lost
+  // its copy over them (2.71.0) gets it back: with no copy at all, only those are not missed, and none that a step shows (such a
+  // talk plays over the slate's drawing, which has the board).
+  const own = typeof sent === 'string' && sent === presentation.slateJSON ? idsIn(sent) : null
+  const inStep = new Set([presentation.viewpoints, direction.steps, presentation.deck?.steps].flatMap((steps) => (Array.isArray(steps) ? steps : [])).flatMap((step) => step?.nodeIds ?? []).map(String))
+  const notMissed = (id) => (own ? !own.has(id) : !sent && BOARD_PART.test(id) && !inStep.has(id))
   const covers = (copy) => {
     if (!copy) return false
-    const ids = new Set(JSON.parse(copy).nodes.map((node) => String(node.options.id)))
-    return wanted.every((id) => ids.has(id) || hidden.has(id) || art.has(id))
+    const ids = idsIn(copy)
+    return wanted.every((id) => ids.has(id) || hidden.has(id) || art.has(id) || notMissed(id))
   }
   // (its colors, fonts and drawings as plain values, as a save stores them: common/plain-stored.mjs)
   const copyOf = async (slate) => playerSlateCopy({ ...(await plainSetInTurns(slate)), creative: saved?.creative, boards: saved?.boards })

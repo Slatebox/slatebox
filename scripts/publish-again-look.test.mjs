@@ -1,0 +1,75 @@
+// "Publish again" after a board hid its answers again: the talk keeps the look it was published with (its style, its steps in 3D).
+// The board's own lanes and cards are in the layout and not among the stored notes; a talk planned before the board came was
+// published without them.
+// Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/publish-again-look.test.mjs
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { meteor } from './meteor-stubs.mjs'
+import { slatePreview } from '../web/app/imports/api/common/slate-preview.mjs'
+import { deckRecord } from '../web/app/server/methods/presentationDeck.mjs'
+import { slateLayout } from '../web/app/server/methods/presentationLayout.mjs'
+
+process.chdir(fileURLToPath(new URL('../web/app', import.meta.url)))
+await import('../web/app/server/permissions.js')
+const { createPresentationFor } = await import('../web/app/server/methods/presentations.js')
+
+const { db } = meteor
+const page = (method, args) => meteor.call(`presentations.${method}`, { userId: 'own' }, args)
+const tells = (value) => /quokka|tripled/i.test(JSON.stringify(value) ?? '')
+const board = (at) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'chip', laneId: at }],
+  quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+  behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] } })
+const held = (at) => ({ creative: { revision: 1, model: { kind: 'workshop', workshop: board(at) } } })
+const note = (id, text, x, y) => ({ options: { id, text, xPos: x, yPos: y, width: 200, height: 80 }, relationships: { associations: [] } })
+const stored = () => [note('intro', 'Your turn', 0, 0), note('two', 'Second', 300, 0), note('answer', 'Quokka sales tripled', 300, 700)]
+// what the page's canvas has besides: the board's lanes and cards
+const drawn = () => slatePreview({ options: {}, nodes: stored(), ...held('yes') }).nodes
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><g data-node-id="two"><text>Second</text></g><g data-node-id="answer"><text>Quokka sales tripled</text></g></svg>'
+const visitor = async () => (await meteor.call('presentations.forPlayer', { userId: null }, { slateShareId: 'planShare', asPublished: true })).presentation
+const again = async () => { const args = { slateShareId: 'planShare' }; try { return await page('publishAgain', args) } catch (error) { if (error?.error !== 'lines-left-out') throw error; return page('publishAgain', { ...args, leftOut: error.details.lines.map(({ line }) => ({ line, text: '' })) }) } }
+
+for (const [planned, first] of [['before the board came onto the slate', stored], ['on the server, for an agent', null], ['in a browser', drawn]]) test(`a talk planned ${planned}: Publish again keeps its style and its 3D`, async () => {
+  meteor.resetDb()
+  await db.users.insertOne({ _id: 'own', orgId: 'A', isOrgOwner: true, teams: [{ orgId: 'A', owner: true, via: 'invite' }], profile: { firstName: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
+  await db.organizations.insertOne({ _id: 'A', name: 'A' })
+  await db.slates.insertOne({ _id: 'plan', shareId: 'planShare', userId: 'own', orgId: 'A', revision: 1, options: { name: 'Plan', isPrivate: true }, nodes: stored(), ...held('yes') })
+  await createPresentationFor({ userId: 'own', shareId: 'planShare' })
+  const layoutOf = (nodes) => JSON.parse(JSON.stringify(slateLayout({ options: {}, nodes }).layout)), made = deckRecord({ layout: layoutOf(stored()), name: 'Plan', style: { id: 'editorial' } })
+  const viewpoints = [['intro'], ['two'], ['answer']].map((nodeIds, i) => ({ nodeIds, narrative: ['Your turn', 'Second', 'See how it tripled'][i], duration: 3000, ...(i === 1 && { lift: { turn: -32, tilt: 42 } }) }))
+  await db.slatePresentations.updateMany({}, { $set: { automatic: false, name: 'Plan', description: '', ...(first && { presentationData: layoutOf(first()) }), viewpoints, style: { id: 'editorial' }, direction: { ...made.direction, steps: [{ nodeIds: ['intro'], layout: 'statement', headline: 'Your turn' }, { nodeIds: ['two'], layout: 'focus', caption: 'Second' }] } } })
+  const deck = await page('load', { slate: { shareId: 'planShare', name: 'Plan' } })
+  await page('publish', { slateShareId: 'planShare', version: 1, svg: SVG, rawSVG: '', presentationData: layoutOf(drawn()), viewpoints: deck.viewpoints, direction: deck.direction, style: deck.style, slateJSON: JSON.stringify({ options: {}, nodes: drawn() }), marks: true })
+  const before = await visitor(); assert.ok(before.slateJSON, 'published with its look'); assert.ok(tells(before))
+  await db.slates.updateOne({ _id: 'plan' }, { $set: held('tray') })
+  await again(); const now = await visitor()
+  assert.equal(tells(now), false, 'nothing of the answer')
+  assert.ok(now.slateJSON, 'and it still has the slate it plays its style and its 3D on')
+  assert.deepEqual(now.style, before.style); assert.deepEqual(now.viewpoints.map((one) => one.lift), before.viewpoints.map((one) => one.lift))
+  // and once more
+  await again(); assert.ok((await visitor()).slateJSON)
+  if (first !== stored) return // (the others never lost it: their own copy has the board, and a step shows it)
+  // one that lost its copy of the slate before this was repaired: the talk itself has its style and its 3D still, and so gets them back
+  const lose = () => db.slatePresentations.updateMany({}, { $unset: { slateJSON: '' } })
+  await lose(); const mine = await page('load', { slate: { shareId: 'planShare', name: 'Plan' } })
+  assert.deepEqual(mine.style, before.style); assert.ok(mine.direction?.steps?.length); assert.deepEqual(mine.viewpoints.map((one) => one.lift), before.viewpoints.map((one) => one.lift))
+  await again(); const back = await visitor(); assert.ok(back.slateJSON, 'it has its look back'); assert.equal(tells(back), false); assert.deepEqual(back.style, before.style); assert.deepEqual(back.viewpoints.map((one) => one.lift), before.viewpoints.map((one) => one.lift))
+  // but not one whose steps are of a note that is gone from the slate
+  await lose(); const old = layoutOf([...stored(), note('gone', 'No longer here', 900, 0)]) // (the row's own, and the one it keeps with the answer's words)
+  await db.slatePresentations.updateMany({}, { $set: { presentationData: old, 'heldWords.words.presentationData': old } })
+  await again(); assert.equal((await visitor()).slateJSON, undefined)
+})
+
+test('a talk published over the slate\'s drawing, with a step that shows the board: Publish again leaves it so, for a copy of the slate has no board to show', async () => {
+  for (const [shows, look] of [['lane-tray', false], ['card-chip', false], ['two', true]]) {
+    meteor.resetDb()
+    await db.users.insertOne({ _id: 'own', orgId: 'A', isOrgOwner: true, teams: [{ orgId: 'A', owner: true, via: 'invite' }], profile: { firstName: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
+    await db.organizations.insertOne({ _id: 'A', name: 'A' })
+    await db.slates.insertOne({ _id: 'plan', shareId: 'planShare', userId: 'own', orgId: 'A', revision: 1, options: { name: 'Plan', isPrivate: true }, nodes: stored(), ...held('tray') })
+    await createPresentationFor({ userId: 'own', shareId: 'planShare' })
+    const layout = JSON.parse(JSON.stringify(slateLayout({ options: {}, nodes: drawn() }).layout)), viewpoints = [['intro'], [shows]].map((nodeIds, i) => ({ nodeIds, narrative: ['Your turn', 'Look here'][i], duration: 3000 }))
+    await db.slatePresentations.updateMany({}, { $set: { automatic: false, name: 'Plan', description: '', presentationData: layout, viewpoints, style: { id: 'editorial' }, isPublished: true, publishedFor: 'planShare', svg: SVG, direction: { title: 'Plan', style: { id: 'editorial' }, steps: [{ nodeIds: ['intro'], layout: 'statement', headline: 'Your turn' }] } }, $unset: { slateJSON: '', deck: '' } })
+    await again(); const now = await visitor()
+    assert.equal(Boolean(now.slateJSON), look, shows); assert.equal(tells(now), false); assert.ok(now.svg)
+  }
+})
