@@ -21,7 +21,7 @@ import { drawnSlate } from './slate-view.mjs'
 import { slatePicture } from '../common/slate-picture.mjs'
 import { DECK_FORMATS, exportDeckFile, exportTurns } from '../common/slate-export.mjs'
 import { deliverExport, EXPORT_TOOLSET, exportFileOutput, exportProblem, runExport, slateLink } from './slate-export.mjs'
-import { MAX_SPEAKER_NOTE_CHARS, MAX_SPEAKER_NOTE_STEPS, hiddenNotes, notesForSteps, withNotes } from '../../imports/api/common/speaker-notes.mjs'
+import { MAX_SPEAKER_NOTE_CHARS, MAX_SPEAKER_NOTE_STEPS, cleanNote, hiddenNotes, notesForSteps, withNotes } from '../../imports/api/common/speaker-notes.mjs'
 import { applyCoaching, checklistOf, presentationQuality, stampQuality, storedQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { composeDeck, deckQuality } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
@@ -39,6 +39,8 @@ import { talkPlans } from '../../imports/api/common/talk-drawing.mjs'
 import { applyLift } from '../../imports/ui/components/presentations/liftApply.mjs'
 import { boardAreas } from './beside-boards.mjs'
 import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
+// The one sentence for a change refused because the same words were changed meanwhile (methods/presentations.js changedSince).
+const CHANGED_MEANWHILE = 'This presentation was changed in the meantime. Open it again to go on.'
 
 const hex = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }
 
@@ -809,6 +811,7 @@ export const presentationsSetNotes = defineAction({
           properties: {
             step: { type: 'integer', minimum: 0, maximum: MAX_SPEAKER_NOTE_STEPS - 1 },
             text: { type: 'string', maxLength: MAX_SPEAKER_NOTE_CHARS * 2, description: `What the presenter says on that step (kept to ${MAX_SPEAKER_NOTE_CHARS} characters, trimmed). Empty clears it.` },
+            was: { type: 'string', maxLength: MAX_SPEAKER_NOTE_CHARS * 2, description: 'Optional: that step\'s notes as you read them. When they were changed since (another tab, another person), nothing is saved and you are told; left out, the text is saved as it is.' },
           },
           required: ['step', 'text'],
           additionalProperties: false,
@@ -851,6 +854,11 @@ export const presentationsSetNotes = defineAction({
     const steps = Array.isArray(stored.viewpoints) ? stored.viewpoints : []
     // A note a board hides was read as empty: sent back so, it was not cleared, and keeps its words.
     const asRead = hiddenNotes(steps, shown({ speakerNotes: stored.speakerNotes }).speakerNotes)
+    // Words read before another tab or person changed them: the same step's notes typed over in both are refused, never the
+    // last save winning without a word (the caller keeps what they typed). Two different steps both stand.
+    const readNow = notesForSteps(steps, shown({ speakerNotes: stored.speakerNotes }).speakerNotes)
+    if (input.notes.some(({ step, text, was }) => typeof was === 'string' && step < steps.length && cleanNote(was) !== readNow[step] && cleanNote(text) !== readNow[step]))
+      throw problem(409, 'presentation_changed', CHANGED_MEANWHILE)
     let speakerNotes
     try {
       speakerNotes = withNotes(steps, stored.speakerNotes, input.notes.filter(({ step, text }) => !asRead[step] || String(text).trim()))

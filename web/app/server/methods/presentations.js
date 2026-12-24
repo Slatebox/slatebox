@@ -46,7 +46,7 @@ import {
 import { carryImages, composeDeck, deckQuality, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { stampQuality } from '../../imports/api/common/presentation-quality.mjs'
-import { stillBlank } from '../../imports/api/common/hidden-lines.mjs'
+import { isHiddenLine, marksOf, stillBlank } from '../../imports/api/common/hidden-lines.mjs'
 import { refinementWithout } from '../../imports/api/common/refinement-words.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { storedSlateLayout } from './presentationLayout.mjs'
@@ -64,7 +64,7 @@ import {
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { SCENE_PROBLEMS, saveScenes, wholeLists } from './presentationScenes.mjs'
-import { draftedNotes, notesCarried, notesMoved, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
+import { draftedNotes, notesCarried, notesMoved, stepKey, stepPairs, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
 import { BEFORE_STYLE, HELD_WORDS, REWRITTEN, SAVE_MARK, SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { heldDirection, heldSteps, keptScenes, liftField, liftedStep, stepFields, turnLifts, withLifts } from '../../imports/api/common/presentation-lift.mjs'
@@ -491,6 +491,26 @@ async function publishDeck(user, args, author = user._id) {
   throw stillSaving()
 }
 const SAVE_TRIES = 20
+// Each step sent with the caption of the stored step it is (pairSteps), but for the one this page changes: what plays, and in
+// which order, is the page's; the words are the stored ones.
+// Which stored step each step sent is (-1: none). A step with the same notes and the same words first, so two steps of one
+// note never trade captions; the rest by place and notes (stepPairs) among the stored steps left.
+function pairSteps(sentSteps, storedSteps) {
+  const taken = new Set(), pairs = sentSteps.map((step) => {
+    const key = stepKey(step), at = storedSteps.findIndex((one, j) => !taken.has(j) && stepKey(one) === key && String(one.narrative ?? '') === String(step.narrative ?? ''))
+    if (at >= 0) taken.add(at)
+    return at
+  })
+  const restSent = pairs.flatMap((at, i) => (at < 0 ? [i] : [])), restStored = storedSteps.flatMap((_, j) => (taken.has(j) ? [] : [j]))
+  stepPairs(restSent.map((i) => sentSteps[i]), restStored.map((j) => storedSteps[j])).forEach((at, n) => { if (at >= 0) pairs[restSent[n]] = restStored[at] })
+  return pairs
+}
+function withStoredCaptions(sentSteps, storedSteps, except = -1, pairs = pairSteps(sentSteps, storedSteps)) {
+  return sentSteps.map((step, i) => {
+    const words = pairs[i] >= 0 && i !== except ? storedSteps[pairs[i]].narrative : undefined
+    return typeof words === 'string' && words !== step.narrative ? { ...step, narrative: words } : step
+  })
+}
 const savePause = (tries) => new Promise((resolve) => { setTimeout(resolve, Math.random() * 20 * (tries + 1)) })
 // (a hidden line whose words are nowhere any more, or one a page from before the marks would lose: nothing is written)
 const changedSince = () => new Meteor.Error('presentation-changed', 'This presentation was changed in the meantime. Open it again to go on.')
@@ -558,6 +578,12 @@ async function publishOnce(user, {
   if (itsLines.lost() || (heldNow && ((viewpoints && stepsLose({ stored: presentation, now: sent.viewpoints, over: itsLines.over(), notes: noteIds(saved), told: heldNow.told })) || (direction && presentation.automatic !== true && linesBlanked(presentation.direction, sent.direction, heldNow.told))))) throw changedSince()
   if (direction && heldNow) sent.direction = JSON.stringify(sent.direction) === JSON.stringify(presentation.direction) ? presentation.direction : sanitizeDirectionShape(sent.direction)
   let full = { ...saidIn(presentation), ...(heldNow ? Object.fromEntries(Object.entries(sent).map(([key, value]) => [key, value ?? presentation[key]])) : sent) }
+  // The steps' captions as they are stored: a page saves each caption as it is written, so what it sends of the others is what
+  // it read, and a caption another tab or person saved since stands (only this page's own changes are laid over the stored).
+  if (Array.isArray(full.viewpoints) && Array.isArray(ownSteps)) full.viewpoints = withStoredCaptions(full.viewpoints, ownSteps)
+  // A line of the publish window written over by another tab or person since this page asked: the same line changed in both
+  // places is refused (the window keeps what was typed), never published over what was saved.
+  if ((leftOut || []).some(({ line, text }) => text.trim() && Object.hasOwn(own?.[REWRITTEN] ?? {}, line))) throw changedSince()
   if (presentationData) presentationData = layoutKept(presentation.presentationData, presentationData, heldNow, saved.nodes)
   // What was written in the dialog for its lines, each by its mark: another page may have moved the steps since the question.
   // The words count also when the board was answered meanwhile and the line is not left out any more.
@@ -1364,6 +1390,30 @@ async function updateOnce({
   // (a slate that is back at its original is not refused its deck: the person is told what is missing, below)
   if (lines.lost() && !revert) throw changedSince()
   if (heldNow && viewpoints && stepsLose({ stored: existingPresentation, now: viewpoints, over: lines.over(), before, changed: marks ? null : updatedViewpoint, deleted: deletedViewpoint, notes: noteIds(stored), told })) throw changedSince()
+  // A step's caption typed over in two tabs, or by two people: the second is refused (the page keeps what was typed), never
+  // the last save winning without a word. The other steps' captions are the stored ones, so a caption another tab or person
+  // saved meanwhile stands too. before: the step as this page had it (its words, or the mark of a line hidden there).
+  if (before && updatedViewpoint && viewpoints && Array.isArray(existingPresentation.viewpoints)) {
+    const storedSteps = existingPresentation.viewpoints, key = stepKey(updatedViewpoint)
+    const mine = viewpoints.findIndex((step) => stepKey(step) === key && String(step.narrative ?? '') === String(updatedViewpoint.narrative ?? ''))
+    const mark = isHiddenLine(before, 'narrative') ? marksOf(before).narrative : null
+    const keeper = typeof mark === 'string' ? (await marking())(existingPresentation) : null
+    const readThere = (step) => {
+      const words = String(step?.narrative ?? '')
+      return !mark ? words.trim() === String(before.narrative ?? '').trim() : keeper ? keeper(words) === mark : words === String(mark?.was ?? '')
+    }
+    // The stored step this page changes: one of its notes that still says what the page read, the nearest to its place (the
+    // opening and the closing overview are two); else the one it is by place and notes, changed since.
+    const near = (j) => Math.abs(j - Math.max(mine, 0))
+    let at = storedSteps.flatMap((one, j) => (stepKey(one) === stepKey(before) && readThere(one) ? [j] : [])).sort((x, y) => near(x) - near(y))[0] ?? -1
+    if (at < 0 && mine >= 0) at = pairSteps(viewpoints, storedSteps)[mine]
+    const there = storedSteps[at]
+    if (there && !readThere(there) && String(updatedViewpoint.narrative ?? '') !== String(there.narrative ?? '')) throw changedSince()
+    // (the other steps, each the stored step it is among the rest)
+    const pairs = viewpoints.map(() => -1), restSent = viewpoints.flatMap((_, i) => (i === mine ? [] : [i])), restStored = storedSteps.flatMap((_, j) => (j === at ? [] : [j]))
+    pairSteps(restSent.map((i) => viewpoints[i]), restStored.map((j) => storedSteps[j])).forEach((got, n) => { if (got >= 0) pairs[restSent[n]] = restStored[got] })
+    viewpoints = withStoredCaptions(viewpoints, storedSteps, mine, pairs)
+  }
   const viewpointsManuallyChanged = { deleted: [], updated: [], ...structuredClone(existingPresentation.viewpointsManuallyChanged) }
 
   // console.log(

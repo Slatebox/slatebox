@@ -70,6 +70,10 @@ function matchSteps(steps, entries) {
   return picks
 }
 
+/** For each step sent, the index of the stored step that is the same one (same place first, then its notes' key, then its
+ * lane), or -1: as notes go with their steps. */
+export const stepPairs = (sent, stored) => matchSteps(Array.isArray(sent) ? sent : [], (Array.isArray(stored) ? stored : []).map((step, at) => entryOf(at, step, '')))
+
 /** Each step's notes ('' for none), for a deck's steps ([{ nodeIds }]) and its kept speakerNotes. */
 export function notesForSteps(steps, stored) {
   const list = Array.isArray(steps) ? steps : []

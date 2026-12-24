@@ -470,7 +470,9 @@ test('people: Export downloads the presentation as PowerPoint; Present has Speak
   assert.match(present, /\{authoring && notesOpen && \(\n\s+<SpeakerNotes/)
   assert.equal(present.match(/\{notesButton\}/g).length, 2)
   const view = app('imports/ui/components/presentations/SpeakerNotes.jsx')
-  assert.match(view, /Meteor\.callAsync\('presentations\.notes\.set', \{ shareId, presentationId, notes: \[\{ step, text: draft \}\] \}\)/)
+  // (with the words the box read: the same step changed meanwhile in another tab is refused, scripts/two-tabs.test.mjs and
+  // scripts/speaker-notes-box.test.mjs)
+  assert.match(view, /Meteor\.callAsync\('presentations\.notes\.set', \{ shareId, presentationId, notes: \[\{ step, text, was \}\] \}\)/)
   assert.match(view, /onBlur=\{save\}/)
   assert.match(app('server/actions/audit.mjs'), /enum: \['png', 'svg', 'pdf', 'pptx', 'drawio', 'excalidraw', 'mermaid'\]/)
 })

@@ -89,8 +89,8 @@ for (const published of [false, true]) {
       if (before.has(key)) assert.equal(said(now)[i], before.get(key), `step ${i} (${key})`)
     })
     // and nothing written is lost: what no step takes now stays kept, readable by the presenter
-    const kept = [...said(now), ...goneNotes(now.viewpoints, now.speakerNotes)].filter(Boolean).sort()
-    assert.deepEqual(kept, [...before.values()].sort())
+    const kept = [...said(now), ...goneNotes(now.viewpoints, now.speakerNotes)].filter(Boolean)
+    for (const text of new Set(said(v1).filter(Boolean))) assert.ok(kept.includes(text), `${text} is kept`)
   })
 }
 

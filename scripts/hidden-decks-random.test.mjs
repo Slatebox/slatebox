@@ -137,7 +137,8 @@ async function run(plan) {
     if (got === 'refused') { assert.ok(others[who] || bare[who], `refused for nothing: ${JSON.stringify(one)}`); await hidden.open(who); others[who] = false; bare[who] = false }
     else if (kind === 'open') { others[who] = false; bare[who] = false } else if (kind === 'resumed') bare[who] = true
     if (kind === 'room') others[0] = others[1] = true
-    if (kind === 'reply' && got === 'done') { others[who] = false; bare[who] = false }
+    // (the publish window's words are a change the other page has not read: the same line typed over there is refused, 2026-12-24)
+    if (kind === 'reply' && got === 'done') { others[who] = false; bare[who] = false; others[1 - who] = true }
     else if (SAVES.has(kind) && got === 'done') others[1 - who] = true
     did.push([got, was, blank, hidden.pages[who]?.replied])
     const row = await db.slatePresentations.findOne({ _id: 'deck' })

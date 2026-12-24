@@ -1,0 +1,91 @@
+// The notes box (presentations/SpeakerNotes.jsx) in jsdom, against a stand-in server that refuses a step's notes changed
+// meanwhile (presentations.notes.set with `was`): what was typed stays with the step it was typed on, also when the presenter
+// has gone on to the next step before the refusal comes; the next step saves as usual; Open it again keeps the typed words
+// and shows what was saved meanwhile. From reader-three's trial (2026-12-24).
+// Run: node --import ./scripts/one-engine.mjs --test --test-force-exit scripts/speaker-notes-box.test.mjs
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import test from 'node:test'
+import './meteor-stubs.mjs'
+import { React } from './jsx-render.mjs'
+const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+const { JSDOM } = appRequire('jsdom')
+const dom = new JSDOM('<!doctype html><div id="host"></div>', { pretendToBeVisual: true, url: 'http://localhost/' })
+const own = ['window', 'document', 'navigator', 'sessionStorage', 'localStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle']
+for (const k of [...own, ...Object.getOwnPropertyNames(dom.window).filter((k) => /^[A-Z]/.test(k) && !(k in globalThis))]) Object.defineProperty(globalThis, k, { value: k === 'window' ? dom.window : dom.window[k], configurable: true, writable: true })
+dom.window.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+const { Meteor } = await import('meteor/meteor')
+globalThis.Meteor = Meteor
+const { keepNotes, notesForSteps, withNotes } = await import('../web/app/imports/api/common/speaker-notes.mjs')
+const { default: SpeakerNotes } = await import('../web/app/imports/ui/components/presentations/SpeakerNotes.jsx')
+const { createRoot } = appRequire('react-dom/client')
+const { act } = appRequire('react')
+const steps = [['a', 'b', 'c'], ['a'], ['b'], ['c']].map((nodeIds, i) => ({ nodeIds, narrative: `Step ${i}` }))
+const wait = (ms) => act(async () => { await new Promise((r) => { setTimeout(r, ms) }) })
+const box = () => document.querySelector('[data-speaker-notes-text]')
+async function type(text) {
+  await act(async () => { box().focus(); Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set.call(box(), text); box().dispatchEvent(new dom.window.Event('input', { bubbles: true })) })
+}
+async function open() {
+  const row = { _id: 'p1', viewpoints: steps, speakerNotes: keepNotes(steps, ['zero', 'one', 'two', 'three']) }, sent = []
+  Meteor.callAsync = async (name, input) => {
+    if (name !== 'presentations.notes.set') return { presentations: [structuredClone(row)] }
+    await new Promise((r) => { setTimeout(r, 60) }) // the way to the server and back
+    const { step, text, was } = input.notes[0], now = notesForSteps(steps, row.speakerNotes)
+    sent.push([step, text])
+    if (typeof was === 'string' && was !== now[step] && text !== now[step]) throw Object.assign(new Error('x'), { error: 'presentation_changed', reason: 'This presentation was changed in the meantime. Open it again to go on.' })
+    row.speakerNotes = withNotes(steps, row.speakerNotes, [{ step, text }]); return {}
+  }
+  const root = createRoot(document.getElementById('host'))
+  const show = (currentView) => act(async () => { root.render(React.createElement(SpeakerNotes, { shareId: 's', presentationId: 'p1', viewpoints: steps, currentView, onClose() {} })) })
+  await show(1); await wait(20)
+  return { row, sent, show, close: () => act(async () => root.unmount()), said: () => notesForSteps(steps, row.speakerNotes) }
+}
+const text = () => document.body.textContent
+const openAgain = () => act(async () => { [...document.querySelectorAll('button')].find((b) => /Open it again/.test(b.textContent)).click() })
+
+test('typed, Next, refused: the words stay with their step, and the next step says nothing of it', async () => {
+  const t = await open()
+  t.row.speakerNotes = withNotes(steps, t.row.speakerNotes, [{ step: 1, text: 'another tab on one' }])
+  await type('MY LONG WORDS')
+  await act(async () => { box().blur() }); await t.show(2); await wait(150)
+  assert.equal(box().value, 'two', 'step 2 shows its own notes')
+  assert.doesNotMatch(text(), /changed in the meantime|Your words stay here/, 'step 2 says nothing of step 1')
+  await t.show(1); await wait(50)
+  assert.equal(box().value, 'MY LONG WORDS', 'back on step 1, the typed words')
+  assert.match(text(), /changed in the meantime/); assert.match(text(), /Your words stay here/)
+  assert.equal(t.said()[1], 'another tab on one', 'the other tab\'s words were not saved over')
+  await t.close()
+})
+
+test('after that refusal, words typed on the next step are saved', async () => {
+  const t = await open()
+  t.row.speakerNotes = withNotes(steps, t.row.speakerNotes, [{ step: 1, text: 'another tab on one' }])
+  await type('MY LONG WORDS')
+  await act(async () => { box().blur() }); await t.show(2); await wait(150)
+  await type('for step two'); await act(async () => { box().blur() }); await wait(150); await t.show(3); await wait(100)
+  assert.equal(t.said()[2], 'for step two')
+  await t.close()
+})
+
+test('staying on the step: refused, more typed, Open it again shows what was saved meanwhile and keeps the words; then saved', async () => {
+  const t = await open()
+  t.row.speakerNotes = withNotes(steps, t.row.speakerNotes, [{ step: 1, text: 'another tab on one' }])
+  await type('MINE'); await act(async () => { box().blur() }); await wait(150)
+  assert.equal(box().value, 'MINE'); assert.match(text(), /changed in the meantime/)
+  // (typed on while refused, went away and back: nothing typed is lost)
+  await type('MINE AND MORE'); await act(async () => { box().blur() }); await t.show(2); await wait(20); await t.show(1); await wait(20)
+  assert.equal(box().value, 'MINE AND MORE')
+  await openAgain(); await wait(50)
+  assert.equal(box().value, 'MINE AND MORE')
+  assert.match(text(), /Saved meanwhile:\s*another tab on one/)
+  await act(async () => { box().focus() }); await act(async () => { box().blur() }); await wait(150)
+  assert.equal(t.said()[1], 'MINE AND MORE'); await t.close()
+})
+
+test('nobody else: typed, Next, both kept', async () => {
+  const t = await open()
+  await type('MINE'); await act(async () => { box().blur() }); await t.show(2); await wait(150)
+  assert.equal(t.said()[1], 'MINE'); await t.close()
+})
