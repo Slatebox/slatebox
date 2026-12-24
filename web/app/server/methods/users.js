@@ -486,7 +486,7 @@ async function sendTeamInvitation({ to, teamId, inviter }) {
     from: Meteor.settings.mailFrom || 'no-reply@slatebox.com',
     to,
     subject: `${who} invited you to ${name} on Slatebox`,
-    text: `${who} invited you to join ${name} on Slatebox.\n\n${multiTeam() ? 'Your other teams stay as they are. ' : ''}You already have a Slatebox account with this address. Sign in with it, then accept the invitation from your account menu, under Teams:\n\n${origin}/team?invitations=1\n\nIf you have no password, or forgot it, choose "Forgot password?" on the sign-in page to set a new one.\n\nIf you did not expect this, you can decline it there or ignore this email.\n`,
+    text: `${who} invited you to join ${name} on Slatebox.\n\n${multiTeam() ? 'Your other teams stay as they are. ' : ''}Sign in to Slatebox with this email address, then accept the invitation from your account menu, under Teams:\n\n${origin}/team?invitations=1\n\nIf you have no password, or forgot it, choose "Forgot password?" on the sign-in page to set a new one.\n\nIf you did not expect this, you can decline it there or ignore this email.\n`,
   })
 }
 
