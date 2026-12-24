@@ -411,7 +411,7 @@ const keptDrawing = ({ lastNativeCanvasProposal: last, nativeConversationRevisio
   (Number.isInteger(last?.at) && last.at === now && Array.isArray(last.revisions) ? { at: last.at, revisions: last.revisions } : null)
 
 // What made a slate's live state answer "unavailable" other than the rule: its message alone, never the key or the slate.
-const said = (error) => console.error(`slate state feed stopped: ${error?.message ?? error}`)
+const feedStopped = (error) => console.error(`slate state feed stopped: ${error?.message ?? error}`)
 async function publishPresentationState(shareId, native, opts = null) {
   const collection = native ? 'nativePresentationStates' : 'creativeSlateStates'
   const projectKey = typeof opts?.projectKey === 'string' ? opts.projectKey : null
@@ -482,7 +482,7 @@ async function publishPresentationState(shareId, native, opts = null) {
         this.ready()
         break
       }
-    } catch (error) { if (!stopped) { said(error); this.error(unavailable()) } }
+    } catch (error) { if (!stopped) { feedStopped(error); this.error(unavailable()) } }
     finally { running = false }
   }
   // A native slate's state moves with its live session, its conversation, and a board added to it (or moved).
@@ -494,8 +494,8 @@ async function publishPresentationState(shareId, native, opts = null) {
   if (userId) cursors.push(Meteor.users.find(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } }), Permissions.find({ userId }, { fields: { claimId: 1 } }))
   // Opened by a project's link: the rule is asked again whenever what it reads of the project, or the project's sharing, changes,
   // so a link switched off or a project no longer shared ends what this page reads. A slate moved to another project or out of
-  // one is asked again at once (a move counts up its sharingRevision), but that project's sharing is not watched: a link of it
-  // switched off later is noticed at the slate's or the talk's next change.
+  // one is asked again at once, and so is a link or team change of the project it is in now: each counts up the slate's own
+  // sharingRevision. What does not (the new project's owner, roster or archive) is noticed at the slate's or the talk's next change.
   const driveId = projectKey && initial.slateBase.projectId ? (await projectAccess.driveOf(initial.slateBase.projectId).catch(() => null))?._id : null
   if (driveId) {
     cursors.push(Projects.find({ _id: driveId }, { fields: DRIVE_FIELDS }), ProjectAccess.find({ projectId: driveId }, { fields: { kind: 1, role: 1, userId: 1, orgId: 1, accessKey: 1 } }))
@@ -512,7 +512,7 @@ async function publishPresentationState(shareId, native, opts = null) {
     handles.push(slate)
     initialized = true
     await refresh()
-  } catch (error) { if (!stopped) { said(error); this.error(unavailable()) } }
+  } catch (error) { if (!stopped) { feedStopped(error); this.error(unavailable()) } }
 }
 
 // opts.projectKey: the drive link the canvas was opened with (?p=<key>), so a project link's holder reads its boards
