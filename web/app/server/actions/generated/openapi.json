@@ -35922,6 +35922,22 @@
                     "minimum": 1,
                     "description": "A version number (item.publishedVersion by default)."
                   },
+                  "tabletop": {
+                    "type": "string",
+                    "enum": [
+                      "identity",
+                      "export",
+                      "supplier",
+                      "restore",
+                      "release",
+                      "logging",
+                      "offboarding",
+                      "billing",
+                      "device",
+                      "agent"
+                    ],
+                    "description": "Built-in ransomware tabletop only. Choose a team simulation project instead of copying the full course."
+                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,

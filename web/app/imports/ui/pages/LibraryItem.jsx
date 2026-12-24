@@ -171,8 +171,8 @@ export default function LibraryItem() {
       if (made.shareId) openMadeSlateEditing(made.shareId)
       // a copied course is a project of the person's own, as its author: its Course tab, where they change it; a slate's
       // copy is the person's own slate, at its own address (library.fork's url), listed under My slates
-      const path = made.projectId ? `/projects/${made.projectId}` : teamCanvasPath(made.shareId, teamAsked.current)
-      navigate(made.projectId && tabletop ? path + '?tab=course' : path)
+      if (tabletop && made.projectId) navigate(`/projects/${made.projectId}?tab=course`)
+      else navigate(made.projectId ? `/projects/${made.projectId}` : teamCanvasPath(made.shareId, teamAsked.current))
     } catch (err) {
       setFailure(forkErrorText(err))
       setBusy(false)

@@ -15931,6 +15931,7 @@
         "queryParams": [],
         "bodyParams": [
           "version",
+          "tabletop",
           "name",
           "targetShareId",
           "expectedRevision",
@@ -15938,10 +15939,10 @@
           "projectId"
         ]
       },
-      "index": "library.fork({itemId,version?,name?,targetShareId?,…}): Use a library item",
+      "index": "library.fork({itemId,version?,tabletop?,name?,…}): Use a library item",
       "words": "template use copy starter example",
       "types": [],
-      "dts": "declare namespace slatebox.library {\n  /** Use a library item. Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents), a recipe is added to one of your projects (projectId) as a draft that waits for your own picks (slots) and connections (missing): nothing of its author's comes along, and a course starts as a new project of yours with every step's slate and the course on it (projectId; sign-in needed; preview gives its path). The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board (\"Retro: Q3 launch\"). @scope slates:write @modes save|preview */\n  function fork(input: {\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId: string;\n    /** A version number (item.publishedVersion by default). (at least 1) */\n    version?: number;\n    /** The new slate's name (the item's title by default). (1–200 characters) */\n    name?: string;\n    /** A smart component only: the slate to add it to (one you can edit). (1–80 characters) */\n    targetShareId?: string;\n    /** With targetShareId: the slate revision you read; a slate changed since is refused with 409 slate_changed. (at least 0) */\n    expectedRevision?: number;\n    /** A smart component only: what it is about, which names its board. (1–100 characters) */\n    topic?: string;\n    /** A recipe only: the project it keeps up to date (one you edit). (1–80 characters) */\n    projectId?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    /** The slate it went to (null in a preview that would make a new slate). */\n    shareId: string | null;\n    /** A slate, presentation or infographic slate copied: the copy's own canvas (/canvas/<shareId>), under My slates. */\n    url?: string;\n    /** The copy's name (the item's title unless you named it). */\n    title?: string;\n    revision?: number;\n    boardId?: string;\n    itemId: string;\n    version: number;\n    /** A component preview: { workshop, origin } as the canvas draws it. */\n    canvas?: Record<string, unknown>;\n    name?: string;\n    notes?: number;\n    /** A recipe: the draft added to your project. */\n    instanceId?: string;\n    /** A recipe: what to pick before it turns on. */\n    slots?: Array<Record<string, unknown>>;\n    /** A recipe: integrations to connect first, with where Connect goes. */\n    missing?: Array<Record<string, unknown>>;\n    /** A recipe preview: its When, Reads, Keeps and Posts lines. */\n    card?: Array<Record<string, unknown>>;\n    /** A course: the project it started in (learn.progress takes it). */\n    projectId?: string;\n    /** A course preview: its title, minutes, badge and path ({ stepId, kind, title, parentStepId? }). */\n    course?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "dts": "declare namespace slatebox.library {\n  /** Use a library item. Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents), a recipe is added to one of your projects (projectId) as a draft that waits for your own picks (slots) and connections (missing): nothing of its author's comes along, and a course starts as a new project of yours with every step's slate and the course on it (projectId; sign-in needed; preview gives its path). The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board (\"Retro: Q3 launch\"). @scope slates:write @modes save|preview */\n  function fork(input: {\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId: string;\n    /** A version number (item.publishedVersion by default). (at least 1) */\n    version?: number;\n    /** Built-in ransomware tabletop only. Choose a team simulation project instead of copying the full course. */\n    tabletop?: \"identity\" | \"export\" | \"supplier\" | \"restore\" | \"release\" | \"logging\" | \"offboarding\" | \"billing\" | \"device\" | \"agent\";\n    /** The new slate's name (the item's title by default). (1–200 characters) */\n    name?: string;\n    /** A smart component only: the slate to add it to (one you can edit). (1–80 characters) */\n    targetShareId?: string;\n    /** With targetShareId: the slate revision you read; a slate changed since is refused with 409 slate_changed. (at least 0) */\n    expectedRevision?: number;\n    /** A smart component only: what it is about, which names its board. (1–100 characters) */\n    topic?: string;\n    /** A recipe only: the project it keeps up to date (one you edit). (1–80 characters) */\n    projectId?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    /** The slate it went to (null in a preview that would make a new slate). */\n    shareId: string | null;\n    /** A slate, presentation or infographic slate copied: the copy's own canvas (/canvas/<shareId>), under My slates. */\n    url?: string;\n    /** The copy's name (the item's title unless you named it). */\n    title?: string;\n    revision?: number;\n    boardId?: string;\n    itemId: string;\n    version: number;\n    /** A component preview: { workshop, origin } as the canvas draws it. */\n    canvas?: Record<string, unknown>;\n    name?: string;\n    notes?: number;\n    /** A recipe: the draft added to your project. */\n    instanceId?: string;\n    /** A recipe: what to pick before it turns on. */\n    slots?: Array<Record<string, unknown>>;\n    /** A recipe: integrations to connect first, with where Connect goes. */\n    missing?: Array<Record<string, unknown>>;\n    /** A recipe preview: its When, Reads, Keeps and Posts lines. */\n    card?: Array<Record<string, unknown>>;\n    /** A course: the project it started in (learn.progress takes it). */\n    projectId?: string;\n    /** A course preview: its title, minutes, badge and path ({ stepId, kind, title, parentStepId? }). */\n    course?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
       "tool": {
         "name": "use_library_item",
         "title": "Use a library item",
@@ -15960,6 +15961,22 @@
               "type": "integer",
               "minimum": 1,
               "description": "A version number (item.publishedVersion by default)."
+            },
+            "tabletop": {
+              "type": "string",
+              "enum": [
+                "identity",
+                "export",
+                "supplier",
+                "restore",
+                "release",
+                "logging",
+                "offboarding",
+                "billing",
+                "device",
+                "agent"
+              ],
+              "description": "Built-in ransomware tabletop only. Choose a team simulation project instead of copying the full course."
             },
             "name": {
               "type": "string",

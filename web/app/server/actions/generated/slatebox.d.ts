@@ -8648,6 +8648,8 @@ declare namespace slatebox.library {
     itemId: string;
     /** A version number (item.publishedVersion by default). (at least 1) */
     version?: number;
+    /** Built-in ransomware tabletop only. Choose a team simulation project instead of copying the full course. */
+    tabletop?: "identity" | "export" | "supplier" | "restore" | "release" | "logging" | "offboarding" | "billing" | "device" | "agent";
     /** The new slate's name (the item's title by default). (1–200 characters) */
     name?: string;
     /** A smart component only: the slate to add it to (one you can edit). (1–80 characters) */
