@@ -87,11 +87,11 @@ async function signOnAnswer(connection, { nameId, email, verifier }) {
 }
 
 /** A browser tab signed in through the team's sign-on, as its page does it (the verifier is the tab's own). */
-async function signOnIn(page, owner) {
+async function signOnIn(page, owner, as = { nameId: `${owner.person.userId}-sub`, email: owner.email }) {
   await page.goto(`${ORIGIN}/login`)
   const verifier = randomBytes(33).toString('base64url')
   await page.evaluate((v) => window.sessionStorage.setItem('slatebox.sso.verifier', v), verifier)
-  const { location } = await signOnAnswer(owner.connection, { nameId: `${owner.person.userId}-sub`, email: owner.email, verifier })
+  const { location } = await signOnAnswer(owner.connection, { ...as, verifier })
   expect(location, 'the sign-on answers with a ticket').toContain('ticket=')
   await page.goto(new URL(location, ORIGIN).href)
   await page.waitForFunction(() => Boolean(window.Meteor?.userId?.()), null, { timeout: 60000 })
@@ -116,6 +116,17 @@ async function waysOf(owner) {
   const passkey = await db.collection('passkeys').countDocuments({ userId: owner.person.userId })
   const own = [(user.services?.password?.bcrypt || user.services?.password?.argon2) && 'your password', passkey && 'a passkey', 'a link sent to your email address'].filter(Boolean)
   return `Afterwards, sign in with ${own.length < 2 ? own.join('') : `${own.slice(0, -1).join(', ')} or ${own.at(-1)}`}.`
+}
+
+/** The deleting tab's own answer, still there a while later (a later reload would have replaced it). */
+async function answerStays(page, ways) {
+  const answer = page.getByText(new RegExp(`The team and your slates in it are removed\\..*${escape(ways)}`))
+  await expect(answer).toBeVisible({ timeout: 8000 })
+  const at = page.url()
+  await page.waitForTimeout(7000)
+  await expect(answer).toBeVisible()
+  expect(page.url(), 'no reload took it away').toBe(at)
+  await expect(page.getByText(/was deleted, and its single sign-on with it/)).toHaveCount(0)
 }
 
 async function openDeleteWindow(page) {
@@ -148,6 +159,18 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   const phoneContext = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })
   const phone = await phoneContext.newPage()
   await signOnIn(phone, owner)
+  // a second person of the team, signed in through its sign-on in a browser of their own; they left the team since
+  // (it is deleted only once nobody else is in it), and their session the sign-on made is still open
+  const otherContext = await browser.newContext({ viewport: WIDE })
+  const other = await otherContext.newPage()
+  const otherEmail = `colleague@${owner.email.split('@')[1]}`
+  await signOnIn(other, owner, { nameId: `colleague-${run}-sub`, email: otherEmail })
+  const otherId = await other.evaluate(() => window.Meteor.userId())
+  expect((await db.collection('users').findOne({ _id: otherId })).teams?.some((t) => t.orgId === owner.orgId && !t.leftAt), 'joined through the sign-on').toBe(true)
+  await other.evaluate(async (orgId) => { await window.Meteor.callAsync('teams.leave', orgId) }, owner.orgId)
+  await other.goto(`${ORIGIN}/`)
+  await other.waitForFunction(() => Boolean(window.Meteor?.userId?.()), null, { timeout: 60000 })
+  expect(await other.evaluate(() => window.Meteor.userId()), 'the second person is signed in').toBe(otherId)
 
   // what they have after signing in through it (a password kept or not): the window names exactly that
   const ways = await waysOf(owner)
@@ -162,7 +185,7 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   test.info().annotations.push({ type: 'first-tab', description: 'see first-tab-ddp.txt' })
   // signed out, the home address lands on the sign-in page; the answer shows there for 10 seconds
   await first.waitForURL(new RegExp(`^${escape(ORIGIN)}/(login)?(\\?.*)?$`), { timeout: 60000 })
-  await expect(first.getByText(new RegExp(`The team and your slates in it are removed\\..*${escape(ways)}`))).toBeVisible({ timeout: 8000 })
+  await answerStays(first, ways)
   await shot(first, 'deleted-this-tab-1440')
   expect(await first.evaluate(() => window.Meteor.userId())).toBeNull()
 
@@ -174,6 +197,12 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   await expect(phone.getByText(ended)).toBeVisible({ timeout: 60000 })
   await shot(phone, 'deleted-phone-390')
   expect(await phone.evaluate(() => window.Meteor.userId())).toBeNull()
+  // the second person: the team is gone, in their own words (not the owner's ways; no password of theirs)
+  const theirs = other.getByText(/was deleted, and its single sign-on with it\. /)
+  await expect(theirs).toBeVisible({ timeout: 60000 })
+  await shot(other, 'deleted-second-person-1440')
+  expect(await theirs.textContent()).not.toMatch(/your password/)
+  expect(await other.evaluate(() => window.Meteor.userId())).toBeNull()
 
   // the sign-in routes with the deleted connection, for real
   const start = await fetch(`${ORIGIN}/sso/start?${new URLSearchParams({ c: owner.connection._id, next: '/', verifier: randomBytes(33).toString('base64url') })}`, { redirect: 'manual' })
@@ -186,7 +215,23 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   await page.goto(`${ORIGIN}${new URL(start.headers.get('location'), ORIGIN).pathname}${new URL(start.headers.get('location'), ORIGIN).search}`)
   await expect(page.getByText('That single sign-on connection is turned off or no longer exists. Ask your administrator.')).toBeVisible({ timeout: 30000 })
   await shot(page, 'sign-in-deleted-connection-390')
-  await Promise.all([wide.close(), phoneContext.close(), fresh.close()])
+  await Promise.all([wide.close(), phoneContext.close(), otherContext.close(), fresh.close()])
+})
+
+test('signed in through the team\'s own sign-on, alone: the deleting tab ends on its own full answer', async ({ browser }) => {
+  const owner = await ownerWithSignOn('solo')
+  const context = await browser.newContext({ viewport: WIDE })
+  const page = await context.newPage()
+  await signOnIn(page, owner)
+  const ways = await waysOf(owner)
+  const dialog = await openDeleteWindow(page)
+  await dialog.locator('[data-testid="delete-team-typed"]').fill(owner.teamName)
+  await dialog.locator('[data-team-delete-confirm]').click()
+  await page.waitForURL(new RegExp(`^${escape(ORIGIN)}/(login)?(\\?.*)?$`), { timeout: 60000 })
+  await answerStays(page, ways)
+  await shot(page, 'deleted-alone-1440')
+  expect(await page.evaluate(() => window.Meteor.userId())).toBeNull()
+  await context.close()
 })
 
 for (const [kind, setUp, words] of [
