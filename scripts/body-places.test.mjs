@@ -6,6 +6,7 @@ import http from 'node:http'
 import { connect } from 'node:net'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
+import { Worker } from 'node:worker_threads'
 import { gzipSync } from 'node:zlib'
 import { BODY_PLACES, announced, createBodyPlaces, limitBytes, timeFor } from '../web/app/server/actions/body-places.mjs'
 import { problem } from '../web/app/server/actions/errors.mjs'
@@ -172,6 +173,50 @@ test('a large photo has the time a slow connection needs; one that hardly moves,
   const { open: hurried } = await world(t, { places: { ...FAST, leastMs: 300, mostMs: 600 } })
   assert.equal((await slowly(hurried('ann', { size: photo.length }), photo, 40)).status, 408)
   assert.deepEqual([1, 5, 12].map((mb) => Math.round(timeFor(mb * MB) / 1000)), [120, 205, 360])
+})
+
+/** Sends it from a thread of its own, so it goes on while this one stands still: at so many KB a second (FAST's as fast again). */
+function fromOutside(t, port, bytes, kb) {
+  const worker = new Worker(`
+    const { workerData: { port, bytes, kb }, parentPort } = require('node:worker_threads')
+    const req = require('node:http').request({ port, host: '127.0.0.1', method: 'POST', agent: false, path: '/api/v1/slates/mine/photos', headers: { 'content-type': 'application/json', 'content-length': bytes.length, authorization: 'Bearer ann' } })
+    let over = false, sent = 0
+    const say = (said) => { if (!over) { over = true; parentPort.postMessage(said) } }
+    req.on('error', () => say({ status: 0 })).on('response', (res) => { let said = ''; res.on('data', (d) => { said += d }).on('end', () => say({ status: res.statusCode, code: JSON.parse(said).error?.code ?? JSON.parse(said).code })) })
+    const from = Date.now()
+    const more = setInterval(() => {
+      const due = Math.min(bytes.length, Math.ceil((Date.now() - from) * kb * 1024 / 10))
+      if (due > sent && !over) req.write(bytes.subarray(sent, due))
+      sent = Math.max(sent, due)
+      if (over || sent === bytes.length) { clearInterval(more); if (!over) req.end() }
+    }, 5)
+  `, { eval: true, workerData: { port, bytes, kb } })
+  t.after(() => worker.terminate())
+  return new Promise((done, failed) => { worker.once('message', done).once('error', failed) })
+}
+/** From when the body is waited for, this server stands still again and again, each time for several looks, until answer is there. */
+async function standingStill(answer, began, ms) {
+  let said = null, pauses = 0
+  answer.then((one) => { said = one }, () => { said = {} })
+  await until(began)
+  while (!said) {
+    // (at first with hardly a moment between: too little is read in one to pass as arriving)
+    await (pauses < 4 ? new Promise((next) => { setImmediate(next) }) : later(20))
+    if (said) break
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+    pauses += 1
+  }
+  return { ...(await answer), pauses }
+}
+
+test('a pause of the server itself is not the sender\'s: an honest photo arrives, one sent slowly on purpose is still stopped', async (t) => {
+  const { port, loads } = await world(t, { places: FAST })
+  const photo = body(3)
+  const honest = await standingStill(fromOutside(t, port, photo, 40), () => loads.length === 1, FAST.lookMs * 3)
+  assert.equal(honest.code, 'read')
+  assert.ok(honest.pauses >= 2, `the server stood still ${honest.pauses} times`)
+  const slow = await standingStill(fromOutside(t, port, photo, 1), () => loads.length === 2, FAST.lookMs * 3)
+  assert.deepEqual([slow.status, slow.code], [408, 'too_slow'])
 })
 
 test('many slow ones of one person leave room for others', async (t) => {

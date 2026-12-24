@@ -59,22 +59,34 @@ export function answerUnread(req, res, status, body, { drainMs = BODY_PLACES.dra
 /** How long a body of this size may take. */
 export const timeFor = (size, { bytesPerSecond, leastMs, mostMs } = BODY_PLACES) => Math.min(mostMs, Math.max(leastMs, (size / bytesPerSecond) * 1000))
 
+// The time a sender has is counted in steps, this many to a look. A step that takes more than twice as long means this server
+// stood still (other work held it up): the sender is charged one step for it, not the pause.
+const STEPS = 10
+
 /** read() (the body parser), as long as the body keeps coming. */
 async function arriving(req, read, size, { bytesPerSecond, lookMs, leastMs, mostMs }) {
   const { socket } = req
-  const until = Date.now() + timeFor(size, { bytesPerSecond, leastMs, mostMs })
+  const most = timeFor(size, { bytesPerSecond, leastMs, mostMs })
   // (a packed one says how much of it comes)
   const least = Math.min(bytesPerSecond * lookMs / 1000, Number(req.headers?.['content-length']) || Infinity)
+  const step = lookMs / STEPS
+  const came = () => socket?.bytesRead ?? 0
   let timer
   const slow = new Promise((_, reject) => {
-    const look = (before) => {
-      timer = setTimeout(() => {
-        const now = socket?.bytesRead ?? 0
-        if (now - before < least || Date.now() >= until) return reject(problem(408, 'too_slow', 'The upload stopped or was too slow. Try again.'))
-        look(now)
-      }, lookMs)
+    let last = performance.now(), spent = 0, look = { from: 0, bytes: came() }, excused = false
+    const next = () => { timer = setTimeout(count, step) }
+    const count = () => {
+      const now = performance.now(), passed = now - last, stood = passed > 2 * step
+      last = now
+      spent += stood ? step : passed
+      // What came in during the pause is not read yet: it is looked at a step later (once: the next step is judged as it is).
+      excused = stood && !excused
+      if (excused || (spent < most && spent - look.from < lookMs)) return next()
+      if (spent >= most || came() - look.bytes < least) return reject(problem(408, 'too_slow', 'The upload stopped or was too slow. Try again.'))
+      look = { from: spent, bytes: came() }
+      next()
     }
-    look(socket?.bytesRead ?? 0)
+    next()
   })
   try {
     return await Promise.race([read(), slow])
