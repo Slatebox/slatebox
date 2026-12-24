@@ -89,7 +89,7 @@ export default function SolidCard({ card, space, editable, phone = false, title 
       </header>}
       {!editable ? <p className="sb-solid-says">{saysOf(card, space)}</p> : <>
       <div className="sb-solid-kinds" role="radiogroup" aria-label="In 3D it is">
-        {KINDS.map(([key, label]) => <button key={key} type="button" role="radio" aria-checked={kind === key} onClick={() => { if (kind !== key) onPlan(kindPlan(ids, key)) }}>{label}</button>)}
+        {KINDS.map(([key, label]) => <button key={key} type="button" role="radio" aria-checked={kind === key} onClick={() => { if (kind !== key) onPlan(kindPlan(ids, key, card)) }}>{label}</button>)}
       </div>
 
       {phone && !title && automatic}

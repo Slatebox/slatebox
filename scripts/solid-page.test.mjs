@@ -96,6 +96,10 @@ test('a drawn cylinder has a height and a diameter, keeps standing when its heig
   assert.deepEqual(plan.operations, [['a', 'drum metal'], ['b', 'drum'], ['c']].map(([id, form]) => ({ kind: 'update_nodes', target: { ids: [id] }, changes: { solid: { thickness: 60, ...(form && { form }) } } })))
   assert.ok(validatePlan(normalizePlan(plan).plan, { userMessage: plan.message }).valid)
   assert.deepEqual(fieldPlan(['a'], 'base', 20, of('a')).operations[0].changes, { solid: { base: 20 } })
+  // A bare note over it becomes a hole through it, and it goes on standing.
+  const over = note('d', 30, 50, 40, 30, { text: '' }), beside = note('e', 200, 0, 40, 30, { text: '' })
+  assert.deepEqual(kindPlan(['d'], 'cut', cardOf([over], known)).operations.slice(1), [{ kind: 'update_nodes', target: { ids: ['a'] }, changes: { solid: { form: 'drum metal' } } }])
+  assert.deepEqual([kindPlan(['e'], 'cut', cardOf([beside], known)).operations.length, kindPlan(['d'], 'flat', cardOf([over], known)).operations.length], [1, 1])
   slate.nodes[0].options.solidForm = 'slab'
   const flat = learn(known, await engine.build({ slate, changed: ['a'] }))
   assert.equal(cardOf([slate.nodes[0].options], flat).stands, null, 'nothing of the cylinder is left')

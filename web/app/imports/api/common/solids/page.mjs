@@ -130,6 +130,12 @@ export function cardOf(notes, known) {
     // word that chooses a body only its drawing gives it; across: a cylinder's diameter
     stands: shared(notes.map((note) => bodyOf(note)?.kind ?? null)) ?? null,
     held: Object.fromEntries(notes.flatMap((note) => { const body = bodyOf(note); return body && !body.chosen ? [[note.id, body.form]] : [] })),
+    // under: the same for the bodies these notes lie over, which a hole would lay flat
+    under: Object.fromEntries([...parts.values()].flatMap(({ id, body, origin: [x, y] = [] }) => {
+      if (!body || body.chosen || notes.some((note) => note.id === id)) return []
+      const all = body.outline.flat(), left = x + Math.min(...all.map((p) => p[0])), right = x + Math.max(...all.map((p) => p[0])), upper = -y - Math.max(...all.map((p) => p[1])), lower = -y - Math.min(...all.map((p) => p[1]))
+      return notes.map(box).some((b) => b.x < right && b.x + b.w > left && b.y < lower && b.y + b.h > upper) ? [[id, body.form]] : []
+    })),
     across: one && bodyOf(one)?.kind === 'drum' ? round(Math.min(one.width, one.height)) : null,
     rests: base.auto && one && kinds[0] === 'add' ? (rests ? `on top of ${rests.name}` : 'on the floor') : '',
     cutsNothing: Boolean(cut && !cut.solidIds.length),
@@ -175,7 +181,12 @@ export function formOf(notes) {
 
 const update = (message, ids, changes) => ({ message, operations: [{ kind: 'update_nodes', target: { ids }, changes }] })
 const KIND_SAYS = { add: 'Make it solid', cut: 'Make it a hole', flat: 'Keep it flat' }
-export const kindPlan = (ids, kind) => update(KIND_SAYS[kind], ids, { solid: { kind } })
+/** card: a hole goes into a cylinder it lies over, and does not turn it back into its outline. */
+export const kindPlan = (ids, kind, card = null) => {
+  const plan = update(KIND_SAYS[kind], ids, { solid: { kind } })
+  if (kind === 'cut') for (const [id, form] of Object.entries(card?.under ?? {})) plan.operations.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { solid: { form } } })
+  return plan
+}
 const FIELD_SAYS = { thickness: 'Set the thickness', height: 'Set the height', depth: 'Set the depth of the hole', base: 'Raise it' }
 /**
  * field: thickness, depth or base; null: back to automatic (a hole: all the way through). card: a thickness of its own
