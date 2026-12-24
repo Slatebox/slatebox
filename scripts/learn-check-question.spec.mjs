@@ -112,7 +112,7 @@ test('a check opened from a course on a phone: its whole question is read, befor
 
     // the chip just let go is picked: its Move button lies over neither strip, now and once graded
     await drop(page, 'card-q2-answer', 'c1')
-    const move = page.locator('.sb-style-anchor[data-placement-ready="true"]')
+    const move = page.locator('.sb-style-anchor[data-placement-ready="true"] .sb-style-bar').first()
     const apart = async (when) => {
       await expect(move, `${when}: the Move button shows`).toBeVisible()
       const button = await move.boundingBox(), box = { left: button.x, top: button.y, right: button.x + button.width, bottom: button.y + button.height }
