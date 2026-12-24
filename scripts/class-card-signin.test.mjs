@@ -154,3 +154,14 @@ test('case 2 — any other account is signed in: staying leads and nothing is fo
   assert.equal((src.match(/autoFocus/g) || []).length, 1, 'exactly one autoFocus, and it is the conditional one')
   assert.match(src, /autoFocus=\{confirm\.youStudent\}/, 'focus follows the mark, so for any other account it is off')
 })
+
+test('the question names the person who is signed in, never a made-up username', async () => {
+  const { signedInName } = await import('../web/app/imports/ui/classes/signed-in-name.mjs')
+  const student = { username: 'class-jw3dthzwhsqx', classroom: { student: true }, profile: { firstName: 'Ava', lastName: 'M' } }
+  assert.equal(signedInName(student), 'Ava')
+  assert.equal(signedInName({ ...student, profile: {} }), 'your account')
+  assert.equal(signedInName({ profile: { firstName: 'Lena', lastName: 'Park' }, emails: [{ address: 'lena@example.com' }] }), 'Lena Park')
+  assert.equal(signedInName({ emails: [{ address: 'lena@example.com' }] }), 'lena@example.com')
+  assert.equal(signedInName(null), 'your account')
+  assert.match(readFileSync(new URL('../web/app/imports/ui/pages/ClassJoin.jsx', import.meta.url), 'utf8'), /const you = signedInName\(current\)/)
+})

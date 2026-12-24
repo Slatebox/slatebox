@@ -19,6 +19,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { LINK_KEY, PROVIDER_NAMES, VERIFIER_KEY, itNote, readClassLink, readFragment, signInProblem } from '../classes/school-signin.mjs'
 import { isStudentAccount } from '../../api/common/classroom.mjs'
+import { signedInName } from '../classes/signed-in-name.mjs'
 
 const frame = { maxWidth: 480, mx: 'auto', p: 3, mt: 6 }
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
@@ -74,7 +75,7 @@ export default function ClassJoin() {
           // the same student scanning their own card again: no sign-out, no question
           if (out?.mine) { navigate('/classes', { replace: true }); return }
           const current = Meteor.user()
-          const you = current?.profile?.name || current?.username || current?.emails?.[0]?.address || 'your account'
+          const you = signedInName(current)
           // decided by the account's own mark, never its name: a school-made student account (how class cards sign in)
           // almost always means the next child's turn, so switching leads; any other account keeps the safe default
           setConfirm({ you, student: out?.name || 'a different student', youStudent: isStudentAccount(current) })
