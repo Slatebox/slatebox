@@ -103,13 +103,14 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
     if (!el) return
     if (standing.current?.of !== over) {
       standing.current?.watch?.disconnect()
+      if (standing.current) standing.current.of.style.maxHeight = ''
       const watch = over && window.ResizeObserver ? new window.ResizeObserver(() => makeRoom()) : null
-      standing.current = over ? { of: over, watch, height: standing.current?.height ?? 0 } : null
+      standing.current = over ? { of: over, watch } : null
       watch?.observe(over)
     }
     if (!over) { if (el.style.marginBottom) el.style.marginBottom = ''; return }
     const was = parseFloat(el.style.marginBottom) || 0, lies = window.getComputedStyle(over).position === 'absolute', top = el.scrollTop
-    if (lies) over.style.maxHeight = `${Math.max(44, el.clientHeight + was - (over.dataset.composerAround ? REPLY_ROOM_HELD : REPLY_ROOM))}px`
+    over.style.maxHeight = lies ? `${Math.max(44, el.clientHeight + was - (over.dataset.composerAround ? REPLY_ROOM_HELD : REPLY_ROOM))}px` : ''
     const height = lies ? over.offsetHeight : 0
     if (height === was) return
     el.style.marginBottom = height ? `${height}px` : ''
