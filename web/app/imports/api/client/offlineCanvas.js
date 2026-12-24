@@ -18,7 +18,7 @@ import {
 } from '../common/offline-slates.mjs'
 import { leftHere } from '../common/left-here.mjs'
 import { SLATE_CLOSED, stillOpen, takenDown } from '../common/slate-closed.mjs'
-import { newSaveName, saveBaseOf, savePatch } from '../common/slate-save-patch.mjs'
+import { PAGE_FIELDS, newSaveName, saveBaseOf, savePatch } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
 import { settlePaintedName } from '../common/own-slate-names.mjs'
 import { withValues } from '../common/room-check.mjs'
@@ -281,6 +281,8 @@ export async function openKept(key) {
 const liveOf = slate => slate?.collab ?? slate?.v2?.collab
 // The page's slate, or none while it is taken down (closed, or being drawn again): nothing of it is kept or saved then.
 const openOne = getSlate => () => { const slate = getSlate(); return takenDown(slate) ? null : slate }
+/** What a save says of this page's own fields (saveSlateLite.js saveRequest), kept with what waits. */
+const fieldsOf = slate => ({ fields: PAGE_FIELDS, roomTime: liveOf(slate)?.roomTime?.() })
 /** Follows this page's own changes and everyone else's (own-words.mjs). */
 export const editsOf = (key) => { const place = placeOf(key); place.edits ??= followEdits(); return place.edits }
 // The slate as it was before its room was joined, from what the server held when the page opened (settled in saveUnsaved).
@@ -324,7 +326,7 @@ export function keepWhileOffline(key, pageSlate) {
     place.turn += 1
     // not joined the slate's room yet: what it puts back over these changes is put right as well
     if (!place.settled) beforeRoom(place, slate, exported)
-    const kept = await deviceSlates.keepPending({ key, userId, slate: exported, saveBase: slate.saveBase, page: PAGE, takes: takesOf(place), access: place.access, loadGuard: engineLoadGuard(), edits: editsOf(key).state, unchecked: slate.uncheckedRoom?.(exported) ?? null, ...nameSave(slate, json) })
+    const kept = await deviceSlates.keepPending({ key, userId, slate: exported, saveBase: slate.saveBase, page: PAGE, takes: takesOf(place), access: place.access, loadGuard: engineLoadGuard(), ...fieldsOf(slate), edits: editsOf(key).state, unchecked: slate.uncheckedRoom?.(exported) ?? null, ...nameSave(slate, json) })
       .catch((error) => {
         console.warn('Slates on this device:', error?.message ?? error) // eslint-disable-line no-console
         last = null
@@ -515,7 +517,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   // it: an entry of its own that only adds them, with a name no save of the page goes by. Answers whether all of it is kept.
   const keepOwn = async (userId, slate, own, extra) => {
     const keeps = []
-    const keep = (entry) => keeps.push(quietly(deviceSlates.keepPending({ key, userId, access: place.access, loadGuard: engineLoadGuard(), ...entry })))
+    const keep = (entry) => keeps.push(quietly(deviceSlates.keepPending({ key, userId, access: place.access, loadGuard: engineLoadGuard(), ...fieldsOf(slate), ...entry })))
     if (own && changesContent(own)) keep({ slate: own.slate, saveBase: own.saveBase, page: PAGE, takes: takesOf(place), ...nameSave(slate, slate.exportJSON()) })
     if (extra.length) {
       const exported = exportForSave(slate)

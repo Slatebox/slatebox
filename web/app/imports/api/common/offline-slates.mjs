@@ -535,9 +535,10 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
      * it opened with (open, above), which this replaces. `access`: what the page may do there, for a slate with no kept copy.
      * `saveId` and `covers`: the names the page's own saves of the same go by (saveSlateLite.js). `edits`: who changed what
      * on it (own-words.mjs), for when it is offered to its person rather than saved. `unchecked`: what its live room had drawn
-     * may be out of date still (room-check.mjs), so the server looks as it is saved.
+     * may be out of date still (room-check.mjs), so the server looks as it is saved. `fields`: the page's list of fields
+     * (PAGE_FIELDS), and `roomTime`, the room's changes it had: both are the page's that keeps it, not of the one that sends it.
      */
-    async keepPending({ key, userId, slate, saveBase, page = '', takes = [], access = null, saveId = newSaveName(), covers = [], edits = null, loadGuard = undefined, unchecked = null }) {
+    async keepPending({ key, userId, slate, saveBase, page = '', takes = [], access = null, saveId = newSaveName(), covers = [], edits = null, loadGuard = undefined, unchecked = null, fields = undefined, roomTime = undefined }) {
       if (!key || !userId || !slate || !saveBase || left(userId)) return false
       const at = now()
       const copy = plain(slate)
@@ -550,7 +551,7 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
         const drop = all.filter(entry => entry !== own && !entry.sent && mine(entry, userId) && takes.includes(saveIdOf(entry))).map(entry => entry.key)
         const free = !all.some(entry => entry.key === key && entry !== own && !drop.includes(key))
         const id = own?.key ?? (free ? key : `${key}#${page}`)
-        return { put: { key: id, of: key, page, userId, access: kept?.access ?? access, slate: copy, saveBase, at, saveId, whole: true, ...(covers.length && { covers }), ...(edits && { edits: structuredClone(edits) }), ...(hasLoadGuard(loadGuard) && { loadGuard }), ...(unchecked && { unchecked }) }, drop: drop.filter(one => one !== id) }
+        return { put: { key: id, of: key, page, userId, access: kept?.access ?? access, slate: copy, saveBase, at, saveId, whole: true, ...(covers.length && { covers }), ...(edits && { edits: structuredClone(edits) }), ...(hasLoadGuard(loadGuard) && { loadGuard }), ...(unchecked && { unchecked }), ...(fields && { fields, roomTime }) }, drop: drop.filter(one => one !== id) }
       })
       try { await put() } catch {
         // No room left: the copies that can be loaded again make way for changes that cannot.
@@ -609,7 +610,9 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
           // eslint-disable-next-line no-await-in-loop
           await send({ ...extra, slate: entry.slate, ...(patch && { patch }), routeKey: key, hasLocalEdit: true, saveId: saveIdOf(entry), ...(entry.covers && { covers: entry.covers }), ...(patch && entry.unchecked && { unchecked: entry.unchecked }), kept: true,
             // (the page that kept it says whether its engine had the load guard, not the page that sends it: keep-lines.mjs)
-            ...(hasLoadGuard(entry.loadGuard) && { loadGuard: entry.loadGuard }) })
+            ...(hasLoadGuard(entry.loadGuard) && { loadGuard: entry.loadGuard }),
+            // (one an older release kept has no list, and goes as an older page's save: the 3D it could not read stays as it is)
+            ...(entry.fields && { fields: entry.fields, roomTime: entry.roomTime }) })
         } catch (error) {
           refused = refusalOf(error)
           if (!refused) throw error

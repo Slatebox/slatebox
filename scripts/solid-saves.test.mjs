@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { SOLID_NOTE_OPTIONS, withoutSolid } from '../web/app/imports/api/common/solids/note-options.mjs'
 import { followHeard } from '../web/app/imports/api/common/heard-changes.mjs'
+import { memoryBackend, offlineSlates } from '../web/app/imports/api/common/offline-slates.mjs'
 import { PAGE_FIELDS, saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 import { replaceInOwnStep } from '../web/app/imports/api/client/replaceSlate.mjs'
 import { keepOriginal, revertToOriginal } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
@@ -230,6 +231,27 @@ test('a page of this version takes a hole off and it stays off; one it brings ba
   await page.save()
   assert.deepEqual(solidOf(w.noteOf('b')), { solidKind: 'cut' })
   assert.deepEqual(w.stored().solidGone, [])
+})
+
+test('3D changed offline, or kept as the page closed, arrives when it is sent later; what an older release kept stays an older page\'s', async () => {
+  const changes = {
+    thickness: [(page) => Object.assign(page.note('plate').options, { solidKind: 'add', solidThickness: 12 }), (slate) => slate.nodes[0].options.solidThickness, 12, undefined],
+    'a hole made solid': [(page) => { for (const key of Object.keys(HOLE)) delete page.note('hole').options[key] }, (slate) => slate.nodes[1].options.solidKind ?? null, null, 'cut'],
+    'the depth of a hole': [(page) => { page.note('hole').options.solidDepth = 9 }, (slate) => slate.nodes[1].options.solidDepth, 9, 6],
+    'the real size': [(page) => { page.slate.options.space3d = SIZE }, (slate) => slate.options.space3d?.mmPerUnit, 0.5, undefined],
+    words: [(page) => { page.note('plate').options.text = 'hi' }, (slate) => slate.nodes[0].options.text, 'hi', 'hi'],
+  }
+  for (const [what, [change, read, now, older]] of Object.entries(changes)) for (const release of ['this', 'older']) {
+    const w = await world({ roomTime: 40, nodes: [note('plate'), note('hole', HOLE)] }), page = w.open(), device = offlineSlates({ backend: memoryBackend(), enabled: () => true })
+    change(page)
+    // (as offlineCanvas.js keeps it; a release before 3D kept no list of fields)
+    await device.keepPending({ key: 'share1', userId: 'owner', slate: { ...page.slate, shareId: 'share1' }, saveBase: page.base, page: 'p1', access: 'edit', loadGuard: 1, ...(release === 'this' && { fields: PAGE_FIELDS, roomTime: 55 }) })
+    const { sent } = await device.flush('share1', 'owner', (request) => w.send(clone(request)))
+    assert.equal(sent, true)
+    assert.equal(read(w.stored()), release === 'this' ? now : older, `${what}, kept by ${release} release`)
+    assert.equal(w.stored().roomTime, release === 'this' ? 55 : null, `${what}: how far its room went, as ${release} release knew it`)
+  }
+  // (that every place of the page says both: kept-parts.test.mjs)
 })
 
 test('what a slate remembers of removed notes has a limit, the latest kept', () => {

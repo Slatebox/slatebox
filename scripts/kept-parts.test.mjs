@@ -17,9 +17,9 @@ meteor.mock('imports/api/client/connectionWatch', { savesWaiting: () => false, t
 Object.assign(meteor.Meteor, { userId: () => 'ben', loggingIn: () => false, status: () => ({ connected: true }), user: () => ({}) })
 const listeners = { addEventListener() {}, removeEventListener() {} }
 Object.assign(globalThis, { window: globalThis, document: { ...listeners, querySelector: () => null, documentElement: { classList: { contains: () => false } } } }, listeners)
-const { editsOf, openKept, saveUnsaved, seatSays, sendKept, unsavedNotice } = await import('../web/app/imports/api/client/offlineCanvas.js')
+const { editsOf, keepWhileOffline, openKept, saveUnsaved, seatSays, sendKept, unsavedNotice } = await import('../web/app/imports/api/client/offlineCanvas.js')
 const { leaveSaveOf, nameSave } = await import('../web/app/imports/api/client/saveSlateLite.js')
-const { savePatch, saveBaseOf } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+const { PAGE_FIELDS, savePatch, saveBaseOf } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
 const { saveNativeSlate } = await import('../web/app/server/methods/native-slate-save.mjs')
 const { createSlateSaveCore } = await import('../web/app/server/slate-save-core.mjs')
 const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
@@ -292,4 +292,27 @@ test('one of the two could not be kept: that is said', async (t) => {
   seatSays(one.key, 'none')
   await settle()
   assert.equal(one.told.find(([what]) => what === 'ended')[2].kept, false)
+})
+
+test('whatever way the page keeps it, what waits says which fields the page knows and how far its room went', async (t) => {
+  const ways = {
+    'no connection': async (one) => {
+      const { status } = meteor.Meteor
+      meteor.Meteor.status = () => ({ connected: false })
+      try { keepWhileOffline(one.key, () => one.slate)(); await settle() } finally { meteor.Meteor.status = status }
+    },
+    'the session ends': () => open.sessionEnded(),
+    'the right to edit ends': async (one) => { seatSays(one.key, 'none'); await settle() },
+  }
+  for (const [way, keeps] of Object.entries(ways)) {
+    newStore()
+    const one = await page(t, newServer(['a', 'b'].map((id) => mk(id)), { board: true }), { draft: way === 'no connection' ? null : 'A, on the card', board: true })
+    one.slate.collab.roomTime = () => 55
+    one.rewords(one.nodes[1], 'B, reworded')
+    await keeps(one)
+    const kept = await one.waits()
+    // (a card's words are an entry of their own)
+    assert.equal(kept.length, way === 'no connection' ? 1 : 2, way)
+    for (const entry of kept) assert.deepEqual([entry.fields, entry.roomTime], [PAGE_FIELDS, 55], way)
+  }
 })
