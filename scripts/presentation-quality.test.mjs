@@ -621,6 +621,25 @@ test('the phone fitter: fitted by width, zoomed in for words under 12px only as 
   assert.equal(stepForScreen(step, { w: 1440, h: 900 }, { boxes }), step)
 })
 
+test('the phone fitter: with no phone frame of the deck\'s own, the note it reads stands in the middle, also the first of a row; a note the phone shows whole is never cut for that', () => {
+  const row = (count) => Array.from({ length: count }, (_, i) => ({ options: { id: `n${i}`, xPos: 100 + i * 260, yPos: 340, width: 220, height: 110, fontSize: 14, text: 'Why bees matter' } }))
+  for (const count of [2, 4, 12]) {
+    const { boxes } = slateNoteBoxes(row(count))
+    const step = { box: { x: 100, y: 340, width: count * 260 - 40, height: 110 }, nodeIds: row(count).map((node) => node.options.id) }
+    const frame = stepForScreen(step, PHONE, { boxes }).box
+    assert.ok(Math.abs(frame.x + frame.width / 2 - 210) < 0.5, `${count} notes: the first in the middle`)
+    assert.ok(Math.abs(220 * (390 * 0.94) / frame.width - PHONE_READ.titleMin) < 0.5, 'as large as before')
+    // a phone frame the deck wrote stays where it was written
+    assert.ok(stepForScreen({ ...step, phone: { box: step.box } }, PHONE, { boxes }).box.x >= 100)
+  }
+  // A heading at the left over a wider text: in the middle, it would cut the text beside it. It stays at the side.
+  const { boxes } = slateNoteBoxes([...row(1), { options: { id: 'text', xPos: 100, yPos: 470, width: 280, height: 110, fontSize: 12, text: 'Bees carry pollen from tree to tree' } }, { options: { id: 'far', xPos: 900, yPos: 340, width: 220, height: 110, fontSize: 12, text: 'Far away' } }])
+  const step = { box: { x: 100, y: 340, width: 1020, height: 240 }, nodeIds: ['n0', 'text', 'far'] }
+  const frame = stepForScreen(step, PHONE, { boxes }).box
+  assert.equal(frame.x, 100)
+  assert.ok(frame.x + frame.width >= 380, 'the text is whole')
+})
+
 test('no repeated frames: no two steps in a row of any built-in deck show the same, wide or on a phone; a held frame always shows something new', () => {
   const decks = [
     ...CATALOG_DECKS.map((entry) => { const c = catalogDeckContent(entry, applyPlanToJSON); return { slug: entry.slug, steps: c.deck.deck.steps, slate: JSON.parse(c.deck.slateJSON) } }),

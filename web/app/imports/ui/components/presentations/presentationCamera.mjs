@@ -91,14 +91,25 @@ export function phoneReading(step, frame, boxes) {
   return { title, smallest: Math.min(...read.map((r) => r.font)) }
 }
 
+/** Whether a note the step is about, or one with words, is whole in the frame `from` and not in `to`. */
+function cutsNote(step, boxes, from, to) {
+  const hidden = new Set((Array.isArray(step?.hide) ? step.hide : []).map(String))
+  const ids = new Set([...[step?.nodeIds ?? []].flat().map(String), ...(noteWords(boxes)?.keys() ?? [])])
+  return [...ids].some((id) => {
+    const box = boxes.get(id)
+    return !hidden.has(id) && validBox(box) && inside(from, box, 0.5) && !inside(to, box, 0.5)
+  })
+}
+
 /**
  * The frame a phone held upright (`screen`) reads `frame` by (PHONE_READ): fitted by its width at `fill`, then zoomed
  * in until its smallest words are bodyMin pixels high, never past the point its title would be wider than titleMax,
  * and never so far out that its title is narrower than titleMin. A closer frame stays on the title: it keeps the title
  * whole and starts at its top. A frame taller than the screen's room is cut to the room, from the title down. The
- * same frame when there is nothing to read.
+ * same frame when there is nothing to read. `middle` (a step whose deck writes no phone frame): the title stands in the
+ * middle of the screen, also at the frame's side, unless that would cut a note the phone shows whole.
  */
-export function readingFrame(step, frame, screen, boxes, fill = 0.94) {
+export function readingFrame(step, frame, screen, boxes, fill = 0.94, { middle = false } = {}) {
   const reading = phoneReading(step, frame, boxes)
   if (!reading) return frame
   const room = { w: screen.w * fill, h: Math.max(1, screen.h - PHONE_READ.top - PHONE_READ.bottom) * fill }
@@ -110,10 +121,11 @@ export function readingFrame(step, frame, screen, boxes, fill = 0.94) {
   const clampTo = (start, size, lo, span) => (size >= span ? lo + (span - size) / 2 : Math.min(Math.max(start, lo), lo + span - size))
   // across: centred on the frame when it is wider than the frame, else on the title, kept inside the frame
   const across = title ? title.x + title.width / 2 - width / 2 : frame.x + (frame.width - width) / 2
-  const x = clampTo(across, width, frame.x, frame.width)
+  const kept = clampTo(across, width, frame.x, frame.width)
   // down: the whole frame when it fits, else from just above the title
   const down = height >= frame.height ? frame.y + (frame.height - height) / 2 : (title ? title.y - 0.04 * height : frame.y)
   const y = height >= frame.height ? down : clampTo(down, height, frame.y, frame.height)
+  const x = middle && title && width < frame.width && !cutsNote(step, boxes, { x: kept, y, width, height }, { x: across, y, width, height }) ? across : kept
   const out = { x, y, width, height }
   const same = ['x', 'y', 'width', 'height'].every((k) => Math.abs(out[k] - frame[k]) < 0.5)
   return same ? frame : out
@@ -139,7 +151,7 @@ export function stepForScreen(step, screen = {}, { boxes = null } = {}) {
   // A poster labels its illustration in-place. Zooming a short heading to
   // the phone's title width can cut off the longer caption directly under it.
   if (step.camera?.fitFrame) return { ...step, box: held, camera: { ...step.camera, fill: 0.94, roll: 0 } }
-  const fitted = readingFrame(step, held, screen, boxes)
+  const fitted = readingFrame(step, held, screen, boxes, 0.94, { middle: true })
   if (fitted === step.box) return step
   return { ...step, box: fitted, camera: { ...(step.camera || {}), fill: 0.94, roll: 0 } }
 }
