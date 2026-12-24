@@ -565,7 +565,8 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     const slate = getSlate()
     const extra = closeNote(slate)
     theirOwn(extra)
-    cards = [...extra]
+    // (with those of a moment ago, where the page was still coming back: seatIs)
+    cards = [...cards, ...extra]
     onLost()
     const answer = await looked(() => stopped || !ended)
     // (given back meanwhile)
@@ -573,7 +574,8 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     if (mayEdit(answer) || (answer === undefined && seat !== 'read' && seat !== 'none')) {
       // no word that their role changed, and no answer: the page goes on as it was
       if (!role && answer === undefined) { ended = false; onBack(); return }
-      await accessBack() // eslint-disable-line no-use-before-define
+      // (not waited for: the page can take a while to come back, and a way off the slate waits for what is done here, wordsKept)
+      accessBack() // eslint-disable-line no-use-before-define
       return
     }
     // a save already on its way may still be taken
@@ -630,11 +632,24 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
       }
     } finally { asksGone = false }
   }
+  /** Whether the live room is joined; what of it is older than an agent's edit is put right first. */
+  async function roomRight(slate) {
+    const joined = await roomJoined(liveOf(slate))
+    if (joined) await inTime(Promise.resolve(place.checked))
+    return joined
+  }
+  /** The server says what they may do here now (seatSays), and the page does not edit. */
+  function seatIs(role) {
+    seat = role
+    // It was coming back to editing, and that ends again before they were told of either: as when it first ended, with their words kept.
+    if (role !== 'write' && ended && !toldEnded && !closing) { ended = false; accessEnded({ role }); return }
+    if (role === 'none') noSeat()
+  }
   // The slate as the server holds it for an editor, drawn with what this page has that the server has not (role-change.mjs).
   async function readAgain(slate, answer, edited) {
     // The room's own word is in what the page holds, once it is joined. Without it the page may be behind: then only
     // what this person wrote goes on.
-    const joined = await roomJoined(liveOf(slate))
+    const joined = await roomRight(slate)
     const again = Boolean(heldBefore)
     const page = notShown ?? exportForSave(slate)
     // (notes that cannot be named one by one: whose they are cannot be told, so nothing is held, and the page counts as it is now)
@@ -796,9 +811,8 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     const { turn } = place
     const at = Date.now()
     try {
-      const joined = place.settled || await roomJoined(liveOf(slate))
-      // (what of the room is older than an agent's edit is put right first: this sends the whole slate into the room)
-      if (joined && !place.settled) await inTime(Promise.resolve(place.checked))
+      // (this sends the whole slate into the room)
+      const joined = place.settled || await roomRight(slate)
       if (stopped) return
       stillOpen(slate)
       if (joined && !place.settled) {
@@ -869,7 +883,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   })
   // After a disconnect, not all pages at once; a slate just drawn, as soon as its room is there (settle), unless the
   // server could not take its changes a moment ago.
-  Object.assign(place, { mayWrite, tell, failed, refused, accessEnded, accessBack, seatIs: (role) => { seat = role; if (role === 'none') noSeat() }, closing: () => closing, connected: () => later(500 + 2500 * Math.random()), drew: () => later(place.entries.some(entry => !entry.sent) ? 1500 : 300) })
+  Object.assign(place, { mayWrite, tell, failed, refused, accessEnded, accessBack, seatIs, closing: () => closing, connected: () => later(500 + 2500 * Math.random()), drew: () => later(place.entries.some(entry => !entry.sent) ? 1500 : 300) })
   if (place.owes) later(500)
   const holds = () => { const slate = getSlate(); return slate?.saveBase && mayWrite() ? { saveBase: slate.saveBase, slate: exportForSave(slate) } : null }
   const page = {

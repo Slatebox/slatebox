@@ -81,7 +81,7 @@ export const CAPABILITIES = Object.freeze({
   presentations: { guide: 'export.md', actions: 'create createForSlate get setStyle coach.keep notes.set live.start live.move live.end live.get' },
   huddle: { actions: 'link' },
   trash: { guide: 'sharing-safety.md', actions: 'list restore purge purgeAll' },
-  comments: { guide: 'zapier.md', actions: 'list add resolve remove' },
+  comments: { guide: 'zapier.md', actions: 'list add start resolve remove' },
   agentTasks: { guide: 'zapier.md', actions: 'list create update' },
   suggestions: { guide: 'integrations.md', actions: 'list decide' },
   agents: { actions: 'control' },
@@ -200,6 +200,7 @@ export const NOT_BY_AGENTS = Object.freeze([
   // no person has a button for these, or an agent has another
   { kind: 'agents', actions: 'exec.run exec.get', why: 'A script does not start or read scripts. The exec tool, REST and the CLI run them.' },
   { kind: 'covered', by: 'presentations.create', actions: 'presentations.createForSlate', why: 'The same presentation, by the route the Zapier and Make apps call.' },
+  { kind: 'covered', by: 'comments.add', actions: 'comments.start', why: 'A comment on a new bubble, from "Comment" in "+". An agent comments on a note, one it adds first if need be.' },
   { kind: 'counts', actions: 'audit.recordDownload growth.prompt', why: 'The page\'s own note of a click.' },
   { kind: 'screen', actions: 'infographics.fonts team.togetherCard', why: 'What the page needs to draw (font files), and whether a card shows.' },
 ])
@@ -228,6 +229,7 @@ export const NOT_IN_CHAT = Object.freeze([
   { kind: 'step', of: 'ideas.start', actions: 'ideas.get ideas.add ideas.clear', why: 'On the private round\'s bar: what a person writes is theirs, and Clear round is a press.' },
   { kind: 'step', of: 'rooms.open', actions: 'rooms.get rooms.removeSeat rooms.closeActivity rooms.moderateQuestion rooms.asks rooms.removeAsk rooms.people rooms.questions', why: 'In the room\'s own controls, on the card and in presenter view.' },
   { kind: 'step', of: 'presentations.create', actions: 'presentations.get presentations.createForSlate presentations.live.get', why: 'Read by the present card and the player.' },
+  { kind: 'step', of: 'comments.add', actions: 'comments.start', why: 'Pressed at a place on the slate: chat comments on a note.' },
   { kind: 'step', of: 'versions.list', actions: 'versions.get attestations.get attestations.content attestations.restoreSecurity', why: 'In the versions picker, on the version chosen.' },
   { kind: 'step', of: 'trash.restore', actions: 'trash.purge trash.purgeAll', why: 'Deleting for good is a press on the Trash page (person only).' },
   { kind: 'step', of: 'brand.apply', actions: 'brand.get', why: 'Read before the kit is put on.' },
@@ -285,6 +287,7 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'secret', methods: 'confirmAddress.look confirmAddress.confirm confirmAddress.passkeyOptions confirmAddress.startProvider confirmAddress.setPassword confirmAddress.resendChange confirmAddress.cancelChange confirmAddress.closeNotice passkeys.available passkeys.loginOptions passkeys.registerOptions passkeys.register passkeys.claimOptions passkeys.claim passkeys.list passkeys.rename passkeys.remove passkeys.confirmOptions signInMethods.list signInMethods.start signInMethods.finish signInMethods.merge signInMethods.disconnect signInMethods.confirm probe.signInMethods devices.list devices.revoke devices.signOutAll keys.list keys.save keys.remove', why: 'Passkeys, linked accounts, devices and the person\'s own model keys.' },
   { kind: 'decision', methods: 'rosters.confirmRemoval rosters.missingDistricts rosters.confirmDistricts rosters.confirmGone rosters.putBack rosters.unattended', why: 'Whether the people a school\'s list dropped may be taken out or deleted: whoever oversees the roster, or the server\'s administrator, answers on the page, never an agent.' },
   { kind: 'consent', methods: 'oauth.describe oauth.needsAccess oauth.updateAccess oauth.decide oauth.deviceDescribe oauth.deviceDecide oauth.deviceOutcome joinRequests.request teams.mine teams.switch teams.accept teams.decline teams.leave', why: 'Letting an agent in, and which team the person is in.' },
+  { kind: 'consent', methods: 'tips.interests', why: 'What the person says they do and want, for the tips they get: their own answer.' },
   { kind: 'consent', methods: 'tips.preference', why: 'Whether the person gets tips by email: their own yes or no.' },
   { kind: 'consent', handOver: 'huddle.link', methods: 'daily.join daily.leave daily.useVideo voice.open voice.status', why: 'The person\'s camera and microphone.' },
   { kind: 'outside', handOver: 'account.get', methods: 'pro.checkout pro.preview pro.switchInterval pro.renewal pro.cardSession pro.cardConfirm pro.actionSecret pro.invoices pro.confirm pro.portal pro.sheetClosed pro.nudge pro.nudgeOff pro.refresh business.prices business.offer business.checkout business.confirm business.renewal business.portal wallet.quote wallet.createTopUp wallet.confirmTopUp wallet.refund wallet.charges meter.proOffer selfhost.upgradePrices selfhost.upgradeCheckout selfhost.upgradeConfirm', why: 'Paying. An agent reads the plan and what is left, and gives the person the link.' },
@@ -315,6 +318,7 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'covered', by: 'profile.facts.add', methods: 'interview.start interview.turn interview.keep profile.import.list profile.import.read profile.import.keep profile.sources.list profile.sources.read profile.sources.keep', why: 'Ways the page fills in About you.' },
   // the page itself
   { kind: 'screen', methods: 'slates.createSnapshot slates.scale slates.translate images.getColors images.removeImage colors.buildColorPalette comments.removeForDeletedNote messages.recreateMessagesForComment utils.getCloudLink utils.base64StringFromRemoteUrl utils.urlExists users.get users.getSlateAccessUrl videoHelpGuides.get videoHelpGuideLikes.post videoHelpGuideLikes.get classes.closeMoved', why: 'Drawing, keeping a version as the person works, tidying up after an edit, and help.' },
+  { kind: 'screen', methods: 'slateAccess.projectReach classroom.outsideSearch offlineDevice.accountGone', why: 'What the Share window says of the slate\'s project (projects.get tells an agent), whether the picture and icon searches show, and forgetting an account that is gone.' },
   { kind: 'screen', methods: 'messages.mentionAccess', why: 'The marks in the comment drawer\'s "@" list. An agent\'s comment names nobody.' },
   { kind: 'counts', methods: 'tips.follow growth.visit growth.starter growth.live growth.teammate growth.saveCard growth.library growth.drawLink growth.viewer growth.joiner growth.pay growth.foundUs growth.forget library.demand architecturePublic.view architecturePublic.event connection.report firstSlate.shareSeen organizations.trackGuest shapes.used chatWoot.identifyUser', why: 'What happened, for the counts.' },
 ])

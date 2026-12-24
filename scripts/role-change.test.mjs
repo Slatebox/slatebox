@@ -80,7 +80,7 @@ async function open(t, role, { room = false, workshop = false } = {}) {
   rememberSaveBase(slate)
   await frames()
   const key = `k${Math.random()}`
-  const seen = { told: [], back: [], drawn: 0, failDraw: 0, drawing: 0, most: 0, putBack: 0 }
+  const seen = { told: [], back: [], drawn: 0, failDraw: 0, drawing: 0, most: 0, putBack: 0, left: [] }
   const stop = saveUnsaved(key, {
     getSlate: () => slate, mayWrite: () => at.may, mayReturn: () => !workshop && role !== 'EDIT' && !at.may,
     look: answer,
@@ -104,7 +104,8 @@ async function open(t, role, { room = false, workshop = false } = {}) {
       seen.drawing -= 1
     },
     tell: (what, entries, more) => seen.told.push({ what, entries, ...more }),
-    onLost: () => { at.may = false },
+    onLost: (now) => { at.may = false; if (now !== undefined) seen.left.push(['lost', now, kept.length]) },
+    onGone: (now) => { seen.left.push(['gone', now, kept.length]) },
     onBack: (now, how) => { at.may = true; seen.back.push({ now, how }) },
   })
   t.after(() => { stop(); slate.destroy?.(); container.remove() })
@@ -492,6 +493,29 @@ test('4. the role flips back and forth while the slate is read or drawn: one rer
   await turns()
   assert.deepEqual([viewer.seen.drawn, viewer.server.asked, viewer.at.may], [0, 1, false])
 })
+
+for (const [role, access] of [['NONE', null], ['READ', 'read']]) {
+  test(`4b. given back, and taken away for good before the page had read the slate again (${role}): told once, with their words kept before the page goes`, async (t) => {
+    const page = await open(t, 'EDIT', { room: true })
+    const { server, seen, at, key, link } = page
+    page.write('a', 'A by Ben')
+    kept.length = 0
+    // the first word is a slip: the server still lets them edit, so the page begins to come back
+    link.role = 'read'
+    seatSays(key, 'read')
+    await turns()
+    assert.deepEqual([at.may, seen.told, server.asked], [false, [], 2])
+    server.role = role
+    seatSays(key, role === 'NONE' ? 'none' : 'read')
+    seatSays(key, role === 'NONE' ? 'none' : 'read')
+    assert.ok(await settle(() => seen.left.length))
+    await turns()
+    assert.deepEqual(seen.told.map((one) => [one.what, one.access, one.kept, one.entries.length]), [['ended', access, true, 1]])
+    assert.deepEqual([textOf(kept[0].slate, 'a'), kept.length], ['A by Ben', 1])
+    assert.deepEqual(seen.left.map(([how, , before]) => [how, before]), [['lost', 1]])
+    assert.deepEqual([at.may, seen.drawn, server.saves.length], [false, 0, 0])
+  })
+}
 
 test('5. signing in, and joining a workshop: nothing is read again in the middle', async (t) => {
   let signingIn = true
