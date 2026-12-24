@@ -30,6 +30,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **A note you double-click in 3D opens in the middle of the screen in 2D,** close enough to read and clear of the bars, the
   conversation and a phone's keyboard. You can type at once: no letter is lost while the view settles.
+- **Moving notes in 3D is steady from every side.** The note you drag stays under your hand and is no longer cut open, and it is as high
+  as its number, whatever is beside it. Look from the **Side** or the **Front** and drag up to raise it, with the height beside it.
 
 ## [2.71.0] - 2026-12-24
 

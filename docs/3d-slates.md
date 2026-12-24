@@ -8,6 +8,7 @@ Every slate has two views, 2D and 3D. They are the same notes, so a change in on
 
 - **Go 3D:** press **3D** beside the zoom control, or Shift+3. **2D**, or Shift+2, goes back. `?view=3d` on a slate's address opens it in 3D.
 - **Turn it:** drag the background. Scroll or pinch to come closer. **Look from** has **Corner**, **Top**, **Front** and **Side**, and **Grid**: lines on the floor and on the two walls behind, with heights in the slate's own unit. It is on until you turn it off, in your browser only. **Layers apart** is there when the drawing has more than one layer. Turning and taking the layers apart change nothing on the slate.
+- **Move it:** drag a note over the floor; its height stays. From **Front** or **Side**, where the floor is a line, dragging up or down raises or lowers it.
 - **Thickness and holes:** choose a note. **In 3D it is** a **Solid**, a **Hole** or **Flat**; a solid has a **Thickness** and may be **Raised by**; a hole goes **All the way through** or has a **Depth**. **Make one part** joins notes that touch at one height. In 2D the same card is under **More**, **Thickness and holes**.
 - **Real size:** the chip above the slate asks "How wide is this in real life?". Every other size follows from that one answer.
 - **Ready to make?** looks the slate over and says what would stop or spoil a file, with **Show me** and often the change that puts it right.
