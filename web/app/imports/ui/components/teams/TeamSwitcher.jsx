@@ -28,6 +28,7 @@ import GroupAdd from '@mui/icons-material/GroupAdd'
 import Groups from '@mui/icons-material/Groups'
 import ExpandMore from '@mui/icons-material/ExpandMore'
 import CONSTANTS from '../../../api/common/constants'
+import { joinedTeamWords, sayAfterReload } from '../../common/after-reload-message.mjs'
 import { afterSwitchPath, teamsMenuModel } from './team-switcher-model.mjs'
 
 export const multiTeamHere = () => Meteor.settings?.public?.teams?.multi === true
@@ -68,8 +69,9 @@ function InvitationCard({ invitation, busy, onJoin, onDecline, sx }) {
   )
 }
 
-// join and decline, one at a time; what went wrong is said
-function useInvitationActions(refresh) {
+// join and decline, one at a time; what went wrong is said. onJoined: after joining a team beside one's own, instead of
+// reading the list again
+function useInvitationActions(refresh, onJoined = null) {
   const [busy, setBusy] = React.useState(null)
   const [error, setError] = React.useState('')
   const act = (key, run) => async () => {
@@ -87,6 +89,7 @@ function useInvitationActions(refresh) {
     const joined = await Meteor.callAsync(CONSTANTS.methods.teams.accept, invitation._id)
     // a first team is the current one at once: open it
     if (joined?.current) { window.location.assign('/team'); return }
+    if (onJoined) { onJoined(invitation); return }
     await refresh()
     setBusy(null)
   })
@@ -98,10 +101,16 @@ function useInvitationActions(refresh) {
   return { busy, error, act, accept, decline }
 }
 
+// on the team page the new team is nowhere to be seen: say so, and load the page again, so the header has it too
+const sayJoined = (invitation) => {
+  sayAfterReload(window.sessionStorage, joinedTeamWords(invitation.teamName))
+  window.location.reload()
+}
+
 /** The invitations waiting for someone, on the team page; nothing when there are none. */
 export function TeamInvitations() {
   const { mine, refresh } = useMyTeams(mayHaveInvitation())
-  const { busy, error, accept, decline } = useInvitationActions(refresh)
+  const { busy, error, accept, decline } = useInvitationActions(refresh, sayJoined)
   const { invitations } = teamsMenuModel(mine, { multi: multiTeamHere() })
   if (!invitations.length) return null
   return (

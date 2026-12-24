@@ -7,6 +7,7 @@ import { accountKind } from '../web/app/imports/api/common/account-kind.mjs'
 import { INVITATIONS_PATH, invitationSignIn } from '../web/app/imports/api/common/invitation-link.mjs'
 import { loginDestination, recalledLoginReturn, rememberLoginReturn, untilPlaceCanBeChecked } from '../web/app/imports/api/common/login-return.mjs'
 import { INVITED_WELCOME } from '../web/app/imports/ui/common/accountCopy.mjs'
+import { joinedTeamWords } from '../web/app/imports/ui/common/after-reload-message.mjs'
 
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 const searchOf = (path) => path.slice(path.indexOf('?'))
@@ -143,6 +144,18 @@ test('back from signing in, the invitation is on the page, also for somebody who
   const invited = team.indexOf("if (org && params.get('invitations') === '1') return page(<><Box sx={{ mb: 2, '&:empty': { display: 'none' } }}><TeamInvitations /></Box><ManageOrganization /></>)")
   assert.ok(invited > 0 && invited < team.indexOf('if (org) return page(<ManageOrganization />)'), 'in a team: the invitation, then the team')
   assert.match(team, /\{!blocked && <TeamInvitations \/>\}/, 'in no team')
+})
+
+test('joining a team beside one\'s own says so, and the page starts again with both; declining says nothing', () => {
+  assert.equal(joinedTeamWords('Binders'), 'You joined Binders. Switch teams from your account menu.')
+  const cards = read('imports/ui/components/teams/TeamSwitcher.jsx')
+  assert.match(cards, /const sayJoined = \(invitation\) => \{\n\s+sayAfterReload\(window\.sessionStorage, joinedTeamWords\(invitation\.teamName\)\)\n\s+window\.location\.reload\(\)\n\}/)
+  // a first team opens as before; the account menu, which lists the new team itself, reads its list again
+  assert.match(cards, /if \(joined\?\.current\) \{ window\.location\.assign\('\/team'\); return \}\n\s+if \(onJoined\) \{ onJoined\(invitation\); return \}\n\s+await refresh\(\)/)
+  const [page, menu] = ['function TeamInvitations()', 'function TeamsMenuSection('].map((name) => cards.slice(cards.indexOf(name)).split('\n}\n')[0])
+  assert.match(page, /useInvitationActions\(refresh, sayJoined\)/)
+  assert.match(menu, /useInvitationActions\(refresh\)/)
+  assert.equal(cards.match(/onJoined\(/g).length, 1, 'only after joining')
 })
 
 test('the pages do it: the team route asks, the sign-in page says what waits, the mail\'s address goes with the place', () => {
