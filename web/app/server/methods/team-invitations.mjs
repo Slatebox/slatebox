@@ -18,7 +18,8 @@ export const inNoTeam = (user) => ofNoTeam(user) && !user.isDisabled
 const REFUSED = 'This address is unavailable for a new enrollment invitation.'
 // On a self-hosted server (io.selfHosted) an account its directory turned off stays off once it is out of its team
 // (methods/team-member-slates.js), so its address is told apart there. Never on Slatebox Cloud: one answer for all.
-const TURNED_OFF = 'This account is turned off on this server. The company directory can turn it on again by adding the person.'
+// (invitations come as a list, and one refused stops them all: the sentence names the address it is about)
+const turnedOff = (address) => `${address}: This account is turned off on this server. The company directory can turn it on again by adding the person.`
 const turnedOffHere = (user, io) => io.selfHosted === true && ownAccount(user) && user.isDisabled === true && user.disabledBy === DISABLED_BY_SCIM
 
 export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
@@ -56,7 +57,7 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
       continue
     }
     // where people may be in several teams: in a team or in none, nobody could accept it
-    if (!resend && several && turnedOffHere(user, io)) throw io.error('invalid-invitation', TURNED_OFF)
+    if (!resend && several && turnedOffHere(user, io)) throw io.error('invalid-invitation', turnedOff(key))
     if (!resend && io.inviteExisting && (several ? user && !user.isAnonymous && user.orgId !== org._id : inNoTeam(user))) {
       if (!isMemberOf(user, org._id)) existing.push(user)
       continue
@@ -65,7 +66,7 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
     if (!user || user.orgId !== org._id || user.isAnonymous ||
         user.services?.password?.bcrypt || user.services?.password?.argon2 || user.emails?.[0]?.verified || !user.emails?.[0]?.address) {
       // (in one team only: someone in a team reads what everyone in a team does)
-      throw io.error('invalid-invitation', !resend && turnedOffHere(user, io) && ofNoTeam(user) ? TURNED_OFF : REFUSED)
+      throw io.error('invalid-invitation', !resend && turnedOffHere(user, io) && ofNoTeam(user) ? turnedOff(key) : REFUSED)
     }
     pending.push({ id: user._id, email: user.emails[0].address })
   }

@@ -89,7 +89,7 @@ test('disabled mail and invalid input make no accounts or provider calls', async
 // ---- an account that exists already, outside this team ----
 
 const REFUSED = 'This address is unavailable for a new enrollment invitation.'
-const TURNED_OFF = 'This account is turned off on this server. The company directory can turn it on again by adding the person.'
+const TURNED_OFF = 'first@local.invalid: This account is turned off on this server. The company directory can turn it on again by adding the person.'
 async function inviteOne(user, multi, selfHosted) {
   const asked = [], wrote = []
   const io = {
@@ -169,7 +169,7 @@ test('the method itself: Slatebox Cloud answers a turned-off address exactly as 
     assert.equal(await answer('off'), await answer('busy'), 'Cloud: byte for byte the same')
     delete meteor.Meteor.settings.public.edition
     assert.match(await answer('busy'), new RegExp(REFUSED))
-    assert.equal(JSON.parse(await answer('off')).reason, TURNED_OFF)
+    assert.equal(JSON.parse(await answer('off')).reason, TURNED_OFF.replace('first@', 'off@'), 'and which address')
     assert.equal(await db.teamInvitations.countDocuments({}), 0, 'nobody was invited')
     assert.equal((await db.users.findOne({ _id: 'off' })).isDisabled, true)
   } finally {
