@@ -290,9 +290,10 @@ test('a stay in 3D: 2D’s tools step aside before the first frame, others see w
       return { refresh: (ids) => heard.push(['refresh', ids]), setPeers: (list) => { peers = list }, setGhosts: () => {}, select: () => {}, frame2d: () => ({ x: 0, y: 0, width: 400, height: 250 }), shot: async (to3d, how) => { shots.push([to3d, how]) }, destroy: () => root.remove() }
     }
     const engine = { build: async () => ({ parts: [{ id: 'a', noteIds: ['a'], name: 'a' }], removed: [], cuts: [], flats: [], layers: [], issues: [], bounds: { min: [0, 0, 0], max: [1, 1, 1] } }) }
-    const session = openSession({ host, slate: { v2 }, mount, engine, run: async (_slate, plan) => { plans.push(plan) }, editable: true, phone: false, chosen: ['a'], hear: { onSettled: () => heard.push(['settled']), onKnown: () => heard.push(['known']) } })
+    const session = openSession({ host, slate: { v2 }, mount, engine, run: async (_slate, plan) => { plans.push(plan) }, editable: true, phone: false, grid: true, chosen: ['a'], hear: { onSettled: () => heard.push(['settled']), onKnown: () => heard.push(['known']) } })
     const state = () => document.documentElement.dataset.sbSolid, wait = (ms = 60) => new Promise((done) => setTimeout(done, ms))
     assert.deepEqual(options.startView, { x: 10, y: 20, width: 800, height: 500 })
+    assert.equal(options.grid, true)
     assert.deepEqual(v2.room, [{ view: '3d' }])
     assert.equal(state(), undefined)
     await options.engine.build({ slate: options.slate })

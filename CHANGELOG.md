@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **A grid in 3D.** While you work in 3D, quiet lines on the floor and on the two walls behind your notes show where each note stands
+  and how high, with numbers in the slate's own unit. Turn it off under **Look from**, **Grid**. Presentations, pictures and files don't
+  have it.
+
 ## [2.71.0] - 2026-12-24
 
 ### Highlights

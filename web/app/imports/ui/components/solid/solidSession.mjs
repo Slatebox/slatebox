@@ -28,7 +28,7 @@ const mark = (state) => { const { dataset } = document.documentElement; if (stat
  * hear: { onSettled(), onKnown(known), onProblem(code, error), onSelect(ids), onOpenIn2D(id), onRefused(error),
  *   onSuggestion(offer: { id, label, sets, more, shown, size, space } or null) }
  */
-export function openSession({ host, slate, mount, engine, run, editable, phone, chosen = [], hear = {} }) {
+export function openSession({ host, slate, mount, engine, run, editable, phone, grid = false, chosen = [], hear = {} }) {
   const v2 = slate.v2 ?? slate
   const live = liveSlate(v2), shownAs = asShown(v2.element)
   // dark: the view has no graphics to draw with, so there is no camera to bring back either.
@@ -92,7 +92,7 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
   const view = mount(host, {
     get slate() { return seen ? seen.shown : shownAs(live.get()) },
     get readOnly() { return !editable || Boolean(seen) },
-    engine: listening, phone, startView,
+    engine: listening, phone, grid, startView,
     onSelect: (ids) => { choose(ids); hear.onSelect?.(ids) },
     onEdit: (plan) => edit(plan),
     onOpenIn2D: (id) => hear.onOpenIn2D?.(id),

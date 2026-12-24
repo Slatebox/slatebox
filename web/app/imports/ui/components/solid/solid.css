@@ -117,7 +117,11 @@ html:not([data-sb-solid]) .sb-solid-views { display: none; }
 .sb-solid-menu { position: absolute; bottom: calc(100% + 10px); left: 0; display: grid; min-width: 128px; padding: 5px; border-radius: 12px; border: 1px solid var(--sb-border); background: var(--sb-surface); box-shadow: 0 10px 30px rgba(20, 40, 30, 0.2); }
 .slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-menu button,
 .sb-solid-menu button { all: unset; box-sizing: border-box; padding: 0 12px; height: 34px; display: flex; align-items: center; border-radius: 8px; font: 600 13px/1 'Manrope', system-ui, sans-serif; color: var(--sb-ink); cursor: pointer; }
-.slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-menu button:is(:hover, [aria-checked='true']) { background: var(--sb-selected); color: var(--sb-selected-ink) !important; }
+.slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-menu button:is(:hover, [role='menuitemradio'][aria-checked='true']) { background: var(--sb-selected); color: var(--sb-selected-ink) !important; }
+.slatebox-zoom-slider.slatebox-zoom-slider .sb-solid-menu [role='menuitemcheckbox'],
+.sb-solid-menu [role='menuitemcheckbox'] { justify-content: space-between; margin-top: 11px; position: relative; }
+.sb-solid-menu [role='menuitemcheckbox']::before { content: ''; position: absolute; inset: -6px 0 auto; border-top: 1px solid var(--sb-border); }
+.sb-solid-menu [role='menuitemcheckbox'] svg { width: 17px; height: 17px; }
 .sb-solid-switch[data-phone] .sb-solid-views { flex-direction: column; }
 .sb-solid-switch[data-phone] .sb-solid-tool.sb-solid-tool { width: 40px; height: 40px; padding: 0; }
 .sb-solid-switch[data-phone] .sb-solid-tool svg { width: 21px; height: 21px; }

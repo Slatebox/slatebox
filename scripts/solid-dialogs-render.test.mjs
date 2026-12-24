@@ -238,6 +238,46 @@ test('the offer: Keep only where it is shown and by who may, and always a way ba
   await page.end()
 })
 
+test('"Look from" has the grid under the angles, on until someone here turns it off, and remembered in this browser', async () => {
+  const { gridOn, keepGrid } = await import('../web/app/imports/ui/components/solid/gridKept.mjs'), { default: SolidViews } = await import('../web/app/imports/ui/components/solid/SolidViews.jsx')
+  win.localStorage.clear()
+  assert.equal(gridOn(), true)
+  const asked = [], angles = []
+  function Stage({ picture = false }) {
+    const [grid, setGrid] = React.useState(gridOn)
+    return h(SolidViews, { angle: 'corner', onAngle: (name) => angles.push(name), onApart() {}, grid, onGrid: picture ? null : (on) => { asked.push(on); keepGrid(on); setGrid(on) } })
+  }
+  const page = mount(h(Stage)), rows = () => [...page.at.querySelectorAll('[role=menu] button')], grid = () => page.at.querySelector('[role=menuitemcheckbox]')
+  const key = (name) => act(async () => { win.document.activeElement.dispatchEvent(new win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })) })
+  await page.draw()
+  await page.press('Look from: Corner')
+  assert.deepEqual(rows().map((one) => one.textContent), ['Corner', 'Top', 'Front', 'Side', 'Grid'])
+  assert.deepEqual([grid().getAttribute('aria-checked'), Boolean(grid().querySelector('svg'))], ['true', true])
+  // The arrow keys go to it, from the angle that is chosen.
+  assert.equal(win.document.activeElement.textContent, 'Corner')
+  await key('ArrowUp')
+  assert.equal(win.document.activeElement, grid())
+  // The menu stays: what it does is seen behind it, and the angle is as it was.
+  await page.press('Grid')
+  assert.deepEqual([grid().getAttribute('aria-checked'), Boolean(grid().querySelector('svg')), asked, angles, gridOn()], ['false', false, [false], [], false])
+  await page.end()
+  const again = mount(h(Stage))
+  await again.draw(); await again.press('Look from: Corner')
+  assert.equal(again.at.querySelector('[role=menuitemcheckbox]').getAttribute('aria-checked'), 'false', 'the next stay has it as it was left')
+  await again.press('Grid')
+  assert.equal(gridOn(), true)
+  await again.end()
+  // A picture has none, so there is nothing to turn on.
+  const picture = mount(h(Stage, { picture: true }))
+  await picture.draw(); await picture.press('Look from: Corner')
+  absent(picture.at, '[role=menuitemcheckbox]')
+  await picture.end()
+  // A browser that keeps nothing still shows it.
+  const get = win.Storage.prototype.getItem, set = win.Storage.prototype.setItem
+  win.Storage.prototype.getItem = win.Storage.prototype.setItem = () => { throw new Error('blocked') }
+  try { keepGrid(false); assert.equal(gridOn(), true) } finally { win.Storage.prototype.getItem = get; win.Storage.prototype.setItem = set }
+})
+
 test('on a phone the canvas\'s own pills step aside for a note\'s card and for a suggestion', () => {
   const css = readFileSync(new URL('../web/app/imports/ui/components/solid/solid.css', import.meta.url), 'utf8')
   // A browser drops one :has() inside another, and says nothing: the pills lay over the suggestion.

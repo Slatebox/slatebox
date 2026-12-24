@@ -14,6 +14,7 @@ import '../stylebar/bar.css'
 import './solid.css'
 import { carryOut, solidEngine } from './here.mjs'
 import { openSession } from './solidSession.mjs'
+import { gridOn, keepGrid } from './gridKept.mjs'
 import SolidCard from './SolidCard'
 import SolidSize, { SizeSheet } from './SolidSize'
 import SolidCheck from './SolidCheck'
@@ -35,6 +36,7 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
   const [open, setOpen] = useState(null) // 'size' | 'check'
   const [angle, setAngle] = useState('corner')
   const [apart, setApart] = useState(false)
+  const [grid, setGrid] = useState(gridOn)
   const [failed, setFailed] = useState(null)
   const [offer, setOffer] = useState(null) // what an agent suggests (SolidOffer)
   const setOutput = useSetAtom(slateOutputOpen)
@@ -98,7 +100,7 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
       onSuggestion: setOffer,
       onRefused: (error) => setSaid(error?.reason || error?.message || 'That could not be changed.'),
     }
-    const made = openSession({ host: host.current, slate, mount: mountSolidView, engine, run: carryOut, editable, phone, chosen, hear })
+    const made = openSession({ host: host.current, slate, mount: mountSolidView, engine, run: carryOut, editable, phone, grid, chosen, hear })
     session.current = made
     leave.current = () => close()
     if (feed) feed.current = { heard: made.heard, changed: made.changed, users: made.setUsers }
@@ -119,10 +121,11 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
   // Offered only where the layers can be read once apart, and no further than that.
   const far = useMemo(() => layersApart(known), [known]), layers = far > 0
   const spread = useCallback((on) => { setApart(on); session.current?.view.setLayers({ spread: on ? far : 0 }) }, [far])
+  const lines = useCallback((on) => { setGrid(on); keepGrid(on); session.current?.view.setGrid(on) }, [])
   useEffect(() => { if (apart) spread(layers) }, [far]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    setTools(<SolidViews phone={phone} angle={angle} onAngle={look} layers={layers && !picture} apart={apart} onApart={spread} onFit={picture ? null : () => session.current?.view.fit()} />)
-  }, [phone, angle, apart, layers, picture, look, spread, setTools])
+    setTools(<SolidViews phone={phone} angle={angle} onAngle={look} layers={layers && !picture} apart={apart} onApart={spread} onFit={picture ? null : () => session.current?.view.fit()} grid={grid} onGrid={picture ? null : lines} />)
+  }, [phone, angle, apart, layers, picture, grid, look, spread, lines, setTools])
 
   // Escape closes the card, then lets go of what is chosen, then goes back to 2D.
   const keys = (event) => {
