@@ -4,8 +4,8 @@
 //
 // Money: the meter decides before anything is sent, and sets aside the most this run may cost (budget.mjs runMost, never
 // over config.ceilingMicros). Nothing is charged until the person's page has been given a whole design (metering/context.mjs
-// holdCharges); a run whose page never had one, stopped or closed before it came, costs them nothing, up to
-// config.freeMisses a day.
+// holdCharges) or has kept one; a run whose page never had one, stopped or closed before it came, costs them nothing, up to
+// config.freeMisses a day, and its design is gone with it.
 import { applyPlanToJSON, notePos } from 'slateboxjs/operations'
 import { PAGE_ID } from '../exec/design-draft.mjs'
 import { runMost } from './budget.mjs'
@@ -29,6 +29,9 @@ export function placeOn(board) {
   for (let n = 2; taken(id); n += 1) id = `${PAGE_ID}-of${n}`
   return boxes.length ? { x: Math.round(Math.max(...boxes.map((b) => b.x + b.w)) + BESIDE), y: Math.round(Math.min(...boxes.map((b) => b.y))), id } : { x: 0, y: 0, id }
 }
+
+/** Whether a kept design is on this slate: its page is. */
+export const holds = (board, pageId) => (board?.nodes || []).some((node) => node?.options?.id === pageId)
 
 /** A design's notes as the one save that puts them on this slate. */
 export function writesFor(row, notes, board, shareId, { pages = false } = {}) {
@@ -117,6 +120,12 @@ export function createDesignRuns(deps) {
         if (paid || stopping.signal.aborted) break
         await new Promise((resolve) => { setTimeout(resolve, Math.min(beatMs, 500)) })
       }
+      // free only when there is nothing of it left to read or keep; a page that had one, or kept one, in this moment pays
+      if (shown && !paid && held) {
+        const gone = await store.giveUp(id).catch(() => true)
+        if (gone) shown = false
+        else await settle()
+      }
       had = paid
       if (!paid) {
         paid = true
@@ -185,17 +194,25 @@ export function createDesignRuns(deps) {
     },
     /**
      * The preview of a design as canvasConversation.keep saves one, or null when the id is not one. n: the version on their
-     * screen, which only their page knows: a newer one may have been on its way when they pressed Keep.
+     * screen, which only their page knows: a newer one may have been on its way when they pressed Keep. Kept before: the same
+     * writes again while it is on the slate or on its way there; new ones once it was taken off (an Undo) or refused.
+     * fresh: reads the slate again. What the row says is older than that slate, so a save that landed in between is seen.
      */
-    async kept({ id, userId, board, shareId, n }) {
+    async kept({ id, userId, board, shareId, n, fresh = async () => board }) {
       const row = await store.read(id, userId)
-      const version = Number.isInteger(n) && n > 0 && n <= (row?.n ?? 0) ? row.versions[n] : null
+      const version = Number.isInteger(n) && n > 0 && n <= (row?.n ?? 0) ? row.versions?.[n] : null
       if (!version || row.boardId !== board._id) return null
-      const fixed = await store.keep(id, userId, writesFor(row, version.notes, board, shareId, { pages: deps.pages?.() }), row.takes ? n : null)
-      if (!fixed) return null
-      return { id, uid: userId, boardId: row.boardId, writes: fixed.writes, execId: row.takes ? `design${id}n${n}` : `design${id}`, message: row.message, kept: fixed.saved === true, design: true }
+      const take = row.takes ? n : null
+      let entry = row.kept?.[take ?? 'one'] ?? null
+      const now = entry?.saved || entry?.refused ? await fresh() : board
+      if (!entry || ((entry.saved || entry.refused) && !holds(now, entry.pageId))) {
+        const writes = writesFor(row, version.notes, now, shareId, { pages: deps.pages?.() }), tries = (entry?.tries ?? 0) + 1
+        entry = await store.keep(id, userId, { writes, pageId: writes[0].input.plan.operations[0].ids[0], execId: `design${id}${take ? `n${take}` : ''}${tries > 1 ? `t${tries}` : ''}`, tries }, { n, take, over: entry?.execId ?? null })
+      } else entry = await store.keep(id, userId, entry, { n, take })
+      if (!entry) return null
+      return { id, uid: userId, boardId: row.boardId, writes: entry.writes, execId: entry.execId, pageId: entry.pageId, take, message: row.message, kept: entry.saved === true, design: true }
     },
-    saved: ({ id, userId }) => store.saved(id, userId),
-    unkeep: ({ id, userId }) => store.unkeep(id, userId),
+    saved: ({ id, userId, take = null }) => store.saved(id, userId, take),
+    unkeep: ({ id, userId, take = null }) => store.unkeep(id, userId, take),
   }
 }

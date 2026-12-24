@@ -264,7 +264,17 @@ test('Keep saves what is on the screen, once, beside what the slate holds by the
   const twice = await runs.kept({ id, userId: 'u1', board: { ...BOARD, revision: 5, nodes: slate.nodes }, shareId: 's1', n: seen.n })
   assert.deepEqual([twice.writes, twice.execId], [kept.writes, kept.execId])
   await runs.saved({ id, userId: 'u1' })
-  assert.equal((await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n: seen.n })).kept, true)
+  const on = { ...BOARD, revision: 5, nodes: slate.nodes }
+  assert.equal((await runs.kept({ id, userId: 'u1', board: on, shareId: 's1', n: seen.n })).kept, true)
+  // taken off the slate again (an Undo): Keep is a new save of the same design
+  const anew = await runs.kept({ id, userId: 'u1', board: { ...BOARD, revision: 6 }, shareId: 's1', n: seen.n })
+  assert.deepEqual([anew.kept, anew.execId === kept.execId, anew.writes[0].input.expectedRevision, anew.writes[0].input.plan.operations.length], [false, false, 6, write.input.plan.operations.length])
+  // the slate as it was before a save that has landed since is read again, never saved to twice
+  await runs.saved({ id, userId: 'u1' })
+  const page = anew.writes[0].input.plan.operations[0]
+  const landed = applyPlanToJSON({ options: {}, nodes: structuredClone(BOARD.nodes) }, anew.writes[0].input.plan).slate
+  assert.ok(landed.nodes.some((node) => node.options.id === page.ids[0]))
+  assert.equal((await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n: seen.n, fresh: async () => ({ ...BOARD, revision: 7, nodes: landed.nodes }) })).execId, anew.execId)
   assert.equal(await runs.kept({ id, userId: 'u2', board: BOARD, shareId: 's1', n: seen.n }), null)
   assert.equal(await runs.kept({ id, userId: 'u1', board: { ...BOARD, _id: 'b2' }, shareId: 's2', n: seen.n }), null)
   for (const n of [undefined, null, 0, -1, 99, '1', { $ne: 1 }]) assert.equal(await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n }), null, 'a version nobody made')
