@@ -270,10 +270,10 @@ async function createSlate(
   // How far the slate's room had gone, as its saves said (server/common/older-page-saves.mjs): what this page writes is
   // later than that, even where the relay has forgotten the room.
   ;(slate.v2 ?? slate).collab?.sawTime?.(loaded.roomTime)
-  // (a page that checks its room, Canvas.jsx followRoom: any but a new slate, also one whose connection comes later)
-  if (!isNew) drawRoomAtOnce(slate)
   // Canvas.jsx frames it again once a phone's toolbars are in
   if (framedBoard && !loaded.creative) slate.phoneFrame = framedBoard
+  // (a page that checks its room, Canvas.jsx followRoom: any but a new slate, also one whose connection comes later)
+  if (!isNew) drawRoomAtOnce(slate)
   letRoomIn()
 
   // if (currentAIContext?.aid && !currentAIContext?.isConversation) {
