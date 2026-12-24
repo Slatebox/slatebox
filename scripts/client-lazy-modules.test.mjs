@@ -147,6 +147,19 @@ test("the shell reaches no payment code, no account menu and no registration she
   assert.match(main, /^const AccountMenuChunk = lazy\(\(\) => import\('\.\/components\/AccountMenu'\)\)$/m);
   assert.match(main, /<AccountMenu user=\{loadedUser\} sheet=\{narrow\} \/>/);
   assert.doesNotMatch(main, /^import AccountMenu/m);
+  // the bell and the team's name in the header, for someone signed in: the same way, with their space kept (2026-12-24)
+  for (const page of ["imports/ui/components/MessagesMenu.jsx", "imports/ui/components/teams/TeamSwitcher.jsx"]) {
+    assert.ok(existsSync(join(app, page)), page + " exists");
+    assert.ok(!shell.files.has(join(app, page)), page + " is in the first load");
+  }
+  assert.match(main, /\{signedIn && <MessagesMenu \/>\}/);
+  // the Help and support row is there at once; what it opens is fetched when it is pointed at or pressed
+  assert.ok(shell.files.has(join(app, "imports/ui/components/HelpMenu.jsx")) && !shell.files.has(join(app, "imports/ui/components/HelpMenuList.jsx")) && !shell.files.has(join(app, "imports/ui/common/supportLinks.mjs")), "the help menu's list is in the first load");
+  const help = readFileSync(join(app, "imports/ui/components/HelpMenu.jsx"), "utf8");
+  assert.match(help, /const loadList = \(\) => import\('\.\/HelpMenuList'\)/);
+  assert.match(help, /onClick=\{open\} onPointerEnter=\{soon\} onFocus=\{soon\}/);
+  assert.match(main, /\{orgName && mdmq && <HeaderTeamSwitcher name=\{orgName\}/);
+  assert.match(main, /<Suspense fallback=\{<Typography noWrap sx=\{props\.sx\}>\{props\.name\}<\/Typography>\}><HeaderTeamSwitcherChunk/, "the team's name reads at once");
   const paper = readFileSync(join(app, "imports/ui/components/MainPaper.jsx"), "utf8");
   assert.match(paper, /^const Register = lazy\(\(\) => slicedImport\(module, '\.\.\/common\/Register', \(\) => import\('\.\.\/common\/Register'\)\)\)$/m);
   assert.match(paper, /const \[registration, setRegistration\] = useAtom\(registrationDetails\)\n\s+if \(registration\?\.registrationOpen\) registering\.current = true/);

@@ -46,7 +46,7 @@ test('the app knows its own version, the same one package.json carries', async (
 })
 
 test('Help and support offers What\'s new with an unread dot, opening in a new tab', async () => {
-  const menu = await read('web/app/imports/ui/components/HelpMenu.jsx')
+  const menu = await read('web/app/imports/ui/components/HelpMenuList.jsx')
   assert.match(menu, /from '\.\.\/common\/whatsNew\.mjs'/)
   assert.match(menu, /from '\.\.\/common\/release\.json'/)
   assert.match(menu, /primary="What's new"/)

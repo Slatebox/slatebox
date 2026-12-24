@@ -83,11 +83,9 @@ import {
 import { Organizations, SlateAccess } from '../api/common/models'
 import AuthManager from '../api/common/AuthManager'
 
-import MessagesMenu from './components/MessagesMenu'
 import getUserDisplayName from '../api/common/getUserName'
 import { rememberSignedIn } from './common/accountCopy.mjs'
 import { enterpriseState } from '../api/common/edition.mjs'
-import { HeaderTeamSwitcher } from './components/teams/TeamSwitcher'
 import { educationActive } from '../api/education/entitlement.mjs'
 import { classesNavShown } from '../api/education/classroom-scope.mjs'
 import { EDUCATION_METHODS } from '../api/education/methods.mjs'
@@ -145,6 +143,15 @@ const MovedBanner = () => <Suspense fallback={null}><MovedBannerChunk /></Suspen
 const AccountMenu = ({ user, ...props }) => (user
   ? <Suspense fallback={<Box component="span" aria-hidden="true" sx={{ width: 40, height: 40, flex: 'none' }} />}><AccountMenuChunk {...props} /></Suspense>
   : null)
+// The bell, and the team's name with its menu: for someone signed in only, so they load then too (2026-12-24). A slate's bar
+// and the account menu carry the same two, so on My slates and on a slate they are here already. While they load, a space the
+// bell's size, and the name as it will read.
+const MessagesMenuChunk = lazy(() => import('./components/MessagesMenu'))
+MessagesMenuChunk.what = 'Notifications'
+const MessagesMenu = (props) => <Suspense fallback={<Box component="span" aria-hidden="true" sx={{ display: 'block', width: 40, height: 40, flex: 'none' }} />}><MessagesMenuChunk {...props} /></Suspense>
+const HeaderTeamSwitcherChunk = lazy(() => import('./components/teams/TeamSwitcher').then((m) => ({ default: m.HeaderTeamSwitcher })))
+HeaderTeamSwitcherChunk.what = 'Your team'
+const HeaderTeamSwitcher = (props) => <Suspense fallback={<Typography noWrap sx={props.sx}>{props.name}</Typography>}><HeaderTeamSwitcherChunk {...props} /></Suspense>
 
 const shrunkDrawerWidth = '50px !important'
 // The side menu's width, open.

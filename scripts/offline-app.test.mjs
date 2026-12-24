@@ -266,7 +266,7 @@ test('installing is never offered by the app: no toast, banner or timer, on the 
     assert.doesNotMatch(text, /Install Slatebox on this computer/, file)
     assert.doesNotMatch(text, /data-install-offer|install-offer-dismissed|showInstallOffer/, file)
     // The held offer is only ever shown from the Help menu's item, when the person picks it.
-    if (/\binstallApp\(\)(?!\s*\{)/.test(text)) assert.match(file, /HelpMenu\.jsx$/, `${file} must not show the install dialog`)
+    if (/\binstallApp\(\)(?!\s*\{)/.test(text)) assert.match(file, /HelpMenuList\.jsx$/, `${file} must not show the install dialog`)
   }
   // The offline benefits do not wait on an install: the worker is registered for every tab.
   const device = app('imports/api/client/offlineDevice.js')
@@ -312,7 +312,7 @@ test('Help lists Install app only where the browser can install, on a computer, 
     assert.equal(installMenuItem({ ...ok, ...change }), false, JSON.stringify(change))
   }
   assert.equal(installMenuItem(), false)
-  const help = app('imports/ui/components/HelpMenu.jsx')
+  const help = app('imports/ui/components/HelpMenuList.jsx')
   assert.match(help, /const canInstall = installMenuItem\(\{ offered, installed: runningAsApp\(\), framed: framed\(\), computer \}\)/)
   assert.match(help, /\{canInstall && <MenuItem onClick=\{install\} data-help="install-app">/)
   assert.match(help, /const install = \(\) => \{ done\(\); installApp\(\)/)

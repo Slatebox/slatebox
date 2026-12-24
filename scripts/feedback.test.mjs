@@ -149,7 +149,7 @@ test('Help and support: Send feedback opens the dialog, first after the support 
   // Off Cloud the menu promises nothing about where it goes (the admin may have turned Slatebox off): the dialog says.
   assert.equal(feedbackItem({ host: 'boards.example.test' }).detail, 'Ideas, problems and questions')
   assert.ok(!helpLinks().some((link) => link.id === 'feedback'), 'not a link: it opens the dialog')
-  const menu = app('imports/ui/components/HelpMenu.jsx')
+  const menu = app('imports/ui/components/HelpMenuList.jsx')
   // Restated (2026-12-18): not only for someone signed in. On a phone it is a visitor's one way to it on a public slate.
   assert.match(menu, /const feedback = feedbackItem\(/)
   const item = menu.indexOf("<MenuItem onClick={() => { done(); openFeedback({ via: 'app' }) }} data-help={feedback.id}>")

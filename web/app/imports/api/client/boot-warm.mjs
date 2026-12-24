@@ -17,6 +17,8 @@
 // 2026-12-18 (perf/eager-headroom-1218): the sign-in page's single sign-on form (with the text field and its inputs) and
 // the account pages' parts (with the tabs) left the first load, and with them their entries here; the routes read Cloud
 // Connect's flag from connect-on.mjs, without the protocol.
+// 2026-12-24: the bell, the header's team menu and what Help and support opens left the first load too, with the MUI parts only
+// they used (Menu, MenuItem, Popover, Badge).
 // eslint-disable-next-line import/prefer-default-export
 export const BOOT_WARM = Object.freeze([
   '/node_modules/react-dom/client.js',
@@ -74,17 +76,11 @@ export const BOOT_WARM = Object.freeze([
   '/node_modules/@mui/material/Tooltip/Tooltip.js',
   '/node_modules/@mui/material/Popper/Popper.js',
   '/node_modules/@popperjs/core/lib/index.js',
-  '/imports/ui/components/HelpMenu.jsx',
-  '/node_modules/@mui/material/Menu/Menu.js',
-  '/node_modules/@mui/material/Popover/Popover.js',
-  '/node_modules/@mui/material/MenuItem/MenuItem.js',
   '/imports/ui/jotai/atoms.js',
   '/imports/ui/components/MessageListener.jsx',
   '/imports/api/common/models.js',
   '/imports/api/client/signOut.js',
   '/imports/ui/social/SocialSignIn.jsx',
-  '/imports/ui/components/teams/TeamSwitcher.jsx',
-  '/imports/ui/components/MessagesMenu.jsx',
   '/imports/ui/pages/GetStarted.jsx',
   '/imports/api/common/first-slate-route.mjs',
 ])

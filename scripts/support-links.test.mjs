@@ -68,7 +68,7 @@ test("the browser is a name, a major version and a system: no full user agent", 
 
 test("Help and support has no mailto and opens the menu from both navigation drawers", async () => {
   const main = await read("web/app/imports/ui/Main.jsx");
-  const menu = await read("web/app/imports/ui/components/HelpMenu.jsx");
+  const menu = await read("web/app/imports/ui/components/HelpMenu.jsx") + await read("web/app/imports/ui/components/HelpMenuList.jsx");
   assert.doesNotMatch(main + menu, /mailto:/);
   assert.equal((main.match(/<HelpMenu\b/g) || []).length, 2);
   assert.match(menu, /helpLinks\(\{ commit: Meteor\.gitCommitHash, userAgent: navigator\.userAgent, host: window\.location\.hostname \}\)/);
