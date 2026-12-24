@@ -8,7 +8,8 @@ import { boxOf, optionsOf, readPages, wordsOf } from '../web/app/imports/api/com
 import { loadStarter, pagedPlans, startersFit, toldOf, wordStarter } from '../web/app/imports/api/common/make/starters.mjs'
 import { createDesignTalk } from '../web/app/imports/ui/components/design/talk.mjs'
 import { doorAsk } from '../web/app/imports/api/common/design/say.mjs'
-import { pageWords } from './design-starters-still.mjs'
+import { contrast } from '../web/app/imports/api/common/note-style.mjs'
+import { lettersBox, pageWords } from './design-starters-still.mjs'
 import { world } from './fixtures/design-world.mjs'
 import { wordFaults } from './make-pages.mjs'
 
@@ -30,6 +31,9 @@ const DESIGNS = {
   'big-words cat': ['flyer', 'Lost cat, orange tabby, answers to Biscuit, call 555 0123'], 'big-words mic': ['poster', 'Open mic Thursday 8pm The Blue Door'], 'big-words taco': ['flyer', 'Taco Tuesday at El Sol, 5 to 9'],
   'one-more-peg zoom': ['invitation', 'Zoom baby shower for Dana, Sunday Feb 21, 1 pm EST, link: zoom.example/j/88'], 'big-words job': ['post', 'Hiring a barista. Email jobs@finch.example'],
   'house-number': ['business-card', 'Sam Ortiz, electrician, 555 0142, 9 Mill Lane'], 'big-words sale': ['story', 'Studio sale this Friday, 10 to 4, 20% off prints'], 'big-words play': ['poster', 'School play: Annie, May 14 and 15, 7 pm, Lincoln School gym'],
+  'big-words office': ['post', 'post announcing our new office at 77 Bridge Street'], 'big-words yards': ['flyer', 'flyer for yard sale, Sat May 1, 9am, 1420 Maple Ave, Minneapolis, MN 55407'], 'paper-shapes rooftop': ['invitation', 'launch party, Friday 29 January, 4:30 pm, rooftop'], 'toasted maya': ['invitation', 'invite for Maya\'s 5th bday, unicorn theme, Sunday 1/17 11am-1pm, our place 42 Elm St'],
+  'paper-shapes raj': ['invitation', 'farewell drinks for Raj, thurs from 5, The Anchor'], 'toasted leo': ['invitation', 'birthday party for my son Leo, turning 7, sat jan 16 2-4pm at Bounce House on Route 9'], 'big-words fair': ['flyer', '4th grade science fair, Thursday March 11, 6 to 7:30 pm, gym. Projects due March 9'],
+  'paper-shapes zones': ['invitation', 'All hands Thursday 10am PT / 1pm ET, Zoom link in calendar'], 'big-words bakery': ['flyer', 'Grand opening! Bluebird Bakery, 210 Main St, Sat Feb 13, 7am. Free coffee for the first 50'], 'toasted swim': ['invitation', 'birthday party for Max, turning 6, April 3 at 2, 14 Oak St, bring a swimsuit'],
   'paper-shapes card': ['business-card', 'Priya Nair, architect, 555 0142, priya@nair.example'], 'empty-seat': ['flyer', 'We’re hiring! Two dishwashers, $18/hr, apply at Rosie’s Diner, 200 Main St'],
 }
 async function opened(starter, said = DESIGNS[starter]?.[1], make = DESIGNS[starter][0]) {
@@ -200,6 +204,51 @@ test('one piece of a line is taken out alone, and what is left of it still reads
   assert.ok(readPages(bare.nodes()).every((page) => page.parts.some((o) => o.text === 'at 7')))
 })
 const OFF = { error: 'ai-unavailable' }
+table('one more day is one more line, and what it is not is what it was', [
+  ...[['also Sunday May 2', 'Sunday May 2'], ['also on May 8', 'May 8'], ['and Saturday 30 January', 'Saturday 30 January'], ['add Sunday May 2 too', 'Sunday May 2']].flatMap(([ask, add]) => [['big-words yards', ask, { add }, /^Added “/], ['paper-shapes rooftop', ask, { add }, /^Added “/]]),
+  ['big-words yards', 'it’s May 8 not May 1', { Day: 'Saturday, May 8' }], ['big-words yards', 'its the 8th not the 1st', { Day: 'Saturday, May 8' }], ['big-words yards', 'it’s at 10am not 9am', { Time: '10am' }],
+  ['toasted maya', 'its at the park now, not our place', { Place: 'The park' }], ['toasted maya', 'it’s at the park now not our place', { Place: 'The park' }], ['paper-shapes raj', 'it’s at The Crown not the anchor', { Place: 'The Crown' }],
+  ['toasted leo', 'the party is for Leah not Leo', { Name: 'Leah' }], ['reef-knot bare', 'it’s with Otto not Otis', { Second: '& Otto' }], ['reef-knot bare', 'its otto not otis', { Second: '& Otto' }], ['reef-knot bare', 'its Ottis not Otis', { Second: '& Ottis' }],
+  ['big-words fair', 'its in the cafeteria now', { Place: 'The cafeteria' }], ['paper-shapes zones', 'make it 11am PT', { Time: '11am PT' }],
+])
+table('a website is itself, never who to reply to and never the words of the request', [
+  ...['add our website bluebird.example', 'add our website, bluebird.example', 'put our website on it: bluebird.example', 'website: bluebird.example', 'our website is bluebird.example', 'add bluebird.example'].flatMap((ask) => [['big-words bakery', ask, { add: 'bluebird.example' }, /^(?:Added )?“bluebird\.example”(?: is on it now)?\./], ['reef-knot bare', ask, { add: 'bluebird.example' }]]),
+  ['big-words bakery', 'add www.bluebird.example', { add: 'www.bluebird.example' }], ['reef-knot bare', 'rsvp by May 1', { add: 'Rsvp by May 1' }, null, { first: ['add our website bluebird.example'] }], ['reef-knot bare', 'our website is wren.example', { Reply: 'wren.example' }, /is “wren\.example” now/, { first: ['add our website bluebird.example'] }],
+])
+test('a line more never stands on the stripes of an awning, and never takes another one onto them', async () => {
+  for (const starter of ['big-words', 'big-words cat', 'big-words bakery', 'big-words yards', 'big-words job', 'big-words mic', 'big-words office']) for (const ask of ['add rsvp to 555 0101', 'also add $100 reward', 'add our website bluebird.example', 'add free parking', 'add “Bring a friend, a chair and something to share”']) {
+    const w = await opened(starter), out = await w.ask(ask), at = `${starter} “${ask}” → ${out?.reply}`
+    assert.ok(out?.reply, at)
+    for (const page of readPages(w.nodes())) {
+      const { at: sheet, notes } = drawnAs(w.nodes(), page), awning = notes.find((o) => /_awning$/.test(o.id)), [from, to] = [awning.yPos - sheet.y, awning.yPos - sheet.y + awning.height]
+      for (const o of notes.filter((one) => String(one.text ?? '').trim())) { const box = lettersBox(o, sheet); assert.ok(box.bottom <= from || box.top >= to, `${at}: ${page.name}, “${flat(o.text)}” on the stripes`) }
+      assert.deepEqual(wordFaults({ at: sheet, notes }), [], at)
+    }
+  }
+})
+test('a band that is there for facts and has none yet takes the line, in letters that read on it', async () => {
+  const w = await opened('big-words office'), out = await w.ask('add free parking'), page = readPages(w.nodes()).find(({ id }) => id === w.page), line = page.parts.find((o) => o.text === 'Free parking'), band = page.parts.find((o) => /_band$/.test(o.id))
+  assert.match(out.reply, /^Added “Free parking”/)
+  assert.ok(line && boxOf(line).y >= boxOf(band).y && line.fontSize < 60, JSON.stringify(line))
+  assert.ok(contrast(line.fontColor ?? line.foregroundColor, band.backgroundColor) >= 4.5)
+})
+test('one line of several goes by a sentence, with no agent, and waits for Keep', async () => {
+  for (const [starter, ask, gone] of [['toasted swim', 'remove the swimsuit line', 'Bring a swimsuit.'], ['toasted swim', 'take out “Bring a swimsuit.”', 'Bring a swimsuit.'], ['toasted swim', 'remove the line about the swimsuit', 'Bring a swimsuit.']]) {
+    const w = await opened(starter), page = () => readPages(w.nodes()).find(({ id }) => id === w.page), before = Object.values(byPart(page())), out = await w.ask(ask)
+    assert.match(out?.reply ?? '', /take that out\?/, `${starter} “${ask}”`)
+    await w.ask('do it')
+    assert.deepEqual(Object.values(byPart(page())), before.filter((text) => text !== gone), `${starter} “${ask}”`)
+  }
+})
+test('what is said about a design is never offered as a line of it', async () => {
+  for (const ask of ['he’s turning 8 not 7', 'its $14', 'title: Launch night', 'why does it say rooftop', 'don’t change the time', 'its not in the garden']) {
+    const w = await opened('paper-shapes rooftop')
+    assert.equal(await w.ask(ask), null, ask)
+    const { reply } = await w.talk.refused(OFF, ask, { turn: 't' })
+    assert.match(reply, /You can say /, ask)
+    assert.doesNotMatch(reply, /add “/, ask)
+  }
+})
 test('what nobody read changes nothing, says what can be said, and goes back in the box', async () => {
   for (const starter of ['reef-knot', 'unzipped', 'one-skewer', 'wont-forget', 'long-leash']) for (const ask of ['Weekends', 'we moved it because of the rain', 'Mia, Leo and Ana', 'hmm', 'what is this?']) {
     // (a menu has a place for the days it is served on)

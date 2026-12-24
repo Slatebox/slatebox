@@ -16,7 +16,7 @@ import { alone } from './alone.mjs'
 import { kindOf, setOf, spoken, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { hasStarters } from '../make/kinds.mjs'
 import { readMake } from '../make/read.mjs'
-import { daysOn, meantOf, pieceOn, readFacts, same, saysSuch, timesOn } from './facts.mjs'
+import { daysOn, meantOf, pieceOn, placeOn, readFacts, same, saysSuch, timesOn, typed } from './facts.mjs'
 
 const re = (source, flags = 'iu') => new RegExp(`^(?:${source})$`, flags)
 const IT = '(?:it|this|that|these|those|them|this one|that one|these ones|(?:the|this|that|these|those) (?:selected )?(?:thing|things|note|notes))'
@@ -157,10 +157,14 @@ const SAYS = [
   say('words', 'words', `(?:change|replace|switch|set) (?<thing>the (?:title|headline|heading|header|name|line)) (?:to|with) (?<p>[^"“”]{1,120})`, ({ thing, p }) => (A_LOOK.test(p) || oneColor(p) || fontNamed(p) || /^\d+(?: ?(?:pt|px|points?))?$/i.test(p) || /^(?:the|something|another|a (?:different|new)) /i.test(p) ? null : { thing, to: p, whole: true })),
   say('words', 'words', `(?:make|change|have) ${THING} (?:say|to say|read|to read) (?:["“](?<q>[^"”]{1,300})["”]|(?<p>[^"“”]{1,120}))`, ({ thing, q, p }) => ({ thing, to: q ?? p, whole: true })),
   say('words', 'words', `(?:change|replace|switch|set) ${THING} (?:to|with) ["“](?<q>[^"”]{1,300})["”]`, ({ thing, q }) => ({ thing, to: q, whole: true })),
-  say('words', 'found', '(?:(?:the|our|my|his|her|their) [\\p{L}\'’ ]{2,30}?|it|that|this|we)(?: (?:is|are|starts?|begins?|opens?|(?:should|must|has to|needs to) (?:be|say|read|start))|[\'’](?:s|re))(?: (?:at|on))? (?<to>[^"“”]{1,80}?),? (?:(?:and )?not|instead of)(?: (?:at|on))? (?<from>[^"“”]{1,80})', ({ from, to }) => (/\bnot\b/i.test(to) ? null : { from, to, word: true })),
+  // "it's at The Crown not the anchor": a place, a day or a time for the one that stands there
+  say('words', 'facts', '(?<to>.{4,120}?),? (?:(?:and )?not|instead of)(?: (?<how>at|on|in))? (?<from>[^"“”]{1,80})', ({ to: said, from, how }, ctx) => { const page = pageOfCtx(ctx), nth = page && sameMonth(page, said, from), to = nth ?? said, next = page && !/(?<!\p{L})(?:not|is|are) *$/iu.test(to) && readFacts(to.replace(/,? now$/i, ''), ctx.now); return next && !next.quiet && !next.loose && !next.reply && !next.names && Object.keys(next).length === 1 && (nth || insteadOf(page, next, from, how)) ? { facts: next } : null }),
+  say('words', 'found', '(?:(?:the|our|my|his|her|their) [\\p{L}\'’ ]{2,30}?|it|that|this|we)(?: (?:is|are|starts?|begins?|opens?|(?:should|must|has to|needs to) (?:be|say|read|start))|[\'’](?:s|re))(?: (?:at|on|for|with|by|from|called|spelled))? (?<to>[^"“”]{1,80}?),? (?:(?:and )?not|instead of)(?: (?:at|on|for|with|by|from))? (?<from>[^"“”]{1,80})', ({ from, to }) => (/\bnot\b/i.test(to) ? null : { from, to: to.replace(/,? now$/i, ''), word: true })),
   // a dish's price: "make the lamb 24", "soup is $10", "the bread costs 5"
   say('words', 'words', '(?:(?:make|change|set|put) )?(?<dish>[^"“”\\d]{2,60}?)(?:[\'’]s)?(?: price)?(?: (?:is|are|costs?|to|at|for|now))* (?<price>[$€£]? ?\\d{1,4}(?:[.,]\\d{1,2})?)', ({ dish, price }, ctx) => priceOf(dish, price, ctx)),
   // a fact of the page: its day, its time, where it is, who to reply to, whose it is (facts.mjs reads it, from the words as they were typed)
+  // ("also Sunday May 2" beside the day that is there is a line of its own, as they said it)
+  say('addWords', 'page', '(?:on |at )?(?<text>(?!(?:it|that|we|the|our|move|change|make|set|put|add|reply|rsvp|call|text|email)(?![\\p{L}])).{3,120})', ({ text }, ctx) => { const facts = ctx.again && ctx.facts(), page = facts && pageOfCtx(ctx); return page && !facts.reply && !facts.names && !facts.quiet && !facts.day?.none && ['day', 'time', 'place'].some((kind) => facts[kind] && saysSuch(page, { [kind]: facts[kind] })) ? { text: text.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()) } : null }),
   say('words', 'facts', '.+', (_, { facts }) => (facts() ? { facts: facts() } : null)),
   say('rewrite', 'words', `(?:make ${THING} |(?:say|write) (?<thing2>it) )?(?:${LITTLE} )?(?<how>shorter|friendlier|funnier|simpler|clearer|longer|warmer|more (?:formal|friendly|personal|fun|polite|direct)|less (?:formal|wordy))`, ({ thing, thing2, how }) => ({ thing: thing ?? thing2, how: how.toLowerCase() })),
   say('rewrite', 'words', `(?:(?:translate|put|write|say) ${THING} )?(?:in|into|to) (?<how>spanish|french|german|italian|portuguese|dutch|polish|swedish|danish|norwegian|finnish|turkish|japanese|korean|chinese|hindi|ukrainian|russian|greek|czech|english)`, ({ thing, how }) => ({ thing, how: `in ${how[0].toUpperCase()}${how.slice(1).toLowerCase()}` })),
@@ -198,6 +202,8 @@ const SAYS = [
   say('group', 'many', `group ${THING}(?: together)?|(?<off>ungroup|let go of) ${THING.replace('thing', 'thing2')}|let go of the group|(?<off2>ungroup)`, ({ thing, thing2, off, off2 }, _, whole) => ({ thing: thing ?? (/the group/i.test(thing2 ?? '') ? undefined : thing2), off: Boolean(off ?? off2) || /^let go/i.test(whole) })),
   say('lock', 'any', `(?<off>un)?lock ${THING}(?: (?:in place|down))?`, ({ thing, off }) => ({ thing, off: Boolean(off) })),
   say('copyThing', 'any', `(?:copy|duplicate) ${THING}|(?:make |add |put )?another (?:one )?(?:of these|of those|of them|of it|one|like (?:it|this))(?: (?:on|to) the (?<side>left|right|top|bottom))?|another ${'(?<what>[\\p{L}]+)'}(?: (?:on|to) the (?<side2>left|right))?`, ({ thing, side, side2, what }) => (what && !/^(?:one)$/i.test(what) ? { thing: `the ${what}`, side: side2 ?? null } : { thing, side: (side ?? side2)?.toLowerCase() ?? null })),
+  // "remove the marshmallows line", 'take out “bring a towel”': the one line that has these words, whole when they name the line, else the words alone
+  say('remove', 'any', '(?:remove|delete|erase|take (?:out|off|down)|get rid of|drop|cut|lose) (?:["“](?<quote>[^"”]{2,200})["”]|(?:the |that )?(?:(?:line|part|bit|sentence) (?:about|with|that says|on|saying) (?<about>[^"“”]{2,80})|(?<line>[^"“”]{2,80}?) (?:line|part|bit|sentence)))', ({ quote, about, line }, ctx) => lineWith(pageOfCtx(ctx), quote ?? (about ?? line).replace(/^(?:the|our|my) /i, ''), Boolean(quote))),
   // "remove Black tie": words that are a line of the page
   say('remove', 'any', '(?:remove|delete|erase|take (?:out|off|down)|get rid of|drop) (?<said>[^"“”]{2,80})', ({ said }, ctx) => (pageOfCtx(ctx)?.parts.filter((o) => wordsOf(o) && same(wordsOf(o)) === same(said)).length === 1 ? { thing: `the ${said}` } : null)),
   say('remove', 'any', `(?:remove|delete|erase|take (?:out|off|down)|get rid of|drop) ${THING}|take ${THING.replace('thing', 'thing2')} (?:out|off)`, ({ thing, thing2 }) => ({ thing: thing ?? thing2 })),
@@ -206,6 +212,25 @@ const SAYS = [
 ]
 // what somebody wants printed, and not a thing to be drawn, found, set up or thought of
 const A_THING = /(?<!\p{L})(?:photos?|pictures?|images?|drawings?|illustrations?|logos?|borders?|frames?|backgrounds?|colou?rs?|space|room|margins?|pages?|icons?|qr|codes?|shapes?|lines?|arrows?|tables?|charts?|graphs?|gradients?|shadows?|textures?|patterns?|stickers?|sticky|notes?|cards?|columns?|lanes?|rows?|votes?|voting|tasks?|timers?|comments?|labels?|buttons?|links?|video|music|sound|animation|integrations?|connectors?|agents?|recipes?|members?|teammates?|people to|slides?|slate|board|boards|template|component|details?|information|info|text|words|something|anything|stuff|more|fonts?|emoji|confetti|balloons?|flowers?|stars|hearts|leaves)(?!\p{L})/iu
+/** The one line of a page with these words in it: { thing } the whole line, or { thing, words } when it says more than what they quoted. Null when there is none, or more than one. */
+function lineWith(page, said, quoted) {
+  const plain = (words) => same(words).replace(/[.!,]+$/, ''), found = page?.parts.filter((o) => kindOf(o) === 'words' && (plain(wordsOf(o)) === plain(said) || wordAt(wordsOf(o), plain(said)) >= 0)) ?? []
+  if (found.length !== 1) return null
+  const whole = !quoted || plain(wordsOf(found[0])) === plain(said)
+  return { thing: `the ${wordsOf(found[0])}`, ...(!whole && { words: said.replace(/[.!,]+$/, '') }) }
+}
+/** "The 19th, not the 18th" on a page of one day: that day of the same month, else null. */
+function sameMonth(page, to, from) {
+  const nth = (words) => /(?:^| )the (\d{1,2})(?:st|nd|rd|th)$/i.exec(words.trim())?.[1] ?? null, days = [...new Set(daysOn(page).map((one) => readFacts(one.text)?.day?.bare))]
+  return nth(to) && nth(from) && days.length === 1 && days[0]?.endsWith(` ${nth(from)}`) ? days[0].replace(/\d+$/, nth(to)) : null
+}
+/** Whether what they say it is not stands on the page as what this fact is: its place, its day or its time. */
+function insteadOf(page, facts, from, how) {
+  const [kind] = Object.keys(facts), was = kind === 'place' ? [placeOn(page)] : kind === 'day' ? daysOn(page) : timesOn(page)
+  // (a line that says "in the orchard" is changed word for word)
+  if (kind === 'place' && how && was[0] && wordAt(was[0].text, `${how} ${from}`) >= 0) return false
+  return was.some((one) => one && (one.several ?? [one]).length === 1 && (wordAt(one.text, from) >= 0 || kind !== 'place' && Boolean(readFacts(from)?.[kind]) && same(readFacts(from)[kind].bare ?? readFacts(from)[kind].from) === same(kind === 'day' ? readFacts(one.text)?.day?.bare : one.from)))
+}
 /** The price beside a dish of a menu, and what it is now, with the money sign it had. */
 function priceOf(dish, price, ctx) {
   const page = pageOfCtx(ctx), name = same(dish).replace(/^the (?:price of )?(?:the )?/, '')
@@ -306,9 +331,10 @@ function aboutOf(row, input, ctx) {
     if (!input.word) return foundOn(input, ctx, page)
     const where = page ? [page] : pages
     // (whole words only; "not 6" is a 6 that stands alone, never the one in "16" or "6:30", and only when there is one)
-    const has = (o) => alone(input.from, 'gu').exec(wordsOf(o))
-    const found = (selected && ['words', 'note'].includes(selected.kind) ? selected.notes : where.flatMap(({ parts }) => parts)).filter(has)
-    if (found.length && [...wordsOf(found[0]).matchAll(alone(input.from, 'gu'))].length !== 1) return null
+    // ("its otto not otis": in the letters they typed, else in any)
+    const among = selected && ['words', 'note'].includes(selected.kind) ? selected.notes : where.flatMap(({ parts }) => parts), named = (flags) => among.filter((o) => alone(input.from, flags).exec(wordsOf(o)))
+    const exact = named('gu'), flags = exact.length ? 'gu' : 'giu', found = exact.length ? exact : named('giu')
+    if (found.length && [...wordsOf(found[0]).matchAll(alone(input.from, flags))].length !== 1) return null
     return found.length === 1 ? { target: pointed(found, pages.find((one) => one.parts.includes(found[0]))) } : null
   }
   if (row.about === 'facts') {
@@ -435,7 +461,9 @@ export function readAsk(text, given = {}) {
   const ctx = own(given)
   let read
   ctx.facts = () => (read === undefined ? (read = readFacts(text, ctx.now)) : read)
-  const clean = ctx.said = cleanRequest(text).replace(/^(?:now|then|also|ok|okay|and|actually|maybe),? /i, '').replace(/ (?:now|instead|maybe)$/i, '')
+  // ("also Sunday May 2": one more, never instead of what is there)
+  ctx.again = /^\s*(?:(?:ok|okay|oh|please)[, ]+)*(?:and|also|plus)[, ]/iu.test(String(text))
+  const clean = ctx.said = cleanRequest(typed(text)).replace(/^(?:now|then|also|ok|okay|and|actually|maybe),? /i, '').replace(/ (?:now|instead|maybe)$/i, '')
   if (!clean || clean.length > 300) return null
   const kind = ctx.selected?.kind ?? null
   for (const row of SAYS) {

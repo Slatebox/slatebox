@@ -116,7 +116,13 @@ export function timesIn(text, alone = false) {
     }
     const zone = ZONE.exec(after)?.[0] ?? ''
     return [{ index: match.index, text: match[0] + zone, zone, from, to: to ?? null, sep: sep ?? null }]
-  })
+  }).reduce((all, time) => {
+    // ("10am PT / 1pm ET" is one time, said for two places: another one takes the place of both)
+    const last = all.at(-1), between = last && words.slice(last.index + last.text.length, time.index)
+    if (last?.zone && time.zone && /^(?: ?[/|] ?| \(| or )$/i.test(between)) last.text += `${between}${time.text}${/\($/.test(between) && words[time.index + time.text.length] === ')' ? ')' : ''}`
+    else all.push(time)
+    return all
+  }, [])
 }
 
 // ---- a day ------------------------------------------------------------------------------------------------------------------
@@ -197,8 +203,11 @@ const trimmed = (words) => { let was, now = words; do { was = now; now = now.rep
 const NAME = "\\p{Lu}[\\p{L}'’.-]*(?: \\p{Lu}[\\p{L}'’.-]*){0,3}"
 const PAIR = new RegExp(`^(${NAME}) (?:and|&|\\+|y|und|et) (${NAME})$`, 'u')
 
+/** "its in the cafeteria now", "hes turning 8": the apostrophe a phone leaves out, where the next word shows it was meant. */
+export const typed = (text) => String(text ?? '').replace(/^(\s*(?:(?:no|oh|and|also|actually|sorry|ok|okay)[, ]+)*)(it|he|she|that)s (?=(?:\d|at|in|on|now|not|from|going|the|called|spelled|starting|moved|turning|with|for|by|noon|midnight|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?!\p{L})|\p{Lu}|\d|(\p{L}+) not )/iu, "$1$2's ")
 /** What a sentence says of a page's facts, or null when any of it is something else. */
-export function readFacts(text, now = new Date()) {
+export function readFacts(said, now = new Date()) {
+  const text = typed(said)
   // "can you change the time to 5?" asks for it; "is it at 5?" asks about it
   let words = String(text ?? '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:can|could|would|will) you (?:please )?)(.+?) ?\?$/iu, '$1')
   // "the address is wrong, it's 41 Canal Street"
@@ -215,8 +224,8 @@ export function readFacts(text, now = new Date()) {
   words = words.replace(new RegExp(`(?<=${CLOCK}),? (?:and|but) (?:it )?(?:${END}|goes(?: on)?)(?: (?:at|by|until|till))? (?=${CLOCK})`, 'iu'), ' to ')
   let expect = null, way = null, of = null, own = false // own: a number or an address that is said to be one, beside whatever else the page gives
   const A_CONTACT = /(?:phone|number|e-?mail|website|web address|site)(?!\p{L})/iu
-  words = words.replace(/^(?:add|put(?: on| in)?|write|say|include|note)(?: (?:that|on|in))?:? (?=(?:the |our |a )?(?:date|day|time|place|address|location|venue|reply(?: line)?|rsvp|phone(?: number)?|e-?mail|website|web address|site)?(?:[: ]|$)|\S*[\d@.]\S+$)/iu, () => { expect = 'add'; own = true; return '' })
-  if (expect) words = words.replace(/^(?:the |our |a )?(date|day|time|place|address|location|venue|reply(?: line)?|phone(?: number)?|e-?mail(?: address)?|website|web address|site)[: ]+(?=\S)(?!(?:under|below|above|beside|next|for|to|on|in) (?:the|it|this)(?!\p{L}))/iu, (all, named) => { expect = /date|day/i.test(named) ? 'day' : /time/i.test(named) ? 'time' : /reply|phone|mail|web|site/i.test(named) ? 'reply' : 'place'; return '' }).replace(/ (?:to|on) (?:it|the page|this|the (?:invitation|flyer|poster|card|design))$/iu, '')
+  words = words.replace(/^(?:add|put(?: on| in)?|write|say|include|note)(?: (?:that|on|in))?:? (?=(?:the |our |a )?(?:date|day|time|place|address|location|venue|reply(?: line)?|rsvp|phone(?: number)?|e-?mail|website|web address|site)?(?:[:, ]|$)|\S*[\d@.]\S+$)/iu, () => { expect = 'add'; own = true; return '' })
+  if (expect) words = words.replace(/^(?:the |our |a )?(date|day|time|place|address|location|venue|reply(?: line)?|phone(?: number)?|e-?mail(?: address)?|website|web address|site)(?: (?:on|to) (?:it|this|there|the (?:page|invitation|flyer|poster|card|design)))?[:, ]+(?=\S)(?!(?:under|below|above|beside|next|for|to|on|in) (?:the|it|this)(?!\p{L}))/iu, (all, named) => { expect = /date|day/i.test(named) ? 'day' : /time/i.test(named) ? 'time' : /reply|phone|mail|web|site/i.test(named) ? 'reply' : 'place'; return '' }).replace(/ (?:to|on) (?:it|the page|this|the (?:invitation|flyer|poster|card|design))$/iu, '')
   for (const [kind, pattern] of LEADS) {
     const match = pattern.exec(words)
     if (!match) continue
@@ -366,6 +375,9 @@ export function replyOn(page, contact = null, own = false) {
   const all = worded(page), named = all.filter((o) => partIs(o, 'reply|rsvp')), seen = named.length ? named : all.filter(isReply), bare = seen.length ? seen : all.filter((o) => CONTACT.test(wordsOf(o)))
   return bare.length === 1 ? { o: bare[0], index: 0, text: String(bare[0].text) } : bare.length ? { several: bare.map((o) => ({ o, index: 0, text: String(o.text) })) } : null
 }
+/** The line for a number or an address that was given by itself. A website is no one to reply to: it stands alone. */
+export const isSite = (contact) => contactKind(contact) === 2
+export const replyTo = (contact) => (isSite(contact) ? contact : `Reply to ${contact}`)
 /** The reply line with what was said put in: who to, by when, or all of it. */
 export function replyAnew(was, said) {
   // (a number by itself stays one: "email priya@nair.example" on a business card)
@@ -376,7 +388,7 @@ export function replyAnew(was, said) {
   if (said.contact) {
     // (what they said is the line; the day to answer by stays)
     const old = CONTACT.exec(head)?.[0]
-    const next = said.text ?? (old ? head.replace(old, said.contact) : `Reply to ${said.contact}`)
+    const next = said.text ?? (old ? head.replace(old, said.contact) : replyTo(said.contact))
     return by && !said.by ? `${next}${broken ? '\n' : ' '}${by[0].replace(/^,? /, '')}` : next
   }
   if (said.by) return `${head}${broken ? '\n' : ' '}${said.by}`

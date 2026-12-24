@@ -36,6 +36,8 @@ const YES = /^(?:(?:yes|yeah|ok|okay|sure|great)[,! ]*)?(?:just do it|do it|keep
 const NO = /^(?:no|never ?mind|cancel|no thanks|discard(?: it| them)?|drop (?:it|them)|leave it(?: as it is)?)[.! ]*$/i
 // what is told to be done is no line of a page
 const TO_DO = /^(?:(?:can|could|would) (?:you|we)|please|let['’]?s|make|change|move|set|remove|delete|erase|take|get|drop|swap|switch|replace|raise|lower|increase|reduce|turn|rename|fix|update|use|try|give|show|put|new|we (?:changed|moved)|i (?:want|need))(?!\p{L})/iu
+// (what is said about the design, and not on it: "its $14", "he's turning 8 not 7", "title: Launch night")
+const ABOUT = /^(?:it|its|it['’]s|s?he|s?he['’]?s|that|that['’]?s|this is|sorry|wrong|oops|oh|actually|no,|not|don['’]?t|do not|keep|why|what|how|is|are|call it|title|headline|heading|(?:the |my |our )?(?:title|headline|heading|date|day|time|place|name)|ok|okay|thanks)(?![\p{L}])/iu
 const LOGO = 'A simple mark. Have a lawyer check a name or mark before you register it.'
 const NTH = ['first', 'second', 'third']
 const CHANGED = 'Your slate has changed since. Use Undo on the canvas to step back.'
@@ -119,7 +121,8 @@ export function createDesignTalk(host) {
       }
     }
     const lines = runDesignAction(found.id, found.input, { slate: { nodes: at.nodes }, pages: at.pages, target: found.target, can: host.can, slots: false })
-    return lines.ops ? land([lines.ops], lines, { turn, found }) : { reply: said(lines) }
+    // (on one of our designs it is said the way it is said when the design has a place for it)
+    return lines.ops ? land([lines.ops], lib ? { ...lines, say: lines.say.replace(/^Added (“[^”]+”)\.(?=$| )/, '$1 is on it now.') } : lines, { turn, found }) : { reply: said(lines) }
   }
   const said = (out) => [out.ask ?? out.say, out.choices?.length ? `You can say: ${out.choices.join(', or ')}.` : ''].filter(Boolean).join(' ')
 
@@ -459,7 +462,7 @@ export function createDesignTalk(host) {
     // ("add Sorry!" is Sorry!; what starts with another verb is no line of a page)
     const words = String(message).trim().replace(/[.\s]+$/, '').replace(/["“”]/g, '').replace(/^(?:please )?(?:add|write|put|include|mention)(?: in)? (?=\S)/i, ''), ctx = { pages: at.pages, page: page.id, now: host.now?.() ?? new Date() }
     const does = (text) => { const found = matchDesignAction(text, ctx), out = found && run(found.id, found.input, at, found); return Boolean(out?.ops?.length || out?.takes?.length || out?.missing) }
-    const theirs = words.length <= 60 && !/[?\n]/.test(words) && !TO_DO.test(words) ? [`add “${words}”`] : []
+    const theirs = words.length <= 60 && !/[?\n]/.test(words) && !TO_DO.test(words) && !ABOUT.test(words) ? [`add “${words}”`] : []
     const own = [timesOn(page).length && 'it starts at 7 pm', placeOn(page) && 'change the place to The Mill', daysOn(page).length && 'change the date to June 12']
     const first = page.parts.map((o) => String(o.text ?? '').trim()).find((text) => text && text.length <= 24 && !/\n/.test(text))
     const list = [...theirs, ...own, first && `change “${first}” to “…”`, 'make it warmer'].filter(Boolean).filter(does).slice(0, 3).map((text) => (/“/.test(text) ? text : `“${text}”`))
