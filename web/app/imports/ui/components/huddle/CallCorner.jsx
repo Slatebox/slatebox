@@ -17,6 +17,8 @@ import VideoParticipant from '../VideoParticipant'
 import CallControls, { CallHint } from './CallControls'
 
 const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
+// It keeps its room while it waits, so nothing else in the corner moves.
+const stepsAside = { transition: 'opacity .15s ease, visibility .15s', '&[data-call-waits]': { opacity: 0, visibility: 'hidden' }, '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }
 // The hint beside the buttons from this much room on; with less, it stands over the circles.
 const HINT_BESIDE = 800
 
@@ -77,9 +79,10 @@ function Row({ person, colors, speakingId, steady }) {
  * people: [{ id, key, name, you, color, away, micOff }], this person included. speakingId: whose voice it is now.
  * video: the call has pictures. steady: this person's
  * own microphone while the call moves rooms. me: what CallControls and CallHint need of this person. at: the corner's
- * section, once it is on the page (CollaborationHuddle keeps it, and its top for the dock above).
+ * section, once it is on the page (CollaborationHuddle keeps it, and its top for the dock above). waits: what stands
+ * aside, in its own place, while this person writes a note the canvas has no other room for: 'line', 'people' (useWordsInSight).
  */
-export default function CallCorner({ people, speakingId = null, video = false, steady = null, me, hint, at = null, listen = null }) {
+export default function CallCorner({ people, speakingId = null, video = false, steady = null, me, hint, at = null, listen = null, waits = '' }) {
   const theme = useTheme()
   const colors = cornerColors(theme)
   const phone = useMediaQuery('(max-width:599.95px)', { noSsr: true })
@@ -95,13 +98,17 @@ export default function CallCorner({ people, speakingId = null, video = false, s
   // The line goes with its press: with the keyboard, the focus goes on to the microphone's button (the first one), not to the page.
   const buttons = useRef(null)
   const lineGoes = (run) => (event) => { run(); if (event.detail === 0) buttons.current?.querySelector('[data-call-button]')?.focus() }
-  const line = <CallHint hint={hint} colors={colors} phone={phone} onAction={lineGoes(me.onMic)} onClose={lineGoes(me.onCloseHint)} />
+  const line = (
+    <Box data-call-waits={waits.includes('line') || undefined} sx={{ maxWidth: '100%', ...stepsAside }}>
+      <CallHint hint={hint} colors={colors} phone={phone} onAction={lineGoes(me.onMic)} onClose={lineGoes(me.onCloseHint)} />
+    </Box>
+  )
   return (
     <Box data-call-corner={video ? 'video' : 'voice'}
       sx={{ width: 'max-content', maxWidth: room.width === null ? 'calc(100vw - 32px)' : `${room.width}px`, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: `${BETWEEN}px` }}>
       {hint && !beside && (layout.line ? line : <Box role="status" sx={visuallyHidden}>{hint.text}</Box>)}
       {layout.size > 0 && (
-        <Box component="ul" data-call-people="" sx={{ listStyle: 'none', m: 0, p: 0, pt: `${2 * own}px`, pl: `${own}px`, ...(layout.names === 'none' && { pb: `${own}px` }), display: 'flex', alignItems: 'flex-end', gap: `${gap}px` }}>
+        <Box component="ul" data-call-people="" data-call-waits={waits.includes('people') || undefined} sx={{ ...stepsAside, listStyle: 'none', m: 0, p: 0, pt: `${2 * own}px`, pl: `${own}px`, ...(layout.names === 'none' && { pb: `${own}px` }), display: 'flex', alignItems: 'flex-end', gap: `${gap}px` }}>
           {row.shown.map((person) => (
             <VideoParticipant key={person.key} person={person} size={layout.size} names={layout.names} colors={colors} showVideo={video}
               active={person.id === speakingId} steady={person.you ? steady : null} />

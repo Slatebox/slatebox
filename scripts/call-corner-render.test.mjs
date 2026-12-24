@@ -80,7 +80,7 @@ const wait = (ms = 0) => act(async () => { await new Promise((done) => { setTime
 let end = null // the page of the test that runs now goes with it, whether it passed or not
 test.afterEach(async () => { await end?.(); end = null })
 
-async function inCall({ others = [], onPhone = false, dock = false, ...options } = {}) {
+async function inCall({ others = [], onPhone = false, dock = false, on = slate, ...options } = {}) {
   phone = onPhone
   calls = []
   open = null
@@ -96,7 +96,7 @@ async function inCall({ others = [], onPhone = false, dock = false, ...options }
   const at = win.document.body.appendChild(win.document.createElement('div'))
   const root = createRoot(at)
   await act(async () => root.render(h(Provider, { store }, h(ThemeProvider, { theme }, h(DailyProvider, { callObject: call, jotaiStore: store },
-    h(CollaborationHuddle, { slate, localCollaborator: { color: '#3b2f16' } })), dock && h(ListenButton, { slate, canEdit: true })))))
+    h(CollaborationHuddle, { slate: on, localCollaborator: { color: '#3b2f16' } })), dock && h(ListenButton, { slate, canEdit: true })))))
   end = async () => { end = null; await act(async () => root.unmount()); at.remove(); win.document.body.innerHTML = '' }
   const $ = (selector) => win.document.querySelector(selector)
   const button = (name) => [...win.document.querySelectorAll('button')].find((one) => (one.getAttribute('aria-label') || one.textContent) === name)
@@ -492,6 +492,88 @@ test('a new slate\'s start card makes room for the call: its buttons are never u
     Object.assign(win.Element.prototype, { getBoundingClientRect, getClientRects })
     await act(async () => root.unmount())
     at.remove()
+  }
+})
+
+// ---- a note written on a phone during the call: its words are never under it (the owner's first note, 2026-12-23)
+test('a note being written stays clear of the call: the view moves when its words are covered and only then, also when the call grows; where there is no room the line waits', async () => {
+  const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top })
+  const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  const element = win.document.createElement('div')
+  element.innerHTML = '<svg><g data-node-id="n1"><foreignObject><div class="sb-inline-editor" contenteditable="true">From the phone</div></foreignObject></g></svg>'
+  const editor = element.querySelector('.sb-inline-editor')
+  const pans = []
+  const at = { x: 0, y: 0 }
+  // the note as it opened on 2026-12-23: in the middle of the canvas, under the line about the microphone
+  const note = () => rect(115 + at.x, 342 + at.y, 160, 150)
+  const words = () => rect(130 + at.x, 405 + at.y, 130, 24)
+  const board = {
+    element, getNode: (id) => (id === 'n1' ? { options: { x: 115, y: 342, width: 160, height: 150, text: 'From the phone' } } : null), getSelectedNodes: () => [],
+    worldToClient: ({ x, y }) => ({ x: x + at.x, y: y + at.y }), clientToWorld: ({ x, y }) => ({ x: x - at.x, y: y - at.y }),
+    panBy: ({ x, y }) => { pans.push([x, y]); at.x -= x; at.y -= y },
+  }
+  const mine = { ...slate, v2: board }
+  let canvas = rect(0, 64, 390, 706)
+  const call = { '[data-call-controls]': rect(16, 606, 246, 54), '[data-call-hint]': rect(16, 397, 298, 54), '[data-call-people]': rect(16, 463, 230, 131) }
+  const { getBoundingClientRect, getClientRects } = win.Element.prototype
+  const range = [win.Range.prototype.getBoundingClientRect, win.Range.prototype.getClientRects]
+  win.Element.prototype.getBoundingClientRect = function box() {
+    if (this === element) return canvas
+    if (this === editor) return note()
+    return Object.entries(call).find(([selector]) => this.matches(selector))?.[1] ?? rect(0, 0, 0, 0)
+  }
+  win.Element.prototype.getClientRects = function boxes() { const one = this.getBoundingClientRect(); return one.width ? [one] : [] }
+  win.Range.prototype.getBoundingClientRect = words
+  win.Range.prototype.getClientRects = () => []
+  Object.defineProperty(editor, 'offsetHeight', { value: 150 })
+  win.document.body.append(element)
+  const clear = () => Object.entries(call).every(([, one]) => !over(words(), one))
+  try {
+    const page = await inCall({ others: [['Ana Ruiz', {}]], onPhone: true, on: mine })
+    await wait(1000)
+    assert.deepEqual(pans, [], 'nobody writes: the view stays')
+    const spot = mine.duringCall.spot({ width: 160, height: 150 })
+    assert.ok(spot.y + 75 <= 397 - 8 && spot.y - 75 >= 64, 'a new note opens over the line, not under it')
+    mine.duringCall.bar(null)
+    assert.ok(!clear())
+    await act(async () => { editor.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true })) })
+    await wait(400)
+    assert.ok(clear(), 'the words can be read')
+    assert.ok(note().bottom <= 397, 'and the whole note, for more of them')
+    assert.ok(!page.$('[data-call-waits]'), 'there is room over the call: nothing of it goes')
+    const before = pans.length
+    await act(async () => { editor.dispatchEvent(new win.Event('input', { bubbles: true })) })
+    await wait(300)
+    assert.equal(pans.length, before, 'words that can be read move nothing')
+    // the call turns to video: its circles grow, and the line over them stands higher
+    call['[data-call-hint]'] = rect(16, 250, 298, 54)
+    call['[data-call-people]'] = rect(16, 316, 230, 278)
+    await act(async () => { win.dispatchEvent(new win.Event('sb-corner-dock-move')) })
+    await wait(400)
+    assert.ok(clear(), 'still in sight')
+    // a small phone, or the keyboard: no room for the note over the line, so the line waits, in its place, until they are done
+    canvas = rect(0, 64, 390, 450)
+    call['[data-call-hint]'] = rect(16, 140, 298, 54)
+    call['[data-call-people]'] = rect(16, 230, 230, 118)
+    call['[data-call-controls]'] = rect(16, 360, 246, 54)
+    await act(async () => { win.dispatchEvent(new win.Event('resize')) })
+    await wait(400)
+    const waiting = page.$('[data-call-waits]')
+    assert.ok(waiting?.querySelector('[data-call-hint]'))
+    assert.equal(css(waiting).visibility, 'hidden')
+    assert.ok(page.$('[data-call-controls]') && !page.$('[data-call-controls]').closest('[data-call-waits]'), 'the buttons never go')
+    assert.ok(!over(words(), call['[data-call-people]']) && !over(words(), call['[data-call-controls]']))
+    editor.remove()
+    await act(async () => { mine.duringCall.bar(null) })
+    await act(async () => { win.dispatchEvent(new win.Event('sb-corner-dock-move')) })
+    await wait(100)
+    await page.press('Leave the call')
+    await wait(20)
+    assert.equal(mine.duringCall, undefined, 'without a call a note opens where it always did')
+  } finally {
+    Object.assign(win.Element.prototype, { getBoundingClientRect, getClientRects })
+    ;[win.Range.prototype.getBoundingClientRect, win.Range.prototype.getClientRects] = range
+    element.remove()
   }
 })
 

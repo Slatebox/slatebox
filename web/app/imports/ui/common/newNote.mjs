@@ -33,13 +33,14 @@ export function wearNoteStyle(slate) {
   }
 }
 
-/** A note in the middle of what the canvas shows. */
+/** A note in the middle of what the canvas shows, or, while a call is on, of the room the call leaves (huddle/useWordsInSight.js). */
 export function addNoteInView(slate, canvasId) {
   const v2 = slate?.v2
   const canvas = document.getElementById(canvasId)
   if (!v2 || !canvas) return null
   const box = canvas.getBoundingClientRect()
-  const at = v2.canvas?.point?.(box.left + box.width / 2, box.top + box.height / 2) ?? { x: 10000, y: 10000 }
+  const on = slate.duringCall?.spot(noteAt(slate.noteStyle, { x: 0, y: 0 })) ?? { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  const at = v2.canvas?.point?.(on.x, on.y) ?? { x: 10000, y: 10000 }
   return addNoteAt(slate, at)
 }
 

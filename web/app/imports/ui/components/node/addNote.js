@@ -8,7 +8,7 @@ import { isLineShape, lineLook } from '../../../api/common/note-style.mjs'
 import pathAtOrigin from './pathAtOrigin'
 import { BUBBLE_SIZE, bubbleOptions } from '../../../api/common/comment-bubble.mjs'
 import { withoutSolid } from '../../../api/common/solids/note-options.mjs'
-import { freeSpot, noteBoxes } from './freeSpot.mjs'
+import { freeSpot, noteBoxes, spotInCall } from './freeSpot.mjs'
 import { STICKY_OUTLINE, isStickyShape, stickySize } from '../../../api/common/sticky-shape.mjs'
 
 /**
@@ -207,8 +207,10 @@ export default function addNote(slate, shape) {
   // Centred in the view, or beside a note already there (freeSpot.mjs), in the options collaborators receive
   // too (not only moved there locally).
   let placed = false
-  if (center && Number.isFinite(nodeOpts.width) && Number.isFinite(nodeOpts.height)) {
-    const at = freeSpot({ center, width: nodeOpts.width, height: nodeOpts.height, notes: noteBoxes(slate), view: visibleView(slate) })
+  // While a call is on: where it leaves room, also for the slate's first note.
+  const called = spotInCall(slate, nodeOpts)
+  if (called || (center && Number.isFinite(nodeOpts.width) && Number.isFinite(nodeOpts.height))) {
+    const at = called ?? freeSpot({ center, width: nodeOpts.width, height: nodeOpts.height, notes: noteBoxes(slate), view: visibleView(slate) })
     nodeOpts.xPos = at.x
     nodeOpts.yPos = at.y
     placed = true

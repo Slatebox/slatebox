@@ -41,6 +41,7 @@ import HuddleProperties from '../HuddleProperties'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import { callTurn, leavePageCall, setJoinedCall } from './daily-call.mjs'
 import CallCorner from './CallCorner'
+import useWordsInSight from './useWordsInSight'
 
 // The slate's huddle once this person has been in one: Daily's call, and its people (CallCorner) and voices while it is
 // on. Who is on the slate (people and agents) is the corner's presence pill (CornerPresence): the call keeps a row of its
@@ -118,6 +119,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
   // The corner's top is kept for the bottom-left corner dock (CanvasCornerDock.jsx), which then stacks above it instead
   // of over it.
   const [tiles, setTiles] = useState(null)
+  const waits = useWordsInSight(slate, tiles)
   useLayoutEffect(() => {
     if (!tiles || typeof window === 'undefined') return undefined
     const root = document.documentElement
@@ -437,6 +439,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
                 video={video}
                 steady={moving}
                 hint={hint}
+                waits={waits}
                 me={{
                   joined: Boolean(joined),
                   talk,

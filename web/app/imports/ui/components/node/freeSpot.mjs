@@ -62,3 +62,17 @@ export function noteBoxes(slate) {
     return { x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width, height: o.height }
   })
 }
+
+/**
+ * The same while the slate's call is on: in the room the call leaves (huddle/useWordsInSight.js), or null when it is not
+ * on. Where that room holds no clear spot, the nearest clear one: the view then moves to the note being written.
+ */
+export function spotInCall(slate, { width, height }) {
+  const on = [width, height].every(Number.isFinite) ? slate?.duringCall?.spot({ width, height }) : null
+  if (!on) return null
+  const [center, from, to] = [on, { x: on.room.left, y: on.room.top }, { x: on.room.right, y: on.room.bottom }].map((at) => slate.v2.clientToWorld(at))
+  const notes = noteBoxes(slate)
+  const at = freeSpot({ center, width, height, notes, view: { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y } })
+  const covers = notes.some((n) => at.x < n.x + n.width && at.x + width > n.x && at.y < n.y + n.height && at.y + height > n.y)
+  return covers ? freeSpot({ center, width, height, notes }) : at
+}

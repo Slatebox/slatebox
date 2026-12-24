@@ -6,6 +6,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { notePos } from 'slateboxjs/operations'
 import { workshopDestinations, workshopNodeIds, workshopOverrideCandidate } from 'slateboxjs/workshops/model'
 import { placeBar, barMode, cardBar, forNote } from '../../../api/common/note-style.mjs'
+import { DOCK_MOVE } from '../../../api/common/corner-dock.mjs'
 import NoteBar from './NoteBar'
 import LineBar from './LineBar'
 import CardBar from './CardBar'
@@ -172,12 +173,14 @@ export default function StyleBar({
     const set = (next) => setAt((prev) => (prev?.left === next?.left && prev?.top === next?.top ? prev : next))
     // on a narrow canvas the small map would lie over this bar: it is put away while part of a page is selected
     document.querySelector('#slateCanvas')?.toggleAttribute('data-narrow-part', Boolean(clearOf) && canvasWidth < 1000)
-    if (!layer || !bar || !what || spoken) { set(null); return }
+    // While a call is on, a note being written has its bar where neither covers its words (huddle/useWordsInSight.js).
+    const call = slate?.duringCall
+    if (!layer || !bar || !what || spoken) { call?.bar(null); set(null); return }
     const box = layer.getBoundingClientRect()
     const seen = ofDesign && frame?.rect
     if (seen && (seen.right < box.left || seen.left > box.right || seen.bottom < box.top || seen.top > box.bottom)) { set(null); return }
     const size = bar.getBoundingClientRect()
-    const place = placeBar({ frame: what === 'path' ? pathFrame : placed, bar: { width: size.width, height: size.height }, canvas: box, anchorTop, keepClear: facilitationRects() })
+    const place = (what === 'note' && call?.bar(frame, size)) || placeBar({ frame: what === 'path' ? pathFrame : placed, bar: { width: size.width, height: size.height }, canvas: box, anchorTop, keepClear: facilitationRects() })
     const own = bar.hasAttribute('data-page-bar')
     // (on a phone the bar of what lies on a page comes as low as those controls too, and was under them)
     if (place && (own || (phone && ofDesign))) Object.assign(place, studio.besideControls(place, size, box, cornerControls()))
@@ -197,7 +200,11 @@ export default function StyleBar({
   React.useEffect(() => {
     const again = () => setClearTick((t) => t + 1)
     window.addEventListener(PHOTO_CARD_MOVED, again)
-    return () => window.removeEventListener(PHOTO_CARD_MOVED, again)
+    window.addEventListener(DOCK_MOVE, again)
+    return () => {
+      window.removeEventListener(PHOTO_CARD_MOVED, again)
+      window.removeEventListener(DOCK_MOVE, again)
+    }
   }, [])
   React.useEffect(() => {
     const host = what ? document.querySelector(FACILITATION_BARS) : null
