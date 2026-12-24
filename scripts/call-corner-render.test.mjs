@@ -296,12 +296,24 @@ test('leaving is Huddle off: the call object leaves and the corner goes', async 
 test('one listen button at a time: Listen to a call in the dock steps aside while Listen to this huddle shows, and comes back', async () => {
   const page = await inCall({ dock: true })
   await wait(50)
-  const shown = () => page.$$('[data-live-listen], [data-live-huddle]').map((one) => one.textContent)
+  const shown = () => page.$$('[data-live-listen], [data-live-huddle]').map((one) => one.getAttribute('aria-label') || one.textContent)
   assert.deepEqual(shown(), ['Listen to this huddle'])
   assert.ok(page.$('[data-call-controls] [data-live-huddle]'), 'in line with the call\'s buttons')
-  assert.equal(css(page.$('[data-live-huddle]')).height, '40px', 'an ordinary button, not a tall oval')
+  const listen = page.$('[data-live-huddle]')
+  assert.equal(listen.textContent, '', 'its icon, no words beside it: the owner asked for even round buttons, not long ovals')
+  assert.deepEqual([css(listen).width, css(listen).height, css(listen).borderRadius], ['40px', '40px', '50%'], 'round, in the size of the others')
+  await act(async () => { listen.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true })) })
+  await wait(150)
+  assert.equal(page.$('[role="tooltip"]')?.textContent, 'Listen to this huddle', 'its words are its tooltip')
   await page.press('Listen to this huddle')
   assert.match(page.at.textContent, /listen to the huddle/, 'its dialog still opens, on the huddle')
+  // once the agent listens the button gives way to the corner's own bar or badge, which say so in words
+  globalThis.__listening = [{ _id: 'l1', name: 'Ana Ruiz', userId: 'u2', startedAt: new Date() }]
+  await act(async () => say())
+  assert.ok(!page.$('[data-live-huddle]'), 'no button that could be read as off')
+  assert.match(page.at.textContent, /listening/i)
+  globalThis.__listening = []
+  await act(async () => say())
   await page.press('Leave the call')
   await wait(20)
   assert.deepEqual(shown(), ['Listen to a call'])

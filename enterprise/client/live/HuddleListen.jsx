@@ -6,14 +6,15 @@
 // or Business), and hands the huddle's Daily call to the canvas's listening session (ListenButton),
 // which mixes everyone's audio (the person's own included) into the same capture as a call tab,
 // with source daily. Tell the room comes first there too. While it shows, the corner's Listen to a call steps aside
-// (huddleListenShown), so there is one listen button at a time. compact (a phone): its icon, round like the call's others.
+// (huddleListenShown), so there is one listen button at a time. It is round, in the size of the call's other buttons
+// (compact: a phone's, 44px), with its words as its name and its tooltip. While the agent listens it gives way to the
+// canvas's Listening bar, or its badge for everyone else (ListenButton), which say so in words.
 import React, { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useDaily } from '@daily-co/daily-react'
 import { useSetAtom } from 'jotai'
 import HearingIcon from '@mui/icons-material/Hearing'
-import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
 import { UI_WORDS } from '../../common/live/words.mjs'
@@ -36,13 +37,12 @@ export default function HuddleListen({ slate, compact = false }) {
   const setShown = useSetAtom(huddleListenShown)
   useEffect(() => { setShown(shown); return () => setShown(false) }, [shown, setShown])
   if (!shown) return null
+  const size = compact ? 44 : 40
   const listen = () => { reportLive('opened', 'huddle'); askToListenToHuddle(callObject) }
   return (
-    // (the button's name stays what it says; the hint describes it)
-    <Tooltip title={UI_WORDS.huddleHint} describeChild>
-      {compact
-        ? <IconButton color="inherit" aria-label={UI_WORDS.huddleListen} onClick={listen} data-live-huddle="" sx={{ width: 44, height: 44, flex: 'none' }}><HearingIcon sx={{ fontSize: 21 }} /></IconButton>
-        : <Button variant="outlined" color="inherit" onClick={listen} data-live-huddle="" sx={{ height: 40, flex: 'none', ml: 0.5, px: 2, borderColor: 'shell.border', whiteSpace: 'nowrap' }}>{UI_WORDS.huddleListen}</Button>}
+    <Tooltip title={UI_WORDS.huddleListen} placement="top">
+      <IconButton color="inherit" aria-label={UI_WORDS.huddleListen} onClick={listen} data-live-huddle=""
+        sx={{ width: size, height: size, flex: 'none' }}><HearingIcon sx={{ fontSize: 21 }} /></IconButton>
     </Tooltip>
   )
 }
