@@ -404,7 +404,9 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms))
     // the page has checked its room: a teammate's move glides again
     engine.collab.exe({ type: 'onNodesMove', data: { nodes: [{ id: 'a', x: 300, y: 300 }] } })
     await wait(150)
-    const onTheWay = at()
+    // (on the screen: an export names the place it glides to)
+    const { x, y } = engine.nodes.one('a').options
+    const onTheWay = [x, y]
     await wait(600)
     parentPort.postMessage({ stored, drawn, asked, whileHeld, whileSized, size, moved: [third.xPos, third.yPos], other: [other.xPos, other.yPos], after, later, onTheWay, arrived: at() })
   } catch (error) { parentPort.postMessage({ failed: String(error?.stack ?? error) }) }
