@@ -207,10 +207,11 @@ test('the server plan is Present\'s: its permission check, its planner and the A
   assert.match(source, /feature: 'presentation',\n\s+\/\/ Named, so a plan/)
   assert.match(source, /resolveRequestConnection\(\{ feature: 'presentation', request: \{ tools: true \}, userId: user\._id \}\)/)
   assert.match(source, /if \(!persist\) \{\n\s+return \{ presentationId: null/)
-  // The presenter opens a presentation's link: /canvas/<id>?present=1 starts Present for someone who may edit.
+  // The presenter opens a presentation's link: /canvas/<id>?present=1 starts Present as the button does, once the slate is
+  // drawn whole (scripts/present-link.test.mjs: for whoever may press Present; only a manager's presenter plans).
   const toolbar = readFileSync(new URL('../web/app/imports/ui/components/CanvasToolbar.jsx', import.meta.url), 'utf8')
   assert.match(toolbar, /search\.get\('present'\) === '1'/)
-  assert.match(toolbar, /if \(!presentAsked \|\| !slate \|\| !manage\) return/)
+  assert.match(toolbar, /if \(!presentAsked \|\| !slate \|\| !\(\(lanesDrawn && \(live\.known \|\| overlayKind\)\) \|\| linkWaited\)\) return/)
 })
 
 // ─── From a topic or an outline (agents A5, 2026-12-11): drawn on a new slate first, then presented, in one call ───

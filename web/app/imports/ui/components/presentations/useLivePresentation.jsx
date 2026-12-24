@@ -34,12 +34,12 @@ const where = (view, viewpoints) => {
 // sent once per session), and `view` is the presenter and its notices.
 export function useLivePresentation({ enabled = true, shareId, title, workshop, mayLead = false }) {
   const storageKey = 'slatebox.livePresentation.' + shareId
-  const { session, liveDeck, canLead, connected } = useTracker(() => {
+  const { session, liveDeck, canLead, connected, known } = useTracker(() => {
     if (!enabled || !shareId) return {}
     // (the project link the canvas was opened with, as the canvas subscribes: one subscription for both)
-    Meteor.subscribe('slates.presentationState', shareId, ...presentationStateOpts(canvasProjectKey(new URLSearchParams(window.location.search), recalledLearning())))
+    const sub = Meteor.subscribe('slates.presentationState', shareId, ...presentationStateOpts(canvasProjectKey(new URLSearchParams(window.location.search), recalledLearning())))
     const state = NativePresentationStates.findOne(shareId, { fields: { livePresentation: 1, liveDeck: 1, canEdit: 1 } })
-    return { session: state?.livePresentation, liveDeck: state?.liveDeck, canLead: state?.canEdit, connected: Meteor.status().connected }
+    return { session: state?.livePresentation, liveDeck: state?.liveDeck, canLead: state?.canEdit, connected: Meteor.status().connected, known: sub.ready() }
   }, [shareId, enabled])
   const latest = useRef(session)
   latest.current = session
@@ -228,6 +228,10 @@ export function useLivePresentation({ enabled = true, shareId, title, workshop, 
   return {
     // Someone (another person, or this person in another tab) is presenting and this tab is not in it.
     live: Boolean(session) && !active,
+    // This tab is in the live presentation (its presenter or a follower, back after a reload).
+    joined: active,
+    // Whether a live presentation is going on is known (the session state has arrived).
+    known: Boolean(known),
     // Until the session state has arrived, the header's own say on who may edit decides.
     canStart: Boolean(!session && (canLead ?? mayLead) && !opening),
     starting: busy || opening,

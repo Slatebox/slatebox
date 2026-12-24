@@ -184,6 +184,10 @@ export const slateEmbedIsIFrame = atom(true)
 
 export const canManageSlate = atom(false)
 
+// The slate the canvas has drawn whole, every board on it with its lanes (pages/Canvas.jsx): its share id, else null.
+// Present's link waits for it (CanvasToolbar.jsx), so the presenter never plans a slate that is still being drawn.
+export const slateDrawnFor = atom(null)
+
 export const createSlateWithAIContent = atom(null)
 
 export const autoPopulateTemplate = atom(null)

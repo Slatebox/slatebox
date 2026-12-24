@@ -41,3 +41,11 @@ export function workshopScenes(workshop) {
     })
   })
 }
+
+/** How long Present's link waits for a board's lanes before it starts with what is drawn (CanvasToolbar.jsx). */
+export const PRESENT_LINK_WAIT_MS = 8000
+
+/** Whether every lane of these boards (either shape) is on the canvas: Present frames the lanes the engine has drawn. */
+export function lanesOnCanvas(engine, workshop) {
+  return workshopScenes(workshop).every((scene) => scene.nodeIds?.[0] == null || Boolean(engine?.nodes?.one?.(String(scene.nodeIds[0]))))
+}

@@ -49,6 +49,7 @@ import { staysLive } from '../../api/client/liveReconnect'
 import { watchCanvasKeys } from '../../api/client/canvasKeys'
 import { guestHere } from '../../api/client/guest'
 import CONSTANTS from '../../api/common/constants'
+import { lanesOnCanvas } from '../components/presentations/workshopScenes.mjs'
 import utils from '../../api/common/utils'
 import {
   checksAnswered,
@@ -57,6 +58,7 @@ import {
   currentSlateName,
   slateNameProblem,
   canManageSlate,
+  slateDrawnFor,
   isExtensionsDrawerOpen,
   isPresentOpen,
   isShareDialogOpen,
@@ -2176,6 +2178,13 @@ export default function Canvas() {
   for (const board of boards) rooms.current[board.boardId] = board.room
   const boardsRef = React.useRef(boards)
   boardsRef.current = boards
+  // Drawn whole: the slate, and every board on it with its lanes; a board that could not load is not waited for. Present's
+  // link starts on this (CanvasToolbar.jsx).
+  const setDrawnFor = useSetAtom(slateDrawnFor)
+  const drawnWhole = Boolean(boardLoaded && boards.every(board => board.ready || board.failure || board.unavailable) &&
+    lanesOnCanvas(slate.current?.v2, boards.filter(board => board.ready && board.model).map(board => ({ id: board.boardId, workshop: board.model }))))
+  useEffect(() => { setDrawnFor(drawnWhole ? id : null) }, [drawnWhole, id])
+  useEffect(() => () => setDrawnFor(null), [])
   // The board the page's chrome speaks for: the one in focus, or with a preview waiting, or with something
   // selected on it, or the first. Its status strip (saving, a refusal, Undo) and its outcomes.
   const current = boards.find(board => board.focus) ?? boards.find(board => board.preview) ?? boards.find(board => board.selection) ?? workshop

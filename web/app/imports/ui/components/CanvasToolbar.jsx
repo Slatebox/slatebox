@@ -56,9 +56,9 @@ import { COPY_LINK_WORDS, COPY_SOURCE, copyByHand, copyLinkPlan, projectLinkOf, 
 import { copyAllowed } from '../../api/common/viewer-copy.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateRoom } from '../jotai/atoms'
+import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateDrawnFor, slateRoom } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
-import { presentedBoards } from './presentations/workshopScenes.mjs'
+import { PRESENT_LINK_WAIT_MS, presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
 import { PHONE_MORE_TOOLS, openMadeSlateEditing } from '../common/phoneView.mjs'
 import FeedbackButton from './feedback/FeedbackButton'
@@ -239,17 +239,32 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     else setPresentOpen(true)
   }
 
-  // A presentation's link (/canvas/<id>?present=1, from presentations.create) opens the slate and
-  // presents it, once the slate is drawn: as Present does, for someone who may edit it.
+  // A presentation's link (/canvas/<id>?present=1, from presentations.create or an agent) presents the slate as Present
+  // does, for whoever may press Present, once the canvas has drawn it whole: every board with its lanes (slateDrawnFor,
+  // pages/Canvas.jsx). Started before that, the presenter planned a slate still being drawn: a board alone planned as empty,
+  // a board's lanes left out. Lanes that never come are waited for PRESENT_LINK_WAIT_MS after the slate is drawn, then it
+  // starts with what is there. It waits as well to know whether
+  // a live presentation is going on: one is followed, and a tab already in it opens nothing more. Once it starts, present=1 leaves the address, so a reload or Back does not start it again.
   const [search, setSearch] = useSearchParams()
   const presentAsked = search.get('present') === '1'
+  const drawnFor = useAtomValue(slateDrawnFor)
+  const lanesDrawn = Boolean(route && drawnFor === route)
+  const [linkWaited, setLinkWaited] = useState(false)
   useEffect(() => {
-    if (!presentAsked || !slate || !manage) return
+    setLinkWaited(false)
+    if (!presentAsked || !route || !slate) return undefined
+    const late = setTimeout(() => setLinkWaited(true), PRESENT_LINK_WAIT_MS)
+    return () => clearTimeout(late)
+  }, [presentAsked, route, Boolean(slate)])
+  useEffect(() => {
+    if (!presentAsked || !slate || !((lanesDrawn && (live.known || overlayKind)) || linkWaited)) return
     const rest = new URLSearchParams(search)
     rest.delete('present')
     setSearch(rest, { replace: true })
-    startPresentation()
-  }, [presentAsked, Boolean(slate), manage])
+    // a live presentation is followed; a tab already in it (back after a reload) is left as it is
+    if (live.live) live.follow()
+    else if (!live.joined) startPresentation()
+  }, [presentAsked, Boolean(slate), lanesDrawn, linkWaited, live.known])
 
   // An agent's link to this slate's call (huddle.link: ?huddle=join) or to invites waiting for the owner's Send
   // (invites.email: ?invites=pending): Ask Slatebox opens with that card. Nothing joins or sends until a click.
