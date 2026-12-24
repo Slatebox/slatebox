@@ -6,8 +6,8 @@ An agent, a script or a program makes the same designs a person does ([Making a 
 notes that people go on changing. It works through `exec` (MCP, the command line, the in-app agent), the typed client and the REST
 API. Off (`design.on` in the server's settings), every method here answers `501 not_available`.
 
-There are no new names in the MCP tool lists. Ask `describe` for one word ("invitation", "flyer", "poster"), not a
-whole sentence, and it gives the methods below.
+There are no new names in the MCP tool lists. Ask `describe` for the words you have ("invitation", "flyer", "poster"), and it
+gives the methods below.
 
 ## Make one
 
