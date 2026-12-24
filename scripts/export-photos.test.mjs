@@ -236,7 +236,7 @@ test('every export writes its photos through the one door, and says in plain wor
   const ui = (path) => read(`web/app/imports/ui/${path}`)
   const png = ui('common/slatePicture.mjs')
   assert.match(png, /svg = await withPictures\(svg, engine, \{ frame: opts\.frame, scale: opts\.scale \|\| 2, pictures \}\)/)
-  assert.match(png, /callback\?\.\(result, \{ missing: pictures\.missing \}\)/)
+  assert.match(png, /callback\?\.\(result, \{ missing: pictures\.missing, \.\.\.fewer \}\)/)
   assert.match(ui('components/workshop/gridPrint.js'), /svg = await withPictures\(svg, engine, \{ frame: page\.frame, scale: PRINT_SCALE, pictures \}\)/)
   assert.match(ui('components/slate/SlateExport.jsx'), /await withPictures\(opts\.svg, engine\(\), \{ pictures \}\)/)
   for (const file of ['components/slate/SlateExport.jsx', 'components/workshop/GridPrintButton.jsx', 'components/stylebar/NoteBar.jsx', 'components/infographics/InfographicExportCard.jsx']) assert.match(ui(file), /missingPicturesWords\(/, file)

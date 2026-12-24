@@ -206,7 +206,7 @@ test('every copy of the live drawing is made inside withNativeInk (through slate
   assert.match(canvas, /if \(type === 'png'\) return slatePng\(s, opts, cb\)/)
   assert.match(canvas, /return forExport\(\(\) => s\[type\]\(opts, cb\), \{ slate: s \}\)/)
   // Download PNG saves the picture (it used to ask for one and drop it).
-  assert.match(ui('components/slate/SlateExport.jsx'), /onExport\('png', \{ scale \}, \(dataUrl, said\) => \{/)
+  assert.match(ui('components/slate/SlateExport.jsx'), /onExport\('png', \{ scale, \.\.\.\(pngScale < 4 && \{ maxBytes: PNG_MAIL_BYTES \}\) \}, \(dataUrl, said\) => \{/)
   assert.match(canvas, /slatePng\(slate\.current, \{ base64: true \}/)
   assert.match(canvas, /await slatePng\(window\.slate, \{ base64: true \}\)/)
   // No live copy is made outside them.

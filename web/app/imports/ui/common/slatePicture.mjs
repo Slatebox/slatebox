@@ -20,6 +20,7 @@
 import { withNativeInk } from './canvasTheme.mjs'
 import { createPictures, missingPicturesWords, pictureSizes } from './exportPictures.mjs'
 import { drawnInFull, leavingHiddenOut } from './hiddenNotes.mjs'
+import { grainSide, hasGrain, packedPng, repeatedGrain, scaleWithin } from './smallPictures.mjs'
 
 export { missingPicturesWords }
 
@@ -352,7 +353,7 @@ export async function drawPng(svg, { scale = 2, background = '#ffffff', alpha = 
     ink.fillStyle = background || '#ffffff'
     ink.fillRect(0, 0, width, height)
   }
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }))
+  const url = URL.createObjectURL(new Blob([await repeatedGrain(svg, scale)], { type: 'image/svg+xml;charset=utf-8' }))
   try {
     const img = new Image()
     await new Promise((resolve, reject) => {
@@ -369,7 +370,13 @@ export async function drawPng(svg, { scale = 2, background = '#ffffff', alpha = 
   } finally {
     URL.revokeObjectURL(url)
   }
-  if (asBinary) return (await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))) || empty
+  // (never one that is see-through: the background was filled in above)
+  const packed = !alpha && hasGrain(svg) ? await packedPng(canvas, grainSide(scale)).catch(() => null) : null
+  if (packed && !asBinary) {
+    const address = await blobToDataUrl(packed)
+    if (address) return base64 ? address.split(',')[1] : address
+  }
+  if (asBinary) return packed || (await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))) || empty
   const dataUrl = canvas.toDataURL('image/png')
   return base64 ? dataUrl.split(',')[1] : dataUrl
 }
@@ -417,6 +424,8 @@ export async function slateSvg(slate, opts = {}, { doc, fetcher, picked } = {}) 
  * without the slate's lines, and result (a data URL,
  * its base64, or a Blob; empty when it cannot be drawn), and the same callback, which also hears { missing }: how many
  * photos could not be read. pictures: slatePictures(), when this is one page of several. picked: as in slateSvg. Returns a promise.
+ * maxBytes: a file larger than this is drawn again with fewer pixels until it is not, and the callback hears smaller:
+ * { width, height, bytes, full }, its size and how many bytes it would have been.
  */
 export async function slatePng(slate, { lines = true, ...opts } = {}, callback, { pictures = slatePictures(), picked } = {}) {
   const engine = engineOf(slate)
@@ -424,6 +433,7 @@ export async function slatePng(slate, { lines = true, ...opts } = {}, callback, 
   if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine, picked, lines })
   const empty = opts.asBinary ? new Blob() : ''
   let result = empty
+  const fewer = {}
   try {
     // A PNG is sized by its viewBox and scale, never by a printed size (Slate.png's rule).
     const drawn = forExport(() => engine.svg({ ...opts, size: undefined }), { slate: engine, picked, lines })
@@ -433,18 +443,28 @@ export async function slatePng(slate, { lines = true, ...opts } = {}, callback, 
       svg = await withPictures(svg, engine, { frame: opts.frame, scale: opts.scale || 2, pictures })
       let fallback
       try { fallback = engine.canvas?.viewbox?.() } catch { fallback = undefined }
-      result = await drawPng(svg, {
-        scale: opts.scale || 2,
+      const draw = (scale) => drawPng(svg, {
+        scale,
         background: engine.options?.containerStyle?.backgroundColor || '#ffffff',
         alpha: Boolean(opts.alpha),
         base64: Boolean(opts.base64),
         asBinary: Boolean(opts.asBinary),
         fallback,
       })
+      const bytesOf = (made) => (opts.asBinary ? made.size : Math.floor((made.length * 3) / 4))
+      let scale = opts.scale || 2
+      result = await draw(scale)
+      const full = bytesOf(result)
+      const [width, height] = VIEWBOX.exec(svg)?.slice(3).map(Number) ?? [0, 0]
+      for (let tries = 0; tries < 5 && bytesOf(result) > (opts.maxBytes ?? Infinity); tries += 1) {
+        scale = scaleWithin(scale, bytesOf(result), opts.maxBytes)
+        result = await draw(scale)
+        fewer.smaller = { width: Math.floor(width * scale), height: Math.floor(height * scale), bytes: bytesOf(result), full }
+      }
     }
   } catch {
     result = empty
   }
-  callback?.(result, { missing: pictures.missing })
+  callback?.(result, { missing: pictures.missing, ...fewer })
   return result
 }

@@ -208,6 +208,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   suggests that change like any other.
 - **A note saved while it still moves or turns keeps its last place and angle.** Before, with two people on a slate, it could be
   stored half way.
+- **Exports are small enough to email.** On a slate with paper grain, a PNG could be 60 MB and a PowerPoint file 50 MB. They are
+  now a small part of that and look the same. A PNG over 15 MB is saved with fewer pixels at 1x and 2x, and Export says so;
+  4x keeps every pixel.
 
 ### Added
 

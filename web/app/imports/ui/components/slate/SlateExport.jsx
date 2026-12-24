@@ -28,7 +28,7 @@ import noteDownload from '../../../api/client/noteDownload'
 import { exportFileName, SMALLER_TILES_NOTE } from '../../../api/common/export-layout.mjs'
 import { missingPicturesWords, slatePictures, withPictures } from '../../common/slatePicture.mjs'
 import { hiddenWords, withoutHidden } from '../../common/hiddenNotes.mjs'
-import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl, presentationSteps, saveFile, slatePdfBytes } from './slatePdf'
+import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl, PNG_MAIL_BYTES, presentationSteps, saveFile, slatePdfBytes, smallerPngWords } from './slatePdf'
 import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
 import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
 import ExportCards from './ExportCards.jsx'
@@ -198,7 +198,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
         }
         const failed = () => finish() && msg('The PNG could not be made.')
         try {
-          Promise.resolve(onExport('png', { scale }, (dataUrl, said) => {
+          Promise.resolve(onExport('png', { scale, ...(pngScale < 4 && { maxBytes: PNG_MAIL_BYTES }) }, (dataUrl, said) => {
             finish()
             if (!drawnDataUrl(dataUrl)) {
               msg('The PNG could not be drawn at this size. Try a smaller size.')
@@ -207,10 +207,12 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
             const dl = document.createElement('a')
             dl.href = dataUrl
             dl.download = fileName('png', Number.isInteger(scale) && scale > 1 ? `${scale}x` : '')
+            if (said?.smaller) dl.download = fileName('png')
             dl.click()
             noteDownload(slate?.shareId, 'png')
             const gray = notShown(said?.missing)
-            if (scale < pngScale) msg(`This slate is too large for ${pngScale}x here. Saved it at ${scaleWord(scale)}.`, gray)
+            if (said?.smaller) msg(smallerPngWords(said.smaller), gray)
+            else if (scale < pngScale) msg(`This slate is too large for ${pngScale}x here. Saved it at ${scaleWord(scale)}.`, gray)
             else if (gray) msg('Saved the PNG.', gray)
           })).then(failed, failed)
         } catch {

@@ -114,6 +114,23 @@ test('a .pptx: one 16:9 slide per step with its picture, the caption as real tex
   for (const [name, text] of parts) if (typeof text === 'string') assert.match(text, /^<\?xml [^>]*\?>\n<[^]*>$/, name)
 })
 
+test('a slide whose picture is a JPEG with a see-through PNG over it: one group, said once, both filling the slide', async () => {
+  const [jpeg, over] = [await tinyJpeg(), await tinyPng('#0000ff')]
+  const parts = unzip(picturesToPptx([{ size: DECK_PAGE, png: jpeg, over, kicker: 'Why', caption: 'Ship it' }, { size: DECK_PAGE, png: jpeg, caption: 'Alone' }], {}))
+  const one = parts.get('ppt/slides/slide1.xml'), group = /<p:grpSp>.*<\/p:grpSp>/s.exec(one)?.[0]
+  assert.ok(group)
+  assert.deepEqual([...group.matchAll(/<a:blip r:embed="(\w+)"\/>/g)].map((m) => m[1]), ['rId2', 'rId4'], 'the JPEG first, so the PNG is on top')
+  assert.equal(group.match(/<a:ext cx="12192000" cy="6858000"\/>/g).length, 3)
+  assert.match(group, /^<p:grpSp><p:nvGrpSpPr><p:cNvPr id="4" name="Step 1" descr="Why: Ship it"\/>/)
+  assert.deepEqual([...one.matchAll(/ descr="([^"]*)"/g)].map((m) => m[1]), ['Why: Ship it', '', ''], 'a screen reader hears the words once')
+  assert.equal(new Set([...one.matchAll(/<p:cNvPr id="(\d+)"/g)].map((m) => m[1])).size, one.match(/<p:cNvPr id=/g).length)
+  assert.match(parts.get('ppt/slides/_rels/slide1.xml.rels'), /Id="rId4"[^>]*Target="\.\.\/media\/over1\.png"/)
+  assert.deepEqual([parts.get('ppt/media/image1.jpeg'), parts.get('ppt/media/over1.png')], [jpeg, over])
+  assert.match(parts.get('[Content_Types].xml'), /Extension="png"/)
+  assert.doesNotMatch(parts.get('ppt/slides/slide2.xml') + parts.get('ppt/slides/_rels/slide2.xml.rels'), /<p:grpSp>|over2/)
+  assert.throws(() => picturesToPptx([{ size: DECK_PAGE, png: jpeg, over: jpeg }]), /is a PNG/)
+})
+
 test('the same slides and date give the same bytes; no picture or a picture that is not PNG or JPEG is refused', async () => {
   const png = await tinyPng()
   const slides = [{ size: DECK_PAGE, png, caption: 'A', notes: 'n' }]

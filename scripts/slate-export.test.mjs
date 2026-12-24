@@ -483,7 +483,7 @@ test('people: Export has PNG at 1x, 2x and 4x, a PDF of the slate (one page or t
   // sit behind Options and are remembered (exportOptions.mjs).
   const cards = app('imports/ui/components/slate/ExportCards.jsx')
   assert.match(cards, /options=\{\[\[1, '1x'\], \[2, '2x'\], \[4, '4x'\]\]\}/)
-  assert.match(panel, /onExport\('png', \{ scale \}, /)
+  assert.match(panel, /onExport\('png', \{ scale, \.\.\.\(pngScale < 4 && \{ maxBytes: PNG_MAIL_BYTES \}\) \}, /)
   assert.match(cards, /\['fit', 'One page'\], \['tiled', 'Tiled, true size'\]/)
   assert.match(cards, /\['letter', 'Letter'\], \['a4', 'A4'\]/)
   assert.match(panel, /noteDownload\(slate\?\.shareId, 'pdf'\)/)

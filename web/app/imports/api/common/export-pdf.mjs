@@ -10,7 +10,8 @@
 const isJpeg = (bytes) => bytes.length > 2 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
 
 /**
- * @param {Array<{size: [number, number], png: Uint8Array|ArrayBuffer, place?: {x,y,width,height}}>} pages (png: PNG or JPEG bytes)
+ * @param {Array<{size: [number, number], png: Uint8Array|ArrayBuffer, over?: Uint8Array, place?: {x,y,width,height}}>} pages (png: PNG or JPEG
+ *   bytes; over: a see-through PNG that belongs on top of it, in the same place)
  * @param {{title?: string, date?: Date}} [meta]
  * @returns {Promise<Uint8Array>}
  */
@@ -30,7 +31,9 @@ export async function picturesToPdf(pages, { title = '', date = null } = {}) {
     const sheet = pdf.addPage([pw, ph])
     const place = page.place || { x: 0, y: 0, width: pw, height: ph }
     // pdf-lib measures from the bottom left.
-    sheet.drawImage(image, { x: place.x, y: ph - place.y - place.height, width: place.width, height: place.height })
+    const at = { x: place.x, y: ph - place.y - place.height, width: place.width, height: place.height }
+    sheet.drawImage(image, at)
+    if (page.over) sheet.drawImage(await pdf.embedPng(page.over), at)
   }
   return pdf.save()
 }

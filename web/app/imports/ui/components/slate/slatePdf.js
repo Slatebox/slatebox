@@ -10,6 +10,7 @@
 // All free, on every plan, with nothing added to the picture.
 import { withNativeInk } from '../../common/canvasTheme.mjs'
 import { slatePictures, slatePng } from '../../common/slatePicture.mjs'
+import { lightPicture } from '../../common/smallPictures.mjs'
 import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
 import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
 import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
@@ -24,6 +25,14 @@ import { liftedStep } from '../../../api/common/presentation-lift.mjs'
 // memory well before the largest. Past either, the picture comes back empty.
 export const MAX_PNG_SIDE = 16384
 export const MAX_PNG_PIXELS = 64e6
+// What most mail takes as one attachment is 20 to 25 MB, a third of it lost to packing. A PNG larger than this is saved
+// with fewer pixels (slatePng maxBytes), and the dialog says so. 4x asks for every pixel, so it is never made smaller.
+export const PNG_MAIL_BYTES = 15e6
+
+const mb = (bytes) => `${Math.max(1, Math.round(bytes / 1e6))} MB`
+/** What the dialog says of a PNG saved with fewer pixels to stay small enough to send. */
+export const smallerPngWords = ({ width, height, bytes, full }) =>
+  `At this size the PNG is ${mb(full)}, too large to email. Saved it at ${width.toLocaleString('en-US')} × ${height.toLocaleString('en-US')} pixels (${mb(bytes)}). Choose 4x to save it however large it is.`
 
 const VIEWBOX = /viewBox="(-?[\d.eE+-]+)\s+(-?[\d.eE+-]+)\s+([\d.eE+-]+)\s+([\d.eE+-]+)"/
 
@@ -74,6 +83,9 @@ async function rolledPng(engine, page, scale, nodes, photos, options = null) {
   canvas.width = width
   canvas.height = height
   const ink = canvas.getContext('2d')
+  // (turned, its corners only just reach the frame's: what shows through there is the slate's own background)
+  ink.fillStyle = engine.options?.containerStyle?.backgroundColor || '#ffffff'
+  ink.fillRect(0, 0, width, height)
   ink.translate(width / 2, height / 2)
   ink.rotate((roll * Math.PI) / 180)
   ink.drawImage(picture, (-bounds.width * scale) / 2, (-bounds.height * scale) / 2, bounds.width * scale, bounds.height * scale)
@@ -151,8 +163,9 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
   }))
 }
 
-// Each step's page: its frame, drawn by the engine, with the step's words beside it.
-async function deckPictures(engine, steps, onPage) {
+// Each step's page: its frame, drawn by the engine, with the step's words beside it. light: one still large is two pictures,
+// one over the other (png and over: smallPictures.mjs), for a file that can hold both.
+async function deckPictures(engine, steps, onPage, { light = true } = {}) {
   if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
   const bounds = contentBounds(engine)
   const all = engine?.nodes?.allNodes ?? []
@@ -175,8 +188,9 @@ async function deckPictures(engine, steps, onPage) {
         width: Math.round(page.frame.width * scale), height: Math.round(page.frame.height * scale),
         ground: () => draw(null, { backgroundOnly: true, lines: false }), words: (these) => draw(these, { alpha: true, noBackground: true, lines: false }),
       }).catch(() => null) : null
+      const png = lifted || await draw(nodes)
       pictures.push({
-        size: page.size, place: page.place, png: lifted || await draw(nodes),
+        size: page.size, place: page.place, ...(light ? await lightPicture(png) : { png }),
         kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: Boolean(step.captionAsText),
       })
     }
@@ -211,7 +225,7 @@ const dataUrlOf = (bytes) => {
  * title from its kicker or caption. At most `max` slides. onMissing(count) when photos could not be read.
  */
 export async function deckSlideImages(engine, steps, { max = 30, onPage = null, onMissing = null } = {}) {
-  const { pictures, missing } = await deckPictures(engine, steps.slice(0, max), onPage)
+  const { pictures, missing } = await deckPictures(engine, steps.slice(0, max), onPage, { light: false })
   if (missing) onMissing?.(missing)
   return pictures.map((picture, i) => ({
     title: String(picture.kicker || picture.caption || `Slide ${i + 1}`).replace(/\s+/g, ' ').trim().slice(0, 200),
