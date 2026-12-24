@@ -163,5 +163,7 @@ test('the question names the person who is signed in, never a made-up username',
   assert.equal(signedInName({ profile: { firstName: 'Lena', lastName: 'Park' }, emails: [{ address: 'lena@example.com' }] }), 'Lena Park')
   assert.equal(signedInName({ emails: [{ address: 'lena@example.com' }] }), 'lena@example.com')
   assert.equal(signedInName(null), 'your account')
+  assert.equal(signedInName({ username: 'class-jw3dthzwhsqx' }), 'your account') // a roster's teacher with neither name nor address
+  assert.equal(signedInName({ username: 'ada' }), 'ada')
   assert.match(readFileSync(new URL('../web/app/imports/ui/pages/ClassJoin.jsx', import.meta.url), 'utf8'), /const you = signedInName\(current\)/)
 })
