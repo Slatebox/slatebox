@@ -197,7 +197,7 @@ test('a spec under deleteDisposableAccounts never deletes an account in a finall
 
 /** A stand-in for Playwright's browser: windows signed in as somebody, and what was deleted, in order. */
 async function windows() {
-  const deleted = [], contexts = [], hooks = {}
+  const deleted = [], contexts = [], hooks = {}, visited = [], revoked = new Set()
   const browser = {
     contexts: () => contexts.filter((one) => one.live),
     newContext: async () => {
@@ -209,10 +209,18 @@ async function windows() {
           const page = {
             user: null, gone: false, isClosed: () => page.gone, context: () => context, close: async () => { page.gone = true },
             // the clean-up's own script is text; a question to the page is a function
-            evaluate: async (asked) => {
+            url: () => 'https://app.example/canvas/x', goto: async (address) => { visited.push(address) }, waitForFunction: async () => {},
+            evaluate: async (asked, given) => {
               if (page.silent) return new Promise(() => {})
+              if (/loginWithToken/.test(asked)) {
+                if (revoked.has(given)) throw new Error('You have been signed out')
+                page.user = given.slice(6)
+                return undefined
+              }
+              if (/loginToken/.test(asked)) return page.user && `token-${page.user}`
               if (typeof asked === 'function') return page.user
               if (!page.user) return null
+              if (page.offline) return { id: page.user, deleted: false, kept: 'offline for 5 s' }
               const id = page.user
               deleted.push(id)
               for (const one of contexts.flatMap((each) => each.pages())) if (one.user === id) one.user = null
@@ -231,8 +239,8 @@ async function windows() {
   deleteDisposableAccounts({ beforeEach: (run) => { hooks.before = run }, afterEach: (run) => { hooks.after = run } })
   await hooks.before({ browser })
   const open = async (user, context) => { const page = await (context ?? await browser.newContext()).newPage(); page.user = user; return page }
-  const end = async () => { const page = await open(null); await hooks.after({ page, context: page.context() }, { status: 'passed', expectedStatus: 'passed' }) }
-  return { deleted, open, end }
+  const end = async () => { const page = await open(null); await hooks.after({ page, context: page.context(), browser }, { status: 'passed', expectedStatus: 'passed' }) }
+  return { deleted, open, end, visited, revoked }
 }
 
 test('closing one window keeps an account another window is signed in with; the last one takes it along', async () => {
@@ -277,4 +285,32 @@ test('another window that never answers does not hold up a close', { timeout: 10
   stuck.silent = true
   await page.context().close()
   assert.deepEqual(deleted, ['ada'])
+})
+
+test('a kept account whose last window is offline at the end goes after the test, from a fresh window', async () => {
+  const { deleted, open, end, visited } = await windows()
+  const tab = await open('ada')
+  await (await open('ada')).context().close()
+  tab.offline = true
+  await tab.context().close()
+  assert.deepEqual(deleted, [])
+  await end()
+  assert.deepEqual([deleted, visited], [['ada'], ['https://app.example/login?probe=1']])
+})
+
+test('nothing is opened again for an account that went; one that cannot be signed in again is named, and the test ends', async (t) => {
+  const { deleted, open, end, visited, revoked } = await windows()
+  const desk = await open('ada')
+  await (await open('ada')).context().close()
+  await desk.context().close()
+  await end()
+  assert.deepEqual([deleted, visited], [['ada'], []])
+  const said = []
+  t.mock.method(console, 'log', (line) => { said.push(line) })
+  const tab = await open('ben')
+  await (await open('ben')).context().close()
+  revoked.add('token-ben')
+  tab.user = null // signed out in its own window
+  await end()
+  assert.deepEqual([deleted, said], [['ada'], ['clean-up: account ben left behind after the test: You have been signed out']])
 })

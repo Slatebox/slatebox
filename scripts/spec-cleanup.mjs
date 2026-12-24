@@ -22,7 +22,7 @@ const opened = new Set()
 
 export function deleteDisposableAccounts(test) {
   test.beforeEach(async ({ browser }) => patchBrowser(browser))
-  test.afterEach(async ({ page, context }, testInfo) => {
+  test.afterEach(async ({ page, context, browser }, testInfo) => {
     // Deleting the account signs the page out: keep what a failed test saw first. Playwright's own error-context.md
     // reads the page after this clean-up, when an owner's deleted account has taken their slate with it: on
     // 2026-12-17 its 'This slate is private' on My slates was read as the join's fault. before-cleanup-<i>.md is
@@ -39,7 +39,32 @@ export function deleteDisposableAccounts(test) {
       for (const open of other.pages()) await deleteAccountOn(open)
       opened.delete(other)
     }
+    for (const [id, how] of remembered) await deleteAfterwards(browser, id, how)
+    remembered.clear()
   })
+}
+
+// Accounts still there though a window of theirs has closed (another window had them) or could not reach the server:
+// id → where, and the sign-in. After the test a fresh window deletes them; the last one of theirs may be offline.
+const remembered = new Map()
+async function remember(page, id) {
+  const token = await page.evaluate(() => window.localStorage.getItem('Meteor.loginToken')).catch(() => null)
+  if (token) remembered.set(id, { origin: new URL(page.url()).origin, token })
+}
+
+/** Sign in once more as an account remembered above, and delete it. Never throws; an account that stays is named. */
+async function deleteAfterwards(browser, id, { origin, token }) {
+  let context, result = null, why = 'not deleted'
+  try {
+    context = await browser.newContext()
+    const page = await context.newPage()
+    await page.goto(`${origin}/login?probe=1`, { timeout: 20000 })
+    await page.waitForFunction(() => window.Meteor?.loginWithToken && window.Meteor.status().connected, null, { timeout: 20000 })
+    await page.evaluate((resume) => new Promise((done, stop) => { window.Meteor.loginWithToken(resume, (error) => (error ? stop(new Error(error.reason || error.message)) : done())) }), token)
+    result = await deleteAccountOn(page)
+  } catch (error) { why = String(error.message).split('\n')[0].slice(0, 120) }
+  if (!result?.deleted) console.log(`clean-up: account ${id} left behind after the test: ${result?.kept ?? why}`)
+  await context?.close().catch(() => null)
 }
 
 /** Delete the disposable account signed in on `page`, if there is one; its answer (null: none). Never throws. */
@@ -47,7 +72,8 @@ export async function deleteAccountOn(page) {
   if (page.isClosed() || cleaned.has(page)) return null
   cleaned.add(page)
   const result = await page.evaluate(inBrowser(removeAccount)).catch(() => null)
-  if (/offline|no answer/.test(result?.kept)) console.log(`clean-up: account ${result.id} left behind: ${result.kept}`)
+  if (/offline|no answer/.test(result?.kept)) await remember(page, result.id)
+  if (result?.deleted) remembered.delete(result.id)
   if (result && process.env.SLATEBOX_CLEANUP_LOG) appendFileSync(process.env.SLATEBOX_CLEANUP_LOG, JSON.stringify(result) + '\n')
   return result
 }
@@ -69,7 +95,10 @@ async function deleteAsItCloses(page) {
   if (id) {
     const contexts = new Set([...(page.context().browser()?.contexts() ?? []), page.context(), ...opened])
     const others = [...contexts].flatMap(context => context.pages()).filter(other => other !== page && !leaving.has(other))
-    if ((await Promise.all(others.map(userOn))).includes(id)) return { id, deleted: false, kept: 'another window is signed in with it' }
+    if ((await Promise.all(others.map(userOn))).includes(id)) {
+      await remember(page, id)
+      return { id, deleted: false, kept: 'another window is signed in with it' }
+    }
   }
   return deleteAccountOn(page)
 }
