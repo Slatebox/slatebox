@@ -102,6 +102,10 @@ test('a set of three dropped or kept, on a phone and at a desk: the view rests o
     assert.deepEqual(w.looked.at(-1), readPages(w.nodes()).find((page) => page.name === 'Post').box)
     see.page = null
     await w.ask('undo'); rests('sizes taken back')
+    // ... also when a strip of the page before them still shows at the edge of the empty place
+    see.page = pages[0].id
+    await w.ask('a post and a story of this'); await w.ask('keep it'); see.page = pages.at(-1).id
+    await w.ask('undo'); rests('sizes taken back, a strip of the last page still in view')
     // a page taken out: one that goes with it
     see.page = pages[1].id; w.looked.length = 0
     await w.ask('delete this page')

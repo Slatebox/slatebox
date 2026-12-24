@@ -448,12 +448,13 @@ export function createDesignTalk(host) {
   /** Undo below the reply, "undo that", or the slider's own. */
   async function undo({ typed = false } = {}) {
     if (last?.undo && host.mark() === last.at) {
-      const { turn, others, was, found, ids } = last
+      const { turn, others, was, found, ids } = last, were = readPages(host.nodes())
       await host.undo()
       await host.settled()
       last = { turn, others, ids: [], undo: false, slider: null }
-      // (pages that went again leave their place empty)
-      if (!host.pageInView()) rest(found?.target?.page ?? ids?.[0])
+      // (pages that went again leave their place empty, whatever of the design still shows at the edge of the view)
+      const now = new Set(readPages(host.nodes()).map(({ id }) => id))
+      if (!host.pageInView() || were.some(({ id }) => !now.has(id))) rest(found?.target?.page ?? ids?.[0])
       tell()
       // (a teammate's change that came in with it is theirs, and stays)
       return { reply: was && !sameLooks(was, looksNow()) ? 'Your change is undone. What somebody else changed since is still there.' : 'Back as it was.', turn }
