@@ -927,9 +927,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     onNewSlate(say)
   }
   // A warn rule let a card land: one line in the chat, as well as under the board. Once: the panel opened again or the
-  // page reloaded does not write it again (firstHearing keeps what was heard for the tab).
+  // page reloaded does not write it again (firstHearing keeps a mark of it for the tab: no words).
   useEffect(() => {
-    if (!board.notice || !firstHearing(typeof sessionStorage === 'undefined' ? null : sessionStorage, storageKey, board.notice.at)) return
+    if (!board.notice || !firstHearing(typeof sessionStorage === 'undefined' ? null : sessionStorage, { person: Meteor.userId(), place: storageKey }, board.notice.at)) return
     append({ role: 'assistant', content: board.notice.text })
   }, [board.notice?.at])
   const browse = (start = {}) => setView({ start })

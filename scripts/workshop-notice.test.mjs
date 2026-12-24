@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { standingLines, noticeAfter, noticeKeeper, savingWatch, heldNotice, firstHearing, SAVING_SAID_MS } from '../web/app/imports/api/common/workshop-notice.mjs'
+import { standingLines, noticeAfter, noticeKeeper, savingWatch, heldNotice, firstHearing, forgetHeard, fingerprint, HEARD_KEY, SAVING_SAID_MS } from '../web/app/imports/api/common/workshop-notice.mjs'
 
 const map = (cardLane, outcomes = {}) => ({
   lanes: [
@@ -127,17 +127,47 @@ test('during a quick save the line before it stands; after it, the board\'s own 
 
 test('each thing that happened is written into Ask Slatebox once: also after reopening the panel and reloading', () => {
   const rows = new Map()
-  const storage = { getItem: (k) => (rows.has(k) ? rows.get(k) : null), setItem: (k, v) => rows.set(k, String(v)) }
-  assert.equal(firstHearing(storage, 'slate-a', 111), true)
-  assert.equal(firstHearing(storage, 'slate-a', 111), false, 'reopened: the same notice')
-  assert.equal(firstHearing(storage, 'slate-b', 111), true, 'another slate')
-  assert.equal(firstHearing(storage, 'slate-a', 222), true, 'a new thing')
-  assert.equal(firstHearing(storage, 'slate-a', 0), false, 'nothing happened')
+  const storage = { getItem: (k) => (rows.has(k) ? rows.get(k) : null), setItem: (k, v) => rows.set(k, String(v)), removeItem: (k) => rows.delete(k) }
+  const ana = { person: 'userAna123', place: 'slatebox-workshop-studio:userAna123:shareA' }
+  assert.equal(firstHearing(storage, ana, 111), true)
+  assert.equal(firstHearing(storage, ana, 111), false, 'reopened or reloaded: the same notice')
+  assert.equal(firstHearing(storage, { ...ana, place: 'slatebox-workshop-studio:userAna123:shareB' }, 111), true, 'another slate')
+  assert.equal(firstHearing(storage, ana, 222), true, 'a new thing')
+  assert.equal(firstHearing(storage, ana, 0), false, 'nothing happened')
+  assert.equal(firstHearing(storage, { person: null, place: ana.place }, 333), false, 'nobody signed in')
   const blocked = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
-  assert.equal(firstHearing(blocked, 'slate-a', 1), true)
+  assert.equal(firstHearing(blocked, ana, 1), true)
   const talk = readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
-  assert.match(talk, /if \(!board\.notice \|\| !firstHearing\([^)]*sessionStorage, storageKey, board\.notice\.at\)\) return\s*append\(\{ role: 'assistant', content: board\.notice\.text \}\)/)
+  assert.match(talk, /if \(!board\.notice \|\| !firstHearing\([^)]*sessionStorage, \{ person: Meteor\.userId\(\), place: storageKey \}, board\.notice\.at\)\) return\s*append\(\{ role: 'assistant', content: board\.notice\.text \}\)/)
   assert.doesNotMatch(talk, /heard\.current === board\.notice\.at/)
+})
+
+// The lead, 2026-12-24: the tab keeps marks, never the sentence (a notice can carry a board's words or a person's name),
+// and they go with the person like everything else of theirs.
+test('the tab keeps only marks of the notices: no words, no ids; one person\'s, gone at sign-out', () => {
+  const rows = new Map()
+  const storage = { getItem: (k) => (rows.has(k) ? rows.get(k) : null), setItem: (k, v) => rows.set(k, String(v)), removeItem: (k) => rows.delete(k) }
+  firstHearing(storage, { person: 'userAna123', place: 'slatebox-workshop-studio:userAna123:shareSecret9' }, 1735000000000)
+  assert.deepEqual([...rows.keys()], [HEARD_KEY])
+  const kept = rows.get(HEARD_KEY)
+  assert.doesNotMatch(kept, /userAna123|shareSecret9|workshop|Pros|limit/)
+  assert.deepEqual(JSON.parse(kept), { p: fingerprint('userAna123'), m: { [fingerprint('slatebox-workshop-studio:userAna123:shareSecret9')]: 1735000000000 } })
+  assert.match(fingerprint('anything at all'), /^[0-9a-z]{1,7}$/)
+  // someone else at this computer (a class's sign-in card): nothing of the person before
+  firstHearing(storage, { person: 'userBen456', place: 'slatebox-workshop-studio:userBen456:shareB' }, 5)
+  assert.equal(Object.keys(JSON.parse(rows.get(HEARD_KEY)).m).length, 1)
+  assert.equal(JSON.parse(rows.get(HEARD_KEY)).p, fingerprint('userBen456'))
+  // never more than the newest 50
+  for (let i = 1; i <= 60; i += 1) firstHearing(storage, { person: 'userBen456', place: `p${i}` }, 1000 + i)
+  assert.equal(Object.keys(JSON.parse(rows.get(HEARD_KEY)).m).length, 50)
+  forgetHeard(storage)
+  assert.equal(rows.size, 0)
+  // signed out (their own Sign out, a class card's change of person, a session ended by a removed right or elsewhere)
+  const out = readFileSync(new URL('../web/app/imports/api/client/signOut.js', import.meta.url), 'utf8')
+  assert.equal((out.match(/forgetHeard\(window\.sessionStorage\)/g) || []).length, 3)
+  assert.match(out.split('async function signOutNow')[1].split('\n}\n')[0], /forgetHeard\(window\.sessionStorage\)/)
+  assert.match(out.split('export const signOutHere')[1].split('\n}\n')[0], /forgetHeard\(window\.sessionStorage\)/)
+  assert.match(out.split('Accounts.onLogout(')[1], /^\(\) => \{[\s\S]{0,400}forgetHeard\(window\.sessionStorage\)/)
 })
 
 test('a change that worked is in the ordinary text color; a refusal or warning has a sign as well as a color', () => {

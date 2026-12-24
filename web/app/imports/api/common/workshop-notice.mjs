@@ -80,16 +80,42 @@ export function heldNotice(kept, { saving, notice }) {
   return saving ? kept : notice
 }
 
+// What the tab keeps of the notices it wrote into Ask Slatebox: marks only, never a sentence (a notice can carry a board's
+// words or a person's name), and no id either: a short fingerprint of whose and which slate's conversation, and when
+// the notice happened. One note for the tab; it belongs to one person, and goes at sign-out (signOut.js forgetHeard).
+export const HEARD_KEY = 'slatebox:heard'
+const HEARD_MAX = 50
+
+/** A short fingerprint of a string (FNV-1a, 32 bits, base 36): tells two apart, says nothing of what they were. */
+export function fingerprint(text) {
+  let hash = 0x811c9dc5
+  for (const char of String(text)) {
+    hash ^= char.codePointAt(0)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(36)
+}
+
 /**
- * Whether a thing that happened (a notice, by when it happened) is new to the conversation: each is written there once,
- * also after the panel is closed and opened again or the page reloads (storage: the tab's sessionStorage). Records it.
+ * Whether a thing that happened (a notice, by when it happened: `at`) is new to this person's conversation on this slate
+ * (`place`): each is written there once, also after the panel is closed and opened again or the page reloads (storage:
+ * the tab's sessionStorage). Records its mark. Someone else signed in here starts with nothing of the person before.
  */
-export function firstHearing(storage, key, at) {
-  if (!at) return false
-  const name = `slatebox.heard:${key}`
-  try {
-    if (storage?.getItem(name) === String(at)) return false
-    storage?.setItem(name, String(at))
-  } catch { /* private browsing can block storage: the panel's own memory still holds it */ }
+export function firstHearing(storage, { person, place }, at) {
+  if (!at || !person || !place) return false
+  const who = fingerprint(person), where = fingerprint(place), when = Number(at)
+  let note = null
+  try { note = JSON.parse(storage?.getItem(HEARD_KEY) || 'null') } catch { note = null }
+  if (!note || note.p !== who || !note.m || typeof note.m !== 'object' || Array.isArray(note.m)) note = { p: who, m: {} }
+  if (note.m[where] === when) return false
+  note.m[where] = when
+  // the newest marks only
+  const marks = Object.entries(note.m).filter(([, time]) => typeof time === 'number').sort((a, b) => b[1] - a[1]).slice(0, HEARD_MAX)
+  try { storage?.setItem(HEARD_KEY, JSON.stringify({ p: who, m: Object.fromEntries(marks) })) } catch { /* private browsing can block storage */ }
   return true
+}
+
+/** Signed out, or someone else goes on here: the marks go too. */
+export function forgetHeard(storage) {
+  try { storage?.removeItem(HEARD_KEY) } catch { /* storage is blocked */ }
 }

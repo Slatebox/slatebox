@@ -6,6 +6,7 @@ import { useLocation, useNavigationType } from '../../ui/router'
 import { cameBack, leavesHere, leftHere } from '../common/left-here.mjs'
 import { askIfGone, deviceSlates, deviceUserId, endSession, forgetDevice, forgetNames, getOpenPage, ownNames, stopKeeping, sweepCopies } from './offlineDevice'
 import { forgetPlace } from '../common/signin-place.mjs'
+import { forgetHeard } from '../common/workshop-notice.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
@@ -70,6 +71,7 @@ async function signOutNow() {
   stopKeeping()
   forgetDrafts()
   try { forgetPlace(window.sessionStorage) } catch { /* storage is blocked */ }
+  try { forgetHeard(window.sessionStorage) } catch { /* storage is blocked */ }
   // (first, and with no server: the names are gone even when this page is closed before the rest)
   forgetNames()
   let provider = null
@@ -109,6 +111,7 @@ export const signOutHere = async ({ forget = false } = {}) => {
   if (forget) leavesHere(id)
   forgetDrafts()
   if (forget) await within(LOOK_LIMIT_MS, () => deviceSlates.forgetPerson(id))
+  try { forgetHeard(window.sessionStorage) } catch { /* storage is blocked */ }
   await loggedOut()
   return true
 }
@@ -154,6 +157,8 @@ Meteor.startup(() => {
   Accounts.onLogout(() => {
     // whatever ended the session, and whoever goes on here: no name of its slates is painted again
     forgetNames()
+    // and the marks of what Ask Slatebox said to them in this tab
+    try { forgetHeard(window.sessionStorage) } catch { /* storage is blocked */ }
     const id = Meteor.userId()
     // (their own Sign out, in another tab; a session that only expired keeps its person's typed words)
     if (leftHere(id)) forgetDrafts()
