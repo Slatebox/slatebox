@@ -126,8 +126,8 @@ const WARNINGS={
 }
 
 export default function NativeCanvasConversation({shareId,board,onClose,onKeep,onKeeping=null,onPreview,onStay=null,readNodes,readSelection=null,readFrame=null,about=null,selection:frame=null,slateNow=null,library=null,canEdit=false,isOwner=false,mayEdit=false}) {
-  const {useDesignTalk,useMakeTurn,settledDesign,firstAsk,followRun,paneMessage,paneNext,DOOR,besideBoard}=held.ask ?? NO_ASK
-  const ofDesign=useRef(false),talked=useRef(false)
+  const {useDesignTalk,useMakeTurn,settledDesign,firstAsk,followRun,paneMessage,paneNext,DOOR}=held.ask ?? NO_ASK
+  const talked=useRef(false)
   // The library view, when it is open in place of the conversation (Back returns to the chat).
   const [view,setView]=useState(null)
   const [text,setText]=useState(()=>takeAskDraft(shareId)), [draft,setDraft]=useState(null), [error,setError]=useState('')
@@ -339,7 +339,6 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   async function ask(message,{to=null,replace=null,notFeedback=false,outside=false,waits=0}={}) {
     if(inFlight.current || !message.trim()) return
     inFlight.current=true;setBusy('asking');setError('');setRefusal(null);setRoomKept(false)
-    ofDesign.current=design.on && Boolean(besideBoard?.(message,{choosing:Boolean(design.choice),selected:Boolean(design.selected)}))
     const turn=++asked.current
     before.current=readNodes()
     // The person's message is in the conversation at once, whatever happens next.
@@ -809,8 +808,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     setGoal(null)
     return ask(said)
   }
-  // While a design is worked on the starters stay away: coming and going, they moved everything said with them.
-  const making=design.on && (design.working || (busy==='asking' && ofDesign.current))
+  // While a press under a reply is done ("Use this one") the starters stay away: they came for a moment, and moved everything said.
+  const making=Boolean(design.working)
   if(design.room || history.length || busy) talked.current=true
   const composer = <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={setText} onSubmit={submit} mentions={mentions}
     voice={{surface:'voice.chat',shareId,run:voiceRun}}

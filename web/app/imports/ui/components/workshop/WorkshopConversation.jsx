@@ -131,7 +131,7 @@ function loadHistory(key, drawingKey, keep) {
 export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, creationBrief = null,
   canvasBar = null, onOpen = null, selection: pressedOn = null, slateNow = null, readFrame = null }) {
   const { useDesignTalk, besideBoard } = held.ask ?? NO_ASK
-  const ofDesign = useRef(false), talked = useRef(false)
+  const talked = useRef(false)
   const boards = all?.length ? all : [shown]
   // The board a person picked for a message ("Which board?"), until another is focused or selected.
   const [picked, setPicked] = useState(null)
@@ -666,7 +666,6 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   async function askDesign(said, about, userTurn, waits) {
     const id = 'turn-' + Date.now(), turn = ++asked.current, typed = request
     running.current = true
-    ofDesign.current = true
     setBusy(true)
     setError('')
     setPayRefusal(null)
@@ -710,7 +709,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (without?.keep || (signIn && !without)) setRequest(now => now.trim() ? now : said)
       return { text: without?.reply || why, ok: false }
     } finally {
-      if (turn === asked.current) { running.current = false; ofDesign.current = false; if (mounted.current) setBusy(false) }
+      if (turn === asked.current) { running.current = false; if (mounted.current) setBusy(false) }
       if (typed.trim() && typed.trim() !== said) setRequest(now => now.trim() ? now : typed)
     }
   }
@@ -963,8 +962,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (library.add) addEntry(library.add)
     else browse(library.start ?? {})
   }, [library?.nonce])
-  // While a design is worked on the board's starters stay away: coming and going, they moved everything said with them.
-  const making = design.on && (design.working || (busy && ofDesign.current))
+  // While a press under a reply is done ("Use this one") the starters stay away: they came for a moment, and moved everything said.
+  const making = Boolean(design.working)
   if (design.room || history.length || busy) talked.current = true
   const composer = <ConversationComposer inputRef={input} value={request} onChange={setRequest} onSubmit={submit} hold={hold}
     mentions={mentionList.length ? { items: mentionList, invite: null } : null}
