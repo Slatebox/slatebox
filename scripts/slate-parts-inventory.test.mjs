@@ -8,6 +8,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { purgeSelectors } from '../web/app/server/trash/core.mjs'
+import { OWNED } from '../web/app/server/teams/unused-account.mjs'
 
 const ROOT = new URL('../', import.meta.url).pathname
 const DIRS = ['web/app/server', 'web/app/imports', 'enterprise/server', 'enterprise/common']
@@ -65,6 +66,7 @@ const GENERIC = new Map([
   ['web/app/server/indexes/ensure.mjs', 'collection(spec.collection): the index lists (server/indexes/*.mjs) name collections opened elsewhere'],
   ['web/app/server/indexes/meteor.js', 'the same, on the Meteor side'],
   ['web/app/server/upload-removal.js', '.collection(n): FILE_KEY_COLLECTIONS, each opened by name elsewhere'],
+  ['web/app/server/teams/unused-account.mjs', 'collection(name): OWNED, what an account can own, each opened by name elsewhere (unused-account.test.mjs holds it to account-data/register.mjs)'],
   ['enterprise/server/evidence/service.mjs', 'raw(method, …) there is an HTTP request, not a collection'],
 ])
 
@@ -152,6 +154,11 @@ function collectionsInCode() {
 
 test('every call that opens a collection has a name the scan can tell', () => {
   assert.deepEqual(collectionsInCode().unknown, [], 'open it by a literal or a constant, or add the file to GENERIC with why')
+})
+
+test('what an account can own is a list of collections the code opens by name elsewhere', () => {
+  const { found } = collectionsInCode()
+  assert.deepEqual(Object.keys(OWNED).filter((name) => !found.has(name)), [])
 })
 
 const purged = new Set(purgeSelectors({ _id: 's', shareId: 'share', userId: 'u', slate: { creative: { model: { kind: 'workshop' } } } }).map((one) => one.collection))
