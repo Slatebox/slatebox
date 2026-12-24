@@ -190,8 +190,18 @@ export default function validateGenerationResponse({ toolCall } = {}) {
 
 // The sentence a new slate's first drawing is asked with. Some providers take no named tool (Meta answers 400 to any tool choice but "auto"
 // (dev.meta.ai/docs/tool-calling), so the words say what the name says to the others.
+// The one exception is a question for the person, for a request without a subject; it has its place in the call.
 export const DRAW_NOW =
-  'Draw this now: your whole answer is one call of the respond function with every note in it. Write nothing outside that call, no outline, no introduction and no question.'
+  'Draw this now: your whole answer is one call of the respond function with every note in it. Write nothing outside that call, no outline and no introduction. The only exception: when the request does not say what the drawing is about, send no notes and ask the person one short question in suggestion instead.'
+
+/**
+ * Whether an answer in plain text is one short question to the person: a single line that ends by asking. An outline or an
+ * introduction is never one.
+ */
+export function shortQuestion(text) {
+  const said = typeof text === 'string' ? text.trim() : ''
+  return said.length <= 200 && /[?\uff1f\u061f\u037e]$/.test(said) && !/\n/.test(said) && !/(^|\s)(\d+[.)]|[-*\u2022])\s/.test(said)
+}
 
 /**
  * What a new slate's first drawing changes in its request, for a kind that draws with `respond`, whatever the kind's own

@@ -26,6 +26,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Notes the agent draws no longer have a white corner that hides the ends of words. The Sticky Note shape in a note's shape menu is whole again too.
 - Notes the agent draws are in Slatebox's own lettering, or in a font Slatebox has. Before, most browsers showed them in their own default lettering.
 - A diagram's first note is a short title. Before, it could hold your whole request in the agent's words.
+- When a request doesn't say what to draw, a short question from the agent reaches you, however the agent sends it.
 
 ## [2.70.18] - 2026-12-24
 

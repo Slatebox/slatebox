@@ -14,6 +14,7 @@ import { chosenShapeAbort } from './shape-abort.mjs'
 import { auditRejection } from './rejection.mjs'
 import { aiDeadlineMessage } from './ai-deadline.mjs'
 import { answerCut, effortFor, lessEffort, unusableAnswer } from './effort.mjs'
+import { shortQuestion } from './generation-response.mjs'
 import { fallbackFits, forFallback, ownFallback, providerFailureKind } from './ai-fallback.mjs'
 import utils from '../../../imports/api/common/utils'
 import {
@@ -491,6 +492,14 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
     const { message, toolCall, usage } = normalized
     if (toolCall) calledTool = true
     const cut = answerCut(response)
+    // a new slate's first drawing (askOnce) answered with one short question in plain text: it reaches the person, as one
+    // inside the call does
+    if (aiOpts.askOnce && !toolCall && !cut && shortQuestion(message?.content)) {
+      await recordProviderTelemetry({
+        aiOpts, capSent, user, provider, model, status: 'success', duration: Date.now() - requestStartedAt, responseStatus, usage, errCount: errs,
+      })
+      return { json: { content: [], arguments: JSON.stringify({ suggestion: message.content.trim() }) }, message, toolCall, provider, model, usage, errs }
+    }
     const validationError = aiOpts.validateResponse?.({
       message,
       toolCall,

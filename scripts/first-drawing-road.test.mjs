@@ -16,6 +16,10 @@ const ANSWERS = {
   // the thinking took the whole answer (TEST, 2026-12-24)
   silent: ['length', { role: 'assistant', content: '' }],
   broken: ['stop', call(WHOLE.slice(0, 40))],
+  question: ['stop', call(JSON.stringify({ notes: [], suggestion: 'What should the diagram show?' }))],
+  // the same question outside the call, and an outline, both in plain text
+  asks: ['stop', { role: 'assistant', content: 'What should the diagram show?' }],
+  outline: ['stop', { role: 'assistant', content: 'Here is an outline:\n1. Tea in China\n2. Tea in Lisbon\nShall I draw it?' }],
 }
 let answers = []
 const seen = []
@@ -135,3 +139,25 @@ for (const kind of KINDS) {
     assert.match(lastWords(seen[0]), /your whole answer is one call of the respond function/)
   })
 }
+
+for (const kind of KINDS) for (const how of ['question', 'asks']) {
+  test(`${kind._id}: one short question back (${how === 'asks' ? 'in plain text' : 'in the call'}) reaches the person, asked and charged once`, async () => {
+    await ask({ isConversation: { id: kind._id }, functions: structuredClone(kind.ai.decisionTree.inline.functions), function_call: null }, how)
+    const rows = await db.aiContent.find({ abort: true, aiDerived: true }).toArray()
+    assert.deepEqual(rows.map((row) => [row.text, row.answered]), [['What should the diagram show?', true]])
+    assert.deepEqual([seen.length, charged], [1, ['person']])
+    assert.equal((await db.messages.find({ userId: 'ai' }).toArray()).filter((row) => row.text === 'What should the diagram show?').length, 1)
+  })
+}
+
+test('an outline in plain text is no question, even when it ends with one', async () => {
+  assert.deepEqual(await draw('outline'), { asked: 1, person: 1, told: [UNUSABLE] })
+})
+
+test('the words a first drawing is asked with allow one short question, and nothing else outside the notes', async () => {
+  const { DRAW_NOW, shortQuestion } = await import('../web/app/server/methods/ai/generation-response.mjs')
+  assert.match(DRAW_NOW, /no outline and no introduction\. The only exception: when the request does not say what the drawing is about, .*one short question in suggestion instead\.$/)
+  assert.equal(DRAW_NOW.match(/question|exception|unless|except /gi).length, 2)
+  for (const yes of ['What should it show?', ' Was soll das Diagramm zeigen? ', '図は何についてですか？', 'ما موضوع الرسم؟']) assert.equal(shortQuestion(yes), true, yes)
+  for (const no of ['Here is your plan.', 'Intro\nWhat next?', '1. Tea 2. Milk. Ready?', '- Tea - Milk?', `${'long '.repeat(50)}?`, '', null, 7]) assert.equal(shortQuestion(no), false, String(no))
+})
