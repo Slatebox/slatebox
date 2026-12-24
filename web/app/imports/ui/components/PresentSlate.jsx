@@ -69,7 +69,7 @@ import { hasStyleOriginal, isBakedDeck, ownLayout, ownNotesOf, playableDeck, pla
 import { layoutOfNodes, wordless } from '../../api/common/slate-layout-core.mjs'
 import { carried, isHiddenLine, withoutMarks } from '../../api/common/hidden-lines.mjs'
 import { keptByHand } from '../../api/common/refinement-words.mjs'
-import { missingNotes, sameOrient, stageCopy, whenDrawn } from './presentations/stageCopy.mjs'
+import { missingNotes, sameOrient, stageCopy, stageOf, whenDrawn } from './presentations/stageCopy.mjs'
 import { useCleanStage } from './presentations/useCleanStage.js'
 import { showReverted } from './presentations/revertedStage.mjs'
 import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
@@ -433,11 +433,14 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           // Back in a live session this tab leads: the deck everyone is following, as it is.
           marked.current = false
           const resumed = styledDeckOf(resume.deck)
+          // (one without a style that played on the live canvas goes on there, 3D being on: liveDeckLook)
+          const staged = !resumed && resume.deck.stage && solidsHere() ? stageOf(slate, resume.deck.viewpoints) : null
           setCurPresentation((prev) => ({
             ...prev,
             presentationName: resume.deck.name || fallback.name,
-            deckLook: resumed?.look ?? null,
-            viewpoints: resumed?.viewpoints ?? processViewpoints(reconcileViewpoints(resume.deck.viewpoints, preziData, scenes, { keep: true }), preziData),
+            ...(staged && { slateJSON: staged.slateJSON }),
+            deckLook: resumed?.look ?? (staged && { deck: staged.deck, direction: null, style: staged.deck.style }),
+            viewpoints: resumed?.viewpoints ?? staged?.deck.steps ?? processViewpoints(reconcileViewpoints(resume.deck.viewpoints, preziData, scenes, { keep: true }), preziData),
           }))
           return
         }
@@ -507,7 +510,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           }
           const fieldsOf = stepFields(viewpoints)
           // Followers get the deck with its look, and compose it over their own drawing of the slate.
-          live?.onDeck({ name, viewpoints: viewpoints.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, ...fieldsOf(step) })), ...(look ? { style: look.style, direction: withoutMarks(look.direction) } : {}) })
+          live?.onDeck({ name, viewpoints: viewpoints.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, ...fieldsOf(step) })), ...(look ? { style: look.style, direction: withoutMarks(look.direction), ...(solidsHere() && { stage: true }) } : {}) })
           return
         }
 

@@ -1,4 +1,5 @@
 import { hiddenNotes, withoutHidden } from '../../common/hiddenNotes.mjs'
+import { playableDeck } from './presentationBake.mjs'
 
 // The copy of a slate the live stage plays (never saved back): every note on the canvas, the notes
 // a board draws (its lanes and cards) included. The saved document leaves those out (the engine's
@@ -19,6 +20,12 @@ export function cleanCopy(copy, slate) {
   return JSON.stringify({ ...json, nodes: json.nodes.map((node) => kept.get(node.options.id) ?? placeOf(node.options)) })
 }
 const placeOf = ({ id, xPos, yPos, width, height }) => ({ options: { id, xPos, yPos, width, height, text: '', backgroundColor: 'transparent', borderWidth: 0, opacity: 0 }, relationships: { associations: [] } })
+/** A followed deck's steps (they carry no look of their own) on the live canvas, over this page's own copy of the slate. → { slateJSON, deck }, or null */
+export function stageOf(slate, viewpoints) {
+  const slateJSON = stageCopy(slate)
+  const deck = slateJSON && playableDeck({ viewpoints, slateJSON })
+  return deck ? { slateJSON, deck } : null
+}
 function copyOf(slate) {
   const engine = slate?.v2 ?? slate
   try {

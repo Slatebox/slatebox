@@ -11,6 +11,7 @@ import { workshopScenes } from './workshopScenes.mjs'
 import { stageCopy } from './stageCopy.mjs'
 import { useCleanStage } from './useCleanStage.js'
 import { currentPresentation } from '../../jotai/atoms'
+import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { isBakedDeck, playableDeck } from './presentationBake.mjs'
 import { boardStyleOf, isTrivialLayout } from './presentationPlan.mjs'
 import MadeWithSlatebox from '../MadeWithSlatebox'
@@ -46,7 +47,8 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
       }
       // A deck with a look plays on a live canvas over this person's copy of the slate, as the
       // presenter's does: a worn style is on the slate itself; the player draws nothing of its own.
-      const looks = isBakedDeck(deck.deck) || Boolean(deck.direction?.steps)
+      // So does one without a style where the presenter's is there too, 3D being on (deck.stage: liveDeckLook).
+      const looks = isBakedDeck(deck.deck) || Boolean(deck.direction?.steps) || Boolean(deck.stage && solidsHere())
       let copy = null
       copy = looks ? stageCopy(slate) : null
       let styled = null

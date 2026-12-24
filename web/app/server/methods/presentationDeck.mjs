@@ -534,8 +534,12 @@ ${text({ text: `${style.name} · made with Slatebox`, x: 70, y: 580, size: 24, f
 </svg>`
 }
 
-/** The live session's deck, with its look: what a follower needs to play it as the presenter does. */
-export function liveDeckLook(input) {
+/**
+ * The live session's deck, with its look: what a follower needs to play it as the presenter does. Where 3D is on, a talk
+ * that plays on the live canvas without a style (after Revert to original) says so, `stage`, and no more: its direction's
+ * words may quote a note a board still hides, and no follower reads them.
+ */
+export function liveDeckLook(input, { solids = solidsHere() } = {}) {
   const style = input?.style ? cleanStyleRef(input.style) : null
   let direction = null
   if (input?.direction && typeof input.direction === 'object') {
@@ -544,7 +548,8 @@ export function liveDeckLook(input) {
     // what is kept is only the fields a follower's player reads, with safe picture links.
     if (text.length <= 60_000) direction = sanitizeDirectionShape(JSON.parse(text))
   }
-  return style && direction ? { style, direction } : {}
+  if (style && direction) return { style, direction }
+  return solids && (input?.stage === true || Array.isArray(input?.direction?.steps)) ? { stage: true } : {}
 }
 
 /**

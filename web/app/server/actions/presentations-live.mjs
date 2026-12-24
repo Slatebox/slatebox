@@ -17,6 +17,7 @@ import { commandLiveSession, visibleLiveSession } from '../methods/live-presenta
 import { decksWithoutHidden } from '../methods/hidden-decks.mjs'
 import { playedDeckOf } from './presentations.mjs'
 import { stepFields } from '../../imports/api/common/presentation-lift.mjs'
+import { isBakedDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 
 // The core's refusals, as the API says them.
 const REFUSALS = {
@@ -50,7 +51,9 @@ export function liveDeckFrom(row) {
   }))
   const style = row?.style || row?.deck?.style || null
   const direction = row?.direction || null
-  return { name: typeof row?.name === 'string' ? row.name : '', viewpoints, ...(style && direction && { style, direction }) }
+  // (without a style: whether the person's own Present plays it on the live canvas, liveDeckLook)
+  const stage = isBakedDeck(row?.deck) || Boolean(direction?.steps)
+  return { name: typeof row?.name === 'string' ? row.name : '', viewpoints, ...(style && direction ? { style, direction } : stage && { stage }) }
 }
 
 const session = {
