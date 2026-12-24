@@ -159,15 +159,20 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   const phoneContext = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })
   const phone = await phoneContext.newPage()
   await signOnIn(phone, owner)
-  // a second person of the team, signed in through its sign-on in a browser of their own; they left the team since
-  // (it is deleted only once nobody else is in it), and their session the sign-on made is still open
+  // a second person of the team, signed in through its sign-on in a browser of their own; the owner removed them since
+  // (a team is deleted only once nobody else is in it; this server has one team per account, so nobody leaves by
+  // themselves), and the session the sign-on made for them is still open
   const otherContext = await browser.newContext({ viewport: WIDE })
   const other = await otherContext.newPage()
   const otherEmail = `colleague@${owner.email.split('@')[1]}`
   await signOnIn(other, owner, { nameId: `colleague-${run}-sub`, email: otherEmail })
   const otherId = await other.evaluate(() => window.Meteor.userId())
-  expect((await db.collection('users').findOne({ _id: otherId })).teams?.some((t) => t.orgId === owner.orgId && !t.leftAt), 'joined through the sign-on').toBe(true)
-  await other.evaluate(async (orgId) => { await window.Meteor.callAsync('teams.leave', orgId) }, owner.orgId)
+  const joined = await db.collection('users').findOne({ _id: otherId })
+  expect(joined.orgId === owner.orgId || Boolean(joined.teams?.some((t) => t.orgId === owner.orgId)), 'joined through the sign-on').toBe(true)
+  // as the team page's window does it: what removing them does, then the removal with what it showed
+  const preview = await owner.person.call('organizations.removalPreview', otherId, owner.orgId)
+  expect(preview.account, 'their account stays').toBe('kept')
+  await owner.person.call('organizations.removeMember', otherId, { teamId: owner.orgId, slateCount: preview.slateCount, account: preview.account, projectCount: preview.projects?.length ?? 0 })
   await other.goto(`${ORIGIN}/`)
   await other.waitForFunction(() => Boolean(window.Meteor?.userId?.()), null, { timeout: 60000 })
   expect(await other.evaluate(() => window.Meteor.userId()), 'the second person is signed in').toBe(otherId)
