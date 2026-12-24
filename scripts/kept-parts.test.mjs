@@ -18,7 +18,7 @@ Object.assign(meteor.Meteor, { userId: () => 'ben', loggingIn: () => false, stat
 const listeners = { addEventListener() {}, removeEventListener() {} }
 Object.assign(globalThis, { window: globalThis, document: { ...listeners, querySelector: () => null, documentElement: { classList: { contains: () => false } } } }, listeners)
 const { editsOf, openKept, saveUnsaved, seatSays, sendKept, unsavedNotice } = await import('../web/app/imports/api/client/offlineCanvas.js')
-const { nameSave } = await import('../web/app/imports/api/client/saveSlateLite.js')
+const { leaveSaveOf, nameSave } = await import('../web/app/imports/api/client/saveSlateLite.js')
 const { savePatch, saveBaseOf } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
 const { saveNativeSlate } = await import('../web/app/server/methods/native-slate-save.mjs')
 const { createSlateSaveCore } = await import('../web/app/server/slate-save-core.mjs')
@@ -144,11 +144,13 @@ test('what waited before is saved too, each once: the page\'s own is kept anew, 
   one.rewords(one.nodes[1], 'B, reworded')
   await open.sessionEnded()
   const kept = await one.waits()
-  assert.equal(kept.length, 2)
+  // the page's, the other tab's, and the card's words, which only add a note
+  assert.equal(kept.length, 3)
+  assert.deepEqual(kept.map((entry) => { const { changed, added } = savePatch(entry.saveBase, entry.slate); return [changed.map((one) => one.id), added.map((note) => note.options.text)] }).sort(), [[[], ['A, on the card']], [['b'], []], [['c'], []]])
   // an older page still open may send them as they are: each holds every note, and takes none away
   for (const entry of kept) assert.deepEqual(savePatch(entry.saveBase, entry.slate).removed, [])
   const { answer, saves } = await opensAgain(server, one.key)
-  assert.deepEqual([saves.length, answer.sent, answer.refused], [2, true, undefined])
+  assert.deepEqual([saves.length, answer.sent, answer.refused], [3, true, undefined])
   assert.deepEqual(textsOn(server), ['A', 'B, reworded', 'C, in another tab', 'D', 'A, on the card'])
   assert.equal((await opensAgain(server, one.key)).saves.length, 0)
 })
@@ -218,4 +220,76 @@ test('a card\'s words are their writer\'s own, also after someone else replaced 
     if (way === 'session') await open.sessionEnded(); else { seatSays(one.key, 'none'); await settle() }
     assert.ok((await one.waits()).flatMap(wordsOf).includes('A, on the card'), way)
   }
+})
+
+test('the page\'s last save as it goes comes after a card\'s words were kept: they are still saved, once', async (t) => {
+  newStore()
+  const server = newServer(['a', 'b'].map((id) => mk(id)), { board: true })
+  const one = await page(t, server, { draft: 'A, on the card', board: true })
+  one.rewords(one.nodes[1], 'B, reworded')
+  await open.sessionEnded()
+  await server.save(leaveSaveOf({ slate: one.slate, routeKey: 'share1', hasLocalEdit: true }).input)
+  await opensAgain(server, one.key)
+  assert.deepEqual(textsOn(server), ['A', 'B, reworded', 'A, on the card'])
+  assert.equal((await opensAgain(server, one.key)).saves.length, 0)
+})
+
+test('a save under way arrives, and a teammate rewords that note before what was kept is sent: the teammate\'s words stay', async (t) => {
+  newStore()
+  const server = newServer(['a', 'b'].map((id) => mk(id)), { board: true })
+  const one = await page(t, server, { draft: 'A, on the card', board: true })
+  one.rewords(one.nodes[1], 'B, reworded')
+  const underWay = leaveSaveOf({ slate: one.slate, routeKey: 'share1', hasLocalEdit: true })
+  await open.sessionEnded()
+  await server.save(underWay.input)
+  server.board.nodes[1].options.text = 'B, by a teammate'
+  server.board.revision += 1
+  const { saves } = await opensAgain(server, one.key)
+  assert.equal(saves.length, 1)
+  assert.deepEqual(textsOn(server), ['A', 'B, by a teammate', 'A, on the card'])
+})
+
+test('the right to edit ends: a card\'s words are offered with the rest, the slate named once, and once more when it is opened', async (t) => {
+  newStore()
+  const server = newServer(['a', 'b'].map((id) => mk(id)), { board: true })
+  const one = await page(t, server, { draft: 'A, on the card', board: true })
+  one.rewords(one.nodes[1], 'B, reworded')
+  seatSays(one.key, 'none')
+  await settle()
+  const ended = one.told.filter(([what]) => what === 'ended')
+  assert.deepEqual([ended.length, ended[0][1].length, ended[0][2].kept], [1, 1, true])
+  const written = /^Plan, .* UTC\n\n(Notes you added\n- A, on the card\n\n?|Notes you reworded\n- B, reworded\n {2}\(before: B\)\n\n?){2}$/
+  assert.match(waitingAsText(ended[0][1]), written)
+  const kept = await one.waits()
+  assert.deepEqual([kept.length, kept.every((entry) => Boolean(entry.refused))], [2, true])
+  assert.match(waitingAsText(kept), written)
+  assert.deepEqual(textsOn(server), ['A', 'B'])
+})
+
+test('they may edit after all: a card\'s words are offered at once, and wait no longer', async (t) => {
+  newStore()
+  const server = newServer(['a', 'b'].map((id) => mk(id)), { board: true })
+  let answer = null
+  const one = await page(t, server, { draft: 'A, on the card', board: true, look: async () => answer })
+  seatSays(one.key, 'none')
+  await settle()
+  answer = openedOf(server)
+  seatSays(one.key, 'write')
+  await settle()
+  const [, entries] = one.told.find(([what]) => what === 'back')
+  assert.deepEqual(entries.map(wordsOf), [['A, on the card']])
+  assert.deepEqual((await one.waits()).filter((entry) => !entry.sent), [])
+  assert.equal((await opensAgain(server, one.key)).saves.length, 0)
+})
+
+test('one of the two could not be kept: that is said', async (t) => {
+  newStore()
+  const server = newServer(['a', 'b'].map((id) => mk(id)), { board: true })
+  const one = await page(t, server, { draft: 'A, on the card', board: true })
+  one.rewords(one.nodes[1], 'B, reworded')
+  const { keepPending } = store
+  store.keepPending = async (entry) => (wordsOf(entry).includes('A, on the card') ? false : keepPending(entry))
+  seatSays(one.key, 'none')
+  await settle()
+  assert.equal(one.told.find(([what]) => what === 'ended')[2].kept, false)
 })

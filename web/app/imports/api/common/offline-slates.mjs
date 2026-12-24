@@ -334,6 +334,7 @@ const asKept = entry => (!entry.sent && isPart(entry) ? { ...entry, partial: tru
 /** What waits for a slate in words, for a person to keep when it cannot be saved: the notes they wrote, changed and deleted. */
 export function waitingAsText(entries) {
   const lines = []
+  let named = null
   for (const entry of entries) {
     const patch = changesOf(entry) ?? { changed: [], added: entry.slate.nodes ?? [], removed: [] }
     const words = note => String(note?.options?.text ?? '').trim() || '(a note with no words)'
@@ -341,7 +342,10 @@ export function waitingAsText(entries) {
     const reworded = patch.changed.filter(one => one.paths.includes('options.text'))
     const moved = patch.changed.length - reworded.length
     const part = (title, list) => { if (list.length) lines.push(title, ...list.map(text => `- ${text.replace(/\n/g, '\n  ')}`), '') }
-    lines.push(`${entry.slate.options?.name || 'Untitled slate'}, ${new Date(entry.at).toISOString().slice(0, 16).replace('T', ' ')} UTC`, '')
+    // (a slate's name once, for what was kept of it at one time)
+    const name = `${entry.slate.options?.name || 'Untitled slate'}, ${new Date(entry.at).toISOString().slice(0, 16).replace('T', ' ')} UTC`
+    if (name !== named) lines.push(name, '')
+    named = name
     part('Notes you added', patch.added.map(words))
     part('Notes you reworded', reworded.map(one => `${words(one.note)}\n(before: ${was(one.id) || 'no words'})`))
     part('Notes you deleted', patch.removed.map(id => was(id) || '(a note with no words)'))

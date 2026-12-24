@@ -18,7 +18,7 @@ import {
 } from '../common/offline-slates.mjs'
 import { leftHere } from '../common/left-here.mjs'
 import { SLATE_CLOSED, stillOpen, takenDown } from '../common/slate-closed.mjs'
-import { saveBaseOf } from '../common/slate-save-patch.mjs'
+import { newSaveName, saveBaseOf } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
 import { settlePaintedName } from '../common/own-slate-names.mjs'
 import { withValues } from '../common/room-check.mjs'
@@ -36,6 +36,7 @@ const ANSWER_LATE_MS = 4000
 const SEND_LIMIT_MS = 15000
 // This page among the tabs that may keep changes to one slate.
 const PAGE = Math.random().toString(36).slice(2, 10)
+const ofThisPage = entry => entry.page === PAGE || Boolean(entry.page?.startsWith(`${PAGE}-`))
 
 // What this page knows of each slate's kept changes:
 //   access   what its person may do there, when the slate is one that is kept on the device (keepsOffline)
@@ -474,12 +475,20 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   let seat = null
   // what they were writing on a board's card: a card's words go through the board, so these are only offered to keep
   let cards = []
-  // (the page's own save of the slate has not the words of a card in it: what is kept with them goes by another name)
-  const nameWith = (slate, extra) => nameSave(slate, extra.length ? `${slate.exportJSON()}${JSON.stringify(extra)}` : slate.exportJSON())
   // the words of a note that was just closed are this person's own
-  const theirOwn = (extra) => {
-    if (extra.touched) editsOf(key).mine({ type: 'onNodeTextChanged', data: extra.touched })
-    if (extra.length) editsOf(key).mine({ type: 'onNodeAdded', data: { nodeOptions: extra.map(note => note.options) } })
+  const theirOwn = ({ touched }) => { if (touched) editsOf(key).mine({ type: 'onNodeTextChanged', data: touched }) }
+  // Keeps what they wrote on the slate (`own`), under the name the page's own save of it goes by, and the words of a card beside
+  // it: an entry of its own that only adds them, with a name no save of the page goes by. Answers whether all of it is kept.
+  const keepOwn = async (userId, slate, own, extra) => {
+    const keeps = []
+    const keep = (entry) => keeps.push(quietly(deviceSlates.keepPending({ key, userId, access: place.access, ...entry })))
+    if (own && changesContent(own)) keep({ slate: own.slate, saveBase: own.saveBase, page: PAGE, takes: takesOf(place), ...nameSave(slate, slate.exportJSON()) })
+    if (extra.length) {
+      const exported = exportForSave(slate)
+      const saveId = newSaveName()
+      keep({ slate: { ...exported, nodes: [...exported.nodes, ...extra] }, saveBase: saveBaseOf(exported), page: `${PAGE}-${saveId}`, saveId })
+    }
+    return (await Promise.all(keeps)).every(Boolean)
   }
   const later = (ms) => { clearTimeout(timer); if (!stopped) timer = setTimeout(attempt, ms) } // eslint-disable-line no-use-before-define
   // look(), asked again when no answer comes; undefined when none came at all
@@ -534,21 +543,21 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     if (stopped) return
     const userId = whose(place)
     const open = slate && !takenDown(slate)
-    const exported = open ? exportForSave(slate) : null
-    if (open && extra.length) exported.nodes = [...exported.nodes, ...extra]
-    const now = open && slate.saveBase ? ownOnly({ slate: exported, saveBase: slate.saveBase, at: Date.now() }, editsOf(key).state) : null
+    const now = open && slate.saveBase ? ownOnly({ slate: exportForSave(slate), saveBase: slate.saveBase, at: Date.now() }, editsOf(key).state) : null
     mine = now && changesContent(now) ? [now] : []
     cards = [...extra]
+    // (told as one, a card's words with the rest)
+    const wrote = now && extra.length ? [{ ...now, slate: { ...now.slate, nodes: [...now.slate.nodes, ...extra] } }] : mine
     let kept = false
-    if (userId && mine.length && !ownerLeft(place)) {
-      kept = Boolean(await quietly(deviceSlates.keepPending({ key, userId, slate: now.slate, saveBase: now.saveBase, page: PAGE, takes: takesOf(place), access: place.access, ...nameWith(slate, extra) })))
+    if (userId && wrote.length && !ownerLeft(place)) {
+      kept = await keepOwn(userId, slate, now, extra)
     }
     if (userId) await quietly(deviceSlates.refuse(key, userId, 'no right to edit'))
     Object.assign(place, { owes: false })
     unkept(place, false)
     if (stopped) return
     const left = answer?.inTrash ? 'trash' : access(answer)
-    tell('ended', mine, { kept: kept && hasIndexedDB(), access: left })
+    tell('ended', wrote, { kept: kept && hasIndexedDB(), access: left })
     if (answer !== undefined || left === null) { lost(answer ?? null); return }
     // view only, by the server's own word: the page stays, and learns the rest (comments too, say) when it is answered
     onLost()
@@ -557,7 +566,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
       const heard = await inTime(look()) // eslint-disable-line no-await-in-loop
       if (heard === undefined) continue
       if (stopped || !ended || mayEdit(heard)) return
-      if (!heard?.slateBase || heard.inTrash) tell('ended', mine, { kept: kept && hasIndexedDB(), access: heard?.inTrash ? 'trash' : null })
+      if (!heard?.slateBase || heard.inTrash) tell('ended', wrote, { kept: kept && hasIndexedDB(), access: heard?.inTrash ? 'trash' : null })
       lost(heard)
       return
     }
@@ -606,11 +615,14 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
       if (stopped || !slate || takenDown(slate)) return
       await replaceInOwnStep(slate.v2 ?? slate, exportForSave(slate), 'offline-changes', takenAway(key))
       try { stillOpen(slate); if (changedSince(slate.saveBase, exportForSave(slate))) await save() } catch (error) { place.owes = true; await failed(error); return } // eslint-disable-line no-use-before-define
-      const userId = deviceUserId()
-      if (userId) for (const entry of (await quietly(deviceSlates.waits(key, userId))) ?? []) if (entry.refused && entry.page === PAGE) await quietly(deviceSlates.taken(entry)) // eslint-disable-line no-await-in-loop
     }
     const written = cards
     cards = []
+    // (what this page kept of it, a card's words too, no longer waits)
+    const userId = deviceUserId()
+    if (userId && (waiting.length || written.length)) {
+      for (const entry of (await quietly(deviceSlates.waits(key, userId))) ?? []) if (entry.refused && ofThisPage(entry)) await quietly(deviceSlates.taken(entry)) // eslint-disable-line no-await-in-loop
+    }
     const base = { options: {}, nodes: [] }
     tell('back', written.length ? [{ slate: { ...base, options: slate.options?.name ? { name: slate.options.name } : {}, nodes: written }, saveBase: saveBaseOf(base), at: Date.now() }] : [], { saved: waiting.length > 0 && !written.length })
   }
@@ -730,10 +742,8 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     if (!userId || stopped || ended || signingOut() || leftHere(userId) || ownerLeft(place) || !slate?.saveBase || !mayWrite()) return
     const extra = closeNote(slate)
     theirOwn(extra)
-    const entry = { slate: exportForSave(slate), saveBase: slate.saveBase, at: Date.now() }
-    if (extra.length) entry.slate.nodes = [...entry.slate.nodes, ...extra]
-    const own = ownOnly(entry, editsOf(key).state)
-    if (changesContent(own)) await quietly(deviceSlates.keepPending({ key, userId, slate: own.slate, saveBase: own.saveBase, page: PAGE, takes: takesOf(place), access: place.access, ...nameWith(slate, extra) }))
+    const own = ownOnly({ slate: exportForSave(slate), saveBase: slate.saveBase, at: Date.now() }, editsOf(key).state)
+    await keepOwn(userId, slate, own, extra)
   }
   function sessionEnded() {
     if (!ending) ending = keepLastWords()
