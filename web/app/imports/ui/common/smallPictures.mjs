@@ -14,8 +14,19 @@ import { closeJpeg } from './closeJpeg.mjs'
 /** The engine's own grain tile, in pixels (utils/grain: GRAIN_TILE). */
 export const GRAIN_TILE = 240
 
-/** How many pixels wide the repeated tile is: as much of the slate as the canvas's shows at full size, never fewer than it has. */
-export const grainSide = (scale) => GRAIN_TILE * Math.max(1, Math.round(scale))
+/**
+ * The widest tile, in pixels, and the largest scale that has one. A tile goes into the SVG as text, and Firefox takes far
+ * longer to open an SVG the more text it holds: 0.4 s with a tile of 720 pixels, 1.1 s with 960, 13 s with 1,920 and
+ * 53 s with 2,880. A talk's step that frames one small note is drawn at 11 pixels per slate unit, a close-up at more.
+ */
+export const GRAIN_MOST = Object.freeze({ side: 720, scale: 4 })
+
+/**
+ * How many pixels wide the repeated tile is: as much of the slate as the canvas's shows at full size (three quarters of it at
+ * 4x), never fewer pixels than it has. 0 at a larger scale, where a tile would show too little of the slate not to be seen
+ * to repeat: the grain is then the engine's own filter.
+ */
+export const grainSide = (scale) => (scale > GRAIN_MOST.scale ? 0 : Math.min(GRAIN_MOST.side, GRAIN_TILE * Math.max(1, Math.round(scale))))
 
 const GRAIN_FILTER = /<filter id="sb-export-grain"[^>]*>[\s\S]*?<\/filter>/
 const GRAIN_RECT = /<rect\b[^>]*\bdata-background-grain\b[^>]*>/
@@ -46,7 +57,8 @@ async function drawnTile(svg, side) {
 
 /**
  * The engine's SVG for a picture of `scale` pixels per slate unit, its grain (if any) one repeated tile. The tile is whole
- * pixels wide and starts where the picture does, so every repeat is the same to the pixel. tile: draws it (tests).
+ * pixels wide and starts where the picture does, so every repeat is the same to the pixel. As it was at a scale too large
+ * for a tile (grainSide). tile: draws it (tests).
  */
 export async function repeatedGrain(svg, scale, { tile = drawnTile } = {}) {
   const filter = GRAIN_FILTER.exec(svg)?.[0], rect = GRAIN_RECT.exec(svg)?.[0]
@@ -54,6 +66,7 @@ export async function repeatedGrain(svg, scale, { tile = drawnTile } = {}) {
   const [frequency, seed, x, y] = [numberOf(filter, 'baseFrequency'), numberOf(filter, 'seed') || 0, numberOf(rect, 'x'), numberOf(rect, 'y')]
   if (![frequency, x, y].every(Number.isFinite) || !(frequency > 0)) return svg
   const side = grainSide(scale), units = side / scale
+  if (!side) return svg
   let picture
   try {
     picture = await tile(grainTileSvg({ frequency, seed }, scale, side), side)

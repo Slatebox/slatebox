@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { deflateSync } from 'node:zlib'
 import { crc32, readZip } from '../web/app/server/diagram-import/zip.mjs'
 import { closeJpeg } from '../web/app/imports/ui/common/closeJpeg.mjs'
-import { grainSide, LIGHT, lightPicture, packedPng, pngRows, repeatedGrain } from '../web/app/imports/ui/common/smallPictures.mjs'
+import { GRAIN_MOST, grainSide, LIGHT, lightPicture, packedPng, pngRows, repeatedGrain } from '../web/app/imports/ui/common/smallPictures.mjs'
 import { drawPng, slatePng } from '../web/app/imports/ui/common/slatePicture.mjs'
 import { deckPdfBytes, deckPptxBytes, deckSlideImages, PNG_MAIL_BYTES, presentationSteps, smallerPngWords } from '../web/app/imports/ui/components/slate/slatePdf.js'
 import { takeOffStyle, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
@@ -148,6 +148,39 @@ test('drawPng draws the repeated grain, and a slate without grain is drawn from 
   const without = slateSvg(1000, 700, { grain: false })
   assert.equal(await repeatedGrain(without, 2), without)
   assert.equal(await repeatedGrain(slateSvg(1000, 700), 2, { tile: async () => { throw new Error('not drawn') } }), slateSvg(1000, 700), 'a tile that cannot be drawn: the grain as it was')
+})
+
+// Firefox opens an SVG the more slowly the more text it holds: 53 s for one of 18 MB, which a step on one small note made
+// (2026-12-24). The time itself is not measured here, what makes it is.
+test('a talk that comes close to a small note gives the browser no larger an SVG than one that does not, and every slide keeps its grain', async (t) => {
+  browser(t)
+  const opened = [], real = URL.createObjectURL
+  URL.createObjectURL = (blob) => { opened.push(blob.size); return real.call(URL, blob) }
+  t.after(() => { URL.createObjectURL = real })
+  const drawn = []
+  const engine = { nodes: { allNodes: [] }, options: { containerStyle: { backgroundColor: '#fbf7ec' } }, svg: ({ frame } = {}) => {
+    const { x, y, width, height } = frame ?? { x: -140, y: -40, width: 4000, height: 2250 }
+    if (frame) drawn.push(2667 / width)
+    return slateSvg(width, height, { ground: '#fbf7ec' }).replaceAll('x="-140" y="-40"', `x="${x}" y="${y}"`).replace('viewBox="-140 -40', `viewBox="${x} ${y}`)
+  } }
+  const wide = [1000, 600, 300, 60, 10]
+  const making = deckSlideImages(engine, wide.map((width) => ({ box: { x: 200, y: 200, width, height: width / 2 }, camera: { fill: 0.6 }, deep: width === 10, hide: [] })))
+  await making.catch(() => {})
+  opened.forEach((size, i) => assert.ok(size < 2e6, `the step on ${wide[i]} units: an SVG of ${(size / 1e6).toFixed(1)} MB`))
+  const slides = await making
+  assert.equal(opened.length, wide.length)
+  assert.ok(drawn[0] < 2.5 && drawn[3] > 10 && drawn[4] > 50, `drawn at ${drawn.map((s) => s.toFixed(1))} pixels a unit`)
+  for (const [i, { image }] of slides.entries()) assert.ok((await sharp(Buffer.from(image.split(',')[1], 'base64')).stats()).channels[1].stdev > 0.3, `slide ${i + 1} has its grain`)
+})
+
+test('past 4x a PNG is the engine\'s own drawing, written by the browser; 4x still has its tile', async (t) => {
+  browser(t)
+  const svg = slateSvg(200, 120)
+  assert.deepEqual([0.5, 1, 2, 3, 4].map(grainSide), [240, 240, 480, 720, 720], '4x is the largest size in Export')
+  for (const scale of [GRAIN_MOST.scale + 0.01, 8, 16.07, 400]) assert.equal(await repeatedGrain(svg, scale, { tile: () => assert.fail('no tile is drawn') }), svg, `${scale}x`)
+  assert.notEqual(await repeatedGrain(svg, 4), svg)
+  const [four, five] = await Promise.all([4, 5].map(async (scale) => sharp(Buffer.from(await (await drawPng(svg, { scale, asBinary: true })).arrayBuffer())).metadata()))
+  assert.deepEqual([four.width, four.hasAlpha, five.width, five.hasAlpha], [800, false, 1000, true], 'written here at 4x, by the browser (with its see-through part) at 5x')
 })
 
 test('a PNG written here holds the very pixels drawn, repeated or not; one that is see-through is left to the browser', async (t) => {

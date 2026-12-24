@@ -371,7 +371,8 @@ export async function drawPng(svg, { scale = 2, background = '#ffffff', alpha = 
     URL.revokeObjectURL(url)
   }
   // (never one that is see-through: the background was filled in above)
-  const packed = !alpha && hasGrain(svg) ? await packedPng(canvas, grainSide(scale)).catch(() => null) : null
+  const repeats = !alpha && hasGrain(svg) ? grainSide(scale) : 0
+  const packed = repeats ? await packedPng(canvas, repeats).catch(() => null) : null
   if (packed && !asBinary) {
     const address = await blobToDataUrl(packed)
     if (address) return base64 ? address.split(',')[1] : address
