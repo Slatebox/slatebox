@@ -48,6 +48,8 @@ export default function Team() {
       subtitle: `It becomes your current ${lower}. Your other ${lower}s and their slates stay as they are; switch between them from your account menu.`,
     })
   }
+  // the link in an invitation mail, for somebody who is in a team already: the invitation first, then their team
+  if (org && params.get('invitations') === '1') return page(<><Box sx={{ mb: 2, '&:empty': { display: 'none' } }}><TeamInvitations /></Box><ManageOrganization /></>)
   if (org) return page(<ManageOrganization />)
   // in a team whose details have not arrived yet: wait, never flash "Create your team"
   if (!meReady || user?.orgId) {

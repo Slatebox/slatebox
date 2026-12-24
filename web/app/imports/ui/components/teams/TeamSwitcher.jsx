@@ -4,7 +4,8 @@
 //                      make another team
 //   HeaderTeamSwitcher the current team's name in the header (every page outside a slate: Team
 //                      slates, Manage team, Team settings, billing): a menu of the teams
-//   TeamInvitations    the team page of someone in no team: the invitations waiting for them, first
+//   TeamInvitations    the team page of someone in no team, or opened from an invitation's mail: the invitations waiting
+//                      for them, first
 // The first two appear only where people may be in more than one team (Meteor.settings.public.teams.multi), but an invitation
 // to someone in no team shows everywhere: one who was removed, or left, comes back this way.
 // A switch reloads the page, so nothing of the team before stays on screen (a slate's page goes
@@ -97,7 +98,7 @@ function useInvitationActions(refresh) {
   return { busy, error, act, accept, decline }
 }
 
-/** The invitations waiting for someone in no team, on the team page; nothing when there are none. */
+/** The invitations waiting for someone, on the team page; nothing when there are none. */
 export function TeamInvitations() {
   const { mine, refresh } = useMyTeams(mayHaveInvitation())
   const { busy, error, accept, decline } = useInvitationActions(refresh)

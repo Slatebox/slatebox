@@ -103,6 +103,13 @@ test('back at an app\'s connection, the person is asked as before: only its butt
   assert.match(developer, /const \{ consentPath \} = await Meteor\.callAsync\(CONSTANTS\.methods\.oauth\.updateAccess,[\s\S]{0,120}?window\.location\.assign\(consentPath\)/)
 })
 
+test('back from signing in, the invitation is on the page, also for somebody who is in a team already', () => {
+  const team = read('imports/ui/pages/Team.jsx')
+  const invited = team.indexOf("if (org && params.get('invitations') === '1') return page(<><Box sx={{ mb: 2, '&:empty': { display: 'none' } }}><TeamInvitations /></Box><ManageOrganization /></>)")
+  assert.ok(invited > 0 && invited < team.indexOf('if (org) return page(<ManageOrganization />)'), 'in a team: the invitation, then the team')
+  assert.match(team, /\{!blocked && <TeamInvitations \/>\}/, 'in no team')
+})
+
 test('the pages do it: the team route asks, the sign-in page says what waits, the mail\'s address goes with the place', () => {
   const routes = read('imports/ui/SBRoutes.jsx')
   assert.match(routes, /path="\/team"\n\s+element=\{<TeamRoute \/>\}/)
