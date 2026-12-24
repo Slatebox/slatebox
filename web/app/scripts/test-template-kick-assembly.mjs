@@ -201,20 +201,25 @@ assert.ok(
   'kick must carry the category set'
 )
 
-// B) unloaded → loud abort, and the message must name the leftovers
+// B) unloaded → loud abort: the log names the leftovers, the person reads a plain sentence without them
 calls.length = 0
 captured = null
+const warned = []
+const realWarn = console.warn
+console.warn = (...parts) => warned.push(parts.map(String).join(' '))
 const resB = await initAIConversation({
   slate: bareSlate,
   intention: structuredClone(intention),
   result: { ...wizardResult },
   uploadedFiles: [],
-})
+}).finally(() => { console.warn = realWarn })
 assert.ok(resB.abort, 'Scenario B must abort (no contentless kick)')
+assert.equal(captured, null, 'nothing may be sent to the model')
 assert.ok(
-  /unresolved placeholders: \{\{/.test(resB.abortMessage || ''),
-  `abort must name leftovers, got: ${resB.abortMessage}`
+  warned.some((line) => line.startsWith('[kickAbort]') && /"leftover":"\{\{/.test(line)),
+  `the log must name the leftovers, got: ${warned.join(' | ')}`
 )
+assert.ok(resB.abortMessage?.trim() && !/\{\{|placeholder/i.test(resB.abortMessage), `the person reads a plain sentence, got: ${resB.abortMessage}`)
 
 console.log(
   'PASS: loaded-template kickoff assembles clean (no {{ leakage); unloaded aborts loudly.'
