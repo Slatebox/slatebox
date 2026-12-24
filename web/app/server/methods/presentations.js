@@ -915,7 +915,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
       row = { ...row, ...change }
     }
   }
-  return { row, automatic: made.automatic, trivial: Boolean(made.trivial), reason: made.reason || '' }
+  return { row, automatic: made.automatic, trivial: Boolean(made.trivial), reason: made.reason || '', wears: slate.options?.style?.id ?? null }
 }
 
 /**

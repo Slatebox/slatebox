@@ -8,7 +8,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { STYLE_IDS, cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
+import { STYLE_IDS, STYLES, cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { MAX_REFINEMENT_CHARS } from '../methods/presentationRequest.mjs'
 import { LAYOUTS } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { wearDeckOnSlate, wornSlateSet } from '../methods/presentationDeck.mjs'
@@ -16,7 +16,7 @@ import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { showAgent } from './slate-operations.mjs'
-import { picturesShowCaptions, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { isBakedDeck, picturesShowCaptions, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { drawnSlate } from './slate-view.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
 import { DECK_FORMATS, exportDeckFile } from '../common/slate-export.mjs'
@@ -366,6 +366,15 @@ async function createDeck(principal, input, ctx) {
   return makeDeck(principal, input, ctx)
 }
 
+// A style is chosen for a deck when it is made, and shows once the slate wears it: the answer says so, or an agent
+// tells its person about a look they do not see.
+function unwornStyle({ row, wears }) {
+  const id = row.style?.id
+  if (!id || wears === id || isBakedDeck(row.deck)) return ''
+  const name = STYLES[id]?.name ?? id
+  return `The ${name} style is chosen but does not show yet: the presentation plays in the slate's own look until someone picks ${name} under "Wear a style" while presenting, which puts the style on the slate.`
+}
+
 async function makeDeck(principal, input, { deps, mode, now }) {
   const preview = mode === 'preview'
   const source = input.shareId === undefined ? await drawDeckSource(principal, input, { deps, mode, now }) : null
@@ -393,7 +402,7 @@ async function makeDeck(principal, input, { deps, mode, now }) {
     url: shareId ? (source?.url ?? new URL('/canvas/' + encodeURIComponent(shareId), deps.appOrigin()).href) : null,
     ...(source && { drawn: source.counts }),
     automatic: Boolean(made.automatic),
-    reason: made.reason || '',
+    reason: [made.reason, unwornStyle(made)].filter(Boolean).join(' '),
   }
 }
 

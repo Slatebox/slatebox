@@ -149,6 +149,20 @@ test('a retried call with the same Idempotency-Key is answered with the first re
   assert.equal(asked.length, 1)
 })
 
+test('the answer says when the chosen style does not show yet, and only then', async () => {
+  const row = { _id: 'd', userId: 'ana', name: 'Plan', viewpoints: [{ nodeIds: ['a'], narrative: 'All of it' }] }
+  const answer = async (made) => {
+    const { registry, agent } = world({ createPresentation: async () => ({ automatic: false, reason: '', ...made }) })
+    return (await registry.run(agent('ana'), 'presentations.create', { shareId: 'mine' })).body
+  }
+  const chosen = await answer({ row: { ...row, style: { id: 'neon' } }, wears: null })
+  assert.equal(chosen.style, 'neon')
+  assert.match(chosen.reason, /^The Neon style is chosen but does not show yet: .* until someone picks Neon under "Wear a style" while presenting, which puts the style on the slate\.$/)
+  assert.match((await answer({ row: { ...row, style: { id: 'neon' } }, wears: 'calm' })).reason, /does not show yet/)
+  assert.equal((await answer({ row: { ...row, style: { id: 'neon' } }, wears: 'neon' })).reason, '')
+  assert.equal((await answer({ row: { ...row, style: null } })).reason, '')
+})
+
 test('when the AI cannot plan, the grouped plan comes back with the reason', async () => {
   const row = { _id: 'd', version: 1, viewpoints: [{ nodeIds: ['a'], narrative: 'Goal', layout: 'group' }], direction: null, style: null }
   const fallback = world({ createPresentation: async () => ({ row, automatic: true, reason: 'Slatebox took too long to plan this slate.' }) })
