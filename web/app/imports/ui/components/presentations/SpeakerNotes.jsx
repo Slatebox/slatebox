@@ -17,6 +17,9 @@ import { presenterClock, presenterView } from './speakerNotesView.mjs'
  * on the slate, never sent to people following a live presentation, never in the published deck.
  * The Slatebox agent drafts the notes when it plans the deck.
  */
+/** The held words without those of `step`. */
+const without = (step) => (all) => Object.fromEntries(Object.entries(all).filter(([at]) => Number(at) !== step))
+
 export default function SpeakerNotes({ shareId, presentationId, viewpoints, currentView, live = false, onClose }) {
   const [row, setRow] = useState(null)
   const [loaded, setLoaded] = useState(false)
@@ -26,9 +29,11 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
   const [started, setStarted] = useState(() => Date.now())
   const [now, setNow] = useState(() => Date.now())
   const editedStep = useRef(null)
-  // Refused because the step's notes were changed meanwhile (another tab, another person): what was typed stays with the step
-  // it was typed on, also when the presenter has moved on ({ [step]: { text, error } }); Open it again reads the deck as it
-  // is now, keeps the typed words in the box and shows what was saved meanwhile beside them (theirs).
+  // Words typed and not saved yet stay with the step they were typed on, also when the presenter has moved on, whatever the
+  // reason ({ [step]: { text, error, changed } }): refused because the step's notes were changed meanwhile (another tab,
+  // another person; changed: no save until Open it again, which reads the deck as it is now, keeps the typed words and shows
+  // what was saved meanwhile beside them, theirs), a save that failed otherwise (error: the next click away tries again), or
+  // words kept after Open it again that no click away has saved yet. A saved text leaves it.
   const [held, setHeld] = useState({})
   const heldRef = useRef(held)
   heldRef.current = held
@@ -39,6 +44,7 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
   useEffect(() => {
     let alive = true
     setLoaded(false)
+    setHeld({}) // (by step number, of this presentation alone)
     if (!presentationId || !shareId) return undefined
     Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId: shareId, asPublished: false })
       .then((got) => {
@@ -80,7 +86,8 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
       const there = now ? notesForSteps(now.viewpoints, now.speakerNotes)[currentView] || '' : ''
       keepTyped.current = Boolean(now) && there !== current
       setRow(now)
-      setHeld((all) => Object.fromEntries(Object.entries(all).filter(([step]) => Number(step) !== currentView)))
+      // (still not saved: kept with the step until a click away saves it)
+      setHeld((all) => ({ ...all, [currentView]: { text: draft } }))
       setTheirs(there)
       setError('')
     } catch (e) {
@@ -90,7 +97,8 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
 
   const save = async () => {
     const step = editedStep.current, text = draft, was = current
-    if (step == null || heldRef.current[step] || text.trim() === was.trim()) return
+    if (step == null || heldRef.current[step]?.changed) return
+    if (text.trim() === was.trim()) { if (heldRef.current[step]) setHeld(without(step)); return }
     setSaving(true)
     setError('')
     try {
@@ -99,12 +107,13 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
       // Kept as the server keeps them, read back with the deck.
       const got = await Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId: shareId, asPublished: false })
       if (editedStep.current === step) setTheirs(null)
+      setHeld((all) => (all[step]?.text === text ? without(step)(all) : all))
       setRow((got?.presentations || []).find((p) => p._id === presentationId) || row)
     } catch (e) {
       const message = e?.reason || e?.message || 'The notes could not be saved. Try again.'
       // (kept with the step it was typed on: the presenter may be on the next one by now)
-      if (e?.error === 'presentation_changed' || e?.error === 'presentation-changed') setHeld((all) => ({ ...all, [step]: { text, error: message } }))
-      else if (editedStep.current === step) setError(message)
+      const changed = e?.error === 'presentation_changed' || e?.error === 'presentation-changed'
+      setHeld((all) => ({ ...all, [step]: { text, error: message, changed } }))
     } finally {
       setSaving(false)
     }
@@ -143,19 +152,19 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
           onBlur={save}
           placeholder="What you will say on this step"
           inputProps={{ maxLength: MAX_SPEAKER_NOTE_CHARS, 'aria-label': 'Speaker notes for this step', 'data-speaker-notes-text': '' }}
-          helperText={refused?.error || error || (saving ? 'Saving…' : hidden && !draft ? 'Hidden, not empty: it gives an answer a board still hides. It comes back once the board is answered.' : 'Saved when you click away.')}
-          error={Boolean(refused || error)}
+          helperText={refused?.error || error || (saving ? 'Saving…' : refused ? 'Not saved yet. It is saved when you click away.' : hidden && !draft ? 'Hidden, not empty: it gives an answer a board still hides. It comes back once the board is answered.' : 'Saved when you click away.')}
+          error={Boolean(refused?.error || error)}
         />
       ) : (
         <Typography variant="body2" color="text.secondary" data-speaker-notes-wait="">{view.message}</Typography>
       )}
-      {refused && (
+      {refused?.changed && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-speaker-notes-changed="">
           <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>Your words stay here.</Typography>
           <Button size="small" variant="outlined" onClick={openAgain}>Open it again</Button>
         </Box>
       )}
-      {view.editable && theirs !== null && !refused && (
+      {view.editable && theirs !== null && !refused?.changed && (
         <Typography variant="body2" color="text.secondary" data-speaker-notes-theirs="" sx={{ whiteSpace: 'pre-wrap', userSelect: 'text' }}>
           <strong>Saved meanwhile:</strong> {theirs || '(empty)'}. What you save now takes its place.
         </Typography>

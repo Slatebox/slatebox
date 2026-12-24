@@ -38,7 +38,7 @@ async function open() {
     row.speakerNotes = withNotes(steps, row.speakerNotes, [{ step, text }]); return {}
   }
   const root = createRoot(document.getElementById('host'))
-  const show = (currentView) => act(async () => { root.render(React.createElement(SpeakerNotes, { shareId: 's', presentationId: 'p1', viewpoints: steps, currentView, onClose() {} })) })
+  const show = (currentView, presentationId = 'p1') => act(async () => { root.render(React.createElement(SpeakerNotes, { shareId: 's', presentationId, viewpoints: steps, currentView, onClose() {} })) })
   await show(1); await wait(20)
   return { row, sent, show, close: () => act(async () => root.unmount()), said: () => notesForSteps(steps, row.speakerNotes) }
 }
@@ -88,4 +88,46 @@ test('nobody else: typed, Next, both kept', async () => {
   const t = await open()
   await type('MINE'); await act(async () => { box().blur() }); await t.show(2); await wait(150)
   assert.equal(t.said()[1], 'MINE'); await t.close()
+})
+
+test('typed, Next, the save fails for another reason (the server is busy): the words stay with their step, it says why, and the next click away saves them', async () => {
+  const t = await open(), good = Meteor.callAsync
+  Meteor.callAsync = async (name, input) => { if (name !== 'presentations.notes.set') return good(name, input); await new Promise((r) => { setTimeout(r, 60) }); throw Object.assign(new Error('x'), { error: 'too-many-requests', reason: 'Too many requests. Try again in a moment.' }) }
+  await type('MY LONG WORDS')
+  await act(async () => { box().blur() }); await t.show(2); await wait(150)
+  assert.equal(box().value, 'two', 'step 2 shows its own notes')
+  Meteor.callAsync = good
+  await t.show(1); await wait(50)
+  assert.equal(box().value, 'MY LONG WORDS', 'back on step 1, the typed words')
+  assert.match(text(), /Too many requests/)
+  assert.doesNotMatch(text(), /Open it again/, 'nothing to open again: nobody else changed it')
+  await act(async () => { box().focus() }); await act(async () => { box().blur() }); await wait(150)
+  assert.equal(t.said()[1], 'MY LONG WORDS'); await t.close()
+})
+
+test('refused, Open it again, then Next at once (no click in the box): the words stay with their step until a click away saves them', async () => {
+  const t = await open()
+  t.row.speakerNotes = withNotes(steps, t.row.speakerNotes, [{ step: 1, text: 'another tab on one' }])
+  await type('MY LONG WORDS'); await act(async () => { box().blur() }); await wait(150)
+  const button = [...document.querySelectorAll('button')].find((b) => /Open it again/.test(b.textContent))
+  await act(async () => { button.focus(); button.click() }); await wait(50)
+  await t.show(2); await wait(150)
+  assert.equal(box().value, 'two')
+  await t.show(1); await wait(50)
+  assert.equal(box().value, 'MY LONG WORDS', 'back on step 1, the typed words')
+  assert.match(text(), /Not saved yet/)
+  await act(async () => { box().focus() }); await act(async () => { box().blur() }); await wait(150)
+  assert.equal(t.said()[1], 'MY LONG WORDS')
+  assert.doesNotMatch(text(), /Not saved yet/); await t.close()
+})
+
+test('words held on a step stay with that presentation: another one shows its own notes on the same step', async () => {
+  const t = await open()
+  t.row.speakerNotes = withNotes(steps, t.row.speakerNotes, [{ step: 1, text: 'another tab on one' }])
+  await type('MY LONG WORDS'); await act(async () => { box().blur() }); await wait(150)
+  const good = Meteor.callAsync, other = { _id: 'p2', viewpoints: steps, speakerNotes: keepNotes(steps, ['z', 'o', 't', 'h']) }
+  Meteor.callAsync = async (name, input) => (name === 'presentations.notes.set' ? good(name, input) : { presentations: [structuredClone(t.row), structuredClone(other)] })
+  await t.show(1, 'p2'); await wait(50)
+  assert.equal(box().value, 'o')
+  assert.doesNotMatch(text(), /changed in the meantime|Your words stay here/); await t.close()
 })
