@@ -17,6 +17,7 @@ export const CALL_COPY = Object.freeze({
   movedToVoice: 'Video for this month is used up, so the call carries on as voice.',
   endingAllowance: (starter, pro = false) => `This call ends in 2 minutes. ${starter}'s ${pro ? 'Pro credits for calls' : 'free calls'} for this month are used up.`,
   noCamera: 'Your camera could not be turned on. The call carries on as voice. Please try again in a moment.',
+  justEnded: 'This call has just ended. Turn on Huddle again to start a new one.',
   endingAlone: 'This call ends in 2 minutes because nobody else is here.',
   starterNotice: (hours, pro = false) => `This call uses your ${pro ? 'Pro credits' : 'free calls'}: about ${hours} hours of four-person voice left this month.`,
 })
@@ -27,13 +28,14 @@ export const ROOM_SETTLE_MS = 10_000
 /**
  * Someone left the call: it ends when nobody is left in its room, instead of waiting out that room. While the call has just
  * changed rooms, the new one is empty only because its people are still on their way: then they are counted later. By that
- * time (again) the one who left is out of the count, so only an empty room ends the call.
+ * time (again) the one who left is out of the count, so only an empty room ends the call; and somebody who has just joined
+ * (lastJoinAt) gets the same time to reach the room.
  * count: () → how many are in the call's room, or null when the provider can't say. end: (present) → whether it ended the
  * call as it was read (not if it changed rooms or was charged meanwhile). later: (ms) asks again, with the call as it is then.
  * → 'ended' | 'open' | 'later'
  */
 export async function someoneLeft({ call, again = false, now = Date.now(), count, end, later }) {
-  const settled = Math.max(call.roomMovedAt || 0, call.videoFallbackAt || 0) + ROOM_SETTLE_MS
+  const settled = Math.max(call.roomMovedAt || 0, call.videoFallbackAt || 0, (again && call.lastJoinAt) || 0) + ROOM_SETTLE_MS
   if (now < settled) { later(settled - now); return 'later' }
   const present = await count()
   if (present === null || present > (again ? 0 : 1)) return 'open'

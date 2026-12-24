@@ -330,6 +330,28 @@ test('one person left alone in the new room stays in the call; a call everybody 
   assert.equal(nobody.call.state, 'ended')
 })
 
+test('everybody left as the call turned to video, and one comes back just as the empty room is counted: the call goes on for them', async () => {
+  // the count and the end are two questions to two servers: whoever joined between them is not in the count
+  let call = { ...open(), roomMovedAt: T0, lastJoinAt: T0 - MIN }
+  const waiting = []
+  const asked = (now, during = () => {}) => { const read = call; return someoneLeft({ call: read, again: true, now, count: async () => { during(); return 0 },
+    end: async () => { if (call.lastJoinAt !== read.lastJoinAt) return false; call = { ...call, state: 'ended' }; return true }, later: (ms) => waiting.push(ms) }) }
+  const now = T0 + ROOM_SETTLE_MS
+  assert.equal(await asked(now, () => { call = { ...call, lastJoinAt: now } }), 'later')
+  assert.equal(call.state, 'open')
+  // joined, and still on the way into the room: counted once they had time to get there
+  assert.equal(await asked(now + 2000, () => assert.fail('counted too early')), 'later')
+  assert.deepEqual(waiting, [ROOM_SETTLE_MS, ROOM_SETTLE_MS - 2000])
+  assert.equal(await asked(now + ROOM_SETTLE_MS), 'ended', 'they never arrived: it does not stay open for ever')
+  // a call one person opened and left at once still ends at once
+  assert.equal(await someoneLeft({ call: { ...open(), lastJoinAt: T0 }, now: T0 + 1000, count: async () => 0, end: async () => true, later() {} }), 'ended')
+  const { readFileSync } = await import('node:fs')
+  const method = readFileSync(new URL('../web/app/server/methods/daily.js', import.meta.url), 'utf8')
+  assert.match(method, /reason === 'left' && \{ lastJoinAt: call\.lastJoinAt \?\? null \}/)
+  assert.match(method, /_id: call\._id, state: 'open', \$or:[^\n]*\$addToSet: \{ participants: key \}, \$set: \{ lastJoinAt: Date\.now\(\) \}/)
+  assert.match(method, /if \(!added\) \{[\s\S]{0,260}huddle-ended/)
+})
+
 test('the call changes rooms while the old one is counted, or goes back to voice: not ended either', async () => {
   const slate = threePeople()
   for (const who of ['tim', 'ana', 'cy']) slate.leave(who)
@@ -345,7 +367,7 @@ test('the call changes rooms while the old one is counted, or goes back to voice
   assert.equal(await someoneLeft({ call: open(), now: T0, count: async () => null, end: async () => true, later() {} }), 'open')
   const { readFileSync } = await import('node:fs')
   const method = readFileSync(new URL('../web/app/server/methods/daily.js', import.meta.url), 'utf8')
-  assert.match(method, /state: 'open', lastTickAt: call\.lastTickAt, roomName: call\.roomName \}/)
+  assert.match(method, /state: 'open', lastTickAt: call\.lastTickAt, roomName: call\.roomName, /)
   assert.match(method, /mode: 'video', roomName, roomUrl,[^\n]*roomMovedAt: Date\.now\(\)/)
   assert.match(method, /later: \(ms\) => Meteor\.setTimeout\(\(\) => endIfLeft\(callId, true\)/)
 })

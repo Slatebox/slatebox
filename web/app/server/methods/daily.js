@@ -85,9 +85,10 @@ async function openCall({ grant, user, mode, now }) {
 // Ends an open call once and charges the minutes since its last tick. The update only
 // matches while no tick has run since the call was read, so those minutes are charged once,
 // and while the call is still in the room it was read in: a call that moved on is not over.
+// Nor is one that somebody joined since its people were counted.
 async function endOpenCall(call, { reason, presenceCount = null, now }) {
   const ended = await HuddleCalls.updateAsync(
-    { _id: call._id, state: 'open', lastTickAt: call.lastTickAt, roomName: call.roomName },
+    { _id: call._id, state: 'open', lastTickAt: call.lastTickAt, roomName: call.roomName, ...(reason === 'left' && { lastJoinAt: call.lastJoinAt ?? null }) },
     { $set: { state: 'ended', endedReason: reason, endedAt: now } },
   )
   if (!ended) return false
@@ -121,10 +122,12 @@ async function join({ shareId, mode } = {}) {
   const key = this.userId || 'connection:' + this.connection?.id
   const admitted = admit(call, key)
   if (!admitted.ok) throw new Meteor.Error('huddle-full', admitted.message)
-  if (!admitted.rejoin) {
-    // the 20-person cap holds across replicas: only add while slot 20 is free
-    const added = await HuddleCalls.updateAsync({ _id: call._id, state: 'open', $or: [{ participants: key }, { 'participants.19': { $exists: false } }] }, { $addToSet: { participants: key } })
-    if (!added) throw new Meteor.Error('huddle-full', CALL_COPY.full)
+  // the 20-person cap holds across replicas: only add while slot 20 is free
+  const added = await HuddleCalls.updateAsync({ _id: call._id, state: 'open', $or: [{ participants: key }, { 'participants.19': { $exists: false } }] }, { $addToSet: { participants: key }, $set: { lastJoinAt: Date.now() } })
+  if (!added) {
+    // the last one left in this very moment, and the call is over: nobody is let into a call that has ended
+    if (!await HuddleCalls.findOneAsync({ _id: call._id, state: 'open' })) throw new Meteor.Error('huddle-ended', CALL_COPY.justEnded)
+    throw new Meteor.Error('huddle-full', CALL_COPY.full)
   }
   let ownKey = null
   if (call.provider === 'own-key') ownKey = (await credentialsFor(call.keyOwner, 'daily')).apiKey
