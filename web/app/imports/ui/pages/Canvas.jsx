@@ -2734,7 +2734,7 @@ export default function Canvas() {
             {solidsHere() && boardLoaded && !overlayKind && !asEmbed && slate.current && (
               <React.Suspense fallback={null}>
                 <SolidButton key={slate.current.shareId ?? id} again={id} slate={slate.current} frame={selectionFrame} feed={solidFeed} phone={onPhone || phone}
-                  editable={barEditable} canExport={manageNow} copyable={viewerCanCopy({ isPublic: slate.current.options?.isPublic === true, allowCopy: slate.current.options?.allowCopy })} onOpenNote={(noteId) => { if (barEditable) slate.current?.v2?.getNode?.(noteId)?.editor?.startInline?.() }} />
+                  editable={barEditable} canExport={manageNow} copyable={viewerCanCopy({ isPublic: slate.current.options?.isPublic === true, allowCopy: slate.current.options?.allowCopy })} onOpenNote={(noteId) => { if (barEditable) slate.current?.v2?.getNode?.(noteId)?.editor?.startInline?.({ preventScroll: true }) }} />
               </React.Suspense>
             )}
             <Beside again={drawingLine}>

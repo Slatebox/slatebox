@@ -29,3 +29,5 @@ html[data-sb-solid] :is(.sb-add-dock, .sb-style-layer, .sb-style-layer *, .sb-in
 html[data-sb-solid] .sb-canvas-bar .sb-add { display: none; }
 /* The canvas is covered: once the camera rests it is not drawn at all. */
 html[data-sb-solid='open'] #slateCanvas > :not(.slatebox-zoom-slider, .sb-undo-redo, .sb-solid-switch) { visibility: hidden; }
+/* (but the words of a note that is being opened have the keyboard already, while 3D still glides to it) */
+html[data-sb-solid='open'] #slateCanvas .sb-inline-editor { visibility: visible; }

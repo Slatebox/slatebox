@@ -26,6 +26,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
   and how high, with numbers in the slate's own unit. Turn it off under **Look from**, **Grid**. Presentations, pictures and files don't
   have it.
 
+### Fixed
+
+- **A note you double-click in 3D opens in the middle of the screen in 2D,** close enough to read and clear of the bars, the
+  conversation and a phone's keyboard. You can type at once: no letter is lost while the view settles.
+
 ## [2.71.0] - 2026-12-24
 
 ### Highlights

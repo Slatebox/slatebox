@@ -7,9 +7,12 @@
 import { changedIds, learn, peersOf, sizeOf } from '../../../api/common/solids/page.mjs'
 import { suggestionOf, touchedBy } from '../../../api/common/solids/suggested.mjs'
 import { asShown, liveSlate } from './liveSlate.mjs'
+import { freeRoom, noteView } from './noteView.mjs'
 
 /** How long the way in takes (the engine's view.ts), and the way back. */
 export const OPEN_MS = 450, BACK_MS = 450
+/** The way back to a note that is opened: it also crosses the slate. */
+export const NOTE_MS = 600
 /** Someone else sees a drag of ours at most this often. */
 export const TELL_MS = 50
 /** A drag someone let go of stays drawn until the note itself has changed, and no longer than this. */
@@ -89,6 +92,16 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
     const seen = view.frame2d(), wide = v2.element?.clientWidth || seen.width, zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, wide / seen.width)), k = wide / zoom / seen.width
     return { x: seen.x + (seen.width * (1 - k)) / 2, y: seen.y + (seen.height * (1 - k)) / 2, width: seen.width * k, height: seen.height * k }
   }
+  /** 2D with this note in the middle of the free room; what 3D shows if the canvas has no such note. */
+  const onNote = (id, writes) => {
+    const seen = asSeen(), note = v2.getNode?.(id)?.options, now = sizeNow()
+    if (!note || !now.width || !now.height) return seen
+    return noteView({ note, seen: now.width / seen.width, left: from.width / startView.width || 1, size: { w: now.width, h: now.height }, ...freeRoom(v2.element, { writes }) })
+  }
+  const place = (frame) => { v2.canvas.viewbox(frame.x, frame.y, frame.width, frame.height); v2.frameViewChanged?.() }
+  /** While 3D glides to a note, a press on it does not take the keyboard from the note's words (a finger's tap sends a mouse press after it). */
+  const PRESSES = ['pointerdown', 'mousedown', 'wheel'], pass = (event) => { event.preventDefault(); event.stopPropagation() }
+  const holdKeyboard = () => { for (const type of PRESSES) host.addEventListener(type, pass, { capture: true, passive: false }) }
   const view = mount(host, {
     get slate() { return seen ? seen.shown : shownAs(live.get()) },
     get readOnly() { return !editable || Boolean(seen) },
@@ -218,6 +231,24 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
   // A note a board shows only once it is answered stands here the moment it is on the canvas.
   const stopHidden = live.watch(() => changed(null))
 
+  let leaving = null
+  async function goBack({ still = false, note = null, write = null } = {}) {
+    if (gone) return
+    asItIs()
+    const writes = Boolean(note && write && editable && v2.getNode?.(note)?.canEditTextInline?.())
+    const frame = note ? onNote(note, writes) : asLeft()
+    if (note) { holdKeyboard(); place(frame); if (writes) write(note) }
+    if (root && shown && !dark) {
+      // A camera that cannot be moved (the graphics are lost on the way) must not keep anyone in 3D.
+      try { await view.shot({ frame, turn: 0, tilt: 0, rise: 0, lens: 0, spread: 0 }, { ms: still ? 0 : note ? NOTE_MS : BACK_MS }) } catch { /* 2D is drawn at the same place all the same */ }
+      if (!note) v2.canvas.viewbox(frame.x, frame.y, frame.width, frame.height)
+    }
+    mark(null)
+    // The canvas is drawn again under the 3D view, which shows the same picture and stands still.
+    await frames(2)
+    api.destroy()
+  }
+
   const api = {
     /** Called after a change was read, for a page with no view to draw it (SolidPicture). */
     onChange: null,
@@ -273,27 +304,20 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
       showPeers()
       tell({ drag: ids ? { ids, ...change } : null }, !ids)
     },
-    /** Back to 2D: settles flat on the view the person left, then steps aside. `here`: on what is in view now, for a note opened from 3D. */
-    async leave({ still = false, here = false } = {}) {
-      if (gone) return
-      asItIs()
-      if (root && shown && !dark) {
-        const frame = here ? asSeen() : asLeft()
-        // A camera that cannot be moved (the graphics are lost on the way) must not keep anyone in 3D.
-        try { await view.shot({ frame, turn: 0, tilt: 0, rise: 0, lens: 0, spread: 0 }, { ms: still ? 0 : BACK_MS }) } catch { /* 2D is drawn at the same place all the same */ }
-        v2.canvas.viewbox(frame.x, frame.y, frame.width, frame.height)
-      }
-      mark(null)
-      // The canvas is drawn again under the 3D view, which shows the same picture and stands still.
-      await frames(2)
-      api.destroy()
-    },
+    /**
+     * Back to 2D: settles flat on the view the person left, then steps aside. `note`: a note opened from 3D, in the
+     * middle of what is free. 2D has its place at once, unseen under 3D, and `write(id)` opens its words there before the
+     * glide, if this person may write in it: in the press itself, as a phone's keyboard asks, and so every letter typed on
+     * the way is in them. Asked twice, it goes once.
+     */
+    leave: (how) => (leaving ??= goBack(how)),
     destroy() {
       if (gone) return
       gone = true
       cancelAnimationFrame(waiting)
       clearTimeout(kept)
       watch?.disconnect()
+      for (const type of PRESSES) host.removeEventListener(type, pass, true)
       if (typeof stopUndo === 'function') stopUndo()
       stopHidden()
       tell({ view: '2d', drag: null }, true)

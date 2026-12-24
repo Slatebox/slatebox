@@ -60,9 +60,8 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
 
   const close = useCallback(async ({ note = null, still = false } = {}) => {
     setSettled(false)
-    await session.current?.leave({ still, here: Boolean(note) })
+    await session.current?.leave({ still, note, write: calls.current.onOpenNote })
     calls.current.onClose()
-    if (note) calls.current.onOpenNote?.(note)
   }, [])
 
   useEffect(() => {
@@ -72,7 +71,8 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
     const keyed = () => host.current?.querySelector('.sbv:not([style*=hidden])') ?? stage.current
     const nowhere = (event) => {
       const { target } = event
-      if (document.documentElement.dataset.sbSolid !== 'open' || stage.current?.contains(target) || !(target === document.body || (v2.element.contains(target) && !target.closest('.sb-solid-switch')))) return
+      // (the words of a note that is being opened are 2D's already, while 3D still glides to it)
+      if (document.documentElement.dataset.sbSolid !== 'open' || target.closest?.('.sb-inline-editor') || stage.current?.contains(target) || !(target === document.body || (v2.element.contains(target) && !target.closest('.sb-solid-switch')))) return
       event.stopImmediatePropagation()
       if (!keyed()?.dispatchEvent(new KeyboardEvent('keydown', event))) event.preventDefault()
     }

@@ -14,6 +14,7 @@ import { presentPeople } from '../web/app/imports/api/common/presence.mjs'
 import { asShown, liveSlate } from '../web/app/imports/ui/components/solid/liveSlate.mjs'
 import { boardsSettled, boardStands } from '../web/app/imports/ui/common/boardPlaces.mjs'
 import { openSession } from '../web/app/imports/ui/components/solid/solidSession.mjs'
+import { NEAR, noteBox, noteView } from '../web/app/imports/ui/components/solid/noteView.mjs'
 import { hiddenSettled, hideInFiles } from '../web/app/imports/ui/common/hiddenNotes.mjs'
 
 const MM = { mmPerUnit: 0.1, unit: 'mm' }, NONE = { mmPerUnit: null, unit: 'mm' }
@@ -327,7 +328,7 @@ test('a stay in 3D: 2D’s tools step aside before the first frame, others see w
   } finally { Object.assign(globalThis, was) }
 })
 
-test('back in 2D: as it was left, as near in a window of another size, and on the note that is opened from 3D', async () => {
+test('back in 2D: as it was left, and as near in a window of another size', async () => {
   const left = async (how, resized) => {
     const page = await stay(PLATE), { session, v2 } = page
     try {
@@ -342,7 +343,69 @@ test('back in 2D: as it was left, as near in a window of another size, and on th
   const was = { x: 10, y: 20, width: 800, height: 500 }
   assert.deepEqual(await left(), was)
   assert.deepEqual(await left({}, { clientWidth: 800 }), { x: 210, y: 20, width: 400, height: 500 })
-  assert.deepEqual(await left({ here: true }), { x: 300, y: 200, width: 200, height: 125 })
+  assert.deepEqual(await left({ note: 'not on the canvas' }), { x: 300, y: 200, width: 200, height: 125 })
+})
+
+/** Where a view box puts the middle of a note on a canvas this wide, in pixels, and how near it is. */
+const onScreen = (view, options, size) => { const box = noteBox(options), zoom = size.w / view.width; return { x: (box.x + box.width / 2 - view.x) * zoom, y: (box.y + box.height / 2 - view.y) * zoom, wide: box.width * zoom, tall: box.height * zoom, zoom } }
+const near = (got, want) => { for (const key of Object.keys(want)) assert.ok(Math.abs(got[key] - want[key]) < 0.01, `${key}: ${got[key]}, not ${want[key]}`) }
+
+test('a note opened from 3D stands in the middle of the room that is free, close enough to read', () => {
+  const size = { w: 1200, h: 800 }, card = note('card', 3000, -900, 200, 100, { fontSize: 18 }), at = (more, options = card) => onScreen(noteView({ note: options, seen: 1, size, ...more }), options, more.size ?? size)
+  near(at({}), { x: 600, y: 400, zoom: 1 })
+  // as near as it was in 3D or in 2D; never further out than 60%, nor nearer than 150% unless it was
+  near(at({ seen: 0.2, left: 0.3 }), { zoom: 14 / 18 })
+  near(at({ seen: 0.2 }, { ...card, fontSize: 40 }), { zoom: NEAR.least })
+  near(at({ seen: 0.2, left: 1 }), { zoom: 1 })
+  near(at({ seen: 0.2, left: 4 }), { zoom: NEAR.most })
+  near(at({ seen: 3 }), { zoom: 3 })
+  near(at({ seen: 0.5 }, { ...card, fontSize: 4 }), { zoom: NEAR.most })
+  // clear of a bar along the foot, of a panel at the side, of a phone's keyboard
+  near(at({ covered: [{ x: 16, y: 740, width: 240, height: 40 }, { x: 1000, y: 740, width: 180, height: 40 }] }), { x: 600, y: 364 })
+  near(at({ covered: [{ x: 800, y: 0, width: 400, height: 800 }] }), { x: 394, y: 400 })
+  near(at({ size: { w: 390, h: 780 }, covered: [{ x: 0, y: 380, width: 390, height: 400 }] }), { x: 195, y: 184 })
+  // a note larger than the room is all in it
+  const long = at({ seen: 2, margin: { x: 32, y: 88 } }, { ...card, width: 6000, height: 90 }), big = at({ margin: { x: 32, y: 88 } }, { ...card, width: 900, height: 3000 })
+  near(long, { x: 600, y: 400, wide: 1136 })
+  near(big, { x: 600, y: 400, tall: 624 })
+  // turned, it turns about its own middle and takes the room it is seen to take
+  const turned = { ...card, width: 2000, height: 100, rotate: { rotationAngle: 90 } }
+  assert.deepEqual(Object.values(noteBox(turned)).map(Math.round), [3950, -1850, 100, 2000])
+  near(at({ margin: { x: 32, y: 88 } }, turned), { x: 600, y: 400, tall: 624 })
+  // a live note keeps x and y, a stored one xPos and yPos
+  near(onScreen(noteView({ note: { x: 40, y: 60, width: 10, height: 10 }, seen: 1, size }), note('n', 40, 60, 10, 10), size), { x: 600, y: 400 })
+})
+
+test('a note opened from 3D: 2D has its place and its words open before the glide, once, and only for who may write in it', async () => {
+  for (const [how, mayWrite, want] of [[{}, true, ['a']], [{ editable: false }, true, []], [{}, false, []]]) {
+    const page = await stay(PLATE, how), { session, v2, view } = page, wrote = [], glides = []
+    try {
+      document.querySelector('.sbv').dataset.state = 'still'
+      await page.settle(20)
+      v2.element.clientHeight = 1000
+      v2.element.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1600, bottom: 1000, width: 1600, height: 1000 })
+      Object.assign(window, { innerWidth: 1600, innerHeight: 1000 })
+      v2.getNode('disc').canEditTextInline = () => mayWrite
+      let arrive
+      session.view.shot = (to, { ms }) => { glides.push([to.frame, ms]); return new Promise((done) => { arrive = done }) }
+      const places = [], { viewbox } = v2.canvas
+      v2.canvas.viewbox = (...to) => { if (to.length) places.push(to); return viewbox(...to) }
+      const before = JSON.stringify(page.at.stored), gone = session.leave({ note: 'disc', write: (id) => { assert.equal(places.length, 1, 'the place first'); wrote.push(id) } })
+      // in the same turn as the press, with nothing waited for
+      assert.deepEqual(wrote, want.map(() => 'disc'))
+      near(onScreen(v2.box, PLATE.nodes[1].options, { w: 1600 }), { x: 800, y: 500, zoom: 4 })
+      assert.deepEqual(glides, [[v2.box, 600]])
+      // a finger's own mouse press, and one more tap or the 2D button on the way
+      const press = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      document.querySelector('.sbv').dispatchEvent(press)
+      assert.equal(press.defaultPrevented, true)
+      const again = session.leave()
+      arrive()
+      await Promise.all([gone, again])
+      assert.deepEqual([glides.length, places.length, wrote.length, document.querySelector('.sbv'), v2.gestures, JSON.stringify(page.at.stored)], [1, 1, want.length, null, [], before])
+      assert.ok(view)
+    } finally { page.end() }
+  }
 })
 
 test('Layers is offered for a few layers that can be read, never for a tower of cards', () => {
