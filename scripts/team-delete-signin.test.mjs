@@ -16,7 +16,9 @@ packages['accounts-base'].Accounts.validateLoginAttempt = (fn) => { loginRules.p
 const afterLogin = []
 packages['accounts-base'].Accounts.onLogin = (fn) => { afterLogin.push(fn); return { stop() {} } }
 const wallet = await import('../web/app/server/methods/wallet.js')
-meteor.mock('server/methods/wallet', { ...wallet, refundBalance: async () => ({ refundedCents: 0 }) })
+// the refund, made to fail when a test says so
+let refundFails = false
+meteor.mock('server/methods/wallet', { ...wallet, refundBalance: async () => { if (refundFails) throw new Error('the card network is down'); return { refundedCents: 0 } } })
 const recorder = await import('../web/app/server/audit/recorder.mjs')
 meteor.mock('server/audit/recorder', { ...recorder, audit: { ...recorder.audit, record: noop } })
 const { teamSsoOnly, socialSignInRefusal } = await import('../web/app/server/sso/index.js')
@@ -255,6 +257,34 @@ test('a deletion that stops half way is finished by the same owner\'s next try, 
   assert.equal(await db.organizations.findOne({ _id: 'T' }), null)
   assert.equal(await db.ssoConnections.findOne({ _id: 'conn-T' }), null)
   assert.ok((await db.scimTokens.findOne({ _id: 'tok-T' })).revokedAt)
+})
+
+test('a refund that fails changes nothing: the link, its session, the directory token and the window\'s words stay, and the next try names the ways in', async () => {
+  const session = (hashedToken, ssoConnectionId) => ({ hashedToken, when: new Date(), ...(ssoConnectionId && { ssoConnectionId }) })
+  await db.users.updateOne({ _id: 'olga' }, { $set: { 'services.resume.loginTokens': [session('hashed:s', 'conn-T')] } })
+  packages['accounts-base'].Accounts._setLoginToken = (userId, connection, token) => { meteor.loginToken(connection.id, token) }
+  meteor.loginToken('c', 'hashed:s')
+  try {
+    const before = await meteor.call('organizations.getCancellationImplications', as('olga'))
+    refundFails = true
+    try {
+      await assert.rejects(meteor.call('organizations.delete', as('olga')))
+    } finally {
+      refundFails = false
+    }
+    const olga = await person('olga')
+    assert.equal(olga.services.sso?.connectionId, 'conn-T', 'their link stays')
+    assert.equal(olga.services.resume.loginTokens.length, 1, 'their session stays')
+    assert.equal(await db.endedSessions.countDocuments({}), 0, 'no tab is told the team is gone')
+    assert.equal((await db.scimTokens.findOne({ _id: 'tok-T' })).revokedAt, null)
+    assert.deepEqual(await meteor.call('organizations.getCancellationImplications', as('olga')), before, 'the window says the same')
+    const answer = await meteor.call('organizations.delete', { ...as('olga'), setUserId: async () => {} })
+    assert.equal(answer.success, true, answer.reason)
+    assert.match(answer.reason, /Afterwards, sign in with /)
+  } finally {
+    meteor.loginToken('c', null)
+    delete packages['accounts-base'].Accounts._setLoginToken
+  }
 })
 
 test('a team deleted earlier: its link and its connection count as gone', async () => {

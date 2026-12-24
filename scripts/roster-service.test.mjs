@@ -1163,6 +1163,30 @@ test('a card of a class whose team was deleted: used before, and never used', as
   assert.equal((await w.service.signInWithCard(used)).userId, usedBy)
 })
 
+test('a card never used of a student with a class of a deleted team and another of a team here, or one still waiting for its team, signs in', async () => {
+  const w = world()
+  await seedPerson(w, 'teacher')
+  const me = { kind: 'person', userId: 'teacher' }
+  const made = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera\nNoah Khan', ages: 'under13', attest: true })
+  const { cards } = await w.service.cards(me, made.classId)
+  const [maya, noah] = cards.map((one) => ({ cardId: one.link.split('/c/card/')[1].split('#')[0], secret: one.link.split('#s=')[1] }))
+  const row = await w.stores.classes.findOne({ _id: made.classId })
+  // as rows whose account comes at their first sign-in
+  for (const { cardId } of [maya, noah]) {
+    const identity = await w.stores.identities.findOne({ _id: cardId })
+    await w.stores.users.deleteOne({ _id: identity.userId })
+    await w.stores.identities.updateOne({ _id: cardId }, { $set: { userId: null, createdByRoster: false } })
+  }
+  const externalId = async (card) => (await w.stores.identities.findOne({ _id: card.cardId })).externalId
+  // both on a class of a team that was deleted; Maya also on one of a team here, Noah on one still waiting for its team
+  await w.stores.classes.updateOne({ _id: made.classId }, { $set: { orgId: 'gone-team', studentIds: [await externalId(maya), await externalId(noah)] } })
+  const { _id, codeHash, qrHash, ...rest } = row // eslint-disable-line no-unused-vars
+  await w.stores.classes.insertOne({ ...rest, _id: 'second', orgId: row.orgId, studentIds: [await externalId(maya)] })
+  await w.stores.classes.insertOne({ ...rest, _id: 'third', orgId: null, studentIds: [await externalId(noah)] })
+  assert.ok((await w.service.signInWithCard(maya)).userId, 'one class of a team here is enough')
+  assert.ok((await w.service.signInWithCard(noah)).userId, 'a class waiting for its team is no gone team')
+})
+
 test('a card never used of a student on no class, or only on an archived class of a team that is here, still signs in', async () => {
   const w = world()
   await seedPerson(w, 'teacher')

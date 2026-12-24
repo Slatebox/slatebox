@@ -86,6 +86,12 @@ test('the tab that deleted its team keeps its own answer: a later "was deleted" 
   assert.equal(afterReloadWaiting(storage), false)
   sayAfterReload(storage, 'The team and your slates in it are removed. Afterwards, sign in with your password.')
   assert.equal(afterReloadWaiting(storage), true)
+  // a long sentence (a long team name and five ways in) is kept whole up to 400 letters
+  const long = `${'A'.repeat(150)} was deleted, and its single sign-on with it. ${'b'.repeat(200)}`
+  const kept = memory()
+  sayAfterReload(kept, long)
+  assert.equal(takeAfterReloadMessage(kept), long.slice(0, 400))
+  assert.ok(long.length > 300)
   assert.equal(afterReloadWaiting({ getItem: () => { throw new Error('private mode') } }), false)
   // the watcher and the page ask it before they say the shorter sentence
   assert.match(read('imports/ui/sso/sso.jsx'), /if \(ended && !afterReloadWaiting\(window\.sessionStorage\)\) sayAfterReload\(window\.sessionStorage, message\.error\.reason\)/)
