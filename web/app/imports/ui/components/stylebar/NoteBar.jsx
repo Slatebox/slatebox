@@ -34,6 +34,7 @@ const LineIcon = () => <svg viewBox="0 0 24 24" aria-hidden className="sb-line-i
 const LINE_TIP = 'Draw a line from this note: click a note to connect to it, or anywhere on the canvas to leave the end free. Esc cancels.'
 import CONSTANTS from '../../../api/common/constants'
 import defaultShapes from '../node/defaultShapes'
+import noteOutline from '../node/noteOutline.mjs'
 import {
   SIZES, sizeChoice, sizePackage, selectionStyle, barControls, moreRows, panelsStillShown, fillPackages, borderPackages,
   textColourPackage, alignPackage, shapePackage, customShapePackage, fontPackage, boldPackage, effectPackage, animationPackage,
@@ -196,7 +197,7 @@ function ShapePanel({ onShape, onRegister, onCustom, onDescribe, onPack, onPictu
       <div className="sb-shapes" role="group" aria-label="Shapes">
         {defaultShapes.map((s, i) => (
           <BarButton key={s.key} label={s.name} data-autofocus={i === 0 ? '' : undefined}
-            onClick={() => onShape({ path: s.path, hint: s.key })}><ShapeIcon path={s.path} /></BarButton>
+            onClick={() => onShape({ path: noteOutline(s), hint: s.key })}><ShapeIcon path={s.path} /></BarButton>
         ))}
       </div>
       {onCustom && <RecentShapes onCustom={onCustom} />}

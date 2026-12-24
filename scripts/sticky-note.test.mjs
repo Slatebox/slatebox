@@ -123,3 +123,25 @@ test('the engine\'s sticky preset (exec/MCP add_nodes preset "sticky") is the sa
   assert.match(sticky, /shape: "roundedrectangle"/)
   assert.match(sticky, /effect: "postItNote"/)
 })
+
+// The tile's icon has its fold as a second piece: handed over as a note's outline, the fold was a hole over the words
+// (drawn notes, from 2026-11-24 on).
+const { default: defaultShapes } = await import('../web/app/imports/ui/components/node/defaultShapes.js')
+const { default: noteOutline } = await import('../web/app/imports/ui/components/node/noteOutline.mjs')
+const { default: KINDS } = await import('../web/app/server/methods/ai/generation-kinds-data.mjs')
+const { adhocKind } = await import('../web/app/imports/api/common/adhoc-kind.mjs')
+const pieces = (path) => path.match(/m/gi).length
+
+test('no default shape gives a note an outline with a hole in it', () => {
+  for (const shape of defaultShapes) assert.equal(pieces(noteOutline(shape)), 1, shape.key)
+  const sticky = defaultShapes.find((s) => s.key === 'stickyNote')
+  const rounded = defaultShapes.find((s) => s.key === 'roundedRect')
+  assert.equal(noteOutline(sticky), pieces(sticky.path) === 1 ? sticky.path : rounded.path)
+  assert.equal(noteOutline(rounded), rounded.path)
+})
+
+test('every shape a kind names for the notes it draws is a default shape', () => {
+  const named = JSON.stringify([KINDS, adhocKind()]).match(/"defaultShapes":\{[^}]*\}/g).flatMap((found) => Object.values(JSON.parse(`{${found}}`).defaultShapes))
+  assert.ok(named.includes('stickyNote'))
+  for (const key of named) assert.ok(defaultShapes.some((s) => s.key === key), key)
+})

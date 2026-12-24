@@ -14,6 +14,7 @@ import CONSTANTS from '../../../imports/api/common/constants'
 import { AIContent, Messages } from '../../../imports/api/common/models'
 
 import defaultShapes from '../../../imports/ui/components/node/defaultShapes'
+import noteOutline from '../../../imports/ui/components/node/noteOutline.mjs'
 import req from './req'
 import { picturesOpen, searchGoogleImages } from '../images'
 import getNounPaths from './getNounPaths'
@@ -100,7 +101,7 @@ async function converse(aiOpts, skynet) {
           aiOpts.defaultShapes[pendingNode.isCategory ? 'category' : 'note']
       )
       if (def) {
-        nouns.push(def.path)
+        nouns.push(noteOutline(def))
       }
     }
     // add an icon for category nodes

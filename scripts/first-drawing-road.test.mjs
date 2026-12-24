@@ -103,6 +103,15 @@ test('a drawing is asked for once and drawn', async () => {
   assert.equal(await db.aiContent.countDocuments({ nodeId: { $exists: true } }), 1)
 })
 
+test('a drawn note has an outline in one piece, whichever default shape its kind names', async () => {
+  for (const note of ['stickyNote', 'circle', 'rect']) {
+    await db.aiContent.deleteMany({})
+    await ask({ isConversation: { id: 'timeline-visualizer' }, functions: [RESPOND], function_call: null, defaultShapes: { category: 'circle', note } }, 'drawn')
+    const { nouns } = await db.aiContent.findOne({ nodeId: { $exists: true } })
+    assert.deepEqual([nouns.length, nouns[0].match(/m/gi).length], [1, 1], note)
+  }
+})
+
 // Two timelines of ten were answered with their outline in words (TEST, 2026-12-24): nothing named the tool.
 const lastWords = (request) => String(request.messages.at(-1).content?.[0]?.text ?? request.messages.at(-1).content)
 for (const kind of KINDS) {
