@@ -29,6 +29,7 @@ import { exactCheck } from './design-words.mjs'
 import { ogCardMeasure } from '../methods/presentationCard.mjs'
 import { textArea } from '../../imports/api/common/architecture/geometry.mjs'
 import { pageFields } from '../../imports/api/common/design/pages.mjs'
+import { boardAreas } from '../actions/beside-boards.mjs'
 
 export const PAGE_ID = 'design-page'
 /** The space between what is on the slate already and the page. */
@@ -45,10 +46,10 @@ const boxOf = (node) => {
 }
 const wordsOf = (node) => String(node?.options?.text ?? '').trim()
 
-/** Where a new page goes on a slate, and its id: beside everything on it, an earlier design keeping its own page. */
+/** Where a new page goes on a slate, and its id: beside everything on it, its boards too (they are not among its notes), an earlier design keeping its own page. */
 function placeOn(board) {
   const nodes = board?.nodes || []
-  const boxes = nodes.map(boxOf).filter(Boolean)
+  const boxes = [...nodes.map(boxOf).filter(Boolean), ...boardAreas(board)]
   const taken = (id) => nodes.some((node) => String(node?.options?.id ?? '').startsWith(id))
   let id = PAGE_ID
   for (let n = 2; taken(id); n += 1) id = `${PAGE_ID}-of${n}`

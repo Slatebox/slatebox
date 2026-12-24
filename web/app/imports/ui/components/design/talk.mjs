@@ -171,12 +171,12 @@ export function createDesignTalk(host) {
       const page = pageOf(at, found.target)
       if (!out.takes.length) return { reply: 'I have no other for that. Say a color, a font or a feeling.' }
       if (!page) return land([out.takes[0].ops], { ...out, say: `${out.takes[0].name}. Say “another” for a different one.` }, { turn, found })
-      const items = takesBeside(at.nodes, page, out.takes.map((take) => ({ ...take, also: paletteWords[take.id] ?? [] }))).map((one, i) => (out.takes[i]?.words ? { ...one, words: out.takes[i].words } : one))
+      const items = takesBeside(around(at.nodes), page, out.takes.map((take) => ({ ...take, also: paletteWords[take.id] ?? [] }))).map((one, i) => (out.takes[i]?.words ? { ...one, words: out.takes[i].words } : one))
       setChoice({ turn, source: 'ops', phase: 'choose', items, chosen: null, message, found, yours: page.box, texts: textsOf(at.nodes, out.takes.flatMap(({ ops }) => ops)), seen: [...(found.input.skip ?? []), ...out.takes.map(({ id }) => id)] })
       return { reply: out.say, attach: { type: 'design' } }
     }
     if (out.ops?.length && out.lands === 'keep') {
-      const items = keepShown(at.nodes, out.ops, out.pages ?? [pageOf(at, found.target)?.id].filter(Boolean))
+      const items = keepShown(around(at.nodes), out.ops, out.pages ?? [pageOf(at, found.target)?.id].filter(Boolean))
       setChoice({ turn, source: 'keep', phase: 'choose', items, chosen: null, message, found, ops: out.ops, say: out.say, yours: null, removes: ['remove', 'removePage'].includes(found.id) })
       return { reply: `${out.say.replace(/ (?:is|are) gone\.(?=$| The .* still ha(?:s|ve) it\.$)/, ': take that out?')} ${items.length ? 'It waits for your Keep.' : 'Say “do it”, or press Keep.'}`, attach: { type: 'design' } }
     }
@@ -188,6 +188,8 @@ export function createDesignTalk(host) {
     const ids = new Set(ops.filter((op) => op.changes?.text !== undefined).flatMap((op) => op.target.ids))
     return Object.fromEntries(optionsOf(nodes).filter((o) => ids.has(o.id)).map((o) => [o.id, o.text]))
   }
+  /** The slate's notes and what its boards draw, which are not among them: what a new page stands beside. */
+  const around = (nodes) => [...nodes, ...(host.boards?.() ?? [])]
   const pageOf = ({ pages }, target) => pages.find(({ id }) => id === target?.page) ?? pages.find((page) => target?.ids?.some((id) => id === page.id || page.parts.some((o) => o.id === id))) ?? null
 
   /** Onto the slate as one step to undo. */
@@ -270,7 +272,7 @@ export function createDesignTalk(host) {
     if (!page) return { reply: 'That page is gone, so the drawing went with it.' }
     const placed = new Map((drawing.on.placed ?? []).map((one) => [one.candidateId, one.operations]))
     const takes = drawing.candidates.filter((one) => placed.has(one.candidateId)).slice(-3).map((one) => ({ id: one.candidateId, name: one.title, ops: placed.get(one.candidateId) }))
-    const items = takesBeside(at.nodes, page, takes).map((one, i) => ({ ...one, name: takes.filter(({ name }) => name === one.name).length > 1 ? `${one.name} ${i + 1}` : one.name }))
+    const items = takesBeside(around(at.nodes), page, takes).map((one, i) => ({ ...one, name: takes.filter(({ name }) => name === one.name).length > 1 ? `${one.name} ${i + 1}` : one.name }))
     if (!items.length) return { reply: 'That drawing does not fit on the page. Say it another way.' }
     setChoice({ turn, source: 'drawing', id: shown.id, picked: drawing.picked, phase: 'choose', items, chosen: null, message, yours: page.box, target: page.id, own: Boolean(drawing.own) })
     return { reply: items.length > 1 ? 'Here they are, on your page, beside yours. Which one? Or say what to change.' : 'Here it is, on your page, beside yours. Use it, or say what to change.', attach: { type: 'design' } }
@@ -478,7 +480,7 @@ export function createDesignTalk(host) {
     const back = last?.others
     if (!back) return { reply: 'There are no others to bring back.', turn }
     const nodes = host.nodes()
-    const items = back.source === 'ops' ? takesBeside(nodes, pageOf(here(), back.found.target) ?? { box: back.yours, parts: [] }, back.items.map(({ key, name, also, ops }) => ({ id: key, name, also, ops }))) : rowBeside(nodes, back.items)
+    const items = back.source === 'ops' ? takesBeside(around(nodes), pageOf(here(), back.found.target) ?? { box: back.yours, parts: [] }, back.items.map(({ key, name, also, ops }) => ({ id: key, name, also, ops }))) : rowBeside(around(nodes), back.items)
     if (!items.length) return { reply: 'That page is gone, so they went with it.', turn: last.turn }
     last = { ...last, others: null }
     setChoice({ ...back, turn: turn ?? back.turn, phase: 'choose', items, chosen: null })
@@ -504,7 +506,7 @@ export function createDesignTalk(host) {
     }
     if (!found.length) return null
     const items = []
-    for (const one of rowBeside([{ options: { xPos: 0, yPos: 0, width: 1, height: 1 } }, ...nodes], found)) items.push(shownAs(one, await dressed(lib, one, [], one.page), []))
+    for (const one of rowBeside([{ options: { xPos: 0, yPos: 0, width: 1, height: 1 } }, ...around(nodes)], found)) items.push(shownAs(one, await dressed(lib, one, [], one.page), []))
     setChoice({ turn, source: 'ready', phase: 'choose', items, chosen: null, message, yours: null, agent })
     return { reply: `${why} Change anything by hand. Small changes work here too: “make it warmer”.${SIDES.includes(kind) ? ` You see the front. ${kind === 'card' ? 'The other sides come' : 'The back comes'} with it.` : ''}${kind === 'logo' ? ` ${LOGO}` : ''}`, attach: { type: 'design' } }
   }
@@ -577,7 +579,7 @@ export function createDesignTalk(host) {
   }
   async function landReady(item, { turn, others, then }) {
     const lib = await host.starters(), nodes = host.nodes()
-    const [placed] = rowBeside(nodes, [item]), asked = item.asked ?? [], out = await dressed(lib, item, asked, nodes.length ? placed.page : item.page)
+    const all = around(nodes), [placed] = rowBeside(all, [item]), asked = item.asked ?? [], out = await dressed(lib, item, asked, all.length ? placed.page : item.page)
     const ids = readPages(out.nodes).map(({ id }) => id), left = leftOf(item, out.nodes), { worded } = item
     // (what was said since is on it: only what still is not there is named)
     const told = asked.length ? (left.length || worded.cut ? lib.toldOf({ filled: true, missing: [], added: [], left: (worded.left ?? []).filter((words) => left.includes(words)), looks: (worded.looks ?? []).filter((words) => left.includes(words)), cut: worded.cut }) : 'Say what else to change.')

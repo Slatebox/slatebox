@@ -126,7 +126,8 @@ const WARNINGS={
 }
 
 export default function NativeCanvasConversation({shareId,board,onClose,onKeep,onKeeping=null,onPreview,onStay=null,readNodes,readSelection=null,readFrame=null,about=null,selection:frame=null,slateNow=null,library=null,canEdit=false,isOwner=false,mayEdit=false}) {
-  const {useDesignTalk,useMakeTurn,settledDesign,firstAsk,followRun,paneMessage,paneNext,DOOR}=held.ask ?? NO_ASK
+  const {useDesignTalk,useMakeTurn,settledDesign,firstAsk,followRun,paneMessage,paneNext,DOOR,besideBoard}=held.ask ?? NO_ASK
+  const ofDesign=useRef(false),talked=useRef(false)
   // The library view, when it is open in place of the conversation (Back returns to the chat).
   const [view,setView]=useState(null)
   const [text,setText]=useState(()=>takeAskDraft(shareId)), [draft,setDraft]=useState(null), [error,setError]=useState('')
@@ -338,6 +339,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   async function ask(message,{to=null,replace=null,notFeedback=false,outside=false,waits=0}={}) {
     if(inFlight.current || !message.trim()) return
     inFlight.current=true;setBusy('asking');setError('');setRefusal(null);setRoomKept(false)
+    ofDesign.current=design.on && Boolean(besideBoard?.(message,{choosing:Boolean(design.choice),selected:Boolean(design.selected)}))
     const turn=++asked.current
     before.current=readNodes()
     // The person's message is in the conversation at once, whatever happens next.
@@ -807,12 +809,15 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     setGoal(null)
     return ask(said)
   }
+  // While a design is worked on the starters stay away: coming and going, they moved everything said with them.
+  const making=design.on && (design.working || (busy==='asking' && ofDesign.current))
+  if(design.room || history.length || busy) talked.current=true
   const composer = <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={setText} onSubmit={submit} mentions={mentions}
     voice={{surface:'voice.chat',shareId,run:voiceRun}}
     // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
     notice={agentLeft && !refusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
     hold={hold} canSubmit={Boolean(text.trim())} submitLabel={design.submitLabel ?? (firstTurn && designHere() ? DOOR?.make : undefined)} placeholder={design.placeholder && !replying ? design.placeholder : replying ? `Reply to ${replying.name}, or @Slatebox` : goal && firstTurn ? goal.placeholder : empty ? (board.library?.mode==='build' ? 'Describe the board, or pick a shape' : designHere() ? DOOR.hint : 'What are you working on?') : agents.some(a=>a.canAsk) ? `Ask anything, or @${agents.find(a=>a.canAsk).name}` : 'Ask anything'} maxLength={goal && firstTurn ? GOAL_ANSWER_MAX : 1200} error={error}
-    extra={!hold && !design.choice && (design.above(value=>ask(value),['sharePresent','intent'].includes(history.at(-1)?.attach?.type) || Boolean(history.at(-1)?.signIn || history.at(-1)?.next)) || <>
+    extra={!hold && !design.choice && (design.above(value=>ask(value),['sharePresent','intent'].includes(history.at(-1)?.attach?.type) || Boolean(history.at(-1)?.signIn || history.at(-1)?.next)) || !making && <>
       {/* Who the next message goes to, after "@name": × hands the conversation back to Slatebox. */}
       {replying && <Box data-replying-to={replying.name} sx={{display:'inline-flex',alignItems:'center',gap:.5,px:1,py:.25,mb:.5,borderRadius:'12px',border:'1px solid',borderColor:plainColor(replying.color, 'divider'),typography:'caption'}}>
         <span>Replying to <b style={{color:plainColor(replying.color)}}>{replying.name}</b></span>
@@ -831,8 +836,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       </Box>
       : !view && !draft && !goal && <Button size="small" data-picture-to-diagram="" onClick={()=>openImport('picture')} sx={{mt:.5,px:.5,minWidth:0,textTransform:'none'}}>From a picture or document…</Button>}
     </>)}
-    prompt={empty || design.selected || design.choice ? null : 'What should happen on this slate?'}
-    starters={!empty && !design.selected && !design.choice && <Box aria-label="Starter messages" sx={{display:'flex',flexWrap:'wrap',gap:.5,my:1}}>
+    prompt={empty || design.selected || design.choice || making ? null : 'What should happen on this slate?'}
+    starters={!empty && !design.selected && !design.choice && !making && <Box aria-label="Starter messages" sx={{display:'flex',flexWrap:'wrap',gap:.5,my:1}}>
       {/* Slatebox's own starters: the message they fill goes to Slatebox, not the agent the conversation was with. */}
       {/* A first-run drawing (typed steps) opens with its planned starters until its first message. */}
       {(seededStarters || ownStarters).map(({label},i)=><Button key={label} size="small" onClick={()=>{setReplyingTo(null);suggest((seededStarters || canvasStarters(liveNodes()))[i])}}>{label}</Button>)}
@@ -846,7 +851,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     </Suspense>
   </ConversationPanel>
   // A drawing previewed on the canvas: under it (a phone), the sheet gives the canvas room to show it.
-  return <ConversationPanel anchor={firstTurn ? 'top' : 'bottom'} room={design.room ?? (!designHere() ? undefined : firstTurn ? 'door' : history.length || busy ? 'talk' : undefined)} onClose={onClose} composer={composer} previewRoom={Boolean(draft?.canvas && !stale) || roomKept} checking={Boolean(check)}>
+  return <ConversationPanel anchor={firstTurn ? 'top' : 'bottom'} room={!designHere() ? undefined : design.room ?? (firstTurn ? 'door' : talked.current ? 'talk' : undefined)} onClose={onClose} composer={composer} previewRoom={Boolean(draft?.canvas && !stale) || roomKept} checking={Boolean(check)}>
     {about}
     {/* A launch-day welcome's slate (Show HN, Product Hunt) says hello first, until the first message. */}
     {!history.length && board.options?.firstRun?.welcome && <ChatTurn who="slatebox" as="div">{firstRunGreeting(board.options.firstRun)}</ChatTurn>}

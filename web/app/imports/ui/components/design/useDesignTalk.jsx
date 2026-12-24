@@ -12,6 +12,7 @@ import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { askForPhotos, PHOTO_WORDS_LATER } from '../photos/photoBus'
 import { PREVIEW_GONE, PREVIEW_SHOWN } from '../../../api/client/kept-view.mjs'
 import { inClear, showPage } from '../../common/showPage.mjs'
+import { boardNotes } from '../../common/boardNotes.mjs'
 import { pageMostSeen } from '../../../api/common/design/bar-place.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
 import { markAgentKept } from '../GuestSaveNudge'
@@ -65,7 +66,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     // the slate as it is: an Undo under a reply is only for the change it is under, so anything else that has changed since stops it
     const mark = () => props.current.readNodes()
     talk.current = mod.createDesignTalk({
-      shareId, nodes, memory: memoryOf(shareId), selected: () => (tagged.current.length ? tagged.current : null),
+      shareId, nodes, boards: () => boardNotes(engine()), memory: memoryOf(shareId), selected: () => (tagged.current.length ? tagged.current : null),
       pageInView: () => props.current.near ?? mod.pageInView(nodes(), props.current.readFrame?.()),
       can: { cutOut: false }, phone: () => props.current.phone, made: () => props.current.made?.() ?? null,
       prepare: (plan) => SlateOperations.designReady?.(plan),
@@ -104,7 +105,8 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
         const kept = await keeping
         markAgentKept(shareId)
         stay?.()
-        keptHere(Array.isArray(kept?.revisions) ? { revisions: kept.revisions, nativeConversationRevision: kept.nativeConversationRevision } : null)
+        // (stay: the talk goes on, "Say what to change", so on a phone Ask Slatebox stays open under it)
+        keptHere(Array.isArray(kept?.revisions) ? { revisions: kept.revisions, nativeConversationRevision: kept.nativeConversationRevision, stay: true } : null)
       },
     })
     setLib(mod)
@@ -182,6 +184,8 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
 
   return {
     on, choice, selected,
+    /** A press under a reply is being done. */
+    working,
     /** What a sentence does here, before anything else reads it (talk.mjs answer). Null where there is nothing of a design. */
     async answer(message, about) {
       if (!on) return null

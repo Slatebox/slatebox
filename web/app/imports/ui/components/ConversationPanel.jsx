@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import CloseIcon from '@mui/icons-material/Close'
 import { newestTop } from '../common/newestTurn.mjs'
+import { BeforeChange, glide, placesOf } from '../common/glide.mjs'
 import { useSetAtom } from 'jotai'
 import { conversationArrival, conversationIntroSlot } from '../jotai/atoms'
 import { arrivalShown } from '../../api/common/conversation-toggle.mjs'
@@ -44,6 +45,8 @@ export const UNDER_CANVAS_PREVIEW_SHARE = '38dvh'
 // choice, a change and a plain reply each had their own, the page over it jumped with every reply (2026-12-24, 0.085 at 390).
 // The canvas keeps 130px whatever is asked.
 export const UNDER_CANVAS_ROOM = { door: '576px', talk: '408px' }
+// 'talk': a reply and its buttons, so the sentences to try and the tag of what is spoken about are whole under it.
+export const UNDER_CANVAS_TALK_HISTORY_MIN = 'min(106px, 28dvh)'
 
 /**
  * The ink of what to check on a drawing before it is kept (`hold.check`): the theme's warning orange, dark enough on a light panel to be read easily (its own is 3 to 1 on
@@ -87,6 +90,9 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
   const history = useRef(null)
   const panel = useRef(null)
   const grown = useRef(0)
+  const turns = useRef(null)
+  const stood = useRef(null)
+  const gliding = useRef(null)
   // Where designs are on, under the canvas: the message box and its button stay in sight (what goes with them scrolls), above
   // a phone's keyboard too, where the panel stands on the keyboard and leaves its starters out.
   const underRoom = designHere() && !inline
@@ -98,7 +104,7 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
   useLayoutEffect(() => { setArrival(arrival => arrivalShown(arrival, performance.now())) }, [])
   // The newest of the conversation is at its foot, just above the message box: keep it in sight
   // as the conversation grows (and leave alone someone reading further up while nothing is added).
-  useLayoutEffect(() => {
+  const follow = () => {
     const el = history.current
     if (!el) return
     if (anchor !== 'bottom') {
@@ -110,6 +116,12 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
     if (el.scrollHeight === grown.current) return
     grown.current = el.scrollHeight
     el.scrollTop = newestTop(el) ?? el.scrollHeight
+  }
+  useLayoutEffect(() => {
+    gliding.current?.cancel()
+    follow()
+    gliding.current = anchor === 'bottom' && designHere() ? glide(turns.current, stood.current) : null
+    stood.current = null
   })
   const wide = '@media (min-width:1000px)'
   // Closed with ×: focus goes back to the "Ask Slatebox" button that opens it (the header's, or the
@@ -145,8 +157,8 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
         history out-shrank the message box, which kept 55px and hid Keep changes behind the bar (PROD launch walk
         2026-12-07, 390x844, the welcome's mind map). Now the box keeps its reason and Keep and Discard in sight. */}
     <Box ref={history} data-conversation-history={anchor} sx={{flex:'1 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',px:2.5,
-      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:UNDER_CANVAS_HISTORY_MIN,flexBasis:0},...(checking && !inline && {[under]:{minHeight:UNDER_CANVAS_CHECK_HISTORY_MIN,flexBasis:0}}),[short]:{flexBasis:0,minHeight:0}}}>
-      <Box sx={{ mt: anchor === 'bottom' ? 'auto' : 0, flex: 'none', minWidth: 0 }}>{children}</Box>
+      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:room === 'talk' ? UNDER_CANVAS_TALK_HISTORY_MIN : UNDER_CANVAS_HISTORY_MIN,flexBasis:0},...(checking && !inline && {[under]:{minHeight:UNDER_CANVAS_CHECK_HISTORY_MIN,flexBasis:0}}),[short]:{flexBasis:0,minHeight:0}}}>
+      <Box ref={turns} sx={{ mt: anchor === 'bottom' ? 'auto' : 0, flex: 'none', minWidth: 0 }}>{designHere() ? <BeforeChange read={() => placesOf(turns.current)} keep={(places) => { stood.current = places }}>{children}</BeforeChange> : children}</Box>
     </Box>
     {composer && <Box data-conversation-composer="" sx={{flex:'none',borderTop:1,borderColor:'divider',px:2.5,pt:1.5,pb:'max(12px, env(safe-area-inset-bottom))',[wide]:{pb:2},
       [under]:inline ? {} : {flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',...(underRoom && {display:'flex',flexDirection:'column','& > form':{display:'flex',flexDirection:'column',flex:'0 1 auto',minHeight:0,'& > *:not([data-composer-around])':{flex:'none'}}})},

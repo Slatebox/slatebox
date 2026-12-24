@@ -2888,7 +2888,7 @@ export default function Canvas() {
               onKept={kept => {
                 // an agent change kept by this person: no Make your own slate on this board (own-slate-step.mjs)
                 markOwnChange(id)
-                if (Array.isArray(kept?.revisions)) { keptDrawing(kept); return }
+                if (Array.isArray(kept?.revisions)) { keptDrawing(kept, { stay: kept.stay }); return }
                 takeBoardName(kept?.name)
                 if (kept?.nativeConversationRevision !== undefined) takeBoard({ ...kept, boardIds: [...new Set([...(nativeBoard?.boardIds ?? ['main']), kept.boardId].filter(Boolean))] })
                 // The first-run board rebuilt in place: its note says the server's new words here too (the same text, so the next save changes nothing).

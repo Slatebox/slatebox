@@ -13,16 +13,17 @@ import { LEFT_MS } from './run-store.mjs'
 import { makeDesign } from './steps.mjs'
 import { placed } from './page.mjs'
 import { pageFields } from '../../imports/api/common/design/pages.mjs'
+import { boardAreas } from '../actions/beside-boards.mjs'
 
 const BESIDE = 80
 const BEAT_MS = 2000
 /** How long the designs wait side by side with their server ready to finish one. After it they can still be taken as drawn. */
 const CHOOSE_MS = 10 * 60_000
 
-/** Beside everything on the slate, under an id no note there has. */
+/** Beside everything on the slate, its boards too (they are not among its notes), under an id no note there has. */
 export function placeOn(board) {
   const nodes = (board?.nodes || []).filter((node) => node?.options)
-  const boxes = nodes.map(({ options }) => ({ ...notePos(options), w: Number(options.width) })).filter(({ x, y, w }) => [x, y, w].every(Number.isFinite) && w > 0)
+  const boxes = [...nodes.map(({ options }) => ({ ...notePos(options), w: Number(options.width) })), ...boardAreas(board).map(({ x, y, width }) => ({ x, y, w: width }))].filter(({ x, y, w }) => [x, y, w].every(Number.isFinite) && w > 0)
   const taken = (id) => nodes.some(({ options }) => String(options.id ?? '').startsWith(id))
   let id = PAGE_ID
   for (let n = 2; taken(id); n += 1) id = `${PAGE_ID}-of${n}`

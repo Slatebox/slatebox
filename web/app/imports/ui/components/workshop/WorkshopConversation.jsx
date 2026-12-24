@@ -131,6 +131,7 @@ function loadHistory(key, drawingKey, keep) {
 export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, creationBrief = null,
   canvasBar = null, onOpen = null, selection: pressedOn = null, slateNow = null, readFrame = null }) {
   const { useDesignTalk, besideBoard } = held.ask ?? NO_ASK
+  const ofDesign = useRef(false), talked = useRef(false)
   const boards = all?.length ? all : [shown]
   // The board a person picked for a message ("Which board?"), until another is focused or selected.
   const [picked, setPicked] = useState(null)
@@ -665,6 +666,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   async function askDesign(said, about, userTurn, waits) {
     const id = 'turn-' + Date.now(), turn = ++asked.current, typed = request
     running.current = true
+    ofDesign.current = true
     setBusy(true)
     setError('')
     setPayRefusal(null)
@@ -708,7 +710,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (without?.keep || (signIn && !without)) setRequest(now => now.trim() ? now : said)
       return { text: without?.reply || why, ok: false }
     } finally {
-      if (turn === asked.current) { running.current = false; if (mounted.current) setBusy(false) }
+      if (turn === asked.current) { running.current = false; ofDesign.current = false; if (mounted.current) setBusy(false) }
       if (typed.trim() && typed.trim() !== said) setRequest(now => now.trim() ? now : typed)
     }
   }
@@ -961,6 +963,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (library.add) addEntry(library.add)
     else browse(library.start ?? {})
   }, [library?.nonce])
+  // While a design is worked on the board's starters stay away: coming and going, they moved everything said with them.
+  const making = design.on && (design.working || (busy && ofDesign.current))
+  if (design.room || history.length || busy) talked.current = true
   const composer = <ConversationComposer inputRef={input} value={request} onChange={setRequest} onSubmit={submit} hold={hold}
     mentions={mentionList.length ? { items: mentionList, invite: null } : null}
     // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
@@ -972,8 +977,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     // Said once there are words to send: the answer is mostly there before the panel is read, and the line coming and going
     // moved the message box under every board a computer opened (2026-12-19).
     helperText={access === null && request.trim() ? 'Checking editing access. You can type while you wait.' : undefined}
-    prompt={(history.length && isPhone()) || design.selected || design.choice ? null : "What should happen on this slate?"}
-    extra={(!hold && !design.choice && design.above(value => submit(value), Boolean(history.at(-1)?.routed || history.at(-1)?.retry || history.at(-1)?.signIn))) || (focus || !hold || replying) && !design.choice && <>
+    prompt={(history.length && isPhone()) || design.selected || design.choice || making ? null : "What should happen on this slate?"}
+    extra={(!hold && !design.choice && design.above(value => submit(value), Boolean(history.at(-1)?.routed || history.at(-1)?.retry || history.at(-1)?.signIn))) || (focus || !hold || replying) && !design.choice && !making && <>
       {/* Who the next message goes to, after "@name" or its chip's Ask in chat: × hands the conversation back to Slatebox. */}
       {replying && <Box data-replying-to={replying.name} sx={{ display: 'inline-flex', alignItems: 'center', gap: .5, px: 1, py: .25, mb: .5, borderRadius: '12px', border: '1px solid', borderColor: plainColor(replying.color), typography: 'caption' }}>
         <span>Replying to <b style={{ color: plainColor(replying.color) }}>{replying.name}</b></span>
@@ -993,7 +998,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     </>}
     // On a phone the newest turn's own buttons (Pro and a balance, looks to choose from, which board) need the room: the
     // starters wait until it is answered.
-    starters={design.selected || design.choice || !hold && ownButtons(history.at(-1), payRefusal) && isPhone() ? null : <Box role="group" aria-label="Starter messages" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, my: 1 }}>
+    starters={design.selected || design.choice || making || !hold && ownButtons(history.at(-1), payRefusal) && isPhone() ? null : <Box role="group" aria-label="Starter messages" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, my: 1 }}>
       {/* Where a phone (no hover, no gear) finds "Change this board": first, unless a lane or card is
           selected, whose own phrases ("Make this 3 days") come first. */}
       {!focus && !context && changeBoard}
@@ -1012,7 +1017,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     </Suspense>
   </ConversationPanel></>
 
-  return <>{bar}<ConversationPanel room={design.room ?? (design.on && (history.length || busy) ? 'talk' : null)} onClose={onClose} composer={composer} checking={Boolean(hold?.check)}>
+  return <>{bar}<ConversationPanel room={design.on && talked.current ? 'talk' : null} onClose={onClose} composer={composer} checking={Boolean(hold?.check)}>
     <Box component="ol" role="log" aria-label="Conversation" sx={{ listStyle: 'none', p: 0, my: 1 }}>
       {/* A first-run slate's welcome, until the first message. */}
       {!history.length && creationBrief && <ChatTurn who="you">{'You asked for: ' + creationBrief}</ChatTurn>}
