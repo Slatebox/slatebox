@@ -650,18 +650,22 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     // The room's own word is in what the page holds, once it is joined. Without it the page may be behind: then only
     // what this person wrote goes on.
     const joined = await roomRight(slate)
+    stillOpen(slate)
     const again = Boolean(heldBefore)
     const page = notShown ?? exportForSave(slate)
     // (notes that cannot be named one by one: whose they are cannot be told, so nothing is held, and the page counts as it is now)
     if (!again) heldBefore = savePatch(slate.saveBase, page) ? ownNow(slate, page).slate : null
     const next = slateAgain({ server: answer.slateBase, page: (joined && !again) || !heldBefore ? page : heldBefore, saveBase: slate.saveBase, edited, since: joined && again && putBack && !notShown ? { slate: page, saveBase: putBack } : null })
     try { await redraw(next.slate) } catch (error) {
+      stillOpen(slate)
       notShown = page
       await redraw(page, { back: true })
       notShown = null
+      stillOpen(slate)
       putBack ??= saveBaseOf(exportForSave(slate))
       throw error
     }
+    stillOpen(slate)
     heldBefore = null
     notShown = null
     putBack = null
@@ -715,9 +719,12 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     if (answer === undefined) { unread(false); again(); return }
     if (!mayEdit(answer)) return
     if (!ended && !mayReturn()) return
+    // (taken down meanwhile: nothing is read off it, and the page asks again)
+    if (takenDown(slate)) { again(); return }
     // (their unsaved words, before anything is drawn: offered to them if it cannot be)
     if (!first && !mine.length && !heldBefore) { const now = ownNow(slate, exportForSave(slate)); if (now && changesContent(now)) mine = [now] }
     try { if (redraw) await readAgain(slate, answer, !first) } catch (error) {
+      if (error?.error === SLATE_CLOSED) { if (!over()) again(); return }
       console.warn('The slate could not be drawn again:', error?.message ?? error) // eslint-disable-line no-console
       draws += 1
       if (over()) return

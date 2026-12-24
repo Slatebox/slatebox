@@ -471,6 +471,32 @@ test('3e. the last drawing fails while the right to edit is taken away: given ba
   assert.deepEqual([at.may, seen.told.map((one) => [one.what, one.broken])], [false, [['unread', true]]])
 })
 
+for (const from of ['READ', 'EDIT']) {
+  test(`3f. the canvas is taken down while the slate is drawn for an editor (opened with ${from}): nothing is read off it, and the page asks again`, async (t) => {
+    const page = await open(t, from)
+    const { slate, server, seen, at, key } = page
+    clock(t)
+    if (from === 'EDIT') { page.write('a', 'A by Ben'); server.role = 'READ'; seatSays(key, 'read'); await pass(5000) }
+    const base = slate.saveBase
+    const { exportJSON } = slate
+    seen.whileDrawing = async () => {
+      seen.whileDrawing = null
+      // Slate.destroy: marked, then no notes
+      slate.v2._destroyed = true
+      slate.exportJSON = () => JSON.stringify({ options: slate.options, nodes: [] })
+    }
+    server.role = 'EDIT'
+    seatSays(key, 'write')
+    await pass(5000)
+    assert.deepEqual([seen.drawn, at.may, slate.saveBase === base, server.saves, seen.back.length], [1, false, true, [], 0])
+    slate.v2._destroyed = false
+    slate.exportJSON = exportJSON
+    await pass(40000)
+    assert.deepEqual([seen.drawn, at.may, seen.told.some((one) => one.what === 'unread')], [2, true, false])
+    assert.deepEqual(server.slate.nodes.map((one) => one.options.text), [from === 'EDIT' ? 'A by Ben' : 'A', 'B', 'C'])
+  })
+}
+
 test('4. the role flips back and forth while the slate is read or drawn: one reread; the same role again: none', async (t) => {
   const page = await open(t, 'EDIT', { room: true })
   const { server, seen, at, key } = page
