@@ -214,7 +214,9 @@ export function withoutNotes(patch, base, ids) {
   const changed = patch.changed.filter(({ id }) => !ids.has(id))
     .map(({ id, paths, note }) => ({ id, note, paths: touched(text(note.relationships) + base.notes.get(id)?.relationships) ? paths.filter(path => path !== 'relationships') : paths }))
     .filter(({ paths }) => paths.length)
-  return { ...patch, changed, added: patch.added.filter(note => !ids.has(noteIdOf(note))), removed: patch.removed.filter(id => !ids.has(id)), order: patch.order && patch.order.filter(id => !ids.has(id)) }
+  // (nor among what an undo brought back)
+  const back = patch.back?.filter(({ note }) => !ids.has(noteIdOf(note))).map(one => ({ ...one, lines: one.lines.filter(({ on, line }) => !ids.has(on) && !touched(text(line))) }))
+  return { ...patch, changed, added: patch.added.filter(note => !ids.has(noteIdOf(note))), removed: patch.removed.filter(id => !ids.has(id)), order: patch.order && patch.order.filter(id => !ids.has(id)), ...(back && { back }) }
 }
 
 const SAFE_KEY = key => typeof key === 'string' && key.length > 0 && key.length <= 200 && !key.includes('.') &&
