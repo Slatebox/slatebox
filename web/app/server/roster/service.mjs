@@ -2444,19 +2444,53 @@ export function createRosterService({ stores, io }) {
     return { userId, projectId: row.projectId }
   }
 
-  /** A sign-in card: → { userId } of that student, or a refusal. */
-  async function signInWithCard({ cardId, secret }) {
-    if (!isId(cardId) || !validSecret(secret)) refuse(404, 'not_found', 'That sign-in card does not work. Ask your teacher for a new one.')
+  // The checks a sign-in card must pass, SHARED by signInWithCard and cardName so a name is revealed for exactly the
+  // cards that would sign in — nothing less (crash-reviewer/roster-reviewer FIX FIRST): the 192-bit secret, a live
+  // student identity, a connection that is there and not disconnected, and — when the card already has an account —
+  // an account that is still there and still a student account the roster made (account_gone / own_account, the same
+  // refusals signInWithCard gives). Read-only: no account is ever created, so a card never used still passes and gives
+  // its name. → { identity, connection }, or a refusal.
+  const CARD_BAD = 'That sign-in card does not work. Ask your teacher for a new one.'
+  async function openCard({ cardId, secret }) {
+    if (!isId(cardId) || !validSecret(secret)) refuse(404, 'not_found', CARD_BAD)
     const identity = await identities.findOne({ _id: cardId })
     const hash = hashOf(io.codeKey, 'card', `${identity?._id}:${secret}`)
     if (!identity || identity.role !== 'student' || identity.archivedAt || identity.tombstone || !(sameHash(identity.cardHash, hash) || waitingCards(identity).some((card) => sameHash(card.hash, hash))))
-      refuse(404, 'not_found', 'That sign-in card does not work. Ask your teacher for a new one.')
+      refuse(404, 'not_found', CARD_BAD)
     const connection = await connections.findOne({ _id: identity.connectionId })
-    if (!connection || connection.status === 'disconnected') refuse(404, 'not_found', 'That sign-in card does not work. Ask your teacher for a new one.')
+    if (!connection || connection.status === 'disconnected') refuse(404, 'not_found', CARD_BAD)
+    // the account the card already has (if any): read-only, never created, so a fresh card still passes; the same
+    // account_gone / own_account refusals classAccountOf gives, so cardName never names a card signInWithCard refuses
+    if (identity.userId) {
+      const user = await users.findOne({ _id: identity.userId }, { projection: CLASS_ACCOUNT_FIELDS })
+      if (!user && !identity.linkedAt) refuse(409, 'account_gone', ACCOUNT_GONE)
+      if (!classAccount(user)) refuse(409, 'own_account', OWN_ACCOUNT_SIGN_IN)
+    }
+    return { identity, connection }
+  }
+
+  /** A sign-in card: → { userId } of that student, or a refusal. */
+  async function signInWithCard({ cardId, secret }) {
+    const { identity, connection } = await openCard({ cardId, secret })
     // the account is asked each time, so a card printed before is refused as soon as the account is not a student's
     const userId = await classAccountOf(connection, identity)
     if (!identity.claimedAt) await identities.updateOne({ _id: identity._id }, { $set: { claimedAt: at() } })
     return { userId }
+  }
+
+  /**
+   * The first name on a sign-in card, for a confirm before the card replaces whoever is signed in (ClassJoin). No
+   * session is opened and nothing is claimed. The same validation as signInWithCard: a bad card gives the same refusal,
+   * so this reveals a name only to a holder of the card's own 192-bit secret, who could already sign in as that student.
+   * caller: the account signed in on the device. `mine` is true when the card is that same account, so ClassJoin can go
+   * straight on without a sign-out or a confirm (a student scanning their own card again). It reads identity.userId,
+   * which is set only once the card's account exists, so it never creates one.
+   */
+  async function cardName({ cardId, secret, caller = null }) {
+    // the SAME checks as signInWithCard (openCard): a card this refuses to name is a card signInWithCard refuses to
+    // use, so ClassJoin never asks "Sign in as <name>?" — and never signs the person out — for a card that cannot work
+    const { identity } = await openCard({ cardId, secret })
+    return { name: firstNameOf(identity), mine: Boolean(caller) && identity.userId === caller }
   }
 
   // ---------- Clever and ClassLink sign-in ----------
@@ -2827,7 +2861,7 @@ export function createRosterService({ stores, io }) {
   return Object.freeze({
     run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
     createClass, readPhoto, listClasses, closeMoved, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
-    lookupCode, claimSeat, signInWithCard, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
+    lookupCode, claimSeat, signInWithCard, cardName, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),
   })

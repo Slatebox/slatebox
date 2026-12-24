@@ -251,6 +251,16 @@ Meteor.methods({
     if (out.refused) throw new Meteor.Error('too-many', 'Too many tries. Wait a minute.')
     return out.value
   },
+  /** The first name on a sign-in card: shown in the confirm before the card replaces whoever is signed in (ClassJoin). */
+  async 'classes.lookupCard'(ask) {
+    const { cardId, secret } = ask || {}
+    if (typeof cardId !== 'string' || typeof secret !== 'string' || cardId.length > 64 || secret.length > 200) throw new Meteor.Error('not-found', 'That sign-in card does not work.')
+    // Direct, NOT through joinLimiter.typed: a card's 192-bit secret is not guessed, so class-login.mjs signs a card in
+    // without the limiter, and the name lookup does the same. Through the limiter, a school address that has used up its
+    // wrong class-code tries would be refused BEFORE the lookup ran — locking signed-in students out of their own card.
+    // caller: so a student's own card is known. cardName validates the secret and leaks a name only to its holder.
+    return rosters.cardName({ cardId, secret, caller: this.userId || null }).catch((error) => { throw new Meteor.Error(error.code || 'not-found', error.message) })
+  },
 })
 
 const tickets = createTicketStore({ storage: mongoTicketStorage(collection('rosterTickets')) })

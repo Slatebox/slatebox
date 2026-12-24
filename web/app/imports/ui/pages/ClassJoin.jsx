@@ -9,6 +9,7 @@
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
+import { Tracker } from 'meteor/tracker'
 import { signOutHere } from '../../api/client/signOut'
 import { useNavigate } from '../router'
 import Alert from '@mui/material/Alert'
@@ -17,6 +18,7 @@ import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { LINK_KEY, PROVIDER_NAMES, VERIFIER_KEY, itNote, readClassLink, readFragment, signInProblem } from '../classes/school-signin.mjs'
+import { isStudentAccount } from '../../api/common/classroom.mjs'
 
 const frame = { maxWidth: 480, mx: 'auto', p: 3, mt: 6 }
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
@@ -35,18 +37,56 @@ export default function ClassJoin() {
   const [found, setFound] = useState(null)
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
+  // Someone is already signed in on this shared device and a card would replace them: ask first. { you, student }.
+  const [confirm, setConfirm] = useState(null)
+  // a card link: while the login settles and the card is looked up, say "Signing you in…" as before
+  const [checking, setChecking] = useState(false)
+
+  function cardSignIn() {
+    setConfirm(null)
+    setBusy(true)
+    signInAs({ kind: 'card', cardId: link.cardId, secret: link.secret }, (error) => {
+      setBusy(false)
+      if (error) setProblem(reasonOf(error, 'That sign-in card does not work. Ask your teacher for a new one.'))
+      else navigate('/classes', { replace: true })
+    })
+  }
 
   useEffect(() => {
     // a secret stays out of the history and of anything that reads the address
     if (window.location.hash) window.history.replaceState(null, '', window.location.pathname)
-    if (link.kind === 'card') {
-      setBusy(true)
-      signInAs({ kind: 'card', cardId: link.cardId, secret: link.secret }, (error) => {
-        setBusy(false)
-        if (error) setProblem(reasonOf(error, 'That sign-in card does not work. Ask your teacher for a new one.'))
-        else navigate('/classes', { replace: true })
-      })
-    } else if (link.kind === 'code') look(link.code)
+    if (link.kind === 'code') { look(link.code); return undefined }
+    if (link.kind !== 'card') return undefined
+    setChecking(true)
+    // Wait for a silently resuming login to settle before deciding: Meteor restores a session with no visible step, so
+    // a check on mount alone could miss a signed-in person and sign them out without asking.
+    const comp = Tracker.autorun((c) => {
+      if (Meteor.loggingIn()) return
+      c.stop()
+      // decide by the same thing signInAs signs out on — an id. An id whose account has not loaded yet must NOT be taken
+      // for "nobody is signed in" and signed out unasked; the account is read only for the name shown.
+      if (!Meteor.userId()) { setChecking(false); cardSignIn(); return } // nobody signed in: one step, as before
+      Meteor.callAsync('classes.lookupCard', { cardId: link.cardId, secret: link.secret })
+        .then((out) => {
+          setChecking(false)
+          // the same student scanning their own card again: no sign-out, no question
+          if (out?.mine) { navigate('/classes', { replace: true }); return }
+          const current = Meteor.user()
+          const you = current?.profile?.name || current?.username || current?.emails?.[0]?.address || 'your account'
+          // decided by the account's own mark, never its name: a school-made student account (how class cards sign in)
+          // almost always means the next child's turn, so switching leads; any other account keeps the safe default
+          setConfirm({ you, student: out?.name || 'a different student', youStudent: isStudentAccount(current) })
+        })
+        .catch((error) => {
+          setChecking(false)
+          // the card could not be checked: say so and leave the person signed in. Never offer to switch here — pressing
+          // it would sign them out first and only then find the card does not work (crash-reviewer).
+          setProblem(error?.error === 'too-many'
+            ? 'Too many tries. Wait a minute and scan the card again.'
+            : reasonOf(error, 'That sign-in card does not work. Ask your teacher for a new one.'))
+        })
+    })
+    return () => comp.stop()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function look(value) {
@@ -69,7 +109,23 @@ export default function ClassJoin() {
   return (
     <Box component="main" sx={frame} data-class-join="">
       <Typography variant="h5" sx={{ mb: 2 }}>{found ? `Join ${found.className}` : 'Join your class'}</Typography>
-      {link.kind === 'card' && busy && <Typography role="status">Signing you in…</Typography>}
+      {link.kind === 'card' && (busy || checking) && !confirm && !problem && <Typography role="status">Signing you in…</Typography>}
+      {confirm && (
+        <Box data-class-card-confirm="" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+          <Typography>You&rsquo;re signed in as {confirm.you}. Sign in as {confirm.student} instead?</Typography>
+          {/* Full-width, 44px-high buttons stacked (reads at 390). When a student account is signed in, switching leads,
+              is filled, and is focused (the next child's turn); otherwise staying leads and is filled, and NOTHING is
+              focused, so a held Enter/Space from the page before cannot switch the account. */}
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            {(() => {
+              const stayBtn = <Button key="stay" fullWidth sx={{ minHeight: 44 }} variant={confirm.youStudent ? 'outlined' : 'contained'} onClick={() => navigate('/classes', { replace: true })} data-class-card-stay="">Stay signed in as {confirm.you}</Button>
+              // eslint-disable-next-line jsx-a11y/no-autofocus
+              const switchBtn = <Button key="switch" fullWidth sx={{ minHeight: 44 }} variant={confirm.youStudent ? 'contained' : 'outlined'} autoFocus={confirm.youStudent} onClick={cardSignIn} disabled={busy} data-class-card-switch="">Sign in as {confirm.student}</Button>
+              return confirm.youStudent ? [switchBtn, stayBtn] : [stayBtn, switchBtn]
+            })()}
+          </Box>
+        </Box>
+      )}
       {!found && link.kind !== 'card' && (
         <Box sx={{ display: 'flex', gap: 1 }}>
           <TextField label="Class code" value={code} onChange={(e) => setCode(e.target.value)} size="small" inputProps={{ autoCapitalize: 'characters' }} />
