@@ -1,5 +1,6 @@
 // The name a board keeps of who did what (mover-name.mjs): "Moved anyway by Sam", a rule's audit line. Our accounts keep
-// a first and a last name; a school-made student account has a made-up username ("class-…") that no board may show.
+// a first and a last name. An account a school made is "a student": neither its name nor its made-up username ("class-…")
+// is on a board, which may leave the class (board-names-outside.test.mjs).
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { samplePipeline } from 'slateboxjs/workshops/rules'
@@ -14,7 +15,7 @@ const { db } = meteor
 const PEOPLE = {
   // [the account, the name a board gives it]
   member: [{ emails: [{ address: 'sam@example.com' }], profile: { firstName: 'Sam', lastName: 'Lee' } }, 'Sam'],
-  student: [{ username: 'class-jw3dthzwhsqx', classroom: { student: true, ageBand: 'under13' }, profile: { firstName: 'Mia', lastName: 'Lopez' } }, 'Mia'],
+  student: [{ username: 'class-jw3dthzwhsqx', classroom: { student: true, ageBand: 'under13' }, profile: { firstName: 'Mia', lastName: 'Lopez' } }, 'a student'],
   studentNoName: [{ username: 'class-jw3dthzwhsqa', classroom: { student: true }, profile: { firstName: '', lastName: 'Lopez' } }, 'a student'],
   staffNoAddress: [{ username: 'class-jw3dthzwhsqb', profile: { firstName: '', lastName: '' } }, 'someone'],
   guest: [{ isAnonymous: true, username: 'anon-1f2e', profile: { firstName: 'Guest' } }, 'a guest'],
@@ -63,7 +64,7 @@ test('the server stamps the name the page shows: a card moved anyway, and a rule
     await meteor.call('creativeSlates.save', user, work, 1, { version: 1, kind: 'workshop', workshop })
     const kept = (await stored(work)).behaviour.rules.at(-1)
     assert.deepEqual([kept.set.by, kept.max], [name, 7], `${kind}: a rule kept from the chat`)
-    for (const id of [deals, work]) assert.doesNotMatch(JSON.stringify(await stored(id)), /class-jw3|anon-1f2e|@example/, kind)
+    for (const id of [deals, work]) assert.doesNotMatch(JSON.stringify(await stored(id)), /class-jw3|Mia|Lopez|anon-1f2e|@example/, kind)
   }
 })
 
