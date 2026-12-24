@@ -40,5 +40,5 @@ test('the form: refused invitations never read as a team that was not made, and 
   assert.ok(caught < finalize.indexOf('setCurrentInvites([])'), 'and the flow goes on: the list is emptied, the team page opens')
   assert.match(finalize, /if \(another\) sayAfterReload\(window\.sessionStorage, text, 'warning'\)\n\s+else setGlobalMessage\(\{ visible: true, isSnackBar: true, text, severity: 'warning'/)
   assert.match(finalize, /setWarningText\(`The team could not be made: \$\{err\.reason \|\| err\.message\}`\)/)
-  assert.match(read('Main.jsx'), /if \(said\) setGlobalMessage\(\{ visible: true, isSnackBar: true, \.\.\.afterReloadShown\(said\), autoHide: 10000 \}\)/)
+  assert.match(read('Main.jsx'), /if \(said\) setGlobalMessage\(\{ visible: true, isSnackBar: true, \.\.\.afterReloadShown\(said\), autoHide: said\.length > 120 \? 20000 : 10000 \}\)/)
 })
