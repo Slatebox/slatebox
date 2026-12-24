@@ -149,6 +149,8 @@ test('Delete on one slate: "Slatebox finishes deleting" only when the server say
   assert.deepEqual(await said(1, refusal('forbidden', 'Only its owner can.')), { text: 'Plan 1 is no longer in your trash.' })
   assert.deepEqual(await said(2, refusal('internal_error', 'The request could not be completed.')), { text: 'Plan 2 is no longer in your trash. Slatebox could not confirm that it is deleted.' })
   assert.deepEqual(await said(3, refusal('being_deleted', 'It is still being deleted.')), { text: 'Plan 3 is out of the trash. Slatebox finishes deleting it by itself.' })
+  // another deletion has it and may still let it go
+  assert.deepEqual(await said(4, refusal('delete_waiting', 'Another deletion has it.')), { text: 'Plan 4 is waiting to be deleted with your other slates. If that stops, it is back in this list.' })
 })
 
 test('neither the deletion nor the list is answered: it is not known, with the reason and Try again, until the list is read', async () => {

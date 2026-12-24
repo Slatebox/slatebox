@@ -57,6 +57,8 @@ function removedWords(row, failure, { rows, total }) {
   if (rows?.some((one) => one.shareId === row.shareId)) return { text: `${row.name} could not be deleted and is back in the list. ${reasonOf(failure)}`, again: row }
   // begun, here or by another deletion, and not finished (server/trash/core.mjs purge)
   if (failure.error === 'being_deleted') return { text: `${row.name} is out of the trash. Slatebox finishes deleting it by itself.` }
+  // another deletion has it and has not come to it: it may still be let go
+  if (failure.error === 'delete_waiting') return { text: `${row.name} is waiting to be deleted with your other slates. If that stops, it is back in this list.` }
   // restored or deleted elsewhere, or someone else's now
   if (failure.error === 'not_found' || failure.error === 'forbidden') return { text: `${row.name} is no longer in your trash.` }
   if (!rows || total > rows.length) return { text: `Slatebox could not confirm that ${row.name} is deleted. ${reasonOf(failure)}`, again: row }

@@ -60,6 +60,7 @@ export const trash = createTrash({
   onTrashed: (row) => AgentTasks.removeAsync({ slateId: row._id }),
   // a slate deleted for good keeps its ids from a new slate (server/deleted-slates)
   recordDeleted: (rows) => deletedSlates.record(rows),
+  isRecorded: (id) => deletedSlates.holds({ id }),
   onRestored: (row) => audit.record({ action: 'slate.restored', target: target(row), slateId: row.shareId || row._id, ...(row.orgId && { orgId: row.orgId }) }),
   // What Delete used to remove at once, now when the 30 days are over (or the person deletes it for good). A whole group
   // of slates in each step; a step that fails is run again for each slate, or by the sweep, so every step may run twice.

@@ -12,6 +12,7 @@
 //   onTrashed(row), onRestored(row), onPurge(rows, principal): what goes with each step (server/trash/meteor.js)
 //   recordDeleted([{ _id, shareId }]): records a slate as deleted for good (server/deleted-slates),
 //     before anything of it is removed, so its ids are never free for a new slate
+//   isRecorded(_id) -> whether it is recorded as deleted for good: such a slate never comes back
 //
 // A slate in the trash is out of the slates collection, so no door of the app opens it, lists it
 // or finds it by its link; its sharing, comments and messages wait with it and come back on restore.
@@ -125,6 +126,7 @@ export function createTrash({
   onRestored = async () => {},
   onPurge = async () => {},
   recordDeleted = async () => {},
+  isRecorded = async () => true,
   now = Date.now,
   days = TRASH_DAYS,
   pause = (ms = PURGE_PAUSE_MS) => new Promise((resolve) => { setTimeout(resolve, ms) }),
@@ -342,20 +344,25 @@ export function createTrash({
   }
 
   // Everything of these claimed slates, their own rows last (a server that stops before that leaves them to the sweep).
-  // Their ids go to the record of slates deleted for good first: the trash holds them until the rows go.
+  // Their ids go to the record of slates deleted for good first: the trash holds them until the rows go. Answers how many
+  // are gone: a run slower than its claim leaves the rows to the server that took them over.
   async function removeGroup(rows, by, principal) {
     await recordDeleted(rows.map((row) => ({ _id: row._id, shareId: row.shareId || null })))
     await onPurge(rows, principal)
-    await trash.deleteMany({ _id: { $in: rows.map((row) => row._id) }, purgingBy: by })
+    const _id = { $in: rows.map((row) => row._id) }
+    const gone = await trash.deleteMany({ _id, purgingBy: by })
+    if (gone?.deletedCount === rows.length) return rows.length
+    return rows.length - (await trash.find({ _id }, { projection: { _id: 1 } }).toArray()).length
   }
 
   /**
    * Deletes for good the rows claimed as by, a group at a time. checked: the person must still have the right to each as its
-   * group's turn comes, else it is let go. Answers { purged, failed, left }: gone now; begun and not finished (their claims
-   * lapse and the sweep finishes them); and not begun after PURGE_ALL_FAILURES failures, so back in the trash.
+   * group's turn comes, else it is let go. Answers { purged, failed, taken, left }: gone now; begun and not finished (their
+   * claims lapse and the sweep finishes them); begun, and another server's to finish; and not begun: back in the trash after
+   * PURGE_ALL_FAILURES failures, or not known because the store stopped answering.
    */
   async function removeClaimed(rows, by, { principal = null, checked = false, group = PURGE_GROUP, onFailure = () => {} } = {}) {
-    const out = { purged: 0, failed: 0, left: 0 }
+    const out = { purged: 0, failed: 0, taken: 0, left: 0 }
     let claimedAt = now()
     for (let i = 0; i < rows.length; i += group) {
       if (i) await pause()
@@ -379,9 +386,10 @@ export function createTrash({
           mine = mine.filter((row) => may.has(row._id))
         }
       } catch (error) {
-        // the store does not answer: what is claimed stays so, and the sweep finishes it
+        // the store does not answer: what is claimed stays so, and the sweep finishes it. Which these are is not known (a
+        // restore may have taken one), so none is counted as being deleted
         onFailure(error)
-        out.failed += rows.length - i
+        out.left += rows.length - i
         return out
       }
       if (!mine.length) continue
@@ -389,8 +397,9 @@ export function createTrash({
       const files = new Map(some.map((row) => [row._id, row.fileKeys]))
       mine = mine.map((row) => (Array.isArray(files.get(row._id)) ? { ...row, fileKeys: files.get(row._id) } : row))
       try {
-        await removeGroup(mine, by, principal)
-        out.purged += mine.length
+        const gone = await removeGroup(mine, by, principal)
+        out.purged += gone
+        out.taken += mine.length - gone
         continue
       } catch (error) {
         if (mine.length === 1) {
@@ -406,8 +415,9 @@ export function createTrash({
           break
         }
         try {
-          await removeGroup([mine[k]], by, principal)
-          out.purged += 1
+          const gone = await removeGroup([mine[k]], by, principal)
+          out.purged += gone
+          out.taken += 1 - gone
         } catch (error) {
           out.failed += 1
           onFailure(error, mine[k])
@@ -435,7 +445,8 @@ export function createTrash({
   /**
    * One slate for good. Answers purged: true only once it is gone. When this call could not take the row, it looks what
    * became of it: restored (404), someone else's now (403), or held by another deletion, which it waits for a moment. Still
-   * there then, or begun here and failed half way: being_deleted (409). The sweep finishes those.
+   * there then and begun, or begun here and failed half way: being_deleted (409); the sweep finishes those. One the other deletion
+   * has not begun is delete_waiting (409): it is back in the trash if that deletion stops before it.
    */
   async function purge(principal, shareId, { onFailure = () => {} } = {}) {
     let row = await rowFor(principal, shareId, { brief: true })
@@ -454,12 +465,14 @@ export function createTrash({
       }
       row = await trash.findOne({ _id }, { projection: BRIEF })
       if (!row) {
-        if (await slates.findOne({ _id }, { projection: { _id: 1 } })) throw notInTrash()
+        // gone is what is on record: a slate restored and put in the trash again between these looks is found in neither
+        if (await slates.findOne({ _id }, { projection: { _id: 1 } }) || !await isRecorded(_id)) throw notInTrash()
         return answer
       }
       await mustManage(principal, row)
     }
-    throw unfinished()
+    if (await isRecorded(_id)) throw unfinished()
+    throw problem(409, 'delete_waiting', 'Another deletion has this slate too and has not come to it yet. If it stops before that, the slate is back in the trash.')
   }
 
   /**
@@ -478,8 +491,8 @@ export function createTrash({
     all.sort((a, b) => (a._id < b._id ? -1 : 1))
     const mine = await manageable(principal, all, { most: max + 1 })
     const rows = mine.slice(0, max)
-    const { purged, failed, left } = await removeClaimed(rows, await claim(rows), { principal, checked: true, group: batch, onFailure })
-    return { purged, failed, more: mine.length > max || left > 0 }
+    const { purged, failed, taken, left } = await removeClaimed(rows, await claim(rows), { principal, checked: true, group: batch, onFailure })
+    return { purged, failed: failed + taken, more: mine.length > max || left > 0 }
   }
 
   /**

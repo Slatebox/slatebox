@@ -34,7 +34,7 @@ async function world(n, more = {}) {
   const record = createDeletedSlates({ deleted, parts, now: () => clock.t })
   const make = (own = {}) => createTrash({
     slates, trash, withTransaction: runOnce, now: () => clock.t, pause: async () => {},
-    recordDeleted: (rows) => record.record(rows), onPurge: (rows) => record.removeParts(listOf(rows)), ...more, ...own,
+    recordDeleted: (rows) => record.record(rows), isRecorded: (id) => record.holds({ id }), onPurge: (rows) => record.removeParts(listOf(rows)), ...more, ...own,
   })
   const bin = make()
   for (let i = 0; i < n; i += 1) {
@@ -336,4 +336,74 @@ test('the slates\' pictures are queued together before their rows go; when they 
   const queued = [...queue.docs.values()].map((row) => row.key).filter(Boolean).sort()
   assert.deepEqual(queued, Array.from({ length: 8 }, (_, n) => key(n)))
   assert.ok(writes >= 1)
+})
+
+test('a deletion slower than its claim: "purged" only when the row is gone, whoever ends it', async () => {
+  for (const ends of [false, true]) {
+    const w = await world(2)
+    const go = []
+    const slow = w.make({ onPurge: () => new Promise((resolve) => { go.push(resolve) }) })
+    const one = slow.purge(ana, 's000-share').then((answer) => answer, (error) => ({ refused: error.code }))
+    const all = slow.purgeAll(ana)
+    for (let i = 0; i < 20; i += 1) await tick()
+    assert.equal(go.length, 2, 'both have begun')
+    w.clock.t += PURGE_LEASE_MS + MINUTE
+    let finish = () => {}
+    const second = w.make({ onPurge: () => (ends ? null : new Promise((resolve) => { finish = resolve })) }).sweep()
+    for (let i = 0; i < 20; i += 1) await tick()
+    go.forEach((resolve) => resolve())
+    assert.deepEqual([await one, await all], ends
+      ? [{ shareId: 's000-share', purged: true }, { purged: 1, failed: 0, more: false }]
+      : [{ refused: 'being_deleted' }, { purged: 0, failed: 1, more: false }], ends ? 'gone' : 'still there, and the other server\'s')
+    finish()
+    await second
+  }
+})
+
+test('restored and put in the trash again while Delete looks: it is not called purged', async () => {
+  const w = await world(1)
+  const claim = w.trash.updateMany.bind(w.trash)
+  const look = w.slates.findOne.bind(w.slates)
+  w.trash.updateMany = async (...args) => {
+    w.trash.updateMany = claim
+    await w.bin.restore(ana, 's000-share')
+    // the trash is looked at now, then the slates: between the two it is deleted again
+    w.slates.findOne = async (...asked) => {
+      w.slates.findOne = look
+      await w.bin.put(w.slates.docs()[0])
+      return look(...asked)
+    }
+    return claim(...args)
+  }
+  await assert.rejects(w.bin.purge(ana, 's000-share'), refused('not_found'))
+  assert.equal(w.trash.docs().length, 1, 'it waits in the trash')
+  assert.equal(w.left().length, purgeSelectors({ _id: 's000', shareId: 's000-share' }).length, 'whole')
+})
+
+test('another deletion has the slate and has not come to it: no promise that it goes, and it may be back', async () => {
+  const w = await world(PURGE_ALL_FAILURES + 1)
+  let fail
+  const stuck = new Promise((_resolve, reject) => { fail = reject })
+  const all = w.make({ onPurge: () => stuck }).purgeAll(ana, { batch: 1 })
+  for (let i = 0; i < 20; i += 1) await tick()
+  await assert.rejects(w.bin.purge(ana, 's005-share'), refused('delete_waiting'), 'its turn has not come')
+  await assert.rejects(w.bin.purge(ana, 's000-share'), refused('being_deleted'), 'begun: this one never comes back')
+  fail(new Error('the store is down'))
+  assert.deepEqual(await all, { purged: 0, failed: PURGE_ALL_FAILURES, more: true })
+  assert.equal((await w.bin.list(ana)).slates[0].shareId, 's005-share', 'and back it is')
+})
+
+test('the store stops answering: a slate restored in that moment is not counted as being deleted', async () => {
+  const w = await world(2)
+  const claim = w.trash.updateMany.bind(w.trash)
+  w.trash.updateMany = async (...args) => {
+    w.trash.updateMany = claim
+    await w.bin.restore(ana, 's000-share')
+    const done = await claim(...args)
+    w.trash.find = () => ({ toArray: async () => { throw new Error('no answer') } })
+    return done
+  }
+  const { purged, failed, more } = await w.bin.purgeAll(ana)
+  assert.deepEqual({ purged, failed, more }, { purged: 0, failed: 0, more: true }, 'nobody knows which: nothing is said to be under way')
+  assert.equal(w.slates.docs().length, 1)
 })
