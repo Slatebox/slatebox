@@ -75,12 +75,14 @@ const draw = async (model, connection = {}, input = { describe: 'a fox' }) => {
 test('the endpoint is told how long a drawing may be, by what its model charges', async () => {
   assert.equal((await draw('gemini-3.8-flash')).max_tokens, 8000, '$7.50 a million: 8,000 is what the ceiling buys')
   assert.equal((await draw('google/gemini-3.5-flash')).max_tokens, 8000, '$9: never under what a drawing needs')
-  assert.equal((await draw('muse-ember-1.0')).max_tokens, 16000)
+  // Muse Ember thinks at low where nothing says otherwise (ai/effort.mjs): the same cap, by the name such a model takes it
+  const ember = await draw('muse-ember-1.0')
+  assert.deepEqual([ember.reasoning_effort, ember.max_completion_tokens, ember.max_tokens], ['low', 16000, undefined])
   assert.equal((await draw('a model nobody priced')).max_tokens, 8000, 'charged at the dearest row, so capped by it')
   // a reasoning model's thinking is inside the same cap
   const thinking = await draw('muse-spark-1.3', { reasoningEffort: 'low' })
   assert.deepEqual([thinking.max_completion_tokens, thinking.max_tokens], [14117, undefined])
-  assert.equal((await draw('muse-ember-1.0', { maxTokens: 4000 })).max_tokens, 4000, 'a connection\'s own lower cap stands')
+  assert.equal((await draw('muse-ember-1.0', { maxTokens: 4000 })).max_completion_tokens, 4000, 'a connection\'s own lower cap stands')
 })
 
 test('a change is capped the same, and the drawing it sends is as long as one may be', async () => {
@@ -91,7 +93,7 @@ test('a change is capped the same, and the drawing it sends is as long as one ma
 
 test('a custom outline is capped as a drawing is, by what its model charges, so a thinking model has room', async () => {
   person++
-  for (const [connection, key, cap] of [[{}, 'max_tokens', 16000], [{ model: 'google/gemini-3.5-flash' }, 'max_tokens', 8000], [{ model: 'muse-spark-1.3', reasoningEffort: 'low' }, 'max_completion_tokens', 14117], [{ maxTokens: 3000 }, 'max_tokens', 3000]]) {
+  for (const [connection, key, cap] of [[{}, 'max_completion_tokens', 16000], [{ model: 'google/gemini-3.5-flash' }, 'max_tokens', 8000], [{ model: 'muse-spark-1.3', reasoningEffort: 'low' }, 'max_completion_tokens', 14117], [{ maxTokens: 3000 }, 'max_completion_tokens', 3000]]) {
     route = { ...route, connection: { ...route.connection, reasoningEffort: undefined, maxTokens: undefined, model: 'muse-ember-1.0', ...connection } }
     sent.length = 0
     // the stand-in answers with a drawing, never an outline: what was asked for is what is read here

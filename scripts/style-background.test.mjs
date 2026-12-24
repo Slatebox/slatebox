@@ -226,7 +226,8 @@ test('the Background control: Color, Gradient and Picture; upload through the on
   assert.match(parts, /Meteor\.callAsync\(CONSTANTS\.methods\.images\.searchReady, \{ shareId: slateHere\(\) \}\)/)
   assert.match(parts, /\{searchReady && \(/)
   const images = read('server/methods/images.js')
-  const ready = images.slice(images.indexOf('method[CONSTANTS.methods.images.searchReady]'), images.indexOf('async function searchForNote'))
+  const from = images.indexOf('method[CONSTANTS.methods.images.searchReady]')
+  const ready = images.slice(from, images.indexOf('\n}\n', from)) // the method, whole
   assert.match(ready, /if \(!user \|\| user\.isAnonymous\) return false/)
   // Restated (open pictures, 2026-12-21): the open collections need no key, so only the operator's switch says no.
   assert.match(ready, /return await pictureSourceNow\(\) !== 'off'/)
