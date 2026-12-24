@@ -84,6 +84,36 @@ test('what is asked for is a plan the slate takes', () => {
   }
 })
 
+test('a drawn cylinder has a height and a diameter, keeps standing when its height is set, and a later build can lay it flat', async () => {
+  const { solidEngine } = await import('slateboxjs/solid')
+  const { SHAPE_PACKS } = await import('../web/app/imports/api/common/shape-packs.mjs'), d = SHAPE_PACKS[0].shapes.find(({ name }) => name === 'Database').d
+  const db = (id, more) => note(id, id === 'a' ? 0 : 400, 0, 100, 130, { shape: d, vectorPath: d, ...more }), slate = stored(db('a', { solidForm: 'metal' }), db('b'), note('c', 800, 0, 100, 100))
+  const engine = solidEngine({}), known = learn(null, await engine.build({ slate })), of = (...ids) => cardOf(slate.nodes.map(({ options }) => options).filter(({ id }) => ids.includes(id)), known)
+  assert.deepEqual([of('a').stands, of('a').across, of('a').held], ['drum', 100, { a: 'drum metal' }])
+  assert.deepEqual([of('c').stands, of('c').across, of('a', 'c').stands], [null, null, null])
+  const all = ['a', 'b', 'c'], plan = fieldPlan(all, 'thickness', 60, of(...all))
+  assert.equal(fieldPlan(['a'], 'thickness', 60, of('a')).message, 'Set the height')
+  assert.deepEqual(plan.operations, [['a', 'drum metal'], ['b', 'drum'], ['c']].map(([id, form]) => ({ kind: 'update_nodes', target: { ids: [id] }, changes: { solid: { thickness: 60, ...(form && { form }) } } })))
+  assert.ok(validatePlan(normalizePlan(plan).plan, { userMessage: plan.message }).valid)
+  assert.deepEqual(fieldPlan(['a'], 'base', 20, of('a')).operations[0].changes, { solid: { base: 20 } })
+  slate.nodes[0].options.solidForm = 'slab'
+  const flat = learn(known, await engine.build({ slate, changed: ['a'] }))
+  assert.equal(cardOf([slate.nodes[0].options], flat).stands, null, 'nothing of the cylinder is left')
+  engine.destroy()
+})
+
+test('of all the shapes in the menu, those that are drawn as a cylinder or a box stand as one, and no other', async () => {
+  const { solidEngine } = await import('slateboxjs/solid')
+  const { SHAPE_PACKS } = await import('../web/app/imports/api/common/shape-packs.mjs'), engine = solidEngine({}), stands = {}
+  for (const { id, name, d, fillRule, kind } of SHAPE_PACKS.flatMap(({ shapes }) => shapes)) {
+    if (kind !== 'shape') continue
+    const { parts } = await engine.build({ slate: stored(note(id, 0, 0, 120, 100, { shape: d, vectorPath: d, fillRule })) })
+    for (const { body } of parts) if (body) stands[name] = body.kind
+  }
+  engine.destroy()
+  assert.deepEqual(stands, { Database: 'drum', 'Search index': 'drum', Cache: 'drum', 'Persistent volume': 'drum', 'Data store': 'drum', 'Deployment node': 'box' })
+})
+
 test('the size question is about the chosen note, else the largest that stands up', () => {
   const notes = [note('page', 0, 0, 900, 900), note('part', 0, 0, 300, 200), note('small', 0, 0, 20, 20)]
   const known = { parts: new Map([['part', { noteIds: ['part'] }], ['small', { noteIds: ['small'] }]]) }

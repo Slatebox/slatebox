@@ -101,6 +101,7 @@ export function cardOf(notes, known) {
   if (!notes?.length) return null
   const { parts = new Map(), cuts = [] } = known ?? {}
   const partOf = (id) => [...parts.values()].find((part) => part.noteIds.includes(id))
+  const bodyOf = (note) => (kindOf(note, known) === 'add' ? partOf(note.id)?.body ?? null : null)
   const cutOf = (id) => cuts.find((cut) => cut.noteId === id)
   const kinds = notes.map((note) => kindOf(note, known))
   const kind = shared(kinds) ?? 'mixed'
@@ -125,6 +126,11 @@ export function cardOf(notes, known) {
     name: one ? plain(one.text).slice(0, 60) || (kinds[0] === 'cut' ? 'Hole' : 'Note') : `${notes.length} notes`,
     color: one?.backgroundColor ?? null,
     thickness, base, depth, form: formOf(notes),
+    // stands: the body every one of them has in the slate and in files (drum: a cylinder, box); held: by note, the
+    // word that chooses a body only its drawing gives it; across: a cylinder's diameter
+    stands: shared(notes.map((note) => bodyOf(note)?.kind ?? null)) ?? null,
+    held: Object.fromEntries(notes.flatMap((note) => { const body = bodyOf(note); return body && !body.chosen ? [[note.id, body.form]] : [] })),
+    across: one && bodyOf(one)?.kind === 'drum' ? round(Math.min(one.width, one.height)) : null,
     rests: base.auto && one && kinds[0] === 'add' ? (rests ? `on top of ${rests.name}` : 'on the floor') : '',
     cutsNothing: Boolean(cut && !cut.solidIds.length),
     width: one ? round(one.width) : null, height: one ? round(one.height) : null, x: at ? round(at.x) : null, y: at ? round(at.y) : null,
@@ -144,11 +150,14 @@ export function touching(notes) {
   return seen.size === notes.length
 }
 
-// ── The body a note has in a talk (option solidForm: at most one word of each list) ─────────────
+// ── The body a note has (option solidForm: at most one word of each list) ───────────────────────
 
-/** By part: the engine's words, and what the page calls each. The last part (whether it gets up) is chat's to choose. */
+/**
+ * By part: the engine's words, and what the page calls each. The last part (whether it gets up) is chat's to choose. A
+ * flat outline, a cylinder and a box are so on the slate and in files; the other bodies, and every surface, in a talk.
+ */
 export const FORM_LISTS = Object.freeze({
-  body: Object.freeze({ slab: 'Slab', dome: 'Rounded', ball: 'Ball', gem: 'Gem', drum: 'Drum', puff: 'Pillow', paper: 'Paper', panel: 'Panel', relief: 'Relief' }),
+  body: Object.freeze({ slab: 'Flat outline', drum: 'Cylinder', box: 'Box', dome: 'Rounded', ball: 'Ball', gem: 'Gem', puff: 'Pillow', paper: 'Paper', panel: 'Panel', relief: 'Relief' }),
   surface: Object.freeze({ matte: 'Matte', glossy: 'Glossy', glass: 'Glass', metal: 'Metal', glow: 'Glowing' }),
   pose: Object.freeze({ stands: 'Stands up', lies: 'Lies flat' }),
 })
@@ -167,9 +176,19 @@ export function formOf(notes) {
 const update = (message, ids, changes) => ({ message, operations: [{ kind: 'update_nodes', target: { ids }, changes }] })
 const KIND_SAYS = { add: 'Make it solid', cut: 'Make it a hole', flat: 'Keep it flat' }
 export const kindPlan = (ids, kind) => update(KIND_SAYS[kind], ids, { solid: { kind } })
-const FIELD_SAYS = { thickness: 'Set the thickness', depth: 'Set the depth of the hole', base: 'Raise it' }
-/** field: thickness, depth or base; null: back to automatic (a hole: all the way through). */
-export const fieldPlan = (ids, field, value) => update(value === null ? `${FIELD_SAYS[field]} automatically` : FIELD_SAYS[field], ids, { solid: { [field]: value } })
+const FIELD_SAYS = { thickness: 'Set the thickness', height: 'Set the height', depth: 'Set the depth of the hole', base: 'Raise it' }
+/**
+ * field: thickness, depth or base; null: back to automatic (a hole: all the way through). card: a thickness of its own
+ * would lay a cylinder flat that only its drawing made one, so it is chosen as one in the same change.
+ */
+export function fieldPlan(ids, field, value, card = null) {
+  const says = FIELD_SAYS[field === 'thickness' && card?.stands ? 'height' : field], message = value === null ? `${says} automatically` : says
+  const held = field === 'thickness' && value !== null ? card?.held ?? {} : {}, groups = new Map()
+  for (const id of ids) {
+    groups.set(held[id], [...(groups.get(held[id]) || []), id])
+  }
+  return { message, operations: [...groups].map(([form, some]) => ({ kind: 'update_nodes', target: { ids: some }, changes: { solid: { [field]: value, ...(form && { form }) } } })) }
+}
 /** A choice of the body (part: body, surface) for notes that may each have their own; null: automatic. */
 export function formPlan(form, part, word) {
   const groups = new Map()

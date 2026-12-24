@@ -16,7 +16,8 @@ export function saysOf(card, space) {
   if (card.kind === 'cut') return card.depth.value === null ? 'A hole, all the way through.' : `A hole, ${lengthWords(card.depth.value, space)} deep.`
   if (card.thickness.value === null) return 'Solid.'
   const raised = card.base.value ? `, raised by ${lengthWords(card.base.value, space)}` : ''
-  return `Solid, ${lengthWords(card.thickness.value, space)} thick${raised}${card.width === null ? '' : `, ${sizeOnly(card.width, space)} × ${lengthWords(card.height, space)} across`}.`
+  if (card.across !== null) return `A cylinder, ${lengthWords(card.across, space)} wide and ${lengthWords(card.thickness.value, space)} high${raised}.`
+  return `${card.stands === 'box' ? 'A box' : 'Solid'}, ${lengthWords(card.thickness.value, space)} ${card.stands ? 'high' : 'thick'}${raised}${card.width === null ? '' : `, ${sizeOnly(card.width, space)} × ${lengthWords(card.height, space)} across`}.`
 }
 const sizeOnly = (value, space) => lengthWords(value, space).replace(/ [a-z]+$/, '')
 
@@ -36,10 +37,10 @@ function Field({ label, children, about, onAutomatic }) {
   )
 }
 
-/** Its body and surface when the slate is presented in 3D: two lists of one size, side by side. */
-function FormChoice({ form, onPlan }) {
+/** Its body and surface: two lists of one size, side by side. stands: its body is one that files have too. */
+function FormChoice({ form, stands, onPlan }) {
   return (
-    <div className="sb-solid-form" role="group" aria-label="In a presentation">
+    <div className="sb-solid-form" role="group" aria-label="Shape and surface">
       {[['body', 'Shape'], ['surface', 'Surface']].map(([part, label]) => (
         <label key={part}><span>{label}</span>
           <select value={form[part] === undefined ? 'mixed' : form[part] ?? ''} onChange={(event) => onPlan(formPlan(form, part, event.target.value || null))}>
@@ -49,7 +50,7 @@ function FormChoice({ form, onPlan }) {
           </select>
         </label>
       ))}
-      <p className="sb-solid-line">Shown when you present in 3D. Files keep the flat outline.</p>
+      <p className="sb-solid-line">{stands ? 'Files hold this shape. Its surface shows when you present in 3D.' : 'Shown when you present in 3D. Files keep the flat outline.'}</p>
     </div>
   )
 }
@@ -60,7 +61,8 @@ export default function SolidCard({ card, space, editable, phone = false, title 
   const name = useId()
   const { ids, kind } = card
   const field = kind === 'cut' ? 'depth' : 'thickness'
-  const set = (which) => (value) => onPlan(fieldPlan(ids, which, value === null ? null : Math.round(value * 1e4) / 1e4))
+  const set = (which) => (value) => onPlan(fieldPlan(ids, which, value === null ? null : Math.round(value * 1e4) / 1e4, card))
+  const tall = kind === 'cut' ? 'Depth' : card.stands ? 'Height' : 'Thickness'
   const thickness = held ?? (kind === 'cut' ? card.depth.value : card.thickness.value)
   const most = reach(kind === 'cut' ? card.depth.value : card.thickness.value, space)
   const slide = (value) => { setHeld(value); onHold?.(ids, { [field]: value }) }
@@ -93,17 +95,17 @@ export default function SolidCard({ card, space, editable, phone = false, title 
       {phone && !title && automatic}
       {phone && (kind === 'add' || kind === 'cut') && (
         <div className="sb-solid-slide">
-          <input type="range" aria-label={kind === 'cut' ? 'Depth' : 'Thickness'} min={0} max={most} step="any" value={thickness ?? most}
+          <input type="range" aria-label={tall} min={0} max={most} step="any" value={thickness ?? most}
             aria-valuetext={thickness === null ? 'All the way through' : lengthWords(thickness, space)}
             onKeyDown={arrows} onChange={(event) => slide(stepped(Number(event.target.value)))} onPointerUp={letGo} onKeyUp={letGo} onBlur={letGo} />
-          <LengthBox label={kind === 'cut' ? 'Depth' : 'Thickness'} value={thickness === null ? null : Math.round(thickness * 1e4) / 1e4} space={space} words={kind === 'cut' ? /^(all the way )?through$/i : null}
+          <LengthBox label={tall} value={thickness === null ? null : Math.round(thickness * 1e4) / 1e4} space={space} words={kind === 'cut' ? /^(all the way )?through$/i : null}
             placeholder={kind === 'cut' && card.depth.through ? 'Through' : card[field].mixed ? 'Mixed' : ''} onValue={(value) => (value !== null || kind === 'cut') && set(field)(value)} />
         </div>
       )}
 
       {!phone && kind === 'add' && <>
-        <Field label="Thickness" about={card.thickness.auto ? 'Automatic' : ''} onAutomatic={!card.thickness.auto ? () => set('thickness')(null) : null}>
-          <LengthBox label="Thickness" value={card.thickness.value} space={space} placeholder={card.thickness.mixed ? 'Mixed' : ''} onValue={(value) => value !== null && set('thickness')(value)} />
+        <Field label={tall} about={card.thickness.auto ? 'Automatic' : ''} onAutomatic={!card.thickness.auto ? () => set('thickness')(null) : null}>
+          <LengthBox label={tall} value={card.thickness.value} space={space} placeholder={card.thickness.mixed ? 'Mixed' : ''} onValue={(value) => value !== null && set('thickness')(value)} />
         </Field>
         <Field label="Raised by" about={card.base.auto ? `Automatic${card.rests ? `: ${card.rests}` : ''}` : ''} onAutomatic={!card.base.auto ? () => set('base')(null) : null}>
           <LengthBox any label="Raised by" value={card.base.value} space={space} min={-5000} placeholder={card.base.mixed ? 'Mixed' : ''} onValue={(value) => value !== null && set('base')(value)} />
@@ -115,12 +117,13 @@ export default function SolidCard({ card, space, editable, phone = false, title 
           {!card.depth.through && <button type="button" className="sb-solid-auto" onClick={() => set('depth')(null)}>All the way through</button>}
         </Field>
       )}
-      {kind === 'add' && <FormChoice form={card.form} onPlan={onPlan} />}
+      {kind === 'add' && <FormChoice form={card.form} stands={card.stands} onPlan={onPlan} />}
       {kind === 'flat' && <p className="sb-solid-line">It stays drawn on top, and is left out of files.</p>}
 
       {place && !phone && ids.length === 1 && card.width !== null && kind !== 'mixed' && <>
         <button type="button" className="sb-solid-more" aria-expanded={more} onClick={() => setMore(!more)}><span>Size and place</span>
           {!more && <b>{sizeOnly(card.width, space)} × {lengthWords(card.height, space)}</b>}<ExpandMoreIcon aria-hidden /></button>
+        {more && card.across !== null && <p className="sb-solid-line">The cylinder is {lengthWords(card.across, space)} wide: the short side of its drawing.</p>}
         {more && <div className="sb-solid-pairs">
           {[['width', 'Width'], ['height', 'Depth across'], ['x', 'X'], ['y', 'Y']].map(([key, label]) => (
             <label key={key}><span>{label}</span><LengthBox label={label} any={key === 'x' || key === 'y'} value={card[key]} space={space} min={2} max={key === 'x' || key === 'y' ? 1e6 : 5000}

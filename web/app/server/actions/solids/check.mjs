@@ -14,7 +14,7 @@ export default defineAction({
   id: 'solids.check',
   title: 'Check a slate in 3D',
   description: [
-    'Work a slate out in 3D (three-dimensional, for fabrication or manufacturing: CAD, CNC, laser cut, 3D printer) and get its real size, each part\'s size, and what is wrong with it, before you make a file. Every filled note is a flat part, extruded to its thickness; a note with solid.kind cut is a hole; notes in one group that touch are one part. Flat parts, no bends or toolpaths. Words are not in files yet.',
+    'Work a slate out in 3D (three-dimensional, for fabrication or manufacturing: CAD, CNC, laser cut, 3D printer) and get its real size, each part\'s size, and what is wrong with it, before you make a file. Every filled note is a flat part, extruded to its thickness; one drawn as a cylinder or a box stands as one (thickness is its height), and solid.form drum, box or slab (its flat outline) says so whatever its drawing or size; a note with solid.kind cut is a hole; notes in one group that touch are one part. Flat parts, no bends or toolpaths. Words are not in files yet.',
     'for says what it is meant for: cut, cad, print, game or any. An issue of level stop refuses a file until it is put right; its fix.operations go into slates.applyOperations as they are. Your own waiting suggestions count (includesWaiting).',
     'Example, a bracket 60 x 40 x 3 mm with two 5 mm holes, on an empty slate where one unit is 0.1 mm, in one plan: operations: [{ kind: "update_slate", changes: { space3d: { mmPerUnit: 0.1, unit: "mm", thickness: 30 } } },',
     '{ kind: "add_nodes", count: 1, ids: ["foot"], shape: "rectangle", text: "Bracket", x: 0, y: 300, width: 600, height: 100, style: { solid: { kind: "add" }, groupId: "bracket" } }, { kind: "add_nodes", count: 1, ids: ["arm"], shape: "rectangle", text: "", x: 0, y: 0, width: 100, height: 400, style: { solid: { kind: "add" }, groupId: "bracket" } },',
@@ -52,6 +52,8 @@ export default defineAction({
             size: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] },
             base: { type: 'number', description: 'How high its underside is.' },
             thickness: { type: 'number' },
+            shape: { type: 'string', enum: ['outline', 'cylinder', 'box'], description: 'What it is on the slate and in files: its outline straight up, a cylinder or a box.' },
+            stands: { type: 'object', description: 'It is drawn as a cylinder or a box and keeps its flat outline: why, and operations that stand it up, for slates.applyOperations as they are.', properties: { shape: { type: 'string', enum: ['cylinder', 'box'] }, message: { type: 'string' }, operations: { type: 'array', items: { type: 'object' } } }, required: ['shape', 'message', 'operations'] },
             volume: { type: 'number' },
             auto: { type: 'object', description: 'Which of its values nobody has set.', properties: { kind: { type: 'boolean' }, base: { type: 'boolean' }, thickness: { type: 'boolean' } } },
           },

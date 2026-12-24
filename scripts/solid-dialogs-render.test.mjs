@@ -221,6 +221,27 @@ test('on a phone a thickness is typed as people write it, in decimals and in inc
   await page.end()
 })
 
+test('the card of a cylinder: its height, its shape by name, and what files hold, said as it is', async () => {
+  const { SHAPE_PACKS } = await import('../web/app/imports/api/common/shape-packs.mjs'), d = SHAPE_PACKS[0].shapes.find(({ name }) => name === 'Database').d, plans = []
+  const slate = stored([note('Orders', 0, 0, 100, 130, { shape: d, vectorPath: d }), note('Web', 300, 0, 100, 60)]), known = learn(null, await solidEngine().build({ slate }))
+  const of = (i, more = {}) => h(SolidCard, { card: cardOf([{ ...slate.nodes[i].options, ...more }], known), space: { mmPerUnit: null, unit: 'mm' }, editable: true, onPlan: (plan) => plans.push(plan) })
+  const page = mount(of(0))
+  await page.draw()
+  assert.match(page.text(), /Height.*Files hold this shape\. Its surface shows when you present in 3D\./)
+  assert.doesNotMatch(page.text(), /Thickness|keep the flat outline/)
+  const [shape] = page.at.querySelectorAll('select')
+  assert.deepEqual([...shape.options].slice(0, 4).map(({ textContent }) => textContent), ['Automatic', 'Flat outline', 'Cylinder', 'Box'])
+  await page.type('80', page.at.querySelector('.sb-length input'))
+  assert.deepEqual(plans.at(-1), { message: 'Set the height', operations: [{ kind: 'update_nodes', target: { ids: ['Orders'] }, changes: { solid: { thickness: 80, form: 'drum' } } }] })
+  await page.press('Size and place100 × 130 units')
+  assert.match(page.text(), /The cylinder is 100 units wide: the short side of its drawing\./)
+  await page.draw(of(1))
+  assert.match(page.text(), /Thickness.*Shown when you present in 3D\. Files keep the flat outline\./)
+  await page.draw(h(SolidCard, { card: cardOf([slate.nodes[0].options], known), space: { mmPerUnit: null, unit: 'mm' }, editable: false }))
+  assert.match(page.text(), /A cylinder, 100 units wide and [\d.]+ units high\./)
+  await page.end()
+})
+
 test('the offer: Keep only where it is shown and by who may, and always a way back', async () => {
   const offer = { id: 'k', label: 'Codex suggests changes to 2 notes', sets: 'Also sets the real size: 0.1 mm per unit.', more: 2, shown: true, size: { x: 600, y: 400, z: 120 }, space: { mmPerUnit: 0.1, unit: 'mm' } }, said = []
   const of = (more, editable = true) => h(SolidOffer, { offer: { ...offer, ...more }, editable, onAnswer: (what) => said.push(what), onShow: (on) => said.push(on) })
