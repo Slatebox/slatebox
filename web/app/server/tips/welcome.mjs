@@ -43,7 +43,7 @@ export function renderWelcome({ firstName, interests } = {}) {
   const name = typeof firstName === 'string' && /^\p{L}[\p{L}\p{M} ’'-]{0,39}$/u.test(firstName.trim()) ? firstName.trim() : 'there'
   const lines = ['Hey ' + name + ',', 'I’m Tim, founder of Slatebox. I wanted to personally welcome you.',
     middle, 'With so much automated these days, I think it still matters to hear from a real person.',
-    'Just reply to this email. I read every response. We’re here to help.']
+    'Just reply to this email. I read every response. Thanks so much for trying Slatebox!']
   const text = [...lines, 'Tim\nFounder, Slatebox\nVisualize everything.'].join('\n\n')
   const html = '<div style="max-width:540px;margin:0 auto;padding:20px 12px;font:17px/1.55 Arial,sans-serif;color:#1f382e">' +
     lines.map(line => '<p style="margin:0 0 18px">' + line + '</p>').join('') +
