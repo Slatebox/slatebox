@@ -60,6 +60,8 @@ const addTransformed = addSrc
   .replace("import pathAtOrigin from './pathAtOrigin'", `import pathAtOrigin from '${pathToFileURL(pathOut).href}'`)
   // where a new note goes (fix/visitor-drag-1216): the middle of the view, or beside a note already there; pure, real
   .replace("from './freeSpot.mjs'", `from '${pathToFileURL(path.join(nodeDir, 'freeSpot.mjs')).href}'`)
+  // the comment bubble's shape and size (its own file since 2.70.15); pure, real
+  .replace("from '../../../api/common/comment-bubble.mjs'", `from '${pathToFileURL(path.join(appRoot, 'imports/api/common/comment-bubble.mjs')).href}'`)
 const leftover = addTransformed.split('\n').filter((l) => /^import /.test(l) && !l.includes('file://'))
 assert.deepEqual(leftover, [], 'addNote transform left unstubbed imports')
 const addOut = path.join(outDir, 'addNote.harness.mjs')
