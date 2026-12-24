@@ -19,7 +19,7 @@ import req from './req'
 import { pictureForNote, picturesOpen } from '../images'
 import { citeWithPicture } from '../../../imports/api/common/picture-credit.mjs'
 import getNounPaths from './getNounPaths'
-import { outsideSearchRefusal } from '../../classroom/outside-search-meteor.js'
+import { pictureSearchRefusal } from '../../classroom/outside-search-meteor.js'
 import { getNormalizedAssistantContent } from './provider.mjs'
 import { keepActionOpen } from '../../metering/context.mjs'
 import {
@@ -141,7 +141,7 @@ async function converse(aiOpts, skynet) {
     }
 
     // a student's note, or a guest's on a class's slate, is made without a searched picture
-    if (pictures && pendingNode.imageSearch && !(await outsideSearchRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
+    if (pictures && pendingNode.imageSearch && !(await pictureSearchRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
       try {
         // Only a picture whose own words say what was asked for, copied into this server's store with its credit;
         // none is a note without a picture (never one that shows something else).

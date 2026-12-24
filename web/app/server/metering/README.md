@@ -57,7 +57,7 @@ An account whose primary email (`emails[0]`) is a verified address at exactly on
 
 Defaults: Pro credits sized to $3.75 a month (30 AI drafts a day with a $0.9375 monthly AI ceiling, 1,380 voice and 330 video participant-minutes a month), $0.50 a day per person for AI and call starts, a $1,000 monthly free budget with stages at 50/70/90/100/110% and a daily ceiling of P/20, top-ups at cost plus 5%.
 
-Other settings: `googleImageSearch.{apiKey,engineKey}` (private; Google closes the API on 2027-01-01, and `pictureSearch`, the open collections in `server/pictures`, answers from then on, for students, agents and presentations only with `pictureSearch.studentsAndAgents`), `stripe.apiBase` and `daily.apiBase` (local stubs), `stripe.proPortalConfiguration` (optional `bpc_…`, else the account's default portal), `metering.alertEmail`, and in development only `ai.stubEndpoint`.
+Other settings: `googleImageSearch.{apiKey,engineKey}` (private; Google closes the API on 2027-01-01, and `pictureSearch`, the open collections in `server/pictures`, answers from then on, for agents and presentations only with `pictureSearch.studentsAndAgents`, and for students never), `stripe.apiBase` and `daily.apiBase` (local stubs), `stripe.proPortalConfiguration` (optional `bpc_…`, else the account's default portal), `metering.alertEmail`, and in development only `ai.stubEndpoint`.
 
 ## Slatebox Pro (owner, 2026-11-22)
 

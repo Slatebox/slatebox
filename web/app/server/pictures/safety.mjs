@@ -14,7 +14,7 @@
 //        (safety-ages.mjs); "Little Anna" names one too. No search and no choice brings these back.
 //      - sculpture, and drawings of figures, only for a search that asks for that kind of art (`asked`).
 //      - a picture that must say what it is of: a thing or a place (VOUCH), or people as they are in life (DRESSED).
-//   3. `careful` (a student, an agent choosing by itself, a picture placed where nobody looked first; off unless the operator turns it
+//   3. `careful` (an agent choosing by itself, a picture placed where nobody looked first; off unless the operator turns it
 //      on, choice.mjs carefulPictures): at least one label from the short list that vouches, a title that agrees with it, no label and
 //      no word of a title that is on no list, and nothing anywhere that is held: people, sculpture, religion, myth and more. No
 //      labels, no picture: the Cleveland Museum gives none and Openverse's tags are written by anyone, so neither is asked at all
@@ -205,7 +205,7 @@ export const ANY_KIND = Object.freeze({ sculpture: true, study: true })
 const NO_KIND = Object.freeze({ sculpture: false, study: false })
 
 /**
- * Whether a picture may be shown. record: as sources.mjs gives it. careful: a student is asking, or nobody looks at the
+ * Whether a picture may be shown. record: as sources.mjs gives it. careful: an agent is asking, or nobody looks at the
  * picture before it is on a slate or in a presentation. asked: the kinds of art a person's search asked for (askedKinds).
  */
 export function mayShow(record, { careful = false, asked = NO_KIND } = {}) {

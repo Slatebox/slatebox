@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { PROJECT_CONTACT, carefulPictures, pictureCareFor, pictureContact } from '../web/app/server/pictures/choice.mjs'
+import { PROJECT_CONTACT, carefulPictures, pictureContact } from '../web/app/server/pictures/choice.mjs'
 import { ANY_KIND, askedKinds, mayShow, unsafeSearch } from '../web/app/server/pictures/safety.mjs'
 import { NO_COPY, NOT_OFFERED, PICTURE_SEARCH_LIMITS, UNAVAILABLE, createPictureSearch } from '../web/app/server/pictures/search.mjs'
 import { SOURCES, aicRecord, cmaRecord, metRecord, openverseRecord } from '../web/app/server/pictures/sources.mjs'
@@ -505,18 +505,10 @@ test('careful: only the museums that label are asked, for a search and for a pic
   await assert.rejects(w.search.search({ query: 'nudes', careful: true }), { code: 'invalid', message: NOT_OFFERED })
 })
 
-test('the open collections answer students, agents and presentations only on the operator\'s word', () => {
+test('the open collections answer agents and presentations only on the operator\'s word', () => {
   for (const settings of [undefined, {}, { pictureSearch: {} }, { pictureSearch: { source: 'open' } }, { pictureSearch: { studentsAndAgents: false } }, { pictureSearch: { studentsAndAgents: 'true' } }, { pictureSearch: { studentsAndAgents: 1 } }]) assert.equal(carefulPictures(settings), false, JSON.stringify(settings))
   assert.equal(carefulPictures({ pictureSearch: { studentsAndAgents: true } }), true)
   assert.equal(JSON.parse(readFileSync(new URL('../web/app/settings.example.json', import.meta.url), 'utf8')).pictureSearch.studentsAndAgents, false)
-})
-
-test('who is asked for with care: a student account, and anyone who is a student in a class', () => {
-  assert.equal(pictureCareFor({ classroom: { student: true } }), true)
-  assert.equal(pictureCareFor({ teams: [{ id: 't1', role: 'member' }, { id: 't2', role: 'student' }] }), true)
-  assert.equal(pictureCareFor({ teams: [{ id: 't2', role: 'student', disabled: true }] }), false)
-  assert.equal(pictureCareFor({ teams: [{ id: 't1', role: 'teacher' }] }), false)
-  assert.equal(pictureCareFor(null), false)
 })
 
 // ---- time and turns ---------------------------------------------------------------------------

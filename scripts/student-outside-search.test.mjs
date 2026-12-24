@@ -7,7 +7,7 @@ import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import CONSTANTS from '../web/app/imports/api/common/constants.js'
 import { STUDENT_LOCKS, isStudentAnywhere } from '../web/app/imports/api/common/classroom.mjs'
-import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS } from '../web/app/server/classroom/outside-search.mjs'
+import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS, STUDENT_PICTURE_WORDS } from '../web/app/server/classroom/outside-search.mjs'
 import { createShapeService } from '../web/app/server/shapes/shape-service.mjs'
 import { world as courseWorld } from './public-builder-fixture.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
@@ -172,7 +172,7 @@ test('door 5, a presentation: "another picture" is refused before Google is aske
   // the pictures found while a deck is planned: asked for only past the same rule
   const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
   const found = source.slice(source.indexOf('async function deckPictures('), source.indexOf('// A picture that arrived after its deck was saved'))
-  assert.ok(found.indexOf('outsideSearchRefusal({ userId: user._id') > 0 && found.indexOf('outsideSearchRefusal(') < found.indexOf('searchPictures('))
+  assert.ok(found.indexOf('pictureSearchRefusal({ userId: user._id') > 0 && found.indexOf('pictureSearchRefusal(') < found.indexOf('searchPictures('))
 })
 
 test('door 6, the shape pane and an agent\'s icon search: the built-in icons only, and The Noun Project is not asked', async (t) => {
@@ -265,6 +265,34 @@ test('door 9, an infographic\'s hero picture: refused before a connection is loo
     assert.equal(made.refused, undefined, `${userId} on ${shareId}: ${made.message}`)
   }
   assert.deepEqual([asked.made.length, begun, uses], [4, 4, { taken: 8, given: 4 }])
+})
+
+test('with the design studio on, no student has a searched picture on any slate; their icons, and everyone else, are as before', async (t) => {
+  process.env.SLATEBOX_DESIGN = '1'
+  t.after(() => { delete process.env.SLATEBOX_DESIGN })
+  const { settings } = meteor.Meteor
+  t.after(() => { meteor.Meteor.settings = settings })
+  for (const studentsAndAgents of [false, true]) {
+    meteor.Meteor.settings = { ...settings, pictureSearch: { studentsAndAgents } }
+    for (const [userId, words] of [['sam', STUDENT_LOCKS.outsideSearch], ['kim', STUDENT_LOCKS.outsideSearch], ['joy', STUDENT_PICTURE_WORDS]]) for (const shareId of ['plain', 'members-own', 'in-class', null]) {
+      assert.equal(await meteor.call('images.searchReady', { userId }, { shareId }), false)
+      await assert.rejects(meteor.call('images.search', { userId }, { query: 'volcano', shareId }), refused(words))
+      await assert.rejects(meteor.call('images.use', { userId }, { id: 'met:1', shareId }), refused(words))
+    }
+  }
+  // a note the agent makes for one, and "another picture" in their presentation
+  const notes = (userId) => quiet(async () => {
+    answers.push({ provider: 'openai', toolCall: { arguments: { notes: [{ id: 'n1', parentId: 'main', description: 'Volcano', noun: 'volcano', imageSearch: 'volcano' }], suggestion: 'Done.' } } })
+    await meteor.call('test.chat', { userId }, { id: 'a', aid: 'a', userId, orgId: null, shareId: 'members-own', provider: 'openai', prompts: [{ role: 'user', content: 'volcanoes' }], errorChecks: [], isNew: false })
+  })
+  await notes('joy')
+  await db.slatePresentations.insertOne({ _id: 'deck-joy', userId: 'joy', slateShareId: 'members-own', version: 1, viewpoints: [], direction: { style: 'editorial', title: 'V', cover: { query: 'volcano', why: 'the topic', role: 'backdrop' }, steps: [] } })
+  await assert.rejects(meteor.call('presentations.update', member, { presentationId: 'deck-joy', picture: { slot: 0, action: 'next' } }), refused(STUDENT_PICTURE_WORDS))
+  assert.deepEqual([asked.pictures.length, asked.icons.length], [0, 1], 'the icon is not a picture search')
+  assert.equal(await meteor.call('images.searchReady', teacher, { shareId: 'in-class' }), true)
+  assert.equal(await meteor.call('classroom.outsideSearch', member, { shareId: 'members-own' }), true)
+  await db.users.updateOne({ _id: 'joy' }, { $set: { 'teams.0.disabled': true } })
+  assert.equal(await meteor.call('images.searchReady', member, { shareId: 'members-own' }), true, 'one who left the class')
 })
 
 test('every place that has a picture made asks the rule first: a new one fails here until it does', () => {

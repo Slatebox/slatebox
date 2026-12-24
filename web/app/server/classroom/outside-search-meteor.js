@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { createOutsideSearch } from './outside-search.mjs'
 
 const collection = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
@@ -22,11 +23,17 @@ const rule = createOutsideSearch({
 /** Why this person may not search outside from this slate (words for them), or null. */
 export const outsideSearchRefusal = (who) => rule.refusal(who)
 
+/** Why this person gets no searched picture, or null: every door a picture is searched for or taken through asks
+ *  this one. Where the design studio is on no student has any; with it off, as before it (outsideSearchRefusal). */
+export const pictureSearchRefusal = (who) => rule.refusal({ ...who, pictures: designHere() })
+
 /** The same as a method's refusal: throws where they may not. */
-export async function refuseOutsideSearch(who) {
-  const words = await outsideSearchRefusal(who)
+const refuse = (rule) => async (who) => { // eslint-disable-line no-shadow
+  const words = await rule(who)
   if (words) throw new Meteor.Error('classroom_blocked', words)
 }
+export const refuseOutsideSearch = refuse(outsideSearchRefusal)
+export const refusePictureSearch = refuse(pictureSearchRefusal)
 
 /** Whether a page shows the searches; no, when it cannot be told: the slate opens all the same. */
 export const outsideSearchOffered = (who) => outsideSearchRefusal(who).then((words) => !words, (error) => {

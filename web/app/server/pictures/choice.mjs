@@ -7,14 +7,14 @@
 //   settings.pictureSearch.source   'auto' (the default, as above), 'open' (the collections now), or 'off'
 //   settings.pictureSearch.openverse { clientId, clientSecret }   this server's own free Openverse application: adds photographs
 //   settings.pictureSearch.studentsAndAgents   true lets these use the open collections too, under the strict rules of safety.mjs
-//                                   (careful): student accounts, agents, notes an agent illustrates by itself, and presentations.
-//                                   Off by default: a student's search, an agent's note and a presentation then do what they did
-//                                   in 2.70.1 (Google while this server has its keys and it lasts, else nothing), and an agent on
-//                                   the API or a student has no pictures.search.
+//                                   (careful): agents, notes an agent illustrates by itself, and presentations. Off by default: an
+//                                   agent's note and a presentation then do what they did in 2.70.1 (Google while this server has
+//                                   its keys and it lasts, else nothing), and an agent on the API has no pictures.search. Its name
+//                                   is older than the rule that students get no searched pictures at all, whatever it says
+//                                   (classroom/outside-search.mjs).
 //   settings.pictureSearch.contact  an address the Art Institute of Chicago may write to about this server's requests (an email or a
 //                                   page); without it, Slatebox's own public one (PROJECT_CONTACT)
 //   SLATEBOX_PICTURE_SEARCH=on|off  the operator's switch in the container; off is final
-import { isStudentAnywhere } from '../../imports/api/common/classroom.mjs'
 
 export const GOOGLE_PICTURES_END = Date.UTC(2027, 0, 1)
 
@@ -29,14 +29,8 @@ export function pictureSource({ settings, env = {}, googleKeys, now = Date.now()
   return filled(googleKeys?.apiKey) && filled(googleKeys?.engineKey) ? 'google' : 'open'
 }
 
-/** Whether the open collections may answer students, agents and presentations at all: only on the operator's word, true itself. */
+/** Whether the open collections may answer agents and presentations at all: only on the operator's word, true itself. */
 export const carefulPictures = (settings) => settings?.pictureSearch?.studentsAndAgents === true
-
-/**
- * Whether this account is one of those: a student account, and a person who joined a class with an account of their own.
- * Their open pictures, where they are on, are only those that safety.mjs lets through with care (careful).
- */
-export const pictureCareFor = isStudentAnywhere
 
 /** This server's Openverse application, or null. */
 export function openverseKeys(settings) {

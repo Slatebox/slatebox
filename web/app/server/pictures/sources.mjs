@@ -22,7 +22,7 @@
 //   tags   what anyone wrote on a photograph: read as a sign that it must be held, never as one that it is fine
 //   titles, alt, about   its other titles and what is written about it, read by safety.mjs only
 //
-// labeled: a source whose records carry such labels. Only these are asked where a picture must be vouched for (a student, or
+// labeled: a source whose records carry such labels. Only these are asked where a picture must be vouched for (an agent, or
 // a picture nobody looks at first). Cleveland's answers name no subjects, and Openverse's tags are written by anyone.
 import { plainText } from './words.mjs'
 

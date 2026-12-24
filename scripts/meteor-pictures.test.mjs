@@ -139,41 +139,40 @@ test('on: a picture for a note the agent makes is a strict match, copied and cre
 // ---- both sides of Google's last day, with the clock set and the keys left in place --------------
 
 const LAST_DAY = [['2026-12-31T23:59:59Z', 'google'], ['2027-01-01T00:00:00Z', 'open'], ['2027-01-02T12:00:00Z', 'open']]
-// The operator's word that lets students, agents and presentations use the open collections (pictures/choice.mjs).
+// The operator's word that lets agents and presentations use the open collections (pictures/choice.mjs).
 const TURNED_ON = { pictureSearch: { studentsAndAgents: true } }
-// A student account's words go to no outside search at all, the museums' neither (classroom/outside-search.mjs); a class's
-// member with an account of their own searches as anyone does where they are on no class slate.
-const joined = { userId: 'joined' }, NO_SLATE = { shareId: null }
+// No student has searched pictures where the design studio is on, the museums' neither, whatever studentsAndAgents says
+// (classroom/outside-search.mjs): not a student account, nor a class's member with an account of their own, on any slate.
+const NO_SLATE = { shareId: null }
 async function neverForPupils() {
-  const pupil = { _id: 'pupil', classroom: { student: true } }
-  assert.equal(await meteor.call('images.searchReady', { userId: 'pupil' }, NO_SLATE), false)
-  for (const run of [() => meteor.call('images.search', { userId: 'pupil' }, { query: 'lighthouse', ...NO_SLATE }), () => meteor.call('images.use', { userId: 'pupil' }, { id: 'aic:1', ...NO_SLATE }),
-    () => searchPicturesFor(pupil, { query: 'lighthouse' }), () => usePicture({ user: pupil, id: 'aic:1', ...NO_SLATE })]) await assert.rejects(run(), { error: 'classroom_blocked' })
+  const pupils = [{ _id: 'pupil', classroom: { student: true } }, ...(process.env.SLATEBOX_DESIGN === '1' ? [{ _id: 'joined', teams: [{ id: 't1', role: 'student' }] }] : [])]
+  for (const pupil of pupils) {
+    const who = { userId: pupil._id }
+    assert.equal(await meteor.call('images.searchReady', who, NO_SLATE), false)
+    assert.equal(await picturesOpen({ userId: pupil._id, shareId: null }), false)
+    for (const run of [() => meteor.call('images.search', who, { query: 'lighthouse', ...NO_SLATE }), () => meteor.call('images.use', who, { id: 'aic:1', ...NO_SLATE }), () => searchPicturesFor(pupil, { query: 'lighthouse' }),
+      () => searchPicturesFor(pupil, { query: 'lighthouse' }, { careful: true }), () => usePicture({ user: pupil, id: 'aic:1', ...NO_SLATE }), () => usePicture({ user: pupil, id: 'aic:1', ...NO_SLATE, careful: true })]) await assert.rejects(run(), { error: 'classroom_blocked' })
+  }
 }
 const clear = () => { for (const list of Object.values(seen)) list.length = 0 }
 
-test('off, as it is by default: a student, an agent\'s note and a presentation do what they did in 2.70.1, and never reach the open collections', async () => {
+test('off, as it is by default: an agent\'s note and a presentation do what they did in 2.70.1, and never reach the open collections', async () => {
   for (const pictureSearch of [undefined, { source: 'auto' }, { source: 'open' }, { studentsAndAgents: false }, { studentsAndAgents: 'true' }]) {
     Meteor.settings = { ...KEYS, public: {}, ...(pictureSearch && { pictureSearch }) }
     clear()
     await at('2026-12-31T23:59:59Z', async () => {
       await neverForPupils()
-      assert.equal(await meteor.call('images.searchReady', joined, NO_SLATE), true)
-      const { items } = await meteor.call('images.search', joined, { query: 'lighthouse', ...NO_SLATE })
-      assert.deepEqual([items[0].link, items[0].id, items[0].credit], ['https://example.org/a.jpg', undefined, undefined])
       // the note keeps the web's own address, with no credit; the deck's search carries its license filter
       assert.deepEqual(await pictureForNote({ query: 'lighthouse', userId: 'ada' }), { url: 'https://example.org/a.jpg', width: 9, height: 6, credit: null })
       await searchPictures({ query: 'lighthouse', limit: 5, filter: '&rights=cc_publicdomain|cc_attribute', strict: true, careful: true, withinMs: 4000 })
     })
-    assert.deepEqual([seen.google.length, seen.open.length, seen.kept.length], [3, 0, 0])
-    assert.match(seen.google[1], /&num=1&safe=ACTIVE&/)
-    assert.match(seen.google[2], /&num=5&safe=ACTIVE&.*&rights=cc_publicdomain%7Ccc_attribute$/)
+    assert.deepEqual([seen.google.length, seen.open.length, seen.kept.length], [2, 0, 0])
+    assert.match(seen.google[0], /&num=1&safe=ACTIVE&/)
+    assert.match(seen.google[1], /&num=5&safe=ACTIVE&.*&rights=cc_publicdomain%7Ccc_attribute$/)
     // Google's end is theirs too: no search, nothing charged, and no collection in its place
     clear()
     for (const iso of ['2027-01-01T00:00:00Z', '2027-02-01T00:00:00Z']) await at(iso, async () => {
       await neverForPupils()
-      assert.equal(await meteor.call('images.searchReady', joined, NO_SLATE), false)
-      await assert.rejects(meteor.call('images.search', joined, { query: 'lighthouse', ...NO_SLATE }), { error: 'not-configured' })
       await assert.rejects(pictureForNote({ query: 'lighthouse', userId: 'ada' }), { error: 'not-configured' })
       await assert.rejects(searchPictures({ query: 'lighthouse', strict: true, careful: true }), { error: 'not-configured' })
       assert.equal(await meteor.call('images.searchReady', person), true, 'everybody else has the open collections')
@@ -184,7 +183,6 @@ test('off, as it is by default: a student, an agent\'s note and a presentation d
   Meteor.settings = { ...KEYS, public: {} }
   google = () => ({ error: { message: 'Quota.' } })
   await at('2026-12-22T00:00:00Z', async () => {
-    await assert.rejects(meteor.call('images.search', joined, { query: 'lighthouse', ...NO_SLATE }), { error: 'search-failed' })
     await assert.rejects(pictureForNote({ query: 'lighthouse', userId: 'ada' }))
   })
   assert.equal(seen.open.length, 0)
@@ -201,6 +199,7 @@ test('the agent that draws is offered pictures exactly where a note of its could
       clear()
       assert.equal(await offered(), can, JSON.stringify({ studio, ...Meteor.settings, iso }))
       assert.equal(await offered('pupil'), false, 'a student account\'s words go to no outside search')
+      assert.equal(await offered('joined'), studio === '0' && can, 'a class\'s member has what they had before the studio, and nothing with it on')
       assert.deepEqual([seen.google.length, seen.open.length, seen.charged.length], [0, 0, 0], 'asking whether is not a search')
     })
   }
@@ -213,32 +212,24 @@ test('the agent that draws is offered pictures exactly where a note of its could
   })
 })
 
-test('off: someone who is a student in a class and an agent have no pictures.search and can add no picture by its id, on either side', async () => {
+test('off: a student and an agent have no pictures.search and can add no picture by its id, on either side', async () => {
   Meteor.settings = { ...KEYS, public: {} }
-  const learner = { _id: 'joined', teams: [{ id: 't1', role: 'student' }] }
   for (const [iso] of LAST_DAY) await at(iso, async () => {
     await neverForPupils()
-    for (const run of [() => searchPicturesFor(learner, { query: 'lighthouse' }), () => searchPicturesFor({ _id: 'ada' }, { query: 'lighthouse' }, { careful: true }),
-      () => usePicture({ user: learner, id: 'aic:1', ...NO_SLATE }), () => usePicture({ user: { _id: 'ada' }, id: 'aic:1', careful: true }), () => meteor.call('images.use', joined, { id: 'aic:1', ...NO_SLATE })]) {
-      await assert.rejects(run(), { error: 'not-configured', reason: /not turned on for student accounts and agents/ })
+    for (const run of [() => searchPicturesFor({ _id: 'ada' }, { query: 'lighthouse' }, { careful: true }), () => usePicture({ user: { _id: 'ada' }, id: 'aic:1', careful: true })]) {
+      await assert.rejects(run(), { error: 'not-configured', reason: /not turned on for agents/ })
     }
   })
   assert.deepEqual([seen.google.length, seen.open.length, seen.kept.length, seen.charged.length], [0, 0, 0, 0])
 })
 
-test('on: the panel moves from Google to the museums by itself; someone who is a student in a class gets only labeled pictures on both sides, a student account none', async () => {
+test('on: the panel moves from Google to the museums by itself; no student gets any, on either side', async () => {
   Meteor.settings = { ...KEYS, ...TURNED_ON, public: {} }
   for (const [iso, source] of LAST_DAY) {
     clear()
     await at(iso, () => meteor.call('images.search', person, { query: 'lighthouse' }))
     assert.deepEqual([seen.google.length, seen.open.length], source === 'google' ? [1, 0] : [0, 1], iso)
     if (source === 'open') assert.equal(seen.open[0].careful, false)
-    clear()
-    assert.equal(await at(iso, () => meteor.call('images.searchReady', joined, NO_SLATE)), true)
-    const { items } = await at(iso, () => meteor.call('images.search', joined, { query: 'lighthouse', ...NO_SLATE }))
-    assert.deepEqual([items[0].id, seen.google.length, seen.open[0].careful], ['aic:1', 0, true], iso)
-    await at(iso, () => meteor.call('images.use', joined, { id: 'aic:1', ...NO_SLATE }))
-    assert.equal(seen.kept[0].careful, true)
     clear()
     await at(iso, () => neverForPupils())
     assert.deepEqual([seen.google.length, seen.open.length, seen.kept.length, seen.charged.length], [0, 0, 0, 0])
@@ -252,13 +243,12 @@ test('on: the chat card, an agent, a note the agent makes and a presentation ask
     await at(iso, async () => {
       await searchPicturesFor({ _id: 'ada' }, { query: 'lighthouse' })
       await searchPicturesFor({ _id: 'ada' }, { query: 'lighthouse' }, { careful: true })
-      await searchPicturesFor({ _id: 'joined', teams: [{ id: 't1', role: 'student' }] }, { query: 'lighthouse' })
       assert.equal((await pictureForNote({ query: 'lighthouse', userId: 'ada' })).credit.license, 'CC0 1.0')
       const deck = await searchPictures({ query: 'lighthouse', limit: 5, strict: true, careful: true, withinMs: 4000 })
       assert.equal(await pictureForDeck({ userId: 'ada', id: deck.items[0].picture.id }), 'https://files.slatebox.test/k.jpg')
     })
     assert.equal(seen.google.length, 0, iso)
-    assert.deepEqual(seen.open.map((asked) => [asked.careful, asked.strict]), [[false, false], [true, false], [true, false], [true, true], [true, true]], iso)
+    assert.deepEqual(seen.open.map((asked) => [asked.careful, asked.strict]), [[false, false], [true, false], [true, true], [true, true]], iso)
     assert.equal(seen.open.at(-1).withinMs, 4000)
     assert.deepEqual(seen.kept.map((kept) => kept.careful), [true, true], iso)
     assert.match(seen.kept[1].name, /^\d{4}\/\d{2}\/presentation_ada_\w+\.jpg$/, 'named as every deck picture is (common/upload-removal.mjs finds them by it)')
@@ -277,7 +267,8 @@ test('a refusal or an outage is words for the person on both sides, wherever the
   assert.equal(await pictureForDeck({ userId: 'ada', id: 'aic:0' }), null, 'a presentation goes on without the picture')
 })
 
-for (const [name, env] of [['the studio off, as shipped', { SLATEBOX_DESIGN: '' }], ['the museums left out of a studio that is on', { SLATEBOX_DESIGN_PICTURES: '0' }]])
+// (a class's member with an account of their own searches Google as before with the studio off, and not at all with it on)
+for (const [name, env, studio] of [['the studio off, as shipped', { SLATEBOX_DESIGN: '' }, false], ['the museums left out of a studio that is on', { SLATEBOX_DESIGN_PICTURES: '0' }, true]])
   test(`${name}: a picture search is Google's alone, as it was before the museums, and nothing of theirs is asked for or picked`, async () => {
     Object.assign(process.env, env)
     // no key: no search is offered, and one that is asked for says so
@@ -288,7 +279,7 @@ for (const [name, env] of [['the studio off, as shipped', { SLATEBOX_DESIGN: '' 
       clear()
       await at('2026-12-22T00:00:00Z', async () => {
         await neverForPupils()
-        for (const userId of ['ada', 'joined']) {
+        for (const userId of ['ada', ...(studio ? [] : ['joined'])]) {
           assert.equal(await meteor.call('images.searchReady', { userId }, NO_SLATE), true)
           const { items, notice } = await meteor.call('images.search', { userId }, { query: 'lighthouse', ...NO_SLATE })
           assert.deepEqual([items[0].link, items[0].id, items[0].credit, notice], ['https://example.org/a.jpg', undefined, undefined, undefined])
@@ -303,6 +294,6 @@ for (const [name, env] of [['the studio off, as shipped', { SLATEBOX_DESIGN: '' 
         await assert.rejects(meteor.call('images.search', person, { query: 'lighthouse' }), { error: 'search-failed' })
         google = answer
       })
-      assert.deepEqual([seen.google.length, seen.open.length, seen.kept.length], [5, 0, 0])
+      assert.deepEqual([seen.google.length, seen.open.length, seen.kept.length], [studio ? 4 : 5, 0, 0])
     }
   })

@@ -20,9 +20,9 @@ import { chargeFixed, fixedUseOpen, runAIAction } from '../metering/context.mjs'
 import { FIXED_PRICES } from '../metering/prices.mjs'
 import { auxCredential } from './ai/ai-settings'
 import { redactText } from '../exec/redact.mjs'
-import { outsideSearchRefusal, refuseOutsideSearch } from '../classroom/outside-search-meteor.js'
+import { pictureSearchRefusal, refusePictureSearch } from '../classroom/outside-search-meteor.js'
 import { museumPicturesHere } from '../../imports/api/common/design/parts.mjs'
-import { GOOGLE_PICTURES_END, carefulPictures, pictureCareFor, pictureSource } from '../pictures/choice.mjs'
+import { GOOGLE_PICTURES_END, carefulPictures, pictureSource } from '../pictures/choice.mjs'
 import { unsafeSearch } from '../pictures/safety.mjs'
 import { keepPicture, openPictures } from '../pictures/meteor.js'
 import { NOT_OFFERED, PictureRefused, PicturesUnavailable, creditOf } from '../pictures/search.mjs'
@@ -40,9 +40,9 @@ const pictureSourceNow = async () => pictureSource({ settings: Meteor.settings, 
 
 const SEARCH_OFF = 'Picture search is turned off on this server. Upload a picture instead.'
 const NOT_SET_UP = 'Picture search is not set up on this server.'
-const NOT_FOR_THEM = 'Finding free pictures is not turned on for student accounts and agents on this server.'
+const NOT_FOR_THEM = 'Finding free pictures is not turned on for agents on this server.'
 
-// Students, agents and presentations have the open collections only where the operator turned them on (pictures/choice.mjs).
+// Agents and presentations have the open collections only where the operator turned them on (pictures/choice.mjs).
 const carefulPicturesNow = () => museumPicturesHere() && carefulPictures(Meteor.settings)
 
 /** Whether a presentation's pictures come from the open collections (else from Google, as they did before them). */
@@ -56,7 +56,7 @@ export const openPicturesForDecks = () => carefulPicturesNow()
  * height, thumbnailLink, contextLink }, picture? }], queries: { nextPage }, notice? }. picture is the credit of a picture
  * from the open collections, its id what keepPicture takes. Counted like every picture search, once for each request.
  * strict: only pictures whose own words say the whole search; thumbnails: small pictures for a person to choose from;
- * open: only the open collections, also while Google still answers. careful: a student asks, or nobody looks at the picture
+ * open: only the open collections, also while Google still answers. careful: nobody looks at the picture
  * first. Off, as it is by default (pictures/choice.mjs carefulPictures), such a search is Google's alone, as it was in 2.70.1, and
  * ends with it; and where only the open collections would do (open), there is none. On, it is only pictures their collection's own
  * labels vouch for (pictures/safety.mjs), from the open collections on both sides of Google's end. filter: Google's own extra
@@ -290,20 +290,20 @@ method[CONSTANTS.methods.images.search] = async (opts) => {
   // A guest is asked to register before the meter is asked anything.
   if (!user || user.isAnonymous) throw new Meteor.Error('register', 'Register (it takes a second) to search for pictures.')
   // a student's words never go to an outside search (classroom/outside-search.mjs), and nothing is counted
-  await refuseOutsideSearch({ userId: user._id, shareId: opts.shareId })
+  await refusePictureSearch({ userId: user._id, shareId: opts.shareId })
   return runAIAction({ feature: 'image-search', kind: 'imageSearch' }, () => searchForNote(user, opts))
 }
 
 // Whether a picture search is there to offer: a registered person, on a server whose operator has not turned it off (the
-// open collections need no key; where they are off, for everyone or for students, Google's has to be there), from a slate
+// open collections need no key; where they are off, Google's has to be there), from a slate
 // that may search outside (classroom/outside-search.mjs). A browser shows a search box only when this says so. Nothing
 // secret is returned.
 method[CONSTANTS.methods.images.searchReady] = async (input = {}) => {
   check(input, { shareId: Match.Maybe(Match.OneOf(String, null)) })
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) return false
-  if (await outsideSearchRefusal({ userId: user._id, shareId: input.shareId })) return false
-  if (!museumPicturesHere() || (pictureCareFor(user) && !carefulPicturesNow())) {
+  if (await pictureSearchRefusal({ userId: user._id, shareId: input.shareId })) return false
+  if (!museumPicturesHere()) {
     const keys = await googleKeys()
     if (!keys?.apiKey || !keys?.engineKey || Date.now() >= GOOGLE_PICTURES_END) return false
   }
@@ -320,15 +320,14 @@ method[CONSTANTS.methods.images.use] = async (opts) => {
 }
 
 // The same two steps for the registry actions (actions/pictures.mjs), for the account that calls.
-// careful: an agent is asking (nobody has looked at the picture); a student's account is always asked for with care.
+// careful: an agent is asking (nobody has looked at the picture). A student is refused first, and has none.
 // shareId: the slate the picture goes on (null: none), for who may search outside from it (classroom/outside-search.mjs).
 export async function usePicture({ user, id, shareId, dryRun = false, careful = false }) {
-  await refuseOutsideSearch({ userId: user._id, shareId })
+  await refusePictureSearch({ userId: user._id, shareId })
   if (!museumPicturesHere()) throw new Meteor.Error('not-configured', NOT_SET_UP)
   if (await pictureSourceNow() === 'off') throw new Meteor.Error('not-configured', SEARCH_OFF)
-  const care = careful || pictureCareFor(user)
-  if (care && !carefulPicturesNow()) throw new Meteor.Error('not-configured', NOT_FOR_THEM)
-  return inWords(() => keepPicture({ userId: user._id, id, dryRun, careful: care }))
+  if (careful && !carefulPicturesNow()) throw new Meteor.Error('not-configured', NOT_FOR_THEM)
+  return inWords(() => keepPicture({ userId: user._id, id, dryRun, careful }))
 }
 
 /** A found picture for a presentation, by its id, stored under a presentation's own name: its address, or null. */
@@ -339,7 +338,7 @@ export async function pictureForDeck({ userId, id, withinMs }) {
 }
 
 export async function searchPicturesFor(user, opts, { careful = false } = {}) {
-  await refuseOutsideSearch({ userId: user._id, shareId: opts.shareId ?? null })
+  await refusePictureSearch({ userId: user._id, shareId: opts.shareId ?? null })
   return runAIAction({ feature: 'image-search', kind: 'imageSearch', userId: user._id }, () => searchForNote(user, opts, { open: true, careful }))
 }
 
@@ -354,14 +353,14 @@ async function picturesForAgents() {
 // Whether a drawing may ask for searched pictures: set up here, open to this person and slate, and paid for by their
 // request. The agent is only told about pictures it can have (processConversation.js).
 export async function picturesOpen({ userId, shareId }) {
-  if (!await picturesForAgents() || await outsideSearchRefusal({ userId, shareId })) return false
+  if (!await picturesForAgents() || await pictureSearchRefusal({ userId, shareId })) return false
   return fixedUseOpen({ kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch })
 }
 
 async function searchForNote(user, opts, { open = false, careful = false } = {}) {
   try {
     return await searchImagesForNote({
-      search: ({ query, page, limit }) => searchPictures({ query, page, limit, thumbnails: true, who: user._id, open, careful: careful || pictureCareFor(user) }),
+      search: ({ query, page, limit }) => searchPictures({ query, page, limit, thumbnails: true, who: user._id, open, careful }),
     }, user, opts)
   } catch (err) {
     if (err instanceof PictureSearchRefused) throw new Meteor.Error(err.code, err.message)

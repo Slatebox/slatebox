@@ -296,7 +296,7 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
     /**
      * → { records, more }: records as sources.mjs gives them, with `small` (a data: URL) when thumbnails are asked for.
      * strict: only pictures whose words say all of the search (for a picture nobody looks at first).
-     * careful: only pictures their collection's labels vouch for (safety.mjs): a student is asking, or nobody looks first.
+     * careful: only pictures their collection's labels vouch for (safety.mjs): an agent is asking, or nobody looks first.
      * withinMs: the most this search may take. who: the person it is for (people take turns: common/picture-turns.mjs).
      */
     async search({ query, page = 0, limit = 9, strict = false, careful = false, thumbnails = true, withinMs = limits.searchMs, who }) {

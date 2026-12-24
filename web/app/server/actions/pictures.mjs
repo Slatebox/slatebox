@@ -12,7 +12,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { canvasEdit, showAgent } from './slate-operations.mjs'
+import { canvasEdit, refuseWhilePaused, showAgent } from './slate-operations.mjs'
 import { noteIdInput, pictureChange, pictureNote } from './photos.mjs'
 
 const service = (deps) => {
@@ -127,7 +127,7 @@ export const slatesAddPicture = defineAction({
     type: 'object',
     properties: {
       shareId: shareIdInput,
-      pictureId: { type: 'string', minLength: 5, maxLength: 80, description: 'A picture\'s id from pictures.search, such as met:437329. An agent and a student account can add only what their own search may show, where it is on for them.' },
+      pictureId: { type: 'string', minLength: 5, maxLength: 80, description: 'A picture\'s id from pictures.search, such as met:437329. An agent can add only what its own search may show, where it is on for agents.' },
       noteId: noteIdInput,
       x: { type: 'number', minimum: -1000000, maximum: 1000000, description: 'The note\'s left edge, in canvas units. Send with y.' },
       y: { type: 'number', minimum: -1000000, maximum: 1000000, description: 'The note\'s top edge, in canvas units. Send with x.' },
@@ -159,6 +159,7 @@ export const slatesAddPicture = defineAction({
   precheck: (_principal, input) => askedPlace(input),
   async handler(principal, input, ctx) {
     askedPlace(input)
+    await refuseWhilePaused(principal, ctx)
     const { deps, resource: slate } = ctx
     const pictures = service(deps)
     const preview = ctx.mode === 'preview'
