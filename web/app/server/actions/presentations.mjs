@@ -337,7 +337,8 @@ async function drawDeckSource(principal, input, { deps, mode, now }) {
   }
   const name = oneLine(source.topic !== undefined && source.outline !== undefined ? source.topic : model.root.text || '') || DECK_TITLE
   const start = { options: { name, description: '', ...(drawn.mindMap && { mindMapMode: true }) }, nodes: [] }
-  const { slate: content } = applyImportPlans(deps, start, drawn.plans, 'Create a presentation')
+  // (the words have to name the background: where 3D is on, the drawing sets one, and a plan may only do that when it is asked for)
+  const { slate: content } = applyImportPlans(deps, start, drawn.plans, 'Create a presentation on a background of its own')
   const counts = { notes: drawn.notes, lines: drawn.lines, ...(planned && { planned: true }) }
   if (mode === 'preview') return { content, counts, shareId: null, url: null }
   const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'mermaid' })

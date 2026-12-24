@@ -307,6 +307,22 @@ test('a topic alone: its lines are the points (its first line the title); a topi
   assert.equal(asked.length, 2, 'nothing more planned')
 })
 
+test('where 3D is on, the same call draws its points as places on a background of their own, for an agent and in a preview', async (t) => {
+  const before = process.env.SLATEBOX_3D
+  process.env.SLATEBOX_3D = '1'
+  t.after(() => { if (before === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = before })
+  const { registry, agent, asked, slates } = drawingWorld()
+  const input = { topic: 'Q3 launch', outline: 'Why now\n  Costs fell\nWhat we build\n  One canvas\nRisks\n  One vendor' }
+  const made = await registry.run(agent('ana'), 'presentations.create', input)
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  const slate = slates.find((s) => s.shareId === made.body.shareId)
+  assert.deepEqual(texts(slate).filter(Boolean), ['Costs fell', 'One canvas', 'One vendor', 'Q3 launch', 'Risks', 'What we build', 'Why now'])
+  assert.ok(slate.nodes.some((note) => note.options.solidThickness > 0 || note.options.solidForm), 'its places have a body')
+  assert.match(slate.options.containerStyle.backgroundColor, /^#[0-9a-f]{6}$/i)
+  assert.equal(asked.length, 1)
+  assert.equal((await registry.run(agent('ana'), 'presentations.create', { ...input, mode: 'preview' })).status, 200)
+})
+
 // A16b (growth-1213): a one-line topic answered 422 needs_points and agents stalled. Where the server has the planner
 // (deps.planDeckPoints: presentations.js planDeckPointsFor), the Slatebox agent plans the points, they are drawn under
 // the person's own words, and the points and Present's plan are one metered request (deps.deckRequest).
