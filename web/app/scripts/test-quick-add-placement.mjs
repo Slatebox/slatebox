@@ -64,6 +64,8 @@ const addTransformed = addSrc
   // the comment bubble's shape and size (its own file since 2.70.15); pure, real
   .replace("from '../../../api/common/comment-bubble.mjs'", `from '${pathToFileURL(path.join(appRoot, 'imports/api/common/comment-bubble.mjs')).href}'`)
   .replace("from '../../../api/common/sticky-shape.mjs'", `from '${pathToFileURL(path.join(appRoot, 'imports/api/common/sticky-shape.mjs')).href}'`)
+  // what a note is in 3D is left behind when the next one takes its style (2.71.0); pure, real
+  .replace("from '../../../api/common/solids/note-options.mjs'", `from '${pathToFileURL(path.join(appRoot, 'imports/api/common/solids/note-options.mjs')).href}'`)
 const leftover = addTransformed.split('\n').filter((l) => /^import /.test(l) && !l.includes('file://'))
 assert.deepEqual(leftover, [], 'addNote transform left unstubbed imports')
 const addOut = path.join(outDir, 'addNote.harness.mjs')
