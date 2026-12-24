@@ -154,7 +154,8 @@ export function trainingRecord({ team, drive, period, rows, members, certs = nul
       const credential = s.cert?.certificateId ? credentials[s.cert.certificateId] : null
       completed.push({
         userId, name, member: memberIds.has(userId), completedAt: iso(s.at),
-        score: Number.isFinite(s.cert?.score) ? s.cert.score : scoreOf(row || {}),
+        // A participation record stays ungraded even if the course later adds scored checks.
+        score: s.cert?.ungraded ? null : Number.isFinite(s.cert?.score) ? s.cert.score : scoreOf(row || {}),
         certificateId: s.cert?.certificateId || null, verifyUrl: s.cert?.verifyUrl || null, expiresAt: iso(s.cert?.expiresAt) || null,
         credentialId: credential?.id || null, credentialSha256: credential?.json ? sha256(canonicalJson(credential.json)) : null,
       })
@@ -485,7 +486,8 @@ export function createTrainingEvidence(deps) {
       const seen = deps.certificates.view ? deps.certificates.view(row) : null
       ;(out[userId] ||= []).push({
         certificateId: row._id, issuedAt: iso(row.issuedAt), expiresAt: iso(row.expiresAt), revoked: Boolean(row.revokedAt),
-        verifyUrl: seen?.verifyUrl || null, score: Number.isFinite(row.score?.percent) ? row.score.percent : null, credentialRef: row.credential?.id || null,
+        verifyUrl: seen?.verifyUrl || null, score: Number.isFinite(row.score?.percent) ? row.score.percent : null,
+        ungraded: row.score?.max === 0, credentialRef: row.credential?.id || null,
       })
     }
     return out

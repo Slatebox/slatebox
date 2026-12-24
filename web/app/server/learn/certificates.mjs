@@ -274,6 +274,11 @@ const pickEmail = (user) => {
   return (emails.find((entry) => entry.verified) || emails[0])?.address || null
 }
 
+// A participation badge can have required activities without a single graded check.
+const defaultCriteria = checks => checks.length
+  ? 'Finished every required step of the course and passed its knowledge checks.'
+  : 'Finished every required step of the course.'
+
 /**
  * What issueCredential (server/credentials/core.mjs) signs for a certificate record: the achievement (the course's
  * badge, its criteria, the badge art, the course version and content hash), the learner (their email address, salted
@@ -298,7 +303,10 @@ export function credentialInput(row, user, { verifyUrl, description = null, host
   const perCheck = checks.length ? ` Checks: ${checks.map((c) => `${c.title || c.stepId} ${c.percent}%${passedOn(c)}`).join('; ')}.` : ''
   // the sources the course was adapted from, and that their authors neither issue nor endorse it (badge-standards.mjs)
   const attribution = attributionText(row.badge?.basedOn)
-  const summary = String(description || `Finished the course "${row.course.title}" (version ${row.course.version}) and passed its knowledge checks.`).slice(0, 600)
+  const completion = `Finished the course "${row.course.title}" (version ${row.course.version})`
+  const summary = String(description || (checks.length
+    ? `${completion} and passed its knowledge checks.`
+    : `${completion}. ${row.badge?.criteria || ''}`.trim())).slice(0, 600)
   // each knowledge check as a result the achievement may be awarded with (OB 3.0 ResultDescription: a percent, its pass
   // mark) and the learner's best passing score on it (Result)
   const resultId = (check) => `${achievementId}:check:${encodeURIComponent(check.stepId)}`
@@ -313,7 +321,7 @@ export function credentialInput(row, user, { verifyUrl, description = null, host
       description: attribution ? `${summary} ${attribution}` : summary,
       // the author's criteria and the rules every check was held to (assessment.mjs assessmentNarrative): a certificate
       // issued before the rules (its checks carry no attempts) says the criteria alone, as it did
-      criteria: { narrative: checks.some((c) => Number.isInteger(c.attempts)) ? assessmentNarrative({ criteria: row.badge?.criteria, checks }) : (row.badge?.criteria || 'Finished every required step of the course and passed its knowledge checks.') },
+      criteria: { narrative: checks.some((c) => Number.isInteger(c.attempts)) ? assessmentNarrative({ criteria: row.badge?.criteria, checks }) : (row.badge?.criteria || defaultCriteria(checks)) },
       image: { id: `data:image/svg+xml;base64,${Buffer.from(art, 'utf8').toString('base64')}`, caption: `Badge: ${row.badge?.name || row.course.title}` },
       version: String(row.course.version ?? 0),
       otherIdentifier: [
@@ -580,7 +588,7 @@ export function createCertificates({ store, users, attempts, record = async () =
       name: policy.badgeName,
       color: badgeColor(course.badge?.color),
       ...(course.badge?.icon && { icon: course.badge.icon }),
-      criteria: String(course.badge?.criteria || 'Finished every required step of the course and passed its knowledge checks.').slice(0, 300),
+      criteria: String(course.badge?.criteria || defaultCriteria(checks)).slice(0, 300),
       ...(alignment?.length && { alignment: structuredClone(alignment) }),
       ...(basedOn?.length && { basedOn: structuredClone(basedOn) }),
     }

@@ -15,6 +15,7 @@ import { LIBRARY_LIMITS } from '../web/app/imports/api/common/library-model.mjs'
 import { capsPlaceholders } from '../web/app/server/ai-control/lint.mjs'
 import { coursePreviewFacts } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
+import { createCertificates, createCertificateStore } from '../web/app/server/learn/certificates.mjs'
 import { learnWorld } from './learn-build-world.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { teachBeforeTest, teachProblemLine } from '../web/app/imports/api/common/learn/course-teach.mjs'
@@ -506,6 +507,16 @@ test('ten SOC 2 rehearsal projects keep updates private and require joint decisi
   const copy = (tabletop, mode = 'save') => lib.library.fork(host, { itemId, tabletop }, { mode })
   await assert.rejects(copy('unknown'), { status: 400 })
   assert.equal(new Set(TABLETOPS.map(s => s.id)).size, 10)
+  const issued = []
+  const certificates = createCertificates({
+    store: createCertificateStore({ collection: libraryCollection() }), attempts: { mine: async () => [] },
+    users: { findOne: async () => ({ _id: 'ben', profile: { name: 'Ben' }, emails: [{ address: 'ben@example.invalid', verified: true }] }) },
+    origin: () => 'https://app.test', teamName: async () => 'Example team',
+    credentials: {
+      ready: () => true, findByRef: async () => [],
+      issueCredential: async input => { issued.push(input); return { id: 'fixture', url: 'https://app.test/credentials/fixture' } },
+    },
+  })
   const updates = new Set()
   for (const s of TABLETOPS) {
     const preview = await copy(s.id, 'preview')
@@ -513,6 +524,8 @@ test('ten SOC 2 rehearsal projects keep updates private and require joint decisi
     const { projectId } = await copy(s.id)
     const drive = await t.w.projects.findOne({ _id: projectId })
     assert.equal(drive.course.badge.name, s.title)
+    const teamDrive = { ...drive, orgId: 'example' }
+    assert.deepEqual((await certificates.policyOf(teamDrive, drive.course)).problems, [])
     assert.deepEqual(drive.course.path.map(p => p.kind), ['read', 'exercise'])
     const stepId = drive.course.path[1].stepId
     const at = { projectId, stepId }
@@ -604,6 +617,20 @@ test('ten SOC 2 rehearsal projects keep updates private and require joint decisi
     const ended = await run('close', host, resolution(4))
     assert.equal(ended.creditedCount, s.id === 'agent' ? 2 : 0)
     assert.equal(ended.rehearsal.ready, s.id === 'agent')
+    // Use the saved participation facts. Reading the brief alone must never earn a team badge.
+    const progress = t.progressStore.docs().find(row => row.projectId === projectId && row.userId === 'ben')
+    const steps = { brief: { dwellAt: new Date() }, ...progress?.steps }
+    const award = await certificates.certify({ drive: teamDrive, course: drive.course, learner: { userId: 'ben' }, steps })
+    if (s.id === 'agent') {
+      assert.ok(award.issued, JSON.stringify(award))
+      const [badge] = issued
+      assert.equal(badge.achievement.name, s.title)
+      assert.match(badge.achievement.criteria.narrative, /participation only/i)
+      assert.doesNotMatch(badge.achievement.description, /knowledge checks|passed|100%/i)
+      assert.match(badge.display.description, /participation only/i)
+      assert.doesNotMatch(badge.evidence[0].narrative, /Score |100%/)
+      assert.deepEqual(badge.results, [])
+    } else assert.equal(award.refused, 'not_complete')
     const kept = await t.learn.sessions.get(ended.sessionId)
     assert.deepEqual(Object.values(kept.resolutions).map(r => r.text), [1,2,3,4].map(i => 'Action and rationale '+i))
     assert.ok(!JSON.stringify(await run('get', peer)).includes('rationale'))

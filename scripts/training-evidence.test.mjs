@@ -224,6 +224,24 @@ async function trainingTeam() {
   return { ...t, service, reports, schedules, tools, admins, audited, memberIds }
 }
 
+test('a participation certificate has no score in the evidence, even when a later course version has checks', async () => {
+  const t = await trainingTeam()
+  await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'ben', role: 'viewer' })
+  await t.read(t.person('ben'))
+  await t.submit(t.person('ben'), 2)
+  // Present an ungraded certificate from the earlier version. The internal completion percentage
+  // must not become a quiz grade, or be replaced by this learner's newer attempt.
+  const { store } = t.learn.certificates
+  const forCourse = store.forCourse.bind(store)
+  store.forCourse = async id => (await forCourse(id)).map(row => ({ ...row, score: { score: 0, max: 0, percent: 100 }, checks: [] }))
+  const { report } = await t.service.training(t.person('dee'), {})
+  const file = await t.service.file(t.person('dee'), { reportId: report.reportId, format: 'zip' })
+  const entries = unzip(Buffer.from(file.base64, 'base64'))
+  const record = JSON.parse(entries.get('record.json').toString())
+  assert.deepEqual(record.completed.map(r => [r.name, r.score]), [['Ben', null]])
+  assert.match(entries.get('completions.csv').toString(), /Ben,[^,]+,,/)
+})
+
 test('training evidence: who completed the team\'s security course in the period (score, certificate, verify address, signed credential) and who has not; team admins only', async () => {
   const t = await trainingTeam()
   await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'ben', role: 'viewer' })
