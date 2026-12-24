@@ -128,7 +128,8 @@ test('the connection drops before the answer: nothing is claimed, the page says 
   assert.deepEqual(out, { unknown: true })
   assert.deepEqual(run.steps, ['marked', `shown: ${DROPPED_WORDS}`, 'connected', 'reload'])
   assert.equal(run.held(), false)
-  assert.doesNotMatch(DROPPED_WORDS, /was deleted|still there|is gone/)
+  // (only "whether the team was deleted": never that it was, or that it is still there)
+  assert.doesNotMatch(DROPPED_WORDS, /(?<!whether the team )was deleted|still there|is gone|not deleted/)
   assert.match(DROPPED_WORDS, /not known/)
 })
 
