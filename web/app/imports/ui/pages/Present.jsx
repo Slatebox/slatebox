@@ -12,6 +12,10 @@ import { libraryPlayRow } from '../components/presentations/libraryPlay.mjs'
 import { LibraryPlayEnd } from '../components/library/LibraryNext'
 
 const palette = {
+  // the bar of a talk that wears no style (BasePresent.jsx): without it the bar was white, and its white arrows with it
+  shell: {
+    main: '#223e32',
+  },
   primary: {
     main: '#121212',
   },
