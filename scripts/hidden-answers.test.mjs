@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import express from 'express'
+import { readZip } from '../web/app/server/diagram-import/zip.mjs'
 import { wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 
 const app = fileURLToPath(new URL('../web/app/', import.meta.url))
@@ -20,7 +21,8 @@ const imports = () => Object.fromEntries(Object.entries(JSON.parse(readFileSync(
 async function page(t) {
   const { chromium } = createRequire(import.meta.url)('playwright')
   const server = express()
-  server.get('/', (_req, res) => res.type('html').send(`<!doctype html><script type="importmap">${JSON.stringify({ imports: imports() })}</script><div id="slate" style="width:900px;height:600px"></div>`))
+  server.get('/', (_req, res) => res.type('html').send(`<!doctype html><script type="importmap">${JSON.stringify({ imports: { ...imports(), 'pdf-lib': '/pdf-lib.js' } })}</script><div id="slate" style="width:900px;height:600px"></div>`))
+  server.get('/pdf-lib.js', (_req, res) => res.type('js').sendFile(app + 'node_modules/pdf-lib/dist/pdf-lib.esm.js', { dotfiles: 'allow' }))
   server.use('/app', express.static(app))
   server.use('/engine', express.static(engine))
   const listening = server.listen(0, '127.0.0.1')
@@ -111,7 +113,8 @@ test('a PNG leaves a hidden note out, also one drawn again with fewer pixels; a 
       ink.drawImage(await createImageBitmap(file), 0, 0)
       const { data } = ink.getImageData(0, 0, width, height), found = { red: 0, green: 0 }
       for (let i = 0; i < data.length; i += 4) { const [r, g, b] = data.slice(i, i + 3); if (r > 200 && g < 60 && b < 60) found.red += 1; else if (g > 200 && r < 60 && b < 60) found.green += 1 }
-      return { width, bytes: file.size, red: found.red / width / height > 0.02, green: found.green / width / height > 0.02, smaller: Boolean(said.smaller) }
+      // (a few pixels are no note, and not none either: their number)
+      return { width, bytes: file.size, red: found.red / width / height > 0.02 || found.red || false, green: found.green / width / height > 0.02, smaller: Boolean(said.smaller) }
     }
     const out = { free: await look() }
     hideInFiles(slate, 'board', () => ['answer'])
@@ -128,6 +131,49 @@ test('a PNG leaves a hidden note out, also one drawn again with fewer pixels; a 
   assert.ok(seen.smaller.width < seen.hidden.width && seen.smaller.bytes < seen.hidden.bytes, JSON.stringify(seen))
   assert.deepEqual(colors(seen.picked), { red: true, green: false, smaller: false })
   assert.deepEqual(colors(seen.pickedSmaller), { red: true, green: false, smaller: true })
+})
+
+// The same in the pictures inside a finished PowerPoint file and PDF: a level slide, a turned one, a close-up of the note itself.
+test('no slide picture, PowerPoint file or PDF has a hidden note', { timeout: 180000 }, async (t) => {
+  const need = createRequire(new URL('../web/app/package.json', import.meta.url)), sharp = need('sharp'), { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } = need('pdf-lib')
+  const files = await (await page(t)).evaluate(async () => {
+    const [{ Slate }, { hideInFiles }, pdf] = await Promise.all([import('slateboxjs'), import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/ui/components/slate/slatePdf.js')])
+    const note = (id, y, backgroundColor) => ({ options: { id, text: id, xPos: 0, yPos: y, width: 200, height: 80, backgroundColor, foregroundColor: '#000000' }, relationships: { associations: [] } })
+    const slate = new Slate(document.getElementById('slate'), {})
+    await slate.loadJSON(JSON.stringify({ options: { containerStyle: { backgroundColor: '#eef4ff', backgroundGrain: { opacity: 0.25 } } }, nodes: [note('intro', 0, '#00ff00'), note('answer', 200, '#ff0000')] }))
+    const box = { x: -60, y: -40, width: 320, height: 360 }, step = (more) => ({ box, camera: { fill: 1 }, hide: [], ...more })
+    const steps = [step(), step({ camera: { fill: 1, roll: 5 } }), step({ box: { x: 0, y: 190, width: 200, height: 100 }, deep: true })]
+    const text = (bytes) => { let out = ''; for (let i = 0; i < bytes.length; i += 32768) out += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(out) }
+    const all = async () => ({ slides: (await pdf.deckSlideImages(slate, steps)).map(({ image }) => image.split(',')[1]), powerPoint: text((await pdf.deckPptxBytes(slate, steps, { title: 'T' })).bytes),
+      deckPdf: text((await pdf.deckPdfBytes(slate, steps, {})).bytes), slatePdf: text((await pdf.slatePdfBytes(slate, {})).bytes), tiledPdf: text((await pdf.slatePdfBytes(slate, { layout: 'tiled' })).bytes) })
+    const free = await all()
+    hideInFiles(slate, 'board', () => ['answer'])
+    return { free, hidden: await all() }
+  })
+  const bytes = (text) => Buffer.from(text, 'base64')
+  const red = async (picture, raw) => {
+    const data = await sharp(picture, raw && { raw }).removeAlpha().raw().toBuffer()
+    let count = 0
+    for (let i = 0; i < data.length; i += 3) if (data[i] > 170 && data[i + 1] < 90 && data[i + 2] < 90) count += 1
+    return count
+  }
+  const inPdf = async (text) => {
+    const found = [], of = ({ dict }, key) => dict.get(PDFName.of(key))
+    for (const [, one] of (await PDFDocument.load(bytes(text))).context.enumerateIndirectObjects()) {
+      if (!(one instanceof PDFRawStream) || String(of(one, 'Subtype')) !== '/Image' || !String(of(one, 'ColorSpace')).includes('RGB')) continue
+      found.push(await (String(of(one, 'Filter')).includes('DCT') ? red(Buffer.from(one.contents)) : red(Buffer.from(decodePDFRawStream(one).decode()), { width: of(one, 'Width').asNumber(), height: of(one, 'Height').asNumber(), channels: 3 })))
+    }
+    return found
+  }
+  const counted = async ({ slides, powerPoint, ...pdfs }) => ({ slides: await Promise.all(slides.map((one) => red(bytes(one)))),
+    powerPoint: await Promise.all([...readZip(bytes(powerPoint))].filter(([name]) => /^ppt\/media\/.+\.(png|jpe?g)$/.test(name)).map(([, open]) => red(Buffer.from(open())))),
+    ...Object.fromEntries(await Promise.all(Object.entries(pdfs).map(async ([name, text]) => [name, await inPdf(text)]))) })
+  const free = await counted(files.free), hidden = await counted(files.hidden), said = JSON.stringify({ free, hidden })
+  for (const [name, most] of Object.entries({ slides: 3, powerPoint: 3, deckPdf: 3, slatePdf: 1, tiledPdf: 1 })) {
+    assert.ok(free[name].length >= most && free[name].some((count) => count > 1000), `${name}, with the note: ${said}`)
+    assert.equal(hidden[name].length >= most && hidden[name].every((count) => count === 0), true, `${name}, without it: ${said}`)
+  }
+  for (const name of ['slides', 'powerPoint', 'deckPdf']) assert.ok(free[name].every((count) => count > 1000), `each step shows it: ${said}`)
 })
 
 test('a note kept from the person at the screen is not there for a screen reader, find in page or a selection, and is never read aloud', { timeout: 60000 }, async (t) => {
