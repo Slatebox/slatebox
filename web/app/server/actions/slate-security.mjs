@@ -8,6 +8,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { splitRun } from '../common/run-plan.mjs'
 import { tokenLike } from './principal.mjs'
+import { slateForPage } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
@@ -72,7 +73,7 @@ async function securitySlate(principal, shareId, { deps, inPage }, write) {
   }
   const found = await deps.resolveSlateForUser(shareId, principal.userId, { inPage: inPage === true })
   if (!(write ? found?.canEdit : found?.canRead)) throw problem(404, 'not_found', 'Slate not found or unavailable.')
-  return found.slate
+  return slateForPage(found, principal, { deps })
 }
 
 const securityProblem = (error) => (error instanceof SecurityError ? problem(400, error.code, error.message, error.details ? { details: error.details } : {}) : error)

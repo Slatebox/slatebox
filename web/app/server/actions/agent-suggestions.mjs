@@ -13,7 +13,8 @@
 // The store and its rules: server/agents/suggestions.mjs.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { loadSlate } from './slate-access.mjs'
+import { loadSlate, slateForPage } from './slate-access.mjs'
+import { suggestedForReader } from '../common/slate-for-reader.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
 import { space3dOf } from '../common/solid-fields.mjs'
@@ -37,7 +38,7 @@ const loadFor = (write) => async (principal, input, ctx) => {
     if (write && !found.canEdit)
       throw problem(403, 'edit_role_required', 'Only people who can edit this slate keep, discard or undo what agents do on it.')
     ctx.access = { canEdit: Boolean(found.canEdit) }
-    return found.slate
+    return slateForPage(found, principal, ctx)
   }
   return loadSlate(write)(principal, input, ctx)
 }
@@ -178,7 +179,7 @@ const list = defineAction({
       agent.waiting += action.items.filter((item) => item.state === 'pending').length
       agents.set(action.agentId, agent)
     }
-    return { shareId: slate.shareId, paused: controls.paused, editDirectly: editDirectlyOn(deps), agents: [...agents.values()], actions: shown.map(publicAction) }
+    return { shareId: slate.shareId, paused: controls.paused, editDirectly: editDirectlyOn(deps), agents: [...agents.values()], actions: shown.map((action) => suggestedForReader(slate, publicAction(action))) }
   },
 })
 

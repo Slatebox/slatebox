@@ -5,6 +5,12 @@ import { problem } from './errors.mjs'
 import { tokenLike } from './principal.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
 
+// What a page is given of a slate it has open: whole, for its canvas shows a note its board keeps back once this person has
+// answered; or, on a course's knowledge check they have not answered, without those notes (learn/check-copy.mjs, as
+// slates.open gives it). For every action that finds a page's slate itself. found: deps.resolveSlateForUser's answer.
+export const slateForPage = async (found, principal, { deps }) =>
+  (found.canEdit || !deps.checkCopies ? found.slate : (await deps.checkCopies.open(found.slate, { _id: principal.userId, isAnonymous: principal.kind === 'guest' })).slate)
+
 // A person in the app (Ask Slatebox) by the session's rule, an agent by its token's: the same slate either way.
 // ctx.access carries canEdit and isOwner for the handler, as loadSlate leaves them for a token.
 // byProjectLink: the action also takes the project link the page was opened with (ctx.projectKey, server/actions/ddp.mjs).
@@ -15,10 +21,7 @@ export const loadSlateForCaller = (write, { byProjectLink = false } = {}) => asy
   if (write && !found.canEdit) throw problem(403, 'forbidden', 'Slate not found or unavailable.')
   ctx.access = { canEdit: Boolean(found.canEdit), isOwner: found.slate.userId === principal.userId, role: found.canEdit ? 'EDIT' : found.role || 'VIEW' }
   if (ctx.inPage !== true) return slateForReader(found.slate, ctx.access)
-  // A page has the slate open: whole, for its canvas shows a note its board keeps back once this person has answered; or, on
-  // a course's knowledge check they have not answered, without those notes (learn/check-copy.mjs, as slates.open gives it).
-  if (found.canEdit || !ctx.deps.checkCopies) return found.slate
-  return (await ctx.deps.checkCopies.open(found.slate, { _id: principal.userId, isAnonymous: false })).slate
+  return slateForPage(found, principal, ctx)
 }
 
 // What asks the Slatebox agent, asked by someone who has the slate open by a project's link and no right of their own on it.

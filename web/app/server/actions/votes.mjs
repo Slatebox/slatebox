@@ -14,7 +14,7 @@
 // server/voting/meteor.js.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { loadSlate, ownRightRequired } from './slate-access.mjs'
+import { loadSlate, ownRightRequired, slateForPage } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
 import { ROUND_STATES, TIMER_ACTIONS, TIMER_STATES, VOTE_LIMITS, summaryRequest, turnout, voteView } from '../../imports/api/common/voting.mjs'
@@ -49,7 +49,7 @@ const loadFor = (need, { byProjectLink = true } = {}) => async (principal, input
     const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, how)
     if (!found?.canEdit && ctx.inPage === true && !byProjectLink && (await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, { inPage: true }))?.canEdit) throw ownRightRequired()
     if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
-    slate = found.slate
+    slate = await slateForPage(found, principal, ctx)
     canEdit = Boolean(found.canEdit)
     canVote = canEdit || Boolean(ctx.deps.canComment && (await ctx.deps.canComment(slate, principal.userId, how)))
   } else {

@@ -110,6 +110,12 @@ const NOT_ASKED = `
 test('nor does anything a learner\'s page can ask for answer with a word of it', async () => {
   const more = { 'slates.get': [{}, { include: 'full' }, { q: 'quokka', match: 'contains' }, { ids: 'answer' }], 'comments.list': [{}, { noteId: 'answer' }], 'slates.exportMermaid': [{}, { canonical: true }, { styles: true }],
     'exports.slate': ['svg', 'mermaid', 'drawio', 'excalidraw'].map((format) => ({ format })), 'comments.add': [{ noteId: 'answer', text: 'hi' }], 'slates.checkMove': [{ card: 'chip', lane: 'yes' }], 'components.get': [{ id: 'main' }] }
+  // what only a slate with a history gives away: an agent's suggestion for the note, a vote that chose it, its security properties
+  const said = 'Quokka sales tripled after the merger', editor = { kind: 'person', userId: 'editor', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
+  await db.agentSuggestions.insertOne({ _id: 's1', slateId: 'quiz', agentId: 'ag', label: 'Helper', initial: 'H', colorIndex: 1, mode: 'suggest', message: null, summary: 'One change', createdAt: new Date(),
+    items: ['answer', 'two'].map((nodeId) => ({ id: `i-${nodeId}`, kind: 'update', nodeId, state: 'pending', changes: { text: nodeId === 'answer' ? `${said}!` : 'Second!' }, previous: { text: nodeId === 'answer' ? said : 'Second' } })) })
+  for (const [name, input] of [['start', {}], ['cast', { noteId: 'answer' }], ['reveal', {}]]) await registry.run(editor, `votes.${name}`, { shareId: 'sharequiz', ...input }, { inPage: true })
+  await db.slates.updateOne({ _id: 'quiz' }, { $set: { security: { v: 1, notes: { answer: { element: 'boundary' }, two: { element: 'process' } }, lines: {} } } })
   const kept = await db.slates.findOne({ _id: 'quiz' }), words = await db.comments.find({}).toArray()
   const gave = [], read = new Set(), left = []
   for (const action of registry.list()) {
@@ -129,7 +135,8 @@ test('nor does anything a learner\'s page can ask for answer with a word of it',
     }
   }
   assert.deepEqual(left.sort(), NOT_ASKED)
-  assert.ok(read.has('comments.list'), `an editor's page is given it: ${[...read]}`)
+  await registry.run(editor, 'votes.clear', { shareId: 'sharequiz' }, { inPage: true }); await db.agentSuggestions.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $unset: { security: '' } })
+  for (const id of ['comments.list', 'suggestions.list', 'votes.get', 'security.get', 'slates.exportMermaid', 'exports.slate']) assert.ok(read.has(id), `${id} gives an editor's page the words: ${[...read]}`)
   assert.deepEqual(gave, [])
 })
 
