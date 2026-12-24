@@ -53,6 +53,8 @@ import { Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } 
 import { TeamPeople } from './team-people'
 import { teamMembersOf } from '../../../api/common/team-people.mjs'
 import { leftTeamWords, sayAfterReload } from '../../common/after-reload-message.mjs'
+import { holdTeamReload } from '../../common/team-reload'
+import { leaveTeam } from './leave-team.mjs'
 
 // The calm card the new pages share (Integrations, the AI control plane), from the shell palette.
 export const teamCard = (theme) => ({
@@ -347,9 +349,12 @@ export default function ManageOrganization() {
   async function leave() {
     setLeaveBusy(true)
     try {
-      await Meteor.callAsync(CONSTANTS.methods.teams.leave, org._id)
-      sayAfterReload(window.sessionStorage, leftTeamWords(org.name))
-      window.location.assign('/')
+      await leaveTeam({
+        leave: () => Meteor.callAsync(CONSTANTS.methods.teams.leave, org._id),
+        hold: holdTeamReload,
+        say: () => sayAfterReload(window.sessionStorage, leftTeamWords(org.name)),
+        go: () => window.location.assign('/'),
+      })
     } catch (error) {
       say(error.reason || error.message || 'You did not leave the team. Try again.', 'error')
       setLeaveBusy(false)
