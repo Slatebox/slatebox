@@ -14,6 +14,8 @@ import { randomBytes } from 'node:crypto'
 import { inflateRawSync } from 'node:zlib'
 import { expect, test } from '@playwright/test'
 import { closeAll, connect, registeredUser } from './ddp-client.mjs'
+import { leaveUpdate } from '../web/app/server/teams/memberships.mjs'
+import { endTeamSignOn, rememberTeam } from '../web/app/server/teams/leave-traces.mjs'
 import { findDriver } from './rooms-mongo.mjs'
 import { b64, makeSigner, responseXml, signAssertion } from './fixtures/sso/fake-saml-idp.mjs'
 
@@ -118,6 +120,27 @@ async function waysOf(owner) {
   return `Afterwards, sign in with ${own.length < 2 ? own.join('') : `${own.slice(0, -1).join(', ')} or ${own.at(-1)}`}.`
 }
 
+/** Someone signed in through the team's sign-on, then out of the team as a removal leaves them; their session stays. */
+async function formerMember(page, owner) {
+  await signOnIn(page, owner, { nameId: `colleague-${run}-sub`, email: `colleague@${owner.email.split('@')[1]}` })
+  const userId = await page.evaluate(() => window.Meteor.userId())
+  const users = db.collection('users')
+  const joined = await users.findOne({ _id: userId })
+  expect(joined.orgId === owner.orgId || Boolean(joined.teams?.some((t) => t.orgId === owner.orgId)), 'joined through the sign-on').toBe(true)
+  // teams/store.js leftTeam, then the membership (teams/memberships.mjs leaveUpdate), as outOfTeam does them
+  await endTeamSignOn({ users, ssoConnections: db.collection('ssoConnections') }, { userId, orgId: owner.orgId })
+  await rememberTeam({ users }, { userId, orgId: owner.orgId })
+  const { modifier } = leaveUpdate(joined, owner.orgId)
+  await users.updateOne({ _id: userId }, modifier)
+  const after = await users.findOne({ _id: userId })
+  expect(after.orgId ?? null, 'out of the team').not.toBe(owner.orgId)
+  expect(after.services?.resume?.loginTokens?.some((t) => t.ssoConnectionId === owner.connection._id), 'their session').toBe(true)
+  await page.goto(`${ORIGIN}/`)
+  await page.waitForFunction(() => Boolean(window.Meteor?.userId?.()), null, { timeout: 60000 })
+  expect(await page.evaluate(() => window.Meteor.userId()), 'still signed in').toBe(userId)
+  return userId
+}
+
 /** The deleting tab's own answer, still there a while later (a later reload would have replaced it). */
 async function answerStays(page, ways) {
   const answer = page.getByText(new RegExp(`The team and your slates in it are removed\\..*${escape(ways)}`))
@@ -159,26 +182,13 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   const phoneContext = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })
   const phone = await phoneContext.newPage()
   await signOnIn(phone, owner)
-  // a second person of the team, signed in through its sign-on in a browser of their own; the owner removed them since
-  // (a team is deleted only once nobody else is in it; this server has one team per account, so nobody leaves by
-  // themselves), and the session the sign-on made for them is still open
+  // a second person of the team, signed in through its sign-on in a browser of their own, and removed from it since: the
+  // scene is set in this walk's own database as the removal leaves an account (methods/team-member-slates.js outOfTeam:
+  // leftTeam, then leaveUpdate), with the removal's own code; the session the sign-on made stays open. The way there
+  // (preview, remove) is a case of its own, below
   const otherContext = await browser.newContext({ viewport: WIDE })
   const other = await otherContext.newPage()
-  const otherEmail = `colleague@${owner.email.split('@')[1]}`
-  await signOnIn(other, owner, { nameId: `colleague-${run}-sub`, email: otherEmail })
-  const otherId = await other.evaluate(() => window.Meteor.userId())
-  const joined = await db.collection('users').findOne({ _id: otherId })
-  expect(joined.orgId === owner.orgId || Boolean(joined.teams?.some((t) => t.orgId === owner.orgId)), 'joined through the sign-on').toBe(true)
-  // as the team page's window does it: what removing them does, then the removal with what it showed. The owner signs in
-  // again on a connection of their own (signing in through the sign-on ended the first one)
-  const ownerNow = await connect()
-  await ownerNow.login(owner.email, owner.person.password)
-  const preview = await ownerNow.call('organizations.removalPreview', otherId, owner.orgId)
-  expect(preview.account, 'their account stays').toBe('kept')
-  await ownerNow.call('organizations.removeMember', otherId, { teamId: owner.orgId, slateCount: preview.slateCount, account: preview.account, projectCount: preview.projects?.length ?? 0 })
-  await other.goto(`${ORIGIN}/`)
-  await other.waitForFunction(() => Boolean(window.Meteor?.userId?.()), null, { timeout: 60000 })
-  expect(await other.evaluate(() => window.Meteor.userId()), 'the second person is signed in').toBe(otherId)
+  const otherId = await formerMember(other, owner)
 
   // what they have after signing in through it (a password kept or not): the window names exactly that
   const ways = await waysOf(owner)
@@ -285,4 +295,24 @@ test('the class link of a class whose team was deleted says so, at 1440 and 390'
     await context.close()
   }
   expect(await db.collection('users').countDocuments({})).toBe(accounts)
+})
+
+test('the way there: the owner removes someone who signed in through the team\'s sign-on; their account stays', async ({ browser }) => {
+  const owner = await ownerWithSignOn('away')
+  const context = await browser.newContext({ viewport: WIDE })
+  const page = await context.newPage()
+  await signOnIn(page, owner, { nameId: `colleague-${run}-away`, email: `colleague@${owner.email.split('@')[1]}` })
+  const memberId = await page.evaluate(() => window.Meteor.userId())
+  // as the team page's window does it: what removing them does, then the removal with what it showed
+  const ownerNow = await connect()
+  await ownerNow.login(owner.email, owner.person.password)
+  const preview = await ownerNow.call('organizations.removalPreview', memberId, owner.orgId)
+  expect(preview.account, 'their account stays').toBe('kept')
+  await ownerNow.call('organizations.removeMember', memberId, { teamId: owner.orgId, slateCount: preview.slateCount, account: preview.account, projectCount: preview.projects?.length ?? 0 })
+  const after = await db.collection('users').findOne({ _id: memberId })
+  expect(after, 'the account stays').toBeTruthy()
+  expect(after.orgId ?? null).not.toBe(owner.orgId)
+  expect(after.services?.sso, 'no longer linked to the team\'s sign-on').toBeUndefined()
+  expect(after.services?.resume?.loginTokens?.some((t) => t.ssoConnectionId === owner.connection._id), 'their session').toBe(true)
+  await context.close()
 })
