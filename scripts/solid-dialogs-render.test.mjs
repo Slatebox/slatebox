@@ -4,7 +4,7 @@
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { absent } from './dom-assert.mjs'
+import { absent, same } from './dom-assert.mjs'
 import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
@@ -256,7 +256,7 @@ test('"Look from" has the grid under the angles, on until someone here turns it 
   // The arrow keys go to it, from the angle that is chosen.
   assert.equal(win.document.activeElement.textContent, 'Corner')
   await key('ArrowUp')
-  assert.equal(win.document.activeElement, grid())
+  same(win.document.activeElement, grid())
   // The menu stays: what it does is seen behind it, and the angle is as it was.
   await page.press('Grid')
   assert.deepEqual([grid().getAttribute('aria-checked'), Boolean(grid().querySelector('svg')), asked, angles, gridOn()], ['false', false, [false], [], false])

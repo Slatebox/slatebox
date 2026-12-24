@@ -121,7 +121,7 @@ test('a second tap that lands on the card the first one brought up is the noteâ€
     window.chosen = (ids) => {
       if (ids.length) letSecondTapThrough(stage)
       document.querySelector('.sb-solid-foot')?.remove()
-      if (ids.length) requestAnimationFrame(() => stage.insertAdjacentHTML('beforeend', '<div class="sb-solid-foot" style="height:600px"><input type="range" min="0" max="120" value="40" style="width:100%;height:100%;margin:0" /></div>'))
+      if (ids.length) requestAnimationFrame(() => stage.insertAdjacentHTML('beforeend', '<div class="sb-solid-foot" style="left:0;right:0;padding:0;height:600px"><input type="range" min="0" max="120" value="40" style="width:100%;height:100%;margin:0" /></div>'))
     }
   })
   const slider = () => page.evaluate(() => { const box = document.querySelector('.sb-solid-foot input')?.getBoundingClientRect(); return box && { value: document.querySelector('.sb-solid-foot input').value, left: box.left, top: box.top, right: box.right, bottom: box.bottom } })
