@@ -1,7 +1,10 @@
 // No name the app uses is missing (check-names.mjs): the whole of web/app, enterprise/ and packages/ as it is now, and that
 // the check speaks up for each kind of miss.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { GIVEN, JOINED, KNOWN_MISSING, checkNames, factsOf, filesOf, lineOf, missingNames } from './check-names.mjs'
 
@@ -96,4 +99,36 @@ test('the phone page is read with the file it is joined to', () => {
 
 test('a file that cannot be read is said, not passed over', () => {
   assert.match(missingIn({ 'packages/a.mjs': 'const = 1' })[0], /^packages\/a\.mjs:1 cannot be read: /)
+})
+
+test('a file git ignores is not read, and does not count as there', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'check-names-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const git = (...args) => execFileSync('git', args, { cwd: root, stdio: 'pipe' })
+  const write = (file, text) => { mkdirSync(dirname(join(root, file)), { recursive: true }); writeFileSync(join(root, file), text) }
+  const said = (at = root) => checkNames(at).missing.map(lineOf)
+  git('init', '-q')
+  write('web/app/.gitignore', 'scripts/made/\n*.made.js\n')
+  write('web/app/imports/a.js', 'export const a = 1')
+  // left by a script, on this machine only: a folder and a file
+  write('web/app/scripts/made/deep/old.mjs', 'import { gone } from "../../../imports/a"; lost()')
+  write('web/app/imports/old.made.js', 'lost()')
+  assert.deepEqual(said(), [])
+  // new and not added yet: read
+  write('web/app/imports/fresh.js', 'fresh()')
+  assert.deepEqual(said(), ["web/app/imports/fresh.js:1 'fresh' is used here, and nothing declares or imports it"])
+  write('web/app/imports/fresh.js', '')
+  // in git, though .gitignore names it: read
+  write('web/app/scripts/made/kept.mjs', 'kept()')
+  git('add', '-f', 'web/app/scripts/made/kept.mjs')
+  assert.deepEqual(said(), ["web/app/scripts/made/kept.mjs:1 'kept' is used here, and nothing declares or imports it"])
+  write('web/app/scripts/made/kept.mjs', '')
+  // ours, and asks for one that is on this machine only, with its ending and without
+  write('web/app/imports/b.js', 'import "./old.made.js"; import "./old.made"')
+  assert.deepEqual(said(), ["web/app/imports/b.js:1 there is no file './old.made.js'", "web/app/imports/b.js:1 there is no file './old.made'"])
+  // a copy without git: everything is read
+  const copy = join(root, 'copy')
+  cpSync(join(root, 'web'), join(copy, 'web'), { recursive: true })
+  rmSync(join(root, '.git'), { recursive: true, force: true })
+  assert.equal(said(copy).filter((one) => /'(gone|lost)'/.test(one)).length, 3)
 })

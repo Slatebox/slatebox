@@ -8,10 +8,14 @@
 //     `undefined` then, and only the click that needs it finds out.
 //
 // scripts/check-built-names.mjs is the other half: it finds a declaration that Meteor's compiler loses, and cannot see a name
-// that never had one. This one reads the code as written, from the checkout (no git, no Meteor, no build). Its parser and its
-// lists of what browsers and Node give are packages web/app already has (web/app/package-lock.json).
+// that never had one. This one reads the code as written, from the checkout (no Meteor, no build). Its parser and its lists of
+// what browsers and Node give are packages web/app already has (web/app/package-lock.json).
+//
+// A file .gitignore names is left out: what a script once wrote there is on that machine only. It does not count as there
+// either, so a file of ours that imports one is named. In a copy without git every file is read.
 //
 // Exit 0: every name is there. 1: one is not, or a file could not be read.
+import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, posix, resolve } from 'node:path'
@@ -134,15 +138,27 @@ export function factsOf(code) {
   return facts
 }
 
+/** Whether .gitignore leaves a path out: (path) → boolean. A file git has is never left out, wherever it lies. */
+export function ignoredIn(root = ROOT, places = PLACES) {
+  const git = spawnSync('git', ['ls-files', '--others', '--ignored', '--exclude-per-directory=.gitignore', '--directory', '-z', '--', ...places], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
+  const paths = git.status === 0 ? git.stdout.split('\0').filter(Boolean) : []
+  const [folders, files] = [new Set(paths.filter((path) => path.endsWith('/'))), new Set(paths)]
+  return (path) => {
+    if (files.has(path)) return true
+    for (let at = path.indexOf('/'); at > 0; at = path.indexOf('/', at + 1)) if (folders.has(path.slice(0, at + 1))) return true
+    return false
+  }
+}
+
 /** Every file to read, from the checkout. */
-export function filesOf(root = ROOT, places = PLACES) {
+export function filesOf(root = ROOT, places = PLACES, ignored = ignoredIn(root, places)) {
   const found = []
   const walk = (at) => {
     for (const entry of readdirSync(join(root, at), { withFileTypes: true })) {
       const path = `${at}/${entry.name}`
       if (SKIP.has(entry.name) || SKIP.has(path)) continue
       if (entry.isDirectory()) walk(path)
-      else if (/\.(m?js|jsx|cjs)$/.test(entry.name) && !/\.min\./.test(entry.name)) found.push(path)
+      else if (/\.(m?js|jsx|cjs)$/.test(entry.name) && !/\.min\./.test(entry.name) && !ignored(path)) found.push(path)
     }
   }
   places.filter((place) => existsSync(join(root, place))).forEach(walk)
@@ -212,8 +228,9 @@ const isKnown = (one) => KNOWN_MISSING.some((known) => known.file === one.file &
 
 /** The whole checkout. → { files, missing, known, gone }: `gone`, entries of KNOWN_MISSING that are missing no more. */
 export function checkNames(root = ROOT) {
-  const files = filesOf(root)
-  const all = missingNames(files, { read: (file) => readFileSync(join(root, file), 'utf8'), there: (file) => existsSync(join(root, file)) })
+  const ignored = ignoredIn(root)
+  const files = filesOf(root, PLACES, ignored)
+  const all = missingNames(files, { read: (file) => readFileSync(join(root, file), 'utf8'), there: (file) => existsSync(join(root, file)) && !ignored(file) })
   return {
     files: files.length,
     missing: all.filter((one) => !isKnown(one)),
