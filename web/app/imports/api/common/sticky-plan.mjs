@@ -4,8 +4,11 @@
 //     names is kept: this only fills in what it leaves out.
 //   - stickyApply (the server) and stickyPackages (a canvas in the browser): the outline a plan's sticky notes are stored
 //     and drawn with. Notes the plan does not make, or give the shape, keep the outline they have.
+// The same places keep a line shape's border: a plan that takes borders off notes leaves the lines among them as they are
+// (drawn-line.mjs), since a line without one is not there any more.
 // Pure: the plan is never changed in place.
 import { DARK_TEXT, STICKY_PAPER, stickyStyle } from './note-look.mjs'
+import { isLineShape, lineBorderKept } from './drawn-line.mjs'
 import { STICKY_CURL, STICKY_SHAPE, stickySizeFor } from './sticky-shape.mjs'
 
 const isSticky = (shape) => typeof shape === 'string' && shape.trim().toLowerCase() === STICKY_SHAPE
@@ -64,7 +67,7 @@ const storedPlain = (options) => isSticky(options?.shape) && isSticky(options?.v
 /** The engine's applier (applyPlanToJSON), its sticky notes stored with the outline that keeps its curl. */
 export const stickyApply = (apply) => (slate, plan, options) => {
   // (an applier may work on the slate it is given, so what was there is read first)
-  const had = new Set((slate?.nodes || []).map(idOf))
+  const had = new Map((slate?.nodes || []).map((node) => [idOf(node), { ...node?.options }]))
   const result = apply(slate, plan, options)
   const shaped = new Set()
   for (const op of result?.materializedPlan?.operations || []) {
@@ -72,31 +75,59 @@ export const stickyApply = (apply) => (slate, plan, options) => {
   }
   for (const node of result?.slate?.nodes || []) {
     if (storedPlain(node?.options) && (!had.has(idOf(node)) || shaped.has(idOf(node)))) node.options.vectorPath = STICKY_CURL
+    const kept = lineBorderKept(node?.options, had.get(idOf(node)))
+    if (kept) Object.assign(node.options, kept)
   }
   return result
 }
 
 const withCurl = (options) => (storedPlain(options) ? { ...options, vectorPath: STICKY_CURL } : options)
 
-/** The same for the packages a canvas is sent when it draws a plan (a note added, a note given the shape). */
-export function stickyPackages(packages) {
+const LINE_BORDER = ['borderWidth', 'borderOpacity']
+
+/**
+ * The same for the packages a canvas is sent when it draws a plan (a note added, a note given the shape).
+ * optionsOf: a note of that canvas by its id, so that a line on it keeps its border.
+ */
+export function stickyPackages(packages, optionsOf = () => null) {
   const one = (pkg) => {
     if (pkg?.type === 'onNodeShapeChanged') return { ...pkg, data: withCurl(pkg.data) }
-    if (pkg?.type === 'onNodeAdded' && pkg.data?.nodeOptions && !Array.isArray(pkg.data.nodeOptions))
-      return { ...pkg, data: { ...pkg.data, nodeOptions: withCurl(pkg.data.nodeOptions) } }
+    if (pkg?.type === 'onNodeAdded' && pkg.data?.nodeOptions && !Array.isArray(pkg.data.nodeOptions)) {
+      const made = withCurl(pkg.data.nodeOptions)
+      return { ...pkg, data: { ...pkg.data, nodeOptions: { ...made, ...lineBorderKept(made) } } }
+    }
+    const { id, prop, val } = pkg?.data ?? {}
+    if (pkg?.type === 'onNodeBorderPropertiesChanged' && LINE_BORDER.includes(prop)) {
+      const was = optionsOf(id)
+      const kept = was && lineBorderKept({ ...was, [prop]: val }, was)
+      if (kept) return { ...pkg, data: { ...pkg.data, val: kept[prop] } }
+    }
     return pkg
   }
-  return Array.isArray(packages) ? packages.map(one) : one(packages)
+  if (!Array.isArray(packages)) return one(packages)
+  // a note without a border given a line's shape: the line gets one that shows
+  const out = packages.map(one)
+  const shaped = out.filter((pkg) => pkg?.type === 'onNodeShapeChanged').flatMap(({ data }) => {
+    const was = optionsOf(data?.id)
+    const set = Object.fromEntries(out.filter((pkg) => pkg?.data?.id === data?.id && LINE_BORDER.includes(pkg.data.prop)).map((pkg) => [pkg.data.prop, pkg.data.val]))
+    const now = { ...was, ...data, ...set }
+    // (sent on after this canvas has drawn it: the line's border goes along)
+    const kept = was && (lineBorderKept(now, was) ?? (isLineShape(now) && isLineShape(was) ? { borderWidth: was.borderWidth ?? 1, borderOpacity: was.borderOpacity ?? 1 } : null))
+    return kept ? LINE_BORDER.map((prop) => ({ type: 'onNodeBorderPropertiesChanged', data: { id: data.id, prop, val: kept[prop] } })) : []
+  })
+  return shaped.length ? [...out, ...shaped] : out
 }
 
 /** The canvas a plan is drawn on, taking those packages: everything else of it is the slate itself. */
 export function stickyCanvas(slate) {
   const { collab } = slate
   if (!collab) return slate
+  const drawn = slate.v2 ?? slate
+  const optionsOf = (id) => drawn.getNode?.(id)?.options ?? null
   return Object.create(slate, {
     collab: { value: {
-      invoke: (packages, ...rest) => collab.invoke(stickyPackages(packages), ...rest),
-      send: (packages, ...rest) => collab.send(stickyPackages(packages), ...rest),
+      invoke: (packages, ...rest) => collab.invoke(stickyPackages(packages, optionsOf), ...rest),
+      send: (packages, ...rest) => collab.send(stickyPackages(packages, optionsOf), ...rest),
     } },
   })
 }

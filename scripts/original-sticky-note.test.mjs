@@ -362,6 +362,39 @@ test('taking borders off leaves line shapes alone, in the chat and in the panel,
   assert.equal(bar.match(/<ColourPanel/g).length, bar.match(/widths=\{borderWidthsFor\(options\)\}/g).length, 'the bar and the phone\'s sheet both ask')
 })
 
+test('an agent\'s own plan that takes borders off, or makes a line of a note without one, never makes a line vanish', () => {
+  const board = boardOf('a')
+  board.nodes.push(lineNote('l'))
+  const off = (...changes) => ({ message: 'x', operations: changes.map((one) => ({ kind: 'update_nodes', target: { ids: ['a', 'l'] }, changes: one })) })
+  const after = (plan, from = board) => Object.fromEntries(stickyApply(applyPlanToJSON)(structuredClone(from), plan, { requireMatches: true }).slate.nodes.map((n) => [n.options.id, [n.options.borderWidth, n.options.borderOpacity ?? 1]]))
+  assert.deepEqual(after(off({ borderWidth: 0 })), { a: [0, 1], l: [3, 1] })
+  assert.deepEqual(after(off({ borderOpacity: 0 })).l, [3, 1])
+  assert.deepEqual(after(off({ borderWidth: 5 })).l, [5, 1], 'any border that shows is as asked')
+  // The same for an open canvas, one package at a time, as the engine sends them.
+  const live = new Map(board.nodes.map((n) => [n.options.id, { options: { ...n.options } }]))
+  const seen = []
+  const canvas = stickyCanvas({ v2: { getNode: (id) => live.get(id) }, collab: { invoke: ([p]) => { live.get(p.data.id).options[p.data.prop] = p.data.val }, send: (p) => seen.push(...p) } })
+  const packages = ['a', 'l'].flatMap((id) => [['borderWidth', 0], ['borderOpacity', 0]].map(([prop, val]) => ({ type: 'onNodeBorderPropertiesChanged', data: { id, prop, val } })))
+  for (const one of packages) canvas.collab.invoke([one])
+  canvas.collab.send(packages)
+  assert.deepEqual([live.get('a').options.borderWidth, live.get('l').options.borderWidth, live.get('l').options.borderOpacity], [0, 3, 1])
+  assert.deepEqual(seen.map((p) => p.data.val), [0, 0, 3, 1], 'and the others on the slate are sent the same')
+  // A sticky note (no border) given a line's outline gets one that shows, here and for the others.
+  const path = 'M0,30 L100,30'
+  const [shaped] = [stickyPackages([{ type: 'onNodeShapeChanged', data: { id: 's', shape: 'custom', vectorPath: path } }], () => ({ shape: 'stickynote', vectorPath: 'stickynote', borderWidth: 0, borderOpacity: 0 }))]
+  assert.deepEqual(shaped.slice(1).map((p) => [p.data.prop, p.data.val]), [['borderWidth', 3], ['borderOpacity', 1]])
+  assert.equal(stickyPackages({ type: 'onNodeAdded', data: { nodeOptions: { id: 'n', shape: 'custom', vectorPath: path, borderWidth: 0 } } }).data.nodeOptions.borderWidth, 3)
+  assert.deepEqual(stickyPackages(packages), packages, 'a canvas that cannot be asked is sent what it was')
+})
+
+test('"drop shadow" alone names a shadow: it never takes one off, and is left to the agent', () => {
+  const one = boardOf('a')
+  for (const words of ['drop shadow', 'Drop shadow please', 'drop shadow on this note', 'drop shadow effect', 'drop  shadows'])
+    assert.equal(lookRequest(one, words, { kind: 'notes', ids: ['a'] }), null, words)
+  for (const words of ['drop the shadow', 'remove the drop shadow', 'no drop shadow', 'drop shadow off', 'turn off the drop shadow', 'drop its shadow'])
+    assert.deepEqual(changesOf(lookRequest(one, words) ?? assert.fail(words)), [[['a'], { effect: null }]], words)
+})
+
 test('in the chat: words about something else are not taken for it, and a line request is still read first', () => {
   const two = boardOf('a', 'b')
   for (const words of ['draw a map with no border', 'Remove the border crossing step', 'add a note about shadow IT', 'why is there no border?', 'open borders', 'No border disputes in 2027', 'edge cases', 'is there no border?',

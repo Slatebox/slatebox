@@ -603,23 +603,28 @@ export function copyStyleOf(options = {}) {
   return style
 }
 
-/** The packages that put a copied style on a note (sent to the selection only). */
-export function pasteStylePackages(style = {}) {
+/**
+ * The packages that put a copied style on a note (`options`: that note's), sent to the selection only. A line shape is
+ * all border: it takes one that shows, never a note's "none", nor the note's fill or shadow (either way it would vanish).
+ */
+export function pasteStylePackages(style = {}, options = {}) {
   const out = []
-  if (style.backgroundColor !== undefined) out.push({ type: 'onNodeColorChanged', data: { color: style.backgroundColor, opacity: style.opacity ?? 1 } })
-  out.push(...borderPackages({
+  const line = isLineShape(options)
+  const border = !line || !(isBorderless(style) || style.borderWidth === undefined)
+  if (style.backgroundColor !== undefined && !line) out.push({ type: 'onNodeColorChanged', data: { color: style.backgroundColor, opacity: style.opacity ?? 1 } })
+  if (border) out.push(...borderPackages({
     colour: style.borderColor,
     opacity: style.borderOpacity,
     width: style.borderWidth,
   }))
-  if (style.borderStyle !== undefined) out.push({ type: 'onNodeBorderPropertiesChanged', data: { prop: 'borderStyle', val: style.borderStyle } })
+  if (border && style.borderStyle !== undefined) out.push({ type: 'onNodeBorderPropertiesChanged', data: { prop: 'borderStyle', val: style.borderStyle } })
   const text = {}
   for (const key of ['fontSize', 'fontFamily', 'fontColor', 'textOpacity', 'fontWeight', 'textXAlign', 'textYAlign']) {
     if (style[key] !== undefined) text[key] = style[key]
   }
   if (Object.keys(text).length) out.push({ type: 'onNodeTextChanged', data: text })
   if (style.filters) {
-    out.push(effectPackage('vect', style.filters.vect))
+    if (!line) out.push(effectPackage('vect', style.filters.vect))
     out.push(effectPackage('text', style.filters.text))
   }
   return out

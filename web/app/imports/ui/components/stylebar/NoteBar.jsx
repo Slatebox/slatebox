@@ -419,7 +419,7 @@ export default function NoteBar({
       case 'line': setPhoneSheet?.(null); close(false); drawLine(); break
       case 'duplicate': slate.duplicateSelection?.(); close(false); break
       case 'copy-style': setCopied(copyStyleOf(options[0])); setMessage({ visible: true, text: 'Style copied. Select notes and choose Paste style in More.', severity: 'info', autoHide: 5000 }); close(false); break
-      case 'paste-style': send(pasteStylePackages(copied)); close(false); break
+      case 'paste-style': send((node) => pasteStylePackages(copied, node.options)); close(false); break
       case 'copy-picture': copyPicture('png'); close(false); break
       case 'selection-svg': copyPicture('svg'); close(false); break
       case 'infographic': setConversationOpen(true); setStarterRun({ shareId: slate.shareId, text: several ? 'Make an infographic from the selected notes.' : 'Make an infographic from this note.', nonce: Date.now() }); close(false); break

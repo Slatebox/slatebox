@@ -38,3 +38,16 @@ export function isLineShape(options = {}) {
   // every point on the one stretch, to a thousandth of its length
   return length > 0 && points.map(off).every(([x, y]) => Math.abs(x * far[1] - y * far[0]) <= length * length * 0.001)
 }
+
+const shows = (options) => Number(options?.borderWidth ?? 1) > 0 && Number(options?.borderOpacity ?? 1) > 0
+
+/**
+ * What a change of a note leaves out where it would make a line vanish: `now` is a line shape without a border that can be
+ * seen, and `was` (the note before, if there was one) was not such a line already. → the border to give it back, or null.
+ */
+export function lineBorderKept(now, was = null) {
+  if (!now || shows(now) || !isLineShape(now)) return null
+  const line = isLineShape(was ?? {})
+  if (line && !shows(was)) return null
+  return line ? { borderWidth: was.borderWidth ?? 1, borderOpacity: was.borderOpacity ?? 1 } : { borderWidth: Number(now.borderWidth) > 0 ? now.borderWidth : 3, borderOpacity: 1 }
+}

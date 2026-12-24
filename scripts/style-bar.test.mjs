@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createRequire } from 'node:module'
 import {
@@ -250,6 +251,19 @@ test('copy style goes to the selection only, survives notes without filters or a
   assert.ok(pasteStylePackages(copyStyleOf({ id: 'bare' })).every(p => p.type !== 'onNodeEffectChanged'))
   const withFilters = pasteStylePackages(copyStyleOf({ filters: { vect: 'dropShadow' } }))
   assert.ok(withFilters.some(p => p.type === 'onNodeEffectChanged' && p.data.filter.id === 'dropShadow'))
+})
+
+test('a style pasted on a line shape never takes its border away: it is all there is of the line', () => {
+  const line = { vectorPath: 'M0,30 L100,30', borderWidth: 3, borderColor: '#6b7773' }
+  const sticky = copyStyleOf({ backgroundColor: '#fdeea6', borderWidth: 0, borderOpacity: 0, borderColor: '#cccccc', fontSize: 18, filters: { vect: 'postItNote' } })
+  const border = (options) => pasteStylePackages(sticky, options).filter(p => p.type === 'onNodeBorderPropertiesChanged').map(p => [p.data.prop, p.data.val])
+  assert.deepEqual(border(line), [])
+  assert.deepEqual(border({ vectorPath: 'roundedrectangle' }), [['borderColor', '#cccccc'], ['borderOpacity', 0], ['borderWidth', 0]], 'any other note takes it')
+  assert.deepEqual(pasteStylePackages(sticky, line).filter(p => p.type === 'onNodeColorChanged' || p.data.filter?.apply === 'vect'), [], 'nor a fill or a shadow, which a line has none of')
+  assert.ok(pasteStylePackages(sticky, line).some(p => p.type === 'onNodeTextChanged'))
+  const thick = pasteStylePackages(copyStyleOf({ borderWidth: 6, borderColor: '#cc3300', borderOpacity: 1 }), line)
+  assert.deepEqual(thick.map(p => [p.data.prop, p.data.val]), [['borderColor', '#cc3300'], ['borderOpacity', 1], ['borderWidth', 6]], 'a border that shows is worn')
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/stylebar/NoteBar.jsx', import.meta.url), 'utf8'), /pasteStylePackages\(copied, node\.options\)/, 'each note is asked for itself')
 })
 
 test('recent colours: newest first, no repeats, at most 7', () => {
