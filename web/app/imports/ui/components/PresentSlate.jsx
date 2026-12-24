@@ -84,7 +84,7 @@ import { solidsHere } from '../../api/common/solids/flag.mjs'
 import { LiftButton, LiftOptions, liftState } from './presentations/LiftButton'
 import { drawsSolids, flatWords } from './presentations/liftLoader.mjs'
 import { liftAsk } from '../../api/common/lift-ask.mjs'
-import { keepIn3D, keyed, liftScenes, liftedSteps, stepFields, withLifts } from '../../api/common/presentation-lift.mjs'
+import { keepIn3D, keyed, liftScenes, liftedSteps, stepFields, withLifts, withScenes } from '../../api/common/presentation-lift.mjs'
 
 // How long the presenter waits for the AI's plan before it keeps the automatic one.
 // The server stops at 30 s (PLAN_TIME_LIMIT_MS: the model's slowest answers in a day took 24.5 s), and finds the
@@ -923,16 +923,18 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // there by their notes, and the plan has them in 3D when it is used, now or the next time.
         const planned = { viewpoints: readyPlan.viewpoints, deck: readyPlan.look?.deck, direction: readyPlan.look?.direction }
         const flat = ask.want === 'off' && !here && !Number.isInteger(ask.step)
+        // (pressed on the opening, the whole talk is meant)
+        const pressed = here && done.lifts.some(({ step }) => step === currentView) ? currentView : null
         const carried = ({ viewpoints: points, deck: its }) => {
           const onto = its?.steps?.length ? its.steps : points
           // (a kept step does not say that it is a title or an ending: the plan here does)
           const layouts = onto.length === readyPlan.viewpoints.length ? readyPlan.viewpoints : []
-          return carryLifts({ lifts: done.lifts, from: steps, onto: onto.map((step, k) => ({ ...step, layout: step.layout ?? layouts[k]?.layout })), flat })
+          return carryLifts({ lifts: done.lifts, from: steps, onto: onto.map((step, k) => ({ ...step, layout: step.layout ?? layouts[k]?.layout })), ask, here: pressed, flat })
         }
-        const inPlan = withLifts(planned, carried(planned).lifts)
+        const inPlan = withScenes(planned, keyed(planned, carried(planned).changes))
         setReadyPlan((plan) => plan && { ...plan, viewpoints: inPlan.viewpoints, ...(plan.look && { look: { ...plan.look, ...(inPlan.deck && { deck: inPlan.deck }), ...(inPlan.direction && { direction: inPlan.direction }) } }) })
-        const store = kept ?? planned, { lifts: there, missing } = carried(store)
-        scenes = liftScenes(store, there)
+        const store = kept ?? planned, { changes, missing } = carried(store)
+        scenes = keyed(store, changes)
         const risen = done.lifts.filter(({ lift }) => !lift.off).map(({ step }) => step)
         const asked = here && risen.includes(currentView) ? [currentView] : risen
         const words = missingWords(missing.filter((step) => asked.includes(step)).length, asked.length)

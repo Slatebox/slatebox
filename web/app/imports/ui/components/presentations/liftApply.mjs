@@ -66,14 +66,25 @@ export function applyLiftHere({ ask, here = null, deck, slate, boards = [] }) {
 export const liftToSay = ({ ask, here = null, done }) => here === null || (ask.want !== 'off' && !done.steps.includes(here))
 
 const opens = (step) => ['title', 'cover', 'finale'].includes(step?.layout)
+/** The change (presentation-lift.mjs, scenes) of a step that has a lift already: only what is asked for, the rest of it stays. */
+function asked(own, lift, ask) {
+  const set = {}, unset = own.set || ask.want === 'off' ? [] : ['set']
+  if (ask.want === 'off') set.off = true
+  if (ask.want === 'on') unset.push('off')
+  if (ask.move) set.move = lift.move
+  if (ask.want === 'look') { set.look = lift.look; unset.push('light') }
+  if (ask.want === 'calm') { if (lift.calm) set.calm = true; else unset.push('calm') }
+  return { set, unset }
+}
 /**
  * The same lifts for another deck of the same slate: each goes to the step that shows the same notes (of several, the one
  * at the same turn), never to a title or an ending in place of another step. from, onto: the steps of the two decks.
+ * ask: what was asked for. here: the step it was pressed on; the others with a lift there stay as they are.
  * flat: the whole talk was asked to play flat, so every step of `onto` does.
- * → { lifts: [{ step, lift }] for `onto`, missing: the steps of `from` it has none for }
+ * → { changes: scenes of `onto` without their notes, for keyed(); missing: the steps of `from` it has none for }
  */
-export function carryLifts({ lifts, from, onto, flat = false }) {
-  if (flat) return { lifts: turnLifts(onto, false), missing: [] }
+export function carryLifts({ lifts, from, onto, ask = { want: 'on' }, here = null, flat = false }) {
+  if (flat) return { changes: turnLifts(onto, false).map(({ step, lift }) => ({ step, set: { off: true }, unset: lift.set ? [] : ['set'] })), missing: [] }
   const showing = (steps, key) => steps.flatMap((step, index) => (stepKey(step) === key ? [index] : []))
   const taken = new Map(), missing = []
   for (const { step, lift } of lifts) {
@@ -81,10 +92,11 @@ export function carryLifts({ lifts, from, onto, flat = false }) {
     const all = key ? showing(onto, key) : []
     const fits = (at) => at !== undefined && !taken.has(at) && (opens(from[step]) || !opens(onto[at]))
     const at = fits(all[turn]) ? all[turn] : all.findLast(fits)
-    if (at === undefined) missing.push(step)
-    else taken.set(at, lift)
+    if (at === undefined) { missing.push(step); continue }
+    const own = cleanLift(onto[at].lift)
+    taken.set(at, !own ? { lift } : here === null || step === here ? asked(own, lift, ask) : null)
   }
-  return { lifts: [...taken].sort(([a], [b]) => a - b).map(([step, lift]) => ({ step, lift })), missing }
+  return { changes: [...taken].filter(([, change]) => change).sort(([a], [b]) => a - b).map(([step, change]) => ({ step, ...change })), missing }
 }
 /** What to say of the steps in 3D that the plan has none for; '' where nothing is missing there. count: of how many. */
 export const missingWords = (missing, count) => {

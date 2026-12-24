@@ -40,7 +40,7 @@ globalThis.__player = React.forwardRef(function Player(props, ref) {
 })
 const { saveScenes } = await import('../web/app/server/methods/presentationScenes.mjs')
 const { layoutOfNodes } = await import('../web/app/imports/api/common/slate-layout-core.mjs')
-const { cleanLift, liftedSteps } = await import('../web/app/imports/api/common/presentation-lift.mjs')
+const { cleanLift, liftedSteps, patchedLift } = await import('../web/app/imports/api/common/presentation-lift.mjs')
 const { stepKey } = await import('../web/app/imports/api/common/speaker-notes.mjs')
 const { pushInDeckRecord } = await import(`${P}presentations/presentationPushIns.mjs`)
 const { carryLifts, missingWords } = await import(`${P}presentations/liftApply.mjs`)
@@ -154,6 +154,46 @@ test('settled again while the plan waits, it is flat there too', async () => {
   await talk.close()
 })
 
+const HAND = { move: 'follow', turn: 40, tilt: 66, light: { warmth: 0.4 }, look: 'night', set: true }
+const inFewer = fewer.viewpoints.findIndex((step) => stepKey(step) === stepKey(sequence[middle]))
+// another step about one group, which the first press puts in 3D too
+const beside = fewer.viewpoints.findIndex((step, k) => k > 0 && k !== inFewer && !['title', 'cover', 'finale'].includes(step.layout) && step.nodeIds.length === 4)
+const planWith = (at, lift) => server(fewer.viewpoints.map((step, k) => (k === at ? { ...step, lift } : step)), { direction: fewer.direction, style: fewer.style })
+test('a scene somebody set by hand in the plan stays as it is: on the step that is pressed, and on every other', async () => {
+  assert.ok(inFewer > 0 && beside > 0)
+  for (const at of [inFewer, beside]) {
+    const kept = planWith(at, HAND), talk = await pressed(kept, middle)
+    assert.deepEqual([kept.refused, cleanLift(kept.row.viewpoints[at].lift)], [[], cleanLift(HAND)], `step ${at}`)
+    assert.ok(lifted(kept.row.viewpoints).includes(stepKey(sequence[middle])))
+    await talk.close()
+  }
+})
+test('a step somebody made flat in the plan: it rises where it is pressed, with its scene, and stays flat where another is', async () => {
+  for (const [at, off] of [[inFewer, undefined], [beside, true]]) {
+    const kept = planWith(at, { ...HAND, off: true }), talk = await pressed(kept, middle)
+    assert.deepEqual([kept.refused, cleanLift(kept.row.viewpoints[at].lift)], [[], cleanLift({ ...HAND, off })], `step ${at}`)
+    await talk.close()
+  }
+})
+test('what another window changed on that scene meanwhile stays too: only what was asked for is written', async () => {
+  const kept = planWith(inFewer, HAND), talk = await present()
+  await talk.at(middle)
+  await kept.plan()
+  await until(() => button('Use it'), 'the plan is offered')
+  for (const steps of [kept.row.viewpoints, kept.row.deck?.steps ?? []]) if (steps[inFewer]) steps[inFewer].lift = { ...HAND, turn: 90 }
+  await press(await until(() => button('Present in 3D') && !button('Present in 3D').disabled && button('Present in 3D'), 'the 3D button'))
+  await settle(80)
+  assert.deepEqual([kept.refused, cleanLift(kept.row.viewpoints[inFewer].lift)], [[], cleanLift({ ...HAND, turn: 90 })])
+  await talk.close()
+})
+test('pressed and settled again: the scene set by hand is there still, turned off', async () => {
+  const kept = planWith(inFewer, HAND), talk = await pressed(kept, middle)
+  await press(await until(() => button('Present flat'), 'the button turns'))
+  await settle(80)
+  assert.deepEqual([kept.refused, cleanLift(kept.row.viewpoints[inFewer].lift)], [[], cleanLift({ ...HAND, off: true })])
+  await talk.close()
+})
+
 test('a plan without such a step: the step stays in 3D on the screen, the plan is not touched, and the page says so', async () => {
   const kept = server([{ nodeIds: ['root', 'g1a'], narrative: 'One', duration: 3000 }, { nodeIds: ['g2b', 'g3c'], narrative: 'Two', duration: 3000 }, { nodeIds: ['g1b', 'g3a'], narrative: 'Three', duration: 3000 }]), before = structuredClone(kept.row)
   const talk = await pressed(kept, middle)
@@ -178,14 +218,24 @@ test('with the plan on the screen, 3D is kept as always', async () => {
   await talk.close()
 })
 
+test('what is asked in words changes that one thing of a scene there: the move, the light or the calm', () => {
+  const from = [{ nodeIds: ['a'] }, { nodeIds: ['b'], lift: { move: 'rise', turn: 10 } }], onto = [{ nodeIds: ['a'] }, { nodeIds: ['b'], lift: { ...HAND, calm: true } }]
+  const there = (ask, lift, on = onto) => carryLifts({ ask, lifts: [{ step: 1, lift }], from, onto: on }).changes.map((change) => patchedLift(on[1].lift, change))[0]
+  const { light: _light, ...unlit } = HAND
+  assert.deepEqual(there({ want: 'on', step: 1, move: 'layers' }, { move: 'layers', turn: 10 }), cleanLift({ ...HAND, calm: true, move: 'layers' }))
+  assert.deepEqual(there({ want: 'look', look: 'day' }, { move: 'rise', turn: 10, look: 'day' }), cleanLift({ ...unlit, calm: true, look: 'day' }), 'another look brings its own light')
+  assert.deepEqual(there({ want: 'calm', on: false }, { move: 'rise', turn: 10 }), cleanLift(HAND))
+  assert.deepEqual(there({ want: 'calm' }, { move: 'rise', turn: 10, calm: true }, [from[0], { nodeIds: ['b'], lift: { ...HAND, off: true } }]), cleanLift({ ...HAND, calm: true, off: true }), 'what is flat stays flat')
+})
+
 test('lifts go to the step with the same notes, at the same turn, and never to a title or an ending instead', () => {
   const step = (ids, as) => ({ nodeIds: ids.split(''), ...(as && { layout: as }) }), lift = cleanLift({ move: 'rise' })
   const from = [step('abcd', 'title'), step('abcd', 'overview'), step('ab'), step('cd')]
   const all = [1, 2, 3].map((at) => ({ step: at, lift }))
-  assert.deepEqual(carryLifts({ lifts: all, from, onto: [step('dcba', 'title'), step('cd'), step('abcd'), step('a')] }), { lifts: [{ step: 1, lift }, { step: 2, lift }], missing: [2] })
-  assert.deepEqual(carryLifts({ lifts: [all[0]], from, onto: [step('abcd', 'title'), step('ab'), step('abcd', 'finale')] }), { lifts: [], missing: [1] })
-  const up = carryLifts({ lifts: [], from, onto: [step('a'), { ...step('ab'), lift }], flat: true }).lifts
-  assert.deepEqual(up.map(({ step: at, lift: { off } }) => [at, off]), [[1, true]], 'the whole talk flat: what only the plan has in 3D too')
+  assert.deepEqual(carryLifts({ lifts: all, from, onto: [step('dcba', 'title'), step('cd'), step('abcd'), step('a')] }), { changes: [{ step: 1, lift }, { step: 2, lift }], missing: [2] })
+  assert.deepEqual(carryLifts({ lifts: [all[0]], from, onto: [step('abcd', 'title'), step('ab'), step('abcd', 'finale')] }), { changes: [], missing: [1] })
+  const up = carryLifts({ lifts: [], from, onto: [step('a'), { ...step('ab'), lift }], flat: true }).changes
+  assert.deepEqual(up, [{ step: 1, set: { off: true }, unset: ['set'] }], 'the whole talk flat: what only the plan has in 3D too')
   assert.equal(missingWords(0, 3), '')
   assert.match(missingWords(1, 3), /^3D is kept for 2 of 3 steps\./)
   assert.match(missingWords(2, 2), /^These steps are in 3D for now only\..* no steps like them/)
