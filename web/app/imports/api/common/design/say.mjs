@@ -235,9 +235,9 @@ function ofThisPage(facts, text, ctx) {
   const page = facts?.day || facts?.time ? pageOfCtx(ctx) : null
   if (!page) return facts
   const nth = facts.day ? /^(?:(\p{L}+day),? )?the (\d{1,2})(?:st|nd|rd|th)$/iu.exec(facts.day.line) : null, was = nth && meantOf(daysOn(page), 'day|date')
-  const said = was && !was.several ? readFacts(was.text, ctx.now)?.day?.bare : null, [, month, day] = /^(\p{L}+) (\d{1,2})(?!\d)/u.exec(said ?? '') ?? []
+  const said = was && !was.several ? readFacts(was.text, ctx.now)?.day : null, [, month, day] = /^(\p{L}+) (\d{1,2})(?!\d)/u.exec(said?.bare ?? '') ?? []
   if (month) {
-    const n = Number(nth[2]), at = MONTHS.indexOf(month), other = n < Number(day) ? MONTHS[(at + 1) % 12] : MONTHS[(at + 11) % 12], next = readFacts([nth[1], `${month} ${n}`].filter(Boolean).join(', '), ctx.now)?.day
+    const n = Number(nth[2]), at = MONTHS.indexOf(month), other = n < Number(day) ? MONTHS[(at + 1) % 12] : MONTHS[(at + 11) % 12], next = readFacts([nth[1], `${month} ${n}`, said.year].filter(Boolean).join(', '), ctx.now)?.day
     // ("the 2nd", of a page that says April 30: which month is not ours to say)
     if (Math.abs(n - Number(day)) > 20) return { ...facts, day: { ...facts.day, which: [`${month} ${n}`, `${other} ${n}`] } }
     if (next) return { ...facts, day: next }

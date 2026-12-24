@@ -38,6 +38,7 @@ const DESIGNS = {
 }
 Object.assign(DESIGNS, {
   'big-words list': ['poster', 'poster for the drama club play Romeo and Juliet, May 6, 7, 8 at 7pm'], 'big-words camp': ['flyer', 'flyer summer camp June 7-11, 14-18, 9am to 3pm, Pine Hall'],
+  'big-words year': ['flyer', 'flyer: sale Saturday, March 4, 2028 at 9am, 14 Oak St'],
   'big-words sunday': ['flyer', 'flyer: sale Sunday the 14th 9am, 14 Oak St'],
   'big-words yoga': ['flyer', 'flyer: yoga, Mon Wed Fri at 6am, 12 Oak St, Dayton, OH 45402'], 'big-words maple': ['flyer', 'flyer yard sale at 1420 Maple Ave, Minneapolis, MN 55407, Saturday 9am'],
 })
@@ -405,7 +406,7 @@ table('a list of days is one day of the page, and only what they say is wrong of
 table('"the 4th" is of the month the page says, and the ceremony is not the whole party', [
   ['toasted swim', 'its on the 4th', { Day: 'Sunday, April 4' }], ['toasted swim', 'it’s Saturday the 10th', { Day: 'Saturday, April 10' }], ['big-words bakery', 'it’s now Sunday the 14th', { Day: 'Sunday, February 14' }], ['big-words list', 'it’s the 7th', { Day: 'May 7' }],
   ['toasted swim', 'make it the 28th', {}, /The 28th of which month\? .*April 28.* March 28/], ['reef-knot bare', 'the date moved to October 2', { Day: 'Saturday, October 2' }], ['reef-knot bare', 'it’s going to be September 25', { Day: 'Saturday, September 25' }],
-  ['big-words maple', 'it’s now Sunday the 14th', { Day: 'Sunday the 14th' }], ['big-words sunday', 'make it Feb 13 and 14', { Day: 'Feb 13 and 14' }],
+  ['big-words maple', 'it’s now Sunday the 14th', { Day: 'Sunday the 14th' }], ['big-words sunday', 'make it Feb 13 and 14', { Day: 'Feb 13 and 14' }], ['big-words year', 'it’s on the 11th', { Day: 'Saturday, March 11, 2028' }],
 ])
 test('when the ceremony starts is changed where the page says it, and the time of the day stays', async () => {
   const w = await opened('reef-knot'), page = () => byPart(readPages(w.nodes()).find(({ id }) => id === w.page)), time = page().Time
