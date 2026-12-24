@@ -5,10 +5,15 @@
 //      "Version of 0"); present=1 leaves the address once it starts
 //   2. someone who may only view the slate: Present opens for them as the button would, and they never ask for a plan
 //      (on live the link did nothing for them)
+//   3. a reader on the project's view link, on a slate whose board still hides a note until it is answered, 3D off and on:
+//      no frame shows the note, from opening to the end of the first step (the talk starts only once each board has said
+//      which notes wait). Local only: the board and the note are written in the database beside the app (port + 2).
 // Disposable accounts, removed at the end. Against a local app or TEST:
 //   SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c scripts/playwright.config.mjs present-link.spec.mjs
 import { randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { expect, test } from '@playwright/test'
+import { findDriver } from './rooms-mongo.mjs'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -76,5 +81,79 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect.poll(() => new URL(viewer.page.url()).searchParams.get('present'), { timeout: 10000 }).toBeNull()
     await viewer.page.waitForTimeout(8000)
     expect(viewer.asked, 'someone who may not manage the slate never asks for a plan').toHaveLength(0)
+  })
+}
+
+// 3. Every frame from the first paint on: a note that shows the hidden words (any element holding them, drawn, not hidden by
+// itself or by what holds it, on the screen). The page keeps the frames that did; window.__stopWatch ends it.
+const ANSWER = 'Quokka sales tripled after the merger'
+function watchFrames(words) {
+  window.__shown = []
+  const hides = (el) => {
+    for (let at = el; at && at.nodeType === 1; at = at.parentNode) {
+      const style = getComputedStyle(at)
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0 || at.getAttribute('opacity') === '0') return true
+    }
+    return false
+  }
+  const look = () => {
+    if (window.__stopWatch) return
+    for (const el of document.querySelectorAll('text, tspan, foreignObject *, [data-node-id="answer"]')) {
+      if (!(el.textContent || '').includes(words) || el.querySelector?.('text, tspan')) continue
+      const box = el.getBoundingClientRect()
+      if (!box.width || !box.height || box.right < 0 || box.bottom < 0 || box.left > innerWidth || box.top > innerHeight || hides(el)) continue
+      window.__shown.push({ at: Math.round(performance.now()), tag: el.tagName, presenting: Boolean(document.querySelector('[aria-label="Exit presentation"]')) })
+      break
+    }
+    requestAnimationFrame(look)
+  }
+  requestAnimationFrame(look)
+}
+const confirmed = (page, method, input) => page.evaluate(async ([m, i]) => {
+  try { return await window.Meteor.callAsync(m, i) } catch (error) {
+    if (error.error !== 'confirmation_required') throw error
+    return window.Meteor.callAsync(m, { ...i, confirm: true })
+  }
+}, [method, input])
+const quiz = {
+  version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'chip', laneId: 'tray' }],
+  quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+  behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] },
+}
+
+for (const [viewport, lifted] of [[{ width: 1440, height: 900 }, false], [{ width: 1440, height: 900 }, true], [{ width: 390, height: 844 }, false]]) {
+  test(`a presentation's link to a board that still hides a note never shows it to a reader (${viewport.width}, 3D ${lifted ? 'on' : 'off'})`, async ({ browser }) => {
+    test.skip(!['localhost', '127.0.0.1'].includes(new URL(ORIGIN).hostname), 'The board is written in the database beside a local app.')
+    const owner = await account(browser, { width: 1440, height: 900 }, 'hides')
+    const { projectId } = await call(owner.page, 'projects.create', { name: 'Field school' })
+    const { shareId } = await call(owner.page, 'slates.importMermaid', { mermaid: 'flowchart LR\n  a[One] --> b[Two]', name: 'Plan', projectId })
+    const key = (await confirmed(owner.page, 'projects.share', { projectId, link: 'viewer' })).link.url.split('/p/')[1]
+    const { MongoClient } = createRequire(import.meta.url)(findDriver())
+    const client = await new MongoClient(`mongodb://127.0.0.1:${Number(new URL(ORIGIN).port) + 2}/?directConnection=true`).connect()
+    try {
+      const slates = client.db('meteor').collection('slates')
+      const stored = await slates.findOne({ shareId })
+      const [first] = stored.nodes
+      const answer = { ...structuredClone(first), options: { ...structuredClone(first.options), id: 'answer', text: ANSWER, yPos: (first.options.yPos ?? 0) + 300 } }
+      await slates.updateOne({ _id: stored._id }, { $push: { nodes: answer }, $set: { creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: quiz } } } })
+    } finally { await client.close() }
+
+    const context = await browser.newContext({ viewport, serviceWorkers: 'block', ...(viewport.width < 500 && { isMobile: true, hasTouch: true }) })
+    await context.addInitScript(watchFrames, ANSWER)
+    const page = await context.newPage()
+    await page.goto(`${ORIGIN}/canvas/${shareId}?p=${key}&present=1`)
+    await expect(presenter(page)).toBeVisible({ timeout: 60000 })
+    if (lifted) {
+      const lift = page.getByRole('button', { name: 'Present in 3D' })
+      await expect(lift, 'this app has 3D on (SLATEBOX_SETTINGS solids.on)').toBeVisible({ timeout: 20000 })
+      await lift.click()
+      await expect(page.getByRole('button', { name: 'Present flat' })).toBeVisible({ timeout: 20000 })
+    }
+    await page.waitForTimeout(8000) // (the first step lands and settles)
+    const shown = await page.evaluate(() => { window.__stopWatch = true; return window.__shown })
+    expect(shown, 'no frame shows the note the board hides').toEqual([])
+    // (and it is there to show once answered: the frames above looked at a slate that holds it)
+    expect(await page.evaluate(() => Boolean(window.slate?.v2?.nodes?.one?.('answer'))), 'the hidden note is on the reader\'s slate').toBe(true)
+    await context.close()
   })
 }
