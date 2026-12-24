@@ -2,7 +2,8 @@
 // from a stand-in presentations.forPlayer. The bar names the theme color shell.main; the page's theme had none, so the bar
 // of a talk without a style stood without a color, white on a white slate, under its white arrows, title and link.
 // Every word has 4.5 to 1 against what it stands on and every arrow 3 to 1 (Play is not read here: its color is a CSS
-// variable, which this jsdom does not resolve, on a dark disc of its own); a styled talk's bar is as it was.
+// variable, which this jsdom does not resolve, on a dark disc of its own). A styled talk's bar is a dark glass, deeper
+// over a light slate, so its white words and arrows can be read there too.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createRequire, registerHooks } from 'node:module'
@@ -101,14 +102,46 @@ for (const [kind, presentation] of [['its drawing', drawing], ['its own notes, a
   })
 }
 
-test('a styled talk keeps its bar: a dark glass in the style\'s own ink, in every style', async () => {
+// What the bar's glass stands on, which this jsdom has no picture of: the style's own ground, or a white note under it.
+const over = (glass, under) => { const [r, g, b, a] = rgba(glass); return [r, g, b].map((v, i) => v * a + rgba(under)[i] * (1 - a)) }
+const against = (one, two) => { const [x, y] = [light(one), light(two)].sort((a, b) => b - a); return (x + 0.05) / (y + 0.05) }
+const DARK = ['voyage', 'stage', 'neon', 'blueprint'], LIGHT = ['editorial', 'sketch', 'journey', 'calm']
+
+test('a styled talk: every word of its bar 4.5 to 1 and every arrow 3 to 1, on a dark style and on a light one', async () => {
+  assert.deepEqual([...DARK, ...LIGHT].sort(), Object.keys(STYLES).sort(), 'every style is one of the two')
+  for (const [id, style] of Object.entries(STYLES)) for (const at of [1440, 390]) {
+    const page = await open(onSlate(id), at)
+    try {
+      await page.next()
+      const glass = getComputedStyle(page.bar).backgroundColor
+      const link = [...page.bar.querySelectorAll('a')].find((el) => /Create your own/.test(el.textContent))
+      assert.equal(Boolean(link), at === 1440)
+      const parts = { ...(link && { link: [link, 4.5] }), Previous: [page.bar.querySelector('[aria-label="Previous"]'), 3], Next: [page.bar.querySelector('[aria-label="Next"]'), 3], bar: [page.bar, 4.5] }
+      // (a camera keeps a talk's notes above the bar; a light style's glass holds over a white one as well)
+      for (const ground of [style.bg, ...(LIGHT.includes(id) ? ['#ffffff'] : [])]) for (const [name, [el, least]] of Object.entries(parts)) {
+        const got = against(ink(el), over(glass, ground))
+        assert.ok(got >= least, `${id} at ${at}, ${name} over ${ground}: ${got.toFixed(2)} to 1`)
+      }
+    } finally { await page.close() }
+  }
+})
+
+test('the dark styles keep their bar as it was, the light ones their white arrows: only the glass is deeper', async () => {
   for (const [id, style] of Object.entries(STYLES)) for (const at of [1440, 390]) {
     const page = await open(onSlate(id), at)
     try {
       const look = getComputedStyle(page.bar)
-      assert.deepEqual(rgba(look.backgroundColor), [0, 0, 0, 0.38], `${id} at ${at}`)
-      assert.deepEqual(rgba(look.color), rgba(style.chrome.ink), `${id} at ${at}`)
+      assert.deepEqual(rgba(look.backgroundColor), [0, 0, 0, DARK.includes(id) ? 0.38 : 0.64], `${id} at ${at}`)
+      if (DARK.includes(id)) assert.deepEqual(rgba(look.color), rgba(style.chrome.ink), `${id} at ${at}`)
       assert.deepEqual(rgba(getComputedStyle(page.bar.querySelector('[aria-label="Next"]')).color), [255, 255, 255, 1], `${id} at ${at}`)
     } finally { await page.close() }
+  }
+})
+
+test('a style on a ground of the person\'s own: the glass goes by that ground', async () => {
+  for (const [id, bg, alpha] of [['voyage', '#fdf6e3', 0.64], ['sketch', '#101418', 0.38]]) {
+    const deck = onSlate(id)
+    const page = await open({ ...deck, deck: { ...deck.deck, style: { id, overrides: { bg } } } }, 1440)
+    try { assert.equal(rgba(getComputedStyle(page.bar).backgroundColor)[3], alpha, `${id} on ${bg}`) } finally { await page.close() }
   }
 })

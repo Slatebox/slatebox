@@ -14,6 +14,7 @@
 // less 12px a side). captionPlaceSx keeps the caption clear of the logo on every width while the logo shows: the
 // caption is as wide as the screen less the logo's room, and centered on the screen when that leaves it clear.
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import { contrastRatio } from './presentationDim.mjs'
 
 /** Below MUI's sm breakpoint (600px): theme.breakpoints.down('sm'). */
 export const PHONE_BAR = '@media (max-width: 599.95px)'
@@ -78,6 +79,20 @@ export function phoneBarSx(chrome = null, { roomy = false } = {}) {
       '& .MuiIconButton-root::before, & .sb-presentation-play::before': tapArea,
     },
   }
+}
+
+/**
+ * The styled bar's glass over a slate whose ground is `ground` (a CSS color). Its words and arrows are white: over a dark
+ * ground a thin dark glass is enough, over a light one (paper, cream) it came out a pale gray they could hardly be read
+ * on (2.8 to 3.2 to 1), so there it is deeper: 4.5 to 1 and more for every word, over a white note and on the bar's
+ * own chips too. → { deep, bg }
+ */
+export const GLASS = 'rgba(0,0,0,0.38)'
+export const DEEP_GLASS = 'rgba(0,0,0,0.64)'
+export function barGlass(ground) {
+  const white = contrastRatio('#ffffff', ground)
+  const deep = white !== null && white < 4.5
+  return { deep, bg: deep ? DEEP_GLASS : GLASS }
 }
 
 /**

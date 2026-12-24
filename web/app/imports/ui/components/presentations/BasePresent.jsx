@@ -46,7 +46,7 @@ import { frameLinkProps, inFrame } from '../../../api/common/made-with.mjs'
 import { boardDress } from './presentationPlan.mjs'
 import { DRAWING_LEFT_OUT, slateDrawingOf } from './slateDrawing.mjs'
 import { contrast } from '../../common/canvasTheme.mjs'
-import { LOGO, PHONE_QUERY, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
+import { LOGO, PHONE_QUERY, barGlass, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
@@ -175,6 +175,8 @@ const BasePresent = forwardRef(
     // drawing is dressed in its deck's style: the stage's ground, the caption and the controls (boardDress).
     const dress = isLive ? null : boardDress(curPresentation.boardStyle)
     const chrome = isLive ? STYLES[liveDeck.style?.id]?.chrome ?? null : dress?.chrome ?? null
+    // The bar's glass is as dark as the slate's ground needs for its white words (presenterBar.mjs).
+    const barShade = chrome ? barGlass(isLive ? liveDeck.style.overrides?.bg || STYLES[liveDeck.style.id].bg : dress.ground) : null
     const resizeObserver = useRef(null)
     const controlsRef = useRef(null)
     const narrativeRef = useRef(null)
@@ -843,7 +845,7 @@ const BasePresent = forwardRef(
     // only: off, the bar is as it was.
     const barColor = plainColor(curPresentation?.presentationMenuBgColorKey)
     const own = solidsHere(), glass = own && roomy && !chrome
-    const barFill = barColor || (chrome ? 'rgba(0,0,0,0.38)' : glass ? 'rgba(17, 21, 26, 0.86)' : 'shell.main')
+    const barFill = barColor || (chrome ? barShade.bg : glass ? 'rgba(17, 21, 26, 0.86)' : 'shell.main')
     const chosenInk = plainColor(curPresentation?.presentationControlsColorKey)
     const barInk = chosenInk || (own && /^#[0-9a-f]{6}$/i.test(barColor || '') && contrast('#111111', barColor) > contrast('#ffffff', barColor) ? '#111111' : '#fff')
     const playFill = chosenInk || (glass ? barInk : 'primary.main')
@@ -907,7 +909,7 @@ const BasePresent = forwardRef(
               alignItems: 'center',
               gap: (theme) => theme.spacing(1),
               bgcolor: barFill,
-              color: chosenInk || (chrome ? chrome.ink : own ? barInk : ''),
+              color: chosenInk || (chrome ? (barShade.deep ? '#fff' : chrome.ink) : own ? barInk : ''),
               '--sb-bar-ink': barInk,
               ...(glass && { backdropFilter: 'blur(10px)' }),
               ...(chrome && { backdropFilter: 'blur(10px)', '& .MuiIconButton-root': { color: barInk } }),
