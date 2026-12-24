@@ -274,16 +274,8 @@ export default async function initAIConversation({
       },
     ]
 
-    if (aiDecision.removeExistingNodes) {
-      slate?.nodes.allNodes?.forEach((node) => {
-        collabs.push({
-          type: 'onNodeDeleted',
-          data: {
-            id: node.options.id,
-          },
-        })
-      })
-    } else {
+    // (removeExistingNodes: a kind that draws a whole new slate. It runs on a slate without notes, and nothing is removed here.)
+    if (!aiDecision.removeExistingNodes) {
       collabs.push({
         type: 'onSlateAutoResizeNodesBasedOnTextChanged',
         data: {

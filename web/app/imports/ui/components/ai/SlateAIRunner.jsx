@@ -9,6 +9,7 @@ import { usePayAction } from '../PayNotice'
 import SlateAudioPlayer from '../SlateAudioPlayer'
 import CONSTANTS from '../../../api/common/constants'
 import initAIConversation from '../../../api/common/initAIConversation'
+import { arrivingWords, hasNotes } from '../../../api/common/arriving-words.mjs'
 import { claimPrompt } from '../../common/promptLatch'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { summarizeSlate as summarizeSlateForAI } from 'slateboxjs/operations'
@@ -32,7 +33,7 @@ export default function SlateAIRunner({
   onAIContextReady,
 }) {
   const [currentAIContext, setAIContext] = useAtom(createSlateWithAIContent)
-  const initialPromptValue = useAtomValue(initialPrompt)
+  const [initialPromptValue, setInitialPromptValue] = useAtom(initialPrompt)
   const [areAIRequestsOutstanding, setOutstandingAIRequests] = useAtom(
     outstandingAIRequests
   )
@@ -41,6 +42,7 @@ export default function SlateAIRunner({
   const setSlateBackgroundColor = useSetAtom(slateBackgroundColorAtom)
   const [problem, setProblem] = React.useState('')
   const [problemAction, setProblemAction] = React.useState(null)
+  const [notRun, setNotRun] = React.useState('')
   const payAction = usePayAction()
   const [requestStatus, setRequestStatus] = React.useState(null)
 
@@ -83,7 +85,8 @@ export default function SlateAIRunner({
     if (resp?.intention) {
       let templateLoaded = true
       let templateLoadError = null
-      if (resp.slateTemplateId) {
+      // (never over notes: some can be there since the words were sent)
+      if (resp.slateTemplateId && !hasNotes(slate)) {
         // Await the template load: the kickoff below reads
         // slate.options.basedOnTemplate + the category set to build the
         // populate prompt. Unloaded = contentless kick (or clean abort after
@@ -165,7 +168,7 @@ export default function SlateAIRunner({
       // outstanding requqests will be set to false in AIContentListener.jsx
       setAIContext(entireAIContext)
       onAIContextReady?.(entireAIContext)
-    } else if (resp.slateTemplateId) {
+    } else if (resp.slateTemplateId && !hasNotes(slate)) {
       // the user wants to see the template but maybe not use it yet...
       try {
         await loadTemplateIntoSlate(resp.slateTemplateId)
@@ -231,7 +234,13 @@ export default function SlateAIRunner({
       // A slate that already had its welcome turn does not start again.
       if (slate.options.welcomeAid) return
 
-      const usePrompt = possibleInitialPrompt || initialPromptValue
+      const { run: usePrompt, say } = arrivingWords({ slate, link: possibleInitialPrompt, kept: initialPromptValue })
+      // Used once: the next slate opened in this tab never gets them.
+      if (initialPromptValue) setInitialPromptValue(null)
+      if (!usePrompt) {
+        if (say) setNotRun(say)
+        if (possibleInitialPrompt) onInitialPromptConsumed?.()
+      }
 
       if (usePrompt) {
         // ONE prompt dispatch per canvas+prompt for the page lifetime.
@@ -274,8 +283,6 @@ export default function SlateAIRunner({
         }
 
         setOutstandingAIRequests(false)
-        // setInitialPromptValue(null)
-
         if (slate.shareId && resp.slateAid) {
           await Meteor.callAsync('slates.updateSettings', {
             shareId: slate.shareId,
@@ -312,6 +319,9 @@ export default function SlateAIRunner({
       <Snackbar open={Boolean(problem)} onClose={() => setProblem('')} anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         <Alert severity={problemAction ? 'warning' : 'error'} onClose={() => setProblem('')}
           action={problemAction ? <Button color="inherit" size="small" onClick={() => { setProblem(''); problemAction.run() }}>{problemAction.label}</Button> : undefined}>{problem}</Alert>
+      </Snackbar>
+      <Snackbar open={Boolean(notRun)} autoHideDuration={12000} onClose={() => setNotRun('')} anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
+        <Alert severity="info" onClose={() => setNotRun('')}>{notRun}</Alert>
       </Snackbar>
       <SlateAudioPlayer src={latestAudioUrl} />
     </>

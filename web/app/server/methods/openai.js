@@ -17,6 +17,7 @@ import { Random } from 'meteor/random'
 // import { Configuration, OpenAIApi } from 'openai'
 // import stringSimilarity from 'string-similarity'
 import CONSTANTS from '../../imports/api/common/constants'
+import { firstWordsRefused, keepingNotes } from '../../imports/api/common/arriving-words.mjs'
 import { shortName } from '../../imports/api/common/short-name.mjs'
 import processConversation from './ai/processConversation'
 import req from './ai/req'
@@ -698,6 +699,21 @@ async function invokeTool({
   return systemResponse
 }
 
+// Whether a slate has notes: by what the page sends, and by what is stored here (a page may not have drawn it yet).
+const notesHere = async ({ shareId, currentSlate }) => Boolean(currentSlate?.nodes?.length ||
+  await Slates.findOneAsync({ shareId, 'nodes.0': { $exists: true } }, { fields: { _id: 1 } }))
+
+// The words a person arrived with run on a slate without notes only (arriving-words.mjs). Refused before the meter, so
+// nothing is counted, asked of a model or said in the slate's chat; the page shows the reason, an older page too.
+const onlyWithoutNotes = (handler) => async (args, ...rest) => {
+  const user = args?.initialPrompt && args.shareId ? await Meteor.userAsync() : null
+  if (user) {
+    await checkConversationTarget(user, { shareId: args.shareId, aid: args.slateAid })
+    if (await notesHere(args)) throw new Meteor.Error(...firstWordsRefused)
+  }
+  return handler(args, ...rest)
+}
+
 let templates = null
 // A refusal is thrown (refusalAsError): the slate's chat still shows it, and the app shows it again with its way on (SlateAIRunner).
 method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusalAsError: true }, async ({
@@ -875,6 +891,9 @@ method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusal
     // console.log('init question', aid, content, existingConversation, fullPrompt)
 
 
+    // a slate that has notes keeps them, on a page from before this rule too (arriving-words.mjs)
+    // (asked again here: notes can come while the model answers)
+    const answered = async (answer) => (await notesHere({ shareId, currentSlate }) ? keepingNotes(answer) : answer)
     let resp = null
     if (existingConversation.length > 1) {
       async function continueConversation() {
@@ -935,7 +954,7 @@ method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusal
         })
       }
 
-      return continueConversation()
+      return answered(await continueConversation())
     }
     // this is the initial message
     const intentions = generationKinds()
@@ -1090,12 +1109,13 @@ method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusal
     // console.log('got json msg', resp.json?.content?.[0]?.text)
 
     return {
-      ...initResult,
+      ...(await answered(initResult)),
       slateAid: aid,
     }
   }
   return null
 })
+method[CONSTANTS.methods.openai.welcome] = onlyWithoutNotes(method[CONSTANTS.methods.openai.welcome])
 
 method[CONSTANTS.methods.openai.operationCompleted] = async ({
   shareId,

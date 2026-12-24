@@ -1,0 +1,87 @@
+// The words a person arrives at a slate with (/canvas/<slate>?prompt=…, a partner's /ai/…) never touch a slate that has
+// notes: the page does not run them there, no kind of slate takes notes away, and the server's answer to an older page says so.
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { arrivingWords, keepingNotes, NOT_RUN } from '../web/app/imports/api/common/arriving-words.mjs'
+import { generationKinds } from '../web/app/server/methods/ai/generation-kinds.mjs'
+
+const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
+const slateOf = (...ids) => ({ options: {}, shareId: 'share', nodes: { allNodes: ids.map((id) => ({ options: { id, text: id } })) } })
+
+test('words run on a slate without notes only; a link that did not run is said, words this tab still held are not', () => {
+  const [empty, full] = [slateOf(), slateOf('a')]
+  assert.deepEqual(arrivingWords({ slate: empty, link: 'a timeline', kept: null }), { run: 'a timeline', say: null })
+  assert.deepEqual(arrivingWords({ slate: empty, link: null, kept: 'a timeline' }), { run: 'a timeline', say: null })
+  assert.deepEqual(arrivingWords({ slate: full, link: 'a timeline', kept: null }), { run: null, say: NOT_RUN })
+  assert.deepEqual(arrivingWords({ slate: full, link: null, kept: 'a timeline' }), { run: null, say: null })
+  for (const slate of [empty, full]) assert.deepEqual(arrivingWords({ slate, link: '', kept: null }), { run: null, say: null })
+})
+
+// initAIConversation.js as it is, with stand-ins for what it imports
+async function conversation(t) {
+  const names = []
+  const body = read('imports/api/common/initAIConversation.js').replace(/^import\s+([\s\S]*?)\s+from\s+['"][^'"]+['"];?$/gm, (_, what) => {
+    names.push(...what.replace(/[{}]/g, ',').split(',').map((name) => name.trim().split(/\s+as\s+/).pop()).filter(Boolean))
+    return ''
+  })
+  const folder = mkdtempSync(join(tmpdir(), 'arriving-words-'))
+  t.after(() => rmSync(folder, { recursive: true }))
+  const file = join(folder, 'made.mjs')
+  writeFileSync(file, `const given = globalThis.__arrivingWords
+const any = new Proxy(function () {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 'x' : key === 'then' ? undefined : any), apply: () => any, construct: () => any })
+${names.map((name) => `const ${name} = given[${JSON.stringify(name)}] ?? any`).join('\n')}
+${body}`)
+  globalThis.__arrivingWords = {
+    difference: (a, b) => a.filter((x) => !(b ?? []).includes(x)),
+    Meteor: { userId: () => 'ana', user: () => ({ _id: 'ana' }), callAsync: async () => { throw new Error('no allowance') } },
+  }
+  t.after(() => { delete globalThis.__arrivingWords })
+  return (await import(pathToFileURL(file))).default
+}
+
+test('no kind of slate takes a note away, whatever the server says', async (t) => {
+  const init = await conversation(t)
+  let drew = 0
+  for (const kind of generationKinds()) {
+    const sent = []
+    const slate = { ...slateOf('a', 'b', 'c'), collab: { exe: (list) => sent.push(...[list].flat()) } }
+    const result = Object.fromEntries((kind.gather?.items ?? []).map((item) => [item.key, 'words']))
+    // (how it ends is not this test's: what it did to the slate is)
+    await init({ slate, intention: kind, result: { ...result, val: true, dedicated: true, instructions: 'x', technicalInstructions: 'x', intentionId: kind._id }, aid: null, uploadedFiles: [] }).catch(() => null)
+    assert.deepEqual(sent.filter((change) => /Deleted|Replaced|Removed/.test(change.type)), [], kind._id)
+    if (sent.length) drew += 1
+  }
+  assert.ok(drew >= 6, 'the kinds ran as far as the slate')
+})
+
+test('the server\'s answer for a slate that has notes: nothing removed, no template over them, the rest as it was', () => {
+  for (const kind of generationKinds()) {
+    const answer = { intention: kind, slateTemplateId: 'template', instructions: 'x', background: { baseColor: '#fff' } }
+    const before = JSON.stringify(answer)
+    const kept = keepingNotes(answer)
+    assert.ok(!('slateTemplateId' in kept))
+    for (const persona of Object.values(kept.intention.ai.decisionTree)) assert.equal(persona.removeExistingNodes, false, kind._id)
+    assert.deepEqual([kept.instructions, kept.background, kept.intention._id], ['x', { baseColor: '#fff' }, kind._id])
+    assert.equal(JSON.stringify(answer), before, 'the given answer is left alone')
+  }
+  assert.deepEqual(keepingNotes({ slateTemplateId: 'template' }), {})
+  assert.deepEqual(keepingNotes({ operationPlan: { operations: [] }, text: 'x' }), { operationPlan: { operations: [] }, text: 'x' })
+  assert.equal(keepingNotes(null), null)
+})
+
+test('the page and the server use the rule', () => {
+  const runner = read('imports/ui/components/ai/SlateAIRunner.jsx')
+  assert.match(runner, /arrivingWords\(\{ slate, link: possibleInitialPrompt, kept: initialPromptValue \}\)/)
+  assert.ok(runner.indexOf('setInitialPromptValue(null)') < runner.indexOf('claimPrompt(`'), 'the words this tab holds are used once')
+  const loads = [...runner.matchAll(/if \((resp\.slateTemplateId[^{]*)\) \{/g)].map((found) => found[1])
+  assert.deepEqual(loads, Array(2).fill('resp.slateTemplateId && !hasNotes(slate)'), 'each place that loads a template')
+  const server = read('server/methods/openai.js')
+  const welcome = server.slice(server.indexOf('method[CONSTANTS.methods.openai.welcome]'), server.indexOf('method[CONSTANTS.methods.openai.operationCompleted]'))
+  assert.match(welcome, /const answered = async \(answer\) => \(await notesHere\(\{ shareId, currentSlate \}\) \? keepingNotes\(answer\) : answer\)/)
+  assert.match(welcome, /return answered\(await continueConversation\(\)\)/)
+  assert.match(welcome, /\.\.\.\(await answered\(initResult\)\)/)
+})

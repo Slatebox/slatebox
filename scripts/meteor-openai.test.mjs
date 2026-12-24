@@ -7,12 +7,12 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 
-const reached = { req: [], processConversation: [] }
+const reached = { req: [], processConversation: [], answer: null }
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 meteor.mock('server/methods/ai/req', {
   default: async (opts) => {
     reached.req.push(opts)
-    return { abort: true, abortMessage: 'stand-in model: no answer' }
+    return reached.answer ? reached.answer(opts) : { abort: true, abortMessage: 'stand-in model: no answer' }
   },
 })
 meteor.mock('server/methods/ai/processConversation', {
@@ -25,6 +25,7 @@ beforeEach(async () => {
   meteor.resetDb()
   reached.req.length = 0
   reached.processConversation.length = 0
+  reached.answer = null
   await db.users.insertMany([
     { _id: 'owner', orgId: 'team1' },
     { _id: 'editor', orgId: 'team1' },
@@ -138,4 +139,54 @@ test('openai.fetchOriginalPrompt: a slate\'s first prompt is for whoever may rea
   assert.deepEqual(await call('openai.fetchOriginalPrompt', null, 'share-p'), { empty: true })
   assert.equal(await call('openai.fetchOriginalPrompt', 'viewer', 'share-p'), 'our private launch plan')
   assert.equal(await call('openai.fetchOriginalPrompt', 'owner', 'share-p'), 'our private launch plan')
+})
+
+// A slate's first words (openai.welcome with initialPrompt): the model names a kind of slate, the page draws it.
+const kindAnswer = (intentionId, more = {}) => ({ message: { role: 'assistant', content: null }, toolCall: { id: 'call', name: 'setIntention', arguments: {
+  intentionId, background: { baseColor: '#ffffff', gradientLength: 1, radialOrLinear: 'linear' }, instructions: 'word '.repeat(80).trim(), intentionItems: [{ key: 'topic', value: 'tea' }], ...more,
+} } })
+const firstWords = (who, shareId, currentSlate = { nodes: [] }) => call('openai.welcome', who, { shareId, initialPrompt: 'a timeline of tea', currentSlate })
+
+test('openai.welcome: a slate that has notes is refused before anything is asked, counted or said in its chat', async () => {
+  reached.answer = () => kindAnswer('timeline-visualizer')
+  // what the page says it has; what only the server knows (a page still loading, or from before this rule)
+  await assert.rejects(firstWords('owner', 'share-p', SLATE), failsWith('slate_has_notes'))
+  await db.slates.updateOne({ _id: 'slate-p' }, { $set: { nodes: [{ options: { id: 'n1', text: 'Kickoff' } }] } })
+  for (const sent of [{ nodes: [] }, undefined, null]) {
+    await assert.rejects(call('openai.welcome', 'editor', { shareId: 'share-p', initialPrompt: 'a timeline of tea', currentSlate: sent }), (error) => error.error === 'slate_has_notes' && /already has notes/.test(error.reason))
+  }
+  assert.equal(reached.req.length, 0)
+  assert.deepEqual(await chatMessages('share-p'), [])
+  assert.equal(await db.aiContent.countDocuments({ slateShareId: 'share-p' }), 2, 'the two rows that were there')
+  // who may not change the slate hears that, and nothing about its notes
+  for (const who of ['viewer', 'stranger']) await assert.rejects(firstWords(who, 'share-p'), failsWith('slate-denied'), who)
+})
+
+test('openai.welcome: on a slate without notes every kind is answered as before', async () => {
+  const { generationKinds } = await import('../web/app/server/methods/ai/generation-kinds.mjs')
+  const kinds = generationKinds()
+  assert.equal(kinds.length, 8)
+  // (the kind that fills a template becomes the default one where no template is named)
+  const fallback = kinds.find((kind) => kind.isDefault)
+  for (const kind of kinds) {
+    reached.req.length = 0
+    reached.answer = () => kindAnswer(kind._id)
+    const answer = await firstWords('owner', 'share-p')
+    assert.equal(reached.req.length, 1, kind._id)
+    assert.deepEqual(answer.intention, kind.basedOnTemplate ? fallback : kind, kind._id)
+    assert.ok('slateTemplateId' in answer)
+    assert.deepEqual(answer.intentionItems, [{ key: 'topic', value: 'tea' }])
+  }
+})
+
+test('openai.welcome: notes that came while the model answered stay, and no template goes over them', async () => {
+  await db.slates.insertOne({ _id: 'template', shareId: 'share-t', userId: 'owner', nodes: [], options: { name: 'Retro', description: 'x', isTemplate: true, templateApproved: true, isPublic: true } })
+  reached.answer = async () => {
+    await db.slates.updateOne({ _id: 'slate-p' }, { $set: { nodes: [{ options: { id: 'n1', text: 'Kickoff' } }] } })
+    return kindAnswer('timeline-visualizer', { slateTemplateId: 'share-t' })
+  }
+  const answer = await firstWords('owner', 'share-p')
+  assert.equal(answer.intention._id, 'timeline-visualizer')
+  for (const persona of Object.values(answer.intention.ai.decisionTree)) assert.equal(persona.removeExistingNodes, false)
+  assert.ok(!('slateTemplateId' in answer))
 })
