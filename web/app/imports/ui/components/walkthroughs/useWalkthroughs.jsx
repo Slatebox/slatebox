@@ -13,7 +13,7 @@ import PlayCircleOutline from '@mui/icons-material/PlayCircleOutline'
 import { clock, transcriptNotice, walkthroughPath } from '../../../api/common/walkthroughs.mjs'
 import { canRecord } from './recording.mjs'
 import { useAtomValue } from 'jotai'
-import { slatePrivacy } from '../../jotai/atoms'
+import { checksAnswered, slatePrivacy } from '../../jotai/atoms'
 import { COPY_LINK_WORDS } from '../../../api/common/copy-link.mjs'
 import { lazy } from '../../common/guarded'
 
@@ -36,6 +36,9 @@ export function useWalkthroughs({ enabled, shareId, slate, title, workshop, mayR
   const [search, setSearch] = useSearchParams()
   const asked = search.get('walkthrough')
   const [rows, setRows] = useState([])
+  // on a course's knowledge check: learners get these once they have answered it (said to whoever may edit)
+  const [learnersAnswerFirst, setLearnersAnswerFirst] = useState(false)
+  const answered = useAtomValue(checksAnswered)
   const [recording, setRecording] = useState(false)
   const [listOpen, setListOpen] = useState(false)
   const [told, setTold] = useState('')
@@ -45,10 +48,14 @@ export function useWalkthroughs({ enabled, shareId, slate, title, workshop, mayR
 
   async function refresh() {
     if (!enabled || !shareId || !userId) { setRows([]); return }
-    try { setRows((await Meteor.callAsync('walkthroughs.list', { shareId })).walkthroughs) }
+    try {
+      const got = await Meteor.callAsync('walkthroughs.list', { shareId })
+      setRows(got.walkthroughs)
+      setLearnersAnswerFirst(got.learnersAnswerFirst === true)
+    }
     catch { setRows([]) }
   }
-  useEffect(() => { refresh() }, [enabled, shareId, userId])
+  useEffect(() => { refresh() }, [enabled, shareId, userId, answered])
 
   const play = (id) => {
     const next = new URLSearchParams(search)
@@ -79,12 +86,13 @@ export function useWalkthroughs({ enabled, shareId, slate, title, workshop, mayR
     {(recording || playing) && <Suspense fallback={null}>
       {recording && <WalkthroughRecorder slate={window.slate} shareId={shareId} title={title} workshop={workshop}
         onSaved={() => refresh()} onClose={(saved) => { setRecording(false); if (saved?.id) play(saved.id) }} />}
-      {!recording && playing && <WalkthroughPlayer key={playing} slate={window.slate} shareId={shareId} id={playing} title={title} workshop={workshop} onClose={stopPlaying} />}
+      {!recording && playing && <WalkthroughPlayer key={`${playing}:${answered}`} slate={window.slate} shareId={shareId} id={playing} title={title} workshop={workshop} onClose={stopPlaying} />}
     </Suspense>}
     <Dialog open={listOpen} onClose={() => setListOpen(false)} fullWidth maxWidth="sm" aria-labelledby="sb-walkthroughs-title">
       <DialogTitle id="sb-walkthroughs-title">Walkthroughs</DialogTitle>
       <DialogContent>
         {told && <Typography variant="body2" role="status" sx={{ mb: 1 }}>{told}</Typography>}
+        {learnersAnswerFirst && <Typography variant="body2" data-walkthroughs-after-answer sx={{ mb: 1, color: 'text.secondary' }}>Learners get these once they have answered this check.</Typography>}
         <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
           {rows.map((row) => <Box component="li" key={row.id} data-walkthrough-row={row.id} sx={{ py: 1.25, borderBottom: 1, borderColor: 'divider' }}>
             <Typography sx={{ fontWeight: 700 }}>{row.title}</Typography>

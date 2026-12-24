@@ -9,6 +9,9 @@
 //                                            (list_walkthroughs, get_walkthrough): transcript,
 //                                            chapters and summary, so an agent can cite a walkthrough
 //   walkthroughs.delete                      its recorder, or anyone who may edit the slate
+// A course's knowledge check whose board keeps notes back until it is answered: a recording may show them or say them, and a
+// voice cannot be cut, so none is listed, read or played for a learner until their own answer is in (learn/check-copy.mjs).
+// Whoever may edit the slate has them always.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
@@ -43,6 +46,13 @@ const loadFor = (need) => async (principal, input, ctx) => {
   ctx.access = { ...(ctx.access || {}), canEdit }
   if (need === 'edit' && !canEdit) throw problem(403, 'edit_role_required', 'People who can edit this slate record walkthroughs of it.')
   return slate
+}
+
+// The notes this person's own answer still has to bring (null: none, or they may edit the slate).
+const waitsFor = (principal, slate, { deps, access }) => (access?.canEdit || !deps.checkCopies ? null
+  : deps.checkCopies.hiddenFrom(slate, principal.userId ? { _id: principal.userId, isAnonymous: principal.kind === 'guest' } : null))
+async function answerFirst(principal, slate, ctx) {
+  if (await waitsFor(principal, slate, ctx)) throw problem(403, 'answer_first', 'Answer this check first. Then its walkthroughs open here.')
 }
 
 // The walkthrough the input names, on the slate the input names.
@@ -230,7 +240,8 @@ export const walkthroughsAudio = defineAction({
     required: ['index', 'parts', 'type', 'data'],
   },
   load: loadFor('read'),
-  async handler(_principal, input, { deps, resource: slate }) {
+  async handler(principal, input, { deps, access, resource: slate }) {
+    await answerFirst(principal, slate, { deps, access })
     const doc = await walkthroughOn(deps, slate, input.id)
     if (input.index >= doc.parts) throw problem(404, 'part_not_found', 'This part of the recording does not exist.')
     const bytes = await storeOf(deps).part(doc._id, input.index)
@@ -252,9 +263,15 @@ export const walkthroughsList = defineAction({
   output: { type: 'object', properties: { walkthroughs: { type: 'array', items: rowOutput } }, required: ['walkthroughs'] },
   load: loadFor('read'),
   tool: { name: 'list_walkthroughs', title: 'List walkthroughs', description: 'List the recorded walkthroughs of a slate (a voice over its presentation).' },
-  async handler(_principal, _input, { deps, resource: slate }) {
-    const rows = await storeOf(deps).list(slate._id)
-    return { walkthroughs: rows.map((doc) => walkthroughRow(doc, { origin: origin(deps) })) }
+  async handler(principal, _input, { deps, access, inPage, resource: slate }) {
+    const store = storeOf(deps)
+    if (await waitsFor(principal, slate, { deps, access })) return { walkthroughs: [] }
+    const rows = await store.list(slate._id)
+    return {
+      walkthroughs: rows.map((doc) => walkthroughRow(doc, { origin: origin(deps) })),
+      // the page of whoever may edit says that learners get them once they have answered
+      ...(inPage && access?.canEdit && await deps.checkCopies?.keepsNotes(slate) && { learnersAnswerFirst: true }),
+    }
   },
 })
 
@@ -271,7 +288,8 @@ export const walkthroughsGet = defineAction({
   output: { ...viewOutput, properties: { ...viewOutput.properties, deck: { type: 'object', description: 'The presentation it plays over (the player\'s).' } } },
   load: loadFor('read'),
   tool: { name: 'get_walkthrough', title: 'Read a walkthrough', description: 'Read a slate walkthrough: its summary and chapters with times and transcript.' },
-  async handler(principal, input, { deps, resource: slate }) {
+  async handler(principal, input, { deps, access, resource: slate }) {
+    await answerFirst(principal, slate, { deps, access })
     const doc = await walkthroughOn(deps, slate, input.id)
     const view = walkthroughView(doc, { origin: origin(deps) })
     // the player needs the deck; an agent reads the words

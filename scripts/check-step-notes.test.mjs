@@ -10,6 +10,7 @@ meteor.mock('server/common/rawMongoSearch', { default: async (collection, query,
 meteor.db.slateEvents.aggregate = () => ({ toArray: async () => [] })
 meteor.db.slateEvents.distinct = async () => []
 const { attestations } = await import('../web/app/server/attestations/meteor.js')
+process.env.SLATEBOX_INFOGRAPHICS = '1'
 await meteor.startup()
 await import('../web/app/server/methods/slates.js')
 await import('../web/app/server/methods/collaborators.js')
@@ -25,6 +26,7 @@ const { registry } = await import('../web/app/server/actions/mount.js')
 process.chdir(fileURLToPath(new URL('../web/app', import.meta.url)))
 const { default: tokens } = await import('../web/app/server/api-token-auth.mjs')
 const { checkCopies } = await import('../web/app/server/learn/check-copy-meteor.js')
+const { readZip } = await import('../web/app/server/diagram-import/zip.mjs')
 const { db } = meteor
 // where the check's chips lie on the stored slate: in the tray, or (check-step-tried.test.mjs) where its author's own try left them
 const LIE = globalThis.chipsLieIn ?? 'tray'
@@ -60,6 +62,12 @@ const seat = (userId, more = {}) => meteor.call('collaborators.init', as(userId)
 const read = async (name, userId, ...args) => { const page = await meteor.subscribe(name, { userId }, ...args); page.stop(); return page.docs }
 const says = (answer) => WORD.test(JSON.stringify(answer))
 const attempt = (learner, placements, more = {}) => db.learnAttempts.insertOne({ _id: `${learner}${placements.length}${more.state ?? ''}`, slateId: 'quiz', boardId: 'main', learner, n: 1, state: 'submitted', placements, ...more })
+const caller = (userId, kind = 'person') => ({ kind, userId, tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write', 'projects:read'] })
+const agentOf = async (userId) => {
+  const { token: secret } = await tokens.createApiToken({ userId, name: 'agent', scopes: ['slates:read'] })
+  const { token } = await tokens.authenticateApiRequest({ headers: { authorization: `Bearer ${secret}` } })
+  return { kind: 'agent', userId, tokenId: token._id, tokenName: token.name, scopes: token.scopes }
+}
 const all = ['chip', 'chip2'].map((cardId, index) => ({ cardId, laneId: 'yes', index }))
 
 test('whoever takes the check opens it without the notes, their lines and what a style wrote out of them', async () => {
@@ -114,26 +122,46 @@ const NOT_ASKED = `
   projects.moveSlate rooms.ask rooms.removeAsk security.draw slates.addMedia slates.addPhoto slates.attest slates.delete suggestions.decide timer.set
   trail.setParent trash.purge versions.restore votes.cast votes.clear votes.start walkthroughs.addAudio walkthroughs.audio walkthroughs.delete
   walkthroughs.finish walkthroughs.get walkthroughs.start`.trim().split(/\s+/)
+// What this test asks and an editor's page gets no word from either, so a learner's silence proves nothing: it is refused without
+// more input or on this server, writes and answers without the slate's text, tells of people or money, or has its own test below
+// (attestations.list, exports.presentation, walkthroughs.list). Every other one gives an editor the words, so a leak would be
+// seen. A new action belongs here only once it is known why it has none.
+const SAY_NOTHING = `
+  agentTasks.list agents.control attestations.list brand.apply comments.add courses.fromSlate exports.presentation huddle.link ideas.add
+  ideas.cluster ideas.get ideas.reveal infographics.create infographics.hero infographics.plan infographics.relayout infographics.update
+  invites.pendingEmail invites.protect learn.attempts learn.getKey learn.startAttempt library.mine library.saveDraft pendingCards.list rooms.asks
+  rooms.open security.set slates.copy slates.importDiagram slates.importMermaid slates.updateSettings team.fromSlate team.togetherCard trail.get
+  trash.restore versions.list votes.summarize walkthroughs.list`.trim().split(/\s+/)
+// an answer as text: a file as its text, and a PowerPoint or another zip as the text of what is in it
+const inside = (answer) => JSON.stringify(answer, function show(key, value) {
+  const bytes = Buffer.isBuffer(this?.[key]) ? this[key] : typeof value === 'string' && value.startsWith('UEsDB') ? Buffer.from(value, 'base64') : null
+  if (!bytes) return value
+  return bytes.subarray(0, 2).toString() === 'PK' ? [...readZip(bytes).values()].map((entry) => entry().toString('utf8')).join(' ') : bytes.toString('utf8')
+})
+// the files an answer gave the address of, as text; then they are gone
+const files = async () => { const rows = await db.exportFiles.find({}).toArray(); await db.exportFiles.deleteMany({}); return rows.map((row) => inside({ bytes: Buffer.from(row.bytes) })).join(' ') }
 test('nor does anything a learner\'s page can ask for answer with a word of it', async () => {
   const more = { 'slates.get': [{}, { include: 'full' }, { q: 'quokka', match: 'contains' }, { ids: 'answer' }], 'comments.list': [{}, { noteId: 'answer' }], 'slates.exportMermaid': [{}, { canonical: true }, { styles: true }],
-    'exports.slate': ['svg', 'mermaid', 'drawio', 'excalidraw'].map((format) => ({ format })), 'comments.add': [{ noteId: 'answer', text: 'hi' }], 'slates.checkMove': [{ card: 'chip', lane: 'yes' }], 'components.get': [{ id: 'main' }] }
+    'exports.slate': ['svg', 'mermaid', 'drawio', 'excalidraw'].map((format) => ({ format })), 'comments.add': [{ noteId: 'answer', text: 'hi' }], 'slates.checkMove': [{ card: 'chip', lane: 'yes' }], 'components.get': [{ id: 'main' }], 'infographics.export': [{ format: 'svg' }, { format: 'pptx' }] }
   // what only a slate with a history gives away: an agent's suggestion for the note, a vote that chose it, its security properties
   const said = 'Quokka sales tripled after the merger', editor = { kind: 'person', userId: 'editor', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
   await db.agentSuggestions.insertOne({ _id: 's1', slateId: 'quiz', agentId: 'ag', label: 'Helper', initial: 'H', colorIndex: 1, mode: 'suggest', message: null, summary: 'One change', createdAt: new Date(),
     items: ['answer', 'two'].map((nodeId) => ({ id: `i-${nodeId}`, kind: 'update', nodeId, state: 'pending', changes: { text: nodeId === 'answer' ? `${said}!` : 'Second!' }, previous: { text: nodeId === 'answer' ? said : 'Second' } })) })
   for (const [name, input] of [['start', {}], ['cast', { noteId: 'answer' }], ['reveal', {}]]) await registry.run(editor, `votes.${name}`, { shareId: 'sharequiz', ...input }, { inPage: true })
+  const fact = (id, text) => ({ id, text, display: '3x', source: { kind: 'none' }, status: 'unsourced' })
+  await db.slates.updateOne({ _id: 'quiz' }, { $set: { 'options.infographic': { v: 2, provenance: { contentHash: 'h', look: { styleId: 'plain', layout: 'grid', frame: 'portrait' }, content: { title: 'Our year', keyMessage: 'So quokka sales tripled after all', sections: [], facts: [fact('f1', 'Quokka sales'), fact('f2', 'People')] } } } } })
   await db.slates.updateOne({ _id: 'quiz' }, { $set: { security: { v: 1, notes: { answer: { element: 'boundary' }, two: { element: 'process' } }, lines: {} } } })
   const kept = await db.slates.findOne({ _id: 'quiz' }), words = await db.comments.find({}).toArray()
-  const gave = [], read = new Set(), left = []
+  const gave = [], read = new Set(), left = [], asked = new Set()
   for (const action of registry.list()) {
     const { id } = action
     if (!action.input?.properties?.shareId || !action.principals.includes('person')) continue
     if (action.destructive || (!more[id] && (action.input.required || []).some((name) => name !== 'shareId'))) { left.push(id); continue }
     for (const userId of ['learner', 'other', 'editor']) for (const input of more[id] || [{}]) {
-      const caller = { kind: 'person', userId, tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write', 'projects:read'] }
       let answer
-      try { answer = (await registry.run(caller, id, { shareId: 'sharequiz', ...input }, { inPage: true })).body } catch (error) { answer = `${error.message} ${JSON.stringify(error.details ?? '')}` }
-      const said = WORD.test(JSON.stringify(answer, (_key, value) => (Buffer.isBuffer(value) ? value.toString('utf8') : value)))
+      try { answer = (await registry.run(caller(userId), id, { shareId: 'sharequiz', ...input }, { inPage: true })).body } catch (error) { answer = `${error.message} ${JSON.stringify(error.details ?? '')}` }
+      const said = WORD.test(inside(answer) + await files())
+      asked.add(id)
       if (said) { if (userId === 'editor') read.add(id); else gave.push(`${id} ${JSON.stringify(input)} ${userId}`) }
     }
     if (action.kind === 'write') {
@@ -142,8 +170,11 @@ test('nor does anything a learner\'s page can ask for answer with a word of it',
     }
   }
   assert.deepEqual(left.sort(), NOT_ASKED)
-  await registry.run(editor, 'votes.clear', { shareId: 'sharequiz' }, { inPage: true }); await db.agentSuggestions.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $unset: { security: '' } })
-  for (const id of ['comments.list', 'suggestions.list', 'votes.get', 'security.get', 'slates.exportMermaid', 'exports.slate']) assert.ok(read.has(id), `${id} gives an editor's page the words: ${[...read]}`)
+  await registry.run(editor, 'votes.clear', { shareId: 'sharequiz' }, { inPage: true }); await db.agentSuggestions.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $unset: { security: '', 'options.infographic': '' } })
+  // these make a file drawn as its board shows it, for an editor too: with the words once a chip lies on every question
+  const drawn = ['infographics.export', 'infographics.sendToCanva', 'slates.saveToCanva']
+  for (const id of drawn) assert.equal(read.has(id), LIE === 'yes', id)
+  assert.deepEqual([...asked].filter((id) => !read.has(id) && !drawn.includes(id)).sort(), SAY_NOTHING)
   assert.deepEqual(gave, [])
 })
 
@@ -172,6 +203,12 @@ test('nor a presentation of it: its plan, its published version, a talk given li
         'the live talk': () => read('slates.presentationState', who, 'sharequiz', more),
         'its boards': () => read('creativeSlates.state', who, 'sharequiz', more),
         'the slate opened meanwhile': () => open(who, more),
+        ...(more.projectKey ? {} : {
+          'its file': async () => ({ answer: (await registry.run(caller(who), 'exports.presentation', { shareId: 'sharequiz', format: 'pptx' }, { inPage: true })).body, text: await files() }),
+          'its file, by an agent': async () => ({ answer: (await registry.run(await agentOf(who), 'exports.presentation', { shareId: 'sharequiz', format: 'pptx' }, {})).body, text: await files() }),
+          'an agent\'s read of it': async () => (await registry.run(await agentOf(who), 'presentations.get', { shareId: 'sharequiz' }, {})).body,
+          'the live talk, to an agent': async () => (await registry.run(await agentOf(who), 'presentations.live.get', { shareId: 'sharequiz' }, {})).body,
+        }),
       }
       for (const [way, ask] of Object.entries(ways)) {
         const answer = await ask().catch((error) => ({ refused: error.message }))
@@ -181,7 +218,7 @@ test('nor a presentation of it: its plan, its published version, a talk given li
     }
     assert.deepEqual(gave, [])
     // the rest of it does reach them, so the test looks at the right answers; and whoever may edit follows it whole
-    for (const way of ['its published version', 'the slate a step opens', 'the live talk', 'the slate opened meanwhile']) assert.ok(seen.has(way), way)
+    for (const way of ['its published version', 'the slate a step opens', 'the live talk', 'the slate opened meanwhile', 'its file', 'its file, by an agent', 'an agent\'s read of it']) assert.ok(seen.has(way), way)
     assert.ok(says(await read('slates.presentationState', 'editor', 'sharequiz')))
   } finally {
     await db.slatePresentations.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $unset: { livePresentation: '' } })
@@ -189,9 +226,7 @@ test('nor a presentation of it: its plan, its published version, a talk given li
 })
 
 test('nor does an agent, a list card, a search, a public slate\'s picture and first paint, or a sign-off', async () => {
-  const { token: secret } = await tokens.createApiToken({ userId: 'learner', name: 'agent', scopes: ['slates:read'] })
-  const { token } = await tokens.authenticateApiRequest({ headers: { authorization: `Bearer ${secret}` } })
-  const agent = { kind: 'agent', userId: 'learner', tokenId: token._id, tokenName: token.name, scopes: token.scopes }, page = (userId) => ({ ...agent, kind: 'person', userId, tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] })
+  const agent = await agentOf('learner'), page = caller
   for (const [id, input] of [['slates.get', { include: 'full' }], ['slates.exportMermaid', {}], ['comments.list', {}]]) {
     const { body } = await registry.run(agent, id, { shareId: 'sharequiz', ...input }, {})
     assert.ok(!says(body), id)
@@ -218,6 +253,38 @@ test('nor does an agent, a list card, a search, a public slate\'s picture and fi
   }
   assert.ok(says(await attestations.content(page('editor'), attestationId, { inPage: true })))
   await db.slateAttestations.deleteMany({})
+})
+
+test('nor a recorded walkthrough of it, which may show or say them: none is listed, read or played before the learner has answered', async () => {
+  const said = 'Quokka sales tripled after the merger', slateOf = { quiz: 'sharequiz', lesson: 'sharelesson' }
+  await db.slateWalkthroughs.insertMany(Object.entries(slateOf).map(([slateId, shareId]) => ({ _id: `w${slateId}`, slateId, shareId, userId: 'owner', name: 'Ada', title: 'Our check', status: 'ready', type: 'audio/webm', parts: 1, bytes: 5, createdAt: new Date(), expiresAt: null, durationMs: 9000,
+    deck: { name: 'Our check', viewpoints: [{ nodeIds: ['answer'], narrative: said, duration: 3000 }] }, marks: [{ step: 0, at: 0 }], chapters: [{ step: 0, title: said, start: 0, end: 9, transcript: said }], summary: said, transcript: { state: 'done' } })))
+  await db.slateWalkthroughAudio.insertMany(Object.keys(slateOf).map((slateId) => ({ _id: `w${slateId}:0`, walkthroughId: `w${slateId}`, index: 0, data: Buffer.from('sound') })))
+  const agent = await agentOf('learner'), page = caller
+  const ask = async (who, id, input, slateId = 'quiz') => (await registry.run(who, `walkthroughs.${id}`, { shareId: slateOf[slateId], ...input }, { inPage: who.kind !== 'agent' })).body
+  const has = async (who, slateId = 'quiz') => {
+    const { walkthroughs } = await ask(who, 'list', {}, slateId), id = `w${slateId}`
+    if (walkthroughs.length) {
+      assert.ok(says(await ask(who, 'get', { id }, slateId)), 'its words')
+      if (who.kind !== 'agent') assert.equal(Buffer.from((await ask(who, 'audio', { id, index: 0 }, slateId)).data, 'base64').toString(), 'sound')
+      return true
+    }
+    // the same answer for a walkthrough that is not there: nothing tells that there is one
+    for (const [way, input] of [['get', { id }], ['get', { id: 'nosuch' }], ...(who.kind === 'agent' ? [] : [['audio', { id, index: 0 }]])]) await assert.rejects(ask(who, way, input, slateId), (error) => error.status === 403 && error.code === 'answer_first' && !says(error.message), `${way} ${who.kind}`)
+    return false
+  }
+  try {
+    for (const who of [page('learner'), page('other'), agent]) assert.equal(await has(who), false, `${who.kind} ${who.userId}`)
+    for (const who of [page('editor'), page('owner')]) assert.equal(await has(who), true, who.userId)
+    // any other slate's are as they were
+    for (const who of [page('learner'), agent]) assert.equal(await has(who, 'lesson'), true, who.kind)
+    // whoever may edit is told that learners answer first; nobody else is, nor on another slate
+    assert.deepEqual([(await ask(page('editor'), 'list', {})).learnersAnswerFirst, (await ask(page('learner'), 'list', {})).learnersAnswerFirst, (await ask(page('editor'), 'list', {}, 'lesson')).learnersAnswerFirst], [true, undefined, undefined])
+    await attempt('user:learner', all.slice(0, 1), { _id: 'open one', state: 'open' })
+    assert.equal(await has(page('learner')), false)
+    await attempt('user:learner', all)
+    for (const [who, now] of [[page('learner'), true], [agent, true], [page('other'), false]]) assert.equal(await has(who), now, `${who.kind} ${who.userId}`)
+  } finally { await db.learnAttempts.deleteMany({}); await db.slateWalkthroughs.deleteMany({}); await db.slateWalkthroughAudio.deleteMany({}) }
 })
 
 test('a learner starts with every chip in the tray, and a half finished answer comes back as they left it', async () => {

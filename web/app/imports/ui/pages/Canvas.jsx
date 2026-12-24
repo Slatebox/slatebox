@@ -51,6 +51,7 @@ import { guestHere } from '../../api/client/guest'
 import CONSTANTS from '../../api/common/constants'
 import utils from '../../api/common/utils'
 import {
+  checksAnswered,
   onCanvas,
   currentSlate,
   currentSlateName,
@@ -466,6 +467,7 @@ export default function Canvas() {
   }, [])
   const setConversationAvailable = useSetAtom(conversationAvailable)
   const setConversationArrival = useSetAtom(conversationArrival)
+  const setChecksAnswered = useSetAtom(checksAnswered)
   const pendingConversationFit = React.useRef(null)
   const drawingState = useTracker(()=>{
     if(!nativeBoard || asEmbed || nativeBoard.creative && !nativeBoard.nativeCanvasDrawing) return null
@@ -2089,6 +2091,7 @@ export default function Canvas() {
     engine: getCheckEngine, passMark: learnMode.place?.step.passMark ?? null,
     // answered: the notes the board kept back come now, for this learner's page
     onSubmitted: () => {
+      setChecksAnswered((n) => n + 1)
       if (!checkCopy.current || !slate.current) return
       Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id }))
         .then((now) => (now?.slateBase && checkCopy.current && slate.current ? drawReleased(slate.current, now.slateBase, checkCopy.current.had) : null))

@@ -161,6 +161,10 @@ export const huddleVisitorHidden = atom(false)
 
 export const slatePrivacy = atom({})
 
+// How many answers to a check this page has handed in: what waits for the learner's answer is read again (the slate's
+// walkthroughs in the header, useWalkthroughs).
+export const checksAnswered = atom(0)
+
 export const isSlateEmbedded = atom(false)
 
 // The slate open now, while a phone views it in view mode (Canvas.jsx, phoneView.mjs phoneBannerSlate): { offerEdit },

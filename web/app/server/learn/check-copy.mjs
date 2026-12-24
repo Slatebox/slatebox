@@ -10,7 +10,7 @@ import { applyPlacements, revealRule } from 'slateboxjs/workshops/model'
 import { revealDue } from 'slateboxjs/workshops/learn'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { startingBoard, submittedBoard } from '../../imports/api/common/learn/check-taking.mjs'
-import { waitingOn } from '../../imports/api/common/waiting-notes.mjs'
+import { waitingNotes, waitingOn } from '../../imports/api/common/waiting-notes.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
 import { learnerOf } from './attempts.mjs'
 
@@ -54,6 +54,8 @@ export function createCheckCopies({ driveOf, attempts, principalOf }) {
     const own = slate?.projectId ? asStarted(slate) : slate
     return own === slate || !(await courseOf(slate)) ? slate : own
   }
+  /** Whether the slate is a check step whose boards keep notes back from a learner who starts it. */
+  const keepsNotes = async (slate) => Boolean(slate?.projectId && waitingNotes(asStarted(slate)).size && await courseOf(slate))
   async function hiddenFrom(slate, user, { canEdit = false, learn = null } = {}) {
     if (!slate?.projectId || (canEdit === true && !learn)) return null
     const boards = slateBoards(asStarted(slate)).map((board) => ({ id: board.id, workshop: board.model.workshop, waiting: waitingOn(board.model.workshop) })).filter((board) => board.waiting.length)
@@ -71,6 +73,7 @@ export function createCheckCopies({ driveOf, attempts, principalOf }) {
   }
   return {
     start,
+    keepsNotes,
     /** The slate for a read that is no page's (an agent's, a file's): whole for whoever may edit it. access: { canEdit, isOwner } */
     async forReader(slate, access = {}) {
       return access.canEdit || access.isOwner ? slate : slateForReader(await start(slate), access)
