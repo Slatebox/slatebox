@@ -79,8 +79,8 @@ test('who may comment on a note may start a comment, and nobody else: the same a
 })
 
 test('a slate of last term\'s class stays as it is, for its owner too', async () => {
-  await db.projects.updateOne({ _id: 'drive' }, { $set: { lastTerm: true } })
   const key = await link('commenter')
+  await db.projects.updateOne({ _id: 'drive' }, { $set: { lastTerm: true } })
   for (const who of ['owner', 'eve']) assert.equal((await start(who, key)).no, (await add(who, key)).no ?? 'refused', who)
   assert.deepEqual([(await stored()).revision, (await bubbles()).length, await db.comments.countDocuments({})], [4, 0, 0])
 })
