@@ -60,7 +60,7 @@ test('Ask Slatebox on a slate with notes: each style, in many words, is sent wit
     const match = matchSharePresent(said)
     assert.equal(match?.intent, 'present.create', said)
     assert.equal(match.params.style, id, said)
-    if (/Q3/.test(said)) assert.equal(match.params.brief, 'our Q3 plan', said)
+    if (/Q3/.test(said)) assert.equal(match.params.brief, /plan in the/.test(said) ? `our Q3 plan in the ${id} style` : 'our Q3 plan', said)
     const chat = createConversation({ answers: { 'presentations.create': (input) => ({ presentationId: 'p', steps: [{ caption: 'One' }], style: input.style }) } })
     const card = await chat.say(said)
     assert.equal(chat.calls[0].input.style, id, said)
@@ -70,7 +70,7 @@ test('Ask Slatebox on a slate with notes: each style, in many words, is sent wit
 
 test('an empty slate: the topic is drawn without the style, and the presentation made of it has it', () => {
   for (const id of STYLE_IDS) {
-    const made = makeRequest(goalMessage('presentation', `photosynthesis in the ${id} style`), { empty: true })
+    const made = makeRequest(goalMessage('presentation', `photosynthesis, in the ${id} style`), { empty: true })
     assert.deepEqual([made?.brief, made?.style], ['photosynthesis', id], id)
     assert.doesNotMatch(made.draw, new RegExp(id, 'i'))
   }
@@ -102,10 +102,11 @@ test('a style there is none of: the agent chooses, and the card says so', async 
 const INSIDE = ['trends in web design', 'careers in interior design', 'a calm talk with your teen', 'how to give a calm presentation', 'the clean design system we use', 'our move to a store with a modern look',
   'working with a difficult vibe at work', 'differences in learning style', 'changes in leadership style', 'mistakes in user interface design', 'the history of neon in Las Vegas', 'how artists work in neon',
   'life in space', 'companies that look like a journey', 'a house drawn in blueprint', 'how a galaxy looks like a sketch', 'a cafe with a calm look', 'kitchens in a minimalist style', 'signs in neon', 'our talk in the calm style of Bob Ross',
-  'writing in the editorial style', 'architects working in the blueprint style', 'a room painted in the neon style', 'colors: red, blue, neon',
-  // a second reader's: a topic that says how something is done, by any verb
-  'bars lit in the neon style', 'homes styled in the calm style', 'streets glowing in the neon style', 'how magazines are laid out in the editorial style', 'plays staged in the stage style', 'bridges engineered in the blueprint style',
-  'homes styled by teens in the calm style', 'bars lit up in the neon style', 'how to write in the editorial style', 'people who sing in the calm style', 'Las Vegas signs in the neon style', 'walls painted entirely in the neon style', 'our spring planning in the calm style']
+  'colors: red, blue, neon', 'how to write in an editorial style', 'homes styled by teens in a calm style']
+// "in the neon style" at the very end may be the topic's or the request's: the style is passed on and every word stays.
+const AT_END = [['our Q3 plan', 'neon'], ['writing', 'editorial'], ['architects working', 'blueprint'], ['a room painted', 'neon'], ['bars lit', 'neon'], ['homes styled', 'calm'], ['streets glowing', 'neon'],
+  ['how magazines are laid out', 'editorial'], ['plays staged', 'stage'], ['bridges engineered', 'blueprint'], ['how to plan a trip', 'journey'], ['people who sing', 'calm'], ['Las Vegas signs', 'neon'], ['a wedding', 'calm'],
+  ['Tokyo at night', 'neon'], ['walls painted entirely', 'neon'], ['our spring planning', 'calm'], ['careers in interior design', 'calm'], ['the voyage of the Beagle', 'voyage'], ['our office', 'sketch']].map(([about, id]) => [`${about} in the ${id} style`, id])
 const MEMO = 'this memo: The new shop opens in May. Visitors asked for a calm look in the waiting room, and the hall is painted in neon, with a modern design. Costs are 40,000 dollars, and staff want it in the calm style.'
 test('a topic keeps every word it has, on a slate with notes and on an empty one', () => {
   for (const topic of [...INSIDE, MEMO.replace(/\.$/, '')]) {
@@ -118,12 +119,23 @@ test('a topic keeps every word it has, on a slate with notes and on an empty one
     assert.deepEqual(makeRequest(said, { empty: true }), { kind: 'presentation', brief: topic, draw: makeRequest(said, { empty: true }).draw }, said)
   }
 })
-test('in clear words before the topic or at the very end, a style is read, and the topic is what is left', () => {
+test('"about ... in the neon style" at the very end: the style is passed on, and the topic keeps every word', () => {
+  for (const [topic, style] of AT_END) for (const end of ['', '.', ' please']) {
+    const said = `make a presentation about ${topic}${end}`
+    const full = matchSharePresent(said)
+    assert.equal(full?.params.style, style, said)
+    assert.ok(full.params.brief.startsWith(topic), `${said}: ${full.params.brief}`)
+    const empty = makeRequest(said, { empty: true })
+    assert.equal(empty?.style, style, said)
+    assert.ok(empty.brief.startsWith(topic) && empty.draw.includes(topic), `${said}: ${empty.brief}`)
+  }
+})
+test('in words that stand apart from the topic, a style is read, and the topic is what is left', () => {
   for (const [said, brief, id] of [['make a presentation about our Q3 plan. Use the neon style', 'our Q3 plan', 'neon'], ['make a presentation about our Q3 plan. Use neon.', 'our Q3 plan', 'neon'], ['make a presentation about our Q3 plan, in the neon look', 'our Q3 plan', 'neon'],
-    ['make a presentation about our Q3 plan in the neon style', 'our Q3 plan', 'neon'], ['make a presentation about careers in interior design in the calm style', 'careers in interior design', 'calm'], ['make a calm presentation about a neon sign', 'a neon sign', 'calm'],
-    ['make a presentation for the board in the editorial style about revenue', 'the board about revenue', 'editorial'], ['make a presentation, neon style', undefined, 'neon'], ['make a presentation - neon style', undefined, 'neon'],
-    ['make a presentation of this slate in the neon style', undefined, 'neon'], ['make a presentation about the voyage of the Beagle in the voyage style', 'the voyage of the Beagle', 'voyage'],
-    ['make a presentation about our marketing plan in the neon style', 'our marketing plan', 'neon'], ['make a presentation about how bees fly, in the neon style', 'how bees fly', 'neon'], ['make a presentation about bars lit at night. Use the calm style', 'bars lit at night', 'calm'], ['make a deck in the style of a magazine', undefined, 'editorial']]) {
+    ['make a calm presentation about a neon sign', 'a neon sign', 'calm'],
+    ['make a presentation for the board in the editorial style about revenue', 'the board in the editorial style about revenue', 'editorial'], ['make a presentation, neon style', undefined, 'neon'], ['make a presentation - neon style', undefined, 'neon'],
+    ['make a presentation of this slate in the neon style', undefined, 'neon'],
+    ['make a presentation about how bees fly, in the neon style', 'how bees fly', 'neon'], ['make a presentation about bars lit at night. Use the calm style', 'bars lit at night', 'calm'], ['make a deck in the style of a magazine', undefined, 'editorial']]) {
     const match = matchSharePresent(said)
     assert.deepEqual([match?.params?.brief, match?.params?.style], [brief, id], said)
   }

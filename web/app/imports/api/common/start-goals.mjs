@@ -155,11 +155,11 @@ const OF_THIS = /^(?:this|the|my|our)\s+(?:slate|board|drawing|diagram|canvas|ma
 export function makeRequest(message, { empty = false } = {}) {
   const words = tidy(message).replace(/\s+/g, ' ')
   if (!words || words.length > TURN_MAX || !empty) return null
-  // the style they name goes with the presentation, never into the topic that is drawn
+  // the style they name goes with the presentation; words that may be the topic's own stay in it
   const asked = styleAsked(words)
   const plain = asked ? asked.rest : words
   if (!PRESENTATION.test(plain)) return null
-  const about = plain.match(ABOUT)
+  const about = (asked?.whole ? words : plain).match(ABOUT)
   const brief = about ? about[1].trim().replace(/[.!?]+$/, '') : ''
   if (!brief || OF_THIS.test(brief)) return null
   const { style, near, unknown } = asked ?? {}

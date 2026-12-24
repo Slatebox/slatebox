@@ -1,9 +1,10 @@
 // The presentation style a person names in their own words: "make a presentation in the neon style", "a talk that looks
 // like a chalkboard". Read here, by rule, so the style named is the style stored, whatever the
-// planner would pick; no agent use. A topic is never a style, and keeps every word it has: a style is read only before the
-// topic ("a neon presentation about tides"), or in clear words at the very end of a short one ("... about tides, in the
-// neon style"). Inside a topic nothing is read ("about a calm talk with your teen", "trends in web design"); when unsure,
-// the words stay and no style is set. A look there is none of is only read before the topic.
+// planner would pick; no agent use. A topic is never a style, and keeps every word it has: a style's words are taken out
+// only where they stand apart from it, before the topic ("a neon presentation about tides") or after a comma, a full stop
+// or a dash at the very end ("... about tides. Use the neon style"). In "about tides in the neon style" the style is read
+// too, and the topic keeps those words: they may be its own ("bars lit in the neon style"). Inside a topic nothing is read
+// ("about a calm talk with your teen", "trends in web design"). A look there is none of is only read before the topic.
 // Pure and small (the chat loads it): the ids and names are presentationStyles.mjs STYLES (a test compares them).
 
 export const STYLE_NAMES = Object.freeze({
@@ -98,18 +99,9 @@ const APART = new RegExp(`(?:[,;:.!?\\n]|\\s[-–—])\\s*(?:(?:and|then|please)
   `like\\s+an?\\s+${LOOKS}`,
   `${KIND}\\s*(?::|=|is)?\\s*${LOOKS}`,
 ].join('|')})\\s*(?:please)?[\\s.!?]*$`, 'i')
-// ... or only "in the neon style", which may as well be the topic's: a style's own name, and the word style, theme or look.
+// ... or only "in the neon style", which may as well be the topic's, so its words stay there (`whole`): a style's own name,
+// and the word style, theme or look.
 const PLAIN_END = new RegExp(`\\s(?:in|with|using)\\s+(?:the\\s+|your\\s+)?(${AROUND_WORD}(?:${OWN_WORDS}))\\s+(?:style|theme|look)\\s*(?:please)?[\\s.!?]*$`, 'i')
-// What the topic may say of something it names: "bars lit in the neon style", "homes styled by teens in the calm style",
-// "how artists work in the neon style", "Las Vegas signs in the neon style". Any word in -ed, -ing or -ly, a few others, and
-// any "how", "who", "that"... : then nobody can tell, the words stay and no style is set ("our spring planning" too).
-const DOING = '(?:\\w+(?:ed|ing|ly)|lit|laid|set|done|made|built|drawn|shot|cut|sung|worn|put|kept|cast|hung|spun|sewn|knit|woven|bound|written|spoken|taught|told|shown|seen|grown|sold|found|held)'
-const TOLD_OF = [
-  new RegExp(`\\b${DOING}(?:\\s+(?:out|up|on|off|down|over|together|entirely))?$`, 'i'),
-  new RegExp(`\\b${DOING}\\s+(?:\\w+\\s+)?(?:by|for|with|from|at|in|on|to|into|as|like|of)\\b`, 'i'),
-  /\b(?:how|why|who|whose|that|which|where|when|what|is|are|was|were|looks?|can|to)\b/i,
-  /\b(?:arts?|artworks?|talk|speech|rooms?|houses?|homes?|caf(?:e|é)s?|bars?|shops?|stores?|offices?|buildings?|interiors?|gardens?|furniture|clothes|fashion|logos?|posters?|paintings?|pictures?|photos?|drawings?|signs?|lights?|fonts?|lettering|books?|magazines?|covers?|songs?|music|films?|movies?|websites?|pages?|everything|things?)$/i,
-]
 // "make a presentation, neon style": no topic it could belong to
 const NO_TOPIC_END = new RegExp(`(?:[,;:.!?]|\\s[-–—])\\s*${LOOKS}(?:\\s+${KIND})?\\s*(?:please)?[\\s.!?]*$`, 'i')
 // A topic longer than this is a document someone pasted: its last words are its own.
@@ -120,16 +112,17 @@ function atEnd(words, from, topic) {
   if (end.length > SHORT_TOPIC) return null
   for (const re of [APART, ...(topic ? [] : [NO_TOPIC_END]), ...(/[.!?;\n]\s*\S/.test(end) ? [] : [PLAIN_END])]) {
     const match = end.match(re)
-    if (!match || NOT_THIS.test(end.slice(0, match.index)) || (topic && re === PLAIN_END && TOLD_OF.some((told) => told.test(end.slice(0, match.index).replace(TOPIC, ' ').trim())))) continue
+    if (!match || NOT_THIS.test(end.slice(0, match.index))) continue
     const look = lookOf(match.slice(1).find(Boolean))
-    if (look) return { index: from + match.index, length: match[0].length, style: look.id, ...(look.near && { near: look.near }) }
+    if (look) return { index: from + match.index, length: match[0].length, style: look.id, ...(look.near && { near: look.near }), ...(topic && re === PLAIN_END && { whole: true }) }
   }
   return null
 }
 
 /**
  * The style a request for a presentation names, or null.
- * → { style, near?, rest } a style there is (near: the words it only comes close to), and the request without those words;
+ * → { style, near?, rest, whole? } a style there is (near: the words it only comes close to), and the request without those
+ *   words; whole: they stand at the end of the topic and may be its own, so the topic is read from the request as it was said;
  *   { unknown, rest } a look there is none of ("steampunk"), the request left as it is, for the planner to read.
  */
 export function styleAsked(text) {
@@ -147,7 +140,7 @@ export function styleAsked(text) {
   }
   if (!found) return null
   if (found.unknown) return { unknown: found.unknown, rest: words }
-  return { style: found.style, ...(found.near && { near: found.near }), rest: tidy(`${words.slice(0, found.index)} ${words.slice(found.index + found.length)}`) }
+  return { style: found.style, ...(found.near && { near: found.near }), ...(found.whole && { whole: true }), rest: tidy(`${words.slice(0, found.index)} ${words.slice(found.index + found.length)}`) }
 }
 
 /**
