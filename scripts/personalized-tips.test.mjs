@@ -743,3 +743,102 @@ test('stated goals personalize introductions before role guesses and respect act
   assert(!mixFor('library',{...known,availableRecipes:[]},[],{}).ids.includes('kit-soc-2-path-in-8-steps'))
   assert(!mixFor('library',{...known,tried:['builtin-infographic-soc-2-path-in-8-steps']},[],{}).ids.includes('kit-soc-2-path-in-8-steps'))
 })
+
+test('every supported course has matching preview art, accurate requirements and a single opt-out', async () => {
+  const { LIBRARY_COURSES } = await import('../web/app/imports/api/common/learn/library-courses/index.mjs')
+  const { renderReminder } = await import('../web/app/server/tips/mail.mjs')
+  const { reminderDetails, resumePath } = await import('../web/app/server/tips/course-reminder.mjs')
+  for (const entry of LIBRARY_COURSES) {
+    const course = reminderDetails('builtin-course-'+entry.slug)
+    const mail = renderReminder({ course, link:'f'.repeat(48), metric:'a'.repeat(48), remove:'b'.repeat(48), address:'Sample & City' })
+    assert.equal(course.badge, entry.course.badge.name)
+    assert.equal(course.team, entry.steps.some(s => s.kind === 'exercise' && s.required !== false))
+    assert.equal(mail.text.includes('shared project'),course.team)
+    assert(mail.text.includes(course.badge) && mail.text.includes('Open Badges 3.0'))
+    assert(mail.html.includes('Sample &amp; City') && mail.html.includes('Unsubscribe from tips'))
+    assert(mail.html.includes('finish-'+entry.slug+'.gif'))
+    assert(statSync(new URL('../web/app/public/tips/finish-'+entry.slug+'.gif',import.meta.url)).size < 600000)
+    assert.equal(mail.headers['List-Unsubscribe-Post'],'List-Unsubscribe=One-Click')
+    assert.equal(resumePath('builtin-course-'+entry.slug),'/library/'+entry.slug+'/play')
+  }
+  assert.equal(resumePath('//bad.example'),null)
+})
+
+test('72 hours idle on a published course, never after finishing or moving to a team project', async () => {
+  const { unfinishedCourse } = await import('../web/app/server/tips/course-reminder.mjs')
+  const now = 15*DAY
+  const latest = { _id:'mine', itemId:'builtin-course-security-awareness', updatedAt:new Date(now-3*DAY), version:4 }
+  const data = { learnEnrollments:latest, libraryItems:{}, learnProgress:{} }
+  const db = { collection: name => ({
+    findOne: async filter => {
+      if (name === 'learnEnrollments') {
+        assert.equal(filter.userId,'user')
+        assert.equal(filter.via,'app')
+        assert.deepEqual(filter['seen.0'],{ $exists:true })
+      }
+      if (name === 'learnProgress') assert.equal(filter._id,'mine')
+      return data[name]
+    },
+    distinct: async () => ['team'],
+  }) }
+  assert.equal(await unfinishedCourse(db,'user',now-1),null)
+  assert.equal(await unfinishedCourse(db,'user',now),latest.itemId)
+  data.learnProgress = { completedAt:new Date(now-1) }
+  assert.equal(await unfinishedCourse(db,'user',now),null)
+  data.learnProgress = {}
+  latest.itemId = 'builtin-course-ransomware-tabletop'
+  data.learnBuild = { _id:'team' }
+  assert.equal(await unfinishedCourse(db,'user',now),null)
+  data.libraryItems = null
+  assert.equal(await unfinishedCourse(db,'user',now),null)
+})
+
+test('course follow-up takes one tip slot, respects the holdout, rechecks before SMTP and tracks only the matching finish', async () => {
+  const { makeTips } = await import('../web/app/server/tips/worker.mjs')
+  const itemId = 'builtin-course-security-awareness'
+  for (const mode of ['mail','control','finished']) {
+    let now = 4*DAY, reads = 0
+    const sent = []
+    const row = { _id:'user', start:0, arm:mode === 'control' ? 'control' : 'mail', history:[], due:now, identity:'address',
+      remove:'c'.repeat(48), basis:'explicit', consent:'personalized-tips-v1', consentAt:0 }
+    const rows = {
+      find:()=>({sort:()=>({limit:()=>row.due <= now ? [structuredClone(row)] : []})}),
+      findOne: async () => row,
+      updateOne: async (filter, changes) => {
+        if (filter.due && row.due !== filter.due) return { modifiedCount:0 }
+        if (changes.$push) row.history.push(changes.$push.history)
+        for (const [k,v] of Object.entries(changes.$set || changes.$min || {})) {
+          if (k.startsWith('history.')) row.history[Number(k.split('.')[1])][k.split('.')[2]]=v
+          else row[k]=v
+        }
+        return {modifiedCount:1}
+      },
+    }
+    const worker = makeTips({ rows, clock:()=>now, live:()=>true, address:'Test',
+      account:async()=>({ identity:'address', to:'test@example.invalid' }), state:async()=>({}),
+      unfinished:async()=> (++reads===2 && mode==='finished') ? null : itemId, send:async(_to,m)=>sent.push(m) })
+    if (mode==='finished') await worker.tick()
+    else await Promise.all([worker.tick(),worker.tick()])
+    assert.equal(row.history.length,1)
+    assert.equal(row.history[0].key,'resumeCourse')
+    assert.equal(sent.length,mode==='mail'?1:0)
+    if (mode === 'finished') {
+      assert.equal(row.history[0].status,'cancelled')
+      assert(!row.stopped)
+      continue
+    }
+    if (mode === 'mail') {
+      assert.equal(await worker.follow(row._id,row.history[0].link,false),'/library/security-awareness/play')
+      assert.match(sent[0].html,/tip-events\/[a-f0-9]{48}\/main/)
+    }
+    now += 2*DAY
+    await worker.tick()
+    assert.equal(row.history.filter(h=>h.key==='resumeCourse').length,1)
+    await worker.action(row._id,'Finish that course','builtin-course-other')
+    assert(!row.history[0].goalAt)
+    await worker.action(row._id,'Finish that course',itemId)
+    assert.equal(row.history[0].goalAt,now)
+    const stats = report([row],now+7*DAY,true).cards.find(c=>c.key==='resumeCourse')
+    assert.equal(stats.goals,mode==='mail'?1:0)
+  }
+})

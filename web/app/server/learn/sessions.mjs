@@ -67,7 +67,7 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
      * A new run of an exercise step, or the one already open. Its injects (from the step's draft, server/learn/builder
      * learnBuild) are copied in now and stay here until revealed.
      */
-    async open({ slate, projectId, stepId, format, title = '', prompt = '', injects = [], roles = [], facilitatorId, mode = 'live', closesAt = null }) {
+    async open({ slate, projectId, stepId, format, title = '', prompt = '', injects = [], roles = [], teamDrill = false, facilitatorId, mode = 'live', closesAt = null }) {
       const at = now()
       const existing = await collection.findOne({ slateId: slate._id, stepId, state: { $in: ['open', 'running'] } })
       if (existing) return { session: existing, opened: false }
@@ -78,7 +78,7 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
       }
       const doc = {
         _id: newId(), slateId: slate._id, shareId: slate.shareId, projectId, stepId, format, title, prompt,
-        facilitatorId, mode, opensAt: new Date(at), closesAt: mode === 'async' ? new Date(closesAt) : null,
+        ...(teamDrill && { teamDrill }), facilitatorId, mode, opensAt: new Date(at), closesAt: mode === 'async' ? new Date(closesAt) : null,
         roleNames: roles.slice(0, 8), roles: {},
         injects: injects.slice(0, SESSION_LIMITS.injects).map((inject, i) => ({ id: inject.id || `i${i + 1}`, text: inject.text, revealedAt: null })),
         participants: {}, ideaRounds: {}, voteRounds: {}, moves: {}, phase: 'idle',
@@ -152,6 +152,7 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
     async close(sessionId, { moves = {}, by = null } = {}) {
       const credited = []
       const session = await change(sessionId, (doc, at) => {
+        credited.length = 0
         if (doc.state === 'closed') return null
         const participants = {}
         for (const [userId, p] of Object.entries(doc.participants)) {
@@ -160,6 +161,12 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
           const done = creditOf({ ...p, contributions })
           participants[userId] = { ...p, contributions, credited: done }
           if (done) credited.push({ userId, guest: Boolean(p.guest) })
+        }
+        // An incomplete rehearsal can be ended and retained without awarding a training badge.
+        if (doc.teamDrill && (credited.length < 2 || doc.injects.length !== 4 ||
+          !doc.injects.every(i => i.revealedAt && doc.decisions?.[i.id]?.length))) {
+          credited.length = 0
+          for (const participant of Object.values(participants)) participant.credited = false
         }
         return { state: 'closed', live: false, phase: 'closed', closedAt: new Date(at), closedBy: by, participants, moves: { ...(doc.moves || {}), ...moves } }
       })

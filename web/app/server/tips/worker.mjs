@@ -1,7 +1,8 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { CARDS, OUTCOMES, DAY, HOUR, LIMIT, RUN, WINDOW, destination, pick, report } from './series.mjs'
 import { mixFor, reviewTrials, combinations } from './mix.mjs'
-import { renderTip } from './mail.mjs'
+import { reminderDetails, resumePath } from './course-reminder.mjs'
+import { renderReminder, renderTip } from './mail.mjs'
 import { createUnsubscribeCodes } from './unsubscribe-code.mjs'
 
 const token = () => randomBytes(24).toString('hex')
@@ -12,7 +13,7 @@ const permitted = { ...active, basis:'explicit', consent:'personalized-tips-v1',
 
 // One bounded document per enrollment. The same atomic claim protects every replica and the
 // control arm. Never retry an ambiguous send (worker lost after SMTP accepted the message).
-export function makeTips({ rows, firstTipAfter = async () => 0, account, state, owned, send, address, live, collect = live, refresh = async () => {}, available = () => true, clock = Date.now, policy = () => ({}), draw = () => randomInt(10000)/10000, review, arm = () => randomInt(5) ? 'mail' : 'control', codes = createUnsubscribeCodes() }) {
+export function makeTips({ rows, unfinished = async () => null, firstTipAfter = async () => 0, account, state, owned, send, address, live, collect = live, refresh = async () => {}, available = () => true, clock = Date.now, policy = () => ({}), draw = () => randomInt(10000)/10000, review, arm = () => randomInt(5) ? 'mail' : 'control', codes = createUnsubscribeCodes() }) {
   const stopping = reason => ({ $set: { stopped: clock(), reason }, $unset: { due: '', identity: '' } })
   async function stop(filter, reason) {
     await rows.updateOne({ ...filter, ...active }, stopping(reason))
@@ -71,27 +72,38 @@ export function makeTips({ rows, firstTipAfter = async () => 0, account, state, 
       const after = await firstTipAfter(row._id)
       if (after > now) return rows.updateOne(filter, { $set: { due: after } })
     }
-    const signals = await state(row._id)
-    const next = pick(row, signals, now, policy().weights)
-    const mix = next && mixFor(next.key, signals, row.history, policy(), draw(), draw(), draw())
-    if (!mix) return rows.updateOne(filter, { $set: { due: now + 3 * HOUR } })
+    if (row.history.length >= LIMIT || now - row.start < HOUR ||
+        (row.history.length && now - row.history.at(-1).at < 2 * DAY)) return
+    const itemId = !row.history.some(h => h.key === 'resumeCourse') && available('resumeCourse')
+      ? await unfinished(row._id, now) : null
+    const course = reminderDetails(itemId)
+    const signals = course ? null : await state(row._id)
+    const next = course ? { key:'resumeCourse', itemId } : pick(row, signals, now, policy().weights)
+    const mix = !course && next && mixFor(next.key, signals, row.history, policy(), draw(), draw(), draw())
+    if (!course && !mix) return rows.updateOne(filter, { $set: { due: now + 3 * HOUR } })
     const slot = row.history.length
     const control = row.arm === 'control'
-    const h = { ...next, mix, at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token(), metric: token(), mailId: randomBytes(16).toString('hex') }) }
+    const h = { ...next, ...(mix && { mix }), at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token(), metric: token(), mailId: randomBytes(16).toString('hex') }) }
     const schedule = slot + 1 >= LIMIT ? { $unset: { due: '' } } : { $set: { due: now + 2 * DAY } }
-    const claim = await rows.updateOne(filter, { ...schedule, $push: { history: h } })
+    const claim = await rows.updateOne(course ? { ...filter, 'history.key':{ $ne:'resumeCourse' } } : filter, { ...schedule, $push: { history: h } })
     if (!claim.modifiedCount || control) return
     await refresh()
     const current = await account(row._id)
     const targetMissing = h.slate && !await owned(row._id, h.slate)
-    if (targetMissing || !mix.ids.every(available) || !current || current.unverified || current.identity !== row.identity || !live() ||
+    // Progress may change between selection and the atomic claim. Never chase a
+    // completion with a reminder, or unsubscribe the learner because they finished.
+    if (course && (!available(h.key) || await unfinished(row._id, clock()) !== itemId))
+      return rows.updateOne({ _id:row._id, 'history.link':h.link }, { $set:{ [`history.${slot}.status`]:'cancelled' } })
+    if (targetMissing || (mix && !mix.ids.every(available)) || !current || current.unverified || current.identity !== row.identity || !live() ||
       !await rows.findOne({ _id: row._id, ...permitted, 'history.link': h.link })) {
       await rows.updateOne({ _id: row._id }, { $set: { [`history.${slot}.status`]: 'cancelled' } })
       return stop({ _id: row._id }, 'ineligible')
     }
     let status = 'accepted'
     try {
-      await send(current.to, { messageId: '<' + h.mailId + '@slatebox.com>', ...renderTip({ key: h.key, ids: mix.ids, link: h.link, metric: h.metric, remove: codes.make(row.remove, row.identity), address: typeof address === 'function' ? address() : address }) })
+      const info = { link: h.link, metric: h.metric, remove: codes.make(row.remove, row.identity), address: typeof address === 'function' ? address() : address }
+      const mail = course ? renderReminder({ ...info, course }) : renderTip({ ...info, key:h.key, ids:mix.ids })
+      await send(current.to, { messageId: '<' + h.mailId + '@slatebox.com>', ...mail })
     } catch {
       status = 'failed'
     }
@@ -114,7 +126,7 @@ export function makeTips({ rows, firstTipAfter = async () => 0, account, state, 
     const row = await rows.findOne({ _id: id, 'history.link': link })
     const h = row?.history.find(item => item.link === link)
     if (!h || !available(h.key) || h.status !== 'accepted' || clock() - h.at >= 30 * DAY) return null
-    const path = destination(h.key, h.slate ? await owned(id, h.slate) : null)
+    const path = h.key === 'resumeCourse' ? resumePath(h.itemId) : destination(h.key, h.slate ? await owned(id, h.slate) : null)
     if (path && record && !row.stopped && !h.returnAt) {
       await rows.updateOne({ _id: id, ...active, history: { $elemMatch: { link, returnAt: { $exists: false } } } },
         { $set: { 'history.$.returnAt': clock() } })
@@ -130,11 +142,17 @@ export function makeTips({ rows, firstTipAfter = async () => 0, account, state, 
     const row = await rows.findOne({ _id: id, 'history.0.at': { $exists: true }, start: { $gt: now - RUN - WINDOW } })
     if (!row || row.stopped) return
     const h = row.history.at(-1)
+    if (goal === 'Finish that course') {
+      const slot = row.history.findIndex(item => item.key === 'resumeCourse' && item.itemId === slate &&
+        !item.goalAt && ['accepted','withheld'].includes(item.status) && now >= item.at && now < item.at + WINDOW)
+      if (slot >= 0) await rows.updateOne({ _id:id, ...active }, { $min:{ [`history.${slot}.goalAt`]:now } })
+      return
+    }
     const field = OUTCOMES[goal]
     if (!field) return
     const set = {}
     if (!row[field] && now < row.history[0].at + WINDOW) set[field] = now
-    const reached = item => CARDS[item.key].goal === goal && now >= item.at && now < item.at + WINDOW &&
+    const reached = item => CARDS[item.key]?.goal === goal && now >= item.at && now < item.at + WINDOW &&
       (!['Deck','Edit'].includes(goal) || !item.slate || slate === item.slate)
     if (!row.firstGoalAt && reached(row.history[0])) set.firstGoalAt = now
     if (!h.goalAt && reached(h)) set[`history.${row.history.length - 1}.goalAt`] = now

@@ -13,6 +13,8 @@ import CourseReportDialog from './CourseReportDialog'
 import { canReport } from './courseModeration.mjs'
 import { isCloudEdition } from '../../../../api/common/edition.mjs'
 import { courseAward } from './courseAward.mjs'
+import { TABLETOP_BASE } from '../../../../api/common/learn/team-tabletops.mjs'
+import TeamTabletops from './TeamTabletops'
 import CourseHero from './CourseHero'
 import { offersQuick, quickFirst, quickRunPath } from '../../../../api/common/learn/course-quick.mjs'
 import { CourseTabList, CourseTabPanel } from './CourseTabs'
@@ -55,12 +57,14 @@ function useCourseEnrollment(itemId) {
  * slates stay read-only for learners. Copy this course to edit it is the separate author's action (library.fork).
  * Works on a phone: stacked, and Start course plays there too.
  */
-export default function CoursePage({ item, version, content, onCopy, busy, failure, phone, onShown }) {
+export default function CoursePage({ item, version, content, onCopy, onTabletop, busy, failure, phone, onShown }) {
   const location = useLocation()
   const navigate = useNavigate()
   const { signedIn, guest } = useTracker(() => ({ signedIn: Boolean(Meteor.userId()), guest: Boolean(Meteor.user()?.isAnonymous) }), [])
   const enrollment = useCourseEnrollment(item.id)
   const tab = tabFromHash(location.hash)
+  const drillsFirst = new URLSearchParams(location.search).get('tabletops') === '1'
+  const drills = item.id === TABLETOP_BASE && <TeamTabletops onCreate={onTabletop} busy={busy} failure={failure} signedIn={signedIn && !guest} />
 
   const script = scriptOf(content)
   const course = content?.course || {}
@@ -101,6 +105,7 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
     <ThemeProvider theme={theme}>
       <Box data-course-page="" data-course-faces={shown ? 'shown' : 'waiting'} sx={{ minWidth: 0 }}>
         <Button component={RouterLink} to="/library?kind=course" startIcon={<ArrowBackIcon />} size="small" sx={{ mb: 1.5 }}>Library</Button>
+        {drillsFirst && drills}
         <CourseHero
           award={award}
           item={item}
@@ -116,6 +121,7 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
           sceneId={script?.hero?.scene || (script?.steps || []).find((s) => s.kind === 'chapter' && s.hero?.scene)?.hero.scene || null}
           place={place}
         />
+        {!drillsFirst && drills}
         <CourseRecall item={item} recall={enrollment?.recall} />
         <CourseTabList value={tab} onChange={choose} look={look} />
         <CourseTabPanel tab="overview" value={tab}><CourseOverviewStage item={item} chapters={chapters} look={look} badge={course.badge} /></CourseTabPanel>

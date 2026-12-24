@@ -159,19 +159,20 @@ export default function LibraryItem() {
   const teamAsked = useRef(readTeamRequest(location.search).team)
 
   /** Use the item: a copy of a slate or presentation, or a component on a new slate (no target) or beside a slate's boards. */
-  async function use(target) {
+  async function use(target, tabletop) {
     setBusy(true)
     setFailure(null)
     // the copy opens on the canvas (a course's, on its project): the canvas is fetched while the copy is made (canvas-warm.js)
     if (item.kind !== 'course') warmCanvas()
     try {
-      const made = await libraryApi.fork({ itemId: item.id, ...(target && { targetShareId: target.shareId }) })
+      const made = await libraryApi.fork({ itemId: item.id, ...(tabletop && { tabletop }), ...(target && { targetShareId: target.shareId }) })
       reportLibraryStep('copy', item, { phone: phoneView })
       setPicking(false)
       if (made.shareId) openMadeSlateEditing(made.shareId)
       // a copied course is a project of the person's own, as its author: its Course tab, where they change it; a slate's
       // copy is the person's own slate, at its own address (library.fork's url), listed under My slates
-      navigate(made.projectId ? `/projects/${made.projectId}` : teamCanvasPath(made.shareId, teamAsked.current))
+      const path = made.projectId ? `/projects/${made.projectId}` : teamCanvasPath(made.shareId, teamAsked.current)
+      navigate(made.projectId && tabletop ? path + '?tab=course' : path)
     } catch (err) {
       setFailure(forkErrorText(err))
       setBusy(false)
@@ -224,7 +225,7 @@ export default function LibraryItem() {
     return (
       <AppPage>
         <Box data-library-page={holding ? 'holding' : 'shown'} sx={holding ? { visibility: 'hidden' } : undefined}>
-        <CoursePage key={item.id} item={item} version={version} content={content} onCopy={() => use(null)} busy={busy} failure={failure} phone={phoneView} onShown={() => setCourseShown(item.id)} />
+        <CoursePage key={item.id} item={item} version={version} content={content} onCopy={() => use(null)} onTabletop={id => use(null, id)} busy={busy} failure={failure} phone={phoneView} onShown={() => setCourseShown(item.id)} />
         {/* the course as a portable package any Slatebox server can bring in (its badge is then that server's to issue) */}
         {canDownloadPackage(item) && !phoneView && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 3, flexWrap: 'wrap' }}>

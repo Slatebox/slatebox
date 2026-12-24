@@ -1,6 +1,7 @@
 // The library's writes for everyone: use an item (fork it, or add a component to a slate), branch
 // a component into a builder slate, save and submit your own, withdraw, discard, and write in an
 // item's thread. None of it is charged.
+import { TABLETOPS } from '../../imports/api/common/learn/team-tabletops.mjs'
 import { defineAction } from './registry.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { audienceInput, integrationInputs, itemRef, kindInput, kindOrInfographicInput, messageInput, metaInputs, object, recipeInputs, statusOutput, versionInput } from './library-schemas.mjs'
@@ -20,6 +21,7 @@ export const libraryFork = defineAction({
   input: object({
     itemId: itemRef,
     version: versionInput,
+    tabletop: { type: 'string', enum: TABLETOPS.map(s => s.id), description: 'Built-in ransomware tabletop only. Choose a team simulation project instead of copying the full course.' },
     name: { type: 'string', minLength: 1, maxLength: 200, description: 'The new slate\'s name (the item\'s title by default).' },
     targetShareId: { ...shareIdInput, description: 'A smart component only: the slate to add it to (one you can edit).' },
     expectedRevision: { type: 'integer', minimum: 0, description: 'With targetShareId: the slate revision you read; a slate changed since is refused with 409 slate_changed.' },

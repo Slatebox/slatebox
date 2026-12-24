@@ -614,6 +614,7 @@ export function createLibraryCore(deps) {
     const { item, privileged, teamMember } = await readableItem(principal, input.itemId)
     if (item.kind === 'integration') throw fail(400, 'invalid_request', 'An integration is connected from Connect an integration, not copied.', { field: 'itemId' })
     const version = await visibleVersion(item, privileged, input.version ?? pinnedOf(item, input), teamMember)
+    if (input.tabletop && item.kind !== 'course') throw fail(400, 'invalid_request', 'Choose a team tabletop from its course.')
     if (item.kind === 'recipe') return installRecipe(principal, item, version, input, mode)
     if (item.kind === 'course') return startCourse(principal, item, version, input, mode)
     // Kept on the copy and every later copy: the credit its licence asks for (whose it is, and where from).
@@ -755,9 +756,9 @@ export function createLibraryCore(deps) {
     if (input.targetShareId) throw fail(400, 'invalid_request', 'A course starts as a project of your own, not on a slate.', { field: 'targetShareId' })
     const hooks = courses()
     if (!hooks) throw fail(409, 'course_unavailable', 'This course can’t be started just now. Try again in a moment.')
-    if (mode === 'preview') return { ...(await hooks.preview(principal, { item, version })), itemId: item._id, version: version.n }
+    if (mode === 'preview') return { ...(await hooks.preview(principal, { item, version, tabletop: input.tabletop })), itemId: item._id, version: version.n }
     await allowanceLeft(principal, 'fork')
-    const made = await hooks.start(principal, { item, version, name: input.name })
+    const made = await hooks.start(principal, { item, version, name: input.name, tabletop: input.tabletop })
     // the day's allowance is spent only by a course that was started (a refused one spends nothing)
     await spend(principal, 'fork')
     await bump(item, 'copies', principal)

@@ -497,3 +497,47 @@ test('every library course teaches each fact, date and number a graded question 
     assert.deepEqual(problems.map(teachProblemLine), [], e.slug)
   }
 })
+
+test('ten SOC 2 rehearsal projects keep updates private and require joint decisions for credit', async () => {
+  const { TABLETOPS, TABLETOP_BASE: itemId } = await import('../web/app/imports/api/common/learn/team-tabletops.mjs')
+  const { t, lib } = await courseWorld()
+  const host = t.person('ana')
+  const peer = t.person('ben')
+  const copy = (tabletop, mode = 'save') => lib.library.fork(host, { itemId, tabletop }, { mode })
+  await assert.rejects(copy('unknown'), { status: 400 })
+  assert.equal(new Set(TABLETOPS.map(s => s.id)).size, 10)
+  const updates = new Set()
+  for (const s of TABLETOPS) {
+    const preview = await copy(s.id, 'preview')
+    assert.equal(preview.name, s.title)
+    const { projectId } = await copy(s.id)
+    const drive = await t.w.projects.findOne({ _id: projectId })
+    assert.equal(drive.course.badge.name, s.title)
+    assert.deepEqual(drive.course.path.map(p => p.kind), ['read', 'exercise'])
+    const stepId = drive.course.path[1].stepId
+    const at = { projectId, stepId }
+    const exercise = await t.learn.builder.exerciseOf(projectId, stepId)
+    assert.equal(exercise.injects.length, 4)
+    const visible = JSON.stringify([preview, drive, await t.w.slates.find({ projectId }).toArray()])
+    for (const i of exercise.injects) {
+      assert.ok(!visible.includes(i.text))
+      updates.add(i.text)
+    }
+    if (!['agent', 'identity'].includes(s.id)) continue
+    await t.run(host, 'projects.share', { projectId, userId: 'ben', role: 'viewer' })
+    const run = async (what, person = host, extra = {}) => (await t.run(person, 'learn.exercise.'+what, { ...at, ...extra })).session
+    await run('start')
+    await run('join')
+    const joined = await run('join', peer)
+    assert.ok(joined.injects.every(i => i.text === null))
+    for (let i = 0; i < 4; i++) {
+      await run('next')
+      await run('idea', host, { text: 'Team response '+i })
+      if (!i) await assert.rejects(run('next'), { code: 'missing_vote' })
+      const vote = await run('reveal')
+      await run('vote', s.id === 'agent' ? peer : host, { noteId: vote.choices[0].noteId })
+    }
+    assert.equal((await run('close')).creditedCount, s.id === 'agent' ? 2 : 0)
+  }
+  assert.equal(updates.size, 40)
+})

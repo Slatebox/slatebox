@@ -19,6 +19,7 @@
 // A library version is read by everyone (library.get, the gallery, exports), so it holds no answer and no inject: the
 // answers sit in the secrets store and reach the key store of the person who starts the course, where only the
 // course's editors read them.
+import { tabletopEntry } from './team-tabletops.mjs'
 import { createHash } from 'node:crypto'
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE } from '../../imports/api/common/library-model.mjs'
 import { LIBRARY_COURSES, LIBRARY_COURSE_CATALOG, WALKED_LIBRARY_VERSIONS } from '../../imports/api/common/learn/library-courses/index.mjs'
@@ -216,7 +217,7 @@ export function coursePackContent(entry) {
       const { template, title, prompt, roles = [], injects = [] } = step.exercise
       const board = buildExerciseBoard(template, { title, roles })
       own.slate = boardSlate(step.title, board, draw(step.title, [note(`${step.stepId}-prompt`, prompt, { x: 40, y: 40, width: 700, height: 160 })]).nodes, BELOW_NOTE)
-      secrets.exercises[step.stepId] = { template, title, prompt, roles: [...roles], injects: injects.map((text, i) => ({ id: `i${i + 1}`, text })) }
+      secrets.exercises[step.stepId] = { ...(step.exercise.teamDrill && { teamDrill: true }), template, title, prompt, roles: [...roles], injects: injects.map((text, i) => ({ id: `i${i + 1}`, text })) }
     }
     if (own.drills && !Object.keys(own.drills).length) delete own.drills
     steps[step.stepId] = own
@@ -414,17 +415,18 @@ export const coursePreview = (content) => {
 export function createCourseStarter({ projectsCore, courses, keys, buildStore, secrets, slateIO, copyPresentation = null, loadUser, appOrigin = () => '', now = () => Date.now() }) {
   const linkTo = (shareId) => new URL(`/canvas/${shareId}`, appOrigin()).href
 
-  async function start(principal, { item, version, name }) {
+  async function start(principal, { item, version, name, tabletop }) {
     if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_use', 'Sign up to copy this course and edit it. You can take the course without an account.')
     // starting one makes a project: an agent's token needs projects:write too (library.fork itself asks only slates:write)
     if (principal.kind === 'agent' && !principal.scopes?.includes('projects:write'))
       throw fail(403, 'insufficient_scope', 'Starting a course makes a project. This access token needs the projects:write scope.', { requiredScope: 'projects:write' })
     const who = await projectsCore.caller(principal)
     if (who.user?.isAnonymous) throw fail(403, 'sign_in_to_use', 'Sign up to copy this course and edit it. You can take the course without an account.')
-    const content = version.content
-    const hidden = await secrets.findOne({ _id: `${item._id}:${version.n}` })
+    const drill = tabletop ? coursePackContent(tabletopEntry(item, tabletop)) : null
+    const content = drill?.content || version.content
+    const hidden = drill?.secrets || await secrets.findOne({ _id: `${item._id}:${version.n}` })
     if (content?.kind !== 'course' || !hidden) throw fail(409, 'course_unavailable', 'This course can’t be started just now. Try again in a moment.')
-    const origin = { itemId: item._id, version: version.n, kind: 'course', title: item.title, ...(item.authorName && { authorName: item.authorName }) }
+    const origin = { itemId: item._id, version: version.n, kind: 'course', title: drill ? content.course.title : item.title, ...(item.authorName && { authorName: item.authorName }) }
     const made = await projectsCore.create(principal, { name: (name || content.course.title).slice(0, 120) })
     const projectId = made.projectId
     const slates = {}
@@ -469,7 +471,10 @@ export function createCourseStarter({ projectsCore, courses, keys, buildStore, s
   }
 
   return {
-    preview: (principal, { version }) => ({ shareId: null, name: version.content.course.title, course: coursePreview(version.content) }),
+    preview: (principal, { item, version, tabletop }) => {
+      const content = tabletop ? coursePackContent(tabletopEntry(item, tabletop)).content : version.content
+      return { shareId: null, name: content.course.title, course: coursePreview(content) }
+    },
     start,
   }
 }

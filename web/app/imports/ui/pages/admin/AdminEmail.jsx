@@ -84,6 +84,7 @@ function Message({ message, close, filter }) {
 }
 
 function Campaign({ preview }) {
+  const [course, setCourse] = useState('builtin-course-security-awareness')
   const [example, setExample] = useState('welcome:')
   const [data, setData] = useState(null)
   const [address, setAddress] = useState('')
@@ -138,8 +139,11 @@ function Campaign({ preview }) {
       {data.cards.map(c => <Box key={c.key} sx={{ ...surface, mb: 0 }}>
         <Box sx={row}><Typography fontWeight={700}>{c.label}</Typography>{c.held && <Chip size="small" label="On hold" />}</Box>
         <Typography variant="body2" sx={{ my: 1 }}>{c.trigger}</Typography>
+        {c.key === 'resumeCourse' && <TextField select fullWidth size="small" label="Preview course" value={course} onChange={e => setCourse(e.target.value)} sx={{ mb:1 }}>
+          {data.reminderCourses.map(item => <MenuItem key={item.id} value={item.id}>{item.title}</MenuItem>)}
+        </TextField>}
         <Box sx={{ ...row, justifyContent: 'space-between' }}><Typography variant="caption">Goal · {c.goal}</Typography>
-          {!c.held && <Button size="small" onClick={() => preview(c.key)}>Preview email</Button>}</Box>
+          {!c.held && <Button size="small" onClick={() => preview(c.key === 'resumeCourse' ? c.key+':'+course : c.key)}>Preview email</Button>}</Box>
       </Box>)}
     </Box>
     <Dialog open={confirm} onClose={() => setConfirm(false)}><DialogTitle>Start sending personalized tips?</DialogTitle>

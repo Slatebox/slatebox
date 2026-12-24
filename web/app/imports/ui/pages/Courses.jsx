@@ -98,6 +98,7 @@ export default function Courses() {
         <>
           <ContinueLearning entries={home.continue || []} />
           <BadgesEarned badges={home.badges || []} />
+          {home.total > 0 && <Button variant="outlined" sx={{ mb: 2 }} onClick={() => navigate('/library/ransomware-tabletop?tabletops=1')}>Explore 10 team tabletops for SOC 2</Button>}
         </>
       )}
 

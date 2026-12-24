@@ -1,5 +1,5 @@
 import { Meteor } from 'meteor/meteor'
-import { Mongo } from 'meteor/mongo'
+import { Mongo, MongoInternals } from 'meteor/mongo'
 import { Email } from 'meteor/email'
 import { WebApp } from 'meteor/webapp'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
@@ -16,7 +16,7 @@ import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
 import { SLATE_SOURCE_LIMITS } from '../learn/slate-source.mjs'
 import { engagementHandler } from './engagement.mjs'
 import { signupInvitations } from './signup.mjs'
-import { CARDS, allowedAccount, canRequestTips, featureInterest } from './series.mjs'
+import { CARDS, campaignCards, allowedAccount, canRequestTips, featureInterest } from './series.mjs'
 import { FEATURES } from './features.mjs'
 import { catalog, decorate } from './catalog.mjs'
 import { libraryPage } from '../../imports/api/common/emailLibraryRows.mjs'
@@ -26,7 +26,8 @@ import { makeTips } from './worker.mjs'
 import { unsubscribeHandler } from './unsubscribe.mjs'
 import { createUnsubscribeCodes } from './unsubscribe-code.mjs'
 import { loadMasterKey } from '../metering/vault.mjs'
-import { renderTip, sender } from './mail.mjs'
+import { unfinishedCourse, reminderDetails, reminderCourses } from './course-reminder.mjs'
+import { renderReminder, renderTip, sender } from './mail.mjs'
 import { mailReady, requireMailAdmin } from '../email/outbox-meteor'
 import { snapshot } from '../email/outbox.mjs'
 
@@ -53,12 +54,14 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
   if (on()) Meteor.settings.public.personalizedTips = true
   const settings = () => ({
     sender, live: live(), address: config.postalAddress || '', ready: mailReady(), changedAt: config.changedAt,
-    cards: Object.entries(CARDS).map(([key, card]) => ({
+    reminderCourses,
+    cards: Object.entries(campaignCards).map(([key, card]) => ({
       key, label: card.label, held: !!card.preview || !available(key), trigger: card.trigger, goal: card.goal,
     })),
   })
 
   const available = key => {
+    if (key === 'resumeCourse') return Meteor.settings.public?.courseCertificates === true
     if (RECIPES[key]) {
       if (RECIPES[key].group === 'Infographic' && !infographicsOn(process.env, Meteor.settings)) return false
       return recipeAvailable(RECIPES[key], published, !!libraryRecipes(), config.unavailable, microsoftImportOn(Meteor.settings))
@@ -134,6 +137,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
   const welcome = makeWelcome({ people, account, send, ready: () => on() && mailReady() })
   const tips = makeTips({
     firstTipAfter: welcome.firstTipAfter,
+    unfinished: (id, now) => unfinishedCourse(MongoInternals.defaultRemoteCollectionDriver().mongo.db, id, now),
     available, account,
     codes: createUnsubscribeCodes(loadMasterKey()?.key),
     rows, live, collect: on, refresh, review, policy: () => config, address: () => config.postalAddress,
@@ -236,6 +240,14 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
         const [, field, value] = key.split(':')
         const interests = ['role','goal'].includes(field) ? { [field]:value } : {}
         const mail = renderWelcome({ firstName:'Alex', interests })
+        return { subject:mail.subject, ...snapshot(mail) }
+      }
+      if (typeof key === 'string' && key.startsWith('resumeCourse:')) {
+        const course = reminderDetails(key.slice('resumeCourse:'.length))
+        if (!course) return null
+        await refresh()
+        const mail = renderReminder({ course,
+          address:config.postalAddress || 'Sender address pending', preview:true })
         return { subject:mail.subject, ...snapshot(mail) }
       }
       if (typeof key !== 'string' || !Object.hasOwn(CARDS, key) || CARDS[key].preview) return null

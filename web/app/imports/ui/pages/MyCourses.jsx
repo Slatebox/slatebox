@@ -145,6 +145,7 @@ export default function MyCourses() {
     <Box sx={{ display: 'grid', justifyItems: { xs: 'start', sm: 'end' }, gap: 0.5 }}>
       <Button component={Link} to={CREATE_PATH} variant="contained" color="primary" disableElevation startIcon={<AutoAwesome />} sx={{ borderRadius: 6, fontWeight: 700 }} data-my-courses-create="">{CREATE_LABEL}</Button>
       <Typography variant="caption" color="text.secondary" data-my-courses-create-hint="">{CREATE_HINT}</Typography>
+      <Button component={Link} to="/library/ransomware-tabletop?tabletops=1" size="small">Run a team tabletop</Button>
     </Box>
   )
 

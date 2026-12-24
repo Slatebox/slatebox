@@ -61,3 +61,48 @@ ${track ? '<img width="1" height="1" alt="" src="'+track+'open.png">' : ''}
 </td></tr></table></body></html>`
   return { from: sender, replyTo: 'tips@slatebox.com', subject: c.subject, text, html, headers: { 'List-Unsubscribe': '<' + stop + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click', 'X-Mailgun-Track': 'no', 'X-Slatebox-Tip': key } }
 }
+
+// The artwork is a sample of the course seal. It has no recipient, verification URL or credential ID.
+export function renderReminder({ course, link, metric, remove, address, preview = false, assets = origin }) {
+  if (!course || (!preview && (!address?.trim() || !/^[a-f0-9]{48}$/.test(link) ||
+    !/^[a-f0-9]{48}$/.test(metric) || !new RegExp('^'+CODE+'$').test(remove)))) throw new Error('Incomplete course reminder')
+  const track = preview ? '' : origin+'/tip-events/'+metric+'/'
+  const url = preview ? '#preview' : track+'main'
+  const stop = preview ? '#preview' : origin+'/tips-off/'+remove
+  const subject = 'Pick up where you left off in '+course.title
+  const heading = 'Ready for the next step?'
+  const intro = 'Your place in '+course.title+' is saved. Come back when it suits you.'
+  const award = 'Earn the '+course.badge+' badge'
+  const standard = 'Open Badges 3.0 is a shared standard. Your digitally signed badge carries the issuer, achievement and criteria so someone else can verify what you completed.'
+  const display = 'Show it on LinkedIn, link to it from your portfolio or save the dated certificate for your manager.'
+  const compliance = 'For a compliance review, pair it with your team’s exercise reports to document training.'
+  const caption = 'You chose personalized Slatebox tips. This is your only course reminder in this series.'
+  const text = ['Slatebox · '+tagline, heading, intro, 'Resume course → '+url, award, course.how, standard, display, compliance,
+    caption, 'Unsubscribe from tips → '+stop, 'Slatebox LLC · '+address].join('\n\n')
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(subject)}</title></head>
+<body style="margin:0;background:#f4f3ec;color:#143f36;font-family:Arial,sans-serif">
+<div style="display:none;max-height:0;overflow:hidden">${escape(award)}. Your place is saved.</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:16px 8px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fffef8;border-radius:18px">
+<tr><td bgcolor="#163e33" style="padding:22px 24px 30px;border-radius:18px 18px 0 0;color:white">
+<span style="float:right;color:#ffda95;font:italic 16px/30px Georgia,serif">${tagline}</span>
+<img src="${assets}/brand/email-logo.png" alt="Slatebox" width="120" height="30" style="display:block">
+<h1 style="font:normal 36px/1.1 Georgia,serif;margin:28px 0 10px">${heading}</h1>
+<p style="margin:0 0 20px;font:17px/1.45 Arial,sans-serif;color:#daf4e5">${escape(intro)}</p>
+<a href="${url}" style="display:inline-block;background:#ffda95;border:14px solid #ffda95;border-radius:28px;color:#143f36;text-decoration:none;font:bold 16px Arial,sans-serif">&nbsp; Resume course &nbsp;→&nbsp;</a></td></tr>
+<tr><td style="padding:24px;font:16px/1.5 Arial,sans-serif">
+<a href="${url}"><img width="552" style="width:100%;height:auto;display:block;border:0;border-radius:12px" alt="Preview of the ${escape(course.badge)} badge" src="${assets}/tips/finish-${course.slug}.gif"></a>
+<h2 style="font:700 23px/1.2 Arial,sans-serif;margin:20px 0 8px">${escape(award)}</h2>
+<p style="margin:0">${escape(course.how)}</p><p>${standard}</p><p>${display} ${compliance}</p>
+<a href="${url}" style="color:#11594b;font-weight:bold">Continue ${escape(course.title)} →</a>
+</td></tr></table>
+<p style="max-width:510px;margin:18px 0 0;color:#435e55;font:14px/20px Arial,sans-serif">${caption}</p>
+<a href="${stop}" style="display:inline-block;padding:12px;color:#174d40;text-decoration:underline;font:bold 16px/22px Arial,sans-serif">Unsubscribe from tips</a>
+<p style="margin:0 0 12px;color:#435e55;font:13px/20px Arial,sans-serif">Slatebox LLC<br>${escape(address)}</p>
+${track ? '<img width="1" height="1" alt="" src="'+track+'open.png">' : ''}
+</td></tr></table></body></html>`
+  return { from:sender, replyTo:'tips@slatebox.com', subject, text, html, headers:{
+    'List-Unsubscribe':'<'+stop+'>', 'List-Unsubscribe-Post':'List-Unsubscribe=One-Click',
+    'X-Mailgun-Track':'no', 'X-Slatebox-Tip':'resumeCourse',
+  } }
+}

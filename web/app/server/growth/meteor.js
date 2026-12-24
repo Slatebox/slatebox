@@ -136,6 +136,7 @@ export const foundUs = createFoundUs({
  */
 export function growthStep(userId, step, kind = null) {
   growth.step({ userId, step, kind }).catch(() => {})
+  if (step === 'course-finish') tips.action(userId, 'Finish that course', kind).catch(() => {})
   if (step === 'share') tips.action(userId, 'Share').catch(() => {})
   if (step === 'signup') foundUs.ask(userId).catch(() => {})
 }

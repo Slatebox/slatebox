@@ -161,9 +161,14 @@ export function firstGraphic({ slate, set, actor }) {
   return record?.v === 2 && !!record.provenance
 }
 
+// Dedicated one-message follow-up. Exclude it from the feature mixer.
+export const campaignCards = { ...CARDS, resumeCourse: {
+  label:'Resume a course', trigger:'Once after 72 hours away from a started course, in place of a tip', goal:'Finish that course',
+} }
+
 export function report(rows, now, live) {
   const totals = { live, enrolled: rows.length, signupOptIns: 0, defaults: 0, held: 0, stopped: 0, accepted: 0, failed: 0, pending: 0, opens: 0, clicks: 0, returns: 0, mature: 0, goals: 0 }
-  const cards = Object.entries(CARDS).map(([key, c]) => ({ key, label: c.label, goal: c.goal, preview: !!c.preview,
+  const cards = Object.entries(campaignCards).map(([key, c]) => ({ key, label: c.label, goal: c.goal, preview: !!c.preview,
     accepted: 0, opens: 0, clicks: 0, returns: 0, failed: 0, mature: 0, goals: 0 }))
   const group = () => ({ assigned: 0, mature: 0, decks: 0, edits: 0, shares: 0, courses: 0, graphics: 0 })
   const groups = { mail: group(), control: group() }

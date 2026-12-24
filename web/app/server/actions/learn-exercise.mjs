@@ -207,13 +207,14 @@ export const learnExerciseStart = defineAction({
     const { deps } = ctx
     if (principal.kind === 'guest' || !atLeast(found.role, 'editor')) throw problem(403, 'forbidden', 'Only an editor of this course runs its group exercises.')
     const exercise = (await deps.learn.builder?.exerciseOf(found.drive._id, found.step.stepId)) || {}
+    if (exercise.teamDrill && input.schedule === 'async') throw problem(400, 'invalid_request', 'This rehearsal requires a live session.')
     const format = exercise.template || found.step.exercise?.format
     const template = EXERCISE_TEMPLATES[format] || EXERCISE_TEMPLATES['private-round']
     return guarded(async () => {
       const opened = await deps.learn.sessions.open({
         slate: found.slate, projectId: found.drive._id, stepId: found.step.stepId, format: template.id,
         title: exercise.title || found.step.title || template.title, prompt: exercise.prompt || '', injects: exercise.injects || [], roles: exercise.roles || template.roles,
-        facilitatorId: principal.userId, mode: input.schedule || found.step.exercise?.mode || 'live', closesAt: input.closesAt || null,
+        teamDrill: exercise.teamDrill === true, facilitatorId: principal.userId, mode: input.schedule || found.step.exercise?.mode || 'live', closesAt: input.closesAt || null,
       })
       let session = opened.session
       needFacilitator(principal, session, found.role)
@@ -303,6 +304,11 @@ export const learnExerciseNext = defineAction({
       if (!session.injects.some((inject) => !inject.revealedAt)) throw problem(409, 'no_injects_left', 'Every inject is out. Reveal the round, or end the exercise.')
       await tallyIdeas(session, found.slate, deps)
       await tallyVotes(session, found.slate, deps)
+      if (session.teamDrill && session.injects.some(i => i.revealedAt)) {
+        const latest = await deps.learn.sessions.get(session._id)
+        if (!latest.decisions?.[decisionKey(latest)]?.length)
+          throw problem(409, 'missing_vote', 'Reveal the ideas and vote on this update before moving on.')
+      }
       const { session: next, inject } = await deps.learn.sessions.revealNextInject(session._id)
       const n = next.injects.findIndex((item) => item.id === inject.id) + 1
       await note(principal, found.slate, ctx, `Inject ${n}: ${inject.text}`, `Revealed inject ${n}.`)
@@ -338,6 +344,8 @@ export const learnExerciseReveal = defineAction({
     if (session.state === 'closed') throw problem(409, 'closed', 'This exercise has ended.')
     const round = await guarded(() => tallyIdeas(session, found.slate, deps))
     if (!round) throw problem(409, 'no_round', 'There is no round to reveal. Start the exercise, or reveal the next inject.')
+    if (session.teamDrill && round.status !== 'revealed' && !round.ideas?.length)
+      throw problem(409, 'missing_idea', 'Add at least one response before revealing the round.')
     await ideasReveal.handler(principal, { shareId: found.slate.shareId }, { ...ctx, resource: found.slate })
     return guarded(async () => {
       await tallyVotes(session, found.slate, deps)

@@ -32,7 +32,8 @@ export function engagementHandler(rows, clock = Date.now) {
       const h = row?.history?.[0]
       if (!h || !['pending','accepted'].includes(h.status) || now >= h.at + 30 * DAY)
         return open ? sendImage() : finish(404)
-      const blocks = trio(h.key, h.mix.ids)
+      if (h.key === 'resumeCourse' && !open && action !== 'main') return finish(404)
+      const blocks = h.key === 'resumeCourse' ? [] : trio(h.key, h.mix.ids)
       if (record && !row.stopped && now < h.at + WINDOW) {
         const key = open ? 'openAt' : 'clickAt'
         const set = { ['history.$.'+key]: now }
