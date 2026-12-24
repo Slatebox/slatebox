@@ -24,7 +24,8 @@
   },
   "files": [
     "bin",
-    "LICENSE.md"
+    "LICENSE.md",
+    "README.md"
   ],
   "scripts": {
     "prepublishOnly": "SLATEBOX_PUBLISH=1 npm test --prefix ../slatebox"
