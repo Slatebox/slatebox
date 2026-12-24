@@ -19,7 +19,8 @@ const sharp = createRequire(new URL('../web/app/package.json', import.meta.url))
 const plain = (width, height, channels = 3) => sharp({ create: { width, height, channels, background: channels === 4 ? { r: 40, g: 90, b: 200, alpha: 0.5 } : '#2858c8' }, limitInputPixels: false })
 const MB = 1024 * 1024
 // This process's helpers: [{ pid, rss }] (the ps that asks is not one).
-const helpers = (its = 'process.on') => execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,command='], { encoding: 'utf8' }).split('\n').map((line) => line.trim().split(/\s+/)).filter(([, parent, , ...command]) => Number(parent) === process.pid && command.join(' ').includes(its)).map(([pid, , rss]) => ({ pid, rss: rss * 1024 }))
+// (maxBuffer: every process of the machine with its whole command line; on a busy build machine that is more than the default 1 MB)
+const helpers = (its = 'process.on') => execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').map((line) => line.trim().split(/\s+/)).filter(([, parent, , ...command]) => Number(parent) === process.pid && command.join(' ').includes(its)).map(([pid, , rss]) => ({ pid, rss: rss * 1024 }))
 const later = (ms) => new Promise((next) => { setTimeout(next, ms) })
 const cleanliness = (error) => [error.status, error.code]
 
