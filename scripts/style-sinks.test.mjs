@@ -132,9 +132,6 @@ const SAFE = {
   'the person\'s color, checked by plainColor above it in the same component; colors.ring (CallCorner.jsx) only mixes white into it': [
     'web/app/imports/ui/components/VideoParticipant.jsx | css | boxShadow | rings(size, colors.ring?.(color) ?? color, colors, speaking)',
   ],
-  'a width measured in the page': [
-    'web/app/imports/ui/components/huddle/CallCorner.jsx | css | maxWidth | `${room.width}px`',
-  ],
   'numbers worked out in the code': [
     'web/app/imports/ui/components/rooms/RoomChrome.jsx | css | right | `${f.left}%`',
     'web/app/imports/ui/components/rooms/RoomChrome.jsx | css | animation | `sbRoomFloat 3.2s ease-out ${f.delay}ms both`',
