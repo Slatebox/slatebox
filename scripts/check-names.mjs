@@ -41,6 +41,7 @@ export const GIVEN = [
   { in: 'web/app/imports/ui/components/SlateTrail.jsx', names: ['location'], why: "the window's own" },
   { in: 'web/app/imports/api/client/draw-page/', names: ['self'], why: "the page's own, in a worker too" },
   { in: 'web/app/private/rooms/phone-client.js', names: ['location', 'history'], why: "the phone page's own" },
+  { in: 'web/app/imports/api/common/solids/browser-worker.entry.mjs', names: ['self', 'MANIFOLD'], why: "a worker's own, and the mesh kernel's address, which scripts/solid-files.mjs puts in as it bundles the worker" },
 ]
 
 /** Served as one script, in this order: the second uses what the first declares (web/app/server/rooms/phone-page.mjs). */
