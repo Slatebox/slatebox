@@ -67,7 +67,9 @@ copies of the database that it made by hand, such as those from its server move 
 do not roll off on that schedule. [Under review.] Some records stay in the live Service after a student's
 account is deleted: what the student added to slates that belong to someone else, their comments with their
 name included; the record of a version the student signed off, or changed before someone signed it off, which
-keeps their name for the slate's team for 24 months after the sign-off; course certificates the student earned,
+keeps their name for the slate's team for 24 months after the sign-off; a signed-off version of someone else's
+slate, which holds what was on the slate at that moment, including what the student wrote, for 24 months after
+the sign-off, or until the slate is deleted for good if that is sooner; course certificates the student earned,
 with the name on them; training reports made for a course, which name everyone in the team, also those who
 did not take it, and reports on a group exercise, which name who took part; notices to other people that name
 the student, such as "Sam P joined your slate"; copies of emails that Provider sent to other people that
