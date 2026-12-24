@@ -17,7 +17,7 @@ import { presenterClock, presenterView } from './speakerNotesView.mjs'
  * on the slate, never sent to people following a live presentation, never in the published deck.
  * The Slatebox agent drafts the notes when it plans the deck.
  */
-export default function SpeakerNotes({ shareId, presentationId, viewpoints, currentView, onClose }) {
+export default function SpeakerNotes({ shareId, presentationId, viewpoints, currentView, onClose, onKept }) {
   const [row, setRow] = useState(null)
   const [loaded, setLoaded] = useState(false)
   const [draft, setDraft] = useState('')
@@ -35,8 +35,10 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
     Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId: shareId, asPublished: false })
       .then((got) => {
         if (!alive) return
-        setRow((got?.presentations || []).find((p) => p._id === presentationId) || null)
+        const kept = (got?.presentations || []).find((p) => p._id === presentationId)
+        setRow(kept || null)
         setLoaded(true)
+        if (kept) onKept?.(kept)
       })
       .catch(() => alive && setLoaded(true))
     return () => { alive = false }
@@ -68,7 +70,9 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
       await Meteor.callAsync('presentations.notes.set', { shareId, presentationId, notes: [{ step, text: draft }] })
       // Kept as the server keeps them, read back with the deck.
       const got = await Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId: shareId, asPublished: false })
-      setRow((got?.presentations || []).find((p) => p._id === presentationId) || row)
+      const kept = (got?.presentations || []).find((p) => p._id === presentationId)
+      setRow(kept || row)
+      if (kept) onKept?.(kept)
     } catch (e) {
       setError(e?.reason || e?.message || 'The notes could not be saved. Try again.')
     } finally {

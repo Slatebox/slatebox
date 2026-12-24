@@ -141,6 +141,9 @@ const WORDS = new WeakMap()
 
 /** The words and type size of each note slateNoteBoxes measured into `boxes` (id -> { text, font }), or null. */
 export const noteWords = (boxes) => (boxes && WORDS.get(boxes)) || null
+// The notes that show a picture, by id, for the same boxes: a photo without words is something to see too.
+const PICTURES = new WeakMap()
+export const notePictures = (boxes) => (boxes && PICTURES.get(boxes)) || null
 
 // The notes with holes in them (solidKind 'cut', docs/3d.md), by the same boxes: a drawn part. A phone shows one whole.
 const PARTS = new WeakMap()
@@ -168,6 +171,8 @@ export function slateNoteBoxes(nodes, { background = null } = {}) {
   PARTS.set(boxes, holes)
   const words = new Map()
   WORDS.set(boxes, words)
+  const pictures = new Set()
+  PICTURES.set(boxes, pictures)
   const labels = new Set()
   // Each note's readable floor (readableFloor) on the slate's background, when it is given: dimming never goes under it.
   const floors = new Map()
@@ -179,6 +184,7 @@ export function slateNoteBoxes(nodes, { background = null } = {}) {
     const text = withoutTags(String(o.text ?? '')).replace(/\s+/g, ' ').trim()
     if (text && Number(o.fontSize) > 0) words.set(id, { text, font: Number(o.fontSize) })
     if (o.solidKind === 'cut') holes.add(id)
+    if (typeof o.image === 'string' && o.image) pictures.add(id)
     if (isLabelNote(o)) labels.add(id)
     if (background) {
       const floor = readableFloor(o, background)

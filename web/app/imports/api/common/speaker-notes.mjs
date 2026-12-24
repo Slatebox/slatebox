@@ -85,6 +85,23 @@ export function hiddenNotes(steps, shown) {
 }
 
 /**
+ * What the presenter wrote to say at each step playing, for a saved deck `row` ({ viewpoints, speakerNotes }); '' where
+ * there is nothing. The steps playing are made from the slate as it is now: a note deleted since is gone from them, and a
+ * step's words are then found at its place in the saved deck. Words that are hidden just now (hiddenNotes) are a mark, of
+ * the step alone and never to be shown. null when nobody can say which step has words: no row yet, or a deck with words
+ * and another number of steps than the one playing.
+ */
+export function wordsAtSteps(playing, row) {
+  if (!row || !Array.isArray(playing)) return null
+  if (!kept(row.speakerNotes).length) return playing.map(() => '')
+  const saved = Array.isArray(row.viewpoints) ? row.viewpoints : []
+  if (saved.length !== playing.length) return null
+  const said = (steps) => { const hidden = hiddenNotes(steps, row.speakerNotes); return notesForSteps(steps, row.speakerNotes).map((text, k) => text || (hidden[k] ? `\u0000${k}` : '')) }
+  const byPlace = said(saved)
+  return said(playing).map((text, k) => text || byPlace[k])
+}
+
+/**
  * The speakerNotes to keep for these steps and these words (one string per step; a step left out,
  * or given '', keeps none). Only the steps' own notes are kept: notes for steps the deck no longer
  * has are let go.

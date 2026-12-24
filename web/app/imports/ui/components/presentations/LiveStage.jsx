@@ -49,6 +49,7 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
       return controller.current?.goTo(wanted.current, options)
     },
     index: () => controller.current?.index() ?? -1,
+    steps: () => controller.current?.steps?.() ?? null,
     canLift: () => controller.current?.canLift?.() ?? false,
   }), [])
 

@@ -8,9 +8,9 @@
 // No flight, no pan, no zoom: the frame the step arrives at.
 import { cameraFor, viewboxFor } from 'slateboxjs'
 import { rotatedBounds } from './presentationFraming.mjs'
-import { holedNotes, noteWords } from './presentationDim.mjs'
+import { holedNotes, notePictures, noteWords } from './presentationDim.mjs'
 import { DECK_ASPECT, deckPage, validBox } from '../../../api/common/export-layout.mjs'
-import { sameLift } from '../../../api/common/presentation-lift.mjs'
+import { liftedStep, sameLift } from '../../../api/common/presentation-lift.mjs'
 
 /** The stage a slide stands for: a full-screen presenter this many pixels high (1080p at 16:9). */
 export const DECK_STAGE_HEIGHT = 1080
@@ -76,6 +76,7 @@ const inside = (outer, inner, slack) => inner.x >= outer.x - slack && inner.y >=
  * biggest words with at least four letters: a number or a code is not a title; ties go to the wider, then the higher
  * note) and the smallest type among them. → { title: { id, box, font } | null, smallest } or null without words.
  * boxes: each note's box by id, as slateNoteBoxes measures them (noteWords holds their words).
+ * A step a phone has chosen a note for (step.read: phoneSteps) has that note as its title.
  */
 export function phoneReading(step, frame, boxes) {
   const words = noteWords(boxes)
@@ -88,6 +89,11 @@ export function phoneReading(step, frame, boxes) {
     if (hidden.has(id) || !validBox(box) || !inside(frame, box, slack)) return
     read.push({ id, box, font: w.font, letters: (w.text.match(/\p{L}/gu) || []).length })
   })
+  const chosen = step?.read != null && !hidden.has(String(step.read)) ? boxes.get(String(step.read)) : null
+  if (validBox(chosen) && inside(frame, chosen, slack)) {
+    const font = words.get(String(step.read))?.font ?? Infinity // (a photo has no type to keep readable)
+    return { title: { id: String(step.read), box: chosen, font }, smallest: font }
+  }
   if (!read.length) return null
   const titled = read.filter((r) => r.letters >= TITLE_LETTERS)
     .sort((a, b) => b.font - a.font || b.box.width - a.box.width || a.box.y - b.box.y)
@@ -230,6 +236,96 @@ export function litOnScreen(step, screen = {}, boxes = null, { inset = 0, over =
   return { ...step, lit: kept, cut }
 }
 
+// Words this much bigger than others are read before them. A style fits the letters to each note, so notes that belong
+// together come out up to a third apart, the shorter words bigger.
+const CLEARLY_BIGGER = 1.5
+
+/** These notes in the order a person reads them: clearly bigger words first, then row by row, each from the left. */
+function readingOrder(ids, boxes, words) {
+  const size = (id) => Math.max(1, words?.get(id)?.font ?? 1)
+  const biggest = Math.max(...ids.map(size))
+  const rank = new Map() // [how much smaller than the biggest, the row it stands in]
+  let row = 0
+  let first = null
+  for (const id of [...ids].sort((a, b) => boxes.get(a).y - boxes.get(b).y)) {
+    const box = boxes.get(id)
+    if (first && box.y > first.y + first.height / 2) { row += 1; first = null }
+    first ??= box // (one that begins in the upper half of the row's first note stands in that row)
+    rank.set(id, [Math.floor(Math.log(biggest / size(id)) / Math.log(CLEARLY_BIGGER)), row])
+  }
+  return [...ids].sort((a, b) => rank.get(a)[0] - rank.get(b)[0] || rank.get(a)[1] - rank.get(b)[1] || boxes.get(a).x - boxes.get(b).x)
+}
+
+// How many notes are tried for one step: the first that fits is taken, and nearly always it is the first.
+const PHONE_TRIES = 6
+
+/**
+ * A talk's steps as a phone shows them. A step often lights more notes than a phone shows large enough to read; it then
+ * read the biggest words every time, and Next brought the same picture again. Here such a step reads a note it lights
+ * that no step before it has shown (clearly bigger words first, then as one reads: row by row, from the left); when all
+ * have been shown, or the step already shows a new one, it reads as it always did. → the steps, each with
+ *   onPhone    the notes it shows lit and whole
+ *   read       where a note was chosen, its id: stepForScreen frames it, litOnScreen lights it
+ *   phoneView  the step whose picture it is: its own, or that of the step before it when it lights nothing new and shows
+ *              the very notes that one shows, large enough to read. A little closer is not another picture (repeatsStep).
+ * It goes by the talk and the screen alone, so Previous, a turn of the phone and a follower's own phone all come to the
+ * same picture. Any other screen: the same `steps`.
+ * As written stay: a step with words or a picture of its own (the end's "Open the slate"), one with a phone frame, a
+ * poster (fitFrame), a held frame, a 3D step, and one that names something other than the slate's notes (a board) or is
+ * about a drawn part (partFrame). decor: the ids a style added, never chosen. inset, over: as in stepTarget; over is a list, by step.
+ */
+export function phoneSteps(steps, screen = {}, boxes = null, { inset = 0, over = [], decor = [] } = {}) {
+  if (!isPhone(screen) || !Array.isArray(steps) || !boxes || typeof boxes.get !== 'function') return steps
+  const words = noteWords(boxes)
+  const pictures = notePictures(boxes)
+  const added = new Set([decor ?? []].flat().map(String))
+  const seen = new Set()
+  const shownOf = (step, at) => { const { lit } = litOnScreen(step, screen, boxes, { inset, over: over[at] }); return Array.isArray(lit) ? lit.map(String) : [...boxes.keys()].map(String) }
+  // a note's words are readable once it is framed as a title: a wall of small type is not
+  const readable = (id) => pictures?.has(id) || (words?.get(id)?.font ?? 0) * (PHONE_READ.titleMax / boxes.get(id).width) >= PHONE_READ.bodyMin
+  let before = null // the step before this one, if a phone may take its picture for this one's
+  return steps.map((step, at) => {
+    if (!step) return step
+    let onPhone = shownOf(step, at)
+    let read = null
+    const lit = (Array.isArray(step.lit) ? step.lit : step.nodeIds ?? []).map(String)
+    const asWritten = (step.phone && validBox(step.phone.box)) || step.camera?.fitFrame || step.move === 'hold' || liftedStep(step) || !validBox(step.box)
+      || lit.some((id) => !boxes.has(id)) || Boolean(partFrame(step, holdNotes(step.box, step, boxes), screen, boxes, 0))
+    const not = new Set([...(step.hide || []), ...(step.own || [])].map(String))
+    const holds = (id) => (words?.has(id) || pictures?.has(id)) && !added.has(id)
+    const speaks = (step.own || []).some((id) => holds(String(id))) // (another note's frame would cut its own words off)
+    const told = (step.lit === 'all' || !lit.length ? [...boxes.keys()].map(String) : lit).every((id) => seen.has(id) || not.has(id) || !holds(id))
+    if (!asWritten && !speaks) {
+      const shown = new Set(onPhone)
+      const left = lit.filter((id) => !shown.has(id) && !seen.has(id) && !not.has(id) && holds(id) && validBox(boxes.get(id)) && readable(id))
+      if (left.length && !onPhone.some((id) => holds(id) && !seen.has(id))) {
+        for (const id of readingOrder(left, boxes, words).slice(0, PHONE_TRIES)) {
+          const there = shownOf({ ...step, read: id }, at)
+          if (there.includes(id)) { read = id; onPhone = there; break }
+        }
+      }
+    }
+    const hidden = new Set((step.hide || []).map(String))
+    onPhone.forEach((id) => { if (!hidden.has(id)) seen.add(id) })
+    const shows = onPhone.filter((id) => holds(id) && !not.has(id))
+    const own = asWritten || step.deep || !shows.length || !shows.every(readable) // (a close-up asked for is a picture of its own)
+    const phoneView = !own && told && before && listKey(before.onPhone) === listKey(onPhone) ? before.phoneView : at
+    before = own ? null : { onPhone, phoneView }
+    return { ...step, onPhone, phoneView, ...(read && { read }) }
+  })
+}
+
+/**
+ * The notes a screen reader is told of at step `index`: the ones it lights, and those of the steps after it that show the
+ * same here (repeatsStep). Next passes those over, and one of them may light a note too small for this screen.
+ */
+export function litThrough(steps, index, screen = {}, boxes = null) {
+  const step = steps?.[index]
+  const ids = Array.isArray(step?.lit) ? step.lit.map(String) : []
+  for (let k = index + 1; k < steps.length && repeatsStep(steps[k], step, screen, boxes); k += 1) if (Array.isArray(steps[k].lit)) ids.push(...steps[k].lit.map(String))
+  return [...new Set(ids)]
+}
+
 /** The stage for an aspect ratio (width / height), DECK_STAGE_HEIGHT pixels high. */
 export function deckStage(aspect = 16 / 9, height = DECK_STAGE_HEIGHT) {
   const a = Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9
@@ -266,19 +362,28 @@ export function slidePage(step, content = null) {
 }
 
 const sameBox = (a, b) => validBox(a) && validBox(b) && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 0.5)
+// What a step has besides its picture and its place in the talk (a sound, a question ...; a 3D step's heights: sameLift).
+const PICTURE = new Set(['id', 'layout', 'nodeIds', 'lit', 'box', 'phone', 'camera', 'duration', 'reveal', 'deep', 'move', 'narrative', 'x', 'y', 'scale', 'rotation', 'read', 'onPhone', 'phoneView', 'own', 'hide', 'kicker', 'lift'])
+const besides = (step) => JSON.stringify(Object.keys(step).filter((k) => !PICTURE.has(k) && step[k] != null).sort().map((k) => [k, step[k]]))
 const listKey = (list) => (Array.isArray(list) ? [...list].map(String).sort().join('|') : String(list ?? ''))
 
 /**
  * Whether deck step `b` shows on `screen` just what step `a` does: the same frame where the camera lands (a phone's own
  * frame: stepForScreen), the same notes lit and hidden, the same words. A step that only holds the frame to light or
  * reveal something else (a 'hold') is not a repeat. The player skips a repeat (presentationSteps.mjs viewAfter).
+ * On a phone, for steps whose notes it has chosen (phoneSteps), what counts is what it shows: the notes lit whole there,
+ * not all the step names, nor a narrative or kicker (on the screen only as notes of the step's own); steps with one
+ * `phoneView` are one picture, also where the second comes a little closer. Whatever else a step brings makes it another.
  */
 export function repeatsStep(a, b, screen = {}, boxes = null) {
   if (!a || !b) return false
   if (a === b) return true
-  if (listKey(a.lit) !== listKey(b.lit) || listKey(a.hide) !== listKey(b.hide) || listKey(a.own) !== listKey(b.own)) return false
+  if (besides(a) !== besides(b)) return false
   // the same frame, one flat and one in 3D (or seen another way), is not a repeat
   if (!sameLift(a, b)) return false
-  if ((a.narrative || '') !== (b.narrative || '') || (a.kicker || '') !== (b.kicker || '')) return false
+  const shown = a.onPhone && b.onPhone && isPhone(screen)
+  if (listKey(shown ? a.onPhone : a.lit) !== listKey(shown ? b.onPhone : b.lit) || listKey(a.hide) !== listKey(b.hide) || listKey(a.own) !== listKey(b.own)) return false
+  if (!shown && ((a.narrative || '') !== (b.narrative || '') || (a.kicker || '') !== (b.kicker || ''))) return false
+  if (shown && a.phoneView != null && a.phoneView === b.phoneView) return true
   return sameBox(stepForScreen(a, screen, { boxes }).box, stepForScreen(b, screen, { boxes }).box)
 }

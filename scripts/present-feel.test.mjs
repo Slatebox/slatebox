@@ -20,6 +20,7 @@ import { React, renderToStaticMarkup } from './jsx-render.mjs'
 import {
   FADE_MS, FLIGHT_MAX_MS, FLIGHT_MIN_MS, FRAME_MS, LIFT_MOVE_MS, LIFT_MS, LIFT_REST_MS, LIFT_SETTLE_MS, LIFT_WAIT_MS, REVEAL_SPREAD_MS, SETTLE_FRAMES, STEP_SETTLE_MS, flightMs, homecomingMs, mountLiveDeck, revealDelayMs,
 } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
+import { repeatsStep } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { STYLES } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { PHONE_TAP, TAP, phoneBarSx, refineButtonSx } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
 import { browserSkip } from './lib/test-skips.mjs'
@@ -111,7 +112,7 @@ const DECK = (style) => ({
   ],
 })
 
-async function stage({ w, h, style = null, reduced = false, flown = false, onStep = null, slateJSON = slateOf(), deck = DECK(style) }) {
+async function stage({ w, h, style = null, reduced = false, flown = false, onStep = null, slateJSON = slateOf(), deck = DECK(style), lift = null }) {
   const dom = new JSDOM('<!doctype html><html><head></head><body><div id="host"></div></body></html>')
   const doc = dom.window.document
   const host = doc.getElementById('host')
@@ -153,7 +154,7 @@ async function stage({ w, h, style = null, reduced = false, flown = false, onSte
   const flights = []
   slate.camera.flyTo = (target, opts = {}) => { flights.push({ arc: opts.arc, duration: opts.duration ?? 0 }); return fly(target, flown ? opts : { ...opts, arc: 'cut' }) }
   const Slatebox = { slate: function Facade(opts) { this.init = async () => { svg = doc.createElementNS(NS, 'svg'); doc.getElementById(opts.container).appendChild(svg); return { v2: slate } } } }
-  const player = await mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced, onStep })
+  const player = await mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced, onStep, ...(lift && { lift }) })
   const delayOf = (id) => parseFloat(slate.nodes.one(id).svgGroup.node.style.transitionDelay) || 0
   /** Go to step `index` and answer what it cost: its flights and its settle (flights + latest reveal start + fade). */
   const press = async (index) => {
@@ -371,6 +372,57 @@ test('a window that changes its size in a flight from one lean to another: the s
   await player.goTo(3, { instant: true })
   near(now, slate.canvas.viewbox(), 'on the way')
 }, { deck: LEANING() }))
+
+test('a phone follows a wide presenter step by step: the same steps, on each a note it has not shown, turned or not', () => flown(async ({ later }) => {
+  const steps = [0, 1, 2, 3].map((k) => ({ ...ROW_DECK.steps[0], id: `s${k}` }))
+  const wide = await stage({ w: 1440, h: 900, slateJSON: rowOf(), deck: { steps } })
+  const phone = await stage({ w: 390, h: 844, slateJSON: rowOf(), deck: { steps } })
+  const lit = (s) => s.slate.nodes.allNodes.filter((n) => Number(n.svgGroup.node.style.opacity) === 1).map((n) => n.options.id)
+  const seen = []
+  for (const index of [0, 1, 2, 3]) {
+    await wide.player.goTo(index, { instant: index === 0 })
+    await phone.player.goTo(index, { instant: index === 0 })
+    assert.deepEqual(lit(wide), ROW, `wide, step ${index}: the whole row`)
+    seen.push(lit(phone).join(' '))
+  }
+  // (a row without a title: a phone reads its middle first, two notes wide; then the ones not shown yet; then as it began)
+  assert.deepEqual(seen, ['r1 r2', 'r0', 'r3', 'r1 r2'])
+  // back, and turned there and back again: the same note as on the way
+  await phone.player.goTo(1)
+  assert.deepEqual(lit(phone), ['r0'])
+  phone.turn(844, 390)
+  await later(30)
+  assert.deepEqual(lit(phone), ROW)
+  phone.turn(390, 844)
+  await later(30)
+  assert.deepEqual(lit(phone), ['r0'])
+  // the page asks the stage which steps it shows; words the page writes over a step count there too
+  assert.deepEqual(phone.player.steps().map((step) => step.read ?? null), [null, 'r0', 'r3', null])
+  assert.equal(phone.player.steps(), phone.player.steps(), 'worked out once for a screen')
+  const plain = phone.player.steps()
+  phone.player.setWords([0, 700, 0, 0])
+  assert.notEqual(phone.player.steps(), plain, 'worked out anew for the words over it')
+  assert.deepEqual(phone.player.steps()[1].onPhone, ['r0'], 'the same note, whole in the room that is left')
+  phone.player.setWords([])
+  await later(30)
+  assert.deepEqual(lit(phone), ['r0'])
+  wide.player.destroy()
+  phone.player.destroy()
+}))
+
+test('a step put in 3D while the talk plays counts as such at once: Next on a phone no longer passes it over', () => flown(async () => {
+  const steps = [0, 1, 2, 3, 4].map((k) => ({ ...ROW_DECK.steps[0], id: `s${k}` }))
+  const { player } = await stage({ w: 390, h: 844, slateJSON: rowOf(), deck: { steps }, lift: { load: () => new Promise(() => {}), onLift() {} } })
+  await player.goTo(3, { instant: true })
+  const alike = () => { const here = player.steps(); return repeatsStep(here[3], here[4], { w: 390, h: 844 }) }
+  assert.equal(alike(), true, 'flat, the last step shows what the one before it does')
+  player.setLifts([null, null, null, null, { tilt: 40 }])
+  assert.deepEqual(player.steps().map((step) => step.lift?.tilt ?? null), [null, null, null, null, 40])
+  assert.equal(alike(), false)
+  player.setLifts([])
+  assert.equal(alike(), true, 'and flat again')
+  player.destroy()
+}))
 
 // ---- 2. the Refine wand is round, with the bar's 44px tap -------------------------------------------------------------
 

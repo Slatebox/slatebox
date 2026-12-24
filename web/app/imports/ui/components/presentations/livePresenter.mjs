@@ -19,7 +19,7 @@
 import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { facesLoaded, loadSlateFaces } from './slateFaces.mjs'
 import { cameraFor, viewboxFor } from 'slateboxjs'
-import { litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs'
+import { litOnScreen, litThrough, phoneSteps, stepForScreen, stepTarget } from './presentationCamera.mjs'
 import { isPhoneScreen, placesOn } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { liftedStep, linesAway } from '../../../api/common/presentation-lift.mjs'
@@ -270,7 +270,7 @@ const linear = (t) => t
 /**
  * Mount the deck in `host` and play it. `Slatebox` is the engine's v1 facade (slateboxjs), so the
  * presenter uses the app's engine build. `deck` is a version 5 deck (presentationBake). →
- * controller { goTo(index, { instant }), index(), resize(), setInset(px), setWords([px]), view(), look(box), destroy(), slate }.
+ * controller { goTo(index, { instant }), index(), steps() (as this screen shows them), resize(), setInset(px), setWords([px]), view(), look(box), destroy(), slate }.
  * `onStep({ index, step, flying })` reports moves.
  *
  * `mode: 'learn'` plays a course slate for a learner (see the top of this file and learnMode.mjs). `learn` then holds:
@@ -470,6 +470,15 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // Learn mode: the course bar's height along the top (the camera keeps below it).
   let top = 0
 
+  // The deck's steps as this screen shows them (phoneSteps): the deck's own on any screen but a phone, and for a learner.
+  let here = null
+  const stepsHere = () => {
+    if (learning) return deck.steps
+    const { w, h } = size()
+    if (!here || here.w !== w || here.h !== h || here.inset !== inset || here.over !== over) here = { w, h, inset, over, steps: phoneSteps(deck.steps.map((step, k) => (said3d[k] === step.lift ? step : { ...step, lift: said3d[k] })), { w, h }, notes.boxes, { inset, over, decor: deck.decor }) }
+    return here.steps
+  }
+
   // What the camera frames on a step: the same target the exports' slides are taken from
   // (presentationCamera.mjs), so a downloaded deck shows where the camera comes to rest here.
   // Learn mode: a stop with a closer framing for a phone frames that there (learnMode.mjs stopBox).
@@ -480,14 +489,15 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   }
   // A phone frames a step's phone box when the deck gives one (stepForScreen); every other screen, the step's box. In
   // present mode a phone frame never cuts one of the step's notes (it grows to hold them); learn mode frames its stops.
-  const targetFor = (index) => stepTarget(stepForScreen(onScreen(deck.steps[index]), size(), { boxes: learning ? null : notes.boxes }), { inset, over: over[index], calm })
+  // Of a step that lights more than a phone can show readably, a phone shows a note no step before it has (phoneSteps).
+  const targetFor = (index) => stepTarget(stepForScreen(onScreen(stepsHere()[index]), size(), { boxes: learning ? null : notes.boxes }), { inset, over: over[index], calm })
   // The deck as this screen lights step `index`: on a phone a lit note the camera does not show whole is dimmed like a
   // neighbor (litOnScreen), so a hand-written phone frame never shows a half-lit note at its edge. Learn mode lights its
   // own beats.
   const deckOnScreen = (index) => {
-    const step = deck.steps[index]
+    const step = stepsHere()[index]
     const lighted = learning ? step : litOnScreen(step, size(), notes.boxes, { inset, over: over[index] })
-    return lighted === step ? deck : { ...deck, steps: deck.steps.map((one, k) => (k === index ? lighted : one)) }
+    return lighted === deck.steps[index] ? deck : { ...deck, steps: deck.steps.map((one, k) => (k === index ? lighted : one)) }
   }
 
   // Each note's and line's opacity as last written: a step writes only what changes, so a flight
@@ -559,7 +569,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   function speak(index) {
     const step = deck.steps[index]
     if (!step) return
-    const lit = step.lit === 'all' ? [] : step.lit
+    const lit = step.lit === 'all' ? [] : learning ? step.lit : litThrough(stepsHere(), index, size(), notes.boxes)
     const said = [...new Set(lit.map((id) => textOf.get(id)).filter(Boolean))].slice(0, 12)
     // each note's words end without their own full stop, so the sentence ends with one ("two doses.", never "doses..")
     const told = said.map((words) => words.replace(/\s+/g, ' ').trim().replace(/[.;:,]+$/, '')).filter(Boolean)
@@ -804,6 +814,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (!lift || learning) return
     deck.steps.forEach((step, k) => { lifts[k] = liftedStep({ lift: list?.[k] }) })
     said3d = deck.steps.map((step, k) => list?.[k])
+    here = null
     solid?.changed()
     if (current < 0) return
     if (failed) { if (lifts[current]) told({ failed }); return } // asked for again: said again
@@ -926,7 +937,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   if (!early) cullView(slate)
 
   const controller = {
-    goTo, index: () => current, resize, setInset, setWords, view, look, destroy, slate, reduced: calm,
+    goTo, index: () => current, steps: stepsHere, resize, setInset, setWords, view, look, destroy, slate, reduced: calm,
     ...(lift && !learning && {
       setLifts,
       lifted: () => Boolean(solid?.up()),

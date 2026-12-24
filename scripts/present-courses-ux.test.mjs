@@ -34,7 +34,7 @@ test('Next on a deck\'s last step stays there: no wrap-around to the start (Rest
   const nav = src.slice(src.indexOf('const handleNavigate = (direction) =>'), src.indexOf('const goToView = (targetView) =>'))
   assert.doesNotMatch(nav, /handleRestart\(\)/, 'stepping never restarts the deck')
   // the step it moves to is presentationSteps.mjs viewAfter's: none past the last step (Next there does nothing)
-  assert.match(nav, /const targetView = viewAfter\(curPresentation\.currentView, direction, curPresentation\.viewpoints, \{ live: isLive, same: sameStep \}\)\n\s+if \(targetView === null\) return/)
+  assert.match(nav, /const targetView = viewAfter\(curPresentation\.currentView, direction, withNotes\(steps, stepNotes\), \{ live: isLive, same: sameStep, everyStep, atFirst: phoneNow \}\)\n\s+if \(targetView === null\) return/)
   const deck = [{ nodeIds: ['a'] }, { nodeIds: ['b'] }, { nodeIds: ['c'] }]
   assert.equal(viewAfter(2, 'next', deck), null, 'no wrap-around from the last step')
   assert.equal(viewAfter(2, 'next', deck, { live: true }), null)
