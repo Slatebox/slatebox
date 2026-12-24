@@ -1,5 +1,9 @@
 <!-- What CHANGELOG.md says on the day 3D is switched on, and not before: move these lines under [Unreleased], "Added", and
-     scripts/solid-words.test.mjs with them (it holds these words to the code, and the changelog to silence while they wait). -->
+     scripts/solid-words.test.mjs with them (it holds these words to the code, and the changelog to silence while they wait).
+     On the same day also:
+     1. docs/README.md gets its row back, under "Export: PDF, PNG, SVG and PowerPoint":
+  - [A slate in 3D](3d-slates.md) (off until a server turns it on: thickness, holes, a real size, every file and what it was checked with, `solids.*` for agents) and [presenting in 3D](3d.md)
+     2. docs/3d.md and docs/3d-slates.md lose their first line, "This is not finished. ..." -->
 
 ### Added
 
