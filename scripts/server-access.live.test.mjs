@@ -2,9 +2,10 @@
 // Each test plays an anonymous connection, a guest made the way the app makes one, or an
 // ordinary registered account, against a second account's data.
 //
-// Run against a local app only (never production):
-//   SLATEBOX_APP_URL=http://localhost:4374 npm run test:server-access:live
-// Without SLATEBOX_APP_URL every test is skipped. SLATEBOX_HOOK_KEYS may name a JSON file with the
+// Part of every release, against its finished build (run-live.mjs starts it, with a database of its own):
+//   npm run test:server-access:live -- <the folder of the built app>
+// Or against a local app that is running (never production): SLATEBOX_APP_URL=http://localhost:4374 npm run test:server-access:live
+// Without an app every test is skipped as NOT RUN. SLATEBOX_HOOK_KEYS may name a JSON file with the
 // local app's scratch { publicKey, secretKey }, to prove a genuinely signed hook still works.
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,7 +14,8 @@ import { readFileSync } from 'node:fs'
 import { appUrl, connect, registeredUser, guestUser, errorOf, digest, closeAll } from './ddp-client.mjs'
 
 const base = appUrl()
-const live = { skip: base ? false : 'set SLATEBOX_APP_URL to a locally started app' }
+const live = { skip: base ? false : 'NOT RUN: needs a running app' }
+if (!base) console.error('NOT RUN: needs a running app (npm run test:server-access:live -- <the folder of the built app>)')
 const hex = (n) => randomBytes(n).toString('hex').slice(0, n)
 const notFound = (r) => r.error && /not found/i.test(r.error.message + JSON.stringify(r.error.ddp || {}))
 const refused = (r) => Boolean(r.error) || r.value == null || r.value === false
@@ -27,7 +29,8 @@ async function insertSlate(client, visibility, extra = {}) {
   const doc = {
     _id, shareId: hex(10), userId: client.userId,
     options: { id: _id, name: `${visibility} board ${_id}`, isPublic: visibility === 'public', isPrivate: visibility === 'private', isUnlisted: visibility === 'unlisted' },
-    nodes: [], ...extra,
+    // (a comment is on a note of its slate)
+    nodes: ['n', 'n1', 'n2'].map((id, i) => ({ options: { id, text: `note ${id}`, xPos: i * 300, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } })), ...extra,
   }
   // Restated (P05a): no browser writes the slates collection, so a person's new slate is saved by
   // the canvas's own method (slates.update) through the save core. Its team is its owner's: the
@@ -43,7 +46,8 @@ before(async () => {
   slates.private = await insertSlate(victim, 'private', { orgId: victimTeam })
   slates.public = await insertSlate(victim, 'public', { orgId: victimTeam })
   slates.unlisted = await insertSlate(victim, 'unlisted', { orgId: victimTeam })
-  await victim.call('/comments/insert', { _id: hex(17), slateId: slates.private._id, nodeId: 'n1', createdByUserId: victim.userId, text: 'private comment', timestamp: Date.now() })
+  // (posted on the server, as the page does; no browser inserts one)
+  await victim.call('comments.add', { shareId: slates.private.shareId, noteId: 'n1', text: 'private comment' })
   stranger = await registeredUser('stranger')
   anon = await connect()
 })
@@ -184,7 +188,7 @@ test('comments.remove and openai.deleteAIContent take no operators and need the 
 })
 
 test('comments, chat and transcripts are published only for a slate the subscriber may read', live, async () => {
-  await victim.call('/comments/insert', { _id: hex(17), slateId: slates.private._id, nodeId: 'n2', createdByUserId: victim.userId, text: 'another private comment', timestamp: Date.now() })
+  await victim.call('comments.add', { shareId: slates.private.shareId, noteId: 'n2', text: 'another private comment' })
   const c = await connect()
   await c.subscribe('comments', { slateId: { $exists: true } })
   await c.subscribe('comments', { slateId: slates.private._id })
@@ -290,10 +294,13 @@ test('cloud links and Google Docs export need edit rights on the slate', live, a
   // the unlisted and private ones are not.
   const r = await errorOf(stranger.call('utils.getCloudLink', slates.private._id, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', true))
   assert.match(r.error?.message || 'accepted: ' + JSON.stringify(r.value), /permission/i, 'stranger set a preview image on the victim slate')
-  // Google Docs export is the Google integration's now (google.exportDoc): a stranger can't read the slate to export it.
-  const e = await errorOf(stranger.call('google.exportDoc', { shareId: slates.unlisted.shareId }))
-  assert.ok(e.error, 'accepted: ' + JSON.stringify(e.value))
-  assert.match(String(e.error?.message), /Slate not found/, 'stranger exported the victim slate')
+  // Google Docs export is the Google integration's now (google.exportDoc). Who holds an unlisted slate's id may see it, and
+  // is told that exporting needs edit rights; of a private slate a stranger learns nothing, not even that it exists.
+  for (const [name, said] of [['unlisted', /Only people who can edit this slate/], ['private', /Slate not found/]]) {
+    const e = await errorOf(stranger.call('google.exportDoc', { shareId: slates[name].shareId }))
+    assert.ok(e.error, 'accepted: ' + JSON.stringify(e.value))
+    assert.match(String(e.error?.message), said, `stranger exported the victim's ${name} slate`)
+  }
 })
 
 test('messages.recreateMessagesForComment needs the comment author and derives recipients', live, async () => {
@@ -381,18 +388,26 @@ test('an ordinary account still updates its own call settings and names', live, 
 
 test('the collaboration credential any viewer receives is not a signature for the signed hooks', live, async () => {
   const c = await connect()
-  // The legacy pair rides along only for a slate the connection may open (a public one here).
-  const init = await c.call('collaborators.init', { shareId: slates.public.shareId })
-  const { bearer, timestamp } = init.wsParams
-  const parts = Buffer.from(bearer, 'base64').toString('utf8').split(':')
-  assert.equal(parts.length, 2, 'the relay reads publicKey:hash')
-  assert.ok(!timestamp.includes('/'), 'the relay cuts the stamp at a slash')
-  const hash = parts[1]
-  for (const dateString of [timestamp, timestamp.replace(/^collab\./, '')]) {
-    const r = await fetch(`${base}/slates/createOrDisplay?bearer=${encodeURIComponent(hash)}&dateString=${encodeURIComponent(dateString)}&userId=${victim.userId}&promptHash=p1`)
+  const refused = async (bearer, dateString) => {
+    const r = await fetch(`${base}/slates/createOrDisplay?bearer=${encodeURIComponent(bearer)}&dateString=${encodeURIComponent(dateString)}&userId=${victim.userId}&promptHash=p1`)
     const body = await r.text()
     assert.equal(r.status, 504, 'the hook accepted the relay credential: ' + r.status + ' ' + body)
-    assert.equal(await c.call('auth.isAuthenticated', { bearer: hash, dateString }), false)
+    assert.equal(await c.call('auth.isAuthenticated', { bearer, dateString }), false)
+  }
+  // Who only looks gets the room token alone, never the legacy pair (collaborator-details.mjs).
+  const viewer = (await c.call('collaborators.init', { shareId: slates.public.shareId })).wsParams
+  assert.deepEqual(Object.keys(viewer).sort(), ['exp', 'token'])
+  for (const part of [viewer.token, ...viewer.token.split('.')]) await refused(part, new Date().toISOString())
+  // Who may edit gets the pair too, where the server still allows it.
+  const editor = (await victim.call('collaborators.init', { shareId: slates.public.shareId })).wsParams
+  assert.ok(editor.token)
+  await refused(editor.token.split('.').at(-1), new Date().toISOString())
+  if (editor.bearer) {
+    const { bearer, timestamp } = editor
+    const parts = Buffer.from(bearer, 'base64').toString('utf8').split(':')
+    assert.equal(parts.length, 2, 'the relay reads publicKey:hash')
+    assert.ok(!timestamp.includes('/'), 'the relay cuts the stamp at a slash')
+    for (const dateString of [timestamp, timestamp.replace(/^collab\./, '')]) await refused(parts[1], dateString)
   }
   const keysFile = process.env.SLATEBOX_HOOK_KEYS
   if (keysFile) {
@@ -468,9 +483,12 @@ test('no stored document carries a key a browser refuses ($ or .)', live, async 
     assert.ok(r.error, name + ' stored ' + JSON.stringify(doc))
   }
   // A clean comment is still stored, and cannot be edited into a poisoned one.
-  const clean = { _id: hex(17), slateId: slates.public._id, nodeId: 'n', createdByUserId: g.userId, text: 'clean', timestamp: Date.now() }
-  await g.call('/comments/insert', clean)
-  const upd = await errorOf(g.call('/comments/update', { _id: clean._id }, { $set: { text: { $gt: 1 } } }))
+  const text = `clean ${hex(8)}`
+  await victim.call('comments.add', { shareId: slates.public.shareId, noteId: 'n', text })
+  await victim.subscribe('comments', { slateId: slates.public._id })
+  const clean = victim.collection('comments').find((c) => c.text === text)
+  assert.ok(clean, 'its writer sees it')
+  const upd = await errorOf(victim.call('/comments/update', { _id: clean._id }, { $set: { text: { $gt: 1 } } }))
   assert.ok(upd.error, 'a comment was edited to carry an operator key')
   // What every viewer of the public slate receives has no such key.
   const viewer = await connect()
