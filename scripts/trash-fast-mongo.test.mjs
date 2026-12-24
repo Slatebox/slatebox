@@ -74,7 +74,7 @@ test('many entries at once keep the activity log\'s numbers whole, beside entrie
   const collections = { events: db.collection('auditEvents'), chains: db.collection('auditChains'), checkpoints: db.collection('auditCheckpoints'), windows: db.collection('auditEditWindows'), leases: db.collection('auditLeases'), exports: db.collection('auditExports') }
   await ensureAuditIndexes(collections)
   const store = createAuditStore({ ...collections })
-  const entry = (id, scope = 'teamA') => ({ action: 'slate.purged', scope, orgId: 'A', actor: { kind: 'person', userId: 'ana' }, target: { type: 'slate', id, name: id }, slateId: id })
+  const entry = (id, scope = 'teamA') => ({ action: 'slate.purged', via: 'app', scope, orgId: 'A', actor: { kind: 'person', userId: 'ana' }, target: { type: 'slate', id, name: id }, slateId: id })
   await Promise.all([
     store.recordMany(Array.from({ length: 30 }, (_, i) => entry(`a${i}`))),
     store.record(entry('one')),

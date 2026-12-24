@@ -62,7 +62,9 @@ const DOORS = [
   ['a slate in a project: the rule', 'server/projects/project-access.mjs', /await slateReach\(user\._id, board\)/],
   ['drives: the rule', 'server/projects/project-access.mjs', /await driveRight\(user\._id, drive\)/],
   ['trash (a leaver\'s, for the team owner)', 'server/trash/meteor.js', /ownerReaches: \(userId, slate\) => staffReach\.slateRight\(userId, slate\)/],
-  ['trash: the rule', 'server/trash/core.mjs', /await ownerReaches\(principal\.userId/],
+  // (restated 2026-12-24: asked through ask, which keeps each answer for one list; the answer is still ownerReaches')
+  ['trash: the rule', 'server/trash/core.mjs', /await ask\.ownerReaches\(principal\.userId/],
+  ['trash: the rule, once a list', 'server/trash/core.mjs', /ownerReaches: once\('ownerReaches', ownerReaches, \(userId, slate\) => \[userId, slate\.userId, slate\.projectId\]\)/],
   ['export (the team\'s slates)', 'server/team-export/meteor.js', /slatesShut/],
   ['export: the rule', 'server/team-export/transfer.mjs', /slatesShut/],
   ['library (publish as the team\'s admin)', 'server/library/meteor.js', /adminReaches: \(userId, slate\) => staffReach\.slateRight\(userId, slate\)/],

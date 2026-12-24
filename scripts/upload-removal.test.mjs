@@ -805,7 +805,7 @@ test("every path that deletes slates removes their suggestions first", () => {
   // removes its suggestions, and tells enterprise code, before its trash row goes.
   const trash = app("server/trash/meteor.js");
   assert.match(trash, /import \{ removeSuggestionsOfSlateIds \} from '\.\.\/agents\/suggestions-removal'/);
-  assert.ok(trash.indexOf("await removeSuggestionsOfSlateIds([row._id])") > 0);
+  assert.ok(trash.indexOf("await removeSuggestionsOfSlateIds(rows.map((row) => row._id))") > 0);
   // only the collections, the removal hooks and the upload-removal glue: no action layer
   // (suggestions-meteor.js loads server/actions/mount); removal-hooks.mjs imports nothing, the
   // upload-removal glue loads only the collections and the file store, and enterprise code hears first
