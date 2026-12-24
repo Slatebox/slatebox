@@ -59,6 +59,8 @@ const transformed = src
     "import parseTemplateIntoCategories from './parseTemplateIntoCategories'",
     `import parseTemplateIntoCategories from '${path.join(appRoot, 'imports/api/common/parseTemplateIntoCategories.js')}'`
   )
+  // the plain modules beside it are used as they are
+  .replace(/from '\.\/([\w-]+\.mjs)'/g, (_, file) => `from '${path.join(appRoot, 'imports/api/common', file)}'`)
 
 const importLines = transformed.split('\n').filter((l) => /^import /.test(l))
 const bad = importLines.filter(
