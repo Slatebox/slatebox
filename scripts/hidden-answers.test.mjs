@@ -99,8 +99,8 @@ test('hidden for all, seen by one person, answered for all: what the page\'s pic
 
 test('a note kept from the person at the screen is not there for a screen reader, find in page or a selection, and is never read aloud', { timeout: 60000 }, async (t) => {
   const opened = await page(t)
-  const at = async (readOnly) => {
-    await opened.evaluate(async (reader) => {
+  const at = async (readOnly, taken = false) => {
+    await opened.evaluate(async ([reader, gone]) => {
       const [{ Slate }, { attachWorkshop }, , { waitingOn }, { boardDrawn, hideInFiles, unseenUntilDrawn }] = await Promise.all([
         import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'), import('/app/imports/api/common/waiting-notes.mjs'), import('/app/imports/ui/common/hiddenNotes.mjs')])
       const note = (id, text, y) => ({ options: { id, text, xPos: 0, yPos: y, width: 200, height: 80 }, relationships: { associations: [] } })
@@ -112,7 +112,7 @@ test('a note kept from the person at the screen is not there for a screen reader
       new MutationObserver(() => { for (const el of document.querySelectorAll('[aria-live]')) if (now.get(el) !== el.textContent) { now.set(el, el.textContent); if (el.textContent) window.said.push(el.textContent) } }).observe(document.getElementById('slate'), { childList: true, subtree: true, characterData: true })
       const slate = new Slate(document.getElementById('slate'), {})
       unseenUntilDrawn([{ id: 'main', notes: ['answer'] }], slate)
-      await slate.loadJSON(JSON.stringify({ options: {}, nodes: [note('intro', 'Your turn', 0), note('answer', 'Forty-two', 200)] }))
+      await slate.loadJSON(JSON.stringify({ options: {}, nodes: [note('intro', 'Your turn', 0), ...(gone ? [] : [note('answer', 'Forty-two', 200)])] }))
       // (each of the slate's notes is news of its own, the hidden one last)
       await new Promise((resolve) => setTimeout(resolve, 400))
       let saved = board('tray')
@@ -120,7 +120,7 @@ test('a note kept from the person at the screen is not there for a screen reader
       hideInFiles(slate, 'main', () => waitingOn(saved))
       await boardDrawn('main', slate, live)
       window.at = { slate, answered: () => { saved = board('yes'); live.update(saved) }, cleared: () => { saved = board('tray'); live.update(saved) } }
-    }, readOnly)
+    }, [readOnly, taken])
     return look()
   }
   const look = async () => {
@@ -162,12 +162,27 @@ test('a note kept from the person at the screen is not there for a screen reader
   await opened.evaluate(() => window.at.slate.announce('Node selected: Forty-two'))
   assert.deepEqual((await look()).said, ['Node selected: Forty-two'], 'and hears of it')
   // (the words of whatever is added, and none of the hidden note's)
-  const hears = async (words) => { await opened.evaluate((text) => window.at.slate.announce(`Node added: ${text}`), words); await opened.waitForTimeout(200); return opened.evaluate(() => window.said.splice(0)) }
-  assert.deepEqual(await hears('A colleague'), ['Node added: A colleague'], 'and of every other change')
+  const hears = async (words) => { await opened.evaluate((text) => window.at.slate.announce(text), words); await opened.waitForTimeout(200); return opened.evaluate(() => window.said.splice(0)) }
+  assert.deepEqual(await hears('Node added: A colleague'), ['Node added: A colleague'], 'and of every other change')
   await opened.evaluate(() => window.at.slate.removeNode('answer'))
   await opened.waitForTimeout(200)
   assert.deepEqual(await opened.evaluate(() => window.said.splice(0)), ['Node removed: Forty-two'], 'of the hidden note taken off the slate too')
-  assert.deepEqual(await hears('One more'), ['Node added: One more'], 'and of what changes after that')
+  assert.deepEqual(await hears('Node added: One more'), ['Node added: One more'], 'and of what changes after that')
+  // (the engine says "Node added" 0.1 s late: a colleague's deletion can come in between, before the note is drawn or after)
+  for (const wait of [null, 0, 60]) {
+    await opened.reload()
+    await at(true, true)
+    await opened.evaluate(async (ms) => { const { slate } = window.at; slate.addNode({ id: 'answer', text: 'Forty-two', xPos: 0, yPos: 200, width: 200, height: 80 }); if (ms !== null) await new Promise((resolve) => setTimeout(resolve, ms)); slate.nodes.remove('answer') }, wait)
+    assert.deepEqual((await look()).said, [], `a hidden note gone again before it is said to have come (${wait === null ? 'at once' : wait + ' ms'})`)
+  }
+  await opened.evaluate(() => { const { slate } = window.at; slate.addNode({ id: 'answer', text: 'Forty-two', xPos: 0, yPos: 200, width: 200, height: 80 }); const node = slate.nodes.one('answer'), drawn = node.svgGroup; node.svgGroup = null; slate.announce('Node added: Forty-two'); node.svgGroup = drawn })
+  assert.deepEqual((await look()).said, [], 'nor one that is not drawn yet')
+  await opened.reload()
+  await at(false, true)
+  await opened.evaluate(() => window.at.slate.addNode({ id: 'two', text: 'Two more', xPos: 0, yPos: 400, width: 200, height: 80 }))
+  await opened.waitForTimeout(400)
+  assert.deepEqual(await opened.evaluate(() => window.said.splice(0)), ['Node added: Two more'], 'also on a slate opened after the hidden note was taken off, whose board still names it')
+  assert.deepEqual(await hears('Node selected: Your turn'), ['Node selected: Your turn'], 'and which note is chosen there')
 })
 
 test('a number a style drew out of a hidden note is unseen on the canvas with it, in no file, and there again once it is answered', { timeout: 60000 }, async (t) => {

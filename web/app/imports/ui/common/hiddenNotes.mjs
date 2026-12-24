@@ -73,7 +73,7 @@ function unsaid(engine, doc = globalThis.document) {
   const say = engine.announce, drawing = engine.canvas?.node, sees = new Set()
   seen.set(engine, sees)
   let last = ''
-  engine.announce = function (words, ...rest) { if (!EDITS.test(words) || !keepsSome(engine)) { last = String(words); say.call(this, words, ...rest) } }
+  engine.announce = function (words, ...rest) { if (!EDITS.test(words) || !keepsSome(engine, words)) { last = String(words); say.call(this, words, ...rest) } }
   if (!drawing || typeof MutationObserver !== 'function') return
   const idOf = (el) => el.getAttribute('data-node-id')
   const named = (el) => { const words = String(engine.nodes?.one?.(idOf(el))?.options?.text ?? '').trim(); return words && last.includes(words) }
@@ -85,9 +85,14 @@ function unsaid(engine, doc = globalThis.document) {
     if ([...notes].some((el) => el.hasAttribute(MARK) && !shows(el) && named(el))) { last = ''; say.call(engine, '', false) }
   }).observe(drawing, { subtree: true, attributeFilter: ['opacity', MARK] })
 }
-/** Whether a board keeps a note from this person now: one not drawn yet counts, and one just taken off the slate that they did not see. */
-const keepsSome = (engine) => [...early(engine).map(({ notes }) => notes), ...[...(boards.get(engine)?.values() ?? [])].map(({ ids }) => [...ids()])].flat()
-  .some((id) => { const el = engine.nodes?.one?.(id)?.svgGroup?.node; return el ? !shows(el) : !seen.get(engine)?.has(String(id)) })
+/**
+ * Whether a board keeps a note from this person now whose words this line could be. One not drawn yet counts. One that is not on
+ * the slate, unless they saw it: that it went, and that it came (said 0.1 s late, it can be gone by then) when no note here has
+ * these words.
+ */
+const keepsSome = (engine, line) => [...early(engine).map(({ notes }) => notes), ...[...(boards.get(engine)?.values() ?? [])].map(({ ids }) => [...ids()])].flat()
+  .some((id) => { const note = engine.nodes?.one?.(id), el = note?.svgGroup?.node; return note ? !el || !shows(el) : !seen.get(engine)?.has(String(id)) && (line.startsWith('Node removed') || (line.startsWith('Node added') && !isHere(engine, line))) })
+const isHere = (engine, line) => (engine.nodes?.allNodes ?? []).some(({ options }) => line === `Node added: ${options?.text || '(unnamed)'}`)
 
 /** The ids of the notes on this slate that wait. */
 export function hiddenNotes(slate) {
