@@ -333,12 +333,13 @@ test('on a phone: the empty slate has nothing over it, and a page has its sheets
   await page.getByRole('button', { name: 'Add', exact: true }).tap()
   await page.locator('#sb-add-sheet').getByRole('button', { name: 'Page' }).tap()
   const bar = page.locator('[data-page-bar]')
-  await expect(bar).toBeVisible({ timeout: 30000 })
-  await expect(page.locator('.sb-sheet [data-page-panel="size"]')).toBeVisible()
+  // its size is asked first; the bar waits behind the sheet, which covers the place it stands in
+  await expect(page.locator('.sb-sheet [data-page-panel="size"]')).toBeVisible({ timeout: 30000 })
   await page.waitForTimeout(500)
   await shot(page, 'page-size-390')
   await page.locator('[data-page-size="post"]').tap()
   await page.locator('.sb-sheet-close').tap()
+  await expect(bar).toBeVisible({ timeout: 30000 })
   await page.waitForTimeout(500)
   await shot(page, 'page-bar-390')
   const inside = await bar.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth })
@@ -368,10 +369,14 @@ test('on a phone a design opens clear of the zoom buttons, and what it left off 
   await expect(told).toContainText(/You did not say what time/, { timeout: 20000 })
   await page.waitForTimeout(1500)
   await shot(page, 'design-open-390')
+  // the whole design is on the screen, and none of what stands along the foot lies over it
   const at = await page.evaluate(() => { const v2 = window.slate.v2, o = v2.getAllNodes().find((n) => n.options.id === window.slate.options.openOn).options, x = o.x ?? o.xPos, y = o.y ?? o.yPos
-    return { left: v2.worldToClient({ x, y }).x, right: v2.worldToClient({ x: x + o.width, y }).x, zoom: document.querySelector('.slatebox-zoom-slider').getBoundingClientRect().left } })
+    const a = v2.worldToClient({ x, y }), b = v2.worldToClient({ x: x + o.width, y: y + o.height }), foot = ['.slatebox-zoom-slider', '.sb-undo-redo', '[data-corner-presence]']
+    return { left: a.x, right: innerWidth - b.x, there: foot.filter((one) => document.querySelector(one)?.checkVisibility()).length,
+      over: foot.filter((one) => { const r = document.querySelector(one)?.getBoundingClientRect(); return r && r.left < b.x && a.x < r.right && r.top < b.y && a.y < r.bottom }) } })
   expect(at.left).toBeGreaterThanOrEqual(0)
-  expect(at.right).toBeLessThanOrEqual(at.zoom)
+  expect(at.right).toBeGreaterThanOrEqual(0)
+  expect(at).toMatchObject({ there: 3, over: [] })
   await told.getByRole('button', { name: 'Close' }).tap()
   await expect(told).toHaveCount(0)
   expect(errors).toEqual([])
