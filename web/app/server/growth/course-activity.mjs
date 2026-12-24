@@ -40,8 +40,10 @@ export async function courseActivity({ db, now = Date.now(), staffDomains }) {
       db.collection('learnProgress').find({ _id:{ $in:batch.map(e => e._id) } },
         { projection:{ completedAt:1, credentialId:1 }, maxTimeMS:4000 }).toArray(),
     ])
+    // makeGuest uses an internal .invalid mailbox even for real learners.
+    const guestMailbox = (u, e) => u.isAnonymous && e.address === 'guest-' + u._id + '@anonymous.slatebox.invalid'
     const allowed = new Set(users.filter(u => !u.firstTouch?.probe && !u.classroom?.student && !isStaff(u,staffDomains) &&
-      !(u.emails || []).some(e => /\.invalid$/i.test(e.address))).map(u => u._id))
+      !(u.emails || []).some(e => /\.invalid$/i.test(e.address) && !guestMailbox(u,e))).map(u => u._id))
     const outcomes = new Map(progress.map(p => [p._id,p]))
     for (const e of batch) {
       const id = e.userId || e.guestId

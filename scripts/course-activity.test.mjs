@@ -41,9 +41,10 @@ test('current enrollments, not duplicate guest telemetry, determine starts. Outc
   }
   const now = Date.parse('2026-12-24T15:00Z')
   const start = Date.parse('2026-12-24T06:00Z')
-  for (const id of ['alice','guest','staff','probe','student','late','old']) {
+  for (const id of ['alice','guest','staff','probe','student','test','late','old']) {
     await data.users.insertOne({_id:id,isAnonymous:id==='guest',firstTouch:{probe:id==='probe'},
-      classroom:{student:id==='student'}, emails:id==='staff'?[{address:'private@company.test',verified:true}]:[]})
+      classroom:{student:id==='student'}, emails:id==='staff'?[{address:'private@company.test',verified:true}]:
+        id==='guest'?[{address:'guest-guest@anonymous.slatebox.invalid'}]:id==='test'?[{address:'user@probe.invalid'}]:[]})
   }
   const enroll = async (id,itemId,at=start,extra={}) => data.learnEnrollments.insertOne({_id:itemId+id,
     ...(id==='guest'?{guestId:id}:{userId:id}), itemId,startedAt:new Date(at),via:'app',seen:[],...extra})
@@ -52,7 +53,7 @@ test('current enrollments, not duplicate guest telemetry, determine starts. Outc
   await enroll('guest','tabletop',start,{run:'quick'})
   await enroll('guest','gpt',start,{via:'agent'})
   await enroll('guest','private')
-  for (const id of ['staff','probe','student']) await enroll(id,'gpt')
+  for (const id of ['staff','probe','student','test']) await enroll(id,'gpt')
   await enroll('late','gpt',start-1)
   await enroll('old','gpt',start-10*86400000)
   await data.learnProgress.insertOne({_id:'gptalice',completedAt:new Date(now),credentialId:'do-not-emit'})
