@@ -7,6 +7,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import { createHash } from 'node:crypto'
 import { closeAll, connect, digest, errorOf, registeredUser } from './ddp-client.mjs'
 import { base, hex, live, openSignOns } from './fixtures/sso/live-sign-on.mjs'
 import { fakeIdp } from './fixtures/sso/fake-idp.mjs'
@@ -141,6 +142,38 @@ test('0b. a second tab, and the tab of someone who left the team, hear at their 
   assert.match(tab, /your password/, 'the ways this owner has')
   assert.match(leaver, /tabs team was deleted/)
   assert.doesNotMatch(leaver, /your password/, 'never a way they do not have: this account has no password')
+})
+
+test('0c. the deleting page has its answer before its own session ends; every other session ends before that answer', open, async (t) => {
+  const owner = await linkedOwner('order', { second: true })
+  const phone = await ways.signOn(owner.connection, { nameId: 'order-1', email: owner.email })
+  assert.equal(phone.userId, owner.person.userId)
+  const hashed = (token) => createHash('sha256').update(token).digest('base64')
+  const own = hashed(owner.tab.token), other = hashed(phone.token)
+  const sessions = async () => new Set(((await db.collection('users').findOne({ _id: owner.person.userId }, { projection: { 'services.resume.loginTokens.hashedToken': 1 } }))?.services?.resume?.loginTokens || []).map((one) => one.hashedToken))
+  assert.ok((await sessions()).has(own) && (await sessions()).has(other), 'both sessions open before')
+  // what the database holds while the page waits, against when the answer arrived
+  let answeredAt = 0
+  const asking = owner.tab.call('organizations.delete').then((value) => { answeredAt = Date.now(); return value }, (error) => { answeredAt = Date.now(); return { error: error.message } })
+  let ownEndedAt = 0, otherEndedAt = 0
+  // (an answer that never comes ends the watch after 20 s: the page heard nothing)
+  const started = Date.now()
+  while ((!answeredAt || !ownEndedAt) && Date.now() - (answeredAt || started) < (answeredAt ? 8000 : 20000)) {
+    const now = await sessions(), at = Date.now()
+    if (!otherEndedAt && !now.has(other)) otherEndedAt = at
+    if (!ownEndedAt && !now.has(own)) ownEndedAt = at
+    await new Promise((next) => setTimeout(next, 5))
+  }
+  const value = answeredAt ? await asking : { error: 'no answer within 20 s' }
+  t.diagnostic(`other session ended ${otherEndedAt - answeredAt} ms from the answer; the page's own ${ownEndedAt ? ownEndedAt - answeredAt : 'never'} ms`)
+  assert.equal(value?.success, true, JSON.stringify(value))
+  assert.ok(otherEndedAt && otherEndedAt <= answeredAt, 'every other session ended before the answer')
+  // (a database read that saw it end completes after the end; the answer is a few ms on its way: 50 ms is plenty)
+  assert.ok(ownEndedAt && ownEndedAt >= answeredAt - 50, `the page's own session ended only after its answer (${ownEndedAt - answeredAt} ms)`)
+  assert.ok(ownEndedAt - answeredAt <= 5000, 'and within a few seconds of it')
+  const says = async (token) => (await errorOf((await connect()).call('login', { resume: token }))).error?.message || 'signed in'
+  assert.match(await says(owner.tab.token), /order team was deleted/, 'the page\'s session, ended, says why')
+  assert.match(await says(phone.token), /order team was deleted/)
 })
 
 test('1. their only team: the account stays, and every way in works', open, async (t) => {
