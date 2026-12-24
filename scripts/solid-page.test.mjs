@@ -360,14 +360,20 @@ test('a note opened from 3D stands in the middle of the room that is free, close
   near(at({ seen: 0.2, left: 4 }), { zoom: NEAR.most })
   near(at({ seen: 3 }), { zoom: 3 })
   near(at({ seen: 0.5 }, { ...card, fontSize: 4 }), { zoom: NEAR.most })
-  // clear of a bar along the foot, of a panel at the side, of a phone's keyboard
-  near(at({ covered: [{ x: 16, y: 740, width: 240, height: 40 }, { x: 1000, y: 740, width: 180, height: 40 }] }), { x: 600, y: 364 })
-  near(at({ covered: [{ x: 800, y: 0, width: 400, height: 800 }] }), { x: 394, y: 400 })
-  near(at({ size: { w: 390, h: 780 }, covered: [{ x: 0, y: 380, width: 390, height: 400 }] }), { x: 195, y: 184 })
+  // in the middle of what a conversation at the side or a phone's keyboard leaves, whatever small thing is in a corner
+  const foot = [{ x: 16, y: 740, width: 240, height: 40 }, { x: 1000, y: 740, width: 180, height: 40 }], map = { x: 560, y: 10, width: 200, height: 150 }
+  near(at({ covered: foot }), { x: 600, y: 400 })
+  near(at({ free: { w: 780, h: 800 }, covered: [...foot, map] }), { x: 390, y: 400, zoom: 1 })
+  near(at({ size: { w: 390, h: 780 }, free: { w: 390, h: 380 } }), { x: 195, y: 190 })
+  // aside only as far as a card over the middle asks: 12 off it, and the margin
+  near(at({ covered: [{ x: 640, y: 0, width: 560, height: 800 }] }), { x: 640 - 12 - 24 - 100, y: 400 })
   // a note larger than the room is all in it
   const long = at({ seen: 2, margin: { x: 32, y: 88 } }, { ...card, width: 6000, height: 90 }), big = at({ margin: { x: 32, y: 88 } }, { ...card, width: 900, height: 3000 })
   near(long, { x: 600, y: 400, wide: 1136 })
   near(big, { x: 600, y: 400, tall: 624 })
+  // and under no map: smaller, beside it or below it
+  const tall = at({ free: { w: 780, h: 800 }, covered: [map], margin: { x: 32, y: 88 } }, { ...card, width: 700, height: 700 })
+  assert.ok(tall.x + tall.wide / 2 <= 560 - 12 || tall.y - tall.tall / 2 >= 160 + 12, JSON.stringify(tall))
   // turned, it turns about its own middle and takes the room it is seen to take
   const turned = { ...card, width: 2000, height: 100, rotate: { rotationAngle: 90 } }
   assert.deepEqual(Object.values(noteBox(turned)).map(Math.round), [3950, -1850, 100, 2000])

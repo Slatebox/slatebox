@@ -54,8 +54,7 @@ const close = (a, b, within = 1) => Math.abs(a - b) <= within
 
 test('a note double-clicked in 3D is in the middle of the free room in 2D, its words open and every letter kept', { timeout: 120000, skip: !chromium && 'playwright is not installed' }, async (t) => {
   const { page, broke } = await open(t)
-  // (the middle over the 40 pixels of Undo and Redo, and 12 of air)
-  const middle = { x: 600, y: (800 - 16 - 40 - 12) / 2 }
+  const middle = { x: 600, y: 400 }
   for (const [id, turned] of [['raised'], ['turned', true]]) {
     await page.evaluate(() => window.solid())
     const spot = await find(page, id)

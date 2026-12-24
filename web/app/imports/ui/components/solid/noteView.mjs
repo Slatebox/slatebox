@@ -21,21 +21,26 @@ export function noteBox(options) {
 /**
  * The 2D view box with the note in the middle of the free room.
  * note: its options. seen: how near 3D shows it now, left: how near 2D was (1 = 100%). size: the canvas { w, h } in pixels.
- * covered: boxes over it, in its own pixels. margin: { x, y } pixels kept free beside a note that fills the room.
+ * free: what of it no panel at its side and no keyboard takes, from its top left; the note goes to the middle of that,
+ * and beside it only as far as something small over the canvas asks. covered: those boxes, in the canvas's pixels.
+ * margin: { x, y } pixels kept free beside a note that fills the room.
  */
-export function noteView({ note, seen, left = seen, size, covered = [], margin = { x: 24, y: 24 } }) {
+export function noteView({ note, seen, left = seen, size, free = size, covered = [], margin = { x: 24, y: 24 } }) {
   const box = noteBox(note), words = READABLE / Math.max(1, num(note.fontSize, 14))
   const near = Math.max(seen, Math.min(left, NEAR.most), NEAR.least, Math.min(words, NEAR.most))
-  const whole = { x: 0, y: 0, width: size.w, height: size.h }
+  const whole = { x: 0, y: 0, width: free.w, height: free.h }
+  // One side of the room: the middle of all that is free, moved in where the note would lie over the room's edge.
+  const along = (middle, start, long, need) => (long <= need ? start + long / 2 : Math.min(start + long - need / 2, Math.max(start + need / 2, middle)))
   let best = null
-  for (const room of [...freeRegions(panelsOn(covered, size), size), ...(covered.length ? [] : [whole])]) {
-    const zoom = Math.min(near, Math.max(1, room.width - 2 * margin.x) / box.width, Math.max(1, room.height - 2 * margin.y) / box.height), area = room.width * room.height
-    if (!best || zoom > best.zoom + 1e-9 || (zoom > best.zoom - 1e-9 && area > best.area)) best = { zoom, area, room }
+  for (const room of [...freeRegions(panelsOn(covered, free), free), ...(covered.length ? [] : [whole])]) {
+    const zoom = Math.min(near, Math.max(1, room.width - 2 * margin.x) / box.width, Math.max(1, room.height - 2 * margin.y) / box.height)
+    const x = along(free.w / 2, room.x, room.width, box.width * zoom + 2 * margin.x), y = along(free.h / 2, room.y, room.height, box.height * zoom + 2 * margin.y), off = Math.hypot(x - free.w / 2, y - free.h / 2)
+    if (!best || zoom > best.zoom + 1e-9 || (zoom > best.zoom - 1e-9 && off < best.off)) best = { zoom, off, x, y }
   }
-  const { room } = best ?? { room: whole }, zoom = Math.max(best?.zoom ?? near, FURTHEST)
+  const { x, y } = best ?? { x: free.w / 2, y: free.h / 2 }, zoom = Math.max(best?.zoom ?? near, FURTHEST)
   return {
-    x: box.x + box.width / 2 - (room.x + room.width / 2) / zoom,
-    y: box.y + box.height / 2 - (room.y + room.height / 2) / zoom,
+    x: box.x + box.width / 2 - x / zoom,
+    y: box.y + box.height / 2 - y / zoom,
     width: size.w / zoom,
     height: size.h / zoom,
   }
@@ -46,15 +51,21 @@ const OVER = '[data-corner-dock-item], [data-corner-presence], [aria-label="Hudd
 /** The most a phone's keyboard takes of the screen: it is not there yet when the note is given its place. */
 const KEYBOARD = { share: 0.55, most: 400 }
 
-/** The canvas's size in pixels and what covers it. writes: a touch keyboard is about to come up. */
+/** What is free of the canvas, in its pixels, and what small things cover it. writes: a touch keyboard is about to come up. */
 export function freeRoom(element, { writes = false } = {}) {
   const at = element.getBoundingClientRect(), css = window.getComputedStyle(document.documentElement), edge = (name) => parseFloat(css.getPropertyValue(name)) || 0
   const right = window.innerWidth - edge('--sb-canvas-right'), touch = writes && Boolean(window.matchMedia?.('(pointer: coarse)').matches)
   const bottom = Math.min(window.innerHeight - edge('--sb-canvas-bottom'), touch ? window.innerHeight - Math.min(KEYBOARD.share * window.innerHeight, KEYBOARD.most) : Infinity)
-  const boxes = [...[...document.querySelectorAll(OVER)].map((one) => one.getBoundingClientRect()), ...canvasReserve.boxes()]
+  // The small map is away while the whole slate is in view, and back beside a note that fills the room: measured as if it were there.
+  const all = document.querySelector('[data-whole-in-view]'), said = all?.getAttribute('data-whole-in-view')
+  all?.removeAttribute('data-whole-in-view')
+  const covered = [...[...document.querySelectorAll(OVER)].map((one) => one.getBoundingClientRect()), ...canvasReserve.boxes()]
     .filter(({ width, height }) => width > 0 && height > 0).map((one) => ({ x: one.left - at.left, y: one.top - at.top, width: one.width, height: one.height }))
-  if (right < at.right) boxes.push({ x: right - at.left, y: 0, width: at.right - right, height: at.height })
-  if (bottom < at.bottom) boxes.push({ x: 0, y: bottom - at.top, width: at.width, height: at.bottom - bottom })
-  // On a computer the note that is written in keeps room for its bar, over it or under it.
-  return { covered: boxes, margin: writes && !touch && at.width >= 600 ? { x: 32, y: Math.min(88, at.height / 6) } : { x: 16, y: 16 } }
+  all?.setAttribute('data-whole-in-view', said)
+  return {
+    free: { w: Math.max(1, Math.min(right, at.right) - at.left), h: Math.max(1, Math.min(bottom, at.bottom) - at.top) },
+    covered,
+    // On a computer the note that is written in keeps room for its bar, over it or under it.
+    margin: writes && !touch && at.width >= 600 ? { x: 32, y: Math.min(112, at.height / 6) } : { x: 16, y: 16 },
+  }
 }
