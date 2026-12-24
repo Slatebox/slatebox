@@ -5,9 +5,10 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import test from 'node:test'
+import test, { suite } from 'node:test'
 import { replicaSetUnavailable } from './mongo-replset.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -407,7 +408,7 @@ function runMutated(testFile, mutation) {
 
 const label = (find) => find.split('\n').map((line) => line.trim()).filter(Boolean).join(' ').slice(0, 90)
 
-for (const [testFile, file, find, replace] of MUTATIONS) {
+const goesRed = ([testFile, file, find, replace]) => {
   test(`${testFile} goes red without: ${file} ${label(find)}`, { skip: testFile.endsWith('-mongo') && replicaSetUnavailable('ATTESTATIONS_MONGO_PORT') }, async () => {
     const source = readFileSync(join(app, file), 'utf8')
     assert.equal(source.split(find).length - 1, 1, `the guard should occur once in ${file}`)
@@ -419,3 +420,19 @@ for (const [testFile, file, find, replace] of MUTATIONS) {
     assert.doesNotMatch(out, /(# fail|ℹ fail) 0\b/)
   })
 }
+
+// Every entry is a process of its own, 1 to 20 seconds long: one after another they held a release up for 15 minutes on a
+// machine with 28 cores (2026-12-24). They run a quarter of the cores at once, six at most, the slow test files first, so
+// that none of them is left alone at the end. What a test file opens is its own (stand-ins, or a port the system gives),
+// but for the ones on a real database: that server may be one they share (ATTESTATIONS_MONGO_PORT), so they go one by one.
+const AT_ONCE = Math.min(6, Math.max(1, Math.floor(availableParallelism() / 4)))
+const SLOW_FIRST = ['live-recheck-publications', 'live-recheck-pass', 'project-link-comments', 'role-change', 'meteor-publications', 'followed-feeds'] // 6 to 14 seconds each
+const onDatabase = ([testFile]) => testFile.endsWith('-mongo')
+const turn = ([testFile]) => (SLOW_FIRST.includes(testFile) ? SLOW_FIRST.indexOf(testFile) : SLOW_FIRST.length)
+
+suite('without its guard, several at a time', { concurrency: AT_ONCE }, () => {
+  MUTATIONS.filter((entry) => !onDatabase(entry)).sort((a, b) => turn(a) - turn(b)).forEach(goesRed)
+})
+suite('without its guard, on a database, one at a time', { concurrency: 1 }, () => {
+  MUTATIONS.filter(onDatabase).forEach(goesRed)
+})
