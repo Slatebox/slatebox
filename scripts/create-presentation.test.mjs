@@ -160,6 +160,8 @@ test('the answer says when the chosen style does not show yet, and only then', a
   assert.match(chosen.reason, /^The Neon style is chosen but does not show yet: .* until someone picks Neon under "Wear a style" while presenting, which puts the style on the slate\.$/)
   assert.match((await answer({ row: { ...row, style: { id: 'neon' } }, wears: 'calm' })).reason, /does not show yet/)
   assert.equal((await answer({ row: { ...row, style: { id: 'neon' } }, wears: 'neon' })).reason, '')
+  // a deck may be of the newest kind and still wear nothing
+  assert.match((await answer({ row: { ...row, style: { id: 'neon' }, deck: { version: 5, style: null, steps: [{ nodeIds: ['a'], own: [], hide: [] }] } }, wears: null })).reason, /does not show yet/)
   assert.equal((await answer({ row: { ...row, style: null } })).reason, '')
 })
 

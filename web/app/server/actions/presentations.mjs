@@ -16,7 +16,7 @@ import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { showAgent } from './slate-operations.mjs'
-import { isBakedDeck, picturedCaptions, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { picturedCaptions, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { drawnSlate } from './slate-view.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
 import { DECK_FORMATS, exportDeckFile } from '../common/slate-export.mjs'
@@ -370,7 +370,7 @@ async function createDeck(principal, input, ctx) {
 // tells its person about a look they do not see.
 function unwornStyle({ row, wears }) {
   const id = row.style?.id
-  if (!id || wears === id || isBakedDeck(row.deck)) return ''
+  if (!id || wears === id) return ''
   const name = STYLES[id]?.name ?? id
   return `The ${name} style is chosen but does not show yet: the presentation plays in the slate's own look until someone picks ${name} under "Wear a style" while presenting, which puts the style on the slate.`
 }
