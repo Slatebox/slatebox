@@ -231,7 +231,8 @@ export async function moreSaid(made, more, pages, now = new Date()) {
 }
 function toldText(starter, made, more, pages, now) {
   const said = more.trim().replace(/^(?:(?:and|also|please|oh)[, ]+)*(?:(?:can|could) you )?(?:(?:add|put(?: on)?|write|say) (?:that )?(?!["“]))?(?:(?:it['’]?s|it is) (?=(?:on|at|in|from) ))?(?:(?:the |our )?(?:date|day|time|place|address|location|venue|reply(?: line)?|rsvp|phone(?: number)?|number|email) is )?/iu, '')
-  if (!said || said.length > 300 || /\?\s*$/.test(said) || /^(?:make|change|turn|set|move|delete|remove|draw|try|give|show|find|create|build|start|open|send|share|undo|use|replace|swap|what|who|how|why|can|could|do|does|is|are|i|let['’]?s|plan|schedule|vote|invite|remind)(?![\p{L}])/iu.test(said)) return null
+  // ("he's turning 8 not 7" changes what is there: it is never one more line)
+  if (!said || said.length > 300 || /\?\s*$/.test(said) || /(?<!\p{L})(?:not|instead)(?!\p{L})/iu.test(said) || /^(?:make|change|turn|set|move|delete|remove|draw|try|give|show|find|create|build|start|open|send|share|undo|use|replace|swap|what|who|how|why|can|could|do|does|is|are|i|let['’]?s|plan|schedule|vote|invite|remind)(?![\p{L}])/iu.test(said)) return null
   const text = [made.text?.trim().replace(/[.\s]+$/, ''), said].filter(Boolean).join('. ')
   const [was, next] = [made.text ?? '', text].map((words) => { const { said: read } = startersFit(made.make, words, now), full = withMore(read, made.more); return { read: full, one: wordStarter(starter, made.make, full) } })
   if (!next.one.filled) return null
@@ -268,6 +269,9 @@ function relaid(was, next, pages) {
     if (!at || Math.abs(at.width - here.box.width) > 1 || Math.abs(at.height - here.box.height) > 1) continue
     const parts = new Map(here.parts.map((o) => [o.id, o])), dx = here.box.x - at.x, dy = here.box.y - at.y, before = operations.length
     const mine = ([, op]) => op.style.design?.page === here.id && Boolean(String(op.text ?? '').trim())
+    // (a design that would draw something behind its words another way, a band of facts with its awning higher: nobody's picture moves for a
+    // line, so it is not laid out again and the line finds its place in what is there: design/room.mjs)
+    if ([...drawn[1]].some(([id, op]) => { const old = drawn[0].get(id); return op.style.design?.page === here.id && !String(op.text ?? '').trim() && old && parts.has(id) && ['x', 'y', 'width', 'height'].some((key) => Math.abs(op[key] - old[key]) >= 0.2) })) return null
     for (const [id, op] of [...drawn[1]].filter(mine)) {
       const old = drawn[0].get(id), now_ = parts.get(id)
       if (!now_ && old) continue // they took it out

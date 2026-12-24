@@ -9,7 +9,7 @@ import { boxOf, kindOf, wordsOf } from './pages.mjs'
 
 const round = (n, places = 1) => Math.round(n * 10 ** places) / 10 ** places
 // a letter's width by its kind, as a share of the size, and how much wider or narrower a face is than most
-const WIDTHS = [[/[ilj.,:;'’|!1tfr\s()-]/u, 0.34], [/[mwMW@]/u, 0.88], [/&/u, 0.75], [/\p{Lu}/u, 0.66]]
+const WIDTHS = [[/[ilj.,:;'’|!1tfr\s()-]/u, 0.34], [/[mwMW@]/u, 0.88], [/&/u, 0.75], [/[\d$€£+=#]/u, 0.64], [/\p{Lu}/u, 0.66]]
 const FACES = { Anton: 0.86, 'Space Grotesk': 1.06, 'Archivo Black': 1.2, 'Bebas Neue': 0.76, 'League Gothic': 0.68, Oswald: 0.86 }
 const wideOf = (o, line) => { const said = o.textTransform === 'uppercase' ? line.toUpperCase() : line; return ([...said].reduce((sum, letter) => sum + (WIDTHS.find(([kind]) => kind.test(letter))?.[1] ?? 0.56), 0) * (FACES[o.fontFamily] ?? 1) * (Number(o.fontWeight) >= 600 ? 1.06 : 1) + (Number(o.letterSpacing) || 0) * said.length) * (Number(o.fontSize) || 14) }
 const turned = (o) => Boolean(o.rotate?.rotationAngle || o.rotationAngle)
@@ -108,8 +108,26 @@ export function lastLine(page) {
 /** What is said when other lines gave way. */
 export const roomSaid = (smaller) => (smaller ? ' I set the other lines a little smaller and closer to make room.' : ' I moved the other lines a little to make room.')
 /** Where the line goes: with clear air about every line first, then as near a picture as words can still be read. */
-export const lineOn = (page, text, how = {}) => setIn(page, text, how, 0.8) ?? setIn(page, text, how, 0.25)
-function setIn(page, text, { by = lastLine(page), side = 'under', sizes = [1, 0.93, 0.86] }, air) {
+export const lineOn = (page, text, how = {}) => (how.by ? null : inBand(page, text)) ?? setIn(page, text, how, 0.8) ?? setIn(page, text, how, 0.25)
+/** A band across the page that is there for facts and has none yet: the line in the middle of what is free of it, in a color that reads on it. */
+function inBand(page, text) {
+  const { box: paper } = page, words = page.parts.filter((o) => wordsOf(o)), by = lastLine(page)
+  if (!by || /\n/.test(text)) return null
+  for (const o of page.parts) {
+    const b = boxOf(o)
+    if (kindOf(o) !== 'note' || !filled(o) || turned(o) || wordsOf(o) || b.width < paper.width * 0.95 || b.height > paper.height * 0.3 || words.some((one) => meets(inkOf(one), b) && meets(boxOf(one), b))) continue
+    const over = page.parts.filter((one) => one !== o && kindOf(one) !== 'words' && boxOf(one).height < paper.height * 0.9 && meets(boxOf(one), b)).map(boxOf)
+    // (what hangs into it from above, an awning, leaves the rest of it)
+    const top = Math.max(b.y, ...over.map((one) => one.y + one.height)), free = b.y + b.height - top, size = round(Math.min(Math.min(paper.width, paper.height) * 0.04, free * 0.5)), ink = [page.options.backgroundColor, '#ffffff', '#1c1830'].find((color) => /^#[0-9a-f]{6}$/i.test(color ?? '') && contrast(color, o.backgroundColor) >= 4.5)
+    if (!ink || size < Math.min(paper.width, paper.height) * 0.022) continue
+    const like = { fontFamily: words.length > 1 ? by.fontFamily : 'Inter', fontWeight: words.length > 1 ? by.fontWeight : 500, textXAlign: by.textXAlign ?? 'middle', fontColor: ink, foregroundColor: ink }, left = Math.max(paper.x + paper.width * 0.05, Math.min(paper.x + paper.width * 0.12, inkOf(by).x)), side = like.textXAlign === 'left' ? left - paper.x : paper.width * 0.07, spot = { x: round(paper.x + side - 7), y: round(top + free * 0.46 - size * 0.8), width: round(paper.width - side * 2 + 14), height: round(size * 1.6) }
+    if (wideOf({ ...like, fontSize: size }, text) * 1.04 <= spot.width - 14) return { box: spot, size, like, moves: [] }
+  }
+  return null
+}
+// (a page that says one thing, large: another line is no second headline)
+const alone = (page, by) => Boolean(by) && /^(?:title|what)$/i.test(by.partName ?? '') && page.parts.every((o) => o === by || kindOf(o) !== 'words')
+function setIn(page, text, { by = lastLine(page), side = 'under', sizes = alone(page, by) ? [0.42, 0.36, 0.3] : [1, 0.93, 0.86] }, air) {
   const { box: paper } = page, safe = safeOf(page)
   if (!by) {
     const size = round(paper.width / 24), like = { text, fontSize: size, textXAlign: 'middle' }, height = size * 1.7
@@ -200,7 +218,7 @@ function setIn(page, text, { by = lastLine(page), side = 'under', sizes = [1, 0.
       for (const [i, o] of block.entries()) { next.push([o, y]); y += highs[i]; if (i === at) { y += gap * tight; next.push([null, y]); y += spot.ink.height } if (i < block.length - 1) y += Math.max(spaces[i], size0 * 0.18) * tight }
       const line = placed(size0 * s, next.find(([o]) => !o)[1])
       const moved = next.filter(([o]) => o).map(([o, to]) => { const was = boxOf(o), now = inkOf(o); return [o, { fontSize: round((Number(o.fontSize) || 14) * s), y: round(to - (now.y - was.y) - (now.height * (1 - s)) / 2) }, { ...now, y: to, height: now.height * s }] })
-      if (clear(line.ink, block, size0 * 0.15) && moved.every(([o, , to]) => to.y >= Math.min(safe.y, now0(o)) - 1 && to.y + to.height <= Math.max(safe.bottom, foot) + 1 && !others.some((p) => !block.includes(p) && meets(inkOf(p), to)) && !solid.some((b) => meets(b, to)) && (air < 0.5 || readsAt(page, to, o.fontColor ?? o.foregroundColor, new Set(behind(page, inkOf(o)) ?? []), air)))) return done(line, size0 * s, moved.map(([o, changes]) => [o, changes]))
+      if (clear(line.ink, block, size0 * 0.15) && moved.every(([o, , to]) => to.y >= Math.min(safe.y, now0(o)) - 1 && to.y + to.height <= Math.max(safe.bottom, foot) + 1 && !others.some((p) => !block.includes(p) && meets(inkOf(p), to)) && !solid.some((b) => meets(b, to)) && (readsAt(page, to, o.fontColor ?? o.foregroundColor, new Set(behind(page, inkOf(o)) ?? []), Math.min(air, 0.25)) || air < 0.5 && !readsAt(page, inkOf(o), o.fontColor ?? o.foregroundColor, new Set(behind(page, inkOf(o)) ?? []), 0)))) return done(line, size0 * s, moved.map(([o, changes]) => [o, changes]))
     }
   }
   // else anywhere in the column that is free, the nearest first
