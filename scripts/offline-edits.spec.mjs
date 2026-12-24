@@ -941,12 +941,13 @@ test('Sign out in one tab ends saving in the others: nothing of a note open for 
   await context.close()
 })
 
-test('Sign out in one tab while another has no connection: what is written in that one afterwards is not kept, nor as it closes', async ({ browser }) => {
+test('Sign out in one tab while another has not noticed yet (it slept, with no connection): what it still holds is not kept, nor as it closes', async ({ browser }) => {
   const { context, page } = await start(browser)
   const other = await context.newPage()
   await other.goto(`${ORIGIN}/slates`)
   await other.waitForFunction(() => window.Meteor?.user?.()?.isAnonymous === false && window.Meteor.status().connected, null, { timeout: 60000 })
-  await page.evaluate(() => window.Meteor.disconnect())
+  // (a tab that is awake looks every three seconds who is signed in, and leaves; one that slept keeps first what it holds)
+  await page.evaluate(() => { window.Accounts._autoLoginEnabled = false; window.Meteor.disconnect() })
   await add(page, 'note-off', 'Written offline')
   await expect.poll(() => waiting(other).then((all) => all.length), { timeout: 20000 }).toBe(1)
   // (with a connection it saves what waits, and asks nothing)
@@ -956,6 +957,7 @@ test('Sign out in one tab while another has no connection: what is written in th
   await add(page, 'note-late', 'Written later', 440)
   // (that tab keeps what is not saved every few seconds)
   await page.waitForTimeout(15000)
+  expect(new URL(page.url()).pathname).toMatch(/^\/canvas\//)
   expect(await waiting(other)).toEqual([])
   await page.goto('about:blank')
   await other.waitForTimeout(2000)
