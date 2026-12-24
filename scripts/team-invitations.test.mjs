@@ -89,6 +89,7 @@ test('disabled mail and invalid input make no accounts or provider calls', async
 // ---- an account that exists already, outside this team ----
 
 const REFUSED = 'This address is unavailable for a new enrollment invitation.'
+const IN_A_TEAM = 'first@local.invalid: This person is already in another team on this server, and people here are in one team at a time.'
 const TURNED_OFF = 'first@local.invalid: This account is turned off on this server. The company directory can turn it on again by adding the person.'
 async function inviteOne(user, multi, selfHosted) {
   const asked = [], wrote = []
@@ -129,10 +130,15 @@ test('one team per person: an account in a team, a guest, a student\'s or one tu
   const others = [{ orgId: 'other' }, { teams: [{ orgId: 'other' }] }, { orgId: null, teams: [{ orgId: 'other', disabled: true }] }, { orgId: null, teams: [{ orgId: 'crew', disabled: true }] },
     { orgId: 'crew' }, { isAnonymous: true }, { isDisabled: true, disabledBy: 'scim' }, { classroom: { student: true } }, { rosterHolder: true }, { handedOverTo: 'x' }]
   for (const more of others) assert.deepEqual(await inviteOne(account(more), false), { refused: REFUSED, asked: [], wrote: [] }, JSON.stringify(more))
-  // a self-hosted server says more of one of them only: in no team, and turned off by its directory
+  // a self-hosted server says more of two of them: in no team and turned off by its directory; in another team, turned off or not
   const off = (more) => more.isDisabled && more.disabledBy === 'scim'
+  const elsewhere = (more) => !more.classroom && (more.orgId === 'other' || (!more.orgId && (more.teams || []).some((m) => m.orgId === 'other')))
+  const said = (more) => {
+    if (elsewhere(more)) return IN_A_TEAM
+    return off(more) && !more.orgId && !more.classroom ? TURNED_OFF : REFUSED
+  }
   for (const more of [...others, { isDisabled: true }, { isDisabled: true, disabledBy: 'someone' }, { orgId: 'other', isDisabled: true, disabledBy: 'scim' }, { orgId: 'crew', isDisabled: true, disabledBy: 'scim' }, { classroom: { student: true }, isDisabled: true, disabledBy: 'scim' }])
-    assert.equal((await inviteOne(account(more), false, true)).refused, off(more) && !more.orgId && !more.classroom ? TURNED_OFF : REFUSED, `self-hosted: ${JSON.stringify(more)}`)
+    assert.equal((await inviteOne(account(more), false, true)).refused, said(more), `self-hosted: ${JSON.stringify(more)}`)
 })
 
 test('several teams per person: a self-hosted server refuses an account its directory turned off, in a team or not; Slatebox Cloud invites it as before', async () => {
@@ -168,7 +174,7 @@ test('the method itself: Slatebox Cloud answers a turned-off address exactly as 
     assert.match(await answer('busy'), new RegExp(REFUSED))
     assert.equal(await answer('off'), await answer('busy'), 'Cloud: byte for byte the same')
     delete meteor.Meteor.settings.public.edition
-    assert.match(await answer('busy'), new RegExp(REFUSED))
+    assert.equal(JSON.parse(await answer('busy')).reason, IN_A_TEAM.replace('first@', 'busy@'), 'in another team')
     assert.equal(JSON.parse(await answer('off')).reason, TURNED_OFF.replace('first@', 'off@'), 'and which address')
     assert.equal(await db.teamInvitations.countDocuments({}), 0, 'nobody was invited')
     assert.equal((await db.users.findOne({ _id: 'off' })).isDisabled, true)

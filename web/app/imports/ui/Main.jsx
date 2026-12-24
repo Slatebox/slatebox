@@ -2,7 +2,7 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable no-nested-ternary */
 import React, { Suspense, useEffect, useState } from 'react'
-import { takeAfterReloadMessage } from './common/after-reload-message.mjs'
+import { afterReloadShown, takeAfterReloadMessage } from './common/after-reload-message.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -176,7 +176,7 @@ export default function Main() {
   const saidAtLoad = React.useRef(false)
   useEffect(() => {
     const said = takeAfterReloadMessage(window.sessionStorage)
-    if (said) setGlobalMessage({ visible: true, isSnackBar: true, text: said, severity: 'success', autoHide: 10000 })
+    if (said) setGlobalMessage({ visible: true, isSnackBar: true, ...afterReloadShown(said), autoHide: 10000 })
     saidAtLoad.current = Boolean(said)
   }, [])
   // a session a deleted team's sign-on ended (another tab, a phone): why, and how to sign in, not a bare sign-out

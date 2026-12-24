@@ -3,14 +3,24 @@
 // (scripts/team-leave-words.test.mjs); Main.jsx says it.
 const KEY = 'slatebox.afterReloadMessage'
 
-export function sayAfterReload(storage, text) {
-  try { if (typeof text === 'string' && text) storage?.setItem(KEY, text.slice(0, 400)) } catch { /* private mode: no message */ }
+const WARNING = '!'
+
+/** severity: 'success' (as usual) or 'warning', for something that did not all work. */
+export function sayAfterReload(storage, text, severity = 'success') {
+  try {
+    if (typeof text === 'string' && text) storage?.setItem(KEY, `${severity === 'warning' ? WARNING : ''}${text.slice(0, 400)}`)
+  } catch { /* private mode: no message */ }
 }
 
 /** Whether a message already waits for the next load (it is not replaced by a later, shorter one). */
 export function afterReloadWaiting(storage) {
   try { return Boolean(storage?.getItem(KEY)) } catch { return false }
 }
+
+/** The saved text as the app shows it: { text, severity }. */
+export const afterReloadShown = (said) => (said.startsWith(WARNING)
+  ? { text: said.slice(WARNING.length), severity: 'warning' }
+  : { text: said, severity: 'success' })
 
 /** The message saved for this load, once; '' when there is none. */
 export function takeAfterReloadMessage(storage) {

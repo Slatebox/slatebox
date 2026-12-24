@@ -22,6 +22,17 @@ const REFUSED = 'This address is unavailable for a new enrollment invitation.'
 const turnedOff = (address) => `${address}: This account is turned off on this server. The company directory can turn it on again by adding the person.`
 const turnedOffHere = (user, io) => io.selfHosted === true && ownAccount(user) && user.isDisabled === true && user.disabledBy === DISABLED_BY_SCIM
 
+// The same server says so of someone who is in another team there: with one team per person nobody could accept it.
+const inATeam = (address) => `${address}: This person is already in another team on this server, and people here are in one team at a time.`
+const inATeamHere = (user, org, io) => {
+  const teams = membershipsOf(user)
+  return io.selfHosted === true && ownAccount(user) && teams.length > 0 && teams.every((m) => m.orgId !== org._id)
+}
+const refusedWords = (user, org, io, key) => {
+  if (turnedOffHere(user, io) && ofNoTeam(user)) return turnedOff(key)
+  return inATeamHere(user, org, io) ? inATeam(key) : REFUSED
+}
+
 export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
   const resend = memberIds !== undefined
   if (!Array.isArray(resend ? memberIds : invites)) {
@@ -66,7 +77,7 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
     if (!user || user.orgId !== org._id || user.isAnonymous ||
         user.services?.password?.bcrypt || user.services?.password?.argon2 || user.emails?.[0]?.verified || !user.emails?.[0]?.address) {
       // (in one team only: someone in a team reads what everyone in a team does)
-      throw io.error('invalid-invitation', !resend && turnedOffHere(user, io) && ofNoTeam(user) ? turnedOff(key) : REFUSED)
+      throw io.error('invalid-invitation', resend ? REFUSED : refusedWords(user, org, io, key))
     }
     pending.push({ id: user._id, email: user.emails[0].address })
   }

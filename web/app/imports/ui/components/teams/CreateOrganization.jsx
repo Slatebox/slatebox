@@ -22,8 +22,10 @@ import CONSTANTS from '../../../api/common/constants'
 import InviteTeamMembers from './InviteTeamMembers'
 import RequestPrivateBeta from './RequestPrivateBeta'
 
-import { organizationInvites, orgCreated } from '../../jotai/atoms'
+import { globalMessage, organizationInvites, orgCreated } from '../../jotai/atoms'
 import { holdTeamReload } from '../../common/team-reload'
+import { sayAfterReload } from '../../common/after-reload-message.mjs'
+import { refusedIn, teamMadeNotInvited } from './create-team-words.mjs'
 
 const styles = {
   root: {
@@ -60,6 +62,7 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
   const isEd = educationActive(Meteor.user()?.education)
   const [currentInvites, setCurrentInvites] = useAtom(organizationInvites)
   const setOrgCreated = useSetAtom(orgCreated)
+  const setGlobalMessage = useSetAtom(globalMessage)
   const [warningOpen, setWarningOpen] = React.useState(false)
   const [warning, setWarningText] = React.useState('')
   const [activeStep, setActiveStep] = React.useState(0)
@@ -89,13 +92,20 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
       // invite users (none when the invitations wait for a confirmed email: addresses left in the shared
       // organizationInvites atom from an earlier visit are never sent, so the server's refusal cannot follow
       // a team that was made)
+      // The team stands whatever comes of them: its page is next, and says so when they were not sent.
+      let notSent = null
       if (!inviteLater && currentInvites.length) {
         await Meteor.callAsync(CONSTANTS.methods.users.invite, {
           orgId,
           invites: currentInvites,
           // where it was sent from, for the growth funnel (growth.mjs INVITE_SOURCES)
           source: 'team-create',
-        })
+        }).then((answer) => { notSent = refusedIn(answer) }, (err) => { notSent = err })
+        if (notSent) {
+          const text = teamMadeNotInvited(teamName, notSent)
+          if (another) sayAfterReload(window.sessionStorage, text, 'warning')
+          else setGlobalMessage({ visible: true, isSnackBar: true, text, severity: 'warning', autoHide: 15000 })
+        }
       }
       setCurrentInvites([])
       setOrgCreated({ orgId, name: teamName })
@@ -105,7 +115,7 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
       }
       // setActiveStep(3)
     } catch (err) {
-      setWarningText(inviteLater ? `The team could not be made: ${err.reason || err.message}` : `There was a problem inviting these users: ${err.message}`)
+      setWarningText(`The team could not be made: ${err.reason || err.message}`)
       setWarningOpen(true)
       setActiveStep(inviteLater ? 0 : 2)
     } finally {
