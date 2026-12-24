@@ -75,22 +75,31 @@ the school without undue delay and within the time the law where the school is r
 
 ## Subprocessors
 
+Slatebox Cloud runs on Slatebox's own servers, in the United States; there is no separate hosting company.
+
 Companies that help run Slatebox Cloud. Each receives only what its job needs and is bound by written
 terms to protect it. The companies that search for icons and pictures, or make pictures, are the
 exception: they receive only the words searched for or the description, and handle them under their own
 public terms.
 
+Agent features are off for student accounts unless the school or a teacher turns chosen ones on. When a
+teacher uses an agent on a class slate, what students wrote on that slate — their notes, answers and
+names — can be part of the request. We do not remove or replace student names before the request is sent.
+So the model and picture companies below are, by default, reached by teachers rather than by students; a
+student reaches them only after the school enables an agent feature for students.
+
 | Company | What it does | What it receives | When |
 | --- | --- | --- | --- |
 | Cloudflare | Network, security and delivery for app.slatebox.com | All traffic, in transit | Always |
 | Cloudflare (R2) | Stores our regular database backups, encrypted | A full copy of the database, kept 30 days | Always |
-| [Hosting provider: to be named] | Servers and database for Slatebox Cloud | All stored data | Always |
-| [File storage provider: to be named] (files.slatebox.com) | Pictures and files on slates | The files people add | When a file is added |
-| Meta (AI models, through [model host: to be named]) | The Slatebox agent: drawing and editing slates from requests | The request and the parts of the slate it needs | Only when someone uses an agent feature |
+| Amazon Web Services (S3 and CloudFront) (files.slatebox.com) | Stores and delivers pictures and files on slates | The files people add | When a file is added |
+| Meta (AI models, through Meta's own model API) | The Slatebox agent and presentations: drawing, editing and presenting slates from requests, and reviewing a picture it made | The request; the parts of the slate it needs, which on a class slate can include what students wrote; any photo (such as a whiteboard) or PDF the person adds to build from, as the file itself, and other documents as their words; and a picture it made, for review | Only when someone uses an agent feature |
+| OpenAI | Plans the parts of an infographic | The topic and the text of the documents and linked pages given for it (not the files themselves) | Only when someone makes an infographic |
+| DeepInfra | Runs the fallback model (a Google Gemini model) for the agent, presentations and infographic planning | The same request, including any slate content, photo, PDF or document in it | Only when the first provider does not answer |
 | Other agent providers a school's admin turns on | The same agent features on another model | The same | Only when turned on and used |
 | Deepgram | Speech to text for meeting listening | Call audio, turned into text | Only when someone has the agent listen to a call |
 | Daily | Video calls (huddles) | Call audio and video, display names | Only on a call |
-| [Email provider: to be named] | Sign-in, invitation and account emails | Email address and the message | When an email is sent |
+| Mailgun | Sign-in, invitation and account emails | Email address and the message | When an email is sent |
 | Chatwoot | In-app support chat | What is written in the chat | Only when someone opens the chat |
 | The Noun Project | Icon search | The words searched for | Only when a teacher, or an agent for a teacher, searches for an icon; never for student accounts |
 | Google (picture search, until December 31, 2026) | Picture search | The words searched for, and the IP address of the browser that loads the small previews | Only when a teacher, or an agent for a teacher, searches for a picture; never for student accounts |

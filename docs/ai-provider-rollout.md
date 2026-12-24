@@ -5,6 +5,12 @@ gate passes and the deployed app completes an end-to-end browser check. Provider
 telemetry stores provider, model, status, latency, response status, token usage,
 and bounded error metadata. It does not store prompts or model responses.
 
+**Changing a provider on Cloud: update `docs/education/student-privacy.md` first.** The school privacy
+page names every company a student's or teacher's request can reach. A repo test
+(`scripts/student-privacy-providers.test.mjs`) guards the companies named in the shipped presets, but it
+cannot see a binding an administrator sets by hand, so a hand-set provider must be reflected on that page
+before it goes live.
+
 ## Current defaults
 
 | Feature | Primary | Fallback | Evidence |
