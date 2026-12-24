@@ -162,9 +162,10 @@ export function createDesignTalk(host) {
 
   /** Onto the slate as one step to undo. */
   async function land(plans, { say, slider = null, pages = [], notes = null }, { turn, found = null, others = null, look = null }) {
+    const was = looksNow()
     await host.apply(plans, say)
     await host.settled()
-    last = { turn, say, slider, found, ids: notes ?? found?.target?.ids ?? pages, others, undo: true, at: host.mark() }
+    last = { turn, say, was, slider, found, ids: notes ?? found?.target?.ids ?? pages, others, undo: true, at: host.mark() }
     if (pages.length || look) { const page = readPages(host.nodes()).find(({ id }) => id === (pages[0] ?? look)); if (page) { if (pages.length) host.choose(page.id); host.look(page.box) } }
     // a phone shows a part of the page over the conversation: what changed is brought into it
     else if (host.phone?.()) { const page = pageOf(here(), found?.target ?? { ids: last.ids }); if (page) host.look(page.box) }
@@ -363,15 +364,19 @@ export function createDesignTalk(host) {
 
   // ---- after it landed ---------------------------------------------------------------------------------------------------
 
+  /** What every note says, where it is and its colors: to know whether an Undo brought all of it back. */
+  const looksNow = () => new Map(optionsOf(host.nodes()).map((o) => { const { x, y } = boxOf(o); return [o.id, { x, y, says: JSON.stringify([o.text ?? '', o.backgroundColor, o.foregroundColor, o.fontFamily, o.image]) }] }))
+  const sameLooks = (a, b) => a.size === b.size && [...a].every(([id, one]) => { const two = b.get(id); return two && one.says === two.says && Math.abs(one.x - two.x) < 3 && Math.abs(one.y - two.y) < 3 })
   /** Undo below the reply, "undo that", or the slider's own. */
   async function undo({ typed = false } = {}) {
     if (last?.undo && host.mark() === last.at) {
-      const { turn, others } = last
+      const { turn, others, was } = last
       await host.undo()
       await host.settled()
       last = { turn, others, ids: [], undo: false, slider: null }
       tell()
-      return { reply: 'Back as it was.', turn }
+      // (a teammate's change that came in with it is theirs, and stays)
+      return { reply: was && !sameLooks(was, looksNow()) ? 'Your change is undone. What somebody else changed since is still there.' : 'Back as it was.', turn }
     }
     if (typed && host.canUndo()) { await host.undo(); last = null; tell(); return { reply: 'Undone.' } }
     return { reply: typed ? 'There is nothing of yours to undo.' : CHANGED, turn: last?.turn }
@@ -460,7 +465,7 @@ export function createDesignTalk(host) {
   /** What can be said of a page instead: their own words as a line of it, then what it really has. Only what would do something. */
   function sayable(message, page, at) {
     // ("add Sorry!" is Sorry!; what starts with another verb is no line of a page)
-    const words = String(message).trim().replace(/[.\s]+$/, '').replace(/["“”]/g, '').replace(/^(?:please )?(?:add|write|put|include|mention)(?: in)? (?=\S)/i, ''), ctx = { pages: at.pages, page: page.id, now: host.now?.() ?? new Date() }
+    const words = String(message).trim().replace(/[.\s]+$/, '').replace(/["“”]/g, '').replace(/^(?:(?:please|and|also|plus|oh),? )*(?:(?:add|write|put|include|mention)(?: in)? )?(?=\S)/i, ''), ctx = { pages: at.pages, page: page.id, now: host.now?.() ?? new Date() }
     const does = (text) => { const found = matchDesignAction(text, ctx), out = found && run(found.id, found.input, at, found); return Boolean(out?.ops?.length || out?.takes?.length || out?.missing) }
     const theirs = words.length <= 60 && !/[?\n]/.test(words) && !TO_DO.test(words) && !ABOUT.test(words) ? [`add “${words}”`] : []
     const own = [timesOn(page).length && 'it starts at 7 pm', placeOn(page) && 'change the place to The Mill', daysOn(page).length && 'change the date to June 12']

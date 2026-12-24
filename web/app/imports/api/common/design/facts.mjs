@@ -205,6 +205,7 @@ const PAIR = new RegExp(`^(${NAME}) (?:and|&|\\+|y|und|et) (${NAME})$`, 'u')
 
 /** "its in the cafeteria now", "hes turning 8": the apostrophe a phone leaves out, where the next word shows it was meant. */
 export const typed = (text) => String(text ?? '').replace(/^(\s*(?:(?:no|oh|and|also|actually|sorry|ok|okay)[, ]+)*)(it|he|she|that)s (?=(?:\d|at|in|on|now|not|from|going|the|called|spelled|starting|moved|turning|with|for|by|noon|midnight|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?!\p{L})|\p{Lu}|\d|(\p{L}+) not )/iu, "$1$2's ")
+  .replace(/^(\s*(?:please )?)(?:make|have) (it|the \p{L}+) (start|begin|end|open|close|finish) (?=at |on |by |\d)/iu, '$1$2 $3s ')
 /** What a sentence says of a page's facts, or null when any of it is something else. */
 export function readFacts(said, now = new Date()) {
   const text = typed(said)
@@ -302,7 +303,8 @@ export function readFacts(said, now = new Date()) {
   if (expect === 'day' && !out.day && !out.time) return null
   if (of && whose(of) && !out.time) return null
 
-  // and where
+  // and where ("Rooftop, 6 pm, free parking": what is left on both sides of a day or a time is more than a place)
+  if (/,\s*,/.test(words)) return null
   const place = placeIn(words, expect === 'place')
   if (!place || (way && !out.time)) return null
   return { ...out, place }

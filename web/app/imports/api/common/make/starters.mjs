@@ -238,7 +238,7 @@ function toldText(starter, made, more, pages, now) {
   if (!next.one.filled) return null
   const fills = Object.keys(next.read.parts).filter((id) => !was.read.parts[id] && ASKED.has(id))
   // only when it adds: what was read before is read the same, and all of what they say now is on it
-  if (!fills.length || Object.entries(was.read.parts).some(([id, value]) => id !== 'about' && JSON.stringify(next.read.parts[id]) !== JSON.stringify(value)) || next.one.left.length > was.one.left.length) return null
+  if (!fills.length || Object.entries(was.read.parts).some(([id, value]) => !['about', 'hours'].includes(id) && JSON.stringify(next.read.parts[id]) !== JSON.stringify(value)) || next.one.left.length > was.one.left.length) return null
   const out = relaid(was.one, next.one, pages)
   return out && { ...out, made: { ...made, text } }
 }
@@ -254,8 +254,9 @@ function toldParts(starter, made, facts, pages, now) {
   const more = { ...given, ...facts }, [was, next] = [given, more].map((one) => wordStarter(starter, made.make, withMore(said, one)))
   const out = relaid(was, next, pages), flat = (words) => String(words).replace(/\s+/g, ' ').toLowerCase()
   // every fact is on it word for word, or this is not the place for it
-  return out && Object.values(facts).every((fact) => out.words.some((words) => flat(words).includes(flat(fact)))) ? { ...out, made: { ...made, more } } : null
+  return out && Object.values(facts).every((fact) => out.lines.some((words) => flat(words).includes(flat(fact)))) ? { ...out, made: { ...made, more } } : null
 }
+const plainly = (words) => String(words).toLowerCase().replace(/[^\p{L}\p{N}$€£%]+/gu, ' ').trim()
 /** From a design as it was laid out to the same one with more to say, on pages somebody may have changed: each note's own change. */
 function relaid(was, next, pages) {
   const page = pages.find(({ id }) => next.starter.pages.some(({ shape }) => id.endsWith(`${shape.id}_page`)))
@@ -292,7 +293,9 @@ function relaid(was, next, pages) {
   if (!words.length) return null
   const plans = []
   for (let k = 0; k < operations.length; k += OPS) plans.push(operations.slice(k, k + OPS))
-  return { plans, words: [...new Set(words)], pages: on, moved, smaller }
+  // what is new of a line that was there with less: "2nd prize, $500", and never what the page said before
+  const said = (text) => String(text ?? '').split(/\n|(?<=[.!?]) /), had = new Set(pages.flatMap(({ parts }) => parts.flatMap((o) => said(o.text).map(plainly)))), fresh = words.map((text) => said(text).filter((one) => !had.has(plainly(one))).join(' ').replace(/\.$/, '')).filter(Boolean)
+  return { plans, words: [...new Set(fresh.length ? fresh : words)], lines: words, pages: on, moved, smaller }
 }
 const ASKED = new Set(['names', 'name', 'day', 'time', 'place', 'reply', 'phone', 'work', 'from', 'dishes', 'hours', 'jobs', 'age', 'school', 'team', 'to', 'why'])
 

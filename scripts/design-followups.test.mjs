@@ -31,7 +31,7 @@ const DESIGNS = {
   'big-words cat': ['flyer', 'Lost cat, orange tabby, answers to Biscuit, call 555 0123'], 'big-words mic': ['poster', 'Open mic Thursday 8pm The Blue Door'], 'big-words taco': ['flyer', 'Taco Tuesday at El Sol, 5 to 9'],
   'one-more-peg zoom': ['invitation', 'Zoom baby shower for Dana, Sunday Feb 21, 1 pm EST, link: zoom.example/j/88'], 'big-words job': ['post', 'Hiring a barista. Email jobs@finch.example'],
   'house-number': ['business-card', 'Sam Ortiz, electrician, 555 0142, 9 Mill Lane'], 'big-words sale': ['story', 'Studio sale this Friday, 10 to 4, 20% off prints'], 'big-words play': ['poster', 'School play: Annie, May 14 and 15, 7 pm, Lincoln School gym'],
-  'big-words office': ['post', 'post announcing our new office at 77 Bridge Street'], 'big-words yards': ['flyer', 'flyer for yard sale, Sat May 1, 9am, 1420 Maple Ave, Minneapolis, MN 55407'], 'paper-shapes rooftop': ['invitation', 'launch party, Friday 29 January, 4:30 pm, rooftop'], 'toasted maya': ['invitation', 'invite for Maya\'s 5th bday, unicorn theme, Sunday 1/17 11am-1pm, our place 42 Elm St'],
+  'paper-shapes chairs': ['invitation', 'Launch party, Friday 29 January, rooftop, bring a chair'], 'big-words office': ['post', 'post announcing our new office at 77 Bridge Street'], 'big-words yards': ['flyer', 'flyer for yard sale, Sat May 1, 9am, 1420 Maple Ave, Minneapolis, MN 55407'], 'paper-shapes rooftop': ['invitation', 'launch party, Friday 29 January, 4:30 pm, rooftop'], 'toasted maya': ['invitation', 'invite for Maya\'s 5th bday, unicorn theme, Sunday 1/17 11am-1pm, our place 42 Elm St'],
   'paper-shapes raj': ['invitation', 'farewell drinks for Raj, thurs from 5, The Anchor'], 'toasted leo': ['invitation', 'birthday party for my son Leo, turning 7, sat jan 16 2-4pm at Bounce House on Route 9'], 'big-words fair': ['flyer', '4th grade science fair, Thursday March 11, 6 to 7:30 pm, gym. Projects due March 9'],
   'paper-shapes zones': ['invitation', 'All hands Thursday 10am PT / 1pm ET, Zoom link in calendar'], 'big-words bakery': ['flyer', 'Grand opening! Bluebird Bakery, 210 Main St, Sat Feb 13, 7am. Free coffee for the first 50'], 'toasted swim': ['invitation', 'birthday party for Max, turning 6, April 3 at 2, 14 Oak St, bring a swimsuit'],
   'paper-shapes card': ['business-card', 'Priya Nair, architect, 555 0142, priya@nair.example'], 'empty-seat': ['flyer', 'We’re hiring! Two dishwashers, $18/hr, apply at Rosie’s Diner, 200 Main St'],
@@ -240,6 +240,11 @@ test('one line of several goes by a sentence, with no agent, and waits for Keep'
     assert.deepEqual(Object.values(byPart(page())), before.filter((text) => text !== gone), `${starter} “${ask}”`)
   }
 })
+test('the reply to more facts names what is new, and not what the page said before', async () => {
+  const w = await opened('paper-shapes chairs'), out = await w.ask('6 pm. Free parking')
+  assert.match(out.reply, /^“Free parking” and “6 pm” are on it now\./)
+  assert.match(JSON.stringify(byPart(readPages(w.nodes())[0])), /Bring a chair\. Free parking/)
+})
 test('what is said about a design is never offered as a line of it', async () => {
   for (const ask of ['he’s turning 8 not 7', 'its $14', 'title: Launch night', 'why does it say rooftop', 'don’t change the time', 'its not in the garden']) {
     const w = await opened('paper-shapes rooftop')
@@ -278,6 +283,16 @@ test('two people at once: each one’s change lands on the slate as it is by the
   await w.ask('delete the story')
   assert.doesNotMatch((await other.answer('add Black tie', { turn: 'o3' })).reply, /story/)
   assert.equal(readPages(w.nodes()).length, 1)
+})
+test('Undo says it is back as it was only when it is: a teammate’s later date stays, and is owned up to', async () => {
+  const w = await opened('reef-knot'), day = readPages(w.nodes()).find(({ id }) => id === w.page).parts.find((o) => o.partName === 'Day').id, { undo } = w.host
+  await w.ask('change the date to October 4')
+  assert.equal((await w.talk.undo()).reply, 'Back as it was.')
+  // (it comes in while this person's own step is still settling)
+  w.host.settled = async () => { w.host.settled = async () => {}; w.edit(day, { text: 'Sunday, October 10' }) }
+  await w.ask('change the date to October 4')
+  w.host.undo = async () => { await undo(); w.edit(day, { text: 'Sunday, October 10' }) }
+  assert.equal((await w.talk.undo()).reply, 'Your change is undone. What somebody else changed since is still there.')
 })
 test('an agent that did not finish leaves the ready-made designs in their words', async () => {
   const server = { call: async (name) => (name === 'designProgress' ? { state: 'failed', reason: 'late', running: false, n: 0, takes: [] } : null) }
