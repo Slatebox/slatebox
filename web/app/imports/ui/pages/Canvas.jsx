@@ -2859,7 +2859,7 @@ export default function Canvas() {
             </Guarded>
             <Guarded what="The board's status" again={id}>
             {workshopSlate && workshop.active && !phone &&
-              <WorkshopStatus board={boards.find(board => board.error || board.saving || board.failure) ?? current} conversationOpen={conversationVisible || conversationMounted} onReview={() => setNativeChatOpen(true)} viewing={phoneView} />}
+              <WorkshopStatus board={boards.find(board => board.error || board.saving || board.failure) ?? current} dock={!(narrow && conversationVisible)} conversationOpen={conversationVisible || conversationMounted} onReview={() => setNativeChatOpen(true)} viewing={phoneView} />}
             </Guarded>
             {/* A grid sheet's Print / Export PDF: this page or all pages, as its notes are drawn (gridPrint.js). */}
             <Guarded what="Print and Export PDF" again={id}>
@@ -3183,8 +3183,8 @@ export default function Canvas() {
       )}
       </Guarded>
       {/* The bottom-left corner's one stack above Undo/Redo and who's here: Listen to a call, its bar and
-          Action items, the recipes' chips and the guest save card render into it in a fixed order, never
-          over each other (CanvasCornerDock.jsx). Out of the way while a narrow window shows the chat's sheet; back
+          Action items, the recipes' chips, a board's status and the guest save card render into it in a fixed
+          order, never over each other (CanvasCornerDock.jsx). Out of the way while a narrow window shows the chat's sheet; back
           as soon as it is minimised (the sheet is gone then, as the guest card and the recipe row always assumed). */}
       <Beside again={id}>
       {slate.current && !asEmbed && <CanvasCornerDock hidden={narrow && Boolean(conversationVisible)} designs={designHere() ? () => designsOnScreen(slate.current?.v2) : null} />}

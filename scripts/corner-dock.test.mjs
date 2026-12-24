@@ -13,10 +13,11 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 // Restated (Team from a shared slate, 2026-12-10): the worked-together card sits between the guest's card and Bring a teammate.
 // Restated (viewer-to-signup, 2026-12-13): a guest's Make this slate your own (on someone else's slate) right after the
 // guest's own save card, which never shows on the same slate.
-test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date)', () => {
+test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date), then a board\'s status', () => {
   // Restated (activation P5, 2026-12-14): Make your own slate on an untouched ready-made board, after the worked-together card.
-  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'recipes'])
-  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 8)
+  // Restated (owner's picture, 2026-12-24): a board's status joined the stack, at its top.
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'recipes', 'board'])
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 9)
 })
 
 test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {
@@ -52,6 +53,7 @@ test('every corner item renders into the dock in its place; none keeps its own f
     'web/app/imports/ui/components/ViewerCopyCard.jsx': 'viewerCopy',
     'web/app/imports/ui/components/JoinerKeepCard.jsx': 'joinerKeep',
     'web/app/imports/ui/components/OwnSlateCard.jsx': 'ownSlate',
+    'web/app/imports/ui/components/workshop/WorkshopChrome.jsx': 'board',
   }
   for (const [path, order] of Object.entries(items)) {
     const source = read(path)
@@ -73,6 +75,23 @@ test('every corner item renders into the dock in its place; none keeps its own f
   // ListenButton's bar, badge, Carry on and button, and the line in its place when it broke: every return path is a dock item
   assert.equal((read('enterprise/client/live/ListeningBar.jsx').match(/<CornerDockItem /g) || []).length, 3)
   assert.equal((read('enterprise/client/live/ListenButton.jsx').match(/<CornerDockItem /g) || []).length, 3)
+})
+
+// Owner, 2026-12-24, on a Pros and cons board: "Give Pros a limit of 2." placed itself at the canvas's left 12, bottom 60 and lay
+// under Listen to a call, and it stayed there for good. The boxes themselves are measured in corner-stack.spec.mjs.
+test('a board\'s status is in the stack, over the chips that stay; never empty, never there for good', async () => {
+  const { BOARD_STATUS_PLACE } = await import('../web/app/imports/api/common/corner-dock.mjs')
+  assert.ok(DOCK_ORDER.board > Math.max(...Object.entries(DOCK_ORDER).filter(([name]) => name !== 'board').map(([, at]) => at)), 'it comes and goes: nothing under it moves')
+  const chrome = read('web/app/imports/ui/components/workshop/WorkshopChrome.jsx')
+  const status = chrome.split('export function WorkshopStatus')[1].split('export function WorkshopOutcomes')[0]
+  assert.doesNotMatch(status, /position: 'absolute'|bottom:|left:/, 'no place of its own')
+  // where the stack is away it keeps the same place: 16px, 8px above Undo/Redo and a huddle's tiles
+  assert.equal(BOARD_STATUS_PLACE.left, 16)
+  assert.equal(BOARD_STATUS_PLACE.bottom, 'max(67px, calc(var(--sb-undo-redo-rise, 0px) + 8px), calc(var(--sb-huddle-top, 0px) - var(--sb-canvas-bottom, 0px) + 8px))')
+  assert.match(read('web/app/imports/ui/pages/Canvas.jsx'), /<WorkshopStatus board=[^\n]* dock=\{!\(narrow && conversationVisible\)\} /)
+  // with the conversation open a proposal is said there: the strip is not drawn with nothing in it
+  assert.match(status, /const previewing = board\.previewing && !conversationOpen\n\s*if \(!failure && !canJoin && !viewOnly && !saidSaving && !error && !previewing && !notice\) return null/)
+  assert.match(read('web/app/imports/ui/components/workshop/useWorkshopOnCanvas.js'), /if \(!notice\?\.rule\) return undefined\s*const timer = setTimeout\(/)
 })
 
 test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and the agents\' pointers keep clear of it', () => {

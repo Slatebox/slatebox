@@ -1,7 +1,8 @@
 // The canvas's bottom-left corner has one owner (owner, 2026-12-02: "the messages on the left are
 // obscuring?"). Listen to a call, its Listening bar and badge, Action items, the recipe row (the Synced
-// chip beside "Kept up to date by N recipes", CanvasRecipes) and the guest save nudge each used to place
-// itself with its own fixed offset above Undo/Redo, so any one that grew ran into the next. Now each
+// chip beside "Kept up to date by N recipes", CanvasRecipes), a board's status (WorkshopStatus) and the
+// guest save nudge each used to place itself with its own fixed offset above Undo/Redo, so any one that
+// grew ran into the next, and the board's status lay under Listen to a call (owner, 2026-12-24). Now each
 // renders into this one dock (CornerDockItem), a column that grows upward from just above the Undo/Redo
 // and who's-here row, in a fixed order, so they stack and never overlap.
 //
@@ -115,7 +116,8 @@ export default function CanvasCornerDock({ hidden = false, designs = null }) {
     <Box ref={ref} data-corner-dock="" data-canvas-chrome=""
       sx={{
         position: 'fixed',
-        left: 16,
+        // Undo and Redo's own left edge (12 on a phone)
+        left: { xs: 12, sm: 16 },
         // Above Undo/Redo and who's here, and above a huddle's row of call tiles while one shows.
         bottom: DOCK_BOTTOM,
         zIndex: 1200,
@@ -133,6 +135,9 @@ export default function CanvasCornerDock({ hidden = false, designs = null }) {
         '& > [data-corner-dock-item]:empty': { display: 'none' },
         // An item whose only content is empty (the recipe row before its answers come) takes no gap either.
         '& > [data-corner-dock-item]:not(:has(> :not(:empty)))': { display: 'none' },
+        // Listen to a call and Action items keep the stack's gap between them; on a small window, where both are away, so does theirs.
+        '& > [data-corner-dock-item] > [data-live]': { gap: 1 },
+        '& > [data-corner-dock-item]:has(> [data-live])': { display: { xs: 'none', md: 'block' } },
       }} />
   )
 }

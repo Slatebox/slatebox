@@ -2,54 +2,78 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Box, Button, Paper, Typography } from '@mui/material'
 import { resolveWorkshopSignals } from 'slateboxjs/workshops/model'
 import { noticeKeeper, standingLines } from '../../../api/common/workshop-notice.mjs'
+import { BOARD_STATUS_PLACE } from '../../../api/common/corner-dock.mjs'
+import { CornerDockItem, DOCK_ORDER } from '../CanvasCornerDock'
 
 // Kept in the page for screen readers, drawn nowhere.
 const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 // A line that may hold a long card name or reason: its words break anywhere and it holds two lines.
 const twoLines = { overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', minWidth: 0 }
 const shownFor = 6000
+// A save is said once it takes this long: most are done sooner, and a line that comes and goes with every card moved
+// would make the corner jump.
+const SAVING_SAID_MS = 400
 // A refusal or failure holds three lines; a tap or the keyboard (it can take focus) shows all of it,
 // so the part that says what to do is never out of reach on a phone, where there is no hover.
 const reasonLines = { ...twoLines, WebkitLineClamp: 3, cursor: 'pointer', borderRadius: 1,
   '&:focus': { display: 'block', overflow: 'visible', WebkitLineClamp: 'none' }, '&:focus-visible': { outline: '2px solid currentColor' } }
 
+/** The save under way as the strip says it: only once it takes a moment, or at once without a connection. */
+function useSavingSaid(saving, offline) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!saving) return undefined
+    const timer = setTimeout(() => setSlow(true), SAVING_SAID_MS)
+    return () => { clearTimeout(timer); setSlow(false) }
+  }, [saving])
+  return Boolean(saving && (slow || offline))
+}
+
 /**
  * What a person may do with the workshop on this slate. Their changes are taken back with the canvas's
  * own Undo and Redo (UndoRedoControls), with the rest of their steps.
- * A small strip in the lower corner of the canvas, clear of the toolbar's own floating controls;
+ * A small strip in the lower left corner, in that corner's one stack (CanvasCornerDock.jsx: it once placed itself, and
+ * lay under Listen to a call), or in the same place where the stack is away (`dock` false: a narrow window's chat);
  * `docked` gives it a row of its own under the canvas instead (a phone, where it would cover a card).
  */
-export function WorkshopStatus({ board, docked = false, conversationOpen = false, onReview, viewing = false }) {
-  const { editable: canEdit, canJoin: mayJoin, joining, saving, offline, error, failure, previewing, notice } = board
+export function WorkshopStatus({ board, docked = false, dock = true, conversationOpen = false, onReview, viewing = false }) {
+  const { editable: canEdit, canJoin: mayJoin, joining, saving, offline, error, failure } = board
+  const saidSaving = useSavingSaid(saving, offline)
+  // while a quick save is under way the line before it stands
+  const last = useRef(null)
+  if (!saving) last.current = board.notice
+  const notice = saidSaving || error ? null : last.current
   // `viewing`: a phone, where slates are only viewed (phoneView.mjs): no Join to edit, and it says View only.
   const editable = canEdit && !viewing
   const canJoin = mayJoin && !viewing
   // An embed is always read-only and says nothing about it.
   const viewOnly = board.ready && !editable && !canJoin && !board.embedded
-  if (!failure && !canJoin && !viewOnly && !saving && !error && !previewing && !notice) return null
+  // A proposal holds the board still until it is answered. With the conversation closed, say so and offer the way back;
+  // with it open, its own line says what the preview is: one notice, not two (and no strip with nothing in it).
+  const previewing = board.previewing && !conversationOpen
+  if (!failure && !canJoin && !viewOnly && !saidSaving && !error && !previewing && !notice) return null
   // Docked, it is drawn over the collaborator names pinned near the bottom of the page, so a
   // name never covers "Join to edit" or another of its buttons.
   const place = docked
     ? { flexShrink: 0, minWidth: 0, borderRadius: 0, borderTop: 1, borderColor: 'divider', position: 'relative', zIndex: 2 }
-    // Above the zoom control, which has the canvas's bottom-left corner (board polish), clear of the add button at the right.
-    : { position: 'absolute', bottom: 60, left: 12, zIndex: 5, maxWidth: 'min(420px, calc(100% - 24px))', borderRadius: 2 }
-  return <Paper elevation={docked ? 0 : 2} role="group" aria-label="Workshop" sx={{ ...place,
+    : { maxWidth: 'min(420px, 100%)', borderRadius: 2 }
+  const strip = <Paper elevation={docked ? 0 : 2} role="group" aria-label="Workshop" sx={{ ...place,
     display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, px: 1.5, py: .75 }}>
     {canJoin && <>
       <Button variant="contained" size="small" disabled={joining} onClick={board.join}>{joining ? 'Joining…' : 'Join to edit'}</Button>
       <Typography variant="body2">Join as a guest to save changes to this shared slate.</Typography>
     </>}
     {viewOnly && <Typography variant="body2">View only</Typography>}
-    {/* A proposal holds the board still until it is answered. With the conversation closed, say so and offer the way back. */}
-    {/* With the conversation open, its own line says what the preview is: one notice, not two. */}
-    {previewing && !conversationOpen && <Typography variant="body2" role="status">Preview: a proposed change is on the canvas. Cards stay where they are until you keep or discard it.</Typography>}
-    {previewing && !conversationOpen && onReview && <Button variant="contained" size="small" onClick={onReview}>Review proposal</Button>}
-    {saving && <Typography variant="body2" role="status">{offline ? 'Offline. Your changes will be saved when the connection is back.' : 'Saving…'}</Typography>}
+    {previewing && <Typography variant="body2" role="status">Preview: a proposed change is on the canvas. Cards stay where they are until you keep or discard it.</Typography>}
+    {previewing && onReview && <Button variant="contained" size="small" onClick={onReview}>Review proposal</Button>}
+    {saidSaving && <Typography variant="body2" role="status">{offline ? 'Offline. Your changes will be saved when the connection is back.' : 'Saving…'}</Typography>}
     {failure && <Typography variant="body2" role="alert" tabIndex={0} title={failure} sx={reasonLines}>{failure}</Typography>}
     {failure && board.retryBoard && <Button size="small" onClick={board.retryBoard}>Try again</Button>}
     {error && <Typography variant="body2" color="error" role="alert" tabIndex={0} title={error} sx={reasonLines}>{error}</Typography>}
-    {notice && !error && <Typography variant="body2" role="status" sx={{ color: 'warning.dark' }}>{notice.text}</Typography>}
+    {notice && <Typography variant="body2" role="status" sx={{ color: 'warning.dark' }}>{notice.text}</Typography>}
   </Paper>
+  if (docked) return strip
+  return dock ? <CornerDockItem order={DOCK_ORDER.board} fallback={BOARD_STATUS_PLACE}>{strip}</CornerDockItem> : <Box sx={BOARD_STATUS_PLACE}>{strip}</Box>
 }
 
 

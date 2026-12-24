@@ -869,6 +869,12 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     const timer = setTimeout(() => setError(''), 8000)
     return () => clearTimeout(timer)
   }, [error])
+  // Nor does a rule just changed ("Give Pros a limit of 2."): the board shows the rule itself.
+  useEffect(() => {
+    if (!notice?.rule) return undefined
+    const timer = setTimeout(() => setNotice(was => (was === notice ? null : was)), 8000)
+    return () => clearTimeout(timer)
+  }, [notice])
 
   // The workshop as the server is known to hold it: what the publication delivered, or what this
   // person's own save came back with when that is newer. Every slate write goes through the save

@@ -12,6 +12,7 @@ export const DOCK_ORDER = Object.freeze({
   teammate: 15, // "Bring a teammate" (TeammateNudge): never beside the guest's card, so it takes the same place
   live: 20, // Listen to a call, its Listening bar or badge, Action items, a failure, Carry on listening
   recipes: 30, // the recipe row (CanvasRecipes): the Synced chip and "Kept up to date by N recipes", side by side
+  board: 40, // a board's status (WorkshopStatus): saving, a refusal, a rule changed, Join to edit. It comes and goes: on top, so nothing under it moves
 })
 
 // The growth cards (fun P2-7, posture 2026-12-11): on a phone two of them covered most of a 390px canvas. At most one
@@ -62,6 +63,15 @@ export const UNDO_RISE_VAR = '--sb-undo-redo-rise'
  * and above a huddle's tiles.
  */
 export const DOCK_BOTTOM = `max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(${UNDO_RISE_VAR}, 0px) + 8px), calc(var(${HUDDLE_TOP_VAR}, 0px) + 8px))`
+
+/**
+ * The board's status where the dock is away (a narrow window's chat, an embed): the same place, measured inside the
+ * canvas, 8px above Undo/Redo and above a huddle's tiles.
+ */
+export const BOARD_STATUS_PLACE = Object.freeze({
+  position: 'absolute', left: 16, zIndex: 5, maxWidth: 'min(420px, calc(100% - 32px))',
+  bottom: `max(67px, calc(var(${UNDO_RISE_VAR}, 0px) + 8px), calc(var(${HUDDLE_TOP_VAR}, 0px) - var(--sb-canvas-bottom, 0px) + 8px))`,
+})
 
 /**
  * How much of the window's right side the dock keeps clear, in px from the right edge (the canvas page writes it here
