@@ -73,6 +73,18 @@ test('the server\'s answer for a slate that has notes: nothing removed, no templ
   assert.equal(keepingNotes(null), null)
 })
 
+test('a drawing that is late is said on the slate, still drawn when it comes, and let go by Try again', () => {
+  const runner = read('imports/ui/components/ai/SlateAIRunner.jsx')
+  const late = runner.slice(runner.indexOf('const late = setTimeout('), runner.indexOf('}, DRAWING_LIMIT_MS)'))
+  const [told, again] = late.split('retry: () => {')
+  assert.match(told, /setDrawing\(\{ \.\.\.drawing, state: 'nothing', text: 'No drawing has arrived\.', $/)
+  assert.doesNotMatch(told, /setAIContext|onAIContextReady/, 'the page goes on listening')
+  assert.match(again, /tries\.current \+= 1\s+setAIContext\(null\)\s+onAIContextReady\?\.\(null\)\s+drawing\.retry\(\)/, 'Try again lets go of it first')
+  assert.equal(runner.match(/state: 'drawing'/g).length, runner.match(/state: 'drawing',.*retry: \(\) =>/g).length, 'each can be tried again')
+  const listener = read('imports/ui/components/ai/AIContentListener.jsx')
+  assert.match(listener, /else if \(doc\.nodeId && doc\.description\?\.trim\(\) !== ''\) \{\s+store\.set\(slateDrawing, null\)/, 'its first note takes the card away')
+})
+
 test('the page and the server use the rule', () => {
   const runner = read('imports/ui/components/ai/SlateAIRunner.jsx')
   assert.match(runner, /arrivingWords\(\{ slate, link: possibleInitialPrompt, kept: initialPromptValue \}\)/)

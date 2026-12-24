@@ -59,7 +59,11 @@ export default function SlateAIRunner({
     setDrawing({ shareId: slate.shareId, state: 'nothing', words, text, retry, ...(refusal && { refusal }) })
   }
 
+  // Try again after a drawing that never came: one that still comes then belongs to a try that was given up.
+  const tries = React.useRef(0)
+
   const handleWelcome = async (resp, userMessage = '') => {
+    const mine = tries.current
     if (resp?.operationPlan) {
       try {
         setRequestStatus('Applying those changes…')
@@ -169,6 +173,7 @@ export default function SlateAIRunner({
         // round-trip and whether the client load threw (and why).
         probe: `tpl=${resp.slateTemplateId || 'none'} loadOk=${templateLoaded}${templateLoadError ? ` err=${templateLoadError}` : ''}`,
       })
+      if (mine !== tries.current) return
       if (initResult?.abort) {
         // No conversation could start (e.g. template content missing, or the meter refused it).
         // Tell the user instead of spinning forever on a contentless request; a refusal by the
@@ -204,23 +209,32 @@ export default function SlateAIRunner({
 
   // What the agent chose to make, drawn; a fault on the way is said, never left as a slate that stays empty.
   async function draw(resp, words) {
-    setDrawing({ shareId: slate.shareId, state: 'drawing', words })
+    const mine = tries.current
+    setDrawing({ shareId: slate.shareId, state: 'drawing', words, retry: () => draw(resp, words) })
     try {
       await handleWelcome(resp, words)
     } catch (fault) {
       // eslint-disable-next-line no-console
       console.error('The drawing could not be started', fault)
+      if (mine !== tries.current) return
       saidNothing(words, 'Slatebox could not start this drawing.', { retry: () => draw(resp, words) })
     }
   }
 
-  // A drawing whose end never came (the server restarted, the connection was lost) is said too.
+  // A drawing whose end never came (the server restarted, the connection was lost) is said too. Only said: the page goes on
+  // listening, so a drawing that is only late is still drawn, and its first note takes the card away (AIContentListener.jsx).
+  // Trying again lets go of it: only one of the two is drawn.
   useEffect(() => {
     if (drawing?.state !== 'drawing' || drawing.shareId !== slate?.shareId) return undefined
     const late = setTimeout(() => {
-      setAIContext(null)
-      onAIContextReady?.(null)
-      saidNothing(drawing.words, 'No drawing has arrived.', { retry: drawing.retry })
+      setOutstandingAIRequests(false)
+      setRequestStatus(null)
+      setDrawing({ ...drawing, state: 'nothing', text: 'No drawing has arrived.', retry: () => {
+        tries.current += 1
+        setAIContext(null)
+        onAIContextReady?.(null)
+        drawing.retry()
+      } })
     }, DRAWING_LIMIT_MS)
     return () => clearTimeout(late)
   }, [drawing, slate])
@@ -307,9 +321,10 @@ export default function SlateAIRunner({
   }, [slate])
 
   async function ask(words) {
+    const mine = tries.current
     setOutstandingAIRequests(true)
     setRequestStatus('Understanding your request…')
-    setDrawing({ shareId: slate.shareId, state: 'drawing', words })
+    setDrawing({ shareId: slate.shareId, state: 'drawing', words, retry: () => ask(words) })
 
     let resp
     try {
@@ -319,6 +334,7 @@ export default function SlateAIRunner({
         initialPrompt: words,
         currentSlate: summarizeSlateForAI(slate),
       })
+      if (mine !== tries.current) return
       setOutstandingAIRequests(false)
       if (slate.shareId && resp.slateAid) {
         await Meteor.callAsync('slates.updateSettings', {
@@ -327,6 +343,7 @@ export default function SlateAIRunner({
         })
       }
     } catch (refused) {
+      if (mine !== tries.current) return
       // The welcome turn throws a refusal (its code, its words, the pay sheet's action): the slate's
       // chat already says it; here it is said once more with its way on (save your work, Pro, a balance).
       saidNothing(words, refused?.reason || 'Slatebox could not start this request.', {
