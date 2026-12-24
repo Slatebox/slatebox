@@ -13,7 +13,7 @@ import { createRequire } from 'node:module'
 import { randomBytes } from 'node:crypto'
 import { inflateRawSync } from 'node:zlib'
 import { expect, test } from '@playwright/test'
-import { closeAll, registeredUser } from './ddp-client.mjs'
+import { closeAll, connect, registeredUser } from './ddp-client.mjs'
 import { findDriver } from './rooms-mongo.mjs'
 import { b64, makeSigner, responseXml, signAssertion } from './fixtures/sso/fake-saml-idp.mjs'
 
@@ -169,10 +169,13 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   const otherId = await other.evaluate(() => window.Meteor.userId())
   const joined = await db.collection('users').findOne({ _id: otherId })
   expect(joined.orgId === owner.orgId || Boolean(joined.teams?.some((t) => t.orgId === owner.orgId)), 'joined through the sign-on').toBe(true)
-  // as the team page's window does it: what removing them does, then the removal with what it showed
-  const preview = await owner.person.call('organizations.removalPreview', otherId, owner.orgId)
+  // as the team page's window does it: what removing them does, then the removal with what it showed. The owner signs in
+  // again on a connection of their own (signing in through the sign-on ended the first one)
+  const ownerNow = await connect()
+  await ownerNow.login(owner.email, owner.person.password)
+  const preview = await ownerNow.call('organizations.removalPreview', otherId, owner.orgId)
   expect(preview.account, 'their account stays').toBe('kept')
-  await owner.person.call('organizations.removeMember', otherId, { teamId: owner.orgId, slateCount: preview.slateCount, account: preview.account, projectCount: preview.projects?.length ?? 0 })
+  await ownerNow.call('organizations.removeMember', otherId, { teamId: owner.orgId, slateCount: preview.slateCount, account: preview.account, projectCount: preview.projects?.length ?? 0 })
   await other.goto(`${ORIGIN}/`)
   await other.waitForFunction(() => Boolean(window.Meteor?.userId?.()), null, { timeout: 60000 })
   expect(await other.evaluate(() => window.Meteor.userId()), 'the second person is signed in').toBe(otherId)
