@@ -262,10 +262,11 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       installCache = { at: 0, value: null }
     },
     orgRecipesOff: async (orgId) => Boolean((await Organizations.findOneAsync({ _id: orgId }, { fields: { recipesOff: 1 } }))?.recipesOff),
-    // paused by the person, or waiting until they have looked at what is on the account (server/account-review)
+    // paused by the person, waiting until they have looked at what is on the account (server/account-review), or while
+    // the account is turned off (a company's directory): it goes on when it is turned on again
     async ownerPaused(userId) {
-      const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { 'profile.recipesPaused': 1, accountHold: 1 } })
-      return Boolean(user?.profile?.recipesPaused || user?.accountHold)
+      const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { 'profile.recipesPaused': 1, accountHold: 1, isDisabled: 1 } })
+      return Boolean(user?.profile?.recipesPaused || user?.accountHold || user?.isDisabled === true)
     },
     isMember: async (userId, orgId) => (await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId === orgId,
     isTeamAdmin: async (userId) => Boolean(await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id])),
