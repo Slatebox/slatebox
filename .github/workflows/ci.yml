@@ -86,7 +86,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+      # check-names.mjs parses the app with @babel/parser, resolved from web/app — but the app does
+      # not install here (its file: engine dep lives outside the checkout), so the parser and its
+      # three helpers are fetched on their own, pinned to the versions in web/app/package-lock.json,
+      # with no app build. check-names reads the app's source, which the checkout has; it needs only
+      # these four, reached through NODE_PATH. (Same lane as the app-lint job's ESLint tools.)
+      - name: Parser the name check needs (from the lock, not the app)
+        run: |
+          tools="$RUNNER_TEMP/name-check"
+          mkdir -p "$tools"
+          npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts \
+            @babel/parser@7.29.19 @babel/traverse@7.29.18 globals@13.24.0 confusing-browser-globals@1.0.11
       - name: Release script and changelog tests
+        env:
+          NODE_PATH: ${{ runner.temp }}/name-check/node_modules
         run: npm run test:release
       - name: Every test file is in a group
         run: npm run test:groups
