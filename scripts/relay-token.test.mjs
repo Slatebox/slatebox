@@ -316,7 +316,7 @@ test('init and refresh are rate limited per connection and per address', () => {
   }
 })
 
-test('the canvas names its address and asks after the guest is admitted; a slate\'s picture asks for read only', () => {
+test('the canvas names its address and asks after the guest is admitted; a slate\'s picture asks for nothing', () => {
   const canvas = app('imports/ui/pages/Canvas.jsx')
   const start = canvas.indexOf('onInitCollaboration: async (clientID) => {')
   const body = canvas.slice(start, canvas.indexOf('return userBaseData', start))
@@ -324,9 +324,8 @@ test('the canvas names its address and asks after the guest is admitted; a slate
   assert.match(body, /shareId: slateBase\.shareId,\s*routeKey: id,/)
   assert.match(body, /refreshWebsocketParams: async \(\) =>/)
   assert.match(body, /websocketRole: collaboratorDetails\.relayRole/)
-  const snap = app('imports/ui/components/SnapSlate.jsx')
-  assert.match(snap, /readOnly: true/)
-  assert.match(snap, /refreshWebsocketParams/)
+  // a picture asks for no token at all
+  assert.doesNotMatch(app('imports/ui/components/SnapSlate.jsx'), /collaborators\.init|onInitCollaboration/)
 })
 
 // ---------------------------------------------------------------- no token in the logs

@@ -48,8 +48,8 @@ test('a board drawn into the picture later is quiet too, and an unnamed picture 
 
 test('My slates names each card\'s picture after its slate, and the picture takes no focus or clicks', () => {
   const list = ui('DisplaySlates.jsx')
-  assert.match(list, /<Box role="img" aria-label=\{name\}[^>]*>\s*<Box inert=""[^>]*>\s*<SnapSlate slate=\{slate\}/)
-  assert.doesNotMatch(list, /aria-hidden="true" inert=""[^>]*>\s*<SnapSlate/)
+  assert.match(list, /<Box role="img" aria-label=\{name\}[^>]*>\s*<Box inert=""[^>]*>\s*<ListPicture slate=\{slate\}/)
+  assert.doesNotMatch(list, /aria-hidden="true" inert=""[^>]*>\s*<ListPicture/)
   // The card's picture quiets its parts (the panning preview, a canvas you can move, keeps them).
   assert.match(ui('SnapSlate.jsx'), /allowDrag \? undefined : stillPicture\(box\.current\)/)
 })

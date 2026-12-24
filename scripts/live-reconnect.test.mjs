@@ -46,8 +46,8 @@ test('stopped by the engine, it stays stopped', async (t) => {
 
 test('no room yet: nothing to do', () => { staysLive(null); staysLive({}) })
 
-test('the canvas and a slate\'s picture say so each time they renew', () => {
-  for (const path of ['pages/Canvas.jsx', 'components/SnapSlate.jsx']) {
+test('the canvas says so each time it renews', () => {
+  for (const path of ['pages/Canvas.jsx']) {
     const source = readFileSync(new URL(`../web/app/imports/ui/${path}`, import.meta.url), 'utf8')
     assert.match(source, /^import \{ staysLive \} from /m, path)
     assert.match(source, /refreshWebsocketParams: async \(\) => \{\s*staysLive\(/, path)

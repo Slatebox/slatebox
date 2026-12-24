@@ -24,6 +24,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - Security fixes: update as soon as you can.
 
+### Changed
+
+- **My slates, Team slates and projects show changes when you come back to the tab.** A slate saved since you left gets a
+  fresh picture. Your page, your filter and your place in the list stay.
+
 ### Fixed
 
 - **An agent's change stays when you open the slate again,** also when it was accepted from another page. This holds for

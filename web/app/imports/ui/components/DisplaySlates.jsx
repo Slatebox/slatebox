@@ -36,7 +36,7 @@ import EmptyState from './EmptyState'
 import { emptySlatesCopy, slateListView, SLATES_FAILED_COPY } from '../common/emptySlates.mjs'
 import usePhoneView from '../common/usePhoneView'
 import Title from './Title'
-import SnapSlate from './SnapSlate'
+import ListPicture from './ListPicture'
 import SlateMenu from './SlateMenu'
 import confirmService from '../common/confirm'
 import {
@@ -55,6 +55,7 @@ import { slateAuthorLabel } from './slateAuthorLabel.mjs'
 import { useProjectSlateChanges } from '../../api/client/projectSlateChanges'
 import AppPage, { PAGE_SPACE } from '../common/AppPage'
 import { SLATE_VISIBILITY_WORDS, slateVisibility } from '../common/slateVisibility.mjs'
+import { askOnReturn } from '../common/listAgain.mjs'
 
 export default function DisplaySlates({
   sentSlateMinimumPerPage,
@@ -155,9 +156,18 @@ export default function DisplaySlates({
     projectView?.nested,
   ])
 
+  // When the list was last asked for, and which asking the last one was: an answer to an earlier one is not put over it.
+  const askedAt = React.useRef(0)
+  const asking = React.useRef(0)
+  const askQuietly = React.useRef(null)
+
   useEffect(() => {
-    function getSlates() {
-      setLoading(true)
+    // quiet: the person is back at a list that stands there. It stays as it is, page, filter and scroll place too, until
+    // the answer is in, and if none comes.
+    function getSlates({ quiet = false } = {}) {
+      askedAt.current = Date.now()
+      const turn = ++asking.current
+      if (!quiet) setLoading(true)
       var slatePage = slateFilter.slatePage
       if (type != slateFilter.type) {
         slatePage = 1
@@ -178,6 +188,15 @@ export default function DisplaySlates({
           }),
         },
         (err, nextSlates) => {
+          if (quiet) {
+            if (turn !== asking.current || !nextSlates) return
+            setSlates(nextSlates.slates)
+            if (onSlatesLoaded) onSlatesLoaded(nextSlates.slates)
+            setSlateFilter((now) => ({ ...now, totalSlates: nextSlates.counts.total }))
+            setAnswer({ ok: true, total: nextSlates.counts.total })
+            if (type === 'mine' && Number.isInteger(nextSlates.counts.courseSlates)) setCourseCount(nextSlates.counts.courseSlates)
+            return
+          }
           if (nextSlates) {
             const allSlates = nextSlates.slates
             // console.log('got slates', allSlates)
@@ -205,8 +224,16 @@ export default function DisplaySlates({
     }
     if (Meteor.userId()) {
       getSlates()
+      askQuietly.current = () => getSlates({ quiet: true })
     }
   }, [invokeRerender])
+
+  // Back at the tab: the list is asked again, and the cards saved since are drawn again (ListPicture).
+  useEffect(() => {
+    const stop = askOnReturn({ doc: document, lastAsked: () => askedAt.current, ask: () => { if (Meteor.userId()) askQuietly.current?.() } })
+    // an answer that comes after the list has gone is for nobody
+    return () => { stop(); asking.current += 1 }
+  }, [])
 
   // A project's list stays live: when anyone adds, takes out, moves or renames a slate in it, list
   // it again (projects.slateChanges sends only a counter; the first answer is the list already shown).
@@ -561,7 +588,7 @@ export default function DisplaySlates({
                     {/* The thumbnail is one picture, named after the slate; its parts say nothing and take no focus or clicks. */}
                     <Box role="img" aria-label={name} sx={{ width: '100%', height: '100%' }}>
                       <Box inert="" sx={{ width: '100%', height: '100%' }}>
-                        <SnapSlate slate={slate} allowDrag={false} allowZoom={false} index={i} />
+                        <ListPicture slate={slate} index={i} />
                       </Box>
                     </Box>
                     <Box component="button" type="button" onClick={openSlate} aria-label={`Open ${name}`}

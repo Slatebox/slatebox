@@ -20,7 +20,8 @@ test('a slate\'s card draws its boards with the one renderer, not as notes', () 
   // A slate made before the card look keeps its boards' look (workshop-look.mjs cardsPredateLook).
   assert.match(snap, /drawSlateBoards\(snap\.v2 \?\? snap, ss, \{ plainCards: cardsPredateLook\(slate\) \}\)/)
   // The boards it drew go with the card.
-  assert.match(snap, /board\.destroy\(\)/)
+  assert.match(snap, /for \(const board of drawn\.current \?\? \[\]\) close\(board\)/)
+  assert.match(snap, /gone\.current = true\s+closeBoards\(\)/)
 })
 
 test('a draft is drawn by the same renderer as a draft', () => {

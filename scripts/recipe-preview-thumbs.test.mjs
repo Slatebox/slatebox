@@ -83,7 +83,7 @@ test('every preview card draws into an element of its own, even though no previe
 test('the wizard draws each card from previewCards, with no collaboration room, and captions it from previewCaption', () => {
   const shown = read('enterprise/client/recipes/install/steps/PreviewShown.jsx')
   assert.match(shown, /const slates = previewCards\(preview\)/)
-  assert.match(shown, /<SnapSlate slate=\{s\.slate\} allowDrag=\{false\} allowZoom=\{false\} disableCollab index=\{i\} \/>/)
+  assert.match(shown, /<SnapSlate slate=\{s\.slate\} allowDrag=\{false\} allowZoom=\{false\} index=\{i\} \/>/)
   assert.doesNotMatch(shown, /preview\.slates \|\| \[\]/, 'never the raw slates, which share one element')
   assert.equal((shown.match(/\{previewCaption\(s\)\}/g) || []).length, 2, 'phone list and computer cards')
   // SnapSlate itself never names two pictures slate_undefined: one with no shareId gets an id of its own

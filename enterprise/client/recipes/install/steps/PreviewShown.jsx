@@ -36,7 +36,7 @@ export default function PreviewShown({ preview, githubUrl = null }) {
             {slates.map((s, i) => (
               <Box key={`${s.role}:${s.key || s.name}`} sx={{ display: 'grid', gap: 0.5 }}>
                 <Box role="img" aria-label={s.name} sx={{ height: 160, border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
-                  <Box inert="" sx={{ width: '100%', height: '100%' }}><Suspense fallback={null}><SnapSlate slate={s.slate} allowDrag={false} allowZoom={false} disableCollab index={i} /></Suspense></Box>
+                  <Box inert="" sx={{ width: '100%', height: '100%' }}><Suspense fallback={null}><SnapSlate slate={s.slate} allowDrag={false} allowZoom={false} index={i} /></Suspense></Box>
                 </Box>
                 <Typography fontWeight={650} noWrap>{s.name}</Typography>
                 <Typography variant="caption" color="text.secondary">{previewCaption(s)}</Typography>
