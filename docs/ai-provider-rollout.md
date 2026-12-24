@@ -13,16 +13,15 @@ before it goes live.
 
 ## Current defaults
 
-| Feature | Primary | Fallback | Evidence |
-| --- | --- | --- | --- |
-| Presentation planning | DeepInfra DeepSeek V3 | Anthropic Claude 3.5 Sonnet | Tool schema and live anonymous presentation generation, refresh, and playback passed on test. |
-| Welcome chat | DeepInfra Qwen3-235B Instruct | DeepInfra DeepSeek V3.1 Terminus | Production-sized browser traffic exposed V3.2 setIntention timeouts. Qwen then passed three complete routing, tool-shape, instruction-length, latency, and bounded-retry gate runs. |
-| Automatic layout | Anthropic Claude 3.5 Sonnet | None | DeepSeek V3 and V3.2 each left two collisions in the live layout gate, so promotion is blocked on quality. |
+The repo ships one built-in default, `BUILTIN_DEFAULT` in
+`web/app/server/ai-control/provider-presets.mjs`: Meta's Muse Ember answers every
+part of Slatebox that nothing else is set for. The repo pins no per-feature primary
+or fallback.
 
-Welcome is the only feature that opts into provider-normalized plain-text
-responses. Its tool calls remain strict JSON, and `setIntention` additionally
-requires a 150-word downstream brief with at most two same-provider retries.
-All structured generation paths continue to reject and retry invalid JSON.
+On Cloud, administrators bind other models and providers per feature in AI control,
+and may set a fallback a part asks once when its own model fails. Those live choices
+belong to the running server's settings, not to this repo, so they are not listed
+here.
 
 ## Re-run the live gates
 
