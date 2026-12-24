@@ -4,6 +4,7 @@
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
 import { allWhoLeft, cameBack, leavesHere, leftHere } from '../common/left-here.mjs'
+import { forgetOwedTo } from '../common/guest-owed.mjs'
 import { idIsOf, memoryBackend, offlineSlates, slateOfId } from '../common/offline-slates.mjs'
 import { dropPaintedName, ownSlateNames } from '../common/own-slate-names.mjs'
 import { holdInstallOffer } from '../common/install-app.mjs'
@@ -189,6 +190,7 @@ const unask = (userId) => { const { [userId]: _gone, ...rest } = askNote(); setA
 
 /** The account is gone (deleted, or its school is deleting it): everything this device keeps of it goes, waiting changes too. */
 async function forgetGoneAccount(userId) {
+  try { forgetOwedTo(window.localStorage, userId) } catch { /* Storage is blocked. */ }
   await deviceSlates.forgetPerson(userId)
   forgetWorker()
 }
@@ -295,7 +297,7 @@ export function sweepCopies() {
     sweeping = false
     const user = Meteor.user()
     // (written by a tab that was closed before it could look again)
-    allWhoLeft().forEach(userId => { deviceSlates.forgetPerson(userId).catch(() => {}) })
+    allWhoLeft().forEach(userId => { deviceSlates.forgetPerson(userId).catch(() => {}); forgetOwedTo(window.localStorage, userId) })
     deviceSlates.keepOnlyFor(deviceUserId(), { member: user?.isAnonymous === false && Meteor.userId() === deviceUserId() }).catch(() => {})
   }
   atIdle(sweep)

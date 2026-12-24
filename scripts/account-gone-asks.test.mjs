@@ -17,7 +17,7 @@ registerHooks({ resolve(s, c, next) {
   return next(s, c)
 } })
 const store = new Map()
-const localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) }
+const localStorage = { get length() { return store.size }, key: i => [...store.keys()][i] ?? null, getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) }
 globalThis.window = { localStorage, addEventListener() {} }
 globalThis.document = { addEventListener() {}, querySelector: () => null }
 globalThis.indexedDB = {}
@@ -30,6 +30,7 @@ let clock = Date.UTC(2026, 11, 23)
 Date.now = () => clock
 const { memoryBackend, offlineSlates } = await import('../web/app/imports/api/common/offline-slates.mjs')
 const device = await import('../web/app/imports/api/client/offlineDevice.js')
+const { owe, owedTo } = await import('../web/app/imports/api/common/guest-owed.mjs')
 const wait = ms => new Promise(r => setTimeout(r, ms))
 const slate = t => ({ options: { id: 's', name: 'Plan' }, nodes: [{ options: { id: 'a', text: t } }] })
 const DAY = 24 * 60 * 60 * 1000
@@ -84,6 +85,21 @@ test('archived first (asked: not gone), deleted 30 days later: asked again on a 
   assert.deepEqual(asked, ['ann', 'ann'], 'asked again on the next page after a day')
   assert.equal(await left(b, 'ann'), 0)
   assert.deepEqual(note(), {}, 'off the list once gone')
+})
+
+test('an account that is gone is owed no guest\'s slates any more; one that is not gone still is', async () => {
+  fresh()
+  for (const id of ['ann', 'ben']) { await write(id); owe(localStorage, { from: `guest-of-${id}`, token: `t-${id}`, to: id, now: clock }) }
+  goneIds.add('ann')
+  await device.settleGoneAsks()
+  assert.deepEqual([owedTo(localStorage, 'ann', clock).length, owedTo(localStorage, 'ben', clock).length], [0, 1])
+})
+
+test('Sign out forgets the slates kept here, not the guests written down for somebody else or for nobody yet', async () => {
+  fresh()
+  owe(localStorage, { from: 'g1', token: 't1', to: 'ben', now: clock }); owe(localStorage, { from: 'g2', token: 't2', now: clock })
+  await device.forgetDevice()
+  assert.deepEqual([...store.keys()].filter((key) => key.startsWith('slatebox:guest-owed:')).sort(), ['slatebox:guest-owed:g1', 'slatebox:guest-owed:g2'])
 })
 
 test('everyone something is kept for is asked about, not only the last five', async () => {

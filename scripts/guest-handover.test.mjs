@@ -51,6 +51,18 @@ test('nothing moves for a member\'s token, a stale token, a guest caller, or no 
   assert.deepEqual(w.users.g1.tokens, ['h:guest-token'])
 })
 
+test('asked again after it was done: only the member it went to hears so, and nothing moves', async () => {
+  const w = world()
+  w.deps.findHandedOver = async (id, to) => (w.users[id]?.isAnonymous && w.users[id].handedOverTo === to ? { _id: id } : null)
+  w.users.m2 = { _id: 'm2', isAnonymous: false, tokens: [] }
+  const ask = (memberId, guestId, guestToken = 'guest-token') => handOverGuest(w.deps, { memberId, guestToken, guestId })
+  assert.equal((await ask('m1', 'g1')).moved, 2)
+  assert.deepEqual(await ask('m1', 'g1'), { moved: 0, reason: 'done', from: 'g1' })
+  assert.deepEqual(await ask('m2', 'g1'), { moved: 0, reason: 'no-guest' })
+  assert.deepEqual(await ask('m1', 'g2'), { moved: 0, reason: 'no-guest' }, 'a guest that went nowhere is not told of, and stays')
+  assert.deepEqual(w.slates.map(s => s.userId), ['m1', 'm1', 'm1', 'other'])
+})
+
 test('the page says what came over, and nothing when nothing did', () => {
   assert.equal(handedOverText(0), null)
   assert.equal(handedOverText(undefined), null)
@@ -74,7 +86,7 @@ test('every sign-in page hands the guest over, and the server method is wired an
   assert.match(client, /if \(isMember\(Meteor\.user\(\)\)\) return null/)
   const server = app('server/methods/guest-handover.js')
   assert.match(server, /check\(guestToken, String\)/)
-  assert.match(server, /handOverGuest\(deps, \{ memberId: this\.userId, guestToken \}\)/)
+  // (who asks, the session and the guest given: account-private-rows.test.mjs runs the method itself)
   assert.match(server, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.users\.handOverGuest/)
   for (const collection of ['Slates', 'SlateSnapshots', 'SlatePresentations', 'SlatePresentationConversations', "SlateAccess, 'owningUserId'", "SlateTrash, 'userId', \\['slate.userId'\\]"])
     assert.match(server, new RegExp('reassign\\(' + collection))

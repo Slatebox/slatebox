@@ -5,6 +5,8 @@ import { Tracker } from 'meteor/tracker'
 import { useLocation, useNavigationType } from '../../ui/router'
 import { cameBack, leavesHere, leftHere } from '../common/left-here.mjs'
 import { askIfGone, deviceSlates, deviceUserId, endSession, forgetDevice, forgetNames, getOpenPage, ownNames, stopKeeping, sweepCopies } from './offlineDevice'
+import { bringOwed, owedTokens } from './guest-handover'
+import { forgetOwedTo, forgetUnsaid } from '../common/guest-owed.mjs'
 import { forgetPlace } from '../common/signin-place.mjs'
 import { forgetHeard } from '../common/workshop-notice.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
@@ -35,24 +37,29 @@ const within = (ms, work, otherwise) => {
 const unsavedHere = () => within(LOOK_LIMIT_MS, async () => Boolean(getOpenPage()?.changed() || (await deviceSlates.waitingFor(Meteor.userId())).length), false)
 
 const ASK = 'You have changes that are not saved yet. Signing out deletes them from this browser.'
-async function askToLeave() {
+// (a guest's slates that did not come over yet: guest-owed.mjs)
+const OWED = 'What you made as a guest is not in your account yet. Signing out now leaves it behind.'
+async function askToLeave(message) {
   let dialog
   try { dialog = await Promise.all([import('../../ui/common/confirm'), import('../../ui/common/muiThemes')]) } catch {
     // (no connection, and the dialog's code was never loaded here)
-    return window.confirm(ASK) // eslint-disable-line no-alert
+    return window.confirm(message) // eslint-disable-line no-alert
   }
   const [{ default: confirmService }, { default: theme }] = dialog
-  return await confirmService.show({ theme, title: 'Sign out?', message: ASK,
+  return await confirmService.show({ theme, title: 'Sign out?', message,
     actionItems: [{ key: 'stay', label: 'Stay signed in', return: false }, { key: 'signout', label: 'Sign out', return: true }] }) === true
 }
 
 async function mayLeave() {
-  if (!await unsavedHere()) return true
-  if (Meteor.status().connected && navigator.onLine !== false) {
+  const online = Meteor.status().connected && navigator.onLine !== false
+  if (online && owedTokens().length) await within(SAVE_LIMIT_MS, bringOwed)
+  let unsaved = await unsavedHere()
+  if (unsaved && online) {
     await within(SAVE_LIMIT_MS, async () => (await import('./offlineCanvas')).sendAllKept())
-    if (!await unsavedHere()) return true
+    unsaved = await unsavedHere()
   }
-  return askToLeave()
+  const why = [owedTokens().length && OWED, unsaved && ASK].filter(Boolean)
+  return !why.length || askToLeave(why.join(' '))
 }
 
 // The account menu's Sign out (on wide screens and in the phone's sheet).
@@ -70,6 +77,7 @@ async function signOutNow() {
   leavesHere(deviceUserId())
   stopKeeping()
   forgetDrafts()
+  forgetOwedTo(storage(), Meteor.userId())
   try { forgetPlace(window.sessionStorage) } catch { /* storage is blocked */ }
   forgetHeard(() => window.sessionStorage)
   // (first, and with no server: the names are gone even when this page is closed before the rest)
@@ -106,6 +114,7 @@ export function logoutQuietly(callback) {
  * stay. Only theirs: what waits here for others is not this person's to clear. */
 export const signOutHere = async ({ forget = false } = {}) => {
   if (forget && !await mayLeave()) return false
+  if (forget) { forgetOwedTo(storage(), deviceUserId()); forgetUnsaid(storage()) }
   staying = true
   const id = deviceUserId()
   if (forget) leavesHere(id)

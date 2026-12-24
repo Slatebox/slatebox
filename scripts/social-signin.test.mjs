@@ -234,7 +234,7 @@ test('a guest who continues with a provider brings their slates and where they c
 
 test('the page hands the guest over after a provider\'s sign-in, popup or redirect', () => {
   const client = read('imports/api/client/social-signin.js')
-  assert.match(client, /rememberSocialStart\(storage\(\), \{ service, guestToken: sessionToHandOver\(\), next \}\)/)
+  // (what the button writes down: guest-reload.test.mjs presses it)
   assert.match(client, /Accounts\.onLogin\(/)
   assert.match(client, /if \(!isMember\(user\)\) return/)
   assert.match(client, /handOverGuest\(started\.guestToken\)/)

@@ -12,6 +12,7 @@
 // deps: {
 //   hashToken(token) -> hashed resume token (Accounts._hashLoginToken)
 //   findGuest(hashedToken) -> { _id } of an account with isAnonymous: true holding that token, or null
+//   findHandedOver?(guestId, memberId) -> { _id } of a guest whose slates went to this member before, or null
 //   findMember(memberId) -> { _id, isAnonymous, orgId } or null
 //   moves: [{ name, move(fromId, toId) -> count }]   (each collection's update, in order)
 //   endGuestSession(guestId, memberId) -> void   (removes the guest's resume tokens, marks where it went)
@@ -21,11 +22,17 @@
 //                     account's row lists the guest, so the funnel joins up: server/growth/funnel-core.mjs handOver)
 //   log(entry) -> void   (the server's log: the two ids and the counts)
 // }
-export async function handOverGuest(deps, { memberId, guestToken }) {
+// `guestId`: the page asks again and says which guest it was: when that guest went to this very member before, only the answer
+// was lost, and the page may bring that guest's changes on the device along.
+export async function handOverGuest(deps, { memberId, guestToken, guestId = null }) {
   if (typeof guestToken !== 'string' || !guestToken || guestToken.length > 200) return { moved: 0, reason: 'no-guest' }
   const member = memberId ? await deps.findMember(memberId) : null
   if (!member || member.isAnonymous !== false) return { moved: 0, reason: 'not-member' }
   const guest = await deps.findGuest(deps.hashToken(guestToken))
+  if (!guest && guestId) {
+    const before = await deps.findHandedOver?.(guestId, member._id)
+    if (before) return { moved: 0, reason: 'done', from: before._id }
+  }
   if (!guest || guest._id === member._id) return { moved: 0, reason: 'no-guest' }
   const counts = {}
   let moved = 0

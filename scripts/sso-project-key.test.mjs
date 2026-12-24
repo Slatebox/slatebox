@@ -24,7 +24,7 @@ const SOURCES = {
   'meteor/service-configuration': "export const ServiceConfiguration = { ConfigError: Error, configurations: { findOne: ({ service }) => ({ service, clientId: 'c', loginStyle: 'redirect' }) } }",
   'meteor/oauth': `export const OAuth = { _loginStyle: (service, config, options) => options.loginStyle, _redirectUri: (service) => 'https://slate.example/_oauth/' + service,
     _stateParam: (...of) => globalThis.__sso.stateParam(...of), launchLogin: ({ loginUrl }) => { globalThis.__sso.sent.push(loginUrl) } }`,
-  './guest-handover': 'export const handOverGuest = () => null; export const sessionToHandOver = () => null',
+  './guest-handover': 'export const handOverGuest = () => null; export const guestHere = () => null; export const sessionToHandOver = () => null; export const owedTokens = () => []; export const bringOwed = () => null',
   'meteor/accounts-base': `export const Accounts = { loginServicesConfigured: () => false, onLogin() {}, onLoginFailure() {}, oauth: { registerService() {}, credentialRequestCompleteHandler: (fn) => fn }, callLoginMethod: (o) => { globalThis.__sso.asked.push(o.methodArguments[0]); o.userCallback(globalThis.__sso.refuse) } }`,
   '../../api/client/offlineDevice': 'export const getOpenPage = () => null',
   '../router': `export const useSearchParams = () => [new URLSearchParams(globalThis.__sso.at.search)]; export const useNavigate = () => globalThis.__sso.navigate; export const useLocation = () => globalThis.__sso.at; export const Navigate = ({ to }) => { globalThis.__sso.gate(to); return null }`,

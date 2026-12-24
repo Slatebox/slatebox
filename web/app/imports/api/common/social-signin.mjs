@@ -275,10 +275,10 @@ export function clientIdProblem(service, clientId) {
 export const SOCIAL_START_KEY = 'slatebox.socialSignIn'
 export const SOCIAL_START_MS = 15 * 60 * 1000
 
-export function rememberSocialStart(storage, { service, guestToken = null, next = '/', now = Date.now() }) {
+export function rememberSocialStart(storage, { service, guestToken = null, guest = false, next = '/', now = Date.now() }) {
   if (!isSocialService(service)) return false
   try {
-    storage?.setItem(SOCIAL_START_KEY, JSON.stringify({ service, guestToken: typeof guestToken === 'string' && guestToken ? guestToken : null, next: safeNext(next), at: now }))
+    storage?.setItem(SOCIAL_START_KEY, JSON.stringify({ service, guestToken: typeof guestToken === 'string' && guestToken ? guestToken : null, ...(guest && { guest: true }), next: safeNext(next), at: now }))
     return true
   } catch {
     return false
@@ -302,6 +302,12 @@ export function takeSocialStart(storage, { now = Date.now() } = {}) {
   } catch {
     return null
   }
+}
+
+/** The session this tab's last start would bring along, however long the provider took (without taking it), and whether the page
+ * knew it for a guest's: { token, guest }. */
+export function startedSession(storage) {
+  try { const entry = JSON.parse(storage?.getItem(SOCIAL_START_KEY) || 'null'); return { token: entry?.guestToken || null, guest: entry?.guest === true } } catch { return { token: null, guest: false } }
 }
 
 /** Whether this tab has a fresh sign-in under way (without taking it). */

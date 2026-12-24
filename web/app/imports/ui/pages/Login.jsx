@@ -149,7 +149,8 @@ export default function Login() {
     if (text) setGlobalMessage({ visible: true, text, severity: 'success', autoHide: 8000 })
   }
   const passkeySignedIn = () => signedIn(guestSession)
-  const passkeyFailed = (text) => setGlobalMessage({ visible: true, text, severity: 'error', autoHide: 10000 })
+  // (the next try brings the guest along as this one did)
+  const passkeyFailed = (text) => { sessionToHandOver(); setGlobalMessage({ visible: true, text, severity: 'error', autoHide: 10000 }) }
 
   const performLogin = (e) => {
     e.preventDefault()
@@ -163,6 +164,7 @@ export default function Login() {
       sending.current = false
       setSigningIn(false)
       if (err) {
+        sessionToHandOver() // (a passkey next brings the guest along too)
         setGlobalMessage({
           visible: true,
           text: `That email and password don’t match. Try again, or reset your password.`,

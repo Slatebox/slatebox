@@ -97,7 +97,7 @@ meteor.mock('meteor/accounts-base', { Accounts: { loginServicesConfigured: () =>
 meteor.mock('meteor/service-configuration', { ServiceConfiguration: { configurations: { findOne: () => null } } })
 meteor.mock('meteor/meteor', { Meteor: Object.fromEntries(['Google', 'Github', 'Microsoft'].map((name) => [`loginWith${name}`, (options) => { asked.push(options) }])) })
 meteor.mock('imports/api/client/microsoft-signin', {})
-meteor.mock('imports/api/client/guest-handover', { handOverGuest() {}, sessionToHandOver() {} })
+meteor.mock('imports/api/client/guest-handover', { bringOwed() {}, guestHere: () => null, handOverGuest() {}, owedTokens: () => [], sessionToHandOver() {} })
 let address = null
 beforeEach(() => {
   asked.length = 0

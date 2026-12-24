@@ -216,6 +216,17 @@ const guestRows = async (guestId) => {
   return left
 }
 
+test('the hand-over asked for again: only the account the guest went to hears that it was done, and nothing moves', async () => {
+  await asAGuestFirst()
+  await db.users.updateOne({ _id: 'other' }, { $set: { isAnonymous: false } })
+  const again = (userId, guestId) => meteor.call('users.handOverGuest', { ...as(userId), unblock() {}, async setUserId() {} }, 'tok', guestId)
+  assert.deepEqual(await again(GOING, 'guest'), { moved: 0, reason: 'done', from: 'guest' })
+  for (const [who, guestId] of [['other', 'guest'], [GOING, 'guest-of-other'], [GOING, 'guest-now'], [GOING, 'other'], [GOING, null], [GOING, undefined]])
+    assert.deepEqual(await again(who, guestId), { moved: 0, reason: 'no-guest' }, `${who} ${guestId}`)
+  await assert.rejects(again(GOING, { $ne: null }))
+  assert.equal((await db.slates.findOne({ _id: 's-guest' })).userId, GOING)
+})
+
 test('what a person made as a guest, before they signed in, goes with their account; other guests\' stays', async () => {
   await asAGuestFirst()
   assert.equal(await meteor.call('users.delete', as(GOING)), true)

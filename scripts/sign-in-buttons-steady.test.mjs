@@ -31,7 +31,7 @@ meteor.mock('meteor/accounts-base', { Accounts: { loginServicesConfigured: () =>
 meteor.mock('meteor/service-configuration', { ServiceConfiguration: { configurations: { findOne: ({ service }) => { dep.depend(); return docs.find((d) => d.service === service) } } } })
 meteor.mock('meteor/meteor', { Meteor: { loginWithGoogle() {}, loginWithGithub() {}, loginWithMicrosoft() {} } })
 meteor.mock('imports/api/client/microsoft-signin', {})
-meteor.mock('imports/api/client/guest-handover', { handOverGuest() {}, sessionToHandOver() {} })
+meteor.mock('imports/api/client/guest-handover', { bringOwed() {}, guestHere: () => null, handOverGuest() {}, owedTokens: () => [], sessionToHandOver() {} })
 
 let copies = 0
 /** The page as served with these providers, and what it shows from then on. */

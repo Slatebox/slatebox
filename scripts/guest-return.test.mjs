@@ -46,12 +46,12 @@ const Meteor = {
   user: () => user, userId: () => user?._id ?? null, loginWithGoogle() {},
   callAsync: (name, given) => { const as = user._id; asked.push(name); const answer = line.then(() => methods[name](as, given)); line = answer.catch(() => {}); return answer },
 }
-meteor.mock('meteor/tracker', { Tracker: { Dependency: class { depend() {} changed() {} }, autorun: (fn) => { const c = { stop() { running.delete(run) } }; const run = () => fn(c); running.add(run); run(); return c } } })
+meteor.mock('meteor/tracker', { Tracker: { nonreactive: (fn) => fn(), Dependency: class { depend() {} changed() {} }, autorun: (fn) => { const c = { stop() { running.delete(run) } }; const run = () => fn(c); running.add(run); run(); return c } } })
 meteor.mock('meteor/accounts-base', { Accounts: { loginServicesConfigured: () => false, _storedLoginToken: () => 'guest-token', onLogin: (fn) => hooks.push(fn), onLoginFailure() {} } })
 meteor.mock('meteor/service-configuration', { ServiceConfiguration: { configurations: { findOne: () => null } } })
 meteor.mock('meteor/meteor', { Meteor })
 meteor.mock('imports/api/client/microsoft-signin', {})
-meteor.mock('imports/api/client/offlineDevice', { deviceSlates: { handOver: () => device } })
+meteor.mock('imports/api/client/offlineDevice', { deviceSlates: { handOver: () => device }, deviceUserId: () => user?._id ?? null })
 const store = () => { const kept = new Map(); return { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) } }
 globalThis.window = { sessionStorage: store() }
 globalThis.localStorage = store()
@@ -146,12 +146,13 @@ test('with no hand-over the answer stands at once, asked for once: any slate, a 
 })
 
 test('a hand-over that never ends holds the page 10 seconds at most: a storage that does not answer, a guest flag that does not come', async () => {
+  let answers = () => {}
   const soon = async () => { for (let i = 0; i < 20; i += 1) await new Promise((resolve) => { setImmediate(resolve) }) } // eslint-disable-line no-await-in-loop
   mock.timers.enable({ apis: ['setTimeout'] })
   try {
     for (const [who, stuck, answer] of [[{ _id: 'm1', isAnonymous: false }, true, 'EDIT'], [{ _id: 'm1' }, false, undefined]]) {
       reset(); startedHere()
-      if (stuck) device = new Promise(() => {})
+      if (stuck) device = new Promise((resolve) => { answers = resolve })
       user = who
       let told = false
       const page = opens('mine'); page.then(() => { told = true })
@@ -171,6 +172,8 @@ test('a hand-over that never ends holds the page 10 seconds at most: a storage t
       await soon()
       assert.equal(told, true)
       running.clear()
+      answers()
+      await soon()
     }
   } finally { mock.timers.reset() }
   assert.equal(COMING_OVER_MS, 10000)
@@ -184,5 +187,19 @@ test('an open page that is told it may not have the slate asks after the hand-ov
   const page = look(Meteor, CONSTANTS, onceHandedOver, 'mine')
   signedIn()
   assert.equal((await page)?.accessLevel, 'EDIT')
-  assert.match(part('if (!lostWorkshop) return undefined', '[lostWorkshop, id]'), /const since = Date\.now\(\)\n\s+try \{ found = await onceHandedOver\(since, await openNow\(\), openNow\) \}/)
+  // and a board that says it may not be had: the page leaves only when the slate is not theirs after it either
+  const lost = async (id) => {
+    let left = false
+    await new AsyncFunction('Meteor', 'CONSTANTS', 'onceHandedOver', 'id', 'wordsKept', 'leaveWithoutAccess', `${withOpenNow}
+      const active = true
+      ${part("      let found\n      const since", '    }, 600)')}`)(Meteor, CONSTANTS, onceHandedOver, id, async () => {}, () => { left = true })
+    return left
+  }
+  for (const [id, leaves] of [['mine', false], ['theirs', true]]) {
+    reset(); startedHere()
+    user = { _id: 'm1', isAnonymous: false }
+    const gone = lost(id)
+    signedIn()
+    assert.equal(await gone, leaves, id)
+  }
 })

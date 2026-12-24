@@ -168,7 +168,12 @@ is a student account.
   storage can. On a shared computer, sign out. Edits nobody came back for go after 30 days, whoever made them, the next
   time someone else signs in to an account in that browser.
 - A slate the server refuses, or one that was deleted, goes from this browser too, unless edits to it wait.
-- A guest who signs in to an account takes the waiting edits along with the slates, however they sign in.
+- A guest who signs in to an account takes the waiting edits along with the slates, however they sign in. When the page is
+  closed or reloaded before they came over, the next page of that same account brings them, for 30 days; after that they
+  stay with the guest, and nothing says so. Signing out before they came over asks first.
+- When it is not certain that the guest and the person signing in are the same (a sign-in that did not start from the
+  guest's own page), nothing is moved and nothing is said. The guest's session stays in this browser for 30 days, also after
+  Sign out, unless someone goes on with a class's sign-in card. A sign-in from a school's LMS keeps nothing of a guest.
 - The server never puts a private slate's name in a page. A private, a missing, a deleted, a password-protected and an
   ended slate get the same page, and a script in it reads this browser's own list.
 - Inside another site's page (an embed), nothing is installed.

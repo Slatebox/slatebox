@@ -26,6 +26,7 @@ import TextField from '@mui/material/TextField'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import promisify from '../../api/client/promisify'
 import { forgetOwnName } from '../../api/client/offlineDevice'
+import { onceHandedOver } from '../../api/client/coming-over.mjs'
 import CONSTANTS from '../../api/common/constants'
 import { designHere } from '../../api/common/design/flag.mjs'
 import getUserName from '../../api/common/getUserName'
@@ -200,6 +201,8 @@ export default function DisplaySlates({
             return
           }
           waiting.current = false
+          // (a guest who just signed in: what they made may have become the account's after this was asked)
+          if (!quiet) onceHandedOver(askedAt.current, null, () => askQuietly.current?.())
           if (quiet) {
             if (!nextSlates) return
             setSlates(nextSlates.slates)

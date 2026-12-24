@@ -2,7 +2,7 @@
 // come with them (the rules: imports/api/common/guest-handover.mjs; the page: imports/api/client/guest-handover.js).
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
-import { check } from 'meteor/check'
+import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Slates, SlateAccess, SlateSnapshots, SlatePresentations, SlatePresentationConversations } from '../../imports/api/common/models'
@@ -20,6 +20,7 @@ const deps = {
   // eslint-disable-next-line no-underscore-dangle
   hashToken: token => Accounts._hashLoginToken(token),
   findGuest: hashedToken => Meteor.users.findOneAsync({ isAnonymous: true, 'services.resume.loginTokens.hashedToken': hashedToken }, { fields: { _id: 1 } }),
+  findHandedOver: (guestId, memberId) => Meteor.users.findOneAsync({ _id: guestId, isAnonymous: true, handedOverTo: memberId }, { fields: { _id: 1 } }),
   findMember: memberId => Meteor.users.findOneAsync({ _id: memberId }, { fields: { _id: 1, isAnonymous: 1, orgId: 1 } }),
   moves: [
     { name: 'slates', move: reassign(Slates) },
@@ -51,9 +52,10 @@ const deps = {
 }
 
 Meteor.methods({
-  async [CONSTANTS.methods.users.handOverGuest](guestToken) {
+  async [CONSTANTS.methods.users.handOverGuest](guestToken, guestId) {
     check(guestToken, String)
-    return handOverGuest(deps, { memberId: this.userId, guestToken })
+    check(guestId, Match.Maybe(String))
+    return handOverGuest(deps, { memberId: this.userId, guestToken, guestId })
   },
 })
 

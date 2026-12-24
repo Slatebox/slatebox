@@ -12,7 +12,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { ServiceConfiguration } from 'meteor/service-configuration'
 import { Tracker } from 'meteor/tracker'
 import './microsoft-signin'
-import { handOverGuest, sessionToHandOver } from './guest-handover'
+import { bringOwed, guestHere, handOverGuest, owedTokens, sessionToHandOver } from './guest-handover'
 import { comingOver } from './coming-over.mjs'
 import { isMember } from '../common/account-kind.mjs'
 import { PROVIDERS, SOCIAL_SERVICES, chooseLoginStyle, inAppBrowser, SERVED_WAIT_MS, isSocialService, rememberSocialStart, shownProviders, socialErrorText, socialStartPending, takeSocialStart } from '../common/social-signin.mjs'
@@ -84,7 +84,7 @@ export function onSocialSignIn(fn) {
 export function startSocialSignIn(provider, { next = '/', phone = false, onError = null } = {}) {
   const service = provider?.service
   if (!isSocialService(service) || typeof Meteor[LOGIN[service]] !== 'function') return
-  rememberSocialStart(storage(), { service, guestToken: sessionToHandOver(), next })
+  rememberSocialStart(storage(), { service, guestToken: sessionToHandOver(), guest: Boolean(guestHere()), next })
   const loginStyle = chooseLoginStyle(provider.loginStyle, { phone: phone || touchPhone(), standalone: standalone(), inAppBrowser: inAppBrowser(navigator.userAgent) })
   const ended = (error) => {
     if (error && typeof onError === 'function') { try { onError(error) } catch { /* the caller's own */ } }
@@ -110,12 +110,14 @@ export function startSocialSignIn(provider, { next = '/', phone = false, onError
   }
 }
 
-// A provider's login that worked: once the account is here as a member, bring the guest's slates.
+// A provider's login that worked: once the account is here as a member, bring the guest's slates. A session taken up again
+// brings what an earlier page of theirs did not finish (guest-owed.mjs).
 Accounts.onLogin(({ type } = {}) => {
-  if (!isSocialService(type)) return
-  const started = takeSocialStart(storage())
+  const social = isSocialService(type), owed = owedTokens().length > 0
+  if (!social && !(type === 'resume' && owed)) return
+  const started = social ? takeSocialStart(storage()) : null
   // (a page that asks for their slate before this is over asks again after it: coming-over.mjs)
-  const over = started?.guestToken ? comingOver() : () => {}
+  const over = started?.guestToken || owed ? comingOver() : () => {}
   // a synchronous tracker (a tracker reads nothing after an await); the hand-over runs once it has stopped
   Tracker.autorun((computation) => {
     const user = Meteor.user()
@@ -126,8 +128,10 @@ Accounts.onLogin(({ type } = {}) => {
     computation.stop()
     if (!isMember(user)) return
     rememberSignedIn(globalThis.localStorage)
-    const handOver = started?.guestToken ? handOverGuest(started.guestToken) : Promise.resolve(null)
-    handOver.finally(over).then((text) => report({ ok: true, service: type, next: started?.next || null, text, severity: 'success' }))
+    const now = started?.guestToken ? handOverGuest(started.guestToken) : null
+    Promise.all([now, bringOwed()]).then((said) => said.find(Boolean) ?? null).finally(over).then((text) => {
+      if (social || text) report({ ok: true, service: social ? type : null, next: started?.next || null, text, severity: 'success' })
+    })
   })
 })
 
