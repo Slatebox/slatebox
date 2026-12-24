@@ -22,8 +22,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **Speaker notes stay with their step** when a board's cards move, or when you add a note to the slate or take one off it.
 - Removing someone from a team no longer deletes their account or the slates they made outside it.
 - The Leave team window says that the slates made in the team, private ones too, go to its owner; afterwards it says "You left" and the team's name.
+- Someone who isn't in a team can be invited again, also where people can be in one team only.
+- The link in an invitation mail asks you to sign in first and then shows your invitation, also after "Forgot password?".
 
 ## [2.70.19] - 2026-12-24
 
