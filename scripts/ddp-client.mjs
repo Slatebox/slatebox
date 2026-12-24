@@ -7,6 +7,15 @@ export const closeAll = () => { for (const ws of open) ws.close(); open.clear() 
 
 export const appUrl = () => (process.env.SLATEBOX_APP_URL || '').replace(/\/+$/, '')
 
+/** Throws unless the address is this machine's own: for tests that make accounts and slates. Never repeats the address. */
+export function onThisMachine(url) {
+  const { protocol, hostname } = URL.parse(url) ?? {}
+  if (!/^https?:$/.test(protocol ?? '') || !['127.0.0.1', 'localhost'].includes(hostname)) {
+    throw new Error('REFUSED: SLATEBOX_APP_URL is not an app on this machine (http://127.0.0.1:<port> or http://localhost:<port>). These tests make accounts and slates.')
+  }
+  return url
+}
+
 export async function connect(base = appUrl()) {
   const ws = new WebSocket(base.replace(/^http/, 'ws') + '/websocket')
   open.add(ws)

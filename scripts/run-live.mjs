@@ -2,8 +2,8 @@
 //
 //   npm run test:server-access:live -- <the folder of the built app: the one holding main.js>
 //
-// With SLATEBOX_APP_URL (a local app that is already running) and no folder, the tests use that app. With neither,
-// nothing can be proved: this says NOT RUN and fails.
+// With SLATEBOX_APP_URL (a local app that is already running) and no folder, the tests use that app; any address but this
+// machine's own is refused. With neither, nothing can be proved: this says NOT RUN and fails.
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -11,6 +11,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { appUrl, onThisMachine } from './ddp-client.mjs'
 import { openReplicaSet } from './mongo-replset.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -65,7 +66,8 @@ async function withApp(main) {
 const main = folder && resolve(folder, 'main.js')
 if (!tests.length) throw new Error('Name a test file.')
 if (main && !existsSync(main)) throw new Error(`NOT RUN: there is no built app in ${folder} (no main.js).`)
-if (!main && !process.env.SLATEBOX_APP_URL) {
+if (!main && appUrl()) onThisMachine(appUrl())
+if (!main && !appUrl()) {
   console.error('NOT RUN: needs a running app. Give the folder of a built app: npm run test:server-access:live -- <folder>')
   process.exitCode = 1
 } else process.exitCode = main ? await withApp(main) : await runTests({})

@@ -4,16 +4,18 @@
 //
 // Part of every release, against its finished build (run-live.mjs starts it, with a database of its own):
 //   npm run test:server-access:live -- <the folder of the built app>
-// Or against a local app that is running (never production): SLATEBOX_APP_URL=http://localhost:4374 npm run test:server-access:live
+// Or against an app running on this machine (any other address is refused), with settings.relay.legacy true:
+//   SLATEBOX_APP_URL=http://localhost:4374 npm run test:server-access:live
 // Without an app every test is skipped as NOT RUN. SLATEBOX_HOOK_KEYS may name a JSON file with the
 // local app's scratch { publicKey, secretKey }, to prove a genuinely signed hook still works.
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { appUrl, connect, registeredUser, guestUser, errorOf, digest, closeAll } from './ddp-client.mjs'
+import { appUrl, onThisMachine, connect, registeredUser, guestUser, errorOf, digest, closeAll } from './ddp-client.mjs'
 
 const base = appUrl()
+if (base) onThisMachine(base)
 const live = { skip: base ? false : 'NOT RUN: needs a running app' }
 if (!base) console.error('NOT RUN: needs a running app (npm run test:server-access:live -- <the folder of the built app>)')
 const hex = (n) => randomBytes(n).toString('hex').slice(0, n)
@@ -398,17 +400,16 @@ test('the collaboration credential any viewer receives is not a signature for th
   const viewer = (await c.call('collaborators.init', { shareId: slates.public.shareId })).wsParams
   assert.deepEqual(Object.keys(viewer).sort(), ['exp', 'token'])
   for (const part of [viewer.token, ...viewer.token.split('.')]) await refused(part, new Date().toISOString())
-  // Who may edit gets the pair too, where the server still allows it.
+  // Who may edit gets the pair too, where the server still allows it: the app under test must, or nothing is proved.
   const editor = (await victim.call('collaborators.init', { shareId: slates.public.shareId })).wsParams
   assert.ok(editor.token)
   await refused(editor.token.split('.').at(-1), new Date().toISOString())
-  if (editor.bearer) {
-    const { bearer, timestamp } = editor
-    const parts = Buffer.from(bearer, 'base64').toString('utf8').split(':')
-    assert.equal(parts.length, 2, 'the relay reads publicKey:hash')
-    assert.ok(!timestamp.includes('/'), 'the relay cuts the stamp at a slash')
-    for (const dateString of [timestamp, timestamp.replace(/^collab\./, '')]) await refused(parts[1], dateString)
-  }
+  const { bearer, timestamp } = editor
+  assert.ok(bearer && timestamp, 'no older pair for an editor: the app under test needs settings.relay.legacy true')
+  const parts = Buffer.from(bearer, 'base64').toString('utf8').split(':')
+  assert.equal(parts.length, 2, 'the relay reads publicKey:hash')
+  assert.ok(!timestamp.includes('/'), 'the relay cuts the stamp at a slash')
+  for (const dateString of [timestamp, timestamp.replace(/^collab\./, '')]) await refused(parts[1], dateString)
   const keysFile = process.env.SLATEBOX_HOOK_KEYS
   if (keysFile) {
     // A request signed the way api.slatebox.com signs still passes (createHmac.ts).
