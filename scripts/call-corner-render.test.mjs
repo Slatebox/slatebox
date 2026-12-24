@@ -720,7 +720,7 @@ test('"2 people worked on this together" waits for the first note, with a call a
   }
 })
 
-test('the narrowest phones\' bar gives "+ Add" and Ask Slatebox room beside a huddle that is on, and only then', async () => {
+test('the narrowest phones\' bar gives "+ Add" and Ask Slatebox room beside the huddle, on or off, and only then', async () => {
   const store = createStore()
   store.set(huddleEnabled, true)
   const at = win.document.body.appendChild(win.document.createElement('div'))
@@ -734,7 +734,11 @@ test('the narrowest phones\' bar gives "+ Add" and Ask Slatebox room beside a hu
     const said = (part, among = rules) => among.filter((rule) => rule.selectorText.includes(part)).map((rule) => rule.cssText).join(' ')
     assert.match(said('.sb-add'), /padding-left: 10px/)
     assert.match(said('.MuiButton-endIcon'), /display: none/)
-    assert.ok(rules.length && rules.every((rule) => rule.selectorText.includes(':has([data-huddle-on])')), 'a bar without a huddle stays as it is')
+    assert.ok(rules.length && rules.every((rule) => rule.selectorText.includes(':has(.sb-huddle-bar)')), 'a bar without a huddle stays as it is')
+    // the three ran into each other at 320, 340 and 360 px with the huddle off: under 360 it is its icon and switch then, too
+    const least = upTo('359.95px')
+    assert.match(said('.sb-huddle-label', least), /clip: rect/)
+    assert.ok(!said('.sb-huddle-label', least).includes('data-huddle-on'))
     // all three with their words need about 500 px: up to there the pill is its icon and switch
     assert.match(said('.sb-huddle-label', upTo('519.95px')), /clip: rect/)
     assert.match(said('Huddle settings', upTo('519.95px')), /display: none/)

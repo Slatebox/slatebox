@@ -10,6 +10,13 @@ import { PHONE_MODE_COPY } from '../common/phoneView.mjs'
 import HuddleUp from './HuddleUp'
 import { conversationArrival, conversationMinimised, conversationOpen } from '../jotai/atoms'
 
+// said to a screen reader only
+const UNSEEN = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }
+const LESS_AIR = { px: 1,
+  '& .sb-add': { px: '10px', gap: '4px' },
+  '& [data-conversation-toggle]': { px: 0.5 },
+  '& [data-conversation-toggle] .MuiButton-endIcon': { display: 'none' } }
+
 // Below 1000px wide: the slate's tools in a bar under the canvas (and under "Ask Slatebox" while it
 // is open), so nothing is drawn over the canvas and the header keeps one row. On a phone `add` is
 // the tool dock folded into "+ Add", first in the bar. `mode` is a phone's Edit or Done (PhoneModeButton),
@@ -33,7 +40,7 @@ export default function CanvasBottomBar({ conversation, huddle, add = null, mode
       // also keeps its words on one line without its sparkle.
       ...((add || mode) && { '@media (max-width:519.95px)': {
         '& .sb-huddle-bar[data-huddle-on] [aria-label="Huddle settings"]': { display: 'none' },
-        '& .sb-huddle-bar[data-huddle-on] .sb-huddle-label': { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' },
+        '& .sb-huddle-bar[data-huddle-on] .sb-huddle-label': UNSEEN,
       },
       '@media (max-width:420px)': {
         '& [data-conversation-toggle] .MuiButton-startIcon, & [data-view-comment] .MuiButton-startIcon': { display: 'none' },
@@ -47,13 +54,11 @@ export default function CanvasBottomBar({ conversation, huddle, add = null, mode
         '& .sb-add': { px: 1.5 },
         '& [data-phone-mode]': { px: 1.25 },
       },
-      // The narrowest phones: with a huddle on, "+ Add", Ask Slatebox and the pill stand side by side only with less air
-      // around their words, and without the little arrow (the button still says whether the conversation is open).
-      '@media (max-width:389.95px)': { '&:has([data-huddle-on])': { px: 1,
-        '& .sb-add': { px: '10px', gap: '4px' },
-        '& [data-conversation-toggle]': { px: 0.5 },
-        '& [data-conversation-toggle] .MuiButton-endIcon': { display: 'none' },
-      } } }) }}>
+      // The narrowest phones: "+ Add", Ask Slatebox and the pill stand side by side only with less air around their
+      // words, and without the little arrow (the button still says whether the conversation is open).
+      '@media (max-width:389.95px)': { '&:has(.sb-huddle-bar)': LESS_AIR },
+      // Under 360px the pill is its icon and switch, on or off, and a phone's Done or Edit asks for the same room.
+      '@media (max-width:359.95px)': { '& .sb-huddle-bar .sb-huddle-label': UNSEEN, '&:has([data-phone-mode])': LESS_AIR } }) }}>
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
       {add}
       {comment && <Button color="inherit" data-view-comment onClick={comment} startIcon={<ChatBubbleOutline />}
