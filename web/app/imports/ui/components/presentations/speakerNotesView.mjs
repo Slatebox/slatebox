@@ -1,5 +1,6 @@
 // What presenter view (SpeakerNotes.jsx) shows, kept pure so it can be tested: the step on screen,
 // whether its notes can be written now, what comes next, and the clock.
+import { stepOf } from './presentationSteps.mjs'
 
 /** Elapsed time as m:ss, or h:mm:ss past an hour. */
 export function presenterClock(ms) {
@@ -18,13 +19,17 @@ const words = (point) => [point?.kicker, point?.narrative].map((part) => String(
  * written once the deck is saved and the steps playing are the saved deck's (a plan still arriving
  * plays other steps for a moment).
  */
-export function presenterView({ row, viewpoints, currentView, presentationId, loaded }) {
+export function presenterView({ row, viewpoints, currentView, presentationId, loaded, live = false }) {
   const steps = Array.isArray(viewpoints) ? viewpoints : []
   const total = steps.length
   const at = Number.isInteger(currentView) ? currentView : -1
   const nextPoint = at + 1 < total ? steps[at + 1] : null
   const next = nextPoint ? words(nextPoint) || `Step ${at + 2}` : at >= 0 && total ? 'The end of the presentation.' : ''
-  const heading = at >= 0 && at < total ? `Step ${at + 1} of ${total}${words(steps[at]) ? `: ${words(steps[at])}` : ''}` : 'The whole slate'
+  // Counted as the bar's counter counts ("3 / 7"): the opening overview is the start, the closing one the last step; on the
+  // live stage (live: a deck with a look) the first step is the start.
+  const counted = stepOf(at, steps, { live })
+  const said = at >= 0 && at < total && words(steps[at]) ? `: ${words(steps[at])}` : ''
+  const heading = at >= 0 && at < total && counted.step > 0 ? `Step ${counted.step} of ${counted.total}${said}` : `The whole slate${said}`
   const saved = Array.isArray(row?.viewpoints) ? row.viewpoints : null
   if (!presentationId || (loaded && !row))
     return { editable: false, heading, next, message: 'Speaker notes are kept with a saved presentation. They show here once Slatebox has planned this one.' }

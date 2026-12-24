@@ -436,7 +436,14 @@ test('contract: set_speaker_notes is a write with idempotency, a POST route, a t
 test('presenter view: the step\'s notes once the saved deck plays, what comes next, and the clock', () => {
   const row = { _id: 'p1', viewpoints: steps }
   const base = { row, viewpoints: steps, presentationId: 'p1', loaded: true }
-  assert.deepEqual(presenterView({ ...base, currentView: 1 }), { editable: true, heading: 'Step 2 of 4: Plan', next: 'Ship', message: '' })
+  assert.deepEqual(presenterView({ ...base, currentView: 1 }), { editable: true, heading: 'Step 1 of 3: Plan', next: 'Ship', message: '' })
+  // counted as the player's counter counts (presentationSteps.mjs stepOf: "1 / 3"), the opening overview the whole slate
+  assert.equal(presenterView({ ...base, currentView: 0 }).heading, 'The whole slate: Overview')
+  assert.equal(presenterView({ ...base, currentView: 3 }).heading, 'Step 3 of 3: Close')
+  // (a deck without its opening overview, counted as the bar counts it: from the whole slate; on the live stage from its first step)
+  const cut = { ...base, row: { ...row, viewpoints: steps.slice(1) }, viewpoints: steps.slice(1), currentView: 1 }
+  assert.equal(presenterView(cut).heading, 'Step 2 of 3: Ship')
+  assert.equal(presenterView({ ...cut, live: true }).heading, 'Step 1 of 2: Ship')
   assert.equal(presenterView({ ...base, currentView: 3 }).next, 'The end of the presentation.')
   assert.equal(presenterView({ ...base, currentView: -1 }).editable, false)
   assert.match(presenterView({ ...base, currentView: -1 }).message, /Press Next to start/)

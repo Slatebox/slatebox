@@ -153,7 +153,37 @@ export function withNotes(steps, stored, changes) {
     if (!Number.isInteger(step) || step < 0 || step >= list.length) throw new RangeError(`This presentation has no step ${step}.`)
     texts[step] = cleanNote(text)
   }
-  return keepNotes(list, texts)
+  return withLeftOver(keepNotes(list, texts), list, stored)
+}
+
+/** The kept entries no step of these takes: notes whose step is gone (one without words, hidden just now, is never saved). */
+function leftOver(steps, stored) {
+  const entries = kept(stored), picked = new Set(matchSteps(Array.isArray(steps) ? steps : [], entries))
+  return entries.filter((_, at) => !picked.has(at))
+}
+// (kept after the steps' own, up to the cap: what was written for a step that is gone is never let go by a save)
+const withLeftOver = (own, steps, stored) => [...own, ...leftOver(steps, stored).filter((entry) => entry.text)].slice(0, MAX_SPEAKER_NOTE_STEPS)
+
+/**
+ * The words kept for steps this deck no longer has, for the presenter alone to read (SpeakerNotes.jsx): never a step's notes,
+ * so never in a published deck, a PowerPoint file, a copy or an agent's answer. One a board hides just now is not listed.
+ */
+export function goneNotes(steps, stored) {
+  return leftOver(steps, stored).map((entry) => entry.text).filter(Boolean)
+}
+
+/**
+ * A new plan's notes (Present pressed again): the words kept on the deck before, moved with the steps that are still there
+ * (notesMoved), then the drafts the agent wrote for the steps that have none; words of a step that is gone stay kept.
+ * was, before: the deck before (its steps, its stored notes); steps, drafted: the new plan's.
+ */
+export function notesCarried(was, before, steps, drafted) {
+  const list = Array.isArray(steps) ? steps.slice(0, MAX_SPEAKER_NOTE_STEPS) : []
+  if (!kept(before).length) return Array.isArray(drafted) ? drafted : []
+  const moved = notesMoved(was, list, before), own = notesForSteps(list, moved), fresh = notesForSteps(list, drafted)
+  // (a step whose words a board hides just now has an entry without words: it is theirs, never a draft's)
+  const hiddenNow = hiddenNotes(list, moved)
+  return withLeftOver(keepNotes(list, own.map((text, i) => text || (hiddenNow[i] ? '' : fresh[i]))), list, moved)
 }
 
 /**

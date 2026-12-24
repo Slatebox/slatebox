@@ -64,7 +64,7 @@ import {
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { SCENE_PROBLEMS, saveScenes, wholeLists } from './presentationScenes.mjs'
-import { draftedNotes, notesMoved, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
+import { draftedNotes, notesCarried, notesMoved, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
 import { BEFORE_STYLE, HELD_WORDS, REWRITTEN, SAVE_MARK, SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { heldDirection, heldSteps, keptScenes, liftField, liftedStep, stepFields, turnLifts, withLifts } from '../../imports/api/common/presentation-lift.mjs'
@@ -200,12 +200,13 @@ async function keepLatePicture(presentationId, hit) {
 // A deck Slatebox makes again in place of its own: what the presenter wrote goes with its steps (speaker-notes.mjs notesMoved;
 // every other save: saveDeck). was: its steps before. Written only over the notes it read, so words typed meanwhile stay.
 const MOVE_TRIES = 5
-async function moveNotes(presentationId, was, now) {
+// drafted: the notes a plan comes with (an infographic's): taken where a step has none of its own (notesCarried).
+async function moveNotes(presentationId, was, now, drafted = []) {
   for (let tries = 0; tries < MOVE_TRIES; tries += 1) {
     const { speakerNotes } = await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { speakerNotes: 1 } }) ?? {}
-    if (!speakerNotes?.length) return
-    const moved = notesMoved(was, now, speakerNotes)
-    if (JSON.stringify(moved) === JSON.stringify(speakerNotes) || await SlatePresentations.updateAsync({ _id: presentationId, speakerNotes }, { $set: { speakerNotes: moved, [SAVE_MARK]: Random.id() } })) return
+    if (!speakerNotes?.length && !drafted.length) return
+    const moved = drafted.length ? notesCarried(was, speakerNotes, now, drafted) : notesMoved(was, now, speakerNotes)
+    if (JSON.stringify(moved) === JSON.stringify(speakerNotes ?? []) || await SlatePresentations.updateAsync({ _id: presentationId, speakerNotes: speakerNotes ?? { $exists: false } }, { $set: { speakerNotes: moved, [SAVE_MARK]: Random.id() } })) return
   }
 }
 
@@ -859,7 +860,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // automatic deck, see reusableDeck).
   let latestDeck = await SlatePresentations.findOneAsync(
     { slateShareId: slate.shareId, userId: user._id, ...deck },
-    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1 } }
+    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, layoutKey: 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1 } }
   )
   // A person's conversation with the model about their plan: a new plan starts a new one, a
   // refinement continues it. Another editor's conversation is theirs.
@@ -1012,7 +1013,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   if (setByHand.length) record = { ...record, ...withLifts({ viewpoints: record.viewpoints, direction: record.direction }, setByHand) }
   const { viewpoints, direction, style, quality } = record
   // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).
-  const speakerNotes = graphic ? graphic.speakerNotes : automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
+  let speakerNotes = graphic ? graphic.speakerNotes : automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
   const imagesFound = foundImages + (latestDeck?.imagesDay === today() ? Number(latestDeck.imagesFound) || 0 : 0)
   const name = String(plan?.name || '').trim() || `${slate.name || 'Slate'} presentation`
   const description = String(plan?.description || '').trim()
@@ -1029,6 +1030,13 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       ...(automatic && { reason: planned.reason }), ...(planned.trivial && { trivial: true }) }
   }
 
+  // Present pressed again, and the automatic plan again for the slate it was made from: the version there opens, published or
+  // not, with all that was written on it (no new version, nothing saved). The agent was asked all the same: one that plans
+  // at last makes a new version.
+  if (automatic && keyed && layoutKey && latestDeck?.automatic && latestDeck.layoutKey === layoutKey) {
+    const there = await loadPresentation(args)
+    if (there?.presentationId === latestDeck._id) return { ...there, reason: planned.reason, ...(planned.pay && { code: planned.code, pay: planned.pay }) }
+  }
   // (the presenter's own notes on it stay: each is kept with the step it was written for)
   // Presses while the AI is unavailable replace the person's automatic deck instead of adding
   // versions; a plan the AI made is a new version.
@@ -1039,13 +1047,23 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     presentationId = replace._id
     version = replace.version
     await SlatePresentations.updateAsync({ _id: replace._id }, {
-      $set: { [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, ...(speakerNotes.length ? { speakerNotes } : {}), quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
+      $set: { [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
       $unset: { [HELD_WORDS]: '' },
     })
-    // (what the presenter wrote for the steps before)
-    if (!speakerNotes.length) await moveNotes(presentationId, replace.viewpoints, viewpoints)
+    // (what the presenter wrote for the steps before stays with its steps, before an infographic's drafted notes)
+    await moveNotes(presentationId, replace.viewpoints, viewpoints, speakerNotes)
   } else {
     version = (latestDeck?.version || 0) + 1
+    // A new version keeps what was written on the one before: each step still there takes its words along, stored words
+    // before the agent's fresh drafts, and words of a step that is gone stay kept (speaker-notes.mjs notesCarried). Read as
+    // they are stored, never from a copy cleaned for showing.
+    if (latestDeck) {
+      const row = await SlatePresentations.findOneAsync({ _id: latestDeck._id }, { fields: { viewpoints: 1, speakerNotes: 1, [HELD_WORDS]: 1 } })
+      const before = storedDeck(row, row?.[HELD_WORDS]) ?? {}
+      // (a board cleared since: what was written with its answers stays on the version before alone, as every word of it does)
+      const notesBefore = forget && before.speakerNotes?.length ? forget({ speakerNotes: before.speakerNotes }).speakerNotes : before.speakerNotes
+      speakerNotes = notesCarried(before.viewpoints, notesBefore, viewpoints, speakerNotes)
+    }
     presentationId = await SlatePresentations.insertAsync({
       slateShareId: slate.shareId,
       // whose slate it was made from: kept for the server alone, never in an answer (presentation-private.mjs)

@@ -8,7 +8,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
-import { keepNotes, stepAgain, stepStill } from '../web/app/imports/api/common/speaker-notes.mjs'
+import { goneNotes, keepNotes, stepAgain, stepStill } from '../web/app/imports/api/common/speaker-notes.mjs'
 import { conversationWithout, forgetHiddenOf, deckMarker, linesBack, linesLeftOut } from '../web/app/server/methods/hidden-decks.mjs'
 import { slateLayout } from '../web/app/server/methods/presentationLayout.mjs'
 import { withoutMarks } from '../web/app/imports/api/common/hidden-lines.mjs'
@@ -580,6 +580,22 @@ test('planned again while its board is cleared: a new version, from what may be 
   const rows = await db.slatePresentations.find({}).sort({ version: 1 }).toArray(); assert.equal(rows.length, 2)
   await turn('yes'); const kept = await asStored(rows[0]); assert.deepEqual([kept.name, kept.viewpoints, kept.speakerNotes].map((one) => JSON.stringify(one)), [first.name, first.viewpoints, first.speakerNotes].map((one) => JSON.stringify(one)))
   assert.equal(tells(rows[1]), false)
+})
+
+// (2026-12-24) Notes whose step is gone stay kept and readable in presenter view, for those who may write them: while the
+// board hides the answer they give, they don't give it there either, and they come back with every word once it is answered.
+test('notes of a step that is gone, while the board is cleared: the notes box gets nothing of the answer, and they come back after', async () => {
+  for (const styled of [true, false]) {
+    await ready({ styled })
+    // (the answer's step, whose notes tell the merger story)
+    const row = await db.slatePresentations.findOne({}), at = row.viewpoints.findIndex((one) => one.nodeIds.includes('answer'))
+    await db.slatePresentations.updateOne({ _id: row._id }, { $set: { viewpoints: row.viewpoints.filter((_, i) => i !== at) } })
+    const box = async () => { const got = (await page('forPlayer', { slateShareId: 'planShare', asPublished: false })).presentations[0]; return goneNotes(got.viewpoints, got.speakerNotes) }
+    await turn('tray')
+    assert.equal(tells(await box()), false, `styled ${styled}: the box while the board is cleared`)
+    await turn('yes')
+    assert.ok((await box()).some((text) => /merger/.test(text)), `styled ${styled}: kept, and shown again once answered`)
+  }
 })
 
 test('published without some lines, and the board answered since: Present offers to publish again, as the dialog said, and only then', async () => {

@@ -7,7 +7,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import CONSTANTS from '../../../api/common/constants'
-import { MAX_SPEAKER_NOTE_CHARS, hiddenNotes, notesForSteps } from '../../../api/common/speaker-notes.mjs'
+import { MAX_SPEAKER_NOTE_CHARS, goneNotes, hiddenNotes, notesForSteps } from '../../../api/common/speaker-notes.mjs'
 import { presenterClock, presenterView } from './speakerNotesView.mjs'
 
 /**
@@ -17,7 +17,7 @@ import { presenterClock, presenterView } from './speakerNotesView.mjs'
  * on the slate, never sent to people following a live presentation, never in the published deck.
  * The Slatebox agent drafts the notes when it plans the deck.
  */
-export default function SpeakerNotes({ shareId, presentationId, viewpoints, currentView, onClose }) {
+export default function SpeakerNotes({ shareId, presentationId, viewpoints, currentView, live = false, onClose }) {
   const [row, setRow] = useState(null)
   const [loaded, setLoaded] = useState(false)
   const [draft, setDraft] = useState('')
@@ -47,10 +47,12 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
     return () => clearInterval(timer)
   }, [])
 
-  const view = presenterView({ row, viewpoints, currentView, presentationId, loaded })
+  const view = presenterView({ row, viewpoints, currentView, presentationId, loaded, live })
   const said = view.editable ? notesForSteps(row.viewpoints, row.speakerNotes) : []
   const current = view.editable ? said[currentView] || '' : ''
   const hidden = Boolean(view.editable && hiddenNotes(row.viewpoints, row.speakerNotes)[currentView])
+  // Words written for steps this version no longer has: kept, for the presenter alone to read or copy back.
+  const gone = view.editable ? goneNotes(row.viewpoints, row.speakerNotes) : []
 
   // The box shows the step's saved notes whenever the step changes (or the saved notes do).
   useEffect(() => {
@@ -114,6 +116,16 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
         />
       ) : (
         <Typography variant="body2" color="text.secondary" data-speaker-notes-wait="">{view.message}</Typography>
+      )}
+      {gone.length > 0 && (
+        <Box component="details" data-speaker-notes-gone="" sx={{ borderTop: 1, borderColor: 'divider', pt: 1 }}>
+          <Typography component="summary" variant="body2" sx={{ cursor: 'pointer', fontWeight: 600 }}>
+            {gone.length === 1 ? 'Notes from a step that is gone' : `Notes from ${gone.length} steps that are gone`}
+          </Typography>
+          {gone.map((text, i) => (
+            <Typography key={i} variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', mt: 1, userSelect: 'text' }}>{text}</Typography>
+          ))}
+        </Box>
       )}
       {view.next && (
         <Typography variant="body2" color="text.secondary" data-speaker-notes-next="">

@@ -2126,6 +2126,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           presentationId={presentationId}
           viewpoints={curPresentation.viewpoints}
           currentView={curPresentation.currentView}
+          live={liveDeck}
           onClose={() => setNotesOpen(false)}
         />
       )}
