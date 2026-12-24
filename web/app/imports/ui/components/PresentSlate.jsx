@@ -71,7 +71,7 @@ import { hasStyleOriginal, isBakedDeck, ownLayout, ownNotesOf, playableDeck, pla
 import { layoutOfNodes, wordless } from '../../api/common/slate-layout-core.mjs'
 import { carried, isHiddenLine, withoutMarks } from '../../api/common/hidden-lines.mjs'
 import { keptByHand } from '../../api/common/refinement-words.mjs'
-import { missingNotes, sameOrient, stageCopy, stageOf, whenDrawn } from './presentations/stageCopy.mjs'
+import { ledAgain, lookOn, missingNotes, sameOrient, stageCopy, stageLook, whenDrawn } from './presentations/stageCopy.mjs'
 import { useCleanStage } from './presentations/useCleanStage.js'
 import { showReverted } from './presentations/revertedStage.mjs'
 import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
@@ -437,15 +437,16 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         if (resume) {
           // Back in a live session this tab leads: the deck everyone is following, as it is.
           marked.current = false
-          const resumed = styledDeckOf(resume.deck)
-          // (one without a style that played on the live canvas goes on there, 3D being on: liveDeckLook)
-          const staged = !resumed && resume.deck.stage && solidsHere() ? stageOf(slate, resume.deck.viewpoints) : null
+          // Its steps are not made again from its direction: the count and the order everyone follows are the kept ones.
+          const deck = ledAgain(slate, resume.deck)
+          // (over the slate's drawing only where everyone follows it there: FollowPresentation.jsx)
+          const staged = localLook || deck.direction?.steps || (deck.stage && solidsHere()) ? stageLook(slate, deck.viewpoints) : null
           setCurPresentation((prev) => ({
             ...prev,
-            presentationName: resume.deck.name || fallback.name,
+            presentationName: deck.name || fallback.name,
             ...(staged && { slateJSON: staged.slateJSON }),
-            deckLook: resumed?.look ?? (staged && { deck: staged.deck, direction: null, style: staged.deck.style }),
-            viewpoints: resumed?.viewpoints ?? staged?.deck.steps ?? processViewpoints(reconcileViewpoints(resume.deck.viewpoints, preziData, scenes, { keep: true }), preziData),
+            deckLook: staged?.look ?? null,
+            viewpoints: staged?.look.deck.steps ?? processViewpoints(reconcileViewpoints(deck.viewpoints, preziData, scenes, { keep: true }), preziData),
           }))
           return
         }
@@ -476,9 +477,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           if (!isMounted) return
           // An automatic deck is the local sequence of the slate as it was; play it as it is now.
           const savedStyled = !saved?.presentation?.automatic ? styledDeckOf(saved?.presentation) : null
-          let look = savedStyled?.look ?? localLook
           let deck = savedStyled ? savedStyled.viewpoints : saved?.presentation?.viewpoints && !saved.presentation.automatic
             ? playDeck(saved.presentation.viewpoints, preziData, scenes) : []
+          // Steps kept without a look: with 3D on their words stand over the live canvas (liveDeckLook), so they go without one.
+          const lookOf = (steps) => (localLook && steps.length && solidsHere() ? stageLook(slate, steps)?.look ?? null : lookOn(slate, localLook, steps))
+          let look = savedStyled?.look ?? lookOf(deck)
           let name = deck.length ? saved.presentation.name || fallback.name : fallback.name
           let unplanned = null // the kept deck of a person whose slate no agent planned
           if (!deck.length && livePlanning) {
@@ -492,7 +495,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               } else if (result) {
                 const planned = styledDeckOf(result)
                 deck = planned?.viewpoints ?? playDeck(result.viewpoints, preziData, scenes)
-                look = planned?.look ?? look
+                look = planned?.look ?? lookOf(deck)
                 name = result.name || name
               }
             } catch (err) {
@@ -542,7 +545,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           // sequence, which is already built from the slate as it is now.
           const styled = result.automatic ? null : styledDeckOf(result)
           const playable = styled ? styled.viewpoints : result.automatic ? [] : playDeck(result.viewpoints, preziData, scenes)
-          if (playable.length) arrive({ name: result.name, viewpoints: styled ? playable : processViewpoints(playable, preziData), look: styled?.look, kept: true })
+          if (playable.length) arrive({ name: result.name, viewpoints: styled ? playable : processViewpoints(playable, preziData), look: styled?.look ?? lookOn(slate, localLook, playable), kept: true })
 
           if (result.version) setCurrentVersion(result.version)
           if (result.presentationId) setPresentationId(result.presentationId)

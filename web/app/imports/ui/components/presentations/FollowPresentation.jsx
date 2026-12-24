@@ -8,7 +8,7 @@ import prepareSlateSurface, { stageFollowsHidden } from './prepareSlateSurface'
 import { cssUrl } from './presentationBackground.mjs'
 import { reconcileViewpoints } from './buildFallbackPresentation.mjs'
 import { workshopScenes } from './workshopScenes.mjs'
-import { stageCopy } from './stageCopy.mjs'
+import { ledAgain, stageCopy } from './stageCopy.mjs'
 import { useCleanStage } from './useCleanStage.js'
 import { currentPresentation } from '../../jotai/atoms'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
@@ -44,6 +44,7 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
     prepareSlateSurface(slate, { drawn: lanes }).then(surface => {
       const scenes = workshopScenes(workshop)
       if (!active) return
+      const said = ledAgain(slate, deck)
       if (surface.backgroundImage && containerRef.current) {
         containerRef.current.style.backgroundImage = cssUrl(surface.backgroundImage)
         containerRef.current.style.backgroundSize = 'cover'
@@ -57,7 +58,7 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
       let styled = null
       if (copy) {
         // (one without a style writes none of its words on the stage: they stand over it, below, and a phone shows each step whole, as over the drawing)
-        const viewpoints = plainStage(deck) ? deck.viewpoints.map((point) => ({ ...point, camera: { ...point.camera, fitFrame: true } })) : deck.viewpoints
+        const viewpoints = plainStage(deck) ? said.viewpoints.map((point) => ({ ...point, camera: { ...point.camera, fitFrame: true } })) : said.viewpoints
         try { styled = playableDeck({ deck: deck.deck, viewpoints, slateJSON: copy }) } catch { styled = null }
       }
       setPresentation(previous => ({
@@ -65,11 +66,11 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
         isAnalyzing: false, isPlaying: false, currentView: -1,
         autoplayOnPublish: false, isEmbedded: false, playOnHover: false, showNarrative: true,
         slateSVG: surface.svg, orientData: surface.orient, presentationData: surface.layout,
-        presentationName: deck.name,
+        presentationName: said.name,
         slateJSON: copy,
         deckLook: styled && copy ? { deck: styled } : null,
         // The deck as the presenter plays it; cards that moved since are framed where they are now.
-        viewpoints: styled && copy ? styled.steps : reconcileViewpoints(deck.viewpoints, surface.layout, scenes, { keep: true }),
+        viewpoints: styled && copy ? styled.steps : reconcileViewpoints(said.viewpoints, surface.layout, scenes, { keep: true }),
         // A board's deck over the drawing is dressed in its deck's style, as the presenter's is (BasePresent boardDress).
         boardStyle: !(styled && copy) && scenes.length && !isTrivialLayout(surface.layout) ? boardStyleOf(slate?.options?.style) : null,
       }))

@@ -1,5 +1,6 @@
 import { hiddenNotes, withoutHidden } from '../../common/hiddenNotes.mjs'
 import { playableDeck } from './presentationBake.mjs'
+import { forgetting } from './untold.mjs'
 
 // The copy of a slate the live stage plays (never saved back): every note on the canvas, the notes
 // a board draws (its lanes and cards) included. The saved document leaves those out (the engine's
@@ -25,6 +26,23 @@ export function stageOf(slate, viewpoints) {
   const slateJSON = stageCopy(slate)
   const deck = slateJSON && playableDeck({ viewpoints, slateJSON })
   return deck ? { slateJSON, deck } : null
+}
+/** What the player is told of a talk that has steps and no direction (deckLook): those steps, on the live canvas. → { slateJSON, look }, or null */
+export function stageLook(slate, viewpoints) {
+  const staged = stageOf(slate, viewpoints)
+  return staged && { slateJSON: staged.slateJSON, look: { deck: staged.deck, direction: null, style: staged.deck.style } }
+}
+/** The look of the slate's automatic sequence, for steps kept without one: what the stage plays is made anew, from those steps. */
+export function lookOn(slate, look, steps) {
+  return look && steps.length ? { ...look, ...(look.deck && { deck: stageOf(slate, steps)?.deck ?? null }) } : look
+}
+/**
+ * A live talk's deck on a page that opens it now, its presenter's back from a reload or a follower's: the steps it was
+ * started with. A note a board hides by now is in none of its lines, as on a page open since then (prepareSlateSurface.js retakeStage).
+ */
+export function ledAgain(slate, deck) {
+  const hidden = hiddenNotes(slate)
+  return hidden.size ? forgetting((slate?.v2 ?? slate).nodes.allNodes, hidden)(deck) : deck
 }
 function copyOf(slate) {
   const engine = slate?.v2 ?? slate
