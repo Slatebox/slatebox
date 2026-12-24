@@ -178,7 +178,8 @@ An intercept is called during a run at one point, with the same envelope and sig
 | `writeback.proposed` | `{ decision: 'approve' \| 'veto' \| 'defer', body? }` | Never wider than the permission the owner granted; `body` is used only from a hook the recipe's owner added |
 
 `failMode: 'open'` (the default) carries on without you when you do not answer; `'closed'` skips
-the run (`skipped: hook_failed`).
+the run (`skipped: hook_failed`, or `hook_waits` while the account of the person who added the
+intercept is turned off or under review).
 
 A hook works only while the person who added it may still add it: on a recipe, the person it runs
 for or a manager of its project; on a project, a manager. Someone unshared or lowered keeps no hook

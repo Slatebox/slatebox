@@ -707,7 +707,7 @@ export function createRunner(deps) {
         return { state: done.state, error: { name: 'Error', status: 402, code } }
       }
       if (error instanceof InterceptFailed) {
-        const done = await finish({ state: 'skipped', skippedReason: 'hook_failed', log: [...log, logLine(clock(), 'warn', 'hook_failed', error.message)] })
+        const done = await finish({ state: 'skipped', skippedReason: error.skippedReason, log: [...log, logLine(clock(), 'warn', error.skippedReason, error.message)] })
         return { state: done.state }
       }
       // The server log keeps where an unexpected failure came from (a stack: code paths, never content).

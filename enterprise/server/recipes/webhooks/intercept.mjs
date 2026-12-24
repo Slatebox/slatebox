@@ -11,7 +11,7 @@
 // One POST of the signed envelope (type intercept.<point>), 5 s. The answer (256 KB at most) is
 // checked against the point's schema and quarantined (plain text, capped, links checked). When the
 // service does not answer well: failMode open (the default) carries on without it; closed skips
-// the run (skipped: hook_failed).
+// the run (skipped: hook_failed, or hook_waits while the account of the person who added it is paused).
 import { validate } from '/server/actions/schema.mjs'
 import { envelope } from '../../../common/recipes/events.mjs'
 import { DELIVERY_HEADER, EVENT_HEADER, SIGNATURE_HEADER, liveSecrets, signatureHeader } from './sign.mjs'
@@ -48,10 +48,12 @@ export const INTERCEPT_SCHEMAS = Object.freeze({
 
 export class InterceptFailed extends Error {
   constructor(point, code) {
-    super(`The ${point} webhook did not answer well (${code}).`)
+    super(code === 'held' ? `The ${point} webhook waits: the account of the person who added it is paused.` : `The ${point} webhook did not answer well (${code}).`)
     this.name = 'InterceptFailed'
     this.code = 'hook_failed'
     this.point = point
+    // what the run says of it (common/recipes/words.mjs SKIP_WORDS)
+    this.skippedReason = code === 'held' ? 'hook_waits' : 'hook_failed'
   }
 }
 

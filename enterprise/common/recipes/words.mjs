@@ -33,6 +33,7 @@ export const SKIP_WORDS = Object.freeze({
   blocked_access: 'The owner no longer has access to this project.',
   slate_changed: 'Someone was editing; it tries again on the next run.',
   hook_failed: 'A webhook it waits on did not answer.',
+  hook_waits: 'A webhook has to approve it first, and the account of the person who added that webhook is paused.',
 })
 
 export const TRIGGER_WORDS = Object.freeze({

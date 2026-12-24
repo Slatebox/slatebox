@@ -61,6 +61,7 @@ export const RUN_STATE_WORDS = Object.freeze({
 export const SKIPPED_WORDS = Object.freeze({
   paused: 'paused', kill_switch: 'recipes are off', no_change: 'nothing had changed', debounced: 'folded into the next run',
   budget: 'over its budget', blocked_access: 'lost access', slate_changed: 'the slate changed while it worked', hook_failed: 'a webhook did not answer',
+  hook_waits: 'the account of the person who added its webhook is paused',
 })
 
 const firstName = (name) => String(name || '').trim().split(/\s+/)[0] || ''

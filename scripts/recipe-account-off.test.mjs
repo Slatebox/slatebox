@@ -58,8 +58,10 @@ meteor.Meteor.isDevelopment = true
 meteor.Meteor.settings.public.env = 'dev'
 meteor.Meteor.settings.connectors = { devOrigins: [origin] }
 
+// the same recipe, with a step a webhook must approve
+const approved = { ...entry, manifest: { ...entry.manifest, intercepts: ['graph.ready'] } }
 const { queue, runner, store, outbound, inbound } = startRecipes({
-  via: 'cloud', projects: createProjectsApi(projectsCore), recipeFor: () => entry, catalog: () => [entry.manifest], log() {}, audit: async () => {},
+  via: 'cloud', projects: createProjectsApi(projectsCore), recipeFor: (instance) => (instance?._id === 'in-owners' ? approved : entry), catalog: () => [entry.manifest], log() {}, audit: async () => {},
 })
 const turn = (active) => scimService.patchUser('A', 'person', { Operations: [{ op: 'replace', path: 'active', value: active }] }, 'https://app.example/scim/v2')
 
@@ -166,6 +168,22 @@ test('an inbound webhook of theirs says to send again later, and keeps nothing',
   assert.deepEqual([answer.status, answer.headers['Retry-After']], [503, '3600'])
   await turn(true)
   assert.notEqual((await post()).status, 503, 'taken again')
+})
+
+test('a teammate\'s recipe their webhook must approve is skipped, and says why; one that may go on without it goes on', async () => {
+  const { SKIP_WORDS } = await import('../enterprise/common/recipes/words.mjs')
+  const { SKIPPED_WORDS } = await import('../enterprise/client/recipes/recipesModel.mjs')
+  await store.instances.insertOne({ ...await store.instances.findOne({ _id: 'in-teams' }), _id: 'in-owners', ownerId: 'owner', lock: null })
+  await db.projectAccess.updateOne({ _id: 'g1' }, { $set: { role: 'manager' } }) // who may add a webhook to a teammate's recipe
+  await store.hooks.insertOne({ ...await store.hooks.findOne({ _id: 'hook-in-teams' }), _id: 'hook-approves', direction: 'intercept', point: 'graph.ready', failMode: 'closed', scope: { instanceId: 'in-owners', projectId: 'teams' } })
+  await turn(false)
+  const [, run] = await runNow('in-owners')
+  assert.deepEqual([run.state, run.skippedReason], ['skipped', 'hook_waits'])
+  assert.ok(run.log.some((line) => /waits: the account of the person who added it is paused/.test(JSON.stringify(line))), 'in the run\'s log')
+  for (const words of [SKIP_WORDS, SKIPPED_WORDS]) assert.match(words[run.skippedReason], /account of the person who added .+ webhook is paused/)
+  await store.hooks.updateOne({ _id: 'hook-approves' }, { $set: { failMode: 'open' } })
+  assert.equal((await runNow('in-owners'))[1].skippedReason ?? null, null, 'goes on without it')
+  await turn(true)
 })
 
 test('the wait does not use up the days a delivery is kept, and ends after 90 days', async () => {
