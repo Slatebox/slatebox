@@ -49,6 +49,8 @@ test('Admin is offered only to an admin; the words are display only', () => {
     assert.match(constants, new RegExp(`_id: '${id}'`), `${id} is a stored claim`)
     assert.ok(claimWords({ _id: id }).label, id)
   }
+  // what a removal does to their slates, as the Remove window says it (remove-member-model.mjs)
+  assert.match(claimWords({ _id: 'canRemoveUsers' }).description, /slates they own in it go to its owner/)
   // a claim the page does not know shows what is stored
   assert.deepEqual(claimWords({ _id: 'canDoNew', label: 'Do New', description: 'Stored words' }), { label: 'Do New', description: 'Stored words' })
   assert.deepEqual(sortClaims([{ _id: 'canRemoveComments' }, { _id: 'canViewUsers' }, { _id: 'zzz' }, { _id: 'admin' }]).map((c) => c._id),

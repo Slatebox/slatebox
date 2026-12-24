@@ -37,7 +37,7 @@ export const CLAIM_WORDS = Object.freeze({
   canViewUsers: { label: 'See the team list', description: 'Read-only view of the people on the team.' },
   canEditUsers: { label: 'Edit people and roles', description: 'Change names, email addresses and roles.' },
   canAddUsers: { label: 'Invite people', description: 'Send email invitations and resend them.' },
-  canRemoveUsers: { label: 'Remove people', description: 'Remove someone and the slates they own in this team.' },
+  canRemoveUsers: { label: 'Remove people', description: 'Remove people from the team. The slates they own in it go to its owner.' },
   canAddSlates: { label: 'Create team slates', description: 'Make slates on behalf of other members.' },
   canCopyTeamSlates: { label: 'Copy team slates', description: 'Copy a team slate for their own use.' },
   canRemoveComments: { label: 'Remove comments', description: 'Remove comments from slates.' },
