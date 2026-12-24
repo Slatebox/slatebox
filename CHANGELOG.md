@@ -20,11 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Security
+## [2.71.0] - 2026-12-24
+
+### Highlights
+
+#### Security
 
 - Security fixes: update as soon as you can.
 
-### Added
+#### Added
 
 - **A 3D view of every slate.** Press **3D** beside the zoom control and the notes with a fill color stand up, with light and shadow.
   Turn the slate, take its layers apart, and press **2D** to go back. Everyone on the slate sees each change in either view, and a link
@@ -43,7 +47,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **On your own server** 3D is off until its administrator turns it on with `SLATEBOX_SETTINGS='{"solids":{"on":true}}'` and restarts
   it, also after an update. Until then nothing of 3D shows, and the 3D presentations are not in your library.
 
-### Changed
+#### Changed
 
 - **Agents find what Slatebox can do from plain words.** Ask your agent for "a flowchart of our signup", "a slide deck" or
   "what changed since last week", and `describe` gives it the methods that do it, best first. Asked who can open a slate,
@@ -52,7 +56,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   open-source app by area, with its MCP tool and its REST address.
 - **Export and Embed sit closer to their title.** The gap under the dialog's title is smaller, so its first row starts higher.
 
-### Fixed
+#### Fixed
 
 - **A recipe's Leave out these paths setting now also covers files such as `package.json`.**
 - **Someone made an editor of a slate they have open can edit it without a reload.**
@@ -70,6 +74,46 @@ shipped early. The next release is 2.0.0, which is above both lines.
   suggests that change like any other.
 - **A note saved while it still moves or turns keeps its last place and angle.** Before, with two people on a slate, it could be
   stored half way.
+
+### Added
+
+- **server:** pages, repositories and large diagrams are read in workers and processes of their own ([7a787fd5](https://github.com/Slatebox/slatebox/commit/7a787fd53673aab56602b640447c63b43e900bb3))
+- **canvas:** an open page follows a change of role without a reload ([a4ed2d29](https://github.com/Slatebox/slatebox/commit/a4ed2d290898b065d6d92a719f3dea52b67e2243))
+- **server:** a large plan is laid out in a process of its own, as a large diagram is ([3e81a28f](https://github.com/Slatebox/slatebox/commit/3e81a28ff56ffe8c3407375e93c98914e60925d8))
+- **diagrams:** a plan too tall for a slate is refused in words that say what to do ([c09ed3d4](https://github.com/Slatebox/slatebox/commit/c09ed3d4cd78d5994e71c08d9c03eb4c5d311426))
+- **agents:** a method can be in exec, describe and REST before its typed tool is listed ([f745eb0c](https://github.com/Slatebox/slatebox/commit/f745eb0c905290f154a32bbe42e8868b5167be81))
+- **agents:** describe finds a method from everyday words, best first ([06a1165f](https://github.com/Slatebox/slatebox/commit/06a1165f64f7876606577ff3aa5c2302558f2e04))
+- **exports:** one list of the files a download address may hold, 3D and cutting files included ([76594ab5](https://github.com/Slatebox/slatebox/commit/76594ab582cd4b20d51549f69e7b8ff177b5df31))
+- **3d:** 3D is announced, and its eight presentations are in the library where it is on ([ea305892](https://github.com/Slatebox/slatebox/commit/ea30589249cd9fc392daaef8e5829d01e84dd8c6))
+
+### Changed
+
+- **readers:** shared helpers that find tags, marks and lines in long texts ([4177be42](https://github.com/Slatebox/slatebox/commit/4177be42364348ee9fad9276f8e2109359af8e01))
+- **slates:** one list of a slate maker's own words ([05af09e3](https://github.com/Slatebox/slatebox/commit/05af09e3f3f2345a19d45e572faae8a1845593c6))
+- **diagrams:** the import readers keep the attributes they draw and watch their time in every file ([eeb8f8b5](https://github.com/Slatebox/slatebox/commit/eeb8f8b5dc640e25eb7cd173b14c98c313ea5cff))
+- **attestations:** the list of signed-off versions reads no version's content ([0f339ed4](https://github.com/Slatebox/slatebox/commit/0f339ed48007f39b3be216f60bf6d30bd7cb1803))
+- **projects:** a person's roles in many projects, and their folders, are read in one go ([55c0d28a](https://github.com/Slatebox/slatebox/commit/55c0d28adf71fd361f26eda0c5405494e3450076))
+- **first load:** the bell, the header's team menu and the Help list load for whoever uses them ([d07466b2](https://github.com/Slatebox/slatebox/commit/d07466b23a41fbc2d77379fc16d11504471a2764))
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.20 image ([b0c6ae9c](https://github.com/Slatebox/slatebox/commit/b0c6ae9c73a344325df31b105fa4a6b25a40b51a))
+- **presentations:** a board's cards stand in their new places on the stage ([04d0236b](https://github.com/Slatebox/slatebox/commit/04d0236b72b8acabd18a5c6bdab94e130fa4105e))
+- **presentations:** a talk's layout is read the same way everywhere ([b0a59d8f](https://github.com/Slatebox/slatebox/commit/b0a59d8f5e57b7fa1c501605950d1028e8604349))
+- **presentations:** the stage waits for a board to come to rest, and a deck's layout keeps every word ([6ae056b5](https://github.com/Slatebox/slatebox/commit/6ae056b55145d1aeef193420b2fe01c240ca0978))
+- **recipes:** Leave out these paths also covers files such as package.json ([a3a40c6e](https://github.com/Slatebox/slatebox/commit/a3a40c6e967d1fc553391c56bdb257f3f46ce876))
+- **diagrams:** a large diagram waits while pictures are made, and begins again if one ended it ([2b7dcfd2](https://github.com/Slatebox/slatebox/commit/2b7dcfd2af7085214b438e842bb2ff42b218a228))
+- **agents:** the coverage gate counts what agents may really do, and describe never sends access questions to security.* ([835adffd](https://github.com/Slatebox/slatebox/commit/835adffdf667a52449de6bfaa07398dbdf65a620))
+- **agents:** describe keeps its ordinary order, and speaks of the Share dialog only when asked who can open this slate ([a7831695](https://github.com/Slatebox/slatebox/commit/a7831695fb40ef0c780d3efbe770cf99774ca659))
+- **agents:** "lock down this board" is about who can open it, "summarize this for people who can't open it" is not ([f3781b1d](https://github.com/Slatebox/slatebox/commit/f3781b1d1cc96fdaf8c14261836fa48ba1c63cd6))
+- **agents:** describe keeps a threat model's own methods, and taking a box off a slate is no question of who can open it ([a05b1dac](https://github.com/Slatebox/slatebox/commit/a05b1dac26bd1af1feb023f1d4739b87802359db))
+- **agents:** describe answers more ways of asking who can open a slate, and finds four more methods ([5ae5a999](https://github.com/Slatebox/slatebox/commit/5ae5a9998ba8c0c7804b256585c501a2555cd5c8))
+- **saves:** a version put back stays, each change stays its own person's, and a slate keeps its lines ([d24a64c2](https://github.com/Slatebox/slatebox/commit/d24a64c283268c7d2e018551f8cecaf78f4e3572))
+- **3d:** the smart components on a slate stand in 3D, where the canvas draws them ([7c48ffbf](https://github.com/Slatebox/slatebox/commit/7c48ffbf8b448716ffdacdb684e98eb10d28e11b))
+- **3d:** people who follow a live talk without a style see its 3D steps too ([1550961b](https://github.com/Slatebox/slatebox/commit/1550961b12d08c762a32efd1e9d02eb569fab358))
+- **3d:** who follows a talk without a style reads its steps' words, and a phone shows each step whole ([d02be44f](https://github.com/Slatebox/slatebox/commit/d02be44f72a91807db340ed416778408f5a41d0b))
+- **3d:** in a copy of 47 minutes the floors keep their names ([e9051fea](https://github.com/Slatebox/slatebox/commit/e9051feabb354f4976da842282782eb927381c7e))
+- **3d:** "turn 3D off" turns it off ([b28a19ea](https://github.com/Slatebox/slatebox/commit/b28a19eabd6ebac05c523cafe024a10b1dccff00))
 
 ## [2.70.20] - 2026-12-24
 
@@ -5883,7 +5927,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.20...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.71.0...HEAD
+[2.71.0]: https://github.com/Slatebox/slatebox/compare/v2.70.20...v2.71.0
 [2.70.20]: https://github.com/Slatebox/slatebox/compare/v2.70.19...v2.70.20
 [2.70.19]: https://github.com/Slatebox/slatebox/compare/v2.70.18...v2.70.19
 [2.70.18]: https://github.com/Slatebox/slatebox/compare/v2.70.17...v2.70.18
