@@ -499,6 +499,8 @@ test('an old version\'s content is checked at every level, whatever its keys are
   const texts = ['{"a":{"$gt":1}}', '{"a":{"b.c":1}}', '{"a":{"__proto__":{},"$gt":1}}', '{"a":{"__proto__":{"x":1}}}', '{"__proto__":{},"$gt":1}', '{"__proto__":{"$gt":1}}', '{"nodes":[{"__proto__":{"$gt":1}}]}',
     '{"a":{"constructor":{"x":1},"$gt":1}}']
   const kept = '{"nodes":[{"constructor":"a","prototype":{"x":1},"toString":2}]}'
+  // (as it is stored: a note whose values stand beside its settings has them in its settings, readable-slate.mjs)
+  const stored = '{"nodes":[{"options":{"constructor":"a","prototype":{"x":1},"toString":2},"relationships":{"associations":[]}}]}'
   const bytes = await craft([
     { t: 'doc', s: 'team', d: { _id: 't1', name: 'Versions' } },
     { t: 'doc', s: 'index', d: { slates: [{ id: 's1', shareId: 'share00001' }] } },
@@ -507,7 +509,7 @@ test('an old version\'s content is checked at every level, whatever its keys are
   ])
   const { importId, report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
   assert.deepEqual(report.skipped.filter((row) => row.section === 'versions').map((row) => [row.id, row.reason]), texts.map((_, i) => [`v${i}`, 'unsafe_keys']))
-  assert.deepEqual(world.db.snapshots.docs().filter((row) => row.teamImportId === importId).map((row) => row.snapshot), [kept])
+  assert.deepEqual(world.db.snapshots.docs().filter((row) => row.teamImportId === importId).map((row) => row.snapshot), [stored])
 })
 
 test('inviting imported people: any letter case of an existing address needs consent, and unverified addresses wait for the administrator', async () => {
