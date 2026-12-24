@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 
 // The cookie notice: "Cookies keep you signed in." with Got it. Owner report (2026-11-23): on phones the bar could stay
@@ -10,11 +10,14 @@ import Box from '@mui/material/Box'
 //   remembers it; another tab hears it and lets its notice go too;
 // - gone, it is out of the page, so the room the canvas pages keep for it at their foot (main.css
 //   body:has(.sb-cookie)) is given back at once.
+// Hidden by someone else's style sheet (an ad blocker, a "hide cookie notices" extension) it is marked
+// data-cookie-unseen, and the pages keep no room for it (main.css).
 // It lies above the canvas and its bar, under every sheet, menu and dialog (they come from the foot of a phone too),
 // so it never covers a control.
 
 import { answerCookieNotice, cookieNoticeAnswered, COOKIE_NOTICE_KEY as KEY } from '../../api/common/cookie-notice.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
+import { cookieNoticeBox } from '../../api/client/shown-box.mjs'
 
 export default function CookieNotice({ sx }) {
   const [answered, setAnswered] = useState(() => typeof document === 'undefined' || cookieNoticeAnswered())
@@ -34,11 +37,20 @@ export default function CookieNotice({ sx }) {
   // is out of the page and the room kept for it goes back to the canvas: kept, it was an empty strip under the slate for as
   // long as the card stood there (2026-12-24, 1440 and 390).
   const turn = useBottomTurn('cookie', !answered)
+  const box = useRef(null)
+  useLayoutEffect(() => {
+    const node = box.current
+    if (!node || typeof IntersectionObserver !== 'function') return undefined
+    // told once at first, and again whenever it is hidden, shown or moved out of the window
+    const watch = new IntersectionObserver(() => node.toggleAttribute('data-cookie-unseen', !cookieNoticeBox()))
+    watch.observe(node)
+    return () => watch.disconnect()
+  }, [answered, turn])
   if (answered) return null
   // A press on the notice is the notice's own: the canvas under it never starts a pan or a selection from it.
   const own = event => event.stopPropagation()
   return (
-    <Box className={turn ? 'CookieConsent sb-cookie' : 'CookieConsent'} role="region" aria-label="Cookie notice" data-cookie-notice="" data-cookie-waiting={turn ? undefined : ''}
+    <Box ref={box} className={turn ? 'CookieConsent sb-cookie' : 'CookieConsent'} role="region" aria-label="Cookie notice" data-cookie-notice="" data-cookie-waiting={turn ? undefined : ''}
       sx={[...(Array.isArray(sx) ? sx : [sx]), !turn && { display: 'none' }]}
       onPointerDown={own} onTouchStart={own} onMouseDown={own}>
       <p className="sb-cookie-text">Cookies keep you signed in.</p>

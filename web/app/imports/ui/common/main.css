@@ -205,6 +205,9 @@ input[type='range']:active::-moz-range-thumb {
 body:has(.sb-cookie){--sb-cookie-strip:68px;--sb-cookie-room:80px}
 @media(max-width:599.95px){body:has(.sb-cookie){--sb-cookie-strip:48px;--sb-cookie-room:56px}}
 @media(max-width:599.95px){body:has(.sb-cookie) .sb-workshop-page{box-sizing:border-box;padding-bottom:calc(max(8px,env(safe-area-inset-bottom)) + var(--sb-cookie-strip))}}
+/* One hidden by an ad blocker or an extension takes no room (CookieNotice.jsx marks it). */
+body:has(.sb-cookie[data-cookie-unseen]){--sb-cookie-strip:0px;--sb-cookie-room:0px}
+body:has(.sb-cookie[data-cookie-unseen]) .sb-canvas-page{padding-bottom:0}
 /* An unanswered cookie notice sits under the canvas page, not over it: under the bar below 1000px, and under the canvas
    and the conversation's message box beside it from 1000px. */
 body:has(.sb-cookie) .sb-canvas-page{box-sizing:border-box;padding-bottom:calc(max(12px,env(safe-area-inset-bottom)) + var(--sb-cookie-strip))}

@@ -16,6 +16,7 @@ import Typography from '@mui/material/Typography'
 import usePhoneView from '../common/usePhoneView'
 import { bannerHiddenOn, dismissPhoneBanner, phoneBanner } from '../common/phoneView.mjs'
 import { isSlateEmbedded, phoneViewSlate } from '../jotai/atoms'
+import { shownBox } from '../../api/client/shown-box.mjs'
 
 const storage = () => { try { return window.localStorage } catch { return null } }
 
@@ -34,7 +35,12 @@ function useRoomFor(ref, shown) {
     const root = document.documentElement.style
     const el = ref.current
     if (!shown || !el) { root.removeProperty('--sb-phone-banner'); return undefined }
-    const place = () => root.setProperty('--sb-phone-banner', `${Math.ceil(el.getBoundingClientRect().height) + 8}px`)
+    // hidden by an ad blocker, it takes no room
+    const place = () => {
+      const box = shownBox(el)
+      if (box) root.setProperty('--sb-phone-banner', `${Math.ceil(box.height) + 8}px`)
+      else root.removeProperty('--sb-phone-banner')
+    }
     place()
     const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
     watch?.observe(el)

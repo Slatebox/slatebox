@@ -16,6 +16,8 @@ import { shapeNotice as shapeSentence, withShapeNotice } from '../../../api/comm
 import { boardsCounterRecordId } from '../../../api/common/slate-boards.mjs'
 import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardStep, settleBoardSide } from '../../../api/common/board-undo.mjs'
 import { ensureBoardChromeStyles } from './boardChromeStyles'
+import { FOOT_ROW, wideBoardView } from './wideBoardView.mjs'
+import { cookieNoticeBox, shownBox } from '../../../api/client/shown-box.mjs'
 import { KIT_KINDS } from './boardRender'
 import { moverName } from '../../../api/common/mover-name.mjs'
 import { withTallyViewer } from '../../../api/common/learn/tally-viewer.mjs'
@@ -622,7 +624,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // How far down the canvas (px) the check strip reaches, while the learner takes a check; 0 otherwise.
     const stripClear = () => {
       if (!checkRef.current || !element) return 0
-      const strip = document.querySelector('[data-check-bar]')?.getBoundingClientRect()
+      const strip = shownBox(document.querySelector('[data-check-bar]'))
       return strip ? Math.max(0, strip.bottom - element.getBoundingClientRect().top + 8) : 0
     }
     // Whether the whole of a box is on screen now.
@@ -667,20 +669,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
         const boxAt = zoom => only ? bounds(zoom) : everything(zoom)
         const zoomOf = (box, foot) => Math.min(1, (w - room * 2) / box.width, (h - room * 2 - foot) / box.height)
         let box = boxAt()
-        for (let i = 0; i < 2; i++) box = boxAt(zoomOf(box, 28))
-        // The canvas-shaped region that has the board in the middle of what is left above `foot`.
-        const place = foot => {
-          const scale = Math.min(1, (w - room * 2) / box.width, (h - room * 2 - foot) / box.height)
-          return { scale, foot, region: { x: box.x + box.width / 2 - w / scale / 2, y: box.y + box.height / 2 - (h - foot) / 2 / scale, width: w / scale, height: h / scale } }
-        }
-        let view = place(28)
-        // A cookie notice not yet answered lies over a corner of the canvas. Keep clear of it only
-        // when the board would reach under it.
-        const notice = document.querySelector('.sb-cookie')?.getBoundingClientRect()
-        const here = element.getBoundingClientRect()
-        const right = here.left + (box.x + box.width - view.region.x) * view.scale
-        const bottom = here.top + (box.y + box.height - view.region.y) * view.scale
-        if (notice && notice.left < right + 8 && notice.top < bottom + 8) view = place(Math.max(28, here.bottom - notice.top + 12))
+        for (let i = 0; i < 2; i++) box = boxAt(zoomOf(box, FOOT_ROW))
+        const view = wideBoardView({ box, width: w, height: h, room, here: element.getBoundingClientRect(), notice: cookieNoticeBox() })
         // fitToWidth shows a region across the canvas, centred.
         engine.fitToWidth(view.region, 0, 1)
       }
