@@ -26,7 +26,7 @@ const NOUN_AFTER = /^\s+(?:[\p{L}'’-]+\s+){0,3}(?:plans?|lists?|sessions?|camp
 const follows = (after, words) => AFTER.test(after) || AFTER_DAY.test(after) || (!LOOSE.has(words) && AFTER_NAME.test(after) && !NOUN_AFTER.test(after))
 // Words that are often something else: one counts as a design only with an article, a number or a word for it before it, or first.
 const LOOSE = new Set(['post', 'story', 'card', 'ad', 'sign', 'cover', 'label', 'labels', 'banner', 'badge', 'announcement', 'award', 'menu', 'ticket', 'program'])
-const BEFORE_LOOSE = /(?:^|(?<!\p{L})(?:an?|one|two|three|some|new|social|\d+|our|my|the)(?:\s+(?!blog|forum|epic)[\p{L}\d-]+){0,2}\s*|(?<!\p{L})(?:holiday|jar|wedding|birthday|thank[ -]you|social)\s*)$/iu
+const BEFORE_LOOSE = /(?:^|(?<!\p{L})(?:an?|one|two|three|some|new|social|\d+|our|my|the)(?:\s+(?!blog|forum|epic)[\p{L}\d-]+){0,2}\s*|(?<!\p{L})(?:holiday|jar|wedding|birthday|thank[ -]you|social|valentine['’]?s?(?: day)?|get[ -]well(?: soon)?|(?:mother|father)['’]?s['’]? day|sympathy|condolence|anniversary|christmas|xmas|easter|hanukkah|diwali|eid|new year['’]?s?|congratulations?|congrats|graduation|farewell|goodbye|retirement|greeting|welcome|engagement|new baby|thinking of you|good luck|sorry)\s*)$/iu
 // Before a design's name, a word for doing something else with it: sending, tracking or talking about invitations makes none.
 // "open late Friday, post for instagram": where it goes says that it is one
 const TO_POST = /^\s*(?:for|on|to)\s+(?:(?:our|my|the)\s+)?(?:insta(?:gram)?|ig|facebook|fb|linkedin|whatsapp|tiktok|threads|socials?|social media)(?!\p{L})/iu
@@ -34,7 +34,7 @@ const TO_POST = /^\s*(?:for|on|to)\s+(?:(?:our|my|the)\s+)?(?:insta(?:gram)?|ig|
 const PRICED = /(?:[$€£]\s?\d|\d\s?[$€£])[\s\S]*?\p{L}[\s\S]*?(?:[$€£]\s?\d|\d\s?[$€£])/u
 const OTHER_WORK = /(?<!\p{L})(?:שלח(?:תי|נו)?|לשלוח|أرسل\p{L}*|send|sent|sending|track|tracking|plan|planning|review|reviewing|schedule|organi[sz]e|collect|sort|count|approve|discuss|distribute|compare|update|fix|manage|who|how|why|user|customer|job|success|back|support|process|run|open|close|assign|feature|epic|about|for|of|to|into|from|on|with|at)(?!\p{L})/iu
 // ("a back to school night flyer", "an open mic poster": these words are part of what it is for)
-const PART_OF_IT = /(?<!\p{L})(?:back[ -]to[ -]school|open (?:house|day|mic|studio|night|evening|doors)|job fair|support group|(?:run|running) club|(?:fun|color|charity|\d+k) run|meet the \p{L}+|(?:end|start) of (?:the )?(?:year|term|season|school)|celebration of life)(?!\p{L})/giu
+const PART_OF_IT = /(?<!\p{L})(?:back[ -]to[ -]school|open (?:house|day|mic|studio|night|evening|doors)|job fair|support group|(?:run|running) club|(?:fun|color|charity|\d+k) run|meet the \p{L}+|(?:end|start) of (?:the )?(?:year|term|season|school)|welcome back|celebration of life)(?!\p{L})/giu
 const NOT_THIS = { menu: /^\s*of\s+(?:options|choices|services|features|ideas)/i, card: /^\s*for\s+each/i, story: /^\s*(?:points?|map)/i, week: /^\s*ahead/i }
 const JOINED = /^(?=.*(?:[,&+/]|(?<!\p{L})(?:and|or|plus|also|then|y|und|et)(?!\p{L})))(?:[\s,&+/]|(?:and|or|plus|also|then|an?|the|one|matching|with|y|und|et)(?!\p{L}))*$/iu
 
@@ -143,21 +143,25 @@ export const eventful = (words) => (COMES_TOGETHER.test(words) && !NO_DAY.test(w
 const WORKS = /^\s*(?:(?:please|hi|hello|can|could|would|let['’]?s|we (?:need|have|want)|i (?:need|have|want)|help)(?!\p{L}).{0,20}?)?(?:plan|organi[sz]e|track|list|schedule|arrange|prepare|discuss|brainstorm|assign|review|compare|book|collect|remind|move|add|change|delete|find|show|tell|what|when|where|who|why|how|is|are|do|does|can|could|should|budget|tasks?|todo|agenda|notes?|ideas?|steps?|checklist)(?!\p{L})/iu
 const WORK = /(?<!\p{L})(?:tasks?|to-?dos?|agenda|budget|checklist|vendors?|deadline|assign(?:ed)?|owner|status|sprint|milestones?|stakeholders?|roles?|planning|timeline|follow-?up|action items?|kpis?|okrs?|logistics|suppliers?)(?!\p{L})|\?\s*$/iu
 const PRIVATE = /^\s*(?:(?:the|our|my|a|an|come to|join us (?:for|at)|please join us (?:for|at|in celebrating)|you['’]re invited to|you are invited to|come celebrate|celebrate|help us celebrate)(?!\p{L}) *)*(?:[\p{L}\d'’&.-]+ ){0,5}?(?:wedding|marriage|birthday|bday|baby shower|bridal shower|anniversary|housewarming|graduation(?: party)?|retirement(?: party)?|engagement(?: party)?|dinner party|birthday party|party|(?:bar|bat) mitzvah|christening|baptism|quincea[nñ]era|reunion|celebration of life|memorial(?: service)?|funeral|farewell|turn(?:s|ing) (?:\d{1,3}|\p{L}+)|(?:are |is )?getting married|invite you to)(?!\p{L})/iu
+// "Together with their families, Hannah Cole and Marcus Webb invite you to celebrate their marriage on ..."
+const INVITES = /(?<!\p{L})(?:(?:joyfully |warmly |cordially |lovingly )?invites? you to (?:celebrate|join|share|attend|witness|the|a|an|their|our|my|his|her)|requests? the (?:pleasure|hono[u]?r) of your (?:company|presence)|you are (?:cordially |warmly )?invited to)(?!\p{L})/iu
 const PUBLIC = /^\s*(?:(?:the|our|a|an|annual|big|huge|community|neighborhood|multi-family|come to|join us (?:for|at)|free)(?!\p{L}) *)*(?:[\p{L}\d'’&.-]+ ){0,4}?(?:(?:yard|garage|bake|book|rummage|plant|tag|estate|jumble|sidewalk|moving) sale|fair|festival|concert|open (?:day|house|mic|studio)|grand opening|bake-?off|car wash|food drive|blood drive|clean-?up day|farmers['’]? market|flea market|craft market|book swap|clothing swap|fun run|5k|trivia night|bingo night|movie night|game night|pub quiz|recital|bazaar|carnival|fundraiser|potluck|yoga(?: class)?|storytime|story time)(?!\p{L})/iu
 const PET = /^\s*(?:(?:help!?|please help,?) )?(?:lost|missing|found|stolen)[: ]+(?:[\p{L}'’-]+ ){0,4}?(?:dog|cat|puppy|kitten|bird|parrot|rabbit|bunny|tortoise|turtle|bike|bicycle|keys|wallet|ring|phone|backpack|teddy|toy)(?!\p{L})/iu
 const HIRES = /^\s*(?:(?:[Ww]e['’]?re|[Ww]e are|[Nn]ow|[\p{Lu}][^,.;]{1,50} is) (?:now )?hiring|[Hh]elp wanted|[Ss]taff wanted)(?!\p{L})/u
 const REACHED = /\d{3}[ .-]?\d{4}|@|(?<!\p{L})(?:apply|call|text|email|reward|last seen|answers to)(?!\p{L})/iu
 const HAS_TIME = /\d{1,2}(?:[:.]\d{2})? ?(?:[ap]\.?m|h(?!\p{L}))|\d:\d\d|(?<!\p{L})(?:at|from|noon|midnight)(?!\p{L})|\d ?(?:to|-|–) ?\d|,/iu
 const AT_OURS = /(?<!\p{L})(?:dinner|supper|lunch|brunch|drinks|bbq|barbecue|cookout|party|picnic|game night|movie night) (?:with us )?at (?:our|my) (?:place|house|home|flat|apartment|garden|backyard)(?!\p{L})/iu
-const KIND_FIRST = /^\s*(?:(?:(?:we |i )?(?:need|want)|make|create)\s+)?(?:an?\s+)?(?:flyer|flier|poster)\s+(?=\p{Ll})(?!(?:for|of|about|to|saying|says|that|which|with|in|on|at|from|and|or|is|are|was|has)(?!\p{L}))(?!(?:\p{Ll}+ )?(?:sessions?|contests?|competitions?|exhibitions?|shows?|displays?|designs?|making|makers?|workshops?|art|paint|boards?|paper|print(?:ing|er|s)?|sizes?|costs?|routes?|delivery|drops?|tubes?|frames?|plans?|lists?|campaigns?|ideas?|reviews?|templates?|tasks?|distribution|budgets?|timelines?|schedules?|checklists?)(?!\p{L}))/iu
+const KIND_FIRST = /^\s*(?:(?:(?:we |i )?(?:need|want)|make|create)\s+)?(?:an?\s+)?(?:flyer|flier|poster|invitation)\s+(?=\p{Ll})(?!(?:for|of|about|to|saying|says|that|which|with|in|on|at|from|and|or|is|are|was|has)(?!\p{L}))(?!(?:child|only|wording|text|letters?|cards?|envelopes?|etiquette|links?|emails?)(?!\p{L}))(?!(?:\p{Ll}+ )?(?:sessions?|contests?|competitions?|exhibitions?|shows?|displays?|designs?|making|makers?|workshops?|art|paint|boards?|paper|print(?:ing|er|s)?|sizes?|costs?|routes?|delivery|drops?|tubes?|frames?|plans?|lists?|campaigns?|ideas?|reviews?|templates?|tasks?|distribution|budgets?|timelines?|schedules?|checklists?)(?!\p{L}))/iu
 /** "flyer room for rent, 650 a month": the kind first and what it says right after it. → the words that ask for it, or null */
 export const kindFirst = (text) => KIND_FIRST.exec(text)?.[0] ?? null
 function announced(words, now) {
   if (words.length < 12 || WORKS.test(words) || WORK.test(words)) return []
   const first = kindFirst(words)
-  if (first && (REACHED.test(words) || dayIn(words, now))) return [makeOf(/poster\s+$/iu.test(first) ? 'poster' : 'flyer')]
+  // (or with enough behind it to print: "flyer yoga studio first class free")
+  if (first && (REACHED.test(words) || dayIn(words, now) || words.slice(first.length).trim().split(/\s+/).length > 4)) return [makeOf(/(poster|invitation)\s+$/iu.exec(first)?.[1].toLowerCase() ?? 'flyer')]
   if (PET.test(words) && REACHED.test(words) || HIRES.test(words) && REACHED.test(words)) return [makeOf('flyer')]
   if (!HAS_TIME.test(words) || !dayIn(words, now)) return []
+  if (INVITES.test(words)) return [makeOf('invitation')]
   return PUBLIC.test(words) ? [makeOf('flyer')] : PRIVATE.test(words) || AT_OURS.test(words) || /^\s*(?:come |join us to )?celebrate \p{Lu}/iu.test(words) ? [makeOf('invitation')] : []
 }
 /** The one thing to ask before a thing is made, with the words that go on without it, or null. */

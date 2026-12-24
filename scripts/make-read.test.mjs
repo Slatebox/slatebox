@@ -78,3 +78,11 @@ test('several days in a list are all of them days, however many, and hours or a 
     ['bake sale fri from 11:30 to 1', ['Fri']], ['thurs from 5', ['Thurs']], ['this sat 9-1', ['This Sat']], ['we sat, then left', []], ['lie in the sun, 5 beds', []],
   ]) assert.deepEqual(days(text), want, text)
 })
+test('a sentence that names the thing gets its designs, and one that only sounds like it does not', () => {
+  const kind = (text) => readMake(text, { now }).kinds[0] ?? null
+  for (const [text, want] of [
+    ['valentines card for daddy from Lily and Sam', 'card'], ['get well card for Joe', 'card'], ['mothers day card for Mom', 'card'], ['sympathy card', 'card'], ['WELCOME BACK STUDENTS poster', 'poster'], ['flyer yoga studio first class free', 'flyer'],
+    ['Together with their families, Hannah Cole and Marcus Webb invite you to celebrate their marriage on Saturday, May 22, 2027 at half past four in the afternoon, Rosewood Barn, Hudson NY. Dinner and dancing to follow', 'invitation'],
+    ['invitation dinner party with Mom, May 5 at 7', 'invitation'], ['flyer distribution plan for the spring launch', 'plan'], ['invitation only event for our donors next week', null], ['poster contest for the kids', null], ['sign up card for each student', null],
+  ]) assert.equal(kind(text), want, text)
+})
