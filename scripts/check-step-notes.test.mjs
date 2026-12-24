@@ -93,6 +93,32 @@ test('a comment on such a note waits too', async () => {
   assert.deepEqual(await ids('editor'), ['c1', 'c2'])
 })
 
+test('nor does anything a learner\'s page can ask for answer with a word of it', async () => {
+  const more = { 'slates.get': [{}, { include: 'full' }, { q: 'quokka', match: 'contains' }, { ids: 'answer' }], 'comments.list': [{}, { noteId: 'answer' }], 'slates.exportMermaid': [{}, { canonical: true }, { styles: true }],
+    'exports.slate': ['svg', 'mermaid', 'drawio', 'excalidraw'].map((format) => ({ format })), 'comments.add': [{ noteId: 'answer', text: 'hi' }], 'slates.checkMove': [{ card: 'chip', lane: 'yes' }], 'components.get': [{ id: 'main' }] }
+  const kept = await db.slates.findOne({ _id: 'quiz' }), words = await db.comments.find({}).toArray()
+  const gave = [], read = new Set()
+  for (const action of registry.list()) {
+    const { id } = action
+    if (!action.input?.properties?.shareId || action.destructive) continue
+    if (!more[id] && (action.input.required || []).some((name) => name !== 'shareId')) continue
+    for (const userId of ['learner', 'other', 'editor']) for (const input of more[id] || [{}]) {
+      const caller = { kind: 'person', userId, tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write', 'projects:read'] }
+      if (!action.principals.includes('person')) continue
+      let answer
+      try { answer = (await registry.run(caller, id, { shareId: 'share-quiz', ...input }, { inPage: true })).body } catch (error) { answer = `${error.message} ${JSON.stringify(error.details ?? '')}` }
+      const said = WORD.test(JSON.stringify(answer, (_key, value) => (Buffer.isBuffer(value) ? value.toString('utf8') : value)))
+      if (said) { if (userId === 'editor') read.add(id); else gave.push(`${id} ${JSON.stringify(input)} ${userId}`) }
+    }
+    if (action.kind === 'write') {
+      await db.slates.replaceOne({ _id: 'quiz' }, kept); await db.slates.deleteMany({ _id: { $nin: ['quiz', 'lesson'] } })
+      await db.comments.deleteMany({}); await db.comments.insertMany(words)
+    }
+  }
+  assert.ok(read.has('comments.list'), `an editor's page is given it: ${[...read]}`)
+  assert.deepEqual(gave, [])
+})
+
 test('nor is it named in the results of a vote', async () => {
   const editor = { kind: 'person', userId: 'editor', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
   const vote = (id, input) => registry.run(editor, id, { shareId: 'share-quiz', ...input }, { inPage: true })

@@ -104,6 +104,7 @@ import { voting } from '../voting/meteor'
 import { linkProtection, SlateLinkSecrets } from '../link-protection/meteor'
 import { trash } from '../trash/meteor'
 import { ideas } from '../ideas/meteor'
+import { checkCopies } from '../learn/check-copy-meteor.js'
 import { learn } from '../learn/meteor'
 import { publicCourseCaps } from '../learn/public-caps-meteor'
 import { publicCourseBuilder } from '../learn/public-builder-meteor'
@@ -211,6 +212,8 @@ export const deps = {
       const access = await resolvePresentationSlate(shareId, userId, true, projectKey, { inPage })
       return access ? { slate: access.slateBase, canRead: Boolean(access.accessLevel), canEdit: access.canEdit } : null
     },
+    // what a page that takes a course's knowledge check is given of its slate (slate-access.mjs)
+    checkCopies,
     newId: () => Random.id(),
     // presentations.live.*: the live session on the slate, through the core the person's Present to
     // everyone here calls (methods/live-presentation.mjs), under the same rule (resolvePresentationSlate).

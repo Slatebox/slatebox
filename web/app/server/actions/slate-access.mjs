@@ -14,8 +14,11 @@ export const loadSlateForCaller = (write, { byProjectLink = false } = {}) => asy
   if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
   if (write && !found.canEdit) throw problem(403, 'forbidden', 'Slate not found or unavailable.')
   ctx.access = { canEdit: Boolean(found.canEdit), isOwner: found.slate.userId === principal.userId, role: found.canEdit ? 'EDIT' : found.role || 'VIEW' }
-  // A page has the whole slate open: its canvas shows a note its board keeps back once this person has answered.
-  return ctx.inPage === true ? found.slate : slateForReader(found.slate, ctx.access)
+  if (ctx.inPage !== true) return slateForReader(found.slate, ctx.access)
+  // A page has the slate open: whole, for its canvas shows a note its board keeps back once this person has answered; or, on
+  // a course's knowledge check they have not answered, without those notes (learn/check-copy.mjs, as slates.open gives it).
+  if (found.canEdit || !ctx.deps.checkCopies) return found.slate
+  return (await ctx.deps.checkCopies.open(found.slate, { _id: principal.userId, isAnonymous: false })).slate
 }
 
 // What asks the Slatebox agent, asked by someone who has the slate open by a project's link and no right of their own on it.
