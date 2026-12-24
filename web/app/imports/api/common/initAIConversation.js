@@ -320,14 +320,9 @@ export default async function initAIConversation({
                 vect: 'postItNote',
               },
             }
+            // (the only note there is: nothing to bring it in front of, and it is drawn a moment later, so asking threw)
             singleNode = new Slatebox.node(nopts)
             slate.nodes.add(singleNode)
-            slate.collab.exe({
-              type: 'onNodeToFront',
-              data: {
-                id: singleNode.options.id,
-              },
-            })
           } else if (intention._id !== 'adhoc') {
             const textPkg = {
               type: 'onNodeTextChanged',
