@@ -12,7 +12,7 @@ import { deleteDisposableAccounts } from './spec-cleanup.mjs'
 
 deleteDisposableAccounts(test)
 test.setTimeout(300000)
-test.use({ actionTimeout: 30000 })
+test.use({ actionTimeout: 30000, ...(process.env.SLATEBOX_CHROMIUM && { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } }) })
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const SHOTS = process.env.SLATEBOX_SHOTS || ''
