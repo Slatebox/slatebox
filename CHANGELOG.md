@@ -20,16 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Security
+## [2.70.15] - 2026-12-24
+
+### Highlights
+
+#### Security
 
 - Security fixes: update as soon as you can.
 
-### Changed
+#### Changed
 
 - **My slates, Team slates and projects show changes when you come back to the tab.** A slate saved since you left gets a
   fresh picture. Your page, your filter and your place in the list stay. The pictures no longer keep a live connection each.
 
-### Fixed
+#### Fixed
 
 - **People who can comment can open comments and start a new one anywhere on the slate.** One press on a comment bubble
   opens it. You can add comments without a team.
@@ -53,6 +57,54 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Done in the Share window applies what you picked,** and the window stays open when it can't. Leave it another way and it
   asks whether to apply or discard. Under Unlisted and Public it says what the link lets people do now. A project's Share
   window tells you when an email address you typed hasn't been invited yet.
+
+### Added
+
+- **self-host:** the three-container kit makes an encryption key at init and hands it to the app ([def9c3b0](https://github.com/Slatebox/slatebox/commit/def9c3b0fab93d79d81b0e3f948b6f39cf0afd01))
+- **comments:** start a comment on a new bubble, saved together with its first comment ([b25251f2](https://github.com/Slatebox/slatebox/commit/b25251f2a4e845b50c87d1a7460ddbdec0a1047a))
+
+### Changed
+
+- **slates:** a slate's picture follows no list of edits ([e984697f](https://github.com/Slatebox/slatebox/commit/e984697f9b4582c46f01d56a76b13475dffa36b7))
+- **slates:** a slate's picture joins no live room, and goes with its card ([95648f15](https://github.com/Slatebox/slatebox/commit/95648f15ccb4369534d762f677210c235a3780af))
+- **present:** the layout older plans were kept by is read where it is compared ([1502da50](https://github.com/Slatebox/slatebox/commit/1502da507da3f74779c9cb480a8a76fe801c4bd3))
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.14 image ([6e900dfa](https://github.com/Slatebox/slatebox/commit/6e900dfa3253f313f3fde5d9531757fca857e0b1))
+- **live room:** the page asks for the stored value where the live room holds one an agent has since replaced ([36242d3a](https://github.com/Slatebox/slatebox/commit/36242d3aa952a83d53bd4be267cc7acfe0291cb0))
+- **offline:** where neither the person nor the slate is in a team, a student, viewer or commenter keeps no copy of it ([e5451f34](https://github.com/Slatebox/slatebox/commit/e5451f347096be1e55fd0936816975a4cc12b054))
+- **canvas:** a page that may no longer open its slate leaves it ([a45fe1db](https://github.com/Slatebox/slatebox/commit/a45fe1dbf89c37671683d40a018a6f75eaef614f))
+- **canvas:** what someone wrote is kept before the page leaves its slate ([1ada9bc0](https://github.com/Slatebox/slatebox/commit/1ada9bc094bacf2787579d1b91f3625a4e93931d))
+- **present:** a step whose flight a change of size cut short is lit like any other ([025c8f18](https://github.com/Slatebox/slatebox/commit/025c8f1875fe427e7c00467323dd367aca28e517))
+- **present:** a saved view shown in a flight ends the flight, and the step does not land ([874549ec](https://github.com/Slatebox/slatebox/commit/874549ec097f91440aadc3492195c8a966f76cc9))
+- **slates:** someone on a page of slates that is gone gets the last page there is ([21dfcc38](https://github.com/Slatebox/slatebox/commit/21dfcc38a252368bc5e6dd761a20d155cc5f1004))
+- **admin:** administrators get their page, never the 404, while sign-in is still on its way ([8ba25b43](https://github.com/Slatebox/slatebox/commit/8ba25b43180537ce1a38074523b0ae1edb99c18e))
+- **present:** in a course too, a saved view shown in a flight ends the flight, and the stop does not land ([ecb87d62](https://github.com/Slatebox/slatebox/commit/ecb87d62458398a41146f5c6cf035a226c3fd3c0))
+- **slates:** a card whose boards cannot be drawn shows its slate all the same ([4eb1c7b1](https://github.com/Slatebox/slatebox/commit/4eb1c7b17db92b80a41d26d7252e0b8203b969f4))
+- **present:** a presentation keeps its style when opened again, and PowerPoint its captions ([ad5a0d2f](https://github.com/Slatebox/slatebox/commit/ad5a0d2fe54e48e1e3dfc9db09e1503f47a0c490))
+- **present:** an agent hears when the style it chose does not show yet ([dcc76a9d](https://github.com/Slatebox/slatebox/commit/dcc76a9d7686a75f760e11ae5dcc7733b707861c))
+- **present:** an export writes each caption its picture does not show, also after a style is reverted or removed ([bad44719](https://github.com/Slatebox/slatebox/commit/bad44719a035f2916d226a35df9f7a2cf6a24e13))
+- **present:** the answer about an unworn style does not depend on the deck's kind ([962ff101](https://github.com/Slatebox/slatebox/commit/962ff101d3d65de5bdd07dbaa9e99da45f80f72a))
+- **present:** the answer about an unworn style names the tool first, and leaves boards out ([7f714840](https://github.com/Slatebox/slatebox/commit/7f71484089ea90c2efaf6a62eeef7c29d831aca5))
+- **present:** after "Remove style" no step is empty: it frames the notes it is about ([e949467e](https://github.com/Slatebox/slatebox/commit/e949467e057957984da65485ca555da87e235a34))
+- **share:** the Share window says who can open a private slate ([d971b09b](https://github.com/Slatebox/slatebox/commit/d971b09bea8bc44937f5688c2451e12f2c9e22ca))
+- **share:** Copy link says who the slate's own address opens for ([343153eb](https://github.com/Slatebox/slatebox/commit/343153eb7e110de910b964c3af484146511f234c))
+- **share:** Done applies what is picked in the Share window, and no other way out loses it unsaid ([ddb223c3](https://github.com/Slatebox/slatebox/commit/ddb223c398beb5c0d51d4530f6e8a93552760225))
+- **share:** a project's Share window keeps an address that was typed and not sent ([e8604fd0](https://github.com/Slatebox/slatebox/commit/e8604fd0761fe86eb48bdd75b443551ac551edab))
+- **live room:** a slate that opens draws what its room says at once, so the page asks about places notes really stand at ([4c47f0ac](https://github.com/Slatebox/slatebox/commit/4c47f0ac6afe1c2c5e93b19ec3e17a548c4a475e))
+- **share:** the Share window waits for both answers before it says who can open a private slate ([54e7417d](https://github.com/Slatebox/slatebox/commit/54e7417d18c28425d4dad64c6718a1740a4b39fa))
+- **present:** Ask Slatebox passes on the style a person names ([0a537968](https://github.com/Slatebox/slatebox/commit/0a5379689cb7c9811e1c9101c27746baa8098d48))
+- **present:** a topic keeps every word, whatever style it mentions ([2e9a3d92](https://github.com/Slatebox/slatebox/commit/2e9a3d925fe4319437c6b74eabfa2ea913343a05))
+- **present:** a topic that says how something is done keeps its words ([0afca848](https://github.com/Slatebox/slatebox/commit/0afca8487ec2af716bf823eda9570f3706d73feb))
+- **present:** a style at the end of a topic is passed on, and no word of the topic is cut ([3fa4413d](https://github.com/Slatebox/slatebox/commit/3fa4413d46846b07b7b8dd7adef9c3dea1b2eebe))
+- **stylebar:** frame a selected map line by getBBox through getScreenCTM ([9d6145be](https://github.com/Slatebox/slatebox/commit/9d6145be43ceedc8f49e6e0d758ecf85a8ec0c92))
+- **canvas:** one press opens a comment bubble, and people who can comment start one from + ([a6594eb5](https://github.com/Slatebox/slatebox/commit/a6594eb590acc46d4c5cf0ca7a1d56d69f83bc8b))
+- **comments:** a started comment is listed at once, for its writer and for everyone who has the comments open ([0afab84e](https://github.com/Slatebox/slatebox/commit/0afab84eca5fc5da48017bfce3a041b7fbd851c6))
+- **comments:** a bubble that went with its last comment goes on every open page, and stays away ([b560060c](https://github.com/Slatebox/slatebox/commit/b560060c448d5daf3841425679903f5d5f4fa49c))
+- **share:** while a change is open, the Share window's row is Discard and then the main action ([d05f0726](https://github.com/Slatebox/slatebox/commit/d05f0726f1bbf307234392829961f5b9c7abe6de))
+- **share:** on a phone the Share window's two buttons stand side by side at the right ([6183b2f9](https://github.com/Slatebox/slatebox/commit/6183b2f905e5d3c56fcaf17e45ebb3c484f28058))
+- **share:** an Enter still held down from Done presses nothing in the Share window, and after Esc the main button answers at once ([eb2c8d8b](https://github.com/Slatebox/slatebox/commit/eb2c8d8b8a1ef3c2d82791ed22c4ec6d37ae8bcb))
 
 ## [2.70.14] - 2026-12-24
 
@@ -5620,7 +5672,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.14...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.15...HEAD
+[2.70.15]: https://github.com/Slatebox/slatebox/compare/v2.70.14...v2.70.15
 [2.70.14]: https://github.com/Slatebox/slatebox/compare/v2.70.13...v2.70.14
 [2.70.13]: https://github.com/Slatebox/slatebox/compare/v2.70.12...v2.70.13
 [2.70.12]: https://github.com/Slatebox/slatebox/compare/v2.70.11...v2.70.12
