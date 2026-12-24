@@ -24,6 +24,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - Security fixes: update as soon as you can.
 
+### Added
+
+- **Every slate has a 3D view.** Press **3D** beside the zoom control and the same notes stand up, with light and shadow. Turn it, take
+  the layers apart, and press **2D** to go back. Everyone on the slate sees each change in either view, and a link with `?view=3d` opens
+  it in 3D, no account needed where the slate is shared.
+- **Make the part you drew.** Give notes a thickness, holes and one real width, ask **Ready to make?**, and download the slate as STEP,
+  DXF, SVG, 3MF, STL, GLB, USDZ or OBJ. Parts are flat, with straight sides, and words are not in the files yet.
+- **Present in 3D.** Press **3D** while you present: the step on screen rises from the flat slate and settles flat again. It works on
+  phones, for people who follow along, and calmly for anyone who asked for less motion.
+- **The same for agents.** An agent connected to Slatebox can set sizes and holes, check a part, look at it, hand back the file, and put
+  steps of a presentation in 3D, through `exec`, the API or the command line.
+- **On your own server** 3D is off until you turn it on with `SLATEBOX_SETTINGS='{"solids":{"on":true}}'`.
+
 ### Changed
 
 - **Agents find what Slatebox can do from plain words.** Ask your agent for "a flowchart of our signup", "a slide deck" or
@@ -31,12 +44,21 @@ shipped early. The next release is 2.0.0, which is above both lines.
   it says which part is yours to change in the Share dialog.
 - **One page lists every method an agent can call.** [docs/agent-tools.md](docs/agent-tools.md) has each method of the
   open-source app by area, with its MCP tool and its REST address.
+- **Export and Embed sit closer to their title.** The gap under the dialog's title is smaller, so its first row starts higher.
 
 ### Fixed
 
 - **A recipe's Leave out these paths setting now also covers files such as `package.json`.**
 - **Someone made an editor of a slate they have open can edit it without a reload.**
 - **A plan too tall for one slate is refused with a message that says to split it.**
+- **An earlier version put back stays.** Changes made before it, still in the slate's live room, no longer come back for the
+  next person who opens the slate, and what a teammate types after it shows for everyone, even when a computer's clock is off.
+  A page that was open the whole time adds only what its own person does next, their undo included, never what it had from
+  before.
+- **A slate stays under its header.** Finding a word in the page or moving through it with the keys could push the slate up behind
+  the header and leave an empty strip at the foot.
+- **While presenting, Space presses the button you moved to with the keys,** and only that: it no longer starts or stops the talk
+  too. The button you are on has a ring around it.
 
 ## [2.70.20] - 2026-12-24
 

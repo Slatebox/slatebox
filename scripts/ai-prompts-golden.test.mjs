@@ -1,3 +1,7 @@
+// The engine that has 3D (feat/solid-1221): a glow's place has its limits and a text line's color its kind (a note's least
+// size is still 20 while 3D is off), so exec:first, exec:fix and exec:noChange were captured again with
+// `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`; the diff in each is those comments of
+// the exec client's typings, nothing in it names 3D (off here), and every other site kept its bytes.
 // Line label size (feat/edge-label-size-1217, r37 train): the engine's connector keys gained labelFontSize (8 to 72), so
 // the exec client's typings declare it and exec:first, exec:fix and exec:noChange were captured again with
 // `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`; the diff in each is that one

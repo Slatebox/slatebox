@@ -176,3 +176,15 @@ test('review: the kept notes\' bar is as wide as its words (up to 400 px), not a
   const css = app('imports/ui/components/stylebar/bar.css')
   assert.match(css, /\.sb-style-bar\.sb-maintained-bar \{[^}]*width: max-content;[^}]*max-width: min\(400px, calc\(100vw - 24px\)\)/)
 })
+
+test('nothing scrolls the slate up under the header: what holds the page cannot be scrolled, as the page is taller than it', () => {
+  // the page: a screen high, and 64px down
+  const paper = app('imports/ui/components/MainPaper.jsx')
+  assert.match(paper, /height: isOnCanvas \|\| embeddedSlate \? '100vh'/)
+  assert.match(paper, /marginTop: embeddedSlate \? '0px' : '64px'/)
+  // what holds it: a screen high, cut off there, and not a scroll container (hidden alone is one)
+  const main = app('imports/ui/Main.jsx'), at = main.indexOf("position: 'fixed',\n        width: '100%',")
+  const holder = main.slice(main.lastIndexOf('sx={{', at), at)
+  assert.match(holder, /height: '100vh'/)
+  assert.match(holder, /'@supports \(overflow: clip\)': \{ overflow: 'clip' \}/)
+})

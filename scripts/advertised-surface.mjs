@@ -33,9 +33,10 @@ export function enterpriseActions(edition = 'cloud') {
 }
 
 export const coreRegistry = () => createAppRegistry()
-export const fullRegistry = (edition = 'cloud') => createAppRegistry({ extraActions: enterpriseActions(edition) })
+/** options: what else createAppRegistry takes ({ solids: true }: a server with 3D on). */
+export const fullRegistry = (edition = 'cloud', options = {}) => createAppRegistry({ extraActions: enterpriseActions(edition), ...options })
 /** What GET /api/v1/client.json answers on a server of this edition. */
-export const servedClient = (edition = 'cloud') => buildServedClient(fullRegistry(edition))
+export const servedClient = (edition = 'cloud', options = {}) => buildServedClient(fullRegistry(edition, options))
 export const coreMethodNames = () => new Set(buildClientManifest(coreRegistry()).methods.map((method) => method.name))
 
 // The edition an advertised method needs: 'core' is the open-source app; 'cloud|enterprise' runs on Slatebox

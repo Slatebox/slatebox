@@ -216,6 +216,23 @@ test("the canvas's chunk leaves the comments drawer and the presence corner to t
   assert.match(source, /const loadComments = loadOnce\(\(\) => import\('\.\.\/components\/CommentDrawer'\)\)/);
 });
 
+// 3D (solids/flag.mjs, off by default): the canvas page holds the import of its switch and no more. The switch fetches the
+// view (three), the engine's worker and the cards when a person first asks for 3D.
+test("the canvas's chunk leaves 3D to its own chunks, and its switch leaves the view until it is opened", () => {
+  const canvas = reachable(join(app, "imports/ui/pages/Canvas.jsx")), button = reachable(join(app, "imports/ui/components/solid/SolidButton.jsx"));
+  for (const later of ["SolidStage.jsx", "SolidCard.jsx", "SolidCheck.jsx", "SolidSize.jsx", "SolidExport.jsx", "SolidPicture.jsx", "SolidNotePanel.jsx", "solidSession.mjs", "here.mjs"]) {
+    const path = join(app, "imports/ui/components/solid", later);
+    assert.ok(existsSync(path), later + " exists");
+    assert.ok(!canvas.files.has(path), `the canvas's chunk reaches ${later}`);
+    assert.ok(!button.files.has(path), `the 3D switch reaches ${later}`);
+  }
+  for (const [what, found] of [["the canvas", canvas], ["the 3D switch", button]]) {
+    assert.ok(!found.files.has(join(app, "imports/api/client/solidEngine.mjs")), what + " reaches the 3D engine");
+    assert.ok(![...found.specs].some((spec) => spec.startsWith("slateboxjs/solid")), what + " reaches slateboxjs/solid");
+  }
+  assert.ok(!canvas.files.has(join(app, "imports/ui/components/solid/SolidButton.jsx")), "the canvas's chunk holds the switch");
+});
+
 test("heavy tools a first visit never opens are not in the first load", () => {
   for (const heavy of ["vanilla-jsoneditor", "react-markdown-editor-lite", "markdown-it", "dropzone"]) {
     assert.ok(!packages.has(heavy), `${heavy} is reached by a static import from client/main.jsx`);
@@ -419,4 +436,15 @@ test("the first load carries no single sign-on form, text field, tabs, account p
   assert.match(read("imports/api/common/login-return.mjs"), /^export \{ recipeInstallPath \}$/m);
   assert.match(read("imports/ui/components/teams/team-settings-model.mjs"), /^export \{ BRANDING_SECTION_PATH, brandingRedirectPath \} from '\.\/branding-path\.mjs'$/m);
   assert.match(read("imports/api/common/connect-protocol.mjs"), /^export \{ installConnectOn \} from '\.\/connect-on\.mjs'$/m);
+});
+
+test("a presentation loads nothing of 3D until a step is to be shown in it (docs/3d.md)", () => {
+  const ui = join(app, "imports/ui/components");
+  for (const page of ["PresentSlate.jsx", "PresentPublishedSlate.jsx", "presentations/FollowPresentation.jsx"]) {
+    const { files, specs } = reachable(join(ui, page));
+    const inside = [...files].map((path) => path.slice(app.length + 1));
+    assert.ok(inside.includes("imports/ui/components/presentations/liftLoader.mjs"), `${page} can go into 3D`);
+    assert.deepEqual(inside.filter((path) => /lift(Stage|Moves|Plan|Apply|Stills)\.mjs$|solidEngine\.mjs$/.test(path)), [], `${page} fetches these only when a step rises, or 3D is asked for`);
+    assert.deepEqual([...specs].filter((spec) => /^(slateboxjs\/solid|three|manifold)/.test(spec)), [], page);
+  }
 });

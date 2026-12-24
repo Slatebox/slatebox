@@ -81,3 +81,37 @@ test('every named import from slateboxjs exists in the engine build', async () =
   }
   assert.deepEqual(missing, [], `the engine${process.env.SLATEBOX_ENGINE_DIR ? ' at ' + process.env.SLATEBOX_ENGINE_DIR : ''} lacks:\n  ${missing.join('\n  ')}`)
 })
+
+// 3D's worker files are committed (scripts/solid-files.mjs), so an engine whose 3D changed must not ship with the files
+// of the one before: the page would draw one thing and the engine beside it another. This asks both the same questions.
+// (scripts/solid-files.test.mjs holds the files to the installed engine byte for byte; here another build of the same
+// source is fine.)
+test('3D\'s worker files answer as the engine does', async () => {
+  const { loadKernel, solidEngine } = await engineEntry('slateboxjs/solid')
+  const { createSolidRunner } = await import('../web/app/server/common/solid-worker.mjs')
+  const { SOLID_FILE_FORMATS } = await import('../web/app/imports/api/common/solids/formats.mjs')
+  const file = (name) => join(root, 'web/app/private/solid', name)
+  const { run } = createSolidRunner({ file: file('worker.cjs'), wasm: file('manifold.wasm') })
+  const wasm = readFileSync(file('manifold.wasm'))
+  const engine = solidEngine({ kernel: () => loadKernel(wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength)) })
+  const note = (id, options) => ({ options: { id, xPos: 0, yPos: 0, width: 200, height: 120, vectorPath: 'rectangle', backgroundColor: '#3b82f6', opacity: 1, ...options }, relationships: { associations: [] } })
+  const cut = (id, xPos, more) => note(id, { xPos, yPos: 30, width: 50, height: 50, vectorPath: 'ellipse', solidKind: 'cut', ...more })
+  const slates = {
+    'a plate with holes': [note('a', { text: 'Plate' }), cut('h', 20), cut('p', 100, { solidDepth: 8 })],
+    'an L of two notes': [note('a', { groupId: 'g' }), note('b', { groupId: 'g', width: 60, height: 300 }), cut('edge', 180, { vectorPath: 'rectangle' })],
+    'a stack': [note('a', { vectorPath: 'roundedrectangle' }), note('b', { xPos: 40, yPos: 30, width: 80, height: 50, solidThickness: 12 })],
+    'ovals joined': [note('a', { vectorPath: 'ellipse', groupId: 'g' }), note('b', { vectorPath: 'ellipse', groupId: 'g', xPos: 120 })],
+    'artwork': [note('a', { svgContent: '<svg viewBox="0 0 20 12"><rect width="20" height="12" fill="#d33"/><circle cx="6" cy="6" r="3" fill="#fff"/></svg>' })],
+  }
+  const said = (answer) => (answer.bytes ? Buffer.from(answer.bytes).toString('base64') : JSON.stringify((answer.issues ?? [String(answer)]).map((issue) => issue.message ?? issue)))
+  const other = []
+  for (const [name, nodes] of Object.entries(slates)) {
+    const slate = { options: { space3d: { v: 1, mmPerUnit: 0.1, thickness: 20 } }, nodes }
+    for (const format of SOLID_FILE_FORMATS) {
+      const options = { format, name }
+      const [worker, built] = await Promise.all([run({ op: 'write', slate, options }).catch((error) => error), engine.write({ slate, ...options }).catch((error) => error)])
+      if (said(worker) !== said(built)) other.push(`${name} as ${format}`)
+    }
+  }
+  assert.deepEqual(other, [], `the app lacks: worker files of this engine's 3D (they differ for ${other.join(', ')})\n  Remake them: ${process.env.SLATEBOX_ENGINE_DIR ? `SLATEBOX_ENGINE_DIR=${process.env.SLATEBOX_ENGINE_DIR} ` : ''}node scripts/solid-files.mjs --write`)
+})

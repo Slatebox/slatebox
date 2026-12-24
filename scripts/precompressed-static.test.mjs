@@ -114,6 +114,19 @@ test('everything else falls through to Meteor as before', async () => {
   assert.equal((await run(handler({ info: { absolutePath: '/b/x.css', cacheable: true, type: 'css' } }).serve)).nexted, true, 'a .js URL is never answered with CSS')
 })
 
+test('3D\'s worker and mesh kernel are public files named by their content: a brotli copy each, their own types, no other public file', async () => {
+  const worker = '/solid/worker.0123456789.js', wasm = '/solid/manifold.0123456789.wasm'
+  const asset = (url) => ({ where: 'client', type: 'asset', cacheable: false, path: `app${url}`, url })
+  assert.deepEqual(filesToCompress({ manifest: [worker, wasm, '/solid/LICENSE.txt', '/solid/worker.js', '/other/worker.0123456789.js'].map(asset) }).map((item) => (item.path ?? item).replace(/^app/, '')), [worker, wasm])
+  for (const [url, type] of [[worker, 'application/javascript; charset=UTF-8'], [wasm, 'application/wasm']]) {
+    const serve = precompressedHandler({ lookup: () => ({ absolutePath: `/b${url}`, cacheable: false, hash: HASH, type: 'asset' }), statBr: () => 3, open: () => Readable.from([Buffer.from('brr')]) })
+    const { res, nexted } = await run(serve, { url })
+    assert.deepEqual([nexted, res.statusCode, res.headers['content-encoding'], res.headers['content-type']], [false, 200, 'br', type])
+    assert.equal((await run(serve, { url, headers: { 'accept-encoding': 'gzip' } })).nexted, true)
+    assert.equal((await run(serve, { url: url.replace('0123456789', 'latest') })).nexted, true)
+  }
+})
+
 test('the build runs the step and the server installs the handler, after the launch guards', () => {
   for (const dockerfile of ['web/Dockerfile', 'self-host/Dockerfile']) {
     const text = read(dockerfile)

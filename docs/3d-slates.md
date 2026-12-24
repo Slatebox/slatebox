@@ -1,0 +1,53 @@
+# A slate in 3D
+
+[< Back to Documentation Home](./README.md) · [Presenting in 3D](3d.md)
+
+Every slate has two views, 2D and 3D. They are the same notes, so a change in one view is there in the other, for everyone on the slate. 3D is off unless a server turns it on (`settings.solids.on`, which the self-hosted container takes as `SLATEBOX_SETTINGS='{"solids":{"on":true}}'`; `SLATEBOX_3D=1` for an app started from source: `web/app/imports/api/common/solids/flag.mjs`).
+
+## For people
+
+- **Go 3D:** press **3D** beside the zoom control, or Shift+3. **2D**, or Shift+2, goes back. `?view=3d` on a slate's address opens it in 3D.
+- **Turn it:** drag the background. Scroll or pinch to come closer. **Look from** has **Corner**, **Top**, **Front** and **Side**. **Layers apart** is there when the drawing has more than one layer. Turning and taking the layers apart change nothing on the slate.
+- **Thickness and holes:** choose a note. **In 3D it is** a **Solid**, a **Hole** or **Flat**; a solid has a **Thickness** and may be **Raised by**; a hole goes **All the way through** or has a **Depth**. **Make one part** joins notes that touch at one height. In 2D the same card is under **More**, **Thickness and holes**.
+- **Real size:** the chip above the slate asks "How wide is this in real life?". Every other size follows from that one answer.
+- **Ready to make?** looks the slate over and says what would stop or spoil a file, with **Show me** and often the change that puts it right.
+- **Download files** (also **Export**, **3D and fabrication**): the table below.
+
+Anyone who can open the slate can turn it, a signed-out reader too. People who can edit it change it. The files are for people who can edit the slate; someone who can only look makes a copy first, where the owner allows copies.
+
+## What a note is in 3D
+
+A note with a fill color stands up as a flat part with a thickness: its outline, straight up. Pictures, boards, comments, ink and notes with no fill lie flat. A note stands on the smallest larger solid that goes all the way round it, and frames that hold a drawing's parts are its layers. `solidKind`, `solidThickness`, `solidDepth` and `solidBase` on the note say otherwise; `space3d` on the slate holds the real size (`{ v, mmPerUnit, unit, thickness }`). The rules are at the top of the engine's `src/solid/resolve.ts`.
+
+An SVG drawing is flat art with a thickness, from every side: it does not become a round model. In a file, a circle is a disc. **Shape** and **Surface** on the same card (a ball, a dome, glass) are a look for [presenting](3d.md#bodies) and change no file.
+
+## Files
+
+| Row | Format | Needs the real size | Checked with |
+| --- | --- | --- | --- |
+| CAD solid | STEP | Yes | Read back by OpenCascade as valid solids with the right volume |
+| Cut a flat part | DXF, one layer | Yes | Read back entity by entity; by ezdxf where the test machine has it (`SLATEBOX_EZDXF`) |
+| Flat part with pockets | DXF, a layer for each depth | Yes | The same |
+| True-size drawing | SVG in millimeters | Yes | Its size and outlines read back |
+| Color 3D print | 3MF | Yes | Read back by three's 3MF reader |
+| 3D print, one color | STL | Yes | Read back, closed and with the right volume |
+| Web or game | GLB | No | Khronos glTF validator |
+| iPhone and Mac | USDZ | No | Apple's usdchecker, with its AR rules |
+| Older 3D tools | OBJ, a zip | No | Read back with its colors |
+
+Only what is in the last column has been done. When a file has been opened by hand in a named program, add the program, its version and the date to this table; until then no page names a program that opens it.
+
+Not in any file: words, and the lines between notes (GLB has the lines, as thin strokes). Nothing bends, and there are no toolpaths. A file that would come out wrong is refused, and the refusal names the note.
+
+## For agents
+
+`solids.check`, `solids.picture` and `solids.export` (exec, `GET /api/v1/slates/{shareId}/solids`, `/solids/picture`, `/solids/export`), and `solid` and `space3d` in `slates.applyOperations`. They are not in the served tool lists: `describe` finds them. They need `slates:read`, or `slates:write` for a change.
+
+- 240 checks an hour for each person. Files and pictures share the 60 exports an hour.
+- A question may take 20 seconds of the server's 3D worker. A file may be 12 MB. Its address works for 15 minutes.
+- An agent's own waiting suggestions count (`includesWaiting`), and such a file's name ends in `-draft`. `saved: true` leaves them out.
+- Words are not in the picture an agent gets.
+
+## Limits of the view
+
+Without WebGL2 the slate is shown as a picture from four sides, without its words, with the same cards and files. Thumbnails, share pictures and the slate shown inside a chat stay flat.

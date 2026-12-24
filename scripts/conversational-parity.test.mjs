@@ -95,8 +95,9 @@ export function checkParity({ rows, cards, registryIds, toolNames, intentIds, ro
 }
 
 async function world() {
-  const registry = fullRegistry('cloud')
-  const served = servedClient('cloud')
+  // with 3D on: a row for it is a row, though a server without it has neither the button nor the action
+  const registry = fullRegistry('cloud', { solids: true })
+  const served = servedClient('cloud', { solids: true })
   const intentRows = await loadIntentRows()
   return {
     rows: ROWS,

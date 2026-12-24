@@ -52,12 +52,16 @@ const SAFE = {
     'web/app/imports/ui/common/canvasTheme.mjs | style | \'color\' | el.dataset.sbInkColor',
     'web/app/imports/ui/common/drillVeil.js | style | background | color || \'#ffffff\'',
   ],
+  'set through CSSOM: how the browser itself says it smooths the canvas\'s type': [
+    'web/app/imports/ui/components/presentations/liftStage.mjs | style | \'-webkit-font-smoothing\' | rules(canvas.querySelector(\'svg\'), \'-webkit-font-smoothing\')',
+  ],
   'the element\'s own style put back as it was': [
     'web/app/imports/ui/common/canvasTheme.mjs | attribute | style | style',
   ],
   'a file made in the page, or one it has already read': [
     'web/app/imports/ui/common/exportPictures.mjs | address | src | url',
     'web/app/imports/ui/common/slatePicture.mjs | address | src | url',
+    'web/app/imports/ui/components/solid/SolidPicture.jsx | address | src | url',
   ],
   'written in the code: a table, a helper or a package\'s own sheet': [
     'web/app/imports/ui/components/CanvasCornerDock.jsx | css | order | order',

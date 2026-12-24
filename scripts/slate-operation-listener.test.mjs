@@ -1,6 +1,6 @@
 // SlateOperationListener draws an agent's saved canvas plan on every open canvas. A workshop
 // edit's receipt is in the same collection (its _id starts "workshop-"), but a workshop reaches
-// screens through creativeSlates.state; handed to the canvas applier it throws.
+// screens through creativeSlates.state; the canvas applier knows none of its operations.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRequire } from "node:module";
@@ -28,12 +28,21 @@ const canvasRun = {
   createdAt: 3,
 };
 
-test("the canvas applier throws on a workshop receipt (what the listener used to hand it)", async () => {
+// Since the engine that has 3D, a saved run may come from a newer version than the page's, so what the page does not know
+// in it is left out (ApplyOptions.replay): of a workshop receipt that is everything. A new plan is still refused.
+test("the canvas applier refuses a workshop edit, and draws nothing of its saved receipt (what the listener used to hand it)", async () => {
   const engine = await import(appRequire.resolve("slateboxjs"));
   const SlateOperations = engine.SlateOperations ?? engine.default.SlateOperations;
-  const slate = { nodes: { allNodes: [] } };
-  for (const run of [workshopReceipt, editsReceipt])
-    assert.throws(() => SlateOperations.applySlateOperations(slate, run.plan, { replay: true }), /unsupported kind/);
+  const { applyPlanToJSON } = await import(appRequire.resolve("slateboxjs/operations"));
+  const saved = { options: { id: "s", name: "Board" }, nodes: [{ options: { id: "a", text: "A", x: 0, y: 0, width: 100, height: 60 }, relationships: { associations: [] } }] };
+  const nothing = applyPlanToJSON(saved, { message: "x", operations: [{ kind: "a_later_kind" }] }, { replay: true });
+  for (const run of [workshopReceipt, editsReceipt]) {
+    assert.throws(() => SlateOperations.applySlateOperations({ nodes: { allNodes: [] } }, run.plan), /unsupported kind/);
+    const drawn = applyPlanToJSON(saved, run.plan, { replay: true });
+    assert.deepEqual(drawn.slate.nodes, nothing.slate.nodes);
+    assert.deepEqual(drawn.slate.nodes.map((note) => [note.options.id, note.options.text]), [["a", "A"]]);
+    assert.deepEqual([drawn.report.created, drawn.materializedPlan.operations], [[], []]);
+  }
 });
 
 test("the listener sends only canvas plans to the canvas applier", () => {

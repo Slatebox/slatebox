@@ -22,7 +22,8 @@ import { COURSE_VIEWER_HTML } from '../web/app/server/mcp/course-viewer-html.mjs
 import { README, renderReadme, repoFacts } from '../packages/slatebox-mcp/scripts/readme-counts.mjs'
 import { readFileSync } from 'node:fs'
 
-const registry = createAppRegistry()
+// (the published contract leaves 3D out while it is off by default)
+const registry = createAppRegistry({ solids: false })
 const app = new URL('../web/app/server/actions/generated/', import.meta.url)
 const pkg = new URL('../packages/slatebox-mcp/generated/', import.meta.url)
 await mkdir(app, { recursive: true })

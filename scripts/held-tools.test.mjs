@@ -53,7 +53,7 @@ const lists = ({ tools }) => JSON.stringify([
 ])
 
 test('the tools that wait are the written ones, by name', () => {
-  const waiting = renderExecTool(buildClientManifest(fullRegistry('cloud'))).typed.filter((tool) => tool.held).map((tool) => tool.name)
+  const waiting = renderExecTool(buildClientManifest(fullRegistry('cloud', { solids: true }))).typed.filter((tool) => tool.held).map((tool) => tool.name)
   assert.deepEqual(waiting.sort(), [...HELD_TOOLS].sort(), 'scripts/held-tools.mjs names every action with heldTool: true, and only those')
 })
 

@@ -1,0 +1,396 @@
+// solids.check, solids.picture and solids.export: found by an agent in describe, called through exec, REST and the app,
+// over the real worker thread (private/solid/worker.cjs). The worked example in solids.check's own text is run as it is
+// written, and its STEP and DXF files are read back. The thread's limits hold a slate that would never end, and every
+// refusal names the note and what to do.
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { monitorEventLoopDelay } from 'node:perf_hooks'
+import { test } from 'node:test'
+import { buildClientManifest, buildServedClient, describeClient, renderExecTool } from '../web/app/server/actions/client-render.mjs'
+import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { buildOpenApi } from '../web/app/server/actions/openapi.mjs'
+import { usedShare } from '../web/app/server/common/memory-room.mjs'
+import { createSolidRunner, heaviestNotes, noteNamed, SolidBusy, SolidRefused } from '../web/app/server/common/solid-worker.mjs'
+import { solidNote, solidWorld, WORKER } from './solid-world.mjs'
+
+const NAMES = ['solids.check', 'solids.export', 'solids.picture']
+const EXAMPLE = createAppRegistry({ deps: {}, solids: true }).get('solids.check').description
+
+// ---- found, and only while 3D is on ---------------------------------------------------------------
+
+test('off: no list, contract, client or description has a word of solids; on: all of them have the three', () => {
+  const off = createAppRegistry({ deps: {}, solids: false })
+  const manifest = buildClientManifest(off)
+  assert.deepEqual(off.list().filter((action) => action.id.startsWith('solids.')), [])
+  assert.doesNotMatch(JSON.stringify([describeClient(manifest), manifest.areas, manifest.makes, Object.keys(buildOpenApi(off).paths)]), /solids|3D/)
+  const on = createAppRegistry({ deps: {}, solids: true })
+  assert.deepEqual(on.list().map((action) => action.id).filter((id) => id.startsWith('solids.')).sort(), NAMES)
+  const { paths } = buildOpenApi(on)
+  for (const path of ['/slates/{shareId}/solids', '/slates/{shareId}/solids/export', '/slates/{shareId}/solids/picture']) assert.ok(paths[path]?.get, path)
+})
+
+test('on: describe finds them by the words people use, says what they make, and none is a typed tool of its own', () => {
+  const registry = createAppRegistry({ deps: {}, solids: true })
+  const manifest = buildClientManifest(registry)
+  // ("STEP" and "3d print" find the first twelve methods that speak of steps or of printing, as before 3D: the index, below,
+  // names the file and the print)
+  for (const q of ['3D', 'STL', 'CNC', 'extrude', 'laser cut', 'cad', 'DXF', 'glb'])
+    assert.ok(describeClient(manifest, { q }).methods.some((method) => NAMES.includes(method.name)), q)
+  const index = describeClient(manifest)
+  assert.match(index.areas.find((area) => area.area === 'solids').purpose, /STEP/)
+  assert.match(index.makes.at(-1).label, /3D print/)
+  assert.deepEqual(index.makes.at(-1), { id: 'solid', label: 'Make a part or a model in 3D (CAD, laser cut, 3D print, games)', say: 'Make a bracket with two 5 mm holes and give me a STEP file', methods: ['slates.applyOperations', 'solids.check', 'solids.export'] })
+  const typed = renderExecTool(manifest).typed.map((tool) => tool.method)
+  for (const id of NAMES) assert.equal(typed.includes(id), false, id)
+  // …nor one that a published slatebox-mcp would list from this server
+  assert.doesNotMatch(JSON.stringify(buildServedClient(registry).typed.map((tool) => tool.name)), /solid/)
+})
+
+// ---- the bracket, from describe's own words -------------------------------------------------------
+
+/** The example's operations, read out of the text an agent gets. */
+function exampleOperations(text) {
+  const from = text.indexOf('operations: [') + 'operations: '.length
+  const list = text.slice(from, text.indexOf(', and hole2 the same', from)) + ']'
+  const operations = new Function(`return ${list}`)()
+  const [x, y] = text.match(/hole2 the same at x: (\d+), y: (\d+)/).slice(1).map(Number)
+  return [...operations, { ...structuredClone(operations.at(-1)), ids: ['hole2'], x, y }]
+}
+/** Each corner and circle of a DXF written in mm: [[x, y]…], [[x, y, r]…]. */
+function dxfShapes(text) {
+  const pairs = text.split(/\r?\n/).reduce((all, line, i, lines) => (i % 2 ? all : [...all, [line.trim(), lines[i + 1]?.trim()]]), [])
+  const shapes = []
+  for (const [code, value] of pairs.slice(pairs.findIndex(([, each]) => each === 'ENTITIES'))) {
+    if (code === '0') shapes.push({ kind: value, at: [] })
+    else if (code === '10') shapes.at(-1)?.at.push([Number(value)])
+    else if (code === '20') shapes.at(-1)?.at.at(-1)?.push(Number(value))
+    else if (code === '40' && shapes.length) shapes.at(-1).r = Number(value)
+  }
+  return shapes
+}
+
+test('an agent with describe and exec alone makes the bracket from an empty slate, looks at it, and gets a STEP and a DXF of the right size', async (t) => {
+  const w = await solidWorld(t)
+  w.put('part')
+  const agent = await w.principalFor()
+  const manifest = buildClientManifest(w.registry)
+  const text = describeClient(manifest, { methods: ['solids.check'] }).methods[0].summary
+  const out = await w.exec.service.run({ principal: agent, intent: 'a bracket', code: `
+    const shareId = 'part'
+    const { revision } = await slatebox.slates.get({ shareId })
+    const edit = await slatebox.slates.applyOperations({ shareId, expectedRevision: revision, plan: { message: 'A bracket', operations: ${JSON.stringify(exampleOperations(text))} } })
+    const check = await slatebox.solids.check({ shareId, for: 'cad' })
+    const picture = await slatebox.solids.picture({ shareId, view: 'corner', width: 640 })
+    const step = await slatebox.solids.export({ shareId, format: 'step' })
+    const dxf = await slatebox.solids.export({ shareId, format: 'dxf' })
+    const inches = await slatebox.solids.export({ shareId, format: 'dxf', inch: true, ids: 'foot,hole2' })
+    return { edit, check, picture, step, dxf, inches }` })
+  assert.equal(out.status, 'completed', JSON.stringify(out.error))
+  const { edit, check, picture, step, dxf, inches } = out.result
+  assert.equal(edit.outcome, 'suggested', 'an agent a person has not let edit directly')
+  assert.deepEqual([check.ok, check.size, check.bodies, check.partCount], [true, { x: 60, y: 40, z: 3, unit: 'mm' }, 1, 1])
+  // an L of 60 x 10 and 10 x 30, less two holes of 5
+  assert.ok(Math.abs(check.parts[0].volume - (900 - 2 * Math.PI * 6.25) * 3) < 1e-6)
+  for (const each of [check, picture, step, dxf]) assert.deepEqual(each.includesWaiting, { suggestions: 4 })
+  assert.equal(step.warnings.at(-1).code, 'includes_waiting')
+  const files = {}
+  for (const [name, made] of Object.entries({ picture, step, dxf, inches })) {
+    assert.match(made.fileName, /-draft\.(png|step|dxf)$/)
+    const answer = await fetch(made.url)
+    assert.equal(answer.status, 200, name)
+    assert.equal(answer.headers.get('content-type'), made.mimeType)
+    assert.match(answer.headers.get('content-disposition'), /^attachment; /)
+    files[name] = Buffer.from(await answer.arrayBuffer())
+    assert.equal(files[name].length, made.bytes)
+  }
+  assert.equal(files.picture.toString('latin1', 1, 4), 'PNG')
+  assert.deepEqual([files.picture.readUInt32BE(16), files.picture.readUInt32BE(20)], [picture.width, picture.height])
+  assert.equal(picture.width, 640)
+  const points = [...files.step.toString().matchAll(/CARTESIAN_POINT\('[^']*',\(([^)]*)\)\)/g)].map(([, at]) => at.split(',').map(Number))
+  for (const [axis, side] of [60, 40, 3].entries()) {
+    const values = points.map((point) => point[axis])
+    assert.ok(Math.abs(Math.max(...values) - Math.min(...values) - side) < 0.001, `axis ${axis}`)
+  }
+  assert.equal([...files.step.toString().matchAll(/CYLINDRICAL_SURFACE\('[^']*',#\d+,2\.5\)/g)].length > 1, true, 'two holes of 5 mm')
+  const shapes = dxfShapes(files.dxf.toString())
+  assert.deepEqual(shapes.filter((shape) => shape.kind === 'CIRCLE').map((shape) => shape.r), [2.5, 2.5])
+  const corners = shapes.filter((shape) => shape.kind === 'LWPOLYLINE').flatMap((shape) => shape.at)
+  for (const [axis, side] of [60, 40].entries()) assert.ok(Math.abs(Math.max(...corners.map((at) => at[axis])) - Math.min(...corners.map((at) => at[axis])) - side) < 0.001)
+  assert.ok(Math.abs(dxfShapes(files.inches.toString()).find((shape) => shape.kind === 'CIRCLE').r - 2.5 / 25.4) < 1e-5)
+  // nothing was saved: the stored slate has nothing to make a file of
+  await assert.rejects(w.registry.run(agent, 'solids.export', { shareId: 'part', format: 'step', saved: true }), (error) => error.status === 422 && error.details.issues[0].code === 'nothing_solid')
+  assert.equal(w.slate('part').nodes.length, 0)
+})
+
+test('what waits counts whole: an agent\'s own change and removal of saved notes too, and nobody else\'s', async (t) => {
+  const w = await solidWorld(t)
+  w.put('plate', [solidNote('plate', { width: 400, height: 300, text: 'Plate' }), solidNote('bore', { xPos: 50, yPos: 50, vectorPath: 'ellipse', width: 40, height: 40 }), solidNote('spare', { xPos: 600 })], { options: { space3d: { v: 1, mmPerUnit: 0.1, thickness: 20 } } })
+  const [agent, other] = [await w.principalFor(), await w.principalFor(undefined, 'owner')]
+  const read = async (who, input = {}) => (await w.registry.run(who, 'solids.check', { shareId: 'plate', ...input })).body
+  assert.equal((await read(agent)).partCount, 3)
+  await w.registry.run(agent, 'slates.applyOperations', { shareId: 'plate', expectedRevision: 0, plan: { message: 'A hole', operations: [
+    { kind: 'update_nodes', target: { ids: ['bore'] }, changes: { solid: { kind: 'cut' } } }, { kind: 'delete_nodes', target: { ids: ['spare'] } }] } })
+  const mine = await read(agent)
+  assert.deepEqual([mine.partCount, mine.includesWaiting], [1, { suggestions: 2 }])
+  assert.ok(Math.abs(mine.parts[0].volume - (1200 - Math.PI * 4) * 2) < 1e-6)
+  for (const [who, input] of [[agent, { saved: true }], [other, {}], [w.owner, {}]]) {
+    const saved = await read(who, input)
+    assert.deepEqual([saved.partCount, saved.includesWaiting], [3, null])
+  }
+  await assert.rejects(read(agent, { ids: 'plate,spare,nope' }), (error) => error.code === 'note_not_found' && /spare, nope/.test(error.message) && error.details.noteIds.length === 2)
+})
+
+// ---- refusals -------------------------------------------------------------------------------------
+
+test('a refusal names the note and the remedy, over REST too; its operations put it right as they are; details hold no one\'s words', async (t) => {
+  const w = await solidWorld(t)
+  const words = 'Lid "9" <b>'
+  w.put('lid', [solidNote('lid', { text: words, width: 300, height: 200 }), solidNote('deep', { xPos: 40, yPos: 40, vectorPath: 'ellipse', width: 50, height: 50, text: 'Pocket', solidKind: 'cut', solidDepth: 90 })], { options: { space3d: { v: 1, thickness: 30 } } })
+  const { token } = await w.mint()
+  const get = async (path) => { const answer = await fetch(w.origin + '/api/v1/slates/' + path, { headers: { authorization: `Bearer ${token}` } }); return { status: answer.status, body: await answer.json() } }
+  const none = await get('lid/solids/export?format=step')
+  assert.equal(none.status, 422)
+  assert.equal(none.body.error.code, 'solid_refused')
+  assert.ok(none.body.error.details.issues.some((issue) => issue.code === 'scale_needed'))
+  const refused = await get('lid/solids/export?format=step&mmPerUnit=0.1')
+  assert.equal(refused.status, 422)
+  assert.match(refused.body.error.message, /“Pocket”/)
+  const { issues, content } = refused.body.error.details
+  assert.equal(issues[0].code, 'depth_too_deep')
+  assert.deepEqual(issues[0].noteIds.includes('deep'), true)
+  assert.doesNotMatch(JSON.stringify(issues), /Pocket|Lid/)
+  assert.equal(content.messages.length, issues.length)
+  // its fix, sent as it is by the agent that was refused
+  const fixed = await fetch(`${w.origin}/api/v1/slates/lid/operations`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'idempotency-key': 'fix-1' }, body: JSON.stringify({ expectedRevision: 0, plan: { message: 'Put right', operations: issues[0].fix.operations } }) })
+  assert.equal(fixed.status, 202, await fixed.text())
+  const made = await get('lid/solids/export?format=step&mmPerUnit=0.1')
+  assert.equal(made.status, 200, JSON.stringify(made.body))
+  assert.deepEqual(made.body.size, { x: 30, y: 20, z: 3, unit: 'mm' })
+  assert.match(made.body.fileName, /^lid_lid-draft\.step$/)
+  assert.equal((await get('lid/solids?for=cut&mmPerUnit=0.25')).body.size.x, 75)
+  assert.equal((await get('lid/solids/picture?view=top&width=400')).body.width, 400)
+  assert.equal((await get('lid/solids?mmPerUnit=wide')).status, 400)
+  assert.equal((await get('theirs-not/solids')).status, 404)
+})
+
+test('only who may read the slate; a token without slates:read, none', async (t) => {
+  const w = await solidWorld(t)
+  w.put('secret', [solidNote('a')], { options: { isPrivate: true } })
+  const stranger = await w.principalFor(undefined, 'other')
+  for (const id of NAMES) {
+    const input = { shareId: 'secret', ...(id === 'solids.export' && { format: 'glb' }) }
+    await assert.rejects(w.registry.run(stranger, id, input), (error) => [403, 404].includes(error.status), id)
+    await assert.rejects(w.registry.run({ kind: 'person', userId: 'other', scopes: ['slates:read'] }, id, input), { status: 404 }, id)
+    await assert.rejects(w.registry.run(await w.principalFor(['slates:write']), id, input), { status: 403 }, id)
+  }
+})
+
+test('checks have an hour\'s count of their own, and files share the exports\'', async (t) => {
+  const w = await solidWorld(t)
+  w.put('a', [solidNote('a')])
+  const asked = []
+  w.deps.exportQuota = { take: async (key, [{ count }]) => { asked.push([key, count]); return asked.length > 3 ? { allowed: false, retryAfter: 60 } : { allowed: true } } }
+  await w.registry.run(w.owner, 'solids.check', { shareId: 'a' })
+  await w.registry.run(w.owner, 'solids.picture', { shareId: 'a', width: 320 })
+  await w.registry.run(w.owner, 'solids.export', { shareId: 'a', format: 'glb' })
+  assert.deepEqual(asked, [['solids:owner', 240], ['export:owner', 60], ['export:owner', 60]])
+  await assert.rejects(w.registry.run(w.owner, 'solids.check', { shareId: 'a' }), (error) => error.status === 429 && error.retryAfter === 60)
+})
+
+// ---- the thread's limits --------------------------------------------------------------------------
+
+/** A stand-in for the worker file: this code answers. */
+function standIn(t, code) {
+  const dir = mkdtempSync(join(tmpdir(), 'solid-worker-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'worker.cjs')
+  writeFileSync(file, `const { parentPort } = require('node:worker_threads'); parentPort.once('message', (asked) => { ${code} })`)
+  return file
+}
+const long = 'M0 0' + ' L1 1'.repeat(3000)
+const heavy = { options: {}, nodes: [solidNote('gear', { text: 'Gear wheel', vectorPath: long + ' L2 2'.repeat(9) }), solidNote('logo', { text: '', svgContent: long }), solidNote('small', { text: 'Small' })] }
+const plain = { options: {}, nodes: [solidNote('a', { text: 'A' }), solidNote('b')] }
+const refusal = (promise) => promise.then(() => assert.fail('was answered'), (error) => { assert.ok(error instanceof SolidRefused, String(error)); return error.issues[0] })
+
+test('a slate that never ends is stopped, the notes that cost most are named, and the server goes on answering meanwhile', async (t) => {
+  const run = createSolidRunner({ ...WORKER, file: standIn(t, 'for (;;) {}'), limits: { timeoutMs: 700 } }).run
+  const delay = monitorEventLoopDelay({ resolution: 5 })
+  delay.enable()
+  const issue = await refusal(run({ op: 'write', slate: heavy, options: { format: 'step' } }))
+  delay.disable()
+  assert.ok(delay.max / 1e6 < 250, `the loop waited ${delay.max / 1e6} ms`)
+  assert.deepEqual([issue.code, issue.level, issue.noteIds], ['too_complex', 'stop', ['gear', 'logo']])
+  assert.equal(issue.message, '“Gear wheel” and the note logo take too long to work out in 3D. Simplify their outlines or artwork, set solid.kind to flat on them, or pass ids to leave them out.')
+  const all = await refusal(run({ op: 'check', slate: plain }))
+  assert.equal(all.message, 'The 2 notes together take too long to work out in 3D. Pass ids to work on some of them at a time.')
+})
+
+test('data nested thousands deep is refused in words, and names the note that has it', async () => {
+  let deep = []
+  for (let i = 0; i < 20_000; i += 1) deep = [deep]
+  const issue = await refusal(createSolidRunner(WORKER).run({ op: 'check', slate: { options: {}, nodes: [plain.nodes[0], solidNote('deep', { text: 'Deep', odd: deep })] } }))
+  assert.deepEqual([issue.code, issue.level, issue.noteIds], ['too_complex', 'stop', ['deep']])
+  assert.match(issue.message, /^“Deep” holds data nested too deep/)
+})
+
+test('a slate that eats memory is stopped the same way, on the thread\'s heap and off it', async (t) => {
+  for (const [name, code] of [['heap', 'const all = []; for (;;) all.push({ a: Math.random(), b: [all.length] })'], ['arrays', 'const all = []; for (;;) { const a = new Uint8Array(1 << 22); a.fill(1); all.push(a) }']]) {
+    const began = Date.now()
+    const issue = await refusal(createSolidRunner({ ...WORKER, file: standIn(t, code), limits: { heapMb: 64, outsideMb: 64, timeoutMs: 15_000 } }).run({ op: 'write', slate: heavy, options: {} }))
+    assert.equal(issue.code, 'too_complex', name)
+    assert.ok(Date.now() - began < 12_000, `${name}: by its memory, not its time`)
+  }
+})
+
+test('a file past the limit is refused with its size, the note that fills it, and what is smaller', async () => {
+  const { run } = createSolidRunner({ ...WORKER, limits: { fileBytes: 1500 } })
+  const slate = { options: { space3d: { v: 1, mmPerUnit: 0.1 } }, nodes: [solidNote('a', { vectorPath: 'ellipse', text: 'Knob' })] }
+  const issue = await refusal(run({ op: 'write', slate, options: { format: 'stl', name: 'x' } }))
+  assert.equal(issue.code, 'too_large')
+  assert.match(issue.message, /over the 0 MB limit\. It holds 1 notes?: pass ids .* 3MF is much smaller/)
+})
+
+test('an engine that breaks is a refusal that names the part it broke on', async (t) => {
+  const quiet = console.error
+  console.error = () => {}
+  t.after(() => { console.error = quiet })
+  const { run } = createSolidRunner({ ...WORKER, file: standIn(t, `parentPort.postMessage({ failed: 'Not a closed mesh', noteIds: ['a', 'b'] })`) })
+  const issue = await refusal(run({ op: 'write', slate: plain, options: {} }))
+  assert.deepEqual([issue.code, issue.noteIds], ['too_complex', ['a', 'b']])
+  assert.match(issue.message, /^“A” \(with the note b\) could not be made into a solid\. Simplify/)
+})
+
+test('where a server may do two at once: one of each person\'s; a few wait, and past them it says to try again', async (t) => {
+  const { run } = createSolidRunner({ ...WORKER, file: standIn(t, 'setTimeout(() => parentPort.postMessage({ answer: { at: Date.now() } }), 150)'), limits: { atOnce: 2, waiting: 4, waitingEach: 2 } })
+  const ask = (key) => run({ key, op: 'check', slate: plain })
+  const began = Date.now()
+  const mine = [ask('ann'), ask('ann'), ask('ann')]
+  await assert.rejects(ask('ann'), (error) => error instanceof SolidBusy && error.retryAfter > 0)
+  const bens = await ask('ben')
+  assert.ok(bens.at - began < 1000)
+  const answers = await Promise.all(mine)
+  assert.ok(answers[1].at - answers[0].at >= 140 && answers[2].at - answers[1].at >= 140, 'one after the other')
+})
+
+// A stand-in that never ends on a slate named bad, and answers any other after a moment.
+const FAIR = `if (asked.slate.options.bad) for (;;) {}
+  setTimeout(() => parentPort.postMessage({ answer: { at: Date.now() } }), 20)`
+const bad = (n) => ({ options: { bad: n }, nodes: [solidNote('z')] })
+
+test('where a server may do two at once, two people whose slates never end keep nobody waiting longer than one of their questions runs', async (t) => {
+  const timeoutMs = 2000, { run } = createSolidRunner({ ...WORKER, file: standIn(t, FAIR), limits: { timeoutMs, atOnce: 2, waitingEach: 3 } })
+  const hostile = []
+  for (const key of ['m1', 'm2']) for (let i = 0; i < 3; i++) hostile.push(run({ key, op: 'check', slate: bad(`${key}${i}`) }).then(() => 'answered', (error) => error.name))
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  // twice: as the first two are running, and again with the rest of theirs still waiting
+  for (let round = 0; round < 2; round++) {
+    const waited = await Promise.all(['a', 'b', 'c', 'd'].map(async (key) => { const began = Date.now(); await run({ key, op: 'check', slate: plain }); return Date.now() - began }))
+    assert.ok(Math.max(...waited) < timeoutMs + 1200, `round ${round}: ${waited.join(', ')} ms`)
+    // and once they are known to take all of their time, one thread is never theirs
+    if (round) assert.ok(Math.max(...waited) < timeoutMs * 0.75, `round ${round}: ${waited.join(', ')} ms`)
+  }
+  assert.deepEqual([...new Set(await Promise.all(hostile))], ['SolidRefused'])
+})
+
+test('one at a time on a server, and one of each person\'s in line', async (t) => {
+  const { run, limits } = createSolidRunner({ ...WORKER, used: () => 0.5, file: standIn(t, 'const began = Date.now(); setTimeout(() => parentPort.postMessage({ answer: { began, at: Date.now() } }), 150)') })
+  assert.deepEqual([limits.atOnce, limits.waitingEach], [1, 1])
+  // started with as much in use as may be, one thread's most still fits a server of 1,536 MiB
+  assert.ok(1536 * limits.memoryMost + limits.heapMb + limits.youngMb + limits.outsideMb <= 1536)
+  const ask = (key) => run({ key, op: 'check', slate: plain })
+  const all = [ask('ann'), ask('ann'), ask('ben')]
+  await assert.rejects(ask('ann'), (error) => error instanceof SolidBusy && error.retryAfter > 0 && /^Your last 3D question is still waiting/.test(error.message))
+  const done = await Promise.all(all)
+  const spans = done.toSorted((a, b) => a.began - b.began)
+  for (let i = 1; i < spans.length; i++) assert.ok(spans[i].began >= spans[i - 1].at, 'never two at the same moment')
+  assert.ok(done[2].at < done[1].at, 'ben, who had nothing yet, before ann\'s second')
+})
+
+test('nothing starts while the server is short of memory: it waits, and past its time it is told to ask again', async (t) => {
+  let share = 0.57
+  const { run } = createSolidRunner({ ...WORKER, used: () => share, file: standIn(t, 'parentPort.postMessage({ answer: Date.now() })'), limits: { waitMs: 700, checkMs: 30 } })
+  const ask = (key) => run({ key, op: 'check', slate: plain })
+  setTimeout(() => { share = 0.56 }, 250)
+  const began = Date.now()
+  assert.ok(await ask('ann') - began >= 240, 'as soon as there is room, not before')
+  share = 0.9
+  const late = Date.now()
+  await assert.rejects(ask('ann'), (error) => error instanceof SolidBusy && /working on other 3D files/.test(error.message))
+  assert.ok(Date.now() - late >= 690 && Date.now() - late < 1500)
+  share = 0.2
+  assert.ok(await ask('ann') > late, 'its place in the line is free again')
+})
+
+test('how much of a server\'s memory is in use, as its container says it', (t) => {
+  const at = mkdtempSync(join(tmpdir(), 'solid-memory-'))
+  t.after(() => rmSync(at, { recursive: true, force: true }))
+  assert.equal(usedShare(join(at, 'nowhere')), 0)
+  for (const [name, said] of Object.entries({ 'memory.max': '1000\n', 'memory.current': '700\n', 'memory.stat': 'anon 500\ninactive_file 100\nactive_file 0\n' })) writeFileSync(join(at, name), said)
+  assert.ok(Math.abs(usedShare(at) - 0.6) < 1e-9)
+  writeFileSync(join(at, 'memory.max'), 'max\n')
+  assert.equal(usedShare(at), 0)
+})
+
+test('a full room is not closed to someone with nothing waiting: whoever has most waiting gives a place up', async (t) => {
+  const { run } = createSolidRunner({ ...WORKER, file: standIn(t, FAIR), limits: { timeoutMs: 900, atOnce: 1, waiting: 4, waitingEach: 3 } })
+  const told = []
+  const ask = (key, slate) => run({ key, op: 'check', slate }).then(() => told.push(`${key} answered`), (error) => told.push(`${key} ${error.name}`))
+  const all = [ask('m1', bad(0)), ask('m1', bad(1)), ask('m1', bad(2)), ask('m1', bad(3)), ask('m2', bad(4))]
+  all.push(ask('ann', plain), ask('ben', plain))
+  await Promise.all(all)
+  assert.deepEqual(told.filter((one) => /ann|ben/.test(one)), ['ann answered', 'ben answered'])
+  assert.equal(told.filter((one) => one === 'm1 SolidBusy').length, 2)
+})
+
+test('a slate that ran out of time is refused at once for as long as it is the same, whoever asks', async (t) => {
+  const { run } = createSolidRunner({ ...WORKER, file: standIn(t, 'if (asked.op !== "write" || asked.options.format === "step") for (;;) {}\nparentPort.postMessage({ answer: { op: asked.op } })'), limits: { timeoutMs: 500 } })
+  const timed = async (asked) => { const began = Date.now(), issue = await refusal(run(asked)); return [Date.now() - began, issue] }
+  const [first, why] = await timed({ key: 'ann', op: 'check', slate: heavy })
+  const [again, same] = await timed({ key: 'ben', op: 'check', slate: structuredClone(heavy) })
+  assert.ok(first >= 500 && again < 100, `${first}, then ${again} ms`)
+  assert.deepEqual(same, why)
+  // after a check nothing more is tried on it, at any scale; a changed slate, or some of its notes, is asked afresh
+  assert.ok((await timed({ key: 'ann', op: 'write', slate: heavy, options: { format: 'stl', space: { mmPerUnit: 3 } } }))[0] < 100)
+  assert.ok((await timed({ key: 'ann', op: 'check', slate: heavy, options: { ids: ['small'] } }))[0] >= 500)
+  assert.ok((await timed({ key: 'ann', op: 'check', slate: { ...heavy, options: { name: 'edited' } } }))[0] >= 500)
+  // one kind of file that takes too long does not keep the others from being made, until a second one does
+  assert.ok((await timed({ op: 'write', slate: plain, options: { format: 'step' } }))[0] >= 500)
+  assert.ok((await timed({ op: 'write', slate: plain, options: { format: 'step' } }))[0] < 100)
+  assert.deepEqual(await run({ op: 'write', slate: plain, options: { format: 'stl' } }), { op: 'write' })
+  assert.ok((await timed({ op: 'check', slate: plain }))[0] >= 500)
+  assert.ok((await timed({ op: 'write', slate: plain, options: { format: 'stl' } }))[0] < 100)
+})
+
+test('a thread is always given back: one that will not start, dies, answers nonsense or is asked what cannot be sent', async (t) => {
+  const quiet = console.error
+  console.error = () => {}
+  t.after(() => { console.error = quiet })
+  const limits = { timeoutMs: 700, atOnce: 1 }
+  const file = standIn(t, `const what = asked.slate.options.what
+    if (what === 'exit') process.exit(3)
+    if (what === 'throw') throw new Error('broke')
+    if (what === 'hang') for (;;) {}
+    parentPort.postMessage(what === 'nonsense' ? { issues: 5 } : what === 'failed' ? { failed: 'x', noteIds: 7 } : { answer: 'fine' })`)
+  const { run } = createSolidRunner({ ...WORKER, file, limits })
+  for (const what of ['exit', 'throw', 'nonsense', 'failed', 'hang']) {
+    // its words are not words: naming the note must not break either
+    await assert.rejects(run({ op: 'check', slate: { options: { what }, nodes: [solidNote('a', { text: { toString: 5 }, vectorPath: 'M'.repeat(3000) })] } }), undefined, what)
+    assert.equal(await run({ op: 'check', slate: plain }), 'fine', `after ${what}`)
+  }
+  await assert.rejects(run({ op: 'check', slate: plain, options: { for: () => {} } }))
+  assert.equal(await run({ op: 'check', slate: plain }), 'fine')
+  const gone = createSolidRunner({ ...WORKER, file: 'not a path', limits })
+  for (let i = 0; i < 3; i++) await assert.rejects(gone.run({ op: 'check', slate: plain }), (error) => !(error instanceof SolidBusy))
+})
+
+test('the notes that cost most, and how a note is named in a sentence', () => {
+  assert.deepEqual(heaviestNotes(heavy).map((node) => node.options.id), ['gear', 'logo'])
+  assert.deepEqual(heaviestNotes(heavy, ['logo', 'small']).map((node) => node.options.id), ['logo'])
+  assert.deepEqual(heaviestNotes(plain), [])
+  assert.equal(noteNamed(solidNote('n1', { text: '  two\nlines \u202e' })), '“two lines”')
+  assert.equal(noteNamed(solidNote('n1', { text: 'x'.repeat(60) })), `“${'x'.repeat(39)}…”`)
+  assert.equal(noteNamed(solidNote('n1')), 'the note n1')
+  assert.match(EXAMPLE, /Flat parts, no bends or toolpaths\. Words are not in files yet\./)
+})

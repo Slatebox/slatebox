@@ -14,6 +14,7 @@
 //   tool: { name: 'start_design', description: '...' },       // the words the listed tool will have
 export const HELD_TOOLS = Object.freeze([
   // 'start_design', // designs.start, since 2026-12-__
+  'lift_presentation_steps', // presentations.setLift, since 2026-12-22 (only where 3D is on)
 ])
 // The methods whose listed tool keeps an old sentence for the same wait (HELD_WORDS, web/app/server/actions/agent-surface.mjs).
 export const HELD_SENTENCES = Object.freeze([
