@@ -186,3 +186,50 @@ test('with 3D turned on the bar has a color of its own on a published page, and 
     assert.deepEqual([look(deck.button('Play presentation')).backgroundColor, look(deck.button('Play presentation')).color], ['rgb(255, 255, 255)', 'rgb(17, 21, 26)'])
   } finally { await deck.unmount(); if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was }
 })
+
+// ---- a presenter back in a live talk ----------------------------------------------------------------------------------
+
+// a plan: it opens on its overview of the whole slate, then one step a note
+const planned = [{ nodeIds: ['a', 'b', 'c'], x: 0, y: 0, scale: 1, rotation: 0, narrative: 'Everything' }, ...viewpoints]
+/** The presenter of a live talk, as useLivePresentation.jsx mounts it: what the others are told, in order. `late`: the deck's steps come after the drawing. */
+async function lead({ startAt, deck = planned, late = false, data = presentationData }) {
+  const store = createStore()
+  store.set(currentPresentation, (prev) => ({ ...prev, slateSVG: svg, presentationData: data, viewpoints: late ? [] : deck, currentView: -1, isPlaying: false, showNarrative: false, autoplayOnPublish: false }))
+  const root = createRoot(document.getElementById('host'))
+  const told = []
+  await act(async () => {
+    root.render(React.createElement(Provider, { store }, React.createElement(BasePresent, { containerRef: { current: null }, isEditable: true, startAt, onViewChange: (view) => told.push(view) })))
+  })
+  if (late) await act(async () => { store.set(currentPresentation, (prev) => ({ ...prev, viewpoints: deck })) })
+  return { told, view: () => store.get(currentPresentation).currentView, press: (name) => act(async () => { document.querySelector(`#host button[aria-label="${name}"]`).click() }), close: () => act(async () => root.unmount()) }
+}
+
+for (const late of [false, true]) for (const step of [1, 2, 3]) test(`a presenter who reloads during a live talk goes on at step ${step}${late ? ', also when the steps come after the drawing' : ''}: nobody is taken to the start`, async () => {
+  const talk = await lead({ startAt: step, late })
+  try {
+    assert.equal(talk.view(), step)
+    assert.deepEqual(talk.told, [step])
+    await talk.press('Previous')
+    assert.equal(talk.view(), step - 1)
+    assert.deepEqual(talk.told, [step, step - 1])
+  } finally { await talk.close() }
+})
+
+test('a new live talk still begins at its opening, and so does one its presenter left there', async () => {
+  for (const startAt of [undefined, -1, 0]) {
+    const talk = await lead({ startAt })
+    try {
+      assert.equal(talk.view(), 0, `startAt ${startAt}`)
+      assert.equal(talk.told.at(-1), 0)
+      assert.ok(talk.told.every((view) => view < 1))
+    } finally { await talk.close() }
+  }
+})
+
+test('a presenter back at a step whose notes are gone: the nearest step before it, not the start', async () => {
+  const talk = await lead({ startAt: 3, data: { nodes: presentationData.nodes.filter((note) => note.nodeId !== 'c') } })
+  try {
+    assert.equal(talk.view(), 2)
+    assert.deepEqual(talk.told, [2])
+  } finally { await talk.close() }
+})

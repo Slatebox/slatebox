@@ -325,14 +325,15 @@ const BasePresent = forwardRef(
       goToView(targetView)
     }
 
+    // (answers whether it moved: a step none of whose notes is left has nothing to frame)
     const goToView = (targetView) => {
       const point = curPresentation.viewpoints[targetView]
-      if (!point) return
+      if (!point) return false
       if (isLive) {
         // The camera flies on the live canvas; the stage lights and reveals the step's notes.
         liveRef.current?.goTo(targetView)
         setCurPresentation((prev) => ({ ...prev, currentView: targetView }))
-        return
+        return true
       }
 
       // A transition keeps the line that connects it to the previous viewpoint in frame.
@@ -351,7 +352,7 @@ const BasePresent = forwardRef(
       const overview = isOverviewAt(targetView, curPresentation.viewpoints)
       const drawn = overview && notesFrame ? drawnBox() : null
       const frame = drawn ? unionFrame(notesFrame, drawn.box) : notesFrame
-      if (!frame) return
+      if (!frame) return false
       const hasNarrative = Boolean(curPresentation.showNarrative && point.narrative)
       framed.current = { frame, hasNarrative, worn: Boolean(drawn?.worn) }
       const nextTransform = transformFor(frame, hasNarrative, drawn?.worn)
@@ -427,6 +428,7 @@ const BasePresent = forwardRef(
           plain
         )
       }, 200) // Match the transform transition duration
+      return true
     }
 
     // Once the viewpoint's narrative is on screen, fit the frame to the room it really leaves.
@@ -526,13 +528,20 @@ const BasePresent = forwardRef(
     }, [svgHasLoaded, viewIndex])
 
     // A presenter back in a session it leads opens where everyone is (`startAt`), and reports
-    // nothing until it is there.
+    // nothing until it is there: it has started once that step is the current one, not when it is asked for (the
+    // effects below, in the same pass, still see the start: they moved it there, and everyone following with it). A step
+    // that can't be shown any more: the nearest one before it.
     const started = useRef(!(startAt >= 0))
+    const goingTo = useRef(null)
     useEffect(() => {
       if (started.current || !svgHasLoaded || !curPresentation.viewpoints?.[startAt]) return
-      started.current = true
-      goToView(startAt)
-    }, [svgHasLoaded, curPresentation.viewpoints])
+      if (goingTo.current === null) {
+        let at = startAt
+        while (at >= 0 && !goToView(at)) at -= 1
+        goingTo.current = at
+      }
+      if (curPresentation.currentView === goingTo.current) started.current = true
+    }, [svgHasLoaded, curPresentation.viewpoints, curPresentation.currentView])
 
     // The deck got shorter under one of its last steps (Revert to original takes a style's own steps along): the last
     // step it has now, never "7 / 4". A follower is moved by the presenter.
