@@ -125,6 +125,39 @@ test('typed without a pause: never more than a couple of seconds behind', async 
   p.close()
 })
 
+// Slate.destroy: marked, then no notes (the canvas closed, or the slate is being drawn again)
+const takeDown = (p) => { p.slate._destroyed = true; p.slate.exportJSON = () => JSON.stringify({ options: { id: 's' }, nodes: [] }) } // eslint-disable-line no-underscore-dangle
+// (before the cases whose saves are never answered: the page waits for those first)
+test('a slate taken down while the page waits for its room is not sent, not to the room either, and nobody is told', async () => {
+  const { openKept, unsavedDrawn } = await import('../web/app/imports/api/client/offlineCanvas.js')
+  for (const down of [false, true]) {
+    // typed with no connection, then the page opens from what was kept and is connected again
+    const p = await page()
+    const drawing = JSON.parse(p.slate.exportJSON())
+    p.type('typed offline')
+    await outage(2300)
+    p.close()
+    await settle()
+    connected()
+    const sent = []
+    const told = []
+    let drawn
+    answer = async () => { sent.push('server'); return true }
+    const live = { synced: true, applying: true, isCollabConnected: () => true, whenApplied: () => new Promise((resolve) => { drawn = () => { live.applying = null; resolve() } }) }
+    Object.assign(p.slate, { collab: live, ownStep: (step) => step(), invoker: { onSlateReplaced() {} }, broadcast() { sent.push('room') } })
+    assert.ok(await openKept(p.key))
+    const stop = saveUnsaved(p.key, { getSlate: () => p.slate, save: p.save, look: async () => undefined, mayWrite: () => true, tell: (what) => told.push(what) })
+    unsavedDrawn(p.key, p.slate, drawing)
+    await pass(8000)
+    assert.ok(drawn, 'the page waits for its room')
+    if (down) takeDown(p)
+    drawn()
+    await pass(8000)
+    assert.deepEqual([sent, told], [down ? [] : ['server'], []])
+    stop()
+  }
+})
+
 test('a connection that looks open and answers nothing: kept a few seconds after the save, and let go once it is answered', async () => {
   const p = await page()
   let reply
@@ -178,6 +211,18 @@ test('hidden halfway through a trade of a note and a card: not kept while the se
   await pass(6100)
   assert.equal(await p.kept(), 'half a trade')
   p.close()
+})
+
+test('a slate taken down is not kept: it has no notes, and they are not removed ones', async () => {
+  answer = () => new Promise(() => {})
+  const p = await page()
+  p.type('before')
+  takeDown(p)
+  await outage(4000)
+  await hide()
+  p.close()
+  await settle()
+  assert.equal(await deviceSlates.pending(p.key, 'ana') ?? null, null)
 })
 
 test('while the server answers, nothing extra is written on the device', async () => {

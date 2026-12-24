@@ -3,7 +3,9 @@
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
 import promisify from './promisify'
-import { newSaveName, saveBaseOf, savePatch } from '../common/slate-save-patch.mjs'
+import { heldTrades } from '../common/held-trades.mjs'
+import { stillOpen, takenDown } from '../common/slate-closed.mjs'
+import { newSaveName, saveBaseOf, savePatch, withoutNotes } from '../common/slate-save-patch.mjs'
 import { baseWith } from '../common/room-check.mjs'
 import { LEFT_OUT } from '../common/left-out.mjs'
 import { trackSave } from './connectionWatch'
@@ -64,8 +66,10 @@ function saveRequest({
   hasLocalEdit,
   keepProof,
   projectKey,
+  trading = new Set(),
   projectId,
 }) {
+  stillOpen(slate)
   const engine = slate.v2 ?? slate
   const json = slate.exportJSON()
   const exportedSlate = exportForSave(slate, json)
@@ -85,7 +89,7 @@ function saveRequest({
   // What this page changed since it last knew what the server held. A page that is behind (its relay
   // dropped) then changes only its own edits. The whole slate still goes too, for a server of the
   // previous release during a deploy.
-  const patch = slate.saveBase ? savePatch(slate.saveBase, exportedSlate) : null
+  const patch = slate.saveBase ? withoutNotes(savePatch(slate.saveBase, exportedSlate), slate.saveBase, trading) : null
   // Until this page knows which of the values its live room drew are older than an agent's edit, the server leaves those out
   // (roomCheck.mjs): every save goes through here, the one of a page that closes too.
   const unchecked = patch && slate.uncheckedRoom?.(exportedSlate)
@@ -94,7 +98,7 @@ function saveRequest({
     ...(patch && { patch }),
     ...(unchecked && { unchecked }),
     // (one that changes nothing, with no other on its way, has nothing to take twice)
-    ...((!patch || patchChanges(patch) || openSaves(slate).size > 0) && nameSave(slate, json)),
+    ...((!patch || patchChanges(patch) || openSaves(slate).size > 0) && nameSave(slate, trading.size ? `${json} without ${JSON.stringify([...trading])}` : json)),
     nativeConversationRevision: slate.nativeConversationRevision ?? 0,
     // The workshop revision this screen draws every note and card trade through (see native-slate-save).
     ...(typeof engine.tradesThrough === 'function' && { tradesThrough: engine.tradesThrough() }),
@@ -130,14 +134,18 @@ const patchChanges = patch => Boolean(patch && (patch.changed.length || patch.ad
  * The save the page sends as it is hidden (leave-save.mjs): the same request as saveSlateLite, as a patch only (never a
  * first save: the server makes no slate from it) with the slate named by its id, so the body stays small. It is read
  * off the slate as it is now against what the server last answered (the save base), so a change the engine has drawn
- * but not yet reported (a drag that ended a moment ago) goes too. Null when nothing waits, when there is no save base,
- * or when a host step still waits for its own save (whenHeldSettled).
+ * but not yet reported (a drag that ended a moment ago) goes too. While a note and a card wait to have traded places
+ * (whenHeldSettled) everything but that note goes, under a name of its own: the save after it holds the note too. Null when
+ * nothing waits, when there is no save base, or when a host step waits that is no trade.
  */
 export function leaveSaveOf(options) {
   const { slate } = options
   const engine = slate?.v2 ?? slate
-  if (!slate?.saveBase || engine?.hasHeldChanges?.()) return null
-  const { exportedSlate, request } = saveRequest({ ...options, keepProof: null })
+  if (!slate?.saveBase || takenDown(slate)) return null
+  const waits = Boolean(engine.hasHeldChanges?.())
+  const trading = waits ? heldTrades(engine) : new Set()
+  if (waits && !trading.size) return null
+  const { exportedSlate, request } = saveRequest({ ...options, keepProof: null, trading })
   if (!patchChanges(request.patch)) return null
   return {
     method: CONSTANTS.methods.slates.update,

@@ -60,11 +60,12 @@ export function createLeaveSaves({ post, keep = null, forget = null }) {
     return true
   }
   // a watched key's write, unless it has none or the same one already went
-  const sendWatched = (w) => {
+  const sendWatched = (w, larger = null) => {
     if (!w) return false
     let body = null
     try { body = w.build() } catch { body = null }
     const text = body && leaveSaveBody(body)
+    if (!text && larger && LEAVE_SAVE_METHODS.includes(body?.method)) { larger(body); return true }
     if (!text || text === w.last) return false
     w.last = text
     return send(text)
@@ -89,8 +90,11 @@ export function createLeaveSaves({ post, keep = null, forget = null }) {
       watched.set(key, w)
       return () => { if (watched.get(key) === w) watched.delete(key) }
     },
-    /** This key's write goes now, as at a hide (the canvas closing inside the app). True when one was sent. */
-    flush(key) { return sendWatched(watched.get(key)) },
+    /**
+     * This key's write goes now, as at a hide (the canvas closing inside the app). True when one was sent. `larger(body)` is
+     * handed one too large for that: the page stays, and can send it over its connection.
+     */
+    flush(key, larger = null) { return sendWatched(watched.get(key), larger) },
     /**
      * The page is being hidden: every write not yet answered goes once more. A reload fires visibilitychange (hidden)
      * and then pagehide: what went at the first is not sent again. Returns how many bodies were sent.

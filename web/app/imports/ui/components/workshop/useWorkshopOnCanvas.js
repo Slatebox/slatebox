@@ -20,6 +20,7 @@ import { canvasProjectKey } from '../../common/canvasProjectKey.mjs'
 import { recalledLearning } from '../../../api/client/learn'
 import { isPlacement, workshopDelightKind } from '../../../api/common/delight.mjs'
 import { cheer } from '../../delight/cheer'
+import { holdTrade } from '../../../api/common/held-trades.mjs'
 
 // The boards whose cards are numbers worked out from where they are: a move made anyway works them out again.
 const NUMBER_BOARDS = new Set(['pipeline', 'budget', 'launch-plan', 'hiring-plan'])
@@ -542,6 +543,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
           if (said) shapeSaid.current.set(sent, said)
           queueChange(sent)
           const answer = new Promise(resolve => answers.current.set(sent, resolve))
+          holdTrade(engine, change, answer)
           playRef.current()
           // Feedback is fun: a card the board kept ripples where it landed, and its column pulses.
           if (isPlacement(change)) answer.then(saved => { if (saved === true) celebrateCard(change) })

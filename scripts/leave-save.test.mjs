@@ -6,7 +6,7 @@ import { meteor } from './meteor-stubs.mjs'
 import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { KEPT_ANSWERS_KEY, KEPT_ANSWERS_MAX_AGE_MS, LEAVE_SAVE_MAX_BYTES, LEAVE_SAVE_METHODS, LEAVE_SAVE_PATH, createLeaveSaves, keptAnswers, leaveSaveBody, listenForLeave, settleKeptAnswers } from '../web/app/imports/api/common/leave-save.mjs'
 import { handleLeaveSave } from '../web/app/server/leave-save-server.mjs'
 import { createAnswerSync } from '../web/app/imports/api/common/learn/check-taking.mjs'
@@ -477,7 +477,113 @@ test('saveSlateLite: the leave save is the slate as the page holds it now, as a 
   assert.deepEqual(said, ['1 drawing is left out.', LEFT_OUT, '1 drawing is left out.', 'Kept without its colors.', 'Left out: left out.'])
 })
 
+/** A page's slate as the engine has it: notes a and b, what the server holds. `closed()` is Slate.destroy: marked, then no notes. */
+async function openSlate({ wrapped = false, waits = null } = {}) {
+  const { rememberSaveBase } = await import('../web/app/imports/api/client/saveSlateLite.js')
+  const line = (parentId, childId) => ({ id: `${parentId}-${childId}`, parentId, childId })
+  const note = (id, lines = []) => ({ options: { id, x: 1 }, relationships: { associations: lines } })
+  const doc = { options: { id: 's9' }, shareId: 'sh9', nodes: [note('a', [line('a', 't'), line('a', 'b')]), note('b'), note('t')] }
+  let holds = Boolean(waits)
+  waits?.then(() => { holds = false })
+  const engine = { hasHeldChanges: () => holds, whenHeldSettled: () => waits ?? Promise.resolve(), _destroyed: false }
+  const slate = { ...(wrapped ? { v2: engine } : engine), exportJSON: () => JSON.stringify(doc), options: { id: 's9' } }
+  rememberSaveBase(slate)
+  return { slate, doc, note, line, engine: wrapped ? engine : slate, closed() { (wrapped ? engine : slate)._destroyed = true; doc.nodes = [] } }
+}
+const turn = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+test('a save that waited while its canvas closed sends nothing: a slate taken down has no notes, and they are not removed ones', async () => {
+  const { default: saveSlateLite } = await import('../web/app/imports/api/client/saveSlateLite.js')
+  const calls = []
+  meteor.Meteor.methods({ 'slates.update': (request) => { calls.push(request); return Date.now() } })
+  for (const wrapped of [false, true]) {
+    let answered
+    const one = await openSlate({ wrapped, waits: new Promise((resolve) => { answered = resolve }) })
+    const base = one.slate.saveBase
+    one.doc.nodes[0].options.x = 50
+    const saving = saveSlateLite({ slate: one.slate }).then(() => 'saved', (error) => error.error)
+    await turn()
+    one.closed()
+    answered()
+    assert.equal(await saving, 'slate-closed')
+    assert.equal(one.slate.saveBase, base)
+    assert.equal('savedExport' in one.slate, false)
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('the leave save never reads a slate taken down', async () => {
+  const { leaveSaveOf } = await import('../web/app/imports/api/client/saveSlateLite.js')
+  for (const wrapped of [false, true]) {
+    const one = await openSlate({ wrapped })
+    one.doc.nodes[0].options.x = 50
+    assert.equal(leaveSaveOf({ slate: one.slate }).input.patch.changed.length, 1)
+    one.closed()
+    assert.equal(leaveSaveOf({ slate: one.slate }), null)
+  }
+})
+
+test('left while a note and a card wait to have traded places: everything but that note is sent, and the save after it is another one', async () => {
+  const { leaveSaveOf } = await import('../web/app/imports/api/client/saveSlateLite.js')
+  const { holdTrade } = await import('../web/app/imports/api/common/held-trades.mjs')
+  // note t became a card: it is off the canvas, and the line to it with it
+  let answered
+  const waits = new Promise((resolve) => { answered = resolve })
+  const one = await openSlate({ wrapped: true, waits })
+  assert.equal(leaveSaveOf({ slate: one.slate }), null)
+  holdTrade(one.engine, { cardId: 't', noteToCard: { noteId: 't' } }, waits)
+  one.doc.nodes = [one.note('a', [one.line('a', 'b')]), one.note('b'), one.note('new')]
+  assert.deepEqual(leaveSaveOf({ slate: one.slate }).input.patch.removed, [])
+  one.doc.nodes[0].options.x = 50
+  const { patch, saveId } = leaveSaveOf({ slate: one.slate }).input
+  assert.deepEqual(patch.changed.map(({ id, paths }) => [id, paths]), [['a', ['options.x']]])
+  assert.deepEqual([patch.added.map((note) => note.options.id), patch.removed], [['new'], []])
+  assert.equal(leaveSaveOf({ slate: one.slate }).input.saveId, saveId, 'asked again at the next hide: the same save')
+  // what is stored then has the note, and the line to it, as before the trade
+  const stored = (await openSlate()).doc.nodes
+  const after = applySavePatch(stored, patch)
+  assert.deepEqual(after.map((note) => [note.options.id, note.options.x, note.relationships.associations.length]), [['a', 50, 2], ['b', 1, 0], ['t', 1, 0], ['new', 1, 0]])
+  // the page stayed, and the server took the trade: the save after it holds the note's going too, and is not taken for the one sent
+  answered()
+  await turn()
+  const whole = leaveSaveOf({ slate: one.slate }).input
+  assert.deepEqual(whole.patch.removed, ['t'])
+  assert.notEqual(whole.saveId, saveId)
+  assert.ok(whole.covers.includes(saveId))
+  // card t became a note, with a line drawn to it
+  const other = await openSlate({ waits: new Promise(() => {}) })
+  holdTrade(other.engine, { cardId: 'c', cardToNote: { noteId: 'c' } }, new Promise(() => {}))
+  other.doc.nodes[1].relationships.associations = [other.line('b', 'c')]
+  other.doc.nodes.push(other.note('c'))
+  assert.equal(leaveSaveOf({ slate: other.slate }), null, 'only the trade: nothing of the person\'s own waits')
+  other.doc.nodes[2].options.x = 7
+  assert.deepEqual(leaveSaveOf({ slate: other.slate }).input.patch, { v: 1, changed: [{ id: 't', note: other.doc.nodes[2], paths: ['options.x'] }], added: [], removed: [], order: null, options: {} })
+})
+
+test('a change too large for a page that goes is handed back as the canvas closes: the page stays and sends it itself', () => {
+  const { sent, saves } = posted()
+  const body = { method: 'slates.update', input: { slate: { options: { id: 'a' } }, patch: { v: 1, words: 'x'.repeat(LEAVE_SAVE_MAX_BYTES) } } }
+  saves.watch('slate:a', () => body)
+  const larger = []
+  assert.equal(saves.flush('slate:a', (one) => larger.push(one)), true)
+  assert.deepEqual([larger, sent.length], [[body], 0])
+  assert.equal(saves.leave(), 0)
+  assert.match(read('web/app/imports/api/client/leaveSave.js'), /leaveSaves\.flush\(key, \(\{ method, input, options \}\) => \{ Meteor\.callAsync\(method, input, options\)/)
+})
+
+test('the engine marks a slate it takes down before it lets go of its notes', () => {
+  const folder = new URL('../web/app/node_modules/slateboxjs/dist/', import.meta.url)
+  const start = /\bdestroy\(\)\s*\{[^]{0,200}_lineTool/
+  const code = readdirSync(folder).filter((name) => name.endsWith('.mjs')).map((name) => readFileSync(new URL(name, folder), 'utf8')).find((one) => start.test(one)) ?? ''
+  const at = code.search(start)
+  assert.match(code.slice(at, at + 400), /this\._destroyed\s*=\s*(true|!0)/)
+})
+
 // ---------------------------------------------------------------- the wiring
+test('a trade is known as held from the moment the board hands it over', () => {
+  assert.match(read('web/app/imports/ui/components/workshop/useWorkshopOnCanvas.js'), /const answer = new Promise\(resolve => answers\.current\.set\(sent, resolve\)\)\n\s*holdTrade\(engine, change, answer\)\n\s*playRef\.current\(\)/)
+})
+
 test('the canvas watches its slate (not a reader\'s or a commenter\'s, not offline) and sends what waits before it closes', () => {
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /watchLeave\(leaveKeyOf\(sBase\), \(\) => slate\.current && !accessLevel\.current\?\.isReadOnly && !accessLevel\.current\?\.isCommentOnly && !offline && leaveSaveOf\(\{/)

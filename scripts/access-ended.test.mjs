@@ -18,13 +18,13 @@ const { saveBaseOf } = await import('../web/app/imports/api/common/slate-save-pa
 
 const note = (id, text) => ({ options: { id, text, xPos: 1 }, relationships: { associations: [] } })
 /** Ben's page on a slate he may edit. look: what the server answers when the page asks (a promise). */
-function page(look, { shown = null } = {}) {
+function page(look, { shown = null, save = async () => {} } = {}) {
   const held = { options: { id: 's', name: 'Plan' }, nodes: [note('a', 'A')] }
   const slate = { exportJSON: () => JSON.stringify(shown ?? held), saveBase: saveBaseOf(held), options: held.options }
   const seen = { told: [], lost: [], gone: [], back: 0, writes: true, asked: 0 }
   const key = `k${Math.random()}`
   const stop = saveUnsaved(key, {
-    getSlate: () => slate, save: async () => {}, mayWrite: () => seen.writes, look: () => { seen.asked += 1; return look(seen.asked) },
+    getSlate: () => slate, save, mayWrite: () => seen.writes, look: () => { seen.asked += 1; return look(seen.asked) },
     tell: (what, entries, more) => seen.told.push([what, more.access ?? null]),
     onGone: (now) => seen.gone.push(now),
     onLost: (now) => { seen.writes = false; seen.lost.push(now) }, onBack: () => { seen.writes = true; seen.back += 1 },
@@ -207,4 +207,68 @@ test('another way out waits until what they wrote is kept: a workshop that is go
   assert.deepEqual([free, kept.length], [false, 0])
   await pass(60000)
   assert.deepEqual([free, kept.length, seen.told], [true, 1, [['ended', null]]])
+})
+
+test('lowered to viewing as the canvas is taken down: its notes are not taken for removed ones, and they are told', async (t) => {
+  clock(t)
+  const { key, seen, slate } = page(never)
+  saving = true
+  t.after(() => { saving = false })
+  kept.length = 0
+  seatSays(key, 'read')
+  await pass(26000)
+  // Slate.destroy: marked, then no notes
+  Object.assign(slate, { _destroyed: true, exportJSON: () => JSON.stringify({ options: slate.options, nodes: [] }) })
+  await pass(60000)
+  assert.deepEqual([kept, seen.told], [[], [['ended', 'read']]])
+})
+
+test('given back while the slate is taken down: nothing of it goes to the room, nor to the server', async (t) => {
+  clock(t)
+  const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
+  const sent = []
+  let answer = { slateBase: { options: {} }, accessLevel: CONSTANTS.slateAccessPermissions.read.id }
+  let drawn = null
+  const shown = { options: { id: 's', name: 'Plan' }, nodes: [note('a', 'A by Ben')] }
+  const { key, slate, stop } = page(() => Promise.resolve(answer), { shown, save: async () => { sent.push('server') } })
+  t.after(stop)
+  editsOf(key).mine({ type: 'onNodeTextChanged', data: { id: 'a', text: 'A by Ben' } })
+  const live = { synced: true, applying: true, isReadOnlyRole: () => false, isCollabConnected: () => true, whenApplied: () => new Promise((resolve) => { drawn = () => { live.applying = null; resolve() } }) }
+  Object.assign(slate, { collab: live, ownStep: (step) => step(), invoker: { onSlateReplaced() {} }, broadcast() { sent.push('room') } })
+  seatSays(key, 'read')
+  await pass(5000)
+  answer = { slateBase: { options: {} }, accessLevel: CONSTANTS.slateAccessPermissions.edit.id }
+  seatSays(key, 'write')
+  await pass(5000)
+  assert.ok(drawn, 'the page waits for its room')
+  Object.assign(slate, { _destroyed: true, exportJSON: () => JSON.stringify({ options: slate.options, nodes: [] }) })
+  drawn()
+  await pass(5000)
+  assert.deepEqual(sent, [])
+})
+
+test('given back while the slate is drawn again, with a change waiting: nothing is thrown, sent or lost', async (t) => {
+  clock(t)
+  const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
+  const sent = []
+  let answer = { slateBase: { options: {} }, accessLevel: CONSTANTS.slateAccessPermissions.read.id }
+  const shown = { options: { id: 's', name: 'Plan' }, nodes: [note('a', 'A by Ben')] }
+  const { key, slate, stop } = page(() => Promise.resolve(answer), { shown, save: async () => { sent.push('server') } })
+  t.after(stop)
+  const thrown = []
+  const hear = (error) => { thrown.push(error.message) }
+  process.on('unhandledRejection', hear)
+  t.after(() => { process.off('unhandledRejection', hear) })
+  kept.length = 0
+  editsOf(key).mine({ type: 'onNodeTextChanged', data: { id: 'a', text: 'A by Ben' } })
+  Object.assign(slate, { broadcast() { sent.push('room') } })
+  seatSays(key, 'read')
+  await pass(5000)
+  assert.equal(kept.length, 1)
+  Object.assign(slate, { _destroyed: true, exportJSON: () => JSON.stringify({ options: slate.options, nodes: [] }) })
+  answer = { slateBase: { options: {} }, accessLevel: CONSTANTS.slateAccessPermissions.edit.id }
+  seatSays(key, 'write')
+  await pass(20000)
+  await new Promise((resolve) => { setImmediate(resolve) })
+  assert.deepEqual([thrown, sent, kept.length], [[], [], 1])
 })

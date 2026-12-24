@@ -303,3 +303,21 @@ test('"Reconnecting…" in view does not blink out when the window gets focus (n
   const kinds = p.seen.map(s => s.kind).filter((k, i, all) => i === 0 || k !== all[i - 1])
   assert.deepEqual(kinds, ['reconnecting'])
 })
+
+test('a save whose slate closed before it was read is not called saved, and has no Retry', async (t) => {
+  const p = await page(t)
+  p.drop()
+  await p.tick(6000)
+  let end
+  const save = p.watch.trackSave(new Promise((resolve, reject) => { end = () => reject(Object.assign(new Error('closed'), { error: 'slate-closed' })) }), () => {}).catch((error) => error.error)
+  p.back()
+  await p.settle()
+  assert.equal(p.now().after, 'saving')
+  const from = p.seen.length
+  end()
+  assert.equal(await save, 'slate-closed')
+  await p.tick(5000)
+  assert.equal(p.now().after, 'none')
+  assert.deepEqual(p.seen.slice(from).filter((s) => s.after !== 'none'), [])
+  assert.equal(p.watch.savesWaiting(), false)
+})

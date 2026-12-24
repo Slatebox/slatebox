@@ -14,6 +14,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
+import { SLATE_CLOSED } from '../common/slate-closed.mjs'
 import {
   connectionNotice, probeReach, afterReconnect, disconnectCause, RETRY,
   PROBE_EVERY_MS, SAVED_SHOW_MS, COLLAB_WAIT_MS, QUIET_MS, OFFLINE_AFTER_MS, LATE_SAVE_MS,
@@ -282,6 +283,11 @@ export function trackSave(promise, retry) {
     return value
   }, (error) => {
     state.pendingSaves -= 1
+    // (its slate closed first: neither saved nor to be tried again)
+    if (error?.error === SLATE_CLOSED) {
+      if (state.after !== 'none' && !state.pendingSaves && !state.failed) { clearTimeout(afterTimer); state.after = 'none'; publish() }
+      throw error
+    }
     // Only a save that waited through a disconnect, or was made while the page says so, is this
     // notice's to report (the canvas has its own word for a save refused at other times).
     if (state.episode || state.after !== 'none') {

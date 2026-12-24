@@ -161,6 +161,16 @@ export function savePatch(base, exported) {
   return { v: PATCH_VERSION, changed, added, removed, order: reordered ? order : null, options }
 }
 
+/** `patch` without the notes `ids` (a Set) and without the lines that touch them: a trade the server may still refuse is not in it. */
+export function withoutNotes(patch, base, ids) {
+  if (!patch || !ids.size) return patch
+  const touched = lines => [...ids].some(id => lines.includes(JSON.stringify(id)))
+  const changed = patch.changed.filter(({ id }) => !ids.has(id))
+    .map(({ id, paths, note }) => ({ id, note, paths: touched(text(note.relationships) + base.notes.get(id)?.relationships) ? paths.filter(path => path !== 'relationships') : paths }))
+    .filter(({ paths }) => paths.length)
+  return { ...patch, changed, added: patch.added.filter(note => !ids.has(noteIdOf(note))), removed: patch.removed.filter(id => !ids.has(id)), order: patch.order && patch.order.filter(id => !ids.has(id)) }
+}
+
 const SAFE_KEY = key => typeof key === 'string' && key.length > 0 && key.length <= 200 && !key.includes('.') &&
   !key.startsWith('$') && !key.includes('\0') && !['__proto__', 'constructor', 'prototype'].includes(key)
 const SAFE_PATH = path => typeof path === 'string' &&

@@ -25,6 +25,7 @@ import createSlate from '../../api/client/createSlate'
 import addMediaNote from '../../api/client/addMediaNote'
 import saveSlateLite, { DRAWING_LEFT, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
 import { flushLeave, watchLeave } from '../../api/client/leaveSave'
+import { SLATE_CLOSED } from '../../api/common/slate-closed.mjs'
 import { createSettledWriter, fontsSettled, maySettle } from '../../api/common/settled-sizes.mjs'
 import { canvasProjectKey } from '../common/canvasProjectKey.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
@@ -943,7 +944,7 @@ export default function Canvas() {
         clearTimeout(saveTimeout)
         // Text edits are committed on Enter/blur. Dispatch their snapshot while
         // the editor is still connected, even if they immediately close the tab.
-        if (pkg.type === 'onNodeTextChanged') await save()
+        if (pkg.type === 'onNodeTextChanged') await save().catch((error) => { if (error?.error !== SLATE_CLOSED) throw error })
         // A save the server refuses (a teammate kept a drawing meanwhile, so this page is behind and says
         // "A teammate updated this drawing") is not a page error: the page's own notice takes it from there.
         else saveTimeout = setTimeout(() => save().catch(error => console.warn('This slate was not saved.', error?.error ?? error)), 500)

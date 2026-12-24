@@ -16,6 +16,7 @@ import CONSTANTS from '../common/constants'
 import {
   baseBefore, changedSince, changesContent, goneFrom, hadWords, keepsOffline, teamlessGuest, putBackOf, refusalOf, retryWait, stillMine, stillOld, takenBy, waitingAsText, withWaiting,
 } from '../common/offline-slates.mjs'
+import { SLATE_CLOSED, stillOpen, takenDown } from '../common/slate-closed.mjs'
 import { saveBaseOf } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
 import { settlePaintedName } from '../common/own-slate-names.mjs'
@@ -259,6 +260,8 @@ export async function openKept(key) {
 }
 
 const liveOf = slate => slate?.collab ?? slate?.v2?.collab
+// The page's slate, or none while it is taken down (closed, or being drawn again): nothing of it is kept or saved then.
+const openOne = getSlate => () => { const slate = getSlate(); return takenDown(slate) ? null : slate }
 /** Follows this page's own changes and everyone else's (own-words.mjs). */
 export const editsOf = (key) => { const place = placeOf(key); place.edits ??= followEdits(); return place.edits }
 // The slate as it was before its room was joined, from what the server held when the page opened (settled in saveUnsaved).
@@ -276,7 +279,8 @@ export const wordsSeen = (key, id, words) => hadWords(placeOf(key).entries, devi
  * While the server cannot be reached, keep what the page holds (`getSlate()` is the page's slate).
  * Returns a function that stops.
  */
-export function keepWhileOffline(key, getSlate) {
+export function keepWhileOffline(key, pageSlate) {
+  const getSlate = openOne(pageSlate)
   const place = placeOf(key)
   let last = null
   let timer = null
@@ -436,8 +440,9 @@ const inTime = (question) => Promise.race([question.catch(() => undefined), new 
  *   onGone(answer) someone who only viewed or commented has no access any more, by the server's answer to look()
  * Returns a function that stops.
  */
-export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost = () => {}, onBack = () => {}, onGone = () => {} }) {
+export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, tell, onLost = () => {}, onBack = () => {}, onGone = () => {} }) {
   const place = placeOf(key)
+  const getSlate = openOne(pageSlate)
   let timer = null
   let tries = 0
   let polls = 0
@@ -503,9 +508,10 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
     await waitFor(() => !savesWaiting(), 3000)
     if (stopped) return
     const userId = deviceUserId()
-    const exported = exportForSave(slate)
-    if (extra.length) exported.nodes = [...exported.nodes, ...extra]
-    const now = slate.saveBase ? ownOnly({ slate: exported, saveBase: slate.saveBase, at: Date.now() }, editsOf(key).state) : null
+    const open = slate && !takenDown(slate)
+    const exported = open ? exportForSave(slate) : null
+    if (open && extra.length) exported.nodes = [...exported.nodes, ...extra]
+    const now = open && slate.saveBase ? ownOnly({ slate: exported, saveBase: slate.saveBase, at: Date.now() }, editsOf(key).state) : null
     mine = now && changesContent(now) ? [now] : []
     cards = [...extra]
     let kept = false
@@ -572,8 +578,9 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
     if (waiting.length) {
       takenBy(waiting).forEach(id => place.took.add(id))
       await roomJoined(liveOf(slate))
+      if (stopped || !slate || takenDown(slate)) return
       await replaceInOwnStep(slate.v2 ?? slate, exportForSave(slate), 'offline-changes', takenAway(key))
-      try { if (changedSince(slate.saveBase, exportForSave(slate))) await save() } catch (error) { place.owes = true; await failed(error); return } // eslint-disable-line no-use-before-define
+      try { stillOpen(slate); if (changedSince(slate.saveBase, exportForSave(slate))) await save() } catch (error) { place.owes = true; await failed(error); return } // eslint-disable-line no-use-before-define
       const userId = deviceUserId()
       if (userId) for (const entry of (await quietly(deviceSlates.waits(key, userId))) ?? []) if (entry.refused && entry.page === PAGE) await quietly(deviceSlates.taken(entry)) // eslint-disable-line no-await-in-loop
     }
@@ -610,6 +617,7 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
     } finally { asking = false }
   }
   async function failed(error) {
+    if (error?.error === SLATE_CLOSED) { later(1000); return }
     tries += 1
     const userId = deviceUserId()
     const slate = getSlate()
@@ -644,12 +652,15 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell, onLost 
       const joined = place.settled || await roomJoined(liveOf(slate))
       // (what of the room is older than an agent's edit is put right first: this sends the whole slate into the room)
       if (joined && !place.settled) await inTime(Promise.resolve(place.checked))
+      if (stopped) return
+      stillOpen(slate)
       if (joined && !place.settled) {
         const entries = [...place.entries.map(entry => ({ ...entry, drawn: place.drawn ?? undefined })), ...(place.now ? [place.now] : [])]
         const doc = stillMine(exportForSave(slate), entries, { deleted: goneFrom([...(liveOf(slate)?.collabMap?.values?.() ?? [])]) })
         if (doc) await replaceInOwnStep(slate.v2 ?? slate, doc, 'offline-changes', takenAway(key))
         place.settled = true
       }
+      stillOpen(slate)
       const exported = exportForSave(slate)
       if (!joined) beforeRoom(place, slate, exported)
       if (changedSince(slate.saveBase, exported)) await save()
@@ -766,7 +777,7 @@ export async function sendAllKept() {
 /** A save of this page failed: it is kept and tried again. Refused while nothing here waited: the person is told if they may not edit any more. */
 export function unsavedFailed(key, error) {
   const place = places.get(key)
-  if (!place?.failed) return
+  if (!place?.failed || error?.error === SLATE_CLOSED) return
   if (refusalOf(error) && !place.owes) { place.refused(error); return }
   place.owes = true
   place.failed(error)

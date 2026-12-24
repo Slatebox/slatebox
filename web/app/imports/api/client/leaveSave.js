@@ -88,7 +88,7 @@ export function callKept(method, input, options) {
 
 /** Send a watched key's write now (the canvas closing inside the app, before its slate is taken down). */
 export function flushLeave(key) {
-  return leaveSaves.flush(key)
+  return leaveSaves.flush(key, ({ method, input, options }) => { Meteor.callAsync(method, input, options).catch((error) => console.warn('This slate was not saved.', error?.error ?? error)) })
 }
 
 /** Watch a key whose write may wait (the canvas's unsaved changes, a course move queued behind another): see leave-save.mjs. */
