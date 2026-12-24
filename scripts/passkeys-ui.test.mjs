@@ -23,7 +23,7 @@ test('the sign-in page: the email field offers passkeys in autofill, and a "Sign
   // A passkey sign-in lands where a password one does (remembered, sent on to the destination), then hands
   // over the guest's slates (guest-handover): passkeySignedIn goes through the same signedIn step.
   assert.match(login, /const passkeySignedIn = \(\) => signedIn\(guestSession\)/)
-  assert.match(login, /const signedIn = async \(token\) => \{\s*rememberSignedIn\(globalThis\.localStorage\)\s*history\(destination\)/)
+  assert.match(login, /const signedIn = async \(token\) => \{\s*rememberSignedIn\(globalThis\.localStorage\)\s*\/\/ [^\n]*\n\s*rememberLoginReturn\(globalThis\.localStorage, '\/', Date\.now\(\)\)\s*history\(destination\)/)
   const signIn = ui('passkeys/PasskeySignIn.jsx')
   // the server's answer decides, whatever the page was served with (sign-in-hint.mjs): not offered, no button and no autofill
   assert.match(signIn, /const offered = await passkeysAvailable\(\)\s*if \(!mounted\.current\) return\s*setAvailable\(offered\)\s*if \(!offered\) return\n/)
