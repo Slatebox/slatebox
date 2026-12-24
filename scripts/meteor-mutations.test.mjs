@@ -176,6 +176,9 @@ const MUTATIONS = [
   ['named-access', "server/methods/users.js", "standingGrants(slate, await SlateAccess", "((_s, rows) => rows)(slate, await SlateAccess"],
   // whom the owner named on a public slate with no link row keeps the name's role (methods/slate-role.mjs)
   ['named-access', 'server/methods/slate-role.mjs', "if (slateVisibility(board) !== 'public' || !user?._id || user._id === board.userId) return null", 'return null'],
+  // an account that ends: its id goes from what it handed over, before the trash is read and after (moves meanwhile)
+  ['account-private-rows', 'server/account-data/private-rows.mjs', "const cleared = [\n      await forget(collection('slates'), 'formerOwnerId'),", "const cleared = ["],
+  ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('projects'), 'formerOwnerId'),", ""],
 ]
 
 mutationSuites(MUTATIONS)

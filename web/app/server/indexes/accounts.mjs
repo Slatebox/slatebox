@@ -15,4 +15,10 @@ export default [
   ['ltiFirstLaunches', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
   // what a tab a deleted team's sign-on had signed in hears at its next sign-in (sso/index.js endedSessions): 30 days
   ['endedSessions', { at: 1 }, { name: 'ended_sessions_expire', expireAfterSeconds: 30 * 86400 }],
+  // what was handed over, by who had it before: an account that ends is forgotten there (account-data/private-rows.mjs
+  // formerOwner); sparse: only what was handed over
+  ['slates', { formerOwnerId: 1 }, { sparse: true }],
+  ['slateTrash', { 'slate.formerOwnerId': 1 }, { sparse: true }],
+  ['projects', { formerOwnerId: 1 }, { sparse: true }],
+  ['projects', { 'teamGrantsBefore.ownerId': 1 }, { sparse: true }],
 ]

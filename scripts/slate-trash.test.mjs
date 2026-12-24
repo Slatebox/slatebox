@@ -258,6 +258,26 @@ test('delete for good claims the row once: two sweeps on two servers delete and 
   assert.equal(w.events.purged.filter((id) => id === 'share4').length, 1)
 })
 
+test('the account of its former owner deleted while a slate is being restored: it comes back without their id', async () => {
+  const slates = memoryCollection([{ _id: 'h', shareId: 'share-h', userId: 'ana', formerOwnerId: 'lee', options: { name: 'Handed over' }, nodes: [] }])
+  const trash = memoryCollection()
+  let deleted = false
+  const bin = createTrash({
+    slates, trash, projectRoleOf: async () => null, projectExists: async () => true, ownedProjectIds: async () => [], onTrashed: async () => {}, onRestored: async () => {}, onPurge: async () => {},
+    // between the read of the row and the write: account-data/private-rows.mjs
+    withTransaction: async (action) => {
+      if (deleted) await trash.updateMany({ 'slate.formerOwnerId': 'lee' }, { $unset: { 'slate.formerOwnerId': '' } })
+      return runOnce(action)
+    },
+  })
+  const restored = async () => { await bin.restore({ kind: 'person', userId: 'ana' }, 'share-h'); return slates.findOne({ _id: 'h' }) }
+  await bin.put({ _id: 'h' }, { by: 'ana' })
+  assert.equal((await restored()).formerOwnerId, 'lee', 'kept while the account is there')
+  await bin.put({ _id: 'h' }, { by: 'ana' })
+  deleted = true
+  assert.equal((await restored()).formerOwnerId, undefined)
+})
+
 test('restore never brings back a slate being deleted for good, and a purge never deletes a restored one', async () => {
   const w = world()
   await w.del('s1')

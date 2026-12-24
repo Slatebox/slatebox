@@ -79,7 +79,8 @@ and to whom, before you confirm. If more would go by then, or to somebody else, 
 you again. A team without an owner can't remove anyone.
 
 For 30 days Slatebox keeps a record of each removal: who was removed, who did it, who got their slates and projects,
-and which ones, by id. It holds no names or titles.
+and which ones, by id. It holds no names or titles. A slate or project that was handed over keeps the id of the
+account that had it before, until that account is deleted.
 
 If the server stops while someone is being removed or is leaving, it finishes the rest by itself within minutes of being
 back. Until a removal has ended their membership, they are still in the member list.

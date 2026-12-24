@@ -146,6 +146,23 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, leftove
   /** The _id a school's row holds for an account being made (roster/service.mjs accountOf): the next account gets another. The row is the school's. */
   const idsHeld = async (userId) => (await collection('rosterIdentities').updateMany({ newAccountId: userId }, { $unset: { newAccountId: '' } })).modifiedCount
 
+  /**
+   * What was handed over to somebody else stays with whoever has it now, and forgets who had it before (formerOwnerId).
+   * So do the team roles a class's project keeps for its teacher before (projects/core.mjs handOver: given back to them only).
+   */
+  async function formerOwner(userId) {
+    const forget = async (rows, field) => (await rows.updateMany({ [field]: userId }, { $unset: { [field]: '' } })).modifiedCount
+    // slates before and after the trash: one that goes in or comes out meanwhile (trash/core.mjs) is found on one side or the other
+    const cleared = [
+      await forget(collection('slates'), 'formerOwnerId'),
+      await forget(collection('slateTrash'), 'slate.formerOwnerId'),
+      await forget(collection('slates'), 'formerOwnerId'),
+      await forget(collection('projects'), 'formerOwnerId'),
+    ]
+    await collection('projects').updateMany({ 'teamGrantsBefore.ownerId': userId }, { $pull: { teamGrantsBefore: { ownerId: userId } } })
+    return cleared.reduce((sum, one) => sum + one, 0)
+  }
+
   async function rowsOf(rows, selector, files) {
     if (files) await releaseUploadsOfDocs(await read(rows, selector))
     return (await rows.deleteMany(selector)).deletedCount
@@ -165,6 +182,7 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, leftove
       ['courseSuggestions', () => courseOutlines(userId)],
       ['aiContent', () => agentRequests(userId)],
       ['rosterIdentities', () => idsHeld(userId)],
+      ['formerOwner', () => formerOwner(userId)],
       ...PRIVATE_ROWS.map(([name, of, files]) => [name, () => rowsOf(collection(name), of(userId), files)]),
     ]
     const done = {}

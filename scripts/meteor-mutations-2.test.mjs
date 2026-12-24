@@ -170,6 +170,9 @@ const MUTATIONS = [
   ['named-access', 'server/sharing/access-publication.mjs', '...(former.length && { _id: { $nin: former } })', ''],
   // whom the owner named on a public slate with no link row keeps the name's role (methods/slate-role.mjs)
   ['named-access', "server/methods/slateAccess.js", "$unset: { endedAt: '', endedWhy: '', endedRole: '', endedUntil: '' },", ""],
+  // an account that ends: its id goes from what it handed over, before the trash is read and after (moves meanwhile)
+  ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('slateTrash'), 'slate.formerOwnerId'),\n      await forget(collection('slates'), 'formerOwnerId'),", "await forget(collection('slateTrash'), 'slate.formerOwnerId'),"],
+  ['account-private-rows', 'server/account-data/private-rows.mjs', "{ $pull: { teamGrantsBefore: { ownerId: userId } } }", "{ $set: {} }"],
 ]
 
 mutationSuites(MUTATIONS)

@@ -294,6 +294,9 @@ export function createTrash({
       // Its share id is its address, and chat, sign-offs and presentations find it by it: never two.
       if (back.shareId && await slates.findOne({ shareId: back.shareId }, { projection: { _id: 1 }, session }))
         throw problem(409, 'share_id_taken', 'Another slate has this slate\'s address now, so it cannot come back.')
+      // Its former owner's account was deleted since the row was read: it comes back without their id (account-data/private-rows.mjs).
+      if (row.slate?.formerOwnerId && back.formerOwnerId === row.slate.formerOwnerId &&
+        !(await trash.findOne({ _id: row._id }, { projection: { 'slate.formerOwnerId': 1 }, session }))?.slate?.formerOwnerId) delete back.formerOwnerId
       // Only a row no server is deleting for good comes back (purgeRow claims it first).
       const taken = await trash.deleteOne({ _id: row._id, purgingAt: { $exists: false } }, { session })
       if (!taken?.deletedCount) throw problem(409, 'being_deleted', 'This slate is being deleted for good, so it cannot come back.')

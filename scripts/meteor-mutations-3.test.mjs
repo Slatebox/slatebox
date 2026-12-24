@@ -168,6 +168,9 @@ const MUTATIONS = [
   ['named-access', "server/roster/service.mjs", "      if (!keepShares) await io.endNamedAccess(userId, orgId, { until })\n      else await io.endNamedAccess(userId, orgId, { until, studentsKeep: true })\n", ""],
   // whom the owner named on a public slate with no link row keeps the name's role (methods/slate-role.mjs)
   ['named-access', 'server/methods/slate-role.mjs', "return maxSlateRole('READ', permitted(own))", "return 'READ'"],
+  // an account that ends: its id goes from what it handed over, before the trash is read and after (moves meanwhile)
+  ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('slateTrash'), 'slate.formerOwnerId'),", ""],
+  ['account-private-rows', 'server/account-data/private-rows.mjs', "['formerOwner', () => formerOwner(userId)],", ""],
 ]
 
 mutationSuites(MUTATIONS)

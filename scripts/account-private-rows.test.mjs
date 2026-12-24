@@ -7,9 +7,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { uploadKey } from '../web/app/server/common/upload-keys.mjs'
-import { PRIVATE_BY_RULE, PRIVATE_ROWS, createPrivateRemoval } from '../web/app/server/account-data/private-rows.mjs'
 import { createGuestRemoval } from '../web/app/server/account-data/guests.mjs'
 
+// (after the stand-ins, so meteor-mutations.test.mjs can load it with a rule taken out)
+const { PRIVATE_BY_RULE, PRIVATE_ROWS, createPrivateRemoval } = await import('../web/app/server/account-data/private-rows.mjs')
 const wallet = await import('../web/app/server/methods/wallet.js')
 meteor.mock('server/methods/wallet', { ...wallet, refundBalance: async () => {} })
 await import('../web/app/server/methods/users.js')
@@ -104,12 +105,29 @@ async function seed({ user = {} } = {}) {
     { _id: 's-other', shareId: 'otherShare', userId: 'other', nodes: [], options: { name: 'Theirs' } },
   ])
   await db.slateTrash.insertOne({ _id: 's-trash', shareId: 'trashShare', userId: 'other', slate: {} })
+  await db.slates.insertMany(PEOPLE.map((u) => ({ _id: `handed-${u}`, shareId: `handedShare-${u}`, userId: 'author', formerOwnerId: u, nodes: [], options: { name: 'Handed over' } })))
+  await db.slateTrash.insertMany(PEOPLE.map((u) => ({ _id: `handed-trash-${u}`, userId: 'author', slate: { userId: 'author', formerOwnerId: u } })))
+  await db.projects.insertMany(PEOPLE.flatMap((u) => [
+    { _id: `handed-${u}`, rootId: `handed-${u}`, parentId: null, ownerId: 'author', formerOwnerId: u, name: 'Handed over', teamGrantsBefore: PEOPLE.map((ownerId) => ({ ownerId, until: new Date(8e15), grant: { orgId: 'T', role: 'editor' } })) },
+    { _id: `handed-${u}-folder`, rootId: `handed-${u}`, parentId: `handed-${u}`, ownerId: 'author', formerOwnerId: u, name: 'Folder' },
+  ]))
   await db.aiContent.insertMany([
     { _id: 'a-own', userId: GOING, slateShareId: 'goingShare' }, { _id: 'a-none', userId: GOING },
     { _id: 'a-theirs', userId: GOING, slateShareId: 'otherShare' }, { _id: 'a-trash', userId: GOING, slateShareId: 'trashShare' },
     { _id: 'a-other', userId: 'other', slateShareId: 'gone' },
   ])
   await db.growthPeople.insertMany(PEOPLE.map((_id) => ({ _id, source: 'direct' })))
+}
+
+// What was handed over stays with whoever has it now, and no longer says it was theirs; somebody else's still says so.
+async function formerOwnerForgotten(way) {
+  const place = async (name, of) => Object.fromEntries((await db[name].find({ _id: /^handed-/ }).toArray()).map((row) => [row._id, of(row)]))
+  assert.deepEqual(await place('slates', (row) => [row.userId, row.formerOwnerId]), { 'handed-going': ['author', undefined], 'handed-other': ['author', 'other'] }, `${way}: slates`)
+  assert.deepEqual(await place('slateTrash', (row) => [row.userId, row.slate.formerOwnerId]), { 'handed-trash-going': ['author', undefined], 'handed-trash-other': ['author', 'other'] }, `${way}: trash`)
+  assert.deepEqual(await place('projects', (row) => [row.ownerId, row.formerOwnerId, row.teamGrantsBefore?.map((one) => one.ownerId)]), {
+    'handed-going': ['author', undefined, ['other']], 'handed-going-folder': ['author', undefined, undefined],
+    'handed-other': ['author', 'other', ['other']], 'handed-other-folder': ['author', 'other', undefined],
+  }, `${way}: projects and their folders`)
 }
 
 async function onlyTheirsWent(way) {
@@ -122,6 +140,7 @@ async function onlyTheirsWent(way) {
   assert.deepEqual(await ids('aiContent'), ['a-other', 'a-theirs', 'a-trash'], `${way}: what they asked the agent`)
   assert.deepEqual(await ids('growthPeople'), ['other'], `${way}: where they came from`)
   assert.equal(await db.users.findOne({ _id: GOING }), null, `${way}: the account`)
+  await formerOwnerForgotten(way)
   // the picture only a draft and a private icon showed waits to be removed
   assert.ok(await db.uploadRemovals.findOne({ _id: `file:${PICTURE_KEY}` }), `${way}: its picture is let go`)
 }
@@ -150,6 +169,15 @@ async function aStudentOfTheTeam() {
   ])
 }
 
+// the removal the roster runs (roster/meteor.js gives it the app's own steps); the steps with no part here are left out
+const none = async () => {}
+const rosterRemoval = (more = {}) => createStudentRemoval({
+  findUser: (_id) => db.users.findOne({ _id }), removeIntegrationsOfAccount: none, releaseUploadsOfSlates: none, removeSuggestionsOfSlates: none,
+  markTouchedBy: none, deleteSlatesForGood: (owner) => db.slates.deleteMany(owner), removeSnapshots: none, personGone: none, purgeTrashOf: none,
+  removeMessages: (owner) => db.messages.deleteMany(owner), removePersonalData: none, removeAccountRows, forgetGrowthOf: none, removeAttempts: none,
+  removeUploadsOfAccount: none, removeUser: (_id) => db.users.deleteOne({ _id }), ...more,
+})
+
 const WAYS = {
   'their own delete': async () => {
     await seed()
@@ -171,16 +199,9 @@ const WAYS = {
     assert.deepEqual([kept.orgId, kept.isOrgOwner, (kept.teams || []).filter((m) => !m.leftAt && !m.ended).length], [undefined, undefined, 0])
     assert.equal(await meteor.call('users.delete', as(GOING)), true)
   },
-  // the removal the roster runs (roster/meteor.js gives it the app's own steps); the steps with no part here are left out
   'a roster student': async () => {
     await seed({ user: { classroom: { student: true } } })
-    const none = async () => {}
-    const remove = createStudentRemoval({
-      findUser: (_id) => db.users.findOne({ _id }), removeIntegrationsOfAccount: none, releaseUploadsOfSlates: none, removeSuggestionsOfSlates: none,
-      markTouchedBy: none, deleteSlatesForGood: (owner) => db.slates.deleteMany(owner), removeSnapshots: none, personGone: none, purgeTrashOf: none,
-      removeMessages: (owner) => db.messages.deleteMany(owner), removePersonalData: none, removeAccountRows, forgetGrowthOf: none, removeAttempts: none,
-      removeUploadsOfAccount: none, removeUser: (_id) => db.users.deleteOne({ _id }),
-    })
+    const remove = rosterRemoval()
     assert.equal(await remove(GOING), 'deleted')
   },
 }
@@ -386,13 +407,7 @@ test('a roster student whose guest is not whole: the account is kept until it is
 
 test('a roster student: the account is kept until every part is gone, so the next daily run finishes it', async () => {
   await seed({ user: { classroom: { student: true } } })
-  const none = async () => {}
-  const remove = createStudentRemoval({
-    findUser: (_id) => db.users.findOne({ _id }), removeIntegrationsOfAccount: none, releaseUploadsOfSlates: none, removeSuggestionsOfSlates: none,
-    markTouchedBy: none, deleteSlatesForGood: (owner) => db.slates.deleteMany(owner), removeSnapshots: none, personGone: none, purgeTrashOf: none,
-    removeMessages: (owner) => db.messages.deleteMany(owner), removePersonalData: none, removeAccountRows, forgetGrowthOf: none, removeAttempts: none,
-    removeUploadsOfAccount: none, removeUser: (_id) => db.users.deleteOne({ _id }), partsLeft: accountPartsLeft,
-  })
+  const remove = rosterRemoval({ partsLeft: accountPartsLeft })
   failOnce('shapes')
   await assert.rejects(quietly(() => remove(GOING)), /the next run finishes it/)
   assert.ok(await db.users.findOne({ _id: GOING }), 'the account stays')
@@ -400,6 +415,67 @@ test('a roster student: the account is kept until every part is gone, so the nex
   assert.equal(await remove(GOING), 'deleted')
   await onlyTheirsWent('a roster student, the next run')
   assert.deepEqual(await ids('accountLeftovers'), [])
+})
+
+// ---------- the id of who had it before, on what was handed over ----------
+const FORMER_OWNER_PLACES = [['slates', 'formerOwnerId'], ['slateTrash', 'slate.formerOwnerId'], ['projects', 'formerOwnerId'], ['projects', 'teamGrantsBefore.ownerId']]
+test('the former owner\'s id: wherever its write fails, it is written down, and the daily job finishes it', async () => {
+  for (const [name, field] of FORMER_OWNER_PLACES) {
+    await seed()
+    failOnce(name, { op: 'updateMany', of: field })
+    assert.equal(await quietly(() => meteor.call('users.delete', as(GOING))), true)
+    assert.deepEqual((await db.accountLeftovers.find({}).toArray()).map((row) => [row._id, row.parts]), [[GOING, ['formerOwner']]], `${name}.${field}`)
+    assert.equal(await finishLeftovers(), 1)
+    await onlyTheirsWent(`${name}.${field}, finished by the daily job`)
+    assert.deepEqual(await ids('accountLeftovers'), [])
+  }
+})
+
+test('the former owner\'s id of a roster student: a write that fails keeps the account, and the next run finishes it', async () => {
+  for (const [name, field] of FORMER_OWNER_PLACES) {
+    await seed({ user: { classroom: { student: true } } })
+    failOnce(name, { op: 'updateMany', of: field })
+    await assert.rejects(quietly(() => rosterRemoval({ partsLeft: accountPartsLeft })(GOING)), /the next run finishes it/, `${name}.${field}`)
+    assert.ok(await db.users.findOne({ _id: GOING }), 'the account stays')
+    assert.equal(await rosterRemoval({ partsLeft: accountPartsLeft })(GOING), 'deleted')
+    await onlyTheirsWent(`${name}.${field}, the next run`)
+  }
+})
+
+test('the former owner\'s id: a slate that goes into the trash or comes out of it while the account goes keeps none', async () => {
+  // just before a write on `from`, the slate goes over to `to`, as trash/core.mjs moves it
+  const moves = {
+    'into the trash': ['slates', async () => {
+      const full = await db.slates.findOne({ _id: 'handed-going' })
+      if (full) { await db.slateTrash.insertOne({ _id: full._id, userId: full.userId, slate: full }); await db.slates.deleteOne({ _id: full._id }) }
+    }],
+    'out of the trash': ['slateTrash', async () => {
+      const row = await db.slateTrash.findOne({ _id: 'handed-trash-going' })
+      if (row) { await db.slates.insertOne({ _id: row._id, ...row.slate }); await db.slateTrash.deleteOne({ _id: row._id }) }
+    }],
+  }
+  for (const [way, [name, move]] of Object.entries(moves)) for (const nth of [1, 2]) {
+    await seed()
+    const real = db[name].updateMany
+    let writes = 0
+    db[name].updateMany = async function write(...args) {
+      if (JSON.stringify(args[0]).includes('formerOwnerId') && (writes += 1) === nth) await move()
+      return real.apply(this, args)
+    }
+    try { await meteor.call('users.delete', as(GOING)) } finally { db[name].updateMany = real }
+    assert.equal(await db.slates.findOne({ formerOwnerId: GOING }), null, `${way}, before write ${nth}: slates`)
+    assert.equal(await db.slateTrash.findOne({ 'slate.formerOwnerId': GOING }), null, `${way}, before write ${nth}: trash`)
+  }
+})
+
+test('the former owner\'s id stays while the account does: someone removed from a team keeps theirs', async () => {
+  await seed({ user: { orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }] } })
+  await db.users.insertOne(person('owner', { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] }))
+  await db.permissions.insertOne({ _id: 'p', userId: 'owner', orgId: 'T', claimId: 'admin' })
+  await meteor.call('organizations.removeMember', as('owner'), GOING)
+  assert.ok(await db.users.findOne({ _id: GOING }))
+  for (const _id of ['s-going', 'handed-going']) assert.equal((await db.slates.findOne({ _id })).formerOwnerId, GOING, _id)
+  assert.equal((await db.projects.findOne({ _id: 'handed-going' })).formerOwnerId, GOING)
 })
 
 // ---------- a member removed: the chat lines they wrote on others' slates stay, as a guest too ----------

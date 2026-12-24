@@ -68,8 +68,9 @@ export const ACCOUNT_DATA = Object.freeze({
 
   // ---- slates ----
   // a member removed: the ones in that team (methods/team-member-slates.js slatesOf); one they made outside it is not taken yet
-  slates: row('their slates', ['userId'], goes('web/app/server/methods/users.js', 'deleteSlatesForGood(owner)')),
-  slateTrash: row('their deleted slates', ['userId'], goes('web/app/server/methods/users.js', 'purgeTrashOf(user._id)')),
+  // (one that was handed over stays, without their id: private-rows.mjs formerOwner; a project too)
+  slates: row('their slates', ['userId', 'formerOwnerId'], goes('web/app/server/methods/users.js', 'deleteSlatesForGood(owner)')),
+  slateTrash: row('their deleted slates', ['userId', 'slate.formerOwnerId'], goes('web/app/server/methods/users.js', 'purgeTrashOf(user._id)')),
   deletedSlates: row('ids of slates deleted for good, so none is made again', [], expires('365 days (deletedAt)')),
   slateSnapshots: row('versions of a slate, and who made each', ['userId'], goes('web/app/server/methods/users.js', 'SlateSnapshots.removeAsync(owner)')),
   slateEvents: row('who saved a slate, and which cards moved', ['actor'], stays('a team\'s record of a slate; ' + IF_PART)),
@@ -177,7 +178,7 @@ export const ACCOUNT_DATA = Object.freeze({
   uploadRemovals: row('files waiting to be removed', ['userId'], expires('once removed, a week after they were let go')),
 
   // ---- projects ----
-  projects: row('their projects', ['ownerId', 'leftShares.userId'], goes('web/app/server/projects/core.mjs', 'async function personGone(userId)')),
+  projects: row('their projects', ['ownerId', 'leftShares.userId', 'formerOwnerId', 'teamGrantsBefore.ownerId'], goes('web/app/server/projects/core.mjs', 'async function personGone(userId)')),
   projectArrivals: row('which projects they opened by a link', ['userId'], goes('web/app/server/projects/core.mjs', 'arrivals?.deleteMany({ userId })')),
   projectAccess: row('who a project is shared with', ['userId', 'email'], goes('web/app/server/projects/core.mjs', "projectAccess.deleteMany({ kind: 'user', userId })")),
   projectReorgs: row('a project tidied by the agent, to undo', ['createdBy'], expires('7 days, or 90 once applied (purgeAt); its project\'s people can undo it until then')),

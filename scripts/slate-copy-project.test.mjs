@@ -25,6 +25,11 @@ test('a copy put in a project is that project\'s team\'s', () => {
   assert.deepEqual([personal.projectId, personal.orgId], ['d8', undefined])
 })
 
+test('a copy does not say who had the source before, or whom it is held for', () => {
+  const copy = copyDocument({ ...source, formerOwnerId: 'lee', heldOwnerId: 'kim', held: { classId: 'c' } }, { id: 'c1', shareId: 'c1s', user: { _id: 'eve', orgId: 't2' }, now: 1 })
+  assert.deepEqual(['formerOwnerId', 'heldOwnerId', 'held'].filter((key) => key in copy), [])
+})
+
 test('a library snapshot never carries the author\'s project', () => {
   assert.equal(snapshotSlate(source).projectId, undefined)
 })
