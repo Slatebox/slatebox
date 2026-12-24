@@ -167,9 +167,11 @@ for (const [way, happens] of Object.entries(WAYS)) {
 }
 
 
-// (1224) An account this team's directory turned off, in no other team, is turned on again when an admin removes it:
+// (1224) On Slatebox Cloud, an account this team's directory turned off, in no other team, is turned on again when an admin removes it:
 // it is theirs again, as one that never had a team, and nothing of the team opens for it, whatever it signs in with.
-test('turned off by the company directory, then removed by an admin, in no other team: on again, and nothing of the team opens', async () => {
+test('Slatebox Cloud: turned off by the company directory, then removed by an admin, in no other team: on again, and nothing of the team opens', async (t) => {
+  meteor.Meteor.settings.public.edition = 'cloud'
+  t.after(() => { delete meteor.Meteor.settings.public.edition })
   await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')] } })
   // a drive of the team they were given, with a slate in it nobody named them on
   await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Plans' })

@@ -58,7 +58,7 @@ const KINDS = {
 }
 const NEVER_ACCEPTED = ['invited', 'notYet', 'directoryNever']
 const KEPT = ['only', 'legacy', 'several', 'elsewhere', 'offHere', 'offThere', 'directoryOff', 'invitedBefore', 'directoryBefore']
-const COLLECTIONS = ['users', 'slates', 'slateApiTokens', 'slateSnapshots', 'permissions', 'rosterIdentities']
+const COLLECTIONS = ['users', 'slates', 'slateApiTokens', 'slateSnapshots', 'permissions', 'rosterIdentities', 'ssoConnections', 'projects', 'projectAccess', 'organizations']
 const counts = async () => Object.fromEntries(await Promise.all(COLLECTIONS.map(async (name) => [name, (await db[name].find({}).toArray()).length])))
 const said = (a, b) => COLLECTIONS.map((name) => `${name} ${a[name]}${a[name] === b[name] ? '' : `→${b[name]}`}`).join(', ')
 

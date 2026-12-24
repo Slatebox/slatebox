@@ -69,10 +69,28 @@ const DOORS = [
   ['export: the rule', 'server/team-export/transfer.mjs', /slatesShut/],
   ['library (publish as the team\'s admin)', 'server/library/meteor.js', /adminReaches: \(userId, slate\) => staffReach\.slateRight\(userId, slate\)/],
   ['library: the rule', 'server/library/core.mjs', /await adminReaches\(principal\.userId, slate\)/],
-  ['removing a member, with their slates', 'server/methods/team-member-slates.js', /staffReach\.slateRight\(this\.userId/],
+  ['removing a member, with their slates', 'server/methods/team-member-slates.js', /async function checkStudent\(callerId, memberId\) \{\n {2}if \(await staffReach\.slateRight\(callerId, \{ _id: `member \$\{memberId\}`, userId: memberId, projectId: null \}\)\) return\n {2}throw new Meteor\.Error\('remove-denied'/],
   ['SCIM: a leaver\'s slates to the team', 'server/scim/meteor.js', /classroom\.student/],
   ['the live relay (read and write)', 'server/common/relay-seats-meteor.js', /\.\.\.slateOpenStores/],
 ]
+
+test('removing a member: the window and the removal both ask staff-reach for the caller, the removal before it changes anything', () => {
+  const text = read('server/methods/team-member-slates.js')
+  const method = (name) => {
+    const from = text.indexOf(`'organizations.${name}': async function ${name}(`)
+    assert.ok(from > 0, name)
+    return text.slice(from, text.indexOf('\n  },\n', from))
+  }
+  const ASKED = 'await checkStudent(this.userId, memberId)\n'
+  for (const name of ['removalPreview', 'removeMember']) assert.equal(method(name).split(ASKED).length, 2, `${name} asks it once`)
+  // what the removal waits for before it asks: who the caller and the member are, and nothing else
+  const before = method('removeMember').split(ASKED)[0]
+  assert.deepEqual(before.match(/await [^\n]*/g), ['await removalTeam(this.userId, memberId, shown?.teamId)'])
+  assert.doesNotMatch(before, /Async\(|\.(update|delete|insert|remove|record)\w*\(/)
+  // the window says no more than the refusal: it asks before it works out what would go
+  const shown = method('removalPreview')
+  assert.ok(shown.indexOf(ASKED) < shown.indexOf('goesBecause(') && shown.indexOf(ASKED) < shown.indexOf('slateCount:'))
+})
 
 test('every door that works out team admin for a slate goes through staff-reach', () => {
   const missing = DOORS.filter(([, file, pattern]) => !pattern.test(read(file))).map(([door, file]) => `${door}: ${file}`)
