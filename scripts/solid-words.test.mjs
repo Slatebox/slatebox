@@ -17,11 +17,15 @@ import { SETTINGS } from '../self-host/rootfs/opt/slatebox/lib/settings.mjs'
 import solidsCheck from '../web/app/server/actions/solids/check.mjs'
 import solidsExport from '../web/app/server/actions/solids/export.mjs'
 import solidsPicture from '../web/app/server/actions/solids/picture.mjs'
+import { seededTalks } from '../web/app/imports/api/common/library-talks/index.mjs'
 import { presentationsLift } from '../web/app/server/actions/presentations.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
-const SLATES = read('docs/3d-slates.md'), TALKS = read('docs/3d.md'), WAITING = read('scripts/solid-changelog.md')
-const SAYS = { 'docs/3d-slates.md': SLATES, 'docs/3d.md': TALKS, 'the changelog lines that wait': WAITING.slice(WAITING.indexOf('### Added')), 'the file list': MAKE.flatMap(({ files }) => files.map(({ label, about }) => `${label}: ${about}`)).join('\n'),
+const SLATES = read('docs/3d-slates.md'), TALKS = read('docs/3d.md'), LOG = read('CHANGELOG.md')
+// 3D's entries in the changelog, in whichever section they stand: [Unreleased] until a release is cut, then that one's.
+const [section = ''] = LOG.split(/\n(?=## \[)/).filter((part) => part.includes('\n- **A 3D view of every slate.**'))
+const inLog = section.split(/\n(?=- |### )/).filter((entry) => entry.startsWith('- ') && /\b3D\b|\bSTEP\b/.test(entry)).join('\n')
+const SAYS = { 'docs/3d-slates.md': SLATES, 'docs/3d.md': TALKS, 'CHANGELOG.md': inLog, 'the file list': MAKE.flatMap(({ files }) => files.map(({ label, about }) => `${label}: ${about}`)).join('\n'),
   ...Object.fromEntries([solidsCheck, solidsExport, solidsPicture, presentationsLift].map((action) => [action.id, `${action.title}. ${action.description}`])) }
 
 test('the page of files lists every row the page offers, in its order, with what needs the real size', () => {
@@ -62,22 +66,34 @@ test('a label in bold on the page is on the page of the app', () => {
 
 test('the way to turn 3D on is one the self-hosted container takes: it refuses to start with a name it does not know', () => {
   assert.ok(SETTINGS.includes('SLATEBOX_SETTINGS') && !SETTINGS.includes('SLATEBOX_3D'))
-  for (const page of ['docs/3d-slates.md', 'docs/3d.md', 'scripts/solid-changelog.md']) {
+  for (const page of ['docs/3d-slates.md', 'docs/3d.md', 'CHANGELOG.md']) {
     const [, given] = /SLATEBOX_SETTINGS='(\{"solids"[^']*)'/.exec(read(page)) || []
     assert.equal(solidsOn({}, JSON.parse(given || '{}')), true, page)
   }
 })
 
-test('while 3D waits switched off, the changelog does not promise it', () => {
-  const log = read('CHANGELOG.md'), from = log.indexOf('## [Unreleased]')
-  assert.ok(from >= 0 && /^- /m.test(WAITING))
-  assert.doesNotMatch(log.slice(from, log.indexOf('\n## [', from + 5)), /\b3D\b|\bCAD\b|\bSTEP\b|"solids"/)
+test('3D is on: the changelog says so once, under Added, and the two pages are in the list of pages and are no draft', () => {
+  assert.equal(LOG.split('**A 3D view of every slate.**').length, 2)
+  const added = section.slice(section.indexOf('\n### Added'), section.indexOf('\n### ', section.indexOf('\n### Added') + 5))
+  for (const start of ['A 3D view of every slate.', 'Make the part you drew.', 'Present in 3D.', 'The same for agents.', 'On your own server']) assert.ok(added.includes(`\n- **${start}`), start)
+  const list = read('docs/README.md')
+  for (const page of ['3d-slates.md', '3d.md']) {
+    assert.ok(list.includes(`](${page})`), `docs/README.md has no row for ${page}`)
+    assert.doesNotMatch(read(`docs/${page}`), /not finished|may still change/i, page)
+  }
+})
+
+test('the changelog says how many 3D presentations a server puts in its library, and that they need 3D on', () => {
+  const count = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][seededTalks('prod', true).length]
+  assert.ok(inLog.includes(`\n- **${count} presentations in 3D are in the library,**`), count)
+  assert.ok(inLog.includes('Until then nothing of 3D shows, and the 3D presentations are not in your library.'))
+  assert.equal(seededTalks('prod', false).length, 0)
 })
 
 test('no page promises what has not been done', () => {
   // a named program only after a file was opened in it by hand (docs/3d-slates.md, Files)
   const NAMED = /\b(?:Fusion|SolidWorks|Onshape|FreeCAD|AutoCAD|Rhino|Blender|Unity|Unreal|Cura|PrusaSlicer|Bambu|LightBurn|KiCad|Revit|Archicad|SendCutSend|Xometry)\b/i
-  const NEVER = [NAMED, /circuit ?boards?|\bPCBs?\b/i, /\bany (?:2D )?(?:drawing|picture|sketch|SVG|logo)\b/i, /\bthe (?:first|only) (?:canvas|whiteboard|tool|app)\b/i, /every (?:3D )?printer|any (?:3D )?printer/i, /\bconstruction documents\b/i, /\bAI\b/]
+  const NEVER = [NAMED, /circuit ?boards?|\bPCBs?\b/i, /\bany (?:2D )?(?:drawing|picture|sketch|SVG|logo)\b/i, /\bthe (?:first|only) (?:canvas|whiteboard|tool|app)\b/i, /every (?:3D )?printer|any (?:3D )?printer/i, /\bconstruction documents\b/i, /\bAI\b/, /\b(?:Safari|Firefox|WebKit)\b/i] // (no browser is named before its own run is done)
   for (const [where, words] of Object.entries(SAYS)) {
     assert.ok(words.length > 40, where)
     for (const never of NEVER) assert.doesNotMatch(words, never, where)

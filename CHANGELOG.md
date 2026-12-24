@@ -24,6 +24,24 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - Security fixes: update as soon as you can.
 
+### Added
+
+- **A 3D view of every slate.** Press **3D** beside the zoom control and the notes with a fill color stand up, with light and shadow.
+  Turn the slate, take its layers apart, and press **2D** to go back. Everyone on the slate sees each change in either view, and a link
+  with `?view=3d` opens it in 3D, no account needed where the slate is shared. A smart component stands in 3D as a plate with its
+  name. You work on it in 2D, and on words and pictures too.
+- **Make the part you drew.** Give notes a thickness and holes, say how wide the drawing is in real life, ask **Ready to make?**, and
+  download the slate as STEP, DXF, SVG, 3MF, STL, GLB, USDZ or OBJ. Parts are flat, with straight sides, and words are not in the
+  files yet.
+- **Present in 3D.** Press **3D** while you present: the step on screen rises from the flat slate and settles flat again. The first step,
+  titles and boards stay flat. People who follow along see it too, it fits a phone's screen, and it is calm for anyone who asked for less
+  motion. Where a browser can't show 3D, the talk plays flat, with every step and word.
+- **Eight presentations in 3D are in the library,** from an ocean trench to a team's roadmap. Present one, or make it yours.
+- **The same for agents.** An agent connected to Slatebox can set sizes and holes, check a part, look at it, hand back the file, and put
+  steps of a presentation in 3D, through `exec`, the API or the command line.
+- **On your own server** 3D is off until its administrator turns it on with `SLATEBOX_SETTINGS='{"solids":{"on":true}}'` and restarts
+  it, also after an update. Until then nothing of 3D shows, and the 3D presentations are not in your library.
+
 ### Changed
 
 - **Agents find what Slatebox can do from plain words.** Ask your agent for "a flowchart of our signup", "a slide deck" or

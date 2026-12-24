@@ -48,8 +48,8 @@ export function garden() {
   const moved = ['new-*'], share = ['stem-share', 'leaf-share', 'bloom-share', 'eye-share', 't-share'], up = (turn, tilt, lens) => ({ turn, tilt, lens, look: 'dusk' })
   const beds = ['bed-*', 'well*', 'stone-*']
   w.step('title', { see: beds, side: 'r', cover: 1.7, broad: 1.45, layout: 'title', hide: moved, say: { kicker: 'Fernway · roadmap', words: 'What\nwe grow\nin 2027', size: 0.17 }, ms: 4200 })
-  w.step('beds', { see: beds, side: 'l', cover: 1.35, only: ['bee-c', 'bee-d', 'bee-e'], hide: moved, say: { words: 'Two\nthings\na season', size: 0.14 } })
-  w.step('asked', { see: beds, side: 't', cover: 1.35, hide: moved, lift: up(-18, 45, 0.6), hold: ['bloom-*'], say: { kicker: 'Taller stem, more requests', words: '312 people asked.\nWe planted it last', size: 0.085 }, ms: 6500 })
+  w.step('beds', { see: beds, side: 'l', cover: 1.35, broad: 1.08, only: ['bee-c', 'bee-d', 'bee-e'], hide: moved, say: { words: 'Two\nthings\na season', size: 0.14 } })
+  w.step('asked', { see: beds, side: 't', cover: 1.35, hide: [...moved, 'well-t'], lift: up(-18, 45, 0.6), hold: ['bloom-*'], say: { kicker: 'Taller stem, more requests', words: '312 people asked.\nWe planted it last', size: 0.085 }, ms: 6500 })
   w.step('roots', { see: beds, side: 't', along: 'end', out: 0.1, cover: 1.35, hide: moved, lift: up(14, 42, 0.85), lit: ['well', 'well-t', 'root-4', 'root-1', 'root-2', 'root-3', ...share, 'bed-*', 'stone-*', 'bloom-*', 'eye-*'], hold: ['well', 'root-4', 'bloom-*', 'bed-*'], dim: 0.4, say: { words: 'It waits on one\naccount per home', size: 0.085 } })
   w.step('most', { see: beds, side: 'b', along: 'middle', out: 0.42, cover: 2.6, hide: moved, lift: up(-14, 45, 0.75), hold: ['well', 'well-2', 'bloom-list', 'bloom-scan', 'bloom-meal'], say: { words: 'Every season\ndrinks from it', size: 0.09 } })
   w.step('close', { see: beds, side: 'b', cover: 1.3, broad: 1.45, layout: 'finale', only: moved, hide: share, say: { words: 'Roots in winter.\nCarts by June.', note: 'Fernway is invented.', size: 0.12 } })

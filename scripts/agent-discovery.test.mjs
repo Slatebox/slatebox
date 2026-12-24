@@ -117,6 +117,23 @@ test("/llms.txt names exactly the core typed tools the manifest lists by default
   assert.doesNotMatch(text, /about ten|and others\)/);
 });
 
+// 3D is a switch: /llms.txt names its methods where it is on and is the same file as before where it is off.
+test("/llms.txt says what an agent can do in 3D only where 3D is on, and calls none of it a tool", async (t) => {
+  const app = express();
+  let on = false;
+  mountAgentDiscovery(app, { origin: () => "https://slatebox.example.org", solids: () => on });
+  const base = await listen(t, app);
+  const read = async () => (await fetch(base + "/llms.txt")).text();
+  const off = await read();
+  assert.equal(off, llmsText("https://slatebox.example.org"));
+  assert.doesNotMatch(off, /\b3D\b|solids\.|space3d|view=3d/);
+  on = true;
+  const line = (await read()).split("\n").find((l) => l.startsWith("- 3D: "));
+  for (const word of ["solids.check", "solids.picture", "solids.export", "presentations.setLift", "space3d", "https://slatebox.example.org/canvas/<shareId>?view=3d", "methods, not listed tools", "Flat parts. No bends, no toolpaths.", "Words are not in files yet."]) assert.ok(line.includes(word), word);
+  assert.ok(!line.includes("app.slatebox.com"));
+  assert.equal((await read()).split("\n").filter((l) => !l.startsWith("- 3D: ")).join("\n"), off);
+});
+
 // 2026-12-16: the Slatebox connector is published in Claude's connector directory. Slatebox Cloud's /llms.txt says so,
 // with the directory's address and the custom connector only for every tool; a self-hosted server is in no directory.
 test("/llms.txt on Slatebox Cloud adds Claude from the connector directory; a self-hosted server's does not", () => {

@@ -1,7 +1,5 @@
 # A slate in 3D
 
-This is not finished. It is off unless a server turns it on, and it may still change.
-
 [< Back to Documentation Home](./README.md) · [Presenting in 3D](3d.md)
 
 Every slate has two views, 2D and 3D. They are the same notes, so a change in one view is there in the other, for everyone on the slate. 3D is off unless a server turns it on (`settings.solids.on`, which the self-hosted container takes as `SLATEBOX_SETTINGS='{"solids":{"on":true}}'`; `SLATEBOX_3D=1` for an app started from source: `web/app/imports/api/common/solids/flag.mjs`).

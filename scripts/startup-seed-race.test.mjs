@@ -16,6 +16,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { bundleBuild, createStartupLease, seedOnce } from '../web/app/server/startup-lease.mjs'
+import { seedingOf } from '../web/app/imports/api/common/library-talks/index.mjs'
 import { seedBuiltins } from '../web/app/server/library/builtins.mjs'
 import { insertVersionOnce } from '../web/app/server/library/seed-insert.mjs'
 import { COURSE_PACK_PREFIX, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
@@ -125,6 +126,20 @@ test(`${SERVERS} servers start at once: one seeds while the others start; the ot
   const late = seedOnce({ lease: createStartupLease({ locks, holder: 'pod-late' }), name: 'library-seed', build: 'sha-2', seed: flaky, retryMs: 2, sleep })
   assert.deepEqual([await late.first, await late.why, (await late.settled).skipped], [false, 'seeded', 'seeded'])
   assert.equal(attempts, 2)
+})
+
+test('3D turned on, or off, restarts the same build: one of its servers seeds the library again, so its 3D presentations come and go', async () => {
+  const locks = libraryCollection(), sleep = () => new Promise((resolve) => setTimeout(resolve, 2)), seeded = []
+  const start = async (on) => {
+    const outs = await Promise.all(Array.from({ length: 24 }, (_, i) => seedOnce({
+      lease: createStartupLease({ locks, holder: `pod-${on}-${i}-${seeded.length}` }), name: 'library-seed', build: seedingOf('sha-1', on), seed: async () => { seeded.push(on); return { ok: true } }, retryMs: 2, sleep, renewMs: 5,
+    }).settled))
+    return outs.filter((out) => out.ran).length
+  }
+  assert.deepEqual([await start(false), await start(false), await start(true), await start(true), await start(false)], [1, 0, 1, 0, 1])
+  assert.deepEqual(seeded, [false, true, false])
+  const { readFile } = await import('node:fs/promises')
+  assert.match(await readFile(new URL('../web/app/server/startup.js', import.meta.url), 'utf8'), /lease, name: 'library-seed', build: seedingOf\(build\), seed: seedLibrary,/)
 })
 
 test('the start-up log lines keep apart from what the ship\'s seed check fails on, and print the courses verdict it reads', async () => {

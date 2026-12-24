@@ -1,8 +1,8 @@
 // The eight 3D talks: presentations that start flat, rise where depth says what the flat slate cannot, and end flat.
 // Each is a real slate (shapes, drawings and the words of every step are notes, drawn by the engine's applier) and a
 // deck (version 5) whose steps say when and how to rise (docs/3d.md). `npm run talks` (scripts/build-talks.mjs) builds
-// them again into files; server/library/catalog-decks.mjs seeds them as library presentations on preview servers where
-// 3D is turned on (seededTalks), and nowhere else until somebody takes them off HELD_TALKS.
+// them again into files; server/library/catalog-decks.mjs seeds them as library presentations on every server where 3D is
+// turned on (seededTalks), and one on HELD_TALKS on previews only.
 // Every company, place and person in them is invented and said to be; facts are listed with their sources in `sources`.
 import { PREVIEW_ENVS } from '../learn/library-courses/index.mjs'
 import { solidsHere } from '../solids/flag.mjs'
@@ -46,7 +46,14 @@ export const LIBRARY_TALKS = Object.freeze([
   entry(station, 'three-plans-one-station', ['research', 'wayfinding', 'architecture', '3d'], `A wayfinding study: three floor plans lift apart and the riders who got lost pile up on one stair. ${INVENTED}`),
   entry(garden, 'what-we-grow-in-2027', ['roadmap', 'planning', 'product', '3d'], `A roadmap as a garden: the beds are the quarters, and each stem is as tall as the people who asked. ${INVENTED}`),
 ])
-export const HELD_TALKS = Object.freeze(new Set(LIBRARY_TALKS.map(({ slug }) => slug)))
+/** Talks not shown to everyone yet: on previews only. */
+export const HELD_TALKS = Object.freeze(new Set([]))
 
 /** The talks a server seeds: none where 3D is off; all of them on a preview, the ones nobody holds elsewhere. */
 export const seededTalks = (env, on = solidsHere()) => (on ? LIBRARY_TALKS.filter(({ slug }) => PREVIEW_ENVS.has(env) || !HELD_TALKS.has(slug)) : [])
+
+/**
+ * The name a server's library seeding goes by, so that it runs once (startup-lease.mjs). A build that has seeded with 3D
+ * off seeds again when 3D goes on, and once more when it goes off: turning it on is a restart of the same build.
+ */
+export const seedingOf = (build, on = solidsHere()) => (on ? `${build} with 3D` : build)

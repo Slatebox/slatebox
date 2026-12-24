@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 import { TALK_LOOKS, looksFor, talkPlans } from '../web/app/imports/api/common/talk-drawing.mjs'
 import { FORM_LISTS, cardOf, formPlan } from '../web/app/imports/api/common/solids/page.mjs'
 import { parseOutline } from '../web/app/imports/api/common/mermaid/outline.mjs'
-import { LIBRARY_TALKS, seededTalks } from '../web/app/imports/api/common/library-talks/index.mjs'
+import { HELD_TALKS, LIBRARY_TALKS, seededTalks } from '../web/app/imports/api/common/library-talks/index.mjs'
 import { shadeAt, shadeShare } from '../web/app/imports/api/common/library-talks/harbor.mjs'
 import { lineWidth } from '../web/app/imports/api/common/library-talks/type.mjs'
 import { combs } from '../web/app/imports/api/common/library-talks/speaker.mjs'
@@ -160,11 +160,12 @@ test('a plan from a stand-in answer lifts the steps where depth explains somethi
 
 const TALKS = new Map(LIBRARY_TALKS.map((talk) => [talk.slug, talk.build(applyPlanToJSON)]))
 
-test('eight talks, seeded nowhere while 3D is off, and only on previews while they are held', () => {
+test('eight talks, seeded nowhere while 3D is off, and on every server where it is on; a held one on previews only', () => {
   assert.equal(LIBRARY_TALKS.length, 8)
-  assert.deepEqual(seededTalks('test', false), [])
+  for (const env of ['test', 'prod', undefined]) assert.deepEqual(seededTalks(env, false), [], String(env))
   assert.equal(seededTalks('test', true).length, 8)
-  assert.equal(seededTalks('prod', true).length, 0)
+  assert.deepEqual([...HELD_TALKS], [])
+  for (const env of ['prod', 'production', 'selfhost', '', undefined]) assert.deepEqual(seededTalks(env, true).map(({ slug }) => slug), LIBRARY_TALKS.map(({ slug }) => slug).filter((slug) => !HELD_TALKS.has(slug)), String(env))
 })
 
 test('each talk opens flat, rises, comes back and ends flat, and every step says something', () => {
@@ -253,6 +254,18 @@ test('the numbers a talk says are the numbers it draws', () => {
   assert.ok(Math.max(...heights('lantern-field-saturday', /^early-/)) / 42 < 4, 'under the limit')
   const coins = TALKS.get('three-plans-one-station').slate.nodes.filter(({ options }) => /^lost-stairs-/.test(options.id)).length
   assert.match(words('three-plans-one-station', 'apart'), new RegExp(`^${coins * 3} `))
+})
+
+test('on a phone a flat step cuts no name in its drawing: each is whole on the screen, or not on it', () => {
+  for (const [slug, { slate, deck }] of TALKS) for (const step of deck.steps) {
+    if (step.lift) continue
+    const { x, width } = step.phone.box, right = x + width
+    for (const o of slateParts(slate).nodes.values()) {
+      if (!o.text || step.hide.includes(o.id) || step.own.includes(o.id)) continue
+      const long = Math.max(...o.text.split('\n').map((line) => lineWidth(line, o.fontFamily, o.fontWeight, o.fontSize))), from = o.textXAlign === 'left' ? o.xPos : o.xPos + (o.width - long) / 2
+      assert.ok(from + long <= x || from >= right || (from >= x && from + long <= right), `${slug} ${step.id}: "${o.text}" is cut`)
+    }
+  }
 })
 
 test('on a phone the words of a flat step stand over the drawing, whole on the screen, and nowhere else are they moved', () => {

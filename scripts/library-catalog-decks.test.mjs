@@ -26,6 +26,7 @@ import { DECK_GLYPHS, DECK_MOVES, DECK_REASONS, buildDeck, quotesOf, wordsOf } f
 import { CSF_FUNCTIONS, csfWheelOps, wedgePath } from '../web/app/imports/api/common/library-decks/csf-wheel.mjs'
 import { CURRENT, TARGET, WHEEL } from '../web/app/imports/api/common/library-decks/p3-csf.mjs'
 import { CATALOG_DECK_PREFIX, catalogDeckContent, seedCatalogDecks } from '../web/app/server/library/catalog-decks.mjs'
+import { seededTalks } from '../web/app/imports/api/common/library-talks/index.mjs'
 import { SHOWCASE_PREFIX, seedShowcase } from '../web/app/server/library/showcase.mjs'
 import { stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
@@ -267,6 +268,44 @@ test('a deck a server does not seed (held there): none is seeded, and one publis
   const none = await seedCatalogDecks({ ...fresh, env: 'prod', decks: [] })
   assert.deepEqual([none.created, none.unpublished], [[], []])
   assert.equal(fresh.items.docs.length, 0, 'nothing on a production library')
+})
+
+test('3D goes on, and off again, on a server whose library is in use: the talks come and go, and nothing people made is touched', async () => {
+  const w = world(), was = process.env.SLATEBOX_3D, turn = (on) => { if (on) process.env.SLATEBOX_3D = '1'; else delete process.env.SLATEBOX_3D }
+  const talks = seededTalks('prod', true).map(({ slug }) => CATALOG_DECK_PREFIX + slug), people = () => JSON.stringify([w.items.docs, w.versions.docs, w.events.docs].map((docs) => docs.filter((doc) => !String(doc.itemId ?? doc._id).startsWith(CATALOG_DECK_PREFIX))))
+  assert.ok(talks.length > 0)
+  try {
+    turn(false)
+    assert.equal((await seedCatalogDecks({ ...w, env: 'prod' })).created.length, CATALOG_DECKS.length)
+    // a person's published presentation, one waiting for review, and one whose address a talk wants
+    const own = { kind: 'presentation', origin: 'community', authorId: 'u1', title: 'Ours', counts: { copies: 4, adds: 0, branches: 1 } }, taken = talks[1].slice(CATALOG_DECK_PREFIX.length)
+    for (const doc of [{ _id: 'p1', slug: 'ours', status: 'published', publishedVersion: 1 }, { _id: 'p2', slug: 'ours-2', status: 'submitted' }, { _id: 'p3', slug: taken, status: 'published', publishedVersion: 1 }]) await w.items.insertOne({ ...own, ...doc })
+    await w.versions.insertOne({ _id: 'p1:1', itemId: 'p1', n: 1, content: { kind: 'presentation' } })
+    const before = people()
+    assert.equal(JSON.parse(before).flat().length, 4)
+
+    turn(true)
+    const on = await seedCatalogDecks({ ...w, env: 'prod' })
+    assert.deepEqual([on.created, on.skipped, on.unpublished], [talks.filter((id) => id !== talks[1]), [talks[1]], []])
+    // (Slatebox's flat decks get a version of their own: where 3D is on, a published copy keeps its drawings: playerSlateCopy)
+    assert.deepEqual(on.updated, CATALOG_DECKS.map(({ slug }) => CATALOG_DECK_PREFIX + slug))
+    assert.equal(people(), before)
+    const twice = await seedCatalogDecks({ ...w, env: 'prod' })
+    assert.deepEqual([twice.created, twice.updated, twice.unpublished], [[], [], []], 'once')
+    // people use one: its counts are theirs, not the seed's
+    await w.items.updateOne({ _id: talks[0] }, { $set: { counts: { copies: 3, adds: 0, branches: 0 } } })
+
+    turn(false)
+    assert.deepEqual((await seedCatalogDecks({ ...w, env: 'prod' })).unpublished.sort(), [...on.created].sort())
+    assert.equal(people(), before)
+    assert.ok(w.events.docs.filter(({ type, itemId }) => type === 'unpublished' && talks.includes(itemId)).every(({ message }) => message === '3D is turned off on this server.'))
+
+    turn(true)
+    assert.deepEqual((await seedCatalogDecks({ ...w, env: 'prod' })).updated.filter((id) => talks.includes(id)), on.created)
+    const back = await w.items.findOne({ _id: talks[0] })
+    assert.deepEqual([back.status, back.versionCount, back.counts.copies], ['published', 1, 3])
+    assert.equal(people(), before)
+  } finally { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was }
 })
 
 test('the showcase seed and the catalog decks leave each other alone', async () => {

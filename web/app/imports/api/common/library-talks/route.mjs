@@ -72,10 +72,10 @@ export function route() {
   const map = ['land']
   w.step('title', { see: map, side: 't', cover: 1.6, layout: 'title', hide: side, say: { kicker: 'Cold chain review · Paso Health', words: 'The short road looks\nlike the right one', size: 0.135 }, ms: 4200 })
   w.step('two', { see: ['race-*'], alone: ['race-*'], side: 't', layout: 'compare', say: { kicker: 'Cold store to clinic', words: '86 km,\nor 103 km', size: 0.13 } })
-  w.step('climb', { see: map, side: 't', along: 'start', out: 0.2, cover: 1.35, hide: side, lift: look(-17, 45, 0.75), hold: ['ridge-*', 'depot', 'clinic'], say: { kicker: 'Heights drawn 8 times too tall', words: 'Now look\nat the climb', size: 0.11 }, ms: 6500 })
+  w.step('climb', { see: map, side: 't', along: 'start', out: 0.2, cover: 1.35, hide: side, lift: look(-17, 45, 0.75), hold: ['ridge-*', 'depot', 'clinic', 't-cl'], say: { kicker: 'Heights drawn 8 times too tall', words: 'Now look\nat the climb', size: 0.11 }, ms: 6500 })
   w.step('pass', { see: map, side: 'l', cover: 1.35, hide: [...side, ...long, 'river', 'bridge', 'truck', 'depot', 'flake', 'pine-*', 'hill-*', 't-dep', 't-over', 'over-0', 'over-road-0'], lift: look(18, 40, 0.9), hold: ['ridge-2'], say: { words: 'Up 2,000\nmeters, and\ndown again', size: 0.13 } })
-  w.step('river', { see: map, side: 'b', along: 'end', cover: 1.3, hide: [...side, ...short], lift: look(-12, 42, 0.85), hold: ['truck', 'round-*', 'bridge', 'clinic'], say: { words: 'Flat, and home\nbefore dark', size: 0.084 } })
+  w.step('river', { see: map, side: 'b', along: 'end', cover: 1.3, hide: [...side, ...short, 't-dep'], lift: look(-12, 42, 0.85), hold: ['truck', 'round-*', 'bridge', 'clinic', 't-cl'], say: { words: 'Flat, and home\nbefore dark', size: 0.084 } })
   w.step('hours', { see: ['side-*'], alone: ['side-*'], side: 'r', layout: 'compare', say: { kicker: 'From the side, after 2 h 10 min', words: 'The long road\nsaves an hour\nand a half', size: 0.14 } })
-  w.step('close', { see: map, side: 'r', along: 'end', cover: 1.5, layout: 'finale', hide: [...side, ...short], say: { words: 'Take the\nriver road', note: 'Paso Health and this valley are invented.', size: 0.13 } })
+  w.step('close', { see: map, side: 'r', along: 'end', cover: 1.5, broad: 1.08, layout: 'finale', hide: [...side, ...short], say: { words: 'Take the\nriver road', note: 'Paso Health and this valley are invented.', size: 0.13 } })
   return w
 }

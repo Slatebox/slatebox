@@ -9,11 +9,13 @@
 //
 // Run at startup beside the showcase; idempotent (a version only when the content changed). Held decks
 // (HELD_CATALOG_DECKS) are seeded on previews only: production and self-hosted servers unpublish one that was published.
-// A deck gone from the list is unpublished, never deleted.
+// A deck gone from the list is unpublished, never deleted. The 3D talks (library-talks/) are seeded where 3D is on, and
+// unpublished where it is turned off again. What people made, a copy of one too, is theirs and is not looked at.
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE } from '../../imports/api/common/library-model.mjs'
 import { buildDeck } from '../../imports/api/common/library-decks/kit.mjs'
 import { CATALOG_DECKS, seededCatalogDecks } from '../../imports/api/common/library-decks/index.mjs'
 import { LIBRARY_TALKS, seededTalks } from '../../imports/api/common/library-talks/index.mjs'
+import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { presentationCategory } from '../../imports/api/common/library-decks/listing.mjs'
 import { storedSlateLayout } from '../methods/presentationLayout.mjs'
 import { sanitizeLayout } from '../methods/presentationRequest.mjs'
@@ -117,8 +119,9 @@ export async function seedCatalogDecks({ items, versions, events, newId, apply, 
   for (const item of stale) {
     if (ids.has(item._id) || !String(item._id).startsWith(CATALOG_DECK_PREFIX)) continue
     await items.updateOne({ _id: item._id }, { $set: { status: 'unpublished', updatedAt: at() } })
-    const held = [...CATALOG_DECKS, ...LIBRARY_TALKS].some((entry) => CATALOG_DECK_PREFIX + entry.slug === item._id)
-    await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: SYSTEM, type: 'unpublished', message: held ? 'Held for review on this server.' : 'No longer part of Slatebox.' })
+    const here = (list) => list.some((entry) => CATALOG_DECK_PREFIX + entry.slug === item._id)
+    const why = here(LIBRARY_TALKS) && !solidsHere() ? '3D is turned off on this server.' : here([...CATALOG_DECKS, ...LIBRARY_TALKS]) ? 'Held for review on this server.' : 'No longer part of Slatebox.'
+    await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: SYSTEM, type: 'unpublished', message: why })
     report.unpublished.push(item._id)
   }
   return report

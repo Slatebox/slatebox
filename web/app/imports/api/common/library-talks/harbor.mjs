@@ -97,7 +97,7 @@ export function harbor() {
   w.art('ferry', 1120, 730, 250, 100, '<path d="M4 34H196L246 50L196 66H4Z" fill="#FFF7E3"/><path d="M30 40H150V60H30Z" fill="#D9532C"/><path d="M160 42H184V58H160Z" fill="#3A2F28"/>', { t: 14, b: 3 })
   for (const [i, x, y, a] of [[0, 870, 800, 20], [1, 950, 850, -14], [2, 1000, 760, 8]]) w.path(`boat-${i}`, poly(rot([[x, y], [x + 44, y - 9], [x + 62, y], [x + 44, y + 9]], x, y, a)), { fill: '#FFF7E3', t: 8, b: 3, as: 'boat' })
   w.art('tram', 20, 632, 210, 26, '<path d="M0 2H64V24H0Z" fill="#C0392B"/><path d="M70 2H136V24H70Z" fill="#C0392B"/><path d="M142 2H196A11 11 0 0 1 196 24H142Z" fill="#C0392B"/>', { t: 14, b: 0 })
-  w.text('name-park', 496, 430, 160, 36, 'Mill Green', { size: 25, italic: true, face: 'Lora', color: '#24451B', b: 6 })
+  w.text('name-park', 478, 430, 160, 36, 'Mill Green', { size: 22, italic: true, face: 'Lora', color: '#24451B', b: 6 })
   w.text('name-tower', 836, 191, 102, 32, '17 floors', { size: 21, weight: 'bold', color: '#FFFFFF', b: 57 })
   w.text('name-market', 1110, 532, 170, 46, 'Market hall', { size: 23, weight: 'bold', color: INK, b: 31 })
   w.text('name-water', 1290, 846, 240, 40, 'Ellery Basin', { size: 30, italic: true, face: 'Lora', color: '#DDF3F2', b: 4 })
@@ -108,11 +108,11 @@ export function harbor() {
   const now = ['six*', 'crescent-up', 'shade-*', 'hour-*'], then = ['six-*', 'shade-six', 'crescent-up'], look = { turn: -22, tilt: 45, lens: 0.55, look: 'paper', light: { from: 90, high: 25 } } // the sun of a June noon there: due north, and low
   const town = ['block-*', 'water']
   w.step('title', { see: town, side: 'r', cover: 1.75, broad: 1.45, hide: now, layout: 'title', say: { kicker: 'Port Ellery · planning review', words: 'Eight blocks\nby the water', size: 0.13 }, ms: 4200 })
-  w.step('homes', { see: town, side: 't', cover: 1.45, only: tall, hide: now, lit: ['tower-*', 'name-tower', 'crescent', 'market', 'name-market'], dim: 0.3, say: { words: 'Two hundred homes,\nand a market hall', size: 0.08 } })
-  w.step('noon', { see: town, side: 't', along: 'start', out: 0.13, cover: 1.45, only: [...tall, 'shade-noon'], hide: ['hour-*', 'crescent-up', 'shade-10', 'shade-2', 'shade-six', 'six*'], lift: look, hold: ['tower-*', 'park', 'crescent', 'old-ell'], say: { kicker: 'Noon on June 21, 45° south', words: `The tower shades\n${share}% of the park`, size: 0.084 }, ms: 6000 })
+  w.step('homes', { see: town, side: 't', cover: 1.45, only: tall, hide: [...now, 'name-water'], lit: ['tower-*', 'name-tower', 'crescent', 'market', 'name-market'], dim: 0.3, say: { words: 'Two hundred homes,\nand a market hall', size: 0.08 } })
+  w.step('noon', { see: town, side: 't', along: 'start', out: 0.13, cover: 1.45, only: [...tall, 'shade-noon'], hide: ['hour-*', 'crescent-up', 'shade-10', 'shade-2', 'shade-six', 'six*', 'name-water'], lift: look, hold: ['tower-*', 'park', 'crescent', 'old-ell'], say: { kicker: 'Noon on June 21, 45° south', words: `The tower shades\n${share}% of the park`, size: 0.084 }, ms: 6000 })
   w.step('hours', { see: town, side: 't', along: 'end', out: 0.14, cover: 1.45, only: [...tall, 'shade-noon', 'shade-10', 'shade-2', 'hour-*'], hide: ['crescent-up', 'shade-six', 'six*'], lift: { ...look, turn: 9, tilt: 43, lens: 0.75 }, hold: ['block-*', 'tower-*'], say: { words: 'And it sweeps across\nevery lunch hour', size: 0.082 }, ms: 6000 })
   w.step('six', { see: town, side: 't', along: 'middle', out: 0.42, cover: 4.2, only: then.slice(0, 2), hide: ['crescent-up'], lift: { ...look, turn: -16, tilt: 42, lens: 0.65 }, hold: ['six-*', 'park', 'tower-1-*', 'crescent', 'block-*'], say: { kicker: 'The same noon', words: `Six floors: ${six}%`, size: 0.115 } })
-  w.step('crescent', { see: town, side: 't', along: 'end', out: 0.45, cover: 1.45, only: then, lift: { ...look, turn: 18, lens: 0.9 }, hold: ['crescent*', 'market', 'name-market', 'six-*'], say: { words: 'The crescent takes the\nhomes the tower gives up', size: 0.07 } })
+  w.step('crescent', { see: town, side: 't', along: 'end', out: 0.45, cover: 1.45, only: then, hide: ['name-water'], lift: { ...look, turn: 18, lens: 0.9 }, hold: ['crescent*', 'market', 'name-market', 'six-*'], say: { words: 'The crescent takes the\nhomes the tower gives up', size: 0.07 } })
   w.step('close', { see: town, side: 'l', cover: 1.75, broad: 1.45, only: then, layout: 'finale', say: { words: 'Six floors.\nSame homes.\nSun at lunch.', note: 'Port Ellery and this scheme are invented.\nThe shade is measured from this drawing.', size: 0.12 } })
   return w
 }

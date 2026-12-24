@@ -82,13 +82,13 @@ export function trench() {
   w.text('depth-10935', 700, 740, 200, 36, '10,935 m', { size: 30, weight: 700, color: '#7FE9D8', b: at(10935) + 16 })
   const map = ['floor']
   const lid = ['m0', 'm1', 'm2', 'whale', 'jelly', 'ship*', 'sun', 'depth-0']
-  w.step('title', { see: map, side: 'r', cover: 1.5, layout: 'title', hide: away, say: { kicker: 'Earth science · grade 9', words: 'How deep\nis the\nocean?', size: 0.16 }, ms: 4200 })
+  w.step('title', { see: map, side: 'r', cover: 1.5, layout: 'title', hide: [...away, 'depth-0'], say: { kicker: 'Earth science · grade 9', words: 'How deep\nis the\nocean?', size: 0.16 }, ms: 4200 })
   w.step('everest', { see: chart, alone: chart, side: 'r', cover: 1.4, say: { words: 'Everest would\nfit, with 2 km of\nwater on top', size: 0.12 } })
   w.step('all', { see: map, side: 't', cover: 1.4, hide: away, lift: deep(-12, 45, 0.7), hold: ['m0'], say: { kicker: '1,000 meters a step', words: 'Here is\nall of it', size: 0.12 }, ms: 6000 })
   w.step('whale', { see: map, side: 't', along: 'end', cover: 1.4, hide: away, lift: deep(16, 40, 0.8), hold: ['whale', 'jelly', 'squid', 'sun', 'ship*'], say: { words: 'Sperm whales hunt\n600 meters down', size: 0.088 } })
   w.step('dark', { see: map, side: 'b', cover: 1.4, hide: [...away, ...lid], lift: { ...deep(-16, 45, 0.85), light: { strength: 0.25, warmth: -0.6 } }, lit: ['angler', 'squid', 'snail', 'sub*', 'port', 'spark-*'], hold: ['angler', 'squid', 'spark-*', 'snail'], dim: 0.3, say: { words: 'Below 1,000\nmeters, no\nsunlight at all', size: 0.085 } })
   w.step('fish', { see: map, side: 'b', along: 'end', cover: 1.4, hide: [...away, ...lid, 'squid'], lift: deep(12, 42, 0.85), lit: ['snail', 'angler', 'sub*', 'port', 'spark-*', 'm7', 'm8', 'm9', 'm10', 'floor'], hold: ['snail', 'sub', 'angler'], dim: 0.25, say: { words: 'The deepest fish\never filmed', note: 'Seen in 2022, 8,336 m down,\nin a trench south of Japan.', size: 0.088 } })
   w.step('floor', { see: map, side: 'b', along: 'middle', out: 0.38, cover: 6, hide: [...away, ...lid, ...life, 'm3', 'm4'], only: ['depth-10935'], lift: deep(-10, 45, 0.9), lit: ['sub*', 'port', 'depth-10935', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'floor'], hold: ['sub', 'sub-light', 'depth-10935'], dim: 0.25, say: { kicker: 'Challenger Deep', words: 'Here the water presses\n1,071 times harder than\nthe air you breathe', size: 0.075 } })
-  w.step('place', { see: map, side: 'l', with: ['tray-*', 'pick-*'], along: 'start', cover: 1.3, layout: 'finale', hide: [...life, ...chart], only: picks, say: { words: 'Now you\nplace them', note: 'In your own copy, drag each one\nto where it lives, then lift the\nslate. Not to scale.', size: 0.12 } })
+  w.step('place', { see: map, side: 'l', with: ['tray-*', 'pick-*'], along: 'start', cover: 1.3, layout: 'finale', hide: [...life, ...chart, 'depth-0'], only: picks, say: { words: 'Now you\nplace them', note: 'In your own copy, drag each one\nto where it lives, then lift the\nslate. Not to scale.', size: 0.12 } })
   return w
 }

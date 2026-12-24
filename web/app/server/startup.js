@@ -60,6 +60,7 @@ import { ensureDeclaredIndexes } from './indexes/meteor'
 import { isStopping } from './shutdown.mjs'
 import { createHeartbeat, createMongoWatch, mountReadiness, readinessAnswer } from './readiness.mjs'
 import { bundleBuild, createStartupLease, seedOnce } from './startup-lease.mjs'
+import { seedingOf } from '../imports/api/common/library-talks/index.mjs'
 import { statSync } from 'fs'
 import { mountPhonePage, roomsRouter } from './rooms/meteor'
 import { ROOMS_PATH } from './rooms/http.mjs'
@@ -854,7 +855,7 @@ Meteor.startup(async () => {
     const build = bundleBuild({ env: process.env, serverDir: globalThis.__meteor_bootstrap__?.serverDir, statSync, commit: Meteor.gitCommitHash }) || holder
     startBriefPublisher(lease)
     const seeding = seedOnce({
-      lease, name: 'library-seed', build, seed: seedLibrary,
+      lease, name: 'library-seed', build: seedingOf(build), seed: seedLibrary, // (the same build again when 3D goes on or off)
       log: (what, error) => console.error('[library] seed lease', what, error?.message || ''),
     })
     // The ship's seed check (roscoe-k8s slatebox-seed-check.sh) fails on any "[library] seed <...>" line and reads
