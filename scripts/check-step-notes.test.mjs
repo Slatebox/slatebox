@@ -42,6 +42,8 @@ before(async () => {
 const as = (userId) => ({ userId, connection: { id: `c-${userId}`, clientAddress: '127.0.0.1' } })
 const open = (userId, more = {}, slate = 'quiz') => meteor.call('slates.open', as(userId), { shareId: `share-${slate}`, ...more })
 const seat = (userId, more = {}) => meteor.call('collaborators.init', as(userId), { shareId: 'share-quiz', routeKey: 'share-quiz', ...more })
+// what a publication sends this person at first; then the page is left (a vote's asks again every minute until it is)
+const read = async (name, userId, ...args) => { const page = await meteor.subscribe(name, { userId }, ...args); page.stop(); return page.docs }
 const says = (answer) => WORD.test(JSON.stringify(answer))
 const attempt = (learner, placements, more = {}) => db.learnAttempts.insertOne({ _id: `${learner}${placements.length}${more.state ?? ''}`, slateId: 'quiz', boardId: 'main', learner, n: 1, state: 'submitted', placements, ...more })
 const all = ['chip', 'chip2'].map((cardId, index) => ({ cardId, laneId: 'yes', index }))
@@ -85,7 +87,7 @@ test('no seat in the live room for a page that lacks the notes, and one for ever
 })
 
 test('a comment on such a note waits too', async () => {
-  const ids = async (userId, more = {}) => (await meteor.subscribe('comments', { userId }, { slateId: 'quiz', ...more })).docs.map((row) => row._id).sort()
+  const ids = async (userId, more = {}) => (await read('comments', userId, { slateId: 'quiz', ...more })).map((row) => row._id).sort()
   assert.deepEqual(await ids('other'), ['c2'])
   assert.deepEqual(await ids('editor'), ['c1', 'c2'])
 })
@@ -94,7 +96,7 @@ test('nor is it named in the results of a vote', async () => {
   const editor = { kind: 'person', userId: 'editor', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
   const vote = (id, input) => registry.run(editor, id, { shareId: 'share-quiz', ...input }, { inPage: true })
   await vote('votes.start', {}); await vote('votes.cast', { noteId: 'answer' }); await vote('votes.reveal', {})
-  const row = async (userId) => (await meteor.subscribe('votes.forSlate', { userId }, 'share-quiz')).docs.map(({ round }) => round?.results ?? null)
+  const row = async (userId) => (await read('votes.forSlate', userId, 'share-quiz')).map(({ round }) => round?.results ?? null)
   assert.deepEqual(await row('other'), [[]])
   assert.equal((await row('editor'))[0][0].noteId, 'answer')
   await vote('votes.clear', {})
