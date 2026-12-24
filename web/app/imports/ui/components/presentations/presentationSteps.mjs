@@ -30,10 +30,10 @@ export function stepOf(view, viewpoints, { live = false } = {}) {
   return { step: Math.max(0, view - start), total: Math.max(0, (viewpoints?.length || 0) - 1 - start), start }
 }
 
-/** The steps with what the presenter wrote to say at each (`notes`, one string a step): such a step is like no other. */
+/** The steps with what the presenter wrote to say at each (`notes`, one string a step): such a step is like no other, also when another says the same words. */
 export function withNotes(steps, notes) {
   if (!Array.isArray(steps) || !notes?.some?.(Boolean)) return steps
-  return steps.map((step, k) => (step && notes[k] ? { ...step, speakerNotes: notes[k] } : step))
+  return steps.map((step, k) => (step && notes[k] ? { ...step, speakerNotes: `${k}: ${notes[k]}` } : step))
 }
 
 /**

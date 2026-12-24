@@ -361,3 +361,36 @@ test('a step with words of its own keeps them: a styled talk ends on "Open the s
   t.diagnostic(`${ends} talks end on their own words; ${chosen} notes chosen in styled talks`)
   assert.ok(ends > 0)
 })
+
+/** A slate of `words` in rows of `across`, in a style: its steps as a phone shows them. */
+function styled(style, words, across) {
+  const nodes = words.map((text, i) => ({ options: { id: `n${i}`, text, fontSize: i ? 14 : 30, xPos: 100 + (i % across) * 260, yPos: 300 + Math.floor(i / across) * 170, width: 220, height: 110 }, relationships: { associations: [] } }))
+  const { slate, deck } = wearStyle(JSON.stringify({ options: { id: 's' }, nodes }), style, {})
+  const { boxes } = slateNoteBoxes((typeof slate === 'string' ? JSON.parse(slate) : slate).nodes)
+  return { deck, boxes, here: phoneSteps(deck.steps, PHONE, boxes, { decor: deck.decor }) }
+}
+const EIGHT = ['Launch plan', 'Write the landing page text', 'Film a short demo video', 'Ask ten customers to try it', 'Fix the sign up form', 'Set the price for teams', 'Send the first newsletter', 'Look at the numbers weekly']
+
+test('Next never passes a step with words to say: the same words twice, hidden ones that come empty, with a style and without', () => {
+  const plain = [both(), both(), only('b'), only('b'), only('b'), only('a')], talks = [['no style', plain, pair, phoneSteps(plain, PHONE, pair)]]
+  for (const style of Object.keys(STYLES)) {
+    const { deck, boxes, here } = styled(style, EIGHT, 2)
+    // the same step three times over: alike in everything but what is said there
+    const at = 2, thrice = (steps) => [...steps.slice(0, at), steps[at], { ...steps[at] }, { ...steps[at] }, ...steps.slice(at + 1)]
+    talks.push([style, thrice(deck.steps), boxes, phoneSteps(thrice(deck.steps), PHONE, boxes, { decor: deck.decor })])
+    assert.ok(here.length > at)
+  }
+  for (const [name, steps, boxes, here] of talks) {
+    const stops = (row) => walk(withNotes(here, wordsAtSteps(steps, row)), boxes, PHONE)
+    const silent = stops({ viewpoints: steps, speakerNotes: [] })
+    assert.ok(silent.next.length < steps.length, `${name}: with nothing to say a step alike is passed over`)
+    const every = steps.map((_, k) => k)
+    for (const text of ['Pause here', '7']) {
+      const notes = keepNotes(steps, steps.map(() => text))
+      for (const [kind, speakerNotes] of [['shown', notes], ['hidden', notes.map((entry) => ({ ...entry, text: '' }))], ['one hidden', notes.map((entry, k) => (k % 2 ? entry : { ...entry, text: '' }))]]) {
+        const { next, prev } = stops({ viewpoints: steps, speakerNotes })
+        assert.deepEqual([next, prev], [every, [...every].reverse()], `${name}, "${text}" at every step, ${kind}`)
+      }
+    }
+  }
+})
