@@ -27,7 +27,7 @@ import { storeTradePictures, storeWorkshopPictures } from './workshop-pictures.m
 import { recordedUndo, replaceWorkshop } from './workshop-replace.mjs'
 import { reshapeBoard } from '../../imports/api/common/board-reshape.mjs'
 import { HOW_NOTE_ID, howItWorksText, rebuiltNoteLines } from '../first-slate-board.mjs'
-import { moverName } from '../../imports/api/common/mover-name.mjs'
+import { MOVER_FIELDS, moverName } from '../../imports/api/common/mover-name.mjs'
 import { storeFile } from '../common/fileStore'
 import { decksWithoutHidden } from './hidden-decks.mjs'
 import { MAIN_BOARD, recordsGone, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateAsCreative, slateBoards } from '../../imports/api/common/slate-boards.mjs'
@@ -214,8 +214,7 @@ Meteor.methods({
       }
       let replaced
       // Who changes a rule, as the rule's audit line says it (the server stamps it, never the page).
-      const account = await Meteor.users.findOneAsync(this.userId, { fields: { 'profile.name': 1, username: 1, isAnonymous: 1 } })
-      const actor = { by: moverName(account) }
+      const actor = { by: await nameOnBoard(this.userId) }
       try { replaced = replaceWorkshop(before, model.workshop, { undo: slate.creative.undo ?? null, revision, current: slate.creative.revision, userId: this.userId, actor }) }
       catch { throw new Meteor.Error('invalid-model', 'That change could not be saved.') }
       // Made on an older revision: a teammate's change came first (before anything else is said of it).
@@ -288,8 +287,7 @@ Meteor.methods({
       let played
       // Who moves a card anyway, as the card says it (the server stamps it, never the page); a rule control's
       // change is stamped with who set it too (its audit line says 'canvas').
-      const account = changes.some(change => change.override) ? await Meteor.users.findOneAsync(this.userId, { fields: { 'profile.name': 1, username: 1, isAnonymous: 1 } }) : null
-      const actor = account ? { by: moverName(account) } : changes.some(isRuleChange) ? { by: await ruleSetter(this.userId) } : null
+      const actor = changes.some(change => change.override || isRuleChange(change)) ? { by: await nameOnBoard(this.userId) } : null
       try { played = playWorkshopChanges(before.workshop, changes, noteIds, slate.creative.trades, actor) } catch { throw invalid() }
       if (played.refused) {
         throw new Meteor.Error('refused', played.refused.reason, { laneId: played.refused.laneId, revision, model: before, at: played.at, ...(played.taken ? { taken: true } : {}),
@@ -326,11 +324,8 @@ Meteor.methods({
   },
 })
 
-// The name a rule's audit line gives the person who set it: their first name, as a whole save gives it.
-async function ruleSetter(userId) {
-  const account = await Meteor.users.findOneAsync(userId, { fields: { profile: 1, username: 1 } })
-  return String(account?.profile?.name || account?.username || 'Someone').split(' ')[0].slice(0, 80)
-}
+// The name a board keeps of this person: on a card they moved anyway, and on the audit line of a rule they set.
+const nameOnBoard = async (userId) => moverName(await Meteor.users.findOneAsync(userId, { fields: { ...MOVER_FIELDS } }))
 
 const stale = () => new Meteor.Error('stale', 'A teammate changed this slate. Try your change on the latest version.')
 
@@ -357,9 +352,9 @@ export async function reshapeSave({ userId, shareId, boardId, revision, input, i
   if (!slate || slate.creative?.model?.kind !== 'workshop') throw unavailable()
   if (slate.creative.revision !== revision) throw stale()
   const before = slate.creative.model.workshop
-  const account = await Meteor.users.findOneAsync(userId, { fields: { 'profile.name': 1, username: 1, isAnonymous: 1 } })
+  const by = await nameOnBoard(userId)
   let made
-  try { made = reshapeBoard(before, input.spec, commands, { by: moverName(account) }) } catch (error) {
+  try { made = reshapeBoard(before, input.spec, commands, { by }) } catch (error) {
     throw new Meteor.Error('refused', String(error?.message || 'That change could not be saved.').slice(0, 300))
   }
   const config = creativeSlates.get('workshop')

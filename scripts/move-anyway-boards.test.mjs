@@ -198,7 +198,8 @@ test("a board from a page, a draft or a file carries no move-anyway marks; a gue
   assert.equal(moverName({ profile: { name: "Sam Lee" } }), "Sam");
   assert.equal(moverName({ username: "sam" }), "sam");
   assert.equal(moverName({ isAnonymous: true, username: "anon-1f2e" }), "a guest");
-  assert.equal(moverName({}), "a guest");
+  // (an account with no name at all is not a guest: board-names.test.mjs)
+  assert.equal(moverName({ _id: "u1" }), "someone");
   assert.equal(moverName(null), "a guest");
 });
 
