@@ -246,7 +246,8 @@ body:has(#slateCanvas[data-choosing]) .sb-style-anchor{display:none}
   body:has(aside [data-design-about]) .slatebox-zoom-slider,body:has(aside [data-conversation-composer]) #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider{visibility:hidden}
   /* On a slate with a page, Undo and the zoom buttons lie in one row along the foot, a finger high: standing up, they
      covered the page's lower corners (the place and the date of an invitation), for its maker and its guests. */
-  #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider{flex-direction:row-reverse!important;padding:0 4px!important}
+  /* (a phone's canvas ends over the cookie notice already: its room counted twice lifted the zoom row onto the page) */
+  #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider{--slatebox-zoom-offset:0px;flex-direction:row-reverse!important;padding:0 4px!important}
   #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider button{width:44px!important;height:44px!important}
   #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider>[aria-hidden]{width:1px!important;height:20px!important;margin:0 2px!important}
   #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-label{display:none!important}
