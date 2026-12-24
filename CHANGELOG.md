@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.70.14] - 2026-12-24
+
+### Highlights
+
+#### Changed
 
 - **A project's link does on each slate what the same link on a single slate does.** With a link for commenting, people comment,
   chat and join the call. With a link for editing, they also change the slate, lead a talk and make a copy. Once opened, the
@@ -38,7 +42,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Restoring or importing a slate now says when some pictures or drawings couldn't be kept.
 - **Picture and icon search are off for student accounts, and for students and guests on class slates.**
 
-### Fixed
+#### Fixed
 
 - **A project's page fits a phone.** On a narrow screen the folders no longer take up most of the page: one button names
   the folder you are in and opens the list of folders over the page. The title, the buttons and your slates use the full
@@ -57,9 +61,110 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - The card about the people you worked with no longer opens during a call, a presentation or listening. It shows
   once that ends, with anything you already did on it.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **projects:** comment through a project's link ([ecaa4b15](https://github.com/Slatebox/slatebox/commit/ecaa4b15613539ce2a2a9897ef50de23984fac36))
+- **projects:** one place that knows by which project link someone came ([91434aa8](https://github.com/Slatebox/slatebox/commit/91434aa8ff917df5a006bdb291fb992335e27b60))
+- **projects:** a slate opened by its project's link stays open at its own address ([ab89627d](https://github.com/Slatebox/slatebox/commit/ab89627d3be4a53598b32ad132d015a78156d06b))
+- **projects:** voice and calls on a slate opened by its project's link ([7c3ef9b6](https://github.com/Slatebox/slatebox/commit/7c3ef9b6b4ab03bbafa9ef2a11252729c5727314))
+- **projects:** votes, private rounds and workshop rooms on a slate opened by its project's link ([87c05d5e](https://github.com/Slatebox/slatebox/commit/87c05d5e54bde5537e3183e50df68f7f28f6c725))
+- **projects:** walkthroughs, checks and Make a copy on a slate opened by its project's link ([433552ce](https://github.com/Slatebox/slatebox/commit/433552ced6149af811f13fa8a6d05249e5997307))
+- **projects:** imports, brand, security marks and sign-offs on a slate opened by its project's link ([edf22086](https://github.com/Slatebox/slatebox/commit/edf22086bf2821bdbfb461c9678636aeb4bd2290))
+- **projects:** Make a copy in a project's list for an edit link, and a slate's settings, icon credits and download notes ([8e0d2c98](https://github.com/Slatebox/slatebox/commit/8e0d2c98f1c09dffb74bdd544e821f82563a7549))
+- **projects:** leading a talk and a room for phones on a slate opened by its project's link ([a4017d47](https://github.com/Slatebox/slatebox/commit/a4017d47aaa36333e921604757ed086a0b53071f))
+- **projects:** Present and a slate's parent on a slate opened by its project's link; nothing is published by one ([e203b849](https://github.com/Slatebox/slatebox/commit/e203b8493e6df4cf820020b9fb23ff54135f875e))
+- **projects:** comments, chat, boards and mentions on a slate opened by its project's link ([1e765659](https://github.com/Slatebox/slatebox/commit/1e765659b8e1fb8cdadaaa5e92b03db953d582d9))
+- **accounts:** a deleted account takes what only its person had outside their slates ([4e99deae](https://github.com/Slatebox/slatebox/commit/4e99deaece16a7369d11b522330316a4e8b42f64))
+- **slates:** restoring a version or importing says when pictures or drawings could not be kept ([79276beb](https://github.com/Slatebox/slatebox/commit/79276bebbdbb5529c74d12ae9e0ff206dee6c076))
+
+### Changed
+
+- **server:** open pages share the rows they show instead of copying them ([1d0e297b](https://github.com/Slatebox/slatebox/commit/1d0e297be84e2f32a2f594c15feaa650dc776500))
+- **projects:** what is open by a project's link is asked by the slate marks and the regular pass ([b817a319](https://github.com/Slatebox/slatebox/commit/b817a319ec3864edf4dbc6f0ce63748a791ae2a8))
+- **tests:** the tests a change reaches run several suites at a time ([9660c89a](https://github.com/Slatebox/slatebox/commit/9660c89a58fb9a9d700d5e61ca467f392b8d5f7e))
+- **server:** two versions of a slate are compared in short turns, in one small table ([b1bbc14d](https://github.com/Slatebox/slatebox/commit/b1bbc14d5d4a830e90279ecfbcd8c37ef5bc8ead))
+- **new:** the start page's code and @mui/system run in slices ([fb1fe0f5](https://github.com/Slatebox/slatebox/commit/fb1fe0f524be051e0b6fb71e21152754eebf426e))
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.13 image ([b48d525c](https://github.com/Slatebox/slatebox/commit/b48d525c7b306d8e67016a5cf314a1b359ae2a7f))
+- **projects:** a project's page fits a narrow screen ([d2f243a2](https://github.com/Slatebox/slatebox/commit/d2f243a2d8b1151d105b16fa662a59b28bfa89fc))
+- **projects:** Back closes the open folders, and naming a folder keeps its place ([966cf0c6](https://github.com/Slatebox/slatebox/commit/966cf0c6cc97f5522bd9113c1151e7a5027a270e))
+- **projects:** people who open a project through a link can open its folders ([2b1007b6](https://github.com/Slatebox/slatebox/commit/2b1007b65f10d79fcde5341c012eb1a6bb57a833))
+- **projects:** someone on a project's link sees no button that always fails ([86827bd2](https://github.com/Slatebox/slatebox/commit/86827bd2cea616d804bfdfd291f306934304f2a9))
+- **projects:** Escape on Save or Cancel ends only the naming of a folder ([cbfd7b5d](https://github.com/Slatebox/slatebox/commit/cbfd7b5d70ce8d405ee2a69e4a5f806f0a107375))
+- **projects:** open a copied link with an expired session, and keep the buttons after a failed request ([43344830](https://github.com/Slatebox/slatebox/commit/43344830d5a632f555a45dff2903bdb1caff2e66))
+- **projects:** a slate opened by a project's link waits at most 3 seconds for its guest ([0dd986cf](https://github.com/Slatebox/slatebox/commit/0dd986cf5f207beee7dcb951021898b1b4a7db81))
+- **projects:** a slate opened by a project's link stays open for viewing with no account ([6f14cdff](https://github.com/Slatebox/slatebox/commit/6f14cdff368cdc00d1fe83ec9466da42841b89d4))
+- **projects:** a slate opened by a project's link shows what an agent saves, with no reload ([d0273a08](https://github.com/Slatebox/slatebox/commit/d0273a08cd709744d8f141df96586499855b9818))
+- **projects:** signing out forgets the words typed before anything else ([0910a47f](https://github.com/Slatebox/slatebox/commit/0910a47fb29c08635e5026598e5a57aa6220b5f0))
+- **projects:** by a project's link, no button that asks the Slatebox agent and is then refused ([0e4157c9](https://github.com/Slatebox/slatebox/commit/0e4157c9bf4402fe2ac29aea78c0cc5e8a2308b0))
+- **comments:** a name marked in the "@" list loses its mark once the slate is shared with them ([58b9ae62](https://github.com/Slatebox/slatebox/commit/58b9ae62c35c1960ca875040a49ae134dd32516d))
+- **projects:** a slate's menu offers Delete only to its owner and the owner of its project ([7eaee9a4](https://github.com/Slatebox/slatebox/commit/7eaee9a4cdb217695f59abfc0044a7f31e94c870))
+- **comments:** the list of people after "@" can be read again ([04853105](https://github.com/Slatebox/slatebox/commit/04853105405eccee23b2159b5ec498aa4eaee440))
+- **comments:** say what is true of someone a mention does not reach, and Delete only where it works ([f1be8c00](https://github.com/Slatebox/slatebox/commit/f1be8c00c3ae2d42be638bad22d1d6813237320f))
+- **ship:** a suite that is red beside others runs once more alone before a release stops ([e58c8b92](https://github.com/Slatebox/slatebox/commit/e58c8b92bf2e0566f8526d489fb3aa04059a5a2e))
+- **ship:** a test that was red beside others keeps its name in the ship report ([3d531d78](https://github.com/Slatebox/slatebox/commit/3d531d78f62b743d41fd59fd03bce34ce42c3484))
+- **server:** colors from agents always draw ([6564452f](https://github.com/Slatebox/slatebox/commit/6564452fb539c938a7db9cf576d0824a439f6f3b))
+- **server:** a note is stored the way every canvas draws it ([4d05ff81](https://github.com/Slatebox/slatebox/commit/4d05ff81ee366f9a48e4bf27caaa5445b096e0dc))
+- **server:** what keeps a slate from opening is named by the canvas's own rule ([f1c1abc2](https://github.com/Slatebox/slatebox/commit/f1c1abc22d9cfeb78c6716d9e7da323ea593676e))
+- **server:** a note without options is stored with its values where every canvas looks for them ([843aa319](https://github.com/Slatebox/slatebox/commit/843aa319655c0a55a11c06137bd69de3fa413751))
+- **accounts:** a part of a deleted account whose write failed is finished later ([cdc31225](https://github.com/Slatebox/slatebox/commit/cdc31225279deedb9d09e28f27657b7a24f99961))
+- **accounts:** a member removed keeps the chat lines they wrote as a guest ([9f81c96b](https://github.com/Slatebox/slatebox/commit/9f81c96b4e8afbf87cf92370251a29b8d9c7adce))
+- **accounts:** a guest not read, or not whole, is finished with the account ([5aa1abeb](https://github.com/Slatebox/slatebox/commit/5aa1abeb704552bc7de480eae8c44b9abc25bddf))
+- **accounts:** every step that carries on after a failed write is finished later ([d3b08ae6](https://github.com/Slatebox/slatebox/commit/d3b08ae6dfe9330397974367e931fafb2dfd9f29))
+- **accounts:** finishing what is left never touches a living slate ([3b72d72b](https://github.com/Slatebox/slatebox/commit/3b72d72b4f0626804a3f8e6cb29b959dfef56d1e))
+- **accounts:** no marker touches what still exists, none holds the others up ([caf2c5ad](https://github.com/Slatebox/slatebox/commit/caf2c5ad13405d8b8244c63afafee008b17bd7a9))
+- **roster:** a student a stopped delete locked out is let back in when they return ([42b319fa](https://github.com/Slatebox/slatebox/commit/42b319fa8b6fcba4831c375dfc1ae224601b213e))
+- **accounts:** copies of emails and first-visit notes go with the account, however it goes ([2b54d81e](https://github.com/Slatebox/slatebox/commit/2b54d81ea06b725d32394cb0f44a404727adfca2))
+- **tips:** an unsubscribe link stops every tip to its address, whichever account has it now ([85923765](https://github.com/Slatebox/slatebox/commit/859237650f0fc6fdc05aa55cd2c9a440a4caae07))
+- **new:** words typed while the page loads arrive whole, in order, with the cursor where it was ([e395d6f9](https://github.com/Slatebox/slatebox/commit/e395d6f9ff47454cd152eb2ce0a4212493c5c7ad))
+- **new:** while a word is mid-way in an input method, only the box being typed in is read out ([3704d7f6](https://github.com/Slatebox/slatebox/commit/3704d7f6d58307c8bcecb630e07fb6330dc27a24))
+- **new:** words kept for Try again arrive in the box after the reload ([b6910e11](https://github.com/Slatebox/slatebox/commit/b6910e1176b8360f54db406e0120fac1825244d6))
+- **new:** Try again shows above the served question while someone is in it ([f0ad6c1f](https://github.com/Slatebox/slatebox/commit/f0ad6c1f609edcf12c2cfa466c38a3fd96f64b12))
+- **new:** after Try again the person is back in the box, the cursor at the end of their words ([dc759d70](https://github.com/Slatebox/slatebox/commit/dc759d704e9f343dc0ec887f21332f0d64fe7672))
+- **offline:** a gone account's waiting edits leave the browser; unclaimed ones after 30 days ([9459813c](https://github.com/Slatebox/slatebox/commit/9459813cdd836de0f84b88da975962046141d9ee))
+- **offline:** unclaimed waiting edits go only when another member signs in ([03028f2e](https://github.com/Slatebox/slatebox/commit/03028f2ef7e51c5b0a68ea59fa1a40cf4e5b9cea))
+- **offline:** an account still loading is no member for the 30 days ([03d778ac](https://github.com/Slatebox/slatebox/commit/03d778ac22007ead6147f72602ee28d2df6c2a70))
+- **offline:** a gone account is asked about while anything of it is kept, after the page's last words ([3d97e75c](https://github.com/Slatebox/slatebox/commit/3d97e75c6471b52d0d40a3a3b41de6b152016eaa))
+- **offline:** the page-open ask waits for an idle page; an id the server refuses never blocks the rest ([3f5344f1](https://github.com/Slatebox/slatebox/commit/3f5344f1b65e079499813774da5bdd9d16584b16))
+- **suggestions:** one Undo takes back a whole Keep, however large ([7d072aea](https://github.com/Slatebox/slatebox/commit/7d072aead79d8984dd41057c4a494cc0f89dd0ea))
+- **drawings:** a picture held in its address is counted as the canvas counts it ([71f3c560](https://github.com/Slatebox/slatebox/commit/71f3c56094dc46ab8136a1cdf63beac04556eebe))
+- **drawings:** a picture's own meaning of nbsp is the one that counts ([21e1649e](https://github.com/Slatebox/slatebox/commit/21e1649ee36bd27d778482d6679e6137e5bfe865))
+- **drawings:** a picture on a board's card or tile is read as a note's is ([9abb6446](https://github.com/Slatebox/slatebox/commit/9abb6446471abda152f0835d5d93f20b5677c618))
+- **presentations:** a deck's cover and step pictures are web addresses ([b0c2c007](https://github.com/Slatebox/slatebox/commit/b0c2c007c7f5a3706eb640e1824c71607f1f4abd))
+- **drawings:** a board's item loses only the picture that is not taken ([60345ed7](https://github.com/Slatebox/slatebox/commit/60345ed716cda80fbe81d16e012699acbf2aba97))
+- **drawings:** a group's pattern and marker may stand inside the group ([8774a86d](https://github.com/Slatebox/slatebox/commit/8774a86d3e7d12128f810147eafd38b0d00033f3))
+- **slates:** how long a drawing's words and lines are counts each time they are drawn again ([ede01be4](https://github.com/Slatebox/slatebox/commit/ede01be41aab0d4363886fb2fec57f0053487aba))
+- **agents:** an agent whose drawing is left out is told what to use fewer of ([a124993b](https://github.com/Slatebox/slatebox/commit/a124993bd7a87694aa6c0bb3572b9d7f68802fe2))
+- **export:** a large slate's hosted SVG keeps every note ([12b48f3f](https://github.com/Slatebox/slatebox/commit/12b48f3fbef558676fb2064723c5555910bca18c))
+- **agents:** a suggestion is refused for its own drawings only, and says why ([b2fa7eba](https://github.com/Slatebox/slatebox/commit/b2fa7eba88ac55b2563caef81dd4b34901d489b4))
+- **export:** a hosted SVG leaves out only drawings that are too much by themselves ([fe87d9e1](https://github.com/Slatebox/slatebox/commit/fe87d9e1e14e105b7ce37988f0669ed4f8733d3d))
+- **export:** a hosted SVG counts the pictures its notes hold, as a save does ([99954dd6](https://github.com/Slatebox/slatebox/commit/99954dd673c79b7bca304dc7814eab434da0aa73))
+- **agents:** a suggestion counts the pictures its notes hold, as a save does ([a2e3e4fb](https://github.com/Slatebox/slatebox/commit/a2e3e4fb2ac12bfd4d0354af322184fe31a74e9f))
+- **export:** hosted SVGs are read in turns, one at a time for each person ([08e4a091](https://github.com/Slatebox/slatebox/commit/08e4a091091aa0a21dd1f9943ecef72424d93342))
+- **export:** a hosted link that waits says so after two minutes, and a closed page leaves the line ([7400f0c2](https://github.com/Slatebox/slatebox/commit/7400f0c29dc04498c81ddbb28f556289b193e582))
+- **export:** the large hosted links on a server hold so many characters together, and one that does not fit is told at once ([e964c627](https://github.com/Slatebox/slatebox/commit/e964c627a6a9ed4c8250f31e41c90b54ccf22639))
+- **offline:** the live room's older words no longer replace what a person changed offline and again on their return ([3a6be094](https://github.com/Slatebox/slatebox/commit/3a6be094cfbdfab76c076b990458cd31ba0a098e))
+- **offline:** the page tells the engine what the server handed over and what was deleted offline ([e8f96b60](https://github.com/Slatebox/slatebox/commit/e8f96b607f6780b46e7616b14cc294e63323b5de))
+- **offline:** every whole slate sent to the room names the notes it takes away ([5f0e8204](https://github.com/Slatebox/slatebox/commit/5f0e8204357944e1d121aa0afeb0e059bdfd6f5a))
+- **offline:** an empty entry in the room is passed over ([2155df7e](https://github.com/Slatebox/slatebox/commit/2155df7ec4bee6bebae771aa5ad10bce24a6e600))
+- **offline:** a whole slate sent to the room names what a saved run took away too ([cf29b957](https://github.com/Slatebox/slatebox/commit/cf29b957f851240c621d40880dc5f102f6be595e))
+- **together-card:** never over a call, a talk or listening; one close; balanced buttons ([82fda96e](https://github.com/Slatebox/slatebox/commit/82fda96ea658f537189a6e440c9f070743a2a4e5))
+- **together-card:** never ask while held; a call never brings back the buttons after a save ([b25a28d1](https://github.com/Slatebox/slatebox/commit/b25a28d1ac4eaa475cead7f142610032ec281f43))
+- **together-card:** a save's late answer is never shown on another slate ([5c86fbff](https://github.com/Slatebox/slatebox/commit/5c86fbffe361341aea805888af4f20c96bac1d1d))
+- **together-card:** on a phone the X is tapped in a 44px square, its look unchanged ([074177b1](https://github.com/Slatebox/slatebox/commit/074177b1ebe1357fca6475e6e5e754a8bd6ec392))
+- **ci:** un-corrupt test:pages/offline/sign-out suites + guard against it ([4d33c7a1](https://github.com/Slatebox/slatebox/commit/4d33c7a18a5ae7df22876de53894fb0108174b73))
+- **offline:** a note a saved run took away leaves the room too, where a page put it back as it joined ([7a8be386](https://github.com/Slatebox/slatebox/commit/7a8be3867cab395df0ba89fc1671b349cc6ed6e2))
+- **canvas:** storedNotes uses React.useRef (useRef is not imported: no slate drew) ([a9377a72](https://github.com/Slatebox/slatebox/commit/a9377a72cf3559fce7896ae5fa02391dafac25d3))
+- **saves:** Undo after keeping an agent's change saves the slate's settings back too ([bfd0a158](https://github.com/Slatebox/slatebox/commit/bfd0a1584dd819d7cccfa1774881dcf3fa0f1101))
+- **offline:** what counts as stored as a page joins its room follows the runs drawn since ([0a71bc6e](https://github.com/Slatebox/slatebox/commit/0a71bc6e060e98772ff8cef893c4625249b188ce))
+- **present:** presentations show their notes and words in Firefox ([ded7ca98](https://github.com/Slatebox/slatebox/commit/ded7ca980995c3a1d5c390ba2c0226f1784a7068))
+- **live room:** the words a Keep puts on a note are in the room too ([7250caed](https://github.com/Slatebox/slatebox/commit/7250caedf74dcc605bef0117cf6c123e5ca71eeb))
 
 ## [2.70.13] - 2026-12-23
 
@@ -5481,7 +5586,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.13...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.14...HEAD
+[2.70.14]: https://github.com/Slatebox/slatebox/compare/v2.70.13...v2.70.14
 [2.70.13]: https://github.com/Slatebox/slatebox/compare/v2.70.12...v2.70.13
 [2.70.12]: https://github.com/Slatebox/slatebox/compare/v2.70.11...v2.70.12
 [2.70.11]: https://github.com/Slatebox/slatebox/compare/v2.70.10...v2.70.11
