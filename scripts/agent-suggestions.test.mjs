@@ -742,6 +742,24 @@ test("an agent's slates.undo and slates.redo meet the rules its edits meet: paus
   assert.equal(actions.at(-1).undoable, true, "a person can take the agent's undo back");
 });
 
+test("slates.undo and slates.redo: when what they would take back can't be read, they are held, not saved", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  undoableRuns(w);
+  const { agent } = await directAgent(w);
+  await edit(w, agent, [add("First")]);
+  const was = ids(w);
+  const { findOneAsync } = w.deps.operationRuns;
+  for (const action of ["slates.undo", "slates.redo"]) {
+    w.deps.operationRuns.findOneAsync = async () => { throw new Error("the database is away"); };
+    const held = await w.exec.gate.directCall(agent, action, { shareId: "demo" }).catch((error) => error);
+    w.deps.operationRuns.findOneAsync = findOneAsync;
+    assert.equal(held.code, "confirmation_required", action);
+    assert.deepEqual(held.details.reasons, [{ rule: "removes", shareId: "demo" }]);
+    assert.deepEqual(ids(w), was);
+  }
+});
+
 test("a held slates.undo names the edit it takes back: a newer edit makes the agreement stale; an undo that removes nothing is not held", async (t) => {
   const w = world();
   t.after(() => w.close());

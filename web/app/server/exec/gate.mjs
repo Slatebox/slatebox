@@ -177,8 +177,9 @@ export function createGate({
       let seen = null
       try {
         seen = await registry.peek(ctx.principal, action.id, input)
-      } catch {
-        // The save itself answers with the same refusal.
+      } catch (error) {
+        // The save itself answers with the same refusal. What could not be read is never taken for nothing to agree to.
+        if (!(Number.isInteger(error?.status) && error.status >= 400 && error.status < 500)) reasons.push({ rule: 'removes', ...(shareId && { shareId }) })
         return { reasons }
       }
       if (seen?.removes) reasons.push({ rule: 'removes', ...(shareId && { shareId }), count: seen.removes, ...(seen.edit && { edit: seen.edit }) })

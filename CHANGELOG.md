@@ -215,6 +215,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Undo this run** on a recipe takes back what that run saved on its slates, and only that. A window first says what
   goes back and what stays: what people changed since, suggestions, boards, new slates and what was sent outside
   Slatebox. Runs from before this version can't be undone this way.
+- If Slatebox can't work out what an agent's undo or redo would remove, it asks before it goes on.
 
 ### Added
 
