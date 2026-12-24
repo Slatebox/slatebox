@@ -395,15 +395,16 @@ test('3D that is open draws what a board shows or hides the moment it does, and 
   const { session, view, v2, settle, end } = await stay(PLATE), drawn = () => JSON.parse(view.drawn).map(({ options }) => options.id)
   try {
     let waiting = ['disc']
+    v2.nodes.one = v2.getNode // (as the engine has it)
     assert.deepEqual([drawn(), session.hides('disc')], [['plate', 'disc'], false])
-    const stop = hideInFiles(v2, 'main', () => waiting); await settle()
+    const stop = hideInFiles(v2, 'main', () => waiting); hiddenSettled(v2); await settle()
     assert.deepEqual([drawn(), session.hides('disc')], [['plate'], true])
     waiting = []; hiddenSettled(v2); await settle()
     assert.deepEqual([drawn(), session.hides('disc')], [['plate', 'disc'], false])
     stop()
   } finally { end() }
   const last = view.drawn, stop = hideInFiles(v2, 'main', () => ['disc'])
-  await settle()
+  hiddenSettled(v2); await settle()
   assert.equal(view.drawn, last)
   stop()
 })
