@@ -14,7 +14,7 @@ const QUIET = { PublishStatus: 1, ClassroomPostButton: 1 }
 const SOURCES = {
   meteor: `const h = () => globalThis.__paySheetTest
 export const Meteor = { get settings() { return h().settings }, userId: () => h().userId(), user: () => h().user(), status: () => ({ connected: h().connected() }),
-  subscribe: () => ({ ready: () => true, stop() {} }), callAsync: (n, a) => h().call(n, a), isClient: true, isServer: false, startup: (f) => f() }`,
+  subscribe: (n) => ({ ready: () => h().ready(n), stop() {} }), callAsync: (n, a) => h().call(n, a), isClient: true, isServer: false, startup: (f) => f() }`,
   models: `const rows = (n) => globalThis.__paySheetTest.rows[n] ?? []
 const fits = (q) => (row) => Object.entries(q ?? {}).every(([k, v]) => (v && typeof v === 'object' ? v.$in?.includes(row[k]) : v === undefined || row[k] === v))
 const all = (n) => ({ find: (q) => ({ fetch: () => rows(n).filter(fits(q)) }), findOne: (q) => rows(n).find(fits(q)) })
@@ -58,7 +58,7 @@ const world = { calls: [], watchers: new Set(), connected: true, answer: null }
 const link = (permission, more = {}) => ({ _id: 's1', slateId: 's1', type: 'unlisted', userId: null, accessKey: 'key12345', slateAccessPermissionId: permission, ...more })
 const set = (options, access) => { globalThis.__paySheetTest.rows = { slates: [{ _id: 's1', userId: 'ada', shareId: 'share1', options: { id: 's1', name: 'Plan', ...options } }], access, permissions: [] }; world.watchers.forEach((tell) => tell()) }
 globalThis.__paySheetTest = {
-  settings: { public: {} }, rows: {}, userId: () => 'ada', user: () => ({ _id: 'ada', profile: { firstName: 'Ada' } }), connected: () => world.connected,
+  settings: { public: {} }, rows: {}, userId: () => 'ada', user: () => ({ _id: 'ada', profile: { firstName: 'Ada' } }), connected: () => world.connected, ready: (name) => name !== world.waiting,
   watch: (tell) => { world.watchers.add(tell); return () => world.watchers.delete(tell) },
   call: async (name, input) => {
     if (name.startsWith('projects.')) { world.calls.push({ name, ...input }); return { grants: [] } }
@@ -109,7 +109,7 @@ async function show(options = { isUnlisted: true }, access = [link('EDIT')]) {
   await act(async () => root.render(React.createElement(Provider, { store }, React.createElement(SlateSharing, { slate: { shareId: 'share1', options: { id: 's1', name: 'Plan' } } }))))
   await settle()
 }
-beforeEach(() => { Object.assign(world, { calls: [], connected: true, answer: null, reach: null }) })
+beforeEach(() => { Object.assign(world, { calls: [], connected: true, answer: null, reach: null, waiting: null }) })
 after(async () => { if (root) await act(async () => root.unmount()); win.close() })
 
 test('the rule', () => {
@@ -293,4 +293,16 @@ test("a project's Share window: an address typed and not sent is not lost on the
   assert.deepEqual(world.calls.filter(({ name }) => name === 'projects.share').map(({ email, role }) => `${email} ${role}`), ['ben@school.example editor'])
   await press(button('Done'))
   assert.equal(closed, 1, 'sent: it closes at once')
+})
+
+test('a private slate: nothing is said about who can open it before the people on it are known', async () => {
+  world.waiting = CONSTANTS.publications.slateAccess
+  const rows = [{ _id: 'private_ben_s1', slateId: 's1', type: 'private', userId: 'ben', accessKey: 'ben12345', slateAccessPermissionId: 'EDIT' }]
+  await show({}, []) // the project's answer is in, the rows are not
+  assert.match(box().textContent, /Private \(chosen\)/)
+  assert.doesNotMatch(box().textContent, /Keep this slate to yourself|Only you/)
+  world.waiting = null
+  await act(async () => set({}, rows))
+  assert.match(box().textContent, /Only you and people you add\./)
+  assert.doesNotMatch(box().textContent, /Keep this slate to yourself/)
 })

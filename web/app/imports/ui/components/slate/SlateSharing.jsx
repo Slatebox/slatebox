@@ -210,8 +210,9 @@ export default function SlateSharing({ slate }) {
   }))
 
   const { link, permission } = sharedLink({ rows: slateAccess, slateId, visibility })
+  // nothing is said before both answers are in: without the rows, someone who was added would be left out
   const privateSaid = privateWords({
-    reach,
+    reach: accessReady ? reach : undefined,
     team: Boolean(Meteor.user()?.orgId),
     added: slateAccess.some(row => row.type === 'private' && row.userId && row.userId !== Meteor.userId() && row.slateAccessPermissionId !== CONSTANTS.slateAccessPermissions.none.id),
   })
