@@ -135,7 +135,9 @@ test('a run nobody paid for leaves nothing to read or keep', async (t) => {
   const end = await as('canvasConversation.designProgress', 'share1', id, 0)
   assert.deepEqual([end.state, end.reason, end.n, end.canvas, end.takes], ['none', 'stopped', 0, undefined, undefined])
   await assert.rejects(as('canvasConversation.keep', 'share1', id, 1), { error: 'stale' })
-  assert.deepEqual([await designsOn(), day().allowance_agent || 0, Object.keys(events())], [0, 0, ['absorbed']])
+  // the request is given back as the last thing of all, a moment after the run says it ended
+  await until(async () => day().allowance_agent || 0, (count) => count === 0)
+  assert.deepEqual([await designsOn(), Object.keys(events())], [0, ['absorbed']])
 })
 
 // three side by side, all of them there, through the methods a page calls
