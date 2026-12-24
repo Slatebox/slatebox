@@ -19,6 +19,7 @@ registerHooks({ resolve: (spec, context, next) => {
   // the start card's one link, without the app's router around it
   if (spec === '../router' && context.parentURL?.endsWith('/SlateWelcome.jsx')) return stub('export const Link = "a"')
   if (spec === '../router' && context.parentURL?.endsWith('/TogetherCardDock.jsx')) return stub('export const useLocation = () => ({ pathname: "/canvas/a1", search: "" })')
+  if (spec.endsWith('.css')) return stub('')
   if (/AuthManager$/.test(spec)) return stub('export default { userHasClaim: async () => false }')
   return spec.startsWith('/imports/') ? next('./' + spec.slice('/imports/'.length), { ...context, parentURL: pathToFileURL(imports + 'x.js').href }) : next(spec, context)
 } })
@@ -567,6 +568,125 @@ test('a new slate\'s start card makes room for the call: its buttons are never u
   }
 })
 
+// ---- a small canvas (the check of 2026-12-24): one slim form, and nothing of it comes or goes
+/** The page around the call: a canvas this high, and a phone's Undo and zoom columns. → set(height), gone() */
+function pageOf(height, width = 1024) {
+  const box = (left, top, w, tall) => ({ left, top, width: w, height: tall, right: left + w, bottom: top + tall, x: left, y: top })
+  const at = win.document.createElement('div')
+  at.innerHTML = '<div id="slateCanvas"></div><div class="slatebox-zoom-slider"></div>'
+  win.document.body.append(at)
+  const { getBoundingClientRect, getClientRects } = win.Element.prototype
+  const { innerWidth } = win
+  let high = height
+  win.innerWidth = width
+  win.document.documentElement.style.setProperty('--sb-undo-redo-end', '54px')
+  win.Element.prototype.getBoundingClientRect = function rect() { return this.id === 'slateCanvas' ? box(0, 64, width, high) : this.matches('.slatebox-zoom-slider') ? box(width - 54, high - 100, 42, 156) : box(0, 0, 0, 0) }
+  win.Element.prototype.getClientRects = function list() { const one = this.getBoundingClientRect(); return one.width ? [one] : [] }
+  return {
+    set: (next) => act(async () => { high = next; win.dispatchEvent(new win.Event('resize')); await new Promise((done) => { setTimeout(done, 20) }) }),
+    gone() { win.innerWidth = innerWidth; win.document.documentElement.style.removeProperty('--sb-undo-redo-end'); Object.assign(win.Element.prototype, { getBoundingClientRect, getClientRects }); at.remove() },
+  }
+}
+
+test('on a small canvas the call is slim: its buttons and small faces, and no line over the canvas; the microphone\'s button says it instead', async () => {
+  for (const [width, height] of [[390, 243], [844, 128]]) {
+    const paper = pageOf(height, width)
+    try {
+      const page = await inCall({ others: [['Ana Ruiz', { audio: true }]], onPhone: width < 600 })
+      await wait(1000)
+      assert.ok(page.$('[data-call-slim]'))
+      assert.ok(!page.$('[data-call-hint]') && !page.$('[data-call-waits]'), 'no line')
+      assert.deepEqual(page.names(), ['you', 'Ana Ruiz'])
+      assert.deepEqual([css(page.$('[data-call-circle]')).width, page.$$('[data-call-name]').length], ['28px', 0])
+      const buttons = page.$$('[data-call-controls] button')
+      assert.deepEqual(buttons.map((one) => one.getAttribute('aria-label')), ['Unmute microphone', 'Turn camera on', 'More for this call', 'Leave the call', 'Listen to this huddle'])
+      assert.deepEqual([...new Set(buttons.map((one) => css(one).width))], ['40px'])
+      // said to a screen reader, shown as a mark, and in words over the button
+      assert.match(page.$('[data-call-slim] [role="status"]').textContent, /^Others can’t hear you yet\./)
+      const mic = page.button('Unmute microphone')
+      assert.ok(mic.querySelector('[data-call-mark]'))
+      await act(async () => { mic.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true })) })
+      await wait(150)
+      assert.equal(page.$('[role="tooltip"]')?.textContent, 'Others can’t hear you yet. Turn on your microphone.')
+      assert.deepEqual([...page.call.askedFor('setLocalAudio'), ...page.call.askedFor('setLocalVideo')], [], 'only the person turns them on')
+      await page.press('Unmute microphone')
+      await wait(150)
+      assert.equal(page.call.localAudio(), true)
+      assert.ok(!page.$('[data-call-mark]') && !page.$('[data-call-slim] [role="status"]').textContent)
+      await page.end()
+    } finally { paper.gone() }
+  }
+})
+
+test('slim stays slim until there is clearly more canvas, and then the whole call is back as it always was', async () => {
+  const paper = pageOf(440)
+  try {
+    const page = await inCall({ others: [['Ana Ruiz', {}]] })
+    await wait(1000)
+    const slim = () => Boolean(page.$('[data-call-slim]'))
+    assert.equal(slim(), true)
+    await paper.set(510)
+    assert.equal(slim(), true, 'a few px more')
+    await paper.set(640)
+    assert.equal(slim(), false)
+    assert.equal(lineOf(page), 'unheard')
+    assert.equal(css(page.$('[data-call-circle]')).width, '76px')
+    await paper.set(490)
+    assert.equal(slim(), false, 'a few px less')
+    await paper.set(440)
+    assert.equal(slim(), true)
+    await page.end()
+  } finally { paper.gone() }
+})
+
+test('slim, for one who listens and for one whose browser blocks the camera: said on the call\'s own bar and at the top, not over the canvas', async () => {
+  const paper = pageOf(243, 390)
+  try {
+    const listener = await inCall({ onPhone: true, permissions: { hasPresence: true, canSend: false, canAdmin: false } })
+    await wait(1000)
+    assert.match(listener.$('[data-call-listener]').getAttribute('aria-label'), /^You are listening\./)
+    assert.ok(!listener.button('Unmute microphone') && !listener.$('[data-call-hint]'))
+    await listener.end()
+    const page = await inCall({ onPhone: true, noCamera: true, blocked: true })
+    await wait(1000)
+    await page.press('Turn camera on')
+    await page.press('Turn on camera')
+    await wait(900)
+    for (const name of ['Turn camera on', 'Unmute microphone']) assert.ok(page.button(name).querySelector('[data-call-mark]'), name)
+    assert.match(alerts(page).join(), /blocking the camera and the microphone/)
+    assert.ok(!page.$('[data-call-hint]'))
+    await page.end()
+  } finally { paper.gone() }
+})
+
+test('a call that ended just as this person came back to it: the page says so and leaves, nobody stands in it alone', async () => {
+  // the page hears of the open call, and then that it is over
+  const page = await inCall({ others: [['Ana Ruiz', {}]] })
+  await wait(50)
+  open = null
+  await act(async () => say())
+  await wait(50)
+  assert.equal(page.store.get(huddleEnabled), false)
+  assert.match(alerts(page).join(), /^This call has ended\./)
+  await page.end()
+  // the server ended it before this page ever heard of it as open, with another call on the slate or none
+  const { call: server } = globalThis.__paySheetTest
+  try {
+    for (const now of [null, { _id: 'call-2', shareId: 'a1', state: 'open', mode: 'voice', roomName: 'room-9', starterName: 'Ana Ruiz' }]) {
+      globalThis.__paySheetTest.call = async (name, args) => { const said = await server(name, args); if (/join/.test(name)) open = now; return said }
+      const late = await inCall({ others: [] })
+      await wait(1000)
+      assert.equal(late.store.get(huddleEnabled), true, 'a call just joined may take a moment to be heard of')
+      await wait(8000)
+      assert.equal(late.store.get(huddleEnabled), false)
+      assert.match(alerts(late).join(), /^This call has ended\./)
+      assert.equal(late.call.askedFor('leave').length, 1)
+      await late.end()
+      globalThis.__paySheetTest.call = server
+    }
+  } finally { globalThis.__paySheetTest.call = server }
+})
+
 // ---- a note written on a phone during the call: its words are never under it (the owner's first note, 2026-12-23)
 test('a note being written stays clear of the call: the view moves when its words are covered and only then, also when the call grows; where there is no room the line waits', async () => {
   const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top })
@@ -645,6 +765,56 @@ test('a note being written stays clear of the call: the view moves when its word
   } finally {
     Object.assign(win.Element.prototype, { getBoundingClientRect, getClientRects })
     ;[win.Range.prototype.getBoundingClientRect, win.Range.prototype.getClientRects] = range
+    element.remove()
+  }
+})
+
+test('the note\'s own bar never lies over the words being typed, without a call too; it is back when the writing ends', async () => {
+  const { default: StyleBar } = await import('../web/app/imports/ui/components/stylebar/StyleBar.jsx')
+  const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top })
+  phone = true
+  const element = win.document.createElement('div')
+  element.innerHTML = '<svg><g data-node-id="n1"><text>words</text></g></svg>'
+  const editor = win.document.createElement('div')
+  editor.className = 'sb-inline-editor'
+  editor.textContent = 'Plus'
+  win.document.body.append(element)
+  let words = box(135, 200, 120, 24)
+  const { getBoundingClientRect, getClientRects } = win.Element.prototype
+  const range = win.Range.prototype.getBoundingClientRect
+  win.Element.prototype.getBoundingClientRect = function rect() { return this.matches('.sb-style-layer') ? box(0, 64, 390, 243) : this.matches('.sb-style-bar') ? box(0, 0, 290, 60) : this === editor || this.matches('text') ? words : box(0, 0, 0, 0) }
+  win.Element.prototype.getClientRects = function list() { const one = this.getBoundingClientRect(); return one.width ? [one] : [] }
+  win.Range.prototype.getBoundingClientRect = () => words
+  const node = { id: 'n1', options: { id: 'n1', text: 'words', x: 0, y: 0, width: 160, height: 150 }, textElement: { node: element.querySelector('text') } }
+  const board = { v2: { element, getNode: () => node, governanceOf: () => null, getZoom: () => 1, getAllNodes: () => [node], capabilitiesOf: () => ({}) }, nodes: { allNodes: [] } }
+  const at = win.document.body.appendChild(win.document.createElement('div'))
+  const root = createRoot(at)
+  // the note at the canvas's foot: its bar goes to the foot too
+  const frame = { kind: 'node', ids: ['n1'], rect: box(115, 137, 160, 150), topClearance: 52, moving: false }
+  const draw = () => act(async () => root.render(h(Provider, { store: createStore() }, h(ThemeProvider, { theme }, h(StyleBar, { slate: board, frame, editable: true, updateNode() {}, updateLine() {}, onAsk() {} })))))
+  const bar = () => { const one = at.querySelector('.sb-style-anchor'); return one.dataset.placementReady === 'true' ? box(parseFloat(one.style.left), 64 + parseFloat(one.style.top), 290, 60) : null }
+  const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  const tell = (type) => act(async () => { editor.dispatchEvent(new win.Event(type, { bubbles: true })); await new Promise((done) => { setTimeout(done, 80) }) })
+  try {
+    element.querySelector('g').append(editor)
+    await draw()
+    assert.ok(bar() && !over(bar(), words), 'one line: the bar has a place')
+    // a third line: neither the canvas's foot nor its top is free now
+    words = box(135, 130, 120, 120)
+    await tell('input')
+    assert.equal(bar(), null, 'no place that covers no words: it waits')
+    editor.remove()
+    await draw()
+    assert.ok(bar(), 'the writing has ended')
+    // shorter words again: it covers none of them
+    words = box(135, 150, 120, 24)
+    await draw()
+    assert.ok(!over(bar(), words))
+  } finally {
+    Object.assign(win.Element.prototype, { getBoundingClientRect, getClientRects })
+    win.Range.prototype.getBoundingClientRect = range
+    await act(async () => root.unmount())
+    at.remove()
     element.remove()
   }
 })

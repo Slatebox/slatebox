@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { placeBar, popTop, barMode, NOTE_BAR_WIDTH } from '../web/app/imports/api/common/note-style.mjs'
+import { placeBar, popTop, barMode, barOffWords, NOTE_BAR_WIDTH } from '../web/app/imports/api/common/note-style.mjs'
 import { cardBar } from '../web/app/imports/api/common/note-style.mjs'
 
 const canvas = (left, width, top = 64, height = 836) => ({ left, top, right: left + width, bottom: top + height, width, height })
@@ -212,4 +212,41 @@ test('StyleBar never stores a NaN place (NaN !== NaN would set it on every rende
   const { readFileSync } = await import('node:fs')
   const src = readFileSync(new URL('../web/app/imports/ui/components/stylebar/StyleBar.jsx', import.meta.url), 'utf8')
   assert.match(src, /Number\.isFinite\(place\.left\) && Number\.isFinite\(place\.top\)/)
+})
+
+// The check of 2026-12-24: on a phone with Ask Slatebox open the bar lay over the very line being typed.
+test('while somebody types the bar never lies over the words: another place, or it waits until they are done', () => {
+  const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height })
+  const meets = (at, bar, one) => at.left < one.right && at.left + bar.width > one.left && at.top < one.bottom && at.top + bar.height > one.top
+  const bar = { width: 290, height: 60 }
+  let waited = 0
+  // 520 x 720, 390 x 844 and 320 x 568 with the chat open, 844 x 390 with it open and closed; one to six lines, wherever the note is
+  for (const [width, height, size] of [[520, 193, bar], [390, 243, bar], [320, 125, bar], [844, 128, { width: 780, height: 48 }], [844, 270, { width: 780, height: 48 }]]) {
+    const area = canvas(0, width, 64, height)
+    for (let lines = 1; lines <= 6; lines += 1) for (let y = 70; y < 64 + height; y += 10) {
+      const words = box(width / 2 - 60, y, 120, lines * 24)
+      const own = placeBar({ frame: frame(width / 2 - 80, y - 28, 160, lines * 24 + 56), bar: size, canvas: area })
+      if (!own) continue
+      const at = barOffWords({ places: [null, own], bar: size, canvas: area, words, typing: true })
+      const roomy = Math.max(words.top - 64, 64 + height - words.bottom) >= size.height + 13
+      if (at) assert.ok(!meets(at, size, words), `${width} x ${height}, ${lines} lines at ${y}`)
+      else { waited += 1; assert.ok(!roomy, `it waits only where there is no place: ${width} x ${height}, ${lines} lines at ${y}`) }
+      const after = barOffWords({ places: [null, own], bar: size, canvas: area, words, typing: false })
+      assert.ok(after, 'and it is there once the writing ends')
+      if (at) assert.deepEqual(after, at)
+      else assert.deepEqual(after, own)
+    }
+  }
+  assert.ok(waited > 0)
+  // where nothing is in its way it stands where it always did
+  const own = { left: 8, top: 100, below: false }
+  assert.equal(barOffWords({ places: [own], bar, canvas: canvas(0, 1440), words: box(200, 300, 100, 24), typing: true }), own)
+  assert.equal(barOffWords({ places: [own], bar, canvas: canvas(0, 1440) }), own)
+  assert.equal(barOffWords({ places: [null, null], bar, canvas: canvas(0, 1440), words: box(0, 0, 9, 9) }), null)
+  // two free edges: the one no canvas tool lies over
+  const tall = canvas(0, 390, 64, 400)
+  const words = box(100, 220, 120, 48)
+  const over = { left: 50, top: 230 }
+  assert.equal(barOffWords({ places: [over], bar, canvas: tall, words, tools: () => [box(330, 60, 42, 100)] }).top, 464 - 8 - 60)
+  assert.equal(barOffWords({ places: [over], bar, canvas: tall, words, tools: () => [box(330, 380, 42, 80)] }).top, 72)
 })

@@ -5,8 +5,9 @@ import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { notePos } from 'slateboxjs/operations'
 import { workshopDestinations, workshopNodeIds, workshopOverrideCandidate } from 'slateboxjs/workshops/model'
-import { placeBar, barMode, cardBar, forNote } from '../../../api/common/note-style.mjs'
+import { placeBar, barMode, barOffWords, cardBar, forNote } from '../../../api/common/note-style.mjs'
 import { DOCK_MOVE } from '../../../api/common/corner-dock.mjs'
+import { boxOf, EDITOR, noteWords } from '../../common/noteWords.mjs'
 import NoteBar from './NoteBar'
 import LineBar from './LineBar'
 import CardBar from './CardBar'
@@ -33,6 +34,8 @@ ThingBar.what = 'The bar of a photo or a drawing'
 
 // The dot vote / timer and ideas bars along the top of the canvas (Canvas.jsx): the bar keeps clear of them.
 const FACILITATION_BARS = '[data-facilitation-bars]'
+// What the bar keeps clear of where it can choose: the canvas's own tools, and the buttons of the slate's call.
+const TOOLS = '.sb-undo-redo, [data-corner-presence], .slatebox-zoom-slider, [data-corner-dock-item], .sb-add-dock, [data-call-controls]'
 function facilitationRects(root = typeof document === 'undefined' ? null : document) {
   const host = root?.querySelector?.(FACILITATION_BARS)
   // The photo layer's card (PhotoLayer.jsx): there too on a phone, at the foot on a computer.
@@ -167,7 +170,9 @@ export default function StyleBar({
     answering: Boolean(workshop.taking),
   }) : null
 
-  React.useLayoutEffect(() => {
+  const placeNow = React.useRef(null)
+  React.useLayoutEffect(() => { placeNow.current = putBar; putBar() })
+  function putBar() {
     const layer = layerRef.current
     const bar = barRef.current
     const set = (next) => setAt((prev) => (prev?.left === next?.left && prev?.top === next?.top ? prev : next))
@@ -180,7 +185,11 @@ export default function StyleBar({
     const seen = ofDesign && frame?.rect
     if (seen && (seen.right < box.left || seen.left > box.right || seen.bottom < box.top || seen.top > box.bottom)) { set(null); return }
     const size = bar.getBoundingClientRect()
-    const place = (what === 'note' && call?.bar(frame, size)) || placeBar({ frame: what === 'path' ? pathFrame : placed, bar: { width: size.width, height: size.height }, canvas: box, anchorTop, keepClear: facilitationRects() })
+    const beside = what === 'note' ? call?.bar(frame, size) : null
+    const planned = placeBar({ frame: what === 'path' ? pathFrame : placed, bar: { width: size.width, height: size.height }, canvas: box, anchorTop, keepClear: facilitationRects() })
+    let place = planned
+    if (beside === 'none') place = null
+    else if (what === 'note' && kind === 'node') place = barOffWords({ places: [beside, planned], bar: size, canvas: box, ...noteWords(v2, frame.ids[0]), tools: () => [...document.querySelectorAll(TOOLS)].map(boxOf).filter(Boolean) })
     const own = bar.hasAttribute('data-page-bar')
     // (on a phone the bar of what lies on a page comes as low as those controls too, and was under them)
     if (place && (own || (phone && ofDesign))) Object.assign(place, studio.besideControls(place, size, box, cornerControls()))
@@ -193,7 +202,18 @@ export default function StyleBar({
     // Never a NaN place: NaN !== NaN, so set would take it as new on every render and loop (React #185).
     const ok = place && Number.isFinite(place.left) && Number.isFinite(place.top)
     set(ok ? { left: Math.round(place.left - box.left), top: Math.round(place.top - box.top) } : null)
-  })
+  }
+  // As a note's words grow, and when the writing ends.
+  React.useEffect(() => {
+    let frames = []
+    const soon = ({ target }) => {
+      if (!target?.classList?.contains(EDITOR) || frames.length) return
+      const later = (left) => frames.push(requestAnimationFrame(() => { if (left) { later(left - 1); return } frames = []; placeNow.current?.() }))
+      later(1)
+    }
+    for (const type of ['focusin', 'input', 'focusout']) document.addEventListener(type, soon)
+    return () => { frames.forEach(cancelAnimationFrame); for (const type of ['focusin', 'input', 'focusout']) document.removeEventListener(type, soon) }
+  }, [])
   // The vote and ideas bars at the top of the canvas grow and shrink (a vote starts, results come in):
   // place again when they do, so this bar never ends up over Reveal results.
   const [, setClearTick] = React.useState(0)
