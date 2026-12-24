@@ -349,7 +349,7 @@ test('everybody left as the call turned to video, and one comes back just as the
   const method = readFileSync(new URL('../web/app/server/methods/daily.js', import.meta.url), 'utf8')
   assert.match(method, /reason === 'left' && \{ lastJoinAt: call\.lastJoinAt \?\? null \}/)
   assert.match(method, /_id: call\._id, state: 'open', \$or:[^\n]*\$addToSet: \{ participants: key \}, \$set: \{ lastJoinAt: Date\.now\(\) \}/)
-  assert.match(method, /if \(!added\) \{[\s\S]{0,260}huddle-ended/)
+  assert.match(method, /if \(!added\) \{[\s\S]{0,260}if \(late !== true\) return join\.call\(this, \{ shareId, mode \}, true\)\n +throw new Meteor\.Error\('huddle-ended'/)
 })
 
 test('the call changes rooms while the old one is counted, or goes back to voice: not ended either', async () => {

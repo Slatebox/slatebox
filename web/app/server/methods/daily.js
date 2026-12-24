@@ -97,7 +97,8 @@ async function endOpenCall(call, { reason, presenceCount = null, now }) {
   return true
 }
 
-async function join({ shareId, mode } = {}) {
+// late: the call this person was joining ended in that moment, and they are joining (or starting) the next one.
+async function join({ shareId, mode } = {}, late = false) {
   check(mode, Match.Maybe(Match.OneOf('voice', 'video')))
   const { grant, user } = await authorize(shareId)
   const now = Date.now()
@@ -126,7 +127,10 @@ async function join({ shareId, mode } = {}) {
   const added = await HuddleCalls.updateAsync({ _id: call._id, state: 'open', $or: [{ participants: key }, { 'participants.19': { $exists: false } }] }, { $addToSet: { participants: key }, $set: { lastJoinAt: Date.now() } })
   if (!added) {
     // the last one left in this very moment, and the call is over: nobody is let into a call that has ended
-    if (!await HuddleCalls.findOneAsync({ _id: call._id, state: 'open' })) throw new Meteor.Error('huddle-ended', CALL_COPY.justEnded)
+    if (!await HuddleCalls.findOneAsync({ _id: call._id, state: 'open' })) {
+      if (late !== true) return join.call(this, { shareId, mode }, true)
+      throw new Meteor.Error('huddle-ended', CALL_COPY.justEnded)
+    }
     throw new Meteor.Error('huddle-full', CALL_COPY.full)
   }
   let ownKey = null
