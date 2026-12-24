@@ -724,7 +724,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   const learner = learning ? await mountLearner({
     doc, root, canvas, slate, camera, deck, calm, size, options: learnerOptions(learnOptions, slateJSON), goTo: (i, o) => goTo(i, o), current: () => current, noteBoxes: notes.boxes, start,
     beat: () => beatAt, beatsAt, frameOf: (pseudo) => stepTarget(pseudo, { inset, calm }),
-    side: () => side, insets: () => ({ top, inset }), base: (index) => targetFor(index), onTop: (px) => {
+    side: () => side, insets: () => ({ top, inset }), base: (index) => targetFor(index), endFlight: () => flight?.abort(), onTop: (px) => {
       const next = Math.max(0, Math.round(Number(px) || 0))
       if (next === top) return
       top = next
@@ -805,7 +805,7 @@ export function learnerOptions(options, slateJSON) {
  * step n" pill), the smart component boards (only the current stop's take answers), gates, exploring and its keys.
  * Everything it adds to the page is player chrome beside the canvas; nothing it does reaches the slate or its room.
  */
-async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size, options, goTo, current, side, insets, base, onTop, noteBoxes = new Map(), beat = () => 0, beatsAt = null, frameOf = null, start = null }) {
+async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size, options, goTo, current, side, insets, base, endFlight, onTop, noteBoxes = new Map(), beat = () => 0, beatsAt = null, frameOf = null, start = null }) {
   const steps = deck.steps
   const count = steps.length
   const win = doc.defaultView || null
@@ -1659,6 +1659,8 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
        */
       async look(view) {
         if (!view || !(view.width > 0) || !(view.height > 0) || current() < 0) return
+        // (a flight still on its way to the stop ends here: it does not land)
+        endFlight()
         await camera.flyTo({ bbox: view, fill: 1 }, { arc: 'cut', reduced: true })
         matte.hidden = true
         refresh()
