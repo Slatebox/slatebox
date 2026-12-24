@@ -1,4 +1,8 @@
 // Ask Slatebox's conversation, anchored at its foot: where to scroll when it grows.
+import { designHere } from '../../api/common/design/flag.mjs'
+
+/** Where designs are on, the buttons under a reply (Try again, Sign in) count as what there is to choose from: a phone shows them, not half of them. */
+export const buttonsInSight = () => (designHere() ? { 'data-turn-choices': '' } : null)
 
 /**
  * Where to scroll when the newest exchange is taller than the conversation's area (a long reply on a

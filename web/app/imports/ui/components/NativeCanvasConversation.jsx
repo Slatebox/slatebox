@@ -20,6 +20,7 @@ import {loadLibrary} from './library/libraryBus'
 import BoardRules from './workshop/BoardRules'
 import {previewAsksForCards,previewCheck,KEEP_GONE,NOTHING_MADE,previewHeading,previewIsEmpty,previewKeepSentence,previewSaidLine,previewShownLine} from '../../api/common/conversation-preview.mjs'
 import SignInToAsk from './SignInToAsk'
+import {buttonsInSight} from '../common/newestTurn.mjs'
 import {takeAskDraft} from '../../api/client/ask-draft.mjs'
 import {useAtom,useAtomValue,useSetAtom,useStore} from 'jotai'
 import {agentStarterRun,askableAgentsAtom,chatAskAtom,feedbackOpenAtom,huddleEnabled,importDiagramDialog,openChatWithAtom} from '../jotai/atoms'
@@ -811,7 +812,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
     notice={agentLeft && !refusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
     hold={hold} canSubmit={Boolean(text.trim())} submitLabel={design.submitLabel ?? (firstTurn && designHere() ? DOOR?.make : undefined)} placeholder={design.placeholder && !replying ? design.placeholder : replying ? `Reply to ${replying.name}, or @Slatebox` : goal && firstTurn ? goal.placeholder : empty ? (board.library?.mode==='build' ? 'Describe the board, or pick a shape' : designHere() ? DOOR.hint : 'What are you working on?') : agents.some(a=>a.canAsk) ? `Ask anything, or @${agents.find(a=>a.canAsk).name}` : 'Ask anything'} maxLength={goal && firstTurn ? GOAL_ANSWER_MAX : 1200} error={error}
-    extra={!hold && !design.choice && (design.above(value=>ask(value),['sharePresent','intent'].includes(history.at(-1)?.attach?.type)) || <>
+    extra={!hold && !design.choice && (design.above(value=>ask(value),['sharePresent','intent'].includes(history.at(-1)?.attach?.type) || Boolean(history.at(-1)?.signIn || history.at(-1)?.next)) || <>
       {/* Who the next message goes to, after "@name": × hands the conversation back to Slatebox. */}
       {replying && <Box data-replying-to={replying.name} sx={{display:'inline-flex',alignItems:'center',gap:.5,px:1,py:.25,mb:.5,borderRadius:'12px',border:'1px solid',borderColor:plainColor(replying.color, 'divider'),typography:'caption'}}>
         <span>Replying to <b style={{color:plainColor(replying.color)}}>{replying.name}</b></span>
@@ -894,12 +895,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
             : turn.suggestion ? <SuggestionChoice shareId={shareId} actionId={turn.suggestion.actionId} />
             : turn.next?.kind==='pay' ? <PayNotice refusal={turn.next.refusal} from="draft" retry={() => ask(turn.message,{replace:turn.id})} inline ownKey />
             : turn.next?.kind==='signIn' || turn.next?.kind==='chip' ? <Button size="small" data-turn-next={turn.next.kind} onClick={()=>openChip(turn.next.agentId)}>{turn.next.kind==='signIn' ? 'Sign in again' : 'Open its details'}</Button>
-            : turn.next?.kind==='retry' ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
+            : turn.next?.kind==='retry' ? <Box {...buttonsInSight()} sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
               <Button size="small" data-turn-next="retry" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{replace:turn.id,to:turn.next.agentId || 'slatebox'})}>Try again</Button>
               {/* The person's words back in the box, to say it another way (never lost to a failed turn). */}
               <Button size="small" data-turn-next="edit" disabled={Boolean(busy)} onClick={()=>{setText(turn.message);requestAnimationFrame(()=>input.current?.focus())}}>Edit request</Button>
             </Box>
-            : null}>{turn.reply}{turn.signIn && turn===history[history.length-1] && <Box sx={{mt:1}}><SignInToAsk shareId={shareId} words={text.trim() || turn.message} /></Box>}</ChatTurn>}
+            : null}>{turn.reply}{turn.signIn && turn===history[history.length-1] && <Box {...buttonsInSight()} sx={{mt:1}}><SignInToAsk shareId={shareId} words={text.trim() || turn.message} /></Box>}</ChatTurn>}
       </Box>)}
     </Box>}
     {/* The refused request and the refusal, with Pro or a balance as buttons in the message (the same pay sheet); it runs again once paid. */}

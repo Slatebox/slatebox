@@ -35,6 +35,7 @@ import { KEEP_GONE, NOTHING_MADE, drawingHeading, previewCheck, previewIsEmpty, 
 import held from '../../../api/common/design/held.mjs'
 import { NO_TALK } from '../../../api/common/design/no-talk.mjs'
 import SignInToAsk from '../SignInToAsk'
+import { buttonsInSight } from '../../common/newestTurn.mjs'
 import { takeAskDraft } from '../../../api/client/ask-draft.mjs'
 import { proposalWords, settlePreviewTurns } from '../../../api/common/preview-words.mjs'
 import { ANSWER, previewAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
@@ -972,7 +973,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     // moved the message box under every board a computer opened (2026-12-19).
     helperText={access === null && request.trim() ? 'Checking editing access. You can type while you wait.' : undefined}
     prompt={(history.length && isPhone()) || design.selected || design.choice ? null : "What should happen on this slate?"}
-    extra={(!hold && !design.choice && design.above(value => submit(value), Boolean(history.at(-1)?.routed))) || (focus || !hold || replying) && !design.choice && <>
+    extra={(!hold && !design.choice && design.above(value => submit(value), Boolean(history.at(-1)?.routed || history.at(-1)?.retry || history.at(-1)?.signIn))) || (focus || !hold || replying) && !design.choice && <>
       {/* Who the next message goes to, after "@name" or its chip's Ask in chat: × hands the conversation back to Slatebox. */}
       {replying && <Box data-replying-to={replying.name} sx={{ display: 'inline-flex', alignItems: 'center', gap: .5, px: 1, py: .25, mb: .5, borderRadius: '12px', border: '1px solid', borderColor: plainColor(replying.color), typography: 'caption' }}>
         <span>Replying to <b style={{ color: plainColor(replying.color) }}>{replying.name}</b></span>
@@ -1023,8 +1024,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
           : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(turn.opens || turn.catalog || turn.feedback || turn.routed || turn.design || (last && (turn.retry || turn.signIn)) || (last && (turn.adds || turn.boards || turn.choices))) && <>
             {/* A reply about a design: the ones to choose from, or Undo and the way back to the others. */}
             {turn.design && design.under(turn.id)}
-            {last && turn.retry && !busy && <Button size="small" variant="outlined" data-turn-next="retry" sx={{ textTransform: 'none' }} onClick={() => submit(history.findLast(row => row.role === 'user')?.content)}>Try again</Button>}
-            {last && turn.signIn && <SignInToAsk shareId={shareId} words={request.trim() || (history.findLast(row => row.role === 'user')?.content ?? '')} />}
+            {last && turn.retry && !busy && <Button {...buttonsInSight()} size="small" variant="outlined" data-turn-next="retry" sx={{ textTransform: 'none' }} onClick={() => submit(history.findLast(row => row.role === 'user')?.content)}>Try again</Button>}
+            {last && turn.signIn && <Box {...buttonsInSight()}><SignInToAsk shareId={shareId} words={request.trim() || (history.findLast(row => row.role === 'user')?.content ?? '')} /></Box>}
             {/* A routed action's card: the same card Ask Slatebox shows on a plain slate (RoutedIntentCard). */}
             {turn.routed && <RoutedIntentCard routed={turn.routed} shareId={shareId} host={cardHost} context={routedContext}
               onChange={next => settleRouted(index, next)} onSuggestion={actionId => revealSuggestion(shareId, actionId)} />}
