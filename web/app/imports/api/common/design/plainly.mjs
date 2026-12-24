@@ -87,6 +87,9 @@ export function sumSaid(clean, page) {
   }
   // (the first sum after what it is for, with no other sentence between)
   const near = all.filter((one) => { const at = wordAt(one.all, thing); return at >= 0 && at < one.index && !/[.;\n]|[$€£%]/.test(one.all.slice(at, one.index)) })
+  // ("all plants are 30% off", where it says "20% off all plants")
+  const only = all.length === 1 && kindOfSum(sum) === '%' && wordAt(all[0].all.replace(/\s+/g, ' '), thing) > 0 ? all[0] : null
+  if (!near.length && only) return { from: only.text, to: sum, word: true }
   if (near.length !== 1) return null
   const [one] = near, from = one.all.slice(wordAt(one.all, thing), one.index + one.text.length)
   return alone(from, 'u').test(one.all) ? { from, to: from.slice(0, from.length - one.text.length) + sum, word: true } : null

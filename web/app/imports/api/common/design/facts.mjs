@@ -292,6 +292,8 @@ export function readFacts(said, now = new Date()) {
     const none = noDay(words)
     if (none) return { day: { none } }
     const day = dayIn(words, now)
+    // ("the sale ends March 13": the day it starts is another one)
+    if (day && /^(?:end|finish|clos|wrap|is over|are over)/.test(way ?? '')) return null
     if (day) {
       const weekday = new RegExp(`${L}(?:on )?(?:${WEEKDAY}|${SHORT_DAY})${R},?`, 'iu').exec(words)
       const at = words.indexOf(day.said), year = /^,? (20\d\d)(?!\d)/.exec(words.slice(at + day.said.length))?.[1] ?? /20\d\d/.exec(day.said)?.[0] ?? null

@@ -647,7 +647,7 @@ export function createDesignTalk(host) {
     // ("add Sorry!" is Sorry!; what starts with another verb is no line of a page)
     const words = String(message).trim().replace(/[.\s]+$/, '').replace(/["“”]/g, '').replace(/^(?:(?:please|and|also|plus|oh),? )*(?:(?:add|write|put|include|mention)(?: in)? )?(?=\S)/i, ''), ctx = { pages: at.pages, page: page.id, now: host.now?.() ?? new Date() }
     const does = (text) => { const found = matchDesignAction(text, ctx), out = found && run(found.id, found.input, at, found); return Boolean(out?.ops?.length || out?.takes?.length || out?.missing) }
-    const theirs = words.length <= 60 && !/[?\n]/.test(words) && !TO_DO.test(words) && !ABOUT.test(words) && !/ to match$/i.test(words) ? [`add “${words}”`] : []
+    const theirs = words.length <= 60 && !/[?\n]/.test(words) && !TO_DO.test(words) && !ABOUT.test(words) && !/ to match$|(?<!\p{L})(?:logo|bigger|larger|smaller|bolder|brighter|darker|lighter)(?!\p{L})/iu.test(words) ? [`add “${words}”`] : []
     // ("he is turning 6", where nothing says how old: the words that would)
     const [aged] = /(?<!\p{L})(?:turning|turns) \p{L}*\d*(?= |$)/iu.exec(words) ?? []
     if (aged && !/(?<!\p{L})not(?!\p{L})/iu.test(words)) theirs.push(`add “${aged}”`)

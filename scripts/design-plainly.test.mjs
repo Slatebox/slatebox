@@ -47,7 +47,7 @@ test('how old somebody is, a price and how much is off: the one line that says i
     ['lucia', 'she is turning 9', 'Cumple 8 años', 'Cumple 9 años'], ['leeds', 'its her 31st', 'Come to Olivia\'s 30th', 'Come to Olivia\'s 31st'],
     ['leeds', 'the postcode is LS1 5AB', 'The Dog and Duck 14 High Street, Leeds LS1 4AP', 'The Dog and Duck 14 High Street, Leeds LS1 5AB'], ['sale', '20% should be 25%', '20% off all plants', '25% off all plants'], ['sale', 'open till 5', '10 am to 4 pm', '10 am to 5 pm'],
     ['sale', 'change plants to flowers because we have no plants', '20% off all plants', '20% off all flowers'],
-    ['party', 'change the time to half 3 because of the match', 'at 2 pm', 'at 3:30 pm'], ['party', 'his name is Leon', 'Leo', 'Leon'],
+    ['party', 'change the time to half 3 because of the match', 'at 2 pm', 'at 3:30 pm'], ['party', 'his name is Leon', 'Leo', 'Leon'], ['sale', 'the title should be Summer sale', 'Spring sale', 'Summer sale'], ['sale', 'all plants are 30% off', '20% off all plants', '30% off all plants'],
   ]) {
     const w = await opened(which), was = w.all(), out = await w.ask(ask), [gone, there] = changed(was, w.all()), at = `${ask} → ${out?.reply}: ${gone} / ${there}`
     assert.ok(gone.length === 1 && there.length === 1, at)
@@ -62,7 +62,7 @@ test('what it says already is said to be there, and what stands nowhere is added
   assert.match((await (await opened('leeds')).ask('starts at half seven')).reply, /^It says 7\.30pm already/)
   assert.match((await (await opened('leeds')).ask('rsvp to Dave on 07700 900123')).reply, /^“RSVP to Dave on 07700 900123” is on it now/)
   // (two prices: which one is not guessed)
-  for (const [which, ask] of [['bake', 'its $3 now'], ['ageless', 'he is turning 6']]) { const w = await opened(which), before = w.all(); assert.equal(await w.ask(ask), null, ask); assert.deepEqual(w.all(), before, ask) }
+  for (const [which, ask] of [['bake', 'its $3 now'], ['ageless', 'he is turning 6'], ['sale', 'the sale ends March 13'], ['sale', 'the title should be more fun'], ['sale', 'add the word logo'], ['party', 'he is 5 feet tall'], ['party', 'they are 12 people']]) { const w = await opened(which), before = w.all(); assert.equal(await w.ask(ask), null, ask); assert.deepEqual(w.all(), before, ask) }
   assert.deepEqual(party.all(), was)
   const off = await opened('plain'), before = off.all()
   await off.ask('make it 30% off')

@@ -124,7 +124,7 @@ const SAYS = [
   say('ownPhoto', 'page', '(?:put|use|add) (?:our|my|a|one of our|one of my)(?: own)? (?:photo|picture)s? (?:behind (?:it|everything|the words|this)|as the background|in the background)', () => ({ behind: true })),
   say('ownPhoto', 'page', '(?:use|add|put(?: in)?|upload|insert) (?:our|my|his|her|their|one of (?:our|my|his|her|their)|some of (?:our|my|his|her|their))(?: own)? (?:photo|picture)s?(?: (?:on|to|in|for) (?:it|this|the page|here))?'),
   // a logo is a picture they have, never the words "our logo"
-  say('ownPhoto', 'page', `(?:use|add|put(?: in)?|place|include|upload|insert|show) (?:our|my|his|her|their|the) (?:[\\p{L}'’-]+ ){0,2}logo(?: (?:on|to|in|at|onto|for) (?:it|this|there|here|(?:the|a|this) .{2,40}))?`, () => ({ logo: true })),
+  say('ownPhoto', 'page', `(?:use|add|put(?: in)?|place|include|upload|insert|show) (?:our|my|his|her|their|the) (?!words? |text )(?:[\\p{L}'’-]+ ){0,2}logo(?: (?:on|to|in|at|onto|for) (?:it|this|there|here|(?:the|a|this) .{2,40}))?`, () => ({ logo: true })),
   say('findPicture', 'page', '(?:find|look for|search for|get)(?: me| us)? (?:an? |some )?(?:picture|photo|image)s? (?:of|with|showing) (?<query>.{2,60})', ({ query }) => ({ query })),
   say('check', 'page', '(?:is (?:it|this|this page|the page|everything) (?:ready|ok|okay|good|right|fine)(?: (?:to (?:print|send|post|share|go)|for (?:print(?:ing)?|the printer)))?|check (?:it|this|this page|the page|the design|my design|for (?:problems|mistakes))|(?:is )?(?:anything|something) wrong(?: with (?:it|this))?|does everything fit|can (?:people|you|everyone) read (?:it|everything)|will (?:it|this) print (?:well|ok|okay|right))'),
   say('print', 'page', '(?:get|make) (?:it|this|this page|the page|them) (?:ready to print|ready for (?:the printer|print(?:ing)?)|print[- ]ready)|print (?:it|this|this page|them)|a (?:print|printer[\'’]?s) file', () => ({})),
@@ -175,6 +175,8 @@ const SAYS = [
   }),
   // a dish's price: "make the lamb 24", "soup is $10", "the bread costs 5"
   say('words', 'words', '(?:(?:make|change|set|put) )?(?<dish>[^"“”\\d]{2,60}?)(?:[\'’]s)?(?: price)?(?: (?:is|are|costs?|to|at|for|now))* (?<price>[$€£]? ?\\d{1,4}(?:[.,]\\d{1,2})?)', ({ dish, price }, ctx) => priceOf(dish, price, ctx)),
+  // "the title should be Summer sale"
+  say('words', 'words', '(?:the|our|my) (?:title|headline|heading) (?:(?<says>should (?:say|read)|needs to say|has to say|must say)|should be|is|has to be) (?<p>[^"“”]{2,80})', ({ says, p }) => (/^(?:not|too|so|very|more|less|a (?:bit|little|lot)|in|on|at|under|above|below)(?!\p{L})/iu.test(p) || !says && !/\p{Lu}/u.test(p) ? null : { thing: 'the headline', to: p.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()), whole: true })),
   // "his name is Samuel", where the design has a place for one name
   say('words', 'words', "(?:his|her|their|the|(?:the|our|my) [\\p{L}]+['’]s) name (?:is|should be|has to be)(?: actually| now)? (?<p>[^\"“”]{1,60})", ({ p }, ctx) => (/^(?:wrong|too|not|on|in|missing|bigger|spelled|spelt|misspelled)(?!\p{L})/iu.test(p) || pageOfCtx(ctx)?.parts.filter((o) => /^name$/i.test(o.partName ?? '') && wordsOf(o)).length !== 1 ? null : { thing: 'the name', to: p.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()), whole: true })),
   // "he is turning 6", "it's 30% off now", "cookies are $3": the one place that says so (plainly.mjs)
