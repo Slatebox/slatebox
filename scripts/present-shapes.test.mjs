@@ -268,6 +268,18 @@ test('on a phone a flat step cuts no name in its drawing: each is whole on the s
   }
 })
 
+test('in a copy that was opened in the editor every name still lies on the floor it names', async () => {
+  // the canvas makes a note as tall as its words need: measured, a line is 1.6 times its size and 7 more
+  const { solidEngine } = await import(createRequire(new URL('../web/app/package.json', import.meta.url)).resolve('slateboxjs/solid')), engine = solidEngine()
+  const floorsOf = async (slate) => Object.fromEntries((await engine.build({ slate })).layers.flatMap(({ id: floor, noteIds }) => noteIds.map((id) => [id, floor])))
+  for (const [slug, { slate, deck }] of TALKS) {
+    if (!deck.steps.some((step) => step.lift?.move === 'layers')) continue
+    const opened = structuredClone(slate)
+    for (const { options: o } of opened.nodes) if (o.text) o.height = Math.max(o.height, Math.ceil(o.text.split('\n').length * o.fontSize * 1.6 + 7))
+    assert.deepEqual(await floorsOf(opened), await floorsOf(slate), slug)
+  }
+})
+
 test('on a phone the words of a flat step stand over the drawing, whole on the screen, and nowhere else are they moved', () => {
   const phone = { w: 390, h: 844 }
   for (const [slug, { slate, deck }] of TALKS) {

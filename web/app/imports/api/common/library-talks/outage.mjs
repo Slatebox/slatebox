@@ -8,8 +8,9 @@ const G = '#0A0F14', STEEL = '#24333F', MID = '#3C5464', ICE = '#7FD6E8', RED = 
 
 export function outage() {
   const w = talk({ name: 'outage', title: '47 minutes', summary: 'An incident review: four diagrams, stacked, and the one line that runs through them.', ground: G, ink: FOG, font: 'IBM Plex Mono', form: 'slab', kickerColor: '#FF8D80' })
-  // four floors, each with its own outline, laid out like sheets of a drawing
-  const floor = (id, d, name, x, y, fill = '#1B2A36') => { w.path('floor-' + id, d, { fill, t: 8, as: 'floor plate' }); w.text('floor-name-' + id, x, y, 300, 30, name, { size: 30, weight: 700, color: '#8FB0BF', kind: 'flat', ax: 'left', b: 9 }); }
+  // four floors, each with its own outline, laid out like sheets of a drawing; a name's note is as tall as the canvas
+  // makes it when a copy is opened, or it would reach over the edge of its floor and stay on the ground
+  const floor = (id, d, name, x, y, fill = '#1B2A36') => { w.path('floor-' + id, d, { fill, t: 8, as: 'floor plate' }); w.text('floor-name-' + id, x, y - 13, 300, 56, name, { size: 30, weight: 700, color: '#8FB0BF', kind: 'flat', ax: 'left', b: 9 }); }
   floor('roof', poly([[40, 40], [770, 40], [770, 330], [650, 330], [650, 400], [40, 400]]), 'ROOF', 58, 354)
   floor('hall', poly([[840, 46], [1500, 46], [1560, 110], [1560, 406], [840, 406]]), 'HALL 2', 858, 360)
   floor('rack', poly([[840, 470], [1520, 470], [1570, 520], [1570, 840], [840, 840]]), 'ROW C', 858, 794)
