@@ -17,7 +17,7 @@ export const CONTEXT_LEVELS = ['request', 'selection', 'slate']
 export const CONTEXT_LIMITS = Object.freeze({ notes: 60, noteChars: 300, requestChars: 1000 })
 
 const SCRUB = [
-  [/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email removed]'],
+  [/[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,255}\.[A-Z]{2,}/gi, '[email removed]'],
   [/\b(?:sk|pk|rk|ghp|gho|ghs|xox[abprs]|AKIA|AIza)[-_A-Za-z0-9]{12,}\b/g, '[key removed]'],
   [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}\b/g, '[token removed]'],
   [/\b[A-Fa-f0-9]{32,}\b/g, '[key removed]'],

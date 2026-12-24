@@ -27,6 +27,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - A very wide drawing opens at its beginning, at a size you can read. Fit to screen shows all of it.
 - The agent is told about searched pictures only when your slate can have them.
 - Asking a new slate for exact notes and lines gets a drawing again. Before, it ended with one empty note.
+- Security fixes: update as soon as you can.
 
 ## [2.70.17] - 2026-12-24
 

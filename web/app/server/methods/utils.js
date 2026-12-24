@@ -1,7 +1,6 @@
 // methods.js
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
-import { optimize } from '../common/svgo.cjs'
 import { drawPicture } from '../common/picture-worker.mjs'
 import { turns } from '../common/picture-turns.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
@@ -63,15 +62,6 @@ method[CONSTANTS.methods.utils.base64StringFromRemoteUrl] = async (opts) => {
   }
   if (Buffer.byteLength(base64) < 10 * 1024 * 1024) base64Cache.set(cacheKey, base64)
   return base64
-}
-
-method[CONSTANTS.methods.utils.optimizeSVG] = async (svg) => {
-  check(svg, String)
-  const user = await Meteor.userAsync()
-  if (user && svg.length <= 2 * 1024 * 1024) {
-    return optimize(svg).data
-  }
-  return null
 }
 
 // Whether a public https address answers. Private, loopback and metadata addresses are never asked.

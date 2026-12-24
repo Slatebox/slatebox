@@ -3,7 +3,7 @@
 // boot ("Cannot find module 'svgo'", small train 5, 2026-12-04). The loader resolves svgo with Node's own
 // resolver from the bundle's programs/server/npm. These tests keep every server import on the loader, load it
 // the way a Meteor bundle does (serverDir set, svgo only under <serverDir>/npm/node_modules), and pin the
-// svgo 4 default that changes user SVGs (utils.optimizeSVG keeps viewBox and <title>).
+// svgo 4 default that changes a drawing (viewBox and <title> are kept).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { globSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
@@ -31,7 +31,7 @@ test('server code takes svgo only from server/common/svgo.cjs', () => {
   const direct = /^\s*import\s[^'"]*['"]svgo(\/[^'"]*)?['"]|require\(\s*['"]svgo(\/[^'"]*)?['"]\s*\)|import\(\s*['"]svgo/m
   const offenders = files.filter(f => join(app, f) !== LOADER && direct.test(readFileSync(join(app, f), 'utf8')))
   assert.deepEqual(offenders, [], 'import optimize from server/common/svgo.cjs instead (Meteor cannot resolve svgo 4)')
-  for (const f of ['server/methods/utils.js', 'server/methods/nounProject.js', 'server/shapes/icon-search.mjs']) {
+  for (const f of ['server/methods/nounProject.js', 'server/shapes/icon-search.mjs']) {
     assert.match(readFileSync(join(app, f), 'utf8'), /import \{ optimize \} from '\.\.\/common\/svgo\.cjs'/, f)
   }
 })
@@ -59,7 +59,7 @@ test('in a Meteor bundle the loader reads svgo from <serverDir>/npm/node_modules
   assert.throws(() => loadFresh(), /Cannot find module 'svgo'/)
 })
 
-test('svgo 4 keeps a user SVG\'s viewBox and <title> (utils.optimizeSVG)', () => {
+test('svgo 4 keeps a drawing\'s viewBox and <title>', () => {
   delete globalThis.__meteor_bootstrap__
   const { optimize } = loadFresh()
   const out = optimize('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 10 10"><title>Logo</title><rect x="1" y="1" width="2" height="2"/></svg>').data

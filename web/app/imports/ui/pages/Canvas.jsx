@@ -1256,22 +1256,6 @@ export default function Canvas() {
         }
         get()
       },
-      onOptimizeSVG: (svg, cb) => {
-        async function get() {
-          try {
-            // console.log("optimizing", svg);
-            const optimized = await Meteor.callAsync(
-              CONSTANTS.methods.utils.optimizeSVG,
-              svg
-            )
-            // console.log("optimized", optimized);
-            cb(null, optimized)
-          } catch (err) {
-            cb(err)
-          }
-        }
-        get()
-      },
       isReadOnly: () => Boolean(accessLevel.current.isReadOnly || phoneViewRef.current),
       isCommentOnly: () => !phoneViewRef.current && Boolean(accessLevel.current.isCommentOnly),
       // A note's link to another slate opens it here, in this tab (SlateTrail.jsx); web links as before.

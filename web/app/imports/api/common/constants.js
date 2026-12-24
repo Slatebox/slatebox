@@ -582,7 +582,6 @@ const CONSTANTS = {
     },
     utils: {
       base64StringFromRemoteUrl: 'utils.base64StringFromRemoteUrl',
-      optimizeSVG: 'utils.optimizeSVG',
       getCloudLink: 'utils.getCloudLink',
       urlExists: 'utils.urlExists',
     },
