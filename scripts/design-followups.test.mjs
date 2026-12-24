@@ -281,6 +281,17 @@ test('what nobody read changes nothing, says what can be said, and goes back in 
     assert.equal((await w.talk.refused({ error: 'guest' }, ask, { turn: 't' })).reply, out.reply, at)
   }
 })
+test('said while some wait to be chosen, a change is for the page they were made from, not the one whose edge is in sight', async () => {
+  const w = await opened('full-bloom'), pages = readPages(w.nodes()), other = pages.find(({ id }) => id !== w.page), sizes = (id) => readPages(w.nodes()).find((one) => one.id === id).parts.filter(wordsOf).map(({ fontSize }) => fontSize)
+  assert.ok(other, 'two pages')
+  await w.ask('make it warmer')
+  w.host.pageInView = () => other.id // the view is on the three, with a strip of the other page at its edge
+  const was = [sizes(w.page), sizes(other.id)]
+  await w.ask('make the names smaller')
+  assert.notDeepEqual(sizes(w.page), was[0])
+  assert.deepEqual(sizes(other.id), was[1])
+})
+
 test('two people at once: each one’s change lands on the slate as it is by then, and neither loses the other’s', async () => {
   const w = await opened('reef-knot'), other = createDesignTalk({ ...w.host, memory: {} })
   await Promise.all([w.ask('it starts at 7'), other.answer('change the place to The Mill', { turn: 'o1' })])
