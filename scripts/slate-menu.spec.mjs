@@ -207,6 +207,8 @@ test('by keyboard: Right goes in, Left and Escape come back, letters find a line
   // the first line, off as it is, has the focus and shows its reason
   await expect(line(page, 'Vote and timer')).toBeFocused()
   await expect(page.getByRole('tooltip')).toHaveText(ALONE)
+  // beside the menu, also when the keys were quicker than the menu's opening
+  await expect.poll(async () => { const [panel, first] = [await sub(page, 'Run a session').boundingBox(), await menu(page).boundingBox()]; return Math.abs(panel.x - (first.x + first.width)) }).toBeLessThan(12)
   await shot(page, 'keyboard-off-line')
   await key('Enter')
   await expect(line(page, 'Vote and timer')).toBeFocused()

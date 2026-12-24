@@ -30,6 +30,7 @@ export default function HeaderSubmenu({ lines, line, sheet, menu, onKeyDown, aut
   if (was !== open) { setWas(open); if (open) setAt(null) }
   const listRef = useRef(null)
   const panelRef = useRef(null)
+  const popperRef = useRef(null)
   const waiting = useRef(null)
   const pointer = useRef(null)
   // the group whose line takes the keyboard back once the submenu is gone
@@ -46,6 +47,14 @@ export default function HeaderSubmenu({ lines, line, sheet, menu, onKeyDown, aut
     setAt(key ? { key, keys } : null)
   }
   useLayoutEffect(() => { if (backTo.current) { groupLine(backTo.current)?.focus(); backTo.current = null } }, [at])
+  // Opened while the menu itself still grows (a quick Enter and Right): placed again once the menu stands.
+  useEffect(() => {
+    const layer = !sheet && openKey && listRef.current?.closest('[role="presentation"]')
+    if (!layer) return undefined
+    const place = () => popperRef.current?.update()
+    layer.addEventListener('transitionend', place)
+    return () => layer.removeEventListener('transitionend', place)
+  }, [sheet, openKey])
   const goSoon = (key) => {
     if (waiting.current?.key === key) return
     wait()
@@ -100,7 +109,7 @@ export default function HeaderSubmenu({ lines, line, sheet, menu, onKeyDown, aut
           {icon(one.icon)}<ListItemText primary={one.label} /><ChevronRight aria-hidden="true" sx={{ fontSize: 20, ml: 1.5, mr: -.5, opacity: .7 }} />
         </MenuItem>))}
     </MenuList>
-    {!sheet && openKey && <Popper open role="none" placement="right-start" anchorEl={() => groupLine(openKey)} sx={{ zIndex: 1 }}
+    {!sheet && openKey && <Popper open popperRef={popperRef} role="none" placement="right-start" anchorEl={() => groupLine(openKey)} sx={{ zIndex: 1 }}
       // (no role of its own: MUI's is a tooltip's) inside the menu's own layer, so it is part of what is open to a screen reader, and not cut off by the menu's scrolling
       container={() => listRef.current.closest('[role="presentation"]')} modifiers={BESIDE}>
       <Paper ref={panelRef} elevation={8} onPointerEnter={wait} onPointerLeave={onPointerLeave}
