@@ -29,6 +29,7 @@ const HOOKED = {
 
 // Kept when a slate goes, and why.
 const KEPT = {
+  'what a tab signed in through a deleted team\'s sign-on hears at its next sign-in: a token\'s hash and a sentence, gone after 30 days': ['endedSessions'],
   'Cloud campaign configuration, independent of any slate': ['tipCampaignSettings', 'tipFeatureCatalog'],
   'account email and tip history expires after 90 days or on account removal; links check ownership again': ['outboundMail', 'personalizedTips'],
   'archive access logs expire after 90 days, receipt replay tokens after an hour': ['outboundMailViews', 'outboundMailEvents'],

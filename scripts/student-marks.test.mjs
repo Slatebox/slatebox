@@ -99,8 +99,10 @@ test('every path that deletes an account marks first, before anything of the stu
   const teams = read('methods/organizations.js')
   const marks = [...teams.matchAll(/if \(isStudentAccount\(user\)\) await markTouchedBy\(user\._id\)/g)].map((m) => m.index)
   const deletes = [...teams.matchAll(/await deleteSlatesForGood\(/g)].map((m) => m.index)
-  assert.equal(marks.length, 2, 'both team deletions')
-  assert.ok(marks[0] < deletes[0] && marks[1] < deletes[1] && marks[1] > deletes[0])
+  // one team deletion: it keeps the account (2026-12-24), and marks before the owner's slates in it go
+  assert.equal(marks.length, 1, 'the team deletion')
+  assert.equal(deletes.length, 1)
+  assert.ok(marks[0] < deletes[0])
 })
 
 test('the mark is in no answer: every read through the slates collection leaves it out, and the team export too', () => {

@@ -309,7 +309,7 @@ test('no slate document is removed anywhere else: every delete for good goes thr
   assert.match(readFileSync(join(REPO, 'web/app/server/team-export/meteor.js'), 'utf8'), /recordDeleted: \(rows\) => deletedSlates\.record\(rows\),/)
   // the paths that used to remove slates directly now delete them through the record
   const read = (path) => readFileSync(join(REPO, 'web/app/server', path), 'utf8')
-  for (const [path, calls] of [['methods/team-member-slates.js', 1], ['methods/organizations.js', 2], ['methods/users.js', 1], ['roster/student-removal.mjs', 1]]) {
+  for (const [path, calls] of [['methods/team-member-slates.js', 1], ['methods/organizations.js', 1], ['methods/users.js', 1], ['roster/student-removal.mjs', 1]]) {
     assert.equal(read(path).match(/await deleteSlatesForGood\(/g)?.length, calls, path)
   }
   // a roster account's removal is handed the record's own (roster/student-removal.mjs)
