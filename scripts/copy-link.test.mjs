@@ -1,11 +1,11 @@
-// Copy link on a slate (growth tick 29): on the owner's private slate it opens Share at its copy step (Copy edit link,
-// Copy view link, saying the slate becomes unlisted), so the link sent opens; everywhere else it copies a link that
-// opens (the Share dialog's own link where the owner has one). imports/api/common/copy-link.mjs, CanvasToolbar.jsx,
+// A slate's link (growth tick 29), one place for each person: the owner's is Share, which on their private slate opens at
+// its copy step from the Private chip (Copy edit link, Copy view link, saying the slate becomes unlisted), so the link
+// sent opens; anyone else's Copy link copies the address. imports/api/common/copy-link.mjs, CanvasToolbar.jsx,
 // SlateSharing.jsx, the walkthrough link copies.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { COPY_LINK_WORDS, COPY_SOURCE, copiedWords, copyLinkPlan, ownLinkKey, slateLinkUrl } from '../web/app/imports/api/common/copy-link.mjs'
+import { COPY_LINK_WORDS, COPY_SOURCE, copiedWords, copyLinkPlan, slateLinkUrl } from '../web/app/imports/api/common/copy-link.mjs'
 import { SHARE_SOURCES, stepSource } from '../web/app/imports/api/common/growth.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -13,7 +13,7 @@ const PRIVATE = { isPrivate: true, isUnlisted: false, isPublic: false }
 const UNLISTED = { isPrivate: false, isUnlisted: true, isPublic: false }
 const PUBLIC = { isPrivate: false, isUnlisted: false, isPublic: true }
 
-test('copyLinkPlan: the owner\'s private slate opens Share; anyone else on a private slate is told; the rest copy', () => {
+test('copyLinkPlan: the owner\'s private slate opens Share at its copy step; anyone else on a private slate is told; the rest copy', () => {
   assert.equal(copyLinkPlan({ owner: true, privacy: PRIVATE }), 'share')
   assert.equal(copyLinkPlan({ owner: false, privacy: PRIVATE }), 'copy-private')
   for (const privacy of [UNLISTED, PUBLIC]) {
@@ -27,29 +27,9 @@ test('copyLinkPlan: the owner\'s private slate opens Share; anyone else on a pri
   assert.equal(copyLinkPlan(), 'copy')
 })
 
-test('ownLinkKey: the Share dialog\'s own link for an unlisted or public slate, never a teammate\'s or a private one', () => {
-  const general = { _id: 's1', slateId: 's1', type: 'unlisted', accessKey: 'Key12345', slateAccessPermissionId: 'EDIT' }
-  const member = { _id: 'private_u2_s1', slateId: 's1', type: 'private', userId: 'u2', accessKey: 'Mem12345' }
-  const other = { _id: 's2', slateId: 's2', type: 'unlisted', accessKey: 'Oth12345' }
-  assert.equal(ownLinkKey([member, other, general], 's1', 'unlisted'), 'Key12345')
-  // the link must be of the slate's visibility: a public slate does not hand out an old unlisted key
-  assert.equal(ownLinkKey([general], 's1', 'public'), null)
-  assert.equal(ownLinkKey([{ ...general, type: 'public' }], 's1', 'public'), 'Key12345')
-  // an older general link row (not keyed by the slate id) still counts
-  assert.equal(ownLinkKey([{ _id: 'x', slateId: 's1', type: 'unlisted', accessKey: 'Old12345' }], 's1', 'unlisted'), 'Old12345')
-  // a private slate, a teammate's own grant, nothing held, bad input: no key
-  assert.equal(ownLinkKey([general], 's1', 'private'), null)
-  assert.equal(ownLinkKey([member], 's1', 'unlisted'), null)
-  assert.equal(ownLinkKey([], 's1', 'unlisted'), null)
-  assert.equal(ownLinkKey(null, 's1', 'unlisted'), null)
-  assert.equal(ownLinkKey([general], null, 'unlisted'), null)
-})
-
-test('slateLinkUrl: the slate\'s own /canvas/<key> link where there is one, else the address', () => {
+test('slateLinkUrl: the address the page was opened by', () => {
   const href = 'https://app.slatebox.com/canvas/abc123'
-  assert.equal(slateLinkUrl({ accessKey: 'Key12345', href, origin: 'https://app.slatebox.com' }), 'https://app.slatebox.com/canvas/Key12345')
-  assert.equal(slateLinkUrl({ accessKey: null, href, origin: 'https://app.slatebox.com' }), href)
-  assert.equal(slateLinkUrl({ accessKey: '../x', href, origin: 'https://app.slatebox.com' }), href)
+  assert.equal(slateLinkUrl({ href, origin: 'https://app.slatebox.com' }), href)
 })
 
 test('the words: say the slate becomes unlisted and who can open it; plain, US spelling, no "AI"', () => {
@@ -72,18 +52,20 @@ test('menu-copy is a known share source, counted with a first share', () => {
   assert.equal(stepSource('invite', 'menu-copy'), null)
 })
 
-test('the slate menu: Copy link plans first; on the owner\'s private slate it opens Share at its copy step', () => {
+test('one place for each person: the owner\'s is Share, at its copy step from the Private chip; anyone else copies the address', () => {
   const bar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
   assert.match(bar, /const copyPlan = copyLinkPlan\(\{ owner, privacy \}\)/)
-  assert.match(bar, /if \(copyPlan === 'share'\) \{ setShareAsk\(COPY_SOURCE\); openShare\(\); return \}/)
-  // never the bare address where the owner has a link of their own; the address otherwise
-  assert.match(bar, /slateLinkUrl\(\{ accessKey: ownKey, href: window\.location\.href, origin: window\.location\.origin \}\)/)
+  // the chip beside the name opens Share, on the owner's private slate at its copy step
+  assert.match(bar, /const openVisibility = \(\) => \{\n\s*if \(copyPlan === 'share'\) setShareAsk\(COPY_SOURCE\)\n\s*openShare\(\)\n\s*\}/)
+  assert.match(bar, /\(sharer\n\s*\? <ButtonBase className="sb-board-privacy" onClick=\{openVisibility\}/)
+  // anyone else: the header's button where there is one, the slate menu's line where there is none, never both, never the owner
+  assert.match(bar, /const linkInHeader = Boolean\(!narrow && !owner && slate && \(privacy\.isPublic \|\| privacy\.isUnlisted\)\)/)
+  assert.match(bar, /\{linkInHeader && <Button [^>]*startIcon=\{<LinkIcon \/>\} onClick=\{copyLink\}>Copy link<\/Button>\}/)
+  assert.match(bar, /!owner && !linkInHeader && \{ key: 'link', label: 'Copy link', icon: <LinkIcon \/>, run: copyLink \}/)
+  assert.match(bar, /slateLinkUrl\(\{ href: window\.location\.href, origin: window\.location\.origin \}\)/)
   assert.match(bar, /copyPlan === 'copy-private' \? COPY_LINK_WORDS\.privateCopied : COPY_LINK_WORDS\.copied/)
   // the old dead copy of the address on every slate is gone
   assert.doesNotMatch(bar, /navigator\.clipboard\.writeText\(window\.location\.href\)/)
-  // one item on a wide screen and in a phone's slate sheet (the same list), and the header's button runs the same copy
-  assert.match(bar, /\{ key: 'link', label: 'Copy link', hint: copyPlan === 'share' \? [^,]+, icon: <LinkIcon \/>, run: copyLink \}/)
-  assert.match(bar, /startIcon=\{<LinkIcon \/>\} onClick=\{copyLink\}>Copy link<\/Button>/)
 })
 
 test('the Share dialog\'s copy step: one press makes the unlisted link, copies it, says so, counted as menu-copy', () => {

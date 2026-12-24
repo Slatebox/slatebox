@@ -46,30 +46,34 @@ import CreativeSlate from './CreativeSlate'
 import AccountMenu, { Avatar, displayName, useSaveYourWork } from './AccountMenu'
 import { useUnreadNotifications, unreadColor } from './unreadNotifications'
 import HeaderMenu from './HeaderMenu'
+import HeaderSubmenu from './HeaderSubmenu'
+import { WAITS, slateMenuLines, waitsForOthers } from '../common/slateMenu.mjs'
 import { useLivePresentation } from './presentations/useLivePresentation'
 import { useWalkthroughs } from './walkthroughs/useWalkthroughs'
 import { presentTarget } from './presentations/presentTarget.mjs'
 import { CreativeStates } from '../../api/client/creativeSlateStates'
 import copySlate from '../../api/client/copySlate'
-import { SlateAccess, Slates } from '../../api/common/models'
-import { COPY_LINK_WORDS, COPY_SOURCE, copyByHand, copyLinkPlan, ownLinkKey, projectLinkOf, slateLinkUrl } from '../../api/common/copy-link.mjs'
+import { Slates } from '../../api/common/models'
+import { COPY_LINK_WORDS, COPY_SOURCE, copyByHand, copyLinkPlan, projectLinkOf, slateLinkUrl } from '../../api/common/copy-link.mjs'
 import { copyAllowed } from '../../api/common/viewer-copy.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog } from '../jotai/atoms'
+import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateRoom } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
 import { PHONE_MORE_TOOLS, openMadeSlateEditing } from '../common/phoneView.mjs'
 import FeedbackButton from './feedback/FeedbackButton'
 import { studentHere } from './billing/pay/pay-env'
-import { votingSetupOpen } from './voting/VotingBar'
-import { ideasSetupOpen } from './ideas/IdeasBar'
+import { SlateVoteViews, votingSetupOpen } from './voting/VotingBar'
+import { SlateIdeaViews, ideasSetupOpen } from './ideas/IdeasBar'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import usePlaceItems, { PLACE_GROUP_HEADING } from '../common/usePlaceItems'
 import { enterpriseSlots } from '../../api/client/enterprise-slots.mjs'
 import { chatReturnAsk } from '../../api/common/chat-intents/chat-return.mjs'
 import SyncIcon from '@mui/icons-material/Sync'
+import Groups from '@mui/icons-material/Groups'
+import SwapVert from '@mui/icons-material/SwapVert'
 import QrCode2 from '@mui/icons-material/QrCode2'
 import Poll from '@mui/icons-material/Poll'
 import SchoolOutlined from '@mui/icons-material/SchoolOutlined'
@@ -108,6 +112,28 @@ const peerName = p => p.userName
 // bar sits after the name (the whole of it from 1000px wide, one Builder button below that).
 // What the slate menu leaves off on a phone (phoneView.mjs): tools built for a larger screen.
 const LARGER_SCREEN_ITEMS = new Set(['vote', 'ideas', 'linear', 'import', 'embed'])
+// The marks of the slate menu's submenus (slateMenu.mjs).
+const GROUP_ICONS = { session: <Groups />, versions: <History />, files: <SwapVert />, connect: <HubOutlined />, copies: <ContentCopy /> }
+const everySecond = (told) => { const id = setInterval(told, 1000); return () => clearInterval(id) }
+const never = () => () => {}
+// (the reason keeps its full contrast)
+const OFF_LINE = { cursor: 'default', '&:hover': { bgcolor: 'transparent' }, '& .MuiListItemIcon-root, & .MuiListItemText-primary': { opacity: .45 } }
+
+// What the tools for a group read while a menu is open: is the slate's room up, does a round or a timer already run.
+// → waits(key): why that tool waits, or null. Once on, a tool stays on until the menu closes.
+function useGroupTools({ open, shareId, others, owner }) {
+  const room = useAtomValue(slateRoom)
+  const connected = useSyncExternalStore(open ? everySecond : never, () => open && room.up())
+  const running = useTracker(() => {
+    if (!open || !shareId) return {}
+    const vote = SlateVoteViews.findOne(shareId, { fields: { round: 1, timer: 1 } })
+    return { vote: Boolean(vote?.round || vote?.timer), ideas: Boolean(SlateIdeaViews.findOne(shareId, { fields: { round: 1 } })?.round) }
+  }, [open, shareId])
+  const wasOn = useRef({})
+  const waits = (key) => waitsForOthers({ others, connected, owner, running: running[key], wasOn: wasOn.current[key] })
+  useEffect(() => { wasOn.current = open ? Object.fromEntries(['vote', 'ideas', 'everyone'].map((key) => [key, !waits(key)])) : {} })
+  return waits
+}
 
 export default function CanvasToolbar({ slate, title: appTitle, privacy: appPrivacy, user, manage, busy, huddle, navOpen, onOpenNav, onSettings, onOutput, onHistory, onShare, onRename }) {
   const { pathname } = useLocation()
@@ -123,6 +149,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   const navigate = useNavigate()
   const theme = useTheme()
   const narrow = useMediaQuery('(max-width:999.98px)')
+  const noHover = useMediaQuery('(hover: none)')
   const [projection, setProjection] = useState(null)
   const setPresentOpen = useSetAtom(isPresentOpen)
   const [told, setTold] = useState('')
@@ -252,23 +279,19 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     setChatAsk({ text: chatBack.text, nonce: Date.now() })
   }, [chatBack?.text, Boolean(slate), importsReady])
 
-  // Copy link (copy-link.mjs): a link that opens for whoever it is sent to. On the owner's private slate the address
-  // opens for nobody else, so Copy link opens Share at its copy step (Copy edit link, Copy view link: the slate becomes
-  // unlisted, and Share says so). Otherwise it copies the Share dialog's own link where the owner has one (a
-  // password-protected link asks for its password; the bare address would not), or the address, saying on a private
-  // slate who it opens for. The same from the slate menu on a wide screen and from a phone's slate sheet.
+  // The slate's link (copy-link.mjs) has one place for each person. The owner's is Share, which knows the link that opens
+  // (a password, view or edit); on their private slate the chip beside the name opens it at its copy step (Copy edit link,
+  // Copy view link: the slate becomes unlisted, and Share says so). Anyone else copies the address here, told on a private
+  // slate who it opens for: by the header's button, or by the slate menu's line where the header has none.
   const setShareAsk = useSetAtom(shareDialogAsk)
   const copyPlan = copyLinkPlan({ owner, privacy })
-  const linkType = privacy.isPublic ? 'public' : privacy.isUnlisted ? 'unlisted' : 'private'
-  // the slate's rows by slate (server/publications.js): a link a handover or import left under another id is the owner's too
-  const ownKey = useTracker(() => {
-    if (!owner || !slate?.options?.id || linkType === 'private') return null
-    Meteor.subscribe(CONSTANTS.publications.slateAccess, { slateId: slate.options.id })
-    return ownLinkKey(SlateAccess.find({ slateId: slate.options.id }, { fields: { slateId: 1, userId: 1, accessKey: 1, type: 1 } }).fetch(), slate.options.id, linkType)
-  }, [owner, slate?.options?.id, linkType])
+  const linkInHeader = Boolean(!narrow && !owner && slate && (privacy.isPublic || privacy.isUnlisted))
+  const openVisibility = () => {
+    if (copyPlan === 'share') setShareAsk(COPY_SOURCE)
+    openShare()
+  }
   async function copyLink() {
-    if (copyPlan === 'share') { setShareAsk(COPY_SOURCE); openShare(); return }
-    const url = slateLinkUrl({ accessKey: ownKey, href: window.location.href, origin: window.location.origin })
+    const url = slateLinkUrl({ href: window.location.href, origin: window.location.origin })
     // opened by its project's link: a private slate's own address does not open for others, so that link is offered beside
     // it, as a choice of its own (it opens the whole project)
     const projectLink = projectLinkOf(window.location.search, window.location.origin)
@@ -276,7 +299,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
       await navigator.clipboard.writeText(url)
       if (copyPlan === 'copy-private' && projectLink) { setTold(COPY_LINK_WORDS.projectCopied); setProjectLinkOffer(projectLink); return }
       setTold(copyPlan === 'copy-private' ? COPY_LINK_WORDS.privateCopied : COPY_LINK_WORDS.copied)
-    } catch { setTold(url === window.location.href ? COPY_LINK_WORDS.manual : projectLink ? copyByHand(url) : COPY_LINK_WORDS.shareToCopy) }
+    } catch { setTold(url === window.location.href ? COPY_LINK_WORDS.manual : copyByHand(url)) }
   }
   const [projectLinkOffer, setProjectLinkOffer] = useState(null)
   async function copyProjectLink() {
@@ -327,29 +350,33 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   }
 
   const closeSlateMenu = () => setSlateMenu(null)
+  const waits = useGroupTools({ open: Boolean(slateMenu || presentMenu), shareId: slate?.shareId ?? route, others, owner })
+  // Who may see which line is decided here, line by line; where a line stands is slateMenu.mjs. `off` is why a line cannot
+  // be used now, in words (it stays in reach and says so), or null.
+  const working = busy ? WAITS.busy : null
   const allSlateItems = [
     manage && { key: 'rename', label: 'Rename', icon: <Edit />, run: () => { afterSlateMenu.current = startRename } },
-    manage && { key: 'settings', label: 'Slate settings', icon: <SettingsOutlined />, run: () => onSettings('settingsPanel'), disabled: busy },
-    manage && { key: 'colors', label: 'Slate style', icon: <Brush />, run: () => onSettings('colorPanel'), disabled: busy },
+    manage && { key: 'settings', label: 'Slate settings', icon: <SettingsOutlined />, run: () => onSettings('settingsPanel'), off: working },
+    manage && { key: 'colors', label: 'Slate style', icon: <Brush />, run: () => onSettings('colorPanel'), off: working },
     // Dot voting and the shared timer (free for everyone): someone who may edit starts them; everyone on the slate sees the bar.
-    manage && !overlayKind && { key: 'vote', label: 'Vote and timer', hint: 'Dot vote with a shared timer', icon: <HowToVote />, run: () => openVoting(true), disabled: busy },
+    manage && !overlayKind && { key: 'vote', label: 'Vote and timer', hint: 'Dot vote with a shared timer', icon: <HowToVote />, run: () => openVoting(true), off: working || waits('vote') },
     // A private round (free for everyone): everyone adds ideas only they see, revealed together as notes.
-    manage && !overlayKind && { key: 'ideas', label: 'Private ideas', hint: 'Add ideas alone, reveal them together', icon: <LightbulbOutlined />, run: () => openIdeas(true), disabled: busy },
+    manage && !overlayKind && { key: 'ideas', label: 'Private ideas', hint: 'Add ideas alone, reveal them together', icon: <LightbulbOutlined />, run: () => openIdeas(true), off: working || waits('ideas') },
     // Photos from people without an account, through a link (off by default).
-    manage && !guest && !overlayKind && photoLinksHere() && { key: 'photos', label: 'Photos by link', hint: 'Guests add theirs, you choose', icon: <LinkIcon />, run: () => setLinkPhotos(true), disabled: busy },
+    manage && !guest && !overlayKind && photoLinksHere() && { key: 'photos', label: 'Photos by link', hint: 'Guests add theirs, you choose', icon: <LinkIcon />, run: () => setLinkPhotos(true), off: working },
     // Cards that are live Linear issues, both ways (free, needs the person's Linear connection).
-    manage && !guest && syncedCardsSlot && onWorkshop && draftBoards.length > 0 && { key: 'linear', label: 'Linear cards', hint: 'Cards that are live Linear issues', icon: <SyncIcon />, run: () => setSyncedCards(true), disabled: busy },
+    manage && !guest && syncedCardsSlot && onWorkshop && draftBoards.length > 0 && { key: 'linear', label: 'Linear cards', hint: 'Cards that are live Linear issues', icon: <SyncIcon />, run: () => setSyncedCards(true), off: working },
     // Signed-off versions (free for everyone): an editor, or someone in the slate's team, signs off the version
     // saved now; everyone signed in reads the signed-off versions (and an editor the recent ones) in Versions.
-    user && !guest && (manage || (user.orgId && slate?.orgId === user.orgId)) && { key: 'review', label: 'Mark as reviewed', hint: 'Sign off this version', icon: <VerifiedOutlined />, run: () => openSignOff('review'), disabled: busy },
-    user && !guest && { key: 'history', label: 'Versions', icon: <History />, run: onHistory, disabled: busy },
+    user && !guest && (manage || (user.orgId && slate?.orgId === user.orgId)) && { key: 'review', label: 'Mark as reviewed', hint: 'Sign off this version', icon: <VerifiedOutlined />, run: () => openSignOff('review'), off: working },
+    user && !guest && { key: 'history', label: 'Versions', icon: <History />, run: onHistory, off: working },
     // Make a course from this slate (team training from your own slates): the course builder reads it (frames become
     // modules, every fact points back at its note) and talks it through; the slate is only read (courses.fromSlate).
     user && !guest && !studentHere() && route && !overlayKind && { key: 'course', label: 'Make a course from this slate', hint: 'Team training, built by talking it through', icon: <SchoolOutlined />, run: () => navigate(courseBuilderLink({ slate: true }, route)) },
-    'divider',
-    { key: 'link', label: 'Copy link', hint: copyPlan === 'share' ? 'Private: make a link that opens' : undefined, icon: <LinkIcon />, run: copyLink },
-    // Where it came from, on a phone too (the header shows it beside the name on a wide screen).
-    credit && { key: 'origin', label: credit.text, hint: 'Open it in the library', icon: <ContentCopy />, run: () => navigate(credit.href) },
+    // Only where the header has no Copy link (a private slate, a narrow screen), and never the owner's: theirs is Share.
+    !owner && !linkInHeader && { key: 'link', label: 'Copy link', icon: <LinkIcon />, run: copyLink },
+    // Where it came from, where the header has no room to show it beside the name.
+    narrow && credit && { key: 'origin', label: credit.text, icon: <ContentCopy />, run: () => navigate(credit.href) },
     // Mermaid: any slate as Mermaid text, and Mermaid drawn as notes. A guest and a reader use it too: the text is
     // theirs to copy; only opening a diagram as a slate of its own asks for an account (MermaidDialog).
     { key: 'mermaid', label: 'Mermaid', hint: manage ? 'Export or import a diagram' : 'Copy this slate as a diagram', icon: <AccountTree />, run: () => openMermaid('export') },
@@ -361,7 +388,6 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     // A diagram from draw.io, Visio, Lucidchart, Excalidraw, Miro and more: onto this slate, or a new one of the person's own.
     user && !guest && { key: 'import', label: 'Import a diagram', hint: 'draw.io, Visio, Lucidchart and more', icon: <UploadFile />, run: () => openImport(true) },
     manage && { key: 'embed', label: 'Embed', icon: <Code />, run: () => onOutput('embed') },
-    'divider',
     // A copy goes into your own account: for people who can edit this slate, or anyone on a public one.
     // A read-only link is for looking; it does not hand over the owner's slate.
     // a viewer copies a public slate only while its owner leaves copying on (viewer-copy.mjs copyAllowed; slates.copy agrees)
@@ -371,7 +397,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   // On a phone the hint shows only when the menu really left something off for this person.
   const slateMenuLeftOff = !desk && allSlateItems.some((item) => LARGER_SCREEN_ITEMS.has(item.key))
   const slateItems = allSlateItems.filter((item) => desk || !LARGER_SCREEN_ITEMS.has(item.key))
-    .filter((item, i, list) => item !== 'divider' || (i > 0 && list[i - 1] !== 'divider' && i < list.length - 1))
+  const slateLines = slateMenuLines(slateItems).map((line) => (line.items ? { ...line, icon: GROUP_ICONS[line.key] } : line))
 
   // Join by phone is for people who may present the slate (edit it), on a canvas slate, while this server has it on.
   // (on a phone rooms are a larger-screen tool: roomsLeftOff says the hint has something to stand for)
@@ -405,10 +431,11 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   const presentItems = [
     { key: 'here', label: 'Present on this screen', icon: <PlayArrow />, run: startPresentation },
     live.canStart && { key: 'everyone', label: 'Present to everyone here',
-      hint: 'Everyone on this slate follows your presentation', icon: <CastIcon />, run: live.start, disabled: live.disabled },
+      hint: 'Everyone on this slate follows your presentation', icon: <CastIcon />, run: live.start,
+      off: live.offline ? WAITS.reconnecting : live.disabled ? WAITS.moment : waits('everyone') },
     // Join by phone: people answer from their phones (a QR and a typed code); only while the switch is on.
     rooms && { key: 'join', label: 'Let people join', hint: 'A QR code and a short code people answer with from their phones',
-      icon: <QrCode2 />, run: () => setRoomOpen(true), disabled: roomOpen },
+      icon: <QrCode2 />, run: () => setRoomOpen(true), off: roomOpen ? WAITS.roomOpen : null },
     rooms && { key: 'ask-room', label: 'Ask the room', hint: 'Make a step a poll, rating or pace check', icon: <Poll />, run: () => setAskRoomOpen(true) },
     ...walkthroughs.items.filter((item) => desk || item.key !== 'walkthrough'),
     ...(desk ? placeItems.items : []),
@@ -417,13 +444,24 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
 
   // Hide (a row's dismiss) closes the menu too: its Undo message sits outside the menu, which a menu left open
   // keeps out of reach (the open menu hides the rest of the page from keyboards and screen readers).
-  const menuItem = (item, close) => <MenuItem key={item.key} disabled={item.disabled} onClick={() => { close(); item.run() }}
-    sx={item.danger ? { color: 'error.main' } : undefined}>
-    <ListItemIcon sx={{ color: 'inherit', '& svg': { fontSize: 20 } }}>{item.icon}</ListItemIcon>
-    <ListItemText primary={item.label} secondary={item.hint} secondaryTypographyProps={{ variant: 'caption' }} />
-    {item.dismiss && <IconButton size="small" edge="end" aria-label={item.dismissLabel || 'Hide'} title="Hide" sx={{ ml: 1 }}
-      onClick={(e) => { e.stopPropagation(); close(); item.dismiss() }}><CloseIcon fontSize="small" /></IconButton>}
-  </MenuItem>
+  // A line that is off stays in the arrows' reach and does nothing: its reason is a tooltip, or its small print where nothing
+  // hovers, and always its description to a screen reader. The tooltip is there from the start for a line that can be off, so
+  // a line that turns on under the keyboard is the same line.
+  const printed = narrow || noHover
+  const menuItem = (item, close) => {
+    const why = item.off ? `sb-off-${item.key}` : undefined
+    const row = <MenuItem key={item.key} onClick={item.off ? undefined : () => { close(); item.run() }} disableRipple={Boolean(item.off)}
+      aria-disabled={item.off ? true : undefined} aria-label={item.off ? item.label : undefined} aria-describedby={why}
+      sx={item.off ? OFF_LINE : item.danger ? { color: 'error.main' } : undefined}>
+      <ListItemIcon sx={{ color: 'inherit', '& svg': { fontSize: 20 } }}>{item.icon}</ListItemIcon>
+      <ListItemText primary={item.label} secondary={(printed && item.off) || item.hint} secondaryTypographyProps={{ variant: 'caption' }} />
+      {item.off && <span id={why} hidden>{item.off}</span>}
+      {item.dismiss && <IconButton size="small" edge="end" aria-label={item.dismissLabel || 'Hide'} title="Hide" sx={{ ml: 1 }}
+        onClick={(e) => { e.stopPropagation(); close(); item.dismiss() }}><CloseIcon fontSize="small" /></IconButton>}
+    </MenuItem>
+    return item.off === undefined ? row
+      : <Tooltip key={item.key} describeChild placement="right" title={item.off && !printed ? <>{item.off}</> : ''}>{row}</Tooltip>
+  }
 
   const peerList = <>
     {[{ key: 'you', you: true }, ...people].map(p => <Box component="li" key={p.key}
@@ -500,7 +538,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
         </span>
       </Tooltip>}
       {!narrow && visibility && (sharer
-        ? <ButtonBase className="sb-board-privacy" onClick={onShare} aria-label={`${visibility}. Change who can see this slate`}>
+        ? <ButtonBase className="sb-board-privacy" onClick={openVisibility} aria-label={`${visibility}. Change who can see this slate`}>
             {privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</ButtonBase>
         : <span className="sb-board-privacy">{privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</span>)}
       {!narrow && credit && <Box component={Link} to={credit.href} data-library-credit="" title={credit.text}
@@ -529,8 +567,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
       startIcon={<AutoAwesome />} aria-label="Ask Slatebox" onClick={() => { setAskOpen(toggledConversation({ open: askOpen, arrival: askArrival, now: performance.now() })); setAskArrival(null) }}><span className="sb-btn-text">Ask Slatebox</span></Button>}
     {presentButton}
     {sharer && <Button className="sb-board-share" variant="contained" color="primary" disableElevation onClick={openShare}>{shareLabel}</Button>}
-    {!narrow && !owner && slate && (privacy.isPublic || privacy.isUnlisted) &&
-      <Button color="inherit" variant="outlined" startIcon={<LinkIcon />} onClick={copyLink}>Copy link</Button>}
+    {linkInHeader && <Button color="inherit" variant="outlined" startIcon={<LinkIcon />} onClick={copyLink}>Copy link</Button>}
     {!narrow && <span className="sb-board-divider" aria-hidden="true" />}
     {!narrow && user && !guest && <MessagesMenu />}
     {!narrow && guest && <Button className="sb-save-work" variant="outlined" color="inherit" startIcon={<Save />} onClick={saveYourWork}
@@ -556,7 +593,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
         <Typography variant="body2" sx={{ color: 'shell.secondaryInk', mt: .5 }}>
           On this slate: {['you', ...people.map(peerName)].join(', ')}</Typography>
       </Box> : null}>
-      {slateItems.map((item, i) => item === 'divider' ? <Divider key={'d' + i} /> : menuItem(item, closeSlateMenu))}
+      {(list) => <HeaderSubmenu {...list} menu="slate" sheet={narrow} lines={slateLines} line={(item) => menuItem(item, closeSlateMenu)} />}
     </HeaderMenu>
     {linkPhotos && <Suspense fallback={null}><LinkPhotosDialog shareId={route} onClose={() => setLinkPhotos(false)} /></Suspense>}
     {syncedCards && <EnterpriseSlot name="canvas.syncedCards" shareId={route} boards={draftBoards} onClose={() => setSyncedCards(false)} />}

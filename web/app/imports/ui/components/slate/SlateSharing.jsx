@@ -307,7 +307,7 @@ export default function SlateSharing({ slate }) {
     }
   }
 
-  // Opened from Copy link on a private slate (copy-link.mjs): its copy step first. One press makes the slate's link
+  // Opened from the Private chip beside the owner's slate name (copy-link.mjs): its copy step first. One press makes the slate's link
   // (unlisted, edit or view) and copies it, in the press itself where the browser can wait for the link (a promised
   // clipboard item), and says the slate is now unlisted. Counted as a share from 'menu-copy'.
   const [shareAsk, setShareAsk] = useAtom(shareDialogAsk)

@@ -22,7 +22,6 @@ test('Copy link on a slate opened through a project gives the slate\'s own addre
   const href = (rest) => `${ORIGIN}/canvas/abc${rest}`
   assert.equal(slateLinkUrl({ href: href(`?p=${KEY}`), origin: ORIGIN }), href(''))
   assert.equal(slateLinkUrl({ href: href(`?n=n1&p=${KEY}#here`), origin: ORIGIN }), href('?n=n1#here'), 'the rest of the address stays')
-  assert.equal(slateLinkUrl({ accessKey: 'Key12345', href: href(`?p=${KEY}`), origin: ORIGIN }), `${ORIGIN}/canvas/Key12345`)
   assert.equal(slateLinkUrl({ href: href('?page=2'), origin: ORIGIN }), href('?page=2'))
   assert.doesNotMatch(copyByHand(slateLinkUrl({ href: href(`?p=${KEY}`), origin: ORIGIN })), new RegExp(KEY))
 })
@@ -35,8 +34,8 @@ test('the project\'s link is a choice of its own, only where the page was opened
   assert.match(COPY_LINK_WORDS.projectLinkCopied, /opens every slate in the project/)
   const bar = read('imports/ui/components/CanvasToolbar.jsx')
   assert.match(bar, /if \(copyPlan === 'copy-private' && projectLink\) \{ setTold\(COPY_LINK_WORDS\.projectCopied\); setProjectLinkOffer\(projectLink\); return \}/)
-  // a browser that refuses the clipboard: the slate's own address is shown to copy by hand, not "Open Share"
-  assert.match(bar, /catch \{ setTold\(url === window\.location\.href \? COPY_LINK_WORDS\.manual : projectLink \? copyByHand\(url\) : COPY_LINK_WORDS\.shareToCopy\) \}/)
+  // a browser that refuses the clipboard: the slate's own address is shown to copy by hand, never the bar's, which holds a key
+  assert.match(bar, /catch \{ setTold\(url === window\.location\.href \? COPY_LINK_WORDS\.manual : copyByHand\(url\)\) \}/)
   assert.match(bar, /action=\{projectLinkOffer && told === COPY_LINK_WORDS\.projectCopied && <Button[^>]*onClick=\{copyProjectLink\}>\{COPY_LINK_WORDS\.projectChoice\}/)
 })
 

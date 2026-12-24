@@ -78,6 +78,7 @@ import {
   conversationAvailable,
   globalMessage,
   collaborationUsers,
+  slateRoom,
   askAboutNotes,
   slateBackgroundColorAtom,
   outstandingAIRequests,
@@ -1920,6 +1921,16 @@ export default function Canvas() {
     } catch { return false }
   }), [id])
 
+  // The header asks whether this slate's room is up before it takes an empty list of people for "nobody else is here".
+  const setSlateRoom = useSetAtom(slateRoom)
+  useEffect(() => {
+    setSlateRoom({ up: () => {
+      const live = slate.current?.collab ?? slate.current?.v2?.collab
+      return Boolean(live?.isCollabConnected?.() && live.synced !== false)
+    } })
+    return () => setSlateRoom({ up: () => false })
+  }, [id])
+
   // hook for updating the slateName from outside the canvas -- via SlateSettings or Main
   useEffect(() => {
     if (slate.current) {
@@ -2033,6 +2044,8 @@ export default function Canvas() {
       // double-call (collab torn down just above) is safe.
       slate.current?.destroy?.()
       slate.current = null
+      // the next slate starts with nobody here: the engine only tells of people while it runs
+      setCurrentCollaborators([])
       setSlate(null)
       setSlateName('')
     },

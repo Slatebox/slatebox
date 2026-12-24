@@ -231,6 +231,7 @@ export function useLivePresentation({ enabled = true, shareId, title, workshop, 
     // Until the session state has arrived, the header's own say on who may edit decides.
     canStart: Boolean(!session && (canLead ?? mayLead) && !opening),
     starting: busy || opening,
+    offline: !connected,
     disabled: busy || !connected,
     start, follow, view,
   }

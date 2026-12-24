@@ -145,6 +145,10 @@ export const mainDrawerOpen = atom(true)
 
 export const currentSlate = atom(null)
 
+// Whether the slate open now has its live connection, so the people in collaborationUsers are all who are here:
+// { up: () => boolean }, asked when a menu needs it (Canvas.jsx sets it).
+export const slateRoom = atom({ up: () => false })
+
 export const currentSlateName = atom('')
 // Why the name last typed for a slate was not taken (a workshop names its slate and has rules for the name).
 export const slateNameProblem = atom('')

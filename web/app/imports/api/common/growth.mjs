@@ -50,8 +50,8 @@ export const STEP_LABELS = Object.freeze({
 // - dialog-quick: the Share dialog's one-step Create edit link on a private slate.
 // - dialog-link: the Share dialog's Unlisted or Public panel (Create link, Make public, Apply access).
 // - dialog-member: the Share dialog's team list (a teammate given access to a private slate).
-// - menu-copy: Copy link on the owner's private slate (slate menu, a phone's slate sheet), which opens Share at its
-//   Copy edit link / Copy view link step (copy-link.mjs).
+// - menu-copy: the Private chip beside the name of the owner's slate, which opens Share at its Copy edit link / Copy view
+//   link step (copy-link.mjs). Until 2026-12-24 it was Copy link in the slate menu, on a phone too.
 // - team-page: the Team page's Invite people; team-create: the invitations sent with a new team.
 // 'team-start': Share's team step on a copy opened from slatebox.com's "Run it with your team" (team-start.mjs).
 export const SHARE_SOURCES = Object.freeze(['nudge-copy', 'nudge-send', 'dialog-quick', 'dialog-link', 'dialog-member', 'menu-copy', 'team-start'])
