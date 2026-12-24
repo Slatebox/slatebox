@@ -3,7 +3,7 @@ import { Link as RouterLink } from '../../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { BOARD_KIND_LABELS, START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines } from '../../../api/common/start-interview.mjs'
+import { BOARD_KIND_LABELS, START_LIMITS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines } from '../../../api/common/start-interview.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import PayNotice from '../PayNotice'
@@ -49,8 +49,17 @@ function PlanCard({ plan, onBuild, onChange, busy }) {
 
 export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt }) {
   const brief = startTalk?.brief || ''
-  const [text, setText] = useState('')
-  const { turns, plan, waiting, error, refusal, send, build, auto, hold, full } = useStartTalk({ shareId, brief, onBuilt, typing: Boolean(text.trim()) })
+  // A #brief link's words run at once unless the slate was made to wait (startTalk.waits). That is decided ONCE, when
+  // the link is opened (OpenBriefTalk), and only set when the person did not arrive from one of our own pages — so a
+  // stranger's link, or the same slate reopened later from a trusted page, still waits. Words typed on /new and job
+  // tiles never set `waits`, so they always run at once; an older slate (no `waits`) behaves as today. When it waits,
+  // the words stand in the box for one click (like /new?say=): no turn spent, nothing asked of a model on a stranger's link.
+  const autoRun = !startTalk?.waits
+  // When it waits, the words stand in the box for one click — but ONLY before the talk has any turns. After they were
+  // sent (the talk is kept in this browser), a reload must NOT refill the box: that would hold the auto countdown and
+  // let one Enter send the brief a second time. briefForBox decides from the turns already on record.
+  const [text, setText] = useState(() => briefForBox({ brief, waits: Boolean(startTalk?.waits), turns: readTalk(shareId) }))
+  const { turns, plan, waiting, error, refusal, send, build, auto, hold, full } = useStartTalk({ shareId, brief: autoRun ? brief : '', onBuilt, typing: Boolean(text.trim()) })
   // typing holds what the talk would do by itself: their words go first
   const type = (value) => { if (String(value).trim()) hold(); setText(value) }
   const input = useRef(null)
@@ -78,8 +87,9 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
   return (
     <ConversationPanel onClose={onClose} composer={composer} anchor="top">
       <Box data-start-talk-panel="" component="ol" aria-label="The conversation" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-        {/* their words from /new: the slate's first note, and the opening line of this talk */}
-        {!turns.some((turn) => turn.role === 'user') && brief && <ChatTurn who="you">{brief}</ChatTurn>}
+        {/* their words from /new: the slate's first note, and the opening line of this talk — shown as sent only when it
+            ran at once (from our pages). Otherwise the words sit in the composer below, waiting for a click. */}
+        {autoRun && !turns.some((turn) => turn.role === 'user') && brief && <ChatTurn who="you">{brief}</ChatTurn>}
         {turns.map((turn, index) => {
           if (turn.role === 'status') return <Box component="li" key={turn.id} role="status" data-start-talk-status="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{turn.content}</Box>
           // an answer the page sent for them when a question's wait ran out: said as Slatebox's line, never as theirs

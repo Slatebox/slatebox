@@ -75,6 +75,9 @@ Meteor.methods({
       job: Match.Optional(Match.Where(value => typeof value === 'string' && JOBS.some(job => job.id === value))),
       requestId: Match.Where(value => typeof value === 'string' && /^[a-zA-Z0-9]{17}$/.test(value)),
       via: Match.Optional('brief'),
+      // a #brief link whose words should NOT run at once: the person did not come from one of our own pages. Only the
+      // page's brief path sets it (OpenBriefTalk); typed words and job tiles never do, so they always run at once.
+      waits: Match.Optional(Boolean),
     })
     if (answer.via === 'brief' && answer.job) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
     if (Boolean(answer.text) === Boolean(answer.job)) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
@@ -87,7 +90,7 @@ Meteor.methods({
     if (!brief) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
     const title = brief.replace(/\s+/g, ' ').slice(0, 60)
     const content = {
-      options: { name: title, creationBrief: brief, startTalk: { brief, state: 'talk', v: 1 } },
+      options: { name: title, creationBrief: brief, startTalk: { brief, state: 'talk', v: 1, ...(answer.via === 'brief' && answer.waits ? { waits: true } : {}) } },
       nodes: [briefNote(brief)], nativeCanvasDrawing: true,
     }
     const shareId = await createWorkshopSlate(user, content, 'first-' + user._id + '-' + answer.requestId, 'first-run')

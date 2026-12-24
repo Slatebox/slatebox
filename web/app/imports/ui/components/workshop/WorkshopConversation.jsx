@@ -8,6 +8,7 @@ import { Box, Button, IconButton, Typography } from '@mui/material'
 import Close from '@mui/icons-material/Close'
 import { workshopPresentationLanes } from 'slateboxjs/workshops/model'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
+import { markOwnBrief } from '../../../api/common/from-our-pages.mjs'
 import { proposeLaneReply } from '../../../api/common/lane-conversation.mjs'
 import { proposeDirectMapEdit } from '../../../api/common/map-direct-edits.mjs'
 import { workshopStarters } from '../../../api/common/workshop-starters.mjs'
@@ -72,7 +73,10 @@ const exampleKeepAsk = fallback => (fallback ? STARTER_COPY.fallbackKeep : START
 const keepAsk = (example, fallback = false) => (example ? exampleKeepAsk(fallback) : 'Keep or discard the preview to write again.')
 // The request a drawing answered, as a turn: the agent's own when it was its example (growth tick 26).
 const drawingAsk = drawing => ({ role: 'user', content: drawing.message, ...(drawing.example && { example: true }) })
-const onNewSlate = say => { window.location.assign('/new#' + new URLSearchParams({ brief: say }).toString()) }
+// The app's own "start this as a new slate": a same-origin navigation, so there is no trusted referrer. Mark the exact
+// words (trimmed, as readCreationBrief will hand them to OpenBriefTalk) so they run at once this once; OpenBriefTalk
+// reads and removes the mark. Any other #brief load still waits.
+const onNewSlate = say => { markOwnBrief(String(say).trim()); window.location.assign('/new#' + new URLSearchParams({ brief: say }).toString()) }
 
 // A slate that was a drawing before it gained its workshop has one conversation: the turns kept
 // while it was only a drawing come first.

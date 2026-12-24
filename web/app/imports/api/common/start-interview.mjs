@@ -330,6 +330,17 @@ export const START_TALK_AUTO = Object.freeze({ askSeconds: 6, buildSeconds: 4 })
 export const AUTO_GO = 'Go ahead with what I said so far.'
 
 /**
+ * The words a #brief slate that WAITS shows in the composer for one click — but only before the talk has begun. Once the
+ * talk has any turns (the words were sent, or it went on), the box opens EMPTY, so a reload cannot refill the brief and
+ * send it a second time (that double-send also held the auto countdown). A slate that runs at once (not waits) never
+ * prefills — its words go as the first turn. No brief, no prefill.
+ * @param {{ brief?: string, waits?: boolean, turns?: unknown[] }} opts
+ * @returns {string} the brief to seed the composer with, or ''.
+ */
+export const briefForBox = ({ brief = '', waits = false, turns = [] } = {}) =>
+  (brief && waits && (Array.isArray(turns) ? turns.length : 0) === 0 ? brief : '')
+
+/**
  * What the start conversation does next on its own (growth tick 61), or null: { kind: 'plan' | 'build', turnId, seconds }.
  * - A question (the latest turn is the agent's, with no plan) that nobody answers: the plan is asked for after
  *   askSeconds, once per talk (never after an earlier wait ran out).

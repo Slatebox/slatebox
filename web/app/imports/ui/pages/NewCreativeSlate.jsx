@@ -13,6 +13,8 @@ import { rememberLegacyWorkshop, readStoredWorkshop } from '../../api/common/leg
 import { mapFromQuestion } from '../../api/common/map-direct-edits.mjs'
 import { readCreationBrief } from '../../api/common/native-diagram-brief.mjs'
 import { briefTalkWords } from '../../api/common/brief-talk.mjs'
+import { fromOurPages, takeOwnBrief } from '../../api/common/from-our-pages.mjs'
+import { LANDING } from '../../api/client/landing.mjs'
 import CONSTANTS from '../../api/common/constants'
 import { readTeamMapBrief, workshopFromTeamBrief } from '../../api/common/team-map-brief.mjs'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
@@ -72,9 +74,17 @@ function OpenBriefTalk({ words, onOff }) {
       const previous = window.history.state || {}
       const id = previous.briefTalk?.key === key ? previous.briefTalk.id : Random.id()
       window.history.replaceState({ ...previous, briefTalk: { key, id } }, '')
+      // Decide ONCE, as the link is opened, whether these words run at once. Yes only when the app itself asked for them
+      // (onNewSlate's one-time mark) or the person came from one of our own pages — never from the app's own origin,
+      // where a note on a stranger's slate could link here. Frozen into the slate's startTalk.waits, so reopening it
+      // later from a trusted page cannot start a stranger's words.
+      const waits = !(takeOwnBrief(words) || fromOurPages(LANDING.referrer, {
+        sites: [Meteor.settings?.public?.marketingOrigin].filter(Boolean),
+        own: [window.location.origin, Meteor.settings?.public?.baseUrl].filter(Boolean),
+      }))
       talks.set(key, (async () => {
         if (!Meteor.userId()) await createAnonymousUser()
-        return Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { text: words, via: 'brief', requestId: id })
+        return Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { text: words, via: 'brief', requestId: id, waits })
       })())
     }
     talks.get(key).then(shareId => {
