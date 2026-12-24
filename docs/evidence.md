@@ -14,7 +14,8 @@ Slatebox sends one of two files:
   sign-off record. You can pick it for tools that take ZIP files (Drata, Sprinto, Hyperproof,
   OneTrust). The bundle's README lists what is in it.
 
-A version whose stored file no longer matches its hash is never sent.
+A version whose stored file no longer matches its hash is never sent. While a board on its slate still
+hides notes, a version isn't sent either: show the notes first, then send it.
 
 ## Send a signed-off version
 
