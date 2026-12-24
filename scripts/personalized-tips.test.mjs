@@ -668,3 +668,78 @@ test('new public recipe templates appear on refresh without exposing private rec
   assert.equal(items.length,1)
   assert(!isDemo(items[0]) && status(items[0])==='Unlinked' && !items[0].spec)
 })
+
+test('optional onboarding answers are bounded, private to the caller, aggregated and erasable', async()=>{
+  const {readInterests,interestSummary}=await import('../web/app/imports/api/common/onboarding-interests.mjs')
+  const {memberInterests}=await import('../web/app/server/tips/interests.mjs')
+  for(const bad of [false,[],null,'admin',new Date(),{role:42},{role:'constructor'},{goal:'__proto__'},
+    {role:'private free text'},{goal:'audit',userId:'someone'},{email:true},{goal:['plan']}]) {
+    assert.equal(readInterests(bad),null)
+  }
+  const saved={role:'developer',goal:'audit'}
+  const row={emailPreference:'unchanged'}
+  const check=q=>assert.deepEqual(q,{_id:'me',probe:{$ne:true},'steps.signup':{$exists:true}})
+  const people={async findOne(q){check(q);return row},async updateOne(q,change){
+    check(q)
+    if(change.$unset)delete row.interests
+    else Object.assign(row,change.$set)
+    return {matchedCount:1}
+  }}
+  const call=input=>memberInterests({people,id:'me',input})
+  assert.deepEqual(await call(),{})
+  await call(saved)
+  assert.deepEqual(await call(),saved)
+  assert.equal(await call({role:'manager',id:'other'}),null)
+  assert.deepEqual(await call(),saved)
+  assert.deepEqual(interestSummary([row,{interests:{goal:'audit'}},{}]),{
+    signups:3,answered:2,roles:[{label:'Developer',n:1}],goals:[{label:'Prepare for SOC 2 or audits',n:2}]
+  })
+  assert.deepEqual(await call({goal:'plan',role:''}),{goal:'plan'})
+  await call({})
+  assert.deepEqual(row,{emailPreference:'unchanged'})
+})
+
+test('stated goals personalize introductions before role guesses and respect activity, account and send gates',async()=>{
+  const {goals,roles}=await import('../web/app/imports/api/common/onboarding-interests.mjs')
+  const {RECIPES}=await import('../web/app/server/tips/recipes.mjs')
+  const {mixFor,fitsAccount}=await import('../web/app/server/tips/mix.mjs')
+  const row={start:0,history:[]}
+  const base={canMakeGraphic:true,canStartCourse:true,availableRecipes:Object.values(RECIPES).filter(f=>f.weight).map(f=>f.slug)}
+  const lead=(interests,signals={})=>pick(row,{...base,interests,...signals},HOUR)?.key
+  assert.equal(lead({role:'developer'}),'diagram')
+  assert.equal(lead({role:'developer',goal:'audit'}),'library')
+  assert.equal(lead({role:'educator',goal:'plan'}),'plan')
+  assert.equal(lead({role:'educator',goal:'course'},{unopened:'a'}),'edit')
+  assert.equal(lead({goal:'course'},{courseSlate:'s',slate:'s'}),'course')
+  assert.equal(lead({goal:'course'},{canStartCourse:false}),'map')
+  assert.equal(lead({goal:'graphic'},{canMakeGraphic:false}),'start')
+  assert.equal(lead({role:'designer'},{slate:'s',courseInterest:true,courseSlate:'s'}),'course')
+  assert.equal(lead({goal:'course'},{slate:'s',graphicInterest:true,courseSlate:'s'}),'course')
+  assert.equal(lead({}),'start')
+  assert.equal(pick(row,{...base,interests:{goal:'plan'}},HOUR-1),null)
+  assert.equal(pick({...row,history:[{key:'plan',at:HOUR}]},{...base,interests:{goal:'map'}},3*DAY),null)
+  for (const role of Object.keys(roles)) for (const goal of [...Object.keys(goals),'']) {
+    const interests={role,goal}
+    const state={...base,interests}
+    const key=lead(interests)
+    assert.match(destination(key),/^\/(new|courses|integrations|library)/)
+    const mix=mixFor(key,state,[],{},0.01,0.8,0.1)
+    assert.equal(new Set(mix.ids).size,3)
+    const selected=mix.ids.map(id=>RECIPES[id]).filter(Boolean)
+    assert(selected.length<=1)
+    assert(selected.every(f=>f.itemId && !f.needs.length && f.group!=='Automation'))
+    assert(!fitsAccount('classroom',state))
+    assert(!fitsAccount('kit-recipe-linear-roadmap',state))
+    assert(!fitsAccount('kit-exercise-incident-tabletop',state))
+    assert(!mix.ids.includes('kit-wrapped-3d'))
+    if(goal==='audit')assert(mix.ids.includes('kit-soc-2-path-in-8-steps'))
+    if(goal==='tabletop')assert(mix.ids.includes('kit-ransomware-tabletop'))
+    if(goal==='security')assert(mix.ids.includes('kit-web-app-security-risks-2025'))
+    if(goal && goal!=='explore')assert.equal(mix.context,'stated goal')
+    assert(!Object.hasOwn(mix,'interests'))
+  }
+  const known={...base,interests:{goal:'audit'},team:true,shared:true,teamAdmin:true,security:true}
+  assert(mixFor('library',known,[],{},.3,.2,.99).ids.includes('kit-soc-2-path-in-8-steps'))
+  assert(!mixFor('library',{...known,availableRecipes:[]},[],{}).ids.includes('kit-soc-2-path-in-8-steps'))
+  assert(!mixFor('library',{...known,tried:['builtin-infographic-soc-2-path-in-8-steps']},[],{}).ids.includes('kit-soc-2-path-in-8-steps'))
+})

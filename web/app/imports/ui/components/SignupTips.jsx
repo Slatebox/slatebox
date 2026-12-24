@@ -4,6 +4,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { useAtomValue } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import { InterestFields } from './OnboardingInterests'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import { privacySignal } from '../../api/common/privacy-signal.mjs'
@@ -29,6 +30,9 @@ export default function SignupTips({ children }) {
 
 function Invitation({ id, due, welcome, children }) {
   const [phase, setPhase] = useState('check')
+  const [answers,setAnswers] = useState({})
+  const [subscribe,setSubscribe] = useState(false)
+  const [answered,setAnswered] = useState(false)
   const [automatic, setAutomatic] = useState(false)
   useEffect(() => {
     if (!due || phase !== 'check') return undefined
@@ -67,6 +71,10 @@ function Invitation({ id, due, welcome, children }) {
     if (Meteor.userId() !== id) return setPhase('done')
     setPhase('saving')
     try {
+      if (welcome) {
+        if (automatic) await Meteor.callAsync('tips.preference', 'dismiss', 'signup')
+        return setPhase('off')
+      }
       const result = await Meteor.callAsync('tips.preference', false)
       setPhase(result === 'finished' || !automatic ? 'off' : 'error')
     } catch { setPhase('error') }
@@ -79,15 +87,51 @@ function Invitation({ id, due, welcome, children }) {
       setPhase(reply === 'joined' ? 'saved' : 'error')
     } catch { setPhase('error') }
   }
+  async function saveChoices() {
+    if (Meteor.userId() !== id || privacySignal()) return setPhase('done')
+    setPhase('saving')
+    if (answers.role || answers.goal) {
+      try {
+        if (!await Meteor.callAsync('tips.interests', answers)) throw Error()
+        setAnswered(true)
+      } catch { return setPhase('error') }
+    }
+    if (Meteor.userId() !== id || privacySignal()) return setPhase('done')
+    return subscribe ? join() : decline()
+  }
   if (!due || phase === 'done') return children
   if (phase === 'check') return null
   const busy = phase === 'saving'
-  const card = <Paper role="region" aria-label="Slatebox email tips" elevation={4} data-signup-tips={phase}
+  const hasChoices = !!(answers.role || answers.goal || subscribe)
+  const card = <Paper role="region" aria-label={welcome ? 'Your Slatebox goals' : 'Slatebox email tips'} elevation={4} data-signup-tips={phase}
     sx={{ p:2, borderRadius:2,
-      width:380, maxWidth:'calc(100vw - 24px)', boxSizing:'border-box', maxHeight:'60dvh', overflowY:'auto' }}>
-    {phase === 'off' ? <Typography variant="body2" role="status">You won’t receive Slatebox tips.</Typography> : phase === 'saved' ? <Typography variant="body2" role="status">
-      You’re signed up. Tips go to your verified email. You can unsubscribe in Profile.
-    </Typography> : <>
+      width:396, maxWidth:'calc(100vw - 24px)', boxSizing:'border-box', maxHeight:'min(76dvh, calc(100dvh - 124px))', overflowY:'auto' }}>
+    {phase === 'off' ? <Typography variant="body2" role="status">{answered ? 'Preferences saved.' : welcome ? 'You can set your preferences in Profile.' : 'You won’t receive Slatebox tips.'}</Typography> : phase === 'saved' ? <Typography variant="body2" role="status">
+      {answered && 'Preferences saved. '}You’re signed up. Tips go to your verified email. You can unsubscribe in Profile.
+    </Typography> : welcome ? <>
+      <Typography variant="h6" component="h2">What brings you to Slatebox?</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{mt:.5,mb:1.5}}>
+        Help us understand who uses Slatebox and tailor your tips. You can change or clear your answers in Profile.
+      </Typography>
+      <InterestFields value={answers} onChange={setAnswers} disabled={busy} />
+      <Box component="label" sx={{display:'flex',gap:1,mt:1.5,alignItems:'flex-start',cursor:'pointer'}}>
+        <Box component="input" type="checkbox" checked={subscribe} disabled={busy} onChange={e=>setSubscribe(e.target.checked)}
+          sx={{width:18,height:18,m:0,mt:.25,flexShrink:0}} />
+        <Box>
+          <Typography component="span" display="block" variant="subtitle2">Email me personalized tips</Typography>
+          <Typography component="span" display="block" variant="body2" color="text.secondary">
+            Up to 3 emails in 2 weeks based on your choices and activity. We measure opens, clicks and in-app results. Unsubscribe anytime.
+          </Typography>
+        </Box>
+      </Box>
+      {phase === 'error' && <Typography variant="body2" role="alert">Couldn’t save all your choices. Try again or check Profile.</Typography>}
+      <Box sx={{display:'flex',gap:1,mt:1.5,flexWrap:'wrap'}}>
+        <Button variant="contained" size="small" disabled={busy || !hasChoices} onClick={saveChoices}>
+          {busy ? 'Saving…' : subscribe ? 'Save and email me tips' : 'Save preferences'}
+        </Button>
+        <Button size="small" disabled={busy} onClick={decline}>Skip</Button>
+      </Box>
+    </> : <>
       <Typography variant="subtitle2" component="h2" sx={{fontWeight:700}}>{automatic ? 'Confirm your Slatebox tips' : 'Want a few tips for your first slates?'}</Typography>
       <Typography variant="body2" sx={{mt:0.5}}>Get up to 3 emails in 2 weeks with demos based on how you use Slatebox. We measure opens, clicks and in-app results. Unsubscribe anytime.</Typography>
       {phase === 'error' && <Typography variant="body2" role="alert">Couldn’t confirm your choice. Try again or check Profile.</Typography>}

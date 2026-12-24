@@ -7,7 +7,7 @@ Campaign mail comes from Tim at Slatebox (tips@slatebox.com). Members can leave 
 
 ## Review
 
-Run `node scripts/personalized-tips-preview.mjs /tmp/slatebox-tips.html` to render the six current emails offline.
+Run `node scripts/personalized-tips-preview.mjs /tmp/slatebox-tips.html` to render the current emails offline.
 An optional second path to a private folder with the six held duet GIFs includes the two concept emails.
 The eight offline previews use illustrated examples with fictional data. Each has three sections with live text, descriptive alt text and an animated demonstration. The three demos use stable HTTPS URLs. Each sent message includes a separate first-party image request to estimate opens. Previews and archived copies omit active tracking URLs. Check the first frames, text-only version and links as well as the animation. Image loading and playback depend on the recipient’s client and settings.
 
@@ -25,9 +25,17 @@ Choose Recipes in Admin → Email → Feature library. This includes Library aut
 
 A recipe can take one companion slot in an already eligible message. It never initiates an extra send. The scheduler checks team membership and an activity match. It uses connected service IDs, account roles, existing activity flags and known built-in origin IDs from up to 20 recent populated slates. It skips those previously copied examples. It never uses private templates, notes, channel contents or course answers. Multi-service workflows need both connections. The server checks publication and rollout flags again before sending.
 
-Among qualified recipes, the chance to compete is proportional to squared priority, tripled for direct matches. A selected example gets a 70-point relevance boost when competing against the other companions. Selection precedes the regular third-slot experiment. Review outcomes by ordered trio, including the recipe name, in Growth.
+Among qualified recipes, exact matches to a stated interest form the pool when present. Within the pool, the chance to compete is proportional to squared priority, tripled for direct matches. A selected example gets a 105-point relevance boost for a matching interest and 70 points otherwise when competing against the other companions. Selection precedes the regular third-slot experiment. Review outcomes by ordered trio, including the recipe name, in Growth.
 
 New published built-in recipes and courses appear on catalog refresh. An unmapped item stays Unlinked. Add its entry in `web/app/server/tips/recipes.mjs` and a matching `workflow-kit-<slug>.gif` in `web/app/public/tips`. Keep held illustrations private. The coverage tests in `scripts/personalized-tips.test.mjs` compare the registries, check each GIF and prove every active entry can be selected.
+
+## Optional onboarding answers
+
+The Cloud signup prompt and Profile offer a role and a first goal. Either or both can be omitted. Only the signed-in account can change the two fixed choices on its growth record. Clearing answers unsets the field. Skipping the prompt creates no answers. The email checkbox is separate, initially unchecked. Saving a profile never changes an email preference. Growth shows totals for the signup cohort and the current distribution of saved answers.
+
+At send time an explicit goal wins over the role fallback. Without a usable slate, the first message can lead with a map, diagram, timeline, workshop, agent setup, security example, lesson, presentation or infographic. An unopened agent handoff still comes first. Course builds and infographic creation retain availability checks. The server scores matching companions up to 66 points higher for a goal, 34 for a role alone and 16 for a secondary role match. A solo account can receive a matching public Library example. Role choices never grant educator privileges, team access or connector access.
+
+Growth labels an interest-based mix as “stated goal” or “role” without putting the actual answers in the experiment key. Existing accepted mail keeps its original links. The updated ranking uses a new trial edition.
 
 ## Audience and timing
 

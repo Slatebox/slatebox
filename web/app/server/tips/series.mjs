@@ -1,3 +1,4 @@
+import { firstFor, preferences } from './interests.mjs'
 import { FEATURES } from './features.mjs'
 // Shared by the preview and the sender. No user content goes to the email renderer.
 // Studio and depth are editorial previews only. They deliberately have no destination or rule.
@@ -6,7 +7,27 @@ export const HOUR = DAY / 24
 export const WINDOW = 7 * DAY
 export const RUN = 14 * DAY
 export const LIMIT = 3
+// Only one introduction, even if the member changes their answers later.
+// These links open an editor, a builder or a public example when clicked.
+const intro = (label,subject,title,line,cta,path,goal='Edit') => ({
+  label, subject, title, line, cta, path, goal, trigger:'Matching onboarding interests and no usable slate',
+})
 export const CARDS = {
+  map: intro('First mind map','Map your first idea with an agent','What belongs on the next branch?',
+    'Start with one idea. Give your agent the first pass, then connect two thoughts it missed.','Start a mind map','/new?say=Make%20a%20mind%20map%20about%20'),
+  diagram: intro('First diagram','Trace a process with your agent','Where does the path split?',
+    'Sketch a process in words. Let the agent lay it out and add a decision that changes the route.','Draw a flowchart','/new?say=Draw%20a%20flowchart%20for%20'),
+  plan: intro('First project plan','Put a project on a timeline','Start with the finish date.',
+    'Give the agent a deadline and a few milestones. Move one task to see where the timing gets tight.','Plan a project','/new?say=Make%20a%20Gantt%20plan%20for%20'),
+  workshop: intro('First workshop','Plan a workshop with your agent','What should the group decide?',
+    'Draft the question and set up the board. Choose who joins when you’re ready to run the session.','Plan a workshop','/new?say=Plan%20a%20workshop%20about%20','Share'),
+  quiz: intro('First lesson','Teach a topic with one good question','What should learners figure out?',
+    'Ask your agent for a short lesson. Try the question as a learner and adjust the explanation.','Start a course','/courses/new','Course draft'),
+  account: intro('First agent workflow','Bring your agent onto the canvas','Give your agent a place to work.',
+    'Choose a tool, ask for a first draft and make one change on the slate yourself.','Explore integrations','/integrations'),
+  library: intro('First security review','Try a security review with an agent','Start with a practice scenario.',
+    'Use a public example to start the conversation. Mark an open question and ask your agent for a follow-up.','Explore the Library','/library'),
+
   start: {
     label: 'First presentation', trigger: 'No usable slate after an hour', goal: 'Deck',
     subject: 'Your first deck, built with an agent',
@@ -92,21 +113,26 @@ export function pick(row, state, now, weights = {}) {
   function offer(key, boost, slate) {
     if (eligible(key)) choices.push({ item: slate ? {key, slate} : {key}, score: (weights[key] ?? FEATURES[key].weight) + boost })
   }
+  const { primary, declared } = preferences(state.interests)
+  const interestBoost = (observed) => declared ? 260 : observed ? 150 : 45
   const course = state.courseSlate
   const graphic = state.canMakeGraphic
-  if (course && state.courseInterest) offer('course', 150, course)
-  if (graphic && state.graphicInterest) offer('infographic', 150)
-  if (!state.slate) offer('start', 0)
-  else {
-    if (state.edited && !state.shared && age >= DAY) offer('together', 10, state.slate)
-    if (course && !state.courseInterest && (state.shared || state.presented) && age >= 3 * DAY) offer('course', 0, course)
-    if (graphic && !state.graphicInterest && state.edited && age >= 5 * DAY) offer('infographic', 0)
-    if ((state.shared || state.opened) && !state.presented && age >= 3 * DAY) offer('present', 0, state.slate)
+  if (course && (state.courseInterest || primary === 'course')) offer('course', primary === 'course' ? interestBoost(state.courseInterest) : 150, course)
+  if (graphic && (state.graphicInterest || primary === 'graphic')) offer('infographic', primary === 'graphic' ? interestBoost(state.graphicInterest) : 150)
+  if (!state.slate) {
+    const key = firstFor[primary] || 'start'
+    if (!history.length) offer(key === 'quiz' && !state.canStartCourse ? 'map' : key, 0)
+  } else {
+    if (state.edited && !state.shared && age >= DAY) offer('together', ['workshop','tabletop'].includes(primary) ? 80 : 10, state.slate)
+    if (course && primary !== 'course' && !state.courseInterest && (state.shared || state.presented) && age >= 3 * DAY) offer('course', 0, course)
+    if (graphic && primary !== 'graphic' && !state.graphicInterest && state.edited && age >= 5 * DAY) offer('infographic', 0)
+    if ((state.shared || state.opened) && !state.presented && age >= 3 * DAY) offer('present', primary === 'present' ? 80 : 0, state.slate)
   }
   return choices.sort((a,b)=>b.score-a.score)[0]?.item || null
 }
 
 export function destination(key, shareId) {
+  if (Object.hasOwn(CARDS,key) && CARDS[key].path) return CARDS[key].path
   if (key === 'start') return '/new?empty=1&goal=presentation'
   if (key === 'infographic') return '/new?say=Make%20an%20infographic%20about%20'
   if (key === 'course') return /^[A-Za-z0-9_-]{1,64}$/.test(shareId || '') ? '/courses/new?slate=' + shareId : null

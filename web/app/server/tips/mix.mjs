@@ -1,10 +1,11 @@
 // A bounded, auditable experiment. No customer content, model calls, generated copy or new
 // sending permissions. Each first exposure tests just the third item with the same lead,
 // second item, candidate pair, behavior and ranking revision. Later emails are descriptive.
+import { preferences } from './interests.mjs'
 import { RECIPES, recipeFits } from './recipes.mjs'
 import { FEATURES, SETS, trio } from './features.mjs'
 const WEEK = 7 * 86400000
-export const EDITION = 'duet2'
+export const EDITION = 'duet3'
 const vendor = { github: 'github', linear: 'linear', slides: 'googledrive', notion: 'notion', zoom: 'zoom' }
 const relative = (at, start) => at >= start && at < start + WEEK
 const labels = ids => ids.map(id => FEATURES[id].label)
@@ -22,12 +23,14 @@ export function mixFor(key, state, history, policy = {}, roll = 0, explore = 1, 
   const [lead, ...options] = SETS[key]
   if (!FEATURES[lead].weight) throw Error('Unreleased feature')
   const used = new Set(history.flatMap(h => h.mix?.ids || [h.key]))
-  const context = state.unopened ? 'handoff' : state.courseInterest && key === 'course' ? 'learning'
+  const preference = preferences(state.interests)
+  const context = state.unopened ? 'handoff' : preference.primary ? (preference.declared ? 'stated goal' : 'role') : state.courseInterest && key === 'course' ? 'learning'
     : state.graphicInterest && key === 'infographic' ? 'visual' : state.calls ? 'calls'
     : state.shared ? 'shared' : state.edited ? 'editing' : state.opened ? 'opened' : 'starting'
   const score = id => {
     let n = policy.weights?.[id] ?? FEATURES[id].weight
-    if (RECIPES[id]) n += 70
+    n += preference.score(id)
+    if (RECIPES[id]) n += preference.matches.includes(RECIPES[id].slug) ? 105 : 70
     if (SETS[key][1] === id) n += 27
     if (SETS[key][2] === id) n += 21
     if (vendor[id] && state.tools?.includes(vendor[id])) n += 51
@@ -51,7 +54,9 @@ export function mixFor(key, state, history, policy = {}, roll = 0, explore = 1, 
     !(vendor[id] && state.unavailable?.includes(vendor[id])))
   // Offer at most one example. Rotate qualified choices before assigning the trial.
   // Strong matches and higher editorial priorities get more chances, including on later sends.
-  const pool = eligible.filter(id=>RECIPES[id]).map(id=>{
+  const recipes = eligible.filter(id=>RECIPES[id])
+  const matched = recipes.filter(id=>preference.matches.includes(RECIPES[id].slug))
+  const pool = (matched.length ? matched : recipes).map(id=>{
     const f = RECIPES[id]
     const direct = f.needs.length || (f.group === 'Course' && state.courseInterest) ||
       (f.group === 'Infographic' && state.graphicInterest) || (f.group === 'Presentation' && state.deckInterest) ||

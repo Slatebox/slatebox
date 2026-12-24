@@ -1,3 +1,5 @@
+import { preferences } from './interests.mjs'
+
 // Reviewed public examples only. No private recipes, channel names or customer copy.
 // Keep the slug stable. Tracked links resolve from the recorded feature IDs.
 const examples = [
@@ -375,8 +377,12 @@ export function recipeSignals(origins) {
 }
 
 export function recipeFits(f, s) {
-  if (!s.team || !f.weight || !f.path || !s.availableRecipes?.includes(f.slug) ||
+  if (!f.weight || !f.path || !s.availableRecipes?.includes(f.slug) ||
       (f.itemId && s.tried?.includes(f.itemId))) return false
+  // An explicit interest can qualify a read-only Library example even for a
+  // solo member. Automations and team tools keep all of their existing gates.
+  if (f.itemId && f.group !== 'Automation' && preferences(s.interests).matches.includes(f.slug)) return true
+  if (!s.team) return false
   const connected = id => s.tools?.includes(id) && !s.unavailable?.includes(id)
   if (f.needs.length) return f.needs.every(connected)
   const dev = s.developer || connected('github')

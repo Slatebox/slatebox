@@ -3,6 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
+import { ProfileInterests } from './OnboardingInterests'
 import { privacySignal } from '../../api/common/privacy-signal.mjs'
 
 export default function TipPreference() {
@@ -18,7 +19,8 @@ export default function TipPreference() {
     }
     return () => { current = false }
   }, [id])
-  if (!state) return null
+  const questions = id && !privacySignal() && <ProfileInterests key={id} id={id} />
+  if (!state) return questions
   const joined = state === 'joined'
   async function change(value) {
     setBusy(true)
@@ -27,12 +29,12 @@ export default function TipPreference() {
     catch { setError(true) }
     finally { setBusy(false) }
   }
-  return <div style={{ marginTop: 12 }} aria-live="polite">
+  return <>{questions}<div style={{ marginTop: 12 }} aria-live="polite">
     <Typography variant="body2">{state === 'finished' ? 'Your Slatebox email series has ended.' :
       (joined ? 'You’re signed up for personalized Slatebox tips.' :
         'Get up to 3 visual tips by email over 2 weeks, based on how you use Slatebox. We measure opens, clicks and in-app results. Unsubscribe anytime.')}</Typography>
     {state !== 'finished' && <Button size="small" disabled={busy} onClick={() => change(!joined)}>{joined ? 'Unsubscribe' : 'Email me personalized tips'}</Button>}
     {state === 'held' && <Button size="small" disabled={busy} onClick={() => change(false)}>No thanks</Button>}
     {error && <Typography variant="body2" role="alert">Couldn’t save that. Try again.</Typography>}
-  </div>
+  </div></>
 }

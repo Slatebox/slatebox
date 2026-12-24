@@ -142,6 +142,22 @@ function Paid({ totals, bySource, byWeek }) {
   )
 }
 
+function Onboarding({ report }) {
+  if (!report) return null
+  return <Section title="Onboarding preferences"
+    detail={`${num(report.answered)} of ${num(report.signups)} tracked signups in this period have saved at least one answer. Answers are optional and can change in Profile. They don’t grant email permission.`}>
+    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',md:'1fr 1fr'},gap:3}}>
+      {[['Roles',report.roles],['First goals',report.goals]].map(([heading,rows])=>
+        <Box key={heading}>
+          <Typography variant="subtitle1" component="h3" fontWeight={700}>{heading}</Typography>
+          {rows.length ? <Box component="table" sx={tableSx} aria-label={heading}>
+            <tbody>{rows.map(r=><tr key={r.label}><th scope="row">{r.label}</th><td>{num(r.n)}</td></tr>)}</tbody>
+          </Box> : <Typography variant="body2">No answers yet.</Typography>}
+        </Box>)}
+    </Box>
+  </Section>
+}
+
 function TipSeries({ report, weeks }) {
   if (!report) return <Alert severity="warning">Email report unavailable.</Alert>
   const { groups, cards } = report
@@ -418,6 +434,7 @@ export default function Growth() {
             </Select>
           </Box>
           <Funnel totals={data.totals} />
+          <Onboarding report={data.onboarding} />
           <TipSeries report={data.emails} weeks={weeks} />
           {data.live && <Live live={data.live} />}
           <BySource subscriptions={data.subscriptions} rows={data.bySource} />

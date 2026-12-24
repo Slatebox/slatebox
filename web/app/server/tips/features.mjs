@@ -1,3 +1,4 @@
+import { firstFor, examples } from './interests.mjs'
 import { RECIPES } from './recipes.mjs'
 import { WORKFLOWS } from './workflows.mjs'
 // Each block stands alone, including when images are disabled. Illustrations use invented examples.
@@ -96,6 +97,13 @@ Object.assign(FEATURES, RECIPES)
 
 // First ID is the primary outcome. The next two are the editorial defaults for previews.
 export const SETS = {
+  map: ['map','diagram','style','plan','compare','account','library'],
+  plan: ['plan','boards','pipeline','projects','diagram','map','account'],
+  diagram: ['diagram','map','architecture','style','imports','export','account'],
+  workshop: ['workshop','poll','huddle','comments','plan','account','map'],
+  quiz: ['quiz','library','map','research','poll','slides','account'],
+  account: ['account','client','delegation','recipes','controls','context','library'],
+  library: ['library','permissions','controls','workshop','quiz','map','account','history'],
   start: ['start','map','plan','account','compare','export'],
   edit: ['edit','account','github','plan','linear','zoom','huddle','export','map'],
   together: ['together','zoom','huddle','linear','poll','github','plan','account'],
@@ -105,6 +113,16 @@ export const SETS = {
   studio: ['studio','palette','sizes'], depth: ['depth','branch','space'],
 }
 for (const [id,f] of Object.entries(FEATURES)) for (const topic of f.topics || []) SETS[topic].push(id)
+
+// These starter emails may include a scoped public example. recipeFits still
+// checks publication, matching activity or intent, and any workspace requirements.
+for (const [goal,slugs] of Object.entries(examples)) {
+  const topic = SETS[firstFor[goal]]
+  for (const slug of slugs) {
+    const id = 'kit-' + slug
+    if (!topic.includes(id)) topic.push(id)
+  }
+}
 
 export function trio(key, ids = SETS[key]?.slice(0,3)) {
   if (!Array.isArray(ids) || ids.length !== 3 || ids[0] !== key || new Set(ids).size !== 3 ||

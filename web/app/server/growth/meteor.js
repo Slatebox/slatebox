@@ -1,3 +1,4 @@
+import { interestSummary } from '../../imports/api/common/onboarding-interests.mjs'
 import { proSummary } from './pro-summary.mjs'
 // The Meteor side of the growth funnel (funnel-core.mjs): its three collections, the browser's
 // visit report (growth.visit) and opt-out (growth.forget), the hooks other server code calls when a
@@ -445,7 +446,9 @@ Meteor.methods({
     const summary = growthSummary(rows, { now, weeks })
     const subscriptions = await proSummary({users:Meteor.users.rawCollection(),people,since:summary.since,now,
       staff:user=>isStaff(user,staffDomains)}).catch(()=>null)
-    return { on: true, emails, ...summary, subscriptions, ...(live && { live }), ...(visibility && { visibility }) }
+    const onboarding = await people.find({ probe:{$ne:true}, 'steps.signup':{$gte:summary.since} },
+      {projection:{_id:0,interests:1}}).toArray().then(interestSummary).catch(()=>null)
+    return { on: true, emails, onboarding, ...summary, subscriptions, ...(live && { live }), ...(visibility && { visibility }) }
   },
 })
 

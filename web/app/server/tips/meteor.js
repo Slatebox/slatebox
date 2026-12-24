@@ -5,6 +5,7 @@ import { WebApp } from 'meteor/webapp'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { microsoftImportOn } from '../../imports/api/common/microsoft-import/flag.mjs'
 import { libraryRecipes } from '../library/recipe-hooks.mjs'
+import { preferences, memberInterests } from './interests.mjs'
 import { RECIPES, recipeItems, recipeSignals, recipeAvailable } from './recipes.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import { LibraryItems, Permissions, Slates, SlatePresentations } from '../../imports/api/common/models'
@@ -67,7 +68,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
   async function inventory(rebuild) {
     await refresh()
     let doc = await library.findOne({ _id: 'catalog-v3' })
-    if (rebuild || doc?.schema !== 7 || Date.now() - doc.updatedAt > 86400000) {
+    if (rebuild || doc?.schema !== 8 || Date.now() - doc.updatedAt > 86400000) {
       const [{ registry }, { buildClientManifest }, tools, compliance, builtins] = await Promise.all([
         import('../actions/mount'), import('../actions/client-render.mjs'),
         Meteor.callAsync('integrations.connectables', {}).catch(() => null),
@@ -81,7 +82,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
       if (partial) return { partial, updatedAt: doc?.updatedAt, revision: config.revision || 0,
         items: decorate(doc?.items || items, config, available) }
       const unavailable = tools.cards.filter(c => c.ready === false).map(c => c.id)
-      doc = { items, schema: 7, updatedAt: Date.now() }
+      doc = { items, schema: 8, updatedAt: Date.now() }
       await library.updateOne({ _id: 'catalog-v3' }, { $set: doc }, { upsert: true })
       await controls.updateOne({ _id: 'visual-v1' }, { $set: { unavailable } }, { upsert: true })
       await refresh()
@@ -144,7 +145,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
         { projection: { ownerAt: 1 } }).toArray()
       const unopened = ids.find(id => agents.some(a => a._id === id && !a.ownerAt))
       const opened = ids.find(id => agents.some(a => a._id === id && a.ownerAt))
-      const person = await people.findOne({ _id: userId }, { projection: { steps: 1 } })
+      const person = await people.findOne({ _id: userId }, { projection: { steps: 1, interests: 1 } })
       // Only known service IDs are scoring inputs. Never read names, addresses, messages,
       // files, meeting content or credentials from the vendor.
       const connections = await Slates.rawDatabase().collection('integrations').find(
@@ -153,14 +154,17 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
       const interest = featureInterest(person?.steps)
       const canMakeGraphic = available('infographic') &&
         !await slates.findOne({ userId, 'options.infographic.v': 2 }, { projection: { _id: 1 } })
+      const primary = preferences(person?.interests).primary
       let courseSlate = null
-      if (ids.length && (interest.courseInterest || state?.share || deck)) {
+      let canStartCourse = false
+      if (primary === 'course' || (ids.length && (interest.courseInterest || state?.share || deck))) {
         const existing = await Slates.rawDatabase().collection('courseDrafts').findOne(
           { userId, expiresAt: { $gt: new Date() }, stage: { $ne: 'failed' } }, { projection: { _id: 1 } })
         if (!existing) {
           const { publicCourseCaps } = await import('../learn/public-caps-meteor')
           const today = await publicCourseCaps.today(userId)
           if (!today.busy && today.buildsLeft !== 0 && (await publicCourseCaps.resourceAccess({ userId })).ok) {
+            canStartCourse = true
             const source = await slates.findOne({
               userId, _id: { $in: ids }, 'nodes.2': { $exists: true }, [`nodes.${SLATE_SOURCE_LIMITS.slateNotes}`]: { $exists: false },
               'options.learn.compiled': { $ne: true }, shareId: /^[A-Za-z0-9_-]{1,64}$/,
@@ -176,7 +180,8 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
       return { ...interest, educator:!!member?.education?.verifiedAt, team, teamAdmin, invited:state?.invite,
         multiple:boards.length>1, recipeInterest:openedKind('recipe'), deckInterest:openedKind('presentation'),
         ...recipeSignals(boards.map(b=>b.libraryOrigin?.itemId)),
-        availableRecipes:team ? Object.keys(RECIPES).filter(available).map(id=>RECIPES[id].slug) : [],
+        interests:person?.interests, canStartCourse,
+        availableRecipes:team || primary ? Object.keys(RECIPES).filter(available).map(id=>RECIPES[id].slug) : [],
         tools: connections.map(c => c.galleryId), unavailable: config.unavailable,
         hasAgent: !!opened, courseSlate, canMakeGraphic, unopened, opened, slate: opened || ids[0], edited: state?.activated, shared: state?.share, presented: !!deck }
     },
@@ -238,12 +243,24 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
       await refresh()
       return settings()
     },
+    async 'tips.interests'(input) {
+      const id = this.userId
+      if (!id || !on() || privacySignalFromHeaders(this.connection?.httpHeaders) ||
+          !await account(id,{request:true})) return null
+      return memberInterests({people,id,input})
+    },
     async 'tips.preference'(value, source = 'profile') {
       const id = this.userId
       if (!id || !on() || !['profile','signup'].includes(source)) return null
       if (value !== false && privacySignalFromHeaders(this.connection?.httpHeaders)) return null
       if (source === 'signup') {
         if (value === 'offer' || value === 'return') return invitations.offer(id, value === 'offer')
+        if (value === 'dismiss') {
+          // A skipped questionnaire may discard a pending default only. It
+          // must never revoke a subscription confirmed in a different tab.
+          await rows.deleteOne({_id:id,basis:'default',source:'signup',stopped:{$exists:false},'history.0':{$exists:false}})
+          return 'dismissed'
+        }
         if (value !== true || !await people.findOne({ _id:id, tipsOfferedAt:{ $exists:true } }, { projection:{ _id:1 } })) return null
       } else if (value !== undefined && typeof value !== 'boolean') return null
       return tips.preference(id, value, source)
@@ -254,7 +271,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     },
   })
   DDPRateLimiter.addRule({type:'method',name:'admin.mail.library',connectionId:()=>true},120,60000)
-  for (const name of ['tips.preference', 'tips.follow', 'admin.mail.heldArt', 'admin.mail.priority', 'admin.mail.settings', 'admin.mail.configure', 'admin.mail.preview']) {
+  for (const name of ['tips.interests', 'tips.preference', 'tips.follow', 'admin.mail.heldArt', 'admin.mail.priority', 'admin.mail.settings', 'admin.mail.configure', 'admin.mail.preview']) {
     DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, 15, 60000)
   }
 
