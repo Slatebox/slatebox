@@ -23,6 +23,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 
 const storage = new AsyncLocalStorage()
 let sink = null
+let sinkMany = null
 let logError = (error, entry) => console.error('[audit] entry not written', entry?.action, error?.message || error) // eslint-disable-line no-console
 
 // Through which door a principal's call came. MCP marks its principal (server/mcp/endpoint.mjs);
@@ -67,17 +68,21 @@ export function completeEntry(entry, context = auditContext()) {
   }
 }
 
+const logged = (error, entry) => {
+  try {
+    logError(error, entry)
+  } catch {
+    // nothing more to do: the log's own report failed too
+  }
+  return null
+}
+
 async function write(entry, options) {
   if (!sink) return null
   try {
     return await sink(entry, options)
   } catch (error) {
-    try {
-      logError(error, entry)
-    } catch {
-      // nothing more to do: the log's own report failed too
-    }
-    return null
+    return logged(error, entry)
   }
 }
 
@@ -92,6 +97,21 @@ export const audit = Object.freeze({
       return Promise.resolve(null)
     }
     return write(full, options)
+  },
+  /**
+   * Many entries of one kind of thing done together (slates deleted for good), one each, written together. Each names its
+   * target, and its team in orgId (null: no team), so nothing is looked up for it. Resolves to how many were written; never
+   * rejects.
+   */
+  async recordMany(entries) {
+    const context = auditContext()
+    const full = entries.map((entry) => completeEntry(entry, context))
+    if (context?.recorded) context.recorded.push(...full.map((entry) => entry.action))
+    if (!sink || !full.length) return 0
+    if (sinkMany) return sinkMany(full).catch((error) => logged(error, full[0]) ?? 0)
+    let written = 0
+    for (const entry of full) if (await write(entry, {})) written += 1
+    return written
   },
   /** Writes what a successful run held back (deferred entries), once each. */
   async flush(context = auditContext()) {
@@ -109,9 +129,10 @@ export const audit = Object.freeze({
   discard(context = auditContext()) {
     if (context?.pending) context.pending.splice(0)
   },
-  /** The Meteor side's writer: (entry, options) => Promise. null turns recording off (tests). */
-  configure(next, { onError } = {}) {
+  /** The Meteor side's writer: (entry, options) => Promise. null turns recording off (tests). many: (entries) => how many it wrote. */
+  configure(next, { onError, many = null } = {}) {
     sink = next
+    sinkMany = many
     if (onError) logError = onError
   },
   get configured() {

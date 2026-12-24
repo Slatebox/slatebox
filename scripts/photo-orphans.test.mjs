@@ -280,8 +280,8 @@ test("deleting a slate releases the photos suggested on it, before the suggestio
   // Restated (sharing safety): Delete puts a slate in the trash for 30 days; what it shows is released
   // when it is deleted for good (server/trash/meteor.js onPurge), before its suggestions go.
   const trash = app("server/trash/meteor.js");
-  const release = trash.indexOf("await releaseUploadsOfDocs([row.slate])");
-  assert.ok(release > 0 && release < trash.indexOf("await removeSuggestionsOfSlateIds([row._id])"), "server/trash/meteor.js: released while the suggestions are still there");
+  const release = trash.indexOf("await releaseUploadsOfTrash(rows, SlateTrash.rawCollection())");
+  assert.ok(release > 0 && release < trash.indexOf("await removeSuggestionsOfSlateIds(rows.map((row) => row._id))"), "server/trash/meteor.js: released while the suggestions are still there");
 });
 
 // ---- the orphan sweep ------------------------------------------------------------------------

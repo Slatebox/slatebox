@@ -1,7 +1,7 @@
 // An in-memory stand-in for the MongoDB driver's collection, with the subset of queries and
 // updates the recipes runtime uses (MIT, test support). Two "pods" sharing one of these race the
 // way two servers sharing one database do: every call is atomic, as each Mongo command is.
-//   find(q, { sort, limit, projection }).limit(n).toArray()  findOne  insertOne (11000 on a taken _id)
+//   find(q, { sort, limit, projection }).limit(n).toArray() (or for await)  findOne  insertOne (11000 on a taken _id)
 //   updateOne / updateMany / replaceOne (upsert)  findOneAndUpdate (sort, returnDocument)  deleteOne / deleteMany
 //   bulkWrite (updateOne operations only)
 //   countDocuments  createIndex (records the unique ones and enforces them)
@@ -285,6 +285,7 @@ export function createMemoryCollection(name = 'c') {
             return excludes(projection) ? excluded(copy, projection) : included(copy, projection)
           })
         },
+        async* [Symbol.asyncIterator]() { yield* await this.toArray() },
       }
     },
     async count(query = {}) {

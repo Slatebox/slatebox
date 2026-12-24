@@ -123,9 +123,10 @@ export const slatesPurgeAll = defineAction({
   },
   tool: { name: 'empty_trash', title: 'Empty the trash', description: 'Delete every slate in the trash for good (list_trash shows them). This cannot be undone.' },
   personOnly: EMPTY_IS_A_PERSONS,
-  // A slate whose removals failed is counted, never named in the log.
-  handler: (principal, _input, { deps }) =>
-    deps.trash.purgeAll(principal, { onFailure: (error) => console.log('[trash] a slate could not be deleted for good', { name: error?.name }) }), // eslint-disable-line no-console
+  // A slate whose removals failed is counted, never named in the log. The Trash page asks for all of them in one call: they
+  // are claimed at once, so the page may be left and the server goes on.
+  handler: (principal, _input, { deps, inPage }) =>
+    deps.trash.purgeAll(principal, { ...(inPage && { max: Infinity }), onFailure: (error) => console.log('[trash] a slate could not be deleted for good', { name: error?.name }) }), // eslint-disable-line no-console
 })
 
 export default [slatesListTrash, slatesRestore, slatesPurge, slatesPurgeAll]

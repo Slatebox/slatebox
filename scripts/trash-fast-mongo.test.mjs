@@ -1,0 +1,68 @@
+// Deleting slates for good against a real MongoDB (2026-12-24: "Delete all" asked the database some 50 to 65 times a slate,
+// and eight of its deletes read a whole collection). A count of the calls, and the activity log's numbers when many entries are written at once: the memory stores can't show these.
+// Run: node --import ./scripts/one-engine.mjs --test scripts/trash-fast-mongo.test.mjs
+import assert from 'node:assert/strict'
+import { after, test } from 'node:test'
+import * as trashCore from '../web/app/server/trash/core.mjs'
+import { createDeletedSlates } from '../web/app/server/deleted-slates/core.mjs'
+import { createAuditStore, ensureAuditIndexes } from '../web/app/server/audit/store.mjs'
+import { mongoUnavailable, openDatabase } from './rooms-mongo.mjs'
+
+const skip = mongoUnavailable()
+const shared = skip ? null : await openDatabase('slatebox_trashfast_')
+after(() => shared?.close())
+const { createTrash, purgeSelectors } = trashCore
+const ana = { userId: 'ana', kind: 'person' }
+
+async function fill(db, n) {
+  const kept = []
+  for (let i = 0; i < n; i += 1) {
+    const slate = { _id: `s${i}`, shareId: `s${i}-share`, userId: 'ana', options: { name: `Slate ${i}` }, nodes: [] }
+    kept.push({ _id: slate._id, shareId: slate.shareId, userId: 'ana', orgId: null, projectId: null, name: slate.options.name, trashedAt: new Date(), purgeAt: new Date(Date.now() + 1e9), slate })
+  }
+  await db.collection('slateTrash').insertMany(kept)
+  const names = new Map()
+  for (const row of kept) for (const { collection, selector } of purgeSelectors(row)) names.set(collection, [...(names.get(collection) || []), selector])
+  for (const [name, rows] of names) await db.collection(name).insertMany(rows.map((row, i) => ({ _id: `${name}-${i}`, ...row })))
+  return names
+}
+
+test('fifty slates take a bounded number of database calls, not fifty times one slate\'s', { skip }, async () => {
+  const { db } = shared
+  let calls = 0
+  const counted = (collection) => new Proxy(collection, {
+    get(target, key) {
+      const value = target[key]
+      if (typeof value !== 'function') return value
+      return (...args) => { if (/^(find|findOne|update|delete|insert|replace|bulk)/.test(key)) calls += 1; return value.apply(target, args) }
+    },
+  })
+  const names = await fill(db, 50)
+  const record = createDeletedSlates({ deleted: counted(db.collection('deletedSlates')), parts: (name) => counted(db.collection(name)) })
+  const bin = createTrash({ slates: counted(db.collection('slates')), trash: counted(db.collection('slateTrash')), withTransaction: (fn) => fn(), recordDeleted: (rows) => record.record(rows), onPurge: (rows) => record.removeParts([].concat(rows)) })
+  assert.deepEqual(await bin.purgeAll(ana), { purged: 50, failed: 0, more: false })
+  for (const name of [...names.keys(), 'slateTrash']) assert.equal(await db.collection(name).countDocuments({}), 0, name)
+  assert.equal(await db.collection('deletedSlates').countDocuments({}), 50)
+  console.log(`database calls for 50 slates: ${calls}`)
+  assert.ok(calls <= 40, `${calls} calls`)
+})
+
+test('many entries at once keep the activity log\'s numbers whole, beside entries written one by one', { skip }, async () => {
+  const { db } = shared
+  const collections = { events: db.collection('auditEvents'), chains: db.collection('auditChains'), checkpoints: db.collection('auditCheckpoints'), windows: db.collection('auditEditWindows'), leases: db.collection('auditLeases'), exports: db.collection('auditExports') }
+  await ensureAuditIndexes(collections)
+  const store = createAuditStore({ ...collections })
+  const entry = (id, scope = 'teamA') => ({ action: 'slate.purged', scope, orgId: 'A', actor: { kind: 'person', userId: 'ana' }, target: { type: 'slate', id, name: id }, slateId: id })
+  await Promise.all([
+    store.recordMany(Array.from({ length: 30 }, (_, i) => entry(`a${i}`))),
+    store.record(entry('one')),
+    store.recordMany([...Array.from({ length: 20 }, (_, i) => entry(`b${i}`)), entry('other', 'teamB')]),
+  ])
+  const rows = await collections.events.find({ scope: 'teamA' }).sort({ seq: 1 }).toArray()
+  assert.deepEqual(rows.map((row) => row.seq), Array.from({ length: 51 }, (_, i) => i + 1))
+  assert.equal(new Set(rows.map((row) => row.slateId)).size, 51)
+  assert.equal((await collections.events.find({ scope: 'teamB' }).toArray()).length, 1)
+  await store.sealAll()
+  const checked = await store.verify('teamA')
+  assert.deepEqual([checked.ok, checked.checked, checked.pending], [true, 51, 0])
+})

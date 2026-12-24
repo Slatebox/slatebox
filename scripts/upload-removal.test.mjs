@@ -580,12 +580,13 @@ test("both save cores release deleted notes' files, and a deleted slate releases
   assert.match(del, /await trash\.put\(slate,/);
   assert.doesNotMatch(del, /Slates\.removeAsync/);
   const trash = app("server/trash/meteor.js");
-  assert.ok(trash.indexOf("await releaseUploadsOfDocs([row.slate])") > 0);
+  assert.ok(trash.indexOf("await releaseUploadsOfTrash(rows, SlateTrash.rawCollection())") > 0);
   const core = app("server/trash/core.mjs");
-  const purgeRow = core.slice(core.indexOf("async function purgeRow"));
+  // Restated (2026-12-24): a group of rows at a time (removeGroup)
+  const purgeRow = core.slice(core.indexOf("async function removeGroup"));
   // (the row is claimed first, then its trash row goes only under that claim)
-  assert.ok(purgeRow.indexOf("await onPurge(row, principal)") > 0);
-  assert.ok(purgeRow.indexOf("await onPurge(row, principal)") < purgeRow.indexOf("await trash.deleteOne({ _id: row._id, purgingAt: at })"));
+  assert.ok(purgeRow.indexOf("await onPurge(rows, principal)") > 0);
+  assert.ok(purgeRow.indexOf("await onPurge(rows, principal)") < purgeRow.indexOf("await trash.deleteMany({ _id: { $in: rows.map((row) => row._id) }, purgingBy: by })"));
   // a removed upload or team logo is released, never deleted at once: a slate that shows it keeps it
   const images = app("server/methods/images.js");
   const remove = images.slice(images.indexOf("async function removeImage"), images.indexOf("async function removeImage") + 400);

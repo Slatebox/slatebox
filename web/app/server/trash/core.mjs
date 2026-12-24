@@ -9,7 +9,7 @@
 //   teamsOwnedBy(userId) -> the teams this person owns
 //   ownedProjectIds(userId) -> the projects and folders of every drive this person owns
 //   withTransaction(fn(session))
-//   onTrashed(row), onRestored(row), onPurge(row): what goes with each step (server/trash/meteor.js)
+//   onTrashed(row), onRestored(row), onPurge(rows, principal): what goes with each step (server/trash/meteor.js)
 //   recordDeleted([{ _id, shareId }]): records a slate as deleted for good (server/deleted-slates),
 //     before anything of it is removed, so its ids are never free for a new slate
 //
@@ -18,11 +18,16 @@
 // Its ids stay its own while it waits: opening its address finds it in the trash (lookup) instead
 // of making a new slate there, a first save under its id or share id is refused (holds), and a
 // restore never makes a second slate with the same share id.
-// Deleting for good claims the row first (purgingAt, a lease of PURGE_LEASE_MS), so two servers
-// never delete the same slate twice and a restore never brings back a slate half deleted.
+// Deleting for good claims the rows first (purgingAt, a lease of PURGE_LEASE_MS, and purgingBy, which call holds them), in
+// one write, so they leave every list at once, two servers never delete the same slate twice and a restore never brings back
+// a slate half deleted. Then they go PURGE_GROUP at a time: every step (onPurge) takes the whole group, so its cost is trips
+// to the database per group, not per slate (2026-12-24: 58 slates took 35 s one by one). A group that fails is done
+// again slate by slate, so one bad slate costs only itself. A server that stopped half way leaves claims that lapse: the
+// sweep finishes those slates, whatever is left of their 30 days.
 // Who may: the rule of Delete (slates.delete): the slate's owner, or the owner of its project. The owner of a
 // team's slate is asked for as someone in that team while the team is there; one who leaves it hands these slates over
 // (handOver), and one whose owner is out of the team is its owner's to manage: restored, it is theirs.
+import { randomUUID } from 'node:crypto'
 import { plainSetInTurns } from '../common/plain-stored.mjs'
 import { storedIn } from '../slate-save-core.mjs'
 
@@ -34,11 +39,20 @@ const DAY = 86400000
 // half way leaves it to the next sweep after this.
 export const PURGE_LEASE_MS = 10 * 60 * 1000
 const SHARE_ID = /^[A-Za-z0-9_-]{1,80}$/
-// Empty the trash (purgeAll): rows read per batch, and slates deleted at most in one call.
-export const PURGE_ALL_BATCH = 50
+// A claim older than this is written again when its slates' turn comes, so a long run keeps it.
+const RENEW_AFTER_MS = 60 * 1000
+// Slates deleted for good together, and the pause between two such groups, which leaves the database to others.
+export const PURGE_GROUP = 50
+export const PURGE_PAUSE_MS = 20
+// Empty the trash (purgeAll): slates deleted at most in one call (the Trash page's call has no such end).
 export const PURGE_ALL_MAX = 1000
-// ... and how many failed removals end one call (the store is likely down: the rest wait).
+// How many failed removals end one run (the store is likely down: the rest go back to the trash).
 export const PURGE_ALL_FAILURES = 5
+// ids in one claim, and rows whose right is asked side by side
+const CLAIM_IDS = 1000
+const ASK_ROWS = 50
+// a row of the trash without the slate it holds
+const BRIEF = Object.freeze({ slate: 0 })
 
 /**
  * What goes with a slate deleted for good, as { collection, selector }: one field each, by the slate's id or its share
@@ -110,7 +124,29 @@ export function createTrash({
   recordDeleted = async () => {},
   now = Date.now,
   days = TRASH_DAYS,
+  pause = () => new Promise((resolve) => { setTimeout(resolve, PURGE_PAUSE_MS) }),
 }) {
+  // What mayManage asks of the database. Over a list, the same people, teams and projects come up again and again:
+  // askedOnce() keeps each answer for that list (never longer, so a right that ends counts from the next list on).
+  const asks = { inTeam, teamExists, classesTeam, teamsOwnedBy, projectRoleOf, ownerReaches }
+  function askedOnce() {
+    const kept = new Map()
+    const once = (name, ask, keyOf = (...args) => args) => (...args) => {
+      const key = JSON.stringify([name, ...keyOf(...args)])
+      if (!kept.has(key)) kept.set(key, ask(...args))
+      return kept.get(key)
+    }
+    return {
+      inTeam: once('inTeam', inTeam),
+      teamExists: once('teamExists', teamExists),
+      classesTeam: once('classesTeam', classesTeam),
+      teamsOwnedBy: once('teamsOwnedBy', teamsOwnedBy),
+      // both rules look at whose slate it is and its project, never at which slate
+      projectRoleOf: projectRoleOf && once('projectRoleOf', projectRoleOf, (board, user, { token }) => [board.projectId, board.userId, user._id, token]),
+      ownerReaches: once('ownerReaches', ownerReaches, (userId, slate) => [userId, slate.userId, slate.projectId]),
+    }
+  }
+
   /** Moves the slate out of the slates collection into the trash. Answers the row, or null when it is gone already. */
   async function put(slate, { by = null } = {}) {
     let row = null
@@ -141,26 +177,37 @@ export function createTrash({
 
   // A team's slate whose owner is out of the team, which is still there. Not in a teacher's classes: a student who changes
   // class or teacher keeps what they deleted, and the teacher before never gets it.
-  const ownerLeft = async (row) => Boolean(row.orgId && row.userId) && !await inTeam(row.userId, row.orgId) && await teamExists(row.orgId) &&
-    !await classesTeam(row.orgId)
+  const ownerLeft = async (row, ask = asks) => Boolean(row.orgId && row.userId) && !await ask.inTeam(row.userId, row.orgId) &&
+    await ask.teamExists(row.orgId) && !await ask.classesTeam(row.orgId)
 
   // The rule of Delete: the slate's owner (a team's slate: while they are in that team, or it is gone), the team's owner for
   // one whose owner left it, or the owner of the project it was in.
-  async function mayManage(principal, row) {
+  async function mayManage(principal, row, ask = asks) {
     if (!principal?.userId || !row) return false
     // held for this person while they are off a school's roster (roster/held-slates.mjs): not theirs to restore or delete
     if (row.heldOwnerId && row.heldOwnerId === principal.userId) return false
-    if (row.userId === principal.userId && !await ownerLeft(row)) return true
-    if (row.orgId && row.userId !== principal.userId && (await teamsOwnedBy(principal.userId)).includes(row.orgId) && await ownerLeft(row) &&
-      await ownerReaches(principal.userId, { _id: row._id, userId: row.userId, projectId: row.projectId ?? null })) return true
-    if (!row.projectId || !projectRoleOf) return false
-    const role = await projectRoleOf({ _id: row._id, userId: row.userId, orgId: row.orgId, projectId: row.projectId }, { _id: principal.userId }, { token: principal.kind === 'agent' })
+    if (row.userId === principal.userId && !await ownerLeft(row, ask)) return true
+    if (row.orgId && row.userId !== principal.userId && (await ask.teamsOwnedBy(principal.userId)).includes(row.orgId) && await ownerLeft(row, ask) &&
+      await ask.ownerReaches(principal.userId, { _id: row._id, userId: row.userId, projectId: row.projectId ?? null })) return true
+    if (!row.projectId || !ask.projectRoleOf) return false
+    const role = await ask.projectRoleOf({ _id: row._id, userId: row.userId, orgId: row.orgId, projectId: row.projectId }, { _id: principal.userId }, { token: principal.kind === 'agent' })
     return role === 'owner'
   }
 
-  async function rowFor(principal, shareId) {
+  // Of these rows, in their order, those this person may delete for good or restore; most: enough once there are so many.
+  async function manageable(principal, rows, { ask = askedOnce(), most = Infinity } = {}) {
+    const out = []
+    for (let i = 0; i < rows.length && out.length < most; i += ASK_ROWS) {
+      const some = rows.slice(i, i + ASK_ROWS)
+      const may = await Promise.all(some.map((row) => mayManage(principal, row, ask)))
+      out.push(...some.filter((_row, k) => may[k]))
+    }
+    return out
+  }
+
+  async function rowFor(principal, shareId, { brief = false } = {}) {
     if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) throw problem(404, 'not_found', 'There is no slate with that id in the trash.')
-    const row = await trash.findOne({ shareId })
+    const row = await trash.findOne({ shareId }, brief ? { projection: BRIEF } : {})
     if (!row) throw problem(404, 'not_found', 'There is no slate with that id in the trash.')
     if (!await mayManage(principal, row))
       throw problem(403, 'forbidden', 'Only the slate\'s owner, or the owner of its project, can restore it or delete it for good.')
@@ -189,10 +236,8 @@ export function createTrash({
 
   /** How many slates in the trash this person may delete for good: what Empty the trash deletes. */
   async function count(principal, scope = null) {
-    const rows = await trash.find(scope || await scopeOf(principal), { projection: { _id: 1, userId: 1, orgId: 1, projectId: 1 } }).toArray()
-    let total = 0
-    for (const row of rows) if (await mayManage(principal, row)) total += 1
-    return total
+    const rows = await trash.find(scope || await scopeOf(principal), { projection: { _id: 1, userId: 1, orgId: 1, projectId: 1, heldOwnerId: 1 } }).toArray()
+    return (await manageable(principal, rows)).length
   }
 
   /** The slates in the trash this person may restore: their own, those of the projects they own, and leavers' in the teams they own. */
@@ -201,12 +246,13 @@ export function createTrash({
     const scope = await scopeOf(principal)
     const rows = await trash.find(
       scope,
-      { projection: { slate: 0 }, sort: { trashedAt: -1 }, limit: Math.min(Math.max(limit, 1), 200) }
+      { projection: BRIEF, sort: { trashedAt: -1 }, limit: Math.min(Math.max(limit, 1), 200) }
     ).toArray()
-    const teams = await teamsOwnedBy(principal.userId)
+    const ask = askedOnce()
+    const teams = await ask.teamsOwnedBy(principal.userId)
     const out = []
-    for (const row of rows) {
-      if (await mayManage(principal, row)) out.push({ ...trashEntry(row), yours: row.userId === principal.userId || (teams.includes(row.orgId) && await ownerLeft(row)) })
+    for (const row of await manageable(principal, rows, { ask })) {
+      out.push({ ...trashEntry(row), yours: row.userId === principal.userId || (teams.includes(row.orgId) && await ownerLeft(row, ask)) })
     }
     return { slates: out, keptDays: days, total: rows.length < Math.min(Math.max(limit, 1), 200) ? out.length : await count(principal, scope) }
   }
@@ -257,27 +303,129 @@ export function createTrash({
     return moved?.modifiedCount || 0
   }
 
+  // Rows no server is deleting, or whose server stopped (its claim lapsed).
+  const unclaimed = () => ({ $or: [{ purgingAt: { $exists: false } }, { purgingAt: { $lt: new Date(now() - PURGE_LEASE_MS) } }] })
+
+  /**
+   * Claims these rows (each as it was read) for deleting for good. The write asks again for what the right to delete them
+   * was read from (whose, which team, which project, held or not), so a row that changed since is not taken, nor one a restore
+   * or another server took. Only rows that carry the claim answered here may go on.
+   */
+  async function claim(rows) {
+    const by = randomUUID()
+    for (let i = 0; i < rows.length; i += CLAIM_IDS) {
+      const alike = new Map()
+      for (const { _id, userId = null, orgId = null, projectId = null, heldOwnerId = null } of rows.slice(i, i + CLAIM_IDS)) {
+        const key = JSON.stringify([userId, orgId, projectId, heldOwnerId])
+        if (!alike.has(key)) alike.set(key, { _id: { $in: [] }, userId, orgId, projectId, heldOwnerId })
+        alike.get(key)._id.$in.push(_id)
+      }
+      await trash.updateMany({ $and: [unclaimed(), { $or: [...alike.values()] }] }, { $set: { purgingAt: new Date(now()), purgingBy: by } })
+    }
+    return by
+  }
+
+  // Back in the trash whole: rows this call claimed and has not begun. Never one that carried a claim before: a server
+  // that stopped may have begun it, so it is only ever finished. Answers how many could be let go.
+  async function letGo(rows, by) {
+    const whole = rows.filter((row) => !row.purgingAt)
+    if (whole.length) await trash.updateMany({ _id: { $in: whole.map((row) => row._id) }, purgingBy: by }, { $unset: { purgingAt: '', purgingBy: '' } })
+    return whole.length
+  }
+
+  // Everything of these claimed slates, their own rows last (a server that stops before that leaves them to the sweep).
+  // Their ids go to the record of slates deleted for good first: the trash holds them until the rows go.
+  async function removeGroup(rows, by, principal) {
+    await recordDeleted(rows.map((row) => ({ _id: row._id, shareId: row.shareId || null })))
+    await onPurge(rows, principal)
+    await trash.deleteMany({ _id: { $in: rows.map((row) => row._id) }, purgingBy: by })
+  }
+
+  /**
+   * Deletes for good the rows claimed as by, a group at a time. checked: the person must still have the right to each as its
+   * group's turn comes, else it is let go. Answers { purged, failed, left }: gone now; begun and not finished (their claims
+   * lapse and the sweep finishes them); and not begun after PURGE_ALL_FAILURES failures, so back in the trash.
+   */
+  async function removeClaimed(rows, by, { principal = null, checked = false, group = PURGE_GROUP, onFailure = () => {} } = {}) {
+    const out = { purged: 0, failed: 0, left: 0 }
+    let claimedAt = now()
+    for (let i = 0; i < rows.length; i += group) {
+      if (i) await pause()
+      const some = rows.slice(i, i + group)
+      let mine = []
+      try {
+        if (out.failed >= PURGE_ALL_FAILURES) {
+          out.left = await letGo(rows.slice(i), by)
+          out.failed += rows.length - i - out.left
+          return out
+        }
+        const held = { _id: { $in: some.map((row) => row._id) }, purgingBy: by }
+        if (now() - claimedAt > RENEW_AFTER_MS) {
+          claimedAt = now()
+          await trash.updateMany({ _id: { $in: rows.slice(i).map((row) => row._id) }, purgingBy: by }, { $set: { purgingAt: new Date(claimedAt) } })
+        }
+        mine = await trash.find(held, { projection: BRIEF }).toArray()
+        if (checked) {
+          const may = new Set((await manageable(principal, mine)).map((row) => row._id))
+          await letGo(some.filter((row) => !may.has(row._id)), by)
+          mine = mine.filter((row) => may.has(row._id))
+        }
+      } catch (error) {
+        // the store does not answer: what is claimed stays so, and the sweep finishes it
+        onFailure(error)
+        out.failed += rows.length - i
+        return out
+      }
+      if (!mine.length) continue
+      // the files a row names, as the reference check stamped it (common/file-keys.mjs): the claim's own write dropped the stamp
+      const files = new Map(some.map((row) => [row._id, row.fileKeys]))
+      mine = mine.map((row) => (Array.isArray(files.get(row._id)) ? { ...row, fileKeys: files.get(row._id) } : row))
+      try {
+        await removeGroup(mine, by, principal)
+        out.purged += mine.length
+        continue
+      } catch (error) {
+        if (mine.length === 1) {
+          out.failed += 1
+          onFailure(error, mine[0])
+          continue
+        }
+      }
+      // one of them failed: each on its own, until too many do
+      for (let k = 0; k < mine.length; k += 1) {
+        if (out.failed >= PURGE_ALL_FAILURES) {
+          out.failed += mine.length - k
+          break
+        }
+        try {
+          await removeGroup([mine[k]], by, principal)
+          out.purged += 1
+        } catch (error) {
+          out.failed += 1
+          onFailure(error, mine[k])
+        }
+      }
+    }
+    return out
+  }
+
+  /** As removeClaimed, and a slate that is left is an error (the first one met), once the others went. */
+  async function removeOrThrow(rows, principal = null) {
+    let first = null
+    const out = await removeClaimed(rows, await claim(rows), { principal, onFailure: (error) => { first ??= error } })
+    if (first) throw first
+    return out.purged
+  }
+
   /**
    * Deletes a slate in the trash for good, with its sharing, comments and messages. The row is
    * claimed first: answers false, and deletes nothing, when another server holds it or a restore
    * took it.
    */
-  async function purgeRow(row, principal = null) {
-    const at = new Date(now())
-    const claim = await trash.updateOne(
-      { _id: row._id, $or: [{ purgingAt: { $exists: false } }, { purgingAt: { $lt: new Date(at.getTime() - PURGE_LEASE_MS) } }] },
-      { $set: { purgingAt: at } }
-    )
-    if (!claim?.matchedCount) return false
-    // its ids go to the record of slates deleted for good first: the trash holds them until the row goes
-    await recordDeleted([{ _id: row._id, shareId: row.shareId || null }])
-    await onPurge(row, principal)
-    await trash.deleteOne({ _id: row._id, purgingAt: at })
-    return true
-  }
+  const purgeRow = async (row, principal = null) => (await removeOrThrow([row], principal)) === 1
 
   async function purge(principal, shareId) {
-    const row = await rowFor(principal, shareId)
+    const row = await rowFor(principal, shareId, { brief: true })
     // Claimed by another server already: it is being deleted for good all the same.
     await purgeRow(row, principal)
     return { shareId: row.shareId, purged: true }
@@ -285,35 +433,22 @@ export function createTrash({
 
   /**
    * Empty the trash: deletes for good every slate in it this person may delete for good one by
-   * one (mayManage, the rule of trash.purge), with the same removals (purgeRow, onPurge), never
-   * another person's slate they could not. Walks the rows in batches by id, so a row it may not
-   * touch is passed once; at most max a call ({ more: true }: call again). A row another server
-   * is deleting is left to it. Run again it finds nothing and answers { purged: 0 }.
+   * one (mayManage, the rule of trash.purge), with the same removals (onPurge), never
+   * another person's slate they could not. All of them are claimed at once, so they leave the trash
+   * together, and the answer comes when they are gone; at most max a call ({ more: true }: call again).
+   * A row another server is deleting is left to it. Run again it finds nothing and answers { purged: 0 }.
    * A slate whose removals fail stops nothing else: it is counted in failed (its claim lapses and
-   * the 30-day sweep deletes it), and the answer still says how many went. After PURGE_ALL_FAILURES
-   * failures the call stops ({ more: true }) instead of failing on every row.
+   * the sweep finishes it), and the answer still says how many went. After PURGE_ALL_FAILURES
+   * failures the call stops, and what it had not begun is back in the trash ({ more: true }).
    */
-  async function purgeAll(principal, { max = PURGE_ALL_MAX, batch = PURGE_ALL_BATCH, onFailure = () => {} } = {}) {
+  async function purgeAll(principal, { max = PURGE_ALL_MAX, batch = PURGE_GROUP, onFailure = () => {} } = {}) {
     if (!principal?.userId) return { purged: 0, failed: 0, more: false }
-    const scope = await scopeOf(principal)
-    let purged = 0
-    let failed = 0
-    let after = null
-    for (;;) {
-      const rows = await trash.find(after == null ? scope : { ...scope, _id: { $gt: after } }, { sort: { _id: 1 }, limit: batch }).toArray()
-      for (const row of rows) {
-        if (purged >= max || failed >= PURGE_ALL_FAILURES) return { purged, failed, more: true }
-        after = row._id
-        if (!await mayManage(principal, row)) continue
-        try {
-          if (await purgeRow(row, principal)) purged += 1
-        } catch (error) {
-          failed += 1
-          onFailure(error, row)
-        }
-      }
-      if (rows.length < batch) return { purged, failed, more: false }
-    }
+    const all = await trash.find(await scopeOf(principal), { projection: BRIEF }).toArray()
+    all.sort((a, b) => (a._id < b._id ? -1 : 1))
+    const mine = await manageable(principal, all, { most: max + 1 })
+    const rows = mine.slice(0, max)
+    const { purged, failed, left } = await removeClaimed(rows, await claim(rows), { principal, checked: true, group: batch, onFailure })
+    return { purged, failed, more: mine.length > max || left > 0 }
   }
 
   /**
@@ -324,7 +459,8 @@ export function createTrash({
     if (typeof key !== 'string' || !SHARE_ID.test(key)) return null
     const row = await trash.findOne({ $or: [{ shareId: key }, { _id: key }, { 'slate.options.url_name': key }] }, { projection: { slate: 0 } })
     if (!row) return null
-    return { inTrash: true, mayRestore: await mayManage(principal, row), entry: trashEntry(row) }
+    // one being deleted for good is not coming back
+    return { inTrash: true, mayRestore: !row.purgingAt && await mayManage(principal, row), entry: trashEntry(row) }
   }
 
   /** Whether a slate in the trash has this id or this share id: a new slate may take neither. */
@@ -334,20 +470,28 @@ export function createTrash({
     return Boolean(await trash.findOne({ $or: or }, { projection: { _id: 1 } }))
   }
 
-  /** Rows whose 30 days are over (the hourly sweep), or every row of one account (when it is deleted). */
-  const due = (limit = 50) => trash.find({
-    purgeAt: { $lte: new Date(now()) },
-    $or: [{ purgingAt: { $exists: false } }, { purgingAt: { $lt: new Date(now() - PURGE_LEASE_MS) } }],
-  }, { limit }).toArray()
-  const ofOwner = (userId) => trash.find({ userId }).toArray()
+  /** Rows whose 30 days are over, and those a server that stopped had begun to delete for good, whatever is left of theirs. */
+  const due = (limit = PURGE_GROUP) => trash.find({
+    $or: [{ purgeAt: { $lte: new Date(now()) }, purgingAt: { $exists: false } }, { purgingAt: { $lt: new Date(now() - PURGE_LEASE_MS) } }],
+  }, { projection: BRIEF, limit }).toArray()
 
   // The sweep answers how many rows it looked at (a full batch: there may be more), and deletes
-  // only those it claims.
-  async function sweep(limit = 50) {
+  // only those it claims. One that fails waits for its claim to lapse, so it never holds up the others.
+  async function sweep(limit = PURGE_GROUP, { onFailure = () => {} } = {}) {
     const rows = await due(limit)
-    for (const row of rows) await purgeRow(row)
+    if (rows.length) await removeClaimed(rows, await claim(rows), { onFailure })
     return rows.length
   }
 
-  return { put, list, count, handOver, restore, purge, purgeAll, purgeRow, sweep, due, ofOwner, mayManage, lookup, holds }
+  /**
+   * An account is deleted: every slate of theirs in the trash goes for good, now. One that fails keeps none of the others,
+   * and is an error at the end, so the account's deletion knows a slate is left. Answers how many went.
+   */
+  async function purgeOf(userId) {
+    if (typeof userId !== 'string' || !userId) return 0
+    const rows = await trash.find({ userId }, { projection: BRIEF }).toArray()
+    return rows.length ? removeOrThrow(rows) : 0
+  }
+
+  return { put, list, count, handOver, restore, purge, purgeAll, purgeRow, purgeOf, sweep, due, mayManage, lookup, holds }
 }

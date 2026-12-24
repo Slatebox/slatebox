@@ -15,7 +15,7 @@ import { isClassesTeam } from '../../../web/app/server/teams/classes-team.mjs'
 import { activeMemberships, isMemberOf } from '../../../web/app/server/teams/memberships.mjs'
 import { createTrash } from '../../../web/app/server/trash/core.mjs'
 import { createDeletedSlates } from '../../../web/app/server/deleted-slates/core.mjs'
-import { createUploadRemoval, referencedKeys, uploadKeysIn, uploadKeysOfSlates } from '../../../web/app/server/common/upload-removal.mjs'
+import { createUploadRemoval, referencedKeys, uploadKeysOfSlates, uploadKeysOfTrash } from '../../../web/app/server/common/upload-removal.mjs'
 import { isReference } from '../../../web/app/server/common/file-keys.mjs'
 import { SNAPSHOT_TTL_SECONDS } from '../../../web/app/server/indexes/sweeps.mjs'
 import { watchSlateAccess } from '../../../web/app/server/link-protection/live-recheck.mjs'
@@ -143,9 +143,10 @@ export async function openSchool({ client, db, from }) {
   const deleted = createDeletedSlates({ deleted: db.collection('deletedSlates'), now, parts: (name) => db.collection(name) })
   const trash = createTrash({
     recordDeleted: (rows) => deleted.record(rows),
-    async onPurge(row) {
-      await uploads.released([...uploadKeysIn(row.slate)])
-      await deleted.removeParts(row)
+    // as trash/meteor.js: a group of slates, each with the files its trash row names
+    async onPurge(rows) {
+      await uploads.released([...await uploadKeysOfTrash(slateTrash, rows)])
+      await deleted.removeParts(rows)
     },
     slates, trash: slateTrash, withTransaction, now,
     projectRoleOf: (board, user, { token }) => access.slateProjectRole(board, user, { token }),
@@ -200,7 +201,7 @@ export async function openSchool({ client, db, from }) {
         deleteSlatesForGood: (which) => deleted.removeForGood(slates, which),
         removeSnapshots: (which) => db.collection('slateSnapshots').deleteMany(which),
         personGone: (id) => core.personGone(id),
-        async purgeTrashOf(id) { for (const row of await trash.ofOwner(id)) await trash.purgeRow(row) },
+        purgeTrashOf: (id) => trash.purgeOf(id),
         removeMessages: (which) => db.collection('messages').deleteMany(which),
         removeAccountRows: (id) => named.accountGone(id),
         removeUploadsOfAccount: (user) => uploads.accountRemoved({ userId: user._id, createdAt: user.createdAt }),

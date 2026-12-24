@@ -19,8 +19,9 @@ import { purgeSelectors } from '../trash/core.mjs'
 
 // Rounds of removeForGood: a slate made under the selector while a round ran is taken by the next.
 export const REMOVE_ROUNDS = 5
-// values in one delete of a slate's parts
+// values in one delete of a slate's parts, and how many of these deletes run side by side
 const PART_BATCH = 500
+export const PART_LANES = 6
 // a slate about to go for good: private until it is gone (as held-slates.mjs)
 const CLOSED = Object.freeze({ 'options.isPublic': false, 'options.isUnlisted': false, 'options.isPrivate': true })
 
@@ -53,13 +54,23 @@ export function createDeletedSlates({ deleted, now = Date.now, parts = null }) {
         byField.get(key).values.add(selector[field])
       }
     }
-    let removed = 0
+    const deletes = []
     for (const { collection, field, values } of byField.values()) {
       const list = [...values]
-      for (let i = 0; i < list.length; i += PART_BATCH) {
-        removed += (await parts(collection).deleteMany({ [field]: { $in: list.slice(i, i + PART_BATCH) } }))?.deletedCount || 0
+      for (let i = 0; i < list.length; i += PART_BATCH) deletes.push([collection, { [field]: { $in: list.slice(i, i + PART_BATCH) } }])
+    }
+    // a few side by side: most of a delete is waiting for the database's answer. One that fails ends the others' lanes too
+    let removed = 0
+    let next = 0
+    const lane = async () => {
+      while (next < deletes.length) {
+        const [collection, selector] = deletes[next]
+        next += 1
+        const gone = await parts(collection).deleteMany(selector).catch((error) => { next = deletes.length; throw error })
+        removed += gone?.deletedCount || 0
       }
     }
+    await Promise.all(Array.from({ length: Math.min(PART_LANES, deletes.length) }, lane))
     return removed
   }
 

@@ -76,11 +76,12 @@ const slateInfo = cached(async (shareId) => {
 // Where an entry from audit.record() goes. A slate's entry belongs to the slate's team; anything
 // else to the person's team. Outside any team: this server's own log on a self-hosted server, and
 // nowhere on Slatebox Cloud (a person on their own has no team admin to read it).
-async function sink(entry, options = {}) {
+// → what the store writes, or null when no log takes it. looked: the entry says its slate's team and name itself.
+async function forStore(entry, { looked = false } = {}) {
   const { address, scope: given, orgId: givenOrg, ...rest } = entry
   let orgId = givenOrg || null
   const target = rest.target ? { ...rest.target } : undefined
-  if (rest.slateId) {
+  if (rest.slateId && !looked) {
     const slate = await slateInfo(rest.slateId)
     if (slate) {
       orgId = orgId || slate.orgId
@@ -103,13 +104,23 @@ async function sink(entry, options = {}) {
   if (!scope) return null
   let from = address
   if (from === undefined) from = invocation?.connection?.clientAddress
-  return auditStore.record(
-    { ...rest, actor, ...(target && { target }), scope, ...(orgId && scope !== 'server' && { orgId }), ipHash: hashAddress(scope, from) || undefined },
-    options
-  )
+  return { ...rest, actor, ...(target && { target }), scope, ...(orgId && scope !== 'server' && { orgId }), ipHash: hashAddress(scope, from) || undefined }
 }
 
-audit.configure(sink)
+async function sink(entry, options = {}) {
+  const ready = await forStore(entry)
+  return ready && auditStore.record(ready, options)
+}
+
+// audit.recordMany: entries of one call, by one person, so who they are is read once (userInfo keeps it)
+async function sinkMany(entries) {
+  const ready = []
+  for (const entry of entries) ready.push(await forStore(entry, { looked: true }))
+  const kept = ready.filter(Boolean)
+  return kept.length ? auditStore.recordMany(kept) : 0
+}
+
+audit.configure(sink, { many: sinkMany })
 
 export const auditService = createAuditService({
   store: auditStore,

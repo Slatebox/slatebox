@@ -91,6 +91,7 @@ export function uploadKeysIn(value) {
 // kept as text), and a key not read here is never released.
 export const SLATE_FILES_PROJECTION = Object.freeze({ recentTouches: 0, 'options.searchText': 0 })
 export const SLATE_FILES_BATCH = 50
+const TRASH_FILES_BATCH = 10
 
 /**
  * The upload keys named by the slates matching selector, and by the agent suggestions on them, read
@@ -111,6 +112,28 @@ export async function uploadKeysOfSlates({ slates, suggestions }, selector) {
     for await (const action of rows) add(action.items)
   }
   return { keys: [...keys], slateIds: ids }
+}
+
+/**
+ * The upload keys named by the slates in these rows of the trash ({ _id, fileKeys? }), a few slates read at a time. A row
+ * that carries fileKeys (the reference check's stamp, file-keys.mjs) names every file of its slate there, so its slate is
+ * not read. trash: the raw collection; breathe: called between slates, so a large one never holds up the server.
+ */
+export async function uploadKeysOfTrash(trash, rows, { breathe = () => new Promise((resolve) => { setImmediate(resolve) }) } = {}) {
+  const keys = new Set()
+  const unread = []
+  for (const row of rows) {
+    if (Array.isArray(row.fileKeys)) row.fileKeys.forEach((key) => keys.add(key))
+    else unread.push(row._id)
+  }
+  if (unread.length) {
+    const cursor = trash.find({ _id: { $in: unread } }, { projection: { 'slate.recentTouches': 0, 'slate.options.searchText': 0 }, batchSize: TRASH_FILES_BATCH })
+    for await (const row of cursor) {
+      uploadKeysIn(row.slate).forEach((key) => keys.add(key))
+      await breathe()
+    }
+  }
+  return [...keys]
 }
 
 const readPath = (doc, path) => path.split('.').reduce((value, part) => (value == null ? undefined : value[part]), doc)
@@ -225,10 +248,11 @@ export async function referencedKeys(documents, keys) {
 
 /**
  * @param {object} deps
- * @param deps.queue   { put(item), claim({ at, limit, leaseMs }) -> items, done(item), later(item, { dueAt, attempts, failure }) }
+ * @param deps.queue   { put(item), putFiles(items)?, claim({ at, limit, leaseMs }) -> items, done(item), later(item, { dueAt, attempts, failure }) }
  *                     An item: { _id, kind: 'file' | 'account', key?, userId?, since?, dueAt, attempts }.
  *                     put of a file already queued keeps the later of the two waits, so a release
  *                     never brings a check before a suggestion that names the file has expired.
+ *                     putFiles: put for many files at once, in one write.
  *                     done and later change the row only while it is still the claimed one (same
  *                     _id and dueAt): a file released again during a run keeps its new wait.
  * @param deps.files   { listUploadsOf(userId, since) -> keys, remove(key) }: the file store. remove
@@ -251,7 +275,9 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     const at = now()
     const dueAt = Math.max(at + graceMs, Number.isFinite(notBefore) ? notBefore : 0)
     // Released again: the grace period starts again (the queue keeps the later wait).
-    await Promise.all([...new Set(keys)].map((key) => queue.put({ _id: `file:${key}`, kind: 'file', key, dueAt, attempts: 0 })))
+    const items = [...new Set(keys)].map((key) => ({ _id: `file:${key}`, kind: 'file', key, dueAt, attempts: 0 }))
+    if (queue.putFiles && items.length > 1) await queue.putFiles(items)
+    else await Promise.all(items.map((item) => queue.put(item)))
   }
 
   /** An account was removed: its uploads are removed on the next run (run it at once with sweep()). */

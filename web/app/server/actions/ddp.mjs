@@ -12,6 +12,10 @@ export function mountDdp(registry, options) {
   return Object.keys(methods)
 }
 
+// Methods that let the same tab's other calls go on beside them: Meteor answers a connection's calls one after another,
+// and a tab that emptied its trash showed nothing on any other page until the last slate was gone.
+const BESIDE_OTHERS = new Set(['trash.purge', 'trash.purgeAll'])
+
 // The Meteor methods for the registry's actions (mountDdp, at start).
 export function ddpMethodsFor(registry, actions, { makeError, loadUser, scopes }) {
   const methods = {}
@@ -23,6 +27,7 @@ export function ddpMethodsFor(registry, actions, { makeError, loadUser, scopes }
     // inPage: a person's own page asks, so an action that reads ctx.inPage counts the project link they came by
     // (projects/arrivals.mjs). Nothing else sets it: a token, the agent and background work get the person's own right.
     methods[action.id] = async function callAction(input, options) {
+      if (BESIDE_OTHERS.has(action.id)) this.unblock?.()
       const user = this.userId ? await loadUser(this.userId) : null
       const idempotencyKey = action.idempotency !== 'none' && typeof options?.idempotencyKey === 'string' ? options.idempotencyKey : undefined
       const projectKey = cleanProjectKey(options?.projectKey)

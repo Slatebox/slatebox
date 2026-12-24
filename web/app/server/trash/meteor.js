@@ -1,5 +1,6 @@
 // The Meteor side of the trash (core.mjs): its collection, the service on the real stores, what
-// goes when a slate is deleted for good, and the hourly sweep that deletes slates kept 30 days.
+// goes when a slate is deleted for good, and the sweep that deletes slates kept 30 days and finishes what a server that
+// stopped had begun.
 // Delete (deleteOwnedSlate, methods/slates.js) puts a slate here; trash.list, trash.restore,
 // trash.purge and trash.purgeAll (actions/slate-trash.mjs) are the Trash page's doors; an agent has the first two.
 import { Meteor } from 'meteor/meteor'
@@ -7,10 +8,10 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { AgentTasks, Organizations, Projects, Slates } from '../../imports/api/common/models'
 import { slateProjectRoleOf } from '../projects/access-meteor'
-import { releaseUploadsOfDocs } from '../upload-removal'
+import { releaseUploadsOfTrash } from '../upload-removal'
 import { removeSuggestionsOfSlateIds } from '../agents/suggestions-removal'
 import { audit } from '../audit/recorder.mjs'
-import { createTrash } from './core.mjs'
+import { createTrash, PURGE_GROUP, PURGE_LEASE_MS } from './core.mjs'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { singleton } from '../singleton'
 import { activeMemberships, isMemberOf } from '../teams/memberships.mjs'
@@ -60,32 +61,34 @@ export const trash = createTrash({
   // a slate deleted for good keeps its ids from a new slate (server/deleted-slates)
   recordDeleted: (rows) => deletedSlates.record(rows),
   onRestored: (row) => audit.record({ action: 'slate.restored', target: target(row), slateId: row.shareId || row._id, ...(row.orgId && { orgId: row.orgId }) }),
-  // What Delete used to remove at once, now when the 30 days are over (or the person deletes it for good).
-  async onPurge(row, principal) {
-    await audit.record({
+  // What Delete used to remove at once, now when the 30 days are over (or the person deletes it for good). A whole group
+  // of slates in each step; a step that fails is run again for each slate, or by the sweep, so every step may run twice.
+  async onPurge(rows, principal) {
+    // one entry a slate, once: a row whose entry is written says so
+    const unlogged = rows.filter((row) => !row.purgeLogged)
+    const written = unlogged.length && await audit.recordMany(unlogged.map((row) => ({
       action: 'slate.purged',
       target: target(row),
       slateId: row.shareId || row._id,
-      ...(row.orgId && { orgId: row.orgId }),
+      orgId: row.orgId || null,
       ...(!principal && { actor: { kind: 'system' } }),
-    })
-    // the slate's pictures: removed after the grace period when no other slate shows them
-    await releaseUploadsOfDocs([row.slate])
-    // what agents suggested on it, and what enterprise code kept of it (removal-hooks.mjs)
-    await removeSuggestionsOfSlateIds([row._id])
-    // its sharing, chat (by the slate's id and by its share id), comments, transcripts, versions and the rest: the one
+    })))
+    if (written) {
+      await SlateTrash.rawCollection().updateMany({ _id: { $in: unlogged.map((row) => row._id) } }, { $set: { purgeLogged: true } })
+      unlogged.forEach((row) => { row.purgeLogged = true })
+    }
+    // the slates' pictures: removed after the grace period when no other slate shows them
+    await releaseUploadsOfTrash(rows, SlateTrash.rawCollection())
+    // what agents suggested on them, and what enterprise code kept of them (removal-hooks.mjs)
+    await removeSuggestionsOfSlateIds(rows.map((row) => row._id))
+    // their sharing, chat (by the slate's id and by its share id), comments, transcripts, versions and the rest: the one
     // list every way of deleting a slate for good uses (deleted-slates/core.mjs removeParts)
-    await deletedSlates.removeParts(row)
+    await deletedSlates.removeParts(rows)
   },
 })
 
 /** An account is deleted: every slate of theirs in the trash goes for good, now. */
-export async function purgeTrashOf(userId) {
-  if (typeof userId !== 'string' || !userId) return 0
-  const rows = await trash.ofOwner(userId)
-  for (const row of rows) await trash.purgeRow(row)
-  return rows.length
-}
+export const purgeTrashOf = (userId) => trash.purgeOf(userId)
 
 /** Someone leaves a team: its slates in their trash go to whoever takes over their slates there (core.mjs handOver). */
 export const handOverTrash = (orgId, fromUserId, toUserId) => trash.handOver(orgId, fromUserId, toUserId)
@@ -100,15 +103,17 @@ let sweeping = null
 function sweepSoon() {
   if (sweeping) return sweeping
   sweeping = (async () => {
-    // a few batches an hour at most; the rest waits for the next hour
-    for (let batch = 0; batch < 10 && await trash.sweep(50) === 50; batch += 1);
+    // a few groups a run at most; the rest waits for the next one
+    const onFailure = (error) => console.log('[trash] the sweep could not delete a slate; it tries again', { name: error?.name }) // eslint-disable-line no-console
+    for (let batch = 0; batch < 10 && await trash.sweep(PURGE_GROUP, { onFailure }) === PURGE_GROUP; batch += 1);
   })()
-    .catch((error) => console.log('[trash] sweep failed; it runs again within the hour', { name: error?.name })) // eslint-disable-line no-console
+    .catch((error) => console.log('[trash] sweep failed; it runs again in ten minutes', { name: error?.name })) // eslint-disable-line no-console
     .finally(() => { sweeping = null })
   return sweeping
 }
 
-// The trash's indexes are declared in server/indexes/sweeps.mjs. The hourly sweep runs on one server (singleton).
+// The trash's indexes are declared in server/indexes/sweeps.mjs. The sweep runs on one server (singleton), as often as a
+// claim lapses (core.mjs PURGE_LEASE_MS): a deletion whose server stopped, as at every release, is finished soon after.
 Meteor.startup(() => {
-  singleton('trash.sweep', 60 * 60 * 1000, sweepSoon, { firstAfterMs: 5 * 60 * 1000 })
+  singleton('trash.sweep', PURGE_LEASE_MS, sweepSoon, { firstAfterMs: 5 * 60 * 1000 })
 })

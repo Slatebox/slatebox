@@ -88,6 +88,7 @@ export function memoryCollection(initial = []) {
           if (cap) out = out.slice(0, cap)
           return out.map((doc) => project(doc, projection))
         },
+        async* [Symbol.asyncIterator]() { yield* await cursor.toArray() },
       }
       return cursor
     },

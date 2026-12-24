@@ -90,6 +90,33 @@ export function createAuditStore({ events, chains, checkpoints, windows, leases,
     return { seq }
   }
 
+  /** Appends entries made together, each with its own seq: one step of the scope's counter, one write. → how many. */
+  async function recordMany(inputs) {
+    const at = new Date(now())
+    const scopes = new Map()
+    for (const input of inputs) {
+      const entry = buildEntry({ ...input, at, expiresAt: expiryFor(at, retention()) })
+      scopes.set(entry.scope, [...(scopes.get(entry.scope) || []), entry])
+    }
+    let written = 0
+    for (const [scope, entries] of scopes) {
+      const counter = docOf(await chains.findOneAndUpdate(
+        { _id: scope },
+        { $inc: { seq: entries.length }, $set: { touchedAt: at }, $setOnInsert: { sealedSeq: 0, head: GENESIS } },
+        { upsert: true, returnDocument: 'after' }
+      ))
+      const before = counter.seq - entries.length
+      const rows = entries.map((entry, i) => {
+        const row = { ...entry, seq: before + i + 1 }
+        row.entryHash = entryHash(row)
+        return row
+      })
+      await events.insertMany(rows, { ordered: false })
+      written += rows.length
+    }
+    return written
+  }
+
   // The gap entry for a seq that was taken and never written.
   const gapRow = (scope, seq) => {
     const at = new Date(now())
@@ -265,5 +292,5 @@ export function createAuditStore({ events, chains, checkpoints, windows, leases,
     return row
   }
 
-  return { record, sealAll, verify, list, exportCursor, lease, createExport, takeExport }
+  return { record, recordMany, sealAll, verify, list, exportCursor, lease, createExport, takeExport }
 }

@@ -187,7 +187,7 @@ test('the trash records a slate as deleted for good before anything of it is rem
     trash,
     withTransaction: runOnce,
     recordDeleted: async (rows) => { order.push(['record', rows.map((row) => row._id)]); await record.record(rows) },
-    onPurge: async (row) => { order.push(['purge', row._id, Boolean(await trash.findOne({ _id: row._id }))]) },
+    onPurge: async (rows) => { for (const row of rows) order.push(['purge', row._id, Boolean(await trash.findOne({ _id: row._id }))]) },
     now: () => T0,
   })
   await bin.put(await slates.findOne({ _id: 's1' }), { by: 'ana' })
@@ -200,7 +200,7 @@ test('the trash records a slate as deleted for good before anything of it is rem
   const { deps, made } = saveDeps(slates, { isTrashed: bin.holds, wasDeleted: record.holds })
   await assert.rejects(saveNativeSlate(deps, { _id: 'ana' }, request('s1', 'share1')), /save-denied/)
   assert.deepEqual(made, [])
-  // the hourly sweep and Empty the trash record too (purgeRow, the one way out of the trash)
+  // the hourly sweep and Empty the trash record too (removeGroup, the one way out of the trash)
   await slates.insertOne({ _id: 's2', shareId: 'share2', userId: 'ana', options: {} })
   await slates.insertOne({ _id: 's3', shareId: 'share3', userId: 'ana', options: {} })
   await bin.put(await slates.findOne({ _id: 's2' }))

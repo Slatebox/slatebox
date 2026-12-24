@@ -291,7 +291,7 @@ test('singleton: timers as asked, a failure logged and the next period runs agai
 test('the six sweeps run through singleton, never on every server', () => {
   const sweeps = {
     'web/app/server/projects/meteor.js': "singleton('projects.starterSweep', 3600000,",
-    'web/app/server/trash/meteor.js': "singleton('trash.sweep', 60 * 60 * 1000, sweepSoon, { firstAfterMs: 5 * 60 * 1000 })",
+    'web/app/server/trash/meteor.js': "singleton('trash.sweep', PURGE_LEASE_MS, sweepSoon, { firstAfterMs: 5 * 60 * 1000 })",
     'web/app/server/team-export/meteor.js': "singleton('teamImports.purge', 60 * 60 * 1000, purge, { firstAfterMs: 60 * 1000 })",
     'web/app/server/upload-removal.js': "singleton('uploads.removal', 60 * 60 * 1000, sweepSoon, { firstAfterMs: 2 * 60 * 1000 })",
     'web/app/server/feedback/meteor.js': "singleton('feedback.sweep', DAY_MS, sweep, { firstAfterMs: 15 * 60 * 1000 })",

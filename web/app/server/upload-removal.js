@@ -7,7 +7,7 @@ import { Mongo, MongoInternals } from 'meteor/mongo'
 import { singleton } from './singleton'
 import CONSTANTS from '../imports/api/common/constants'
 import { AgentSuggestions, Slates, SystemSettings } from '../imports/api/common/models'
-import { createOrphanSweep, createUploadRemoval, uploadKeysIn, uploadKeysOfSlates } from './common/upload-removal.mjs'
+import { createOrphanSweep, createUploadRemoval, uploadKeysIn, uploadKeysOfSlates, uploadKeysOfTrash } from './common/upload-removal.mjs'
 import { createFileKeyReferences, FILE_KEYS_001, FILE_KEYS_INDEX, isReference, NOT_REFERENCES } from './common/file-keys.mjs'
 import { ensureIndexes } from './indexes/ensure.mjs'
 import { stampFileKeys } from './file-keys-writes'
@@ -50,11 +50,14 @@ export const fileKeyReferences = createFileKeyReferences({
   log: (message, details) => console.log(`[upload-removal] ${message}`, details),
 })
 
+// A file queued again keeps the later wait ($max); an account is queued as asked.
+const queuedFile = ({ _id, dueAt, ...item }) => ({ filter: { _id }, update: { $set: { ...item, queuedAt: Date.now() }, $unset: { failure: '' }, $max: { dueAt } }, upsert: true })
 const queue = {
-  // A file queued again keeps the later wait ($max); an account is queued as asked.
-  put: ({ _id, dueAt, ...item }) => (item.kind === 'file'
-    ? queueRows().updateOne({ _id }, { $set: { ...item, queuedAt: Date.now() }, $unset: { failure: '' }, $max: { dueAt } }, { upsert: true })
-    : queueRows().replaceOne({ _id }, { ...item, dueAt, queuedAt: Date.now() }, { upsert: true })),
+  put(item) {
+    const { filter, update, upsert } = queuedFile(item)
+    return item.kind === 'file' ? queueRows().updateOne(filter, update, { upsert }) : queueRows().replaceOne(filter, { ...item, queuedAt: Date.now() }, { upsert })
+  },
+  putFiles: (items) => queueRows().bulkWrite(items.map((item) => ({ updateOne: queuedFile(item) })), { ordered: false }),
   async claim({ at, limit, leaseMs }) {
     const items = []
     while (items.length < limit) {
@@ -119,7 +122,7 @@ export function releaseUploads(keys, options) {
  * suggested on them (their suggestions go with them, suggestions-removal.js), are released (removed
  * after the grace period when nothing else shows them). Never throws.
  */
-/** The files slate documents show (a slate deleted for good from the trash). Never throws. */
+/** The files documents show (what is removed with an account). Never throws. */
 export async function releaseUploadsOfDocs(docs) {
   try {
     const keys = new Set()
@@ -128,6 +131,14 @@ export async function releaseUploadsOfDocs(docs) {
   } catch (error) {
     log('could not read the slates\' uploads', { name: error?.name })
   }
+}
+
+/**
+ * The files the slates in these rows of the trash show, about to be deleted for good. A database error reaches the caller:
+ * the rows are still there, so it is tried again and no picture is left behind in the store.
+ */
+export async function releaseUploadsOfTrash(rows, trash) {
+  await uploadRemoval.released(await uploadKeysOfTrash(trash, rows))
 }
 
 export async function releaseUploadsOfSlates(selector) {
