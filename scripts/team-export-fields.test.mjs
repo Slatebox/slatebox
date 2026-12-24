@@ -44,6 +44,11 @@ test('what this server would trust, and any other name, is left out and counted'
   assert.deepEqual(read(slate({ id: 'x', isPublic: true, searchText: 'plan', accessKey: 'k', userNameOverride: null }, { _id: 's', userId: 'u', revision: 9 })), { out: slate(), left: {} })
 })
 
+test('a file cannot say which hidden notes a slate\'s picture was made without: the picture waits until this server makes it again', () => {
+  const { out, left } = read(slate({ staticImage: 'https://x.example/a.png' }, { previewHid: ['a'] }))
+  assert.deepEqual([out.previewHid, out.options.staticImage, left], [undefined, 'https://x.example/a.png', {}])
+})
+
 test('a field of the wrong shape is left out: a name that is an object, a counter that is words, a note that is no note', () => {
   const { out, left } = read({ ...slate({ name: { $: 1 }, viewPort: 'big', mindMapMode: 'yes', uploadedFiles: {} }, { boardSeq: 'many', boardsRevision: -1, nativeConversationRevision: 1.5, creative: [1], nativeCanvasDrawing: 1 }), nodes: [null, 'words', 7, [], { options: 'x' }, { options: { id: 'a' } }, { id: 'flat', text: 'An older note' }] })
   assert.deepEqual(out, { options: {}, nodes: [{ options: { id: 'a' } }, { id: 'flat', text: 'An older note' }] })

@@ -64,7 +64,9 @@ const LISTS = { library: LIBRARY, slates: SLATE, options: OPTIONS, comments: COM
 // Set again here, or true only of the server it left: left out without a word.
 const OURS = {
   library: new Set(),
-  slates: new Set(['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'projectId', 'sharingRevision', 'archivedDate']),
+  slates: new Set(['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'projectId', 'sharingRevision', 'archivedDate',
+    // which hidden notes its picture was made without: this server's own word, so until it makes the picture again a slate that hides some shows none
+    'previewHid']),
   options: new Set(['id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isPublic', 'isUnlisted', 'searchName', 'searchText', 'searchDescription', 'accessKey', 'url_name', 'urlName',
     'container', 'instance', 'collabBaseline', 'isTemplate', 'templateApproved', 'isFeatured', 'isCommunity', 'isSharing', 'allowCollaboration']),
   comments: new Set(['_id', 'slateId', 'createdByUserId']),
