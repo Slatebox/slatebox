@@ -333,8 +333,11 @@ for (const [device, tag] of phones) {
     await phone.getByRole('button', { name: 'Slate settings and actions' }).first().tap()
     const menu = phone.getByRole('dialog', { name: 'Slate' })
     await expect(menu.getByText('Rename', { exact: true })).toBeVisible({ timeout: 10000 })
-    for (const name of ['Vote and timer', 'Private ideas', 'Embed', 'Import a diagram']) await expect(menu.getByText(name, { exact: true })).toHaveCount(0)
+    for (const name of ['Run a session', 'Vote and timer', 'Private ideas', 'Embed', 'Import a diagram']) await expect(menu.getByText(name, { exact: true })).toHaveCount(0)
     await expect(menu.locator('[data-menu-footer]')).toHaveText('More tools on a larger screen.')
+    await menu.getByRole('menuitem', { name: 'Import and export' }).tap()
+    await expect(menu.getByRole('menuitem', { name: /^Export/ })).toBeVisible()
+    for (const name of ['Embed', 'Import a diagram']) await expect(menu.getByText(name, { exact: true })).toHaveCount(0)
     await phone.keyboard.press('Escape')
 
     expect(errors).toEqual([])

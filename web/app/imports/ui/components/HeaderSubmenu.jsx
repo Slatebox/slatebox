@@ -60,7 +60,12 @@ export default function HeaderSubmenu({ lines, line, sheet, menu, onKeyDown, aut
     if (openKey && from && panelRef.current && headsFor(from, to, panelRef.current.getBoundingClientRect())) wait()
     goSoon(over)
   }
-  const onPointerLeave = () => { pointer.current = null; if (openKey) goSoon(null); else wait() }
+  // (a finger leaves as it lifts: only a mouse that goes away closes anything)
+  const onPointerLeave = (event) => {
+    pointer.current = null
+    if (event.pointerType !== 'mouse') return
+    if (openKey) goSoon(null); else wait()
+  }
 
   const onListKey = (event) => {
     const key = lineOf(event.target)
@@ -95,7 +100,7 @@ export default function HeaderSubmenu({ lines, line, sheet, menu, onKeyDown, aut
     {!sheet && openKey && <Popper open placement="right-start" anchorEl={() => groupLine(openKey)} sx={{ zIndex: 1 }}
       // inside the menu's own layer, so it is part of what is open to a screen reader, and not cut off by the menu's scrolling
       container={() => listRef.current.closest('[role="presentation"]')} modifiers={BESIDE}>
-      <Paper ref={panelRef} elevation={8} onPointerEnter={wait} onPointerLeave={(event) => { if (event.pointerType === 'mouse') goSoon(null) }}
+      <Paper ref={panelRef} elevation={8} onPointerEnter={wait} onPointerLeave={onPointerLeave}
         sx={{ minWidth: 220, maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto' }}>
         <MenuList id={id} aria-label={group.label} variant="menu" sx={{ py: .5 }} disabledItemsFocusable autoFocusItem={at.keys} onKeyDown={onPanelKey}>
           {group.items.map(line)}

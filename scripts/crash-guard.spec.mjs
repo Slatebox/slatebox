@@ -192,6 +192,7 @@ for (const [width, height, mode, account] of [[1440, 900, 'light', true], [390, 
     // what is asked for from here on does not come; the slate's own socket stays, so the report can be read
     await page.route(/dynamic-import/, (route) => { refused += 1; return route.abort('internetdisconnected') })
     await page.getByRole('button', { name: 'Slate settings and actions' }).first().click()
+    await page.getByRole('menuitem', { name: 'Import and export' }).click()
     await page.getByText('Export', { exact: true }).first().click()
     const line = page.locator('[data-part-stopped]')
     await expect(line).toHaveText(account ? /^Export did not load\. Check your connection, then try again\./ : /^The account form did not load\. Check your connection, then try again\./, { timeout: 60000 })

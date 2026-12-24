@@ -1,8 +1,9 @@
 // A retro board's dot vote, end to end (posture-1214 coverage: "Retro board, private ideas, dot voting, timer" is a
 // public promise; nothing voted end to end in the promise set). In real browsers at 1440:
 //   1. a fresh guest's slate takes the retro board from the library (builtin-retro: its cards are notes on the canvas)
-//   2. the owner opens Vote and timer from the slate menu and starts a vote (3 dots each, at most 1 on one card)
-//   3. a teammate opens the board's edit link in a fresh browser and presses Join to edit; the vote bar is there too
+//   2. alone, Vote and timer (slate menu, Run a session) is off and says why; a teammate opens the board's edit link in a
+//      fresh browser and it turns on in the open menu
+//   3. the owner starts a vote (3 dots each, at most 1 on one card); the teammate presses Join to edit and has the bar too
 //   4. both vote on the cards with the bar's Add a dot: the dots left count down, a second dot on the same card is
 //      refused with the rule's own words, the turnout counts both, and nobody sees a tally before the reveal
 //   5. the owner reveals: both screens list the cards by dots, the card with two dots first, and a reload keeps it
@@ -75,10 +76,24 @@ test('a retro board: start a vote, two people vote with dots, reveal, the result
   await expect.poll(async () => (await cardsOn(owner)).length, { timeout: 60000 }).toBeGreaterThanOrEqual(2)
   const [first, second] = await cardsOn(owner)
 
-  // 2. Vote and timer, from the slate menu: the setup, then Start vote.
+  // 2. Vote and timer, from the slate menu: it waits for someone else on the slate.
   await expect(bar(owner)).toHaveCount(0)
   await owner.getByRole('button', { name: 'Slate settings and actions' }).first().click()
-  await owner.getByText('Vote and timer', { exact: true }).click({ timeout: 10000 })
+  await owner.getByRole('menuitem', { name: 'Run a session' }).click({ timeout: 10000 })
+  const vote = owner.getByRole('menuitem', { name: /^Vote and timer/ })
+  await expect(vote).toHaveAttribute('aria-disabled', 'true')
+  await expect(vote).toHaveAccessibleDescription('Needs someone else on this slate. Share it first.')
+  // A teammate on the edit link.
+  const slateId = await owner.evaluate(() => window.slate.v2.options.id)
+  const { accessKey } = await owner.evaluate((id) => window.Meteor.callAsync('slateAccess.configureLink', { slateId: id, type: 'unlisted', permission: 'EDIT' }), slateId)
+  const visitorContext = await browser.newContext(desktop)
+  const visitor = await visitorContext.newPage()
+  visitor.on('pageerror', (e) => errors.push('visitor: ' + e.message))
+  await visitor.goto(ORIGIN + '/canvas/' + accessKey + q)
+  await ready(visitor)
+  // It turns on in the open menu: the setup, then Start vote.
+  await expect(vote).not.toHaveAttribute('aria-disabled', 'true', { timeout: 30000 })
+  await vote.click()
   await expect(owner.locator('[data-vote-setup-panel]')).toBeVisible({ timeout: 15000 })
   await owner.locator('[data-vote-start]').click()
   await expect(owner.locator('[data-vote-setup-panel]')).toHaveCount(0, { timeout: 15000 })
@@ -88,14 +103,7 @@ test('a retro board: start a vote, two people vote with dots, reveal, the result
   await expect(owner.locator('[data-vote-turnout]')).toHaveText('0 people voted')
   await shot(owner, 'started')
 
-  // 3. A teammate on the edit link, joined.
-  const slateId = await owner.evaluate(() => window.slate.v2.options.id)
-  const { accessKey } = await owner.evaluate((id) => window.Meteor.callAsync('slateAccess.configureLink', { slateId: id, type: 'unlisted', permission: 'EDIT' }), slateId)
-  const visitorContext = await browser.newContext(desktop)
-  const visitor = await visitorContext.newPage()
-  visitor.on('pageerror', (e) => errors.push('visitor: ' + e.message))
-  await visitor.goto(ORIGIN + '/canvas/' + accessKey + q)
-  await ready(visitor)
+  // 3. The teammate, joined.
   await expect(visitor.getByRole('button', { name: 'Join to edit' })).toBeVisible({ timeout: 30000 })
   await visitor.getByRole('button', { name: 'Join to edit' }).click()
   await visitor.waitForFunction(() => Boolean(window.Meteor.userId()), null, { timeout: 30000 })

@@ -109,8 +109,9 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   expect(editTarget.y).toBeGreaterThan(iPhone.viewport.height * 0.75)
   await phone.getByRole('button', { name: 'Slate settings and actions' }).first().tap()
   const menu = phone.getByRole('dialog').or(phone.getByRole('menu')).last()
-  await expect(menu.getByText('Copy link', { exact: true })).toBeVisible({ timeout: 10000 })
-  for (const name of ['Rename', 'Slate settings', 'Delete slate…']) await expect(menu.getByText(name, { exact: true })).toHaveCount(0)
+  await expect(menu.getByText('Mermaid', { exact: true })).toBeVisible({ timeout: 10000 })
+  // the owner's link has one place, Share
+  for (const name of ['Copy link', 'Rename', 'Slate settings', 'Delete slate…']) await expect(menu.getByText(name, { exact: true })).toHaveCount(0)
   // A copy changes nothing on this slate: the owner's menu keeps it on a phone (since 2026-12-03, phones make slates).
   await expect(menu.getByText('Make a copy', { exact: true })).toBeVisible()
   await phone.keyboard.press('Escape')

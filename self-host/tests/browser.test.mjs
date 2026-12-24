@@ -125,7 +125,8 @@ test('the instance offers no plans, quotas or cloud links it cannot provide', as
     // Export (the slate menu's Export dialog, its only place since slate settings dropped it):
     // images download, but no cloud link without its key.
     await member.page.getByRole('button', { name: 'Slate settings and actions', exact: true }).first().click()
-    await member.page.getByRole('menu', { name: 'Slate' }).getByRole('menuitem', { name: 'Export', exact: true }).click()
+    await member.page.getByRole('menu', { name: 'Slate' }).getByRole('menuitem', { name: 'Import and export', exact: true }).click()
+    await member.page.getByRole('menu', { name: 'Import and export' }).getByRole('menuitem', { name: 'Export', exact: true }).click()
     await member.page.getByRole('button', { name: 'Download PNG' }).waitFor({ timeout: 30_000 })
     assert.equal(await member.page.locator('[aria-label="Copy hosted link to the PNG"], [aria-label="Copy hosted link to the SVG"], [data-export-cloud-link]').count(), 0)
 
