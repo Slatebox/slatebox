@@ -75,7 +75,7 @@ test('a published talk has none of it while 3D is on, a version published before
   assert.match(readFileSync(new URL('../web/app/imports/ui/pages/Present.jsx', import.meta.url), 'utf8'), /if \(solidsHere\(\) && content\?\.deck\) content = await import\('\.\.\/\.\.\/api\/common\/hidden-copy\.mjs'\)/)
   // both ways a talk reaches a visitor go through them
   const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
-  assert.match(source, /if \(solidsHere\(\) && presentation\?\.slateJSON\) presentation = deckAsHiddenNow\(presentation, await Slates\.findOneAsync\(\{ shareId: slateShareId \}, \{ fields: \{ 'creative\.model': 1, boards: 1 \} \}\)\)/)
+  assert.match(source, /if \(solidsHere\(\) && presentation\?\.slateJSON\) presentation = deckAsHiddenNow\(presentation, await hidingSlate\(slateShareId\)\)/)
   assert.match(source, /playerSlateCopy\(\{ \.\.\.\(await plainSetInTurns\(slate\)\), creative: saved\?\.creative, boards: saved\?\.boards \}\)/)
 })
 

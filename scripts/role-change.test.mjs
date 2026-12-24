@@ -597,7 +597,7 @@ test('5. signing in, and joining a workshop: nothing is read again in the middle
   await turns()
   assert.deepEqual([visitor.seen.drawn, visitor.server.asked, visitor.at.may], [0, 1, true])
   const source = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
-  assert.match(source, /mayReturn: \(\) => grantedReadOnly\.current \|\| Boolean\(accessLevel\.current\?\.isCommentOnly\)/)
+  assert.match(source, /mayReturn: \(\) => !checkCopy\.current && \(grantedReadOnly\.current \|\| Boolean\(accessLevel\.current\?\.isCommentOnly\)\)/)
   assert.ok(source.indexOf('grantedReadOnly.current = Boolean(accessLevel.current.isReadOnly)') < source.indexOf("kind === 'workshop' && !Meteor.userId()) accessLevel.current.isReadOnly = true"), 'the join rule is not what the sharing grants')
 })
 

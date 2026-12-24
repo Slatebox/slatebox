@@ -218,7 +218,7 @@ const publicationChanged = () => new Meteor.Error('stale', 'The published versio
 // inPage: asked by the slate's page, so an edit link of its project counts too.
 async function guardPresentation(shareId, userId, { inPage = false } = {}) {
   if (typeof shareId !== 'string' || !shareId) throw new Meteor.Error('invalid-presentation', 'Choose a slate to present.')
-  const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, 'creative.model': 1, boards: 1 } })
+  const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, projectId: 1, options: 1, 'creative.model': 1, boards: 1 } })
   if (!slate || !await canEditSlate(userId, slate, { inPage })) throw new Meteor.Error('slate-denied', 'You do not have permission to present this slate.')
   return slate
 }
@@ -332,7 +332,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
       [presentation] = await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync({ slateShareId, userId: Meteor.userId(), ...deck }, { sort: { version: -1 } }))])
     }
 
-    if (solidsHere() && presentation?.slateJSON) presentation = deckAsHiddenNow(presentation, await Slates.findOneAsync({ shareId: slateShareId }, { fields: { 'creative.model': 1, boards: 1 } }))
+    if (solidsHere() && presentation?.slateJSON) presentation = deckAsHiddenNow(presentation, await hidingSlate(slateShareId))
     presentation = await withShownAuthor(presentation, slateDetails, Meteor.userId())
 
     const ret = {
@@ -1134,7 +1134,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
 
 // The layout the page sent, checked and capped, without the words of a note the stored slate's boards still hide.
 async function toPlan(raw, stored) {
-  const sent = sanitizeLayout(raw), hidden = waitingNotes(stored)
+  const sent = sanitizeLayout(raw), hidden = waitingNotes(await checkCopies.start(stored))
   if (!sent.layout || !hidden.size) return sent
   return { ...sent, layout: wordless(sent.layout, undrawnOf((await hidingSlate(stored.shareId))?.nodes, hidden, [sent.layout])) }
 }

@@ -226,6 +226,36 @@ test('nor a presentation of it: its plan, its published version, a talk given li
   }
 })
 
+test('nor the slate a talk stands on in 3D, or what is planned for one from the layout a page sends', async () => {
+  const quiz = await db.slates.findOne({ _id: 'quiz' }), was = process.env.SLATEBOX_3D
+  // the layout as a page sends it that was opened before the board hid them
+  await db.slates.updateOne({ _id: 'quiz' }, { $unset: { creative: '' } })
+  await createPresentationFor({ userId: 'owner', shareId: 'sharequiz' })
+  await db.slates.updateOne({ _id: 'quiz' }, { $set: { creative: quiz.creative } })
+  const { presentationData } = await db.slatePresentations.findOne({})
+  assert.ok(says(presentationData))
+  await db.slatePresentations.deleteMany({})
+  process.env.SLATEBOX_3D = '1'
+  try {
+    // published before the board kept them back: the row's copy of the slate is whole
+    await db.slatePresentations.insertOne({ _id: 'pub', slateShareId: 'sharequiz', userId: 'owner', version: 1, isPublished: true, name: 'Check', automatic: false, viewpoints: [{ nodeIds: ['intro'], narrative: 'Your turn', duration: 3000 }],
+      slateJSON: JSON.stringify({ options: { name: 'Check' }, nodes: quiz.nodes }) })
+    for (const who of ['learner', 'other', 'gus', null]) {
+      const { presentation } = await meteor.call('presentations.forPlayer', as(who), { slateShareId: 'sharequiz', asPublished: true, forPlayback: true })
+      assert.match(presentation.slateJSON, /Your turn/)
+      assert.ok(!says(presentation.slateJSON), `${who} is sent them under the talk`)
+    }
+    await db.slatePresentations.deleteMany({})
+    const planned = await meteor.call('presentations.analyze', as('owner'), { slate: { shareId: 'sharequiz', name: 'Check' }, presentationData })
+    assert.ok(planned.viewpoints.length > 0)
+    const kept = await db.slatePresentations.find({}).toArray()
+    assert.ok(!says([planned, kept]), 'the plan says them')
+  } finally {
+    if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was
+    await db.slatePresentations.deleteMany({})
+  }
+})
+
 // The ones left out above, asked with the ids of real things that hang on the hidden note, with every permission a page has.
 const WITH_IDS = {
   'agentTasks.create': { text: 'Read note answer', assignee: 'slatebox', nodeId: 'answer' }, 'agentTasks.update': { taskId: 'task1', action: 'note', text: 'hi' }, 'audit.recordDownload': { format: 'svg' },
