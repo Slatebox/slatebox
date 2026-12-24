@@ -1,37 +1,65 @@
 // Deleting a team from its own page (pages/TeamSettings.jsx). The account's team goes from the page while the server is
 // still deleting, and a change of team reloads the page at once (common/team-reload.js): on this page that reload waits
-// for the server's answer, so the page hears it, and at most DELETE_HOLD_MS, so a page whose answer never comes still
-// follows the team. It is let go at once when the team was not deleted, or when the connection dropped before the answer:
-// then the page claims neither (lost), and the next load, signed in, says what is true (delete-outcome.mjs).
+// for the server's answer, so the page hears it. Whenever the page cannot hear it, it claims neither that the team is gone
+// nor that it is still there: it notes which team it was (mark), and a load signed in as the same person finds out
+// (delete-outcome.mjs). That is when the connection dropped before the answer, when no answer came within DELETE_HOLD_MS
+// (the page then follows a team that changed meanwhile), and when the deletion failed after the team had changed.
 export const DELETE_HOLD_MS = 20000
 
 /** The call was sent and the connection dropped before its answer (Meteor's noRetry): whether it ran is not known. */
 export const droppedBeforeAnswer = (error) => error?.error === 'invocation-failed'
 
 /**
- * remove: asks the server (once: never sent again by itself); hold: holdTeamReload; say(words): keeps the answer for the next
- * load; signOut: ends this tab's session (one the team's own sign-on made); go: the full load that follows; lost: the
- * connection dropped before the answer. → the server's answer, or { unknown: true }.
+ * remove: asks the server (once: never sent again by itself); hold: holdTeamReload (its let-go says whether the team changed
+ * meanwhile); say(words): keeps the answer for the next load; signOut: ends this tab's session (one the team's own sign-on
+ * made); go: the full load after the answer; mark / forget: note which team it was, or that the answer came after all;
+ * show(words): says it on this page; reload: loads the page again; connected(): resolves once connected again.
+ * → the server's answer, or { unknown: true }.
  */
-export async function deleteTeam({ remove, hold, say, signOut, go, lost, wait = DELETE_HOLD_MS, timer = setTimeout, clear = clearTimeout }) {
+export async function deleteTeam({
+  remove, hold, say, signOut, go, mark, forget, show, reload, connected,
+  wait = DELETE_HOLD_MS, timer = setTimeout, clear = clearTimeout,
+}) {
   const release = hold()
-  const end = timer(release, wait)
-  const letGo = () => { clear(end); release() }
+  let late = false
+  // no answer yet: from now on a load finds out, and a team that changed meanwhile is followed
+  const end = timer(() => {
+    late = true
+    mark()
+    if (release()) reload()
+  }, wait)
+  const letGo = () => { clear(end); return release() }
   let out
   try {
     out = await remove()
   } catch (error) {
-    letGo()
-    if (!droppedBeforeAnswer(error)) throw error
-    await lost()
-    return { unknown: true }
+    const changed = letGo()
+    if (droppedBeforeAnswer(error)) {
+      mark()
+      show(DROPPED_WORDS)
+      await connected()
+      reload()
+      return { unknown: true }
+    }
+    // it failed after the team had changed: how far it got is for a load to find out
+    if (changed || late) {
+      mark()
+      reload()
+      return { unknown: true }
+    }
+    throw error
   }
   if (!out?.success) {
-    letGo()
+    if (late) forget()
+    if (letGo()) reload()
     return out
   }
+  clear(end)
+  if (late) forget()
   if (out.reason) say(out.reason)
   if (out.signedOut) await signOut()
   go()
   return out
 }
+
+export const DROPPED_WORDS = 'The connection dropped before the answer came, so it is not known yet whether the team was deleted. Once you are signed in again, you will see which it is.'

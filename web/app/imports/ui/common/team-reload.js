@@ -4,12 +4,25 @@
 // purpose and has more to do first (making another team, then inviting people) holds the reload and
 // leaves the page itself when done.
 let held = 0
+// a change of team the hold kept from reloading the page (teamWatch): the flow that let go may need to follow it
+let missed = false
 
-/** Hold the reload while a flow runs; call the returned function to let go. */
+/**
+ * Hold the reload while a flow runs; call the returned function to let go. → true, once, when the team changed while it
+ * was held and nothing holds it any more: the page did not follow that change, and the flow should load it again itself.
+ */
 export function holdTeamReload() {
+  if (held === 0) missed = false
   held += 1
   let released = false
-  return () => { if (!released) { released = true; held -= 1 } }
+  return () => {
+    if (released) return false
+    released = true
+    held -= 1
+    if (held > 0 || !missed) return false
+    missed = false
+    return true
+  }
 }
 
 export const teamReloadHeld = () => held > 0
@@ -57,6 +70,9 @@ export function teamWatch(seen, { userId = null, orgId = null, userLoaded = fals
   if (!userId || !userLoaded || loggingOut) return { seen, reload: false }
   if (!orgId && !meReady) return { seen, reload: false }
   const next = { userId, orgId: orgId || null }
-  if (teamChanged(seen, next) && !holding()) return { seen, reload: true }
+  if (teamChanged(seen, next)) {
+    if (!holding()) return { seen, reload: true }
+    missed = true
+  }
   return { seen: next, reload: false }
 }

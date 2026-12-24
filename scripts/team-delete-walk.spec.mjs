@@ -309,6 +309,48 @@ test('the connection drops right after the delete is sent: the page claims nothi
   await context.close()
 })
 
+test('signed in with a password, the connection drops and the server is slow: never "not deleted"; "was deleted" once it is', async ({ browser }) => {
+  const owner = await ownerWithSignOn('slow')
+  // a slow deletion: many slates of theirs in the team, each recorded and removed (the team itself goes last)
+  const slates = Array.from({ length: 2500 }, (_, i) => ({ _id: `slow${owner.orgId}${i}`, shareId: `slowshare${owner.orgId}${i}`, userId: owner.person.userId, orgId: owner.orgId, options: { name: `Slow ${i}` }, nodes: [], lines: [] }))
+  await db.collection('slates').insertMany(slates)
+  const context = await browser.newContext({ viewport: WIDE })
+  const page = await context.newPage()
+  // anything this tab ever says, kept across its loads: "not deleted" must never be among it
+  await page.addInitScript(() => {
+    const look = () => { if (/was not deleted/.test(document.body?.innerText || '')) sessionStorage.setItem('walk.sawNotDeleted', '1') }
+    addEventListener('DOMContentLoaded', () => { new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true }) })
+  })
+  let armed = false, dropped = false
+  await page.routeWebSocket(/\/websocket$/, (ws) => {
+    const server = ws.connectToServer()
+    ws.onMessage((message) => {
+      server.send(message)
+      if (armed && !dropped && String(message).includes('organizations.delete')) { dropped = true; ws.close({ code: 4000, reason: 'walk: dropped' }); server.close() }
+    })
+    server.onMessage((message) => ws.send(message))
+  })
+  await page.goto(`${ORIGIN}/login`)
+  await page.waitForFunction(() => Boolean(window.Meteor?.loginWithPassword), null, { timeout: 60000 })
+  await page.evaluate(([email, password]) => new Promise((done, fail) => window.Meteor.loginWithPassword(email, password, (error) => (error ? fail(error) : done()))), [owner.email, owner.person.password])
+  const dialog = await openDeleteWindow(page)
+  await dialog.locator('[data-testid="delete-team-typed"]').fill(owner.teamName)
+  armed = true
+  const loadedAgain = page.waitForEvent('load', { timeout: 60000 })
+  await dialog.locator('[data-team-delete-confirm]').click()
+  await expect.poll(() => dropped, { timeout: 15000 }).toBe(true)
+  // signed in again at once (their password session stays), while the server still deletes: else this proves nothing
+  await loadedAgain
+  expect(await db.collection('organizations').countDocuments({ _id: owner.orgId }), 'the team was still there when the page loaded again').toBe(1)
+  const deleted = page.getByText(new RegExp(`^${escape(owner.teamName)} was deleted\\.$`))
+  await expect(deleted).toBeVisible({ timeout: 90000 })
+  expect(await db.collection('organizations').countDocuments({ _id: owner.orgId }), 'gone by then').toBe(0)
+  await shot(page, 'dropped-slow-password-1440')
+  expect(await page.evaluate(() => sessionStorage.getItem('walk.sawNotDeleted'))).toBeNull()
+  expect(await page.evaluate(() => window.Meteor.userId())).toBe(owner.person.userId)
+  await context.close()
+})
+
 for (const [kind, setUp, words] of [
   ['who kept a password', null, /^You sign in with the team's single sign-on, which ends with it\. Afterwards, sign in with your password(?: or a link sent to your email address)?\.$/],
   ['with nothing but their address', async (owner) => {

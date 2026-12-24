@@ -179,13 +179,13 @@ export default function Main() {
     const said = takeAfterReloadMessage(window.sessionStorage)
     if (said) setGlobalMessage({ visible: true, isSnackBar: true, ...afterReloadShown(said), autoHide: said.length > 120 ? 20000 : 10000 })
   }, [])
-  // a team deletion whose answer a dropped connection lost: once signed in again, what is true (components/teams/delete-outcome.mjs)
+  // a team deletion whose answer its page could not hear: signed in as the person who deleted it, what is true (components/teams/delete-outcome.mjs)
   const signedInId = useTracker(() => Meteor.userId())
   useEffect(() => {
     if (!signedInId) return
     takeDeleteOutcome({
       storage: window.sessionStorage,
-      signedIn: () => Boolean(Meteor.userId()),
+      signedInAs: () => Meteor.userId(),
       mine: () => Meteor.callAsync(CONSTANTS.methods.teams.mine),
     }).then((words) => { if (words) setGlobalMessage({ visible: true, isSnackBar: true, text: words, severity: 'info', autoHide: 20000 }) })
   }, [signedInId])

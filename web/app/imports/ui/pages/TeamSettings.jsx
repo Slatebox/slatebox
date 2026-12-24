@@ -16,7 +16,7 @@ import React from 'react'
 import { sayAfterReload } from '../common/after-reload-message.mjs'
 import { holdTeamReload } from '../common/team-reload'
 import { deleteTeam } from '../components/teams/delete-team.mjs'
-import { DROPPED_WORDS, markDeleting } from '../components/teams/delete-outcome.mjs'
+import { forgetDeleting, markDeleting } from '../components/teams/delete-outcome.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Tracker } from 'meteor/tracker'
 import { educationActive } from '../../api/education/entitlement.mjs'
@@ -202,20 +202,19 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
     try {
       // the team goes from this page before the answer is here: its reload waits for it (components/teams/delete-team.mjs)
       const out = await deleteTeam({
-        // sent once: a dropped connection never sends it again by itself (lost, below)
+        // sent once: a dropped connection never sends it again by itself
         remove: () => Meteor.applyAsync(CONSTANTS.methods.organizations.delete, [], { noRetry: true }),
         hold: holdTeamReload,
         say: (words) => sayAfterReload(window.sessionStorage, words),
         // signed in with the team's own sign-on: that session ends now, and the next page says how to sign in
         signOut: () => new Promise((resolve) => { Meteor.logout(() => resolve()) }),
         go: () => { window.location.href = '/' },
-        // no answer: neither "deleted" nor "still there"; once connected again a full load, signed in, says which (Main.jsx)
-        lost: async () => {
-          markDeleting(window.sessionStorage, { orgId: org?._id, name: teamName })
-          setError(DROPPED_WORDS)
-          await new Promise((resolve) => { Tracker.autorun((run) => { if (Meteor.status().connected) { run.stop(); resolve() } }) })
-          window.location.reload()
-        },
+        // no answer heard: which team and whose, so a load signed in as them says what is true (Main.jsx)
+        mark: () => markDeleting(window.sessionStorage, { orgId: org?._id, name: teamName, userId: Meteor.userId() }),
+        forget: () => forgetDeleting(window.sessionStorage),
+        show: (words) => setError(words),
+        reload: () => window.location.reload(),
+        connected: () => new Promise((resolve) => { Tracker.autorun((run) => { if (Meteor.status().connected) { run.stop(); resolve() } }) }),
       })
       if (out?.success || out?.unknown) return
       setError(out?.reason || 'The team was not deleted. Try again.')
