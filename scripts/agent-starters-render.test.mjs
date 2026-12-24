@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
+import { same } from './dom-assert.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
@@ -46,7 +47,7 @@ for (const listening of [false, true]) test(`the starters come on a guest's fill
   const root = createRoot(host)
   try {
     await act(async () => { root.render(h(Provider, { store: createStore() }, h(AgentStarters, { shareId: 'share1', slate, available: true }), h(BarGoes))) })
-    assert.equal(document.querySelector('[data-live-bar]'), null)
+    same(document.querySelector('[data-live-bar]'), null)
     await act(async () => { win.dispatchEvent(new win.Event('resize')) })
     await act(async () => { win.dispatchEvent(new win.Event('resize')) })
     assert.ok(document.querySelector('[data-agent-starters="chip"]'), 'the card is there')

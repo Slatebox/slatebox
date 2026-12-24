@@ -8,6 +8,7 @@ import test from 'node:test'
 import { createRequire, registerHooks } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { standInCall } from './lib/stand-in-call.mjs'
+import { same } from './dom-assert.mjs'
 
 const imports = fileURLToPath(new URL('../web/app/imports/', import.meta.url))
 const stub = (code) => ({ url: `data:text/javascript,${encodeURIComponent(code)}`, shortCircuit: true })
@@ -181,7 +182,7 @@ test('turning the camera on: asked first, then the same buttons in the same orde
   assert.deepEqual(page.call.askedFor('setLocalVideo'), [['setLocalVideo', true]])
   const after = page.$$('[data-call-controls] [data-call-button]')
   assert.equal(after.length, before.length)
-  for (const [i, one] of after.entries()) assert.equal(one, before[i], 'the very same button')
+  for (const [i, one] of after.entries()) same(one, before[i], 'the very same button')
   assert.equal(after[1].getAttribute('aria-label'), 'Turn camera off')
   assert.ok(page.$('[data-call-person="you"] video'), 'their picture is in the circle')
   assert.ok(parseFloat(css(page.$('[data-call-circle]')).width) >= 112, 'and the circles are large now')
@@ -813,7 +814,7 @@ test('the note\'s own bar never lies over the words being typed, without a call 
     // a third line: neither the canvas's foot nor its top is free now
     words = box(135, 130, 120, 120)
     await tell('input')
-    assert.equal(bar(), null, 'no place that covers no words: it waits')
+    same(bar(), null, 'no place that covers no words: it waits')
     editor.remove()
     await draw()
     assert.ok(bar(), 'the writing has ended')
@@ -869,7 +870,7 @@ test('"2 people worked on this together" waits for the first note, with a call a
       await act(async () => root.render(h(Provider, { store }, h(ThemeProvider, { theme }, h(TogetherCardDock)))))
       await act(async () => store.set(currentSlate, { shareId: 'a1', nodes: [] }))
       await wait(80)
-      assert.equal(card(), false, 'nobody has worked on anything yet')
+      same(card(), false, 'nobody has worked on anything yet')
     } finally {
       await act(async () => root.unmount())
     }
@@ -884,14 +885,14 @@ test('"2 people worked on this together" waits for the first note, with a call a
       await drawn(['n1'])
       assert.deepEqual([asks, card()], [1, true], 'the first note: the ordinary rule')
       await drawn([])
-      assert.equal(card(), false, 'emptied again')
+      same(card(), false, 'emptied again')
       await drawn(['n2'])
       assert.deepEqual([asks, card()], [1, true])
       // a drawing keeps no notes: the ordinary rule
       await drawn([])
       await act(async () => store.set(currentSlate, { shareId: 'a1', nodes: [], creativeKind: 'tldraw' }))
       await wait(60)
-      assert.equal(card(), true)
+      same(card(), true)
     } finally {
       await act(async () => again.unmount())
       at.remove()

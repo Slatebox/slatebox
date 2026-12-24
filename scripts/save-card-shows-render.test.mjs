@@ -8,6 +8,7 @@ import { registerHooks, createRequire } from 'node:module'
 import test, { mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
+import { same } from './dom-assert.mjs'
 
 // what the card opens or reports to (sign-in, the account dialog, the funnel) is not part of this
 const AWAY = {
@@ -97,7 +98,7 @@ test('the card comes after Keep changes, whenever between the last key and the e
     win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter' }))
     await pass(typedBefore)
     await act(async () => { markAgentKept('share1') })
-    assert.equal(document.querySelector('[data-guest-save-nudge]'), null, 'not while the guest types')
+    same(document.querySelector('[data-guest-save-nudge]'), null, 'not while the guest types')
     await pass(2 * TYPING_QUIET_MS + 500)
     const card = document.querySelector('[data-guest-save-nudge="kept"]')
     assert.ok(card, `typed ${typedBefore} ms before the Keep: the card came`)
@@ -156,7 +157,7 @@ test('the free allowance answered late, while the guest types again: the card wa
     await act(async () => { markAgentKept('share1') })
     assert.equal(asked.length, 1, 'the allowance is asked about')
     for (let k = 0; k < 20; k++) {
-      key(); await passing(200); assert.equal(saveCard(), null, `not while they type (${k})`)
+      key(); await passing(200); same(saveCard(), null, `not while they type (${k})`)
       if (k === 5) await act(async () => { markAgentKept('share1') })
     }
     await passing(6000)
@@ -189,7 +190,7 @@ test('one card at the bottom at a time on a wide screen: Bring a teammate steps 
   assert.ok(seen(saveCard()))
   await putAway()
   await look(150_000, key)
-  assert.equal(mate(), null, 'due by now, but not while they type')
+  same(mate(), null, 'due by now, but not while they type')
   await look(8000)
   assert.ok(seen(mate()), 'Bring a teammate, once their hands are off')
   await act(async () => { markAgentKept('share1') })
