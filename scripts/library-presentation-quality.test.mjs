@@ -133,9 +133,17 @@ test('the page leads with Play, puts Play and Open a copy above the preview in o
   const present = app('imports/ui/pages/Present.jsx')
   assert.match(present, /ending=\{libraryItem\?\.kind === 'presentation' \? \(\{ replay \}\) => <LibraryPlayEnd item=\{libraryItem\} onReplay=\{replay\} \/> : null\}/)
   const player = app('imports/ui/components/PresentPublishedSlate.jsx')
-  assert.match(player, /curPresentation\.currentView === curPresentation\.viewpoints\.length - 1\s*\n\s*&& ending\(/)
+  assert.match(player, /const atLast = ending && drawn && published && [^\n]*curPresentation\.currentView === curPresentation\.viewpoints\.length - 1\n/)
+  // where 3D is not turned on it is where it was, over the stage
+  assert.match(player, /\{!solidsHere\(\) && !curPresentation\.autoplayOnPublish && atLast && ending\(/)
+  assert.match(player, /ending=\{atLast && solidsHere\(\) \? ending\(/)
+  // it is in the bar and closed until it is pressed: over the stage it covered the talk's closing words (2026-12-23)
+  assert.match(app('imports/ui/components/presentations/BasePresent.jsx'), /\{ending\}/)
   const next = app('imports/ui/components/library/LibraryNext.jsx')
   assert.match(next, /window\.self !== window\.top/)
+  assert.match(next, /const \[inBar\] = useState\(solidsHere\)\n  const \[open, setOpen\] = useState\(!inBar\)/)
+  assert.match(next, /bottom: 'calc\(100% \+ 8px\)'/)
+  assert.match(next, /<MakeYourOwn dark level=\{inBar\} \/>/)
   // Open a copy on the end panel is the panel's lead action: light on the dark panel, never the theme's black-on-black
   // (TEST v2.17.10: #111 text on #000)
   assert.match(next, /data-library-play-end-copy=""/)

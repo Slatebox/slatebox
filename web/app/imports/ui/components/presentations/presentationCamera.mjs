@@ -8,8 +8,9 @@
 // No flight, no pan, no zoom: the frame the step arrives at.
 import { cameraFor, viewboxFor } from 'slateboxjs'
 import { rotatedBounds } from './presentationFraming.mjs'
-import { noteWords } from './presentationDim.mjs'
+import { holedNotes, noteWords } from './presentationDim.mjs'
 import { DECK_ASPECT, deckPage, validBox } from '../../../api/common/export-layout.mjs'
+import { sameLift } from '../../../api/common/presentation-lift.mjs'
 
 /** The stage a slide stands for: a full-screen presenter this many pixels high (1080p at 16:9). */
 export const DECK_STAGE_HEIGHT = 1080
@@ -54,6 +55,8 @@ function holdNotes(frame, step, boxes) {
 /** Whether a screen of `w` by `h` pixels is a phone (PHONE_SCREEN). */
 export const isPhoneScreen = ({ w, h } = {}) => w > 0 && h > 0 && w < PHONE_SCREEN.maxWidth && w / h <= PHONE_SCREEN.maxAspect
 const isPhone = isPhoneScreen
+/** A phone, or any other screen clearly taller than it is wide (a tablet held upright): where a step that says where its words go stands as on a phone. */
+export const isTall = ({ w, h } = {}) => w > 0 && h > 0 && w / h <= 0.85
 
 /**
  * How a phone held upright reads a step (stepForScreen): the step's title (its biggest words) between `titleMin` and
@@ -101,6 +104,23 @@ function cutsNote(step, boxes, from, to) {
   })
 }
 
+/** On a phone, the words around a drawn part may be this small (pixels) before it is shown without them; and how much of the frame a part takes, one way or the other, for the step to be about it. */
+const PART = { wordsMin: 8, share: 0.4 }
+
+/**
+ * What a phone shows of a step about a drawn part (a note with holes in it): all of the frame while its words can still
+ * be read, else the part alone. Never a corner of it, with a label in the middle. Null when the step is about no part.
+ */
+function partFrame(step, frame, room, boxes, smallest) {
+  const hidden = new Set((Array.isArray(step?.hide) ? step.hide : []).map(String))
+  const parts = [...holedNotes(boxes)].filter((id) => !hidden.has(id)).map((id) => boxes.get(id)).filter((b) => validBox(b) && inside(frame, b, 0.01 * Math.max(frame.width, frame.height)))
+  if (!parts.length) return null
+  const [x, y] = [Math.min(...parts.map((b) => b.x)), Math.min(...parts.map((b) => b.y))]
+  const part = { x, y, width: Math.max(...parts.map((b) => b.x + b.width)) - x, height: Math.max(...parts.map((b) => b.y + b.height)) - y }
+  if (part.width < PART.share * frame.width && part.height < PART.share * frame.height) return null
+  return smallest * Math.min(room.w / frame.width, room.h / frame.height) >= PART.wordsMin ? { ...frame } : part
+}
+
 /**
  * The frame a phone held upright (`screen`) reads `frame` by (PHONE_READ): fitted by its width at `fill`, then zoomed
  * in until its smallest words are bodyMin pixels high, never past the point its title would be wider than titleMax,
@@ -113,6 +133,8 @@ export function readingFrame(step, frame, screen, boxes, fill = 0.94, { middle =
   const reading = phoneReading(step, frame, boxes)
   if (!reading) return frame
   const room = { w: screen.w * fill, h: Math.max(1, screen.h - PHONE_READ.top - PHONE_READ.bottom) * fill }
+  const drawn = partFrame(step, frame, room, boxes, reading.smallest)
+  if (drawn) return drawn
   let scale = Math.max(room.w / frame.width, PHONE_READ.bodyMin / reading.smallest)
   const title = reading.title?.box
   if (title) scale = Math.min(Math.max(scale, PHONE_READ.titleMin / title.width), PHONE_READ.titleMax / title.width)
@@ -140,10 +162,12 @@ export function readingFrame(step, frame, screen, boxes, fill = 0.94, { middle =
  * is kept as written (a title or an overview stays big); the notes it leaves out are not lit there (litOnScreen).
  */
 export function stepForScreen(step, screen = {}, { boxes = null } = {}) {
-  if (!isPhone(screen)) return step
+  if (!isPhone(screen) && !(step?.phone?.place && isTall(screen))) return step
   const phone = step?.phone && validBox(step.phone.box) ? step.phone : null
   if (phone) {
     const fill = phone.fill ?? 0.94
+    // a step that also says where its words go on a phone was laid out for one: its frame is right as written
+    if (phone.place) return { ...step, box: phone.box, camera: { ...(step.camera || {}), fill, roll: 0 } }
     return { ...step, box: readingFrame(step, phone.box, screen, boxes, fill), camera: { ...(step.camera || {}), fill, roll: 0 } }
   }
   if (!validBox(step?.box)) return step
@@ -154,6 +178,17 @@ export function stepForScreen(step, screen = {}, { boxes = null } = {}) {
   const fitted = readingFrame(step, held, screen, boxes, 0.94, { middle: true })
   if (fitted === step.box) return step
   return { ...step, box: fitted, camera: { ...(step.camera || {}), fill: 0.94, roll: 0 } }
+}
+
+/**
+ * Where a step's own notes stand on a phone or a tablet held upright, when the deck says so (step.phone.place: { id: { x, y } }):
+ * words that are beside a drawing on a wide screen go over it on a tall one. Note id -> { x, y }; none on other screens.
+ */
+export function placesOn(deck, screen = {}) {
+  const places = new Map()
+  if (!isTall(screen)) return places
+  for (const step of deck?.steps || []) for (const [id, at] of Object.entries(step?.phone?.place || {})) if (Number.isFinite(at?.x) && Number.isFinite(at?.y)) places.set(id, { x: at.x, y: at.y })
+  return places
 }
 
 /**
@@ -241,6 +276,8 @@ export function repeatsStep(a, b, screen = {}, boxes = null) {
   if (!a || !b) return false
   if (a === b) return true
   if (listKey(a.lit) !== listKey(b.lit) || listKey(a.hide) !== listKey(b.hide) || listKey(a.own) !== listKey(b.own)) return false
+  // the same frame, one flat and one in 3D (or seen another way), is not a repeat
+  if (!sameLift(a, b)) return false
   if ((a.narrative || '') !== (b.narrative || '') || (a.kicker || '') !== (b.kicker || '')) return false
   return sameBox(stepForScreen(a, screen, { boxes }).box, stepForScreen(b, screen, { boxes }).box)
 }

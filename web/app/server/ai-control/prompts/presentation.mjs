@@ -33,6 +33,15 @@ export default definePrompts([
     variables: { styleGuide: server('string'), stepLayouts: server('string'), captionWords: server('integer'), masks: server('string') },
   },
   {
+    id: 'presentation.depth',
+    surface: 'presentation',
+    kind: 'system',
+    slot: 'depth',
+    title: 'Presentation planning: steps that rise into 3D',
+    note: 'Sent after the instructions where 3D is turned on (SLATEBOX_3D). What a step asks for is checked against the slate (liftPlan.mjs plannedLifts).',
+    body: 'Some steps can rise into 3D: the camera leaves the flat slate, leans over it, and the notes stand up as solid bodies. Give a segment a lift only where depth explains something the flat slate cannot: "follow" when a chain of connected notes is the point and light should run along it, "layers" when notes stand on frames or plates that should come apart, "hold" when one part should be lifted out and looked at, "rise" when a group is best seen as a place. Say in why, in a few words, what depth shows there; if you cannot, leave the step flat. The talk always opens flat and ends flat. Lift a third to a half of the steps at most, never more than three in a row, and go back to flat for the words, the numbers and the comparisons. A title, a quote, a big number, a comparison and a finale stay flat.',
+  },
+  {
     id: 'presentation.system',
     surface: 'presentation',
     kind: 'system',
@@ -113,6 +122,15 @@ export default definePrompts([
     title: 'Presentation from a topic: plan its points',
     note: 'create_presentation with a topic alone (A16b): the points drawn as a mind map, then planned as any slate.',
     body: 'You plan the points of a short presentation from its topic, before it is drawn as a mind map on a slate and presented. Give three to six sections in the order they would be presented: each a short, specific heading (at most 6 words) and two or three key points (each at most 12 words). Open with why the topic matters and end with what to do next. Say only what is generally known about the topic: never invent numbers, names, dates, quotes or sources, and never leave a blank in brackets or a placeholder for someone to fill in. Plain words, no all-caps words, no emoji.',
+  },
+  {
+    id: 'presentation.points.looks',
+    surface: 'presentation',
+    kind: 'system',
+    slot: 'pointsLooks',
+    title: 'Presentation from a topic: how each section looks',
+    note: 'Sent after presentation.points where 3D is turned on (SLATEBOX_3D): the points are drawn as places on a journey (talk-drawing.mjs).',
+    body: 'Each section is drawn as a place of its own, not as a rounded box. Give every section a shape, a body, a surface and a drawing that say what it is about: a gear that works, a shield that protects, a star to reach for, a drop of glass, a leaf, a clock, a rocket. Never give two sections the same shape or the same drawing, and never the same body twice in a row.',
   },
   {
     id: 'presentation.points.user',

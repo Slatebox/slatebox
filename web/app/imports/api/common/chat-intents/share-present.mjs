@@ -15,11 +15,13 @@
 //   personOnlyReason  why, in words the parity test prints
 //   mcpTool           the typed tool an outside agent uses for the same thing (or the link handoff tool that
 //                     brings the person to the click)
-//   needs             'rooms': only where Join by phone is on here; 'live': only where Slatebox Live runs here
+//   reader            after a pattern matches, decides: (text) → what the words ask for, or null (params.ask)
+//   needs             'solids': only where 3D is on here; 'rooms': only where Join by phone is on here; 'live': only where Slatebox Live runs here
 //   read(words, text) the details the words carry (an email address and a role, the question for the room)
 //
 // Nothing here calls anything: a match is only words → { intent, row, params }. Pure.
 
+import { liftAsk } from '../lift-ask.mjs'
 import { NEW_PRESENTATION, styleAsked } from '../presentation-style-words.mjs'
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}/
@@ -166,6 +168,16 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
     read: () => ({ place: 'present.menu', want: 'slides' }),
   },
   {
+    // 3D (docs/3d.md): before every other present row, which would take "show step 3 in 3D" or "make a 3D presentation"
+    intent: 'present.lift',
+    patterns: [/\S/], // any words: the reader decides
+    reader: liftAsk,
+    actionId: 'presentations.setLift',
+    card: 'present',
+    mcpTool: 'lift_presentation_steps',
+    needs: 'solids',
+  },
+  {
     intent: 'present.create',
     // (an order to make a new one, which starts it at once — see NEW_PRESENTATION: never a change to the one there is, a
     // thing of one, a place or a time, and never "the/my/this …", a question or a "don't …")
@@ -295,9 +307,15 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
   },
 ])
 
+const LIFT_BRIEFS = Object.freeze({ on: 'Present it in 3D.', calm: 'Present it in calm 3D.' })
+const DECK_IN_3D = /\b(?:3[- ]?d|three[- ]?d)\s+(?=(?:presentation|deck|slide ?show|slides)\b)|,?\s+in\s+3[- ]?d[.!?\s]*$/gi
+
+// Rows with a reader of their own are read first: their words hold another row's.
+const ORDERED = [...SHARE_PRESENT_ROWS].sort((a, b) => Boolean(b.reader) - Boolean(a.reader))
+
 /**
  * The share/present row these words ask for, or null (the message goes on to the next route, the drawing last).
- * here: { rooms, live, places } — what this server and page have on; a row that needs one that is off is not
+ * here: { rooms, live, places, solids } — what this server and page have on; a row that needs one that is off is not
  * matched, so the words go on as before.
  * → { intent, row, params } | null
  */
@@ -309,14 +327,27 @@ export function matchSharePresent(text, here = {}) {
   const asked = styleAsked(words)
   const plain = asked ? plainWords(asked.rest) : words
   const create = SHARE_PRESENT_ROWS.find((row) => row.intent === 'present.create')
-  if (asked && !DRAWING.test(plain) && create.patterns.some((re) => re.test(plain))) return { intent: create.intent, row: create, params: create.read(asked.whole ? words : plain, words, asked) }
+  // "a neon presentation about tides in 3D": one to make, in that style and in 3D, which the brief says (lift-ask.mjs)
+  const lift = asked && here.solids ? liftAsk(plain) : null
+  const in3D = lift && LIFT_BRIEFS[lift.want]
+  const toMake = in3D ? plain.replace(DECK_IN_3D, '') : plain
+  if (asked && !DRAWING.test(toMake) && create.patterns.some((re) => re.test(toMake))) {
+    const params = create.read(asked.whole ? words : toMake, words, asked)
+    return { intent: create.intent, row: create, params: { ...params, ...(in3D && { brief: [params.brief, in3D].filter(Boolean).join('. ') }) } }
+  }
   // "draw a sharing diagram", "map how we present": a drawing about these things
   if (DRAWING.test(words) && !CALL_NOTES.test(words)) return null
-  for (const row of SHARE_PRESENT_ROWS) {
+  for (const row of ORDERED) {
+    if (row.needs === 'solids' && !here.solids) continue
     if (row.needs === 'rooms' && !here.rooms) continue
     if (row.needs === 'live' && !here.live) continue
     if (row.needs === 'places' && here.places === false) continue
     if (!row.patterns.some((re) => re.test(words))) continue
+    if (row.reader) {
+      const ask = row.reader(words)
+      if (ask) return { intent: row.intent, row, params: { ask, text: String(text).replace(/\s+/g, ' ').trim() } }
+      continue
+    }
     const params = row.read ? row.read(words, String(text).replace(/\s+/g, ' ').trim()) : {}
     // an email share with no address in it is the plain invite card
     if (row.intent === 'share.email' && !params.email) continue

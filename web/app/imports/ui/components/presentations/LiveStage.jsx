@@ -2,6 +2,12 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } f
 import { Slatebox } from 'slateboxjs'
 import { mountPresentation } from './liveDeckStack.mjs'
 import { PRESENTATION_STYLES_MARKER } from './presentationStyles.mjs'
+import { solidsHere } from '../../../api/common/solids/flag.mjs'
+import { loadLift } from './liftLoader.mjs'
+import { LIFT_WAIT_MS } from './livePresenter.mjs'
+
+// A deck without its steps' lifts, as text: two decks that differ only in what is shown in 3D are the same stage.
+const flatOf = (deck) => JSON.stringify(deck, (key, value) => (key === 'lift' ? undefined : value))
 
 /**
  * A deck played on a live SlateboxJS canvas of its own (see livePresenter): the slate as saved
@@ -11,7 +17,16 @@ import { PRESENTATION_STYLES_MARKER } from './presentationStyles.mjs'
  * A deck on several slates (drill stops: presentationDrill.mjs) plays as a stack of them (liveDeckStack.mjs), each
  * slate past the first read with `loadSlate(key)` (fetched ahead of its step); `slateKey` names `slateJSON`'s slate.
  */
-const LiveStage = forwardRef(({ deck, slateJSON, name = '', onReady, onFailed, onTap, bottomInset = 0, slateKey = null, loadSlate = null }, ref) => {
+const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFailed, onTap, bottomInset = 0, slateKey = null, loadSlate = null, onLift = null }, ref) => {
+  // Turning a step to 3D or flat changes the talk where it is: the stage stays mounted (only where 3D is on).
+  const kept = useRef(null)
+  if (kept.current?.asked !== asked) {
+    const text = asked && solidsHere() ? flatOf(asked) : {}
+    kept.current = { asked, text, deck: kept.current && kept.current.text === text ? kept.current.deck : asked }
+  }
+  const { deck } = kept.current
+  const liftRef = useRef(onLift)
+  liftRef.current = onLift
   const hostRef = useRef(null)
   const controller = useRef(null)
   const wanted = useRef(0)
@@ -29,25 +44,36 @@ const LiveStage = forwardRef(({ deck, slateJSON, name = '', onReady, onFailed, o
       return controller.current?.goTo(wanted.current, options)
     },
     index: () => controller.current?.index() ?? -1,
+    canLift: () => controller.current?.canLift?.() ?? false,
   }), [])
+
+  // A stage in 3D whose slate somebody changed stays on screen until the new one stands there in 3D too.
+  const leaving = useRef(null)
+  const letGo = () => { leaving.current?.destroy(); leaving.current = null }
 
   useEffect(() => {
     const host = hostRef.current
-    if (!host || !deck || !slateJSON) return undefined
+    if (!host || !deck || !slateJSON) { letGo(); return undefined }
     let alive = true
     let live = null
+    const old = leaving.current
     setFailed(false)
     // a resume inside a drill step's slate mounts that slate first (start), never the root on the way
-    mountPresentation({ host, Slatebox, slateJSON, deck, name, slateKey, loadSlate: (key) => loadRef.current?.(key), start: wanted.current })
+    mountPresentation({ host, Slatebox, slateJSON, deck, name, slateKey, loadSlate: (key) => loadRef.current?.(key), start: wanted.current, lift: solidsHere() ? { load: loadLift, onLift: (event) => liftRef.current?.(event) } : null })
       .then(async (mounted) => {
         if (!alive) { mounted.destroy(); return }
         live = mounted
         controller.current = mounted
         mounted.setInset(insetRef.current)
+        mounted.setLifts?.((kept.current.asked?.steps || []).map((step) => step.lift))
         await mounted.goTo(Math.min(wanted.current, deck.steps.length - 1), { instant: true })
+        // no longer than a step waits for its 3D
+        if (old) await Promise.race([mounted.raise?.(), new Promise((done) => { setTimeout(done, LIFT_WAIT_MS) })]).catch(() => {})
+        if (leaving.current === old) letGo()
         if (alive) onReady?.()
       })
       .catch((error) => {
+        if (leaving.current === old) letGo()
         console.error('The live presenter could not start:', error)
         // (a page waiting on onReady drops its wait: the alert below says what happened)
         if (alive) { setFailed(true); onFailed?.() }
@@ -55,9 +81,18 @@ const LiveStage = forwardRef(({ deck, slateJSON, name = '', onReady, onFailed, o
     return () => {
       alive = false
       if (controller.current === live) controller.current = null
-      live?.destroy()
+      if (live?.lifted?.()) {
+        letGo()
+        leaving.current = live
+        for (const el of host.children) el.style.zIndex = '1' // over the stage that comes in its place
+      } else live?.destroy()
     }
   }, [deck, slateJSON, slateKey])
+  // (runs after the one above: a stage that closes keeps nothing)
+  useEffect(() => letGo, [])
+
+  // A stage already up hears of a change here; one still being set up, once it is ready (above).
+  useEffect(() => { controller.current?.setLifts?.((asked?.steps || []).map((step) => step.lift)) }, [asked])
 
   // Refit on resize (a turn of the phone fits the same frames to the new screen).
   useEffect(() => {

@@ -18,7 +18,7 @@ import { JSDOM } from 'jsdom'
 import { Camera } from 'slateboxjs'
 import { React, renderToStaticMarkup } from './jsx-render.mjs'
 import {
-  FADE_MS, FLIGHT_MAX_MS, FLIGHT_MIN_MS, FRAME_MS, REVEAL_SPREAD_MS, SETTLE_FRAMES, STEP_SETTLE_MS, flightMs, homecomingMs, mountLiveDeck, revealDelayMs,
+  FADE_MS, FLIGHT_MAX_MS, FLIGHT_MIN_MS, FRAME_MS, LIFT_MOVE_MS, LIFT_MS, LIFT_REST_MS, LIFT_SETTLE_MS, LIFT_WAIT_MS, REVEAL_SPREAD_MS, SETTLE_FRAMES, STEP_SETTLE_MS, flightMs, homecomingMs, mountLiveDeck, revealDelayMs,
 } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { STYLES } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { PHONE_TAP, TAP, phoneBarSx, refineButtonSx } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
@@ -40,6 +40,11 @@ test('the step budget: the longest flight, a browser\'s frames and the fade-in a
   assert.equal(FLIGHT_MAX_MS + SETTLE_FRAMES * FRAME_MS + REVEAL_SPREAD_MS + FADE_MS, STEP_SETTLE_MS)
   assert.ok(FLIGHT_MAX_MS + 22 + REVEAL_SPREAD_MS + FADE_MS <= STEP_SETTLE_MS, 'the walk\'s measured 22 ms over fits')
   assert.ok(FLIGHT_MIN_MS >= 400 && FLIGHT_MIN_MS < FLIGHT_MAX_MS, 'a near move still glides')
+})
+
+test('a step in 3D: its own times, pinned, on top of the same 1.5 s; nothing moves 3.2 s after the press', () => {
+  assert.deepEqual({ LIFT_REST_MS, LIFT_MS, LIFT_MOVE_MS, LIFT_SETTLE_MS, LIFT_WAIT_MS }, { LIFT_REST_MS: 250, LIFT_MS: 1450, LIFT_MOVE_MS: 1400, LIFT_SETTLE_MS: 1250, LIFT_WAIT_MS: 4000 })
+  assert.ok(STEP_SETTLE_MS + LIFT_REST_MS + LIFT_MS <= 3200)
 })
 
 test('a flight is longer for more travel and zoom, never past the cap, never a snap, for every style\'s pace', () => {

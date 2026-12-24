@@ -16,6 +16,7 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { commandLiveSession, visibleLiveSession } from '../methods/live-presentation.mjs'
 import { decksWithoutHidden } from '../methods/hidden-decks.mjs'
 import { playedDeckOf } from './presentations.mjs'
+import { stepFields } from '../../imports/api/common/presentation-lift.mjs'
 
 // The core's refusals, as the API says them.
 const REFUSALS = {
@@ -40,10 +41,12 @@ const command = ({ deps, now }, principal, shareId, name, args) =>
 // The deck a follower plays, from the presentation the caller would play (their latest, else the
 // slate's published one): its steps' notes and captions, and its style when it wears one.
 export function liveDeckFrom(row) {
+  const fieldsOf = stepFields(row?.viewpoints)
   const viewpoints = (Array.isArray(row?.viewpoints) ? row.viewpoints : []).map((point) => ({
     nodeIds: [point?.nodeIds ?? []].flat().filter((id) => typeof id === 'string' && id),
     narrative: typeof point?.narrative === 'string' ? point.narrative : '',
     ...(Number.isFinite(point?.duration) && { duration: point.duration }),
+    ...fieldsOf(point),
   }))
   const style = row?.style || row?.deck?.style || null
   const direction = row?.direction || null

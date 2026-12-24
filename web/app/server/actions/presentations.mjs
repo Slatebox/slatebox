@@ -32,6 +32,12 @@ import { lookBeforeStyle } from '../methods/hidden-decks.mjs'
 import { applyAll as applyImportPlans, createImportedSlate } from './slate-import-core.mjs'
 import { mermaidProblem } from './slate-mermaid-export.mjs'
 import { diagramPlans, importOrigin } from '../../imports/api/common/mermaid/index.mjs'
+import { LIFT_LOOKS, LIFT_MOVES, keyed, liftScenes } from '../../imports/api/common/presentation-lift.mjs'
+import { SCENE_PROBLEMS } from '../methods/presentationScenes.mjs'
+import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
+import { talkPlans } from '../../imports/api/common/talk-drawing.mjs'
+import { applyLift } from '../../imports/ui/components/presentations/liftApply.mjs'
+import { boardAreas } from './beside-boards.mjs'
 import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
 
 const hex = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }
@@ -293,20 +299,21 @@ function needsPlannedPoints(input) {
 }
 
 async function plannedSource(principal, input, deps) {
-  let outline = null
+  let outline = null, looks = []
   try {
     outline = await deps.planDeckPoints({ userId: principal.userId, topic: input.topic, brief: input.brief || '' })
   } catch (error) {
     // a meter refusal (the person's own answer: 402 with its pay action) or a sign-in is said as it is
     if (error?.error !== 'points-unavailable') throw error
   }
+  if (outline && typeof outline === 'object') ({ outline, looks = [] } = outline)
   if (typeof outline !== 'string' || !outline.trim()) throw problem(503, 'unavailable', POINTS_UNPLANNED, { details: { needed: MIN_DECK_NOTES } })
   // the person's topic (its first line, as they wrote it) is the central idea and names the slate
   const lines = input.topic.replace(/\r\n?/g, '\n').split('\n').filter((line) => line.trim())
   const head = oneLine((lines[0] || '').trim().replace(/^(?:#{1,6}|[-*+•]|\d{1,4}[.)])\s+/, '')) || DECK_TITLE
   const given = lines.slice(1).map((line) => line.trim()).filter(Boolean)
   // a point the person gave stays, first, beside the agent's
-  return { topic: head, outline: [...given.map((point) => point.replace(/^(?:[-*+•]|\d{1,4}[.)])\s+/, '')), outline].join('\n') }
+  return { topic: head, outline: [...given.map((point) => point.replace(/^(?:[-*+•]|\d{1,4}[.)])\s+/, '')), outline].join('\n'), looks }
 }
 
 async function drawDeckSource(principal, input, { deps, mode, now }) {
@@ -323,7 +330,8 @@ async function drawDeckSource(principal, input, { deps, mode, now }) {
   }
   let drawn
   try {
-    drawn = diagramPlans(model, { origin: importOrigin([]), preset })
+    // where 3D is on, its points are places with shapes and drawings of their own (a deeper outline stays a mind map)
+    drawn = (solidsHere() && !preset && talkPlans(model, { looks: source.looks })) || diagramPlans(model, { origin: importOrigin([]), preset })
   } catch (error) {
     throw mermaidProblem(error)
   }
@@ -699,6 +707,69 @@ const onceEach = (input) => {
 
 // The caller's own deck (their speaker notes are theirs alone).
 const ownDeck = (row, principal) => Boolean(row?.userId) && row.userId === principal.userId
+
+// Which steps of the caller's own deck are shown in 3D (docs/3d.md): the 3D button's rule and words, for Ask Slatebox and
+// for an outside agent (exec; it has no typed tool while the directories review the tool lists). Only a server with 3D
+// turned on has it (index.mjs). The slate does not change, and no model is asked.
+export const presentationsLift = defineAction({
+  id: 'presentations.setLift',
+  // on every surface but the served tool lists, which wait for the directories' review (scripts/held-tools.mjs)
+  heldTool: true,
+  tool: { name: 'lift_presentation_steps', title: 'Present in 3D', description: 'Show steps of your presentation of a slate in 3D, or flat again: the camera goes from the flat slate into 3D and back. Answers the steps in 3D, or why the slate stays flat.' },
+  title: 'Present in 3D',
+  description:
+    'Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide), or flat again. want "on" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the talk opens and ends flat. "off" plays it flat (all of it, or one step), "calm" fades into 3D and does not travel, "look" changes its light. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say "present it in 3D" in its brief.',
+  toolset: 'presenting',
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['person', 'agent'],
+  idempotent: true,
+  idempotency: 'optional',
+  replay: 'rerun',
+  changesNoSlate: true,
+  audit: { off: 'how the presenter\'s own deck is shown; the slate does not change' },
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/presentation/lift', operationId: 'presentIn3D' } },
+  input: {
+    type: 'object',
+    properties: {
+      shareId: shareIdInput,
+      want: { type: 'string', enum: ['on', 'off', 'calm', 'look'] },
+      step: { type: 'integer', minimum: 0, maximum: 199, description: 'One step only (0 is the first, as presentations.get numbers them). Left out: the whole talk.' },
+      move: { type: 'string', enum: LIFT_MOVES.filter((move) => move !== 'stand'), description: 'What the step does in 3D: rise (its notes gain height), follow (light runs along its links), layers (its frames come apart), hold (a part floats up). Left out: chosen from the step.' },
+      look: { type: 'string', enum: LIFT_LOOKS, description: 'The light, for want "look".' },
+    },
+    required: ['shareId', 'want'],
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: {
+      presentationId: { type: 'string' },
+      version: { type: 'integer' },
+      in3d: { type: 'array', items: { type: 'integer' }, description: 'The steps in 3D now (0 is the first).' },
+      changed: { type: 'boolean' },
+      words: { type: 'string', description: 'What was done, or why it stays flat, in one sentence (it counts steps from 1).' },
+      link: { type: 'string' },
+    },
+    required: ['presentationId', 'in3d', 'changed', 'words'],
+  },
+  load: loadSlate(true),
+  precheck(_principal, input) {
+    if (input.want === 'look' && !input.look) throw problem(400, 'invalid_input', 'Say which look: ' + LIFT_LOOKS.join(', ') + '.')
+  },
+  async handler(principal, input, { deps, resource }) {
+    const row = await deckOf(deps, input.shareId, principal)
+    const deck = framesOf(row, resource)
+    if (!deck.length) throw problem(409, 'conflict', 'This presentation has no steps to show in 3D. Make a new one (presentations.create).')
+    const { shareId: _shareId, ...ask } = input
+    const { lifts, steps, say } = applyLift({ ask, deck: { steps: deck, style: row.deck?.style ?? row.style ?? null, decor: row.deck?.decor ?? [] }, slate: resource, boards: boardAreas(resource) })
+    // only those steps' lift, held to the notes they show, so what the presenter's own window changes meanwhile stays
+    const { problem: found } = lifts.length ? await deps.saveScenes(row._id, { scenes: keyed(row, liftScenes(row, lifts)) }) : {}
+    if (found) throw problem(409, 'conflict', `${SCENE_PROBLEMS[found]} Read it again (presentations.get) and repeat.`)
+    return { presentationId: row._id, version: row.version ?? 1, in3d: steps, changed: lifts.length > 0, words: say, link: presentLink(deps.appOrigin(), input.shareId) }
+  },
+})
 
 // set_speaker_notes: what the presenter says on each step, kept on the caller's own deck (their
 // latest, or the version named). Never on the slate and never shown to the audience: followers of a

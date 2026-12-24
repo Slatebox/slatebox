@@ -4,6 +4,7 @@
 // composes the same direction again: no AI is asked. Pure: what it needs is passed in.
 import { carried } from '../../imports/api/common/hidden-lines.mjs'
 import { upTo } from '../../imports/api/common/mermaid/text-scan.mjs'
+import { sanitizeArtwork } from 'slateboxjs/operations'
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import {
   STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, pictureSlots, remixDirection, safeImageUrl, stepImageUrl, withLanes,
@@ -16,6 +17,10 @@ import { MASKS, swoosh } from '../../imports/ui/components/presentations/present
 import { ownNotesOf, wearStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { waitingNotes, withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { layoutOfNodes, wordless } from '../../imports/api/common/slate-layout-core.mjs'
+import { liftField } from '../../imports/api/common/presentation-lift.mjs'
+import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
+import { SOLID_NOTE_OPTIONS } from '../../imports/api/common/solids/note-options.mjs'
+import { SPACE3D_FIELDS } from '../common/solid-fields.mjs'
 
 /** How long a deck's pictures may take to find, all of them together. */
 export const IMAGE_TIME_LIMIT_MS = 7000
@@ -167,42 +172,59 @@ export async function pictureChange(row, { slot, action }, { search = null, copy
 /**
  * The slate a published deck plays on, built on the server from the saved slate: each note's
  * place, size, words and everything that draws it (shape and custom outline, fills, fonts, effects;
- * pictures only of a worn style's art), the connections between them, the canvas background and the
- * style the slate wears.
+ * pictures only of a worn style's art), its drawing where the product drew it (note key `artwork`: vector
+ * markup, cleaned again here), its thickness, holes and body and the slate's real size (what a step
+ * shown in 3D is built from), the connections between them, the canvas background and the style the
+ * slate wears.
  * A worn style's art is real notes, so it is published with the slate: the player draws only this.
  * Nothing else of the slate (its settings, comments, rules) is published. → a JSON string, or null.
+ * `solids`: whether 3D is on here (solids/flag.mjs). While it is off the copy is what it was before there was any: the
+ * drawings, the setting of words and the bodies are left out, so no published talk changes and none is published anew.
  */
 const PLAYER_NODE_KEYS = ['id', 'text', 'xPos', 'yPos', 'width', 'height', 'rotate', 'shape', 'shapeHint', 'vectorPath', 'fillRule', 'textBox', 'shapeRef',
   'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'foregroundColor', 'fontColor', 'textXAlign', 'textYAlign', 'textOffset', 'textInset', 'textOpacity',
   'backgroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'borderOpacity', 'opacity', 'filters', 'imageFit', 'imageOrigWidth', 'imageOrigHeight',
-  'isLocked', 'styleRole']
+  'isLocked', 'styleRole', 'solidKind', 'solidThickness', 'solidDepth', 'solidBase']
+/** What a copy has besides where 3D is on: how words are set, what a note is for, its body. */
+const PLAYER_NODE_KEYS_3D = [...new Set([...PLAYER_NODE_KEYS, 'letterSpacing', 'lineHeight', 'textTransform', 'sbRole', ...SOLID_NOTE_OPTIONS])]
+/** The most drawings' markup a published deck carries, in characters; past it a note keeps its fill alone. */
+const DRAWINGS_MOST = 1_500_000
 const PLAYER_LINE_KEYS = ['parentId', 'childId', 'lineColor', 'lineWidth', 'lineType', 'lineCurviness', 'lineCurveType', 'lineDash', 'lineEffect', 'lineOpacity', 'isStraightLine', 'showChildArrow', 'showParentArrow']
 // A background picture is a person's own picture, so it stays unpublished like a note's: the player
 // shows the color laid over it. A gradient is published at its angle.
 const PLAYER_BACKGROUND_KEYS = ['backgroundColor', 'backgroundColorAsGradient', 'backgroundGradientType', 'backgroundGradientColors', 'backgroundGradientStrategy', 'backgroundGradientAngle']
 const pick = (source, keys) => Object.fromEntries(keys.filter((key) => source?.[key] !== undefined && typeof source[key] !== 'function').map((key) => [key, source[key]]))
 // Notes a board still hides are left out, and the lines that end on them: nothing on the page would hide them.
-export function playerSlateCopy(slate) {
+export function playerSlateCopy(slate, { solids = solidsHere() } = {}) {
   if (!Array.isArray(slate?.nodes)) return null
   const slateDoc = withoutWaitingNotes(slate, slate), { nodes } = slateDoc
   const there = slateDoc.waiting ? new Set(nodes.map((node) => node?.options?.id)) : null
   const style = slateDoc.options?.style
+  const keys = solids ? PLAYER_NODE_KEYS_3D : PLAYER_NODE_KEYS
+  let drawn = 0
   const copy = {
     options: {
       name: String(slateDoc.options?.name || '').slice(0, 200),
       viewPort: pick(slateDoc.options?.viewPort, ['width', 'height']),
       ...(slateDoc.options?.containerStyle?.backgroundColor ? { containerStyle: pick(slateDoc.options.containerStyle, PLAYER_BACKGROUND_KEYS) } : {}),
       ...(style && typeof style === 'object' && typeof style.id === 'string' ? { style: cleanStyleRecord(style) } : {}),
+      ...(slateDoc.options?.space3d && typeof slateDoc.options.space3d === 'object' ? { space3d: pick(slateDoc.options.space3d, ['v', ...SPACE3D_FIELDS]) } : {}),
     },
     nodes: nodes.filter((node) => node?.options?.id != null).slice(0, 2000).map((node) => {
-      const options = { ...pick(node.options, PLAYER_NODE_KEYS), text: String(node.options.text ?? '').slice(0, 2000) }
+      const options = { ...pick(node.options, keys), text: String(node.options.text ?? '').slice(0, 2000) }
       // A person's own pictures stay unpublished; a worn style's pictures (its art, or one found for a step with
       // a reason and a credit) are part of the presentation, from a safe link only.
       const image = node.options.styleRole ? safeImageUrl(node.options.image) : null
       if (image) options.image = image
+      // a drawing somebody brought in as a file has no `artwork` beside it, and stays unpublished like a picture
+      const { artwork, svgContent } = node.options
+      if (solids && artwork && typeof artwork === 'object' && typeof svgContent === 'string' && drawn + svgContent.length <= DRAWINGS_MOST) {
+        const clean = sanitizeArtwork(svgContent)
+        if (clean.ok) { drawn += clean.svg.length; options.svgContent = clean.svg; options.artwork = pick(artwork, ['fit', 'align', 'tokens', 'viewBox', 'v']) }
+      }
       return {
         options,
-        relationships: { associations: (node.relationships?.associations || []).filter((line) => !there || (there.has(line?.childId) && there.has(line?.parentId ?? node.options.id))).slice(0, 200).map((assoc) => pick(assoc, PLAYER_LINE_KEYS)) },
+        relationships: { associations: (node.relationships?.associations || []).slice(0, 200).map((assoc) => pick(assoc, PLAYER_LINE_KEYS)) },
       }
     }),
   }
@@ -222,6 +244,13 @@ function cleanStyleRecord(style) {
 
 const finite = (value) => Number.isFinite(Number(value)) ? Number(value) : 0
 const ids = (list, n = 400) => (Array.isArray(list) ? list : []).filter((id) => (typeof id === 'string' || typeof id === 'number') && String(id).length <= 128).slice(0, n).map(String)
+/** Where a phone has the step's words (presentationCamera.mjs placesOn). */
+const placeField = (step) => {
+  const place = step.phone?.place
+  if (!place || typeof place !== 'object' || Array.isArray(place)) return {}
+  const kept = Object.entries(place).filter(([id, at]) => id.length <= 128 && at && typeof at === 'object').slice(0, 40).map(([id, at]) => [id, { x: finite(at.x), y: finite(at.y) }])
+  return kept.length ? { place: Object.fromEntries(kept) } : {}
+}
 /**
  * A worn style's deck (version 5) from a browser, made safe: a box, the ids each step lights,
  * reveals and hides, its camera and its words, nothing else. → the deck, or null.
@@ -254,9 +283,10 @@ export function sanitizeBakedDeck(raw) {
     kicker: str(step.kicker, learn ? 120 : 48),
     narrative: str(step.narrative, 200),
     nodeIds: ids(step.nodeIds),
+    ...liftField(step),
     ...(Array.isArray(step.credits) ? { credits: step.credits.slice(0, 6).map((c) => str(c, 60)).filter(Boolean) } : {}),
     // a push-in's phone frame (presentationCamera.mjs stepForScreen); a step without one reads back as before
-    ...(!learn && step.phone?.box && typeof step.phone.box === 'object' ? { phone: { box: { x: finite(step.phone.box.x), y: finite(step.phone.box.y), width: Math.max(1, finite(step.phone.box.width)), height: Math.max(1, finite(step.phone.box.height)) }, fill: Math.min(1, Math.max(0.2, finite(step.phone.fill) || 0.94)) } } : {}),
+    ...(!learn && step.phone?.box && typeof step.phone.box === 'object' ? { phone: { box: { x: finite(step.phone.box.x), y: finite(step.phone.box.y), width: Math.max(1, finite(step.phone.box.width)), height: Math.max(1, finite(step.phone.box.height)) }, fill: Math.min(1, Math.max(0.2, finite(step.phone.fill) || 0.94)), ...placeField(step) } } : {}),
     ...(learn ? learnStepFields(step) : {}),
     ...(stack ? drillStepFields(step) : {}),
   }))
@@ -376,6 +406,7 @@ export function sanitizeDirectionShape(raw) {
       ...(Array.isArray(step.images) ? { images: step.images.slice(0, 3).map(image).filter(Boolean) } : {}),
       ...(Number.isFinite(Number(step.roll)) && step.roll !== null ? { roll: Math.max(-15, Math.min(15, Number(step.roll))) } : {}),
       ...(Number.isFinite(Number(step.duration)) && step.duration !== null ? { duration: Math.max(1500, Math.min(10000, Number(step.duration))) } : {}),
+      ...liftField(step),
     })),
   }
 }
@@ -431,7 +462,7 @@ export function wearDeckOnSlate(slateDoc, row, styleRef, { remix = true } = {}) 
       direction: worn.direction,
       ...(worn.quality && { quality: worn.quality }),
       // (a line a board hides takes its mark along: the save puts its words back)
-      viewpoints: worn.deck.steps.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, layout: step.layout, kicker: step.kicker, ...carried(step, { narrative: 'narrative', kicker: 'kicker' }) })),
+      viewpoints: worn.deck.steps.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, layout: step.layout, kicker: step.kicker, ...carried(step, { narrative: 'narrative', kicker: 'kicker' }), ...liftField(step) })),
     }),
   }
 }

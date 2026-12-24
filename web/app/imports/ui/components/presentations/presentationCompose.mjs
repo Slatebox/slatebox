@@ -16,6 +16,7 @@ import { rotatedBounds } from './presentationFraming.mjs'
 import { HIDDEN_LINES, carried, heldBlank, isHiddenLine, marksOf } from '../../../api/common/hidden-lines.mjs'
 import { phraseOf, voiceCaption, voiceKicker } from './presentationVoice.mjs'
 import { autoFixDirection, betterQuality, presentationQuality, qualityFeedback, stampQuality } from '../../../api/common/presentation-quality.mjs'
+import { liftField } from '../../../api/common/presentation-lift.mjs'
 
 export const DECK_VERSION = 4
 export const LAYOUTS = ['title', 'overview', 'dive', 'hero', 'treeBuild', 'trace', 'sweep', 'group', 'bigNumber', 'quote', 'split', 'compare', 'focus', 'cover', 'finale']
@@ -656,7 +657,7 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
       const out = { layout: 'focus', nodeIds: [named[0]], kicker: short(step.kicker, 48), caption: '', ...(detailLine ? { detailLine } : {}), ...(alternates.length ? { alternates } : {}) }
       if (Number.isFinite(Number(step.roll))) out.roll = Number(step.roll)
       if (Number.isFinite(Number(step.duration))) out.duration = Math.round(Math.min(10000, Math.max(1500, Number(step.duration))))
-      return heldBlank(out, step)
+      return { ...heldBlank(out, step), ...liftField(step) }
     }
     const nodeIds = wholeDrawingIds(named.slice(0, 200), graph)
     // A room drawing is shown whole and plain, whatever layout was asked for.
@@ -680,7 +681,7 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
     if (Array.isArray(step.images)) out.images = step.images.slice(0, 3).map(cleanImage).filter(Boolean)
     if (Number.isFinite(Number(step.roll))) out.roll = Number(step.roll)
     if (Number.isFinite(Number(step.duration))) out.duration = Math.round(Math.min(10000, Math.max(1500, Number(step.duration))))
-    return heldBlank(out, step.caption === undefined ? { ...step, ...carried(step, { caption: 'narrative' }) } : step)
+    return { ...heldBlank(out, step.caption === undefined ? { ...step, ...carried(step, { caption: 'narrative' }) } : step), ...liftField(step) }
   }).filter((step) => step?.nodeIds.length)
   steps.forEach((step) => {
     // Honest big numbers only.
@@ -1343,6 +1344,8 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     const narrative = typeof s.caption === 'string' ? s.caption : ''
     const held = carried(s, { kicker: 'kicker', narrative: 'caption' })
     const roll = Number.isFinite(Number(s.roll)) && s.roll !== null ? Number(s.roll) : null
+    // shown in 3D (presentation-lift.mjs): the step it is on, never the deep detail made after it
+    const lifted = liftField(s)
     const own = []
     const avoid = []
     const pAvoid = []
@@ -1402,12 +1405,12 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       focusCount += 1
       const tilt = Math.round(rollMax * 0.25) * (focusCount % 2 ? 1 : -1)
       const frame = detailId ? [id, detailId] : [id]
-      pushStep({ layout: 'focus', nodeIds: [id], lit: frame, kicker, narrative: text || (isHiddenLine(from, 'detailLine') ? '' : graph.notes.get(id)?.text) || '', ...focusHeld, camera: { frame, roll: roll ?? tilt, fill }, phone: { frame, fill: FOCUS_PHONE_FILL }, focus: true, duration: s.duration || 3000 })
+      pushStep({ layout: 'focus', nodeIds: [id], lit: frame, kicker, narrative: text || (isHiddenLine(from, 'detailLine') ? '' : graph.notes.get(id)?.text) || '', ...focusHeld, camera: { frame, roll: roll ?? tilt, fill }, phone: { frame, fill: FOCUS_PHONE_FILL }, focus: true, duration: s.duration || 3000, ...lifted })
       if (detailId) stepNotes.push(detailId)
       return
     }
     if (L === 'overview') {
-      pushStep({ layout: 'overview', nodeIds: allIds, lit: allIds, kicker, narrative, ...held, camera: { frame: allIds, roll: roll ?? -Math.min(4, rollMax / 3), fill: 0.92 }, duration: 3600 })
+      pushStep({ layout: 'overview', nodeIds: allIds, lit: allIds, kicker, narrative, ...held, camera: { frame: allIds, roll: roll ?? -Math.min(4, rollMax / 3), fill: 0.92 }, duration: 3600, ...lifted })
       return
     }
     if (L === 'dive' || L === 'split' || L === 'group' || L === 'hero' || L === 'bigNumber' || L === 'quote' || L === 'treeBuild') {
@@ -1489,7 +1492,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
           : L === 'quote' ? { frame: [...own, ...ids], roll: roll ?? -Math.min(2, rollMax) }
             : L === 'bigNumber' ? { frame: [...own, ...ids], roll: roll ?? 0 }
               : ownCamera()
-      pushStep({ layout: L, nodeIds: ids, lit: [...ids, ...own], kicker, narrative, ...held, camera, duration: s.duration || (L === 'hero' || L === 'bigNumber' ? 4200 : 3400), reveal: L === 'treeBuild' ? 'stagger' : style.motion.reveal, ...(foldedHeadline ? { foldedHeadline } : {}) })
+      pushStep({ layout: L, nodeIds: ids, lit: [...ids, ...own], kicker, narrative, ...held, camera, duration: s.duration || (L === 'hero' || L === 'bigNumber' ? 4200 : 3400), reveal: L === 'treeBuild' ? 'stagger' : style.motion.reveal, ...(foldedHeadline ? { foldedHeadline } : {}), ...lifted })
       stepNotes.push(...own)
       // A nested detail: a speck in the overview, legible only when the camera dives into it.
       // Every style keeps this step (a switch keeps the steps); the style decides how the camera gets there.
@@ -1540,7 +1543,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
           own.push(add('heading', placed[0], textNote(text, kit.headline.font, fitFont(text, placed[0].w, placed[0].h, U * 1.3, kit.headline.font), k ? style.chrome.accent : kit.headline.color, fontWeight(kit.headline)), [at], { ...pPlaced[0], fontSize: fitFont(text, pPlaced[0].w, pPlaced[0].h, U * 1.6, kit.headline.font) }))
         }
       })
-      pushStep({ layout: L, nodeIds: ids, lit: [...ids, ...own], kicker, narrative, ...held, camera: { frame: [...ids, ...own], roll: roll ?? Math.round(rollMax * 0.2), fill: 0.9 }, duration: s.duration || 3800, reveal: 'stagger' })
+      pushStep({ layout: L, nodeIds: ids, lit: [...ids, ...own], kicker, narrative, ...held, camera: { frame: [...ids, ...own], roll: roll ?? Math.round(rollMax * 0.2), fill: 0.9 }, duration: s.duration || 3800, reveal: 'stagger', ...lifted })
       stepNotes.push(...own)
       return
     }
@@ -1566,7 +1569,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       const { placed, pPlaced } = placeColumn([{ key: 'label', w: U * 13, h: U * 1.8, pScale: 1.8 }], { x: rib.box.x, y: rib.box.y, width: rib.box.width, height: rib.box.height }, { sides: ['below', 'above', 'right', 'left'] })
       own.push(add('label', placed[0], textNote(label, kit.headline.font, fitFont(label, placed[0].w, placed[0].h, U * 0.95, kit.headline.font), kit.ribbon.color, { ...fontWeight(kit.headline), rotate: { rotationAngle: -3 } }), [at], { ...pPlaced[0], fontSize: fitFont(label, pPlaced[0].w, pPlaced[0].h, U * 1.3, kit.headline.font) }))
       const frame = [...ids, ...own, ...(root ? [root] : [])]
-      pushStep({ layout: 'trace', nodeIds: ids, lit: frame, kicker, narrative, ...held, camera: { frame, roll: roll ?? 0, fill: 0.9 }, duration: s.duration || 3800 })
+      pushStep({ layout: 'trace', nodeIds: ids, lit: frame, kicker, narrative, ...held, camera: { frame, roll: roll ?? 0, fill: 0.9 }, duration: s.duration || 3800, ...lifted })
       stepNotes.push(...own)
     }
   })

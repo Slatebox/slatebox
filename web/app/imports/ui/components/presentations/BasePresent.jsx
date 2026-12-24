@@ -37,24 +37,49 @@ import { isPhoneScreen, repeatsStep } from './presentationCamera.mjs'
 import { SWIPE_HELD, isOverviewAt, startView, stepOf, swipeMove, viewAfter } from './presentationSteps.mjs'
 import { currentPresentation, isMobileOrTouchDevice } from '../../jotai/atoms'
 import LiveStage from './LiveStage'
+import { LIFT_MS, LIFT_REST_MS } from './livePresenter.mjs'
+import { liftedStep } from '../../../api/common/presentation-lift.mjs'
 import { stepSlateLoader } from './stepSlate'
 import { playableDeck } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
 import { frameLinkProps, inFrame } from '../../../api/common/made-with.mjs'
 import { boardDress } from './presentationPlan.mjs'
 import { DRAWING_LEFT_OUT, slateDrawingOf } from './slateDrawing.mjs'
+import { contrast } from '../../common/canvasTheme.mjs'
 import { LOGO, PHONE_QUERY, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import { solidsHere } from '../../../api/common/solids/flag.mjs'
 
 // Whether two SVG viewpoints show the same: the same notes, framed the same, with the same narrative.
 const sameViewpoint = (a, b) => Boolean(a && b) && JSON.stringify([...(a.nodeIds || [])].map(String).sort()) === JSON.stringify([...(b.nodeIds || [])].map(String).sort())
   && ['x', 'y', 'scale', 'rotation'].every((k) => a[k] === b[k]) && (a.narrative || '') === (b.narrative || '')
 
+/**
+ * Whether the keys brought the focus to a button or link here. One that was pressed with the mouse or a finger keeps the
+ * focus too, but then the keys are the talk's, whatever is typed next (:focus-visible turns true at the first key).
+ */
+const followFocus = () => {
+  let pressed = false // the focus last moved by a press, not by Tab
+  let reached = null // the control the keys came to
+  const controlOf = (target) => target?.closest?.('button, a[href], [role="button"]') ?? null
+  const press = () => { pressed = true; reached = null }
+  const key = (e) => { if (e.key === 'Tab') pressed = false }
+  const focus = (e) => { reached = pressed ? null : controlOf(e.target) }
+  const all = [['pointerdown', press], ['mousedown', press], ['touchstart', press], ['keydown', key], ['focusin', focus]]
+  for (const [name, on] of all) window.addEventListener(name, on, { capture: true, passive: true })
+  return {
+    onKeys: (target) => { const control = controlOf(target); return Boolean(control) && control === reached },
+    stop: () => { for (const [name, on] of all) window.removeEventListener(name, on, { capture: true }) },
+  }
+}
+
 const BasePresent = forwardRef(
   (
     {
       renderCustomControls,
+      // what the bar shows on the last step of a published deck, in place of Create your own (PresentPublishedSlate.jsx)
+      ending = null,
       containerRef,
       showFooter = false,
       showControls = true,
@@ -70,6 +95,8 @@ const BasePresent = forwardRef(
       onReady,
       // told if a live deck's stage could not start (its own alert says so), so a page can drop its wait too
       onFailed,
+      // told when a step rises into 3D, comes back, or cannot ({ index, up, failed?, late? }: livePresenter.mjs)
+      onLift,
     },
     ref
   ) => {
@@ -551,9 +578,10 @@ const BasePresent = forwardRef(
         return
       }
 
-      // Set up the timer for auto-progression
+      // Set up the timer for auto-progression (a step that goes into 3D is up that much later: added here, never stored)
 
-      const { duration } = curPresentation.viewpoints[curPresentation.currentView]
+      const rises = isLive && liftedStep(curPresentation.viewpoints[curPresentation.currentView]) && liveRef.current?.canLift?.()
+      const duration = curPresentation.viewpoints[curPresentation.currentView].duration + (rises ? LIFT_REST_MS + LIFT_MS : 0)
 
       const progressTimer = setTimeout(() => {
         if (
@@ -609,6 +637,13 @@ const BasePresent = forwardRef(
       ]
     )
 
+    // How the focus came to a button here (for Space, below), for as long as the talk is open
+    const focusFrom = useRef(null)
+    useEffect(() => {
+      focusFrom.current = followFocus()
+      return () => focusFrom.current.stop()
+    }, [])
+
     // Add keyboard navigation controls
     useEffect(() => {
       // Only add keyboard listeners if showControls is true
@@ -623,6 +658,9 @@ const BasePresent = forwardRef(
         ) {
           return
         }
+
+        // Space on a button reached with the keyboard presses that button, as everywhere: it doesn't play the talk too.
+        if (e.code === 'Space' && focusFrom.current?.onKeys(e.target)) return
 
         switch (e.code) {
           case 'ArrowLeft':
@@ -656,6 +694,7 @@ const BasePresent = forwardRef(
     // (its last rule is for Firefox alone: with preserve-3d on the live stage's svg, which paints past its box, Firefox
     // draws none of the notes, only the lines: 2026-12-23, scripts/present-words.spec.mjs)
     const styles = `
+    .sb-presentation-controls :is(button, a):focus-visible { outline: 2px solid var(--sb-bar-ink); outline-offset: 1px; }
     .sb-presentation-camera {
       transition: transform 0.75s cubic-bezier(0.4, 0, 0.2, 1);
     }
@@ -752,6 +791,15 @@ const BasePresent = forwardRef(
     const atEnd = total === 0 || step >= total
     // The published player's own bar (no presenter tools in it): roomy on a phone, every control 48px.
     const roomy = !renderCustomControls
+    // The bar says its own colors: a published page has none of the app's, and over a pale talk a bar without one left
+    // white words on pale ground. Its ink is the chosen one, or what can be read on the color it has. With 3D turned on
+    // only: off, the bar is as it was.
+    const barColor = plainColor(curPresentation?.presentationMenuBgColorKey)
+    const own = solidsHere(), glass = own && roomy && !chrome
+    const barFill = barColor || (chrome ? 'rgba(0,0,0,0.38)' : glass ? 'rgba(17, 21, 26, 0.86)' : 'shell.main')
+    const chosenInk = plainColor(curPresentation?.presentationControlsColorKey)
+    const barInk = chosenInk || (own && /^#[0-9a-f]{6}$/i.test(barColor || '') && contrast('#111111', barColor) > contrast('#ffffff', barColor) ? '#111111' : '#fff')
+    const playFill = chosenInk || (glass ? barInk : 'primary.main')
 
     return (
       <>
@@ -811,10 +859,11 @@ const BasePresent = forwardRef(
               justifyContent: 'center',
               alignItems: 'center',
               gap: (theme) => theme.spacing(1),
-              bgcolor:
-                plainColor(curPresentation?.presentationMenuBgColorKey) || (chrome ? 'rgba(0,0,0,0.38)' : 'shell.main'),
-              color: plainColor(curPresentation?.presentationControlsColorKey) || (chrome ? chrome.ink : ''),
-              ...(chrome && { backdropFilter: 'blur(10px)', '& .MuiIconButton-root': { color: plainColor(curPresentation?.presentationControlsColorKey) || '#fff' } }),
+              bgcolor: barFill,
+              color: chosenInk || (chrome ? chrome.ink : own ? barInk : ''),
+              '--sb-bar-ink': barInk,
+              ...(glass && { backdropFilter: 'blur(10px)' }),
+              ...(chrome && { backdropFilter: 'blur(10px)', '& .MuiIconButton-root': { color: barInk } }),
               px: 1,
               pr: 1.5,
               pt: 1,
@@ -825,7 +874,7 @@ const BasePresent = forwardRef(
               // A styled deck is full bleed: its controls are one small floating pill.
               ...(chrome && {
                 bottom: { xs: 10, sm: 16 }, py: 0.5, pl: 0.75, pr: 0.75, gap: 0.5, flexWrap: 'nowrap', borderRadius: '999px',
-                maxWidth: 'calc(100% - 20px)', boxShadow: 'none', '& .MuiIconButton-root': { color: plainColor(curPresentation?.presentationControlsColorKey) || '#fff', p: 1 },
+                maxWidth: 'calc(100% - 20px)', boxShadow: 'none', '& .MuiIconButton-root': { color: barInk, p: 1 },
               }),
               // A phone (360 to 414 wide): icons and a compact counter, all inside the screen (presenterBar.mjs).
               ...phoneBarSx(chrome, { roomy }),
@@ -837,9 +886,7 @@ const BasePresent = forwardRef(
                 <Typography
                   variant="overline"
                   sx={{
-                    color:
-                      plainColor(curPresentation?.presentationControlsColorKey) ||
-                      'common.white',
+                    color: barInk,
                   }}
                 >
                   Updating...
@@ -852,9 +899,7 @@ const BasePresent = forwardRef(
                     <Typography
                       variant="h6"
                       sx={{
-                        color:
-                          plainColor(curPresentation?.presentationControlsColorKey) ||
-                          'common.white',
+                        color: barInk,
                       }}
                     >
                       {curPresentation.presentationName}
@@ -881,14 +926,10 @@ const BasePresent = forwardRef(
                       height: chrome ? 40 : 48,
                       borderRadius: '50%',
                       p: 0,
-                      bgcolor:
-                        plainColor(curPresentation?.presentationControlsColorKey) ||
-                        'primary.main',
-                      color: plainColor(curPresentation?.presentationMenuBgColorKey) || '',
+                      bgcolor: playFill,
+                      color: barColor || (glass ? '#11151a' : ''),
                       '&:hover': {
-                        bgcolor:
-                          plainColor(curPresentation?.presentationControlsColorKey) ||
-                          'primary.main',
+                        bgcolor: playFill,
                         opacity: 0.8,
                       },
                     }}
@@ -911,9 +952,7 @@ const BasePresent = forwardRef(
                           aria-label="Previous"
                           onClick={() => handleNavigate('prev')}
                           sx={{
-                            color:
-                              plainColor(curPresentation?.presentationControlsColorKey) ||
-                              '#fff',
+                            color: barInk,
                           }}
                         >
                           <NavigateBeforeIcon />
@@ -928,9 +967,7 @@ const BasePresent = forwardRef(
                           aria-label="Restart"
                           onClick={handleRestart}
                           sx={{
-                            color:
-                              plainColor(curPresentation?.presentationControlsColorKey) ||
-                              '#fff',
+                            color: barInk,
                           }}
                         >
                           <ReplayIcon />
@@ -942,9 +979,7 @@ const BasePresent = forwardRef(
                           aria-label="Next"
                           onClick={() => handleNavigate('next')}
                           sx={{
-                            color:
-                              plainColor(curPresentation?.presentationControlsColorKey) ||
-                              '#fff',
+                            color: barInk,
                           }}
                         >
                           <NavigateNextIcon />
@@ -969,9 +1004,7 @@ const BasePresent = forwardRef(
                       fontSize: chrome ? 13 : undefined,
                       fontWeight: chrome ? 700 : undefined,
                       borderRadius: chrome ? '999px' : '50%',
-                      bgcolor:
-                        plainColor(curPresentation?.presentationControlsColorKey) ||
-                        'common.white',
+                      bgcolor: barInk,
                       color:
                         plainColor(curPresentation?.presentationMenuBgColorKey) || '#000',
                       display: 'flex',
@@ -984,7 +1017,8 @@ const BasePresent = forwardRef(
                 </Tooltip>
                 )}
 
-                {!isEditable && !isMobile && !phone && (
+                {ending}
+                {!isEditable && !isMobile && !phone && (ending ? null : (
                   // One line always: in a narrow frame (the site's 349px showcase) the link wrapped to two lines. The
                   // pill is nowrap, so on a narrow screen the link drops to 14px (the step count is 13px) rather than
                   // squeezing the Play button.
@@ -993,9 +1027,7 @@ const BasePresent = forwardRef(
                       href={baseUrl}
                       {...frameLinkProps(inFrame())}
                       style={{
-                        color:
-                          plainColor(curPresentation?.presentationControlsColorKey) ||
-                          '#fff',
+                        color: barInk,
                       }}
                     >
                       {Meteor.user() ? (
@@ -1005,7 +1037,7 @@ const BasePresent = forwardRef(
                       )}
                     </a>
                   </Box>
-                )}
+                ))}
               </>
             )}
           </Box>
@@ -1042,6 +1074,7 @@ const BasePresent = forwardRef(
               onFailed={() => onFailed?.()}
               bottomInset={showControls ? controlsHeight : 0}
               onTap={() => { if (showControls) handleNavigate('next') }}
+              onLift={onLift}
             />
           ) : drawingLeftOut ? (
             <Box role="status" sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 3, textAlign: 'center' }}>

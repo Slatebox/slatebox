@@ -11,6 +11,8 @@ import { refusalOf } from '../metering/refusal-pay.mjs'
 import { STEP_LAYOUTS, normalizeDirection, CAPTION_WORDS } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { STYLES, STYLE_IDS } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { MASK_NAMES } from '../../imports/ui/components/presentations/presentationPaths.mjs'
+import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
+import { LIFT_MOVES } from '../../imports/api/common/presentation-lift.mjs'
 import { codePromptText, promptRef, promptText } from '../ai-control/prompts/index.mjs'
 import { DETAIL_WORDS } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 
@@ -129,7 +131,7 @@ const systemParts = () => ({
 })
 // The prompts a plan's system text is made of, as `id@v<n>`: kept with the conversation so a
 // refinement can say which versions its plan was made with.
-const systemRefOf = (id) => ({ system: promptRef(id), segments: promptRef('presentation.segments'), art: promptRef('presentation.art') })
+const systemRefOf = (id) => ({ system: promptRef(id), segments: promptRef('presentation.segments'), art: promptRef('presentation.art'), ...(solidsHere() && { depth: promptRef('presentation.depth') }) })
 
 // The intentions a slate can be made for. Each plans segments; they differ in how the published
 // deck plays and in the tone asked for.
@@ -150,10 +152,14 @@ const INTENTIONS = {
 }
 const TEMPLATE_PROMPT = 'presentation.system.template'
 const ART_PROMPT = 'presentation.system'
-const systemText = (id) => promptText(id, systemParts())
+/** The planning instructions; where 3D is on, with which steps may rise into it. */
+const systemText = (id) => `${promptText(id, systemParts())}${solidsHere() ? ` ${promptText('presentation.depth')}` : ''}`
 
 // The descriptions that steer picture search and generation, and the tool's own, are prompts
 // (tool.create-presentation*): planFunctions(text) builds the tool with the published ones.
+/** The moves a planner may ask for: notes do not stand on their edge yet. */
+const PLANNED_MOVES = LIFT_MOVES.filter((move) => move !== 'stand')
+
 const imageSchemaWith = (text) => ({
   type: 'object',
   description: 'A picture for this step: searched for, else generated, else drawn from the style',
@@ -171,7 +177,7 @@ const imageSchemaWith = (text) => ({
  * overviews (the server adds their notes: the AI never lists every note twice). text(id) gives a
  * prompt's text: the published one for a request (planFunctions()), the built-in for PLAN_FUNCTIONS.
  */
-export function planFunctions(text = promptText) {
+export function planFunctions(text = promptText, { solids = solidsHere() } = {}) {
   const imageSchema = imageSchemaWith(text)
   return [
   {
@@ -208,6 +214,15 @@ export function planFunctions(text = promptText) {
               image: imageSchema,
               images: { type: 'array', items: imageSchema, description: 'sweep: one picture per group' },
               roll: { type: 'number', description: 'Camera roll in degrees, -12 to 12; 0 for level' },
+              ...(solids && { lift: {
+                type: 'object',
+                description: 'Only where depth explains something: this step rises into 3D. Left out, it plays flat.',
+                properties: {
+                  move: { type: 'string', enum: PLANNED_MOVES, description: 'follow: light runs along connected notes; layers: frames come apart; hold: one part is lifted out; rise: a group seen as a place' },
+                  why: { type: 'string', description: 'What depth shows here that the flat slate cannot, 10 words or less' },
+                },
+                required: ['move', 'why'],
+              } }),
             },
             required: ['nodeIds', 'narrative', 'duration', 'layout'],
           },
@@ -228,7 +243,7 @@ export function planFunctions(text = promptText) {
   ]
 }
 /** The tool with its built-in descriptions (version 0). */
-export const PLAN_FUNCTIONS = planFunctions(codePromptText)
+export const PLAN_FUNCTIONS = planFunctions(codePromptText, { solids: false })
 
 /**
  * The slate as the AI reads it, compact: each note as [id, text, x, y, width, height] (and its

@@ -201,6 +201,12 @@ test('the app\'s own notes never show over a presentation', () => {
   assert.match(read('imports/ui/components/billing/pay/ProNudge.jsx'), /presentingPage\(\{ presenters, pathname, search \}\)/)
 })
 
+test('Exit shows a ring when the keys are on it, as the bar\'s buttons do', () => {
+  const frame = read('imports/ui/components/presentations/PresenterFrame.jsx')
+  const exit = frame.slice(frame.indexOf('aria-label={exitLabel}'), frame.indexOf('{exitLabel}</Box>'))
+  assert.match(exit, /'&:focus-visible': \{ outline: '2px solid currentColor'/)
+})
+
 test('presentations.update renames a presentation for its owner', () => {
   assert.equal(presentationName('  Slatebox vs Miro:\n the open-source alternative '), 'Slatebox vs Miro: the open-source alternative')
   assert.equal(presentationName(''), null)

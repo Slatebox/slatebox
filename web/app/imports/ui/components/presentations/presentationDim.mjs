@@ -142,8 +142,30 @@ const WORDS = new WeakMap()
 /** The words and type size of each note slateNoteBoxes measured into `boxes` (id -> { text, font }), or null. */
 export const noteWords = (boxes) => (boxes && WORDS.get(boxes)) || null
 
+// The notes with holes in them (solidKind 'cut', docs/3d.md), by the same boxes: a drawn part. A phone shows one whole.
+const PARTS = new WeakMap()
+
+/** The ids of the notes that have a hole in them: of the notes a hole's middle lies on, the smallest. */
+export function holedNotes(boxes) {
+  const holes = (boxes && PARTS.get(boxes)) || new Set()
+  const found = new Set()
+  holes.forEach((hole) => {
+    const at = boxes.get(hole)
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2]
+    let under = null
+    boxes.forEach((b, id) => {
+      if (holes.has(id) || !(x > b.x && x < b.x + b.width && y > b.y && y < b.y + b.height)) return
+      if (b.width * b.height > at.width * at.height && !(under && under.size <= b.width * b.height)) under = { id, size: b.width * b.height }
+    })
+    if (under) found.add(under.id)
+  })
+  return found
+}
+
 export function slateNoteBoxes(nodes, { background = null } = {}) {
   const boxes = new Map()
+  const holes = new Set()
+  PARTS.set(boxes, holes)
   const words = new Map()
   WORDS.set(boxes, words)
   const labels = new Set()
@@ -156,6 +178,7 @@ export function slateNoteBoxes(nodes, { background = null } = {}) {
     boxes.set(id, { ...notePos(o), width: Number(o.width), height: Number(o.height) })
     const text = withoutTags(String(o.text ?? '')).replace(/\s+/g, ' ').trim()
     if (text && Number(o.fontSize) > 0) words.set(id, { text, font: Number(o.fontSize) })
+    if (o.solidKind === 'cut') holes.add(id)
     if (isLabelNote(o)) labels.add(id)
     if (background) {
       const floor = readableFloor(o, background)

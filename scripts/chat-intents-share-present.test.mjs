@@ -101,7 +101,7 @@ test('the words carry their details: an address and a role, a question and its k
 })
 
 test('every row names its action, card and agent path; person-only rows say why', () => {
-  const registry = createAppRegistry()
+  const registry = createAppRegistry({ solids: true }) // 3D is on: its row and its card's action are here
   const tools = new Set(registry.list().map((action) => action.tool?.name).filter(Boolean))
   const intents = new Set()
   for (const row of SHARE_PRESENT_ROWS) {
@@ -122,7 +122,7 @@ test('every row names its action, card and agent path; person-only rows say why'
 })
 
 test('every action a card runs is a registry action an agent can also reach (or the owner\'s own Send)', () => {
-  const registry = createAppRegistry()
+  const registry = createAppRegistry({ solids: true }) // 3D is on: its row and its card's action are here
   for (const id of CARD_ACTIONS) {
     const action = registry.get(id)
     assert.ok(action, id)

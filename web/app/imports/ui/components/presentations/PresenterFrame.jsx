@@ -88,7 +88,7 @@ export default function PresenterFrame({ open, label = 'Presentation', title, st
       {status && <Typography role="status" noWrap variant="body2" sx={{ opacity: .85, minWidth: 0, flex: '1 1 auto' }}>{status}</Typography>}
       {!immersive && <Box sx={{ flex: status ? '0 0 auto' : '1 1 auto' }} />}
       <Button color="inherit" size="small" aria-label={exitLabel} startIcon={<CloseIcon />} onClick={() => onExit?.()}
-        sx={{ flex: '0 0 auto', minWidth: 0, borderRadius: immersive ? '999px' : undefined, '& .MuiButton-startIcon': { mr: immersive ? 0 : { xs: 0, sm: 1 } } }}>
+        sx={{ flex: '0 0 auto', minWidth: 0, borderRadius: immersive ? '999px' : undefined, '& .MuiButton-startIcon': { mr: immersive ? 0 : { xs: 0, sm: 1 } }, '&:focus-visible': { outline: '2px solid currentColor', outlineOffset: '1px' } }}>
         <Box component="span" sx={{ display: immersive ? 'none' : { xs: status ? 'none' : 'inline', sm: 'inline' } }}>{exitLabel}</Box>
       </Button>
     </Box>

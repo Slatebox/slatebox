@@ -6,6 +6,7 @@ import { presentationNodeParts } from './presentationRuntime.mjs'
 import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 import { QUALITY_BAR, layoutKeyOf, presentationQuality } from '../../../api/common/presentation-quality.mjs'
 import { STYLES, STYLE_IDS, cleanStyleRef } from './presentationStyles.mjs'
+import { stepFields } from '../../../api/common/presentation-lift.mjs'
 
 /**
  * Decks planned by this planner. An older deck is planned again: one note per step (1), an AI
@@ -344,6 +345,7 @@ const clampDuration = (value) => {
 export function normalizePresentationPlan(plan, layout, { name = '', scenes = [] } = {}) {
   const notes = layoutNotes(layout)
   const all = [...notes.keys()]
+  const fieldsOf = stepFields(plan?.viewpoints)
   let viewpoints = (Array.isArray(plan?.viewpoints) ? plan.viewpoints : [])
     .map((viewpoint) => {
       const raw = [viewpoint?.nodeIds ?? []].flat()
@@ -351,6 +353,7 @@ export function normalizePresentationPlan(plan, layout, { name = '', scenes = []
         nodeIds: [...new Set(raw.map(String))].filter((id) => notes.has(id)),
         narrative: shorten(String(viewpoint?.narrative ?? '').trim(), 200),
         duration: clampDuration(viewpoint?.duration),
+        ...fieldsOf(viewpoint),
       }
     })
     .filter((viewpoint) => viewpoint.nodeIds.length)

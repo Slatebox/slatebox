@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { createRequire } from 'node:module'
 import './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
+import { same } from './dom-assert.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { JSDOM } = appRequire('jsdom')
@@ -25,7 +26,7 @@ const { act } = appRequire('react')
 const box = (x) => ({ x, y: 0, width: 200, height: 100 })
 const presentationData = { nodes: ['a', 'b', 'c'].map((id, k) => ({ nodeId: id, metrics: { bbox: box(k * 300), rotation: 0 } })) }
 const svg = '<svg width="1000" height="200"><g data-node-id="a"><rect/></g><g data-node-id="b"><rect/></g><g data-node-id="c" data-board-scope="main"><g data-governed="movable"><rect class="chip"/></g></g></svg>'
-const viewpoints = ['a', 'b', 'c'].map((id, k) => ({ nodeIds: [id], x: k * 300, y: 0, scale: 1, rotation: 0, narrative: `Step ${k + 1}` }))
+const viewpoints = ['a', 'b', 'c'].map((id, k) => ({ nodeIds: [id], x: k * 300, y: 0, scale: 1, rotation: 0, duration: 3000, narrative: `Step ${k + 1}` }))
 
 async function mount(currentView) {
   const store = createStore()
@@ -122,4 +123,66 @@ test('Firefox gets every svg flat, after the rule that gives them a 3D style: wi
     assert.ok(flat > 0, 'the rule for Firefox is there')
     assert.ok(flat > sheet.lastIndexOf('preserve-3d'), 'and it comes last, so it wins')
   } finally { await deck.unmount() }
+})
+
+test('Space on a button reached with Tab presses that button alone; after a click it still plays the talk', async () => {
+  const deck = await mount(0)
+  const key = async (target, code) => {
+    const event = new window.KeyboardEvent('keydown', { code, key: code === 'Space' ? ' ' : code, bubbles: true, cancelable: true })
+    await act(async () => { target.dispatchEvent(event) })
+    return event.defaultPrevented
+  }
+  const press = async (button) => {
+    await act(async () => {
+      button.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true }))
+      button.focus()
+      button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+  }
+  const tabTo = async (button) => { await key(document.activeElement ?? document.body, 'Tab'); await act(async () => { button.focus() }) }
+  try {
+    const next = deck.button('Next')
+    await tabTo(next)
+    assert.equal(await key(next, 'Space'), false, 'the button is left to the browser')
+    assert.ok(deck.button('Play presentation'), 'nothing plays')
+    assert.equal(deck.view(), 0)
+    // pressed with the mouse while the keys had brought the focus there: the keys are the talk's again
+    await press(next)
+    assert.equal(deck.view(), 1)
+    await key(next, 'ArrowLeft')
+    assert.equal(deck.view(), 0)
+    same(document.activeElement, next, 'the focus is still there')
+    assert.equal(await key(next, 'Space'), true, 'at a later key too')
+    assert.ok(deck.button('Pause presentation'))
+    // the same key on the page itself
+    assert.equal(await key(document.body, 'Space'), true)
+    // on by Tab after a press: the keyboard's again
+    const back = deck.button('Previous')
+    await tabTo(back)
+    assert.equal(await key(back, 'Space'), false)
+    assert.ok(deck.button('Play presentation'))
+  } finally { await deck.unmount() }
+})
+
+test('every button and link of the bar shows where the keyboard is, in the color of the bar\'s own icons', async () => {
+  const deck = await mount(0)
+  try {
+    const css = deck.host.querySelector('style').textContent
+    assert.match(css, /\.sb-presentation-controls :is\(button, a\):focus-visible \{ outline: 2px solid var\(--sb-bar-ink\)/)
+    assert.equal(window.getComputedStyle(deck.host.querySelector('.sb-presentation-controls')).getPropertyValue('--sb-bar-ink').trim(), '#fff')
+  } finally { await deck.unmount() }
+})
+
+test('with 3D turned on the bar has a color of its own on a published page, and its words, arrows and Play can be read on it; off, it is as it was', async () => {
+  const flat = await mount(0)
+  try { assert.doesNotMatch(window.getComputedStyle(flat.host.querySelector('.sb-presentation-controls')).backgroundColor, /17, 21, 26/) } finally { await flat.unmount() }
+  const was = process.env.SLATEBOX_3D
+  process.env.SLATEBOX_3D = '1'
+  const deck = await mount(0)
+  try {
+    const bar = deck.host.querySelector('.sb-presentation-controls'), look = (el) => window.getComputedStyle(el)
+    assert.match(look(bar).backgroundColor, /^rgba\(17, 21, 26, 0\.86\)$/)
+    assert.equal(look(deck.button('Next')).color, 'rgb(255, 255, 255)')
+    assert.deepEqual([look(deck.button('Play presentation')).backgroundColor, look(deck.button('Play presentation')).color], ['rgb(255, 255, 255)', 'rgb(17, 21, 26)'])
+  } finally { await deck.unmount(); if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was }
 })

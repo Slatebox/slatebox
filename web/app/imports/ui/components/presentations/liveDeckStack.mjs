@@ -173,6 +173,9 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
   // A move to another slate at once: the slate of step `index` (mounted again only when it is not mounted).
   async function cut(index, { fade }) {
     const key = keys[index]
+    const before = top()
+    if (before && before.key !== key) await quiet(before.ctl.lower?.())
+    if (dead) return
     const layer = layers.find((l) => l.key === key) || await mountLayer(key)
     await land(layer, index)
     if (dead) return
@@ -182,6 +185,9 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
 
   async function drillIn(index, move) {
     const parent = top()
+    // a step in 3D is flat again before its slate dives into the note, and its 3D view is gone: one on a page
+    await quiet(parent.ctl.lower?.())
+    if (dead) return
     const pcam = parent.ctl.slate.camera
     pcam.stop?.()
     const view = pcam.viewport()
@@ -207,6 +213,8 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
 
   async function drillOut(index, move) {
     const child = top()
+    await quiet(child.ctl.lower?.())
+    if (dead) return
     let parent = layers[layers.length - 2]
     if (!parent || parent.key !== move.parent) {
       // a resume inside the child never drew the slate above: it mounts now (fetched ahead), hidden
@@ -310,6 +318,11 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
     destroy,
     get slate() { return top()?.ctl.slate || null },
     slateKey: () => top()?.key || null,
+    ...(presenterOptions.lift && !learning && {
+      setLifts: (list) => layers.forEach((l) => l.ctl?.setLifts?.(list)),
+      lifted: () => Boolean(top()?.ctl.lifted?.()),
+      canLift: () => top()?.ctl.canLift?.() ?? true,
+    }),
     layers: () => layers.map((l) => l.key),
     stats: () => ({ ...counts, alive: layers.length, fetched: [...fetched.keys()] }),
     reduced: calm,

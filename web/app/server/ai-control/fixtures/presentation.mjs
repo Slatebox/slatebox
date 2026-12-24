@@ -41,8 +41,10 @@ export default {
     sample('template', 'A slate made from a template', { system: 'presentation.system.template', template: true }),
     sample('brief', 'With the presenter\'s brief', { brief: 'Focus on the budget' }),
     sample('refine', 'A refinement of an earlier plan', { refine: 'Make it three segments' }),
+    sample('depth', 'A slate whose steps may rise into 3D', { depth: true }),
     sample('points', 'A topic alone: plan its points', { points: true, topic: 'Why our team should adopt OKRs' }),
     sample('pointsBrief', 'A topic alone, with a brief', { points: true, topic: 'Moving our servers to Linux', brief: 'For the leads, keep it short' }),
+    sample('pointsLooks', 'A topic alone, drawn as places with shapes of their own', { points: true, depth: true, topic: 'Why our team should adopt OKRs' }),
   ],
   // a topic alone is planned with planPoints; every other sample plans the slate with createPresentation
   toolFor: (s) => (s.points ? 'planPoints' : 'createPresentation'),
@@ -50,9 +52,9 @@ export default {
     if (s.points) {
       const tool = await render('tool.plan-presentation-points')
       return {
-        system: await render('presentation.points'),
+        system: s.depth ? `${await render('presentation.points')} ${await render('presentation.points.looks')}` : await render('presentation.points'),
         prompts: [{ role: 'user', content: [{ type: 'text', text: await render('presentation.points.user') }] }],
-        functions: pointsFunctions(() => tool),
+        functions: pointsFunctions(() => tool, { looks: Boolean(s.depth) }),
         function_call: { name: 'planPoints' },
         maxTokens: POINTS_OUTPUT_TOKENS,
       }
@@ -65,9 +67,9 @@ export default {
     const texts = {}
     for (const id of ['tool.create-presentation', 'tool.create-presentation.image-query', 'tool.create-presentation.image-prompt', 'tool.create-presentation.image-why']) texts[id] = await render(id)
     return {
-      system: await render(s.system || 'presentation.system'),
+      system: s.depth ? `${await render('presentation.system')} ${await render('presentation.depth')}` : await render(s.system || 'presentation.system'),
       prompts,
-      functions: planFunctions((id) => texts[id]),
+      functions: planFunctions((id) => texts[id], { solids: Boolean(s.depth) }),
       function_call: { name: 'createPresentation' },
       maxTokens: PLAN_OUTPUT_TOKENS,
     }

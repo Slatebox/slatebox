@@ -35,7 +35,7 @@ import { workshopScenes } from '../../imports/ui/components/presentations/worksh
 import req from './ai/req'
 import { keepActionOpen, runAIAction } from '../metering/context.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
-import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
+import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
 import {
   LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlateCopy,
   presentationName, resolveDirectionImages, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
@@ -60,9 +60,17 @@ import {
 } from './hidden-decks.mjs'
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
+import { SCENE_PROBLEMS, saveScenes, wholeLists } from './presentationScenes.mjs'
 import { draftedNotes, notesMoved, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
 import { BEFORE_STYLE, HELD_WORDS, REWRITTEN, SAVE_MARK, SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
+import { heldDirection, heldSteps, keptScenes, liftField, liftedStep, stepFields, turnLifts, withLifts } from '../../imports/api/common/presentation-lift.mjs'
+import { liftAsk } from '../../imports/api/common/lift-ask.mjs'
+import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
+import { playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { applyLift } from '../../imports/ui/components/presentations/liftApply.mjs'
+import { plannedLifts } from '../../imports/ui/components/presentations/liftPlan.mjs'
+import { boardAreas } from '../actions/beside-boards.mjs'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
 const MAX_SLATE_JSON = 5_000_000
@@ -90,7 +98,7 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
   if (!direction || typeof direction !== 'object' || !Array.isArray(direction.steps)) return null
   const { layout: planned } = sanitizeLayout(presentation.presentationData ?? presentationData)
   if (!planned) return null
-  const saved = await Slates.findOneAsync({ shareId: slateShareId }, { fields: { nodes: 1, 'options.name': 1, 'options.viewPort': 1, 'creative.model': 1, boards: 1 } })
+  const saved = await Slates.findOneAsync({ shareId: slateShareId }, { fields: { nodes: 1, 'options.name': 1, 'options.viewPort': 1, 'options.space3d': 1, 'creative.model': 1, boards: 1 } })
   // The saved slate, when it has every note the deck shows; otherwise (an edit not saved yet) the
   // editor's own copy, cut down the same way to what the player draws.
   const wanted = [], hidden = saved ? waitingNotes(saved) : new Set(), art = quotingArt(saved?.nodes, hidden)
@@ -100,7 +108,7 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
   const covers = (copy) => {
     if (!copy) return false
     const ids = new Set(JSON.parse(copy).nodes.map((node) => String(node.options.id)))
-    return wanted.every((id) => ids.has(id) || hidden.has(id) || art.has(id))
+    return wanted.every((id) => ids.has(id))
   }
   // (its colors, fonts and drawings as plain values, as a save stores them: common/plain-stored.mjs)
   const copyOf = async (slate) => playerSlateCopy({ ...(await plainSetInTurns(slate)), creative: saved?.creative, boards: saved?.boards })
@@ -584,6 +592,9 @@ async function publishOnce(user, {
   // A board's deck plays over the slate's drawing dressed in the presenter's style (BasePresent boardDress): the
   // published page wears the same dress. A known style only; a deck with its own look wears that.
   const dress = publishedBoardStyle(boardStyle, look)
+  // A step put in 3D in another window or by an agent, before this page read it or while the drawing above was made, is published too.
+  const latest = await SlatePresentations.findOneAsync({ _id: presentation._id }, { fields: { viewpoints: 1, deck: 1 } }) ?? presentation
+  const steps = Array.isArray(viewpoints) ? heldSteps(latest, viewpoints) : viewpoints
 
   // The new version goes up in one write, and only then does the one before come down: whoever opens the link in between, or
   // after a stop in between, gets the whole new one (PUBLISHED_ORDER).
@@ -602,11 +613,11 @@ async function publishOnce(user, {
         background,
         orientData,
         presentationData,
-        viewpoints,
+        viewpoints: steps,
         ...cleared,
-        ...(look ? { direction: look.direction, style: look.style, slateJSON: look.slateJSON } : {}),
+        ...(look ? { direction: Array.isArray(steps) ? heldDirection(steps, look.direction) : look.direction, style: look.style, slateJSON: look.slateJSON } : {}),
         // A style worn on the slate plays its deck over the published slate (which carries the art).
-        ...(look && presentation.deck?.version === 5 ? { deck: presentation.deck } : {}),
+        ...(look && presentation.deck?.version === 5 ? { deck: { ...presentation.deck, steps: heldSteps(latest, presentation.deck.steps) } } : {}),
         url: presentationUrl,
         viewpointsManuallyChanged: manualViewpointChanges, // carry any changes forward
         ...(kept ? { [HELD_WORDS]: kept } : {}),
@@ -733,6 +744,20 @@ export async function saveDeck(id, set, since) {
   throw stillSaving()
 }
 
+/** How steps are seen, changed by hand or by an agent (presentationScenes.mjs): made for the deck as it is stored, and kept the one way. */
+export function keepScenes(id, change) {
+  let row = null, mark = null
+  return saveScenes({
+    // (the mark before the row, so a save between the two reads is noticed)
+    find: async () => {
+      mark = (await SlatePresentations.findOneAsync({ _id: id }, { fields: { [SAVE_MARK]: 1 } }))?.[SAVE_MARK] ?? null
+      row = await asStored(await SlatePresentations.findOneAsync({ _id: id }))
+      return row
+    },
+    update: async (_where, to) => await saveDeck(id, wholeLists(row, to), mark) ?? 0,
+  }, change)
+}
+
 // The deck Present opens for this person: the version asked for, else their latest (a refined deck,
 // not the published one it was refined from: presentDeckFind). Publishing it is offered (publishOffer).
 async function findDeck({ slate, selectVersion }, user) {
@@ -813,7 +838,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // automatic deck, see reusableDeck).
   let latestDeck = await SlatePresentations.findOneAsync(
     { slateShareId: slate.shareId, userId: user._id, ...deck },
-    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1 } }
+    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1 } }
   )
   // A person's conversation with the model about their plan: a new plan starts a new one, a
   // refinement continues it. Another editor's conversation is theirs.
@@ -949,6 +974,16 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       quality: { ...checked, ...(record.quality?.recomposed && { recomposed: true, feedback: record.quality.feedback }) },
     })
   }
+  // The steps the planner wants in 3D, held to what stands on the slate (liftPlan.mjs): the rest play flat.
+  if (solidsHere() && record.viewpoints.some(liftedStep)) {
+    const slateDoc = stored?.nodes ? stored : await Slates.findOneAsync({ _id: stored._id }, { fields: { nodes: 1, options: 1 } })
+    const deckPlayed = slateDoc?.nodes && playableDeck({ deck: null, viewpoints: record.viewpoints, slateJSON: { options: slateDoc.options || {}, nodes: slateDoc.nodes } })
+    const lifts = deckPlayed?.steps ? plannedLifts({ deck: deckPlayed, slate: slateDoc, boards: boardAreas(slateDoc) }) : turnLifts(record.viewpoints, false)
+    record = { ...record, ...withLifts({ viewpoints: record.viewpoints, direction: record.direction }, lifts) }
+  }
+  // A scene somebody set by hand stays on the step that shows the same notes; of a deck made without the agent, every one.
+  const setByHand = keptScenes(latestDeck?.deck?.steps?.length ? latestDeck.deck.steps : latestDeck?.viewpoints, record.viewpoints, { all: latestDeck?.automatic === true })
+  if (setByHand.length) record = { ...record, ...withLifts({ viewpoints: record.viewpoints, direction: record.direction }, setByHand) }
   const { viewpoints, direction, style, quality } = record
   // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).
   const speakerNotes = graphic ? graphic.speakerNotes : automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
@@ -1144,6 +1179,17 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
       row = { ...row, ...change }
     }
   }
+  // "Present it in 3D" in the brief (docs/3d.md): the steps are chosen by the same rule as the 3D button's, no agent asked
+  const ask = solidsHere() ? liftAsk(brief) : null
+  if (ask && ask.want !== 'off' && row.viewpoints?.length) {
+    const deck = playableDeck({ deck: row.deck ?? null, viewpoints: row.viewpoints, slateJSON: { options: slate.options || {}, nodes: slate.nodes || [] } })
+    const { lifts } = deck?.steps ? applyLift({ ask, deck, slate, boards: boardAreas(slate) }) : { lifts: [] }
+    if (lifts.length) {
+      const change = withLifts(row, lifts)
+      if (!preview) await saveDeck(row._id, change)
+      row = { ...row, ...change }
+    }
+  }
   return { row, automatic: made.automatic, trivial: Boolean(made.trivial), reason: made.reason || '', wears: slate.options?.style?.id ?? null }
 }
 
@@ -1151,13 +1197,14 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
  * create_presentation from a one-line topic (A16b): the Slatebox agent plans the points (presentationPoints.mjs) and
  * they are drawn and presented as any slate. Counted like Present's plan: in the request it runs in (deckRequestFor
  * holds one for the whole call, so the points and the plan are one request), else in one of its own. The model and its
- * connection come from the presentation part's settings, never from here. → outline text, or null when the answer held
+ * connection come from the presentation part's settings, never from here. → outline text (with how each section looks, where
+ * 3D is on: { outline, looks }), or null when the answer held
  * too little to draw; a meter refusal (402) is thrown as it is; the agent being unreachable is 'points-unavailable'.
  */
 export async function planDeckPointsFor({ userId, topic, brief = '' }) {
   const user = userId ? await Meteor.users.findOneAsync(userId) : null
   if (!user) throw new Meteor.Error('sign_in', 'Sign in to make a presentation.')
-  const { system, user: asked } = pointsPrompts({ topic: String(topic || '').slice(0, 400), brief: String(brief || '').slice(0, MAX_REFINEMENT_CHARS) })
+  const { system, user: asked } = pointsPrompts({ topic: String(topic || '').slice(0, 400), brief: String(brief || '').slice(0, MAX_REFINEMENT_CHARS), looks: solidsHere() })
   const prompts = [{ role: 'user', content: [{ type: 'text', text: asked }] }]
   const chosen = await resolveRequestConnection({ feature: 'presentation', request: { tools: true }, userId: user._id }).catch(() => null)
   const estimateMicros = pointsEstimateMicros(system.length + asked.length,
@@ -1168,14 +1215,15 @@ export async function planDeckPointsFor({ userId, topic, brief = '' }) {
   return runAIAction({ feature: 'presentation', estimateMicros, userId: user._id }, async () => {
     const deadline = Date.now() + POINTS_TIME_LIMIT_MS
     const response = await req({
-      system, prompts, functions: pointsFunctions(), function_call: { name: 'planPoints' }, feature: 'presentation',
+      system, prompts, functions: pointsFunctions(undefined, { looks: solidsHere() }), function_call: { name: 'planPoints' }, feature: 'presentation',
       userId: user._id, maxTokens: POINTS_OUTPUT_TOKENS, deadline, timeoutMs: POINTS_TIME_LIMIT_MS,
     })
     if (!response || response.abort) throw new Meteor.Error('points-unavailable', planFailureReason(response || {}))
     const toolUse = response?.json?.content?.find?.((part) => part.type === 'tool_use')
-    const outline = pointsOutline(toolUse?.input || response?.json)
+    const answer = toolUse?.input || response?.json
+    const outline = pointsOutline(answer)
     if (!outline) throw tooLittle
-    return outline
+    return solidsHere() ? { outline, looks: pointsLooks(answer) } : outline
   }).catch((error) => {
     if (error === tooLittle) return null
     throw error
@@ -1213,6 +1261,9 @@ async function updateOnce({
   revert,
   original,
   name,
+  lifts,
+  scenes,
+  addScene,
   marks = false,
   before = null,
 }, found) {
@@ -1230,6 +1281,11 @@ async function updateOnce({
   check(before, Match.Maybe(Object))
   // (the id of the record the slate made of this deck in the same step: presentationBake keepOriginal)
   check(original, Match.Maybe(String))
+  check(lifts, Match.Maybe([Match.ObjectIncluding({ step: Match.Integer })]))
+  check(scenes, Match.Maybe([Match.ObjectIncluding({ step: Match.Integer, notes: String })]))
+  check(addScene, Match.Maybe(Match.ObjectIncluding({ step: Match.Integer, notes: String })))
+  if (scenes?.length > 80 || (scenes && JSON.stringify(scenes).length > 100_000)) throw new Meteor.Error('presentation-deck', 'That presentation is too large to save.')
+  if (lifts?.length > 200) throw new Meteor.Error('presentation-deck', 'That presentation is too large to save.')
   if (deck && JSON.stringify(deck).length > 400_000) throw new Meteor.Error('presentation-deck', 'That presentation is too large to save.')
 
   // first check to see if any SlatePresentations exist for this slate
@@ -1244,6 +1300,13 @@ async function updateOnce({
   }
   if (existingPresentation.isPublished && !await mayChangePublished(user._id, existingPresentation)) {
     throw new Meteor.Error('slate-denied', 'Only someone who can edit this slate can change its published presentation.')
+  }
+
+  // Scenes set by hand, and another one after a step: written field by field (presentationScenes.mjs), nothing else with them.
+  if (scenes?.length || addScene) {
+    const { problem } = await keepScenes(presentationId, { scenes, addScene })
+    if (problem) throw new Meteor.Error(problem, SCENE_PROBLEMS[problem])
+    return { saved: true }
   }
 
   // What the page has of this deck is without the lines a board hides (decksAsHiddenNow). A line it sends back blank for that
@@ -1343,7 +1406,7 @@ async function updateOnce({
       style: cleanStyleRef(style),
       deck: worn,
       ...(shaped ? { direction: { ...shaped, style: cleanStyleRef(style) } } : {}),
-      viewpoints: worn.steps.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration })),
+      viewpoints: worn.steps.map(({ nodeIds, narrative, duration, lift }) => ({ nodeIds, narrative, duration, ...liftField({ lift }) })),
       // The slate keeps the look the deck has now, for "Revert to original", as the page sees it: its hidden lines are blank there.
       ...(heldNow && typeof original === 'string' && original && !playsWornStyle(existingPresentation) ? { [BEFORE_STYLE]: lookBeforeStyle(existingPresentation, original.slice(0, 64)) } : {}),
     })
@@ -1363,18 +1426,21 @@ async function updateOnce({
     // words are not there any more is missing too. Steps without a box are not kept: sanitizeBakedDeck)
     linesMissing = (!whole && (revert.blanks === true || lines.lost() > 0))
       || stillBlank(sentBack.deck.steps.filter((step) => step?.box), back.steps) || (!whole?.direction && stillBlank(sentBack.direction, revert.direction))
+    const fieldsOf = stepFields(back.steps)
     const was = revert.style && typeof revert.style === 'object' && typeof revert.style.id === 'string' ? cleanStyleRef(revert.style) : null
     Object.assign(updateFields, {
       style: was,
       deck: back,
       ...(shaped ? { direction: { ...shaped, ...(was ? { style: was } : {}) } } : {}),
-      viewpoints: back.steps.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration })),
+      viewpoints: back.steps.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, ...fieldsOf(step) })),
     })
   } else if (style != null) {
     const change = styleChange(existingPresentation, style)
     if (!change) throw new Meteor.Error('presentation-unstyled', 'This presentation has no art direction to restyle. Press Present to plan it again.')
     Object.assign(updateFields, change)
   }
+  // Steps shown in 3D, or flat again (the 3D button, and the chat's words): only the steps' lift changes.
+  if (lifts) Object.assign(updateFields, withLifts({ ...existingPresentation, ...updateFields }, lifts))
   // A person's choice of a picture before publishing: the style's own art there, or another
   // picture for the same reason (a search, counted like any).
   let pictured = null
@@ -1391,7 +1457,7 @@ async function updateOnce({
     Object.assign(updateFields, pictured)
   }
   if (viewpoints) {
-    updateFields.viewpoints = viewpoints
+    updateFields.viewpoints = Array.isArray(viewpoints) ? heldSteps(existingPresentation, viewpoints, deletedViewpoint) : viewpoints
     // A sequence someone has edited is theirs, no longer the automatic one.
     updateFields.automatic = false
   }

@@ -48,9 +48,11 @@ export function createCardSession() {
   return { live: null, room: null }
 }
 
+const LIFT_TITLES = Object.freeze({ on: 'Present in 3D', off: 'Present flat', calm: 'Calmer 3D', look: 'The light in 3D' })
+
 // The button a card shows in place of its autoRun when the words did not come from the person typing them.
 const AUTO_RUN_LABELS = Object.freeze({
-  'presentations.create': 'Make the presentation', 'presentations.live.start': 'Present to everyone', 'presentations.live.move': 'Move everyone',
+  'presentations.create': 'Make the presentation', 'presentations.setLift': 'Change it', 'presentations.live.start': 'Present to everyone', 'presentations.live.move': 'Move everyone',
   'presentations.live.end': 'End the presentation', 'rooms.open': 'Open a room', 'rooms.rotateCode': 'Make a new code', 'rooms.results': 'Show the results', 'huddle.link': 'Find the call',
 })
 
@@ -136,6 +138,13 @@ function cardFor(match, here) {
         words: STYLE_NAMES[params.style] ? `The agent is grouping the notes into steps. The style is ${STYLE_NAMES[params.style]}.` : 'The agent is grouping the notes into steps.',
         data: { shareId, asked: askedOf(params) },
         autoRun: { actionId: 'presentations.create', input: { shareId, ...(params.brief && { brief: params.brief }), ...(STYLE_NAMES[params.style] && { style: params.style }) } },
+      }
+    case 'present.lift':
+      return {
+        ...base, kind: 'present', title: LIFT_TITLES[params.ask.want] || LIFT_TITLES.on,
+        words: 'Choosing how each step is shown.',
+        data: { shareId, brief: params.text },
+        autoRun: { actionId: 'presentations.setLift', input: { shareId, ...params.ask } },
       }
     case 'present.here':
       return {
@@ -326,6 +335,16 @@ export function settle(card, actionId, result, session = createCardSession()) {
         ],
       }
     }
+    case 'presentations.setLift':
+      return {
+        ...card, error: null, autoRun: null,
+        data: { ...card.data, presentationId: result.presentationId, link: result.link, in3d: result.in3d },
+        words: result.words,
+        buttons: [
+          { id: 'keep', label: 'Done' },
+          { id: 'here', label: 'Present here', primary: true, client: { step: 'presentHere', args: { shareId } } },
+        ],
+      }
     case 'presentations.live.start':
     case 'presentations.live.move': {
       const prior = session.live || card.data?.live || {}
@@ -451,10 +470,22 @@ async function act(card, button, { run, client, values, session }) {
     const input = withValues(base, button.run, values)
     if (button.run.actionId === 'rooms.ask') return askTheRoom(base, input, { run, session })
     if (button.run.actionId === 'rooms.rotateCode' && !input.roomId) return await newCodeForSlate(base, input, { run, session })
+    if (button.run.actionId === 'presentations.setLift') return settle(base, 'presentations.setLift', await liftDeck(base, input, run), session)
     const result = await run(button.run.actionId, input)
     return settle(base, button.run.actionId, result, session)
   } catch (error) {
     return { ...base, error: errorWords(error) }
+  }
+}
+
+// 3D for a slate's presentation: a slate that has none yet gets one first, from the same words.
+async function liftDeck(card, input, run) {
+  try {
+    return await run('presentations.setLift', input)
+  } catch (error) {
+    if ((error?.code ?? error?.error) !== 'not_found' || input.want === 'off') throw error
+    await run('presentations.create', { shareId: input.shareId, ...(card.data.brief && { brief: card.data.brief }) })
+    return run('presentations.setLift', input)
   }
 }
 
@@ -505,7 +536,7 @@ async function newCodeForSlate(card, input, { run, session }) {
 /** Every action a card here may run (for the parity test and the runner's allow list). */
 export const CARD_ACTIONS = Object.freeze([
   'invites.email', 'invites.approveEmail', 'invites.declineEmail', 'slates.issueInvite', 'slates.revokeInvite', 'invites.protect',
-  'presentations.create', 'presentations.coach.keep', 'presentations.live.start', 'presentations.live.move', 'presentations.live.end',
+  'presentations.create', 'presentations.setLift', 'presentations.coach.keep', 'presentations.live.start', 'presentations.live.move', 'presentations.live.end',
   'rooms.open', 'rooms.showJoinCard', 'rooms.rotateCode', 'rooms.lock', 'rooms.unlock', 'rooms.end',
   'rooms.ask', 'rooms.openActivity', 'rooms.results', 'rooms.reveal', 'huddle.link',
 ])

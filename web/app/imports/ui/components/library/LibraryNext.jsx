@@ -1,7 +1,7 @@
-// A presentation's next step (nextSteps.mjs): "Keep going" under the item page, and the panel the player shows on the
+// A presentation's next step (nextSteps.mjs): "Keep going" under the item page, and in the player's bar on the
 // deck's last step (with a small burst of confetti, or a still "well done" with reduced motion: ui/delight celebrate).
 // Each offers the deck's next items, read from the library, and Make your own.
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link as RouterLink } from '../../router'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -17,6 +17,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import libraryApi from '../../../api/client/library'
 import reportLibraryDemand from './libraryDemand'
 import { MAKE_YOUR_OWN, NEXT_WORDS, kindsToRead, listQueryFor, resolveNext } from './nextSteps.mjs'
+import { solidsHere } from '../../../api/common/solids/flag.mjs'
 
 const CELEBRATED = new Set()
 const KIND_ICONS = { presentation: SlideshowOutlinedIcon, infographic: InsightsOutlinedIcon, course: SchoolOutlinedIcon }
@@ -58,11 +59,11 @@ function NextCard({ entry, dark = false }) {
   )
 }
 
-function MakeYourOwn({ dark = false }) {
+function MakeYourOwn({ dark = false, level = false }) {
   return (
     <Box component={RouterLink} to={MAKE_YOUR_OWN.to} data-library-make-own=""
       sx={{
-        display: 'flex', gap: 1.5, alignItems: 'flex-start', p: 1.5, borderRadius: 1.5, textDecoration: 'none', color: 'inherit', minHeight: 44,
+        display: 'flex', gap: 1.5, alignItems: level ? 'center' : 'flex-start', p: 1.5, borderRadius: 1.5, textDecoration: 'none', color: 'inherit', minHeight: 44,
         border: 1, borderStyle: 'dashed', borderColor: dark ? 'rgba(255,255,255,0.35)' : 'primary.main',
         '&:hover, &:focus-visible': { bgcolor: dark ? 'rgba(255,255,255,0.08)' : 'action.hover' },
       }}>
@@ -91,16 +92,19 @@ export function LibraryNextSection({ next }) {
 }
 
 /**
- * The player's last step on a library presentation (/library/<slug>/play): it says the deck is done, celebrates once,
- * and offers Play again, Open a copy, the next items and Make your own. Closing it leaves the last step as it is. In
- * another page's frame it shows nothing.
+ * The player's last step on a library presentation (/library/<slug>/play): it celebrates once and puts "Keep going" in
+ * the player's own bar, where it covers nothing of the closing step. Pressed, it opens over the bar: Open a copy, Play
+ * again, the next items and Make your own. In another page's frame it shows nothing. Where 3D is not turned on the panel
+ * is over the stage and open, as it was before.
  */
 export function LibraryPlayEnd({ item, onReplay }) {
   // Played inside another page's frame (slatebox.com's showcase players): that page has its own next step, and a link
   // here would open inside its small frame, so nothing shows.
   const [framed] = useState(() => { try { return window.self !== window.top } catch { return true } })
   const next = useLibraryNext(framed ? null : item)
-  const [open, setOpen] = useState(true)
+  const [inBar] = useState(solidsHere)
+  const [open, setOpen] = useState(!inBar)
+  const button = useRef(null)
   // the deck's last step reached: library demand's complete (inside another page's frame too; once per deck in a tab)
   useEffect(() => { if (item?.id) reportLibraryDemand('complete', item) }, [item?.id])
   useEffect(() => {
@@ -109,32 +113,43 @@ export function LibraryPlayEnd({ item, onReplay }) {
     CELEBRATED.add(item.slug)
     import('../../delight').then(({ celebrate }) => celebrate({ size: 'small', reason: 'done' })).catch(() => {})
   }, [item?.slug])
-  if (framed || !open || !item) return null
+  if (framed || !item) return null
+  const close = () => { setOpen(false); button.current?.focus() }
   return (
-    <Box role="dialog" aria-modal="false" aria-labelledby="play-end-heading" data-library-play-end=""
-      sx={{
-        position: 'absolute', zIndex: 13, top: { xs: 8, sm: 16 }, right: { xs: 8, sm: 16 }, left: { xs: 8, sm: 'auto' }, width: { sm: 360 },
-        maxHeight: 'calc(100% - 96px)', overflowY: 'auto', p: 2, borderRadius: 2, color: '#fff',
-        bgcolor: 'rgba(12, 14, 20, 0.88)', backdropFilter: 'blur(6px)', boxShadow: 6,
-      }}>
-      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography id="play-end-heading" sx={{ fontWeight: 800 }}>{NEXT_WORDS.end}</Typography>
-          <Typography variant="body2" sx={{ opacity: 0.8 }}>{item.title}</Typography>
+    <>
+      {inBar && <Button ref={button} variant="contained" color="inherit" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="dialog" data-library-play-end-open=""
+        sx={{ color: '#111', bgcolor: '#fff', '&:hover': { bgcolor: '#e6e6e6' }, minHeight: 40, px: 2, borderRadius: '999px', fontWeight: 700, whiteSpace: 'nowrap', boxShadow: 'none' }}>
+        {NEXT_WORDS.heading}
+      </Button>}
+      {open && (
+        <Box role="dialog" aria-modal="false" aria-labelledby="play-end-heading" data-library-play-end=""
+          onKeyDown={inBar ? (event) => { if (event.key === 'Escape') { event.stopPropagation(); close() } } : undefined}
+          sx={{
+            position: 'absolute', zIndex: 13, overflowY: 'auto', p: 2, borderRadius: 2, color: '#fff', backdropFilter: 'blur(6px)', boxShadow: 6,
+            ...(inBar
+              ? { bottom: 'calc(100% + 8px)', left: '50%', transform: 'translateX(-50%)', width: 'min(360px, calc(100vw - 16px))', boxSizing: 'border-box', maxHeight: 'calc(100vh - 120px)', textAlign: 'left', bgcolor: 'rgba(12, 14, 20, 0.94)' }
+              : { top: { xs: 8, sm: 16 }, right: { xs: 8, sm: 16 }, left: { xs: 8, sm: 'auto' }, width: { sm: 360 }, maxHeight: 'calc(100% - 96px)', bgcolor: 'rgba(12, 14, 20, 0.88)' }),
+          }}>
+          <Box sx={{ display: 'flex', alignItems: inBar ? 'center' : 'flex-start', gap: 1 }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography id="play-end-heading" sx={{ fontWeight: 800 }}>{NEXT_WORDS.end}</Typography>
+              <Typography variant="body2" sx={{ opacity: 0.8 }}>{item.title}</Typography>
+            </Box>
+            <IconButton size="small" autoFocus={inBar} onClick={close} aria-label="Close" sx={{ color: 'inherit', mt: inBar ? 0 : -0.5, mr: -0.5 }}><CloseIcon fontSize="small" /></IconButton>
+          </Box>
+          <Box sx={{ gap: 1, mt: 1.5, ...(inBar ? { display: 'grid', gridTemplateColumns: '1fr 1fr' } : { display: 'flex', flexWrap: 'wrap' }) }}>
+            <Button size="small" variant="contained" color="inherit" sx={{ color: '#111', bgcolor: '#fff', '&:hover': { bgcolor: '#e6e6e6' }, minHeight: 36 }} startIcon={<ContentCopyIcon aria-hidden />}
+              component={RouterLink} to={`/library/${encodeURIComponent(item.slug)}?copy=1`} data-library-play-end-copy="">{NEXT_WORDS.copy}</Button>
+            <Button size="small" variant="outlined" sx={{ color: 'inherit', borderColor: 'rgba(255,255,255,0.5)', minHeight: 36 }} startIcon={<ReplayIcon aria-hidden />}
+              onClick={() => { setOpen(false); onReplay?.() }} data-library-play-end-replay="">{NEXT_WORDS.replay}</Button>
+          </Box>
+          {!inBar && <Typography variant="overline" component="h2" sx={{ display: 'block', mt: 2, mb: 0.75, opacity: 0.75 }}>{NEXT_WORDS.heading}</Typography>}
+          <Box sx={{ display: 'grid', gap: 1, mt: inBar ? 1.5 : 0 }}>
+            {next.map((entry) => <NextCard key={entry.slug} entry={entry} dark />)}
+            <MakeYourOwn dark level={inBar} />
+          </Box>
         </Box>
-        <IconButton size="small" onClick={() => setOpen(false)} aria-label="Close" sx={{ color: 'inherit', mt: -0.5, mr: -0.5 }}><CloseIcon fontSize="small" /></IconButton>
-      </Box>
-      <Box sx={{ display: 'flex', gap: 1, mt: 1.5, flexWrap: 'wrap' }}>
-        <Button size="small" variant="contained" color="inherit" sx={{ color: '#111', bgcolor: '#fff', '&:hover': { bgcolor: '#e6e6e6' }, minHeight: 36 }} startIcon={<ContentCopyIcon aria-hidden />}
-          component={RouterLink} to={`/library/${encodeURIComponent(item.slug)}?copy=1`} data-library-play-end-copy="">{NEXT_WORDS.copy}</Button>
-        <Button size="small" variant="outlined" sx={{ color: 'inherit', borderColor: 'rgba(255,255,255,0.5)', minHeight: 36 }} startIcon={<ReplayIcon aria-hidden />}
-          onClick={() => { setOpen(false); onReplay?.() }} data-library-play-end-replay="">{NEXT_WORDS.replay}</Button>
-      </Box>
-      <Typography variant="overline" component="h2" sx={{ display: 'block', mt: 2, mb: 0.75, opacity: 0.75 }}>{NEXT_WORDS.heading}</Typography>
-      <Box sx={{ display: 'grid', gap: 1 }}>
-        {next.map((entry) => <NextCard key={entry.slug} entry={entry} dark />)}
-        <MakeYourOwn dark />
-      </Box>
-    </Box>
+      )}
+    </>
   )
 }

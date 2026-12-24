@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { sharedSaveConditions } from './native-slate-save.mjs'
 import { liveDeckLook } from './presentationDeck.mjs'
+import { stepFields } from '../../imports/api/common/presentation-lift.mjs'
 
 // Presenting to everyone on a slate. One session per slate, kept on the slate as
 // `livePresentation`: { sessionId, step, revision, expiresAt, deck }. The deck is the sequence the
@@ -30,7 +31,9 @@ export function readDeck(input) {
   if (!input || typeof input !== 'object' || typeof (input.name ?? '') !== 'string' || !Array.isArray(input.viewpoints) ||
     input.viewpoints.length < 1 || input.viewpoints.length > maxViewpoints) return null
   const viewpoints = []
+  const fieldsOf = stepFields(input.viewpoints)
   let notes = 0
+  let listed = 0
   for (const point of input.viewpoints) {
     if (!point || !Array.isArray(point.nodeIds) || point.nodeIds.length < 1 || point.nodeIds.length > maxNotes ||
       !point.nodeIds.every(id => typeof id === 'string' && id.length > 0 && id.length <= maxId) ||
@@ -38,8 +41,11 @@ export function readDeck(input) {
     notes += point.nodeIds.length
     if (notes > maxDeckNotes) return null
     const duration = Number(point.duration)
+    const fields = fieldsOf(point)
+    listed += [fields.own, fields.hide, fields.lit].reduce((sum, list) => sum + (list?.length ?? 0), 0)
+    if (listed > maxDeckNotes * 2) return null
     viewpoints.push({ nodeIds: [...point.nodeIds], narrative: (point.narrative ?? '').slice(0, maxNarrative),
-      duration: Number.isFinite(duration) && duration > 0 && duration <= 600_000 ? duration : 2200 })
+      duration: Number.isFinite(duration) && duration > 0 && duration <= 600_000 ? duration : 2200, ...fields })
   }
   // Its look (style and art direction), so a follower plays it as the presenter does.
   return { name: (input.name ?? '').slice(0, 200), viewpoints, ...liveDeckLook(input) }

@@ -5,6 +5,7 @@
 // the request's words and tool, what it may cost, and the answer made into an outline (actions/presentations.mjs
 // deckSourceModel reads it as an outline under the person's own topic). The model call is presentations.js
 // planDeckPointsFor.
+import { TALK_LOOKS } from '../../imports/api/common/talk-drawing.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 
 export const POINTS_LIMITS = Object.freeze({ sectionsMin: 3, sectionsMax: 6, pointsMax: 3, headingChars: 80, pointChars: 140 })
@@ -13,8 +14,9 @@ export const POINTS_OUTPUT_TOKENS = 1200
 /** How long the agent has to plan the points (Present's plan then has its own time). */
 export const POINTS_TIME_LIMIT_MS = 30_000
 
-/** The planPoints tool: the sections in the order they are presented, each a heading and its key points. */
-export function pointsFunctions(text = promptText) {
+const LOOK_SAYS = { shape: 'The outline it is drawn with', body: 'What it becomes when the talk rises into 3D', surface: 'What it is made of in 3D', drawing: 'The drawing on it' }
+/** The planPoints tool: the sections in the order they are presented, each a heading and its key points; with `looks` (3D is on), how each is drawn too. */
+export function pointsFunctions(text = promptText, { looks = false } = {}) {
   return [{
     name: 'planPoints',
     description: text('tool.plan-presentation-points'),
@@ -29,8 +31,9 @@ export function pointsFunctions(text = promptText) {
             properties: {
               heading: { type: 'string', description: 'The section\'s heading, at most 6 words' },
               points: { type: 'array', description: `Its key points, 2 to ${POINTS_LIMITS.pointsMax}, each at most 12 words`, items: { type: 'string' } },
+              ...(looks && Object.fromEntries(Object.entries(TALK_LOOKS).map(([key, names]) => [key, { type: 'string', enum: [...names], description: LOOK_SAYS[key] }]))),
             },
-            required: ['heading', 'points'],
+            required: ['heading', 'points', ...(looks ? ['shape', 'drawing'] : [])],
           },
         },
       },
@@ -40,10 +43,10 @@ export function pointsFunctions(text = promptText) {
 }
 
 /** The request's system text and its user turn: the topic and any brief as JSON strings (the person's words, data). */
-export function pointsPrompts({ topic, brief = '' }, text = promptText) {
+export function pointsPrompts({ topic, brief = '', looks = false }, text = promptText) {
   const asked = String(brief || '').trim()
   return {
-    system: text('presentation.points'),
+    system: looks ? `${text('presentation.points')} ${text('presentation.points.looks')}` : text('presentation.points'),
     user: text('presentation.points.user', { topic: JSON.stringify(String(topic)), hasBrief: Boolean(asked), brief: asked ? JSON.stringify(asked) : '' }),
   }
 }
@@ -85,3 +88,10 @@ export function pointsOutline(raw) {
   }
   return kept >= 2 ? lines.join('\n') : null
 }
+
+/** What the answer says of each section's look (talk-drawing.mjs looksFor), by its heading as the outline has it. */
+export const pointsLooks = (raw) => (Array.isArray(raw?.sections) ? raw.sections : []).slice(0, POINTS_LIMITS.sectionsMax * 2).flatMap((section) => {
+  const heading = clean(section?.heading, POINTS_LIMITS.headingChars)
+  const look = Object.fromEntries(Object.entries(TALK_LOOKS).filter(([key, names]) => names.includes(section?.[key])).map(([key]) => [key, section[key]]))
+  return heading && Object.keys(look).length ? [{ heading, ...look }] : []
+})

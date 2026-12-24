@@ -16,6 +16,7 @@
 // A suggestion: { id, item, step (1-based, as a person counts), index, ask, change: { kind, ... }, auto }.
 import { withoutTags } from './mermaid/text-scan.mjs'
 import { STYLE_IDS, STYLES } from '../../ui/components/presentations/presentationStyles.mjs'
+import { liftedStep } from './presentation-lift.mjs'
 
 export const PRESENTATION_QUALITY_VERSION = 1
 export const QUALITY_BAR = Object.freeze({
@@ -77,12 +78,14 @@ const within = (a, b) => [...a].every((id) => b.has(id))
 
 /**
  * The camera move into a step from the one before: 'open' (the first step), 'cut', 'hold' (the same frame again),
- * 'push-in', 'pull-back' or 'pan'.
+ * 'push-in', 'pull-back', 'pan', or 'lift' (the step rises into 3D).
  */
 export function cameraMoveOf(prev, step, index = 1) {
   if (!plain(step)) return 'hold'
   if (index === 0 || !plain(prev)) return 'open'
   if (step.camera?.cut === true || step.transition === 'cut' || step.move === 'cut') return 'cut'
+  // the camera leans into the slate: a move, in the same frame too
+  if (liftedStep(step)) return 'lift'
   if (step.move === 'push' || step.move === 'zoom') return 'push-in'
   if (step.move === 'pull' || step.move === 'overview') return 'pull-back'
   if (step.move === 'pan') return 'pan'

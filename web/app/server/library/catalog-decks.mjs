@@ -13,6 +13,7 @@
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE } from '../../imports/api/common/library-model.mjs'
 import { buildDeck } from '../../imports/api/common/library-decks/kit.mjs'
 import { CATALOG_DECKS, seededCatalogDecks } from '../../imports/api/common/library-decks/index.mjs'
+import { LIBRARY_TALKS, seededTalks } from '../../imports/api/common/library-talks/index.mjs'
 import { presentationCategory } from '../../imports/api/common/library-decks/listing.mjs'
 import { storedSlateLayout } from '../methods/presentationLayout.mjs'
 import { sanitizeLayout } from '../methods/presentationRequest.mjs'
@@ -26,7 +27,8 @@ export const CATALOG_DECK_PREFIX = 'builtin-deck-'
 
 /** A deck entry's library content: { kind: 'presentation', slate, deck } as a published presentation keeps it. */
 export function catalogDeckContent(entry, apply) {
-  const { slate, deck } = buildDeck(entry, apply)
+  // (a 3D talk, library-talks/, draws and directs itself)
+  const { slate, deck } = entry.build ? entry.build(apply) : buildDeck(entry, apply)
   return {
     kind: 'presentation',
     slate,
@@ -57,7 +59,7 @@ export function attributionOf(entry) {
  * deps: items, versions, events (collections), newId, apply (applyPlanToJSON), env (settings.public.env), now (ms),
  * decks (defaults to what `env` seeds).
  */
-export async function seedCatalogDecks({ items, versions, events, newId, apply, env, now = Date.now, decks = seededCatalogDecks(env) }) {
+export async function seedCatalogDecks({ items, versions, events, newId, apply, env, now = Date.now, decks = [...seededCatalogDecks(env), ...seededTalks(env)] }) {
   const report = { created: [], updated: [], unchanged: [], unpublished: [], skipped: [] }
   const at = () => new Date(now())
   const ids = new Set()
@@ -115,7 +117,7 @@ export async function seedCatalogDecks({ items, versions, events, newId, apply, 
   for (const item of stale) {
     if (ids.has(item._id) || !String(item._id).startsWith(CATALOG_DECK_PREFIX)) continue
     await items.updateOne({ _id: item._id }, { $set: { status: 'unpublished', updatedAt: at() } })
-    const held = CATALOG_DECKS.some((entry) => CATALOG_DECK_PREFIX + entry.slug === item._id)
+    const held = [...CATALOG_DECKS, ...LIBRARY_TALKS].some((entry) => CATALOG_DECK_PREFIX + entry.slug === item._id)
     await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: SYSTEM, type: 'unpublished', message: held ? 'Held for review on this server.' : 'No longer part of Slatebox.' })
     report.unpublished.push(item._id)
   }
