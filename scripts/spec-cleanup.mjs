@@ -6,6 +6,8 @@
 // through the page fixture or browser.newContext() / browser.newPage(), deletes its signed-in
 // account (users.delete) before it closes, and again after each test. Only a disposable account is
 // ever deleted: a guest (isAnonymous) or an address on the reserved .invalid top-level domain.
+// An account another open window is signed in with stays until the last of them closes (2026-12-23: a walk closed the
+// owner's second device, the owner was deleted, and their first page was signed out in the middle of the test).
 // SLATEBOX_CLEANUP_LOG=<file> records each one, for a later check that none is left.
 //
 // users.delete answers false, not an error, for an account still in a team (server/methods/users.js): only its answer
@@ -47,6 +49,28 @@ export async function deleteAccountOn(page) {
   const result = await page.evaluate(inBrowser(removeAccount)).catch(() => null)
   if (result && process.env.SLATEBOX_CLEANUP_LOG) appendFileSync(process.env.SLATEBOX_CLEANUP_LOG, JSON.stringify(result) + '\n')
   return result
+}
+
+// Pages on their way out: two that close at the same moment do not keep the account for each other.
+const leaving = new WeakSet()
+
+/** Who is signed in on `page`: null for nobody, for a page that is not the app, and for one that does not answer in 3 s. */
+async function userOn(page) {
+  if (page.isClosed()) return null
+  let timer
+  const late = new Promise(resolve => { timer = setTimeout(() => resolve(null), 3000) })
+  return Promise.race([page.evaluate(() => window.Meteor?.userId?.() ?? null).catch(() => null), late]).finally(() => clearTimeout(timer))
+}
+
+/** As a page closes: delete its disposable account, unless another open window is signed in with it. */
+async function deleteAsItCloses(page) {
+  const id = cleaned.has(page) ? null : await userOn(page)
+  if (id) {
+    const contexts = new Set([...(page.context().browser()?.contexts() ?? []), page.context(), ...opened])
+    const others = [...contexts].flatMap(context => context.pages()).filter(other => other !== page && !leaving.has(other))
+    if ((await Promise.all(others.map(userOn))).includes(id)) return { id, deleted: false, kept: 'another window is signed in with it' }
+  }
+  return deleteAccountOn(page)
 }
 
 /** The page's script: find the signed-in account, and remove it only when it is disposable. */
@@ -135,7 +159,9 @@ function patchContext(context) {
   context.on('close', () => opened.delete(context))
   const close = context.close.bind(context)
   context.close = async (...args) => {
-    for (const page of context.pages()) await deleteAccountOn(page)
+    const pages = context.pages()
+    for (const page of pages) leaving.add(page)
+    for (const page of pages) await deleteAsItCloses(page)
     return close(...args)
   }
   const newPage = context.newPage.bind(context)
@@ -148,7 +174,8 @@ function patchPage(page) {
   page.__disposable = true
   const close = page.close.bind(page)
   page.close = async (...args) => {
-    await deleteAccountOn(page)
+    leaving.add(page)
+    await deleteAsItCloses(page)
     return close(...args)
   }
   return page

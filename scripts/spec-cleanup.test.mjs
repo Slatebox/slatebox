@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import vm from 'node:vm'
-import { inBrowser, removeAccount } from './spec-cleanup.mjs'
+import { deleteDisposableAccounts, inBrowser, removeAccount } from './spec-cleanup.mjs'
 
 class MethodError extends Error {
   constructor(error, reason) { super(reason); this.error = error; this.reason = reason }
@@ -175,4 +175,88 @@ test('a spec under deleteDisposableAccounts never deletes an account in a finall
     if (source.includes('deleteDisposableAccounts(test)') && /finally\s*\{[^}]*\bdeleteAccountOn\(/.test(source)) early.push(file)
   }
   assert.deepEqual(early, [])
+})
+
+/** A stand-in for Playwright's browser: windows signed in as somebody, and what was deleted, in order. */
+async function windows() {
+  const deleted = [], contexts = [], hooks = {}
+  const browser = {
+    contexts: () => contexts.filter((one) => one.live),
+    newContext: async () => {
+      const pages = []
+      const context = {
+        live: true, browser: () => browser, on() {}, pages: () => pages.filter((one) => !one.isClosed()),
+        close: async () => { context.live = false; for (const page of pages) page.gone = true },
+        newPage: async () => {
+          const page = {
+            user: null, gone: false, isClosed: () => page.gone, context: () => context, close: async () => { page.gone = true },
+            // the clean-up's own script is text; a question to the page is a function
+            evaluate: async (asked) => {
+              if (page.silent) return new Promise(() => {})
+              if (typeof asked === 'function') return page.user
+              if (!page.user) return null
+              const id = page.user
+              deleted.push(id)
+              for (const one of contexts.flatMap((each) => each.pages())) if (one.user === id) one.user = null
+              return { id, deleted: true }
+            }
+          }
+          pages.push(page)
+          return page
+        }
+      }
+      contexts.push(context)
+      return context
+    },
+    newPage: async () => (await browser.newContext()).newPage()
+  }
+  deleteDisposableAccounts({ beforeEach: (run) => { hooks.before = run }, afterEach: (run) => { hooks.after = run } })
+  await hooks.before({ browser })
+  const open = async (user, context) => { const page = await (context ?? await browser.newContext()).newPage(); page.user = user; return page }
+  const end = async () => { const page = await open(null); await hooks.after({ page, context: page.context() }, { status: 'passed', expectedStatus: 'passed' }) }
+  return { deleted, open, end }
+}
+
+test('closing one window keeps an account another window is signed in with; the last one takes it along', async () => {
+  const { deleted, open } = await windows()
+  const desk = await open('ada'), phone = await open('ada'), ben = await open('ben')
+  await phone.context().close()
+  assert.deepEqual([deleted, desk.user], [[], 'ada'])
+  await ben.context().close()
+  assert.deepEqual(deleted, ['ben'], 'an account nobody else uses goes at once, as before')
+  await desk.context().close()
+  assert.deepEqual(deleted, ['ben', 'ada'])
+})
+
+test('two tabs of one window: closing one keeps the account, closing the window deletes it once', async () => {
+  const { deleted, open } = await windows()
+  const one = await open('ada'), two = await open('ada', one.context()), three = await open('ada', one.context())
+  await two.close()
+  assert.deepEqual([deleted, one.user], [[], 'ada'])
+  await one.context().close()
+  assert.deepEqual([deleted, three.isClosed()], [['ada'], true])
+})
+
+test('windows of one account closed at the same moment do not keep it for each other', async () => {
+  const { deleted, open } = await windows()
+  const pages = [await open('ada'), await open('ada')]
+  await Promise.all(pages.map((page) => page.context().close()))
+  assert.deepEqual([...new Set(deleted)], ['ada'])
+})
+
+test('a window left open: the account goes after the test, though its other window was closed before', async () => {
+  const { deleted, open, end } = await windows()
+  await open('ada')
+  await (await open('ada')).context().close()
+  assert.deepEqual(deleted, [])
+  await end()
+  assert.deepEqual(deleted, ['ada'])
+})
+
+test('another window that never answers does not hold up a close', { timeout: 10000 }, async () => {
+  const { deleted, open } = await windows()
+  const stuck = await open('ben'), page = await open('ada')
+  stuck.silent = true
+  await page.context().close()
+  assert.deepEqual(deleted, ['ada'])
 })
