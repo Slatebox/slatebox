@@ -167,6 +167,26 @@ export function holdRoom(slate) {
 }
 
 /**
+ * From here on a move or a turn the live room tells of is drawn at once, until the page has checked its room (roomCheck.mjs calls
+ * `slate.roomDrawnAtOnce`). The engine glides them over 0.4 s, and the places on the way are in the note meanwhile: read then,
+ * a note stood where nobody ever put it, so the page could not tell that the room's place is older than the stored one.
+ * Call it before the room is let in.
+ */
+export function drawRoomAtOnce(slate) {
+  const { invoker, nodes } = slate?.v2 ?? slate ?? {}
+  const { onNodesMove, onNodeRotated } = invoker ?? {}
+  if (!onNodesMove || !onNodeRotated) return
+  invoker.onNodesMove = pkg => onNodesMove.call(invoker, { ...pkg, data: { ...pkg.data, dur: 0 } })
+  invoker.onNodeRotated = (pkg) => {
+    const node = nodes.one(pkg.data.id)
+    // (the engine names the time of a turn itself: this note turns without one)
+    if (node) node.setRotation = angle => Object.getPrototypeOf(node).setRotation.call(node, angle)
+    try { return onNodeRotated.call(invoker, pkg) } finally { if (node) delete node.setRotation }
+  }
+  slate.roomDrawnAtOnce = () => { delete invoker.onNodesMove; delete invoker.onNodeRotated; delete slate.roomDrawnAtOnce } // eslint-disable-line no-param-reassign
+}
+
+/**
  * A version is the whole slate as it was, but never which slate it is, who sees it or who may copy it (protectedOptions):
  * those names are left out, so each page that draws the version keeps its own of each, as the server does. The open slate's
  * marker stays too.

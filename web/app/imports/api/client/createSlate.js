@@ -11,7 +11,7 @@ import { DEFAULT_PRESET_QUERY, defaultPreset as teamStyle } from '../common/bran
 import { loadSlateFaces } from '../../ui/components/presentations/slateFaces.mjs'
 import { backgroundColors, presetContainerStyle } from '../common/slateBackground.mjs'
 import { claimProjectForSave } from './pendingProject.mjs'
-import { holdRoom, loadSlateInSlices } from './slate-load-slices.mjs'
+import { drawRoomAtOnce, holdRoom, loadSlateInSlices } from './slate-load-slices.mjs'
 import { browserPause } from './boot-slices.mjs'
 import * as workshopModel from 'slateboxjs/workshops/model'
 import { PHONE_VIEW, boardNeedsRules, isPhoneView, phoneBoardRegion } from '../common/workshop-phone-view.mjs'
@@ -243,6 +243,8 @@ async function createSlate(
   await loadSlateFaces(loaded)
   await loadSlateInSlices(slate, loaded, { pause, now: () => performance.now(), fit: !framedBoard })
   framedBoard?.()
+  // (a page that checks its room, Canvas.jsx followRoom: any but a new slate, also one whose connection comes later)
+  if (!isNew) drawRoomAtOnce(slate)
   letRoomIn()
 
   // if (currentAIContext?.aid && !currentAIContext?.isConversation) {

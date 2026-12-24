@@ -2,8 +2,12 @@
 // (server/replaced-values.mjs, methods/native-slate-save.mjs) on a real MongoDB, the page's (client/roomCheck.mjs) on a
 // stand-in canvas.
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { Worker } from 'node:worker_threads'
 import { mongoUnavailable, openDatabase } from './rooms-mongo.mjs'
 import { createReplacedValues, runsThatReplaced, uncheckedPatch } from '../web/app/server/replaced-values.mjs'
 import slateApiIndexes from '../web/app/server/indexes/slate-api.mjs'
@@ -298,4 +302,136 @@ test('the values of a page that differ from its save base, and a base that takes
   page.nodes[0].relationships.associations.push({ id: 'line' })
   assert.deepEqual(differing(base, page, new Map([['b', 'B2']])), [text('a', 'A2')])
   assert.deepEqual(savePatch(baseWith(base, [text('a', 'A2'), { id: 'a', path: 'options.link', value: 'null' }, text('none', 'x')]), page).changed.map((one) => [one.id, one.paths]), [['a', ['relationships']], ['b', ['options.text']]])
+})
+
+// The app's own engine on a jsdom page, in a worker as in no-themes.test.mjs: the stand-in canvas above has no glides.
+const ENGINE_WORKER = `
+const { parentPort, workerData } = require('node:worker_threads')
+const { createRequire } = require('node:module')
+const { pathToFileURL } = require('node:url')
+const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+;(async () => {
+  const { JSDOM } = createRequire(workerData.webPackage)('jsdom')
+  const dom = new JSDOM('<!doctype html><div id="slateCanvas" style="width:800px;height:600px"></div>', { pretendToBeVisual: true })
+  for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'getComputedStyle',
+    'requestAnimationFrame', 'cancelAnimationFrame', 'MutationObserver', 'DOMParser', 'Event', 'KeyboardEvent', 'MouseEvent', 'CustomEvent'])
+    Object.defineProperty(globalThis, key, { value: dom.window[key], configurable: true, writable: true })
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 100, height: 40 })
+  dom.window.SVGElement.prototype.getComputedTextLength = () => 50
+  dom.window.HTMLCanvasElement.prototype.getContext = () => ({ font: '', measureText: (text) => ({ width: String(text).length * 7 }) })
+  console.log = () => {}
+  console.warn = () => {}
+  try {
+    const { Slatebox } = await import(pathToFileURL(workerData.engineModule).href)
+    const { drawRoomAtOnce } = await import(workerData.slices)
+    const { checkRoom } = await import(workerData.roomCheck)
+    const { saveBaseOf } = await import(workerData.patch)
+    const slate = await new Slatebox.slate({ container: 'slateCanvas', id: 's1', viewPort: { allowDrag: true } }, {}).init()
+    const exported = () => JSON.parse(slate.exportJSON())
+    dom.window.matchMedia = () => ({ matches: workerData.still, addEventListener() {}, removeEventListener() {} })
+    const at = () => { const { options } = exported().nodes[0]; return [options.xPos, options.yPos, options.rotate?.rotationAngle ?? 0] }
+    await slate.loadJSON(workerData.slate)
+    slate.saveBase = saveBaseOf(exported())
+    const stored = at()
+    const engine = slate.v2
+    drawRoomAtOnce(slate)
+    let there = false
+    Object.defineProperty(engine.collab, 'joined', { get: () => there })
+    const asked = []
+    const check = () => checkRoom(slate, { exported, typed: () => new Map(), ask: async (values) => {
+      asked.push(...values)
+      // a teammate moves another note while the question is open
+      engine.collab.exe({ type: 'onNodesMove', data: { nodes: [{ id: 'c', x: 300, y: 300 }] } })
+      await wait(150)
+      return { stored: values.map(({ id, path }) => ({ id, path, value: slate.saveBase.notes.get(id)[path] ?? 'null' })) }
+    } }).done
+    // opened with no connection: the page waits for its room long before it is there
+    let done = workerData.late ? check() : null
+    if (done) await wait(700)
+    // what the room holds from before the agent's edit, drawn as the room draws it
+    const [{ options }] = exported().nodes
+    // (two moves of one note, the second before a glide of the first would have ended, and a new size)
+    engine.collab.exe({ type: 'onNodesMove', data: { nodeOptions: [{ ...options, x: 500, y: 600, xPos: 500, yPos: 600 }] } })
+    engine.collab.exe({ type: 'onNodesMove', data: { dur: 350, nodes: [{ id: 'a', x: 40, y: 50 }] } })
+    engine.collab.exe({ type: 'onNodeResized', data: { id: 'a', width: 300, height: 120 } })
+    engine.collab.exe({ type: 'onNodeRotated', data: { id: 'a', rotate: { rotationAngle: 30 } } })
+    const drawn = at()
+    // the person holds another note meanwhile
+    const held = engine.nodes.one('b')
+    held.isDragging = workerData.hands
+    if (workerData.hands) held.position(620, 640)
+    // a little of a glide's time, were there one
+    if (!done) await wait(60)
+    there = true
+    done ??= check()
+    await wait(150)
+    await wait(300)
+    const whileHeld = at()
+    held.position(700, 710)
+    held.isDragging = false
+    // and then sizes one
+    if (workerData.hands) engine.frameGestureStart('resize')
+    await wait(300)
+    const whileSized = at()
+    engine.frameGestureEnd('resize')
+    await done
+    const after = at()
+    const other = exported().nodes[1].options
+    const size = [exported().nodes[0].options.width, exported().nodes[0].options.height]
+    await wait(600)
+    const later = at()
+    const third = exported().nodes[2].options
+    // the page has checked its room: a teammate's move glides again
+    engine.collab.exe({ type: 'onNodesMove', data: { nodes: [{ id: 'a', x: 300, y: 300 }] } })
+    await wait(150)
+    const onTheWay = at()
+    await wait(600)
+    parentPort.postMessage({ stored, drawn, asked, whileHeld, whileSized, size, moved: [third.xPos, third.yPos], other: [other.xPos, other.yPos], after, later, onTheWay, arrived: at() })
+  } catch (error) { parentPort.postMessage({ failed: String(error?.stack ?? error) }) }
+})()
+`
+
+for (const { still = false, late = false, hands = true, who = '' } of [{}, { hands: false, who: ', where nobody holds a note' }, { still: true, who: ', for someone who asked for less motion' }, { late: true, who: ', opened with no connection' }]) test(`the engine${who}: a note the room moved and turned is asked about where it stands, not somewhere on its way there`, async () => {
+  const webPackage = fileURLToPath(new URL('../web/app/package.json', import.meta.url))
+  let folder = dirname(createRequire(webPackage).resolve('slateboxjs'))
+  while (!existsSync(join(folder, 'package.json'))) folder = dirname(folder)
+  const of = (path) => new URL(`../web/app/imports/api/${path}`, import.meta.url).href
+  const worker = new Worker(ENGINE_WORKER, { eval: true, workerData: {
+    still,
+    late,
+    hands,
+    webPackage,
+    engineModule: join(folder, JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')).module),
+    slices: of('client/slate-load-slices.mjs'),
+    roomCheck: of('client/roomCheck.mjs'),
+    patch: of('common/slate-save-patch.mjs'),
+    slate: JSON.stringify(doc(note('a', 'A', { xPos: 900, yPos: 800, width: 200, height: 90 }), note('b', 'B', { xPos: 600, yPos: 600, width: 200, height: 90 }), note('c', 'C', { xPos: 1200, yPos: 1200, width: 200, height: 90 }))),
+  } })
+  const said = await new Promise((resolve, reject) => { worker.once('message', resolve); worker.once('error', reject) })
+  await worker.terminate()
+  assert.equal(said.failed, undefined)
+  const places = said.asked.filter(({ id, path }) => id === 'a' && /Pos$|width|height/.test(path)).map(({ path, value }) => `${path} ${value}`).sort()
+  assert.deepEqual(places, ['options.height 120', 'options.width 300', 'options.xPos 40', 'options.yPos 50'])
+  assert.equal(JSON.parse(said.asked.find(({ path }) => path === 'options.rotate').value).rotationAngle, 30)
+  assert.deepEqual([said.stored, said.drawn], [[900, 800, 0], [40, 50, 30]])
+  if (hands) assert.deepEqual([said.whileHeld, said.whileSized, said.other], [[40, 50, 30], [40, 50, 30], [700, 710]], 'the stored place is drawn once the person let go, and what they held stays where they put it')
+  assert.deepEqual(said.moved, [300, 300], 'a teammate\'s move made while the question was open')
+  assert.deepEqual([said.after, said.size, said.later], [[900, 800, 0], [200, 90], [900, 800, 0]], 'and it stays where the store has it')
+  assert.ok(said.onTheWay[0] < 900 && said.onTheWay[0] > 300, `a later move glides: ${said.onTheWay}`)
+  assert.deepEqual(said.arrived.slice(0, 2), [300, 300])
+})
+
+test('the engine the app uses still names a note held by the pointer so (checkRoom)', () => {
+  const folder = new URL('../web/app/node_modules/slateboxjs/dist/', import.meta.url)
+  const code = readdirSync(folder).filter((name) => name.endsWith('.mjs')).map((name) => readFileSync(new URL(name, folder), 'utf8')).join('\n')
+  assert.match(code, /this\.isDragging\s*=\s*(true|!0)/)
+  assert.match(code, /\.slate\._moving\s*=\s*this/)
+  assert.match(code, /_frameGestures\s*=\s*new Set/)
+  for (const hand of ['resize', 'group-rotate']) assert.match(code, new RegExp(`frameGestureStart\\??\\.?\\(["'\`]${hand}["'\`]\\)`))
+})
+
+test('a page that checks its room draws it at once, from before it is let in', () => {
+  const create = readFileSync(new URL('../web/app/imports/api/client/createSlate.js', import.meta.url), 'utf8')
+  assert.match(create, /if \(!isNew\) drawRoomAtOnce\(slate\)\n\s*letRoomIn\(\)/)
 })

@@ -48,12 +48,13 @@ export function checkRoom(slate, { exported, ask, typed, onStored = () => {}, ag
     return only.length ? { only } : null
   }
   const until = async (met) => { while (!stopped && !met()) await pause(100) } // eslint-disable-line no-await-in-loop
-  const writing = () => (engine().nodes?.allNodes ?? []).some(node => node?.editor?.isInlineEditing?.())
+  // A note open for writing would close, and one the person is moving, sizing or turning be taken out of their hand
+  // (`isDragging`, `_moving`, `_frameGestures`: private in slateboxjs src/core/Node.ts and Slate.ts).
+  const busy = () => Boolean(engine()._moving) || ['resize', 'group-rotate'].some(hand => engine()._frameGestures?.has(hand)) || (engine().nodes?.allNodes ?? []).some(node => node?.isDragging || node?.editor?.isInlineEditing?.())
 
   // Draws the stored values where the page still shows what was asked about: not in the room, no step of anyone's undo.
   async function draw(stored) {
-    // (a note open for writing would close)
-    await until(() => !writing())
+    await until(() => !busy())
     if (stopped) return
     const page = exported()
     const asked = new Map(stillShown(open, page).map(one => [`${one.id} ${one.path}`, one]))
@@ -86,5 +87,7 @@ export function checkRoom(slate, { exported, ask, typed, onStored = () => {}, ag
     }
     finished = true
   }
-  return { done: run().catch((error) => { console.warn('The live room was not checked:', error?.message ?? error) }), stop: () => { stopped = true } } // eslint-disable-line no-console
+  // Only now may moves glide again: `draw` puts back the page as it reads it, and a note on its way would stay on the way.
+  const done = run().catch((error) => { console.warn('The live room was not checked:', error?.message ?? error) }).finally(() => slate.roomDrawnAtOnce?.()) // eslint-disable-line no-console
+  return { done, stop: () => { stopped = true; slate.roomDrawnAtOnce?.() } }
 }
