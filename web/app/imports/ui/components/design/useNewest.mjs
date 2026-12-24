@@ -2,6 +2,7 @@
 // reply: while it grows, its first moments, it is kept in sight the way the panel keeps a reply (common/newestTurn.mjs).
 import { useEffect, useRef } from 'react'
 import { newestTop } from '../../common/newestTurn.mjs'
+import { isHeld } from '../../common/glide.mjs'
 
 const MOMENTS = 4000, SPACE = 20
 
@@ -15,7 +16,7 @@ export default function useNewest(grown = '') {
     if (!turns.length || (turns.at(-1).compareDocumentPosition(card) & 2 && !turns.at(-1).contains(card)) || typeof ResizeObserver !== 'function') return undefined
     let mine = true
     const follow = () => {
-      if (!mine) return
+      if (!mine || isHeld(history)) return // (a glide is on its way: told again when it is done)
       const top = newestTop(history), end = history.scrollHeight - history.clientHeight
       // too tall with the question over it (a phone's half screen): the reply itself, down to the last button when both fit
       const reply = turns.at(-1).getBoundingClientRect().top - history.getBoundingClientRect().top + history.scrollTop - 4

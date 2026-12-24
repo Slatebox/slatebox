@@ -2,7 +2,7 @@
 // changes, what was said stands where it stood.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { glide, glideOn, letGo, placesOf } from '../web/app/imports/ui/common/glide.mjs'
+import { glide, glideOn, isHeld, letGo, placesOf } from '../web/app/imports/ui/common/glide.mjs'
 
 const turnAt = (top, isConnected = true) => ({ isConnected, top, getBoundingClientRect() { return { top: this.top } } })
 const boxOf = (turns) => ({ ran: [], querySelectorAll: () => turns, animate(frames, options) { this.ran.push([frames, options]); return { cancel() {} } } })
@@ -38,12 +38,13 @@ test('a card that grows by itself moves what was said from where it stood', () =
 
 test('in the middle of a glide it waits for its end, and nothing jumps meanwhile', () => {
   still(false, () => {
-    const box = Object.assign(boxOf([]), { style: {} }), running = { playState: 'running' }
+    const box = Object.assign(boxOf([]), { style: {}, parentElement: { style: {} } }), running = { playState: 'running' }
     assert.equal(glideOn(box, 40, 100, running), running)
     assert.equal(box.ran.length, 0)
-    assert.deepEqual(box.style, { height: '100px', overflow: 'clip' })
+    assert.deepEqual(box.style, { height: '100px' })
+    assert.equal(isHeld(box.parentElement), true, 'nothing scrolls to the card before it has its room')
     assert.equal(letGo(box), true)
-    assert.deepEqual(box.style, { height: '', overflow: '' })
+    assert.deepEqual([box.style, isHeld(box.parentElement)], [{ height: '' }, false])
     assert.equal(letGo(box), false)
     assert.equal(glideOn(box, 0, 100, running), running, 'nothing has moved: a glide goes on')
   })

@@ -23,16 +23,24 @@ export function glide(box, places) {
 
 /**
  * A card under a reply came, or grew, by itself, after the panel was drawn: what was said would stand `by` px higher now, and goes there.
- * While a glide is still on its way (`running`) the box keeps the height it had, `height`, so nothing jumps under it, and lets go when the
- * glide is done (`letGo`, then this once more). → the glide on its way, or null.
+ * While a glide is still on its way (`running`) the box keeps the height it had, `height`, and what scrolls it stands still, so nothing
+ * jumps under it; it lets go when the glide is done (`letGo`, then this once more). (Not cut off: the browser counts that as a jump.)
+ * → the glide on its way, or null.
  */
 export function glideOn(box, by, height, running = null) {
   if (!by || typeof box?.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return running
   if (running?.playState !== 'running') return from(box, by)
-  Object.assign(box.style, { height: `${height}px`, overflow: 'clip' })
+  box.style.height = `${height}px`
+  box.parentElement.style.overflowY = 'hidden'
   return running
 }
-export const letGo = (box) => { const held = Boolean(box?.style?.height); if (held) Object.assign(box.style, { height: '', overflow: '' }); return held }
+export const isHeld = (scroller) => scroller?.style?.overflowY === 'hidden'
+export function letGo(box) {
+  if (!box?.style?.height) return false
+  box.style.height = ''
+  box.parentElement.style.overflowY = ''
+  return true
+}
 
 function from(box, by) {
   if (Math.abs(by) < 1) return null
