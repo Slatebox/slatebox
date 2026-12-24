@@ -20,10 +20,8 @@ import solidsPicture from '../web/app/server/actions/solids/picture.mjs'
 import { presentationsLift } from '../web/app/server/actions/presentations.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
-const SLATES = read('docs/3d-slates.md'), TALKS = read('docs/3d.md'), LOG = read('CHANGELOG.md')
-const newest = LOG.slice(LOG.indexOf('## [Unreleased]'), LOG.indexOf('\n## [', LOG.indexOf('## [Unreleased]') + 5))
-const inLog = newest.split('\n- ').filter((entry) => /\b3D\b/.test(entry)).join('\n')
-const SAYS = { 'docs/3d-slates.md': SLATES, 'docs/3d.md': TALKS, 'CHANGELOG.md': inLog, 'the file list': MAKE.flatMap(({ files }) => files.map(({ label, about }) => `${label}: ${about}`)).join('\n'),
+const SLATES = read('docs/3d-slates.md'), TALKS = read('docs/3d.md'), WAITING = read('scripts/solid-changelog.md')
+const SAYS = { 'docs/3d-slates.md': SLATES, 'docs/3d.md': TALKS, 'the changelog lines that wait': WAITING.slice(WAITING.indexOf('### Added')), 'the file list': MAKE.flatMap(({ files }) => files.map(({ label, about }) => `${label}: ${about}`)).join('\n'),
   ...Object.fromEntries([solidsCheck, solidsExport, solidsPicture, presentationsLift].map((action) => [action.id, `${action.title}. ${action.description}`])) }
 
 test('the page of files lists every row the page offers, in its order, with what needs the real size', () => {
@@ -64,10 +62,16 @@ test('a label in bold on the page is on the page of the app', () => {
 
 test('the way to turn 3D on is one the self-hosted container takes: it refuses to start with a name it does not know', () => {
   assert.ok(SETTINGS.includes('SLATEBOX_SETTINGS') && !SETTINGS.includes('SLATEBOX_3D'))
-  for (const page of ['docs/3d-slates.md', 'docs/3d.md', 'CHANGELOG.md']) {
+  for (const page of ['docs/3d-slates.md', 'docs/3d.md', 'scripts/solid-changelog.md']) {
     const [, given] = /SLATEBOX_SETTINGS='(\{"solids"[^']*)'/.exec(read(page)) || []
     assert.equal(solidsOn({}, JSON.parse(given || '{}')), true, page)
   }
+})
+
+test('while 3D waits switched off, the changelog does not promise it', () => {
+  const log = read('CHANGELOG.md'), from = log.indexOf('## [Unreleased]')
+  assert.ok(from >= 0 && /^- /m.test(WAITING))
+  assert.doesNotMatch(log.slice(from, log.indexOf('\n## [', from + 5)), /\b3D\b|\bCAD\b|\bSTEP\b|"solids"/)
 })
 
 test('no page promises what has not been done', () => {

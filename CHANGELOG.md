@@ -24,21 +24,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - Security fixes: update as soon as you can.
 
-### Added
-
-- **Make the part you drew.** Give notes a thickness, holes and one real width, ask **Ready to make?**, and download the slate as STEP,
-  DXF, SVG, 3MF, STL, GLB, USDZ or OBJ. Parts are flat, with straight sides, and words are not in the files yet.
-- **Present in 3D.** Press **3D** while you present: the step on screen rises from the flat slate and settles flat again. It works on
-  phones, for people who follow along, and calmly for anyone who asked for less motion.
-- **The same for agents.** An agent connected to Slatebox can set sizes and holes, check a part, look at it, hand back the file, and put
-  steps of a presentation in 3D, through `exec`, the API or the command line.
-- **3D is in this release, switched off.** While it is off, it changes nothing. On your own server you turn it on
-  with `SLATEBOX_SETTINGS='{"solids":{"on":true}}'`. On Slatebox Cloud it comes on later. The four entries below are what
-  you get once it is on.
-- **A 3D view of every slate.** Press **3D** beside the zoom control and the same notes stand up, with light and shadow. Turn it, take
-  the layers apart, and press **2D** to go back. Everyone on the slate sees each change in either view, and a link with `?view=3d` opens
-  it in 3D, no account needed where the slate is shared.
-
 ### Changed
 
 - **Agents find what Slatebox can do from plain words.** Ask your agent for "a flowchart of our signup", "a slide deck" or
@@ -64,6 +49,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Undoing what an agent did to a note takes off what the note did not have before.** A link or a glow the agent added stayed on the
   note after Undo. Now it goes, unless someone has changed it since. And an agent that takes a link or a glow off a note now
   suggests that change like any other.
+- **A note saved while it still moves or turns keeps its last place and angle.** Before, with two people on a slate, it could be
+  stored half way.
 
 ## [2.70.20] - 2026-12-24
 
