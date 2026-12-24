@@ -113,7 +113,8 @@ export default function SnapSlate({
     window.setTimeout(() => {
       window.requestAnimationFrame(async () => {
         if (gone.current) return
-        snap.loadJSON(JSON.stringify(ss))
+        // (closed while it loads, what is left of the load has nowhere to go)
+        Promise.resolve(snap.loadJSON(JSON.stringify(ss))).catch((err) => { if (!gone.current) console.warn('A slate’s picture could not be drawn.', err) })
         if (boards) {
           // A slate made before the card look keeps its boards' look (workshop-look.mjs cardsPredateLook).
           drawn.current = await drawSlateBoards(snap.v2 ?? snap, ss, { plainCards: cardsPredateLook(slate) })

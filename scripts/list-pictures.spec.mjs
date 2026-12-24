@@ -7,6 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const SHOTS = process.env.SLATEBOX_SHOTS || ''
@@ -15,9 +16,11 @@ deleteDisposableAccounts(test)
 test.use({ viewport: { width: 1440, height: 900 } })
 test.setTimeout(300000)
 
+const BOARD = buildQuizBoard({ title: 'A board', mode: 'graded', questions: [{ type: 'order', prompt: 'First to last', items: ['One', 'Two', 'Three'] }] }).workshop
 const id = (n = 10) => randomBytes(n).toString('hex')
 const note = (nodeId, text, k = 0) => ({ options: { id: nodeId, text, xPos: 5000 + k * 260, yPos: 5000, width: 200, height: 120, backgroundColor: '#ffffff', foregroundColor: '#111111', vectorPath: 'rectangle', fontSize: 16, fontFamily: 'Roboto', opacity: 1 }, relationships: { associations: [], parents: [], children: [] } })
-const save = (page, slate, words) => page.evaluate((s) => window.Meteor.callAsync('slates.update', { slate: s }), { shareId: slate.shareId, options: { id: slate.id, name: slate.name }, nodes: [note('a', words), note('b', 'Next', 1)] })
+const linked = (one, childId) => ({ ...one, relationships: { ...one.relationships, associations: [{ id: `${one.options.id}-${childId}`, parentId: one.options.id, childId, lineColor: '#333333', lineWidth: 2 }] } })
+const save = (page, slate, words) => page.evaluate((s) => window.Meteor.callAsync('slates.update', { slate: s }), { shareId: slate.shareId, options: { id: slate.id, name: slate.name }, nodes: [linked(note('a', words), 'b'), note('b', 'Next', 1)] })
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
 /** The cards on the page, how many have their words drawn, and the drawings the engine holds open. */
 const onPage = (page) => page.evaluate(() => {
@@ -27,6 +30,9 @@ const onPage = (page) => page.evaluate(() => {
 const settledAt = (page, cards) => expect.poll(() => onPage(page), { timeout: 60000, message: 'every card drawn, and no drawing more' }).toEqual({ cards, drawn: cards, open: cards })
 
 test('a page of twelve pictures: no connection, no follow, no drawing left behind, and a slate saved meanwhile drawn again', async ({ page }) => {
+  // an unhandled rejection reaches here too
+  const wrong = []
+  page.on('pageerror', (error) => wrong.push(error.message))
   await page.addInitScript(() => {
     const Real = window.WebSocket
     window.__relay = []
@@ -39,12 +45,26 @@ test('a page of twelve pictures: no connection, no follow, no drawing left behin
   await page.waitForFunction(() => Boolean(window.Meteor.userId()))
   const slates = Array.from({ length: 30 }, (_, n) => ({ id: id(), shareId: id(5), name: `Slate ${n + 1}` }))
   for (const slate of slates) await save(page, slate, `First ${slate.name}`)
+  // the newest come first: a board, and one of thirty notes (it is not fitted to its card)
+  await page.evaluate((slate) => window.Meteor.callAsync('slates.update', { slate }), { shareId: slates[28].shareId, options: { id: slates[28].id, name: 'Thirty notes' }, nodes: Array.from({ length: 30 }, (_, k) => note(`m${k}`, `Note ${k}`, k)) })
+  await page.evaluate(([board, request]) => window.Meteor.callAsync('creativeSlates.create', 'workshop', `draft:${JSON.stringify(board)}`, request), [BOARD, randomBytes(12).toString('hex').slice(0, 17)])
 
   await page.goto(`${ORIGIN}/`)
   await settledAt(page, 12)
   await shot(page, 'page-1')
   const follows = () => page.evaluate(() => Object.values(window.Meteor.connection._subscriptions).filter((s) => s.name === 'collaboration').length)
   expect(await follows()).toBe(0)
+
+  // pages turned faster than they are drawn, over slates with lines, a big one and a board: each drawing that is closed
+  // in the middle of its load goes without a word
+  for (const to of [2, 3, 2, 1]) {
+    await page.getByRole('button', { name: `Go to page ${to}` }).first().click()
+    await page.waitForTimeout(50)
+  }
+  await settledAt(page, 12)
+  await page.waitForTimeout(2000)
+  await settledAt(page, 12)
+  expect(wrong, 'errors on the page').toEqual([])
 
   const turn = async (to, cards) => {
     const before = await page.locator('[data-slate-card]').first().getAttribute('data-slate-card')
@@ -53,7 +73,7 @@ test('a page of twelve pictures: no connection, no follow, no drawing left behin
     await settledAt(page, cards)
   }
   const pages = await page.evaluate(async () => (await window.Meteor.callAsync('slates.open', { type: 'mine', skip: 0, limit: 12 })).counts.total)
-  expect(pages, 'a new account has its thirty slates and perhaps a first one of ours').toBeGreaterThanOrEqual(30)
+  expect(pages, 'a new account has its thirty slates, its board and perhaps a first one of ours').toBeGreaterThanOrEqual(31)
   const last = pages - 24
   await turn(2, 12); await turn(3, last); await turn(2, 12); await turn(1, 12)
 

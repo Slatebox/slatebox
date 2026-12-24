@@ -37,7 +37,7 @@ const { act } = await import('app:react')
 const { createRoot } = await import('app:react-dom/client')
 const { default: SnapSlate } = await import('../web/app/imports/ui/components/SnapSlate.jsx')
 const { default: ListPicture } = await import('../web/app/imports/ui/components/ListPicture.jsx')
-const { LIST_AGAIN_MS, askOnReturn } = await import('../web/app/imports/ui/common/listAgain.mjs')
+const { LIST_AGAIN_MS, askOnReturn, lastPageLeft } = await import('../web/app/imports/ui/common/listAgain.mjs')
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const later = (ms) => act(() => new Promise((go) => setTimeout(go, ms)))
@@ -188,4 +188,14 @@ test('back at the tab the list is asked again: at most every 30 seconds, and nev
   look('hidden'); pass(1_000); look('visible'); stop(); pass(60_000)
   assert.equal(asks, 4, 'the list is gone: nothing left behind')
   assert.equal(heard.size + timers.size, 0)
+})
+
+test('the last page is gone: the last one there is, and nowhere else when the answer can stand', () => {
+  const at = (page, shown, total, perPage = 12) => lastPageLeft({ page, shown, total, perPage })
+  assert.equal(at(2, 0, 12), 1)
+  assert.equal(at(4, 0, 13), 2)
+  assert.equal(at(2, 1, 13), null, 'a page with a slate on it')
+  assert.equal(at(3, 0, 0), null, 'no slates at all: the list says so')
+  assert.equal(at(1, 0, 5), null, 'nothing before the first page')
+  assert.equal(at(2, 0, 24), null, 'the count says the page is there: asked no more')
 })

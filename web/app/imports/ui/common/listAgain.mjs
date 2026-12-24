@@ -23,5 +23,14 @@ export function askOnReturn({ doc, lastAsked, ask, every = LIST_AGAIN_MS, now = 
   return () => { drop(timer); doc.removeEventListener('visibilitychange', looked) }
 }
 
+/**
+ * The page to go to when the one asked for is gone (its slates were deleted or moved): the last that there is. null: the
+ * answer stands as it is.
+ */
+export function lastPageLeft({ page, perPage, shown, total }) {
+  const last = Math.ceil(total / perPage)
+  return shown === 0 && last >= 1 && last < page ? last : null
+}
+
 /** What a picture of `slate` was drawn from: the same until the slate is saved again. */
 export const savedMark = (slate) => String(slate?.lastSaved instanceof Date ? slate.lastSaved.getTime() : slate?.lastSaved ?? '')

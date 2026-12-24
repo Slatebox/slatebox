@@ -55,7 +55,7 @@ import { slateAuthorLabel } from './slateAuthorLabel.mjs'
 import { useProjectSlateChanges } from '../../api/client/projectSlateChanges'
 import AppPage, { PAGE_SPACE } from '../common/AppPage'
 import { SLATE_VISIBILITY_WORDS, slateVisibility } from '../common/slateVisibility.mjs'
-import { askOnReturn } from '../common/listAgain.mjs'
+import { askOnReturn, lastPageLeft } from '../common/listAgain.mjs'
 
 export default function DisplaySlates({
   sentSlateMinimumPerPage,
@@ -159,15 +159,17 @@ export default function DisplaySlates({
   // When the list was last asked for, and which asking the last one was: an answer to an earlier one is not put over it.
   const askedAt = React.useRef(0)
   const asking = React.useRef(0)
+  const waiting = React.useRef(false)
   const askQuietly = React.useRef(null)
 
   useEffect(() => {
+    let onPage = slateFilter.slatePage
     // quiet: the person is back at a list that stands there. It stays as it is, page, filter and scroll place too, until
     // the answer is in, and if none comes.
     function getSlates({ quiet = false } = {}) {
       askedAt.current = Date.now()
       const turn = ++asking.current
-      if (!quiet) setLoading(true)
+      if (!quiet) { waiting.current = true; setLoading(true) }
       var slatePage = slateFilter.slatePage
       if (type != slateFilter.type) {
         slatePage = 1
@@ -175,7 +177,7 @@ export default function DisplaySlates({
       Meteor.call(
         CONSTANTS.methods.slates.open,
         {
-          skip: (slateFilter.slatePage - 1) * slateFilter.slateRecordsPerPage,
+          skip: (onPage - 1) * slateFilter.slateRecordsPerPage,
           limit: slateFilter.slateRecordsPerPage,
           type,
           filterString: slateFilter.filterString,
@@ -188,8 +190,17 @@ export default function DisplaySlates({
           }),
         },
         (err, nextSlates) => {
+          if (turn !== asking.current) return
+          const lastPage = nextSlates && lastPageLeft({ page: onPage, perPage: slateFilter.slateRecordsPerPage, shown: nextSlates.slates.length, total: nextSlates.counts.total })
+          if (lastPage) {
+            onPage = lastPage
+            setSlateFilter((now) => ({ ...now, slatePage: lastPage }))
+            getSlates({ quiet })
+            return
+          }
+          waiting.current = false
           if (quiet) {
-            if (turn !== asking.current || !nextSlates) return
+            if (!nextSlates) return
             setSlates(nextSlates.slates)
             if (onSlatesLoaded) onSlatesLoaded(nextSlates.slates)
             setSlateFilter((now) => ({ ...now, totalSlates: nextSlates.counts.total }))
@@ -204,6 +215,7 @@ export default function DisplaySlates({
             if (onSlatesLoaded) onSlatesLoaded(allSlates)
             setSlateFilter({
               ...slateFilter,
+              slatePage: onPage,
               totalSlates: nextSlates.counts.total,
               type: type,
             })
@@ -224,7 +236,8 @@ export default function DisplaySlates({
     }
     if (Meteor.userId()) {
       getSlates()
-      askQuietly.current = () => getSlates({ quiet: true })
+      // (a list still on its way is new enough)
+      askQuietly.current = () => { if (!waiting.current) getSlates({ quiet: true }) }
     }
   }, [invokeRerender])
 

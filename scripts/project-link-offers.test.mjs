@@ -293,3 +293,46 @@ test('the sidebar\'s projects, this one too, open without it: they are the perso
   await until(() => links().length === 2)
   assert.deepEqual(links().sort(), ['/projects/drive', '/projects/plans'])
 }, { own: 'editor' }))
+
+test('someone on the last page whose slates are gone reads the last page there is, not an empty one', async () => {
+  const { getDefaultStore } = await import('app:jotai')
+  const { slateFiltering } = await import('../web/app/imports/ui/jotai/atoms.js')
+  const store = getDefaultStore(), was = answers['slates.open'], realNow = Date.now
+  const fourteen = Array.from({ length: 14 }, (_, n) => slate(`p${n}`, {}, { name: `Slate p${n}.` }))
+  const skips = []
+  answers['slates.open'] = ({ skip, limit }) => { skips.push(skip); return { slates: world.slates.slice(skip, skip + limit), counts: { total: world.slates.length } } }
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  const shown = () => host.querySelectorAll('[data-slate-card]').length
+  try {
+    world = { own: 'editor', link: null, slates: fourteen }
+    store.set(slateFiltering, { ...store.get(slateFiltering), type: 'project', slatePage: 2, filterString: '' })
+    await act(async () => { root.render(h(MemoryRouter, { initialEntries: ['/projects/drive'] }, h(Routes, null, h(Route, { path: '/projects/:projectId/:folderId?', element: h(Project) })))) })
+    for (let i = 0; i < 150 && !shown(); i += 1) await wait()
+    assert.equal(shown(), 2, 'page 2 of 14')
+    // away for a minute, and the two on this page are deleted meanwhile
+    world.slates = fourteen.slice(0, 12)
+    skips.length = 0
+    Date.now = () => realNow() + 60_000
+    await act(async () => { document.dispatchEvent(new win.Event('visibilitychange')) })
+    await wait(80)
+    assert.deepEqual(skips, [12, 0])
+    assert.equal(shown(), 12)
+    assert.equal(store.get(slateFiltering).slatePage, 1)
+    // the same when the list is asked for in the ordinary way
+    skips.length = 0
+    store.set(slateFiltering, { ...store.get(slateFiltering), slatePage: 2 })
+    const { slateRererender } = await import('../web/app/imports/ui/jotai/atoms.js')
+    await act(async () => { store.set(slateRererender, 'again') })
+    await wait(80)
+    assert.deepEqual(skips, [12, 0])
+    assert.equal(shown(), 12)
+    assert.equal(host.querySelector('.MuiSkeleton-root'), null)
+    assert.equal(store.get(slateFiltering).slatePage, 1)
+  } finally {
+    Date.now = realNow
+    answers['slates.open'] = was
+    await act(async () => { root.unmount() })
+    host.remove()
+    store.set(slateFiltering, { ...store.get(slateFiltering), slatePage: 1 })
+  }
+})
