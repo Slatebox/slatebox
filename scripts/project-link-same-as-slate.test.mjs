@@ -187,6 +187,46 @@ test('leading a talk and a room for phones: by an editor link, for as long as it
   assert.equal((await rooms.sweep()).length, 1)
 })
 
+test('following a live talk: by the project link the slate opens with, for as long as it stands, and a wrong key learns nothing', async () => {
+  await db.slates.updateOne({ _id: 'inProject' }, { $set: { shareId: 'sharein' } }) // (a talk's slate has letters and digits only)
+  await meteor.call('creativeSlates.startPresentation', as('owner'), 'sharein', DECK)
+  const key = await link('viewer')
+  const follow = (who, projectKey) => meteor.subscribe('slates.presentationState', as(who), 'sharein', ...(projectKey === undefined ? [] : [{ projectKey }]))
+  const seen = (one) => [...one.page.values()].map(({ _id, livePresentation, liveDeck }) => [_id, Boolean(livePresentation), liveDeck?.name ?? null])
+  for (const who of ['eve', 'gus']) {
+    const by = await follow(who, key)
+    assert.deepEqual(seen(by), [['sharein', true, 'Talk']], `${who}: the talk, by the link`)
+    const wrong = await follow(who, `${key.slice(0, -2)}zz`), none = await follow(who)
+    assert.deepEqual([seen(wrong), seen(none)], [[], []], `${who}: nothing without the right key`)
+    assert.equal(wrong.ready, none.ready, `${who}: a wrong key is answered as no key`)
+    wrong.stop(); none.stop()
+    if (who === 'eve') { by.stop(); continue }
+    // the owner turns the link off: what the page follows goes, with no new subscription
+    await link('none')
+    await meteor.notice()
+    assert.deepEqual(seen(by), [], 'the talk goes once the link is off')
+    by.stop()
+  }
+})
+test('a board on a slate opened by its project\'s link: the link holder reads it, and a change of it arrives', async () => {
+  const board = (title) => ({ revision: 1, model: { kind: 'workshop', version: 1, workshop: { version: 1, title, lanes: [{ id: 'a', label: 'A' }], cards: [] } } })
+  await db.slates.updateOne({ _id: 'inProject' }, { $set: { shareId: 'sharein', creative: board('Plan board') } }) // (letters and digits only)
+  const key = await link('viewer')
+  const boards = (one) => [...one.page.values()].filter((row) => row.model).map((row) => row.model.workshop.title)
+  let title = 'Plan board'
+  for (const who of ['eve', 'gus']) {
+    const by = await meteor.subscribe('creativeSlates.state', as(who), 'sharein', { projectKey: key })
+    assert.deepEqual(boards(by), [title], `${who}: the board, by the link`)
+    const wrong = await meteor.subscribe('creativeSlates.state', as(who), 'sharein', { projectKey: `${key.slice(0, -2)}zz` })
+    assert.deepEqual(boards(wrong), [], `${who}: nothing by a wrong key`)
+    wrong.stop()
+    title = `Changed for ${who}`
+    await db.slates.updateOne({ _id: 'inProject' }, { $set: { 'creative.model.workshop.title': title }, $inc: { 'creative.revision': 1 } })
+    await meteor.notice()
+    assert.deepEqual(boards(by), [title], `${who}: the change arrives`)
+    by.stop()
+  }
+})
 test('speaker notes ask for a right of their own, with either kind of link', async () => {
   await db.slateAccess.insertOne({ _id: 'own', slateId: 'alone', type: 'unlisted', userId: null, accessKey: 'share-alone', slateAccessPermissionId: 'EDIT' })
   await meteor.call('slates.open', as('eve'), { shareId: 'share-inProject', projectKey: await link('editor') })
