@@ -243,3 +243,40 @@ test('off for a while (the directory, in no other team): what others shared with
   await run(off)
   assert.ok(await db.projectAccess.findOne({ _id: 'g1' }), 'their share of a project comes back with them')
 })
+
+// ---------- what they published ----------
+// Published before the link kept for whom (no publishedFor), a talk plays by its author's own right to edit: by a name on the
+// slate, or by a project. Each way out marks them first (methods/published-deck.mjs), so the talks stay up.
+const { publishedDeckOf } = await import('../web/app/server/methods/presentations.js')
+const TALKS = { shared: 'by a name', 'in-project': 'by a project' }
+async function published() {
+  await db.slates.insertOne(slate('in-project', 'mate', { projectId: 'owners' }))
+  await db.slatePresentations.insertMany(Object.keys(TALKS).map((id) => ({ _id: `talk-${id}`, slateShareId: `share-${id}`, userId: 'person', orgId: 'A', author: 'person', version: 1, updated: 10, timestamp: 10,
+    isPublished: true, viewpoints: [{ nodeIds: ['a'], narrative: 'First' }], presentationData: JSON.stringify({ nodes: [{ id: 'a', text: 'First', x: 0, y: 0, width: 100, height: 40 }] }) })))
+}
+const plays = async () => Object.fromEntries(await Promise.all(Object.keys(TALKS).map(async (id) => [id, Boolean(await publishedDeckOf(await db.slates.findOne({ _id: id })))])))
+const UP = { shared: true, 'in-project': true }
+// a name that ended is put away some weeks later
+const later = async () => { for (const row of await db.slateAccess.find({}).toArray()) if (row.endedAt instanceof Date) await db.slateAccess.deleteOne({ _id: row._id }) }
+
+for (const [name, { way, teams }] of Object.entries(WAYS)) {
+  test(`${name}: what they published on a teammate's slates stays up, now and later`, async () => {
+    await world({ teams })
+    await published()
+    assert.deepEqual(await plays(), UP, 'before')
+    assert.equal((await run(way)).error, undefined)
+    assert.deepEqual(await plays(), UP, 'after')
+    await later()
+    assert.deepEqual(await plays(), UP, 'when the ended names are put away')
+  })
+  test(`${name}: stopped before any of its writes, what they published stays up`, async () => {
+    for (let n = 0; ; n += 1) {
+      await world({ teams })
+      await published()
+      const at = await stopped(way, n)
+      if (!at) { assert.ok(n > 3, `${n} writes`); break }
+      await later()
+      assert.deepEqual(await plays(), UP, `stopped before ${at}`)
+    }
+  })
+}

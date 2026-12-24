@@ -368,6 +368,8 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
     if (user.isOrgOwner) throw new ScimError(400, 'The team owner cannot be removed over SCIM. Make someone else the owner first.', 'mutability')
     // out of the team, not only off: names on its slates end (sharing/named-access.mjs), before they are out and once more after
     const endNames = () => store.endNamedAccess(orgId, user._id)
+    // what they published stays up: marked while those names still count (methods/published-deck.mjs)
+    await store.keepPublished?.(user._id)
     await endNames()
     await turnOff(team, user)
     await endNames()
