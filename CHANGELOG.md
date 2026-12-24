@@ -38,6 +38,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Notes of the same height no longer flicker where they overlap in 3D,** and a raised note has no shade around it in the air.
 - **Look from** has room for all its lines on a phone held sideways.
 - **Publish again** keeps a presentation's style and its steps in 3D when a board came onto the slate after the presentation was planned.
+- A card you drop in another column of a board is there to see at once. The last card of a column could end up behind
+  the columns: it was saved in the right place, but you didn't see it until you opened the slate again.
 
 ## [2.71.0] - 2026-12-24
 
