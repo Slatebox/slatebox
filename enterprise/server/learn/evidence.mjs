@@ -285,24 +285,44 @@ export async function recordPdf(record, contentHash) {
   let y = 792 - margin
   const ink = rgb(0.12, 0.16, 0.2)
   const quiet = rgb(0.35, 0.4, 0.45)
-  const write = (text, { size = 10.5, f = font, color = ink, gap = 3.5, indent = 0 } = {}) => {
-    for (const line of pdfLines(text, f, size, 612 - margin * 2 - indent)) {
-      if (y < margin + size) {
-        page = pdf.addPage([612, 792])
-        y = 792 - margin
-      }
+  const run = record.exercise?.rehearsal
+  const accent = run ? rgb(0.09, 0.31, 0.25) : ink
+  const reserve = height => {
+    if (y < margin + height && height <= 792 - margin * 2) {
+      page = pdf.addPage([612, 792])
+      y = 792 - margin
+    }
+  }
+  // Wrap once with the same limits as the sign-off PDF. Keep a decision, its author
+  // and the vote together. An unusually long group still flows across as many pages as needed.
+  const group = rows => {
+    const lines = rows.flatMap(([text, { size = 10.5, f = font, color = ink, gap = 3.5, indent = 0 } = {}]) =>
+      pdfLines(text, f, size, 612 - margin * 2 - indent).map(line => ({ line, size, f, color, gap, indent })))
+    if (run) reserve(lines.reduce((sum, line) => sum + line.size + line.gap, 0))
+    for (const { line, size, f, color, gap, indent } of lines) {
+      reserve(size)
       page.drawText(line, { x: margin + indent, y: y - size, size, font: f, color })
       y -= size + gap
     }
   }
-  const heading = (text) => { y -= 6; write(text, { size: 12.5, f: bold, gap: 5 }) }
+  const write = (text, options) => group([[text, options]])
+  const heading = (text) => {
+    if (run) reserve(62)
+    y -= run ? 10 : 6
+    write(text, { size: 12.5, f: bold, gap: 5, color: accent })
+  }
   const field = (label, value, f = font) => {
     write(label, { size: 8.5, f: bold, color: quiet, gap: 2 })
     write(value || '-', { f })
     y -= 4
   }
-  write(training ? 'Training evidence' : 'Exercise after-action report', { size: 19, f: bold, gap: 8 })
-  write(training ? record.course.title : record.exercise.title, { size: 13.5, gap: 12 })
+  if (run) {
+    write('Slatebox   /   Team tabletop   /   After-action report', { size: 10, f: bold, color: accent, gap: 9 })
+    write(record.exercise.title, { f: bold, size: 19, gap: 12 })
+  } else {
+    write(training ? 'Training evidence' : 'Exercise after-action report', { size: 19, f: bold, gap: 8 })
+    write(training ? record.course.title : record.exercise.title, { size: 13.5, gap: 12 })
+  }
   if (record.team) field('Team', record.team.name || record.team.id)
   if (training) {
     field('Course', `${record.course.title} (version ${record.course.version})`)
@@ -322,28 +342,54 @@ export async function recordPdf(record, contentHash) {
       write(`${pdfName(r.name, r.userId)}: ${said}${r.dueAt ? `, due ${day(r.dueAt)}${r.overdue ? ' (overdue)' : ''}` : ''}`, { size: 10 })
     }
   } else {
-    const run = record.exercise.rehearsal
     if (run) {
       field('Rehearsal', (run.completed ? 'Participation requirements met' : 'Incomplete') +
-        ' · ' + run.voted + ' of ' + run.planned + ' updates voted on · ' + run.recorded + ' decisions recorded')
-      write('Agents can contribute to the discussion and vote. Participation credit and individual response counts reflect only ideas or votes submitted directly by each participant.', { size: 9.5, color: quiet })
-      write('Discussion exercise only. Votes show preferences. The facilitator records the actual decisions. Retain technical test results separately.', { size: 9.5, color: quiet })
+        ' · ' + run.voted + ' of ' + run.planned + ' updates voted on · ' + run.recorded + (run.recorded === 1 ? ' decision recorded' : ' decisions recorded'))
+      write('Votes show preferences. The facilitator records the team’s decisions. Keep technical test results separately.', { size: 9.5, color: quiet, gap: 9 })
     }
     field('Scenario', record.exercise.scenario)
-    field('Date (UTC)', `${record.startedAt ? record.startedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC') : '-'}${record.durationMinutes !== null ? `, ${record.durationMinutes} minutes` : ''}`)
-    field('How it ran', record.exercise.mode === 'async' ? 'In people\'s own time (async)' : 'Live')
-    field('Facilitator', pdfName(record.facilitator.name, record.facilitator.userId))
+    const utc = date => date ? date.replace('T', ' ').replace(/\.\d+Z$/, ' UTC') : '-'
+    const date = utc(record.startedAt) + (record.durationMinutes !== null ? `, ${record.durationMinutes} minutes` : '')
+    const facilitator = pdfName(record.facilitator.name, record.facilitator.userId)
+    if (run) {
+      field('Live session', date + ' · Facilitated by ' + facilitator)
+      if (record.summary) field('Summary', record.summary)
+    } else {
+      field('Date (UTC)', date)
+      field('How it ran', record.exercise.mode === 'async' ? 'In people\'s own time (async)' : 'Live')
+      field('Facilitator', facilitator)
+    }
     heading(`Participants (${record.participants.length})`)
-    for (const p of record.participants) write(`${pdfName(p.name, p.userId)}${p.role ? ` (${p.role})` : ''}: ${p.credited ? 'credited' : 'no credit'}; ${p.contributions.ideas} ideas, ${p.contributions.votes} dots, ${p.contributions.moves} cards moved`, { size: 10 })
-    heading('Injects and decisions')
+    const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')
+    for (const p of record.participants) {
+      const name = pdfName(p.name, p.userId) + (p.role ? ` (${p.role})` : '')
+      const status = p.credited ? 'credited' : 'no credit'
+      const { ideas, votes, moves } = p.contributions
+      write(run
+        ? [name, status, count(ideas, 'idea'), count(votes, 'vote')].join(' · ')
+        : `${name}: ${status}; ${ideas} ideas, ${votes} dots, ${moves} cards moved`, { size: 10 })
+    }
+    if (run) write('Only direct responses count toward individual participation. Team vote totals can include votes cast by agents.', { size: 9, color: quiet })
+    else heading('Injects and decisions')
     if (!record.injects.length && !record.decisions) write('No injects were revealed.', { color: quiet })
     for (const inject of record.injects) {
-      write(`Inject ${inject.n}: ${inject.text}`, { f: bold, size: 10 })
       if (run) {
         const entry = inject.resolution
-        write(entry ? 'Decision and reason · ' + entry.text : 'No facilitator decision recorded.', { size: 10, indent: 12 })
-        if (entry) write('Recorded by ' + pdfName(entry.recordedBy.name, entry.recordedBy.userId) + (entry.recordedBy.via === 'agent' ? ' via agent' : '') + ' · ' + entry.recordedAt, { size: 9, indent: 12, color: quiet })
+        const sub = { size: 9, indent: 12, color: quiet }
+        const rows = [
+          ['Update ' + inject.n + ' of ' + run.planned + '   /   Revealed ' + utc(inject.revealedAt), { f: bold, size: 10, color: accent }],
+          [inject.text.replace(/^(\d{2}:\d{2}) · /, 'Scenario time $1 · '), { size: 10.5, f: bold }],
+          [entry ? 'Decision and reason · ' + entry.text : 'No facilitator decision recorded.', { size: 10, indent: 12 }],
+        ]
+        if (entry) rows.push(['Recorded by ' + pdfName(entry.recordedBy.name, entry.recordedBy.userId) +
+          (entry.recordedBy.via === 'agent' ? ' via agent' : '') + ' · ' + utc(entry.recordedAt), sub])
+        if (!inject.decisions.length) rows.push(['No vote was taken.', sub])
+        for (const d of inject.decisions) rows.push([count(d.dots, 'vote') + ' · ' + d.text, sub])
+        y -= 10
+        group(rows)
+        continue
       }
+      write(`Inject ${inject.n}: ${inject.text}`, { f: bold, size: 10 })
       if (!inject.decisions.length) write('No vote was taken.', { size: 9.5, color: quiet, indent: 12 })
       for (const d of inject.decisions) write(`${d.text} (${d.dots} ${d.dots === 1 ? 'dot' : 'dots'})`, { size: 9.5, indent: 12 })
     }
@@ -353,19 +399,32 @@ export async function recordPdf(record, contentHash) {
     for (const f of record.findings) write(`- ${f}`, { size: 10 })
     heading('Action items')
     if (!record.actionItems.length) write('None recorded.', { color: quiet })
-    for (const a of record.actionItems) write(`- ${a.text} (owner: ${a.owner || 'unassigned'}${a.dueAt ? `, due ${a.dueAt}` : ''})`, { size: 10 })
-    if (record.summary) field('Summary', record.summary)
+    for (const a of record.actionItems) {
+      if (run) group([
+        [a.text, { size: 10, gap: 2 }],
+        [[a.owner || 'Unassigned', a.dueAt ? 'Due ' + a.dueAt : 'No due date'].join(' · '), { size: 9, color: quiet, gap: 7 }],
+      ])
+      else write(`- ${a.text} (owner: ${a.owner || 'unassigned'}${a.dueAt ? `, due ${a.dueAt}` : ''})`, { size: 10 })
+    }
+    if (!run && record.summary) field('Summary', record.summary)
   }
+  if (run) reserve(132)
   heading('Suggested controls')
-  write(record.suggestedControls.map((c) => `${c.framework} ${c.code}: ${c.label}`).join('\n'), { size: 9.5 })
-  write('Suggestions only: the admin picks the control each file goes to in their compliance tool.', { size: 8.5, color: quiet })
+  write(record.suggestedControls.map(c => c.framework + ' ' + c.code + (run ? ' · ' : ': ') + c.label).join('\n'), { size: 9.5 })
+  write('The admin selects the applicable controls in the team’s compliance tool.', { size: 8.5, color: quiet })
+  if (run) reserve(158)
   heading('Sign-off')
   if (record.madeBy?.kind === 'agent') field('Made by', `An agent${record.madeBy.name ? ` (${record.madeBy.name})` : ''}, for the team admin below`)
   if (record.madeBy?.kind === 'schedule') field('Made by', 'A recurring send the team admin below set up')
   field(training ? 'Generated and signed by' : 'Signed off by', `${pdfName(record.signedBy.name, record.signedBy.userId)}${record.signedBy.role ? ` (${record.signedBy.role})` : ''}, ${record.signedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC')}`)
   field('SHA-256 of record.json', contentHash, mono)
-  write(`The evidence ZIP holds record.json, this report's data as canonical JSON: shasum -a 256 record.json gives the hash above.${training ? ' Each certificate\'s address checks it, and its signed Open Badges 3.0 credential is in the ZIP.' : ''}`, { size: 8.5, color: quiet })
+  write(`Run shasum -a 256 record.json on the file in the evidence ZIP to verify the hash above.${training ? ' Each certificate\'s address checks it, and its signed Open Badges 3.0 credential is in the ZIP.' : ''}`, { size: 8.5, color: quiet })
   write(EVIDENCE_NOTE, { size: 8.5, color: quiet })
+  if (run) pdf.getPages().forEach((sheet, i, pages) => {
+    sheet.drawLine({ start: { x: margin, y: 42 }, end: { x: 612 - margin, y: 42 }, color: accent, thickness: 0.6 })
+    sheet.drawText('Slatebox  /  After-action report  /  ' + contentHash.slice(0, 12), { x: margin, y: 27, font, size: 8.5, color: quiet })
+    sheet.drawText(`Page ${i + 1} of ${pages.length}`, { x: 612 - margin - 68, y: 27, font, size: 8.5, color: quiet })
+  })
   return Buffer.from(await pdf.save({ useObjectStreams: false }))
 }
 

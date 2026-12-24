@@ -720,6 +720,14 @@ test('a rehearsal report distinguishes decisions from votes and an early stop fr
     assert.match(pdf,n===4 ? /Participation requirements met/ : /Incomplete/)
     assert.equal(pdf.includes('via agent'), n === 1)
     assert.match(pdf,/Pause the sync for review 1/)
+    const pages = pdf.split(/Page \d+ of \d+/).slice(0, -1)
+    assert.ok(pages.length)
+    assert.ok(pages.every(page => page.includes(report.contentHash.slice(0,12))))
+    for (let i = 1; i <= n; i++) {
+      const page = pages.find(p => p.includes('Update '+i+' of 4'))
+      assert.ok(page?.includes('Revealed ') && page.includes('Scenario time '))
+      assert.ok(page.includes('Pause the sync for review '+i) && page.includes('Wait for the vendor '+i))
+    }
     if (n===1) assert.ok(!bytes.toString().includes(exercise.injects[1]))
   }
 })
