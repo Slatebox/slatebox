@@ -8,5 +8,5 @@ const raw = (c) => c.rawCollection()
 let held = null
 const heldNow = () => held || (held = createHeldSlates({ slates: raw(Slates), slateTrash: Slates.rawDatabase().collection('slateTrash'), slateAccess: raw(SlateAccess), presentations: raw(SlatePresentations), projects: raw(Projects) }))
 
-/** Before an account is deleted: the slates it holds for a class go to the roster's holder id until the next sync. */
-export const releaseHeldSlates = (userId) => heldNow().release(userId, (record) => holderIdOf(record?.connectionId))
+/** Before an account is deleted, or a team of theirs ({ orgId }): the slates it holds for a class go to the roster's holder id until the next sync. */
+export const releaseHeldSlates = (userId, scope) => heldNow().release(userId, (record) => holderIdOf(record?.connectionId), scope)

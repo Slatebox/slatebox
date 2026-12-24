@@ -637,14 +637,16 @@ test('the page reloads when the same person\'s current team changes, never for a
   assert.equal(teamChanged({ userId: 'u', orgId: 'A' }, { userId: 'v', orgId: 'B' }), false, 'another person')
 })
 
-test('deleting a team its owner is not the only team of: the account and the other teams stay, and the dialog says so', () => {
+test('deleting a team: the account stays, with the other teams if any, and the dialog says so and where the account goes', () => {
   const plan = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 2, otherTeams: 1, ends: { balance: true, pro: true } }, owner: true, teamName: 'Alpha' })
   assert.equal(plan.state, 'ready')
-  assert.deepEqual(plan.removed, ['The team Alpha.', 'Your 2 slates in it.'])
+  assert.deepEqual(plan.removed, ['The team Alpha.', 'Your 2 slates in it, private ones too.'])
   assert.equal(plan.kept, 'Your account and your 1 other team stay as they are.')
+  assert.equal(plan.account, 'To delete your account too, leave or delete your other team first, then choose Delete account in Profile.')
   assert.ok(!plan.first.some((line) => /Pro/.test(line)), 'Slatebox Pro is the person\'s, not the team\'s: it stays')
   const alone = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 0, ends: {} }, owner: true, teamName: 'Alpha' })
-  assert.ok(alone.removed.some((line) => /Your Slatebox account/.test(line)))
+  assert.ok(!alone.removed.some((line) => /account/.test(line)))
+  assert.equal(alone.kept, 'Your account stays, and you are in no team afterwards.')
 })
 
 // ---- the wiring: every team-scoped read of a team's people follows membership ----

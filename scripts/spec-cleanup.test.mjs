@@ -50,10 +50,8 @@ function server({ teams = [], others = {} } = {}) {
         state.orgs.delete(team.orgId)
         state.teams = state.teams.filter((t) => t !== team)
         state.current = state.teams[0]?.orgId || null
-        if (state.teams.length) return { success: true, teamOnly: true }
-        state.exists = false
-        state.signedIn = false
-        return { success: true }
+        // the team only, always: the account stays (organizations.js deleteTeamOnly, 1224)
+        return { success: true, teamOnly: true }
       }
       default:
         throw new Error(`unexpected method ${name}`)
@@ -70,14 +68,14 @@ test('an account in no team: users.delete answers true, deleted', async () => {
   assert.equal(state.exists, false)
 })
 
-test('the owner of a team (comment-drawer): users.delete answers false, the team goes, and the account with it', async () => {
+test('the owner of a team (comment-drawer): users.delete answers false, the team goes, then the account by users.delete', async () => {
   const { state, call } = server({ teams: [{ orgId: 'team-a', owner: true }] })
   const out = await removeAccount(call)
   assert.equal(out.deleted, true, JSON.stringify(out))
-  assert.equal(out.via, 'organizations.delete')
+  assert.equal(out.via, 'users.delete')
   assert.equal(state.exists, false)
   assert.equal(state.orgs.size, 0, 'the team is deleted')
-  assert.deepEqual(state.calls.slice(0, 3), ['users.delete', 'teams.mine', 'organizations.delete'])
+  assert.deepEqual(state.calls, ['users.delete', 'teams.mine', 'organizations.delete', 'users.delete'])
 })
 
 test('false is never a deletion: a team the owner cannot delete keeps the account, and says why', async () => {

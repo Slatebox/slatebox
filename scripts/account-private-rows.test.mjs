@@ -160,10 +160,16 @@ const WAYS = {
     await aStudentOfTheTeam()
     await meteor.call('organizations.removeMember', as('teacher'), GOING)
   },
-  'a team deleted with its owner\'s account': async () => {
+  // deleting a team keeps its owner's account (1224): the account goes by its own delete afterwards, which then works
+  'a team deleted, then its owner\'s own delete': async () => {
     await seed({ user: { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] } })
     const answer = await meteor.call('organizations.delete', as(GOING))
     assert.equal(answer.success, true, answer.reason)
+    assert.equal(answer.teamOnly, true)
+    const kept = await db.users.findOne({ _id: GOING })
+    assert.ok(kept, 'the account stays with the team gone')
+    assert.deepEqual([kept.orgId, kept.isOrgOwner, (kept.teams || []).filter((m) => !m.leftAt && !m.ended).length], [undefined, undefined, 0])
+    assert.equal(await meteor.call('users.delete', as(GOING)), true)
   },
   // the removal the roster runs (roster/meteor.js gives it the app's own steps); the steps with no part here are left out
   'a roster student': async () => {

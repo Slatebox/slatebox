@@ -247,13 +247,13 @@ test("privacy: removed with the account, never published, not in a team export",
   assert.match(removal, /await removePersonalData\(user\._id\)/);
   assert.match(users, /import \{ removePersonalData \} from '\.\.\/profile\/meteor'/);
   assert.match(app("server/profile/meteor.js"), /export const removePersonalData = \(userId\) => profileStore\.removeAll\(userId\)/);
-  // Every other path that removes a saved account does the same before the account goes: the sole
-  // owner deleting their team, and an admin removing a member. The only other removals are of a
+  // Every other path that removes a saved account does the same before the account goes: an admin removing a member
+  // (deleting a team keeps its owner's account since 1224: server/methods/organizations.js removes none). The only other removals are of a
   // guest account made moments before in the same call, which About you never stores for.
   // And the empty account a provider made by mistake, removed when its sign-in is connected to the person's
   // real account (server/social-signin/connect.js).
   // And a roster-made student account deleted by its district or the 30-day sweep (server/roster/meteor.js, 2026-12-03).
-  const removals = { "server/methods/organizations.js": "user._id", "server/methods/team-member-slates.js": "memberId", "server/social-signin/connect.js": "userId" };
+  const removals = { "server/methods/team-member-slates.js": "memberId", "server/social-signin/connect.js": "userId" };
   for (const [file, id] of Object.entries(removals)) {
     const text = app(file);
     assert.match(text, /import \{ removePersonalData \} from '\.\.\/profile\/meteor'/, file);
@@ -273,7 +273,7 @@ test("privacy: removed with the account, never published, not in a team export",
     .filter((file) => /Meteor\.users\.removeAsync\(/.test(readFileSync(new URL(file, server), "utf8")))
     .map((file) => `server/${file}`)
     .sort();
-  assert.deepEqual(removers, ["server/account-data/meteor.js", "server/account-data/register.mjs", "server/methods/creative-slates.js", "server/methods/kept-native-slate.js", "server/methods/organizations.js", "server/methods/team-member-slates.js", "server/methods/users.js", "server/roster/meteor.js", "server/social-signin/connect.js"],
+  assert.deepEqual(removers, ["server/account-data/meteor.js", "server/account-data/register.mjs", "server/methods/creative-slates.js", "server/methods/kept-native-slate.js", "server/methods/team-member-slates.js", "server/methods/users.js", "server/roster/meteor.js", "server/social-signin/connect.js"],
     "a new path that removes accounts must remove About you too (or be a just-made guest)");
   // the guests a person was before they signed in end with their account: About you is one of the steps, and the guest's
   // row goes only after every step is done (account-data/guests.mjs)

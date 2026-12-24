@@ -4,7 +4,6 @@
 // methods.js
 import { Random } from 'meteor/random'
 import { Meteor } from 'meteor/meteor'
-import { Accounts } from 'meteor/accounts-base'
 import { check, Match } from 'meteor/check'
 import { getSharerName } from './users'
 import { guestSharerName } from '../common/sharer-name.mjs'
@@ -13,7 +12,6 @@ import { guestIdOf } from '../common/guest-id.mjs'
 import { recordGuestAdmission } from './guest-admission.mjs'
 import { refundBalance } from './wallet'
 import { removeAccountAfterRefund } from '../wallet-stripe.mjs'
-import { endProForRemoval, PRO_END_FAILED } from './pro'
 import { endBusinessForRemoval, BUSINESS_END_FAILED } from './business'
 import CONSTANTS from '../../imports/api/common/constants'
 import {
@@ -22,32 +20,25 @@ import {
   Permissions,
   Slates,
   ArchivedSlates,
-  Messages,
   Wallets,
-  SlateSnapshots,
   SlateApiTokens,
 } from '../../imports/api/common/models'
 import AuthManager from '../../imports/api/common/AuthManager'
-import { removePersonalData } from '../profile/meteor'
 import { audit } from '../audit/recorder.mjs'
-import { removeIntegrationsOfAccount } from '../integrations/meteor'
-import { removeAccountRows } from './account-rows'
-import { forgetGrowthOf } from '../growth/meteor'
-import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
+import { releaseUploadsOfSlates } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { removalHooks } from '../removal-hooks.mjs'
 import { projectsCore } from '../projects/meteor'
 import { endTeamRoles } from '../teams/end-roles-meteor'
 import { canReadSlate } from '../common/slate-access'
 import { ownsTeam } from '../common/team-person'
-import { purgeTrashOf } from '../trash/meteor'
+import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
 import { keepPublishedDecks } from './published-deck-meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
 import { multiTeam } from '../teams/store'
 import { classroomRefusal, isStudentAccount } from '../../imports/api/common/classroom.mjs'
-import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
 const method = {}
@@ -119,16 +110,15 @@ async function cancellationImplications(user) {
   const mySlates = await Slates.find({ userId: user._id, orgId: user.orgId }).countAsync()
   const myOtherSlates = await Slates.find({ userId: user._id, orgId: { $ne: user.orgId } }).countAsync()
   const orgOwner = await Meteor.users.findOneAsync(ownerSelector(user.orgId), { fields: { profile: 1, emails: 1 } })
-  // What deleting the team would end first, for its owner only: the same checks the delete runs
-  // (refundBalance, endBusinessForRemoval, endProForRemoval), so the dialog names only what applies.
+  // What deleting the team would end first, for its owner only: the same checks the delete runs (refundBalance of the
+  // team's balance, endBusinessForRemoval), so the dialog names only what applies. Their own balance and Pro stay.
   let ends = null
   if (await ownsTeam(user._id, user.orgId)) {
     const org = await Organizations.findOneAsync({ _id: user.orgId }, { fields: { business: 1 } })
     const business = org?.business
     ends = {
-      balance: (await hasBalance(`org:${user.orgId}`)) || (await hasBalance(`user:${user._id}`)),
-      business: business?.source === 'stripe' && Boolean(business.subscriptionId) && !ENDED.includes(business.stripeStatus),
-      pro: Boolean(user.pro?.subscriptionId) && !ENDED.includes(user.pro.status),
+      balance: await hasBalance(`org:${user.orgId}`),
+      business: business?.source === 'stripe' && Boolean(business.subscriptionId) && !ENDED.includes(business.stripeStatus) && !business.endedForRemovalAt,
     }
   }
   // an owner in other teams too deletes only this team (deleteTeamOnly); their account stays
@@ -167,85 +157,10 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
   const user = await Meteor.userAsync()
   if (user?.orgId && (await ownsTeam(user._id, user.orgId))) {
     const implications = await cancellationImplications(user)
-    if (implications.otherUsers === 0 && implications.otherSlates === 0 && await inOtherTeams(user)) {
-      return deleteTeamOnly(user)
-    }
-    if (implications.otherUsers === 0 && implications.otherSlates === 0) {
-      // Team and personal balances go back to the card first, then the owner's Slatebox Pro
-      // ends; if either fails, nothing is removed (a failed refund leaves Pro on).
-      await removeAccountAfterRefund({
-        refund: async () => { await refundBalance('org:' + user.orgId); await refundBalance('user:' + user._id) },
-        endPro: async () => {
-          await endBusinessForRemoval(user.orgId).catch(() => { throw new Meteor.Error('business-end-failed', BUSINESS_END_FAILED) })
-          return endProForRemoval(user).catch(() => { throw new Meteor.Error('pro-end-failed', PRO_END_FAILED) })
-        },
-        remove: async () => true,
-      }).catch(error => { throw error instanceof Meteor.Error ? error : new Meteor.Error('refund-failed', error.message) })
-      // a student's account: what they touched of others' says so first, with no name (roster/student-marks.mjs)
-      if (isStudentAccount(user)) await markTouchedBy(user._id)
-      // the class slates it only holds for someone who left a school's roster are not its own: never deleted with it
-      await releaseHeldSlates(user._id)
-      // The team's log keeps its end, and each slate that went with it, until its entries expire.
-      const team = await Organizations.findOneAsync({ _id: user.orgId }, { fields: { name: 1 } })
-      const going = await Slates.find({ userId: user._id, orgId: user.orgId }, { fields: { _id: 1, shareId: 1, 'options.name': 1 } }).fetchAsync()
-      for (const slate of going) {
-        await audit.record({ action: 'slate.deleted', orgId: user.orgId, target: { type: 'slate', id: slate.shareId || slate._id, name: slate.options?.name || 'Untitled slate' }, slateId: slate.shareId || slate._id, details: { reason: 'team deleted' } })
-      }
-      await audit.record({ action: 'team.deleted', orgId: user.orgId, target: { type: 'team', id: user.orgId, name: team?.name } })
-      // their integrations and sign-ins (revoked at each vendor first), before their slates go
-      await removeIntegrationsOfAccount(user._id)
-
-      // Every slate of theirs: the team's and any outside it (Team settings lists both as removed),
-      // with its sharing and comments
-      await releaseUploadsOfSlates({ userId: user._id })
-      // every agent's suggestions on them, the owner's own included
-      await removeSuggestionsOfSlates({ userId: user._id })
-      // each recorded as deleted for good first (a page still open never makes one again), then everything held by its
-      // id (deleted-slates/core.mjs removeForGood)
-      await deleteSlatesForGood({ userId: user._id })
-      await SlateSnapshots.removeAsync({ userId: user._id })
-      // The owner's projects go by the project rule: what is left of theirs is deleted, everyone
-      // else's slates go back to them; their shares in other projects end.
-      await projectsCore.personGone(user._id)
-      // what they left in the trash goes for good now, not in 30 days (server/trash)
-      await purgeTrashOf(user._id)
-
-      await GuestViews.removeAsync({ slateOrgId: user.orgId })
-
-      await Organizations.removeAsync({ _id: user.orgId })
-      // what enterprise code keeps of the team (training evidence reports and their recurring sends)
-      await removalHooks.teamRemoved(user.orgId)
-
-      await Messages.removeAsync({ userId: user._id })
-
-      // About you: every fact they kept and their personalization switches
-      await removePersonalData(user._id)
-      // their tokens, presentations, AI keys and choices and passkeys, as users.delete does
-      await removeAccountRows(user._id)
-      // what the growth funnel and the tips kept for the account, while it can still be read
-      await forgetGrowthOf(user._id)
-
-      // As users.delete does: Meteor Accounts closes every connection watching a removed login
-      // token, so the result never reached Team settings. Release only this connection's
-      // observer so it receives the result, then sign it out.
-      const { connection } = this
-      const token = connection && Accounts._getLoginToken(connection.id)
-      if (token) Accounts._setLoginToken(user._id, connection, null)
-      try {
-        await Meteor.users.removeAsync({ _id: user._id })
-      } catch (error) {
-        if (token) Accounts._setLoginToken(user._id, connection, token)
-        throw error
-      }
-      if (connection) await this.setUserId(null)
-      // their uploaded files, in the background (upload-removal.js)
-      await removeUploadsOfAccount(user)
-
-      return {
-        success: true,
-        reason: `Your team, slates, and account have all been completely removed. Thanks for trying Slatebox!`,
-      }
-    }
+    // Deleting a team never deletes its owner's account (2026-12-24), in other teams or not, also when an older open page
+    // said it would: the team, its balance (refunded), Business and the owner's slates in it end (deleteTeamOnly). The
+    // account goes only by its own Delete account in Profile (users.delete), which works once they are in no team.
+    if (implications.otherUsers === 0 && implications.otherSlates === 0) return deleteTeamOnly(user)
     return {
       success: false,
       reason: `You still have ${implications.otherUsers} team members and ${implications.otherSlates} slates for those team members that need to be removed prior to deleting your team account.`,
@@ -257,15 +172,9 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
   }
 }
 
-// Whether the owner is in other teams too (server/teams): deleting this team then ends only this team.
-async function inOtherTeams(user) {
-  const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
-  return activeMemberships(person).some((m) => m.orgId !== user.orgId)
-}
-
-// The owner of this team who is in other teams too deletes it: the team, its balance (refunded) and
-// Slatebox Business, and the slates they own in it, end; their account, Slatebox Pro, other teams,
-// personal slates and everything about them stay. Their current team moves to another of theirs.
+// The owner deletes the team: the team, its balance (refunded) and Slatebox Business, and the slates they own in it, end;
+// their account, Slatebox Pro, own balance, other teams, slates outside it and everything about them stay. Their current
+// team moves to another of theirs, or they are in none (leaveUpdate).
 async function deleteTeamOnly(user) {
   const orgId = user.orgId
   await removeAccountAfterRefund({
@@ -273,6 +182,8 @@ async function deleteTeamOnly(user) {
     endPro: async () => endBusinessForRemoval(orgId).catch(() => { throw new Meteor.Error('business-end-failed', BUSINESS_END_FAILED) }),
     remove: async () => true,
   }).catch(error => { throw error instanceof Meteor.Error ? error : new Meteor.Error('refund-failed', error.message) })
+  // the class slates they only hold in this team for someone who left a school's roster are not theirs: never deleted
+  await releaseHeldSlates(user._id, { orgId })
   const team = await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } })
   const going = await Slates.find({ userId: user._id, orgId }, { fields: { _id: 1, shareId: 1, 'options.name': 1 } }).fetchAsync()
   for (const slate of going) {
@@ -298,7 +209,8 @@ async function deleteTeamOnly(user) {
   await Meteor.users.rawCollection().updateOne({ _id: user._id }, leave.modifier)
   await Organizations.removeAsync({ _id: orgId })
   await removalHooks.teamRemoved(orgId)
-  return { success: true, reason: `The team and your slates in it are removed. Your account and your other teams stay.`, teamOnly: true }
+  const stays = leave.next ? 'Your account and your other teams stay.' : 'Your account stays. To delete it too, open Profile and choose Delete account.'
+  return { success: true, reason: `The team and your slates in it are removed. ${stays}`, teamOnly: true }
 }
 
 async function guestOwnerName(slate) {

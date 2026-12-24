@@ -350,8 +350,10 @@ export const BUSINESS_END_FAILED = 'We could not end your team\'s Slatebox Busin
 export async function endBusinessForRemoval(orgId) {
   const org = await Organizations.findOneAsync({ _id: orgId }, { fields: { business: 1 } })
   const business = org?.business
-  if (business?.source !== 'stripe' || !business.subscriptionId || ['canceled', 'incomplete_expired'].includes(business.stripeStatus)) return false
+  // endedForRemovalAt: ended by an earlier try that stopped before the team was removed, so ended once, not twice
+  if (business?.source !== 'stripe' || !business.subscriptionId || business.endedForRemovalAt || ['canceled', 'incomplete_expired'].includes(business.stripeStatus)) return false
   await stripeClient().subscriptions.cancel(business.subscriptionId, { invoice_now: false, prorate: false }, { idempotencyKey: `business-team-removed:${business.subscriptionId}` })
+  await Organizations.updateAsync({ _id: orgId, 'business.subscriptionId': business.subscriptionId }, { $set: { 'business.endedForRemovalAt': new Date() } })
   await Audit.insertAsync({ type: 'business-ended-team-removed', orgId, subscriptionId: business.subscriptionId, created: Date.now() })
   return true
 }

@@ -33,7 +33,12 @@ const WAYS = {
   'their own delete': { more: {}, go: () => meteor.call('users.delete', { userId: 'sam', connection }) },
   // (removing someone from a team deletes only an account the invitation made, nobody ever signed in to and that owns nothing)
   'an admin removes an invitation never accepted': { more: { orgId: 'team1', teams: [team], emails: [{ address: 'Sam@Example.com', verified: false }, { address: 'sam@work.example', verified: false }], neverUsed: { madeBy: 'invitation', orgId: 'team1', at: new Date(0) } }, go: () => meteor.call('organizations.removeMember', { userId: 'boss' }, 'sam') },
-  'their team is deleted': { more: { orgId: 'team1', isOrgOwner: true, teams: [{ ...team, owner: true }] }, alone: true, go: () => meteor.call('organizations.delete', { userId: 'sam', connection }) },
+  // deleting the team keeps the account (1224); its own delete afterwards takes the copies
+  'their team is deleted, then their own delete': { more: { orgId: 'team1', isOrgOwner: true, teams: [{ ...team, owner: true }] }, alone: true, go: async () => {
+    assert.equal((await meteor.call('organizations.delete', { userId: 'sam', connection })).teamOnly, true)
+    assert.ok(await db.users.findOne({ _id: 'sam' }), 'the account stays with the team gone')
+    return meteor.call('users.delete', { userId: 'sam', connection })
+  } },
 }
 
 async function world({ more, alone }) {

@@ -32,7 +32,11 @@ beforeEach(async () => {
 })
 
 test('deleting the team of whoever has the class deletes their own slates, never the ones they hold', async () => {
-  await meteor.call('organizations.delete', { userId: 'sam' })
+  // one they hold in another team of theirs stays with them: only this team's are given up
+  await db.slates.insertOne({ _id: 'held3', shareId: 'held3', userId: 'sam', orgId: 'team2', heldOwnerId: 'jordan', held, options: { name: 'Elsewhere' } })
+  assert.equal((await meteor.call('organizations.delete', { userId: 'sam' })).teamOnly, true)
+  assert.ok(await db.users.findOne({ _id: 'sam' }), 'their account stays')
+  assert.equal((await db.slates.findOne({ _id: 'held3' }))?.userId, 'sam')
   assert.equal(await db.slates.findOne({ _id: 'own' }), null, 'their own goes')
   const kept = await db.slates.findOne({ _id: 'held1' })
   assert.deepEqual([kept?.userId, kept?.heldOwnerId], ['rosterholder-conn1', 'jordan'], 'kept, with the roster\'s holder until the next sync')

@@ -13,6 +13,7 @@
 // Which sections a person sees, the name rule and the delete copy live in
 // components/teams/team-settings-model.mjs. ?section=<id> opens a section.
 import React from 'react'
+import { sayAfterReload } from '../common/after-reload-message.mjs'
 import { Meteor } from 'meteor/meteor'
 import { educationActive } from '../../api/education/entitlement.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -197,6 +198,8 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
     try {
       const out = await Meteor.callAsync(CONSTANTS.methods.organizations.delete)
       if (out?.success) {
+        // what was removed and what stays, on the next page (Main.jsx shows it once)
+        if (out.reason) sayAfterReload(window.sessionStorage, out.reason)
         window.location.href = '/'
         return
       }
@@ -228,7 +231,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
       {/* a form, so Enter deletes too, but only once the name is typed (remove checks it) */}
       <Dialog open={open} onClose={close} maxWidth="sm" fullWidth aria-labelledby="delete-team-title" aria-describedby="delete-team-body"
         PaperProps={{ component: 'form', onSubmit: remove, noValidate: true }}>
-        <DialogTitle id="delete-team-title">Delete {teamName} and your account?</DialogTitle>
+        <DialogTitle id="delete-team-title">Delete {teamName}?</DialogTitle>
         <DialogContent id="delete-team-body">
           {plan.state === 'ready' && (
             <Box sx={{ display: 'grid', gap: 1.5 }}>
@@ -237,6 +240,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
                 <Box component="ul" sx={{ m: 0, pl: 2.5 }}>{plan.removed.map((l) => <Typography component="li" variant="body2" key={l}>{l}</Typography>)}</Box>
               </Box>
               {plan.kept && <Typography variant="body2" data-delete-kept="">{plan.kept}</Typography>}
+              {plan.account && <Typography variant="body2" color="text.secondary" data-delete-account-where="">{plan.account}</Typography>}
               {plan.first.length > 0 && (
                 <Box>
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>Before anything is removed</Typography>
@@ -253,7 +257,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={close} disabled={busy}>Cancel</Button>
           <Button color="error" variant="contained" disableElevation sx={dangerButton} type="submit" disabled={busy || !ready} data-team-delete-confirm="">
-            {busy ? 'Deleting…' : `Delete ${noun} and account`}
+            {busy ? 'Deleting…' : `Delete ${noun}`}
           </Button>
         </DialogActions>
       </Dialog>

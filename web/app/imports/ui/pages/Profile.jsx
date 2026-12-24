@@ -422,7 +422,10 @@ export default function Profile() {
                     {canLeaveTeam() && (
                       <>&nbsp;Leave the team first, then delete your account here.</>
                     )}
-                    {!canLeaveTeam() && (AuthManager.userHasClaim(Meteor.userId(), [
+                    {Meteor.user()?.isOrgOwner && (
+                      <>&nbsp;Delete your team in Team settings first (your account stays), then delete your account here.</>
+                    )}
+                    {!canLeaveTeam() && !Meteor.user()?.isOrgOwner && (AuthManager.userHasClaim(Meteor.userId(), [
                       CONSTANTS.claims.admin._id,
                     ]) ? (
                       <>

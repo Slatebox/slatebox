@@ -58,32 +58,39 @@ test('danger zone: only the owner deletes, only once no one else is left, and th
   const ends = { balance: true, business: true, pro: true }
   const ready = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 3, ends }, owner: true, teamName: 'SBTEST' })
   assert.equal(ready.state, 'ready')
-  assert.deepEqual(ready.removed, ['The team SBTEST.', 'Your 3 slates in it.', 'Your Slatebox account. You are signed out and cannot sign in with it again.'])
-  assert.ok(ready.first.some((l) => /balance .* back to the card/.test(l)))
+  // the team and the slates that go, counted, in advance; the account stays (2026-12-24), and they are told where it goes
+  assert.deepEqual(ready.removed, ['The team SBTEST.', 'Your 3 slates in it, private ones too.'])
+  assert.equal(ready.kept, 'Your account stays, and you are in no team afterwards.')
+  assert.equal(ready.account, 'To delete your account too, choose Delete account in Profile afterwards.')
+  assert.ok(ready.first.some((l) => /team balance goes back to the card/.test(l)))
   assert.ok(ready.first.some((l) => /Slatebox Business .* ends at once, with no refund/.test(l)))
-  assert.ok(ready.first.some((l) => /Slatebox Pro ends at once/.test(l)))
+  assert.ok(!ready.first.some((l) => /Pro/.test(l)), 'their Slatebox Pro is theirs: it stays with the account')
   assert.equal(ready.safety, 'If any of this fails, nothing is removed.')
-  // no balance, no Business, no Pro (a free team on Cloud, or a server without payments): no lines
-  for (const none of [undefined, null, { balance: false, business: false, pro: false }]) {
+  for (const line of [...ready.removed, ready.kept, ...ready.first, ...ready.lines]) assert.doesNotMatch(line, /signed out|account\. You|account is gone/)
+  // no balance, no Business (a free team on Cloud, or a server without payments): no lines
+  for (const none of [undefined, null, { balance: false, business: false, pro: true }]) {
     const plain = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 1, ends: none }, owner: true, teamName: 'SBTEST' })
     assert.deepEqual(plain.first, [])
     assert.equal(plain.safety, null)
   }
-  // each line only where it applies
-  const proOnly = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 0, ends: { pro: true } }, owner: true, teamName: 'SBTEST' })
-  assert.deepEqual(proOnly.first, ['Your Slatebox Pro ends at once, with no refund for the current period.'])
   const businessOnly = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 0, ends: { business: true } }, owner: true, teamName: 'SBTEST' })
   assert.equal(businessOnly.first.length, 1)
   assert.match(businessOnly.first[0], /Slatebox Business for the team ends/)
-  // slates outside the team are named: the delete does not remove them, and no one can open them after
+  // slates outside the team stay with the account, and the window says so
   const outside = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 2, myOtherSlates: 1 }, owner: true, teamName: 'SBTEST' })
+  assert.equal(outside.kept, 'Your account stays, with your 1 slate outside the team, and you are in no team afterwards.')
   const none = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 0 }, owner: true, teamName: 'SBTEST' })
-  assert.ok(!none.removed.some((l) => /0 slates/.test(l)), 'no "Your 0 slates" line')
-  assert.match(outside.removed[3], /Your 1 slate outside the team: no one can open it once your account is gone/)
+  assert.deepEqual(none.removed, ['The team SBTEST.', 'None of your slates: you have none in it.'])
+  const room = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 1 }, owner: true, teamName: 'Room 4', noun: 'classroom', people: 'students' })
+  assert.deepEqual([room.removed, room.kept], [['The classroom Room 4.', 'Your 1 slate in it, private ones too.'], 'Your account stays, and you are in no classroom afterwards.'])
   // the check failed: say so (the page offers a retry), never "checking" forever
   assert.equal(deleteTeamState({ implications: null, failed: true, owner: true, teamName: 'SBTEST' }).state, 'failed')
-  // nothing anywhere calls the team "your account" alone (the old copy said deleting the team deleted "your account")
-  for (const line of [...ready.removed, ...ready.first, ...ready.lines]) assert.doesNotMatch(line, /Once you delete your account/)
+  // the window and its button name the team only
+  const page = app('imports/ui/pages/TeamSettings.jsx')
+  assert.match(page, /<DialogTitle id="delete-team-title">Delete \{teamName\}\?<\/DialogTitle>/)
+  assert.match(page, /\{busy \? 'Deleting…' : `Delete \$\{noun\}`\}/)
+  assert.doesNotMatch(page, /and your account\?|and account`/)
+  assert.match(page, /\{plan\.account && <Typography[^>]*data-delete-account-where="">\{plan\.account\}<\/Typography>\}/)
 })
 
 test('typed confirmation: the exact team name', () => {
@@ -106,13 +113,15 @@ test('the page keeps the same server paths and checks, and links the pages it do
   assert.ok(/out\?\.success/.test(page) && page.indexOf('out?.success') < page.indexOf("window.location.href = '/'"))
   assert.match(page, /const ready = confirmsName\(typed, teamName\)/)
   assert.match(page, /if \(busy \|\| !ready\) return/)
-  // and the server delivers that answer: like users.delete, it releases this connection's login
-  // observer before removing the owner, so the result is not lost with the closed connection
+  // what was removed and what stays, said on the next page
+  assert.match(page, /if \(out\.reason\) sayAfterReload\(window\.sessionStorage, out\.reason\)\n {8}window\.location\.href = '\/'/)
+  // and the server never removes the account here: every delete is the team only (deleteTeamOnly), also when an older
+  // open page said the account would go too
   const orgs = app('server/methods/organizations.js')
   const del = orgs.slice(orgs.indexOf('method[CONSTANTS.methods.organizations.delete]'), orgs.indexOf('async function admitSlateGuest'))
   assert.match(del, /async function deleteOrganization\(\)/)
-  assert.ok(del.indexOf('Accounts._setLoginToken(user._id, connection, null)') < del.indexOf('Meteor.users.removeAsync({ _id: user._id })'))
-  assert.match(del, /if \(connection\) await this\.setUserId\(null\)/)
+  assert.doesNotMatch(del, /Meteor\.users\.remove|users\.removeAsync|_setLoginToken|setUserId|endProForRemoval|refundBalance\('user:/)
+  assert.match(del, /if \(implications\.otherUsers === 0 && implications\.otherSlates === 0\) return deleteTeamOnly\(user\)/)
   // the owner-only, no-one-else-left rule is unchanged
   assert.match(del, /if \(user\?\.orgId && \(await ownsTeam\(user\._id, user\.orgId\)\)\)/)
   assert.match(del, /implications\.otherUsers === 0 && implications\.otherSlates === 0/)
@@ -142,13 +151,13 @@ test('the delete check names only what applies, from the same rules the delete r
   const orgs = app('server/methods/organizations.js')
   const fn = orgs.slice(orgs.indexOf('async function cancellationImplications'), orgs.indexOf('method[CONSTANTS.methods.organizations.getCancellationImplications]'))
   assert.match(orgs, /const ENDED = \['canceled', 'incomplete_expired'\]/)
-  assert.match(fn, /business\?\.source === 'stripe' && Boolean\(business\.subscriptionId\) && !ENDED\.includes\(business\.stripeStatus\)/)
-  assert.match(fn, /Boolean\(user\.pro\?\.subscriptionId\) && !ENDED\.includes\(user\.pro\.status\)/)
+  assert.match(fn, /business\?\.source === 'stripe' && Boolean\(business\.subscriptionId\) && !ENDED\.includes\(business\.stripeStatus\) && !business\.endedForRemovalAt/)
+  assert.match(fn, /balance: await hasBalance\(`org:\$\{user\.orgId\}`\),/, 'the team\'s balance only: their own stays with the account')
+  assert.doesNotMatch(fn, /pro:/, 'their Pro stays')
   assert.match(fn, /if \(await ownsTeam\(user\._id, user\.orgId\)\)/) // only the owner is told about balances, Business and Pro
   assert.match(fn, /Slates\.find\(\{ userId: user\._id, orgId: user\.orgId \}\)/) // the slates the delete removes
-  // and they match what endBusinessForRemoval and endProForRemoval skip
-  assert.match(app('server/methods/business.js'), /\['canceled', 'incomplete_expired'\]\.includes\(business\.stripeStatus\)/)
-  assert.match(app('server/methods/pro.js'), /\['canceled', 'incomplete_expired'\]\.includes\(user\.pro\.status\)/)
+  // and they match what endBusinessForRemoval skips: also what an earlier try that stopped part way ended already
+  assert.match(app('server/methods/business.js'), /business\.endedForRemovalAt \|\| \['canceled', 'incomplete_expired'\]\.includes\(business\.stripeStatus\)/)
 })
 
 // ---- single sign-on, SCIM and the activity log without Business ------------------------------

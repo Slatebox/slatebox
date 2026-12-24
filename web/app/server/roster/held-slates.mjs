@@ -147,12 +147,14 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
    * An account is about to be deleted: the held slates it owns for a class are not its own, so they are not deleted with
    * it. They go to `placeholder(row)` (the roster's holder id) until the next sync gives them to whoever has the class.
    */
-  async function release(userId, placeholder) {
+  // orgId: only those in that team (its owner deletes the team and keeps the account: organizations.js deleteTeamOnly)
+  async function release(userId, placeholder, { orgId } = {}) {
     const out = new Map()
-    for (const one of await slates.find({ userId, heldOwnerId: { $exists: true } }, { projection: { _id: 1, held: 1 } }).toArray()) out.set(one._id, placeholder(one.held))
+    const inTeam = typeof orgId === 'string' && orgId ? { orgId } : {}
+    for (const one of await slates.find({ userId, heldOwnerId: { $exists: true }, ...inTeam }, { projection: { _id: 1, held: 1 } }).toArray()) out.set(one._id, placeholder(one.held))
     for (const [_id, to] of out) await slates.updateOne({ _id, userId }, { $set: { userId: to }, $inc: { sharingRevision: 1 } })
     if (slateTrash) {
-      for (const one of await slateTrash.find({ userId, heldOwnerId: { $exists: true } }, { projection: { _id: 1, held: 1 } }).toArray()) {
+      for (const one of await slateTrash.find({ userId, heldOwnerId: { $exists: true }, ...inTeam }, { projection: { _id: 1, held: 1 } }).toArray()) {
         const to = placeholder(one.held)
         await slateTrash.updateOne({ _id: one._id, userId }, { $set: { userId: to, 'slate.userId': to } })
       }

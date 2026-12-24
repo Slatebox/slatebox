@@ -66,13 +66,13 @@ async function freshMember(browser, label) {
   return { context, page, email }
 }
 
-// Removes everything the member made: the team (ends Business and Pro, removes the account), or the account alone.
+// Removes everything the member made: the team (ends Business; the account stays), then the account (ends Pro).
 async function cleanup(member) {
   if (!member) return
   const { page } = member
   const user = await page.evaluate(() => window.Meteor.user()).catch(() => null)
   if (user?.orgId && user.isOrgOwner) await call(page, 'organizations.delete')
-  else await call(page, 'users.delete', {})
+  await call(page, 'users.delete', {})
   await member.context.close().catch(() => {})
 }
 

@@ -74,10 +74,11 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
 /**
  * What the danger zone says and allows, from organizations.getCancellationImplications and who
  * is asking. organizations.delete removes the team only when no other member is left, and with it
- * the owner's slates in the team and the owner's account; balances are refunded and Business and
- * Pro end first, and if any of that fails nothing is removed (server/methods/organizations.js).
- * implications.ends says which of those apply to this owner (the server runs the delete's own
- * checks), so the dialog never claims a balance, Business or Pro the person does not have.
+ * the owner's slates in the team; the team's balance is refunded and Business ends first, and if
+ * either fails nothing is removed. The owner's account always stays (server/methods/organizations.js
+ * deleteTeamOnly): it goes only by Delete account in Profile, once they are in no team.
+ * implications.ends says which of those apply (the server runs the delete's own checks), so the
+ * dialog never claims a balance or Business the team does not have.
  *   → { state: 'loading' | 'failed' | 'not-owner' | 'members-left' | 'ready', lines, ... }
  */
 export function deleteTeamState({ implications, failed = false, owner, teamName, noun = 'team', people = 'members' }) {
@@ -98,38 +99,23 @@ export function deleteTeamState({ implications, failed = false, owner, teamName,
     }
   }
   const mine = implications.mySlates ?? 0
-  // an owner in other teams too (server/teams): only this team and their slates in it go
-  if (implications.otherTeams > 0) {
-    const ends = implications.ends ?? {}
-    const first = []
-    if (ends.balance) first.push(`Money left in the ${noun} balance goes back to the card it was paid with.`)
-    if (ends.business) first.push(`Slatebox Business for the ${noun} ends at once, with no refund for the current period.`)
-    return {
-      state: 'ready',
-      removed: [`The ${noun} ${teamName}.`, ...(mine > 0 ? [`Your ${count(mine, 'slate', 'slates')} in it.`] : [])],
-      kept: `Your account and your ${count(implications.otherTeams, `other ${noun}`, `other ${noun}s`)} stay as they are.`,
-      first,
-      lines: [`No other ${people} or their slates are left, so you can delete the ${noun}. This cannot be undone.`],
-      safety: first.length ? 'If any of this fails, nothing is removed.' : null,
-    }
-  }
-  const removed = [
-    `The ${noun} ${teamName}.`,
-    ...(mine > 0 ? [`Your ${count(mine, 'slate', 'slates')} in it.`] : []),
-    'Your Slatebox account. You are signed out and cannot sign in with it again.',
-  ]
   const outside = implications.myOtherSlates ?? 0
-  if (outside > 0) {
-    removed.push(`Your ${count(outside, 'slate', 'slates')} outside the ${noun}: no one can open ${outside === 1 ? 'it' : 'them'} once your account is gone.`)
-  }
+  const teams = implications.otherTeams ?? 0
   const ends = implications.ends ?? {}
   const first = []
-  if (ends.balance) first.push(`Money left in the ${noun} balance or your own goes back to the card it was paid with.`)
+  if (ends.balance) first.push(`Money left in the ${noun} balance goes back to the card it was paid with.`)
   if (ends.business) first.push(`Slatebox Business for the ${noun} ends at once, with no refund for the current period.`)
-  if (ends.pro) first.push('Your Slatebox Pro ends at once, with no refund for the current period.')
+  const keptSlates = outside > 0 ? `, with your ${count(outside, 'slate', 'slates')} outside the ${noun}` : ''
   return {
     state: 'ready',
-    removed,
+    removed: [`The ${noun} ${teamName}.`, mine > 0 ? `Your ${count(mine, 'slate', 'slates')} in it, private ones too.` : 'None of your slates: you have none in it.'],
+    kept: teams > 0
+      ? `Your account and your ${count(teams, `other ${noun}`, `other ${noun}s`)} stay as they are${keptSlates}.`
+      : `Your account stays${keptSlates}, and you are in no ${noun} afterwards.`,
+    // where the account goes too, if they want that: Profile's Delete account, which works once they are in no team
+    account: teams > 0
+      ? `To delete your account too, leave or delete your other ${teams === 1 ? noun : `${noun}s`} first, then choose Delete account in Profile.`
+      : 'To delete your account too, choose Delete account in Profile afterwards.',
     first,
     lines: [`No other ${people} or their slates are left, so you can delete the ${noun}. This cannot be undone.`],
     safety: first.length ? 'If any of this fails, nothing is removed.' : null,

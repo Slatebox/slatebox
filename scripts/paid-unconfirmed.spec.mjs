@@ -62,7 +62,10 @@ async function cleanup(member) {
   await page.evaluate(({ email, password }) => (window.Meteor.userId() ? null : new Promise((resolve, reject) => window.Meteor.loginWithPassword(email, password, err => (err ? reject(new Error(err.reason || err.message)) : resolve())))), { email: member.email, password: member.password })
   await page.waitForFunction(() => Boolean(window.Meteor.user()), null, { timeout: 30000 })
   const user = await page.evaluate(() => window.Meteor.user())
-  const gone = user?.orgId && user.isOrgOwner ? await call(page, 'organizations.delete') : await call(page, 'users.delete', {})
+  // deleting the team keeps the account (organizations.delete): then the account's own delete
+  const team = user?.orgId && user.isOrgOwner ? await call(page, 'organizations.delete') : null
+  expect(team?.thrown ? team : null, 'the team is deleted').toBeNull()
+  const gone = await call(page, 'users.delete', {})
   expect(gone?.thrown ? gone : null, 'the account is deleted').toBeNull()
   await member.context.close().catch(() => {})
 }

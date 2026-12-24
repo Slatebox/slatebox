@@ -63,8 +63,9 @@ async function member(label) {
 async function cleanup(who) {
   if (!who) return
   const user = await who.page.evaluate(() => window.Meteor.user()).catch(() => null)
+  // deleting the team keeps the account (organizations.delete): then the account's own delete
   if (user?.orgId && user.isOrgOwner) await call(who.page, 'organizations.delete')
-  else await call(who.page, 'users.delete', {})
+  await call(who.page, 'users.delete', {})
   await who.context.close().catch(() => {})
 }
 
