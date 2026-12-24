@@ -47,6 +47,7 @@ export async function deleteAccountOn(page) {
   if (page.isClosed() || cleaned.has(page)) return null
   cleaned.add(page)
   const result = await page.evaluate(inBrowser(removeAccount)).catch(() => null)
+  if (/offline|no answer/.test(result?.kept)) console.log(`clean-up: account ${result.id} left behind: ${result.kept}`)
   if (result && process.env.SLATEBOX_CLEANUP_LOG) appendFileSync(process.env.SLATEBOX_CLEANUP_LOG, JSON.stringify(result) + '\n')
   return result
 }
@@ -79,6 +80,24 @@ export function inBrowser(remove) {
     const meteor = window.Meteor
     if (!meteor?.userId?.()) return null
     const id = meteor.userId()
+    const pause = () => new Promise(resolve => { setTimeout(resolve, 100) })
+    // An offline tab's question waits for a connection that may never come, and the walk with it: 5 s offline is the
+    // end of it. A connected page has 20 s for each answer (a busy server deletes slowly, and the account must go).
+    const offline = () => window.navigator?.onLine === false || meteor.status?.().connected === false
+    for (let i = 0; i < 50 && offline(); i++) await pause()
+    if (offline()) return { id, deleted: false, kept: 'offline for 5 s' }
+    const ask = (name, ...args) => new Promise((resolve, reject) => {
+      let over = false
+      meteor.callAsync(name, ...args).then(resolve, reject).finally(() => { over = true })
+      ;(async () => {
+        for (let i = 0, away = 0; i < 200 && !over; i++) {
+          await pause()
+          away = offline() ? away + 1 : 0
+          if (away >= 50) return reject({ error: 'offline for 5 s' })
+        }
+        reject({ error: 'no answer in 20 s' })
+      })()
+    })
     // The account's own fields (isAnonymous, emails) arrive with the 'me' publication.
     const me = await new Promise(resolve => {
       const handle = meteor.subscribe('me', { onReady: () => resolve(handle), onStop: () => resolve(null) })
@@ -87,13 +106,13 @@ export function inBrowser(remove) {
     // The address comes with the sign-in itself: on a page just opened, 'me' can be ready before it, and an account with
     // no address yet looks like a person's ('not disposable', left behind: 2026-12-18). 5 s at most, then it is kept.
     const known = (user) => user?.isAnonymous === true || Boolean(user?.emails?.length)
-    for (let i = 0; i < 50 && (meteor.loggingIn?.() || (meteor.user?.() && !known(meteor.user()))); i++) await new Promise(resolve => { setTimeout(resolve, 100) })
+    for (let i = 0; i < 50 && (meteor.loggingIn?.() || (meteor.user?.() && !known(meteor.user()))); i++) await pause()
     const user = meteor.user?.()
     me?.stop()
     if (!user) return { id, deleted: false, kept: 'no account (already deleted)' }
     const address = user?.emails?.[0]?.address || ''
     if (user?.isAnonymous !== true && !/\.invalid$/i.test(address)) return { id, deleted: false, kept: 'not disposable' }
-    return { id, ...(await removeFn((name, ...args) => meteor.callAsync(name, ...args))) }
+    return { id, ...(await removeFn(ask)) }
   }})(${remove})`
 }
 

@@ -140,6 +140,24 @@ test('the page script is self-contained: a guest is removed through Meteor.callA
   assert.equal(real.state.calls.length, 0, 'nothing is called for a kept account')
 })
 
+test('a tab that is offline, goes offline while it asks, or gets no answer: the clean-up ends, and says the account stayed', { timeout: 30000 }, async () => {
+  const run = async ({ onLine = true, connected = true, during = () => {}, answers = false }) => {
+    const calls = [], navigator = { onLine }, status = { connected }
+    const Meteor = {
+      userId: () => 'u1', user: () => ({ isAnonymous: true }), status: () => status,
+      subscribe: (_name, { onReady }) => { setTimeout(onReady, 0); return { stop() {} } },
+      callAsync: (name) => { calls.push(name); during(navigator, status); return answers ? Promise.resolve(true) : new Promise(() => {}) },
+    }
+    const out = await vm.runInNewContext(inBrowser(removeAccount), { window: { Meteor, navigator }, setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 2)), Promise, JSON, String })
+    return [out.deleted, out.kept, calls]
+  }
+  assert.deepEqual(await run({ onLine: false }), [false, 'offline for 5 s', []])
+  assert.deepEqual(await run({ connected: false }), [false, 'offline for 5 s', []])
+  assert.deepEqual(await run({ during: (navigator) => { navigator.onLine = false } }), [false, 'users.delete refused: offline for 5 s', ['users.delete']])
+  assert.deepEqual(await run({}), [false, 'users.delete refused: no answer in 20 s', ['users.delete']])
+  assert.deepEqual(await run({ answers: true }), [true, undefined, ['users.delete']])
+})
+
 test('no spec counts an answered users.delete as a deletion without reading the answer', () => {
   const dir = new URL('./', import.meta.url)
   const offenders = []
