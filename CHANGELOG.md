@@ -20,11 +20,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.70.16] - 2026-12-24
+
+### Highlights
+
+#### Fixed
 
 - **Leaving a slate while a change is still being saved no longer loses notes.**
 - **The Versions panel says when a version is kept.** That's when you undo or redo, for three days. Before, it said versions were
   saved automatically.
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.15 image ([69a920ed](https://github.com/Slatebox/slatebox/commit/69a920ed2885cdac47786b2e3d8bfd37263a3707))
+- **ship:** the names check reads only files git has or would take ([694a9088](https://github.com/Slatebox/slatebox/commit/694a9088ad94d30d40c3face38cc025758065e24))
+- **versions:** the Versions panel, the chat and the API say when a version is kept ([5db9049d](https://github.com/Slatebox/slatebox/commit/5db9049d60f47205fbbff11d2befbbe05c4043d8))
+- **saves:** a slate that was taken down is never read for a save ([f9eaa198](https://github.com/Slatebox/slatebox/commit/f9eaa198223af3314a42d914c351639f129d4b8d))
 
 ## [2.70.15] - 2026-12-24
 
@@ -5678,7 +5689,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.15...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.16...HEAD
+[2.70.16]: https://github.com/Slatebox/slatebox/compare/v2.70.15...v2.70.16
 [2.70.15]: https://github.com/Slatebox/slatebox/compare/v2.70.14...v2.70.15
 [2.70.14]: https://github.com/Slatebox/slatebox/compare/v2.70.13...v2.70.14
 [2.70.13]: https://github.com/Slatebox/slatebox/compare/v2.70.12...v2.70.13
