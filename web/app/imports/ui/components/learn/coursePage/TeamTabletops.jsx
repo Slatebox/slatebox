@@ -26,7 +26,7 @@ export default function TeamTabletops({ onCreate, busy, failure, signedIn }) {
       <Box component="ol" sx={{ pl: 2.5, lineHeight: 1.5, '& li + li': { mt: 0.5 } }}>
         <li>Invite everyone to one project. Read the briefing, then join the exercise.</li>
         <li>Propose responses privately. Reveal them and vote on all four updates.</li>
-        <li>Record the team’s decisions. Everyone who offered an idea or voted earns credit when at least two people contribute and every update has a vote.</li>
+        <li>Record the team’s decisions. At least two people must contribute and every update needs a vote. Submit your own idea or vote for credit. Agents can help with the discussion.</li>
       </Box>
       <Box component="details" sx={{ mb: 1 }}>
         <summary style={{ cursor: 'pointer' }}>Talk it through in a huddle</summary>

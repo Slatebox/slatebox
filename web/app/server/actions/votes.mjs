@@ -207,7 +207,7 @@ export const votesCast = defineAction({
   async handler(principal, input, { deps, now, resource: slate }) {
     const noteExists = input.remove ? true : isVotable(slate, input.noteId)
     try {
-      const doc = await votingOf(deps).cast(slate, { userId: principal.userId }, input.noteId, { remove: input.remove, noteExists })
+      const doc = await votingOf(deps).cast(slate, { userId: principal.userId, agent: principal.kind === 'agent' }, input.noteId, { remove: input.remove, noteExists })
       return viewFor(principal, slate, deps, now, doc)
     } catch (error) { throw asProblem(error) }
   },

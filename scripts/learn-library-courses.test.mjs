@@ -536,7 +536,7 @@ test('ten SOC 2 rehearsal projects keep updates private and require joint decisi
       assert.ok(!visible.includes(i.text))
       updates.add(i.text)
     }
-    if (!['agent', 'identity', 'release', 'supplier'].includes(s.id)) continue
+    if (!['agent', 'identity', 'release', 'supplier', 'billing'].includes(s.id)) continue
     await t.run(host, 'projects.share', { projectId, userId: 'ben', role: 'viewer' })
     const run = async (what, person = host, extra = {}) => (await t.run(person, 'learn.exercise.'+what, { ...at, ...extra })).session
     await assert.rejects(run('start', host, {schedule:'async'}), {code:'invalid_request'})
@@ -544,6 +544,40 @@ test('ten SOC 2 rehearsal projects keep updates private and require joint decisi
     await run('join')
     const joined = await run('join', peer)
     assert.ok(joined.injects.every(i => i.text === null))
+    if (s.id === 'billing') {
+      // Two agents may help with a discussion, including from the canvas. They cannot earn credit
+      // for their owners. The same owners can still participate directly and undo their own votes.
+      const { shareId } = joined
+      const bot = t.token('ana')
+      t.deps.authorizeTokenForSlate = async (token, requested) => {
+        const slate = await t.w.slates.findOne({ shareId: requested })
+        return { authorized: requested === shareId && token.userId === host.userId, slate, access: { role: 'EDIT', canEdit: true } }
+      }
+      await run('next')
+      await t.run(bot, 'ideas.add', { shareId, text: 'From the canvas agent' })
+      const assisted = await run('idea', t.token('ben'), { text: 'From the course agent' })
+      assert.equal(assisted.rehearsal.contributors, 0)
+      const opened = await run('reveal')
+      assert.equal(opened.choices.length, 2)
+      const [a, b] = opened.choices.map(c => c.noteId)
+      await t.run(bot, 'votes.cast', { shareId, noteId: a })
+      const delegated = await run('vote', t.token('ben'), { noteId: b })
+      assert.equal(delegated.rehearsal.ballot.voters, 2)
+      assert.equal(delegated.rehearsal.contributors, 0)
+      assert.ok(!JSON.stringify(delegated).includes('agentDots'))
+      assert.equal((await run('vote', host, { noteId: b })).rehearsal.contributors, 1)
+      assert.equal((await run('vote', host, { noteId: b, remove: true })).rehearsal.contributors, 0)
+      await run('vote', host, { noteId: b })
+      assert.equal((await run('vote', bot, { noteId: a, remove: true })).rehearsal.contributors, 1)
+      const closed = await run('close', bot, { resolution: { sessionId: joined.sessionId, injectId:'i1', text:'Discuss with the team' } })
+      const saved = await t.learn.sessions.get(closed.sessionId)
+      assert.equal(saved.resolutions.i1.agent, true)
+      assert.equal(saved.participants.ben.contributions.votes, 0)
+      assert.equal(saved.participants.ana.contributions.votes, 1)
+      assert.equal(saved.decisions.i1[0].dots, 2)
+      assert.equal(closed.creditedCount, 0)
+      continue
+    }
     if (s.id === 'supplier') {
       const slate = await t.w.slates.findOne({ shareId: joined.shareId })
       const elsewhere = async () => t.deps.ideas.start(slate, { userId: 'ana' }, { prompt: 'Separate round', anonymous: true, replace: true })
@@ -580,6 +614,7 @@ test('ten SOC 2 rehearsal projects keep updates private and require joint decisi
       await run('next', host, i ? resolution(i) : {})
       await assert.rejects(run('reveal'), { code:'missing_idea' })
       await run('idea', host, { text: 'Team response '+i })
+      if (s.id === 'identity') await run('idea', t.token('ben'), { text: 'Delegated suggestion '+i })
       if (!i) await assert.rejects(run('next'), { code: 'missing_vote' })
       const vote = await run('reveal')
       await assert.rejects(run('reveal'), { code:'wrong_phase' })

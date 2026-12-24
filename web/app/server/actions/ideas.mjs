@@ -184,7 +184,7 @@ export const ideasAdd = defineAction({
   async handler(principal, input, { deps, resource: slate }) {
     if (!input.remove && typeof input.text !== 'string') throw problem(400, 'invalid_request', 'Send the idea as text, or remove with the id of one of yours.')
     try {
-      const { doc, ideaId } = await ideasOf(deps).add(slate, { userId: principal.userId }, { text: input.text, remove: input.remove || null })
+      const { doc, ideaId } = await ideasOf(deps).add(slate, { userId: principal.userId, agent: principal.kind === 'agent' }, { text: input.text, remove: input.remove || null })
       return { ...(await viewFor(principal, slate, deps, doc)), ideaId }
     } catch (error) { throw asProblem(error) }
   },

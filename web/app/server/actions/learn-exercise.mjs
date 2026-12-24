@@ -172,11 +172,12 @@ async function rehearsalChoices(session, slate, deps) {
   return new Set(ideas?.status === 'revealed' && session.ownRounds?.includes(ideas.id) ? ideas.noteIds || [] : [])
 }
 
-function rehearsalBallots(session, round, notes) {
+function rehearsalBallots(session, round, notes, directOnly = false) {
   if (session.phase !== 'vote' || !session.ownRounds?.includes(round?.id)) return null
   const ballots = {}
   for (const [userId, ballot] of Object.entries(round.ballots || {})) {
-    if (session.participants?.[userId]?.joinedAt) ballots[userId] = { notes:(ballot.notes || []).filter(id => notes.has(id)) }
+    if (!session.participants?.[userId]?.joinedAt) continue
+    ballots[userId] = { notes: (ballot.notes || []).filter((id, i) => notes.has(id) && !(directOnly && ballot.agentDots?.[i])) }
   }
   return { ...round, ballots }
 }
@@ -184,9 +185,12 @@ function rehearsalBallots(session, round, notes) {
 // Also what the vote chose, under the inject it was about, for the after-action report (dots per note, never who).
 async function tallyVotes(session, slate, deps) {
   const current = (await deps.voting.read(slate._id))?.round
-  const round = session.teamDrill ? rehearsalBallots(session, current, await rehearsalChoices(session, slate, deps)) : current
+  const notes = session.teamDrill && await rehearsalChoices(session, slate, deps)
+  const round = session.teamDrill ? rehearsalBallots(session, current, notes) : current
   if (round) {
-    await deps.learn.sessions.tally(session._id, 'votes', round.id, voteCounts(round))
+    // Agents can take part in the discussion and preference tally. Credit is for the learner's own activity.
+    const direct = session.teamDrill ? rehearsalBallots(session, current, notes, true) : round
+    await deps.learn.sessions.tally(session._id, 'votes', round.id, voteCounts(direct))
     if (deps.learn.sessions.decide) {
       const fresh = (await deps.learn.courses.slateById(slate._id)) || slate
       await deps.learn.sessions.decide(session._id, decisionKey(session), round.id, voteChoices(round, fresh.nodes))
@@ -209,6 +213,10 @@ async function note(principal, slate, ctx, text, message) {
   }, { ...ctx, mode: 'save', idempotencyKey: null, resource: fresh, source: 'exercise' })
 }
 
+function recordedResolution(resolution, principal) {
+  return resolution && { ...resolution, agent: principal?.kind === 'agent' }
+}
+
 async function closeRun(session, found, ctx, { by, principal = null, debrief = false, resolution }) {
   const { deps } = ctx
   const learn = deps.learn
@@ -216,7 +224,7 @@ async function closeRun(session, found, ctx, { by, principal = null, debrief = f
   const vote = await tallyVotes(session, found.slate, deps)
   const since = session.startedAt || session.opensAt
   const moves = learn.moveCounts ? await learn.moveCounts(found.slate._id, since) : {}
-  const { session: closed, credited } = await learn.sessions.close(session._id, { moves, by, resolution })
+  const { session: closed, credited } = await learn.sessions.close(session._id, { moves, by, resolution: recordedResolution(resolution, principal) })
   for (const person of credited) {
     const learner = person.guest ? { userId: null, guestId: person.userId, key: 'guest:' + person.userId } : { userId: person.userId, guestId: null, key: 'user:' + person.userId }
     await learn.courses.creditExercise(found.drive._id, found.step.stepId, learner)
@@ -299,7 +307,7 @@ export const learnExerciseStart = defineAction({
 export const learnExerciseJoin = defineAction({
   id: 'learn.exercise.join',
   title: 'Join a group exercise',
-  description: 'Take part in a course\'s group exercise: anyone who may open the course (a guest with its link too). You get the next role of a tabletop. In a team rehearsal two people must contribute ideas or votes and every update needs a vote. In other exercises, moving a card can also count.',
+  description: 'Take part in a course\'s group exercise: anyone who may open the course (a guest with its link too). You get the next role of a tabletop. In a team rehearsal two people must contribute personally and every update needs a vote. Agents may join the discussion, but their contributions earn no participation credit. In other exercises, moving a card can also count.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:read',
@@ -371,12 +379,12 @@ export const learnExerciseNext = defineAction({
       if (session.teamDrill && previous?.status === 'open' && turnout(previous).voters)
         await deps.voting.reveal(found.slate, { roundId: previous.id })
       const { session: next, inject } = await deps.learn.sessions.revealNextInject(session._id, {
-        resolution: input.resolution, by: principal.userId,
+        resolution: recordedResolution(input.resolution, principal), by: principal.userId,
       })
       if (!inject) throw problem(409, 'no_injects_left', 'All updates have been revealed.')
       const n = next.injects.findIndex((item) => item.id === inject.id) + 1
       await note(principal, found.slate, ctx, `Inject ${n}: ${inject.text}`, `Revealed inject ${n}.`)
-      const opened = await deps.ideas.start(found.slate, await byOf(principal, deps), { prompt: inject.text.slice(0, IDEA_LIMITS.prompt), anonymous: true, replace: true, keepOpen: session.teamDrill })
+      const opened = await deps.ideas.start(found.slate, await byOf(principal, deps), { prompt: inject.text.slice(0, IDEA_LIMITS.prompt), anonymous: true, replace: true, keepOpen: session.teamDrill, teamDrill: session.teamDrill })
       await deps.learn.sessions.own(session._id, opened?.round?.id)
       await deps.voting.timer(found.slate, 'start', { seconds: (EXERCISE_TEMPLATES[next.format] || {}).seconds || 300 })
       return view(await deps.learn.sessions.get(session._id), principal, ctx)
@@ -420,7 +428,7 @@ export const learnExerciseReveal = defineAction({
     return guarded(async () => {
       await tallyVotes(session, found.slate, deps)
       const slate = (await deps.learn.courses.slateById(found.slate._id)) || found.slate
-      const vote = await deps.voting.start(slate, await byOf(principal, deps), { replace: true, keepOpen: session.teamDrill })
+      const vote = await deps.voting.start(slate, await byOf(principal, deps), { replace: true, keepOpen: session.teamDrill, teamDrill: session.teamDrill })
       await deps.learn.sessions.own(session._id, vote?.round?.id)
       return withChoices(await deps.learn.sessions.setPhase(session._id, 'vote'), principal, found, ctx)
     })
@@ -484,7 +492,7 @@ export const learnExerciseIdea = defineAction({
     if (!input.remove && typeof input.text !== 'string') throw problem(400, 'invalid_request', 'Send the idea as text, or remove with the id of one of yours.')
     const { found, session } = await participantRun(principal, input, ctx, 'round')
     return guarded(async () => {
-      const { doc, ideaId } = await ctx.deps.ideas.add(found.slate, { userId: principal.userId }, { text: input.text, remove: input.remove || null, roundId: expectedRound(session, input) })
+      const { doc, ideaId } = await ctx.deps.ideas.add(found.slate, { userId: principal.userId, agent: principal.kind === 'agent' }, { text: input.text, remove: input.remove || null, roundId: expectedRound(session, input) })
       await ctx.deps.learn.sessions.tally(session._id, 'ideas', doc.round.id, ideaCounts(doc.round))
       const mine = (doc.round.ideas || []).filter((idea) => idea.by === principal.userId).map((idea) => ({ id: idea.id, text: idea.text }))
       return { ...view(await ctx.deps.learn.sessions.get(session._id), principal, ctx), ideaId: ideaId ?? null, mine }
@@ -518,7 +526,7 @@ export const learnExerciseVote = defineAction({
         if (!session.ownRounds?.includes(roundId) || !(await rehearsalChoices(session, slate, ctx.deps)).has(input.noteId))
           throw problem(409, 'wrong_update', 'Vote on a response from the current update.')
       }
-      const doc = await ctx.deps.voting.cast(slate, { userId: principal.userId }, input.noteId, { roundId, remove: input.remove === true, noteExists: input.remove ? true : isVotable(slate, input.noteId) })
+      const doc = await ctx.deps.voting.cast(slate, { userId: principal.userId, agent: principal.kind === 'agent' }, input.noteId, { roundId, remove: input.remove === true, noteExists: input.remove ? true : isVotable(slate, input.noteId) })
       if (session.teamDrill) await tallyVotes(session, slate, ctx.deps)
       else await ctx.deps.learn.sessions.tally(session._id, 'votes', doc.round.id, voteCounts(doc.round))
       return withChoices(await ctx.deps.learn.sessions.get(session._id), principal, found, ctx)

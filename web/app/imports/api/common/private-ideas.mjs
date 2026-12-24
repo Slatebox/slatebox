@@ -84,9 +84,9 @@ export function ideaRefusal(round, userId, { text, remove = null } = {}) {
 }
 
 /** The round with this idea added, or taken back (remove: its id). */
-export function withIdea(round, userId, { id, text, at, remove = null }) {
+export function withIdea(round, userId, { id, text, at, remove = null, agent = false }) {
   if (remove) return { ...round, ideas: (round.ideas || []).filter((idea) => !(idea.id === remove && idea.by === userId)) }
-  return { ...round, ideas: [...(round.ideas || []), { id, by: userId, text: plainWords(text, IDEA_LIMITS.text), at }] }
+  return { ...round, ideas: [...(round.ideas || []), { id, by: userId, ...(round.teamDrill && agent && { agent: true }), text: plainWords(text, IDEA_LIMITS.text), at }] }
 }
 
 /** How many ideas, from how many people. */

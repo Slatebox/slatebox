@@ -74,14 +74,14 @@ export function createIdeas({ collection, now = () => Date.now(), newId, rate = 
     read,
 
     /** A new round. Refused while one is on the slate unless replace (which drops its private ideas). */
-    start(slate, by, { prompt, anonymous, replace = false, keepOpen = false } = {}) {
+    start(slate, by, { prompt, anonymous, replace = false, keepOpen = false, teamDrill = false } = {}) {
       const settings = ideaRoundSettings({ prompt, anonymous })
       return change(slate, (round, at) => {
         if (round && round.status === 'revealing' && at - (round.claimAt ?? 0) < CLAIM_MS)
           refuse({ status: 409, code: 'reveal_in_progress', message: 'The round is being revealed now. Wait a moment.' })
         if (round && (!replace || (keepOpen && round.status !== 'revealed')))
           refuse({ status: 409, code: 'round_in_progress', message: 'There is a private round on this slate already. Clear it first, or start again with replace (it removes everyone\'s private ideas).' })
-        return { id: id(), status: 'open', ...settings, startedBy: by.label || '', startedById: by.userId || null, startedAt: at, revealedAt: null, ideas: [] }
+        return { id: id(), status: 'open', ...settings, ...(teamDrill && { teamDrill: true }), startedBy: by.label || '', startedById: by.userId || null, startedAt: at, revealedAt: null, ideas: [] }
       })
     },
 
@@ -94,7 +94,7 @@ export function createIdeas({ collection, now = () => Date.now(), newId, rate = 
         const refusal = ideaRefusal(round, author.userId, { text, remove })
         if (refusal) refuse(refusal)
         added = remove ? null : id()
-        return withIdea(round, author.userId, { id: added, text, at, remove })
+        return withIdea(round, author.userId, { id: added, text, at, remove, agent: author.agent })
       })
       return { doc, ideaId: added }
     },

@@ -698,7 +698,8 @@ test('a rehearsal report distinguishes decisions from votes and an early stop fr
       await run('cy','vote',{noteId:vote.choices[0].noteId})
       decision = {resolution:{sessionId,injectId:'i'+i,text:'Pause the sync for review '+i}}
     }
-    await run('ana','close',decision)
+    if (n === 1) await t.run(t.token('ana'), 'learn.exercise.close', { ...at, ...decision })
+    else await run('ana','close',decision)
     const { report } = await service.exercise(t.person('dee'), { ...at, sessionId, summary:'Supplier review under plan revision 3',
       findings:['Escalation contacts were missing'], actions:[{ text:'Update the call tree',owner:'Cy',dueAt:'2027-01-15' }] })
     assert.deepEqual(report.summary.rehearsal, {planned:4,voted:n,recorded:n,completed:n===4})
@@ -710,11 +711,14 @@ test('a rehearsal report distinguishes decisions from votes and an early stop fr
     assert.equal(record.injects.length,n)
     assert.equal(record.injects.at(-1).resolution.text,'Pause the sync for review '+n)
     assert.equal(record.injects.at(-1).resolution.recordedBy.userId,'ana')
+    assert.equal(record.injects.at(-1).resolution.recordedBy.via, n === 1 ? 'agent' : undefined)
+    assert.match(entries.get('decisions.csv').toString(), n === 1 ? /,agent\s*$/ : /,app\s*$/)
     assert.equal(record.injects.at(-1).decisions[0].text,'Wait for the vendor '+n)
     assert.match(entries.get('decisions.csv').toString(),/Pause the sync for review 1/)
     assert.match(entries.get('action-items.csv').toString(),/Update the call tree,Cy,2027-01-15/)
     const pdf = (await pdfWords(entries.get('report.pdf'))).join(' ')
     assert.match(pdf,n===4 ? /Participation requirements met/ : /Incomplete/)
+    assert.equal(pdf.includes('via agent'), n === 1)
     assert.match(pdf,/Pause the sync for review 1/)
     if (n===1) assert.ok(!bytes.toString().includes(exercise.injects[1]))
   }

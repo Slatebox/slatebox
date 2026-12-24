@@ -81,7 +81,7 @@ export function createVoting({ collection, now = () => Date.now(), newId, castLi
      * true: replacing removes that round and everyone's dots, which a person agrees to first (the bar
      * asks; an agent's script is held for its person). seconds starts the timer too.
      */
-    async start(slate, by, { budget, perNote, seconds, replace = false, keepOpen = false } = {}) {
+    async start(slate, by, { budget, perNote, seconds, replace = false, keepOpen = false, teamDrill = false } = {}) {
       let settings
       try { settings = roundSettings({ budget, perNote }) } catch (error) { throw new VoteError(400, 'invalid_request', error.message) }
       return change(slate, (state, at) => {
@@ -93,7 +93,7 @@ export function createVoting({ collection, now = () => Date.now(), newId, castLi
         }
         return {
           timer,
-          round: { id: id(), status: 'open', ...settings, startedBy: by.label, startedById: by.userId, startedAt: at, revealedAt: null, ballots: {} },
+          round: { id: id(), status: 'open', ...settings, ...(teamDrill && { teamDrill: true }), startedBy: by.label, startedById: by.userId, startedAt: at, revealedAt: null, ballots: {} },
         }
       })
     },
@@ -105,7 +105,7 @@ export function createVoting({ collection, now = () => Date.now(), newId, castLi
         if (roundId && roundId !== state.round?.id) throw new VoteError(409, 'wrong_update', 'The vote has changed. Check the current update.')
         const refusal = castRefusal(state.round, voter.userId, noteId, { remove, noteExists })
         if (refusal) refuse(refusal)
-        return { ...state, round: withCast(state.round, voter.userId, noteId, { remove }) }
+        return { ...state, round: withCast(state.round, voter.userId, noteId, { remove, agent: voter.agent }) }
       })
     },
 

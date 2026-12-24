@@ -6815,7 +6815,7 @@ declare namespace slatebox.learn.exercise {
 }
 
 declare namespace slatebox.learn.exercise {
-  /** Join a group exercise. Take part in a course's group exercise: anyone who may open the course (a guest with its link too). You get the next role of a tabletop. In a team rehearsal two people must contribute ideas or votes and every update needs a vote. In other exercises, moving a card can also count. @scope projects:read @idempotent */
+  /** Join a group exercise. Take part in a course's group exercise: anyone who may open the course (a guest with its link too). You get the next role of a tabletop. In a team rehearsal two people must contribute personally and every update needs a vote. Agents may join the discussion, but their contributions earn no participation credit. In other exercises, moving a card can also count. @scope projects:read @idempotent */
   function join(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;

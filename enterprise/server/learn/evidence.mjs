@@ -202,7 +202,7 @@ export function exerciseRecord({ team, drive, step, session, names, findings = [
     return {
       n: index + 1, text: inject.text, revealedAt: iso(inject.revealedAt), decisions: decisions[inject.id] || [],
       ...(decision && { resolution: { text: words(decision.text), recordedAt: iso(decision.at),
-        recordedBy: { userId: decision.by, name: names[decision.by] || 'Facilitator' } } }),
+        recordedBy: { userId: decision.by, name: names[decision.by] || 'Facilitator', ...(decision.agent && { via: 'agent' }) } } }),
     }
   })
   const people = Object.entries(session.participants || {}).filter(([, p]) => p.joinedAt).map(([userId, p]) => ({
@@ -256,9 +256,9 @@ export function recordCsvFiles(record) {
   }
   return {
     ...(record.exercise?.rehearsal && {
-      'decisions.csv': csv(['update', 'revealed_at', 'scenario', 'votes', 'decision_and_reason', 'recorded_by', 'recorded_at'],
+      'decisions.csv': csv(['update', 'revealed_at', 'scenario', 'votes', 'decision_and_reason', 'recorded_by', 'recorded_at', 'recorded_via'],
         record.injects.map(i => [i.n, i.revealedAt, i.text, i.decisions.map(d => d.dots + ' × ' + d.text).join(' | '),
-          i.resolution?.text, i.resolution?.recordedBy.name, i.resolution?.recordedAt])),
+          i.resolution?.text, i.resolution?.recordedBy.name, i.resolution?.recordedAt, i.resolution ? i.resolution.recordedBy.via || 'app' : ''])),
     }),
     'participants.csv': csv(['name', 'role', 'guest', 'credited', 'ideas', 'votes', 'cards_moved'], record.participants.map((p) => [p.name, p.role, p.guest, p.credited, p.contributions.ideas, p.contributions.votes, p.contributions.moves])),
     'action-items.csv': csv(['action', 'owner', 'due'], record.actionItems.map((a) => [a.text, a.owner, a.dueAt])),
@@ -326,6 +326,7 @@ export async function recordPdf(record, contentHash) {
     if (run) {
       field('Rehearsal', (run.completed ? 'Participation requirements met' : 'Incomplete') +
         ' · ' + run.voted + ' of ' + run.planned + ' updates voted on · ' + run.recorded + ' decisions recorded')
+      write('Agents can contribute to the discussion and vote. Participation credit and individual response counts reflect only ideas or votes submitted directly by each participant.', { size: 9.5, color: quiet })
       write('Discussion exercise only. Votes show preferences. The facilitator records the actual decisions. Retain technical test results separately.', { size: 9.5, color: quiet })
     }
     field('Scenario', record.exercise.scenario)
@@ -341,7 +342,7 @@ export async function recordPdf(record, contentHash) {
       if (run) {
         const entry = inject.resolution
         write(entry ? 'Decision and reason · ' + entry.text : 'No facilitator decision recorded.', { size: 10, indent: 12 })
-        if (entry) write('Recorded by ' + pdfName(entry.recordedBy.name, entry.recordedBy.userId) + ' · ' + entry.recordedAt, { size: 9, indent: 12, color: quiet })
+        if (entry) write('Recorded by ' + pdfName(entry.recordedBy.name, entry.recordedBy.userId) + (entry.recordedBy.via === 'agent' ? ' via agent' : '') + ' · ' + entry.recordedAt, { size: 9, indent: 12, color: quiet })
       }
       if (!inject.decisions.length) write('No vote was taken.', { size: 9.5, color: quiet, indent: 12 })
       for (const d of inject.decisions) write(`${d.text} (${d.dots} ${d.dots === 1 ? 'dot' : 'dots'})`, { size: 9.5, indent: 12 })

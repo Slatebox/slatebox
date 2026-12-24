@@ -26,7 +26,7 @@ export function contributionsOf(session, userId) {
 /** How many ideas each person has in a round (counts only): { [userId]: n }. */
 export const ideaCounts = (round) => {
   const out = {}
-  for (const idea of round?.ideas || []) if (idea?.by) out[idea.by] = (out[idea.by] || 0) + 1
+  for (const idea of round?.ideas || []) if (idea?.by && !idea.agent) out[idea.by] = (out[idea.by] || 0) + 1
   return out
 }
 
@@ -50,7 +50,7 @@ function recordDecision(doc, resolution, by, at) {
     throw fail(409, 'wrong_update', 'The exercise has moved on. Review the current update before saving your decision.')
   const text = typeof resolution.text === 'string' ? resolution.text.trim() : ''
   if (!text || text.length > 500) throw fail(400, 'invalid_request', 'Use 1 to 500 characters for the decision.')
-  return { resolutions: { ...doc.resolutions, [key]: { text, by, at: new Date(at) } } }
+  return { resolutions: { ...doc.resolutions, [key]: { text, by, at: new Date(at), ...(resolution.agent && { agent: true }) } } }
 }
 
 export function createLearnSessions({ collection, now = () => Date.now(), newId = () => Math.random().toString(36).slice(2, 14) }) {

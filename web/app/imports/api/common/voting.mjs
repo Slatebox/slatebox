@@ -94,13 +94,22 @@ export function castRefusal(round, voterId, noteId, { remove = false, noteExists
 }
 
 /** The round after one dot is added or taken back (the check has passed). */
-// A ballot keeps note ids only: no name, so the dots stay anonymous after the reveal too.
-export function withCast(round, voterId, noteId, { remove = false } = {}) {
-  const notes = [...(round.ballots?.[voterId]?.notes || [])]
-  if (remove) notes.splice(notes.lastIndexOf(noteId), 1)
-  else notes.push(noteId)
+// A ballot never stores a name. In a rehearsal, keep the origin of each dot private
+// so removing a vote cannot turn a delegated vote into a learner's own contribution.
+export function withCast(round, voterId, noteId, { remove = false, agent = false } = {}) {
+  const own = round.ballots?.[voterId]
+  const notes = [...(own?.notes || [])]
+  const agentDots = round.teamDrill ? [...(own?.agentDots || notes.map(() => false))] : null
+  if (remove) {
+    const index = notes.lastIndexOf(noteId)
+    notes.splice(index, 1)
+    agentDots?.splice(index, 1)
+  } else {
+    notes.push(noteId)
+    agentDots?.push(agent)
+  }
   const ballots = { ...(round.ballots || {}) }
-  if (notes.length) ballots[voterId] = { notes }
+  if (notes.length) ballots[voterId] = { notes, ...(agentDots?.some(Boolean) && { agentDots }) }
   else delete ballots[voterId]
   return { ...round, ballots }
 }
