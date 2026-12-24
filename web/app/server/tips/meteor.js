@@ -3,7 +3,11 @@ import { Mongo } from 'meteor/mongo'
 import { Email } from 'meteor/email'
 import { WebApp } from 'meteor/webapp'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
-import { Slates, SlatePresentations } from '../../imports/api/common/models'
+import { microsoftImportOn } from '../../imports/api/common/microsoft-import/flag.mjs'
+import { libraryRecipes } from '../library/recipe-hooks.mjs'
+import { RECIPES, recipeItems, recipeSignals, recipeAvailable } from './recipes.mjs'
+import CONSTANTS from '../../imports/api/common/constants'
+import { LibraryItems, Permissions, Slates, SlatePresentations } from '../../imports/api/common/models'
 import { privacySignalFromHeaders } from '../../imports/api/common/privacy-signal.mjs'
 import { isStaff } from '../metering/staff.mjs'
 import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
@@ -32,7 +36,16 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
   // Only an explicit administrator action can activate this campaign. No implicit
   // enrollment of existing members or signups. Check the shared switch again before SMTP.
   let config = {}
-  const refresh = async () => { config = await controls.findOne({ _id: 'visual-v1' }) || {} }
+  let published = new Set()
+  const refresh = async () => {
+    const [settings, items] = await Promise.all([
+      controls.findOne({ _id: 'visual-v1' }),
+      LibraryItems.rawCollection().find({ _id: { $in: recipeItems }, origin:'builtin',
+        status:'published', publishedVersion:{ $gt:0 } }, {projection:{_id:1}}).toArray(),
+    ])
+    config = settings || {}
+    published = new Set(items.map(i=>i._id))
+  }
   const live = () => Boolean(config.enabled && config.postalAddress && on() && mailReady())
   if (on()) Meteor.settings.public.personalizedTips = true
   const settings = () => ({
@@ -42,25 +55,33 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     })),
   })
 
-  const available = key => (key !== 'infographic' || infographicsOn(process.env, Meteor.settings)) &&
-    !config.unavailable?.includes(FEATURES[key]?.connect)
+  const available = key => {
+    if (RECIPES[key]) {
+      if (RECIPES[key].group === 'Infographic' && !infographicsOn(process.env, Meteor.settings)) return false
+      return recipeAvailable(RECIPES[key], published, !!libraryRecipes(), config.unavailable, microsoftImportOn(Meteor.settings))
+    }
+    return (key !== 'infographic' || infographicsOn(process.env, Meteor.settings)) &&
+      !config.unavailable?.includes(FEATURES[key]?.connect)
+  }
   // Read only public definitions, never the integrations a particular admin connected.
   async function inventory(rebuild) {
     await refresh()
     let doc = await library.findOne({ _id: 'catalog-v3' })
-    if (rebuild || doc?.schema !== 6 || Date.now() - doc.updatedAt > 86400000) {
-      const [{ registry }, { buildClientManifest }, tools, compliance] = await Promise.all([
+    if (rebuild || doc?.schema !== 7 || Date.now() - doc.updatedAt > 86400000) {
+      const [{ registry }, { buildClientManifest }, tools, compliance, builtins] = await Promise.all([
         import('../actions/mount'), import('../actions/client-render.mjs'),
         Meteor.callAsync('integrations.connectables', {}).catch(() => null),
         Meteor.callAsync('evidence.destinations', {}).catch(() => null),
+        LibraryItems.rawCollection().find({ origin:'builtin', kind:{ $in:['recipe','course'] }, status:'published' },
+          {projection:{_id:1,origin:1,kind:1,status:1,title:1}}).toArray(),
       ])
       const partial = !Array.isArray(tools?.cards) || !Array.isArray(compliance?.destinations)
-      const items = catalog({ methods: buildClientManifest(registry).methods, cards: tools?.cards || [], destinations: compliance?.destinations || [] })
+      const items = catalog({ builtins, methods: buildClientManifest(registry).methods, cards: tools?.cards || [], destinations: compliance?.destinations || [] })
       // A transient vendor error must not overwrite the last complete inventory or its setup flags.
       if (partial) return { partial, updatedAt: doc?.updatedAt, revision: config.revision || 0,
         items: decorate(doc?.items || items, config, available) }
       const unavailable = tools.cards.filter(c => c.ready === false).map(c => c.id)
-      doc = { items, schema: 6, updatedAt: Date.now() }
+      doc = { items, schema: 7, updatedAt: Date.now() }
       await library.updateOne({ _id: 'catalog-v3' }, { $set: doc }, { upsert: true })
       await controls.updateOne({ _id: 'visual-v1' }, { $set: { unavailable } }, { upsert: true })
       await refresh()
@@ -111,12 +132,12 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     codes: createUnsubscribeCodes(loadMasterKey()?.key),
     rows, live, collect: on, refresh, review, policy: () => config, address: () => config.postalAddress,
     async state(userId) {
-      const [state, boards, deck, educator] = await Promise.all([
+      const [state, boards, deck, member] = await Promise.all([
         io.state(userId),
         slates.find({ userId, 'nodes.0': { $exists: true }, shareId: { $type: 'string' } },
-          { projection: { _id: 1 } }).sort({ created: -1 }).limit(20).toArray(),
+          { projection: { _id: 1, 'libraryOrigin.itemId': 1 } }).sort({ created: -1 }).limit(20).toArray(),
         SlatePresentations.rawCollection().findOne({ userId }, { projection: { _id: 1 } }),
-        Meteor.users.rawCollection().findOne({ _id:userId, 'education.verifiedAt':{$ne:null} }, {projection:{_id:1}}),
+        Meteor.users.rawCollection().findOne({ _id:userId }, {projection:{ orgId:1, 'education.verifiedAt':1 }}),
       ])
       const ids = boards.map(b => b._id)
       const agents = await agentSlateRows.find({ _id: { $in: ids }, made: { $exists: true } },
@@ -127,7 +148,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
       // Only known service IDs are scoring inputs. Never read names, addresses, messages,
       // files, meeting content or credentials from the vendor.
       const connections = await Slates.rawDatabase().collection('integrations').find(
-        { ownerId: userId, status: 'active', galleryId: { $in: ['zoom','github','linear','notion','googledrive'] } },
+        { ownerId: userId, status: 'active', galleryId: { $in: ['zoom','github','linear','notion','googledrive','slack','microsoft365'] } },
         { projection: { _id: 0, galleryId: 1 } }).limit(12).toArray()
       const interest = featureInterest(person?.steps)
       const canMakeGraphic = available('infographic') &&
@@ -148,7 +169,15 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
           }
         }
       }
-      return { ...interest, educator:!!educator, tools: connections.map(c => c.galleryId), unavailable: config.unavailable,
+      const team = !!member?.orgId
+      const teamAdmin = team && !!await Permissions.findOneAsync(
+        { userId, orgId:member.orgId, claimId:CONSTANTS.claims.admin._id }, {fields:{_id:1}})
+      const openedKind = kind => ['wide','phone'].some(screen=>person?.steps?.['library-open:'+screen+'-'+kind])
+      return { ...interest, educator:!!member?.education?.verifiedAt, team, teamAdmin, invited:state?.invite,
+        multiple:boards.length>1, recipeInterest:openedKind('recipe'), deckInterest:openedKind('presentation'),
+        ...recipeSignals(boards.map(b=>b.libraryOrigin?.itemId)),
+        availableRecipes:team ? Object.keys(RECIPES).filter(available).map(id=>RECIPES[id].slug) : [],
+        tools: connections.map(c => c.galleryId), unavailable: config.unavailable,
         hasAgent: !!opened, courseSlate, canMakeGraphic, unopened, opened, slate: opened || ids[0], edited: state?.activated, shared: state?.share, presented: !!deck }
     },
     async owned(userId, _id) {

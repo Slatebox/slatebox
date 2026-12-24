@@ -1,6 +1,7 @@
 // A bounded, auditable experiment. No customer content, model calls, generated copy or new
 // sending permissions. Each first exposure tests just the third item with the same lead,
 // second item, candidate pair, behavior and ranking revision. Later emails are descriptive.
+import { RECIPES, recipeFits } from './recipes.mjs'
 import { FEATURES, SETS, trio } from './features.mjs'
 const WEEK = 7 * 86400000
 export const EDITION = 'duet2'
@@ -8,6 +9,7 @@ const vendor = { github: 'github', linear: 'linear', slides: 'googledrive', noti
 const relative = (at, start) => at >= start && at < start + WEEK
 const labels = ids => ids.map(id => FEATURES[id].label)
 export function fitsAccount(id, state) {
+  if (RECIPES[id]) return recipeFits(RECIPES[id], state)
   if (id === 'classroom') return !!state.educator
   if (id === 'listen' || id === 'followup') return !!state.calls
   if (id === 'architecture' || id === 'hosting') return !!state.developer
@@ -16,7 +18,7 @@ export function fitsAccount(id, state) {
   return true
 }
 
-export function mixFor(key, state, history, policy = {}, roll = 0, explore = 1) {
+export function mixFor(key, state, history, policy = {}, roll = 0, explore = 1, rotation = 0) {
   const [lead, ...options] = SETS[key]
   if (!FEATURES[lead].weight) throw Error('Unreleased feature')
   const used = new Set(history.flatMap(h => h.mix?.ids || [h.key]))
@@ -25,6 +27,7 @@ export function mixFor(key, state, history, policy = {}, roll = 0, explore = 1) 
     : state.shared ? 'shared' : state.edited ? 'editing' : state.opened ? 'opened' : 'starting'
   const score = id => {
     let n = policy.weights?.[id] ?? FEATURES[id].weight
+    if (RECIPES[id]) n += 70
     if (SETS[key][1] === id) n += 27
     if (SETS[key][2] === id) n += 21
     if (vendor[id] && state.tools?.includes(vendor[id])) n += 51
@@ -43,10 +46,21 @@ export function mixFor(key, state, history, policy = {}, roll = 0, explore = 1) 
     if (state.graphicInterest && ['pipeline','admin','style','design'].includes(id)) n += 14
     return n
   }
-  const ranked = options.filter(id => FEATURES[id].weight && fitsAccount(id,state) && !used.has(id) &&
+  const eligible = options.filter(id => FEATURES[id].weight && fitsAccount(id,state) && !used.has(id) &&
     !(id === 'huddle' && state.huddled) && !(id === 'account' && state.hasAgent) &&
     !(vendor[id] && state.unavailable?.includes(vendor[id])))
-    .sort((a,b) => score(b) - score(a))
+  // Offer at most one example. Rotate qualified choices before assigning the trial.
+  // Strong matches and higher editorial priorities get more chances, including on later sends.
+  const pool = eligible.filter(id=>RECIPES[id]).map(id=>{
+    const f = RECIPES[id]
+    const direct = f.needs.length || (f.group === 'Course' && state.courseInterest) ||
+      (f.group === 'Infographic' && state.graphicInterest) || (f.group === 'Presentation' && state.deckInterest) ||
+      (state.security && ['security','audit','regulated'].includes(f.segment))
+    return { id, tickets: (policy.weights?.[id] ?? f.weight) ** 2 * (direct ? 3 : 1) }
+  })
+  let ticket = rotation * pool.reduce((sum,f)=>sum+f.tickets,0)
+  const example = pool.find(f=>(ticket -= f.tickets) < 0)?.id
+  const ranked = eligible.filter(id=>!RECIPES[id] || id === example).sort((a,b) => score(b) - score(a))
   if (ranked.length < 2) return null
   // In one in ten first emails include a different qualified challenger. Pick
   // the pair before assignment, so review still compares like with like.

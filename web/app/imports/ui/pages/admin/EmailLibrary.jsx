@@ -126,6 +126,10 @@ export default function EmailLibrary() {
       <Box sx={{...row,mb:1}}>
         <Button variant={!kind&&!use?'contained':'outlined'} onClick={()=>change(initial)}>All entries ({data.entries})</Button>
         <Button variant={kind==='demos'&&!use?'contained':'outlined'} onClick={()=>change({...initial,kind:'demos'})}>Unique demos ({data.demos})</Button>
+        {categories.filter(c=>c.name==='Recipes').map(c=>
+          <Button key={c.name} variant={kind===c.name?'contained':'outlined'} onClick={()=>change({...initial,kind:c.name})}>
+            Recipes ({c.count})
+          </Button>)}
         {['Ready','Held','Setup'].map(s=>{
           const count = counts[s]
           return count>0 && <Button key={s} variant={kind==='demos'&&use===s?'contained':'text'}
@@ -188,6 +192,11 @@ export default function EmailLibrary() {
           {!isDemo(item) && !item.scene && <Typography variant="body2" color="text.secondary">{item.detail}</Typography>}
           {item.kind==='Agent actions' && <Typography component="code" variant="caption">{item.id}</Typography>}
           <Typography variant="body2" sx={{my:1}}>{meaning[status(item)]}</Typography>
+          {item.id==='kit-sharepoint-diagram' && !item.active &&
+            <Typography variant="body2">Requires the SharePoint and OneDrive import rollout.</Typography>}
+          {item.audience && <Typography variant="body2" sx={{mb:1}}>Team members · {item.audience}</Typography>}
+          {item.librarySlug && /^[a-z0-9-]+$/.test(item.librarySlug) &&
+            <Button href={'/library/'+item.librarySlug} target="_blank" rel="noopener noreferrer">Open in Library</Button>}
           {item.scene && <>
             {item.scene.sample && <Typography fontWeight={700} sx={{my:1}}>{item.scene.sample}</Typography>}
             <Typography variant="body2" sx={{mb:1}}>{item.scene.caption}</Typography>
@@ -199,7 +208,7 @@ export default function EmailLibrary() {
             <Typography fontWeight={700} sx={{mt:1.5}}>{item.headline}</Typography>
             <Typography variant="body2" sx={{my:1}}>{item.copy}</Typography>
             <Preview key={keyOf(item)} item={item} privateArt={media.current} />
-            {item.topics && <Typography variant="body2" color="text.secondary">Appears with {item.topics.join(' · ')}</Typography>}
+            {item.topics?.length > 0 && <Typography variant="body2" color="text.secondary">Appears with {item.topics.join(' · ')}</Typography>}
             {item.editable ? <>
               <Box sx={{...row,mt:2}}>
                 <TextField size="small" label="Priority" type="number" value={draft ?? item.priority}

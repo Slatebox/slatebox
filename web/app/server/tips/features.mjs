@@ -1,3 +1,4 @@
+import { RECIPES } from './recipes.mjs'
 import { WORKFLOWS } from './workflows.mjs'
 // Each block stands alone, including when images are disabled. Illustrations use invented examples.
 // Weights are editorial starting points within a relevant audience, never conversion estimates.
@@ -90,6 +91,8 @@ const offers = {
 for (const [id,[weight,topics,path]] of Object.entries(offers)) {
   FEATURES[id] = {...WORKFLOWS[id],weight,path,topics:topics.split(' ')}
 }
+
+Object.assign(FEATURES, RECIPES)
 
 // First ID is the primary outcome. The next two are the editorial defaults for previews.
 export const SETS = {

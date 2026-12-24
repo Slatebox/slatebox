@@ -1,4 +1,4 @@
-export const isDemo = f => f.kind === 'Email demos' || f.kind === 'Workflow demos'
+export const isDemo = f => f.kind === 'Email demos' || f.kind === 'Workflow demos' || (f.kind === 'Recipes' && !!f.demo)
 export const keyOf = f => f.kind + '/' + f.id
 export const status = f => {
   if (f.related) return 'Reference'

@@ -1,3 +1,4 @@
+import { RECIPES } from './recipes.mjs'
 import { sceneFor } from './scenes.mjs'
 import { WORKFLOWS, relatedDemo } from './workflows.mjs'
 import { FEATURES, SETS } from './features.mjs'
@@ -22,13 +23,30 @@ const associated = {
   'Course from a slate':'course', 'Knowledge checks':'quiz', 'QR and phone participation':'poll',
   'Agent download link (15 minutes)':'export', PNG:'export', 'Keep or discard suggestions':'edit',
 }
-export function catalog({ methods, cards, destinations }) {
+export function catalog({ methods, cards, destinations, builtins = [] }) {
   const list = []
   function add(kind, id, group, name, detail, gate, demo) {
     list.push({ kind, id, group, name, detail, gate, demo: demo || null, related: demo ? null : relatedDemo(kind,id) || null })
   }
   for (const [id, c] of Object.entries(FEATURES)) {
+    if (RECIPES[id]) {
+      const keywords = c.slug === 'soc-2-path-in-8-steps' ? 'SOC2 audit readiness' :
+        c.slug === 'web-app-security-risks-2025' ? 'websecurity web security' :
+        c.slug === 'wrapped-3d' ? 'Spotify Wrapped recap' : ''
+      add('Recipes',id,c.group,c.label,[c.line,c.audience,keywords].join(' '),c.weight ? 'Team member' : 'On hold',id)
+      continue
+    }
     add(WORKFLOWS[id] ? 'Workflow demos' : 'Email demos',id, SETS[id] ? 'Lead' : 'Companion',c.label,c.line,c.weight ? 'Campaign' : 'On hold',id)
+  }
+  // A new public template should be visible to the editor even between releases.
+  // It needs a reviewed audience, link and illustration before it can enter a message.
+  const known = new Set(Object.values(RECIPES).map(f=>f.itemId))
+  for (const item of builtins) {
+    if (item.origin !== 'builtin' || item.status !== 'published' || known.has(item._id) ||
+        !['recipe','course'].includes(item.kind) || !/^builtin-(recipe|course)-[a-z0-9-]+$/.test(item._id)) continue
+    list.push({kind:'Recipes',id:item._id,group:item.kind === 'course' ? 'Course' : 'Automation',
+      name:item.title,detail:'Published in the Library. Add an audience and a unique demo before sending.',
+      gate:'Review needed',demo:null,related:null})
   }
   for (const [group,src,value,names] of families) for (const name of names.split('|')) {
     const gate = /Native Zoom|Past Zoom/.test(name) ? 'Zoom rollout' : name.includes('Cloud Connect') ? 'Pilot' :
@@ -60,6 +78,7 @@ export function decorate(items, config, available) {
     }
     const active = !!f.weight && available(row.demo)
     return { ...row, demoName:f.label, copy: f.line, headline: f.title, alt: f.alt, asset: f.weight ? f.asset : null,
+      ...(RECIPES[row.demo] && { audience:f.audience, librarySlug:active && f.itemId ? f.slug : null }),
       active, priority: config.weights?.[row.demo] ?? f.weight, editable: active && row.demo !== 'edit',
       topics: Object.keys(SETS).filter(key => SETS[key].includes(row.demo)).map(key => FEATURES[key].label) }
   })

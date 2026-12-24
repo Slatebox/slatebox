@@ -298,7 +298,7 @@ test('library sorts the full filtered list both ways, unscored entries last, and
   assert.equal(priority(sorted({desc:false}).at(-1)),null)
   assert.equal(status(sorted({kind:'demos',use:'Held'})[0]),'Held')
   assert(sorted({kind:'demos'}).every(isDemo))
-  assert.equal(sorted({kind:'demos',use:'Ready'}).length,52)
+  assert.equal(sorted({kind:'demos',use:'Ready'}).length,126)
   assert(sorted({kind:'Features',query:'recap',use:'Reference'}).some(r=>r.name==='Live recap'))
   for(const column of ['name','demo','status']){
     const desc=sorted({column}),asc=sorted({column,desc:false})
@@ -315,13 +315,13 @@ test('all 33 workflow companions are reachable from default policy, gated for fi
   const {catalog,decorate}=await import('../web/app/server/tips/catalog.mjs')
   const items=decorate(catalog({cards:[],destinations:[],methods:[]}),{},()=>true)
   const all=libraryPage({items},{kind:'demos',column:'priority',desc:false})
-  assert.equal(all.counts.Ready,52)
-  assert.equal(all.counts.Held,6)
+  assert.equal(all.counts.Ready,126)
+  assert.equal(all.counts.Held,7)
   assert.equal(all.items.length,15)
   assert.equal(all.items[0].priority,65)
-  const last=libraryPage({items},{kind:'demos',column:'priority',desc:false,page:3})
+  const last=libraryPage({items},{kind:'demos',column:'priority',desc:false,page:8})
   assert.equal(last.items.length,13)
-  assert.equal(last.items.filter(x=>!x.asset).length,6)
+  assert.equal(last.items.filter(x=>!x.asset).length,7)
   const focused=libraryPage({items},{query:'Slate style',kind:'Features'})
   assert.equal(focused.items[0].scene.mode,'color')
   const seen=new Set()
@@ -565,4 +565,106 @@ test('no default can be dispatched even after removal of a region hold or a stal
   }})
   await worker.tick()
   assert.equal(lookups,0)
+})
+
+test('every built-in recipe, course, curated deck, security template and infographic has its own campaign entry', async()=>{
+  const { RECIPES } = await import('../web/app/server/tips/recipes.mjs')
+  const { RECIPE_TEMPLATES } = await import('../web/app/imports/api/common/recipe-templates.mjs')
+  const { BUILTIN_RECIPE_IDS } = await import('../web/app/imports/api/common/recipe-spec.mjs')
+  const { LIBRARY_COURSES } = await import('../web/app/imports/api/common/learn/library-courses/index.mjs')
+  const { CATALOG_DECKS } = await import('../web/app/imports/api/common/library-decks/index.mjs')
+  const { LIBRARY_INFOGRAPHICS } = await import('../web/app/imports/api/common/library-infographics/index.mjs')
+  const { EXERCISE_TEMPLATES } = await import('../web/app/imports/api/common/learn/exercises.mjs')
+  for(const id of Object.keys(EXERCISE_TEMPLATES)) assert.equal(RECIPES['kit-exercise-'+id]?.group,'Exercise')
+  const { SECURITY_TEMPLATES } = await import('../web/app/imports/api/common/security/templates.mjs')
+  const { createHash } = await import('node:crypto')
+  const { readFileSync } = await import('node:fs')
+  const expected = [
+    ...RECIPE_TEMPLATES.map(t=>'recipe-'+t.id),
+    ...[...LIBRARY_COURSES,...CATALOG_DECKS,...LIBRARY_INFOGRAPHICS,...SECURITY_TEMPLATES].map(t=>t.slug)
+  ]
+  const all=Object.values(RECIPES)
+  assert.deepEqual(all.filter(f=>f.itemId).map(f=>f.slug).sort(),expected.sort())
+  for (const engine of BUILTIN_RECIPE_IDS) {
+    // Legacy instances of these two now use Living architecture.
+    if (['github-pr-impact','github-mermaid-sync'].includes(engine)) continue
+    assert(RECIPES['kit-recipe-'+engine] || RECIPES['kit-'+engine],engine)
+  }
+  const hashes=new Set()
+  for(const f of all.filter(x=>x.weight)){
+    assert(f.audience && /agent/i.test(f.line) && f.alt && f.weight<=100,f.slug)
+    if(f.itemId) assert.equal(f.path,'/library/'+f.slug)
+    const bytes=readFileSync(new URL('../web/app/public/tips/'+f.asset,import.meta.url))
+    assert(bytes.length<600000)
+    hashes.add(createHash('sha256').update(bytes).digest('hex'))
+  }
+  assert.equal(hashes.size,74)
+})
+
+test('only relevant published examples can rotate into a team member’s email, once per message and once per series', async()=>{
+  const { RECIPES, recipeItems, recipeAvailable, recipeSignals } = await import('../web/app/server/tips/recipes.mjs')
+  const { mixFor, fitsAccount } = await import('../web/app/server/tips/mix.mjs')
+  const { catalog, decorate } = await import('../web/app/server/tips/catalog.mjs')
+  const { libraryPage } = await import('../web/app/imports/api/common/emailLibraryRows.mjs')
+  const released=new Set(recipeItems)
+  const all=Object.values(RECIPES)
+  const ready=all.filter(f=>recipeAvailable(f,released,true,[],true))
+  const state={team:true,teamAdmin:true,invited:true,shared:true,edited:true,hasAgent:true,security:true,regulated:true,
+    multiple:true,recipeInterest:true,educator:true,developer:true,calls:true,courseInterest:true,
+    tools:['slack','linear','github','googledrive','microsoft365'],availableRecipes:ready.map(f=>f.slug)}
+  const items=decorate(catalog({methods:[],cards:[],destinations:[]}),{},id=>!RECIPES[id]||recipeAvailable(RECIPES[id],released,true))
+  const page=query=>libraryPage({items},{kind:'Recipes',query})
+  assert.equal(page('').total,75)
+  assert.equal(page('SOC2').items[0].librarySlug,'soc-2-path-in-8-steps')
+  assert.equal(page('websecurity').items[0].librarySlug,'web-app-security-risks-2025')
+  assert.equal(page('Spotify Wrapped').items[0].active,false)
+  assert.equal(page('SharePoint').items[0].active,false)
+  assert.equal(page('tabletop').items[0].active,true)
+  assert.equal(ready.length,74)
+  assert(!recipeAvailable(RECIPES['kit-recipe-linear-roadmap'],released,false))
+  assert(!recipeAvailable(RECIPES['kit-recipe-linear-roadmap'],released,true,['linear']))
+  assert(!fitsAccount('kit-recipe-web-bugs-triage',{...state,tools:['slack']}))
+  assert(!fitsAccount('kit-recipe-linear-release-map',{...state,tools:['linear']}))
+  assert(!fitsAccount('kit-soc-2-path-in-8-steps',{...state,security:false,teamAdmin:false}))
+  assert(!fitsAccount('kit-ransomware-tabletop',{...state,security:false,courseInterest:false}))
+  assert(!fitsAccount('kit-web-app-security-risks-2025',{...state,developer:false,tools:[]}))
+  assert(recipeSignals(['builtin-course-ransomware-tabletop']).security)
+  assert.deepEqual(recipeSignals(['private-task','custom']),recipeSignals([]))
+  for (const [id,f] of Object.entries(RECIPES)) {
+    if (!f.weight) { assert(!fitsAccount(id,state));continue }
+    assert(!fitsAccount(id,{...state,team:false}))
+    assert(!fitsAccount(id,{team:true,availableRecipes:state.availableRecipes}),id)
+    assert(!fitsAccount(id,{...state,availableRecipes:[]}))
+    if(f.itemId) {
+      assert(!recipeAvailable(f,new Set(),true))
+      assert(!fitsAccount(id,{...state,tried:[f.itemId]}))
+    }
+    const only={...state,availableRecipes:[f.slug]}
+    const key=f.topics[0]
+    const mix=mixFor(key,only,[],{},0,1)
+    assert(mix.ids.includes(id),id)
+    assert(!mixFor(key,only,[{key:'other',mix:{ids:[id]}}])?.ids.includes(id))
+    const mail=renderTip({key,ids:mix.ids,address:'Test',remove:'c'.repeat(48),link:'b'.repeat(48)})
+    assert(mail.text.includes(f.path) && mail.html.includes(f.asset))
+  }
+  const seen=new Set()
+  for (const lead of ['edit','together','present','course','infographic','start']) {
+    for(let n=0;n<500;n++){
+      const ids=mixFor(lead,state,[],{},0,1,n/500).ids.filter(id=>RECIPES[id])
+      assert(ids.length<=1)
+      if(ids.length)seen.add(ids[0])
+    }
+  }
+  assert.deepEqual([...seen].sort(),ready.map(f=>'kit-'+f.slug).sort())
+})
+
+test('new public recipe templates appear on refresh without exposing private recipes or sending unreviewed material',async()=>{
+  const {catalog}=await import('../web/app/server/tips/catalog.mjs')
+  const {isDemo,status}=await import('../web/app/imports/api/common/emailLibraryRows.mjs')
+  const next={_id:'builtin-recipe-new',origin:'builtin',status:'published',title:'New recipe',kind:'recipe',spec:'never copied'}
+  const items=catalog({cards:[],destinations:[],methods:[],builtins:[
+    next,{...next,_id:'builtin-recipe-slack-digest'},{...next,origin:'community'},{...next,status:'draft'}
+  ]}).filter(x=>x.name===next.title)
+  assert.equal(items.length,1)
+  assert(!isDemo(items[0]) && status(items[0])==='Unlinked' && !items[0].spec)
 })
