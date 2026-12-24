@@ -25,7 +25,7 @@ import { mergeLinkLive } from '../pro-claim.mjs'
 import { projectsCore } from '../projects/meteor'
 import { connectCore, sessionOf } from '../social-signin/connect'
 import { revokeCredentials } from '../sso/accounts.mjs'
-import { teamSsoOnly } from '../sso'
+import { teamSsoOnly, withLiveLink } from '../sso'
 import { bindConfirmAddress } from './host.mjs'
 import { ConfirmError, createAddressChange, createConfirmAddress, hasPassword, lower } from './core.mjs'
 
@@ -88,7 +88,9 @@ async function issueSession(userId, extra = {}) {
 const phoneClient = () => viewerClient(Meteor.settings)?.clientId || VIEWER_CLIENT_ID
 
 /** What can sign in to the account now, for the email after everything was kept. */
-async function waysOf(user) {
+async function waysOf(account) {
+  // a link to a deleted team's sign-on is no way in, so it is not named
+  const user = await withLiveLink(account)
   const live = { userId: user._id, revokedAt: null }
   const [keys, tokens, phones, schools] = await Promise.all([
     Passkeys.find({ userId: user._id }).countAsync(), SlateApiTokens.find({ ...live, clientId: { $ne: phoneClient() } }).countAsync(),
@@ -137,7 +139,7 @@ const core = createConfirmAddress({
   },
   async tellKept(user, address) {
     if (!verificationMailAvailable()) return
-    const fresh = await users.findOne({ _id: user._id })
+    const fresh = await withLiveLink(await users.findOne({ _id: user._id }))
     const ways = await waysOf(fresh)
     const outside = fresh.services?.sso || (await launchedFrom(fresh)).length || (await portalsOf(fresh, null)).length
     await send(address, confirmedMail({ firstName: firstNameOf(fresh), ways, ...(outside && { help: help() }), base: base(), logoUrl: emailLogoUrl() }))

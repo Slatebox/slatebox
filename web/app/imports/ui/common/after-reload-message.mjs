@@ -4,7 +4,7 @@
 const KEY = 'slatebox.afterReloadMessage'
 
 export function sayAfterReload(storage, text) {
-  try { if (typeof text === 'string' && text) storage?.setItem(KEY, text.slice(0, 200)) } catch { /* private mode: no message */ }
+  try { if (typeof text === 'string' && text) storage?.setItem(KEY, text.slice(0, 400)) } catch { /* private mode: no message */ }
 }
 
 /** The message saved for this load, once; '' when there is none. */

@@ -12,6 +12,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
 import { getOpenPage } from '../../api/client/offlineDevice'
 import { leavesTogether } from '../../api/client/signOut'
+import { sayAfterReload } from '../common/after-reload-message.mjs'
 import { keepPlace, takePlace, wholePlace } from '../../api/common/signin-place.mjs'
 import { Navigate, useLocation, useNavigate } from '../router'
 import Box from '@mui/material/Box'
@@ -35,9 +36,13 @@ if (Meteor.isClient) {
     if (typeof raw !== 'string' || !raw.includes('"error"') || !Meteor.userId()) return
     let message
     try { message = JSON.parse(raw) } catch { return }
-    const refused = message?.msg === 'result' && message.error?.error === 403 &&
-      /logged out by the server|no longer has access|single sign-on session ended|your company signs in with single sign-on|account is turned off/i.test(message.error.reason || '')
+    // a session a deleted team's sign-on made says so (details.ended, server/sso/index.js endedSessionWords): said again
+    // once the page has loaded, as the reload would lose it
+    const ended = message?.msg === 'result' && message.error?.error === 403 && message.error?.details?.ended === true
+    const refused = ended || (message?.msg === 'result' && message.error?.error === 403 &&
+      /logged out by the server|no longer has access|single sign-on session ended|your company signs in with single sign-on|account is turned off/i.test(message.error.reason || ''))
     if (!refused) return
+    if (ended) sayAfterReload(window.sessionStorage, message.error.reason)
     // the open slate keeps what its person was writing for them first (offlineCanvas.js), for at most a second
     const kept = Promise.race([getOpenPage()?.sessionEnded?.(), new Promise((resolve) => { setTimeout(resolve, 1000) })]).catch(() => {})
     kept.then(() => Accounts.makeClientLoggedOut()).finally(() => { if (!leavesTogether()) window.location.reload() })

@@ -199,6 +199,9 @@ export function createLtiService({ stores, io }) {
     return beginLogin({ platforms: await platforms(), params, key: io.stateKey, origin: origin(), now: now() })
   }
 
+  /** A platform (or link) of a team that is gone: io.teamExists asked afresh; one with no team never is. */
+  const teamGone = async (row) => Boolean(row?.orgId) && Boolean(io.teamExists) && !(await io.teamExists(row.orgId))
+
   /**
    * A launch the LMS posted. Answers one of:
    *   { kind: 'newTab', url }                     the state cookie did not come back (a blocked frame)
@@ -206,9 +209,6 @@ export function createLtiService({ stores, io }) {
    *   { kind: 'refused', message }                a person the classroom seam does not admit yet
    *   { kind: 'again', secret }                   the account was set up again for its address, or its name is another's: this browser is asked first
    */
-  /** A platform (or link) of a team that is gone: io.teamExists asked afresh; one with no team never is. */
-  const teamGone = async (row) => Boolean(row?.orgId) && Boolean(io.teamExists) && !(await io.teamExists(row.orgId))
-
   async function launch({ idToken, state, cookie }) {
     if (!available()) refuse(503, 'not_available', NO_KEY)
     const opened = openLaunchState(io.stateKey, state, now())

@@ -21,7 +21,7 @@ import { PROVIDERS, SOCIAL_SERVICES } from '../../imports/api/common/social-sign
 import { CONNECT_METHODS, CONNECT_RATE_LIMITS, PROBE_METHOD, probeAddress, probeIdpAllowed } from '../../imports/api/common/signin-methods.mjs'
 import { ConnectError, createConnectCore, idVariants } from './connect-core.mjs'
 import { Passkeys, confirmPasskey } from '../passkeys/meteor'
-import { socialSignInRefusal, ssoOnlyServer, teamSsoOnly } from '../sso'
+import { socialSignInRefusal, ssoOnlyServer, teamSsoOnly, withLiveLink } from '../sso'
 import { verificationMailAvailable } from '../instance/meteor'
 import { isInstanceAdmin } from '../permissions'
 import { audit } from '../audit/recorder.mjs'
@@ -42,7 +42,8 @@ const USER_FIELDS = {
   _id: 1, emails: 1, profile: 1, isAnonymous: 1, isDisabled: 1, orgId: 1, pro: 1, signedUpWith: 1, createdAt: 1, signInMethods: 1, classroom: 1,
   'services.password': 1, 'services.sso': 1, 'services.google': 1, 'services.github': 1, 'services.microsoft': 1,
 }
-const getUser = (id) => Meteor.users.findOneAsync({ _id: id }, { fields: USER_FIELDS })
+// a link to a deleted team's sign-on is no way in: not counted by waysIn, so nobody removes their last real one for it
+const getUser = async (id) => { const user = await Meteor.users.findOneAsync({ _id: id }, { fields: USER_FIELDS }); return user && withLiveLink(user) }
 const nameOf = (service) => PROVIDERS[service]?.name || service
 // The driver's findOneAndUpdate answers the document or { value } depending on its version.
 const updatedOne = (result) => Boolean(result && (result.value !== undefined ? result.value : result))

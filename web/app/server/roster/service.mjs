@@ -2906,7 +2906,7 @@ export function createRosterService({ stores: allStores, io: server }) {
     if (!normal) return null
     const row = await classes.findOne({ codeHash: hashOf(io.codeKey, 'class', normal) })
     if (!row || row.archivedAt) return null
-    // a class whose team was deleted: its code, its link and its cards open nothing and make no account
+    // a class whose team was deleted: its code and its link open nothing and make no account (a card: signInWithCard)
     if (row.orgId && !(await teamHere(row.orgId))) return null
     return { row, code: normal }
   }
@@ -2956,6 +2956,13 @@ export function createRosterService({ stores: allStores, io: server }) {
     return { userId, projectId: row.projectId }
   }
 
+  /** Whether a student is on the list of a class that still has its team, or is waiting for one. */
+  async function inALiveClass(identity) {
+    const rows = await classes.find({ connectionId: identity.connectionId, studentIds: identity.externalId, archivedAt: null }, { projection: { orgId: 1 } }).toArray()
+    for (const row of rows) if (!row.orgId || (await teamHere(row.orgId))) return true
+    return false
+  }
+
   // The checks a sign-in card must pass, shared by signInWithCard and cardName, so that both answer the same for every
   // card: the 192-bit secret, a live student identity, a connection that is there and not disconnected, and — when the
   // card already has an account — an account that is still there and still a student account the roster made
@@ -2972,6 +2979,9 @@ export function createRosterService({ stores: allStores, io: server }) {
     if (!connection || connection.status === 'disconnected') refuse(404, 'not_found', CARD_BAD)
     // (no card is made while they wait, so this one is from before)
     if (waitsForAnswer(identity, { before: true })) refuse(409, 'ask_teacher', ASK_WHO)
+    // a card never used, whose classes all belong to teams that were deleted, ends with them; its name is not
+    // shown (an account made before keeps signing in with its card, as accounts stay)
+    if (!identity.userId && !(await inALiveClass(identity))) refuse(404, 'not_found', CARD_BAD)
     // the account the card already has (if any): read-only, never created, so a fresh card still passes; the same
     // account_gone / own_account refusals classAccountOf gives, so cardName never names a card signInWithCard refuses
     if (identity.userId) {

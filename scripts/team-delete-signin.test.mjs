@@ -120,7 +120,14 @@ test('the window names only ways that work for this person here: their own, anot
   // a passkey and Google, no password
   await db.users.updateOne({ _id: 'olga' }, { $set: { 'services.google': { id: 'g1' } }, $unset: { 'services.password': '' } })
   await db.passkeys.insertOne({ _id: 'pk1', userId: 'olga' })
-  assert.deepEqual((await meteor.call('organizations.getCancellationImplications', as('olga'))).signInAfter, { password: false, passkey: true, google: true, link: true })
+  // Google connected but not switched on here: not named; switched on (a client id), named
+  assert.deepEqual((await meteor.call('organizations.getCancellationImplications', as('olga'))).signInAfter, { password: false, passkey: true, providers: [], link: true })
+  await db.meteor_accounts_loginServiceConfiguration.insertOne({ _id: 'google', service: 'google', clientId: 'g' })
+  assert.deepEqual((await meteor.call('organizations.getCancellationImplications', as('olga'))).signInAfter, { password: false, passkey: true, providers: ['google'], link: true })
+  // a password kept as argon2 counts as a password
+  await db.users.updateOne({ _id: 'olga' }, { $set: { 'services.password': { argon2: 'a' } } })
+  assert.equal((await meteor.call('organizations.getCancellationImplications', as('olga'))).signInAfter.password, true)
+  await db.users.updateOne({ _id: 'olga' }, { $unset: { 'services.password': '' } })
   // in another team that requires single sign-on for their address: everything else is refused there, so only it is named
   await db.users.updateOne({ _id: 'olga' }, { $set: { teams: [{ orgId: 'T', owner: true }, { orgId: 'H' }], emails: [{ address: 'olga@home.example', verified: true }] } })
   await db.ssoConnections.updateOne({ _id: 'conn-H' }, { $set: { policy: { requireSso: true } } })
@@ -129,9 +136,11 @@ test('the window names only ways that work for this person here: their own, anot
   assert.equal(signInAfterWords(required), 'Afterwards, sign in with the single sign-on of Home, which your address requires.')
   // the words for each case, the emailed link only where this server sends mail
   assert.equal(signInAfterWords({ server: true }), 'Afterwards, sign in with this server\'s single sign-on.')
-  assert.equal(signInAfterWords({ password: false, passkey: true, google: true, link: false }), 'Afterwards, sign in with a passkey or Google.')
-  assert.equal(signInAfterWords({ password: true, passkey: true, google: true, link: true }), 'Afterwards, sign in with your password, a passkey, Google or a link sent to your email address.')
-  assert.match(signInAfterWords({ password: false, passkey: false, google: false, link: false }), /no other way to sign in here: ask this server's administrator before you delete it/)
+  assert.equal(signInAfterWords({ password: false, passkey: true, providers: ['google'], link: false }), 'Afterwards, sign in with a passkey or Google.')
+  assert.equal(signInAfterWords({ password: true, passkey: true, providers: ['google', 'github', 'microsoft'], link: true }), 'Afterwards, sign in with your password, a passkey, Google, GitHub, Microsoft or a link sent to your email address.')
+  assert.match(signInAfterWords({ password: false, passkey: false, providers: [], link: false }), /no other way to sign in here: ask this server's administrator before you delete it/)
+  // someone whose session ended is not deleting anything
+  assert.equal(signInAfterWords({ password: false, passkey: false, providers: [], link: false }, { owner: false }), 'You have no other way to sign in here now: ask this server\'s administrator.')
 })
 
 test('the owner who deleted it hears so: their page gets the answer, then is signed out; another tab or phone hears why at its next sign-in', async () => {
@@ -157,6 +166,34 @@ test('the owner who deleted it hears so: their page gets the answer, then is sig
     meteor.loginToken('c', null)
     delete packages['accounts-base'].Accounts._setLoginToken
   }
+})
+
+test('a tab of someone else the team\'s sign-on signed in hears their own ways in, never the owner\'s', async () => {
+  // they left the team (leaving ends the link, not their open sessions): GitHub, switched on here; an argon2 password; a
+  // Microsoft sign-in that is not switched on here, and no address
+  await db.meteor_accounts_loginServiceConfiguration.insertOne({ _id: 'github', service: 'github', clientId: 'gh' })
+  const session = (hashedToken) => ({ resume: { loginTokens: [{ hashedToken, ssoConnectionId: 'conn-T', when: new Date() }] } })
+  await db.users.insertMany([
+    { _id: 'lena', orgId: null, teams: [], emails: [], services: { github: { id: 7 }, ...session('hashed:lena') } },
+    { _id: 'mia', orgId: null, teams: [], emails: [], services: { password: { argon2: 'a' }, ...session('hashed:mia') } },
+    { _id: 'noah', orgId: null, teams: [], emails: [], services: { microsoft: { id: 'm' }, ...session('hashed:noah') } },
+  ])
+  assert.equal((await meteor.call('organizations.delete', as('olga'))).success, true)
+  const heard = async (token) => signIn({ type: 'resume', methodName: 'login', methodArguments: [{ resume: token }], user: undefined, allowed: false })
+  assert.equal(await heard('lena'), 'Printers was deleted, and its single sign-on with it. Afterwards, sign in with GitHub.')
+  assert.equal(await heard('mia'), 'Printers was deleted, and its single sign-on with it. Afterwards, sign in with your password.')
+  assert.equal(await heard('noah'), 'Printers was deleted, and its single sign-on with it. You have no other way to sign in here now: ask this server\'s administrator.')
+  // the row keeps the sentence and the token's hash, nothing of the person
+  const row = await db.endedSessions.findOne({ _id: 'hashed:lena' })
+  assert.deepEqual(Object.keys(row).sort(), ['_id', 'at', 'text'])
+})
+
+test('a link to a deleted team\'s sign-on is no way in for Connected sign-ins, nor in the mail that lists the ways in', async () => {
+  const { readFileSync } = await import('node:fs')
+  const read = (path) => readFileSync(new URL(`../web/app/server/${path}`, import.meta.url), 'utf8')
+  assert.match(read('social-signin/connect.js'), /const getUser = async \(id\) => \{ const user = await Meteor\.users\.findOneAsync\(\{ _id: id \}, \{ fields: USER_FIELDS \}\); return user && withLiveLink\(user\) \}/)
+  assert.match(read('confirm-address/meteor.js'), /async function waysOf\(account\) \{\n[^\n]*\n  const user = await withLiveLink\(account\)/)
+  assert.match(read('confirm-address/meteor.js'), /const fresh = await withLiveLink\(await users\.findOne\(\{ _id: user\._id \}\)\)/)
 })
 
 test('signed in with a password, the owner stays signed in after deleting the team', async () => {

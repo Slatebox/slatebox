@@ -114,7 +114,7 @@ const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 async function waysOf(owner) {
   const user = await db.collection('users').findOne({ _id: owner.person.userId })
   const passkey = await db.collection('passkeys').countDocuments({ userId: owner.person.userId })
-  const own = [user.services?.password?.bcrypt && 'your password', passkey && 'a passkey', user.services?.google && 'Google', 'a link sent to your email address'].filter(Boolean)
+  const own = [(user.services?.password?.bcrypt || user.services?.password?.argon2) && 'your password', passkey && 'a passkey', 'a link sent to your email address'].filter(Boolean)
   return `Afterwards, sign in with ${own.length < 2 ? own.join('') : `${own.slice(0, -1).join(', ')} or ${own.at(-1)}`}.`
 }
 
@@ -146,8 +146,9 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   await dialog.locator('[data-team-delete-confirm]').click()
 
   // the page that deleted it: the answer, then signed out, on the next page
-  await first.waitForURL(`${ORIGIN}/`, { timeout: 60000 })
-  await expect(first.getByText(new RegExp(`The team and your slates in it are removed\\..*${escape(ways)}`))).toBeVisible({ timeout: 30000 })
+  // signed out, the home address lands on the sign-in page; the answer shows there for 10 seconds
+  await first.waitForURL(new RegExp(`^${escape(ORIGIN)}/(login)?(\\?.*)?$`), { timeout: 60000 })
+  await expect(first.getByText(new RegExp(`The team and your slates in it are removed\\..*${escape(ways)}`))).toBeVisible({ timeout: 8000 })
   await shot(first, 'deleted-this-tab-1440')
   expect(await first.evaluate(() => window.Meteor.userId())).toBeNull()
 

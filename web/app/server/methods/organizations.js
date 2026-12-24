@@ -203,12 +203,12 @@ async function deleteTeamOnly(user, { method = null, signInAfter = null } = {}) 
   const session = token && (await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { 'services.resume.loginTokens': 1 } }))?.services?.resume?.loginTokens?.find((one) => one.hashedToken === token)
   const ownConnections = session?.ssoConnectionId ? await SsoConnectionsRaw().findOne({ _id: session.ssoConnectionId, orgId }, { projection: { _id: 1 } }) : null
   const release = Boolean(ownConnections)
-  // what a tab or phone still open on one of its sessions hears at its next sign-in (sso/index.js endedSessions)
-  const endedWords = async () => `${teamName || 'The team'} was deleted, and its single sign-on with it. ${signInAfterWords(signInAfter)}`.trim()
-  // first: their link to the team's own single sign-on ends, as leaving and a removal end it (teams/store.js leftTeam). The
-  // account stays, and an owner was let in with a password, passkey or Google only because they owned the team: a try
-  // that stops half way is finished by the next try
-  await leftTeam(orgId, user._id)
+  // what a tab or phone still open on one of its sessions hears at its next sign-in (sso/index.js endedSessions): each
+  // person's own ways in (someone who left the team keeps an open session, and has their own), never their name or address
+  const endedWords = async (userId) => {
+    const ways = userId === user._id && signInAfter ? signInAfter : await signInAfterTeam(userId, orgId)
+    return `${teamName || 'The team'} was deleted, and its single sign-on with it. ${signInAfterWords(ways, { owner: userId === user._id })}`.trim()
+  }
   await removeAccountAfterRefund({
     refund: async () => { await refundBalance('org:' + orgId) },
     endPro: async () => endBusinessForRemoval(orgId).catch(() => { throw new Meteor.Error('business-end-failed', BUSINESS_END_FAILED) }),
@@ -219,6 +219,10 @@ async function deleteTeamOnly(user, { method = null, signInAfter = null } = {}) 
   const { endTeamSignIn } = await import('../sso')
   if (release) Accounts._setLoginToken(user._id, connection, null) // eslint-disable-line no-underscore-dangle
   try {
+    // their own link to the team's sign-on ends, as leaving and a removal end it (teams/store.js leftTeam): after the
+    // refund, so a refund that fails leaves the link, and the window and its answer say the same at the next try. The
+    // account stays; a link to a deleted team's sign-on counts as none (sso/index.js withLiveLink)
+    await leftTeam(orgId, user._id)
     await endTeamSignIn(orgId, { endedWords })
   } catch (error) {
     if (release) Accounts._setLoginToken(user._id, connection, token) // eslint-disable-line no-underscore-dangle

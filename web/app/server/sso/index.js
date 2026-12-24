@@ -26,7 +26,8 @@
 // (a refused refresh at the provider signs the account out everywhere), the session length of
 // each team connection, and the daily DNS check of every verified domain.
 import { confirmAddress } from '../confirm-address/host.mjs'
-import { secondAddress } from '../confirm-address/core.mjs'
+import { hasPassword, secondAddress } from '../confirm-address/core.mjs'
+import { connectedProviders } from '../../imports/api/common/signin-methods.mjs'
 import { CONFIRM_REFUSALS } from '../../imports/api/common/confirm-address.mjs'
 import { Meteor } from 'meteor/meteor'
 import { WebApp } from 'meteor/webapp'
@@ -34,6 +35,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { Mongo } from 'meteor/mongo'
 import { Email } from 'meteor/email'
 import { Random } from 'meteor/random'
+import { ServiceConfiguration } from 'meteor/service-configuration'
 import express from 'express'
 import dns from 'node:dns/promises'
 import { hkdfSync } from 'node:crypto'
@@ -605,10 +607,15 @@ export async function waysAfterTeam(userId, orgId, { mail = true } = {}) {
     const team = await Organizations.findOneAsync({ _id: required.orgId }, { fields: { name: 1 } })
     return { team: team?.name || 'another team' }
   }
+  // a connected Google, GitHub or Microsoft only where it is switched on here (as signInMethods: a client id)
+  const providers = []
+  for (const service of connectedProviders({ services })) {
+    if ((await ServiceConfiguration.configurations.findOneAsync({ service }))?.clientId) providers.push(service)
+  }
   return {
-    password: Boolean(services.password?.bcrypt),
+    password: hasPassword({ services }),
     passkey: (await Passkeys.find({ userId }).countAsync()) > 0,
-    google: Boolean(services.google),
+    providers,
     link: Boolean(mail) && (user.emails || []).length > 0,
   }
 }

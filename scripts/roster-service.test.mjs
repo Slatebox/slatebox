@@ -1140,3 +1140,25 @@ test('a class\'s code ends with its team', async () => {
   await assert.rejects(w.service.claimSeat({ code: made.code, secret: made.link.split('#k=')[1], studentId: looked.names[0].studentId }), /does not work/)
   assert.equal(await w.stores.users.countDocuments({}), accounts, 'no account made')
 })
+
+test('a card of a class whose team was deleted: used before, and never used', async () => {
+  const w = world()
+  await seedPerson(w, 'teacher')
+  const me = { kind: 'person', userId: 'teacher' }
+  const made = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera\nNoah Khan', ages: 'under13', attest: true })
+  const { cards } = await w.service.cards(me, made.classId)
+  const card = (one) => ({ cardId: one.link.split('/c/card/')[1].split('#')[0], secret: one.link.split('#s=')[1] })
+  const [used, unused] = cards.map(card)
+  const usedBy = (await w.service.signInWithCard(used)).userId
+  const row = await w.stores.classes.findOne({ _id: made.classId })
+  // a teacher's own list makes its accounts at once; a row whose account is made at its first sign-in has none yet
+  const waiting = await w.stores.identities.findOne({ _id: unused.cardId })
+  await w.stores.users.deleteOne({ _id: waiting.userId })
+  await w.stores.identities.updateOne({ _id: unused.cardId }, { $set: { userId: null, createdByRoster: false } })
+  await w.stores.organizations.deleteOne({ _id: row.orgId })
+  const accounts = await w.stores.users.countDocuments({})
+  await assert.rejects(w.service.signInWithCard(unused), /That sign-in card does not work\. Ask your teacher for a new one\./)
+  assert.equal(await w.stores.users.countDocuments({}), accounts, 'no account made')
+  // the account made before stays, and its card still signs it in
+  assert.equal((await w.service.signInWithCard(used)).userId, usedBy)
+})
