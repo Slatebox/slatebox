@@ -2,7 +2,7 @@
 
 The central system built and managed by the Slatebox software.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 0a7f0e8. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of 3e3e6f7. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 

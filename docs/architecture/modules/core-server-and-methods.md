@@ -42,7 +42,7 @@ flowchart LR
   ga_hd7f5svoyckn ~~~ ga_ohcxs42cvpdi
 ```
 
-As of Slatebox/slatebox @ 0a7f0e8.
+As of Slatebox/slatebox @ 3e3e6f7.
 
 Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
