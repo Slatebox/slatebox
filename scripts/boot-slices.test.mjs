@@ -776,5 +776,7 @@ test('the library cards, the course shelves and a course page\'s lower part are 
 test('a picture\'s engine chunks run in a task of their own, apart from the drawing (the canvas alone is 0.1 s at 4x)', () => {
   const render = read('imports/ui/components/workshop/boardRender.js')
   assert.match(render, /const apart = \(load\) => \(\) => load\(\)\.then\(\(module\) => \(pause \? pause\(\)\.then\(\(\) => module\) : module\)\)/)
-  for (const loader of ['model', 'boards', 'nest', 'grid', 'axis', 'behaviour', 'Slate']) assert.match(render, new RegExp(`\\n  ${loader}: apart\\(\\(\\) => import\\(`), loader)
+  for (const loader of ['model', 'boards', 'nest', 'grid', 'axis', 'behaviour']) assert.match(render, new RegExp(`\\n  ${loader}: apart\\(\\(\\) => import\\(`), loader)
+  // (the canvas brings the sticky note's own shape, in the same task)
+  assert.match(render, /\n  Slate: apart\(\(\) => Promise\.all\(\[import\('slateboxjs'\), import\('\.\.\/\.\.\/\.\.\/api\/client\/stickyShape'\)\]\)\.then\(/)
 })

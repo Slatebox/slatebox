@@ -640,13 +640,15 @@ test('slim stays slim until there is clearly more canvas, and then the whole cal
 })
 
 test('slim, for one who listens and for one whose browser blocks the camera: said on the call\'s own bar and at the top, not over the canvas', async () => {
-  const paper = pageOf(243, 390)
+  let paper = pageOf(243, 390)
   try {
     const listener = await inCall({ onPhone: true, permissions: { hasPresence: true, canSend: false, canAdmin: false } })
     await wait(1000)
     assert.match(listener.$('[data-call-listener]').getAttribute('aria-label'), /^You are listening\./)
     assert.ok(!listener.button('Unmute microphone') && !listener.$('[data-call-hint]'))
     await listener.end()
+    paper.gone()
+    paper = pageOf(243, 390)
     const page = await inCall({ onPhone: true, noCamera: true, blocked: true })
     await wait(1000)
     await page.press('Turn camera on')
