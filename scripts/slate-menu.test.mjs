@@ -95,6 +95,19 @@ test('nine lines at most for everyone; ten only with a library copy\'s credit in
   assert.ok(seen > 1000)
 })
 
+// 3D is no line of this menu: its switch stands beside the zoom control wherever 3D can be opened at all, on a phone, in a
+// narrow window and in view mode too (lead, 2026-12-24: a line only where that switch isn't on the screen). If a screen ever
+// goes without the switch, its line belongs there, right after Slate settings.
+test('See it in 3D is no line of the menu: the switch beside the zoom is there for everyone, on every screen', () => {
+  assert.doesNotMatch(toolbar, /solidsHere|solid-view|key: 'solid'|in 3D/)
+  assert.match(read('pages/Canvas.jsx'), /\{solidsHere\(\) && boardLoaded && !overlayKind && !asEmbed && slate\.current && \(\n\s*<React\.Suspense fallback=\{null\}>\n\s*<SolidButton /)
+  const button = read('components/solid/SolidButton.jsx')
+  assert.match(button, /if \(!element\) return null\n/)
+  assert.equal(button.match(/return null/g).length, 1, 'nothing else leaves it out')
+  assert.match(button, /\{phone \? side\(state \? '2d' : '3d', false\) : /)
+  assert.match(button, /createPortal\(buttons, control \?\? element\)/, 'also where the zoom control is not drawn')
+})
+
 test('any set of lines: each stands once, no submenu of one or none, no divider with nothing beside it, no small print on the first level', () => {
   const keys = [...LIST.matchAll(/\{ key: '([a-z]+)'/g)].map((m) => m[1])
   assert.equal(keys.length, new Set(keys).size)

@@ -215,6 +215,8 @@ test('by keyboard: Right goes in, Left and Escape come back, letters find a line
   await expect(page.getByRole('tooltip')).toHaveText(ALONE)
   // beside the menu, also when the keys were quicker than the menu's opening
   await expect.poll(async () => { const [panel, first] = [await sub(page, 'Run a session').boundingBox(), await menu(page).boundingBox()]; return Math.abs(panel.x - (first.x + first.width)) }).toBeLessThan(12)
+  // and the reason stands beside its line, not where the line was while the menu grew
+  await expect.poll(async () => { const [tip, off] = [await page.getByRole('tooltip').boundingBox(), await line(page, 'Vote and timer').boundingBox()]; return Math.abs(middle(tip)[1] - middle(off)[1]) }).toBeLessThan(8)
   await shot(page, 'keyboard-off-line')
   await key('Enter')
   await expect(line(page, 'Vote and timer')).toBeFocused()
@@ -358,6 +360,36 @@ test('a slate\'s link: the owner\'s Private chip opens Share at its copy step; a
   await one.context.close()
 })
 
+// Why the menu has no line for 3D: its switch is on the screen wherever the menu is. Needs the app with SLATEBOX_3D=1.
+for (const [who, size, press] of [['1440', window_(1440, 900), 'click'], ['a window of 1000', window_(1000, 700), 'click'], ['a window of 390', window_(390, 844), 'click'], ['a phone', touch(390, 844), 'tap'], ['a phone on its side', touch(844, 390), 'tap']]) {
+  test(`3D on ${who}: the switch is on the screen, and no line of the menu stands for it`, async ({ browser }) => {
+    const one = await owner(browser, size)
+    const { page } = one
+    test.skip(!await page.evaluate(() => window.Meteor.settings.public.solids?.on), 'this app runs with 3D off')
+    const here = async (name) => {
+      const to3d = page.locator('[data-solid-switch]').getByRole('button', { name: '3D', exact: true })
+      await expect(to3d).toBeVisible({ timeout: 30000 })
+      await inSight(page, to3d)
+      await cog(page)[press]()
+      await expect(line(page, 'Connect your agent (MCP)').or(line(page, 'Connect'))).toBeVisible({ timeout: 15000 })
+      const first = await lines(menu(page))
+      expect(first.filter((each) => /3D/.test(each))).toEqual([])
+      expect(first.filter((each) => each !== CREDIT).length).toBeLessThanOrEqual(9)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('menu')).toHaveCount(0)
+      await shot(page, `3d-${who.replaceAll(' ', '-')}-${name}`)
+    }
+    await here('edit')
+    if (press === 'tap') {
+      await page.locator('[data-phone-mode="edit"]').tap()
+      await expect(page.locator('[data-phone-mode="view"]')).toBeVisible()
+      await here('view')
+    }
+    expect(one.errors).toEqual([])
+    await one.context.close()
+  })
+}
+
 // Below 1000 the menu is a sheet, and a submenu takes its lines' place. A window of 390 (a mouse), a tablet, and a phone.
 for (const [who, size, press] of [['a window of 390', window_(390, 844), 'click'], ['a tablet', touch(820, 1180), 'tap']]) {
   test(`the sheet on ${who}: in, back, and the reason as small print; it turns on when someone comes`, async ({ browser }) => {
@@ -385,7 +417,7 @@ for (const [who, size, press] of [['a window of 390', window_(390, 844), 'click'
     await line(page, 'Run a session')[press]()
     const other = await joins(browser, one)
     await isOn(line(page, 'Private ideas'))
-    await expect(smallPrint(sub(page, 'Run a session'))).toHaveText(['Dot vote with a shared timer', 'Add ideas alone, reveal them together'])
+    await expect(smallPrint(sub(page, 'Run a session'))).toHaveText(['Dot vote with a shared timer', 'Everyone adds ideas unseen, then you reveal them'])
     await shot(page, `${at}-3-someone-came`)
     await line(page, 'Private ideas')[press]()
     await expect(page.getByRole('menu')).toHaveCount(0)

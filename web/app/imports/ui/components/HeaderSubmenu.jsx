@@ -31,6 +31,7 @@ export default function HeaderSubmenu({ lines, line, sheet, menu, onKeyDown, aut
   const listRef = useRef(null)
   const panelRef = useRef(null)
   const popperRef = useRef(null)
+  const [, drawAgain] = useState(0)
   const waiting = useRef(null)
   const pointer = useRef(null)
   // the group whose line takes the keyboard back once the submenu is gone
@@ -47,11 +48,16 @@ export default function HeaderSubmenu({ lines, line, sheet, menu, onKeyDown, aut
     setAt(key ? { key, keys } : null)
   }
   useLayoutEffect(() => { if (backTo.current) { groupLine(backTo.current)?.focus(); backTo.current = null } }, [at])
-  // Opened while the menu itself still grows (a quick Enter and Right): placed again once the menu stands.
+  // Opened while the menu itself still grows (a quick Enter and Right): placed again once the menu stands, and then drawn
+  // again, which places the reason beside an off line anew (MUI's Popper finds its place with every draw).
   useEffect(() => {
     const layer = !sheet && openKey && listRef.current?.closest('[role="presentation"]')
     if (!layer) return undefined
-    const place = () => popperRef.current?.update()
+    const place = async ({ target }) => {
+      if (!target.contains(listRef.current)) return // a line's own hover, not the menu
+      await popperRef.current?.update()
+      drawAgain((n) => n + 1)
+    }
     layer.addEventListener('transitionend', place)
     return () => layer.removeEventListener('transitionend', place)
   }, [sheet, openKey])

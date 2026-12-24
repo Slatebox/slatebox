@@ -19,6 +19,7 @@ globalThis.__paySheetTest = { settings: { public: {} }, userId: () => null, user
 const React = (await import('app:react')).default
 const { act } = await import('app:react')
 const { createRoot } = await import('app:react-dom/client')
+const { flushSync } = await import('app:react-dom')
 const { default: MenuItem } = await import('app:@mui/material/MenuItem')
 const { default: ListItemText } = await import('app:@mui/material/ListItemText')
 const { default: HeaderMenu } = await import('../web/app/imports/ui/components/HeaderMenu.jsx')
@@ -31,8 +32,9 @@ const LINES = [{ key: 'rename', label: 'Rename' }, 'divider', { key: 'session', 
 test.after(() => win.close())
 const pause = (ms) => act(async () => { await new Promise((resolve) => { setTimeout(resolve, ms) }) })
 
-let openAgain
-async function mount({ sheet = false } = {}) {
+let openAgain, close
+// (it ends with its test, red or green: a menu left open keeps node running)
+async function mount(t, { sheet = false } = {}) {
   const host = document.body.appendChild(document.createElement('div'))
   const button = document.body.appendChild(document.createElement('button'))
   button.focus()
@@ -41,12 +43,16 @@ async function mount({ sheet = false } = {}) {
     const [open, setOpen] = React.useState(true)
     const line = (item) => h(MenuItem, { key: item.key, 'aria-disabled': item.off || undefined, onClick: item.off ? undefined : () => { setOpen(false); did.push(item.key) } }, h(ListItemText, { primary: item.label }))
     openAgain = () => setOpen(true)
+    close = () => setOpen(false)
     return h(HeaderMenu, { label: 'Slate', sheet, anchorEl: button, open, onClose: () => { setOpen(false); did.push('closed') }, footer: 'More tools' }, (list) => h(HeaderSubmenu, { ...list, menu: 'slate', sheet, lines: LINES, line }))
   }
   const root = createRoot(host)
+  let ended = false
+  const done = async () => { if (ended) return; ended = true; await act(async () => root.unmount()); host.remove(); button.remove() }
+  t.after(done)
   await act(async () => root.render(h(Page)))
   await pause(20)
-  return { did, button, done: async () => { await act(async () => root.unmount()); host.remove(); button.remove() } }
+  return { did, button, done }
 }
 const menus = () => [...document.querySelectorAll('[role="menu"]')].map((el) => el.getAttribute('aria-label'))
 const item = (words) => [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === words)
@@ -59,8 +65,8 @@ const point = (el, x, y, type = 'pointermove', pointerType = 'mouse') => act(asy
   el.dispatchEvent(event)
 })
 
-test('the keyboard: Right goes in, also to a line that is off; Left and Escape come back; the second Escape closes', async () => {
-  const page = await mount()
+test('the keyboard: Right goes in, also to a line that is off; Left and Escape come back; the second Escape closes', async (t) => {
+  const page = await mount(t)
   assert.equal(at(), 'Rename')
   await key('ArrowDown')
   assert.equal(at(), 'Run a session')
@@ -85,11 +91,10 @@ test('the keyboard: Right goes in, also to a line that is off; Left and Escape c
   await key('Escape')
   assert.deepEqual(page.did, ['closed'])
   assert.ok(document.activeElement === page.button, 'the focus is back where the menu was opened')
-  await page.done()
 })
 
-test('letters and Enter; a line of the submenu closes all of it; Tab closes from inside', async () => {
-  let page = await mount()
+test('letters and Enter; a line of the submenu closes all of it; Tab closes from inside', async (t) => {
+  let page = await mount(t)
   await key('i'); assert.equal(at(), 'Import and export')
   await key('Enter'); assert.equal(at(), 'Export')
   await key('e'); assert.equal(at(), 'Embed')
@@ -97,19 +102,42 @@ test('letters and Enter; a line of the submenu closes all of it; Tab closes from
   assert.deepEqual(page.did, ['embed'])
   assert.ok(document.activeElement === page.button)
   await page.done()
-  page = await mount()
+  page = await mount(t)
   await key('r'); await key('ArrowRight'); assert.equal(at(), 'Vote and timer')
   await key('Tab')
   assert.deepEqual(page.did, ['closed'])
-  // opened again while it still fades: the first level, with the keyboard on its first line
+  // opened again: the first level, with the keyboard on its first line
   await act(async () => openAgain())
   await pause(20)
   assert.deepEqual([menus(), at()], [['Slate'], 'Rename'])
-  await page.done()
 })
 
-test('the mouse: a calm hover opens, a passing one does not, another line closes; a press opens at once', async () => {
-  const page = await mount()
+test('opened again before it has faded, the menu starts on its first level', async (t) => {
+  await mount(t)
+  await key('ArrowDown'); await key('ArrowRight')
+  assert.deepEqual(menus(), ['Slate', 'Run a session'])
+  // both in one go: here a menu fades in no time, and one that is gone starts anew anyhow
+  await act(async () => { flushSync(close); flushSync(openAgain) })
+  await pause(20)
+  assert.deepEqual(menus(), ['Slate'])
+  assert.equal(item('Run a session').getAttribute('aria-expanded'), 'false')
+})
+
+test('a slow way to the submenu, over another line, keeps it; the line where the pointer rests takes it', async (t) => {
+  await mount(t)
+  await press(item('Run a session'))
+  assert.deepEqual(menus(), ['Slate', 'Run a session'])
+  document.querySelector('[role="menu"][aria-label="Run a session"]').closest('.MuiPaper-root').getBoundingClientRect = () => ({ left: 260, right: 480, top: 40, bottom: 240 })
+  await point(item('Run a session'), 20, 60)
+  // longer over that line than a submenu waits to close (300 ms)
+  for (let i = 1; i <= 9; i += 1) { await point(item('Import and export'), 20 + i * 20, 60 + i * 5); await pause(55) }
+  assert.deepEqual(menus(), ['Slate', 'Run a session'], 'on its way')
+  await pause(400)
+  assert.deepEqual(menus(), ['Slate', 'Import and export'], 'at rest')
+})
+
+test('the mouse: a calm hover opens, a passing one does not, another line closes; a press opens at once', async (t) => {
+  const page = await mount(t)
   await point(item('Run a session'), 20, 60)
   await pause(60)
   await point(item('Delete slate…'), 20, 160)
@@ -139,11 +167,10 @@ test('the mouse: a calm hover opens, a passing one does not, another line closes
   // a press with no pointer (a screen reader) goes in
   await press(item('Import and export'), 0)
   assert.equal(at(), 'Export')
-  await page.done()
 })
 
-test('leaving the menu closes the submenu, and the keyboard in it comes back to its line; a finger never closes one', async () => {
-  const page = await mount()
+test('leaving the menu closes the submenu, and the keyboard in it comes back to its line; a finger never closes one', async (t) => {
+  const page = await mount(t)
   await key('ArrowDown'); await key('ArrowRight')
   assert.equal(at(), 'Vote and timer')
   await point(item('Run a session'), 20, 60, 'pointerout', 'touch')
@@ -153,11 +180,10 @@ test('leaving the menu closes the submenu, and the keyboard in it comes back to 
   await pause(360)
   assert.deepEqual(menus(), ['Slate'])
   assert.equal(at(), 'Run a session')
-  await page.done()
 })
 
-test('the sheet: the submenu takes the lines\' place, with a line back on top; the foot is the first level\'s', async () => {
-  const page = await mount({ sheet: true })
+test('the sheet: the submenu takes the lines\' place, with a line back on top; the foot is the first level\'s', async (t) => {
+  const page = await mount(t, { sheet: true })
   assert.deepEqual(menus(), ['Slate'])
   const foot = () => getComputedStyle(document.querySelector('[data-menu-footer]')).display
   assert.notEqual(foot(), 'none')
@@ -175,5 +201,4 @@ test('the sheet: the submenu takes the lines\' place, with a line back on top; t
   await press(item('Export'))
   assert.deepEqual(page.did, ['export'])
   assert.ok(document.activeElement === page.button)
-  await page.done()
 })

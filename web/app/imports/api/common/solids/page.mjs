@@ -12,7 +12,7 @@ export function address3d(href, on) {
   else url.searchParams.delete(VIEW_PARAM)
   return url.pathname + url.search + url.hash
 }
-/** Anything on the page that opens 3D says so with this (the slate's menu, "Join in 3D", Ask Slatebox). detail: '3d' or '2d'. */
+/** Anything on the page that opens 3D says so with this (a note's 3D panel, "Join in 3D", Ask Slatebox). detail: '3d' or '2d'. */
 export const VIEW_EVENT = 'slatebox:solid-view'
 
 /** Shift+3 and Shift+2, by the key's place on the keyboard, as Shift changes the character it types. → '3d', '2d' or null */

@@ -580,7 +580,7 @@ test('the page holds the switch’s import and nothing else of 3D, and only wher
   assert.match(canvasPage, /\{solidsHere\(\) && boardLoaded && [^\n]*\(\n\s*<React\.Suspense fallback=\{null\}>\n\s*<SolidButton /)
   const button = read('components/solid/SolidButton.jsx')
   assert.doesNotMatch(button, /from '(slateboxjs|\.\/SolidStage|\.\/here)/)
-  for (const [file, gate] of [['components/CanvasToolbar.jsx', /solidsHere\(\) && slate && [^\n]*key: 'solid'/], ['components/slate/SlateExport.jsx', /solids=\{solidsHere\(\) && /], ['components/stylebar/NoteBar.jsx', /const solid = solidsHere\(\) && /], ['components/presence/PeopleList.jsx', /person\.solid && solidsHere\(\)/]]) assert.match(read(file), gate, file)
+  for (const [file, gate] of [['components/slate/SlateExport.jsx', /solids=\{solidsHere\(\) && /], ['components/stylebar/NoteBar.jsx', /const solid = solidsHere\(\) && /], ['components/presence/PeopleList.jsx', /person\.solid && solidsHere\(\)/]]) assert.match(read(file), gate, file)
 })
 
 test('the worker is fetched beside the stage, once, and again only when it did not come', async () => {
