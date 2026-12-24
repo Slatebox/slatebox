@@ -10,6 +10,7 @@ await meteor.startup()
 await import('../web/app/server/methods/slates.js')
 await import('../web/app/server/methods/collaborators.js')
 await import('../web/app/server/publications.js')
+const { searchFieldsOf } = await import('../web/app/server/slate-search-fields.mjs')
 const { relaySeats } = await import('../web/app/server/common/relay-seats-meteor.js')
 after(() => relaySeats.stop())
 const { registry } = await import('../web/app/server/actions/mount.js')
@@ -25,7 +26,7 @@ const line = (id, parentId, childId, label) => ({ id, parentId, childId, label }
 const note = (id, text, associations = [], more = {}) => ({ options: { id, text, xPos: 0, yPos: 0, width: 200, height: 80, ...more }, relationships: { associations } })
 const nodes = () => [note('intro', 'Your turn', [line('l1', 'intro', 'answer', 'zanzibar line'), line('l2', 'intro', 'two', 'plain line')]), note('two', 'Second'), note('answer', 'Quokka sales tripled after the merger'),
   note('cap', 'So sales tripled after the merger', [], { styleRole: 'caption' })]
-const stored = (id, more) => ({ _id: id, shareId: `share-${id}`, userId: 'owner', orgId: 'A', sharingRevision: 1, revision: 1, nodes: nodes(), options: { id, name: 'Check', isPrivate: true, styleOriginal: { nodes: nodes() } },
+const stored = (id, more) => ({ _id: id, shareId: `share-${id}`, userId: 'owner', orgId: 'A', sharingRevision: 1, revision: 1, nodes: nodes(), options: { id, name: 'Check', isPrivate: true, ...searchFieldsOf({ options: { name: 'Check' }, nodes: nodes() }), styleOriginal: { nodes: nodes() } },
   creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: board() } }, nativeCanvasDrawing: true, ...more })
 before(async () => {
   meteor.resetDb()
