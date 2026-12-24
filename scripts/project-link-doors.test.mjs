@@ -73,6 +73,7 @@ const SILENT = {
   'enterprise/server/live/meteor.js': [4, OWN],
   'enterprise/server/meteor.js': [2, AGENT],
   'enterprise/server/recipes/meteor.js': [4, OWN],
+  'enterprise/server/recipes/run-undo.mjs': [1, OWN],
   'enterprise/server/synced-cards/actions.mjs': [1, OWN],
   'enterprise/server/synced-cards/meteor.js': [2, OWN],
 }
