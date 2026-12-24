@@ -142,3 +142,24 @@ test('the reply is true: a place that is printed was found, and a dropped weekda
   assert.doesNotMatch((await tell('invitation', 'team offsite invite, March 3-4 Austin, flights by Feb 10')).told, /“4”/)
   assert.match((await tell('invitation', 'Launch party for Project Falcon v2.0, Friday 29 January, 16:30 CET, rooftop')).told, /^Every word you gave me is on it\./)
 })
+test('a street and its town stand together, whatever is said before them', async () => {
+  for (const [text, place, title] of [
+    ['flyer: yard sale at 1420 Maple Ave, Minneapolis, MN 55407, Saturday 9am', '1420 Maple Ave Minneapolis, MN 55407', /^Yard sale /], ['flyer yard sale at 1420 Maple Ave, San Diego, Saturday 9am', '1420 Maple Ave San Diego', /^Yard sale /],
+    ['flyer yoga studio first class free Mon Wed Fri 6am 12 Rue de Rivoli, 75001 Paris', '12 Rue de Rivoli 75001 Paris', /^Yoga studio first class free \| Mon Wed Fri \| 6am /],
+    ['flyer: drop your coats at 14 High Street, Leeds LS1 4AB by May 5', '14 High Street Leeds LS1 4AB', /By May 5/], ['flyer: concert at 14 Oak St, Ana Ruiz Trio, Saturday 5pm', '14 Oak St', /Ana Ruiz Trio \|/],
+  ]) { const on = (await tell('flyer', text)).on.replace(/\s*\n\s*/g, ' '); assert.ok(on.split(' | ').includes(place), `${text}: ${on}`); assert.match(on, title) }
+  assert.match((await tell('flyer', 'flyer: bring your old books to 14 High Street, Leeds LS1 4AB, Saturday')).on.replace(/\s+/g, ' '), /^Bring your old books to 14 High Street, Leeds LS1 4AB \| Saturday/)
+})
+test('two days with hours of their own stand together, never one of them in the headline', async () => {
+  const on = async (text, kind = 'flyer') => (await tell(kind, text)).on.replace(/\s+/g, ' ')
+  assert.match(await on('flyer: moving sale Sat 9-1, Sun 10-12, 77 Pine St, Apt 2, Reno, NV'), /^Moving sale \| Sat 9-1 Sun 10-12 \| 77 Pine St, Apt 2 Reno, NV$/)
+  assert.match(await on('flyer: storytime Tuesdays 10am, Thursdays 4pm, City Library'), /^Storytime \| Tuesdays 10am Thursdays 4pm \| City Library$/)
+  assert.match(await on('flyer: practice moved to Sat 9-1, Sun 10-12'), /^Practice moved to Sat 9-1, Sun 10-12$/)
+  assert.match(await on('save the date: Mia & Jon, June 5 2027, Lisbon, Portugal', 'invitation'), /Lisbon, Portugal/)
+})
+test('a number that may be a day or an hour stays in one line with the day, as they wrote it', async () => {
+  const on = async (text) => (await tell('flyer', text)).on.replace(/\s+/g, ' ')
+  assert.match(await on('flyer: hike May 6, 7, 8 am, Mill Park'), /^Hike \| May 6, 7, 8 am \| Mill Park$/)
+  assert.match(await on('flyer: camp June 5, 6, 7 hours a day'), /June 5, 6(?: \||$)/)
+  assert.match(await on('flyer: hike June 5, 7 miles'), /7 miles/)
+})

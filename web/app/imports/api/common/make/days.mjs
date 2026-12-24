@@ -20,12 +20,15 @@ const ordinal = (said) => { const at = ORDS.indexOf(said); if (at >= 0) return a
 const YEAR = '(?:,? (?:in )?(?:the year )?(20\\d{2}|two thousand(?: and)? [a-z]+(?:[- ][a-z]+)?))?'
 const IN_WORDS = new RegExp(`(?<!\\p{L})(?:(?:the )?(${ORD})(?: day)? of (${MONTHS.join('|')})|(${MONTHS.join('|')}) (?:the )?(${ORD}))(?!\\p{L})${YEAR}`, 'giu')
 // "every Monday", "the first Friday of the month", "Tuesday to Sunday", "Mondays and Wednesdays", "weekdays", "daily": theirs, as they said it
-const REPEAT = new RegExp(`(?<![\\p{L}-])(?:(?:the )?(?:first|second|third|fourth|1st|2nd|3rd|4th|last|every(?: other)?|each) (?:${DAY}|day|week(?:day|end)?|month)${PART}(?: (?:of|in) (?:the|every|each) month)?|(?:this|next|coming) (?:${DAY}${PART}|week(?:end)?|month)|${DAY}s?(?:,? (?:to|through|thru|and|or|&|-|–) |-|–|, )${DAY}s?(?:,? (?:and|&|or) ${DAY}s?)?|weekdays|week(?:ends|nights)|daily)(?![\\p{L}-])`, 'giu')
+const REPEAT = new RegExp(`(?<![\\p{L}-])(?:(?:the )?(?:first|second|third|fourth|1st|2nd|3rd|4th|last|every(?: other)?|each) (?:${DAY}|day|week(?:day|end)?|month)${PART}(?: (?:of|in) (?:the|every|each) month)?|(?:this|next|coming) (?:${DAY}${PART}|week(?:end)?|month)|${DAY}s?(?:(?:,? (?:to|through|thru|and|or|&|-|–) |-|–|, ?| ?/ ?| )${DAY}s?(?![\\p{L}’'-]))+|weekdays|week(?:ends|nights)|daily)(?![\\p{L}-])`, 'giu')
 // "Tue–Sun", "Mon, Wed and Fri", and "Sat 9 to 5": short names only where nothing else is meant by them
 const SHORT_NAME = '(?:Sun|Mon|Tues?|Weds?|Thu(?:rs?)?|Fri|Sat)\\.?'
-const SHORT_LIST = new RegExp(`(?<![\\p{L}-])${SHORT_NAME}(?:(?:,? ?(?:-|–|to|through|thru|and|&) ?|, ?)${SHORT_NAME})+(?![\\p{L}])|(?<![\\p{L}-])${SHORT_NAME}(?=\\s*(?:$|[,;\\n]|\\d|(?:at|from) \\d))`, 'gu')
+const SHORT_LIST = new RegExp(`(?<![\\p{L}-])${SHORT_NAME}(?:(?:,? ?(?:-|–|to|through|thru|and|&) ?|, ?| ?/ ?| )${SHORT_NAME}(?![\\p{L}]))+|(?<![\\p{L}-])${SHORT_NAME}(?=\\s*(?:$|[,;\\n]|\\d|(?:at|from) \\d))`, 'gu')
 // "bake sale fri from 11:30 to 1", "this sat 9-1": in small letters too, but "sat", "sun", "mon" and "wed" are other words unless a time follows
 const SMALL_NAME = /(?<![\p{L}\d'’-])(?:(?:this|next|every) (?:mon|tues?|weds?|thu(?:rs?)?|fri|sat|sun)(?![\p{L}'’-])|(?:tues?|thu(?:rs?)?|fri)(?=\s*(?:$|[,;.\n]|\d|(?:at|from|@|in the|noon)(?!\p{L})))|(?:mon|weds?|sat|sun)(?=,? (?:(?:at|from) )?(?:\d{1,2}(?::\d\d)? ?(?:[ap]\.?m|-|–|to |until |till )|\d{1,2}:\d\d|noon(?!\p{L}))))/gu
+// "yoga mon wed fri 6am", "tue/thu at 8": two or more of them, and a time, a mark or nothing after them
+const SMALL = '(?:mon|tues?|weds?|thu(?:rs?)?|fri|sat|sun)'
+const SMALL_LIST = new RegExp(`(?<![\\p{L}\\d'’-])${SMALL}(?:(?:,? (?:to|through|thru|and|&) | ?[-–/] ?|, ?| )${SMALL}(?![\\p{L}'’-]))+(?=\\s*(?:$|[,;.\\n]|\\d|(?:at|from|@|noon)(?!\\p{L})))`, 'giu')
 const WEEKDAY = new RegExp(`(?<![\\p{L}])(${DAY})(s?)${PART}(?:,? the \\d{1,2}(?:st|nd|rd|th))?(?![\\p{L}])`, 'giu')
 const THE = /(?<!\p{L})the \d{1,2}(?:st|nd|rd|th)(?=\s*(?:$|[,.;!?\n]| (?:at|from|in)(?!\p{L})))/giu
 const NEAR = /(?<!\p{L})(today|tonight|tomorrow(?: (?:morning|afternoon|evening|night))?|this (?:morning|afternoon|evening))(?!\p{L}|['’]s special)/giu
@@ -74,7 +77,7 @@ function monthDays(words, now) {
   return { out, left }
 }
 const TO = /^\s*(?:-|–|—|to(?!\p{L})|till(?!\p{L})|until(?!\p{L})|through(?!\p{L})|thru(?!\p{L})|and(?!\p{L})|&|or(?!\p{L})|,(?:\s*(?:and|&|or)(?!\p{L}))?)\s*(?:on )?$/iu
-const TILL = /^\s*(?:-|–|—|to|till|through|thru|and|&)\s*(\d{1,2})(?:st|nd|rd|th)?(?!\d|[:.]\d|\s*(?:[ap]\.?m|o['’]clock|to(?!\p{L})|-|–)|\s+(?!(?:at|in|from|on|and|with|the|for|by|each|daily|open|all)(?!\p{L}))\p{L}{3,})/iu
+const TILL = /^\s*(?:-|–|—|to|till|through|thru|and|&)\s*(\d{1,2})(?:st|nd|rd|th)?(?!\d|[:.]\d|\s*(?:[ap]\.?m|o['’]clock|to(?!\p{L})|-|–)|\s+(?:people|persons?|guests?|kids?|children|adults?|seats?|spots?|places?|tables?|tickets?|rooms?|beds?|hours?|hrs?|min(?:ute)?s?|days?|weeks?|years?|yrs?|teams?|items?|courses?|miles?|laps?|boxes|each|per|dollars?|euros?|percent|points?|games?|rounds?|songs?|acts?|sets?|winners?|prizes?|of|street|st|avenue|ave|road|rd|lane|drive|ages?)(?!\p{L}))/iu
 // "March 3-4 Austin": days and a town, where "June 5-7 people" is not
 const TILL_TOWN = /^(?:-|–)(\d{1,2})(?= \p{Lu}\p{Ll}{2})/u
 const FROM = /(?<![\d:.$€£])(\d{1,2})(?:st|nd|rd|th)?\s*(?:-|–|to|and|&)\s*$/iu
@@ -83,7 +86,7 @@ const THEIRS = '(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend
 // "4, 5 & 6 March", "March 4, 5 and 6": every one of them
 const MORE_BEFORE = /(?<![\d:.$€£/])(?:\d{1,2}(?:st|nd|rd|th)?, ?){1,6}$/iu, MORE_AFTER = /^(?:(?:, ?\d{1,2}(?:st|nd|rd|th)?){1,6},? ?(?:and|&) ?\d{1,2}(?:st|nd|rd|th)?(?!\d|[:.]\d|\s*(?:[ap]\.?m|o['’]clock))|(?:, ?\d{1,2}(?:st|nd|rd|th)?){2,8}(?=\s*(?:$|[,;.\n]\s*(?!\d{1,2}(?![\d:]|\s*[ap]\.?m)))))/iu
 // "May 6, 7, 8 at 7pm", "July 6, 13, 20 from 9 to 12", "June 7-11, 14-18": with no "and" before the time. A pair ("May 6, 7 at 7pm") only before a sure time.
-const LISTED = /^((?:, ?\d{1,2}(?:st|nd|rd|th)?(?: ?[-–] ?\d{1,2}(?:st|nd|rd|th)?)?){1,8})(?=\s*(?:$|[,;.\n]|(?:at|from|in|on|@|starting|each)(?![\p{L}])|(?!(?:[\p{L}\d'’.-]+ ){0,4}(?:St|Street|Ave|Avenue|Rd|Road|Lane|Ln|Drive|Dr|Blvd|Way|Place|Pl|Court|Ct|Broadway|Row|Hill|Terrace|Close)(?!\p{L}))\p{Lu}))/u, SURE_TIME = /^,?\s*(?:at|from|@) ?(?:\d{1,2}(?::\d\d| ?[ap]\.?m| ?(?:-|–|to) ?\d)|noon)/iu
+const LISTED = /^((?:, ?\d{1,2}(?:st|nd|rd|th)?(?: ?[-–] ?\d{1,2}(?:st|nd|rd|th)?)?){1,8})(?=\s+\d{1,2}(?::\d\d| ?[ap]\.?m)|\s*(?:$|[,;.\n]|(?!(?:people|persons?|guests?|kids?|children|adults?|seats?|spots?|places?|tables?|tickets?|rooms?|beds?|hours?|hrs?|min(?:ute)?s?|days?|weeks?|years?|yrs?|teams?|items?|courses?|miles?|laps?|boxes|per|dollars?|euros?|percent|points?|games?|rounds?|songs?|acts?|sets?|winners?|prizes?|of|street|st|avenue|ave|road|rd|lane|drive|ages?)(?!\p{L})|[ap]\.?m(?!\p{L})|o['’]clock|to(?!\p{L})|and(?!\p{L})|or(?!\p{L}))\p{Ll}|(?!(?:[\p{L}\d'’.-]+ ){0,4}(?:St|Street|Ave|Avenue|Rd|Road|Lane|Ln|Drive|Dr|Blvd|Way|Place|Pl|Court|Ct|Broadway|Row|Hill|Terrace|Close)(?!\p{L}))\p{Lu}))/u, SURE_TIME = /^(?:,?\s*(?:at|from|@) ?(?:\d{1,2}(?::\d\d| ?[ap]\.?m| ?(?:-|–|to) ?\d)|noon)|\s+\d{1,2}(?::\d\d| ?[ap]\.?m))/iu
 /** How much of what follows a day is more days: the length, or 0. first: the last day so far. */
 function listAfter(rest, first) {
   const list = LISTED.exec(rest)?.[1] ?? '', items = [...list.matchAll(/(\d{1,2})(?:st|nd|rd|th)?(?: ?[-–] ?(\d{1,2}))?/g)]
@@ -157,6 +160,7 @@ export function daysIn(text, now = new Date()) {
   claim(NAMED_DAY, ([said]) => ({ line: capital(said), print: capital(said), iso: null, single: false, holiday: true }))
   claim(REPEAT, ([said]) => asSaid(said))
   claim(SHORT_LIST, ([said]) => ({ line: said, print: said, iso: null, single: false }))
+  claim(SMALL_LIST, ([said]) => { const named = said.replace(new RegExp(`(?<!\\p{L})${SMALL}(?!\\p{L})`, 'giu'), (name) => name.charAt(0).toUpperCase() + name.slice(1)); return { line: named, print: named, iso: null, single: false } })
   claim(SMALL_NAME, ([said]) => ({ line: said.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()).replace(/ \p{Ll}/u, (letter) => letter.toUpperCase()), print: said.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()).replace(/ \p{Ll}/u, (letter) => letter.toUpperCase()), iso: null, single: false }))
   claim(NEAR, ([said]) => { const on = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + (/^tom/i.test(said) ? 1 : 0))); return { line: `${DAYS[on.getUTCDay()]}, ${MONTHS[on.getUTCMonth()]} ${on.getUTCDate()}`, print: capital(said), iso: on.toISOString().slice(0, 10), single: true, near: true } })
   claim(WEEKDAY, ([said]) => asSaid(said))

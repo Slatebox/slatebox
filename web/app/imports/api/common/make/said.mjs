@@ -124,6 +124,7 @@ const CITY = "\\p{Lu}[\\p{L}'’.-]{1,30}(?:(?: (?:am|an der|upon|under|on|de|la
 const POSTED = re(`^(?:(?:${CITY},? )?(?:\\p{Lu}{2} )?${CODE}|(?:\\p{Lu}{1,2}[- ])?(?:\\d{5}|\\d{3} \\d{2}|\\d{2}-\\d{3}|\\d{4}-\\d{3}|(?!19|20)\\d{4}|\\d{4} ?\\p{Lu}{2}) ${CITY})$`, 'u')
 // the county, the province or the country behind a town
 const REGION = /^(?:\p{Lu}\p{Ll}+(?:shire|sex)|(?:North|South|East|West|Greater|Co\.?|County) \p{Lu}\p{L}+|Norfolk|Suffolk|Kent|Surrey|Devon|Cornwall|Dorset|Somerset|Cumbria|Merseyside|Rutland|Ontario|Quebec|Québec|British Columbia|Alberta|Manitoba|Saskatchewan|Nova Scotia|New Brunswick|Newfoundland|ON|QC|BC|AB|MB|SK|NS|NB|NL|PE|NSW|VIC|QLD|TAS|Victoria|Queensland|Tasmania|New South Wales|England|Scotland|Wales|Ireland|Northern Ireland|UK|U\.K\.?|USA|US|U\.S\.A?\.?|United (?:Kingdom|States)|Canada|Australia|New Zealand|Germany|Deutschland|France|Spain|España|Portugal|Italy|Italia|Netherlands|The Netherlands|Belgium|Austria|Switzerland|Denmark|Sweden|Norway|Finland|Poland|India|Mexico|México|Brazil|Brasil|Japan|Singapore|South Africa)$/u
+const COUNTRY = /^(?:England|Scotland|Wales|Ireland|Northern Ireland|UK|USA|United (?:Kingdom|States)|Canada|Australia|New Zealand|Germany|Deutschland|France|Spain|España|Portugal|Italy|Italia|(?:The )?Netherlands|Belgium|Austria|Switzerland|Denmark|Sweden|Norway|Finland|Poland|Greece|Croatia|India|Mexico|México|Brazil|Brasil|Japan|Singapore|South Africa)$/u
 const AT = /^(?:in|at|on|am|auf|en|em|à|au|im|no|na|bei|beim|in der|bij|op)\s+(?=\S)/iu
 const NEAR = /^(?:near|by(?= (?:the|our|my) )|under|behind|inside|outside|next to|beside|across from|opposite|above|below|upstairs|downstairs)(?: (?:at|in|from))?\s+(?=\S)/iu
 const DETERMINED = /^(?:(?:chez|the|our|my|a|an|his|her|their|la|el|le|los|las|les|der|den|dem|die|nuestra|notre|unser(?:em|er)?|casa)(?!\p{L})|\p{Lu}|\d)/u
@@ -296,9 +297,43 @@ export function saidOf(text, now = new Date(), kind = null) {
   if (isCard) return cardOf({ what, rest, full, whole, done, tongue })
 
   // ---- the pieces, each what it plainly is
+  const WHEN = `[${D.slice(1, -1)}${T.slice(1, -1)}]`
   // (where it is, by its own label: a place whatever it is called)
   const labeled = given === whole ? null : /(?:^|[\n.,;!?•·|]|\s)(?:where|place|location|venue) ?:\s*([^\n.,;]{2,60})/iu.exec(given)?.[1].trim() ?? null
+  // the town behind a street, in one piece or two: "Leeds LS1 4AB", "Minneapolis", "Dayton" and "OH 45402". → how many pieces it is
+  const townAfter = (piece, next, far) => {
+    if (trade || next?.line !== piece.line) return 0
+    const said = tidy(full(next.t)), more = far?.line === piece.line ? tidy(full(far.t)) : ''
+    if (POSTED.test(said)) return 1
+    return !TOWN.test(said) || NOBODY.has(flat(said.split(' ')[0])) || NO_VENUE.test(said) ? 0 : more && (POSTED.test(more) || STATE.test(more) || COUNTRY.test(more)) ? 2
+      // ("14 Oak St, Ana Ruiz Trio" is no town, as far as anyone can tell)
+      : !said.includes(' ') || /^(?:New|San|Santa|Saint|St\.?|Los|Las|El|Fort|Ft\.?|Salt Lake|Des|Grand|Long|Palm|North|South|East|West) \p{Lu}/u.test(said) ? 1 : 0
+  }
   const pieces = piecesOf(rest).flatMap((piece) => {
+    // ("Leeds LS1 4AB by May 5": the day is no part of the town)
+    const [, where, when] = trade ? [] : re(`^(\\P{Lo}*?) ((?:(?:by|on|at|from) )?${WHEN}.*)$`, 'u').exec(piece.t) ?? []
+    return where && POSTED.test(tidy(full(where))) ? [{ ...piece, t: where, stop: ',' }, { ...piece, t: when }] : [piece]
+  }).flatMap((piece, i, all) => {
+    // ("yoga studio first class free 12 Rue de Rivoli, 75001 Paris": the street goes with its town, not with the words before it;
+    // "bring your books to 14 High Street, Leeds LS1 4AB" stays whole)
+    const many = townAfter(piece, all[i + 1], all[i + 2]), [, before, street] = many ? re(`^(.*?),? (${STREET})$`, 'u').exec(piece.t) ?? [] : [], left = before?.replace(/[\s,]+(?:at|in|on)$/iu, '')
+    if (!left || !/\p{L}/u.test(full(left)) || UNIT.test(full(left)) || /^(?:at|in|on|near|by)$/iu.test(left)) return [piece]
+    if (!HANGS.test(left)) return [{ ...piece, t: left, stop: ',' }, { ...piece, t: street }]
+    const towns = all.slice(i + 1, i + 1 + many)
+    for (const one of towns) one.gone = true
+    return [{ ...piece, t: [piece, ...towns].map((one) => one.t).join(', '), stop: towns.at(-1).stop }]
+  }).filter((piece) => !piece.gone).flatMap((piece, i, all) => {
+    // ("moving sale Sat 9-1, Sun 10-12": the first day stands with the second, not in the headline)
+    const next = all[i + 1], hours = (words) => re(D, 'u').test(words) && re(T, 'u').test(words)
+    const number = next && /^\d{1,2}$/.test(full(next.t)) // ("hike May 6, 7, 8 am")
+    if (trade || next?.line !== piece.line || !number && (!hours(next.t) || !FACTS_ONLY(next.t, `${WHEN}+`))) return [piece]
+    const [, before, run] = AT_END.exec(piece.t) ?? []
+    if (!before?.trim() || !(number ? re(`^${D}$`, 'u').test(run) : hours(run)) || re(WHEN, 'u').test(before)) return [piece]
+    if (!HANGS.test(before.trim())) return [{ ...piece, t: before.trim(), stop: ',' }, { ...piece, t: run }]
+    // ("practice moved to Sat 9-1, Sun 10-12" stays whole)
+    next.gone = true
+    return [{ ...piece, t: `${piece.t}, ${next.t}`, stop: next.stop }]
+  }).filter((piece) => !piece.gone).flatMap((piece) => {
     const at = CALL.exec(piece.t)?.index ?? 0, left = piece.t.slice(0, at).trim()
     const reach = trade ? re(`^(.*[^,:]) (${CONTACT})$`, 'u').exec(piece.t) : null
     if (reach && !/^(?:fax|office|home|work|direct|main|whatsapp|signal|[a-z])[.:]?$/iu.test(reach[1]) && !CONTACT_ONLY.test(piece.t) && !CALL.test(piece.t)) return [{ ...piece, t: reach[1], stop: ',' }, { ...piece, t: reach[2] }]
@@ -340,12 +375,20 @@ export function saidOf(text, now = new Date(), kind = null) {
   const free = ({ days, times }) => days.length <= 1 && times.length <= 1 && (!days.length || !dayText) && (!times.length || !time)
   const take = ({ days, times }) => { if (days[0]) { day = days[0].day; dayText = day.named ?? day.print } if (times[0]) time = times[0].said }
   const open = () => pieces.filter((piece) => !piece.is && !shut.has(piece))
-  const WHEN = `[${D.slice(1, -1)}${T.slice(1, -1)}]`
   for (const [i, piece] of pieces.entries()) {
     if (piece.is || shut.has(piece) || (occasion === 'hiring' && /\p{L}{3,}/u.test(piece.t)) || !FACTS_ONLY(piece.t, `(?:${WHEN}|${STREET})+`) || !re(WHEN, 'u').test(piece.t)) continue
     if (re(STREET, 'u').test(piece.t) && !pieces.some(({ is }) => is === 'street')) piece.street = of(piece.t).find(({ kind: is }) => is === 'street').said
     else if (re(STREET, 'u').test(piece.t)) continue
     const has = holds(piece.t), next = pieces[i + 1], after = next && !next.is && next.line === piece.line && FACTS_ONLY(next.t, `${WHEN}+`) ? holds(next.t) : null
+    // ("May 6, 7, 8 am": is the 7 a day or an hour? Nobody can tell, so it is one line, as they wrote it)
+    const bare = (one) => one && !one.is && one.line === piece.line && /^\d{1,2}$/.test(full(one.t))
+    if (!dayText && !time && has.days.length === 1 && !has.times.length && bare(next)) {
+      const said = [piece]
+      for (let k = i + 1; bare(pieces[k]) || said.length > 1 && pieces[k] && !pieces[k].is && pieces[k].line === piece.line && re(`^${T}$`, 'u').test(pieces[k].t); k += 1) said.push(pieces[k])
+      for (const one of said) one.is = 'when'
+      day = has.days[0].day; dayText = capital(said.map(({ t }) => tidy(full(t))).join(', ')); combined = true
+      continue
+    }
     // "Sat 9 to 5, Sun 10 to 2": two days with hours of their own are one line, as they wrote it
     if (!dayText && !time && has.days.length && has.times.length && (has.days.length > 1 || has.times.length > 1 || after?.days.length && after.times.length)) {
       const said = [piece]
@@ -428,7 +471,7 @@ export function saidOf(text, now = new Date(), kind = null) {
   // ---- where: a piece of its own first, then the end of what it is
   let after = null
   const next_ = (piece) => after && piece.n === after.n + 1 && piece.line === after.line
-  const state = (piece) => { const next = pieces[piece.n + 1]; return next && !next.is && next.line === piece.line && STATE.test(tidy(full(next.t))) }
+  const state = (piece) => { const next = pieces[piece.n + 1]; return next && !next.is && next.line === piece.line && (STATE.test(tidy(full(next.t))) || COUNTRY.test(tidy(full(next.t)))) }
   for (const piece of open()) {
     if (piece === head && !AT.test(full(piece.t)) || LATER.test(piece.t) || (eats && dishOf(piece.t, full))) { after = null; continue }
     // "Asheville, NC": a town and its state are one place

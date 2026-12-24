@@ -112,7 +112,9 @@ export function readMake(text, { tag = null, now = new Date() } = {}) {
   const tagged = makeOf(tag)
   // ("Launch party for Falcon, Friday 29 January, 16:30" is a party with a day, and no plan of a launch)
   const plain = kindsIn(words), party = !tagged && plain.length === 1 && plain[0].id === 'ship' && /(?<!\p{L})launch party(?!\p{L})/iu.test(words) && dayIn(words, now) ? announced(words, now) : []
-  const named = party.length ? party : plain
+  // ("flyer swim lessons Mon & Wed 4pm, YMCA" is a flyer: it is named first, and the lessons are what it is about)
+  const lead = !tagged && plain.length === 1 && plain[0].id === 'course' ? kindFirst(words) : null
+  const named = party.length ? party : lead ? [firstKind(lead)] : plain
   const kinds = [...new Set([...(tagged ? [tagged] : []), ...(tagged || named.length ? named : announced(words, now))])]
   // ("a talk about our retro", asked for as a talk: the retro is what it is about)
   const itself = tagged ? kinds.filter((row) => row === tagged || (row.group === tagged.group && row.opens === tagged.opens && tagged.opens === 'design')) : kinds
@@ -153,14 +155,15 @@ const HIRES = /^\s*(?:(?:[Ww]e['’]?re|[Ww]e are|[Nn]ow|[\p{Lu}][^,.;]{1,50} is
 const REACHED = /\d{3}[ .-]?\d{4}|@|(?<!\p{L})(?:apply|call|text|email|reward|last seen|answers to)(?!\p{L})/iu
 const HAS_TIME = /\d{1,2}(?:[:.]\d{2})? ?(?:[ap]\.?m|h(?!\p{L}))|\d:\d\d|(?<!\p{L})(?:at|from|noon|midnight)(?!\p{L})|\d ?(?:to|-|–) ?\d|,/iu
 const AT_OURS = /(?<!\p{L})(?:dinner|supper|lunch|brunch|drinks|bbq|barbecue|cookout|party|picnic|game night|movie night) (?:with us )?at (?:our|my) (?:place|house|home|flat|apartment|garden|backyard)(?!\p{L})/iu
-const KIND_FIRST = /^\s*(?:(?:(?:we |i )?(?:need|want)|make|create)\s+)?(?:an?\s+)?(?:flyer|flier|poster|invitation)\s+(?=\p{Ll})(?!(?:for|of|about|to|saying|says|that|which|with|in|on|at|from|and|or|is|are|was|has)(?!\p{L}))(?!(?:child|only|wording|text|letters?|cards?|envelopes?|etiquette|links?|emails?)(?!\p{L}))(?!(?:\p{Ll}+ )?(?:sessions?|contests?|competitions?|exhibitions?|shows?|displays?|designs?|making|makers?|workshops?|art|paint|boards?|paper|print(?:ing|er|s)?|sizes?|costs?|routes?|delivery|drops?|tubes?|frames?|plans?|lists?|campaigns?|ideas?|reviews?|templates?|tasks?|distribution|budgets?|timelines?|schedules?|checklists?)(?!\p{L}))/iu
+const KIND_FIRST = /^\s*(?:(?:(?:we |i )?(?:need|want)|make|create)\s+)?(?:an?\s+)?(?:flyer|flier|poster|invitation)\s+(?=\p{Ll})(?!(?:for|of|about|to|saying|says|that|which|with|in|on|at|from|and|or|is|are|was|has)(?!\p{L}))(?!(?:child|only|wording|text|letters?|cards?|envelopes?|etiquette|links?|emails?)(?!\p{L}))(?!(?:\p{Ll}+ )?(?:sessions?|contests?|competitions?|exhibitions?|shows?|displays?|designs?|making|makers?|workshops?|art(?! (?:class|lesson|camp|fair|night|club|sale|walk)(?:es|s)?(?!\p{L}))|paint|boards?|paper|print(?:ing|er|s)?|sizes?|costs?|routes?|delivery|drops?|tubes?|frames?|plans?|lists?|campaigns?|ideas?|reviews?|templates?|tasks?|distribution|budgets?|timelines?|schedules?|checklists?)(?!\p{L}))/iu
 /** "flyer room for rent, 650 a month": the kind first and what it says right after it. → the words that ask for it, or null */
 export const kindFirst = (text) => KIND_FIRST.exec(text)?.[0] ?? null
+const firstKind = (first) => makeOf(/(poster|invitation)\s+$/iu.exec(first)?.[1].toLowerCase() ?? 'flyer')
 function announced(words, now) {
   if (words.length < 12 || WORKS.test(words) || WORK.test(words)) return []
   const first = kindFirst(words)
   // (or with enough behind it to print: "flyer yoga studio first class free")
-  if (first && (REACHED.test(words) || dayIn(words, now) || words.slice(first.length).trim().split(/\s+/).length > 4)) return [makeOf(/(poster|invitation)\s+$/iu.exec(first)?.[1].toLowerCase() ?? 'flyer')]
+  if (first && (REACHED.test(words) || dayIn(words, now) || words.slice(first.length).trim().split(/\s+/).length > 4)) return [firstKind(first)]
   if (PET.test(words) && REACHED.test(words) || HIRES.test(words) && REACHED.test(words)) return [makeOf('flyer')]
   if (!HAS_TIME.test(words) || !dayIn(words, now)) return []
   if (INVITES.test(words)) return [makeOf('invitation')]

@@ -690,3 +690,17 @@ flyer | garage sale [d this saturday] [t 8am to 2pm] [p 1420 Maple Ave] rain or 
 >invitation | [x invite for] [h Maya's] 5th birthday, unicorn theme, [d Sunday 1/17] [t 11am-1pm], [p our place], 42 Elm St
 >poster | [x Poster for] school bake sale [d fri] from [t 11:30 to 1] in the cafeteria all proceeds to the library
 >invitation | rehearsal dinner [x invitation] [d Friday] [t 6pm], [p Osteria Nonna], 212 W 10th St
+# ---- days and an address with no comma to help
+>flyer | [x flyer] yoga studio first class free [d Mon Wed Fri] [t 6am] [p 12 Rue de Rivoli, 75001 Paris]
+>flyer | [x flyer] pilates [d mon wed fri] [t 6am and 7am]
+>flyer | [x flyer] tutoring [d Mon/Wed/Fri] [t 3-5pm], [p Room 12]
+>flyer | [x flyer:] yoga [d Monday, Wednesday, Friday] [t 6am], [p Studio 5]
+>flyer | [x flyer] swim lessons [d Mon & Wed] [t 4pm], [p YMCA]
+>flyer | [x flyer] art class [d Tuesday Thursday] [t 5pm] [p Oak Hall]
+>flyer | [x flyer:] yard sale at [p 1420 Maple Ave, Minneapolis, MN 55407], [d Saturday] [t 9am]
+>flyer | [x flyer:] yard sale at [p 1420 Maple Ave, Minneapolis], [d Saturday] [t 9am]
+>flyer | [x flyer] book club at [p 14 High Street, Leeds LS1 4AB]
+>invitation | birthday party for [h Max] at [p 14 Oak St, Dayton, OH 45402], [d April 3] at [t 2]
+>flyer | [x flyer:] town fair [d June 5-7] rain or shine, [p Mill Park]
+>flyer | [x flyer:] camp [d June 7, 8, 9] rain or shine
+>poster | [x poster for the] show [d May 6, 7, 8] [t 7:30pm] [p school gym]
