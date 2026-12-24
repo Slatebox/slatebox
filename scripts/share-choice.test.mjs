@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { after, beforeEach, test } from 'node:test'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { none } from './dom-assert.mjs'
 import { CHOICE_WORDS, applyWords, leaveStep, openChoice, storedLinkWords } from '../web/app/imports/api/common/share-choice.mjs'
 
 const STUB = 'share-window-stub:'
@@ -100,6 +101,8 @@ const type = async (selector, value) => {
   const field = box().querySelector(selector)
   await act(async () => { Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(field, value); field.dispatchEvent(new win.Event('input', { bubbles: true })) })
 }
+/** The held window's own button, pressed after the pause that keeps a double press on Done out of it. */
+const apply = async () => { await settle(650); await press(held().querySelector('[data-share-held-apply]')) }
 const levels = () => world.calls.filter(({ name }) => name.endsWith('configureLink')).map(({ type, permission }) => `${type} ${permission}`)
 async function show(options = { isUnlisted: true }, access = [link('EDIT')]) {
   if (root) await act(async () => root.unmount())
@@ -163,7 +166,7 @@ test('Esc and a click outside stay and say so; the keyboard is on Apply access, 
     assert.equal(open(), true)
   }
   assert.deepEqual(levels(), [])
-  await press(win.document.activeElement)
+  await settle(650); await press(win.document.activeElement)
   assert.deepEqual([levels(), open()], [['unlisted READ'], false])
 })
 
@@ -173,7 +176,7 @@ test('Discard leaves what is stored, and the next opening shows it', async () =>
   assert.deepEqual([levels(), open()], [[], false])
   await act(async () => store.set(isShareDialogOpen, true)); await settle()
   assert.equal(box().querySelector('[role="combobox"]').textContent, 'Can edit')
-  assert.equal(held(), null)
+  none(held())
 })
 
 test('while a level is only picked, the line and the link stay what is stored', async () => {
@@ -194,7 +197,7 @@ test('refused: the window stays and says why, and the choice is still there', as
   assert.equal(box().querySelectorAll('[role="alert"]').length, 1, 'said once')
   assert.match(box().textContent, /Anyone with this link can edit this slate\./)
   world.answer = null
-  await press(button('Done'))
+  await apply()
   assert.equal(open(), false)
 })
 
@@ -223,8 +226,18 @@ test('a private slate: a level picked for a link that is not made lets nobody in
   assert.deepEqual([levels(), open()], [[], true])
   assert.match(held().textContent, new RegExp(CHOICE_WORDS.noLink))
   assert.equal(held().querySelector('[data-share-held-apply]').textContent, 'Make public')
+  await press(held().querySelector('[data-share-held-apply]'))
+  assert.deepEqual([levels(), open()], [[], true], 'the second press of a double one on Done makes nothing public')
   await press(button('Discard'))
   assert.deepEqual([levels(), open()], [[], false])
+})
+
+test('while a change is open the row is Discard, then the main action, and Done is back when it is not', async () => {
+  await show(); await pick('Can view'); await escape()
+  const row = () => [...box().querySelector('.MuiDialogActions-root').querySelectorAll('button')].map((one) => one.textContent)
+  assert.deepEqual(row(), ['Discard', 'Apply access'])
+  await pick('Can edit')
+  assert.deepEqual(row(), ['Done'])
 })
 
 test('another part of the window: the choice is not lost on the way', async () => {
@@ -232,7 +245,7 @@ test('another part of the window: the choice is not lost on the way', async () =
   const part = () => [...box().querySelectorAll('button')].find((one) => /^Public/.test(one.textContent))
   await press(part())
   assert.match(held().textContent, new RegExp(CHOICE_WORDS.open))
-  await press(held().querySelector('[data-share-held-apply]'))
+  await apply()
   assert.deepEqual([levels(), open()], [['unlisted READ'], true])
   assert.equal(part().getAttribute('aria-expanded'), 'true', 'and then they are where they were going')
 })
@@ -241,13 +254,13 @@ test('a password or an end date typed and not set: Done sets it, a password too 
   await show(); await type('[data-link-password]', 'abc'); await press(button('Done'))
   assert.deepEqual([world.calls, open()], [[], true])
   assert.match(held().textContent, /at least 6 characters/)
-  await type('[data-link-password]', 'orchard bees'); await press(button('Done'))
+  await type('[data-link-password]', 'orchard bees'); await apply()
   assert.deepEqual([world.calls, open()], [[{ name: 'invites.protect', shareId: 'share1', password: 'orchard bees' }], false])
   await show(); world.calls = []
   const day = new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10)
   await type('[data-link-ends]', day); await escape()
   assert.equal(open(), true)
-  await press(held().querySelector('[data-share-held-apply]'))
+  await apply()
   assert.equal(world.calls[0].expiresAt.slice(0, 7), new Date(`${day}T23:59:59`).toISOString().slice(0, 7))
   assert.equal(open(), false)
 })

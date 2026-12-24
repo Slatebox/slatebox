@@ -135,6 +135,8 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
   </Box>
 }
 
+const HELD_PAUSE_MS = 600
+
 // On a phone the sheet fills the screen, inside the safe area, with thumb-sized controls (phoneView.mjs).
 const PHONE_SHEET = {
   pt: 'env(safe-area-inset-top)', pb: 'env(safe-area-inset-bottom)', pl: 'env(safe-area-inset-left)', pr: 'env(safe-area-inset-right)',
@@ -237,6 +239,7 @@ export default function SlateSharing({ slate }) {
   const unapplied = accessReady && visibility ? openChoice({ choice, visibility, permission }) : null
   const holding = Boolean(held && (unapplied || safetyOpen))
   const applyButton = React.useRef(null)
+  const heldAt = React.useRef(0)
   useEffect(() => { if (holding) applyButton.current?.focus() }, [holding])
   // source: which control asked (growth.mjs SHARE_SOURCES), counted with a first share
   async function configureLink(type, nextPermission = permission, source = null) {
@@ -357,7 +360,7 @@ export default function SlateSharing({ slate }) {
   const leave = (how, to = null) => {
     const step = leaveStep({ how, choice: unapplied, safety: safetyOpen, saving: savingLink || savingMember || savingCopy })
     if (step === 'wait') return
-    if (step === 'hold') { setLinkError(''); setHeld({ to }) }
+    if (step === 'hold') { if (!held) heldAt.current = Date.now(); setLinkError(''); setHeld({ to }) }
     else if (step === 'apply') applyOpen(null)
     else if (to) setPanel(to)
     else closeShareDialog()
@@ -747,20 +750,22 @@ export default function SlateSharing({ slate }) {
             {linkError && <Box component="span" sx={{ display: 'block', color: 'error.main' }}>{linkError}</Box>}
             {unapplied?.make ? CHOICE_WORDS.noLink : CHOICE_WORDS.open}
           </Typography>
-          <Button ref={applyButton} variant="contained" disabled={savingLink} data-share-held-apply="" onClick={() => applyOpen(held.to)}>
-            {unapplied ? applyWords(unapplied) : 'Apply'}
-          </Button>
           <Button variant="outlined" disabled={savingLink} data-share-held-discard="" onClick={discardOpen}>{CHOICE_WORDS.discard}</Button>
+          {/* it stands where Done stood: the second press of a double one on Done is not a yes to "Make public" */}
+          <Button ref={applyButton} variant="contained" disabled={savingLink} data-share-held-apply=""
+            onClick={() => { if (Date.now() - heldAt.current > HELD_PAUSE_MS) applyOpen(held.to) }}>
+            {savingLink ? CHOICE_WORDS.applying : unapplied ? applyWords(unapplied) : 'Apply'}
+          </Button>
         </Box>}
-        <Button
+        {!holding && <Button
+          variant="contained"
+          color="primary"
           disabled={savingLink || savingMember}
           onClick={() => leave('done')}
-          color="primary"
-          variant={holding ? 'text' : 'contained'}
           sx={{ ml: 'auto' }}
         >
           {savingLink ? CHOICE_WORDS.applying : 'Done'}
-        </Button>
+        </Button>}
       </DialogActions>
     </Dialog>
   )
