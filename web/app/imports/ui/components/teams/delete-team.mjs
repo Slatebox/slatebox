@@ -4,6 +4,8 @@
 // nor that it is still there: it notes which team it was (mark), and a load signed in as the same person finds out
 // (delete-outcome.mjs). That is when the connection dropped before the answer, when no answer came within DELETE_HOLD_MS
 // (the page then follows a team that changed meanwhile), and when the deletion failed after the team had changed.
+// Whenever the server does answer (done, refused, or failed with the team unchanged), what it says is the truth and is
+// shown, late or not, and any note of an earlier try goes (forget): a later load never says more than the answer did.
 export const DELETE_HOLD_MS = 20000
 
 /** The call was sent and the connection dropped before its answer (Meteor's noRetry): whether it ran is not known. */
@@ -42,20 +44,23 @@ export async function deleteTeam({
       return { unknown: true }
     }
     // it failed after the team had changed: how far it got is for a load to find out
-    if (changed || late) {
+    if (changed) {
       mark()
       reload()
       return { unknown: true }
     }
+    // it failed and the team is as it was, also after the wait: the window shows why (a team that changes later is
+    // followed by the page's own watch)
+    forget()
     throw error
   }
   if (!out?.success) {
-    if (late) forget()
+    forget()
     if (letGo()) reload()
     return out
   }
   clear(end)
-  if (late) forget()
+  forget()
   if (out.reason) say(out.reason)
   if (out.signedOut) await signOut()
   go()

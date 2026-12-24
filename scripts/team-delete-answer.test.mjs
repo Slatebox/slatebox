@@ -68,7 +68,8 @@ test('the deleting page waits for the answer: no reload in the middle, then the 
   const run = deleting((page, call) => { page.teamIs(null); call.answer(ANSWER) })
   const { out } = await run.done
   assert.deepEqual([run.page.reloads, out, run.time.pending()], [0, ANSWER, []])
-  assert.deepEqual(run.steps, [`said: ${ANSWER.reason}`, 'signed out', 'gone'])
+  // (a note of an earlier try goes: forgot)
+  assert.deepEqual(run.steps, ['forgot', `said: ${ANSWER.reason}`, 'signed out', 'gone'])
   run.release() // (the full load does this in a browser)
   // without the hold the page loads again by itself in the middle, before the answer
   const bare = deleting((page, call) => { page.teamIs(null); call.answer(ANSWER) }, { hold: () => () => false })
@@ -79,7 +80,7 @@ test('the deleting page waits for the answer: no reload in the middle, then the 
 test('signed in another way: the answer and the next page, no sign-out', async () => {
   const run = deleting((page, call) => { page.teamIs('their-other-team'); call.answer({ ...ANSWER, signedOut: undefined }) })
   await run.done
-  assert.deepEqual(run.steps, [`said: ${ANSWER.reason}`, 'gone'])
+  assert.deepEqual(run.steps, ['forgot', `said: ${ANSWER.reason}`, 'gone'])
   run.release()
 })
 
@@ -103,17 +104,45 @@ test('no answer within DELETE_HOLD_MS, the team not changed yet: noted, no reloa
   assert.deepEqual(run.steps, ['marked', 'forgot', `said: ${ANSWER.reason}`, 'signed out', 'gone'])
 })
 
-test('refused: the hold is let go at once, nothing is said or noted, the window shows why', async () => {
+test('refused: the hold is let go at once, nothing is said or noted (an earlier note goes), the window shows why', async () => {
   const refusal = { success: false, reason: 'You still have 2 team members.' }
   const run = deleting((page, call) => call.answer(refusal))
   const { out } = await run.done
-  assert.deepEqual([out, run.steps, run.held(), run.time.pending()], [refusal, [], false, []])
+  assert.deepEqual([out, run.steps, run.held(), run.time.pending()], [refusal, ['forgot'], false, []])
 })
 
 test('failed before the team changed: the error is the window\'s, as ever', async () => {
   const error = new Error('Internal server error')
   const run = deleting((page, call) => call.fail(error))
-  assert.deepEqual([(await run.done).error, run.steps, run.held()], [error, [], false])
+  assert.deepEqual([(await run.done).error, run.steps, run.held()], [error, ['forgot'], false])
+})
+
+// account-builder-b, 2026-12-24: a deletion that failed after the wait lost its reason ("the refund did not go through"):
+// the page noted the team and loaded again, and a minute later said only "still there".
+test('failed after the wait, the team as it was: the reason is the window\'s too, the note goes, no reload', async () => {
+  const error = Object.assign(new Error('The refund did not go through.'), { error: 'refund-failed', reason: 'The refund did not go through.' })
+  const run = deleting(() => {})
+  await tick()
+  run.time.fire()
+  assert.deepEqual(run.steps, ['marked'])
+  run.call.fail(error)
+  const done = await run.done
+  assert.deepEqual([done.error, run.steps, run.page.reloads, run.held()], [error, ['marked', 'forgot'], 0, false])
+})
+
+// account-builder-b, 2026-12-24: a note from an earlier try (the connection dropped) outlived a deletion that then got
+// its answer, so the next load said "<team> was deleted." on top of the answer, which also says how to sign in.
+test('an answer that comes in time still forgets the note of an earlier try', async () => {
+  const rows = new Map()
+  const note = { mark: () => rows.set('note', 'printers'), forget: () => rows.delete('note') }
+  note.mark() // the earlier try
+  const run = deleteTeam({
+    remove: async () => ANSWER, hold: () => () => false, say: () => {}, signOut: async () => {}, go: () => {},
+    mark: note.mark, forget: note.forget, show: () => {}, reload: () => {}, connected: async () => {},
+    timer: () => 1, clear: () => {},
+  })
+  await run
+  assert.equal(rows.has('note'), false)
 })
 
 test('failed after the team had changed: noted, and the page follows the team (the watch had moved on while held)', async () => {
