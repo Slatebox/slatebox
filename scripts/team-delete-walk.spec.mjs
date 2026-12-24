@@ -196,3 +196,24 @@ for (const [kind, setUp, words] of [
     }
   })
 }
+
+test('the class link of a class whose team was deleted says so, at 1440 and 390', async ({ browser }) => {
+  const teacher = await registeredUser('walk-teacher')
+  const made = await teacher.call('classes.create', { name: `Walk class ${run}`, namesText: 'Ava Ng\nSam Ortiz', ages: '13+' })
+  expect(made.link).toContain('/c/')
+  const row = await db.collection('classes').findOne({ _id: made.classId })
+  // the teacher deletes their classes team (nobody else in it yet: the students have no accounts)
+  await db.collection('users').updateOne({ _id: teacher.userId }, { $set: { orgId: row.orgId } })
+  const answer = await teacher.call('organizations.delete')
+  expect(answer.success, answer.reason).toBe(true)
+  const accounts = await db.collection('users').countDocuments({})
+  for (const [viewport, name] of [[WIDE, '1440'], [PHONE, '390']]) {
+    const context = await browser.newContext({ viewport, ...(viewport === PHONE && { isMobile: true, hasTouch: true }) })
+    const page = await context.newPage()
+    await page.goto(new URL(made.link, ORIGIN).href)
+    await expect(page.getByText('That class code does not work. Check it with your teacher.')).toBeVisible({ timeout: 30000 })
+    await shot(page, `class-link-team-gone-${name}`)
+    await context.close()
+  }
+  expect(await db.collection('users').countDocuments({})).toBe(accounts)
+})

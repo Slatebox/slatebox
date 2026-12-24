@@ -768,12 +768,33 @@ test('an LMS connection ends with its team and says so; one with no team goes on
   assert.equal(ctx.accounts.length, 1)
   alive = false
   // the one who launched before, and a newcomer
-  assert.deepEqual(await ctx.service.launch(await startLaunch(ctx)), { kind: 'refused', message: TEAM_GONE })
+  assert.deepEqual(await ctx.service.launch(await startLaunch(ctx)), { kind: 'refused', message: TEAM_GONE, gone: true })
   const newcomer = { claims: { sub: 'lms-user-new' } }
-  assert.deepEqual(await ctx.service.launch(await startLaunch(ctx, newcomer)), { kind: 'refused', message: TEAM_GONE })
+  assert.deepEqual(await ctx.service.launch(await startLaunch(ctx, newcomer)), { kind: 'refused', message: TEAM_GONE, gone: true })
   assert.equal(ctx.accounts.length, 1, 'no account made')
   assert.equal(TEAM_GONE, 'This class connection isn\'t set up in Slatebox any more. Ask your teacher.')
   // a platform that belongs to no team is no leftover
   await ctx.stores.platforms.update(platform._id, { orgId: null })
   assert.equal((await ctx.service.launch(await startLaunch(ctx, newcomer))).kind, 'signIn')
+})
+
+test('HTTP: a launch into a team that is gone is a plain page that says the class connection is not set up any more', async () => {
+  const ctx = await setup()
+  await registerManually(ctx)
+  ctx.io.teamExists = async () => false
+  const { server, base } = await serve(createRoutes({ service: ctx.service, secure: () => true }))
+  try {
+    const login = await fetch(`${base}/lti/login?${new URLSearchParams({ iss: ctx.stub.issuer, login_hint: 'h', target_link_uri: `${ORIGIN}/lti/launch` })}`, { redirect: 'manual' })
+    const setCookie = login.headers.get('set-cookie')
+    const redirect = new URL(login.headers.get('location'))
+    const idToken = await ctx.stub.idToken({ nonce: redirect.searchParams.get('nonce') })
+    const body = new URLSearchParams({ id_token: idToken, state: redirect.searchParams.get('state') })
+    const launch = await fetch(`${base}/lti/launch`, { method: 'POST', redirect: 'manual', body, headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: setCookie.split(';')[0] } })
+    assert.equal(launch.status, 403)
+    const page = await launch.text()
+    assert.match(page, /<h1>Not set up<\/h1><p data-lti-refused="">This class connection isn&#39;t set up in Slatebox any more\. Ask your teacher\.<\/p>|<h1>Not set up<\/h1><p data-lti-refused="">This class connection isn.t set up in Slatebox any more\. Ask your teacher\.<\/p>/)
+    assert.equal(ctx.accounts.length, 0)
+  } finally {
+    server.close()
+  }
 })

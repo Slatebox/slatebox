@@ -123,7 +123,9 @@ export function createRoutes({ service, secure, personOf = async () => null, lim
       }
       if (result.kind === 'refused') {
         res.setHeader('Set-Cookie', clear)
-        return page(res, 403, { title: 'Not yet', body: `<h1>Not yet</h1><p data-lti-refused="">${escapeHtml(result.message)}</p>` })
+        // a class connection whose team was deleted is not "not yet": it is not set up any more
+        const heading = result.gone ? 'Not set up' : 'Not yet'
+        return page(res, 403, { title: heading, body: `<h1>${heading}</h1><p data-lti-refused="">${escapeHtml(result.message)}</p>` })
       }
       if (result.kind === 'again') {
         res.writeHead(302, { Location: '/lti/rejoin', 'Cache-Control': 'no-store', 'Set-Cookie': [clear, againCookie(result.secret, { secure: secure() })] })

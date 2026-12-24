@@ -1127,3 +1127,16 @@ test('a class whose team is gone still takes people out', async () => {
   assert.equal(await w.access.roleFor({ _id: noah }, bio.projectId), null, 'their place ends')
   assert.ok(w.ended.includes(noah))
 })
+
+test('a class\'s code ends with its team', async () => {
+  const w = world()
+  await seedPerson(w, 'teacher')
+  const made = await w.service.createClass({ kind: 'person', userId: 'teacher' }, { name: 'AP Bio', namesText: 'Ava Ng\nSam Ortiz', ages: '13+' })
+  const looked = await w.service.lookupCode(made.code)
+  const row = await w.stores.classes.findOne({ _id: made.classId })
+  await w.stores.organizations.deleteOne({ _id: row.orgId })
+  const accounts = await w.stores.users.countDocuments({})
+  await assert.rejects(w.service.lookupCode(made.code), /That class code does not work/)
+  await assert.rejects(w.service.claimSeat({ code: made.code, secret: made.link.split('#k=')[1], studentId: looked.names[0].studentId }), /does not work/)
+  assert.equal(await w.stores.users.countDocuments({}), accounts, 'no account made')
+})

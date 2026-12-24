@@ -218,7 +218,7 @@ export function createLtiService({ stores, io }) {
     const verified = await verifyLaunch({ idToken, opened, platforms: list, keysets, nonces: stores.nonces, now: now() })
     const platform = list.find((p) => p._id === verified.platformId)
     // an LMS of a team deleted since counts as gone (a platform with no team goes on)
-    if (await teamGone(platform)) return { kind: 'refused', message: TEAM_GONE }
+    if (await teamGone(platform)) return { kind: 'refused', message: TEAM_GONE, gone: true }
     const picking = verified.messageType === MESSAGE_TYPES.deepLinking
     if (picking && !isTeacherRole(verified.role)) refuse(403, 'forbidden', 'Only a teacher can add Slatebox content to a class.')
     if (!platform.deploymentIds?.includes(verified.deploymentId)) {

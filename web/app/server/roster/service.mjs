@@ -2905,7 +2905,10 @@ export function createRosterService({ stores: allStores, io: server }) {
     const normal = normalizeCode(code)
     if (!normal) return null
     const row = await classes.findOne({ codeHash: hashOf(io.codeKey, 'class', normal) })
-    return row && !row.archivedAt ? { row, code: normal } : null
+    if (!row || row.archivedAt) return null
+    // a class whose team was deleted: its code, its link and its cards open nothing and make no account
+    if (row.orgId && !(await teamHere(row.orgId))) return null
+    return { row, code: normal }
   }
 
   /**
@@ -2938,8 +2941,6 @@ export function createRosterService({ stores: allStores, io: server }) {
     refuseIfPastTerm(row, PAST_TERM_JOIN_REFUSAL)
     if (treatedAsUnder13(row.ageBand)) refuse(403, 'card_needed', 'Use the sign-in card your teacher gave you.')
     if (!(row.studentIds || []).includes(studentId)) refuse(404, 'not_found', 'Pick your name from the list.')
-    // a class's code ends with its team
-    if (row.orgId && !(await teamHere(row.orgId))) refuse(404, 'not_found', 'That class code does not work. Check it with your teacher.')
     const connection = await connections.findOne({ _id: row.connectionId })
     const identity = await identities.findOne({ connectionId: connection._id, externalId: studentId })
     if (!identity || identity.role !== 'student' || identity.archivedAt || identity.tombstone) refuse(404, 'not_found', 'Pick your name from the list.')
