@@ -1,5 +1,5 @@
 // What the Remove dialog says before anyone confirms (MemberDialogs.jsx RemoveMemberDialog), from the
-// server's organizations.removalPreview: { slateCount, account: 'kept' | 'deleted', why?, projects? }. An answer that
+// server's organizations.removalPreview: { slateCount, account: 'kept' | 'deleted', why?, off?, projects? }. An answer that
 // could not be read is said to be unread, never shown as 0 slates. Pure (scripts/remove-member.test.mjs).
 
 /** How long the dialog waits for the answer before it says it could not check. */
@@ -19,10 +19,10 @@ export const CHANGED = 'This changed while the dialog was open, so nothing was r
 
 /** The dialog's state from the answer or the error: ready with what goes, or failed with why. */
 export function removalPlan(answer, error) {
-  const { slateCount, account, why, projects } = answer || {}
+  const { slateCount, account, why, off, projects } = answer || {}
   if (!error && Number.isInteger(slateCount) && slateCount >= 0 && ['kept', 'deleted'].includes(account)) {
     const names = Array.isArray(projects) ? projects.filter((name) => typeof name === 'string' && name) : []
-    return { state: 'ready', slateCount, account, ...(account === 'deleted' && why && { why }), ...(names.length && { projects: names }) }
+    return { state: 'ready', slateCount, account, ...(account === 'deleted' && why && { why }), ...(account === 'kept' && off === true && { off }), ...(names.length && { projects: names }) }
   }
   // the server's refusal says why; anything else (no connection, a server error) is not theirs to read
   return { state: 'failed', message: (error?.error === 'remove-denied' && error.reason) || UNREAD }
@@ -50,9 +50,12 @@ export function projectsLine(projects, teamName) {
 /** An invitation sent and not accepted: there is nothing else to say about it. */
 export const isOpenInvitation = (plan) => plan?.account === 'deleted' && plan.why === 'invitation'
 
-/** What becomes of the account. why: what the server says of one that goes (methods/team-member-slates.js goesBecause). */
-export function accountLine(account, teamName, why) {
-  if (account === 'kept') return `Their Slatebox account stays, and so do the slates they made outside ${teamName}.`
+/**
+ * What becomes of the account. why: what the server says of one that goes (methods/team-member-slates.js goesBecause).
+ * off: it is turned off, and this removal does not turn it on (a self-hosted server).
+ */
+export function accountLine(account, teamName, why, off = false) {
+  if (account === 'kept') return `Their Slatebox account stays, and so do the slates they made outside ${teamName}.${off ? ' It is turned off and stays off.' : ''}`
   if (why === 'invitation') return 'Nobody has accepted this invitation yet. It stops working, and you can invite them again.'
   if (why === 'unused') return 'Nobody has signed in to this account yet. It is deleted too.'
   return 'Their Slatebox account is permanently deleted too. They can\'t sign in with it again.'

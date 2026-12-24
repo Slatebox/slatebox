@@ -14,7 +14,8 @@
 //           move allowed to start (movePaid, read by service.mjs before a new move).
 // The number of people is always counted here (serverSeats, or the team's members for a move), never
 // taken from the browser.
-import { acceptedMember } from '../business-billing.mjs'
+import { MEMBER_FIELDS, acceptedMember } from '../business-billing.mjs'
+import { MEMBERSHIP_FIELDS, membershipsOf } from '../teams/memberships.mjs'
 import { LICENSE_KEYS, parseLicense, verifyLicense } from '../enterprise-license.mjs'
 import { CONNECT_PATHS } from '../../imports/api/common/connect-protocol.mjs'
 
@@ -34,10 +35,36 @@ const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/
  * The people this server's upgrade pays for: accounts that have joined (business-billing.mjs
  * acceptedMember: a confirmed address, a password or a sign-in), never a guest, a disabled account,
  * an invitation not yet accepted or a student account (Slatebox Classes). At least 1.
+ * Someone who was in a team and is in none now (removed, or they left: their account stays) is no seat until they are in a
+ * team again. An account that never had a team is one, as ever. inTeamProjects: the ids of those who still open a team's
+ * project by name (teamProjectPeople): they are seats, so nobody uses a team's work without one.
  */
-export function serverSeats(users) {
-  const counted = (users || []).filter((user) => acceptedMember(user) && user.classroom?.student !== true)
+export function serverSeats(users, { inTeamProjects = new Set() } = {}) {
+  const counted = (users || []).filter((user) => acceptedMember(user) && user.classroom?.student !== true && (!outOfTeams(user) || inTeamProjects.has(user._id)))
   return Math.max(1, counted.length)
+}
+
+/** Whether this person was in a team (users.formerTeams, teams/leave-traces.mjs) and is in none now. */
+export const outOfTeams = (user) => Array.isArray(user?.formerTeams) && user.formerTeams.length > 0 && !membershipsOf(user).length
+
+/**
+ * Of these people, the ids of those a team's project was shared with by name. It is the one thing of a team that a person
+ * outside it can be given for themselves: a name on a team's slate counts only in the team (sharing/named-access.mjs), and a
+ * link opens for a guest too.
+ */
+export async function teamProjectPeople({ projectAccess, projects }, userIds) {
+  if (!userIds.length) return new Set()
+  const grants = await projectAccess.find({ kind: 'user', userId: { $in: userIds } }, { projection: { userId: 1, projectId: 1 } }).toArray()
+  if (!grants.length) return new Set()
+  const ofTeams = await projects.find({ _id: { $in: [...new Set(grants.map((grant) => grant.projectId))] }, orgId: { $nin: [null, ''] } }, { projection: { _id: 1 } }).toArray()
+  const ids = new Set(ofTeams.map((project) => project._id))
+  return new Set(grants.filter((grant) => ids.has(grant.projectId)).map((grant) => grant.userId))
+}
+
+/** serverSeats over this server's own accounts. The stores: raw collections. */
+export async function countServerSeats({ users, projectAccess, projects }) {
+  const people = await users.find({ isAnonymous: { $ne: true }, isDisabled: { $ne: true } }, { projection: { ...MEMBER_FIELDS, ...MEMBERSHIP_FIELDS, formerTeams: 1 } }).toArray()
+  return serverSeats(people, { inTeamProjects: await teamProjectPeople({ projectAccess, projects }, people.filter(outOfTeams).map((user) => user._id)) })
 }
 
 /** What a kept license says, checked now: null when there is none or it no longer checks out. */

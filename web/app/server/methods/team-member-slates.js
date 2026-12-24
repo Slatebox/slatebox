@@ -32,6 +32,7 @@ import { UNUSED_FIELDS, stillUnused } from '../teams/unused-account.mjs'
 import { startRemoving, unusedAccountOf } from '../teams/unused-account-meteor'
 import { leftTeam } from '../teams/store'
 import { DISABLED_BY_SCIM, enableModifier } from '../scim/deprovision.mjs'
+import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 
 // A team member with canRemoveUsers removes another member, in one call. Never the owner, never yourself, and an admin only
 // by an admin (server/team-guard.mjs). The browser has no remove rule for accounts. An account belongs to its person:
@@ -75,7 +76,7 @@ async function goesBecause(person, orgId) {
   return madeBy === 'invitation' && person.teamEnrollmentSentAt ? 'invitation' : 'unused'
 }
 // what the account rule reads (services: never sent anywhere)
-const ACCOUNT_FIELDS = { ...UNUSED_FIELDS, classroom: 1, emails: 1, disabledBy: 1, teamEnrollmentSentAt: 1 }
+const ACCOUNT_FIELDS = { ...UNUSED_FIELDS, classroom: 1, emails: 1, isDisabled: 1, disabledBy: 1, teamEnrollmentSentAt: 1 }
 // A school student is removed only by someone whose right reaches their slates: present staff on their roster
 // (roster/staff-reach.mjs). Said before anyone confirms, and asked again by the removal, before it changes anything.
 async function checkStudent(callerId, memberId) {
@@ -87,7 +88,7 @@ const SHOWN = { teamId: Match.Maybe(String), slateCount: Match.Integer, account:
 
 Meteor.methods({
   // What removing this member takes with them, before it is confirmed: { slateCount, account: 'kept' | 'deleted',
-  // why?: of a deleted account (goesBecause), projects?: the names of theirs in this team that go }. Only for someone who
+  // why?: of a deleted account (goesBecause), off?: a kept one that is turned off and stays so, projects?: the names of theirs in this team that go }. Only for someone who
   // may remove them, and never which or how many other teams they are in.
   'organizations.removalPreview': async function removalPreview(memberId, teamId) {
     check(memberId, String)
@@ -102,6 +103,8 @@ Meteor.methods({
       slateCount: await Slates.find(slatesOf(memberId, orgId)).countAsync(),
       account: why ? 'deleted' : 'kept',
       ...(why && { why }),
+      // turned off, on the company's own server: a removal turns nothing on there
+      ...(!why && person.isDisabled === true && !isCloudEdition(Meteor.settings) && { off: true }),
       ...(projects.length && { projects }),
     }
   },
@@ -169,8 +172,9 @@ Meteor.methods({
         // First, so a removal that stops here is finished by the next one, and never leaves an account nobody can open
         await leftTeam(orgId, memberId)
         const { modifier, next } = leaveUpdate(removed, orgId)
-        // in no team now: an account a team's directory turned off (SCIM) is theirs again, as one that never had a team
-        if (!next && removed.disabledBy === DISABLED_BY_SCIM) modifier.$unset = { ...modifier.$unset, ...enableModifier().$unset }
+        // in no team now, on Slatebox Cloud: an account a team's directory turned off (SCIM) is theirs again, as one that never
+        // had a team. A self-hosted server is the company's: there it stays off, and the dialog says so
+        if (!next && removed.disabledBy === DISABLED_BY_SCIM && isCloudEdition(Meteor.settings)) modifier.$unset = { ...modifier.$unset, ...enableModifier().$unset }
         await Meteor.users.rawCollection().updateOne({ _id: memberId }, modifier)
         await namedAccess.membershipEnded(memberId, orgId, ENDED.removed)
         // (only now are they out of the team: what they still have open of its projects asks again)

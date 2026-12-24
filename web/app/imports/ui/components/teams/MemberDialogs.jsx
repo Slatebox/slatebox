@@ -188,7 +188,7 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, wai
             <>
               {!isOpenInvitation(plan) && <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }}>{slatesLine(plan.slateCount, team)}</Typography>}
               {plan.projects && <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-projects="">{projectsLine(plan.projects, team)}</Typography>}
-              <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-account={plan.account}>{accountLine(plan.account, team, plan.why)}</Typography>
+              <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-account={plan.account}>{accountLine(plan.account, team, plan.why, plan.off)}</Typography>
               {!isOpenInvitation(plan) && <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>This can&apos;t be undone.</Typography>}
             </>
           )}

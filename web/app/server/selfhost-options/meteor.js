@@ -11,7 +11,7 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
-import { Organizations, Permissions, SystemSettings } from '../../imports/api/common/models'
+import { Organizations, Permissions, ProjectAccess, Projects, SystemSettings } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
 import { editionOf } from '../../imports/api/common/edition.mjs'
 import { CLOUD_ORIGIN } from '../../imports/api/common/selfhost-options.mjs'
@@ -19,9 +19,8 @@ import { installHost, installLicenseKeys } from '../enterprise-license.mjs'
 import { teamTransfer } from '../team-export/meteor'
 import { createCloudClient } from './cloud-client.mjs'
 import { createMoveService, MoveError } from './service.mjs'
-import { createUpgradeService, serverSeats, UpgradeError } from './upgrade.mjs'
+import { countServerSeats, createUpgradeService, UpgradeError } from './upgrade.mjs'
 import { upgradeOn } from '../../imports/api/common/selfhost-upgrade.mjs'
-import { MEMBER_FIELDS } from '../business-billing.mjs'
 import { connectHost } from '../cloud-connect/host.mjs'
 import { singleton } from '../singleton'
 import { departedHolds } from '../roster/departed-meteor.js'
@@ -57,7 +56,7 @@ function upgradeNow() {
       return { paired: Boolean(await pairing.current()), client: pairing.client }
     },
     isServerAdmin,
-    countSeats: async () => serverSeats(await Meteor.users.find({ isAnonymous: { $ne: true }, isDisabled: { $ne: true } }, { fields: MEMBER_FIELDS }).fetchAsync()),
+    countSeats: () => countServerSeats({ users: Meteor.users.rawCollection(), projectAccess: ProjectAccess.rawCollection(), projects: Projects.rawCollection() }),
     moveSeats: async (userId) => Math.max(1, Number((await teamTransfer.preflight(userId))?.members) || 1),
     store: {
       get: () => SystemSettings.findOneAsync({ _id: UPGRADE_ROW }),

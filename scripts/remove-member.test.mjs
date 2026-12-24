@@ -171,6 +171,9 @@ test('an answer that is missing or incomplete is unread, never 0 slates', () => 
   assert.match(slatesLine(1, 'Design'), /^The 1 slate they own in Design is deleted/)
   assert.match(accountLine('deleted'), /permanently deleted/)
   assert.equal(accountLine('kept', 'Design'), 'Their Slatebox account stays, and so do the slates they made outside Design.')
+  // a self-hosted server: one that is turned off stays off
+  assert.equal(accountLine('kept', 'Design', undefined, removalPlan({ slateCount: 0, account: 'kept', off: true }).off), 'Their Slatebox account stays, and so do the slates they made outside Design. It is turned off and stays off.')
+  assert.equal(removalPlan({ slateCount: 0, account: 'deleted', why: 'unused', off: true }).off, undefined)
 })
 
 // ---------------------------------------------------------------- the dialog, in a page

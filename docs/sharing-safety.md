@@ -84,6 +84,10 @@ invitation from their account menu or the Team page. They come back as a new mem
 their role and slates that were shared with them by name don't come back. Where people can be in one team only, this
 works for anyone who is in no team.
 
+An account that a company's directory turned off is turned on again on Slatebox Cloud when it leaves its last team. On a
+self-hosted server it stays off, and the dialog says so. A paid self-hosted server doesn't pay for someone who was removed
+or left and is in no team, unless a team's project is shared with them by name.
+
 **When someone leaves a team** and keeps their account, the team's slates in their trash move to the trash of the
 person who takes over their other slates there, with the days each has left. A team's slate is restored by its owner
 while they are in the team, or by the owner of its project. When its owner is out of the team, the team's owner can
