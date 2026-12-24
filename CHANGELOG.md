@@ -24,6 +24,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - Security fixes: update as soon as you can.
 
+### Changed
+
+- **Agents find what Slatebox can do from plain words.** Ask your agent for "a flowchart of our signup", "a slide deck" or
+  "what changed since last week", and `describe` gives it the methods that do it, best first. Asked who can open a slate,
+  it says which part is yours to change in the Share dialog.
+- **One page lists every method an agent can call.** [docs/agent-tools.md](docs/agent-tools.md) has each method of the
+  open-source app by area, with its MCP tool and its REST address.
+
+### Fixed
+
+- **A recipe's Leave out these paths setting now also covers files such as `package.json`.**
+- **Someone made an editor of a slate they have open can edit it without a reload.**
+- **A plan too tall for one slate is refused with a message that says to split it.**
+
 ## [2.70.20] - 2026-12-24
 
 ### Highlights
@@ -196,11 +210,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **My slates, Team slates and projects show changes when you come back to the tab.** A slate saved since you left gets a
   fresh picture. Your page, your filter and your place in the list stay. The pictures no longer keep a live connection each.
-- **Agents find what Slatebox can do from plain words.** Ask your agent for "a flowchart of our signup", "a slide deck" or
-  "what changed since last week", and `describe` gives it the methods that do it, best first. Asked who can open a slate,
-  it says which part is yours to change in the Share dialog.
-- **One page lists every method an agent can call.** [docs/agent-tools.md](docs/agent-tools.md) has each method of the
-  open-source app by area, with its MCP tool and its REST address.
 
 #### Fixed
 
@@ -226,9 +235,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Done in the Share window applies what you picked,** and the window stays open when it can't. Leave it another way and it
   asks whether to apply or discard. Under Unlisted and Public it says what the link lets people do now. A project's Share
   window tells you when an email address you typed hasn't been invited yet.
-- **A recipe's Leave out these paths setting now also covers files such as `package.json`.**
-- **Someone made an editor of a slate they have open can edit it without a reload.**
-- **A plan too tall for one slate is refused with a message that says to split it.**
 
 ### Added
 
