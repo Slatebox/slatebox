@@ -243,10 +243,17 @@ test('while somebody types the bar never lies over the words: another place, or 
   assert.equal(barOffWords({ places: [own], bar, canvas: canvas(0, 1440), words: box(200, 300, 100, 24), typing: true }), own)
   assert.equal(barOffWords({ places: [own], bar, canvas: canvas(0, 1440) }), own)
   assert.equal(barOffWords({ places: [null, null], bar, canvas: canvas(0, 1440), words: box(0, 0, 9, 9) }), null)
-  // two free edges: the one no canvas tool lies over
+  // a bar as wide as a phone: the first place no canvas tool and none of the call's buttons lies over
   const tall = canvas(0, 390, 64, 400)
   const words = box(100, 220, 120, 48)
   const over = { left: 50, top: 230 }
   assert.equal(barOffWords({ places: [over], bar, canvas: tall, words, tools: () => [box(330, 60, 42, 100)] }).top, 464 - 8 - 60)
   assert.equal(barOffWords({ places: [over], bar, canvas: tall, words, tools: () => [box(330, 380, 42, 80)] }).top, 72)
+  // 320 x 568 in a call: below the note it stood over the call's buttons, under Undo and zoom
+  const low = { left: 15, top: 370 }
+  const call = [box(62, 420, 196, 44), box(12, 400, 42, 90), box(266, 350, 42, 156)]
+  assert.deepEqual(barOffWords({ places: [null, low], bar, canvas: canvas(0, 320, 64, 440), words: box(20, 210, 140, 72), tools: () => call }), { left: 15, top: 72 })
+  assert.equal(barOffWords({ places: [null, low], bar, canvas: canvas(0, 320, 64, 440), words: box(20, 80, 140, 72), tools: () => call }), low, 'no place is clear of them: where it always stood')
+  // with room beside it, a bar stays at its note, whatever tool it meets
+  assert.equal(barOffWords({ places: [low], bar, canvas: canvas(0, 1440), words: box(20, 210, 140, 72), tools: () => call }), low)
 })

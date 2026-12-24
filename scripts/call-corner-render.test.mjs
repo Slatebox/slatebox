@@ -608,6 +608,15 @@ test('on a small canvas the call is slim: its buttons and small faces, and no li
       await act(async () => { mic.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true })) })
       await wait(150)
       assert.equal(page.$('[role="tooltip"]')?.textContent, 'Others can’t hear you yet. Turn on your microphone.')
+      // not while a note is being written: a pointer can rest where the buttons have just come
+      await act(async () => { mic.dispatchEvent(new win.MouseEvent('mouseout', { bubbles: true })) })
+      await wait(400)
+      const writing = win.document.body.appendChild(win.document.createElement('div'))
+      writing.className = 'sb-inline-editor'
+      await act(async () => { mic.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true })) })
+      await wait(400)
+      assert.equal(page.$('[role="tooltip"]'), null)
+      writing.remove()
       assert.deepEqual([...page.call.askedFor('setLocalAudio'), ...page.call.askedFor('setLocalVideo')], [], 'only the person turns them on')
       await page.press('Unmute microphone')
       await wait(150)

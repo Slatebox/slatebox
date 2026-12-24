@@ -19,9 +19,12 @@ import SettingsIcon from '@mui/icons-material/Settings'
 import VideocamIcon from '@mui/icons-material/Videocam'
 import VideocamOffIcon from '@mui/icons-material/VideocamOff'
 import { barHeight, CONTROL, CORNER_WORDS, SLIM } from '../../../api/common/call-corner.mjs'
+import { EDITOR } from '../../common/noteWords.mjs'
 
 /** One round button. tone: on (the microphone or camera is on), off, plain or leave. marked: a dot, its tooltip says why. */
 export const RoundButton = React.forwardRef(function RoundButton({ label, hint = label, tone = 'plain', size, colors, idle = false, marked = false, onClick, children, ...rest }, ref) {
+  // No tooltip comes over a note that is being written: a pointer can rest where the call's buttons have just come.
+  const [tip, setTip] = useState(false)
   const look = {
     on: { bgcolor: 'primary.main', color: 'primary.contrastText', '&:hover': { bgcolor: 'primary.dark' } },
     off: { bgcolor: colors.offset, color: colors.ink, '&:hover': { boxShadow: `inset 0 0 0 1px ${colors.border}` } },
@@ -29,7 +32,7 @@ export const RoundButton = React.forwardRef(function RoundButton({ label, hint =
     leave: { bgcolor: colors.leave, color: '#fff', '&:hover': { filter: 'brightness(.92)' } },
   }[tone]
   return (
-    <Tooltip title={hint} placement="top">
+    <Tooltip title={hint} placement="top" open={tip} onOpen={() => setTip(!document.querySelector(`.${EDITOR}`))} onClose={() => setTip(false)}>
       <ButtonBase ref={ref} aria-label={label} aria-disabled={idle ? 'true' : undefined} onClick={idle ? undefined : onClick} data-call-button={tone} {...rest}
         sx={{ position: 'relative', width: size, height: size, minWidth: size, flex: 'none', borderRadius: '50%', transition: 'background-color .15s ease', '& .MuiSvgIcon-root': { fontSize: 21 },
           ...look, ...(idle && { opacity: 0.45, cursor: 'default' }),

@@ -748,21 +748,19 @@ export function placeBar({ frame, bar, canvas, anchorTop = null, keepClear = [] 
 /**
  * One rule for a note's bar on every canvas: while somebody types it never lies over the words, and afterward only where
  * there is no other place. places: where it would stand, the best first (nulls are left out); after them the canvas's upper
- * and lower edge, first where no canvas tool lies over it (tools(): their boxes, asked only then). words: the words' box, or
- * null. → a place, or null: it waits until the writing ends.
+ * and lower edge. A bar about as wide as the canvas has no way around the canvas's tools and the call's buttons (tools():
+ * their boxes, asked only then): it takes the first place that is clear of them too, if there is one. words: the words' box,
+ * or null. → a place, or null: it waits until the writing ends.
  */
 export function barOffWords({ places, bar, canvas, words = null, typing = false, tools = () => [] }) {
   const own = places.filter(Boolean)
   if (!own.length || !words) return own[0] ?? null
-  const box = (at) => ({ left: at.left, top: at.top, right: at.left + bar.width, bottom: at.top + bar.height })
-  const meets = (a, b, gap = 0) => a.left < b.right + gap && b.left < a.right + gap && a.top < b.bottom + gap && b.top < a.bottom + gap
-  const free = (at) => !meets(box(at), words, 4)
-  const clear = own.find(free)
-  if (clear) return clear
+  const meets = (at, box, gap) => at.left < box.right + gap && box.left < at.left + bar.width + gap && at.top < box.bottom + gap && box.top < at.top + bar.height + gap
   const { left } = own[0]
-  const edges = [canvas.top + 8, canvas.bottom - 8 - bar.height].filter((top) => top >= canvas.top).map((top) => ({ left, top })).filter(free)
-  const over = edges.length > 1 ? tools() : []
-  return edges.find((at) => !over.some((one) => meets(box(at), one))) ?? edges[0] ?? (typing ? null : own[0])
+  const edges = [canvas.top + 8, canvas.bottom - 8 - bar.height].filter((top) => top >= canvas.top).map((top) => ({ left, top }))
+  const free = [...own, ...edges].filter((at) => !meets(at, words, 4))
+  const over = free.length > 1 && canvas.right - canvas.left < bar.width + 120 ? tools() : []
+  return free.find((at) => !over.some((box) => meets(at, box, 0))) ?? free[0] ?? (typing ? null : own[0])
 }
 
 function placeWithin({ frame, bar, canvas, anchorTop = null }) {
