@@ -132,7 +132,7 @@ test('a board slate\'s Ask Slatebox routes @name and its chip\'s Ask in chat to 
   assert.match(workshop, /if \(route\.kind === 'agent'\) return askAgent\(route, said, userTurn\)/)
   assert.match(workshop, /const result = await agent\.ask\(asking, \[\], \{ askId: 'turn-' \+ Date\.now\(\) \}\)\n\s+const reply = agentChatReply\(agent\.name, result\)/)
   assert.match(workshop, /if \(!agent\.canAsk\) \{ const reply = agent\.why \|\|/, 'only its inviter can ask it')
-  assert.match(workshop, /placeholder=\{replying \? `Reply to \$\{replying\.name\}, or @Slatebox`/)
+  assert.match(workshop, /placeholder=\{design\.placeholder && !replying \? design\.placeholder : replying \? `Reply to \$\{replying\.name\}, or @Slatebox`/)
   assert.match(workshop, /data-replying-to=\{replying\.name\}[\s\S]{0,600}data-replying-clear="" onClick=\{\(\) => setReplyingTo\(null\)\}/)
   // the agent's details close, so the conversation is in sight
   const corner = read('imports/ui/components/presence/CornerPresence.jsx')
