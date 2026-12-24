@@ -160,7 +160,12 @@ const SAYS = [
   say('words', 'words', `(?:change|replace|switch|set) ${THING} (?:to|with) ["“](?<q>[^"”]{1,300})["”]`, ({ thing, q }) => ({ thing, to: q, whole: true })),
   // "it's at The Crown not the anchor": a place, a day or a time for the one that stands there
   say('words', 'facts', '(?<to>.{4,120}?),? (?:(?:and )?not|instead of)(?: (?<how>at|on|in))? (?<from>[^"“”]{1,80})', ({ to: said, from, how }, ctx) => { const page = pageOfCtx(ctx), nth = page && sameMonth(page, said, from), to = nth ?? said, next = page && !/(?<!\p{L})(?:not|is|are) *$/iu.test(to) && (readFacts(to.replace(/,? now$/i, ''), ctx.now) ?? readFacts(to.replace(/,? now$/i, '').replace(/^(it(?:['’]s| is)) (?=(?:the )?\p{Lu})/u, '$1 at '), ctx.now)); return next && !next.quiet && !next.loose && !next.reply && !next.names && Object.keys(next).length === 1 && (nth || insteadOf(page, next, from, how)) ? { facts: next.place ? { place: { ...next.place, not: from.trim() } } : next } : null }),
-  say('words', 'found', '(?:(?:the|our|my|his|her|their) [\\p{L}\'’ ]{2,30}?|it|that|this|we)(?: (?:is|are|starts?|begins?|opens?|(?:should|must|has to|needs to) (?:be|say|read|start))|[\'’](?:s|re))(?: (?:at|on|for|with|by|from|called|spelled))? (?<to>[^"“”]{1,80}?),? (?:(?:and )?not|instead of)(?: (?:at|on|for|with|by|from))? (?<from>[^"“”]{1,80})', ({ from, to }) => (/\bnot\b/i.test(to) ? null : { from, to: to.replace(/,? now$/i, ''), word: true })),
+  say('words', 'found', '(?:(?:(?:the|our|my|his|her|their) [\\p{L}\'’ ]{2,30}?|it|that|this|we|he|she|they)(?: (?:is|are|starts?|begins?|opens?|(?:should|must|has to|needs to) (?:be|say|read|start))|[\'’](?:s|re))(?: (?:at|on|for|with|by|from|called|spelled|turning))?|for|from|with|by) (?<to>[^"“”]{1,80}?),? (?:(?:and )?not|instead of)(?: (?:at|on|for|with|by|from))? (?<from>[^"“”]{1,80})', ({ from, to }, ctx) => {
+    if (/\bnot\b/i.test(to)) return null
+    // ("she's the founder not the owner", of a card that says "Owner")
+    const said = (words) => ctx.pages.some(({ parts }) => parts.some((o) => alone(words, 'giu').exec(wordsOf(o)))), short = from.replace(/^(?:the|an?) (?=\S)/i, ''), bare = short !== from && !said(from) && said(short)
+    return { from: bare ? short : from, to: to.replace(/,? now$/i, '').replace(bare ? /^(?:the|an?) (?=\S)/i : /^$/, ''), word: true }
+  }),
   // a dish's price: "make the lamb 24", "soup is $10", "the bread costs 5"
   say('words', 'words', '(?:(?:make|change|set|put) )?(?<dish>[^"“”\\d]{2,60}?)(?:[\'’]s)?(?: price)?(?: (?:is|are|costs?|to|at|for|now))* (?<price>[$€£]? ?\\d{1,4}(?:[.,]\\d{1,2})?)', ({ dish, price }, ctx) => priceOf(dish, price, ctx)),
   // a fact of the page: its day, its time, where it is, who to reply to, whose it is (facts.mjs reads it, from the words as they were typed)
@@ -348,7 +353,9 @@ function aboutOf(row, input, ctx) {
     const where = page ? [page] : pages
     // (whole words only; "not 6" is a 6 that stands alone, never the one in "16" or "6:30", and only when there is one)
     // ("its otto not otis": in the letters they typed, else in any)
-    const among = selected && ['words', 'note'].includes(selected.kind) ? selected.notes : where.flatMap(({ parts }) => parts), named = (flags) => among.filter((o) => alone(input.from, flags).exec(wordsOf(o)))
+    // (the other sides of a card, when the one in view does not say it)
+    const says = (one) => one.parts.some((o) => alone(input.from, 'giu').exec(wordsOf(o))), side = page && !selected && !says(page) ? setOf(pages, page).find(says) : null
+    const among = selected && ['words', 'note'].includes(selected.kind) ? selected.notes : (side ? [side] : where).flatMap(({ parts }) => parts), named = (flags) => among.filter((o) => alone(input.from, flags).exec(wordsOf(o)))
     const exact = named('gu'), flags = exact.length ? 'gu' : 'giu', found = exact.length ? exact : named('giu')
     if (found.length && [...wordsOf(found[0]).matchAll(alone(input.from, flags))].length !== 1) return null
     return found.length === 1 ? { target: pointed(found, pages.find((one) => one.parts.includes(found[0]))) } : null

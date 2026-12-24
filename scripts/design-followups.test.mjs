@@ -413,3 +413,12 @@ test('when the ceremony starts is changed where the page says it, and the time o
   assert.equal(page().Time, time)
   assert.ok(Object.values(page()).includes('Ceremony at 4:30, dinner at 6'), JSON.stringify(page()))
 })
+test('"X not Y" finds the word on another side of the card, and without its "the"', async () => {
+  for (const [starter, said, ask, from, to] of [['wont-forget', undefined, 'it’s for Bea not Beatriz', 'Beatriz', 'Bea'], ['wont-forget', undefined, 'for the couch not the sofa', 'sofa', 'couch'], ['paper-shapes card', undefined, 'she’s the designer not the architect', 'Architect', 'Designer'], ['toasted swim', undefined, 'he’s turning 7 not 6', 'is 6', 'is 7']]) {
+    const w = await opened(starter, said), all = () => readPages(w.nodes()).flatMap(({ parts }) => parts.map(wordsOf)).join(' | ')
+    assert.match(all(), new RegExp(from), ask)
+    const { reply } = await w.ask(ask)
+    assert.match(reply, / now/, `${ask}: ${reply}`)
+    assert.doesNotMatch(all(), new RegExp(from), ask); assert.match(all(), new RegExp(to), ask)
+  }
+})
