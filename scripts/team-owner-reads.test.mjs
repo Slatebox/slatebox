@@ -13,6 +13,7 @@ const roots = ['web/app/server', 'enterprise/server']
 const KEPT = {
   'web/app/server/common/team-person.js': [3, 'the rule itself (teamPerson, gated by the roster)'],
   'web/app/server/teams/memberships.mjs': [11, 'the membership data: what the flag says, never a right'],
+  'web/app/server/teams/unused-account.mjs': [1, "an owner's account is never one nobody used: a removal deletes less"],
   'web/app/server/team-guard.mjs': [2, 'reads teamPerson, already gated: refuses changes to an owner'],
   'web/app/server/migrations/team-memberships-001.mjs': [2, 'copies the flag into memberships'],
   'web/app/server/publications.js': [1, 'publishes who owns a team, for the page to show'],
