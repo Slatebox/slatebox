@@ -1,6 +1,7 @@
 // What asking for 3D does to a presentation: one place for the 3D button, Ask Slatebox, and an agent's words (the server's
 // presentations.setLift and the brief of create_presentation), so all of them choose the same steps and say the same.
 import { cleanLift, liftedSteps, setOnLifts, turnLifts, withLifts } from '../../../api/common/presentation-lift.mjs'
+import { stepKey } from '../../../api/common/speaker-notes.mjs'
 import { liftPlan, liftWords } from './liftPlan.mjs'
 
 /**
@@ -63,3 +64,31 @@ export function applyLiftHere({ ask, here = null, deck, slate, boards = [] }) {
 
 /** Whether what was done has to be said: asked in words, or a press on a step that stays flat, where nothing is seen to move. */
 export const liftToSay = ({ ask, here = null, done }) => here === null || (ask.want !== 'off' && !done.steps.includes(here))
+
+const opens = (step) => ['title', 'cover', 'finale'].includes(step?.layout)
+/**
+ * The same lifts for another deck of the same slate: each goes to the step that shows the same notes (of several, the one
+ * at the same turn), never to a title or an ending in place of another step. from, onto: the steps of the two decks.
+ * flat: the whole talk was asked to play flat, so every step of `onto` does.
+ * → { lifts: [{ step, lift }] for `onto`, missing: the steps of `from` it has none for }
+ */
+export function carryLifts({ lifts, from, onto, flat = false }) {
+  if (flat) return { lifts: turnLifts(onto, false), missing: [] }
+  const showing = (steps, key) => steps.flatMap((step, index) => (stepKey(step) === key ? [index] : []))
+  const taken = new Map(), missing = []
+  for (const { step, lift } of lifts) {
+    const key = stepKey(from[step]), turn = showing(from, key).indexOf(step)
+    const all = key ? showing(onto, key) : []
+    const fits = (at) => at !== undefined && !taken.has(at) && (opens(from[step]) || !opens(onto[at]))
+    const at = fits(all[turn]) ? all[turn] : all.findLast(fits)
+    if (at === undefined) missing.push(step)
+    else taken.set(at, lift)
+  }
+  return { lifts: [...taken].sort(([a], [b]) => a - b).map(([step, lift]) => ({ step, lift })), missing }
+}
+/** What to say of the steps in 3D that the plan has none for; '' where nothing is missing there. count: of how many. */
+export const missingWords = (missing, count) => {
+  if (!missing) return ''
+  if (missing < count) return `3D is kept for ${count - missing} of ${count} steps. Slatebox's plan, which plays next time, has no steps like the others.`
+  return `${count === 1 ? 'This step is' : 'These steps are'} in 3D for now only. Slatebox's plan, which plays next time, has no ${count === 1 ? 'step like it' : 'steps like them'}: press Use it, then 3D.`
+}

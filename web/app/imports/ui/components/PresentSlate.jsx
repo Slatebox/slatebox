@@ -899,7 +899,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     const saved = curPresentation.slateJSON
     if (!look || !saved) return
     try {
-      const { applyLiftHere, liftToSay } = await import('./presentations/liftApply.mjs')
+      const { applyLiftHere, carryLifts, liftToSay, missingWords } = await import('./presentations/liftApply.mjs')
       const drawn = typeof saved === 'string' ? JSON.parse(saved) : saved
       const { viewpoints, currentView } = curPresentation
       const deck = playableDeck({ deck: look.deck, viewpoints, slateJSON: saved })
@@ -916,7 +916,29 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       // each step is named by its notes as the server has them (one that was deleted since may be missing here)
       const kept = slatePresentations.find((one) => one._id === presentationId)
       const named = kept && (kept.deck?.steps?.length || kept.viewpoints?.length) === steps.length ? kept : row
-      if (presentationId) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, scenes: keyed(named, liftScenes(row, done.lifts)) })
+      if (!presentationId) return
+      let scenes = keyed(named, liftScenes(row, done.lifts))
+      if (readyPlan) {
+        // Slatebox's plan is kept already and waits to be used, while the sequence it replaces plays on: the steps are found
+        // there by their notes, and the plan has them in 3D when it is used, now or the next time.
+        const planned = { viewpoints: readyPlan.viewpoints, deck: readyPlan.look?.deck, direction: readyPlan.look?.direction }
+        const flat = ask.want === 'off' && !here && !Number.isInteger(ask.step)
+        const carried = ({ viewpoints: points, deck: its }) => {
+          const onto = its?.steps?.length ? its.steps : points
+          // (a kept step does not say that it is a title or an ending: the plan here does)
+          const layouts = onto.length === readyPlan.viewpoints.length ? readyPlan.viewpoints : []
+          return carryLifts({ lifts: done.lifts, from: steps, onto: onto.map((step, k) => ({ ...step, layout: step.layout ?? layouts[k]?.layout })), flat })
+        }
+        const inPlan = withLifts(planned, carried(planned).lifts)
+        setReadyPlan((plan) => plan && { ...plan, viewpoints: inPlan.viewpoints, ...(plan.look && { look: { ...plan.look, ...(inPlan.deck && { deck: inPlan.deck }), ...(inPlan.direction && { direction: inPlan.direction }) } }) })
+        const store = kept ?? planned, { lifts: there, missing } = carried(store)
+        scenes = liftScenes(store, there)
+        const risen = done.lifts.filter(({ lift }) => !lift.off).map(({ step }) => step)
+        const asked = here && risen.includes(currentView) ? [currentView] : risen
+        const words = missingWords(missing.filter((step) => asked.includes(step)).length, asked.length)
+        if (words) sayLift(words)
+      }
+      if (scenes.length) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, scenes })
     } catch (err) {
       console.error('3D could not be set:', err)
       sayLift(`3D could not be saved: ${planFailureReason(err)}`)
