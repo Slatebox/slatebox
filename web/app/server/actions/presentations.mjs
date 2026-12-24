@@ -367,12 +367,13 @@ async function createDeck(principal, input, ctx) {
 }
 
 // A style is chosen for a deck when it is made, and shows once the slate wears it: the answer says so, or an agent
-// tells its person about a look they do not see.
+// tells its person about a look they do not see. A deck without an art direction (a board's, dressed around its lanes by
+// the player) has no style to put on the slate.
 function unwornStyle({ row, wears }) {
   const id = row.style?.id
-  if (!id || wears === id) return ''
+  if (!id || wears === id || !row.direction?.steps?.length) return ''
   const name = STYLES[id]?.name ?? id
-  return `The ${name} style is chosen but does not show yet: the presentation plays in the slate's own look until someone picks ${name} under "Wear a style" while presenting, which puts the style on the slate.`
+  return `The ${name} style is chosen but does not show yet: the presentation plays in the slate's own look until the slate wears the style. style_presentation (presentations.setStyle) puts it on the slate, where direct edits are allowed; so does a person who picks ${name} under "Wear a style" while presenting.`
 }
 
 async function makeDeck(principal, input, { deps, mode, now }) {

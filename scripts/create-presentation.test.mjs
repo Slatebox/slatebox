@@ -150,19 +150,22 @@ test('a retried call with the same Idempotency-Key is answered with the first re
 })
 
 test('the answer says when the chosen style does not show yet, and only then', async () => {
-  const row = { _id: 'd', userId: 'ana', name: 'Plan', viewpoints: [{ nodeIds: ['a'], narrative: 'All of it' }] }
+  const row = { _id: 'd', userId: 'ana', name: 'Plan', viewpoints: [{ nodeIds: ['a'], narrative: 'All of it' }], direction: { steps: [{ nodeIds: ['a'] }] } }
   const answer = async (made) => {
     const { registry, agent } = world({ createPresentation: async () => ({ automatic: false, reason: '', ...made }) })
     return (await registry.run(agent('ana'), 'presentations.create', { shareId: 'mine' })).body
   }
-  const chosen = await answer({ row: { ...row, style: { id: 'neon' } }, wears: null })
+  const neon = { ...row, style: { id: 'neon' } }
+  const chosen = await answer({ row: neon, wears: null })
   assert.equal(chosen.style, 'neon')
-  assert.match(chosen.reason, /^The Neon style is chosen but does not show yet: .* until someone picks Neon under "Wear a style" while presenting, which puts the style on the slate\.$/)
-  assert.match((await answer({ row: { ...row, style: { id: 'neon' } }, wears: 'calm' })).reason, /does not show yet/)
-  assert.equal((await answer({ row: { ...row, style: { id: 'neon' } }, wears: 'neon' })).reason, '')
+  assert.match(chosen.reason, /^The Neon style is chosen but does not show yet: .* style_presentation \(presentations\.setStyle\) .* picks Neon under "Wear a style" while presenting\.$/)
+  assert.match((await answer({ row: neon, wears: 'calm' })).reason, /does not show yet/)
   // a deck may be of the newest kind and still wear nothing
-  assert.match((await answer({ row: { ...row, style: { id: 'neon' }, deck: { version: 5, style: null, steps: [{ nodeIds: ['a'], own: [], hide: [] }] } }, wears: null })).reason, /does not show yet/)
+  assert.match((await answer({ row: { ...neon, deck: { version: 5, style: null, steps: [{ nodeIds: ['a'], own: [], hide: [] }] } }, wears: null })).reason, /does not show yet/)
+  assert.equal((await answer({ row: neon, wears: 'neon' })).reason, '')
   assert.equal((await answer({ row: { ...row, style: null } })).reason, '')
+  // a board's deck names a style and has no direction: the player dresses the board in it, and there is nothing to wear
+  assert.equal((await answer({ row: { ...neon, direction: null }, wears: null })).reason, '')
 })
 
 test('when the AI cannot plan, the grouped plan comes back with the reason', async () => {
