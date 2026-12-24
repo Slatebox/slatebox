@@ -1,0 +1,22 @@
+// A short message said once on the next page load, for an action that ends in a full load (leaving a team: the page
+// starts again without it). Kept in sessionStorage for this tab only, read once. Pure over the storage given
+// (scripts/team-leave-words.test.mjs); Main.jsx says it.
+const KEY = 'slatebox.afterReloadMessage'
+
+export function sayAfterReload(storage, text) {
+  try { if (typeof text === 'string' && text) storage?.setItem(KEY, text.slice(0, 200)) } catch { /* private mode: no message */ }
+}
+
+/** The message saved for this load, once; '' when there is none. */
+export function takeAfterReloadMessage(storage) {
+  try {
+    const text = storage?.getItem(KEY) || ''
+    if (text) storage.removeItem(KEY)
+    return text
+  } catch {
+    return ''
+  }
+}
+
+/** What leaving a team says once the page has loaded again. */
+export const leftTeamWords = (teamName) => `You left ${teamName || 'the team'}.`

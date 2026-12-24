@@ -44,8 +44,8 @@ const KINDS = {
   // invited by this team, never accepted: the account the invitation made, nobody ever got into it
   invited: person('invited', 'A', null, { emails: [{ address: 'invited@example.com', verified: false }], services: { password: { enroll: { token: 'x' } } }, teamEnrollmentSentAt: new Date() }),
   notYet: person('notYet', 'A', null, { emails: [], services: {} }), // added to the team with no address yet ('not invited yet')
-  // made by the company's directory (SCIM), never signed in
-  directoryNever: person('directoryNever', 'A', null, { emails: [{ address: 'dn@example.com', verified: false }], services: {}, scim: { orgId: 'A', externalId: 'e1' } }),
+  // made by the company's directory (SCIM), never signed in: its address comes marked confirmed (scim/meteor.js createUser)
+  directoryNever: person('directoryNever', 'A', null, { emails: [{ address: 'dn@example.com', verified: true }], services: {}, scim: { orgId: 'A', externalId: 'e1' } }),
   // made by the directory, signed in with the team's SSO, then turned off by it (SCIM, no other team: the whole account)
   directoryOff: person('directoryOff', 'A', null, { emails: [{ address: 'do@example.com', verified: false }], services: { sso: { issuer: 'sso:conn-1', subject: 'sub-1' } }, isDisabled: true, disabledBy: 'scim', disabledAt: new Date(), scim: { orgId: 'A', externalId: 'e2' } }),
 }
@@ -166,6 +166,21 @@ test('an invitation never accepted (the account the team made, nobody ever got i
     assert.equal(await db.users.findOne({ _id: id }), null, id)
     assert.ok(calls.some(([called, who]) => called === 'removeAccountRows' && who === id), id)
   }
+})
+
+test('a directory account is kept only once someone signed into it: a confirmed address alone is the directory\'s, not theirs', async () => {
+  const code = (await import('node:fs')).readFileSync(new URL('../web/app/server/scim/meteor.js', import.meta.url), 'utf8')
+  assert.match(code, /'emails\.0\.verified': true, scim/, 'the directory marks the address confirmed as it makes the account')
+  await db.users.insertMany([
+    person('dirPassword', 'A', null, { emails: [{ address: 'dp@example.com', verified: true }], services: { password: { bcrypt: 'set later' } }, scim: { orgId: 'A' } }),
+    person('dirSession', 'A', null, { emails: [{ address: 'ds@example.com', verified: true }], services: { resume: { loginTokens: [{ hashedToken: 'h' }] } }, scim: { orgId: 'A' } }),
+    // signed in once, then turned off by the directory: its sessions emptied (scim/deprovision.mjs), the trace of them kept
+    person('dirTurnedOff', 'A', null, { emails: [{ address: 'dt@example.com', verified: true }], services: { resume: { loginTokens: [] } }, scim: { orgId: 'A' }, isDisabled: true, disabledBy: 'scim' }),
+  ])
+  for (const id of ['dirPassword', 'dirSession', 'dirTurnedOff']) assert.equal((await as('manager')('organizations.removalPreview', id)).account, 'kept', id)
+  const deprovision = (await import('node:fs')).readFileSync(new URL('../web/app/server/scim/deprovision.mjs', import.meta.url), 'utf8')
+  assert.match(deprovision, /'services\.resume\.loginTokens': \[\]/, 'turning off empties the sessions, it does not remove services.resume')
+  assert.deepEqual(await as('manager')('organizations.removalPreview', 'directoryNever'), { slateCount: 1, account: 'deleted' })
 })
 
 test('a directory account turned off by this team, in no other team: kept, out of the team, and turned on again (theirs, as one that never had a team)', async () => {

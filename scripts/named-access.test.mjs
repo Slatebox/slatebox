@@ -166,6 +166,33 @@ for (const [way, happens] of Object.entries(WAYS)) {
 }
 
 
+// (1224) An account this team's directory turned off, in no other team, is turned on again when an admin removes it:
+// it is theirs again, as one that never had a team, and nothing of the team opens for it, whatever it signs in with.
+test('turned off by the company directory, then removed by an admin, in no other team: on again, and nothing of the team opens', async () => {
+  await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')] } })
+  // a drive of the team they were given, with a slate in it nobody named them on
+  await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Plans' })
+  await db.projectAccess.insertOne({ _id: 'pa-person', projectId: 'drive', kind: 'user', userId: 'person', role: 'editor' })
+  await db.slates.insertOne({ _id: 's2', shareId: 'share2', userId: 'owner', orgId: 'A', projectId: 'drive', nodes: [], options: { id: 'room2', name: 'Plans', isPrivate: true } })
+  const { token } = await tokens.createApiToken({ userId: 'person', name: 'old', scopes: ['slates:read', 'slates:write'] })
+  assert.equal((await meteor.call('slates.open', person, { shareId: 'share2' })).accessLevel, 'EDIT', 'before: the drive opens its slate')
+  await scimOff('off')
+  assert.equal((await account()).isDisabled, true, 'the directory turned the whole account off')
+  await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person')
+  const left = await account()
+  assert.deepEqual([left.isDisabled, left.disabledBy, left.orgId, (left.teams || []).some((m) => m.orgId === 'A')], [undefined, undefined, undefined, false], 'on again, in no team')
+  // they sign in again, as they now may
+  await db.users.updateOne({ _id: 'person' }, { $set: { services: { ...left.services, ...session } } })
+  assert.deepEqual(await doors(token), NONE, 'the slate named to them: no door opens, the old token included')
+  const drive = await attempt(() => meteor.call('slates.open', person, { shareId: 'share2' }))
+  assert.ok(!drive || drive.error || !drive.accessLevel, `the drive's slate does not open: ${JSON.stringify(drive)}`)
+  assert.equal(await canReadSlate('person', await db.slates.findOne({ _id: 's2' })), false)
+  assert.deepEqual(await db.projectAccess.find({ userId: 'person' }).toArray(), [], 'their grant on the team\'s drive ended')
+  assert.equal(await db.slateApiTokens.countDocuments({ userId: 'person', orgId: 'A', revokedAt: null }), 0, 'no token of theirs acts for the team')
+  // the team's model keys are reached through the team someone is in now (their orgId): they are in none
+  assert.equal(left.orgId, undefined)
+})
+
 const slateNow = (id = 's1') => db.slates.findOne({ _id: id })
 const reads = async (id = 's1', userId = 'person') => canReadSlate(userId, await slateNow(id))
 const name = (memberId, slateId = 's1', by = 'owner') => meteor.call('slateAccess.configureMember', { userId: by }, { slateId, memberId, permission: 'READ' })

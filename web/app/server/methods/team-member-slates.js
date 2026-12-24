@@ -61,13 +61,17 @@ const slatesOf = (memberId, orgId) => ({ userId: memberId, orgId, heldOwnerId: {
 // in the team, a membership it turned off included
 const memberOf = (memberId, orgId) => ({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })
 // Whether anyone ever got into the account: a password, a saved session, an address they confirmed, or a sign-in
-// service (SSO, Google...). An account the team made by inviting someone who never accepted has none of them.
-const everUsed = (person) => hasCredentials(person) || (person?.emails || []).some((entry) => entry?.verified === true) ||
+// service (SSO, Google...). An account the team made by inviting someone who never accepted has none of them. One the
+// company's directory made or linked (SCIM: server/scim/meteor.js createUser) comes with its address marked confirmed
+// before anyone signs in, so for it the address counts only once it has had sessions: services.resume, which stays (its
+// list emptied) when the directory turns the account off (scim/deprovision.mjs) and which no account gets before a sign-in.
+const confirmedByThem = (person) => (person?.emails || []).some((entry) => entry?.verified === true) && (!person?.scim || Boolean(person?.services?.resume))
+const everUsed = (person) => hasCredentials(person) || confirmedByThem(person) ||
   Object.keys(person?.services || {}).some((name) => !['password', 'email', 'resume'].includes(name))
 // the account stays, except a school-made student account (roster/student-removal.mjs) and an invitation never accepted
 const accountAfter = (person) => (person && !isStudentAccount(person) && everUsed(person) ? 'kept' : 'deleted')
 // what the account rule reads (services: never sent anywhere)
-const ACCOUNT_FIELDS = { orgId: 1, isOrgOwner: 1, teams: 1, classroom: 1, emails: 1, services: 1, disabledBy: 1 }
+const ACCOUNT_FIELDS = { orgId: 1, isOrgOwner: 1, teams: 1, classroom: 1, emails: 1, services: 1, disabledBy: 1, scim: 1 }
 // what the dialog showed, sent back with the confirmation
 const SHOWN = { teamId: Match.Maybe(String), slateCount: Match.Integer, account: Match.OneOf('kept', 'deleted') }
 

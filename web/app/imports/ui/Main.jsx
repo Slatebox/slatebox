@@ -2,6 +2,7 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable no-nested-ternary */
 import React, { Suspense, useEffect, useState } from 'react'
+import { takeAfterReloadMessage } from './common/after-reload-message.mjs'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link, useLocation } from './router'
@@ -163,6 +164,11 @@ export default function Main() {
   const setRegistrationDetails = useSetAtom(registrationDetails)
   const areAIRequestsOutstanding = useAtomValue(outstandingAIRequests)
   const [message, setGlobalMessage] = useAtom(globalMessage)
+  // a message an action that ended in a full load left for this load (leaving a team: "You left <team>.")
+  useEffect(() => {
+    const said = takeAfterReloadMessage(window.sessionStorage)
+    if (said) setGlobalMessage({ visible: true, isSnackBar: true, text: said, severity: 'success', autoHide: 10000 })
+  }, [])
   const [isMainDrawerOpen, setMainDrawerOpen] = useAtom(mainDrawerOpen)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   // On a canvas the app's menu opens over the canvas from the header's ≡.
