@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { dayDoubt, dayIn, gap, noDay, readMake, tongueOf } from '../web/app/imports/api/common/make/read.mjs'
+import { daysIn } from '../web/app/imports/api/common/make/days.mjs'
 import { makeOf } from '../web/app/imports/api/common/make/list.mjs'
 
 const now = new Date(2026, 11, 22)
@@ -67,4 +68,13 @@ test('what a talk is about may be named like another thing', () => {
 })
 test('a request in another language is known for one', () => {
   assert.deepEqual(['Einladung zur Hochzeit von Anna und Ben', 'invitación de boda para Ana y Luis', 'faire-part de mariage', 'Свадьба Анны и Ивана', 'a wedding invitation for Jörg and Zoë', 'fiesta at Casa Lupe'].map((text) => tongueOf(text)?.id ?? null), ['de', 'es', 'fr', 'other', null, null])
+})
+test('several days in a list are all of them days, however many, and hours or a house number are none', () => {
+  const days = (text) => daysIn(text, now).map(({ print }) => print)
+  for (const [text, want] of [
+    ['May 6, 7, 8 at 7pm', ['May 6, 7, 8']], ['July 6, 13, 20 from 9 to 12, Mill Park', ['July 6, 13, 20']], ['March 2, 9, 16, 23 at 10am', ['March 2, 9, 16, 23']], ['June 7-11, 14-18, Hill School', ['June 7-11, 14-18']],
+    ['Thursday to Saturday May 6, 7, 8 at 7pm', ['Thursday to Saturday May 6, 7, 8']], ['March 3-4 Austin', ['March 3-4']], ['May 6, 7 at 7pm', ['May 6, 7']],
+    ['June 5, 6, 7 pm', ['Saturday, June 5']], ['June 7-9, 10-12, gym', ['June 7-9']], ['June 5, 7, 9 Elm St', ['Saturday, June 5']], ['May 6, 10 am', ['Thursday, May 6']], ['June 5-7 people', ['Saturday, June 5']],
+    ['bake sale fri from 11:30 to 1', ['Fri']], ['thurs from 5', ['Thurs']], ['this sat 9-1', ['This Sat']], ['we sat, then left', []], ['lie in the sun, 5 beds', []],
+  ]) assert.deepEqual(days(text), want, text)
 })
