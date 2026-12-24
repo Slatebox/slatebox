@@ -3932,7 +3932,7 @@ declare namespace slatebox.designs {
 }
 
 declare namespace slatebox.designs {
-  /** Start a design. Start a design from a finished one: an invitation, flyer, poster, menu, card, business card, post or story, as real pages of editable notes. Say what goes on it in words ("Wren and Otis, Saturday June 6, 3 pm, in the orchard"), or by part in parts. What was not said is left off and named in missing; ours names words of Slatebox's own that stayed. What it had no room for is named in left: put it on with slates.applyOperations. Without starter, the best match for the words. Without shareId, a new private slate; with it, the pages go beside what the slate holds, one save like slates.applyOperations, and an agent's are a live suggestion (202) for people on the slate to keep, unless a person lets it edit. No agent runs and nothing is counted. For a design of your own, add a note with style.page and its parts with style.design (designs.starters says how); check it with designs.check. @scope slates:write @modes save|preview */
+  /** Start a design. Start a design from a finished one: an invitation, flyer, poster, menu, card, business card, post or story, as real pages of editable notes. Say what goes on it in words ("Wren and Otis, Saturday June 6, 3 pm, in the orchard"), or by part in parts. What was not said is left off and named in missing; ours names words of Slatebox's own that stayed. What it had no room for is named in left: put it on with slates.applyOperations. Without starter, the best match for the words. Without shareId, a new private slate; with it, the pages go beside what the slate holds, one save like slates.applyOperations, and an agent's are a live suggestion (202) for people on the slate to keep, unless a person lets it edit; the same start again while it waits answers with the one that waits. No agent runs and nothing is counted. For a design of your own, add a note with style.page and its parts with style.design (designs.starters says how); check it with designs.check. @scope slates:write @modes save|preview */
   function start(input: {
     /** What is being made. */
     kind: "invitation" | "flyer" | "poster" | "menu" | "card" | "business-card" | "post" | "story";
@@ -4133,7 +4133,7 @@ declare namespace slatebox.drawings {
 }
 
 declare namespace slatebox.drawings {
-  /** Put a drawing on a slate. Put a drawing from drawings.create on a slate as a note of its own (it moves, resizes, connects and exports like any note), or in place of the drawing a note holds (noteId). Without x and y it goes beside what the slate holds. @scope slates:write @modes save|preview */
+  /** Put a drawing on a slate. Put a drawing from drawings.create on a slate as a note of its own (it moves, resizes, connects and exports like any note), or in place of the drawing a note holds (noteId). Without x and y it goes beside what the slate holds. By an agent it is a live suggestion (202, outcome "suggested") for people on the slate to keep or discard, unless a person lets that agent edit directly. @scope slates:write @modes save|preview */
   function place(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -4159,6 +4159,10 @@ declare namespace slatebox.drawings {
     message: string;
     noteId?: string;
     report?: Record<string, unknown>;
+    /** suggested: made by an agent, the change is shown live on the slate for a person to keep or discard; nothing is saved yet. */
+    outcome?: "saved" | "suggested";
+    /** outcome suggested: the suggestion (actionId, items) as list_suggestions gives it. */
+    suggestion?: Record<string, unknown>;
     /** Its id in the person's drawings (drawings.list), to use again on any slate. */
     drawingId?: string;
     /** Why it was not kept in the person's drawings. It is on the slate all the same. */
@@ -4168,7 +4172,7 @@ declare namespace slatebox.drawings {
 }
 
 declare namespace slatebox.drawings {
-  /** Give a design's drawings its colors. Paint the drawings of a design in the colors its look has now, in one step that can be undone. pageId: the design that page belongs to; left out, every drawing on the slate that wears named colors. colors: other values by name ({ accent: "#0a7d6c" }) in place of the look's. Free: no agent is asked. @scope slates:write @modes save|preview */
+  /** Give a design's drawings its colors. Paint the drawings of a design in the colors its look has now, in one step that can be undone. pageId: the design that page belongs to; left out, every drawing on the slate that wears named colors. colors: other values by name ({ accent: "#0a7d6c" }) in place of the look's. Free: no agent is asked. By an agent it is a live suggestion (202, outcome "suggested") for people on the slate to keep or discard, unless a person lets that agent edit directly. @scope slates:write @modes save|preview */
   function recolor(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -4186,6 +4190,10 @@ declare namespace slatebox.drawings {
     revision?: number;
     message: string;
     changed: number;
+    /** suggested: made by an agent, the change is shown live on the slate for a person to keep or discard; nothing is saved yet. */
+    outcome?: "saved" | "suggested";
+    /** outcome suggested: the suggestion (actionId, items) as list_suggestions gives it. */
+    suggestion?: Record<string, unknown>;
     [key: string]: unknown;
   }) & { mode: "save" | "preview" }>;
 }
@@ -12674,7 +12682,7 @@ declare namespace slatebox.slates {
   function addPicture(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
-    /** A picture's id from pictures.search, such as met:437329. An agent and a student account can add only what their own search may show, where it is on for them. (5–80 characters) */
+    /** A picture's id from pictures.search, such as met:437329. An agent can add only what its own search may show, where it is on for agents. (5–80 characters) */
     pictureId: string;
     /** Put the picture in this note instead of adding one: the note keeps its place, size, shape, words and lines. (1–80 characters) */
     noteId?: string;

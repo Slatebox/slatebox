@@ -6,8 +6,8 @@ An agent, a script or a program makes the same designs a person does ([Making a 
 notes that people go on changing. It works through `exec` (MCP, the command line, the in-app agent), the typed client and the REST
 API. Off (`design.on` in the server's settings), every method here answers `501 not_available`.
 
-There are no new names in the MCP tool lists. Ask `describe` for the words you have ("invitation", "flyer", "poster"), and it
-gives the methods below.
+There are no new names in the MCP tool lists. Ask `describe` for one word ("invitation", "flyer", "poster"), not a
+whole sentence, and it gives the methods below.
 
 ## Make one
 
@@ -61,6 +61,10 @@ await slatebox.slates.applyOperations({ shareId, expectedRevision: revision, pla
 - **Tell the person what is missing.** Say `message` as it is, and never fill in a date, a price or a name they did not give.
 - **Never call `unchecked` fine.** It names what could not be looked at, and why.
 - **Your change is a suggestion** on a slate where people work, until one of them keeps it (`202`), unless a person lets you edit.
+  That goes for a design, a drawing, new colors for drawings, a shape, a photo, a picture and photos from a link. The same design
+  started again while the first one waits answers with the one that waits (`202`), never a second.
+- **Paused is paused.** While people have a slate's agents paused, each of these answers `423 agents_paused`, and nothing is
+  fetched, stored or counted. So do starting and stopping a photo link and removing its photos.
 - **Museum pictures** (`pictures.search`) are for agents only where the server's administrator says so
-  (`pictureSearch.studentsAndAgents`).
+  (`pictureSearch.studentsAndAgents`), and never for a student.
 - **It costs nothing** to list, start, check or change a design. `drawings.create` is one agent request.
