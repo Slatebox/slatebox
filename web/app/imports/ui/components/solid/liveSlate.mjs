@@ -2,6 +2,7 @@
 // live one). Reading all of a large slate takes longer than a frame, so only the notes a change is about are read again;
 // a note that did not change is the same object as before.
 import { CANVAS, liftInk, parseColor } from '../../common/canvasTheme.mjs'
+import { boardsOn, onBoardsChange } from '../../common/boardPlaces.mjs'
 import { hiddenNotes, leftOut, onHiddenChange } from '../../common/hiddenNotes.mjs'
 
 const MARK = 'data-workshop-reveal' // the engine's own, on a note that a board on the canvas shows or hides
@@ -43,10 +44,16 @@ export function asShown(element) {
   }
 }
 
+/** The boards as a stored slate has them, as far as 3D asks: what each is called, and the box the canvas draws it in. */
+function boardsIn(v2) {
+  const records = boardsOn(v2).map(({ id, title, box }) => [id, { model: { kind: 'workshop', workshop: { title } }, box }]), { main: creative, ...boards } = Object.fromEntries(records)
+  return { ...(creative && { creative }), ...(Object.keys(boards).length && { boards }) }
+}
+
 /**
  * v2: the engine's slate. forFile: what is read goes into a file. The notes a board still hides are left out, with the
- * lines that end on them. → { get(): the stored slate, changed(ids | null), hides(id), watch(moved): moved() is called
- * the moment a board shows or hides one; → a function that stops it }
+ * lines that end on them. → { get(): the stored slate, its boards included, changed(ids | null), hides(id), watch(moved):
+ * moved() is called the moment a board shows or hides one, or is itself not where or what it was; → a function that stops it }
  */
 export function liveSlate(v2, { forFile = false } = {}) {
   const kept = new Map()
@@ -82,15 +89,15 @@ export function liveSlate(v2, { forFile = false } = {}) {
   return {
     get() {
       const nodes = all().map((node) => kept.get(node.options.id)).filter(Boolean)
-      return { options, nodes: unseen.size ? nodes.filter((node) => !unseen.has(node.options.id)).map(shown) : nodes }
+      return { options, nodes: unseen.size ? nodes.filter((node) => !unseen.has(node.options.id)).map(shown) : nodes, ...boardsIn(v2) }
     },
     hides: (id) => unseen.has(id),
     watch(moved) {
       const tell = () => { if (look()) moved() }
       const watcher = v2.element?.querySelectorAll && typeof MutationObserver === 'function' ? new MutationObserver((list) => { if (list.some(({ attributeName, target }) => attributeName === MARK || target.hasAttribute(MARK))) tell() }) : null
       watcher?.observe(v2.element, { attributes: true, subtree: true, attributeFilter: [MARK, 'opacity'] })
-      const stop = onHiddenChange(v2, tell)
-      return () => { watcher?.disconnect(); stop() }
+      const stops = [onHiddenChange(v2, tell), onBoardsChange(v2, moved)]
+      return () => { watcher?.disconnect(); for (const stop of stops) stop() }
     },
     /** ids: the notes that may differ; null: any of them. → whether others are hidden than before, so that all of it is to be drawn */
     changed(ids) {

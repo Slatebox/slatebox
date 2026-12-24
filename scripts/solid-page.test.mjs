@@ -12,6 +12,7 @@ import { suggestsWords } from '../web/app/imports/api/common/solids/suggested.mj
 import { moreRows } from '../web/app/imports/api/common/note-style.mjs'
 import { presentPeople } from '../web/app/imports/api/common/presence.mjs'
 import { asShown, liveSlate } from '../web/app/imports/ui/components/solid/liveSlate.mjs'
+import { boardsSettled, boardStands } from '../web/app/imports/ui/common/boardPlaces.mjs'
 import { openSession } from '../web/app/imports/ui/components/solid/solidSession.mjs'
 import { hiddenSettled, hideInFiles } from '../web/app/imports/ui/common/hiddenNotes.mjs'
 
@@ -237,6 +238,27 @@ test('the stored slate is read note by note, and a note on its way is already th
   v2.nodes.allNodes = [v2.nodes.allNodes[0], { options: note('d', 0, 0, 5, 5), relationships: {} }]
   live.changed(['b'])
   assert.deepEqual(live.get().nodes.map((node) => node.options.id), ['a', 'd'])
+})
+
+test('the boards on the canvas are in the slate 3D reads, each with its name and the box it is drawn in, and nothing else of them', () => {
+  const v2 = canvas(stored(note('a', 0, 0, 10, 10))), live = liveSlate(v2), moves = []
+  assert.deepEqual(Object.keys(live.get()).sort(), ['nodes', 'options'])
+  const stop = live.watch(() => moves.push(live.get().creative?.box.width))
+  const board = { value: { title: 'Retro', cards: [{ label: 'Pair more often' }] }, frame: { x: 420, y: 40, width: 700, height: 300 } }
+  const gone = boardStands(v2, 'main', () => board)
+  boardStands({ v2 }, 'b2', () => ({ value: { title: 'Votes' }, frame: { x: 0, y: 500, width: 200, height: 100 } }))
+  boardStands(v2, 'b3', () => ({ value: { title: 'On its way' } })) // not drawn yet: it has no box
+  const { creative, boards } = live.get()
+  assert.deepEqual([creative, boards], [{ model: { kind: 'workshop', workshop: { title: 'Retro' } }, box: { x: 420, y: 40, width: 700, height: 300 } }, { b2: { model: { kind: 'workshop', workshop: { title: 'Votes' } }, box: { x: 0, y: 500, width: 200, height: 100 } } }])
+  // It hears of a change, and only of one.
+  assert.deepEqual(moves, [700, 700])
+  boardsSettled(v2)
+  board.frame = { ...board.frame, width: 900 }
+  boardsSettled(v2)
+  gone()
+  stop()
+  boardStands(v2, 'main', () => board)
+  assert.deepEqual(moves, [700, 700, 900, undefined])
 })
 
 test('on the dark canvas 3D has its paper and its lifted ink, and the stored slate keeps its own', () => {

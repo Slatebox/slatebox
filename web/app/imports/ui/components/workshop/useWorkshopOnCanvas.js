@@ -6,7 +6,9 @@ import { attachWorkshop, revealRule, rulebookLoaded, validateWorkshop, workshopL
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { markOwnChange } from '../../common/ownChange.mjs'
+import { boardsSettled, boardStands } from '../../common/boardPlaces.mjs'
 import { boardDrawn, hiddenSettled, hideInFiles } from '../../common/hiddenNotes.mjs'
+import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { workshopStyle, lanesPerRow } from '../../../api/common/workshop-look.mjs'
 import { PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
 import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
@@ -811,6 +813,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
 
   // The publication delivered a model: the owner's own save coming back, or someone else's.
   useEffect(() => { if (controller) reconcile() }, [controller, state?.revision, state?.model, reconcile])
+  // In 3D the board stands where it is drawn here (liveSlate.mjs), and hears when that is another place or size.
+  useEffect(() => (controller && engine && solidsHere() ? boardStands(engine, boardId, () => controller) : undefined), [controller, engine, boardId])
+  useEffect(() => { if (controller && solidsHere()) controller.whenDrawn().then(() => boardsSettled(engine), () => { /* it is gone */ }) }, [controller, engine, state?.revision, state?.model])
   // Notes and cards that traded places are drawn as the server recorded each trade, at once, even
   // while a change of this person's own is on its way or a card is held.
   useEffect(() => { if (engine && workshop) settleTrades(state) }, [engine, workshop, state?.revision, state?.trades, state?.through, settleTrades])

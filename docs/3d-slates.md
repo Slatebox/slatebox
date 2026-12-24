@@ -19,7 +19,7 @@ Anyone who can open the slate can turn it, a signed-out reader too. People who c
 
 ## What a note is in 3D
 
-A note with a fill color stands up as a flat part with a thickness: its outline, straight up. Pictures, boards, comments, ink and notes with no fill lie flat. A note stands on the smallest larger solid that goes all the way round it, and frames that hold a drawing's parts are its layers. `solidKind`, `solidThickness`, `solidDepth` and `solidBase` on the note say otherwise; `space3d` on the slate holds the real size (`{ v, mmPerUnit, unit, thickness }`). The rules are at the top of the engine's `src/solid/resolve.ts`.
+A note with a fill color stands up as a flat part with a thickness: its outline, straight up. Pictures, comments, ink and notes with no fill lie flat, and so does a smart component's board, under its name; what is on the board is there in 2D. A note stands on the smallest larger solid that goes all the way round it, and frames that hold a drawing's parts are its layers. `solidKind`, `solidThickness`, `solidDepth` and `solidBase` on the note say otherwise; `space3d` on the slate holds the real size (`{ v, mmPerUnit, unit, thickness }`). The rules are at the top of the engine's `src/solid/resolve.ts`.
 
 An SVG drawing is flat art with a thickness, from every side: it does not become a round model. In a file, a circle is a disc. **Shape** and **Surface** on the same card (a ball, a dome, glass) are a look for [presenting](3d.md#bodies) and change no file.
 
