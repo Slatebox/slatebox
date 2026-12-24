@@ -586,7 +586,7 @@ test("both save cores release deleted notes' files, and a deleted slate releases
   const purgeRow = core.slice(core.indexOf("async function removeGroup"));
   // (the row is claimed first, then its trash row goes only under that claim)
   assert.ok(purgeRow.indexOf("await onPurge(rows, principal)") > 0);
-  assert.ok(purgeRow.indexOf("await onPurge(rows, principal)") < purgeRow.indexOf("await trash.deleteMany({ _id: { $in: rows.map((row) => row._id) }, purgingBy: by })"));
+  assert.ok(purgeRow.indexOf("await onPurge(rows, principal)") < purgeRow.indexOf("await trash.deleteMany({ _id, purgingBy: by })"));
   // a removed upload or team logo is released, never deleted at once: a slate that shows it keeps it
   const images = app("server/methods/images.js");
   const remove = images.slice(images.indexOf("async function removeImage"), images.indexOf("async function removeImage") + 400);
