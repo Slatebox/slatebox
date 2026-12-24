@@ -73,8 +73,8 @@ const mayEdit = async (user, accessLevel, slate, shareId, { projectKey: key, inP
 }, user, slate, undefined, shareId, { projectKey: key, inPage }))
 
 /**
- * What resolvePresentationSlate answers of a person's rights, without the slate's notes: for what is open and asks again
- * (link-protection/live-recheck-meteor.js), asked as the person came (projectKey, inPage: resolvePresentationSlate). → { opens, canEdit }
+ * Whether resolvePresentationSlate opens the slate for a person, without the slate's notes: for what is open and asks again
+ * (link-protection/live-recheck-meteor.js), asked as the person came (projectKey, inPage: resolvePresentationSlate). → { opens }
  */
 export async function presentationRights(shareId, userId, { projectKey = null, inPage = false } = {}) {
   const user = userId ? await Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } }) : null
@@ -82,8 +82,7 @@ export async function presentationRights(shareId, userId, { projectKey = null, i
     ...slateOpenStores,
     findSlate: query => Slates.findOneAsync(query, { fields: { userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } }),
   }, shareId, user, { projectKey, inPage })
-  if (!opened?.slate || !opened.accessLevel) return { opens: false, canEdit: false }
-  return { opens: true, canEdit: await mayEdit(user, opened.accessLevel, opened.slate, shareId, { projectKey, inPage }) }
+  return { opens: Boolean(opened?.slate && opened.accessLevel) }
 }
 
 // projectKey: a drive link's key the canvas was opened with (?p=<key>): a slate of a project shared by its

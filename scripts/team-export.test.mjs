@@ -1055,6 +1055,26 @@ test('the report says, once, when drawings of the archive could not be kept', as
   assert.deepEqual((await report(cut, { message: 'x', notes: ['a'] })).warnings, [LEFT_OUT], 'a slate and a version: said once')
 })
 
+test('the deck a link played is the one it plays after a move, and one published here comes first', async () => {
+  const world = seed()
+  const NOW = Date.parse('2026-12-23T12:00:00Z')
+  const deck = (_id, more) => ({ t: 'doc', s: 'presentations', d: { _id, slateShareId: 'c0c0c0c0c1', name: _id, viewpoints: [], isPublished: true, publishedFor: 'c0c0c0c0c1', ...more } })
+  const bytes = await craft([
+    { t: 'doc', s: 'team', d: { _id: 'team-in', name: 'Moving' } },
+    { t: 'doc', s: 'index', d: { slates: [{ id: 'one', shareId: 'c0c0c0c0c1' }] } },
+    { t: 'doc', s: 'slates', d: { _id: 'one', shareId: 'c0c0c0c0c1', options: { name: 'One' }, nodes: [] } },
+    deck('played', { publishedAt: '2026-12-22T10:00:00.000Z', updated: 1 }),
+    deck('earlier', { publishedAt: '2026-12-21T10:00:00.000Z', updated: 3 }),
+    deck('unknown', { updated: 2 }),
+    deck('ahead', { publishedAt: '2099-01-01T00:00:00.000Z' }),
+    deck('odd', { publishedAt: 'some day' }),
+  ])
+  const { importId, report } = await importerFor(world, { now: () => NOW }).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  const when = Object.fromEntries(world.db.presentations.docs().filter((row) => row.teamImportId === importId).map((row) => [row.name, row.publishedAt]))
+  assert.deepEqual(when, { played: new Date('2026-12-22T10:00:00Z'), earlier: new Date('2026-12-21T10:00:00Z'), unknown: undefined, ahead: new Date(NOW), odd: undefined })
+  assert.deepEqual(report.leftOut, [])
+})
+
 test('an archive that says more than it may: the slate, its version, its library draft, comment and deck take only the listed fields, counted', async () => {
   const world = seed()
   const odd = { userNameOverride: 'Slatebox', madeByAgent: 'Claude', name: 'One', up: { shareId: 'someoneelse' }, learn: { itemId: 'course', compiled: true } }

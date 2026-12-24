@@ -1404,6 +1404,16 @@ test('outside the team a record says who signed off and how many people changed 
   assert.equal((await w.core.list(person('cy'), { shareId: 'plan' })).chain.ok, true)
 })
 
+test('the answer to a sign-off by an editor of another team says how many people changed the slate, as the list does', async () => {
+  const w = makeWorld()
+  w.access.plan.cy = 'edit'
+  const { attestation: seen } = await w.core.attest(person('cy'), { shareId: 'plan', note: 'I read all of it.' })
+  assert.deepEqual([seen.reviewer.name, seen.changedBy, seen.changedByCount], ['Cy', undefined, 2])
+  assert.doesNotMatch(JSON.stringify(seen), /Ana Lima|Ben Ode/)
+  const { attestation: inside } = await w.core.attest(person('ben'), { shareId: 'plan', note: 'And I did.' })
+  assert.deepEqual([Array.isArray(inside.changedBy), inside.changedByCount], [true, undefined])
+})
+
 test('a student who signed off is never named outside the team, on the public page neither', async () => {
   const w = makeWorld()
   w.access.pub.stu = 'edit'

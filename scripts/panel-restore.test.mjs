@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { versionOnto } from "../web/app/imports/api/client/slate-load-slices.mjs";
 import { replaceInOwnStep, restoredSince } from "../web/app/imports/api/client/replaceSlate.mjs";
 import { protectedOptions } from "../web/app/imports/api/common/protected-options.mjs";
+import { MAKERS_WORDS } from "../web/app/imports/api/common/makers-words.mjs";
+import { canonicalSlate, slateFromCanonical } from "../web/app/server/attestations/canonical.mjs";
 import { protectedOptions as neverSaved } from "../web/app/server/methods/native-slate-save.mjs";
 
 const note = (id, text) => ({ options: { id, text } });
@@ -54,6 +56,21 @@ test("a version never says who sees the slate or who may copy it: each page keep
   const drawn = versionOnto(open, JSON.stringify({ options: { ...then, name: "Then", containerStyle: { backgroundColor: "#fff" } }, nodes: [] }));
   assert.deepEqual(drawn.options, { id: "s1", name: "Then", containerStyle: { backgroundColor: "#fff" } });
   assert.deepEqual(versionOnto(open, JSON.stringify({ nodes: [] })).options, { id: "s1" });
+});
+
+test("what the room is sent of a version has none of the maker's words, signed off lately or long ago", async () => {
+  const words = Object.fromEntries(MAKERS_WORDS.map((name) => [name, { said: `the ${name}` }]));
+  const slate = { _id: "s1", shareId: "demo", options: { id: "s1", name: "Then", ...words }, nodes: [note("a", "Then")] };
+  const open = { options: { id: "s1", creationBrief: "now" }, shareId: "demo" };
+  for (const makersWords of [true, false]) {
+    const signed = canonicalSlate(slate, { makersWords }).text;
+    assert.equal(signed.includes("the creationBrief"), makersWords);
+    const sent = [];
+    const engine = { nodes: { allNodes: [] }, ownStep: (draw) => draw(), invoker: { onSlateReplaced() {} }, broadcast: (type, data) => sent.push(data.snapshot) };
+    await replaceInOwnStep(engine, versionOnto(open, JSON.stringify(slateFromCanonical(JSON.parse(signed)))), "restored");
+    const { options } = JSON.parse(sent[0]);
+    assert.deepEqual([sent.length, options.name, MAKERS_WORDS.filter((name) => name in options)], [1, "Then", []]);
+  }
 });
 
 test("both lists of versions restore that way, one at a time, and say when a version can't be restored", () => {

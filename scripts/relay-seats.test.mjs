@@ -364,6 +364,21 @@ test('a look reads by index: every collection by the field it asks for', async (
   assert.ok(lists.some(([name, keys]) => name === 'permissions' && Object.keys(keys)[0] === 'userId'))
 })
 
+test('a seat\'s print follows the whole mark of a published course\'s slate', async () => {
+  const { seatPrints } = await import('../web/app/server/common/relay-seats-meteor.js')
+  const seat = { slateId: 's1', ask: { userId: 'person', shareId: 'share1' } }
+  const print = async () => (await seatPrints([seat])).get(seat)
+  await db.slates.updateOne({ _id: 's1' }, { $set: { 'options.learn': { compiled: true, itemId: 'course', version: 1, key: 'intro' } } })
+  let before = await print()
+  assert.equal(await print(), before)
+  for (const [field, value] of [['itemId', 'another'], ['version', 2], ['key', 'outro'], ['compiled', false]]) {
+    await db.slates.updateOne({ _id: 's1' }, { $set: { [`options.learn.${field}`]: value } })
+    const now = await print()
+    assert.notEqual(now, before, field)
+    before = now
+  }
+})
+
 // Two servers on one database: each its own ledger, as two processes have.
 const { createSeatRecord, openAsk, sealAsk, BEAT_MS, GONE_MS } = await import('../web/app/server/common/relay-seat-record.mjs')
 function servers(names) {

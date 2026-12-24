@@ -468,7 +468,8 @@ export function createTeamImporter({
         if (!shareIds.has(d.slateShareId)) return skip('presentations', d._id, 'slate_missing')
         const deck = await readable(reading((read) => plainDeckInTurns(rewrite({ ...d }), read)))
         if (!deck) return skip('presentations', d._id, 'drawing_unreadable')
-        const row = listedFields('presentations', owned(deck), left.add)
+        const { publishedAt, ...row } = listedFields('presentations', owned(deck), left.add)
+        const published = toDate(publishedAt, null)
         await db.presentations.insertOne({
           ...row,
           _id: newId(),
@@ -479,6 +480,8 @@ export function createTeamImporter({
           isPublished: false,
           // (published by someone who might edit the slate, as methods/published-deck.mjs asks)
           ...(d.publishedFor === d.slateShareId && { publishedFor: shareIds.get(d.slateShareId) }),
+          // when it was published decides which deck the link plays: never later than now, so the next one published here is it
+          ...(published && { publishedAt: new Date(Math.min(published.valueOf(), now())) }),
           importedVisibility: { isPublic: d.isPublic === true, isPublished: d.isPublished === true },
           teamImportId: importId,
         })

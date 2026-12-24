@@ -42,7 +42,7 @@ const COMMENT = {
 }
 
 const PRESENTATION = {
-  name: text(2000), description: words, version: number, timestamp: moment, created: moment, updated: moment, copiedOn: moment, author: text(400),
+  name: text(2000), description: words, version: number, timestamp: moment, created: moment, updated: moment, publishedAt: moment, copiedOn: moment, author: text(400),
   viewpoints: list, viewpointsManuallyChanged: either(flag, isPlain, list), direction: isPlain, style: either(text(200), isPlain), deck: isPlain, deckLook: isPlain, boardStyle: either(text(200), isPlain),
   slateJSON: either(isPlain, text(Infinity)), presentationData: either(isPlain, list, text(Infinity)), orientData: either(isPlain, list, text(Infinity)), svg: text(Infinity), background: either(text(4000), isPlain),
   speakerNotes: either(isPlain, list, words), quality: isPlain,

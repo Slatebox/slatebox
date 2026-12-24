@@ -14,6 +14,7 @@ import { shapesApply } from '../web/app/server/actions/shapes.mjs'
 import { createShapeService } from '../web/app/server/shapes/shape-service.mjs'
 import { brandApply } from '../web/app/server/actions/brand.mjs'
 import { slatesUndo, slatesRedo } from '../web/app/server/actions/slate-undo.mjs'
+import { canonicalSlate } from '../web/app/server/attestations/canonical.mjs'
 import { createAttestations } from '../web/app/server/attestations/core.mjs'
 import { createStudentMarks } from '../web/app/server/roster/student-marks.mjs'
 import { createAttestationStore, slateChangersFrom } from '../web/app/server/attestations/store.mjs'
@@ -45,7 +46,14 @@ function world() {
   })
   const add = (id, actor, source) => core.save({ slateId: 's', actor, source, build: (current) => ({ set: { nodes: [...current.nodes, note(id)] } }) })
   const answer = async () => (await attestations.attest(BEN, { shareId: 's', note: 'Read it.' })).attestation.ownChange
-  return { slates, events, core, add, answer }
+  // The newest record as it was written before a slate's place stood beside its content: sealed in it, with everything else.
+  const older = async () => {
+    const records = db.collection('slateAttestations')
+    const [last] = await records.find({ slateId: 's' }).sort({ seq: -1 }).limit(1).toArray()
+    const { text, hash, bytes } = canonicalSlate(await slates.findOne({ _id: 's' }), { makersWords: true })
+    await records.updateOne({ _id: last._id }, { $set: { content: text, contentHash: hash, contentBytes: bytes }, $unset: { placeHash: '', exactForAll: '' } })
+  }
+  return { slates, events, core, add, answer, older }
 }
 
 // The index by reviewer (server/indexes/slates.mjs) is made after the server is up and may fail: a deletion never waits for it.
@@ -223,6 +231,28 @@ test('a place in a trail is sealed but written past the log: given, changed or t
   await w.slates.updateOne({ _id: 's' }, { $set: { 'options.level': 'component' } })
   await w.add('f', agent(), 'operations')
   assert.equal(await w.answer(), 'unconfirmed', 'its level')
+})
+
+test('after a record that sealed the place with the content: unchanged is no, a place given or taken away is not', { skip }, async () => {
+  const cases = [
+    ['unchanged, no place', false, async () => {}, 'no'],
+    ['unchanged, with its place', true, async () => {}, 'no'],
+    ['a place given', false, (w, place) => place('above'), 'unconfirmed'],
+    ['taken away, nothing saved', true, (w, place) => place(null), 'unconfirmed'],
+    ['taken away, then saved', true, async (w, place) => { await place(null); await w.add('b', agent(), 'operations') }, 'unconfirmed'],
+    ['none then and none now, saved', false, (w) => w.add('b', agent(), 'operations'), 'no'],
+  ]
+  for (const [title, placed, change, expected] of cases) {
+    const w = world()
+    const place = (up) => w.slates.updateOne({ _id: 's' }, up ? { $set: { 'options.up': { shareId: up } } } : { $unset: { 'options.up': '' } })
+    const made = row('s', [note('a')])
+    await w.core.create({ row: { ...made, options: { ...made.options, creationBrief: 'A plan of the port' } }, actor: agent(), source: 'create' })
+    if (placed) await place('above')
+    await w.answer()
+    await w.older()
+    await change(w, place)
+    assert.equal(await w.answer(), expected, title)
+  }
 })
 
 test("no: made from nothing by someone else's agent, and later saves of the same kind; yes as soon as the log names the reviewer", { skip }, async () => {

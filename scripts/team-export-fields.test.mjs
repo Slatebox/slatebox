@@ -64,7 +64,7 @@ test('comments, presentations and their chats keep the fields they are made with
   const comment = { text: 'Hi', timestamp: 5, nodeId: 'a', createdByUserName: 'Ana', read: false, resolved: true, priority: 5, fromAgent: true, mentionedTeamMembers: ['u'] }
   assert.deepEqual(read({ ...comment, _id: 'c', slateId: 's', createdByUserId: 'u', pinned: true }, 'comments'), { out: comment, left: { 'comments.pinned': 1 } })
   const deck = {
-    name: 'Talk', description: '', version: 2, timestamp: 5, created: new Date(5), updated: new Date(6), author: 'Ana', viewpoints: [], direction: { steps: [] }, style: { id: 'ink' }, deck: { version: 5, steps: [] },
+    name: 'Talk', description: '', version: 2, timestamp: 5, created: new Date(5), updated: new Date(6), publishedAt: new Date(7), author: 'Ana', viewpoints: [], direction: { steps: [] }, style: { id: 'ink' }, deck: { version: 5, steps: [] },
     presentationData: '{}', slateJSON: '{}', speakerNotes: [], quality: {}, showNarrative: true, playOnHover: false, isEmbedded: false, automatic: false, imagesDay: '2026-12-22', imagesFound: 1, planVersion: 5, layoutKey: 'k', promptsKey: 'p',
   }
   assert.deepEqual(read({ ...deck, _id: 'p', slateShareId: 's', userId: 'u', sourceOwnerId: 'someone', isPublished: true, learn: { itemId: 'i' } }, 'presentations'), { out: deck, left: { 'presentations.learn': 1 } })

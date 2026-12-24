@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { replicaSetUnavailable } from './mongo-replset.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const app = join(root, 'web/app')
@@ -37,6 +38,12 @@ const MUTATIONS = [
   ['guest-id', 'server/methods/collaborators.js', 'id: ask.visitor,', 'id,'],
   ['guest-id', 'imports/api/client/letInAgain.js', "could && fresh?.relayRole !== 'write' && await again()", 'false'],
   ['guest-id', 'imports/api/client/saveSlateLite.js', "|| !await letInAgain({ slateId: slate.options.id, guestCollaboratorId, guestSecret })) throw error", ') throw error'],
+  // a sign-off: what its answer names, and a record from before a slate's place stood beside its content
+  ['attestations', 'server/attestations/core.mjs', 'const [shown] = await shownRows([row], principal.userId, slate)', 'const shown = row'],
+  ['attestations-mongo', 'server/attestations/store.mjs', 'sealedWithPlace: async (id) => Boolean(', 'sealedWithPlace: async (id) => false && Boolean('],
+  ['attestations-mongo', 'server/attestations/core.mjs', 'previous.contentHash === canonicalSlate(slate, { makersWords: true }).hash', 'previous.contentHash === canonicalSlate(slate).hash'],
+  ['panel-restore', 'imports/api/client/slate-load-slices.mjs', '!MAKERS_WORDS.includes(key) && ', ''],
+  ['relay-seats', 'server/common/relay-seat-prints.mjs', '...COURSE_MARK_FIELDS,', "'options.learn.compiled': 1,"],
   // relay-seats: each field a way of losing access shows in, and what is told when it does
   ['relay-seats', 'server/common/relay-seat-prints.mjs', "find('projectAccess', 'projectId', roots, PROJECT_GRANT)", '[]'],
   ['relay-seats', 'server/common/relay-seat-prints.mjs', "find('slateAccess', 'slateId', slateIds, GRANT)", '[]'],
@@ -74,6 +81,7 @@ const MUTATIONS = [
   ['meteor-publications', 'server/publications.js', 'if (!canEdit && !await canReadSlate(this.userId, slate, { architectureLink: true, ...byLink })) {', 'if (!slate) {'],
   // a page opened by a project's link: voice and calls are for whom its comments are for
   ['project-link-page', 'server/voice/meteor.js', '=> canReadComments(userId, slate, { inPage: true })', '=> canReadComments(userId, slate)'],
+  ['project-link-page', 'server/methods/daily.js', 'keepSlateReadable(this, slate, { inPage: true, may: canReadComments })', 'keepSlateReadable(this, slate, { inPage: true })'],
   ['project-link-page', 'server/voice/meteor.js', '=> canReadComments(userId, slate, { inPage: true })', '=> Boolean(slate)'],
   ['project-link-page', 'server/metering/meteor.js', '=> canReadComments(userId, slate, { inPage: true })', '=> canReadComments(userId, slate)'],
   ['project-link-page', 'server/metering/meteor.js', '=> canReadComments(userId, slate, { inPage: true })', '=> Boolean(slate)'],
@@ -263,7 +271,7 @@ const MUTATIONS = [
   ['live-recheck-publications', 'server/link-protection/live-recheck-meteor.js', 'ask: async () => Boolean(await mayStill())', 'ask: async () => true'],
   ['live-recheck-publications', 'server/link-protection/live-recheck-meteor.js', 'projectIds: driveIds, ', ''],
   ['live-recheck-publications', 'server/link-protection/live-recheck-meteor.js', '`${name} ${JSON.stringify(driveIds)}`', 'name'],
-  ['live-recheck-publications', 'server/methods/creative-slates.js', 'if (!opened?.slate || !opened.accessLevel) return { opens: false, canEdit: false }', 'if (!opened?.slate) return { opens: true, canEdit: true }'],
+  ['live-recheck-publications', 'server/methods/creative-slates.js', 'opens: Boolean(opened?.slate && opened.accessLevel)', 'opens: true'],
   ['live-recheck-publications', 'server/methods/creative-slates.js', "'projectId', 'sharingRevision', ", ''],
   ['meteor-publications', 'server/publications.js', 'return Slates.find({ _id: slateId, userId: Meteor.userId() })', 'return Slates.find({ _id: slateId })'],
   ['meteor-publications', 'server/publications.js', '  ) {\n    msearch.userId = this.userId\n  } else if', '  ) {\n  } else if'],
@@ -380,7 +388,9 @@ const MUTATIONS = [
 // run each test file as a plain script (it exits non-zero when a test fails)
 function runMutated(testFile, mutation) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ['--import', './scripts/one-engine.mjs', `scripts/${testFile}.test.mjs`], {
+    // (a test file without the Meteor stand-ins gets them for the file they load changed)
+    const stubs = /meteor-stubs\.mjs/.test(readFileSync(join(root, `scripts/${testFile}.test.mjs`), 'utf8')) ? [] : ['--import', './scripts/enterprise-resolve.mjs', '--import', './scripts/meteor-stubs.mjs']
+    const child = spawn(process.execPath, ['--import', './scripts/one-engine.mjs', ...stubs, `scripts/${testFile}.test.mjs`], {
       cwd: root,
       env: { ...process.env, SLATEBOX_METEOR_MUTATION: JSON.stringify(mutation), NODE_TEST_CONTEXT: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -395,7 +405,7 @@ function runMutated(testFile, mutation) {
 const label = (find) => find.split('\n').map((line) => line.trim()).filter(Boolean).join(' ').slice(0, 90)
 
 for (const [testFile, file, find, replace] of MUTATIONS) {
-  test(`${testFile} goes red without: ${file} ${label(find)}`, async () => {
+  test(`${testFile} goes red without: ${file} ${label(find)}`, { skip: testFile.endsWith('-mongo') && replicaSetUnavailable('ATTESTATIONS_MONGO_PORT') }, async () => {
     const source = readFileSync(join(app, file), 'utf8')
     assert.equal(source.split(find).length - 1, 1, `the guard should occur once in ${file}`)
     const { code, out } = await runMutated(testFile, { file, find, replace })

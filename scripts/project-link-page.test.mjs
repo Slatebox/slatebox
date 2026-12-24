@@ -164,6 +164,21 @@ test('a call keeps whom the link lets talk, and takes them out once it is lowere
   assert.deepEqual([takenOut.length, await inside()], [1, ['owner']])
 })
 
+test('what an open page is told of the call ends once the link is lowered to viewing, and stays while it lets them talk', async () => {
+  await open('eve', { projectKey: await link('editor') })
+  const [hers, theirs] = [await meteor.subscribe('meter.calls', as('eve'), 'share-s1'), await meteor.subscribe('meter.calls', as('mate'), 'share-s1')]
+  await db.projectAccess.insertOne({ _id: 'team', projectId: 'drive', kind: 'team', orgId: 'A', userId: null, role: 'editor' })
+  assert.deepEqual([hers.docs.length, theirs.docs.length], [1, 1])
+  await link('commenter')
+  await meteor.observed()
+  assert.deepEqual([hers.stopped(), theirs.stopped()], [false, false])
+  await link('viewer')
+  await meteor.observed()
+  assert.deepEqual([hers.stopped(), theirs.stopped()], [true, false])
+  hers.stop()
+  theirs.stop()
+})
+
 test('a door that does not say a page asks, and work without the person, get their own right only', async () => {
   await open('eve', { projectKey: await link('editor') })
   const user = await Meteor.users.findOneAsync('eve')
