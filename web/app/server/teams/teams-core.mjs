@@ -36,7 +36,8 @@ export const OWNER_STAYS = 'The owner stays with the team. Delete the team in Te
 export const ONE_TEAM_ONLY = 'You are in a team already, and an account here is in one team only. Nothing was changed.'
 export const INVITATION_GONE = 'This invitation is no longer open. Ask the team admin to invite you again.'
 
-const ACCOUNT_FIELDS = { ...MEMBERSHIP_FIELDS, isAnonymous: 1, isDisabled: 1, emails: 1, profile: 1 }
+// leavingTeams: teams they are out of while the rest of their leaving is still being done (leave)
+const ACCOUNT_FIELDS = { ...MEMBERSHIP_FIELDS, isAnonymous: 1, isDisabled: 1, emails: 1, profile: 1, leavingTeams: 1 }
 const name = (user) => shownName(user) || user?.emails?.[0]?.address || ''
 
 export function createTeamsCore({ stores, io }) {
@@ -172,20 +173,40 @@ export function createTeamsCore({ stores, io }) {
     if (!io.multi()) throw new TeamError('not-in-team', NOT_IN_TEAM)
     const user = await account(userId)
     const membership = user && membershipsOf(user).find((m) => m.orgId === orgId)
-    if (!membership) throw new TeamError('not-in-team', NOT_IN_TEAM)
-    if (membership.owner) throw new TeamError('owner-stays', OWNER_STAYS)
+    // out of the team already, and the server stopped before the rest was done: this run does it
+    const unfinished = membership ? null : (user?.leavingTeams || []).find((one) => one?.orgId === orgId)
+    if (!membership && !unfinished) throw new TeamError('not-in-team', NOT_IN_TEAM)
+    if (membership?.owner) throw new TeamError('owner-stays', OWNER_STAYS)
+    // what they published stays up: asked while the slates are still theirs (published-deck.mjs)
     await io.keepPublished?.(userId)
-    await io.leftTeam?.(orgId, userId)
-    const update = leaveUpdate(user, orgId)
-    const result = await users.updateOne(update.selector, update.modifier)
-    if (!result.matchedCount) throw new TeamError('busy', 'Your teams changed meanwhile. Try again.')
-    const moved = await io.handOverSlates(orgId, userId)
-    if (stores.permissions) await endRoles({ permissions: stores.permissions, askAgain: io.adminAskedAgain }, { userId, orgId })
-    // a token made in the team acts for it no more
-    await apiTokens.updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: now() } })
-    await io.audit({ action: 'member.left', orgId, actor: { kind: 'person', userId }, target: { type: 'person', id: userId, name: name(user) }, details: { count: moved || 0 } })
+    // their work first, while they are still in: a stop never leaves the team's slates with someone outside it
+    let moved = await io.handOverSlates(orgId, userId)
+    // what they reach the team with: their names on its slates, their roles, and the tokens made in it (which act for it no more)
+    let wasAdmin = false
+    const askAgain = async (id) => { wasAdmin = true; await io.adminAskedAgain?.(id) }
+    const endAccess = async () => {
+      await io.endNames?.(orgId, userId)
+      if (stores.permissions) await endRoles({ permissions: stores.permissions, askAgain }, { userId, orgId })
+      await apiTokens.updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: now() } })
+    }
+    if (membership) {
+      // before the membership too: a stop leaves a member who has less and can leave again, never someone outside with more
+      await endAccess()
+      await io.leftTeam?.(orgId, userId)
+      const update = leaveUpdate(user, orgId)
+      const result = await users.updateOne(update.selector, { ...update.modifier, $push: { leavingTeams: { orgId, at: new Date(now()) } } })
+      if (!result.matchedCount) throw new TeamError('busy', 'Your teams changed meanwhile. Try again.')
+      // what they made while it moved
+      moved += await io.handOverSlates(orgId, userId)
+    }
+    // ... and what they were given meanwhile; what an admin had open is asked again now that they are out
+    await endAccess()
+    if (wasAdmin) await io.adminAskedAgain?.(orgId)
+    // (one that stopped may have been written down already: once is enough)
+    if (!unfinished || !await io.logged?.({ action: 'member.left', orgId, personId: userId, since: unfinished.at })) await io.audit({ action: 'member.left', orgId, actor: { kind: 'person', userId }, target: { type: 'person', id: userId, name: name(user) }, details: { count: moved || 0 } })
     await io.membersChanged(orgId)
-    return { current: update.next?.orgId || null }
+    await users.updateOne({ _id: userId }, { $pull: { leavingTeams: { orgId } } })
+    return { current: (await users.findOne({ _id: userId }, { projection: { orgId: 1 } }))?.orgId || null }
   }
 
   return { mine, switchTo, invite, accept, decline, leave }

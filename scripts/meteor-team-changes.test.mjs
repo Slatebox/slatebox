@@ -143,14 +143,16 @@ test('a deleted team\'s slates in the trash stay their owner\'s to restore or de
   assert.doesNotMatch(readFileSync('server/methods/organizations.js', 'utf8').split('async function deleteTeamOnly')[1].split('\n}\n')[0], /purgeTrashOf/)
 })
 
+// (what each does, over a database: hand-over-work.test.mjs)
 test('every way out of a team hands the trash over: leaving, removal by an admin, a directory', () => {
   const read = (path) => readFileSync(path, 'utf8')
-  assert.match(read('server/teams/store.js'), /handOverTrash\(orgId, fromUserId, owner\._id\)/)
+  assert.match(read('server/teams/hand-over-work.mjs'), /await handOverTrash\(orgId, from, to\)/)
+  assert.match(read('server/teams/store.js'), /handOverWork\(\{ orgId, from: fromUserId, to: owner\._id \}\)/)
   const removal = read('server/methods/team-member-slates.js')
   const kept = removal.slice(removal.indexOf('const outOfTeam = async () => {'), removal.indexOf('if (keepsAccount) return outOfTeam()'))
   assert.match(kept, /handOverTrash\(orgId, memberId, owner\._id\)/)
   const scim = read('server/scim/meteor.js')
-  assert.match(scim.slice(scim.indexOf('async moveSlates('), scim.indexOf('const gate = ')), /handOverTrash\(orgId, from, to\)/)
+  assert.match(scim.slice(scim.indexOf('async moveSlates('), scim.indexOf('const gate = ')), /handOverWork\(\{ orgId, from, to, /)
   const roster = read('server/roster/meteor.js')
   assert.match(roster.slice(roster.indexOf('async leftTeam(')), /projectsCore\.personLeftTeam\(userId, orgId, \{ keepDrives: true, keepUntil: until \}\)/, 'a roster never gives their projects away')
 })
@@ -383,7 +385,7 @@ test('every way out of a team or a class keeps what was published up, before any
   // the slates' access rows end in deleteSlatesForGood (deleted-slates/core.mjs removeParts), so it is the first access to end
   const first = (text, a, b) => { const [i, j] = [text.search(a), text.search(b)]; assert.ok(i >= 0 && j > i, `${a} before ${b}`) }
   const leave = read('server/teams/teams-core.mjs')
-  first(leave.slice(leave.indexOf('async function leave(')), /io\.keepPublished\?\.\(userId\)/, /users\.updateOne\(/)
+  first(leave.slice(leave.indexOf('async function leave(')), /io\.keepPublished\?\.\(userId\)/, /io\.handOverSlates\(/)
   const removal = read('server/methods/team-member-slates.js')
   first(removal.slice(removal.indexOf("'organizations.removeMember'")), /if \(keepsAccount\) await keepPublishedDecks\(memberId\)/, /deleteSlatesForGood\(/)
   const scim = read('server/scim/service.mjs')

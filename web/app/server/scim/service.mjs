@@ -220,7 +220,7 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
     await store.keepPublished?.(user._id)
     const result = await runDeprovision(plan, store.deprovision)
     if (user.scimRole) await store.updateUser(user._id, { $unset: { scimRole: '' } })
-    event({ action: 'scim.userDeactivated', orgId: team._id, userId: user._id, slatesMoved: result.moved, ...(recipient && { recipientId: recipient._id }) })
+    if (user.isDisabled !== true || result.moved) event({ action: 'scim.userDeactivated', orgId: team._id, userId: user._id, slatesMoved: result.moved, ...(recipient && { recipientId: recipient._id }) })
     return result
   }
 
@@ -342,7 +342,8 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
     await store.updateUser(user._id, { $set: set, ...(Object.keys(unset).length && { $unset: unset }) })
     event({ action: 'scim.userUpdated', orgId, userId: user._id })
     const fresh = await store.userById(orgId, user._id)
-    if (input.active === false && fresh.isDisabled !== true) await turnOff(team, fresh)
+    // off already, by the directory: again, so a run that stopped part way is finished by its next try
+    if (input.active === false && (fresh.isDisabled !== true || fresh.membershipDisabled || fresh.disabledBy === DISABLED_BY_SCIM)) await turnOff(team, fresh)
     if (input.active === true && fresh.isDisabled === true) await turnOn(team, fresh)
     return ok(await userResource(await store.userById(orgId, user._id), base))
   }
@@ -365,9 +366,11 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
     const team = await writable(orgId)
     const user = await visibleUser(orgId, id)
     if (user.isOrgOwner) throw new ScimError(400, 'The team owner cannot be removed over SCIM. Make someone else the owner first.', 'mutability')
+    // out of the team, not only off: names on its slates end (sharing/named-access.mjs), before they are out and once more after
+    const endNames = () => store.endNamedAccess(orgId, user._id)
+    await endNames()
     await turnOff(team, user)
-    // out of the team, not only off: names on its slates end (sharing/named-access.mjs)
-    await store.endNamedAccess(orgId, user._id)
+    await endNames()
     await store.removeFromGroups(orgId, user._id)
     await store.updateUser(user._id, { $unset: { scim: '' }, $set: { scimRemovedAt: new Date(now()) } })
     event({ action: 'scim.userRemoved', orgId, userId: user._id })

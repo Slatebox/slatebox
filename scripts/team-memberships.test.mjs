@@ -174,7 +174,7 @@ function world({ multi = true, switchRefusal = null } = {}) {
     { _id: 't-ann-null', userId: 'ann', orgId: null, revokedAt: null },
     { _id: 't-cal-a', userId: 'cal', orgId: 'A', revokedAt: null },
   ]) apiTokens.rows.set(doc._id, doc)
-  const log = { audit: [], seats: [], handed: [], asked: [] }
+  const log = { audit: [], seats: [], handed: [], named: [], asked: [] }
   let n = 0
   const core = createTeamsCore({
     stores: { users, organizations, invitations, apiTokens, permissions },
@@ -185,7 +185,12 @@ function world({ multi = true, switchRefusal = null } = {}) {
       membersChanged: async (orgId) => { log.seats.push(orgId) },
       adminAskedAgain: async (orgId) => { log.asked.push([orgId, (await users.findOne({ _id: 'cal' })).orgId]) },
       membershipStarting: async (userId, orgId) => { log.starting = [...(log.starting || []), [userId, orgId]] },
-      handOverSlates: async (orgId, from) => { log.handed.push([orgId, from]); return 2 },
+      handOverSlates: async (orgId, from) => {
+        const still = isMemberOf(await users.findOne({ _id: from }), orgId)
+        log.handed.push([orgId, from, still ? 'in' : 'out'])
+        return still ? 2 : 1
+      },
+      endNames: async (orgId, userId) => { log.named.push([orgId, userId]) },
       newId: () => `inv-${++n}`,
       now: () => NOW,
     },
@@ -345,11 +350,12 @@ test('leaving: never the owner; your slates stay with the team; your other team 
   assert.deepEqual(await core.leave('cal', 'A'), { current: 'B' })
   const cal = await users.findOne({ _id: 'cal' })
   assert.deepEqual([cal.orgId, activeMemberships(cal).map((m) => m.orgId)], ['B', ['B']])
-  assert.deepEqual(log.handed, [['A', 'cal']])
+  assert.deepEqual(log.handed, [['A', 'cal', 'in'], ['A', 'cal', 'out']], 'before their membership ends, and once more after')
+  assert.deepEqual([cal.leavingTeams, log.named], [[], [['A', 'cal'], ['A', 'cal']]], 'nothing left to finish; their names end before too')
   assert.deepEqual((await permissions.find({}).toArray()).map((p) => p._id), ['p2'])
   assert.deepEqual(log.asked, [], 'no admin of it')
   assert.equal((await apiTokens.findOne({ _id: 't-cal-a' })).revokedAt, NOW)
-  assert.deepEqual(log.audit.at(-1), { action: 'member.left', orgId: 'A', actor: { kind: 'person', userId: 'cal' }, target: { type: 'person', id: 'cal', name: 'cal@a.invalid' }, details: { count: 2 } })
+  assert.deepEqual(log.audit.at(-1), { action: 'member.left', orgId: 'A', actor: { kind: 'person', userId: 'cal' }, target: { type: 'person', id: 'cal', name: 'cal@a.invalid' }, details: { count: 3 } })
   assert.equal(log.seats.at(-1), 'A')
   await assert.rejects(world({ multi: false }).core.leave('cal', 'A'), { message: NOT_IN_TEAM }, 'one team only: nobody leaves')
 })
@@ -360,7 +366,7 @@ test('an admin who leaves: what is open of the team is asked again, once they ar
   await core.accept('cal', 'inv-1')
   await permissions.insertOne({ _id: 'p1', userId: 'cal', orgId: 'A', claimId: CONSTANTS.claims.admin._id })
   await core.leave('cal', 'A')
-  assert.deepEqual(log.asked, [['A', 'B']])
+  assert.deepEqual(log.asked, [['A', 'A'], ['A', 'B']], 'when the role ends, and once they are out')
   assert.deepEqual(await permissions.find({}).toArray(), [])
 })
 
@@ -384,13 +390,14 @@ test('a person who leaves a team, is removed from it, or is turned off in it whi
   // way out of one team (the account staying) hands the team's drives over or deletes them
   const store = read('server/teams/store.js')
   const handOver = store.slice(store.indexOf('async function handOverSlates'), store.indexOf('let switchRefusal'))
-  assert.match(handOver, /projectsCore\.personLeftTeam\(fromUserId, orgId, \{ handOverTo: /, 'leaving: to the team owner')
+  assert.match(handOver, /handOverWork\(\{ orgId, from: fromUserId, to: owner\._id \}\)/, 'leaving: to the team owner')
+  assert.match(read('server/teams/hand-over-work.mjs'), /personLeftTeam\(from, orgId, \{ handOverTo: to, /, 'the projects with the slates')
   // but never a student's in a classes team: a student who leaves their teacher's team keeps their work, as trash/core.mjs
   // handOver does. Staff who leave it (a teacher, an LMS administrator) hand theirs to the owner, as in any team.
   assert.match(handOver, /const student = isStudentAccount\(await Meteor\.users\.rawCollection\(\)\.findOne\(\{ _id: fromUserId \}/)
-  const classes = handOver.indexOf('if (student && await isClassesTeam(')
-  assert.ok(classes > 0 && classes < handOver.indexOf('const owner = await teamOwner(orgId)'), 'a classes team is asked before the owner is')
-  assert.match(handOver.slice(classes, handOver.indexOf('const owner = await teamOwner(orgId)')), /personLeftTeam\(fromUserId, orgId, \{ keepDrives: true \}\)\s*return 0/)
+  assert.match(handOver, /const keeps = student && await isClassesTeam\(/)
+  assert.match(handOver, /const owner = keeps \? null : await teamOwner\(orgId\)/)
+  assert.match(handOver.slice(handOver.indexOf('if (!owner'), handOver.indexOf('handOverWork(')), /personLeftTeam\(fromUserId, orgId, \{ keepDrives: true \}\)\s*return 0/)
   assert.match(read('server/trash/meteor.js'), /classesTeam: \(orgId\) => isClassesTeam\(/, 'the trash asks the same rule')
   const remove = read('server/methods/team-member-slates.js')
   const kept = remove.slice(remove.indexOf('const outOfTeam = async () => {'), remove.indexOf('if (keepsAccount) return outOfTeam()'))
@@ -398,7 +405,8 @@ test('a person who leaves a team, is removed from it, or is turned off in it whi
   assert.match(remove, /Meteor\.users\.removeAsync\(\{ \.\.\.goes, \$or: \[\{ orgId \}, \{ 'teams\.orgId': orgId \}\] \}\)/, 'a whole removal matches a member whose current team is not this one')
   const scim = read('server/scim/meteor.js')
   const off = scim.slice(scim.indexOf('async disableMembership(userId, orgId)'), scim.indexOf('removeRoles: (orgId, userId)'))
-  assert.match(off, /projectsCore\.personLeftTeam\(userId, orgId, \{ handOverTo: /, 'SCIM: to the team owner')
+  assert.match(off, /if \(!owner \|\| await studentAccount\(userId\)\) await projectsCore\.personLeftTeam\(userId, orgId, owner \? \{ handOverTo: owner\._id \} : \{ keepDrives: true \}\)/, 'SCIM: a student\'s to the team owner')
+  assert.match(scim.slice(scim.indexOf('async moveSlates(')), /handOverWork\(\{ orgId, from, to, /, 'SCIM: anyone else\'s with their slates')
   const orgs = read('server/methods/organizations.js')
   const only = orgs.slice(orgs.indexOf('async function deleteTeamOnly'), orgs.indexOf('async function admitSlateGuest'))
   assert.match(only, /projectsCore\.personLeftTeam\(user\._id, orgId\)/, 'a deleted team takes its drives with it')
@@ -526,18 +534,18 @@ test('"Require single sign-on" and break-glass follow membership, whichever team
 test('SCIM: turning off a person who is in other teams too ends only this team\'s membership, never the account', async () => {
   const user = asMemberOf({ _id: 'u', orgId: 'A', teams: [{ orgId: 'A' }, { orgId: 'B' }] }, 'B')
   const plan = deprovisionPlan(user, { orgId: 'B', recipientId: 'owner-b' })
-  assert.deepEqual(plan.map((s) => s.step), ['disableMembership', 'removeRoles', 'moveSlates', 'membersChanged'])
+  assert.deepEqual(plan.map((s) => s.step), ['moveSlates', 'removeRoles', 'disableMembership', 'removeRoles', 'moveSlates', 'membersChanged'])
   assert.ok(!plan.some((s) => ['signOut', 'disable'].includes(s.step)), 'their sessions and account stay')
   const calls = []
   const store = new Proxy({}, { get: (_, name) => async (...args) => { calls.push([name, ...args]); return name === 'moveSlates' ? 3 : undefined } })
-  assert.deepEqual(await runDeprovision(plan, store), { moved: 3 })
-  assert.deepEqual(calls[0], ['disableMembership', 'u', 'B'])
+  assert.deepEqual(await runDeprovision(plan, store), { moved: 6 })
+  assert.deepEqual(calls.slice(0, 3), [['moveSlates', 'B', 'u', 'owner-b', { accountOff: false }], ['removeRoles', 'B', 'u'], ['disableMembership', 'u', 'B']], 'their work and their roles first, then the membership')
   // in one team only: as before
   const single = deprovisionPlan({ _id: 'u', orgId: 'B', teams: [{ orgId: 'B' }] }, { orgId: 'B', recipientId: 'owner-b' })
   assert.deepEqual(single.map((s) => s.step), ['signOut', 'disable', 'removeRoles', 'moveSlates', 'membersChanged'])
-  // a membership already off: nothing more to turn off
+  // a membership already off: the same steps again (a run that stopped part way is finished), no seat changes
   const off = asMemberOf({ _id: 'u', orgId: 'A', teams: [{ orgId: 'A' }, { orgId: 'B', disabled: true }] }, 'B')
-  assert.deepEqual(deprovisionPlan(off, { orgId: 'B', recipientId: 'owner-b' }).map((s) => s.step), ['removeRoles', 'moveSlates'])
+  assert.deepEqual(deprovisionPlan(off, { orgId: 'B', recipientId: 'owner-b' }).map((s) => s.step), ['moveSlates', 'removeRoles', 'disableMembership', 'removeRoles', 'moveSlates'])
 })
 
 // ---- tokens ----

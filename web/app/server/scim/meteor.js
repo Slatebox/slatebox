@@ -10,7 +10,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { MongoInternals } from 'meteor/mongo'
 import CONSTANTS from '../../imports/api/common/constants'
 import {
-  APILinks, LoginLinks, Organizations, Permissions, ScimGroups, ScimTokens, SlateAccess, SlateApiTokens, Slates,
+  APILinks, LoginLinks, Organizations, Permissions, ScimGroups, ScimTokens, SlateApiTokens,
 } from '../../imports/api/common/models'
 import { teamSecurityOn } from '../../imports/api/common/team-security.mjs'
 import { createTrustedUser } from '../common/accounts'
@@ -31,8 +31,7 @@ import { asMemberOf, memberSelector, membershipDisabledUpdate, ownerSelector } f
 import { projectsCore } from '../projects/meteor'
 import { endTeamRoles } from '../teams/end-roles-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
-import { handOverTrash } from '../trash/meteor'
-import { handOverLinks } from '../sharing/hand-over-links.mjs'
+import { handOverWork } from '../teams/hand-over-work-meteor'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
@@ -40,6 +39,7 @@ const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 // Single sign-on connections (server/sso): read here for the team's verified domains, never written.
 const ssoConnections = () => db().collection('ssoConnections')
 const users = () => Meteor.users.rawCollection()
+const studentAccount = async (userId) => (await users().findOne({ _id: userId }, { projection: { 'classroom.student': 1 } }))?.classroom?.student === true
 const credentials = { apiTokens: SlateApiTokens, loginLinks: LoginLinks, apiLinks: APILinks, passkeys: Passkeys }
 const origin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()
 const log = (line) => console.log(`scim: ${line}`) // eslint-disable-line no-console
@@ -165,27 +165,27 @@ const store = {
     },
     // a person in other teams too: only this team's membership goes off (their other teams stay theirs)
     async disableMembership(userId, orgId) {
+      // tokens made in the team act for it no more: before the membership goes off, and once more after, for one made meanwhile
+      const endTokens = () => SlateApiTokens.rawCollection().updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
+      await endTokens()
       const user = await users().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
       const update = user && membershipDisabledUpdate(user, orgId, true)
       if (update) await users().updateOne(update.selector, update.modifier)
       // off, not out: their names on its slates wait with the membership, and what they have open asks again
       await namedAccess.membershipPaused(userId, orgId)
-      // tokens made in the team act for it no more
-      await SlateApiTokens.rawCollection().updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
-      // the team's drives they own go to its owner, their grants on its drives end (a drive's owner
-      // keeps its slates open whatever their team, and they still sign in for their other teams)
+      await endTokens()
+      // their work went to who takes over (moveSlates); a student's account keeps its slates, and its projects in the team
+      // go to the owner. With no owner nothing moves and nothing is deleted. Their grants on the team's projects end.
       const owner = await users().findOne(ownerSelector(orgId), { projection: { _id: 1 } })
-      await projectsCore.personLeftTeam(userId, orgId, { handOverTo: owner && owner._id !== userId ? owner._id : null })
+      if (!owner || await studentAccount(userId)) await projectsCore.personLeftTeam(userId, orgId, owner ? { handOverTo: owner._id } : { keepDrives: true })
     },
     removeRoles: (orgId, userId) => endTeamRoles({ orgId, userId }),
-    // the ones in the trash too
-    async moveSlates(orgId, from, to) {
+    // their slates, links, trash and projects (teams/hand-over-work.mjs). accountOff: off, not out of the team, so what
+    // others shared with them waits for them
+    async moveSlates(orgId, from, to, { accountOff = false } = {}) {
       // a school's student account keeps its own work when it leaves a team
-      if ((await users().findOne({ _id: from }, { projection: { 'classroom.student': 1 } }))?.classroom?.student === true) return 0
-      const moved = await Slates.updateAsync({ orgId, userId: from }, { $set: { userId: to, formerOwnerId: from } }, { multi: true })
-      if (moved) await handOverLinks({ slates: Slates.rawCollection(), slateAccess: SlateAccess.rawCollection() }, { orgId, from, to })
-      await handOverTrash(orgId, from, to)
-      return moved
+      if (await studentAccount(from)) return 0
+      return (await handOverWork({ orgId, from, to, keepShares: accountOff })).slates
     },
     membersChanged: async (orgId) => membersChanged(orgId),
   },

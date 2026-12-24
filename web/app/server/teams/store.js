@@ -5,8 +5,7 @@
 import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
-import { Organizations, Permissions, SlateAccess, SlateApiTokens, Slates } from '../../imports/api/common/models'
-import { handOverLinks } from '../sharing/hand-over-links.mjs'
+import { Organizations, Permissions, SlateApiTokens } from '../../imports/api/common/models'
 import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
 import { createTeamsCore } from './teams-core.mjs'
@@ -16,10 +15,13 @@ import { endTeamSignOn, rememberTeam } from './leave-traces.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { projectsCore } from '../projects/meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
-import { handOverTrash } from '../trash/meteor'
+import { handOverWork } from './hand-over-work-meteor'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
+/** Whether the team's activity log has this about this person already, since then (a way out that stopped is written down once). */
+export const inLogSince = async ({ action, orgId, personId, since }) => Boolean(await db().collection('auditEvents')
+  .findOne({ scope: orgId, at: { $gte: since }, action, 'target.id': personId }, { projection: { _id: 1 } }))
 
 /** Whether people may be in more than one team on this server (SLATEBOX_MULTI_TEAM=1 or settings.teams.multi). */
 export const multiTeam = () => multiTeamOn(process.env, Meteor.settings)
@@ -32,27 +34,21 @@ export const teamInvitations = () => db().collection('teamInvitations')
 export const teamOwner = (orgId, projection = { _id: 1 }) => Meteor.users.rawCollection().findOne(ownerSelector(orgId), { projection })
 
 /**
- * The slates a person who leaves owns in the team go to its owner (formerOwnerId kept), those in the trash too, as SCIM does,
- * and so do the team's drives they own (a drive's owner keeps its slates open whatever their team);
- * their grants on the team's drives end (projects core personLeftTeam). A student who leaves a classes team
- * (teams/classes-team.mjs) keeps their own work, as when the roster takes them out: nothing goes to the owner. Anyone else
- * leaving it (a teacher, an LMS administrator) is as in any team: their work goes to the owner.
+ * What a person who leaves made in the team goes to its owner (hand-over-work.mjs), and their grants on its projects end.
+ * A student who leaves a classes team (teams/classes-team.mjs) keeps their own work, as when the roster takes them out:
+ * nothing goes to the owner. Anyone else leaving it (a teacher, an LMS administrator) is as in any team.
+ * Run before their membership ends and once more after it. → how many slates moved
  */
 async function handOverSlates(orgId, fromUserId) {
-  await namedAccess.membershipEnded(fromUserId, orgId, ENDED.left)
   const student = isStudentAccount(await Meteor.users.rawCollection().findOne({ _id: fromUserId }, { projection: { classroom: 1 } }))
-  if (student && await isClassesTeam({ organizations: Organizations.rawCollection(), ltiPlatforms: db().collection('ltiPlatforms') }, orgId)) {
+  const keeps = student && await isClassesTeam({ organizations: Organizations.rawCollection(), ltiPlatforms: db().collection('ltiPlatforms') }, orgId)
+  const owner = keeps ? null : await teamOwner(orgId)
+  if (!owner || owner._id === fromUserId) {
+    // nobody takes over: nothing moves and nothing is deleted
     await projectsCore.personLeftTeam(fromUserId, orgId, { keepDrives: true })
     return 0
   }
-  const owner = await teamOwner(orgId)
-  const moved = owner && owner._id !== fromUserId
-    ? await Slates.updateAsync({ orgId, userId: fromUserId }, { $set: { userId: owner._id, formerOwnerId: fromUserId } }, { multi: true })
-    : 0
-  if (moved) await handOverLinks({ slates: Slates.rawCollection(), slateAccess: SlateAccess.rawCollection() }, { orgId, from: fromUserId, to: owner._id })
-  if (owner) await handOverTrash(orgId, fromUserId, owner._id)
-  await projectsCore.personLeftTeam(fromUserId, orgId, { handOverTo: owner && owner._id !== fromUserId ? owner._id : null })
-  return moved
+  return (await handOverWork({ orgId, from: fromUserId, to: owner._id })).slates
 }
 
 /**
@@ -83,8 +79,10 @@ const coreNow = () => core || (core = createTeamsCore({
     multi: multiTeam,
     switchRefusal: (user, orgId, context) => switchRefusal(user, orgId, context),
     audit: (entry) => audit.record(entry),
+    logged: inLogSince,
     membersChanged: async (orgId) => membersChanged(orgId),
     handOverSlates,
+    endNames: (orgId, userId) => namedAccess.membershipEnded(userId, orgId, ENDED.left),
     leftTeam,
     adminAskedAgain: projectsCore.adminAskedAgain,
     keepPublished: keepPublishedDecks,

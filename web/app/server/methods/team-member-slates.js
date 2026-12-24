@@ -171,12 +171,15 @@ Meteor.methods({
         // the team's single sign-on opens it no more: what they sign in with is their own again (teams/leave-traces.mjs).
         // First, so a removal that stops here is finished by the next one, and never leaves an account nobody can open
         await leftTeam(orgId, memberId)
+        // their names on its slates end before the membership, as their roles and tokens did, and once more after
+        const endNames = () => namedAccess.membershipEnded(memberId, orgId, ENDED.removed)
+        await endNames()
         const { modifier, next } = leaveUpdate(removed, orgId)
         // in no team now, on Slatebox Cloud: an account a team's directory turned off (SCIM) is theirs again, as one that never
         // had a team. A self-hosted server is the company's: there it stays off, and the dialog says so
         if (!next && removed.disabledBy === DISABLED_BY_SCIM && isCloudEdition(Meteor.settings)) modifier.$unset = { ...modifier.$unset, ...enableModifier().$unset }
         await Meteor.users.rawCollection().updateOne({ _id: memberId }, modifier)
-        await namedAccess.membershipEnded(memberId, orgId, ENDED.removed)
+        await endNames()
         // (only now are they out of the team: what they still have open of its projects asks again)
         await projectsCore.teamAskedAgain(orgId)
         membersChanged(orgId)

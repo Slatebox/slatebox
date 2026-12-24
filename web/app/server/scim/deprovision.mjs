@@ -8,7 +8,7 @@
 // 2. The account is disabled (isDisabled, disabledBy 'scim'): sign-in, API tokens and passkeys
 //    already refuse a disabled account.
 // 3. Their roles in the team end (the team's Permissions rows for them).
-// 4. The slates they own in the team move to the team's recipient for departing members (the
+// 4. The slates and projects they own in the team move to the team's recipient for departing members (the
 //    owner unless a team admin chose someone else), with formerOwnerId kept, and their sharing,
 //    comments and messages as they are. Slates outside the team (no orgId) stay on the account.
 // 5. A team billed for Slatebox Business pays for one member fewer (membersChanged).
@@ -36,15 +36,18 @@ export function deprovisionPlan(user, { orgId, recipientId }) {
   // this team's membership goes off. The account, its sessions and its other teams stay; its
   // tokens made in this team end.
   if (activeMemberships(user).some((m) => m.orgId !== orgId)) {
-    if (user.isDisabled !== true) steps.push({ step: 'disableMembership', userId: user._id, orgId })
-    steps.push({ step: 'removeRoles', userId: user._id, orgId })
-    if (recipientId && recipientId !== user._id) steps.push({ step: 'moveSlates', from: user._id, to: recipientId, orgId })
+    // they still sign in, for their other teams: their work moves and their roles end before the membership goes off, so a
+    // stop never leaves either with someone outside, and once more after, for what they made or were given meanwhile
+    const move = recipientId && recipientId !== user._id ? [{ step: 'moveSlates', from: user._id, to: recipientId, orgId }] : []
+    // (off already: every step again, so a run that stopped after the membership went off is finished)
+    const roles = { step: 'removeRoles', userId: user._id, orgId }
+    steps.push(...move, roles, { step: 'disableMembership', userId: user._id, orgId }, roles, ...move)
     if (user.isDisabled !== true) steps.push({ step: 'membersChanged', orgId })
     return steps
   }
   if (user.isDisabled !== true) steps.push({ step: 'signOut', userId: user._id }, { step: 'disable', userId: user._id })
   steps.push({ step: 'removeRoles', userId: user._id, orgId })
-  if (recipientId && recipientId !== user._id) steps.push({ step: 'moveSlates', from: user._id, to: recipientId, orgId })
+  if (recipientId && recipientId !== user._id) steps.push({ step: 'moveSlates', from: user._id, to: recipientId, orgId, accountOff: true })
   if (user.isDisabled !== true) steps.push({ step: 'membersChanged', orgId })
   return steps
 }
@@ -59,7 +62,7 @@ export const enableModifier = () => ({ $unset: { isDisabled: '', disabledBy: '',
 
 /**
  * Runs a plan. store: { signOut(userId), disable(userId), disableMembership(userId, orgId), removeRoles(orgId, userId),
- * moveSlates(orgId, from, to) → moved, membersChanged(orgId) }. Answers { moved }.
+ * moveSlates(orgId, from, to, { accountOff }) → moved, membersChanged(orgId) }. Answers { moved }.
  */
 export async function runDeprovision(plan, store) {
   let moved = 0
@@ -68,7 +71,7 @@ export async function runDeprovision(plan, store) {
     else if (step.step === 'disable') await store.disable(step.userId)
     else if (step.step === 'disableMembership') await store.disableMembership(step.userId, step.orgId)
     else if (step.step === 'removeRoles') await store.removeRoles(step.orgId, step.userId)
-    else if (step.step === 'moveSlates') moved += (await store.moveSlates(step.orgId, step.from, step.to)) || 0
+    else if (step.step === 'moveSlates') moved += (await store.moveSlates(step.orgId, step.from, step.to, { accountOff: step.accountOff === true })) || 0
     else if (step.step === 'membersChanged') await store.membersChanged(step.orgId)
   }
   return { moved }
