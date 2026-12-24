@@ -31,6 +31,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The older three-container kit now makes an encryption key at `./run init`,** so agent keys and sign-in secrets can be saved
   there. An existing server gets one with a line from [COMPOSE-KIT.md](self-host/COMPOSE-KIT.md). A server without a key still
   starts, and its log says what doesn't work.
+- **A presentation's step lights up when the window changes size on the way to it.** Before, its words could stay dim
+  until the next step.
 
 ## [2.70.14] - 2026-12-24
 

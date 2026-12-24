@@ -309,6 +309,29 @@ test('the presenter plays a beat per press: the camera moves within the stop, th
   assert.ok(s.flights.some((f) => f.arc === 'direct'))
 })
 
+test('a stop reached by a flight that a change of size cut short takes answers, as any other', async () => {
+  const before = { raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame }
+  try {
+    const s = await stage()
+    const index = TOUR.steps.findIndex((step, k) => k > 0 && stopBoards(step).some((id) => SLATE.boards.some((b) => b.id === id)))
+    assert.ok(index > 0, 'the course has a stop with a board')
+    await s.player.goTo(index - 1, { instant: true })
+    // from here the camera flies for real, a frame every few milliseconds
+    globalThis.requestAnimationFrame = (draw) => setTimeout(() => draw(performance.now()), 4)
+    globalThis.cancelAnimationFrame = clearTimeout
+    const answers = () => SLATE.boards.map((b) => s.boardFor(b.id)).filter((b) => b && !b.readOnly).length
+    s.steps.length = 0
+    const move = s.player.goTo(index)
+    await new Promise((go) => setTimeout(go, 40))
+    assert.equal(answers(), 0, 'none while it flies')
+    s.player.resize()
+    await move
+    assert.equal(s.steps.filter((e) => e.index === index && !e.flying).length, 1, 'it lands, once')
+    assert.ok(answers() > 0, 'and its board takes answers')
+    s.player.destroy()
+  } finally { globalThis.requestAnimationFrame = before.raf; globalThis.cancelAnimationFrame = before.caf }
+})
+
 // c18/c19 walks (PROD v2.13.6, 2026-12-06): at 1440 the first Next on a course's ~overview seemed ignored: it plays the
 // overview's pull back over the whole course (a camera move of the same stop) and the counter, which named only the
 // stop, still read "1 / 80". Now the counter names the move too ("Stop 1 of 80 · view 2 of 2"), so no press that moves the camera reads as ignored.

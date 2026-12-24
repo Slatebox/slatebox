@@ -36,6 +36,35 @@ function litWords() {
   })
 }
 
+/**
+ * In the page: resolves once the player says step `number` and nothing on the stage (its size, where each note's words
+ * are, how far each is lit) has changed for a second. What is on it then is what the audience keeps looking at.
+ */
+function settled(number) {
+  const stage = document.querySelector('.sb-live-stage')
+  const looks = () => {
+    const parts = [`${stage.clientWidth}x${stage.clientHeight}`]
+    for (const text of stage.querySelectorAll('.sbp-canvas svg text')) {
+      const box = text.getBoundingClientRect()
+      let shown = 1
+      for (let el = text; el !== stage; el = el.parentElement) shown *= Number(getComputedStyle(el).opacity)
+      parts.push([box.x, box.y, box.height, shown * 100].map(Math.round).join(','))
+    }
+    return parts.join(' ')
+  }
+  return new Promise((resolve, reject) => {
+    const started = performance.now()
+    let last = '', since = started
+    const timer = setInterval(() => {
+      const now = performance.now(), next = looks()
+      const says = document.body.innerText.match(/(\d+) *\/ *\d+/)?.[1]
+      if (next !== last || says !== String(number)) { last = next; since = now }
+      if (now - since > 1000) { clearInterval(timer); resolve() }
+      else if (now - started > 30000) { clearInterval(timer); reject(new Error(`the player says step ${says}, not ${number}, or its stage never came to rest`)) }
+    }, 50)
+  })
+}
+
 /** In the page: how much of each word's box differs from the box's most common color in the picture (letters do). */
 async function inkOf({ picture, words }) {
   const bytes = Uint8Array.from(atob(picture), (c) => c.charCodeAt(0))
@@ -59,7 +88,35 @@ async function inkOf({ picture, words }) {
   })
 }
 
+/** The step the player has come to rest on: at least two lit words, each of them in the picture. Read once. */
+async function readStep(page, stage, number, name, file) {
+  await page.evaluate(settled, number)
+  const words = await page.evaluate(litWords)
+  const picture = await stage.screenshot(SHOTS ? { path: join(SHOTS, `${file}.png`) } : {})
+  expect(words.length, `${name}: lit words on the stage`).toBeGreaterThanOrEqual(2)
+  const read = await page.evaluate(inkOf, { picture: picture.toString('base64'), words })
+  expect(read.filter((word) => word.ink <= 0.03).map((word) => word.says), `${name}: lit words missing from the picture`).toEqual([])
+  console.log(`${name}: ${read.length} lit words in the picture ("${read[0].says}")`)
+}
+
 for (const browserName of ['chromium', 'firefox']) {
+  test(`${browserName}: a window that changes size while the camera flies still comes to a lit step`, async () => {
+    test.setTimeout(180000)
+    const browser = await LAUNCHERS[browserName].launch()
+    try {
+      const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+      await page.goto(`${ORIGIN}/library/${ITEMS[0]}/play`)
+      const stage = page.locator('.sb-live-stage')
+      await expect(stage.locator('.sbp-canvas svg g[data-node-id]').first()).toBeAttached({ timeout: 90000 })
+      await page.evaluate(settled, 0)
+      for (const [step, height] of [[1, 880], [2, 900]]) {
+        await page.keyboard.press('ArrowRight')
+        await page.waitForTimeout(300)
+        await page.setViewportSize({ width: 1440, height })
+        await readStep(page, stage, step, `${browserName} ${ITEMS[0]}, resized on the way to ${step}`, `${browserName}-resized-${step}`)
+      }
+    } finally { await browser.close() }
+  })
   for (const item of ITEMS) {
     test(`${browserName}: ${item} shows its words`, async () => {
       test.setTimeout(180000)
@@ -69,18 +126,10 @@ for (const browserName of ['chromium', 'firefox']) {
         await page.goto(`${ORIGIN}/library/${item}/play`)
         const stage = page.locator('.sb-live-stage')
         await expect(stage.locator('.sbp-canvas svg g[data-node-id]').first()).toBeAttached({ timeout: 90000 })
+        // the first press comes as soon as the notes are there, while the player is still opening, as a presenter's may
         for (const step of [1, 2]) {
           await page.keyboard.press('ArrowRight')
-          let read = []
-          // the camera lands and the step's own notes fade in: read until every lit word is there
-          await expect.poll(async () => {
-            const words = await page.evaluate(litWords)
-            if (words.length < 2) return ['fewer than two lit words on the stage']
-            read = await page.evaluate(inkOf, { picture: (await stage.screenshot()).toString('base64'), words })
-            return read.filter((word) => word.ink <= 0.03).map((word) => word.says)
-          }, { timeout: 15000, message: `${browserName} ${item}, press ${step}: lit words missing from the picture` }).toEqual([])
-          if (SHOTS) await stage.screenshot({ path: join(SHOTS, `${browserName}-${item}-${step}.png`) })
-          console.log(`${browserName} ${item}, press ${step}: ${read.length} lit words in the picture ("${read[0].says}")`)
+          await readStep(page, stage, step, `${browserName} ${item}, press ${step}`, `${browserName}-${item}-${step}`)
         }
       } finally { await browser.close() }
     })

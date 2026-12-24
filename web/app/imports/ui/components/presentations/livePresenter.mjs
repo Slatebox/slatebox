@@ -600,8 +600,10 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
         await camera.flyTo(target, { arc: motion.arc === 'direct' ? 'direct' : 'prezi', duration: flightMs({ screens, zoom, pace, deep: step.deep }), signal: controller.signal })
       }
     } catch (error) {
-      if (error?.name === 'AbortError') return
-      throw error
+      if (error?.name !== 'AbortError') throw error
+      // A newer move or a closed player ends this one here. A refit (the bar's height came in, the screen changed size)
+      // only cut the flight short: the camera already stands on this step, so it lands and is lit as after a flight.
+      if (controller.signal.aborted || !landedHere()) return
     } finally {
       flying -= 1
     }

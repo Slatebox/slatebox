@@ -106,7 +106,7 @@ const DECK = (style) => ({
   ],
 })
 
-async function stage({ w, h, style = null, reduced = false }) {
+async function stage({ w, h, style = null, reduced = false, flown = false, onStep = null }) {
   const dom = new JSDOM('<!doctype html><html><head></head><body><div id="host"></div></body></html>')
   const doc = dom.window.document
   const host = doc.getElementById('host')
@@ -134,9 +134,9 @@ async function stage({ w, h, style = null, reduced = false }) {
   slate.camera = new Camera(slate)
   const fly = slate.camera.flyTo.bind(slate.camera)
   const flights = []
-  slate.camera.flyTo = (target, opts = {}) => { flights.push({ arc: opts.arc, duration: opts.duration ?? 0 }); return fly(target, { ...opts, arc: 'cut' }) }
+  slate.camera.flyTo = (target, opts = {}) => { flights.push({ arc: opts.arc, duration: opts.duration ?? 0 }); return fly(target, flown ? opts : { ...opts, arc: 'cut' }) }
   const Slatebox = { slate: function Facade(opts) { this.init = async () => { svg = doc.createElementNS(NS, 'svg'); doc.getElementById(opts.container).appendChild(svg); return { v2: slate } } } }
-  const player = await mountLiveDeck({ host, Slatebox, slateJSON: slateOf(), deck: DECK(style), reduced })
+  const player = await mountLiveDeck({ host, Slatebox, slateJSON: slateOf(), deck: DECK(style), reduced, onStep })
   const delayOf = (id) => parseFloat(slate.nodes.one(id).svgGroup.node.style.transitionDelay) || 0
   /** Go to step `index` and answer what it cost: its flights and its settle (flights + latest reveal start + fade). */
   const press = async (index) => {
@@ -148,7 +148,7 @@ async function stage({ w, h, style = null, reduced = false }) {
     const frames = (flights.length + 1) * FRAME_MS
     return { flights: [...flights], fly, settle: fly + frames + reveal }
   }
-  return { player, press }
+  return { player, press, slate }
 }
 
 for (const [w, h] of [[1440, 900], [390, 844]]) {
@@ -185,6 +185,103 @@ test('reduced motion: every step is a cut (no flight to wait for)', async () => 
     s.player.destroy()
   }
 })
+
+// ---- 1b. a flight cut short by a change of size still arrives (2026-12-23) --------------------------------------------
+
+/** Real flights: the engine's camera moves by animation frames, here one every few milliseconds. */
+async function flown(run) {
+  const before = { raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame }
+  globalThis.requestAnimationFrame = (draw) => setTimeout(() => draw(performance.now()), 4)
+  globalThis.cancelAnimationFrame = clearTimeout
+  const steps = []
+  try {
+    const { player, slate } = await stage({ w: 1440, h: 900, flown: true, onStep: (event) => steps.push(`${event.index} ${event.flying ? 'leaves' : 'lands'}`) })
+    await player.goTo(0, { instant: true })
+    steps.length = 0
+    // everything a step shows: each note's opacity, and where the camera stands
+    const looks = () => ({ light: slate.nodes.allNodes.map((n) => [n.options.id, n.svgGroup.node.style.opacity]), view: slate.canvas.viewbox() })
+    await run({ player, steps, looks, later: (ms) => new Promise((go) => setTimeout(go, ms)) })
+    player.destroy()
+  } finally { globalThis.requestAnimationFrame = before.raf; globalThis.cancelAnimationFrame = before.caf }
+}
+
+const REFITS = {
+  'the screen changes size': (player) => player.resize(),
+  'the control bar settles': (player) => player.setInset(48),
+}
+for (const [what, refit] of Object.entries(REFITS)) {
+  for (const [way, from, to] of [['forward', 0, 3], ['back', 3, 0], ['home', 3, 4]]) {
+    test(`${what} during a flight ${way}: the step looks as after a flight left alone, and lands once`, () => flown(async ({ player, steps, looks, later }) => {
+      if (from) await player.goTo(from, { instant: true })
+      // the same step, flown to with nothing in the way, the bar already at its height
+      refit(player)
+      await player.goTo(to)
+      const alone = looks()
+      await player.goTo(from, { instant: true })
+      steps.length = 0
+      if (what === 'the control bar settles') player.setInset(56)
+      const move = player.goTo(to)
+      await later(40)
+      assert.deepEqual(steps, [`${to} leaves`], 'still on its way')
+      refit(player)
+      await move
+      assert.deepEqual(looks(), alone)
+      await later(60)
+      assert.deepEqual(steps, [`${to} leaves`, `${to} lands`])
+    }))
+  }
+}
+
+test('two changes of size in one flight: it lands once, lit', () => flown(async ({ player, steps, looks, later }) => {
+  await player.goTo(3)
+  const alone = looks()
+  for (const between of [0, 15]) {
+    await player.goTo(0, { instant: true })
+    steps.length = 0
+    const move = player.goTo(3)
+    await later(30)
+    player.resize()
+    if (between) await later(between)
+    player.resize()
+    await move
+    await later(60)
+    assert.deepEqual(looks(), alone)
+    assert.deepEqual(steps, ['3 leaves', '3 lands'])
+  }
+}))
+
+test('a newer move wins over a flight cut short, and a closed player lands nowhere', () => flown(async ({ player, steps, looks, later }) => {
+  await player.goTo(3)
+  const alone = looks()
+  await player.goTo(0, { instant: true })
+  steps.length = 0
+  const older = player.goTo(1)
+  await later(30)
+  player.resize()
+  const newer = player.goTo(3)
+  await Promise.all([older, newer])
+  assert.deepEqual(looks(), alone, 'the older move lights nothing after the newer one')
+  assert.equal(steps.filter((s) => s === '3 lands').length, 1)
+  assert.equal(steps.at(-1), '3 lands')
+  steps.length = 0
+  const closing = player.goTo(1)
+  await later(30)
+  player.destroy()
+  await closing
+  assert.deepEqual(steps, ['1 leaves'])
+}))
+
+test('a talk playing by itself: a change of size in a flight neither skips a step nor plays one twice', () => flown(async ({ player, steps, later }) => {
+  // the host moves on by its own clock, whatever the camera does
+  for (const index of [1, 2, 3, 4]) {
+    void player.goTo(index)
+    await later(40)
+    player.resize()
+    await later(40)
+  }
+  assert.deepEqual(steps, [1, 2, 3, 4].flatMap((index) => [`${index} leaves`, `${index} lands`]))
+  assert.equal(player.index(), 4)
+}))
 
 // ---- 2. the Refine wand is round, with the bar's 44px tap -------------------------------------------------------------
 
