@@ -123,6 +123,32 @@ test('the boards a card draws go with it, those that arrive after it has gone to
   }
 })
 
+test('a board that cannot be drawn: the card shows its slate all the same, and says nothing once it has gone', async () => {
+  const withBoard = [slate(1, { creative: { model: { kind: 'workshop' } } })]
+  const said = [], unheard = [], warn = console.warn, hear = (err) => unheard.push(err.message)
+  console.warn = (...words) => said.push(words[0])
+  process.on('unhandledRejection', hear)
+  try {
+    for (const slow of [0, 80]) {
+      said.length = 0
+      const drawn = pictures({ boards: async () => { if (slow) await new Promise((go) => setTimeout(go, slow)); throw new Error('no board') } })
+      const page = list()
+      await page.show(withBoard)
+      await later(50)
+      if (!slow) assert.equal(getComputedStyle(document.body.lastElementChild.firstElementChild).visibility, 'visible')
+      await page.gone()
+      await later(120)
+      assert.equal(said.length, slow ? 0 : 1)
+      assert.equal(drawn.open(), 0)
+      assert.equal(drawn.made[0].late, 0)
+    }
+    assert.deepEqual(unheard, [])
+  } finally {
+    console.warn = warn
+    process.off('unhandledRejection', hear)
+  }
+})
+
 test('the list came again: only a slate saved since is drawn again, once its card is in view', async () => {
   const watched = new Map()
   globalThis.IntersectionObserver = class {
