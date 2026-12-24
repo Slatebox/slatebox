@@ -22,6 +22,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **What you are writing as you are signed out, or as your right to edit ends, is kept whole.** The words on a board's card are
+  kept as well, as a note of their own.
 - **Speaker notes stay with their step** when a board's cards move, or when you add a note to the slate or take one off it.
 - Removing someone from a team no longer deletes their account or the slates they made outside it.
 - The Leave team window says that the slates made in the team, private ones too, go to its owner; afterwards it says "You left" and the team's name.
