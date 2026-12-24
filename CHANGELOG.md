@@ -25,6 +25,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - A timeline, presentation or pitch deck asked for on a new slate is drawn. Before, the agent sometimes answered with an outline in words that never reached the slate.
 - Notes the agent draws no longer have a white corner that hides the ends of words. The Sticky Note shape in a note's shape menu is whole again too.
 - Notes the agent draws are in Slatebox's own lettering, or in a font Slatebox has. Before, most browsers showed them in their own default lettering.
+- A diagram's first note is a short title. Before, it could hold your whole request in the agent's words.
 
 ## [2.70.18] - 2026-12-24
 

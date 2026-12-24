@@ -6,11 +6,12 @@ import { test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import KINDS from '../web/app/server/methods/ai/generation-kinds-data.mjs'
 
+const asked = []
 meteor.mock('slateboxjs', { Slatebox: {
   utils: { createMultiLineText: (text) => String(text ?? ''), _transformPath: (path) => path, whiteOrBlack: () => '#000' },
   node: class { constructor(options) { this.options = options } }, // not drawn yet
 } })
-meteor.mock('imports/api/common/prepAISlate', { default: async () => ({ aiContext: { aid: 'aid-1' } }) })
+meteor.mock('imports/api/common/prepAISlate', { default: async (...all) => { asked.push(all); return { aiContext: { aid: 'aid-1' } } } })
 meteor.mock('imports/ui/components/node/pathAtOrigin', { default: (path) => path })
 const { default: initAIConversation } = await import('../web/app/imports/api/common/initAIConversation.js')
 
@@ -31,4 +32,32 @@ test('scribe on a slate without notes: one first note, and the agent is asked', 
   assert.equal(notes.length, 1)
   assert.ok(out.entireAIContext?.isConversation?.active)
   assert.equal(sent.at(-1), 'onSlateAISet')
+})
+
+// TEST, 2026-12-24: the first note read "I'd like to create a diagram about a simple order fulfillment process flow with
+// exactly four steps: Order, Pack, Ship, Invoice, connected in sequence.", taller than the four notes under it.
+const LONG = 'I\'d like to create a diagram about a simple order fulfillment process flow with exactly four steps: Order, Pack, Ship, Invoice, connected in sequence.'
+test('the first note holds a short title, and the agent is still asked with all of it', async () => {
+  const { firstNoteWords } = await import('../web/app/imports/api/common/first-note-words.mjs')
+  assert.equal(firstNoteWords({ asked: 'how tea is made', title: 'Tea', about: LONG }), 'how tea is made')
+  assert.equal(firstNoteWords({ asked: LONG, title: 'Bestellung bis Rechnung', about: LONG }), 'Bestellung bis Rechnung')
+  assert.equal(firstNoteWords({ asked: LONG, title: LONG, about: 'Order fulfillment' }), 'Order fulfillment')
+  assert.equal(firstNoteWords({ asked: LONG, title: { a: 1 }, about: LONG }), 'I\'d like to create a diagram about a…')
+  // (written without spaces: cut by its length)
+  assert.equal(firstNoteWords({ asked: '工'.repeat(300), about: '' }), `${'工'.repeat(24)}…`)
+  assert.equal(firstNoteWords({ asked: 'お茶の作り方を図にしてください' }), 'お茶の作り方を図にしてください')
+  const japanese = '注文、梱包、発送、請求の四つの手順を順番につないだ、注文処理の流れの図を作ってください'
+  assert.equal(firstNoteWords({ asked: japanese, title: '注文処理の流れ', about: japanese }), '注文処理の流れ')
+  assert.equal(firstNoteWords({ asked: japanese, about: japanese }), `${japanese.slice(0, 24)}…`)
+  assert.equal([...firstNoteWords({ asked: '🫖'.repeat(300) })].length, 81)
+  assert.equal(firstNoteWords(), '')
+  const notes = [], names = [], slate = { shareId: 's1', options: {}, nodes: { allNodes: notes, add: (note) => notes.push(note) },
+    collab: { exe: (pkg) => names.push(...[pkg].flat().filter((one) => one.type === 'onSlateNameChanged').map((one) => one.data.name)) } }
+  const out = await initAIConversation({ slate, intention: structuredClone(KINDS.find((kind) => kind._id === 'scribe')), result: {
+    val: true, dedicated: true, idea: LONG, idea_unchecked: LONG, titled: { asked: `Please draw ${LONG}`, title: 'Order fulfillment' }, instructions: 'Four steps', technicalInstructions: 'Notes', intentionId: 'scribe',
+  } })
+  assert.ok(!out.abort, out.abortMessage)
+  assert.equal(notes[0].options.text, 'Order fulfillment')
+  assert.deepEqual(names, ['Scribe Session']) // the slate's own name is what it was
+  assert.match(JSON.stringify(asked.at(-1)), /exactly four steps: Order, Pack, Ship, Invoice/)
 })

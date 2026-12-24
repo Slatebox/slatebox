@@ -128,6 +128,7 @@ export default function SlateAIRunner({
       for (const item of resp.intention.gather?.items ?? []) {
         if (item.required && !result[item.key]) result[item.key] = result[`${item.key}_unchecked`] = userMessage
       }
+      result.titled = { asked: userMessage, title: resp.title }
       result.val = true
       result.dedicated = true
       result.instructions = resp.instructions

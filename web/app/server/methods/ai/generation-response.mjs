@@ -188,8 +188,8 @@ export default function validateGenerationResponse({ toolCall } = {}) {
   )
 }
 
-// The sentence a new slate's first drawing is asked with. Some providers take no named tool (Meta: tool choice "auto"
-// only, provider-presets.mjs), so the words say what the name says to the others.
+// The sentence a new slate's first drawing is asked with. Some providers take no named tool (Meta answers 400 to any tool choice but "auto"
+// (dev.meta.ai/docs/tool-calling), so the words say what the name says to the others.
 export const DRAW_NOW =
   'Draw this now: your whole answer is one call of the respond function with every note in it. Write nothing outside that call, no outline, no introduction and no question.'
 

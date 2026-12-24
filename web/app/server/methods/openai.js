@@ -672,6 +672,7 @@ async function invokeTool({
             /\b(theme|background|canvas|palette|gradient|recolor|colour|color scheme)\b/i.test(
               userMessage || ''
             ),
+          title: extractedToolAndMessage.anyToolUsed.input.title,
           intentionItems:
             extractedToolAndMessage.anyToolUsed.input.intentionItems,
         }
@@ -806,6 +807,11 @@ method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusal
                 type: 'string',
                 description:
                   'Provide the shareId of the template if applicable. Remember to only send back a valid shareId, and ensure you called expandTemplates first if you did not have it in hand.',
+              },
+              title: {
+                type: 'string',
+                description:
+                  "The topic of the slate as a short title in the person's own language: at most eight words, no sentence and no instruction.",
               },
               intentionItems: {
                 type: 'array',

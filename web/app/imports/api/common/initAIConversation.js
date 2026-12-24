@@ -8,6 +8,7 @@ import difference from 'lodash.difference'
 import prepAISlate from './prepAISlate'
 import CONSTANTS from './constants'
 import { NOTE_FONT } from './note-look.mjs'
+import { firstNoteWords } from './first-note-words.mjs'
 import defaultShapes from '../../ui/components/node/defaultShapes'
 import pathAtOrigin from '../../ui/components/node/pathAtOrigin'
 import parseTemplateIntoCategories from './parseTemplateIntoCategories'
@@ -284,7 +285,11 @@ export default async function initAIConversation({
     slate?.collab.exe(collabs)
   }
 
-  const nodeText = Slatebox.utils.createMultiLineText(primaryVal, 3).trim()
+  // (a title, never the whole request; what the agent is asked keeps all of it)
+  const nodeText = Slatebox.utils.createMultiLineText(
+    primaryVal && result.titled ? firstNoteWords({ ...result.titled, about: primaryVal }) : primaryVal,
+    3
+  ).trim()
 
   let singleNode = slate?.nodes.allNodes?.[0]
   let entireAIContext = null
