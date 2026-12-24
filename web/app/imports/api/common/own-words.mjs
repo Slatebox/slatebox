@@ -2,7 +2,7 @@
 // the slate did meanwhile. A page holds both: its live room draws everyone's changes, and its next
 // save would send all of them. When the person's access has changed (offlineCanvas.js accessEnded),
 // what they are offered to keep is their own, and never what others wrote.
-import { savePatch } from './slate-save-patch.mjs'
+import { changesOf } from './offline-slates.mjs'
 
 const isId = (value) => typeof value === 'string' && value.length > 0
 
@@ -124,21 +124,23 @@ function ownNote(note, saveBase, state) {
   return { ...note, options, relationships: { ...note.relationships, associations } }
 }
 
-/** `entry` ({ slate, saveBase }) with this person's changes only: what others changed is as the server last held it. */
+/**
+ * `entry` ({ slate, saveBase }) with this person's changes only: what others changed is as the server last held it. It holds
+ * the whole slate always, also when a save cannot name its changes one by one: it may be saved as the slate.
+ */
 export function ownOnly(entry, state) {
   const { slate, saveBase } = entry
-  const patch = savePatch(saveBase, slate)
-  // (notes that cannot be named one by one: only those this person touched)
-  if (!patch) return { ...entry, slate: { ...slate, nodes: (slate.nodes ?? []).filter((note) => state.own.has(note?.options?.id)).map((note) => ownNote(note, saveBase, state)) } }
-  const isMine = (id) => state.own.has(id) || (!state.all && !state.others.has(id))
+  const patch = changesOf(entry)
+  const isMine = (id) => state.own.has(id) || (!patch.unnamed && !state.all && !state.others.has(id))
   const changed = new Set(patch.changed.map((one) => one.id))
-  const added = new Set(patch.added.map((note) => note.options.id))
   const nodes = []
+  const theirs = new Set()
   for (const note of slate.nodes) {
-    const { id } = note.options
+    const id = note?.options?.id
     if (!isMine(id)) {
-      if (changed.has(id)) nodes.push(noteOf(saveBase.notes.get(id)))
-      else if (!added.has(id)) nodes.push(note)
+      if (theirs.has(id) || !saveBase.notes.has(id)) continue
+      theirs.add(id)
+      nodes.push(changed.has(id) ? noteOf(saveBase.notes.get(id)) : note)
       continue
     }
     nodes.push(ownNote(note, saveBase, state))
@@ -156,7 +158,7 @@ const hasWords = (note) => Boolean(String(note?.options?.text ?? '').trim())
 
 /** The notes an entry holds words of theirs in: added, or reworded. */
 export function notesWritten(entry) {
-  const patch = savePatch(entry.saveBase, entry.slate)
+  const patch = changesOf(entry)
   if (!patch) return (entry.slate.nodes ?? []).filter(hasWords)
   return [...patch.added, ...patch.changed.filter((one) => one.paths.includes('options.text')).map((one) => one.note)].filter(hasWords)
 }

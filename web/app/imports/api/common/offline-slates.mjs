@@ -292,11 +292,50 @@ export function stillMine(page, entries, { deleted = () => false } = {}) {
   return undone ? { ...page, nodes: notes, options } : null
 }
 
+/**
+ * What an entry changes, note by note: as its save names it (savePatch), and also when a save cannot (more than
+ * PATCH_LIMITS.notes at once): `unnamed` then. One that holds only some of the slate's notes (`partial`) says nothing of the
+ * others: they were not deleted.
+ */
+export function changesOf({ slate, saveBase, partial = false }) {
+  const patch = partial || !saveBase ? null : savePatch(saveBase, slate)
+  if (patch || !saveBase) return patch
+  const changed = []
+  const added = []
+  const here = new Set()
+  for (const note of slate.nodes ?? []) {
+    const id = note?.options?.id
+    if (typeof id !== 'string' || !id) continue
+    here.add(id)
+    const before = saveBase.notes.get(id)
+    if (!before) { added.push(note); continue }
+    const is = propertiesOf(note)
+    const paths = [...new Set([...Object.keys(before), ...Object.keys(is)])].filter(path => before[path] !== is[path])
+    if (paths.length) changed.push({ id, paths, note })
+  }
+  const options = partial ? {} : savePatch({ ...saveBase, notes: new Map(), order: [] }, { options: slate.options, nodes: [] }).options
+  return { unnamed: true, changed, added, removed: partial ? [] : saveBase.order.filter(id => !here.has(id)), order: null, options }
+}
+
+// Whether an entry holds only some of the slate's notes: a page of 2.70.16 or before kept such ones as its person's session or right
+// to edit ended. Those it kept whole have `edits`, and a newer page's say `whole`; of the others it is one whose notes cannot be
+// named one by one and leave out some the server had, or one that leaves out the note such a page kept a card's words in
+// ("<card>-words"): it did so when it was to keep them again.
+function isPart(entry) {
+  if (entry.whole || entry.edits) return false
+  const patch = savePatch(entry.saveBase, entry.slate)
+  if (patch) return patch.removed.some(id => id.endsWith('-words'))
+  const here = new Set((entry.slate?.nodes ?? []).map(note => note?.options?.id))
+  return Boolean(entry.saveBase?.order?.some(id => !here.has(id)))
+}
+// (some of a slate's notes are never saved as the slate, nor drawn as it: they are only offered, like changes the server refused)
+const asKept = entry => (!entry.sent && isPart(entry) ? { ...entry, partial: true, refused: entry.refused ?? { reason: 'part', at: entry.at } } : entry)
+
 /** What waits for a slate in words, for a person to keep when it cannot be saved: the notes they wrote, changed and deleted. */
 export function waitingAsText(entries) {
   const lines = []
   for (const entry of entries) {
-    const patch = savePatch(entry.saveBase, entry.slate) ?? { changed: [], added: entry.slate.nodes ?? [], removed: [] }
+    const patch = changesOf(entry) ?? { changed: [], added: entry.slate.nodes ?? [], removed: [] }
     const words = note => String(note?.options?.text ?? '').trim() || '(a note with no words)'
     const was = id => { try { return String(JSON.parse(entry.saveBase.notes.get(id)?.['options.text'] ?? '""') ?? '').trim() } catch { return '' } }
     const reworded = patch.changed.filter(one => one.paths.includes('options.text'))
@@ -313,7 +352,7 @@ export function waitingAsText(entries) {
 
 /** Whether an entry changes the slate's notes or name, not only what a page keeps about itself. */
 export function changesContent(entry) {
-  const patch = savePatch(entry.saveBase, entry.slate)
+  const patch = changesOf(entry)
   return !patch || Boolean(patch.changed.length || patch.added.length || patch.removed.length || patch.order || ['name', 'description', 'containerStyle'].some(key => Object.hasOwn(patch.options, key)))
 }
 
@@ -366,7 +405,7 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
     const kept = mine(await backend.get('slates', key), userId)
     let entries = []
     await backend.changePending(key, (all) => {
-      const own = all.filter(entry => mine(entry, userId))
+      const own = all.filter(entry => mine(entry, userId)).map(asKept)
       const late = own.filter(entry => (entry.sent ? now() - entry.sent > SENT_KEPT_MS
         : !entry.refused && kept?.savedAt && entry.at <= kept.savedAt && pageOf(entry) === (kept.savedPage ?? '')))
       entries = own.filter(entry => !late.includes(entry) && (refused || !entry.refused) && (sent || !entry.sent)).sort((a, b) => a.at - b.at)
@@ -485,7 +524,7 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
         const drop = all.filter(entry => entry !== own && !entry.sent && mine(entry, userId) && takes.includes(saveIdOf(entry))).map(entry => entry.key)
         const free = !all.some(entry => entry.key === key && entry !== own && !drop.includes(key))
         const id = own?.key ?? (free ? key : `${key}#${page}`)
-        return { put: { key: id, of: key, page, userId, access: kept?.access ?? access, slate: copy, saveBase, at, saveId, ...(covers.length && { covers }), ...(edits && { edits: structuredClone(edits) }), ...(unchecked && { unchecked }) }, drop: drop.filter(one => one !== id) }
+        return { put: { key: id, of: key, page, userId, access: kept?.access ?? access, slate: copy, saveBase, at, saveId, whole: true, ...(covers.length && { covers }), ...(edits && { edits: structuredClone(edits) }), ...(unchecked && { unchecked }) }, drop: drop.filter(one => one !== id) }
       })
       try { await put() } catch {
         // No room left: the copies that can be loaded again make way for changes that cannot.
@@ -522,7 +561,10 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
      * changes since the server last held it (a patch), so others' work made meanwhile stays.
      * `send(args)` saves (slates.update); `extra` joins its arguments (the slate's revision as the server
      * holds it now, read just before). A clear no (refusalOf) is not tried again by itself: the changes stay here, marked,
-     * and `onRefused(entry)` is told. Anything else rejects, and what waits goes on waiting.
+     * and `onRefused(entry)` is told, also of one that holds only some of the notes (isPart): that is never sent. Anything else
+     * rejects, and what waits goes on waiting.
+     * One whose changes cannot be named one by one (more than PATCH_LIMITS.notes at once) is sent whole, like the page's own save
+     * of that many: what others added meanwhile can go with it.
      * Resolves { sent, refused? }.
      */
     async flush(key, userId, send, extra = {}, { onRefused = null } = {}) {
@@ -530,6 +572,12 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
       let sent = false
       let refused = null
       for (const entry of entries) {
+        if (entry.partial) {
+          onRefused?.(entry)
+          // (with nothing in it to offer it goes)
+          if (!enabled() || !changesContent(entry)) await asRead(entry, { drop: [entry.key] }) // eslint-disable-line no-await-in-loop
+          continue
+        }
         const patch = savePatch(entry.saveBase, entry.slate)
         try {
           // eslint-disable-next-line no-await-in-loop
@@ -564,7 +612,7 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
     },
     /** The addresses of the slates this person has changes waiting for, refused ones they did not download included. */
     async waitingFor(userId) {
-      const all = (await backend.all('pending')).filter(entry => mine(entry, userId) && !entry.sent && !entry.refused?.downloaded && changesContent(entry))
+      const all = (await backend.all('pending')).map(asKept).filter(entry => mine(entry, userId) && !entry.sent && !entry.refused?.downloaded && changesContent(entry))
       return [...new Set(all.map(slateOf))]
     },
     /** The server took this save after all (its answer was lost). */

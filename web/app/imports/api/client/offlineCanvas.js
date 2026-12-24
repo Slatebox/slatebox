@@ -193,7 +193,7 @@ export async function sendKept(key, revision, { opened = null, open = null } = {
   for (let tries = 0; tries < 4 && !result; tries += 1) {
     try {
       // eslint-disable-next-line no-await-in-loop
-      result = await limited(deviceSlates.flush(key, userId, send, { nativeConversationRevision: at }, { onRefused: entry => refused.push(entry) }))
+      result = await limited(deviceSlates.flush(key, userId, send, { nativeConversationRevision: at }, { onRefused: (entry) => { if (!refused.some(one => one.saveId === entry.saveId && one.at === entry.at)) refused.push(entry) } }))
     } catch (error) {
       console.warn('Changes made offline are not saved yet:', error?.message ?? error) // eslint-disable-line no-console
       if (!Number.isInteger(error?.moved) || error.moved === at) break
@@ -211,9 +211,12 @@ export async function sendKept(key, revision, { opened = null, open = null } = {
   }
   takenBy(toSettle).forEach(id => place.took.add(id))
   Object.assign(place, { entries: toSettle, drawn: null, heard: false, settled: !toSettle.length, owes: Boolean(toSettle.length) })
+  const offers = told(refused)
+  // (what an older page kept of a slate may hold nothing of the person's any more: that is said too, once)
+  const parts = refused.some(entry => entry.partial && !entry.refused?.downloaded) && offers.every(entry => entry.partial)
   return {
     sent: Boolean(result?.sent) || toSettle.length > waiting.length,
-    ...(told(refused).length && { refused: 'refused', entries: told(refused) }),
+    ...((offers.length || parts) && { refused: parts ? 'part' : 'refused', entries: offers }),
     ...(waiting.length && { waiting, answer: answer ?? opened }),
   }
 }
@@ -412,7 +415,7 @@ export function watchRoom(key, slate, ask, reopen) {
 
 /**
  * Closes a note open for writing. Its words are put on the note on this page only: not in the room, nor in a save.
- * A note whose words belong to a board keeps them in `extra`, as notes of their own.
+ * A note whose words belong to a board keeps them in `extra`, as notes of their own, each time under a new id.
  */
 function closeNote(slate) {
   const extra = []
@@ -422,7 +425,7 @@ function closeNote(slate) {
     const text = node.editor.draft?.()?.text ?? null
     node.editor.cancelInline()
     if (text === null || text === (node.options.text || '')) continue
-    if (engine.governanceOf?.(node)) extra.push({ options: { id: `${node.options.id}-words`, text, xPos: node.options.xPos, yPos: node.options.yPos, width: node.options.width, height: node.options.height } })
+    if (engine.governanceOf?.(node)) extra.push({ options: { id: `${node.options.id}-words-${Math.random().toString(36).slice(2, 10)}`, text, xPos: node.options.xPos, yPos: node.options.yPos, width: node.options.width, height: node.options.height } })
     else {
       liveOf(slate).invoke([{ type: 'onNodeTextChanged', data: { id: node.options.id, text } }])
       extra.touched = { id: node.options.id, text }
@@ -471,6 +474,13 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   let seat = null
   // what they were writing on a board's card: a card's words go through the board, so these are only offered to keep
   let cards = []
+  // (the page's own save of the slate has not the words of a card in it: what is kept with them goes by another name)
+  const nameWith = (slate, extra) => nameSave(slate, extra.length ? `${slate.exportJSON()}${JSON.stringify(extra)}` : slate.exportJSON())
+  // the words of a note that was just closed are this person's own
+  const theirOwn = (extra) => {
+    if (extra.touched) editsOf(key).mine({ type: 'onNodeTextChanged', data: extra.touched })
+    if (extra.length) editsOf(key).mine({ type: 'onNodeAdded', data: { nodeOptions: extra.map(note => note.options) } })
+  }
   const later = (ms) => { clearTimeout(timer); if (!stopped) timer = setTimeout(attempt, ms) } // eslint-disable-line no-use-before-define
   // look(), asked again when no answer comes; undefined when none came at all
   const looked = async (over) => {
@@ -510,7 +520,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     clearTimeout(timer)
     const slate = getSlate()
     const extra = closeNote(slate)
-    if (extra.touched) editsOf(key).mine({ type: 'onNodeTextChanged', data: extra.touched })
+    theirOwn(extra)
     onLost()
     const answer = await looked(() => stopped)
     if (stopped) return
@@ -531,7 +541,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     cards = [...extra]
     let kept = false
     if (userId && mine.length && !ownerLeft(place)) {
-      kept = Boolean(await quietly(deviceSlates.keepPending({ key, userId, slate: now.slate, saveBase: now.saveBase, page: PAGE, takes: takesOf(place), access: place.access, ...nameSave(slate, slate.exportJSON()) })))
+      kept = Boolean(await quietly(deviceSlates.keepPending({ key, userId, slate: now.slate, saveBase: now.saveBase, page: PAGE, takes: takesOf(place), access: place.access, ...nameWith(slate, extra) })))
     }
     if (userId) await quietly(deviceSlates.refuse(key, userId, 'no right to edit'))
     Object.assign(place, { owes: false })
@@ -719,11 +729,11 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     const slate = getSlate()
     if (!userId || stopped || ended || signingOut() || leftHere(userId) || ownerLeft(place) || !slate?.saveBase || !mayWrite()) return
     const extra = closeNote(slate)
-    if (extra.touched) editsOf(key).mine({ type: 'onNodeTextChanged', data: extra.touched })
+    theirOwn(extra)
     const entry = { slate: exportForSave(slate), saveBase: slate.saveBase, at: Date.now() }
     if (extra.length) entry.slate.nodes = [...entry.slate.nodes, ...extra]
     const own = ownOnly(entry, editsOf(key).state)
-    if (changesContent(own)) await quietly(deviceSlates.keepPending({ key, userId, slate: own.slate, saveBase: own.saveBase, page: PAGE, takes: takesOf(place), access: place.access, ...nameSave(slate, slate.exportJSON()) }))
+    if (changesContent(own)) await quietly(deviceSlates.keepPending({ key, userId, slate: own.slate, saveBase: own.saveBase, page: PAGE, takes: takesOf(place), access: place.access, ...nameWith(slate, extra) }))
   }
   function sessionEnded() {
     if (!ending) ending = keepLastWords()
@@ -834,6 +844,13 @@ const ENDED = Object.freeze({
 const LATE = Object.freeze({
   gone: 'Your offline changes to this slate could not be saved: it was deleted, or is no longer shared with you.',
   kept: 'Your latest changes to this slate could not be saved: you can no longer edit it.',
+  part: 'Some of your latest changes to this slate could not be saved.',
+})
+
+// (not all of what they wrote may be in it)
+const PART_LEFT = Object.freeze({
+  copy: 'Save the words this browser still has to a slate of your own, or download them.',
+  download: 'Download the words this browser still has to keep them.',
 })
 
 /**
@@ -857,9 +874,9 @@ export function unsavedNotice(what, { key, entries = [], why = null, kept = true
   }
   if (what === 'waiting' && !kept) return { visible: true, autoHide: 60000, severity: 'warning', text: NOTICE.waiting.text, line2: 'Leave this page open: Slatebox keeps trying.' }
   if (what !== 'refused' && what !== 'ended') return { visible: true, autoHide: 12000, ...NOTICE[what] }
-  const text = what === 'ended' ? ENDED[access ?? 'gone'] : LATE[why === 'gone' ? 'gone' : 'kept']
+  const text = what === 'ended' ? ENDED[access ?? 'gone'] : LATE[why] ?? LATE.kept
   const words = entries.some(entry => notesWritten(entry).length)
-  if (what === 'ended' && !words) return { visible: true, severity: 'warning', stay: true, text }
+  if (!words && (what === 'ended' || !entries.length)) return { visible: true, severity: 'warning', stay: true, text }
   const canCopy = words && Boolean(Meteor.userId())
   const settled = () => { offered = false; askBeforeLeaving() }
   offered = !kept
@@ -878,7 +895,7 @@ export function unsavedNotice(what, { key, entries = [], why = null, kept = true
   const download = { label: 'Download', run: () => { downloadChanges(key, entries); settled() } } // eslint-disable-line no-use-before-define
   const notice = {
     visible: true, severity: 'warning', stay: true, text,
-    line2: `${what === 'ended' ? 'What you wrote last may not be saved there. ' : ''}${canCopy ? 'Save your words to a slate of your own, or download them.' : 'Download your words to keep them.'}${kept ? ' They are also kept in this browser until you sign out.' : ''}`,
+    line2: `${what === 'ended' ? 'What you wrote last may not be saved there. ' : ''}${why === 'part' ? PART_LEFT[canCopy ? 'copy' : 'download'] : canCopy ? 'Save your words to a slate of your own, or download them.' : 'Download your words to keep them.'}${kept ? ' They are also kept in this browser until you sign out.' : ''}`,
     action: canCopy ? copy : download,
     ...(canCopy && { also: download }),
     onClose: settled,

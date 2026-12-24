@@ -110,5 +110,7 @@ test('a slate whose notes cannot be named one by one: words others wrote are lef
   edits.mine({ type: 'onNodesMove', data: { nodes: [{ id: 'a' }] } })
   edits.theirs({ type: 'onNodeTextChanged', data: { id: 'a', text: 'secret' } })
   const own = ownOnly(page([note('a', 'secret'), note('b', 'B'), note('b', 'secret twice')]), edits.state)
-  assert.deepEqual(own.slate.nodes.map((one) => one.options.text), ['A'])
+  // (and the slate is whole: the other notes are as the server had them, c too, which this person did not delete)
+  assert.deepEqual(own.slate.nodes.map((one) => one.options.text), ['A', 'B', 'C'])
+  assert.deepEqual(notesWritten(own), [])
 })
