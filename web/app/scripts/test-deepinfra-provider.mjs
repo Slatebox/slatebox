@@ -614,8 +614,13 @@ assert.match(
 assert.doesNotMatch(aiContentListenerSource, /layouts\.calculate/, 'AI content must not call the retired layout service')
 assert.match(
   aiContentListenerSource,
-  /setTimeout\(\(\) => {[\s\S]*?slate\.controller\.scaleToFitAndCenter\(\)[\s\S]*?}, 600\)/,
-  'AI content must fit the graph after the persisted layout animation'
+  /setTimeout\(\(\) => {(?:(?!setTimeout)[\s\S])*?showFinished\(slate\)(?:(?!setTimeout)[\s\S])*?}, 600\)/,
+  'the finished drawing must be shown after the persisted layout animation'
+)
+assert.match(
+  aiContentListenerSource,
+  /function showFinished\(slate\) \{(?:(?!\n\})[\s\S])*?if \(view\) engine\.canvas\.viewbox\((?:(?!\n\})[\s\S])*?else slate\.controller\.scaleToFitAndCenter\(\)/,
+  'a drawing whose words can be read whole is fitted; else its beginning is shown (finished-view.mjs)'
 )
 
 const aiNodeSource = await readFile(
@@ -726,8 +731,13 @@ assert.match(
 )
 assert.match(
   chatSource,
-  /if \(initResult\?\.abort\)[\s\S]{0,800}setOutstandingAIRequests\(false\)[\s\S]{0,300}return\n      \}/,
-  'chat UI must surface aborted conversations and release the spinner, not set a null context'
+  /if \(initResult\?\.abort\) \{(?:(?!\n      \})[\s\S])*?initResult\.abortMessage(?:(?!\n      \})[\s\S])*?saidNothing\(userMessage, text, (?:(?!\n      \})[\s\S])*?return\n      \}/,
+  'chat UI must surface aborted conversations, not set a null context'
+)
+assert.match(
+  chatSource,
+  /const saidNothing = \((?:(?!\n  \})[\s\S])*?setOutstandingAIRequests\(false\)(?:(?!\n  \})[\s\S])*?setDrawing\(\{(?:(?!\n  \})[\s\S])*?state: 'nothing', words, text, retry/,
+  'what came to nothing releases the spinner and is said, with a way to try again'
 )
 
 // the built-in default is Meta Muse Ember (Admin → AI control), never a legacy claude model
