@@ -566,8 +566,10 @@ method[CONSTANTS.methods.presentations.load] = async ({
 // The deck this person already has, when Present should open it as it is (a current AI plan of
 // the slate as it is now, a published deck, one they edited): opening it runs no model, so it is
 // not counted. Null when Present plans the slate (see needsPlan).
-async function keptDeck(args, user, layout, drawn) {
+async function keptDeck(args, user, layout) {
   if (args?.refinementMessage) return null
+  // A slate that wears a style also sends its layout with the style's notes, which older plans were kept by.
+  const drawn = typeof args?.drawnData === 'string' ? sanitizeLayout(args.drawnData).layout : null
   const current = await findDeck(args, user)
   if (needsPlan(current, layout, { prompts: promptsKey('presentation'), drawn })) return null
   const kept = await loadPresentation(args)
@@ -864,9 +866,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
   const { layout, count, tooMany } = sanitizeLayout(args.presentationData)
   if (tooMany) return { automatic: true, viewpoints: [], reason: TOO_MANY_NOTES }
   if (!count) return { empty: true, automatic: true, viewpoints: [], reason: EMPTY_SLATE }
-  // A slate that wears a style also sends its layout with the style's notes, which older plans were kept by.
-  const drawn = typeof args.drawnData === 'string' ? sanitizeLayout(args.drawnData).layout : null
-  const kept = await keptDeck(args, user, layout, drawn)
+  const kept = await keptDeck(args, user, layout)
   if (kept) return kept
   // The AI's request is counted like any other (its estimate worked out from its prompt).
   const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros }, fn)
