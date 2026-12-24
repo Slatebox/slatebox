@@ -246,7 +246,11 @@ test('by keyboard: Right goes in, Left and Escape come back, letters find a line
   // a line of a submenu opens its window, and closing that comes back to the name
   await key('Enter')
   await expect(line(page, 'Rename')).toBeFocused()
-  await key('i', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'Enter')
+  // (letters within half a second of each other are one word, also across a quick close and open: a person's pause)
+  await page.waitForTimeout(600)
+  await key('i')
+  await expect(line(page, 'Import and export')).toBeFocused()
+  await key('ArrowRight', 'ArrowDown', 'ArrowDown', 'Enter')
   const mermaid = page.getByRole('dialog').filter({ hasText: 'Mermaid' })
   await expect(mermaid).toBeVisible({ timeout: 15000 })
   await expect(page.getByRole('menu')).toHaveCount(0)
