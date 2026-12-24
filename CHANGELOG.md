@@ -1,3 +1,23 @@
+# Changelog
+
+All notable changes to Slatebox, the app at app.slatebox.com and the self-host image
+`ghcr.io/slatebox/slatebox`, are recorded here. The npm packages keep their own changelogs:
+[packages/slatebox/CHANGELOG.md](packages/slatebox/CHANGELOG.md) (the `slatebox` installer and CLI)
+and [packages/slatebox-mcp/CHANGELOG.md](packages/slatebox-mcp/CHANGELOG.md) (the `slatebox-mcp`
+MCP server).
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release sections are generated
+from [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) by
+[git-cliff](https://git-cliff.org) ([cliff.toml](cliff.toml)) when a release is cut with
+`scripts/release.mjs`; notes written by hand under [Unreleased] become that release's highlights. See
+[docs/releasing.md](docs/releasing.md).
+
+About the version numbers: 1.3.21 (July 2026) and the versions before it were releases of the hosted
+app. The self-host image previews 0.1.0 to 0.2.2 (November 2026) were built from the line that
+followed. The [Unreleased] notes summarize everything since 1.3.21, including what those previews
+shipped early. The next release is 2.0.0, which is above both lines.
+
 ## [Unreleased]
 
 ### Changed
@@ -20,14 +40,8 @@
   time ("a deck on the shopping list", "a presentation for Monday"), an order for several ("a talk for each room"), and
   asking in other words ("I want a presentation", "give me a deck") are left to the model, which still answers and offers to
   make the presentation.
-- **Speaker notes stay with their step** when a board's cards move, or when you add a note to the slate or take one off it.
-- Removing someone from a team no longer deletes their account or the slates they made outside it.
-- The Leave team window says that the slates made in the team, private ones too, go to its owner; afterwards it says "You left" and the team's name.
-- Someone who isn't in a team can be invited again, also where people can be in one team only.
-- The link in an invitation mail asks you to sign in first and then shows your invitation, also after "Forgot password?".
 - **Words you are typing in a note are kept when you reload the page or close the tab.** Before, they were lost if the
   note was still open for typing.
-- **Escape keeps the words you typed in a note.**
 - **A project's Share window tells you when a role you picked for the team isn't added yet.**
 - **The word beside a slate's name follows its link,** also when the link was made in the chat or on another device.
 - **The Share window says that people who can view can also read the comments.**
