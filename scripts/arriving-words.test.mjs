@@ -47,12 +47,15 @@ test('no kind of slate takes a note away, whatever the server says', async (t) =
   const init = await conversation(t)
   let drew = 0
   for (const kind of generationKinds()) {
-    const sent = []
-    const slate = { ...slateOf('a', 'b', 'c'), collab: { exe: (list) => sent.push(...[list].flat()) } }
+    // as the engine's exe(): it carries out ONE change; a list has no type, so a list does nothing. Either way no removal may be
+    // handed over: a list that is dead today would take the notes away the day somebody sends it change by change.
+    const sent = [], done = []
+    const slate = { ...slateOf('a', 'b', 'c'), collab: { exe: (given) => { sent.push(...[given].flat()); if (given.type) done.push(given) } } }
     const result = Object.fromEntries((kind.gather?.items ?? []).map((item) => [item.key, 'words']))
     // (how it ends is not this test's: what it did to the slate is)
     await init({ slate, intention: kind, result: { ...result, val: true, dedicated: true, instructions: 'x', technicalInstructions: 'x', intentionId: kind._id }, aid: null, uploadedFiles: [] }).catch(() => null)
-    assert.deepEqual(sent.filter((change) => /Deleted|Replaced|Removed/.test(change.type)), [], kind._id)
+    assert.deepEqual(sent.filter((change) => /Deleted|Replaced|Removed/.test(change.type)), [], `${kind._id} hands over a removal`)
+    assert.deepEqual(done.filter((change) => /Deleted|Replaced|Removed/.test(change.type)), [], `${kind._id} takes a note away`)
     if (sent.length) drew += 1
   }
   assert.ok(drew >= 6, 'the kinds ran as far as the slate')
