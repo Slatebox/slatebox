@@ -308,7 +308,7 @@ test('wiring: the server keeps startTalk, the page shows the panel, starters ret
   const page = app('imports/ui/pages/FirstSlate.jsx')
   assert.match(page, /textRoute\(words\) === 'talk'/)
   assert.match(page, /firstSlate\.open/)
-  assert.match(app('server/methods/first-slate.js'), /startTalk: \{ brief, state: 'talk', v: 1 \}/)
+  assert.match(app('server/methods/first-slate.js'), /startTalk: \{ brief, state: 'talk', v: 1, \.\.\.\(answer\.via === 'brief' && answer\.waits \? \{ waits: true \} : \{\}\) \}/)
   assert.equal(starterOrigin({ options: { creationBrief: 'x', startTalk: { state: 'talk' } } }, { openNotes: 3 }), null)
   assert.equal(starterOrigin({ options: { creationBrief: 'x', startTalk: { state: 'built' } } }, { openNotes: 3 }), 'filled')
 })
@@ -333,7 +333,7 @@ test('the switch is the server\'s: off, no talk slate opens and no talk turn run
 test('a #brief link in plain words opens the start conversation with the brief already sent, counted apart', () => {
   const page = app('imports/ui/pages/NewCreativeSlate.jsx')
   assert.match(page, /briefTalkWords\(hash, \{ textTalk: Meteor\.settings\.public\?\.start\?\.textTalk === true \}\)/)
-  assert.match(page, /firstSlate\.open, \{ text: words, via: 'brief', requestId: id \}/)
+  assert.match(page, /firstSlate\.open, \{ text: words, via: 'brief', requestId: id, waits \}/)
   // a guest is made on the way, like the typed path; the switch off on the server: the brief draws as before
   assert.ok(page.indexOf('if (!Meteor.userId()) await createAnonymousUser()') < page.indexOf("via: 'brief'"))
   assert.match(page, /failure\?\.error === 'turned-off'\) onOff\(\)/)
