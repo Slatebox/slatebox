@@ -276,8 +276,9 @@ const PHONE_TRIES = 6
  * It goes by the talk and the screen alone, so Previous, a turn of the phone and a follower's own phone all come to the
  * same picture. Any other screen: the same `steps`.
  * As written stay: a step with words or a picture of its own (the end's "Open the slate"), one with a phone frame, a
- * poster (fitFrame), a held frame, a 3D step, and one that names something other than the slate's notes (a board) or is
- * about a drawn part (partFrame). decor: the ids a style added, never chosen. inset, over: as in stepTarget; over is a list, by step.
+ * poster (fitFrame), a held frame, and one that names something other than the slate's notes (a board) or is about a
+ * drawn part (partFrame). A step in 3D reads the note it reads flat: its picture rises out of the flat one, in the same
+ * frame, also when 3D is switched on or off while it shows. It is never another step's picture. decor: the ids a style added, never chosen. inset, over: as in stepTarget; over is a list, by step.
  */
 export function phoneSteps(steps, screen = {}, boxes = null, { inset = 0, over = [], decor = [] } = {}) {
   if (!isPhone(screen) || !Array.isArray(steps) || !boxes || typeof boxes.get !== 'function') return steps
@@ -294,7 +295,7 @@ export function phoneSteps(steps, screen = {}, boxes = null, { inset = 0, over =
     let onPhone = shownOf(step, at)
     let read = null
     const lit = (Array.isArray(step.lit) ? step.lit : step.nodeIds ?? []).map(String)
-    const asWritten = (step.phone && validBox(step.phone.box)) || step.camera?.fitFrame || step.move === 'hold' || liftedStep(step) || !validBox(step.box)
+    const asWritten = (step.phone && validBox(step.phone.box)) || step.camera?.fitFrame || step.move === 'hold' || !validBox(step.box)
       || lit.some((id) => !boxes.has(id)) || Boolean(partFrame(step, holdNotes(step.box, step, boxes), screen, boxes, 0))
     const not = new Set([...(step.hide || []), ...(step.own || [])].map(String))
     const holds = (id) => (words?.has(id) || pictures?.has(id)) && !added.has(id)
@@ -313,7 +314,7 @@ export function phoneSteps(steps, screen = {}, boxes = null, { inset = 0, over =
     const hidden = new Set((step.hide || []).map(String))
     onPhone.forEach((id) => { if (!hidden.has(id)) seen.add(id) })
     const shows = onPhone.filter((id) => holds(id) && !not.has(id))
-    const own = asWritten || step.deep || !shows.length || !shows.every(readable) // (a close-up asked for is a picture of its own)
+    const own = asWritten || liftedStep(step) || step.deep || !shows.length || !shows.every(readable) // (a close-up asked for is a picture of its own)
     const phoneView = !own && told && before && listKey(before.onPhone) === listKey(onPhone) ? before.phoneView : at
     before = own ? null : { onPhone, phoneView }
     return { ...step, onPhone, phoneView, ...(read && { read }) }

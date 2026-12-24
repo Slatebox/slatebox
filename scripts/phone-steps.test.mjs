@@ -247,8 +247,8 @@ test('a sound, a 3D step, a question, a note of the step\'s own or something hid
   assert.equal(repeatsStep(one, named, PHONE, pair), true)
 })
 
-test('what a deck wrote for a phone stays: its phone frame, a poster, a held frame, a 3D step, a note it does not know', () => {
-  const kept = [{ phone: { box: { ...pair.get('a') } } }, { camera: { fitFrame: true } }, { move: 'hold' }, { lift: { heights: { a: 40 } } }, { nodeIds: ['a', 'b', 'board-7'], lit: ['a', 'b', 'board-7'] }]
+test('what a deck wrote for a phone stays: its phone frame, a poster, a held frame, a note it does not know', () => {
+  const kept = [{ phone: { box: { ...pair.get('a') } } }, { camera: { fitFrame: true } }, { move: 'hold' }, { nodeIds: ['a', 'b', 'board-7'], lit: ['a', 'b', 'board-7'] }]
   for (const more of kept) {
     const [, step] = phoneSteps([both(), both(more)], PHONE, pair)
     assert.deepEqual(box(step, PHONE, pair), box(both(more), PHONE, pair), JSON.stringify(more))
@@ -329,11 +329,17 @@ test('a big slate: 200 steps over 2,000 notes are chosen in well under a second'
   assert.ok(performance.now() - from < 900, `${Math.round(performance.now() - from)} ms`)
 })
 
-test('a step somebody put in 3D stays as written; one kept flat by hand is a step like any other', () => {
-  const chosen = (lift) => phoneSteps([both(), both({ lift }), both()], PHONE, pair).map((step) => step.read ?? null)
-  assert.deepEqual(chosen(undefined), [null, 'b', null])
-  assert.deepEqual(chosen({ off: true }), [null, 'b', null])
-  assert.equal(chosen({ tilt: 40 })[1], null)
+test('a step has one frame, flat and in 3D: switching 3D on or off on a phone never moves it to another note', () => {
+  const lifts = [undefined, { off: true }, { tilt: 40 }, { heights: { a: 40 } }]
+  const steps = (lift, at) => phoneSteps([0, 1, 2].map((k) => both(k === at ? { lift } : {})), PHONE, pair)
+  for (const at of [0, 1, 2]) for (const lift of lifts) {
+    const flat = steps(undefined, at), risen = steps(lift, at)
+    assert.deepEqual(risen.map((step) => step.read ?? null), [null, 'b', null], JSON.stringify(lift))
+    risen.forEach((step, k) => assert.deepEqual(box(step, PHONE, pair), box(flat[k], PHONE, pair), `step ${k} with step ${at} as ${JSON.stringify(lift)}`))
+  }
+  // and Next never passes a step in 3D over, though it reads what the step before it read
+  const [, , before, risen] = phoneSteps([both(), both(), only('a'), only('a', { lift: { tilt: 40 } })], PHONE, pair)
+  assert.equal(repeatsStep(before, risen, PHONE, pair), false)
 })
 
 // (That a phone shows all of such a step, "Open the slate" too, is not said here: a style that fills the screen cuts its sides.)
