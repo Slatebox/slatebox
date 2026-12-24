@@ -1,32 +1,39 @@
-# Changelog
-
-All notable changes to Slatebox, the app at app.slatebox.com and the self-host image
-`ghcr.io/slatebox/slatebox`, are recorded here. The npm packages keep their own changelogs:
-[packages/slatebox/CHANGELOG.md](packages/slatebox/CHANGELOG.md) (the `slatebox` installer and CLI)
-and [packages/slatebox-mcp/CHANGELOG.md](packages/slatebox-mcp/CHANGELOG.md) (the `slatebox-mcp`
-MCP server).
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
-adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release sections are generated
-from [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) by
-[git-cliff](https://git-cliff.org) ([cliff.toml](cliff.toml)) when a release is cut with
-`scripts/release.mjs`; notes written by hand under [Unreleased] become that release's highlights. See
-[docs/releasing.md](docs/releasing.md).
-
-About the version numbers: 1.3.21 (July 2026) and the versions before it were releases of the hosted
-app. The self-host image previews 0.1.0 to 0.2.2 (November 2026) were built from the line that
-followed. The [Unreleased] notes summarize everything since 1.3.21, including what those previews
-shipped early. The next release is 2.0.0, which is above both lines.
-
 ## [Unreleased]
+
+### Changed
+
+- **Connecting Stripe with a key asks for an agent API key.** From January 11, 2027, Stripe's server for agents no longer takes
+  other keys. If you connected with a restricted key, connect again before then.
 
 ### Fixed
 
-- A timeline, presentation or pitch deck asked for on a new slate is drawn. Before, the agent sometimes answered with an outline in words that never reached the slate.
-- Notes the agent draws no longer have a white corner that hides the ends of words. The Sticky Note shape in a note's shape menu is whole again too.
-- Notes the agent draws are in Slatebox's own lettering, or in a font Slatebox has. Before, most browsers showed them in their own default lettering.
-- A diagram's first note is a short title. Before, it could hold your whole request in the agent's words.
-- When a request doesn't say what to draw, a short question from the agent reaches you, however the agent sends it.
+- **Revert to original no longer leaves the step counter past the end** ("7 / 4") when you were on one of the style's last steps.
+- **The bar under a published presentation without a style can be read.** Its arrows, its title and its link were white on
+  white; the bar is dark green now, as in the presenter.
+- **Emptying the trash is quick.** Delete all clears the list at once, says what is being deleted, and goes on when you leave
+  the page. If something can't be deleted, the page says why and offers to try again.
+- **Ask for a presentation the way you would say it.** An order to make a new one starts it at once in Ask Slatebox, on a
+  slate that already has notes too: "Make me a presentation about …", "Create a deck that explains gravity", "Draft a deck in
+  Spanish about bees", "Make a presentation for the board", "Turn this slate into a deck". Whatever carries the wish —
+  a topic, who it is for, a source, a style — comes along. Changing the one you have ("make the presentation shorter", "make
+  my slides blue", "a presentation style like …"), a thing of one ("a presentation checklist", "a deck of cards"), a place or
+  time ("a deck on the shopping list", "a presentation for Monday"), an order for several ("a talk for each room"), and
+  asking in other words ("I want a presentation", "give me a deck") are left to the model, which still answers and offers to
+  make the presentation.
+- **Speaker notes stay with their step** when a board's cards move, or when you add a note to the slate or take one off it.
+- Removing someone from a team no longer deletes their account or the slates they made outside it.
+- The Leave team window says that the slates made in the team, private ones too, go to its owner; afterwards it says "You left" and the team's name.
+- Someone who isn't in a team can be invited again, also where people can be in one team only.
+- The link in an invitation mail asks you to sign in first and then shows your invitation, also after "Forgot password?".
+- **Words you are typing in a note are kept when you reload the page or close the tab.** Before, they were lost if the
+  note was still open for typing.
+- **Escape keeps the words you typed in a note.**
+- **A project's Share window tells you when a role you picked for the team isn't added yet.**
+- **The word beside a slate's name follows its link,** also when the link was made in the chat or on another device.
+- **The Share window says that people who can view can also read the comments.**
+- **A talk on a slate with a style opens on your notes.** Before, the style's own drawing could leave them tiny. The picture of
+  a shared link shows them the same way.
+- **Turn your phone during a talk and the light follows.** Before, notes that came into sight stayed pale.
 
 ## [2.70.18] - 2026-12-24
 
@@ -101,14 +108,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A presentation is saved with the style you ask for.** "Make a presentation in the neon style" in Ask Slatebox saves Neon,
   whatever the agent would have picked. This works for all eight styles. If Slatebox has no such style, the answer says which
   one it used.
-- **Ask for a presentation the way you would say it.** An order to make a new one starts it at once in Ask Slatebox, on a
-  slate that already has notes too: "Make me a presentation about …", "Create a deck that explains gravity", "Draft a deck in
-  Spanish about bees", "Make a presentation for the board", "Turn this slate into a deck". Whatever carries the wish —
-  a topic, who it is for, a source, a style — comes along. Changing the one you have ("make the presentation shorter", "make
-  my slides blue", "a presentation style like …"), a thing of one ("a presentation checklist", "a deck of cards"), a place or
-  time ("a deck on the shopping list", "a presentation for Monday"), an order for several ("a talk for each room"), and
-  asking in other words ("I want a presentation", "give me a deck") are left to the model, which still answers and offers to
-  make the presentation.
 - **The older three-container kit now makes an encryption key at `./run init`,** so agent keys and sign-in secrets can be saved
   there. An existing server gets one with a line from [COMPOSE-KIT.md](self-host/COMPOSE-KIT.md). A server without a key still
   starts, and its log says what doesn't work.

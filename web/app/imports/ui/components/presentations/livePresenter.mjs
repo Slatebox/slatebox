@@ -662,7 +662,16 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     hostSize = null
     layoutHost()
     camera.configure({ hostSide: side })
-    if (current >= 0 && !learner?.paused()) Promise.resolve(camera.flyTo(learner ? learner.targetFor(current, beatAt) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
+    refit()
+  }
+
+  // The current step framed anew for the screen as it is now, and lit for it: a phone lights only what it shows whole
+  // (deckOnScreen), so a phone turned sideways lights the notes that came into sight. Cut short in a flight, the step's
+  // own notes stay away until it lands (goTo). Learn mode lights its own beats.
+  function refit() {
+    if (current < 0 || learner?.paused()) return
+    if (!learner) paint(current, { hideOwn: flying > 0 })
+    Promise.resolve(camera.flyTo(learner ? learner.targetFor(current, beatAt) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
   }
 
   // Where the camera rests on the current step (its viewbox once it lands), so view() can tell a learner who looked
@@ -715,7 +724,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (next === inset) return
     inset = next
     root.style.setProperty('--sbp-inset', `${inset}px`)
-    if (current >= 0 && !learner?.paused()) Promise.resolve(camera.flyTo(learner ? learner.targetFor(current, beatAt) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
+    refit()
   }
 
   // Learn mode: the learner's controls, the boards that take answers, gates and exploring (none of it in present mode).

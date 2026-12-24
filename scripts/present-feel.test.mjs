@@ -106,7 +106,7 @@ const DECK = (style) => ({
   ],
 })
 
-async function stage({ w, h, style = null, reduced = false, flown = false, onStep = null }) {
+async function stage({ w, h, style = null, reduced = false, flown = false, onStep = null, slateJSON = slateOf(), deck = DECK(style) }) {
   const dom = new JSDOM('<!doctype html><html><head></head><body><div id="host"></div></body></html>')
   const doc = dom.window.document
   const host = doc.getElementById('host')
@@ -136,7 +136,7 @@ async function stage({ w, h, style = null, reduced = false, flown = false, onSte
   const flights = []
   slate.camera.flyTo = (target, opts = {}) => { flights.push({ arc: opts.arc, duration: opts.duration ?? 0 }); return fly(target, flown ? opts : { ...opts, arc: 'cut' }) }
   const Slatebox = { slate: function Facade(opts) { this.init = async () => { svg = doc.createElementNS(NS, 'svg'); doc.getElementById(opts.container).appendChild(svg); return { v2: slate } } } }
-  const player = await mountLiveDeck({ host, Slatebox, slateJSON: slateOf(), deck: DECK(style), reduced, onStep })
+  const player = await mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced, onStep })
   const delayOf = (id) => parseFloat(slate.nodes.one(id).svgGroup.node.style.transitionDelay) || 0
   /** Go to step `index` and answer what it cost: its flights and its settle (flights + latest reveal start + fade). */
   const press = async (index) => {
@@ -148,7 +148,12 @@ async function stage({ w, h, style = null, reduced = false, flown = false, onSte
     const frames = (flights.length + 1) * FRAME_MS
     return { flights: [...flights], fly, settle: fly + frames + reveal }
   }
-  return { player, press, slate }
+  const turn = (width, height) => {
+    Object.defineProperty(host, 'clientWidth', { value: width, configurable: true })
+    Object.defineProperty(host, 'clientHeight', { value: height, configurable: true })
+    player.resize()
+  }
+  return { player, press, slate, turn }
 }
 
 for (const [w, h] of [[1440, 900], [390, 844]]) {
@@ -281,6 +286,33 @@ test('a talk playing by itself: a change of size in a flight neither skips a ste
   }
   assert.deepEqual(steps, [1, 2, 3, 4].flatMap((index) => [`${index} leaves`, `${index} lands`]))
   assert.equal(player.index(), 4)
+}))
+
+// ---- 1c. the light follows the screen, as the camera does -------------------------------------------------------------
+
+const ROW = ['r0', 'r1', 'r2', 'r3']
+const rowOf = () => ({ options: { id: 'row' }, nodes: ROW.map((id, i) => ({ options: { id, text: id, xPos: 100 + i * 260, yPos: 340, width: 220, height: 110, fontSize: 24 }, relationships: { associations: [] } })) })
+const ROW_DECK = { steps: [
+  { id: 'open', layout: 'title', box: { x: 100, y: 340, width: 1000, height: 110 }, nodeIds: ROW, lit: ROW, own: [] },
+  { id: 'two', layout: 'overview', box: { x: 100, y: 340, width: 1000, height: 110 }, nodeIds: ROW, lit: ROW, own: ['r3'] },
+] }
+for (const flies of [false, true]) test(`a phone turned ${flies ? 'during a flight' : 'on a step'}: the notes now in sight are lit, and turned back it looks as before`, () => flown(async ({ later }) => {
+  const s = await stage({ w: 390, h: 844, flown: true, slateJSON: rowOf(), deck: ROW_DECK })
+  const light = () => s.slate.nodes.allNodes.map((n) => Number(n.svgGroup.node.style.opacity))
+  await s.player.goTo(0, { instant: true })
+  const upright = light()
+  assert.ok(upright.some((one) => one === 1) && upright.some((one) => one < 1), `upright the screen shows a part of the row: ${upright}`)
+  const move = flies ? s.player.goTo(1) : null
+  if (flies) await later(30)
+  s.turn(844, 390)
+  await move
+  await later(30)
+  assert.deepEqual(light(), [1, 1, 1, 1], 'sideways the whole row is in sight')
+  if (flies) await s.player.goTo(0, { instant: true })
+  s.turn(390, 844)
+  await later(30)
+  assert.deepEqual(light(), upright)
+  s.player.destroy()
 }))
 
 // ---- 2. the Refine wand is round, with the bar's 44px tap -------------------------------------------------------------
