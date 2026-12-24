@@ -99,23 +99,42 @@ export function inSvgPixels(box, svgBox, svgWidth) {
   return { x: (box.left - svgBox.left) / scale, y: (box.top - svgBox.top) / scale, width: box.width / scale, height: box.height / scale }
 }
 
+/**
+ * What an overview frames of a drawing: its parts as [{ box: { x, y, width, height }, art }], `art` the decoration a
+ * worn style added (STYLE_ART on its element). The person's own parts are framed; the decoration stands behind them and
+ * may run past the edges, since a ring or a sky many times their size would leave the notes as specks. → { box, worn }:
+ * the box (all of the drawing when nothing in it is the person's; null when nothing is drawn), and whether there is art.
+ */
+export function overviewBox(parts) {
+  const own = parts.filter((part) => !part.art)
+  const frame = unionFrame(...(own.length ? own : parts).map((part) => part.box))
+  return {
+    box: frame && { x: frame.centerX - frame.width / 2, y: frame.centerY - frame.height / 2, width: frame.width, height: frame.height },
+    worn: own.length > 0 && own.length < parts.length,
+  }
+}
+/** The attribute that marks a style's decoration in a slate's drawing (written by prepareSlateSurface). */
+export const STYLE_ART = 'data-style-art'
+
 /** The most the camera zooms in: a single small note is shown large, not enormous. */
 export const MAX_ZOOM = 3
+/** An overview over a style's decoration: how much of the screen's width or height the notes take, and its most zoom. */
+export const WORN_OVERVIEW = Object.freeze({ fill: 0.76, zoom: 6 })
 
 /**
  * Fit a frame in the presenter: `width` × `height` is the presenter, `top` the room the
  * narrative takes over it and `bottom` the room the controls take under it. The frame is
  * centred in what is left, with a margin on every side, so none of it is ever behind the
  * narrative or the controls, or off screen. Returns { scale, x, y }: the zoom and where the
- * frame's centre lands on screen.
+ * frame's centre lands on screen. `fill` (0 to 1): the most of the width or height it takes; `zoom`: the most it is zoomed.
  */
-export function fitFrame(frame, { width, height, top = 0, bottom = 0 }) {
+export function fitFrame(frame, { width, height, top = 0, bottom = 0 }, { fill = 1, zoom = MAX_ZOOM } = {}) {
   // Little room (a phone held sideways, a long narrative): the margin shrinks before the slate does.
   const free = Math.max(height - top - bottom, 1)
   const margin = Math.min(Math.max(16, Math.min(width, height) * 0.04), free / 6)
   const room = Math.max(free - margin * 2, 1)
   const across = Math.max(width - margin * 2, 1)
-  const scale = Math.min(across / frame.width, room / frame.height, MAX_ZOOM)
+  const scale = Math.min(Math.min(across, width * fill) / frame.width, Math.min(room, height * fill) / frame.height, zoom)
   return { scale, x: width / 2, y: top + margin + room / 2 }
 }
 

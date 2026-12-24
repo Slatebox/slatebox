@@ -141,6 +141,12 @@ export function changesOf(options = {}) {
     unknown: false,
   }
 }
+/** Whether a note only decorates: a style's art on which nobody wrote words or put a picture of their own. */
+export const isDecoration = (node) => {
+  if (!isStyleArt(node)) return false
+  const change = changesOf(node.options)
+  return !change.words && !change.image
+}
 /** Whether a note on the slate is the style's own art, exactly as the style made it. */
 export const isUntouchedArt = (node) => {
   if (!isStyleArt(node)) return false
@@ -802,7 +808,10 @@ export function cameraDeck(slateJSON, viewpoints = []) {
   const doc = parse(slateJSON)
   const boxes = boxesOf(doc)
   const all = [...boxes.keys()]
-  const whole = union(all.map((id) => boxes.get(id)))
+  // The whole slate is its notes: a worn style's decoration stands behind them and is not framed (as in an overview).
+  const decoration = new Set((doc.nodes || []).filter(isDecoration).map(idOf))
+  const own = all.filter((id) => !decoration.has(id))
+  const whole = union((own.length ? own : all).map((id) => boxes.get(id)))
   // One step per saved step (the presenter counts them), each framing what it names on the slate
   // as it is now; a step whose notes are all gone frames the whole slate.
   const steps = (Array.isArray(viewpoints) ? viewpoints : []).filter((point) => point && typeof point === 'object').map((point) => {

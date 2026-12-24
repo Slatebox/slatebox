@@ -533,12 +533,16 @@ export default function Canvas() {
     const preview = sharePreview.current
     clearTimeout(preview.timer)
     const wait = Math.max(SHARE_PREVIEW_QUIET, preview.at + SHARE_PREVIEW_EVERY - Date.now())
-    preview.timer = setTimeout(() => {
+    preview.timer = setTimeout(async () => {
+      // (loaded first: whether the slate is still public is asked after it, right before the picture)
+      const framing = slate.current?.options?.style && await import('../components/presentations/previewFrame.mjs').catch(() => null)
       const drawing = slate.current
       const o = drawing?.options
       if (!drawing || preview.busy || !o?.isPublic || o.isPrivate || o.isUnlisted) return
       preview.busy = true
-      slatePng(drawing, { base64: true }, async (base64) => {
+      // a slate that wears a style: its notes, large, with the decoration behind them
+      const frame = o.style && framing?.previewFrame((drawing.v2 || drawing).nodes.allNodes)
+      slatePng(drawing, { base64: true, ...(frame && { frame }) }, async (base64) => {
         try {
           const urlDetails = await Meteor.callAsync(CONSTANTS.methods.utils.getCloudLink, o.id, base64, false, false, false, true)
           if (urlDetails?.slateImageUrl && slate.current === drawing) drawing.options.staticImage = urlDetails.slateImageUrl

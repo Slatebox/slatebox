@@ -9,8 +9,11 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { DEFAULT_FONTS, validatePlan } from 'slateboxjs/operations'
 import {
-  BAKED_DECK_VERSION, DECOR_ROLES, STYLE_ROLES, cameraDeck, isStyleArt, playableDeck, styleRecord, takeOffStyle, wearStyle, wordsOf, wornStyle,
+  BAKED_DECK_VERSION, DECOR_ROLES, STYLE_ROLES, cameraDeck, isDecoration, isStyleArt, playableDeck, styleRecord, takeOffStyle, wearStyle, wordsOf, wornStyle,
 } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { fitFrame, overviewBox, WORN_OVERVIEW } from '../web/app/imports/ui/components/presentations/presentationFraming.mjs'
+import { PREVIEW_ASPECT, previewFrame } from '../web/app/imports/ui/components/presentations/previewFrame.mjs'
+import { slateDrawing } from '../web/app/imports/ui/components/presentations/slateDrawing.mjs'
 import { STYLES, STYLE_IDS } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { emphasis, presentedSlate } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { playerSlateCopy, sanitizeBakedDeck } from '../web/app/server/methods/presentationDeck.mjs'
@@ -220,4 +223,87 @@ test('the Slate style panel wears the style on the live engine, not on the JSON 
   assert.doesNotMatch(panel, /currentSlate/)
   assert.match(panel, /export default function SlateStyle\(\{ slate = null/)
   assert.match(read('imports/ui/components/SlateDrawer.jsx'), /<SlateStyle slate=\{slate\} \/>/)
+})
+
+// Notes in a grid of `across` columns, as a person places them.
+const grid = (count, across) => ({ options: { name: 'Orchard' }, nodes: Array.from({ length: count }, (_, i) => ({
+  options: { id: `own-${i}`, text: `Note ${i}`, xPos: 5000 + (i % across) * 220, yPos: 5000 + Math.floor(i / across) * 110, width: 180, height: 70 },
+  relationships: { associations: [] },
+})) })
+const parts = (slate) => slate.nodes.map((node) => ({ box: { x: node.options.xPos, y: node.options.yPos, width: node.options.width, height: node.options.height }, art: isDecoration(node) }))
+
+test('an overview of a slate that wears a style frames the notes, never the decoration: 70 to 80% of the width or height, all eight styles', () => {
+  const screens = { desktop: { width: 1440, height: 900, bottom: 70 }, phone: { width: 390, height: 844, bottom: 80 } }
+  const slates = { one: grid(1, 1), four: grid(4, 4), forty: grid(40, 8), wide: grid(14, 14), tall: grid(14, 1) }
+  let dressed = 0
+  for (const id of STYLE_IDS) {
+    for (const [name, plain] of Object.entries(slates)) {
+      const { slate } = wearStyle(plain, { id }, { ambient: true })
+      const all = parts(slate)
+      const { box, worn } = overviewBox(all)
+      if (!all.some((part) => part.art)) continue
+      dressed += 1
+      assert.equal(worn, true)
+      const own = overviewBox(all.filter((part) => !part.art)).box
+      assert.deepEqual(box, own, `${id}, ${name}: the notes alone`)
+      for (const [where, screen] of Object.entries(screens)) {
+        const { scale } = fitFrame({ ...box, rotation: 0 }, screen, WORN_OVERVIEW)
+        const takes = Math.max((box.width * scale) / screen.width, (box.height * scale) / screen.height)
+        assert.ok(takes >= 0.7 && takes <= 0.8, `${id}, ${name}, ${where}: ${takes.toFixed(2)}`)
+      }
+    }
+  }
+  assert.ok(dressed >= 5, `${dressed} slates with decoration`)
+})
+
+test('a slate without a style is framed as before, and art with a person\'s own words or picture is theirs', () => {
+  const plain = parts(grid(4, 4))
+  assert.equal(overviewBox(plain).worn, false)
+  assert.deepEqual(overviewBox([]), { box: null, worn: false })
+  const screen = { width: 1440, height: 900, bottom: 70 }
+  const frame = { width: 840, height: 70 }
+  assert.deepEqual(fitFrame(frame, screen, undefined), fitFrame(frame, screen))
+  assert.equal(fitFrame(frame, screen).scale, (1440 - 72) / 840)
+  // Nothing but decoration: all of it, as before.
+  assert.deepEqual(overviewBox(plain.map((part) => ({ ...part, art: true }))), { box: overviewBox(plain).box, worn: false })
+  const { slate } = wearStyle(slateOfLayout(whatIsSlatebox()), { id: 'neon' })
+  const art = slate.nodes.find((node) => isDecoration(node) && wordsOf(node.options.text))
+  assert.ok(art, 'neon draws words of its own')
+  assert.equal(isDecoration({ options: { ...art.options, text: 'My own words' } }), false)
+  assert.equal(isDecoration({ options: { ...art.options, image: '/mine.png' } }), false)
+  assert.equal(isDecoration({ options: { ...art.options, xPos: art.options.xPos + 300 } }), true, 'moved, it still decorates')
+  assert.equal(isDecoration(slate.nodes.find((node) => !isStyleArt(node))), false)
+})
+
+test('the decoration is marked in the drawing itself, so a follower\'s page and a published one frame the same', () => {
+  const ui = (file) => readFileSync(new URL(`../web/app/imports/ui/components/presentations/${file}`, import.meta.url), 'utf8')
+  assert.match(ui('prepareSlateSurface.js'), /element\.setAttribute\(STYLE_ART, '1'\)/)
+  assert.match(ui('BasePresent.jsx'), /art: element\.hasAttribute\(STYLE_ART\)/)
+  const drawing = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><g data-node-id="ring" data-style-art="1"><path d="M0 0L9 9"/></g></svg>'
+  assert.match(slateDrawing(drawing), /data-style-art="1"/)
+})
+
+test('the first page of a file, and a step whose notes are gone, frame the notes and not the decoration', () => {
+  const { slate } = wearStyle(grid(4, 4), { id: 'voyage' }, { ambient: true })
+  assert.ok(slate.nodes.some(isDecoration), 'a sky and its rings')
+  const own = overviewBox(parts(slate)).box
+  const ids = slate.nodes.filter((node) => !isStyleArt(node)).map((node) => node.options.id)
+  for (const viewpoints of [[{ nodeIds: ids }], [], [{ nodeIds: ['gone'] }]]) {
+    const { x, y, width, height } = cameraDeck(slate, viewpoints).steps[0].box
+    assert.deepEqual({ x, y, width, height }, own)
+  }
+})
+
+test('a link\'s preview of a slate that wears a style shows its notes large; without decoration the slate is pictured whole', () => {
+  for (const plain of [grid(1, 1), grid(4, 4), grid(14, 14), grid(14, 1)]) {
+    assert.equal(previewFrame(plain.nodes), null)
+    const { slate } = wearStyle(plain, { id: 'voyage' }, { ambient: true })
+    const frame = previewFrame(slate.nodes)
+    const own = overviewBox(parts(slate)).box
+    assert.ok(Math.abs(frame.width / frame.height - PREVIEW_ASPECT) < 1e-9)
+    const takes = Math.max(own.width / frame.width, own.height / frame.height)
+    assert.ok(takes >= 0.7 && takes <= 0.8, takes.toFixed(2))
+    assert.ok(own.x >= frame.x && own.y >= frame.y && own.x + own.width <= frame.x + frame.width && own.y + own.height <= frame.y + frame.height)
+  }
+  assert.equal(previewFrame([]), null)
 })

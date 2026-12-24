@@ -5,6 +5,9 @@ import {
   resolvePresentationViewport,
 } from './presentationRuntime.mjs'
 import { forExport } from '../../common/slatePicture.mjs'
+import { isDecoration } from './presentationBake.mjs'
+import { STYLE_ART } from './presentationFraming.mjs'
+import { previewFrame } from './previewFrame.mjs'
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
@@ -26,7 +29,7 @@ async function whenDrawn(slate, nodeIds) {
  * notes (the analysis the presentation's viewpoints are built from).
  *
  * Returns { svg, rawSvg, orient, layout, backgroundImage }: `rawSvg` is the export before it is
- * fitted (kept for a published snapshot); `backgroundImage` is the slate's background picture,
+ * fitted (the picture of a published deck's link, framed on the notes where the slate wears a style); `backgroundImage` is the slate's background picture,
  * which the presenter shows behind the drawing.
  */
 export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
@@ -41,6 +44,21 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
   const svgDoc = new DOMParser().parseFromString(rawSvg, 'image/svg+xml')
   const svgElement = svgDoc.querySelector('svg')
   svgElement.style.backgroundColor = 'transparent'
+
+  const notes = (slate.v2 || slate).nodes?.allNodes || []
+  const frame = previewFrame(notes)
+  const preview = frame
+    ? (await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true, frame }), { slate })).svg || rawSvg
+    : rawSvg
+
+  // A worn style's decoration is marked in the drawing itself, so an overview can frame the notes and not the decoration
+  // wherever the drawing is shown (a follower's page and a published one have no slate to ask).
+  const decoration = new Set(notes.filter(isDecoration).map((node) => String(node.options.id)))
+  if (decoration.size) {
+    svgElement.querySelectorAll('[data-node-id]').forEach((element) => {
+      if (decoration.has(element.getAttribute('data-node-id'))) element.setAttribute(STYLE_ART, '1')
+    })
+  }
 
   // The export's own background is shown behind the drawing, not inside it.
   let backgroundImage = null
@@ -67,7 +85,7 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
   const origin = { ...orient, left: viewport.x, top: viewport.y }
   return {
     svg: new XMLSerializer().serializeToString(svgDoc),
-    rawSvg,
+    rawSvg: preview,
     orient: origin,
     layout: extractPresentationLayout(slate, { orientData: origin }),
     backgroundImage,

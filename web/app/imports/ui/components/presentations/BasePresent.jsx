@@ -32,7 +32,7 @@ import {
   findPresentationViewpointElements,
   resolvePresentationFrameNodeIds,
 } from './presentationRuntime.mjs'
-import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, unionFrame, wholeSlateFrame } from './presentationFraming.mjs'
+import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, overviewBox, STYLE_ART, unionFrame, wholeSlateFrame, WORN_OVERVIEW } from './presentationFraming.mjs'
 import { isPhoneScreen, repeatsStep } from './presentationCamera.mjs'
 import { SWIPE_HELD, isOverviewAt, startView, stepOf, swipeMove, viewAfter } from './presentationSteps.mjs'
 import { currentPresentation, isMobileOrTouchDevice } from '../../jotai/atoms'
@@ -140,27 +140,28 @@ const BasePresent = forwardRef(
       }
       return { width: container.width, height: container.height, top, bottom }
     }
-    const transformFor = (frame, hasNarrative) => cameraTransform(frame, fitFrame(frame, room(hasNarrative)))
+    const transformFor = (frame, hasNarrative, worn = false) => cameraTransform(frame, fitFrame(frame, room(hasNarrative), worn ? WORN_OVERVIEW : undefined))
 
     // What is drawn, in the slate's units: every note and every part drawn with one (a lane's
     // column, caption and picture are drawn, not notes of the layout), measured in the SVG. The
-    // whole slate is framed by this, so nothing drawn is cut off.
+    // whole slate is framed by this, so nothing drawn is cut off; a worn style's decoration stays
+    // behind the notes and is not framed. → { box, worn } (overviewBox)
     function drawnBox() {
       // Measured on screen and brought into the SVG's own pixels (the layout's and the camera's
       // units), not its user units: its viewBox may start far from 0. The camera is level here
       // (an overview), so a screen box is the drawn box.
       const svg = slateSvg()
       const svgBox = svg?.getBoundingClientRect?.()
-      if (!svgBox?.width) return null
+      if (!svgBox?.width) return { box: null, worn: false }
       const svgWidth = svg.width?.baseVal?.value || svg.clientWidth
-      let box = null
+      const parts = []
       svg.querySelectorAll('[data-node-id]').forEach((element) => {
         const onScreen = element.getBoundingClientRect?.()
         if (!onScreen || (!onScreen.width && !onScreen.height)) return
         const next = inSvgPixels(onScreen, svgBox, svgWidth)
-        box = box ? (({ centerX, centerY, width, height }) => ({ x: centerX - width / 2, y: centerY - height / 2, width, height }))(unionFrame(box, next)) : next
+        parts.push({ box: next, art: element.hasAttribute(STYLE_ART) })
       })
-      return box
+      return overviewBox(parts)
     }
 
     function setInitTransform() {
@@ -168,11 +169,12 @@ const BasePresent = forwardRef(
       if (isLive) return
       if (containerRef.current && curPresentation.orientData) {
         const { width, height } = curPresentation.orientData
-        const frame = unionFrame(wholeSlateFrame(curPresentation.presentationData), drawnBox()) ||
+        const drawn = drawnBox()
+        const frame = unionFrame(wholeSlateFrame(curPresentation.presentationData), drawn.box) ||
           { centerX: width / 2, centerY: height / 2, width: Math.max(width, 1), height: Math.max(height, 1), rotation: 0 }
-        const initTransform = transformFor(frame, false)
+        const initTransform = transformFor(frame, false, drawn.worn)
         setInitialTransform(initTransform)
-        if (framed.current) setTransform(transformFor(framed.current.frame, framed.current.hasNarrative))
+        if (framed.current) setTransform(transformFor(framed.current.frame, framed.current.hasNarrative, framed.current.worn))
         else setTransform(initTransform)
       }
     }
@@ -280,11 +282,12 @@ const BasePresent = forwardRef(
       )
       // An overview (the opening, the close) is the whole slate: everything drawn, columns included.
       const overview = isOverviewAt(targetView, curPresentation.viewpoints)
-      const frame = overview && notesFrame ? unionFrame(notesFrame, drawnBox()) : notesFrame
+      const drawn = overview && notesFrame ? drawnBox() : null
+      const frame = drawn ? unionFrame(notesFrame, drawn.box) : notesFrame
       if (!frame) return
       const hasNarrative = Boolean(curPresentation.showNarrative && point.narrative)
-      framed.current = { frame, hasNarrative }
-      const nextTransform = transformFor(frame, hasNarrative)
+      framed.current = { frame, hasNarrative, worn: Boolean(drawn?.worn) }
+      const nextTransform = transformFor(frame, hasNarrative, drawn?.worn)
       const svgContainer = slateSvg()
       // An overview shows the whole slate as the start does: nothing is dimmed.
       if (overview) restoreAll()
@@ -362,7 +365,7 @@ const BasePresent = forwardRef(
     // Once the viewpoint's narrative is on screen, fit the frame to the room it really leaves.
     useLayoutEffect(() => {
       if (!framed.current || !containerRef.current) return
-      const next = transformFor(framed.current.frame, framed.current.hasNarrative)
+      const next = transformFor(framed.current.frame, framed.current.hasNarrative, framed.current.worn)
       setTransform((current) => (current === next ? current : next))
     }, [curPresentation.currentView, curPresentation.viewpoints?.[curPresentation.currentView]?.narrative, curPresentation.showNarrative])
 
