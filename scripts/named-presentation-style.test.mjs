@@ -187,3 +187,22 @@ test('nothing long or odd slows the reader down', () => {
   for (const said of ['make a presentation in the ' + 'very '.repeat(800), 'in a '.repeat(900), 'like a '.repeat(600), 'make the presentation ' + 'x-'.repeat(1900)]) { styleAsked(said); }
   assert.ok(performance.now() - started < 400, String(performance.now() - started))
 })
+
+test('"make me a", "I want a", "make another": a presentation as well, with its topic and its style', () => {
+  const asked = ['make me a presentation', 'Please make us a deck', 'I want a presentation', 'I need a presentation', "I'd like a presentation", 'I’d like a short deck', 'we would like a presentation', 'make another presentation', 'Make one more presentation',
+    'create another short deck', 'give me a slide deck', 'make a pitch deck', 'make a quick presentation', 'turn this slate into a presentation', 'make this a presentation', 'make it into a deck', 'can you put together a presentation']
+  for (const said of asked) {
+    assert.equal(matchSharePresent(said)?.intent, 'present.create', said)
+    assert.equal(matchSharePresent(said).params.brief, undefined, said)
+    const more = `${said} about our Q3 plan`, styled = `${said} in the neon style about our Q3 plan`
+    assert.deepEqual([matchSharePresent(more)?.intent, matchSharePresent(more)?.params.brief], ['present.create', 'our Q3 plan'], more)
+    assert.deepEqual([matchSharePresent(styled)?.params.brief, matchSharePresent(styled)?.params.style], ['our Q3 plan', 'neon'], styled)
+    if (/\b(?:this|it)\b/.test(said)) continue
+    const empty = makeRequest(styled, { empty: true })
+    assert.deepEqual([empty?.kind, empty?.brief, empty?.style], ['presentation', 'our Q3 plan', 'neon'], `${styled}, on an empty slate`)
+  }
+  for (const said of ['make me a neon presentation', 'I want a neon presentation', 'make another neon presentation', 'give me a neon-style deck']) assert.equal(matchSharePresent(said)?.params.style, 'neon', said)
+  for (const said of ['I want the presentation to start on slide 2', 'I want a presentation mode', 'I need a presentation link', 'give me the presentation', 'I want a deck of cards', 'I want to change the presentation', 'I want a Gamma presentation', 'make me a Google Slides presentation',
+    'I need a diagram of a presentation', 'do I need a presentation?', 'I want a summary of the deck', 'make me a flowchart', 'make this a decision', 'make another board'])
+    assert.notEqual(matchSharePresent(said)?.intent, 'present.create', said)
+})

@@ -9,7 +9,7 @@
 // A kind a server has turned off (infographics without SLATEBOX_INFOGRAPHICS) is shown nowhere: not as a chip, not in
 // describe. Pure: no Meteor, no React.
 
-import { styleAsked } from './presentation-style-words.mjs'
+import { A_DECK, WANTED, styleAsked } from './presentation-style-words.mjs'
 
 /**
  * The first turn's goals, in the order they show. kind:
@@ -138,7 +138,8 @@ const CHANGE_INFOGRAPHIC = /\b(?:change|update|edit|fix|rename|recolou?r|restyle
 export const infographicAsk = (message) => !CHANGE_INFOGRAPHIC.test(String(message ?? '')) && NEW_INFOGRAPHIC.some((re) => re.test(String(message ?? '')))
 
 // ---- what a free-text ask makes -------------------------------------------------------------------------------------
-const PRESENTATION = /^(?:(?:please|can you|could you|i(?:'|’)?d like(?: you)? to|i want(?: you)? to|let(?:'|’)?s)\s+)?(?:make|create|build|generate|draft|put together|write)\s+(?:me\s+|us\s+)?(?:an?\s+|the\s+|some\s+)?(?:new\s+|short\s+|quick\s+)?(?:presentation|deck|slide ?deck|slide ?show|slides|pitch deck)\b(?!.*\b(?:gamma|google)\b)/i
+const PRESENTATION = /^(?:(?:please|can you|could you|i(?:'|’)?d like(?: you)? to|i want(?: you)? to|let(?:'|’)?s)\s+)?(?:make|create|build|generate|draft|put together|write)\s+(?:me\s+|us\s+)?(?:an?\s+|the\s+|another\s+|one more\s+|some\s+)?(?:new\s+|short\s+|quick\s+)?(?:presentation|deck|slide ?deck|slide ?show|slides|pitch deck)\b(?!.*\b(?:gamma|google)\b)/i
+const PRESENTATION_WANTED = new RegExp(`^(?:please\\s+)?${WANTED}${A_DECK}(?!.*\\b(?:gamma|google)\\b)`, 'i')
 // the first "about", "on"... and everything after it: a pasted document stays whole, never cut to its last lines
 const ABOUT = /\b(?:about|on|for|covering|explaining|introducing|of)\s+(.{2,})$/is
 // what the drawing step is given of the topic, so its request stays inside one turn (TURN_MAX)
@@ -158,7 +159,7 @@ export function makeRequest(message, { empty = false } = {}) {
   // the style they name goes with the presentation; words that may be the topic's own stay in it
   const asked = styleAsked(words)
   const plain = asked ? asked.rest : words
-  if (!PRESENTATION.test(plain)) return null
+  if (!PRESENTATION.test(plain) && !PRESENTATION_WANTED.test(plain)) return null
   const about = (asked?.whole ? words : plain).match(ABOUT)
   const brief = about ? about[1].trim().replace(/[.!?]+$/, '') : ''
   if (!brief || OF_THIS.test(brief)) return null

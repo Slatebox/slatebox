@@ -88,7 +88,7 @@ function firstOf(text, frames) {
 const TOPIC = new RegExp(`(?<!\\b${KIND}\\s)(?<!(?:it's|it’s|its|as if|based)\\s)\\b(about|on|for|of|covering|explaining|introducing)\\s`, 'i')
 const DECK_WORD = new RegExp(`\\b${DECK}\\b`, 'i')
 // "a neon presentation" is one to make; "the neon presentation", "our calm talk" is one there is
-const TO_MAKE = /(?:^|\s)(?:an?|new|short|quick|some|make|create|build|generate|draft|into)\s+$/i
+const TO_MAKE = /(?:^|\s)(?:an?|another|more|new|short|quick|some|make|create|build|generate|draft|into)\s+$/i
 const HEAD = [...FRAMES, { re: BEFORE_DECK, made: true }, { re: STYLED_DECK, made: true }]
 // At the very end, said as a request of its own after a comma, a full stop or a dash: "... Use the neon style".
 const LOOKS = `(${AROUND_WORD}(?:${KNOWN})${LIT})`
@@ -118,6 +118,11 @@ function atEnd(words, from, topic) {
   }
   return null
 }
+
+// Asking for a presentation without a word for making one: "I want a presentation", "we need another short deck", "give me a
+// slide deck". One that is there already ("the presentation") or a thing of one ("a presentation mode") is not asked for so.
+export const WANTED = "(?:(?:i|we)\\s+(?:(?:really\\s+|just\\s+|also\\s+)?(?:want|need)|would\\s+(?:like|love))|(?:i|we)(?:'|’)d\\s+(?:like|love)|give\\s+(?:me|us))\\s+"
+export const A_DECK = '(?:(?:an?|another|one\\s+more|some)\\s+)(?:(?:new|short|quick)\\s+)?(?:presentation|slide ?deck|pitch deck|deck|slide ?show|slides)\\b(?!\\s+(?:modes?|buttons?|links?|templates?|files?|views?|of\\s+cards)\\b)'
 
 /**
  * The style a request for a presentation names, or null.
