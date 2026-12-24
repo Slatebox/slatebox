@@ -31,8 +31,8 @@ const left = async (name) => (await db[name].find({}).toArray()).map((row) => ro
 
 const WAYS = {
   'their own delete': { more: {}, go: () => meteor.call('users.delete', { userId: 'sam', connection }) },
-  // (removing someone from a team deletes only an account the invitation made that nobody ever got into, 1224)
-  'an admin removes an invitation never accepted': { more: { orgId: 'team1', teams: [team], emails: [{ address: 'Sam@Example.com', verified: false }, { address: 'sam@work.example', verified: false }] }, go: () => meteor.call('organizations.removeMember', { userId: 'boss' }, 'sam') },
+  // (removing someone from a team deletes only an account the invitation made, nobody ever signed in to and that owns nothing)
+  'an admin removes an invitation never accepted': { more: { orgId: 'team1', teams: [team], emails: [{ address: 'Sam@Example.com', verified: false }, { address: 'sam@work.example', verified: false }], neverUsed: { madeBy: 'invitation', orgId: 'team1', at: new Date(0) } }, go: () => meteor.call('organizations.removeMember', { userId: 'boss' }, 'sam') },
   'their team is deleted': { more: { orgId: 'team1', isOrgOwner: true, teams: [{ ...team, owner: true }] }, alone: true, go: () => meteor.call('organizations.delete', { userId: 'sam', connection }) },
 }
 

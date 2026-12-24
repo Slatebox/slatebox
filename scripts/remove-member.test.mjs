@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import test, { beforeEach } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
-import { CHANGED, accountLine, callOnce, removalPlan, removalState, slatesLine } from '../web/app/imports/ui/components/teams/remove-member-model.mjs'
+import { CHANGED, accountLine, callOnce, projectsLine, removalPlan, removalState, slatesLine } from '../web/app/imports/ui/components/teams/remove-member-model.mjs'
 import { removalGrew } from '../web/app/server/team-guard.mjs'
 import { none } from './dom-assert.mjs'
 
@@ -283,9 +283,49 @@ test('the dialog: one more slate of theirs while it is open: nothing is removed,
     assert.ok(await db.users.findOne({ _id: 'both' }), 'their account stays')
   })
   assert.deepEqual(sent, [
-    ['organizations.removalPreview', 'both', 'A'], ['organizations.removeMember', 'both', { teamId: 'A', slateCount: 2, account: 'kept' }],
-    ['organizations.removalPreview', 'both', 'A'], ['organizations.removeMember', 'both', { teamId: 'A', slateCount: 3, account: 'kept' }],
+    ['organizations.removalPreview', 'both', 'A'], ['organizations.removeMember', 'both', { teamId: 'A', slateCount: 2, account: 'kept', projectCount: 0 }],
+    ['organizations.removalPreview', 'both', 'A'], ['organizations.removeMember', 'both', { teamId: 'A', slateCount: 3, account: 'kept', projectCount: 0 }],
   ])
+})
+
+test('the projects of the team that go are named, a long list shortened', () => {
+  assert.equal(projectsLine([], 'Design'), '')
+  assert.equal(projectsLine(undefined, 'Design'), '')
+  assert.equal(projectsLine(['Posters'], 'Design'), 'Their project “Posters” in Design is deleted too. Slates other people put in it stay with those people.')
+  assert.equal(projectsLine(['A', 'B', 'C'], 'Design'), 'Their 3 projects in Design are deleted too: “A”, “B” and “C”. Slates other people put in them stay with those people.')
+  assert.match(projectsLine(['A', 'B', 'C', 'D', 'E', 'F'], 'Design'), /“E” and “F”\./)
+  assert.match(projectsLine(['A', 'B', 'C', 'D', 'E', 'F', 'G'], 'Design'), /“D”, “E” and 2 more\./)
+  assert.deepEqual(removalPlan({ slateCount: 0, account: 'kept', projects: ['A', '', 3], why: 'invitation' }), { state: 'ready', slateCount: 0, account: 'kept', projects: ['A'] })
+})
+
+test('the dialog names the projects that go, and sends their number', async () => {
+  await db.projects.insertMany([{ _id: 'p1', rootId: 'p1', parentId: null, ownerId: 'only', orgId: 'A', name: 'Posters' }, { _id: 'p2', rootId: 'p2', parentId: null, ownerId: 'only', orgId: null, name: 'My own' }])
+  const sent = []
+  await opened('only', (name, ...args) => { sent.push([name, ...args]); return as('manager')(name, ...args) }, async (d) => {
+    assert.match(d.words(), /Their project “Posters” in Design is deleted too\./)
+    assert.doesNotMatch(d.words(), /My own/)
+    await d.settle(() => d.remove().click())
+    assert.equal(d.log.closed, 1)
+  })
+  assert.equal(sent.at(-1)[2].projectCount, 1)
+})
+
+test('the dialog: an invitation nobody accepted says so, and nothing about slates or an account', async () => {
+  const neverUsed = (madeBy) => ({ madeBy, orgId: 'A', at: new Date() })
+  await db.users.insertMany([
+    person('asked', 'A', null, { services: { password: { enroll: { token: 'x' } } }, teamEnrollmentSentAt: new Date(), neverUsed: neverUsed('invitation') }),
+    person('listed', 'A', null, { services: {}, neverUsed: neverUsed('directory') }),
+  ])
+  await opened('asked', as('manager'), async (d) => {
+    assert.match(d.words(), /Nobody has accepted this invitation yet\. It stops working, and you can invite them again\./)
+    assert.doesNotMatch(d.words(), /account|slate|undone/)
+    await d.settle(() => d.remove().click())
+    assert.equal(d.log.closed, 1)
+  })
+  assert.equal(await db.users.findOne({ _id: 'asked' }), null)
+  await opened('listed', as('manager'), async (d) => {
+    assert.match(d.words(), /Nobody has signed in to this account yet\. It is deleted too\.This can't be undone\./)
+  })
 })
 
 test('the dialog: someone who may not remove them sees why, and nothing about the account', async () => {

@@ -45,6 +45,7 @@ const purged = () => purgeSelectors({ _id: 's', shareId: 'share', userId: 'u', s
 // Every place that works a collection's name out at run time, word for word, and where its names are written. A new such
 // place fails, in a file already here too, and so does one of these reading another list: say where its names are
 // written, then what becomes of them in the register.
+const { OWNED } = await import('../web/app/server/teams/unused-account.mjs')
 const WORKED_OUT = {
   'web/app/server/updates/meteor.js': [['const Events = new Mongo.Collection(EVENTS_COLLECTION'], () => listIn('web/app/server/updates/policy.mjs', 'EVENTS_COLLECTION')],
   // what the removals themselves read
@@ -54,6 +55,8 @@ const WORKED_OUT = {
     'const suggestions = collection(SUGGESTIONS',
     'for (const [name, field] of NAMED_ROWS) await collection(name',
   ], () => [...INTEGRATION_ROWS, ...NAMED_ROWS].map(([name]) => name).concat(listIn('web/app/server/integrations/account-removal.mjs', 'SUGGESTIONS'))],
+  // what an account can own, looked at before one nobody used is deleted
+  'web/app/server/teams/unused-account.mjs': [['collection(name'], () => Object.keys(OWNED)],
   // whatever names a file (the whole database's own list), and declared indexes, by the name in each
   'web/app/server/common/file-keys.mjs': [['return collection(name'], passes],
   'web/app/server/indexes/ensure.mjs': [['present.set(name, await collection(name', 'await collection(spec.collection', 'await collection(spec.collection'], () => ALL_INDEXES.map(([name]) => name)],

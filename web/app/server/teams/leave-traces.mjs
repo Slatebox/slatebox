@@ -1,0 +1,42 @@
+/* eslint-disable no-underscore-dangle */
+// What ends, and what is kept, on the account of someone who is out of a team (removed, or they left). Over the stores
+// given; no Meteor (scripts/leave-traces.test.mjs).
+import { membershipsOf } from './memberships.mjs'
+
+const MOST = 50
+
+/**
+ * The team's own single sign-on opens the account no more. An account linked to it signs in with nothing else (its password
+ * ended when it was linked, and sso/policy.mjs refuses a new one), so once its person is out of the team it could not be
+ * opened at all. Without the link a new password, a sign-in link, Google and the rest work again; signing in through the
+ * company links it once more, by the same rules as the first time. The server's own sign-on (no team's) stays.
+ * → whether a link ended
+ */
+export async function endTeamSignOn({ users, ssoConnections }, { userId, orgId }) {
+  const user = await users.findOne({ _id: userId }, { projection: { 'services.sso': 1 } })
+  const connectionId = user?.services?.sso?.connectionId
+  if (typeof connectionId !== 'string' || !connectionId) return false
+  if (!await ssoConnections.findOne({ _id: connectionId, orgId }, { projection: { _id: 1 } })) return false
+  const done = await users.updateOne({ _id: userId, 'services.sso.connectionId': connectionId }, { $unset: { 'services.sso': '' } })
+  return done.matchedCount === 1
+}
+
+/** They were in this team: what a slate of it says to them, and to nobody else (formerTeamOf). */
+export const rememberTeam = ({ users }, { userId, orgId, now = Date.now() }) =>
+  users.updateOne({ _id: userId }, { $push: { formerTeams: { $each: [{ orgId, leftAt: new Date(now) }], $slice: -MOST } } })
+
+/**
+ * The name of the team a slate belongs to, for an account that was in that team and is not any more; null for anyone else,
+ * for a slate in no team and for one that is not there: all alike, so nobody learns from it that a slate exists.
+ */
+export async function formerTeamOf({ users, slates, organizations }, { userId, shareId }) {
+  if (typeof userId !== 'string' || !userId || typeof shareId !== 'string' || !shareId) return null
+  const user = await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, formerTeams: 1, isAnonymous: 1, isDisabled: 1 } })
+  if (!user || user.isAnonymous || user.isDisabled) return null
+  const left = (Array.isArray(user.formerTeams) ? user.formerTeams : []).map((entry) => entry?.orgId).filter((id) => typeof id === 'string' && id)
+  if (!left.length) return null
+  const slate = await slates.findOne({ shareId, orgId: { $in: left } }, { projection: { orgId: 1 } })
+  if (!slate || membershipsOf(user).some((m) => m.orgId === slate.orgId)) return null
+  const team = await organizations.findOne({ _id: slate.orgId }, { projection: { name: 1 } })
+  return typeof team?.name === 'string' && team.name.trim() ? team.name.trim() : null
+}

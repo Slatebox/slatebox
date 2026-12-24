@@ -140,7 +140,7 @@ test('every way out of a team hands the trash over: leaving, removal by an admin
   const read = (path) => readFileSync(path, 'utf8')
   assert.match(read('server/teams/store.js'), /handOverTrash\(orgId, fromUserId, owner\._id\)/)
   const removal = read('server/methods/team-member-slates.js')
-  const kept = removal.slice(removal.indexOf('if (keepsAccount) {'), removal.indexOf('await projectsCore.personGone('))
+  const kept = removal.slice(removal.indexOf('const outOfTeam = async () => {'), removal.indexOf('if (keepsAccount) return outOfTeam()'))
   assert.match(kept, /handOverTrash\(orgId, memberId, owner\._id\)/)
   const scim = read('server/scim/meteor.js')
   assert.match(scim.slice(scim.indexOf('async moveSlates('), scim.indexOf('const gate = ')), /handOverTrash\(orgId, from, to\)/)

@@ -71,16 +71,24 @@ its trash at once.
 
 **Removing a member from a team** deletes the slates they own in that team at once, not through the trash. Their
 Slatebox account stays, and so do the slates they made outside the team; the team's slates in their trash go to
-the team's owner. (A student account a school made, and an account made by an invitation that was never accepted,
-are deleted with the removal.) The dialog says how many slates go and what becomes of the account before you
-confirm. If that changes
-while the dialog is open and more would be deleted, nothing is removed and the dialog asks you again. A removal
-can't be undone.
+the team's owner. If the company signed them in, their next sign-in is their own again: a new password, Google or
+any other way. The projects they own in the team are deleted too, and slates other people put in those stay with those
+people. Two kinds of account are deleted with the removal: a student account a school made, and an account the
+team's invitation or its company directory made that nobody ever signed in to and that owns nothing. An
+account from before Slatebox kept track of this always stays. The dialog says how many slates go, names the
+projects and says what becomes of the account before you confirm. If that changes while the dialog is open and more
+would be deleted, nothing is removed and the dialog asks you again. A removal can't be undone.
+
+Someone who was removed can be invited again with the same address. They sign in to the account they have and accept the
+invitation from their account menu or the Team page. They come back as a new member: slates deleted with the removal,
+their role and slates that were shared with them by name don't come back. Where people can be in one team only, this
+works for anyone who is in no team.
 
 **When someone leaves a team** and keeps their account, the team's slates in their trash move to the trash of the
 person who takes over their other slates there, with the days each has left. A team's slate is restored by its owner
 while they are in the team, or by the owner of its project. When its owner is out of the team, the team's owner can
-restore it, and it is then theirs.
+restore it, and it is then theirs. Someone who opens a slate of a team they were in reads that they are no longer on
+that team; nobody else is told that the slate exists.
 
 The trash lists your own deleted slates and those deleted from projects you own. Restoring a teammate's slate
 from your project gives it back to them.

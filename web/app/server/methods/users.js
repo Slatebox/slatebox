@@ -531,7 +531,7 @@ async function inviteTeam(opts = {}, resend) {
         byEmail: email => Accounts.findUserByEmail(email, { fields }),
         create: async (teamId, { email, firstName, lastName }) => {
           await refresh()
-          return createTrustedUser({ email, profile: { firstName, lastName } }, { orgId: teamId })
+          return createTrustedUser({ email, profile: { firstName, lastName } }, { orgId: teamId, madeBy: 'invitation' })
         },
         send: async (id, email) => {
           await refresh()

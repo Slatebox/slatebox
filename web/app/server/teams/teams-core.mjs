@@ -12,6 +12,7 @@
 //   audit(entry), membersChanged(orgId), handOverSlates(orgId, fromUserId) → moved,
 //   keepPublished(userId) → before a membership ends: what they published stays up,
 //   adminAskedAgain(orgId) → a team admin left: what is open of the team is asked again,
+//   leftTeam(orgId, userId) → before their membership ends: the team's single sign-on opens the account no more, and it is noted that they were in it,
 //   newId(), now(),
 // }
 import {
@@ -166,6 +167,7 @@ export function createTeamsCore({ stores, io }) {
     if (!membership) throw new TeamError('not-in-team', NOT_IN_TEAM)
     if (membership.owner) throw new TeamError('owner-stays', OWNER_STAYS)
     await io.keepPublished?.(userId)
+    await io.leftTeam?.(orgId, userId)
     const update = leaveUpdate(user, orgId)
     const result = await users.updateOne(update.selector, update.modifier)
     if (!result.matchedCount) throw new TeamError('busy', 'Your teams changed meanwhile. Try again.')

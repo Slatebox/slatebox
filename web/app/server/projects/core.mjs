@@ -1135,9 +1135,11 @@ export function createProjectsCore({
   // rule (their slates deleted, everyone else's given back). Their own grants on the team's drives
   // go too, and the hooks hear it (recipes stop). Their other teams' drives stay as they are.
   // keepDrives: with nobody to take them over, the drives stay as they are and nothing in them is deleted (kept: how many).
+  // keepOutside: a slate of theirs that is not the team's (made before they joined it, or in another team) and sits in a
+  // drive that is deleted comes out of it first, and stays theirs.
   // keepUntil: a roster ended it. What goes is written on each drive first (left-shares.mjs), for returnedToTeam until then;
   // otherwise nothing is kept, of before either.
-  async function personLeftTeam(userId, orgId, { handOverTo = null, keepDrives = false, keepUntil = null } = {}) {
+  async function personLeftTeam(userId, orgId, { handOverTo = null, keepDrives = false, keepOutside = false, keepUntil = null } = {}) {
     if (typeof userId !== 'string' || !userId || typeof orgId !== 'string' || !orgId) return { drives: 0, handedOver: 0 }
     if (!keepUntil) await forgetLeft(projects, userId, orgId)
     // (whoever still has it now has nothing older waiting there)
@@ -1159,6 +1161,10 @@ export function createProjectsCore({
         await fire(hooks.accessLost, { projectId: drive._id, userId, orgId })
         handedOver += 1
       } else if (!keepDrives) {
+        if (keepOutside) {
+          const ids = (await driveTree(drive._id)).map((row) => row._id)
+          await slates.updateMany({ projectId: { $in: ids }, userId, orgId: { $ne: orgId } }, { $set: { projectId: null }, $inc: { sharingRevision: 1 } })
+        }
         await deleteDrive(drive)
         await record({ action: 'project.deleted', target: target(drive), orgId, actor: { kind: 'system' }, details: { reason: 'owner left the team' } })
       }

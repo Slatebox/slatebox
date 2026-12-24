@@ -1,5 +1,5 @@
 // What the Remove dialog says before anyone confirms (MemberDialogs.jsx RemoveMemberDialog), from the
-// server's organizations.removalPreview: { slateCount, account: 'kept' | 'deleted' }. An answer that
+// server's organizations.removalPreview: { slateCount, account: 'kept' | 'deleted', why?, projects? }. An answer that
 // could not be read is said to be unread, never shown as 0 slates. Pure (scripts/remove-member.test.mjs).
 
 /** How long the dialog waits for the answer before it says it could not check. */
@@ -19,8 +19,11 @@ export const CHANGED = 'This changed while the dialog was open, so nothing was r
 
 /** The dialog's state from the answer or the error: ready with what goes, or failed with why. */
 export function removalPlan(answer, error) {
-  const { slateCount, account } = answer || {}
-  if (!error && Number.isInteger(slateCount) && slateCount >= 0 && ['kept', 'deleted'].includes(account)) return { state: 'ready', slateCount, account }
+  const { slateCount, account, why, projects } = answer || {}
+  if (!error && Number.isInteger(slateCount) && slateCount >= 0 && ['kept', 'deleted'].includes(account)) {
+    const names = Array.isArray(projects) ? projects.filter((name) => typeof name === 'string' && name) : []
+    return { state: 'ready', slateCount, account, ...(account === 'deleted' && why && { why }), ...(names.length && { projects: names }) }
+  }
   // the server's refusal says why; anything else (no connection, a server error) is not theirs to read
   return { state: 'failed', message: (error?.error === 'remove-denied' && error.reason) || UNREAD }
 }
@@ -31,9 +34,29 @@ export function slatesLine(slateCount, teamName) {
   return `The ${slateCount} slates they own in ${teamName} are deleted too.`
 }
 
-export const accountLine = (account, teamName) => (account === 'kept'
-  ? `Their Slatebox account stays, and so do the slates they made outside ${teamName}.`
-  : 'Their Slatebox account is permanently deleted too. They can\'t sign in with it again.')
+const NAMED = 5
+/** The projects of the team they own go too (server: projects/core.mjs personLeftTeam), by name; '' when they own none. */
+export function projectsLine(projects, teamName) {
+  if (!projects?.length) return ''
+  const shown = projects.length > NAMED + 1 ? projects.slice(0, NAMED) : projects
+  const more = projects.length - shown.length
+  const names = [...shown.map((name) => `“${name}”`), ...(more ? [`${more} more`] : [])]
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
+  return projects.length === 1
+    ? `Their project ${list} in ${teamName} is deleted too. Slates other people put in it stay with those people.`
+    : `Their ${projects.length} projects in ${teamName} are deleted too: ${list}. Slates other people put in them stay with those people.`
+}
+
+/** An invitation sent and not accepted: there is nothing else to say about it. */
+export const isOpenInvitation = (plan) => plan?.account === 'deleted' && plan.why === 'invitation'
+
+/** What becomes of the account. why: what the server says of one that goes (methods/team-member-slates.js goesBecause). */
+export function accountLine(account, teamName, why) {
+  if (account === 'kept') return `Their Slatebox account stays, and so do the slates they made outside ${teamName}.`
+  if (why === 'invitation') return 'Nobody has accepted this invitation yet. It stops working, and you can invite them again.'
+  if (why === 'unused') return 'Nobody has signed in to this account yet. It is deleted too.'
+  return 'Their Slatebox account is permanently deleted too. They can\'t sign in with it again.'
+}
 
 /**
  * Calls a method once. Meteor's own call is not enough for a removal: after a lost connection it sends the call again,

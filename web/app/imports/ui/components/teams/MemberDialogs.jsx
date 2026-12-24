@@ -1,6 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 // The team page's dialogs for one person: change their email address, remove them (the slates they own
-// in the team; their account stays, a school-made student account and an invitation never accepted excepted: the
+// in the team; their account stays, a school-made student account and one nobody ever used that the team made excepted: the
 // dialog says which first), and Advanced permissions (every stored claim, one switch each). The server calls are
 // the ones the old table made (users.update, users.get, users.changeRoles), and removal is one
 // organizations.removeMember call that checks who may be removed.
@@ -19,7 +19,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../api/common/constants'
-import { CHANGED, PREVIEW_WAIT_MS, REMOVAL_WORDS, REMOVE_WAITS, accountLine, callOnce, removalPlan, removalState, slatesLine } from './remove-member-model.mjs'
+import { CHANGED, PREVIEW_WAIT_MS, REMOVAL_WORDS, REMOVE_WAITS, accountLine, callOnce, isOpenInvitation, projectsLine, removalPlan, removalState, slatesLine } from './remove-member-model.mjs'
 import { ADMIN, SERVER_ADMIN, claimWords, displayName, roleOf, sortClaims } from './team-roles.mjs'
 
 const useFullScreen = () => useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -155,9 +155,9 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, wai
     setOpen(null)
     press.timer = setTimeout(look, waits.answer)
     // one server call: it checks this person may be removed, then removes their slates here (never the account, a school-made
-    // student account and an invitation never accepted excepted)
+    // student account and one nobody ever used that the team made excepted)
     // and refuses, with nothing removed, when more would go than is said here
-    callOnce(Meteor.applyAsync.bind(Meteor), 'organizations.removeMember', [member._id, { teamId, slateCount: plan.slateCount, account: plan.account }], { dataMs: waits.data })
+    callOnce(Meteor.applyAsync.bind(Meteor), 'organizations.removeMember', [member._id, { teamId, slateCount: plan.slateCount, account: plan.account, projectCount: plan.projects?.length || 0 }], { dataMs: waits.data })
       .then(gone, (err) => {
         if (press.done) return
         if (err?.error === 'removal-changed') {
@@ -186,9 +186,10 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, wai
           {plan.state === 'loading' && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Checking what is deleted with them…</Typography>}
           {plan.state === 'ready' && (
             <>
-              <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }}>{slatesLine(plan.slateCount, team)}</Typography>
-              <Typography variant="body2" sx={{ mt: 1.5 }} data-team-remove-account={plan.account}>{accountLine(plan.account, team)}</Typography>
-              <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>This can&apos;t be undone.</Typography>
+              {!isOpenInvitation(plan) && <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }}>{slatesLine(plan.slateCount, team)}</Typography>}
+              {plan.projects && <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-projects="">{projectsLine(plan.projects, team)}</Typography>}
+              <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-account={plan.account}>{accountLine(plan.account, team, plan.why)}</Typography>
+              {!isOpenInvitation(plan) && <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>This can&apos;t be undone.</Typography>}
             </>
           )}
         </Box>

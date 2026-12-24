@@ -1,6 +1,6 @@
 // Every collection the server keeps, what it holds about a person, how it names them, and what becomes of it when their
-// account ends: their own delete (users.delete), a school-made student account or an invitation
-// never accepted removed from a team (organizations.removeMember), a
+// account ends: their own delete (users.delete), a school-made student account or one nobody ever
+// used removed from a team (organizations.removeMember, teams/unused-account.mjs), a
 // team deleted with its owner's account (organizations.delete), and a roster student (roster/student-removal.mjs).
 //
 // Adding a collection? scripts/account-data.test.mjs fails until it is here. Decide what happens to a person's rows:

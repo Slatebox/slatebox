@@ -1,6 +1,7 @@
 // Removing someone from a team never deletes their Slatebox account (1224): an account belongs to its person, also one
 // they had long before the invitation. Without another team they end as someone who never had one; only the slates they
-// own in this team go. A school-made student account is the one exception, as before. The real server methods
+// own in this team go. Two exceptions: a school-made student account, and one the team made that nobody ever used and that
+// owns nothing (its whole rule: unused-account.test.mjs). The real server methods
 // (organizations.removalPreview, organizations.removeMember) run over the database the stubs give (in memory, or a real
 // MongoDB for the throwaway-database run), and every collection is counted before and after.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/remove-member-keeps.test.mjs
@@ -25,6 +26,7 @@ meteor.mock('server/trash/meteor', { purgeTrashOf: record('purgeTrashOf'), handO
 // a teacher on the student's roster removes them (roster/staff-reach.mjs has tests of its own)
 meteor.mock('server/roster/staff-reach-meteor', { staffReach: { slateRight: async () => true }, slateAdminOf: async () => false })
 await import('../web/app/server/methods/team-member-slates.js')
+const { loginRefusal } = await import('../web/app/server/sso/policy.mjs')
 const { resolveSlateRole } = await import('../web/app/server/methods/slate-role.mjs')
 
 const { db } = meteor
@@ -32,6 +34,7 @@ const as = (userId) => (name, ...args) => meteor.call(name, { userId }, ...args)
 const team = (orgId, more = {}) => ({ orgId, owner: false, via: 'invite', ...more })
 const person = (_id, orgId, teams, more = {}) => ({ _id, orgId, isOrgOwner: false, ...(teams && { teams }), profile: { firstName: _id, lastName: 'Lee' }, emails: [{ address: `${_id}@example.com`, verified: true }], services: { password: { bcrypt: 'a hash' } }, createdAt: new Date('2025-01-01'), ...more })
 
+const made = (madeBy) => ({ madeBy, orgId: 'A', at: new Date() })
 // Every kind of member, and whether their account stays now.
 const KINDS = {
   only: person('only', 'A', [team('A')]), // one team: the account they had before the invitation stays
@@ -41,16 +44,19 @@ const KINDS = {
   offHere: person('offHere', null, [team('A', { disabled: true })]), // this team turned them off
   offThere: person('offThere', 'A', [team('A'), team('B', { disabled: true })]), // the other team turned them off
   student: person('student', 'A', [team('A')], { classroom: { student: true } }), // a school-made student account
+  // the same as the three marked ones below, from before accounts carried the mark: nobody can be certain, so they stay
+  invitedBefore: person('invitedBefore', 'A', null, { emails: [{ address: 'ib@example.com', verified: false }], services: { password: { enroll: { token: 'x' } } } }),
+  directoryBefore: person('directoryBefore', 'A', null, { emails: [{ address: 'db@example.com', verified: true }], services: {}, scim: { orgId: 'A', externalId: 'e0' } }),
   // invited by this team, never accepted: the account the invitation made, nobody ever got into it
-  invited: person('invited', 'A', null, { emails: [{ address: 'invited@example.com', verified: false }], services: { password: { enroll: { token: 'x' } } }, teamEnrollmentSentAt: new Date() }),
-  notYet: person('notYet', 'A', null, { emails: [], services: {} }), // added to the team with no address yet ('not invited yet')
+  invited: person('invited', 'A', null, { emails: [{ address: 'invited@example.com', verified: false }], services: { password: { enroll: { token: 'x' } } }, teamEnrollmentSentAt: new Date(), neverUsed: made('invitation') }),
+  notYet: person('notYet', 'A', null, { emails: [], services: {}, neverUsed: made('invitation') }), // added to the team with no address yet ('not invited yet')
   // made by the company's directory (SCIM), never signed in: its address comes marked confirmed (scim/meteor.js createUser)
-  directoryNever: person('directoryNever', 'A', null, { emails: [{ address: 'dn@example.com', verified: true }], services: {}, scim: { orgId: 'A', externalId: 'e1' } }),
+  directoryNever: person('directoryNever', 'A', null, { emails: [{ address: 'dn@example.com', verified: true }], services: {}, scim: { orgId: 'A', externalId: 'e1' }, neverUsed: made('directory') }),
   // made by the directory, signed in with the team's SSO, then turned off by it (SCIM, no other team: the whole account)
   directoryOff: person('directoryOff', 'A', null, { emails: [{ address: 'do@example.com', verified: false }], services: { sso: { issuer: 'sso:conn-1', subject: 'sub-1' } }, isDisabled: true, disabledBy: 'scim', disabledAt: new Date(), scim: { orgId: 'A', externalId: 'e2' } }),
 }
 const NEVER_ACCEPTED = ['invited', 'notYet', 'directoryNever']
-const KEPT = ['only', 'legacy', 'several', 'elsewhere', 'offHere', 'offThere', 'directoryOff']
+const KEPT = ['only', 'legacy', 'several', 'elsewhere', 'offHere', 'offThere', 'directoryOff', 'invitedBefore', 'directoryBefore']
 const COLLECTIONS = ['users', 'slates', 'slateApiTokens', 'slateSnapshots', 'permissions']
 const counts = async () => Object.fromEntries(await Promise.all(COLLECTIONS.map(async (name) => [name, (await db[name].find({}).toArray()).length])))
 const said = (a, b) => COLLECTIONS.map((name) => `${name} ${a[name]}${a[name] === b[name] ? '' : `→${b[name]}`}`).join(', ')
@@ -67,7 +73,7 @@ beforeEach(async () => {
     { _id: 'p-owner', userId: 'owner', orgId: 'A', claimId: 'admin' },
     { _id: 'p-manager', userId: 'manager', orgId: 'A', claimId: 'canRemoveUsers' },
   ])
-  for (const id of Object.keys(KINDS)) {
+  for (const id of Object.keys(KINDS).filter((kind) => !NEVER_ACCEPTED.includes(kind))) { // (those own nothing)
     await db.slates.insertMany([
       { _id: `${id}-team`, userId: id, orgId: 'A', options: { name: 'In the team' } },
       { _id: `${id}-own`, userId: id, orgId: null, options: { name: 'Their own, from before' } },
@@ -132,7 +138,7 @@ test('with no other team they end as someone who never had one: no current team,
 })
 
 test('a school-made student account is still deleted with its removal, and the preview says so', async () => {
-  assert.deepEqual(await as('manager')('organizations.removalPreview', 'student'), { slateCount: 1, account: 'deleted' })
+  assert.deepEqual(await as('manager')('organizations.removalPreview', 'student'), { slateCount: 1, account: 'deleted', why: 'student' })
   const before = await counts()
   await as('manager')('organizations.removeMember', 'student', { slateCount: 1, account: 'deleted' })
   console.log(`COUNTS student | ${said(before, await counts())}`)
@@ -148,39 +154,28 @@ test('an older open page that still says the account is deleted: the removal goe
   assert.equal(calls.some(([called]) => called === 'removeAccountRows'), false)
 })
 
-test('the rule in the code: only a student account or an invitation never accepted goes; the kept way runs for everyone else', async () => {
+test('the rule in the code: only a student account or one the team made that nobody ever used goes; the kept way runs for everyone else', async () => {
   const { readFileSync } = await import('node:fs')
   const code = readFileSync(new URL('../web/app/server/methods/team-member-slates.js', import.meta.url), 'utf8')
-  assert.match(code, /const accountAfter = \(person\) => \(person && !isStudentAccount\(person\) && everUsed\(person\) \? 'kept' : 'deleted'\)/)
-  assert.match(code, /const keepsAccount = accountAfter\(removed\) === 'kept'/)
+  assert.match(code, /async function goesBecause\(person, orgId\) \{\n  if \(isStudentAccount\(person\)\) return 'student'\n  const madeBy = await unusedAccountOf\(person, orgId\)\n  if \(!madeBy\) return null\n/)
+  assert.match(code, /const why = await goesBecause\(removed, orgId\)\n/)
+  assert.match(code, /const going = why && why !== 'student' \? await startRemoving\(memberId, orgId\) : null\n\s+const keepsAccount = !why \|\| \(why !== 'student' && !going\)/)
+  assert.match(code, /if \(keepsAccount\) return outOfTeam\(\)/)
+  // the last write asks once more: an account signed in to meanwhile stays
+  assert.match(code, /const goes = why === 'student' \? \{ _id: memberId \} : stillUnused\(memberId, orgId\)/)
   assert.doesNotMatch(code, /keepsAccountWithout/)
 })
 
-test('an invitation never accepted (the account the team made, nobody ever got into it): deleted as before, and the preview says so', async () => {
+test('an invitation never accepted (the account the team made, nobody ever got into it): deleted, and the preview says so', async () => {
   for (const id of NEVER_ACCEPTED) {
     calls.length = 0
-    assert.deepEqual(await as('manager')('organizations.removalPreview', id), { slateCount: 1, account: 'deleted' }, id)
+    assert.deepEqual(await as('manager')('organizations.removalPreview', id), { slateCount: 0, account: 'deleted', why: id === 'invited' ? 'invitation' : 'unused' }, id)
     const before = await counts()
     await as('manager')('organizations.removeMember', id)
     console.log(`COUNTS ${id} | ${said(before, await counts())}`)
     assert.equal(await db.users.findOne({ _id: id }), null, id)
     assert.ok(calls.some(([called, who]) => called === 'removeAccountRows' && who === id), id)
   }
-})
-
-test('a directory account is kept only once someone signed into it: a confirmed address alone is the directory\'s, not theirs', async () => {
-  const code = (await import('node:fs')).readFileSync(new URL('../web/app/server/scim/meteor.js', import.meta.url), 'utf8')
-  assert.match(code, /'emails\.0\.verified': true, scim/, 'the directory marks the address confirmed as it makes the account')
-  await db.users.insertMany([
-    person('dirPassword', 'A', null, { emails: [{ address: 'dp@example.com', verified: true }], services: { password: { bcrypt: 'set later' } }, scim: { orgId: 'A' } }),
-    person('dirSession', 'A', null, { emails: [{ address: 'ds@example.com', verified: true }], services: { resume: { loginTokens: [{ hashedToken: 'h' }] } }, scim: { orgId: 'A' } }),
-    // signed in once, then turned off by the directory: its sessions emptied (scim/deprovision.mjs), the trace of them kept
-    person('dirTurnedOff', 'A', null, { emails: [{ address: 'dt@example.com', verified: true }], services: { resume: { loginTokens: [] } }, scim: { orgId: 'A' }, isDisabled: true, disabledBy: 'scim' }),
-  ])
-  for (const id of ['dirPassword', 'dirSession', 'dirTurnedOff']) assert.equal((await as('manager')('organizations.removalPreview', id)).account, 'kept', id)
-  const deprovision = (await import('node:fs')).readFileSync(new URL('../web/app/server/scim/deprovision.mjs', import.meta.url), 'utf8')
-  assert.match(deprovision, /'services\.resume\.loginTokens': \[\]/, 'turning off empties the sessions, it does not remove services.resume')
-  assert.deepEqual(await as('manager')('organizations.removalPreview', 'directoryNever'), { slateCount: 1, account: 'deleted' })
 })
 
 test('a directory account turned off by this team, in no other team: kept, out of the team, and turned on again (theirs, as one that never had a team)', async () => {
@@ -190,7 +185,7 @@ test('a directory account turned off by this team, in no other team: kept, out o
   assert.equal(left.orgId, undefined)
   assert.equal(left.isDisabled, undefined)
   assert.equal(left.disabledBy, undefined)
-  assert.deepEqual(left.services.sso, { issuer: 'sso:conn-1', subject: 'sub-1' }, 'its sign-in is kept')
+  assert.deepEqual(left.services.sso, { issuer: 'sso:conn-1', subject: 'sub-1' }, 'a sign-on that is not this team\'s is kept')
   // one turned off by something else stays off
   await db.users.insertOne(person('offOther', 'A', [team('A')], { isDisabled: true, disabledBy: 'someone' }))
   await as('manager')('organizations.removeMember', 'offOther')
@@ -199,4 +194,18 @@ test('a directory account turned off by this team, in no other team: kept, out o
   await db.users.insertOne(person('offBoth', 'A', [team('A'), team('B')], { isDisabled: true, disabledBy: 'scim' }))
   await as('manager')('organizations.removeMember', 'offBoth')
   assert.equal((await db.users.findOne({ _id: 'offBoth' })).isDisabled, true)
+})
+
+test('linked to this team\'s single sign-on and turned off by its directory: out of the team they can sign in again, by a new password or any other way', async () => {
+  await db.ssoConnections.insertMany([{ _id: 'conn-A', orgId: 'A' }, { _id: 'conn-B', orgId: 'B' }])
+  await db.users.insertMany([
+    person('taken', 'A', [team('A')], { services: { sso: { connectionId: 'conn-A', subject: 's' }, resume: { loginTokens: [] } }, isDisabled: true, disabledBy: 'scim', disabledAt: new Date() }),
+    person('takenByB', 'A', [team('A'), team('B')], { services: { sso: { connectionId: 'conn-B', subject: 's' } } }),
+  ])
+  for (const id of ['taken', 'takenByB']) await as('manager')('organizations.removeMember', id)
+  const left = await db.users.findOne({ _id: 'taken' })
+  assert.deepEqual([left.services.sso, left.isDisabled, left.disabledBy, left.orgId], [undefined, undefined, undefined, undefined])
+  assert.equal(loginRefusal({ type: 'password', methodName: 'resetPassword', user: left }, {}), null)
+  assert.equal(left.formerTeams[0].orgId, 'A')
+  assert.equal((await db.users.findOne({ _id: 'takenByB' })).services.sso.connectionId, 'conn-B', 'the sign-on of a team they stay in')
 })

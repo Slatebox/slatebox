@@ -107,7 +107,7 @@ const store = {
     return { total, users: docs.map(seenBy(orgId)) }
   },
   async createUser({ email, givenName, familyName, orgId, scim }) {
-    const userId = await createTrustedUser({ email, profile: { firstName: givenName, lastName: familyName } }, { orgId })
+    const userId = await createTrustedUser({ email, profile: { firstName: givenName, lastName: familyName } }, { orgId, madeBy: 'directory' })
     // No password: the person signs in with SSO, which links this account by its verified address.
     await users().updateOne({ _id: userId }, { $set: { 'emails.0.verified': true, scim } })
     return userId

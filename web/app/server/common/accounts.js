@@ -8,6 +8,7 @@ import { attemptedPassword, isSharedGuestPassword } from './shared-guest-passwor
 import { guestStart, START_KEY } from './guest-start.mjs'
 import { socialAccountFields } from '../../imports/api/common/social-signin.mjs'
 import { namePart } from '../../imports/api/common/person-name.mjs'
+import { unusedMark } from '../teams/unused-account.mjs'
 
 const trusted = new Meteor.EnvironmentVariable()
 
@@ -35,6 +36,9 @@ export function onCreateUser(suggested, user) {
   muser.referredBy = typeof suggested.referredBy === 'string' ? suggested.referredBy.slice(0, 64) : 'slatebox'
   muser.whiteListedIPs = ['*']
   if (typeof fields.orgId === 'string' && fields.orgId) muser.orgId = fields.orgId
+  // made for someone by a team (fields.madeBy: its invitation, its directory): nobody has used it yet (teams/unused-account.mjs)
+  const unused = unusedMark(fields)
+  if (unused) muser.neverUsed = unused
   // a guest named by the page's start key (guest-start.mjs)
   if (fields.isAnonymous === true && typeof fields.userId === 'string') muser._id = fields.userId
   const profile = suggested.profile && typeof suggested.profile === 'object' ? suggested.profile : {}

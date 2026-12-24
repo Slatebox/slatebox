@@ -100,9 +100,10 @@ const WAYS = {
     await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')] } })
     await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person')
   },
-  // the one account a removal still deletes besides a student's: the one an invitation made that nobody got into
+  // the one account a removal still deletes besides a student's: the one its invitation made, nobody ever used and that owns nothing
   'removed by an admin, an invitation never accepted (account deleted)': async () => {
-    await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')], emails: [{ address: 'person@a.example', verified: false }], services: {} } })
+    await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')], emails: [{ address: 'person@a.example', verified: false }], services: {}, neverUsed: { madeBy: 'invitation', orgId: 'A', at: new Date(0) } } })
+    await db.slateApiTokens.deleteMany({ userId: 'person' }) // a token would be a trace of use
     await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person')
   },
   'taken out by the company directory, in another team too': () => scimOff(),

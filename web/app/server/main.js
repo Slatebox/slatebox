@@ -100,6 +100,7 @@ import './methods/organizations'
 import './methods/team-member-slates'
 // being in more than one team: the switch, invitations to another team, leaving one (server/teams)
 import './teams/meteor'
+import './teams/unused-account-meteor'
 import './methods/organizationSettings'
 import './methods/slateAccess'
 import './methods/chatWoot'

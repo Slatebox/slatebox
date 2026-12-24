@@ -6,9 +6,10 @@ import { Meteor } from 'meteor/meteor'
 import { check } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
-import { SlateApiTokens } from '../../imports/api/common/models'
+import { Organizations, SlateApiTokens, Slates } from '../../imports/api/common/models'
 import { teamsCore, teamInvitations } from './store'
 import { TeamError } from './teams-core.mjs'
+import { formerTeamOf } from './leave-traces.mjs'
 import { TEAM_MEMBERSHIPS_001, addTeamMemberships } from '../migrations/team-memberships-001.mjs'
 
 const names = CONSTANTS.methods.teams
@@ -43,11 +44,18 @@ Meteor.methods({
     check(orgId, String)
     return teamsCore.leave(this.userId, orgId)
   }),
+  // A slate did not open for the caller: the name of its team when they were in it and are not any more, else null
+  // (the page says so instead of "This slate is private": no-access.mjs). Only ever about the caller themselves.
+  'teams.formerOf': run(function formerOf(shareId) {
+    check(shareId, String)
+    return formerTeamOf({ users: Meteor.users.rawCollection(), slates: Slates.rawCollection(), organizations: Organizations.rawCollection() }, { userId: this.userId, shareId })
+  }),
 })
 
 for (const name of [names.switch, names.accept, names.decline, names.leave]) {
   DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, 20, 60000)
 }
+DDPRateLimiter.addRule({ type: 'method', name: 'teams.formerOf', connectionId: () => true }, 30, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: names.mine, connectionId: () => true }, 60, 60000)
 
 Meteor.startup(async () => {

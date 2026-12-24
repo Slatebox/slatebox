@@ -253,7 +253,7 @@ import { noteIdsKey } from '../common/noteIdsKey.mjs'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 import useBoardLoaded from './useBoardLoaded.mjs'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
-import { noAccessFor, withUnposted } from '../../api/common/no-access.mjs'
+import { formerTeamMessage, noAccessFor, withUnposted } from '../../api/common/no-access.mjs'
 import { draftsOn } from '../components/comment-drafts.mjs'
 import { leavesOnce } from './leaves-once.mjs'
 import { agentMadeFor } from '../../api/common/agent-made.mjs'
@@ -1520,6 +1520,11 @@ export default function Canvas() {
     const unposted = draftsOn({ userId: Meteor.userId(), slateId: slate.current?.options?.id })
     history(told.place)
     if (told.action === 'OK' && await keptHere) return // (tellUnsavedGone)
+    // a slate of a team they were in: the server says so to them only; no answer in a moment, and the usual words stand
+    if (told.action === 'OK') {
+      const teamName = await Promise.race([Meteor.callAsync('teams.formerOf', id).catch(() => null), new Promise((done) => { setTimeout(done, 3000, null) })])
+      if (teamName) told.message = formerTeamMessage(teamName)
+    }
     await confirmService.show({
       theme,
       title: told.title,

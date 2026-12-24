@@ -128,7 +128,7 @@ way are never checked, so a reply to them never quotes what was written.
 
 Items are kept 24 months and pictures 12 months, then deleted. An administrator can delete an item
 at any time, and removing an account (the person deleting it, a team owner deleting the team, or an
-admin removing a student account or an invitation that was never accepted) deletes the feedback it sent and its
+admin removing a student account or an account the team made that nobody ever used) deletes the feedback it sent and its
 pictures. To have feedback
 sent from a self-hosted install deleted, contact Slatebox (https://slatebox.com/contact/).
 

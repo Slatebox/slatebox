@@ -12,6 +12,7 @@ import { audit } from '../audit/recorder.mjs'
 import { createTeamsCore } from './teams-core.mjs'
 import { multiTeamOn, ownerSelector } from './memberships.mjs'
 import { isClassesTeam } from './classes-team.mjs'
+import { endTeamSignOn, rememberTeam } from './leave-traces.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { projectsCore } from '../projects/meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
@@ -54,6 +55,16 @@ async function handOverSlates(orgId, fromUserId) {
   return moved
 }
 
+/**
+ * Someone goes out of a team (removed by an admin, or they leave), just before their membership ends: the team's single sign-on opens their account no more, so
+ * what they sign in with is their own again, and the account keeps that it was in the team (leave-traces.mjs).
+ */
+export async function leftTeam(orgId, userId) {
+  const users = Meteor.users.rawCollection()
+  await endTeamSignOn({ users, ssoConnections: db().collection('ssoConnections') }, { userId, orgId })
+  await rememberTeam({ users }, { userId, orgId })
+}
+
 let switchRefusal = async () => null
 /** sso/index.js tells the core what "Require single sign-on" says about a switch (set at its start). */
 export function setSwitchRefusal(check) { switchRefusal = check }
@@ -74,6 +85,7 @@ const coreNow = () => core || (core = createTeamsCore({
     audit: (entry) => audit.record(entry),
     membersChanged: async (orgId) => membersChanged(orgId),
     handOverSlates,
+    leftTeam,
     adminAskedAgain: projectsCore.adminAskedAgain,
     keepPublished: keepPublishedDecks,
     membershipStarting: namedAccess.membershipStarting,
