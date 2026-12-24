@@ -746,13 +746,13 @@ export default function SlateSharing({ slate }) {
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap', gap: 1, px: 3, pb: 2 }}>
         {holding && <Box data-share-held="" sx={{ flex: '1 1 260px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-          <Typography role="alert" sx={{ mr: 'auto' }}>
+          <Typography role="alert" sx={{ flex: { xs: '1 1 100%', sm: '1 1 0' } }}>
             {linkError && <Box component="span" sx={{ display: 'block', color: 'error.main' }}>{linkError}</Box>}
             {unapplied?.make ? CHOICE_WORDS.noLink : CHOICE_WORDS.open}
           </Typography>
-          <Button variant="outlined" disabled={savingLink} data-share-held-discard="" onClick={discardOpen}>{CHOICE_WORDS.discard}</Button>
+          <Button variant="outlined" sx={{ ml: 'auto', px: { xs: 1.5, sm: 2 } }} disabled={savingLink} data-share-held-discard="" onClick={discardOpen}>{CHOICE_WORDS.discard}</Button>
           {/* it stands where Done stood: the second press of a double one on Done is not a yes to "Make public" */}
-          <Button ref={applyButton} variant="contained" disabled={savingLink} data-share-held-apply=""
+          <Button ref={applyButton} variant="contained" sx={{ px: { xs: 1.5, sm: 2 } }} disabled={savingLink} data-share-held-apply=""
             onClick={() => { if (Date.now() - heldAt.current > HELD_PAUSE_MS) applyOpen(held.to) }}>
             {savingLink ? CHOICE_WORDS.applying : unapplied ? applyWords(unapplied) : 'Apply'}
           </Button>
