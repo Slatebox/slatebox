@@ -255,3 +255,13 @@ test('an emptied end date takes no end date off', async () => {
   await type('[data-link-ends]', ''); await press(button('Done'))
   assert.deepEqual([world.calls, open()], [[], false])
 })
+
+test('a private slate with an invited editor on it is never called kept to yourself', async () => {
+  const ben = (permission) => ({ _id: 'private_ben_s1', slateId: 's1', type: 'private', userId: 'ben', accessKey: 'ben12345', slateAccessPermissionId: permission })
+  const words = () => box().textContent
+  await show({}, [ben('EDIT')])
+  assert.match(words(), /Only you and people you add\./)
+  assert.doesNotMatch(words(), /Keep this slate to yourself/)
+  await show({}, [ben('NONE')])
+  assert.match(words(), /Keep this slate to yourself/, 'taken off again')
+})
