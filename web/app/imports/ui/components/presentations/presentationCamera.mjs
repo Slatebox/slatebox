@@ -134,9 +134,10 @@ function partFrame(step, frame, room, boxes, smallest) {
  * and never so far out that its title is narrower than titleMin. A closer frame stays on the title: it keeps the title
  * whole and starts at its top. A frame taller than the screen's room is cut to the room, from the title down. The
  * same frame when there is nothing to read. `middle` (a step whose deck writes no phone frame): the title stands in the
- * middle of the screen, also at the frame's side, unless that would cut a note the phone shows whole.
+ * middle of the screen, also at the frame's side, unless that would cut a note the phone shows whole. `fits`: the title
+ * is never wider than the screen, also on a phone narrower than titleMax.
  */
-export function readingFrame(step, frame, screen, boxes, fill = 0.94, { middle = false } = {}) {
+export function readingFrame(step, frame, screen, boxes, fill = 0.94, { middle = false, fits = false } = {}) {
   const reading = phoneReading(step, frame, boxes)
   if (!reading) return frame
   const room = { w: screen.w * fill, h: Math.max(1, screen.h - PHONE_READ.top - PHONE_READ.bottom) * fill }
@@ -144,7 +145,7 @@ export function readingFrame(step, frame, screen, boxes, fill = 0.94, { middle =
   if (drawn) return drawn
   let scale = Math.max(room.w / frame.width, PHONE_READ.bodyMin / reading.smallest)
   const title = reading.title?.box
-  if (title) scale = Math.min(Math.max(scale, PHONE_READ.titleMin / title.width), PHONE_READ.titleMax / title.width)
+  if (title) scale = Math.min(Math.max(scale, PHONE_READ.titleMin / title.width), (fits ? Math.min(PHONE_READ.titleMax, room.w) : PHONE_READ.titleMax) / title.width)
   const width = room.w / scale
   const height = Math.min(Math.max(frame.height, title ? title.height : 0), room.h / scale)
   const clampTo = (start, size, lo, span) => (size >= span ? lo + (span - size) / 2 : Math.min(Math.max(start, lo), lo + span - size))
@@ -167,8 +168,12 @@ export function readingFrame(step, frame, screen, boxes, fill = 0.94, { middle =
  * A step with no phone frame never cuts a note it is about on a phone: its box grows to hold the step's notes
  * (`boxes`: each note's box on the slate, by id; a note hidden on the step is not framed). A hand-written phone frame
  * is kept as written (a title or an overview stays big); the notes it leaves out are not lit there (litOnScreen).
+ * A step that fills the screen (camera.cover: a style's full-bleed opening and end) is fitted on a screen taller than it
+ * is wide, when its frame is wider than that: filling it would cut its sides off, and with them its title and the button.
  */
-export function stepForScreen(step, screen = {}, { boxes = null } = {}) {
+export function stepForScreen(written, screen = {}, { boxes = null } = {}) {
+  const cut = written?.camera?.cover && isTall(screen) && validBox(written.box) && written.box.width / written.box.height > screen.w / screen.h
+  const step = cut ? { ...written, camera: { ...written.camera, cover: false, fill: 0.94 } } : written
   if (!isPhone(screen) && !(step?.phone?.place && isTall(screen))) return step
   const phone = step?.phone && validBox(step.phone.box) ? step.phone : null
   if (phone) {
@@ -182,7 +187,7 @@ export function stepForScreen(step, screen = {}, { boxes = null } = {}) {
   // A poster labels its illustration in-place. Zooming a short heading to
   // the phone's title width can cut off the longer caption directly under it.
   if (step.camera?.fitFrame) return { ...step, box: held, camera: { ...step.camera, fill: 0.94, roll: 0 } }
-  const fitted = readingFrame(step, held, screen, boxes, 0.94, { middle: true })
+  const fitted = readingFrame(step, held, screen, boxes, 0.94, { middle: true, fits: cut })
   if (fitted === step.box) return step
   return { ...step, box: fitted, camera: { ...(step.camera || {}), fill: 0.94, roll: 0 } }
 }

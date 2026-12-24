@@ -4,9 +4,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { cameraFor } from 'slateboxjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { SWIPE, SWIPE_HELD, stepOf, swipeMove, viewAfter } from '../web/app/imports/ui/components/presentations/presentationSteps.mjs'
-import { litOnScreen, repeatsStep } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { litOnScreen, repeatsStep, stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { STYLES, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { PHONE_ASK_FROM, phoneAskShown } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
@@ -87,6 +89,37 @@ test('a cover on a phone lights its title group: the rest of the board around it
   for (const id of ['moat', 'wall-trusted', 'q-text', 'ck-pep']) assert.ok(!lit.includes(id), `${id} is dimmed on the cover`)
   // a wide screen lights the overview as the deck wrote it
   assert.equal(litOnScreen(cover, { w: 1440, h: 900 }, boxes), cover)
+})
+
+/** How much of `box` the player's camera has on the screen at a step, 0 to 1 (its turn left out). */
+function shareSeen(at, box, boxes, screen) {
+  const target = stepTarget(stepForScreen(at, screen, { boxes })), cam = cameraFor(target.bbox, screen, target)
+  const part = (from, size, middle, across, down = 0) => { const start = (from - middle) * cam.scale + across / 2 + down, long = size * cam.scale; return Math.max(0, Math.min(across, start + long) - Math.max(0, start)) / long }
+  return part(box.x, box.width, cam.cx, screen.w) * part(box.y, box.height, cam.cy, screen.h, cam.dy || 0)
+}
+
+test('a style that fills the screen with its opening and its end: held upright, the title and "Open the slate" are on it all the same', () => {
+  const words = ['Launch plan', 'Write the landing page text', 'Film a short demo video', 'Ask ten customers to try it', 'Fix the sign up form', 'Set the price for teams', 'Send the first newsletter', 'Look at the numbers weekly']
+  let buttons = 0
+  for (const style of Object.keys(STYLES)) for (const count of [4, 8]) for (const across of [4, 2]) {
+    const nodes = words.slice(0, count).map((text, i) => ({ options: { id: `n${i}`, text, fontSize: i ? 14 : 30, xPos: 100 + (i % across) * 260, yPos: 300 + Math.floor(i / across) * 170, width: 220, height: 110 }, relationships: { associations: [] } }))
+    const { slate, deck } = wearStyle(JSON.stringify({ options: { id: 's' }, nodes }), style, {}), all = (typeof slate === 'string' ? JSON.parse(slate) : slate).nodes
+    const { boxes } = slateNoteBoxes(all)
+    for (const at of deck.steps.filter((one) => one.camera?.cover)) {
+      // a wide screen is filled as before, by the very same step
+      assert.equal(stepForScreen(at, { w: 1440, h: 900 }, { boxes }), at)
+      // so is a frame that is no wider than the screen: filling it cuts nothing off at the sides
+      const upright = { ...at, box: { x: 0, y: 0, width: 200, height: 400 } }
+      assert.equal(stepForScreen(upright, { w: 768, h: 1024 }, { boxes }), upright)
+      const own = all.filter(({ options: o }) => at.own.includes(o.id) && String(o.text ?? '').trim())
+      buttons += own.filter(({ options: o }) => /^Open the slate/.test(o.text)).length
+      for (const screen of [PHONE, { w: 360, h: 740 }, { w: 768, h: 1024 }]) for (const { options: o } of own) {
+        const seen = shareSeen(at, boxes.get(o.id), boxes, screen)
+        assert.ok(seen > 0.99, `${style}, ${count} notes, ${across} across, ${at.layout} at ${screen.w}: ${Math.round(seen * 100)}% of "${o.text}"`)
+      }
+    }
+  }
+  assert.ok(buttons > 0, 'a style ends on a full screen with its button')
 })
 
 test('/library/<slug>/play names its item: the deck\'s title, words and share picture, canonical to the item page', () => {
