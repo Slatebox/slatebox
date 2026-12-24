@@ -11,7 +11,10 @@ import { boxOf, readPages } from './pages.mjs'
 const FONTS = FAMILIES.map(({ name }) => name)
 /** The slate's notes with operations on them; the ones handed in are not touched. */
 export function afterOps(nodes, ops) {
-  return applyPlanToJSON({ options: { id: 'shown' }, nodes: structuredClone(nodes) }, { message: 'Shown', operations: ops }, { fonts: FONTS }).slate.nodes
+  let slate = { options: { id: 'shown' }, nodes: structuredClone(nodes) }
+  // (one plan holds 50 operations: a longer change is several, act.mjs `plans`)
+  for (let i = 0; i < Math.max(ops.length, 1); i += 50) slate = applyPlanToJSON(slate, { message: 'Shown', operations: ops.slice(i, i + 50) }, { fonts: FONTS }).slate
+  return slate.nodes
 }
 
 // The canvas keeps this much around words, whatever their box's size (the engine's design/fit.ts ROOM), so a small copy's box is made

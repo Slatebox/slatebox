@@ -34,9 +34,9 @@ export async function designOn(kind, name, text) {
   const one = wordStarter(await loadStarter(name), kind, saidOf(text, NOW, kind)), nodes = slateOf(pagedPlans(one.starter, { first: one.page }).plans).nodes
   return { nodes, pages: readPages(nodes) }
 }
-/** The same page in another size, beside it. */
+/** The same page in another size, beside it (under a name of its own: a size the design has already is not made twice). */
 export function resized({ nodes, pages }, page, size) {
-  const out = runDesignAction('sizes', { sizes: [{ kind: size.id, name: size.name, page: pageChange(size), width: 0, height: 0 }] }, { slate: { nodes }, pages, target: { ids: [page.id], page: page.id } })
+  const out = runDesignAction('sizes', { sizes: [{ kind: size.id, name: `${size.name} again`, page: pageChange(size), width: 0, height: 0 }] }, { slate: { nodes }, pages, target: { ids: [page.id], page: page.id } })
   if (!out.ops) return { say: out.say }
   const { nodes: now } = applyPlanToJSON({ options: {}, nodes: structuredClone(nodes), associations: [] }, { message: 'Another size', operations: out.ops }, { requireMatches: true }).slate
   return { nodes: now, page: readPages(now).find(({ id }) => id === out.pages[0]) }

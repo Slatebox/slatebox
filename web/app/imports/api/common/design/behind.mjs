@@ -19,8 +19,16 @@ function ringsOf(name, a) {
   const all = numbers(a.points)
   return [Array.from({ length: Math.floor(all.length / 2) }, (_, i) => [all[i * 2], all[i * 2 + 1]])]
 }
+const spans = new WeakMap() // rings → [x0, y0, x1, y1], what they lie within
+function spanOf(rings) {
+  let span = spans.get(rings)
+  if (!span) { span = [Infinity, Infinity, -Infinity, -Infinity]; for (const ring of rings) for (const [x, y] of ring) { if (x < span[0]) span[0] = x; if (y < span[1]) span[1] = y; if (x > span[2]) span[2] = x; if (y > span[3]) span[3] = y } spans.set(rings, span) }
+  return span
+}
 /** Whether a point is inside rings, by the rule the shape fills by. */
 function inside(rings, [x, y], evenOdd) {
+  const [x0, y0, x1, y1] = spanOf(rings)
+  if (x < x0 || x > x1 || y < y0 || y > y1) return false
   let turns = 0, crossed = 0
   for (const ring of rings) for (let i = 0; i < ring.length; i += 1) {
     const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % ring.length]

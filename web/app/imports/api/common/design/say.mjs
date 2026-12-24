@@ -115,7 +115,7 @@ const SAYS = [
   say('brand', 'page', '(?:use|put|apply|add|match|make it match) (?:our|my|the team[\'’]?s) (?:brand|branding|brand kit|brand (?:colors?|fonts?)|colors and fonts)(?: (?:on|to) (?:it|this|the page|this page|(?<all>all of (?:them|it)|everything|every page|all (?:the )?pages)))?', ({ all }) => (all ? { all: true } : {})),
   say('colors', 'page', '(?:(?:try|show me|give me|i want|what about|how about) )?(?:some |a few )?(?:other|different|new|more) colou?rs?|change the colou?rs|(?:try|show me) (?:other|different) (?:palettes?|color schemes?)'),
   say('colors', 'page', `(?:make (?:${IT}|(?:the|this) ${PAGE_WORD}|the colou?rs) )?(?:${LITTLE} |much )?(?<feel>warmer|cozier|cooler|colder|brighter|livelier|calmer|softer|more colorful|darker)(?: colou?rs)?`, ({ feel }) => ({ feel: feelOf(feel) })),
-  say('colors', 'page', '(?:use|try|(?:make|change|turn|paint|colou?r) (?:it|this|this page|the (?:whole )?page)(?: (?:to|into|in))?|do it in|put it in) (?<list>[\\p{L}# ]+?(?:,? and [\\p{L}# ]+?)?)(?: colou?rs)?', ({ list }, _, whole) => { if (/^(?:mon|tues|wednes|thurs|fri|satur|sun)days?$/i.test(list) && /^(?:make|change|turn) /i.test(whole) && !/colou?rs?$/i.test(whole)) return null; const named = paletteNamed(list); const { asked } = colorsAsked(list); return named ? { palette: named.id } : asked.length && restIsColors(list, asked) ? { colors: asked.map(({ hex }) => hex) } : null }),
+  say('colors', 'page', '(?:use|try|(?:make|change|turn|paint|colou?r) (?:it|this|this page|the (?:whole )?page)(?: (?:to|into|in))?|do it in|put it in) (?<list>[\\p{L}# ]+?(?:,? and [\\p{L}# ]+?)?)(?: colou?rs)?', ({ list }, _, whole) => { if (/^(?:mon|tues|wednes|thurs|fri|satur|sun)days?$/i.test(list) && /^(?:make|change|turn) /i.test(whole) && !/colou?rs?$/i.test(whole)) return null; const named = paletteNamed(list); const { asked } = colorsAsked(list); return named ? { palette: named.id } : asked.length && restIsColors(list, asked) ? { colors: asked.map(({ hex }) => hex), said: list.trim().toLowerCase() } : null }),
   say('look', 'page', `(?:make (?:${IT}|(?:the|this) ${PAGE_WORD}) )?(?:${LITTLE} )?(?<feel>bolder|quieter|louder|simpler|plainer|cleaner|more (?:formal|playful|elegant|modern|serious|fun|festive|romantic|minimal|traditional|striking|dramatic)|less (?:formal|busy|serious|plain|loud))`, ({ feel }) => ({ feel: feel.toLowerCase() })),
   say('look', 'page', '(?:(?:try|show me|give me|i want) )?(?:a |some )?(?:other|another|different|new) (?:looks?|styles?|versions?|ideas?|layouts?)|(?:try|do) something (?:else|different)'),
   say('background', 'page', `(?:put (?:${IT}|the page) on|(?:make|change|set|turn|paint|colou?r) the (?:background|page|paper)(?: colou?r)?(?: to)?|use) (?:an? )?${COLOR}(?: (?:background|paper|page))?`, ({ color }, _, whole) => (/^use/i.test(whole) && !/(?:background|paper|page)$/i.test(whole) ? null : oneColor(color) && { color: oneColor(color).hex, said: color })),
@@ -125,6 +125,10 @@ const SAYS = [
   say('findPicture', 'page', '(?:find|look for|search for|get)(?: me| us)? (?:an? |some )?(?:picture|photo|image)s? (?:of|with|showing) (?<query>.{2,60})', ({ query }) => ({ query })),
   say('check', 'page', '(?:is (?:it|this|this page|the page|everything) (?:ready|ok|okay|good|right|fine)(?: (?:to (?:print|send|post|share|go)|for (?:print(?:ing)?|the printer)))?|check (?:it|this|this page|the page|the design|my design|for (?:problems|mistakes))|(?:is )?(?:anything|something) wrong(?: with (?:it|this))?|does everything fit|can (?:people|you|everyone) read (?:it|everything)|will (?:it|this) print (?:well|ok|okay|right))'),
   say('print', 'page', '(?:get|make) (?:it|this|this page|the page|them) (?:ready to print|ready for (?:the printer|print(?:ing)?)|print[- ]ready)|print (?:it|this|this page|them)|a (?:print|printer[\'’]?s) file', () => ({})),
+  // "print the A4", "is the poster ready to print?", "download the story"
+  say('check', 'page', '(?:is|check|look at) (?<onPage>the [^"“”]{2,30}?)(?: (?:ready|ok|okay)(?: (?:to (?:print|send|post|share|go)|for (?:print(?:ing)?|the printer)))?)?', ({ onPage }, _, whole) => (/^is /i.test(whole) && !/ (?:ready|ok|okay)(?: |$)/i.test(whole) ? null : { onPage })),
+  say('print', 'page', 'print (?<onPage>the [^"“”]{2,30}?)|(?:get|make) (?<onPage2>the [^"“”]{2,30}?) (?:ready to print|ready for (?:the printer|print(?:ing)?)|print[- ]ready)', ({ onPage, onPage2 }) => ({ onPage: onPage ?? onPage2 })),
+  say('download', 'page', '(?:download|export) (?<onPage>the [^"“”]{2,30}?)(?: (?:as|in|to) (?:an? )?(?<as>pdf|png|svg|picture|image|jpe?g|powerpoint|pptx))?', ({ onPage, as }) => ({ onPage, as: as ? (/pic|image|jpe?g/i.test(as) ? 'png' : /power/i.test(as) ? 'pptx' : as.toLowerCase()) : null })),
   say('print', 'page', '(?:print )?(?<n>two|three|four|six|eight|ten|twelve|\\d{1,2}) (?:on|to|per) (?:a|the|each|one) (?:sheet|page)', ({ n }) => ({ perSheet: NUM[n.toLowerCase()] ?? Number(n) })),
   say('download', 'page', '(?:send|give) (?:it to me|me (?:it|this|the page|the design))(?: (?:as|in) (?:an? )?(?<as>pdf|png|svg|picture|image|jpe?g|powerpoint|pptx))|(?:i need|(?:(?:can|could) i )?have|get me|give me) (?:it as )?an? (?<file>pdf|png|svg|jpe?g|powerpoint)(?: (?:of|for) (?:it|this|this page|the page|the design))?', ({ as, file }) => { const kind = (as ?? file).toLowerCase(); return { as: /pic|image|jpe?g/.test(kind) ? 'png' : /power/.test(kind) ? 'pptx' : kind } }),
   say('download', 'page', '(?:download|save|export|get) (?:it|this|this page|the page|the design|them)(?: (?:as|in|to) (?:an? )?(?<as>pdf|png|svg|picture|image|jpe?g|powerpoint|pptx))?', ({ as }, _, whole) => (/^(?:save|get)/i.test(whole) && !as ? null : { as: as ? (/pic|image|jpe?g/i.test(as) ? 'png' : /power/i.test(as) ? 'pptx' : as.toLowerCase()) : null })),
@@ -188,7 +192,7 @@ const SAYS = [
   say('textSize', 'words', `(?:make ${THING} |set ${THING.replace('thing', 'thing2')} (?:in|to|at) )?(?:size )?(?<size>\\d{1,3}(?:\\.\\d)?) ?(?<unit>pt|points?|px)?`, ({ thing, thing2, size, unit }, _, whole) => (unit || /^(?:size|make|set)/i.test(whole) ? { thing: thing ?? thing2, size: Number(size), unit: /^px$/i.test(unit ?? '') ? 'px' : unit ? 'pt' : null } : null)),
 
   // anything on a page
-  say('grow', 'any', `(?:make ${THING} )?(?<much>${LITTLE} )?(?<way>bigger|larger|smaller)(?: ${LITTLE})?`, ({ thing, way }, _, whole) => ({ thing, by: /small/i.test(way) ? 'smaller' : 'bigger', much: howMuch(whole) })),
+  say('grow', 'any', `(?:make ${THING} )?(?<much>${LITTLE} )?(?<way>bigger|larger|smaller)(?: ${LITTLE})?`, ({ thing, way }, _, whole) => ({ thing, by: /small/i.test(way) ? 'smaller' : 'bigger', much: howMuch(whole), ...(/^(?:all )?(?:of )?(?:the )?(?:words|text|letters|lettering)$/i.test(thing ?? '') && { all: true }) })),
   say('grow', 'any', `make ${THING} (?<times>twice|three times|half) (?:as (?:big|large)|the size)|(?:double|halve) (?:its|the) size|half the size|twice (?:as big|the size)`, ({ thing }, _, whole) => ({ thing, times: /three/i.test(whole) ? 3 : /twice|double/i.test(whole) ? 2 : 0.5 })),
   say('color', 'any', `(?:make|colou?r|paint|turn|change) ${THING}(?: to| into)? ${COLOR}`, ({ thing, color }) => { const one = oneColor(color); return DARKER.test(color) ? { thing, shift: color.toLowerCase() } : one && { thing, color: one.hex, said: color } }),
   say('color', 'any', `(?:${LITTLE} )?(?<shift>darker|lighter)`, ({ shift }) => ({ shift: shift.toLowerCase() })),
@@ -311,6 +315,18 @@ function styleSaid(how, no, thing) {
 const KINDS = { words: ['words', 'note'], photo: ['photo'], drawing: ['drawing', 'photo'], any: ['photo', 'drawing', 'words', 'note'], many: null }
 const pointed = (notes, page) => ({ ids: notes.map((o) => o.id), page: page?.id ?? null })
 
+/**
+ * Of several pages, the one somebody means who has selected none and named none: for a printer the design's page made for paper, before a
+ * post or a story, else the one in view. → { page, chose: 'paper' | 'view' }, for the reply to say so. Null: there is nothing to choose.
+ */
+function handedOver(row, { pages, selected, given = null, said }, here) {
+  // (a page Slatebox selected itself, as it came, was chosen by nobody)
+  if (pages.length < 2 || (selected?.page && !(selected.kind === 'page' && selected.page.id === given))) return null
+  const from = here ?? (setOf(pages, pages[0]).length === pages.length ? pages[0] : null)
+  if (!from) return null
+  const printed = row.id === 'print' || (row.id === 'check' && /(?<!\p{L})print/iu.test(said ?? '')), paper = printed && from.size.unit === 'px' ? setOf(pages, from).find(({ size }) => size.unit !== 'px') : null
+  return { page: paper ?? from, chose: paper ? 'paper' : 'view' }
+}
 /** The page a page's action is about: the selected one, the one in view, or the only one. */
 const pageOfCtx = ({ pages, selected, page }) => selected?.page ?? pages.find((one) => one.id === page) ?? (pages.length === 1 ? pages[0] : null)
 function whichPage(pages, which, here) {
@@ -340,11 +356,17 @@ function aboutOf(row, input, ctx) {
   }
   if (row.about === 'page') {
     const meant = pageSaid(ctx.said, ctx, page)
+    if (input.onPage) {
+      const kind = new RegExp(`^the ${PAGE_WORD}$`, 'i').test(input.onPage) ? meant : null, one = pageCalled(input.onPage, pages, page) ?? kind?.page
+      if (one) return { target: pointed([one.options], one) }
+      if (!kind) return null
+    }
     if (meant?.none && page) return { none: meant.none, target: pointed([page.options], page) }
     if (meant?.page) return { target: pointed([meant.page.options], meant.page) }
     if (meant?.several) return { ask: true, target: { ids: [], page: null } }
     // with a part of the page selected, "it" is that part, not its page
     if (selected && selected.kind !== 'page' && row.strict) return null
+    if (['check', 'print', 'download'].includes(row.id)) { const one = handedOver(row, ctx, page); if (one) return { target: pointed([one.page.options], one.page), chose: one.chose } }
     if (page) return { target: pointed([page.options], page) }
     return pages.length > 1 ? { ask: true, target: { ids: [], page: null } } : null
   }
@@ -505,7 +527,8 @@ export function readAsk(text, given = {}) {
     if (row.id === 'draw' && (DRAW_NOT.test(input.describe) || (/^paint/i.test(clean) && PAINTED.test(input.describe)))) continue
     const about = aboutOf(row, input, ctx)
     if (!about) continue
-    const { thing, ...rest } = input
+    const { thing, onPage, ...rest } = input // eslint-disable-line no-unused-vars
+    if (about.chose) rest.chose = about.chose
     if (row.id === 'remove' && pieceSaid(thing)) { rest.piece = pieceSaid(thing); const here = pageOfCtx(ctx), on = ctx.pages.find(({ id }) => id === about.target.page); if (here && on && here !== on) rest.page = spoken(on.name) }
     if (about.none) return { id: 'words', input: { none: about.none }, target: about.target }
     if (['found', 'facts'].includes(row.about) && about.target.page && !input.word) { const here = pageOfCtx(ctx), on = ctx.pages.find(({ id }) => id === about.target.page); if (here && on !== here) rest.page = spoken(on.name) }

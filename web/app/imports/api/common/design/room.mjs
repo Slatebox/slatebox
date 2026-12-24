@@ -61,11 +61,11 @@ const meets = (a, b, pad = 0) => a.x < b.x + b.width + pad && b.x < a.x + a.widt
 const across = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
 
 /** What words keep clear of at the edges of a page: a story keeps clear of what a phone draws over it, too. */
-function safeOf(page) {
-  const { box, options } = page, m = Math.min(box.width, box.height) * 0.045, tall = options.page?.safe === 'story' || (page.size.unit === 'px' && page.size.h / page.size.w > 1.7)
+export function safeOf(page) {
+  const { box, options, size } = page, m = Math.max(Math.min(box.width, box.height) * 0.045, (Number(options.page?.margin) || 0) * ({ in: 96, mm: 96 / 25.4 }[size?.unit] ?? 1)), tall = options.page?.safe === 'story' || (page.size.unit === 'px' && page.size.h / page.size.w > 1.7)
   return { x: box.x + m, y: box.y + (tall ? box.height * 0.13 : m), right: box.x + box.width - m, bottom: box.y + box.height * (tall ? 0.82 : 1) - (tall ? 0 : m) }
 }
-const SPOTS = [0.02, 0.18, 0.34, 0.5, 0.66, 0.82, 0.98].flatMap((x) => [0.05, 0.5, 0.95].map((y) => [x, y]))
+const SPOTS = [0.02, 0.18, 0.34, 0.5, 0.66, 0.82, 0.98].flatMap((x) => [0.05, 0.275, 0.5, 0.725, 0.95].map((y) => [x, y]))
 /** The colors behind a box, from the page and its drawings, or null where that cannot be known (a photo, a line drawn there). */
 function behind(page, box) {
   let seen = SPOTS.map(() => page.options.backgroundColor)
@@ -98,6 +98,19 @@ function readsAt(page, letters, ink, ground, share = 0.25) {
   const all = [...new Set(seen)]
   if (!/^#[0-9a-f]{6}$/i.test(ink ?? '')) return all.length === 1
   return all.every((color) => /^#[0-9a-f]{6}$/i.test(color ?? '') && contrast(ink, color) >= 4.2) && (all.length === 1 || all.every((color) => ground.has(color)))
+}
+
+const stood = new WeakMap() // page → how its words read where they stood
+/** Whether words that read where they stood read there still, with their letters grown or moved: { letters, ink, was, size }. */
+export function readsStill(page, { letters, was, ink, size }) {
+  if (!stood.has(page)) stood.set(page, new Map())
+  const key = `${was.x} ${was.y} ${was.width} ${was.height} ${ink}`, known = stood.get(page)
+  if (!known.has(key)) { const ground = new Set(behind(page, was) ?? []); known.set(key, { ground, share: [0.2, 0.05].find((one) => readsAt(page, was, ink, ground, one)) }) }
+  const { ground, share } = known.get(key)
+  if (share) return readsAt(page, letters, ink, ground, share)
+  // (on a photo, as before; beside a line somebody drew there, no nearer to it than a little)
+  const near = size * 0.2
+  return page.parts.some((o) => kindOf(o) === 'photo' && meets(boxOf(o), was)) || (letters.x >= was.x - near && letters.y >= was.y - near && letters.x + letters.width <= was.x + was.width + near && letters.y + letters.height <= was.y + was.height + near)
 }
 
 /** How many pieces of words stand on others, or off the page. */

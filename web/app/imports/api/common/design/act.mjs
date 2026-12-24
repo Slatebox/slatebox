@@ -18,7 +18,7 @@ import { boxOf, kindOf, optionsOf, readPages, setOf, spoken, sizeWords, stampPag
 import { refit } from './refit.mjs'
 import { CONTACT, bareContacts, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
-import { inkOf as lettersOf, lineOn, roomSaid, setterOf } from './room.mjs'
+import { inkOf as lettersOf, lineOn, readsStill, roomSaid, safeOf, setterOf } from './room.mjs'
 import { alone } from './alone.mjs'
 
 const MOST = 50
@@ -440,7 +440,7 @@ const ACTS = {
 
   size({ input, page, pages, nodes, newId }) {
     const mate = input.name && setOf(pages, page).find((one) => one.id !== page.id && same(one.name) === same(input.name))
-    if (mate) return { say: `There is a ${input.name.toLowerCase()} of it already, beside it. This page is still the ${spoken(page.name)}: say “a ${input.name.toLowerCase()} of this” for another one.` }
+    if (mate) return { say: `There is a ${input.name.toLowerCase()} of it already, beside it. This page is still the ${spoken(page.name)}: say “copy the ${input.name.toLowerCase()}” for another one.` }
     const size = input.turn
       ? ((input.turn === 'wide') === page.size.w > page.size.h ? null : inBox({ ...page.size, w: page.size.h, h: page.size.w }))
       : input.page ? inBox(input.page) : inBox(asPage(input))
@@ -457,13 +457,17 @@ const ACTS = {
       say: `${input.name ? `A ${input.name.toLowerCase()}, ` : ''}${sizeWords(size.page)}${input.name ? '' : ' now'}.${laid.moved ? ' The shape changed, so I laid the words out again.' : ''}${hits ? ' It stands beside your notes, where it has room.' : ''}`, ...(laid.moved && { lands: 'keep' }) }
   },
   sizes({ input, page, pages, nodes, newId }) {
-    if ((page.parts.length + 6) * input.sizes.length + 2 > MOST) return { say: `That is more than I can lay out in one step: this page has ${page.parts.length} parts. Ask for one of them at a time.` }
+    // (one of the kind and the size asked for is there already: a second would be the same page again)
+    const there = (one) => { const { width, height } = inBox(one.page ?? asPage(one)); return setOf(pages, page).some((mate) => same(mate.name) === same(one.name) && Math.abs(mate.box.width - width) < 1 && Math.abs(mate.box.height - height) < 1) }
+    const wanted = input.sizes.filter((one, i, all) => !there(one) && all.findIndex((other) => same(other.name) === same(one.name)) === i), had = input.sizes.filter(there).map(({ name }) => name.toLowerCase())
+    const already = had.length ? `There is ${listed(had.map((name) => `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`), 'and')} of it already` : ''
+    if (!wanted.length) return { say: `${already}. Say “copy the ${had[0]}” for another one.` }
     const ops = [...stampPage(page)], made = []
     const set = page.set ?? page.id
     if (!page.set) ops.push(update([page.id], { page: { set: {} } }))
     let after = { ...page, box: { ...page.box } }
     const taken = [...nodes]
-    for (const [i, one] of input.sizes.entries()) {
+    for (const [i, one] of wanted.entries()) {
       const size = inBox(one.page ?? asPage(one)), at = besidePage(taken, after, size)
       const ids = new Map([page.id, ...page.parts.map((o) => o.id)].map((id) => [id, newId()])), group = page.options.groupId ? newId() : undefined
       // (the order the notes are stacked in is the order their copies are named in)
@@ -476,8 +480,8 @@ const ACTS = {
       taken.push({ options: { id: ids.get(page.id), xPos: at.x, yPos: at.y, width: size.width, height: size.height } })
       made.push(ids.get(page.id))
     }
-    const names = input.sizes.map(({ name }) => `a ${name.toLowerCase()}`)
-    return { ops, pages: made, lands: 'keep', say: `${Cap(names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0])}, beside yours. The first page stays as it is.` }
+    const names = wanted.map(({ name }) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}`)
+    return { ops, pages: made, lands: 'keep', long: true, say: `${Cap(listed(names, 'and'))}, beside yours. ${already ? `${already}, so I left that. ` : ''}The first page stays as it is.` }
   },
   addPage({ input, page, pages, nodes, newId }) {
     if (input.about) return { agent: { does: 'addPage', about: input.about, back: input.back ?? false } }
@@ -582,9 +586,10 @@ const ACTS = {
     const names = input.like ? findFonts(input.like).map(({ name }) => name).filter((name) => name !== free[0].fontFamily && !(input.skip ?? []).includes(name)).slice(0, 3) : nearFonts(free[0].fontFamily, 3, input.skip)
     return { say: 'Three fonts, beside yours. Yours stays as it is until you choose.', takes: names.map((name) => ({ id: name, name, ops: [update(free.map((o) => o.id), { fontFamily: name })] })) }
   },
-  textSize({ input, notes, page }) {
+  textSize({ input, notes, page, pages }) {
     const free = open(notes).filter((o) => wordsOf(o))
     if (!free.length) return notes.length ? LOCKED : { say: 'Which words?' }
+    if (page && (input.all || free.length > 1) && allWords(page).every((o) => free.includes(o))) return everyWord({ input, page, pages, free: allWords(page).length ? allWords(page) : free })
     const now = Number(free[0].fontSize) || 14
     const by = input.size ? input.size / now : input.times ?? (input.by === 'smaller' ? 1 / shareOf(input) : shareOf(input))
     const next = round(within(now * by, 4, 500), !input.size && now >= 24 ? 0 : 1) // a big size is a whole number, as people say it
@@ -599,11 +604,7 @@ const ACTS = {
       if (grow <= 1.04) return { say: 'It is as big as this page has room for. Take something out, or give the page a larger size.' }
     } else if (page && grow > 1 && free.length > 1 && !input.size) { const least = 1.04; while (grow > least && crowded(free, page, grow)) grow -= 0.02; if (grow <= least) return { say: 'They are as big as this page has room for. Take something out, or give the page a larger size.' } }
     const most = grow < next / now - 0.001
-    return { ops: free.map((o) => {
-      const size = round(within((Number(o.fontSize) || 14) * grow, 4, 500), 1), box = grownBox(o, grow, page)
-      const height = round(Math.max(box.height * (grow > 1 ? grow : 1), size * 1.35)), wider = box.width > boxOf(o).width + 1
-      return update([o.id], { fontSize: size, ...offsetBy(o, grow), ...(wider && { x: round(box.x), width: round(box.width) }), ...(height > box.height + 1 && { height, y: round(box.y - (height - box.height) * UPWARD[way]) }) })
-    }).concat(way === 'push' ? under(free[0], page).map((o) => update([o.id], { y: round(boxOf(o).y + boxOf(free[0]).height * (grow - 1)) })) : []), say: most ? `${Cap(called(free))}: bigger, as far as the page has room.` : `${Cap(called(free))}: ${next > now ? 'bigger' : 'smaller'}, from ${now} to ${next}.`, slider: { label: ['Smaller', 'Bigger'], from: round(Math.max(4, now * 0.5)), to: round(now * 2.2), value: next, key: 'size', step: next > 40 ? 1 : 0.5, input: {} } }
+    return { ops: free.map((o) => update([o.id], grownTo(o, grow, page, way))).concat(way === 'push' ? under(free[0], page).map((o) => update([o.id], { y: round(boxOf(o).y + boxOf(free[0]).height * (grow - 1)) })) : []), say: most ? `${Cap(called(free))}: bigger, as far as the page has room.` : `${Cap(called(free))}: ${next > now ? 'bigger' : 'smaller'}, from ${now} to ${next}.`, slider: { label: ['Smaller', 'Bigger'], from: round(Math.max(4, now * 0.5)), to: round(now * 2.2), value: next, key: 'size', step: next > 40 ? 1 : 0.5, input: {} } }
   },
   textStyle({ input, notes }) {
     const free = open(notes)
@@ -640,7 +641,7 @@ const ACTS = {
   },
   colors({ input, page }) {
     const palette = input.palette ? paletteNamed(input.palette) : input.colors ? fromColors(input.colors, page) : null
-    if (palette) { const ops = repaint(page, palette); return ops.length ? { ops: ops.slice(0, MOST), say: `${palette.name ? `${palette.name} colors` : 'In your colors'} now. Photos keep their own.` } : { say: 'It has those colors already.' } }
+    if (palette) { const ops = repaint(page, palette); return ops.length ? { ops: ops.slice(0, MOST), say: `${palette.name ? `${palette.name} colors` : colorsSaid(input)} now. Photos keep their own.` } : { say: 'It has those colors already.' } }
     const takes = threePalettes(page, { feel: input.feel ?? null, skip: input.skip ?? [] }).map((one) => ({ id: one.id, name: one.name, ops: repaint(page, one).slice(0, MOST) })).filter(({ ops }) => ops.length)
     return { takes, say: `${takes.length === 3 ? 'Three' : 'These'}, beside yours. Yours stays as it is until you choose.` }
   },
@@ -810,9 +811,10 @@ const ACTS = {
     return { ops: [{ kind: 'delete_nodes', target: { ids: free.map((o) => o.id) } }], say: `${dish ? `${quoted(wordsOf(dish))} with its price` : Cap(called(free))} ${dish || free.length === 1 ? 'is' : 'are'} gone.${stays}`, ...(named && { lands: 'keep' }) }
   },
 
-  check: ({ page }) => ({ card: 'check', props: { page: page.id } }),
-  download: ({ input, page }) => ({ card: 'download', props: { page: page.id, ...(input.as && { format: input.as }) } }),
-  print: ({ input, page }) => ({ card: 'download', props: { page: page.id, format: 'pdf', print: true, ...(input.perSheet && { perSheet: input.perSheet }) } }),
+  // chose: which page nobody named was taken, for the reply to say (say.mjs handedOver)
+  check: ({ input, page }) => ({ card: 'check', chose: input.chose, props: { page: page.id } }),
+  download: ({ input, page }) => ({ card: 'download', chose: input.chose, props: { page: page.id, ...(input.as && { format: input.as }) } }),
+  print: ({ input, page }) => ({ card: 'download', chose: input.chose, props: { page: page.id, format: 'pdf', print: true, ...(input.perSheet && { perSheet: input.perSheet }) } }),
   share: ({ input }) => ({ card: 'share', props: { ...(input.anyone && { anyone: true }) } }),
   present: ({ page, pages }) => ({ card: 'present', props: { pages: setOf(pages, page).map(({ id }) => id) } }),
   sendOut: ({ input, page }) => ({ card: 'send', props: { page: page.id, to: input.to ?? 'Canva' } }),
@@ -878,12 +880,110 @@ function letters(o) {
   const height = Math.max(1, Math.min(box.height, rows * line) - line * 0.2), room = Math.max(0, box.height - height)
   return { ...box, y: box.y + (o.textYAlign === 'top' ? 0 : o.textYAlign === 'bottom' ? room : room / 2) + (Number(o.textOffset?.y) || 0), height }
 }
+// (a badge is a shape of its own size, and its words are set to it)
+const allWords = (page) => open(page.parts).filter((o) => kindOf(o) === 'words' && !filled(o))
+/** "Make the words bigger": all of them, on every page of the design, each page as far as it has room inside its own margin. */
+function everyWord({ input, page, pages, free }) {
+  const first = Number(free[0].fontSize) || 14, by = input.size ? input.size / first : input.times ?? (input.by === 'smaller' ? 1 / shareOf(input) : shareOf(input)), ops = [], done = [], full = []
+  let least = by, value = first
+  for (const one of [page, ...setOf(pages, page).filter(({ id }) => id !== page.id)]) {
+    const words = one === page ? free : allWords(one)
+    if (!words.length) continue
+    const grown = largerOn(one, words, by)
+    if (!grown.size) { full.push(one); continue }
+    for (const [o, { changes, grow }] of grown) { ops.push(update([o.id], changes)); if (o === free[0]) value = round(first * grow) }
+    least = Math.min(least, grown.size < words.length ? 1 : Math.min(...[...grown.values()].map(({ grow }) => grow)))
+    done.push(one)
+  }
+  const on = (list) => listed(list.map(sizedShort)), larger = by > 1
+  if (!done.length) return { say: `They are as big as ${full.length > 1 ? 'these pages have' : 'this page has'} room for. Take something out, or give the page a larger size.` }
+  const say = `The words are ${larger ? 'bigger' : 'smaller'}${done.length + full.length > 1 ? ` on the ${on(done)}` : ''}${larger && least < by - 0.001 ? `, as far as ${done.length > 1 ? 'each page' : full.length ? 'it' : 'the page'} has room` : ''}.${full.length ? ` The ${on(full)} ${full.length > 1 ? 'have' : 'has'} no room for bigger ones, so ${full.length > 1 ? 'they stay as they are' : 'it stays as it is'}.` : ''}`
+  return { ops, say, long: true, ...(done.includes(page) && { slider: { label: ['Smaller', 'Bigger'], from: round(Math.max(4, first * 0.5)), to: round(first * 2.2), value, key: 'size', step: value > 40 ? 1 : 0.5, input: { all: true } } }) }
+}
+/** The words of a page made larger (or smaller): all alike as far as they fit, then those of one size with more room, together. → Map: note → { grow, changes } */
+function largerOn(page, words, by) {
+  const grows = new Map(words.map((o) => [o, by]))
+  if (by <= 1) return new Map(words.map((o) => [o, { grow: by, changes: grownTo(o, by, page) }]))
+  let best = null
+  // the most that fits, found by halves
+  const most = (list, least) => {
+    let low = least, high = by, grow = by
+    for (let i = 0; i < 6; i += 1) {
+      for (const o of list) grows.set(o, grow)
+      const laid = spread(page, grows)
+      if (laid) { best = laid; low = grow; if (grow === by) return } else high = grow
+      grow = (low + high) / 2
+    }
+    for (const o of list) grows.set(o, low)
+  }
+  most(words, 1)
+  const all = grows.get(words[0]), sizes = [...new Set(words.map((o) => Number(o.fontSize) || 14))].sort((a, b) => a - b)
+  if (all < by) for (const size of sizes) most(words.filter((o) => (Number(o.fontSize) || 14) === size), all)
+  // (less than a twentieth more is nothing anybody sees)
+  return best && Math.max(...grows.values()) >= 1.05 ? new Map(words.map((o) => [o, { grow: grows.get(o), changes: best.get(o) }])) : new Map()
+}
+/** Where the letters are, by a box they are known to fit: when they seem to need more lines than it is high, it is their width that is judged too large. */
+function lettersAt(o) {
+  const ink = lettersOf(o), box = boxOf(o), high = (Number(o.fontSize) || 14) * (Number(o.lineHeight) || 1.3)
+  if (ink.height < high || ink.height < box.height * 1.15 || String(o.text).split('\n').length * high > ink.height) return ink
+  const more = box.width, wide = lettersOf(o, { ...box, x: box.x - more * ({ left: 0, right: 1 }[o.textXAlign] ?? 0.5), width: box.width + more }), width = Math.min(wide.width, box.width - 14)
+  return { ...wide, x: o.textXAlign === 'right' ? wide.x + wide.width - width : o.textXAlign === 'left' ? wide.x : wide.x + (wide.width - width) / 2, width }
+}
+/**
+ * Words at new sizes. Lines that stand close together or side by side are one block, which grows as one; blocks that would run into each
+ * other move apart, down and then up. → Map: note → changes, or null: no room
+ */
+function spread(page, grows) {
+  const all = page.parts.filter((o) => wordsOf(o)), was = all.map((o) => lettersAt(o)), safe = safeOf(page), foot = (box) => box.y + box.height, size = (i) => Number(all[i].fontSize) || 14
+  const next = all.map((o) => (grows.has(o) ? grownTo(o, grows.get(o), page) : {})), now = all.map((o, i) => lettersAt(withBox(o, next[i]))), d = all.map(() => 0), free = all.map((_, i) => i).filter((i) => grows.has(all[i]))
+  // (a line that would break where it did not)
+  if (free.some((i) => { const from = boxOf(all[i]).width, to = next[i].width ?? from; return to < from * grows.get(all[i]) * 0.99 && now[i].width * 1.06 + 14 > to })) return null
+  const put = (list, by) => { for (const i of list) { d[i] += by; now[i] = { ...now[i], y: now[i].y + by } } }
+  const blocks = []
+  for (const i of [...free].sort((p, q) => was[p].y - was[q].y)) { const block = blocks.at(-1); if (block && was[i].y < Math.max(...block.map((k) => foot(was[k]) + Math.min(size(k), size(i)) * 0.7))) block.push(i); else blocks.push([i]) }
+  for (const block of blocks) {
+    const top = Math.min(...block.map((i) => was[i].y)), middle = (top + Math.max(...block.map((i) => foot(was[i])))) / 2, by = Math.max(...block.map((i) => grows.get(all[i])))
+    for (const i of block) { const at = was[i].y + was[i].height / 2; put([i], middle + (at - middle) * by - now[i].y - now[i].height / 2) }
+  }
+  // (blocks keep half of the space there was between them)
+  const gap = (above, under_) => { const had = was[under_].y - foot(was[above]); return Math.min(had, Math.max(air(all[above]), air(all[under_]), had * 0.55)) }, beside = (i, k) => across(now[i], now[k]) || across(was[i], was[k])
+  blocks.forEach((block, n) => { const need = Math.max(0, ...block.map((i) => Math.min(was[i].y, safe.y + size(i) * 0.09) - now[i].y), ...block.flatMap((i) => blocks.slice(0, n).flat().filter((k) => beside(i, k)).map((k) => foot(now[k]) + gap(k, i) - now[i].y))); if (need > 0) put(block, need) })
+  blocks.toReversed().forEach((block, m) => { const over = Math.max(0, ...block.flatMap((i) => [foot(now[i]) - Math.max(safe.bottom - size(i) * 0.1, foot(was[i])), ...blocks.slice(blocks.length - m).flat().filter((k) => beside(i, k)).map((k) => foot(now[i]) + gap(i, k) - now[k].y)])); if (over > 0) put(block, -over) })
+  if (misplaced(free.map((i) => all[i]), all, was, now, page)) return null
+  return new Map(free.map((i) => [all[i], { ...next[i], ...(Math.abs(d[i]) > 0.5 && { y: round((next[i].y ?? boxOf(all[i]).y) + d[i]) }) }]))
+}
+/** A note with changes on it, its place said both ways a note may say it. */
+const withBox = (o, { x, y, ...changes }) => ({ ...o, ...changes, ...(x !== undefined && { x, xPos: x }), ...(y !== undefined && { y, yPos: y }) })
+const sizedShort = ({ name }) => spoken(name).replace(/^letter(?=$| )/, 'Letter page')
+/** What a piece of words becomes when its letters grow. */
+function grownTo(o, asked, page, way = 'middle') {
+  const grow = Math.min(asked, Math.max(1, 500 / (Number(o.fontSize) || 14)))
+  const size = round(within((Number(o.fontSize) || 14) * grow, 4, 500), 1), box = grownBox(o, grow, page)
+  const height = round(Math.max(box.height * (grow > 1 ? grow : 1), size * 1.35)), wider = box.width > boxOf(o).width + 1
+  return { fontSize: size, ...offsetBy(o, grow), ...(wider && { x: round(box.x), width: round(box.width) }), ...(height > box.height + 1 && { height, y: round(box.y - (height - box.height) * UPWARD[way]) }) }
+}
+const air = (o) => (Number(o.fontSize) || 14) * 0.25
+const across = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
+/** Whether letters that grew are nearer to the edge than the page's margin and than they were, on other words, or on a color they cannot be read on. */
+function misplaced(free, words, was, now, page) {
+  const safe = safeOf(page), past = (a) => [safe.x - a.x, safe.y - a.y, a.x + a.width - safe.right, a.y + a.height - safe.bottom]
+  // (how wide letters are is near, not exact: larger ones keep a little more off the edge)
+  const wide = (i) => (now[i].width > was[i].width + 0.5 ? { ...now[i], x: now[i].x - (words[i].textXAlign === 'left' ? 0 : now[i].width * 0.03), width: now[i].width * 1.06 } : now[i])
+  return words.some((o, i) => free.includes(o) && (past(wide(i)).some((d, side) => d > -0.08 * (Number(o.fontSize) || 14) && d > past(was[i])[side] + 0.25)
+    // (two lines keep a little air between them, or as much as they had)
+    || words.some((_, k) => k !== i && meets({ ...now[i], y: now[i].y - air(o), height: now[i].height + 2 * air(o) }, now[k]) && deep(now[i], now[k]) > Math.max(-air(o), across(was[i], was[k]) ? deep(was[i], was[k]) : -air(o)) + 1)))
+    || words.some((o, i) => free.includes(o) && !readsStill(page, { letters: now[i], was: was[i], ink: inkOf(o), size: Number(o.fontSize) || 14 }))
+}
+function outgrown(free, words, grow, page, way) {
+  const was = words.map((o) => lettersAt(o))
+  return misplaced(free, words, was, words.map((o, i) => (free.includes(o) ? lettersAt(withBox(o, grownTo(o, grow, page, way))) : was[i])), page)
+}
 /** A piece of words' box when they grow: wider by as much, from the side they stand on, as far as the page goes; else a line would break, or be drawn small again. */
 function grownBox(o, grow, page) {
   const box = boxOf(o)
   if (!page || grow <= 1 || o.rotate?.rotationAngle || o.rotationAngle) return box
-  // (one set from the left grows to the right, so only as far as the page goes on that side)
-  const side = o.textXAlign, room = side === 'left' ? page.box.x + page.box.width - box.x : side === 'right' ? box.x + box.width - page.box.x : page.box.width
+  // (one set from the left grows to the right, so only as far as the page goes on that side, inside its margin: a box keeps 7 about its words)
+  const side = o.textXAlign, safe = safeOf(page), room = side === 'left' ? safe.right + 7 - box.x : side === 'right' ? box.x + box.width - safe.x + 7 : page.box.width
   const width = Math.min(box.width * grow, Math.max(box.width, room)), more = width - box.width
   const x = box.x - (side === 'left' ? 0 : side === 'right' ? more : more / 2)
   return { ...box, width, x: within(x, Math.min(box.x, page.box.x), Math.max(box.x, page.box.x + page.box.width - width)) }
@@ -907,6 +1007,7 @@ function crowded(free, page, grow, way = 'middle') {
   }
   const was = words.map((o) => ink(o, 1)), now = words.map((o) => ink(o, grow)), clear = page.box.height * 0.025, head = page.box.y + clear, foot = page.box.y + page.box.height - clear
   return now.some((a, i) => ((ids.has(words[i].id) || pushed?.has(words[i].id)) && ((a.y < head && a.y < was[i].y - 1) || (a.over && !was[i].over) || (a.y + a.height > foot && was[i].y + was[i].height <= foot))) || now.some((b, k) => k > i && (ids.has(words[i].id) || ids.has(words[k].id)) && meets(a, b) && deep(a, b) > (meets(was[i], was[k]) ? deep(was[i], was[k]) : 0) + 1.5))
+    || (grow > 1 && way !== 'push' && outgrown(free, words, grow, page, way))
 }
 const VEIL = 'Color over the photo'
 const isVeil = (o) => o.partName === VEIL
@@ -968,6 +1069,13 @@ export function colorWord(hex) {
   return light < 0.28 ? `Dark ${name.toLowerCase()}` : light > 0.75 ? `Light ${name.toLowerCase()}` : name
 }
 
+/** The colors somebody asked for, by the words they said: "Blue", "Dark green and cream". */
+function colorsSaid({ said, colors }) {
+  if (said && !said.includes('#')) return Cap(said)
+  const names = [...new Set(colors.map((hex) => colorWord(hex).toLowerCase()))]
+  return Cap(names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0])
+}
+
 let made = 0
 const freshId = () => globalThis.crypto?.randomUUID?.() ?? `design-${Date.now().toString(36)}-${(made += 1)}`
 const PAGE_ACTS = new Set(['size', 'sizes', 'addPage', 'copyPage', 'removePage', 'pageOrder', 'addWords', 'colors', 'look', 'brand', 'background', 'check', 'download', 'print', 'sendOut', 'present', 'ownPhoto'])
@@ -1006,6 +1114,8 @@ export function act(id, input = {}, { slate, target = null, named = false, newId
   if (!PAGE_ACTS.has(id) && !NO_NOTE.has(id) && !notes.length && !input.clock) return { ask: 'Which one? Select it on the slate.', choices: [] }
   const out = id === 'lock' ? run({ input, nodes, pages, page, notes, named, newId, ...ctx }) : withoutLocked(run({ input, nodes, pages, page, notes, named, newId, ...ctx }), nodes, ['colors', 'background', 'look', 'brand'].includes(id) && lockedOn(page).length > 0)
   // a photo that fills a frame only looks right once the page is one the canvas knows; `design` needs it too
+  // (a page laid out again, or its words made larger, may take several plans: still one step to undo)
+  if (out?.long && out.ops?.length > MOST && out.ops.length <= MOST * 6) return { ...out, plans: Array.from({ length: Math.ceil(out.ops.length / MOST) }, (_, i) => out.ops.slice(i * MOST, (i + 1) * MOST)) }
   return out && out.ops?.length > MOST ? { say: 'That is more than one step. Ask for a part of it at a time.' } : out
 }
 export default ACTS

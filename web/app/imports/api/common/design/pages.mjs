@@ -138,6 +138,12 @@ const CONTACT = /\S+@\S+\.\S+|\bwww\.|\b\S+\.(?:com|org|net|co|io)\b|\+?\d[\d\s(
 /** A page's name in a sentence: "the story", "the A4", "the back for Europe". */
 export const spoken = (name) => String(name).toLowerCase().replace(/^a\d$/, (paper) => paper.toUpperCase()).replace(/^(?:wide|square|tall)$/, '$& page').replace(/, (\p{L})(.*)$/u, (_, first, rest) => ` for ${first.toUpperCase()}${rest}`)
 
+/** A page as a reply names it, by its size: "the poster, 18 x 24 in", "the A4", "the Letter page, 8.5 x 11 in". */
+export function pageSized({ name, size }) {
+  const said = sizeWords(size), own = spoken(name)
+  return said.toLowerCase().startsWith(own.toLowerCase()) ? `the ${said}` : `the ${own.replace(/^letter(?=,|$| )/, 'Letter page')}, ${said}`
+}
+
 /**
  * The parts of a page some words mean ("the names", "the date", "the photo", "the bird"), or [] when none is meant for
  * sure. page: readPages'. More than one comes back only for words that mean several ("the small words", "the photos").
