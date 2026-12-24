@@ -23,15 +23,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 ### Added
 
 - **A grid in 3D.** While you work in 3D, quiet lines on the floor and on the two walls behind your notes show where each note stands
-  and how high, with numbers in the slate's own unit. Turn it off under **Look from**, **Grid**. Presentations, pictures and files don't
-  have it.
+  and how high, with numbers in the slate's own unit. From the **Side** and the **Front** the numbers are those of the note you choose or
+  hold. Turn it off under **Look from**, **Grid**. Presentations, pictures and files don't have it.
 
 ### Fixed
 
 - **A note you double-click in 3D opens in the middle of the screen in 2D,** close enough to read and clear of the bars, the
   conversation and a phone's keyboard. You can type at once: no letter is lost while the view settles.
+- **A double tap in 3D opens the note, wherever its card comes up.** On a phone the second tap could land on the card and change how thick
+  the note is.
 - **Moving notes in 3D is steady from every side.** The note you drag stays under your hand and is no longer cut open, and it is as high
-  as its number, whatever is beside it. Look from the **Side** or the **Front** and drag up to raise it, with the height beside it.
+  as its number, whatever is beside it. Look from the **Side** or the **Front** and drag up to raise it, with the height beside it. Other
+  notes stay as high and as thick as they were, unless you push a larger note under them.
+- **Notes of the same height no longer flicker where they overlap in 3D,** and a raised note has no shade around it in the air.
+- **Look from** has room for all its lines on a phone held sideways.
 
 ## [2.71.0] - 2026-12-24
 

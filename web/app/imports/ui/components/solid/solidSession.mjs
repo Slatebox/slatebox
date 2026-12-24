@@ -237,7 +237,7 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
     asItIs()
     const writes = Boolean(note && write && editable && v2.getNode?.(note)?.canEditTextInline?.())
     const frame = note ? onNote(note, writes) : asLeft()
-    if (note) { holdKeyboard(); place(frame); if (writes) write(note) }
+    if (note) { holdKeyboard(); place(frame); if (writes) try { write(note) } catch (error) { console.warn('The words of the note did not open.', error) } }
     if (root && shown && !dark) {
       // A camera that cannot be moved (the graphics are lost on the way) must not keep anyone in 3D.
       try { await view.shot({ frame, turn: 0, tilt: 0, rise: 0, lens: 0, spread: 0 }, { ms: still ? 0 : note ? NOTE_MS : BACK_MS }) } catch { /* 2D is drawn at the same place all the same */ }

@@ -14,6 +14,7 @@ import '../stylebar/bar.css'
 import './solid.css'
 import { carryOut, solidEngine } from './here.mjs'
 import { openSession } from './solidSession.mjs'
+import { letSecondTapThrough } from './secondTap.mjs'
 import { gridOn, keepGrid } from './gridKept.mjs'
 import SolidCard from './SolidCard'
 import SolidSize, { SizeSheet } from './SolidSize'
@@ -85,6 +86,7 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
     }
     const hear = {
       onSettled: arrived,
+      onSelect: (ids) => { if (ids.length) letSecondTapThrough(stage.current) },
       onKnown: setKnown,
       onProblem: (code, error) => {
         if (code === 'no_webgl' || code === 'context_lost') { document.documentElement.dataset.sbSolid = 'open'; setPicture(true); setSaid('This browser shows 3D as a picture, without the words.'); arrived() }

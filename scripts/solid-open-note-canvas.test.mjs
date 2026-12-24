@@ -38,6 +38,7 @@ async function open(t, { width = 1200, height = 800, touch = false, calm = false
     window.solid = async () => {
       window.left = 0 // the stays that are over
       window.session = openSession({ host: document.getElementById('solid'), slate, mount: mountSolidView, engine: worker, run: async () => {}, editable: true, phone, hear: {
+        onSelect: (ids) => window.chosen?.(ids),
         onOpenIn2D: (note) => window.session.leave({ note, write: (id) => slate.getNode(id).editor.startInline({ preventScroll: true }) }).then(() => { window.left += 1 }),
       } })
       await rests()
@@ -103,6 +104,64 @@ test('on a phone, tapped twice: over the keyboard to come, and the finger does n
   const there = await now(page, 'raised')
   assert.ok(close(there.x, 195) && there.y > 100 && there.y < 780 - 400, JSON.stringify(there))
   assert.ok(there.zoom >= 0.6 && there.keyboard === 'sb-inline-editor' && there.text === 'raised', JSON.stringify(there))
+  assert.deepEqual(broke, [])
+})
+
+test('a second tap that lands on the card the first one brought up is the note’s, and moves nothing on the card', { timeout: 120000, skip: !chromium && 'playwright is not installed' }, async (t) => {
+  const { page, broke } = await open(t, { width: 390, height: 780, touch: true, calm: true })
+  // The stage as SolidStage has it: the view, and the note's card at a phone's foot once a note is chosen.
+  await page.addStyleTag({ url: '/app/imports/ui/components/solid/solid.css' })
+  await page.evaluate(async () => {
+    const { letSecondTapThrough } = await import('/app/imports/ui/components/solid/secondTap.mjs'), host = document.getElementById('solid'), stage = document.createElement('div')
+    stage.className = 'sb-solid-stage'
+    stage.dataset.phone = ''
+    host.replaceWith(stage)
+    host.className = 'sb-solid-host'
+    stage.append(host)
+    window.chosen = (ids) => {
+      if (ids.length) letSecondTapThrough(stage)
+      document.querySelector('.sb-solid-foot')?.remove()
+      if (ids.length) requestAnimationFrame(() => stage.insertAdjacentHTML('beforeend', '<div class="sb-solid-foot" style="height:600px"><input type="range" min="0" max="120" value="40" style="width:100%;height:100%;margin:0" /></div>'))
+    }
+  })
+  const slider = () => page.evaluate(() => { const box = document.querySelector('.sb-solid-foot input')?.getBoundingClientRect(); return box && { value: document.querySelector('.sb-solid-foot input').value, left: box.left, top: box.top, right: box.right, bottom: box.bottom } })
+  await page.evaluate(() => window.solid())
+  // One after the other as a slow hand taps, and not on the same pixel.
+  for (const [wait, off] of [[90, 0], [200, 6], [400, 16]]) {
+    const spot = await find(page, 'raised')
+    await page.touchscreen.tap(spot.x, spot.y)
+    await page.waitForTimeout(wait)
+    const under = await slider()
+    assert.ok(under && under.left < spot.x && under.right > spot.x + off && under.top < spot.y && under.bottom > spot.y, 'the card is over the note: ' + JSON.stringify([under, spot]))
+    await page.touchscreen.tap(spot.x + off, spot.y)
+    assert.equal((await slider()).value, '40', `the slider after ${wait} ms`)
+    await page.waitForFunction(() => window.left === 1, null, { timeout: 10000 })
+    assert.equal((await now(page, 'raised')).text, 'raised', `its words are open after ${wait} ms`)
+    await page.evaluate(() => { document.querySelector('.sb-inline-editor')?.blur(); document.querySelector('.sb-solid-foot')?.remove() })
+    await page.evaluate(() => window.solid())
+  }
+  // One tap alone: the keyboard has the card at once, a finger a moment later.
+  const spot = await find(page, 'raised')
+  await page.touchscreen.tap(spot.x, spot.y)
+  await page.waitForSelector('.sb-solid-foot')
+  await page.focus('.sb-solid-foot input')
+  await page.keyboard.press('ArrowRight')
+  assert.equal((await slider()).value, '41')
+  await page.waitForTimeout(700)
+  await page.touchscreen.tap(330, 500)
+  assert.ok(Number((await slider()).value) > 80, 'the card answers a finger again')
+  assert.equal(await page.evaluate(() => window.left), 0)
+  assert.deepEqual(broke, [])
+})
+
+test('words that do not open keep nobody in 3D', { timeout: 120000, skip: !chromium && 'playwright is not installed' }, async (t) => {
+  const { page, broke } = await open(t, { calm: true })
+  await page.evaluate(() => { window.slate.getNode('raised').editor.startInline = () => { throw new Error('no words') }; return window.solid() })
+  const spot = await find(page, 'raised')
+  await page.mouse.dblclick(spot.x, spot.y)
+  await page.waitForFunction(() => window.left === 1, null, { timeout: 10000 })
+  const there = await now(page, 'raised')
+  assert.ok(close(there.x, 600) && close(there.y, 400), JSON.stringify(there))
   assert.deepEqual(broke, [])
 })
 

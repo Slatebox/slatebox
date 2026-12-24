@@ -5,6 +5,8 @@
 html[data-sb-solid] .sb-solid-host { pointer-events: auto; }
 /* The cards come once the camera rests, and are gone before it moves again. */
 .sb-solid-stage > :not(.sb-solid-host) { pointer-events: auto; animation: sb-solid-in 140ms ease-out; }
+/* Just after a note was pressed its card may be under the finger: the second press is the note's (secondTap.mjs). */
+.sb-solid-stage[data-tapped] > :is(.sb-solid-side-card, .sb-solid-foot) { pointer-events: none; }
 @keyframes sb-solid-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sb-solid-stage > :not(.sb-solid-host) { animation: none; } }
 .sb-solid-stage h2 { margin: 0; font: 700 15px/1.35 'Manrope', system-ui, sans-serif; }
@@ -127,6 +129,11 @@ html:not([data-sb-solid]) .sb-solid-views { display: none; }
 .sb-solid-switch[data-phone] .sb-solid-tool svg { width: 21px; height: 21px; }
 .sb-solid-switch[data-phone] .sb-solid-menu { left: auto; right: calc(100% + 10px); bottom: 0; }
 .sb-solid-switch[data-phone] .sb-solid-menu.sb-solid-menu button { height: 44px; }
+/* A phone held sideways has no room over the button for a list of five. */
+@media (max-height: 480px) {
+  .sb-solid-switch[data-phone] .sb-solid-menu { bottom: -42px; grid-template-columns: repeat(2, minmax(96px, 1fr)); }
+  .sb-solid-switch[data-phone] .sb-solid-menu [role='menuitemcheckbox'] { grid-column: 1 / -1; }
+}
 .sb-solid-switch:not([data-phone]) .sb-solid-views + .sb-solid-sides { margin-left: 4px; }
 
 /* The picture, where there is no WebGL2 */
