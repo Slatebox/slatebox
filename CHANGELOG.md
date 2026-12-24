@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.70.20] - 2026-12-24
+
+### Highlights
+
+#### Fixed
 
 - **What you are writing as you are signed out, or as your right to edit ends, is kept whole.** The words on a board's card are
   kept as well, as a note of their own.
@@ -29,6 +33,27 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - The Leave team window says that the slates made in the team, private ones too, go to its owner; afterwards it says "You left" and the team's name.
 - Someone who isn't in a team can be invited again, also where people can be in one team only.
 - The link in an invitation mail asks you to sign in first and then shows your invitation, also after "Forgot password?".
+
+### Fixed
+
+- **presentations:** speaker notes stay with their step when its notes change ([6410a202](https://github.com/Slatebox/slatebox/commit/6410a202dc2cbd6b429b60449abcfb860bd10e4a))
+- **teams:** removing someone from a team keeps their account ([995fb48e](https://github.com/Slatebox/slatebox/commit/995fb48e551eb2bb8f1d9dabf4c4bccf70fafd06))
+- **teams:** directory accounts count as used once signed in; leave window words ([9a8fb04a](https://github.com/Slatebox/slatebox/commit/9a8fb04a6ece3bf55843b3dfadb903849aba739f))
+- **teams:** a removal deletes an account only when nobody ever used it ([aa618c9d](https://github.com/Slatebox/slatebox/commit/aa618c9d967b30d10d2f454a8ea5637492e112bf))
+- **teams:** someone in no team can be invited again ([8cf58c43](https://github.com/Slatebox/slatebox/commit/8cf58c439195f09cb9c3ab6dc0c80c317c188234))
+- **teams:** plainer words in the invitation mail ([3a92d2bb](https://github.com/Slatebox/slatebox/commit/3a92d2bb47e5700746338e3548981c97ab374892))
+- **teams:** a self-hosted server says why a turned-off address can't be invited ([9520d196](https://github.com/Slatebox/slatebox/commit/9520d1968b01195ad37e5877241332ebf7f4dab6))
+- **teams:** a turned-off account is refused on a self-hosted server with several teams too ([ed877e2c](https://github.com/Slatebox/slatebox/commit/ed877e2c57c3d9690420cdcfb2ca3ab1762f1da9))
+- **teams:** the refusal of a turned-off account names its address ([75c82650](https://github.com/Slatebox/slatebox/commit/75c82650edaeb11390402c71e6897550901ebaf6))
+- **teams:** the link in an invitation mail leads to signing in, and back to the invitation ([5f1afa1e](https://github.com/Slatebox/slatebox/commit/5f1afa1e54a1630079ce1e93995b654f7f01c754))
+- **sign-in:** the place to return to belongs to the address its mail goes to ([4c7098c2](https://github.com/Slatebox/slatebox/commit/4c7098c24f31cb53f0d5e43a891b2b7f1f8047dd))
+- **teams:** opened from an invitation mail, the team page shows the invitation to somebody in a team too ([80445ce2](https://github.com/Slatebox/slatebox/commit/80445ce22a69696c00cfc137a3c3c53dd1c6ab32))
+- **teams:** "You left <team>." is said after leaving ([76686c8d](https://github.com/Slatebox/slatebox/commit/76686c8d64bdd2069fda2b805afa509efc59f148))
+- **sign-in:** a mailed sign-in link leads back to where the person was going ([854ad47e](https://github.com/Slatebox/slatebox/commit/854ad47e4da41034c369b7c3ccadcd91fe39ba21))
+- **teams:** joining a second team from the invitation's link says so, and the header shows both ([7374a999](https://github.com/Slatebox/slatebox/commit/7374a999b14cab17169cbe75e795e9d7b64cc5d8))
+- **saves:** what a page keeps as a session or the right to edit ends is always the whole slate ([2a5d3f4e](https://github.com/Slatebox/slatebox/commit/2a5d3f4ed7e2d5985e465658d793bdfb92d2fa41))
+- **saves:** the words of a board's card are kept beside the slate, as an entry of their own ([391504b0](https://github.com/Slatebox/slatebox/commit/391504b0c06c9769f117f91d57e4e069bbd3277d))
+- **tips:** the welcome mail's name goes through the same rule as every other name ([ea370f5d](https://github.com/Slatebox/slatebox/commit/ea370f5d893fbbf509b5bfc21d248d4510e5e6df))
 
 ## [2.70.19] - 2026-12-24
 
@@ -5807,7 +5832,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.19...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.20...HEAD
+[2.70.20]: https://github.com/Slatebox/slatebox/compare/v2.70.19...v2.70.20
 [2.70.19]: https://github.com/Slatebox/slatebox/compare/v2.70.18...v2.70.19
 [2.70.18]: https://github.com/Slatebox/slatebox/compare/v2.70.17...v2.70.18
 [2.70.17]: https://github.com/Slatebox/slatebox/compare/v2.70.16...v2.70.17
