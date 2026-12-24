@@ -45,11 +45,14 @@ const seen = async (page) => (await mine(page)).map((o) => JSON.stringify([o.id,
 const field = (page) => page.locator('form[aria-label="Message Slatebox"] textarea:not([aria-hidden])').first()
 const history = (page) => page.locator('[data-conversation-history]')
 const openAsk = async (page) => { if (!(await field(page).isVisible())) await press(page.locator('[data-conversation-toggle]').first()); await expect(field(page)).toBeVisible({ timeout: 30000 }) }
-// on a phone a design that was kept has the screen (Canvas.jsx giveScreen): what was said about it is there when Ask Slatebox is opened again
+// on a phone a design that was kept has the screen (Canvas.jsx giveScreen), once it is finished: what was said about it is there when
+// Ask Slatebox is opened again
 const taken = async (page, timeout = 60000) => {
   await expect(page.locator('[data-design-choice]')).toHaveCount(0, { timeout })
-  if (PHONE) { await page.waitForTimeout(1200); await openAsk(page) }
-  await expect(page.locator('[data-design-done]')).toBeVisible({ timeout })
+  const done = page.locator('[data-design-done]')
+  if (PHONE) await expect.poll(async () => (await done.isVisible()) || !(await field(page).isVisible()), { timeout }).toBe(true)
+  if (PHONE && !(await done.isVisible())) { await page.waitForTimeout(1200); await openAsk(page) }
+  await expect(done).toBeVisible({ timeout })
 }
 const closeAsk = async (page) => { const shut = page.locator('aside[aria-label="Ask Slatebox"]').getByRole('button', { name: /^Close/ }).first(); if (await shut.isVisible()) await press(shut) }
 const where = (page, id) => mine(page).then((all) => all.find((o) => o.id === id))
