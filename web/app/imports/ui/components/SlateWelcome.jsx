@@ -71,9 +71,12 @@ export default function SlateWelcome({ slate, canvasId, active, phone = false, a
     return () => setOnCard(false)
   }, [onCard, setOnCard])
   const payAction = usePayAction()
-  // (what the agent is drawing here, or that nothing came, is said by the card below, with designs on too)
-  if (active && designHere() && !onCard) return <React.Suspense fallback={null}><DoorCanvas slate={slate} canvasId={canvasId} empty={empty} phone={phone} askOpen={askOpen} canPick={canPick} /></React.Suspense>
-  if (!empty) return null
+  // With designs on the door asks what to make here, and puts a picked design on the slate; while the agent draws, or when
+  // nothing came of it, the card below says so in the door's place, as it does with them off.
+  const door = active && designHere()
+    ? <React.Suspense fallback={null}><DoorCanvas slate={slate} canvasId={canvasId} empty={empty} drawing={onCard} phone={phone} askOpen={askOpen} canPick={canPick} /></React.Suspense>
+    : null
+  if (!empty || (door && !onCard)) return <>{door}</>
   const undone = drawing?.state === 'nothing'
   const wayOn = undone ? drawingWayOn(drawing, payAction) : null
   // With Ask Slatebox open beside the canvas (or under it on a phone) its boards are in sight already.
@@ -81,7 +84,7 @@ export default function SlateWelcome({ slate, canvasId, active, phone = false, a
   const where = phone ? 'below' : 'from Ask Slatebox'
   const lede = boardsInSight ? `Write a first note, or pick a board ${where}.` : 'Write a first note, or let Slatebox set up a board for the work in front of you.'
   // On a phone the zoom control floats at the canvas's foot: the card keeps clear of it.
-  return <Box data-slate-welcome="" sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+  return <>{door}<Box data-slate-welcome="" sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
     // No stacking of its own: what floats over the canvas after it (a huddle's strip, the style bar) stays on top.
     p: space.group, pb: phone ? 9 : space.group, pointerEvents: 'none', boxSizing: 'border-box', containerType: 'size' }}>
     <Box component="section" aria-labelledby={titleId} data-slate-drawing={drawing?.state} sx={{
@@ -115,5 +118,5 @@ export default function SlateWelcome({ slate, canvasId, active, phone = false, a
       {/* The first run again: a working board for a job, set up from a one-click answer. */}
       {drawing?.state !== 'drawing' && <Button component={RouterLink} to="/new?again=1" size="small" data-start-from-job="" sx={{ mt: space.text, textTransform: 'none', color: 'text.secondary', [tiny]: { display: 'none' } }}>Start from a job</Button>}
     </Box>
-  </Box>
+  </Box></>
 }

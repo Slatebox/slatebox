@@ -26,9 +26,10 @@ meteor.mock('server/pictures/meteor', {
 meteor.mock('server/metering/context', {
   runAIAction: async (action, run) => { seen.actions.push(action); return run() },
   chargeFixed: async (entry) => { if (meterRefuses) throw new meteor.Meteor.Error('payment-required', 'Your credits are used up.'); seen.charged.push(entry) },
+  fixedUseOpen: async () => !meterRefuses,
 })
 meteor.mock('server/methods/ai/ai-settings', { auxCredential: async () => null })
-const { pictureForDeck, searchPictures, pictureForNote, searchPicturesFor, usePicture } = await import('../web/app/server/methods/images.js')
+const { pictureForDeck, picturesOpen, searchPictures, pictureForNote, searchPicturesFor, usePicture } = await import('../web/app/server/methods/images.js')
 const { Meteor, db } = meteor
 
 const KEYS = { googleImageSearch: { apiKey: 'secret-key', engineKey: 'cx' } }
@@ -187,6 +188,29 @@ test('off, as it is by default: a student, an agent\'s note and a presentation d
     await assert.rejects(pictureForNote({ query: 'lighthouse', userId: 'ada' }))
   })
   assert.equal(seen.open.length, 0)
+})
+
+test('the agent that draws is offered pictures exactly where a note of its could get one, on both sides', async () => {
+  const offered = (userId = 'ada') => picturesOpen({ userId, shareId: null })
+  const gets = () => pictureForNote({ query: 'lighthouse', userId: 'ada' }).then(Boolean, () => false)
+  for (const studio of ['1', '0']) for (const keys of [KEYS, {}]) for (const pictureSearch of [undefined, { source: 'off' }, { source: 'open' }, TURNED_ON.pictureSearch, { ...TURNED_ON.pictureSearch, source: 'off' }]) {
+    process.env.SLATEBOX_DESIGN = studio
+    Meteor.settings = { ...keys, public: {}, ...(pictureSearch && { pictureSearch }) }
+    for (const [iso] of LAST_DAY) await at(iso, async () => {
+      const can = await gets()
+      clear()
+      assert.equal(await offered(), can, JSON.stringify({ studio, ...Meteor.settings, iso }))
+      assert.equal(await offered('pupil'), false, 'a student account\'s words go to no outside search')
+      assert.deepEqual([seen.google.length, seen.open.length, seen.charged.length], [0, 0, 0], 'asking whether is not a search')
+    })
+  }
+  process.env.SLATEBOX_DESIGN = '1'
+  Meteor.settings = { ...KEYS, public: {} }
+  await at('2026-12-22T00:00:00Z', async () => {
+    assert.equal(await offered(), true)
+    meterRefuses = true
+    assert.equal(await offered(), false, 'not where the meter would refuse the search')
+  })
 })
 
 test('off: someone who is a student in a class and an agent have no pictures.search and can add no picture by its id, on either side', async () => {

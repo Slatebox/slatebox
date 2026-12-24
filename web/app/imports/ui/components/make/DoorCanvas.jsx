@@ -67,13 +67,13 @@ function Told({ slate }) {
   </Box>
 }
 
-export default function DoorCanvas({ slate, canvasId, empty, phone = false, askOpen = false, canPick = true }) {
+export default function DoorCanvas({ slate, canvasId, empty, drawing = false, phone = false, askOpen = false, canPick = true }) {
   const error = useStarter(slate), engine = slate?.v2
   useEffect(() => sayNames(engine), [engine])
   return <>
     {error && <Typography role="alert" sx={{ position: 'absolute', left: 16, bottom: 72, zIndex: 1, bgcolor: 'background.paper', border: 1, borderColor: 'divider', px: 2, py: 1.5, borderRadius: 2 }}>{error}</Typography>}
     {phone && !empty && !askOpen && canPick && <Told slate={slate} />}
-    {empty && (askOpen && canPick ? <Quiet slate={slate} canvasId={canvasId} phone={phone} /> : <Card slate={slate} canvasId={canvasId} phone={phone} canPick={canPick} />)}
+    {empty && !drawing && (askOpen && canPick ? <Quiet slate={slate} canvasId={canvasId} phone={phone} /> : <Card slate={slate} canvasId={canvasId} phone={phone} canPick={canPick} />)}
   </>
 }
 
