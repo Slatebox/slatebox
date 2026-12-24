@@ -39,6 +39,15 @@ async function withApp(main) {
   const settings = plain(JSON.parse(readFileSync(join(root, 'web/app/settings.example.json'), 'utf8')))
   // The older live-room credential is on, so its test runs too. No relay runs here: the tests only read what is handed out.
   Object.assign(settings, { slateboxAPI: keys, relay: { ...settings.relay, legacy: true }, public: { ...settings.public, baseUrl: url, wsUrl: 'ws://127.0.0.1:1' } })
+  // marked as a self-hosted server's start marks it (self-host/rootfs/opt/slatebox/lib/configure.mjs): SLATEBOX_LIVE_SELF_HOST=1
+  if (process.env.SLATEBOX_LIVE_SELF_HOST === '1') settings.public.env = 'selfhost'
+  // "Single sign-on only", with a provider the tests play at SLATEBOX_LIVE_ISSUER (SLATEBOX_LIVE_SSO_ONLY=1)
+  const issuer = process.env.SLATEBOX_LIVE_SSO_ONLY === '1' ? `http://127.0.0.1:${await freePort()}` : null
+  if (issuer) {
+    settings.sso = { enabled: true, only: true, issuer, clientId: 'slatebox', clientSecret: randomBytes(16).toString('hex'), stateKey: randomBytes(32).toString('base64url'),
+      authorizationEndpoint: `${issuer}/authorize`, tokenEndpoint: `${issuer}/token`, jwksUri: `${issuer}/jwks`, redirectUri: `${url}/sso/callback` }
+    settings.public.sso = { enabled: true, only: true } // what browsers see, as a self-hosted server's start writes both
+  }
   writeFileSync(join(dir, 'keys.json'), JSON.stringify(keys), { mode: 0o600 })
   const database = await openReplicaSet('SLATEBOX_LIVE_MONGO_PORT')
   let app, log = ''
