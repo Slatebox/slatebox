@@ -411,17 +411,18 @@ test('the stage shows a board\'s cards where the change that hid or showed a not
     const card = () => { const box = document.body.appendChild(document.createElement('div')); box.innerHTML = stage.slateSVG; const el = box.querySelector('[data-node-id="card"]'), { x } = el.getBBox(), at = Math.round(x + (el.getCTM().e - box.querySelector('svg').getCTM().e)); box.remove(); return at }
     const look = () => ({ answer: [stage.slateSVG.includes('Forty-two'), stage.slateJSON.includes('Forty-two')], card: card(), kept: JSON.parse(stage.slateJSON).nodes.find((n) => n.options.id === 'card').options.xPos })
     // (as a board does it: what waits is known first, its card moves a moment later)
-    const turn = async (hidden, x, ms = 180) => { ids = hidden; hiddenSettled(slate); await wait(60); slate.nodes.one('card').position(x, 300, undefined, undefined, ms) }
+    const turn = async (hidden, x, ms = 180, before = 60) => { ids = hidden; hiddenSettled(slate); await wait(before); slate.nodes.one('card').position(x, 300, undefined, undefined, ms) }
     const start = card(), out = { start: look() }
     await turn(['answer'], 600); await wait(250); out.soon = look().answer
     await wait(1500); out.hidden = look()
     await turn([], 300); await wait(20); await turn(['answer'], 600); await wait(1800); out.quick = look()
     await turn([], 300, 1100); await wait(2200); out.slow = look()
+    await turn(['answer'], 600, 180, 900); await wait(1600); out.late = look(); await turn([], 300); await wait(1800)
     // (every picture on the stage is a whole one, and none has the note again while it is hidden)
     out.pictures = pictures.map(([hid, svg]) => [(svg.match(/data-node-id="(?:edge|card)"/g) ?? []).length, hid && svg.includes('Forty-two')])
     await turn(['answer'], 600); stop(); const at = sets; await wait(1500); out.after = sets - at
     undo()
-    for (const one of [out.start, out.hidden, out.quick, out.slow]) one.card -= start
+    for (const one of [out.start, out.hidden, out.quick, out.slow, out.late]) one.card -= start
     return out
   })
   assert.deepEqual(seen.start, { answer: [true, true], card: 0, kept: 300 })
@@ -429,6 +430,7 @@ test('the stage shows a board\'s cards where the change that hid or showed a not
   assert.deepEqual(seen.hidden, { answer: [false, false], card: 300, kept: 600 }, 'and the card stands where it was put')
   assert.deepEqual(seen.quick, { answer: [false, false], card: 300, kept: 600 }, 'answered and cleared at once: the last word counts')
   assert.deepEqual(seen.slow, { answer: [true, true], card: 0, kept: 300 }, 'a card that takes its time is waited for')
+  assert.deepEqual(seen.late, { answer: [false, false], card: 300, kept: 600 }, 'and so is one that a slow machine sets off late')
   assert.ok(seen.pictures.length >= 8 && seen.pictures.every(([notes]) => notes === 2), JSON.stringify(seen.pictures))
   assert.equal(seen.after, 0, 'nothing more once the talk is closed')
 })

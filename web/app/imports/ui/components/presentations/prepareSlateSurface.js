@@ -131,15 +131,16 @@ export async function retakeStage(slate, setPresentation, { drawn = [], alive = 
   } catch { /* the drawing stays as it was */ }
 }
 
-const LOOK_EVERY = 150, LOOKS_AT_MOST = 14 // (ms; a card glides for 180 ms, and a board that never rests is waited for 2 s)
-/** Resolves once no note has moved between two looks: the board has put its cards where they belong now. */
-async function atRest(slate, alive) {
+const LOOK_EVERY = 150, LOOKS = 14 // (ms; a card glides for 180 ms, and a board is watched for 2 s: a slow one sets its card off late)
+/** Calls rested() when no note has moved between two looks, and again each time the notes come to rest somewhere else. */
+async function watchRest(slate, alive, rested) {
   const places = () => ((slate?.v2 || slate)?.nodes?.allNodes ?? []).map((node) => node.svgGroup?.node?.getAttribute('transform')).join('|')
-  let was = null
-  for (let look = 0; look < LOOKS_AT_MOST && alive(); look += 1) {
+  let was = null, drawn = null
+  for (let look = 0; look < LOOKS; look += 1) {
     await pause(LOOK_EVERY)
+    if (!alive()) return
     const now = places()
-    if (now === was) return
+    if ((now === was || look === LOOKS - 1) && now !== drawn) { drawn = now; await rested() }
     was = now
   }
 }
@@ -151,8 +152,8 @@ export function stageFollowsHidden(slate, setPresentation, { onRaw } = {}) {
   let gone = false, newest = 0
   const changed = async () => {
     const mine = ++newest, alive = () => !gone && mine === newest, take = () => retakeStage(slate, setPresentation, { alive, onRaw })
-    await Promise.all([take(), atRest(slate, alive)])
-    if (alive()) take()
+    await take()
+    await watchRest(slate, alive, take)
   }
   const stop = onHiddenChange(slate, changed)
   return () => { gone = true; stop() }
