@@ -26,16 +26,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Added
 
-- **Every slate has a 3D view.** Press **3D** beside the zoom control and the same notes stand up, with light and shadow. Turn it, take
-  the layers apart, and press **2D** to go back. Everyone on the slate sees each change in either view, and a link with `?view=3d` opens
-  it in 3D, no account needed where the slate is shared.
 - **Make the part you drew.** Give notes a thickness, holes and one real width, ask **Ready to make?**, and download the slate as STEP,
   DXF, SVG, 3MF, STL, GLB, USDZ or OBJ. Parts are flat, with straight sides, and words are not in the files yet.
 - **Present in 3D.** Press **3D** while you present: the step on screen rises from the flat slate and settles flat again. It works on
   phones, for people who follow along, and calmly for anyone who asked for less motion.
 - **The same for agents.** An agent connected to Slatebox can set sizes and holes, check a part, look at it, hand back the file, and put
   steps of a presentation in 3D, through `exec`, the API or the command line.
-- **On your own server** 3D is off until you turn it on with `SLATEBOX_SETTINGS='{"solids":{"on":true}}'`.
+- **3D is in this release, switched off.** While it is off, it changes nothing. On your own server you turn it on
+  with `SLATEBOX_SETTINGS='{"solids":{"on":true}}'`. On Slatebox Cloud it comes on later. The four entries below are what
+  you get once it is on.
+- **A 3D view of every slate.** Press **3D** beside the zoom control and the same notes stand up, with light and shadow. Turn it, take
+  the layers apart, and press **2D** to go back. Everyone on the slate sees each change in either view, and a link with `?view=3d` opens
+  it in 3D, no account needed where the slate is shared.
 
 ### Changed
 
@@ -59,6 +61,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   the header and leave an empty strip at the foot.
 - **While presenting, Space presses the button you moved to with the keys,** and only that: it no longer starts or stops the talk
   too. The button you are on has a ring around it.
+- **Undoing what an agent did to a note takes off what the note did not have before.** A link or a glow the agent added stayed on the
+  note after Undo. Now it goes, unless someone has changed it since. And an agent that takes a link or a glow off a note now
+  suggests that change like any other.
 
 ## [2.70.20] - 2026-12-24
 

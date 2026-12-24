@@ -719,7 +719,7 @@ export const presentationsLift = defineAction({
   tool: { name: 'lift_presentation_steps', title: 'Present in 3D', description: 'Show steps of your presentation of a slate in 3D, or flat again: the camera goes from the flat slate into 3D and back. Answers the steps in 3D, or why the slate stays flat.' },
   title: 'Present in 3D',
   description:
-    'Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide), or flat again. want "on" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the talk opens and ends flat. "off" plays it flat (all of it, or one step), "calm" fades into 3D and does not travel, "look" changes its light. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say "present it in 3D" in its brief.',
+    'Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want "on" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the talk opens and ends flat. "off" plays it flat (all of it, or one step), "calm" fades into 3D and does not travel, "look" changes its light. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say "present it in 3D" in its brief.',
   toolset: 'presenting',
   kind: 'write',
   scope: 'slates:write',

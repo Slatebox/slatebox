@@ -394,3 +394,18 @@ test('the notes that cost most, and how a note is named in a sentence', () => {
   assert.equal(noteNamed(solidNote('n1')), 'the note n1')
   assert.match(EXAMPLE, /Flat parts, no bends or toolpaths\. Words are not in files yet\./)
 })
+
+test('one everyday word finds what makes, checks, draws or presents a slate in 3D, only where 3D is on', async () => {
+  const [{ createAppRegistry }, { buildClientManifest, describeClient }] = await Promise.all([import('../web/app/server/actions/index.mjs'), import('../web/app/server/actions/client-render.mjs')])
+  const [on, off] = [true, false].map((solids) => buildClientManifest(createAppRegistry({ solids })))
+  const ids = new Map(on.methods.map((method) => [method.name, method.id]))
+  const found = (manifest, q) => describeClient(manifest, { q }).methods.map(({ name }) => ids.get(name))
+  const words = {
+    'solids.check': ['three-dimensional', 'fabrication', 'manufacturing', 'printer', 'CAD', 'CNC'], 'solids.export': ['fabrication', 'manufacturing', 'printer', 'laser', '3MF', 'USDZ'],
+    'solids.picture': ['isometric'], 'presentations.setLift': ['three-dimensional', 'cinematic', 'lift'],
+  }
+  for (const [id, asks] of Object.entries(words)) for (const q of asks) {
+    assert.ok(found(on, q).includes(id), `${q} finds ${id}`)
+    assert.equal(found(off, q).includes(id), false)
+  }
+})
