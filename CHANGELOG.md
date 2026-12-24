@@ -25,6 +25,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Words you send to a new slate end in a drawing, or Slatebox says what went wrong and keeps your words.
 - While the agent draws on a new slate, the slate says that it is drawing.
 - A very wide drawing opens at its beginning, at a size you can read. Fit to screen shows all of it.
+- The agent is told about searched pictures only when your slate can have them.
 
 ## [2.70.17] - 2026-12-24
 

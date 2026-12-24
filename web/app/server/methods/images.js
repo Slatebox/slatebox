@@ -15,7 +15,7 @@ import { uploadKeyOf } from '../sbImages'
 import extractImagePalette from '../common/imagePalette.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { searchImagesForNote, PictureSearchRefused } from './note-image-search.mjs'
-import { chargeFixed, runAIAction } from '../metering/context.mjs'
+import { chargeFixed, fixedUseOpen, runAIAction } from '../metering/context.mjs'
 import { FIXED_PRICES } from '../metering/prices.mjs'
 import { auxCredential } from './ai/ai-settings'
 import { redactText } from '../exec/redact.mjs'
@@ -204,9 +204,20 @@ method[CONSTANTS.methods.images.searchReady] = async (input = {}) => {
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) return false
   if (await outsideSearchRefusal({ userId: user._id, shareId: input.shareId })) return false
+  return searchSetUp()
+}
+
+async function searchSetUp() {
   const fromApp = await auxCredential('google-cse')
   const keys = fromApp ? { apiKey: fromApp.apiKey, engineKey: fromApp.model } : Meteor.settings.googleImageSearch
   return Boolean(keys?.apiKey && keys?.engineKey)
+}
+
+// Whether a drawing may ask for searched pictures: set up here, open to this person and slate, and paid for by their
+// request. The agent is only told about pictures it can have (processConversation.js).
+export async function picturesOpen({ userId, shareId }) {
+  if (!await searchSetUp() || await outsideSearchRefusal({ userId, shareId })) return false
+  return fixedUseOpen({ kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch })
 }
 
 async function searchForNote(user, opts) {

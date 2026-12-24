@@ -15,7 +15,7 @@ import { AIContent, Messages } from '../../../imports/api/common/models'
 
 import defaultShapes from '../../../imports/ui/components/node/defaultShapes'
 import req from './req'
-import { searchGoogleImages } from '../images'
+import { picturesOpen, searchGoogleImages } from '../images'
 import getNounPaths from './getNounPaths'
 import { outsideSearchRefusal } from '../../classroom/outside-search-meteor.js'
 import { getNormalizedAssistantContent } from './provider.mjs'
@@ -23,7 +23,9 @@ import { keepActionOpen } from '../../metering/context.mjs'
 import {
   drawsSomething,
   normalizeGenerationParentIds,
+  offersPictures,
   shouldAttachGenerationOrphansToMain,
+  withoutPictures,
 } from './generation-response.mjs'
 import { SKIPPED_PICTURE_WORDS, skippedPictureLog, skippedPictureNotes } from './skipped-pictures.mjs'
 
@@ -136,7 +138,7 @@ async function converse(aiOpts, skynet) {
     }
 
     // a student's note, or a guest's on a class's slate, is made without a searched picture
-    if (pendingNode.imageSearch && !(await outsideSearchRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
+    if (pictures && pendingNode.imageSearch && !(await outsideSearchRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
       try {
         const getImages = await searchGoogleImages(
           { query: pendingNode.imageSearch, limit: 1, page: 0, filter: '' }
@@ -316,6 +318,13 @@ async function converse(aiOpts, skynet) {
     // })
 
     await AIContent.insertAsync(aiContent)
+  }
+
+  // the agent is only offered pictures this person can have: asked for and refused, they were left out without a word
+  let pictures = true
+  if (offersPictures(aiOpts.functions) && !(await picturesOpen({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
+    pictures = false
+    aiOpts = { ...aiOpts, ...withoutPictures(aiOpts) }
   }
 
   let kindRetries = 0

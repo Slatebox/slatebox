@@ -163,6 +163,21 @@ export async function absorbedCapReached() {
 
 const FIXED_FEATURE = { imageSearch: 'image-search', imageGeneration: 'image-generation' }
 
+const countedAlone = (action, kind) => (action.route === 'byok' && !ownKeyCovers(kind)) || action.route === 'allowance'
+const fixedUse = (action, { kind, costMicros }) => ({ feature: FIXED_FEATURE[kind] || action.feature, kind, userId: action.userId, estimateMicros: costMicros, countsAsDraft: false })
+
+// Whether the running request may make such a use now: asked before the agent is told it can. Nothing is charged or counted.
+export async function fixedUseOpen(entry) {
+  const action = currentAIAction()
+  if (!meterOn() || !action || action.finished || !countedAlone(action, entry.kind)) return true
+  try {
+    await meter.finish(await meter.begin(fixedUse(action, entry)), { ok: false })
+    return true
+  } catch {
+    return false
+  }
+}
+
 // A use with a fixed price (an image search, a generated image).
 // entry: { ref, kind: 'imageSearch' | 'imageGeneration', costMicros, model? }
 // Slatebox's own Google and Stability keys pay for these, so inside a request paid by an own
@@ -174,8 +189,8 @@ export async function chargeFixed(entry) {
   if (!action || action.finished) throw Object.assign(new Error(UNMETERED_MESSAGE), { error: 'unmetered' })
   // The personalization allowance pays for the agent's own turns only: a fixed-price use inside one
   // is counted on its own too.
-  if ((action.route === 'byok' && !ownKeyCovers(entry.kind)) || action.route === 'allowance') {
-    const use = await meter.begin({ feature: FIXED_FEATURE[entry.kind] || action.feature, kind: entry.kind, userId: action.userId, estimateMicros: entry.costMicros, countsAsDraft: false })
+  if (countedAlone(action, entry.kind)) {
+    const use = await meter.begin(fixedUse(action, entry))
     let ok = false
     try {
       await meter.record(use, entry)

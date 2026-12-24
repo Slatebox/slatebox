@@ -12,7 +12,9 @@ const answers = []
 const asked = []
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 meteor.mock('server/methods/ai/req', { default: async (opts) => { asked.push(opts); return answers.shift() ?? { abort: true, abortMessage: 'no more answers' } } })
-meteor.mock('server/methods/images', { searchGoogleImages: async () => ({ items: [] }) })
+let picturesHere = true
+const searched = []
+meteor.mock('server/methods/images', { picturesOpen: async () => picturesHere, searchGoogleImages: async ({ query }) => { searched.push(query); return { items: [] } } })
 meteor.mock('server/methods/ai/getNounPaths', { default: async () => 'M0,0' })
 const { default: processConversation } = await import('../web/app/server/methods/ai/processConversation.js')
 const { db } = meteor
@@ -29,6 +31,8 @@ beforeEach(async () => {
   meteor.resetDb()
   answers.length = 0
   asked.length = 0
+  searched.length = 0
+  picturesHere = true
   await db.users.insertMany([{ _id: 'ana', orgId: 'team1' }, { _id: 'bo', orgId: 'team2' }])
 })
 
@@ -105,6 +109,22 @@ test('an answer that keeps breaking its kind\'s rules ends in words, not in aski
   assert.equal(await run({ firstDrawing: true, errorChecks }), false)
   assert.equal(asked.length, 3)
   assert.equal((await db.aiContent.find({ abort: true, aiDerived: true }).toArray()).length, 1)
+})
+
+test('the agent is offered searched pictures only where this person can have them', async () => {
+  const functions = [{ name: 'respond', parameters: { properties: { notes: { type: 'array', items: { properties: { description: { type: 'string' }, imageSearch: { type: 'string' } }, required: ['description', 'imageSearch'] } } } } }]
+  const drawn = { provider: 'openai', toolCall: { arguments: { notes: [{ id: 'n1', parentId: 'main', description: 'Book the venue', imageSearch: 'a town hall' }] } } }
+  answers.push(structuredClone(drawn), structuredClone(drawn))
+  await run({ functions })
+  assert.deepEqual(asked[0].functions, functions)
+  assert.deepEqual(searched, ['a town hall'])
+  picturesHere = false
+  await run({ functions, id: 'aid-2', aid: 'aid-2' })
+  const { items } = asked[1].functions[0].parameters.properties.notes
+  assert.deepEqual([Object.keys(items.properties), items.required], [['description'], ['description']])
+  assert.match(asked[1].prompts[0].content, /never use imageSearch/)
+  assert.equal(asked[1].prompts.at(-1).role, 'user')
+  assert.deepEqual(searched, ['a town hall'], 'one that is still asked for is not searched')
 })
 
 test('a new slate answered in words alone is told to the page that waits for a drawing; an answer with notes is not', async () => {
