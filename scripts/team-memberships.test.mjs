@@ -676,7 +676,7 @@ test('what a team sees of its people follows membership: seats, member lists, re
   assert.match(users, /inviteExisting: async/)
   const orgs = read('server/methods/organizations.js')
   assert.match(orgs, /if \(user\.orgId && !multiTeam\(\)\) return user\.orgId/, 'one team only: organizations.create keeps today\'s rule')
-  assert.match(orgs, /deleteTeamOnly\(user\)/)
+  assert.match(orgs, /deleteTeamOnly\(user(?:, \{ method: this, signInAfter: implications\.signInAfter \})?\)/)
   assert.match(read('server/sso/index.js'), /teamMembers: async \(orgId\) => \(await Meteor\.users\.find\(memberSelector\(orgId\)/)
   assert.match(read('server/sso/index.js'), /admitInvited\(first, \{ invited, bySubject, byEmail \}\)/)
   const scim = read('server/scim/meteor.js')

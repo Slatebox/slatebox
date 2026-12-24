@@ -108,8 +108,6 @@ const store = {
     return { total, users: docs.map(seenBy(orgId)) }
   },
   async createUser({ email, givenName, familyName, orgId, scim }) {
-    // asked afresh right before the account is made, as every other way in asks (teams/store.js teamExists)
-    if (!(await teamExists(orgId))) throw new ScimError(401, 'This SCIM token is not valid.')
     const userId = await createTrustedUser({ email, profile: { firstName: givenName, lastName: familyName } }, { orgId, madeBy: 'directory' })
     // No password: the person signs in with SSO, which links this account by its verified address.
     await users().updateOne({ _id: userId }, { $set: { 'emails.0.verified': true, scim } })
