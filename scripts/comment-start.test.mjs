@@ -4,6 +4,7 @@
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/comment-start.test.mjs
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
+import { createRequire } from 'node:module'
 import { meteor } from './meteor-stubs.mjs'
 
 meteor.Meteor.settings.public = { ...meteor.Meteor.settings.public }
@@ -15,8 +16,9 @@ await import('../web/app/server/publications.js')
 const { registry } = await import('../web/app/server/actions/mount.js')
 const { ddpMethodsFor } = await import('../web/app/server/actions/ddp.mjs')
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
+const { applyPlanToJSON } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/operations')
 const { Comments } = await import('../web/app/imports/api/common/models.js')
-const { bubbleOfPlan, bubbleOptions } = await import('../web/app/imports/api/common/comment-bubble.mjs')
+const { bubbleOfPlan, bubbleOptions, removeBubblePlan } = await import('../web/app/imports/api/common/comment-bubble.mjs')
 const { Meteor, db } = meteor
 Meteor.methods(ddpMethodsFor(registry, registry.list().filter((action) => action.id.startsWith('comments.')), {
   makeError: (code, reason, details) => new Meteor.Error(code, reason, details),
@@ -174,6 +176,10 @@ test('the bubble goes with its starter\'s last comment, and never with anybody e
   assert.deepEqual((await stored()).nodes.map((node) => node.options.id), ['n1', 'n2'])
   const run = (await db.slateOperationRuns.find({ slateId: 's1' }).toArray()).at(-1)
   assert.deepEqual(run.plan.operations, [{ kind: 'delete_nodes', target: { ids: [mine.noteId] } }], 'open pages take it away')
+  // as the engine of an open page takes it: it refuses a plan with no message
+  const page = { options: { id: 's1' }, nodes: [note('n1'), { options: bubbleOptions({ id: mine.noteId }), relationships: { associations: [] } }] }
+  assert.deepEqual(run.plan, removeBubblePlan(mine.noteId))
+  assert.deepEqual(applyPlanToJSON(page, structuredClone(run.plan)).slate.nodes.map((node) => node.options.id), ['n1'])
 
   const shared = (await start('eve', key)).ok
   const bobs = await on('bob', shared.noteId)

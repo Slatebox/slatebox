@@ -1688,7 +1688,8 @@ export default function Canvas() {
     // What the live room holds from before an agent's edit is not what this page goes on with (roomCheck.mjs).
     function followRoom() {
       stopRoomWatch.current?.()
-      if (slate.current) stopRoomWatch.current = watchRoom(id, slate.current, (roomSays) => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id, roomSays })))
+      if (slate.current) stopRoomWatch.current = watchRoom(id, slate.current, (roomSays) => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id, roomSays })),
+        () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })))
     }
 
     // No connection: the slate opens from the copy kept on this device, if there is one. Sharing and

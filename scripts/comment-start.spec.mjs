@@ -175,6 +175,15 @@ for (const [width, size] of [['1440', WIDE], ['390', PHONE]]) for (const way of 
     await drawer(max).getByRole('button', { name: 'delete' }).click()
     for (const page of [max, owner]) await expect.poll(async () => (await bubbles(page)).some((one) => one.id === started.id), { timeout: 20000 }).toBe(false)
     expect((await stored(owner, shareId)).some((n) => n.id === started.id)).toBe(false)
+    // nor does the owner's next save bring it back, before a reload or after one (the live room still knows the slate with it)
+    for (const again of ['One more', 'And one']) {
+      await owner.evaluate((text) => window.slate.v2.addNode({ x: 500, y: 700, width: 160, height: 80, text, shape: 'rectangle' }), again)
+      await expect.poll(async () => (await stored(owner, shareId)).some((n) => n.text === again), { timeout: 30000 }).toBe(true)
+      for (const page of [owner, max]) expect((await bubbles(page)).some((one) => one.id === started.id)).toBe(false)
+      expect((await stored(owner, shareId)).some((n) => n.id === started.id)).toBe(false)
+      for (const page of [owner, max]) { await page.reload(); await open(page, new URL(page.url()).pathname + new URL(page.url()).search); await page.waitForTimeout(3000) }
+      for (const page of [owner, max]) expect((await bubbles(page)).some((one) => one.id === started.id)).toBe(false)
+    }
     expect([...owner.errors, ...max.errors]).toEqual([])
   })
 }

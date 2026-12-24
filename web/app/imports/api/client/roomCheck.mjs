@@ -31,9 +31,10 @@ const pause = ms => new Promise((resolve) => { setTimeout(resolve, ms) })
  *   ask(values) -> { stored: [{ id, path, value }] }; an answer without `stored` is a server that does not know the question
  *   typed() note id -> the words this page's person typed (own-words.mjs): theirs, never asked about nor left out
  *   onStored(values) what the page now shows instead
+ *   drawn()  waited for once the room is drawn, before anything is asked
  * Resolves `done` once the page is right, or nothing can be learned; its saves go on saying what is still open.
  */
-export function checkRoom(slate, { exported, ask, typed, onStored = () => {}, again = ASK_AGAIN_MS }) {
+export function checkRoom(slate, { exported, ask, typed, onStored = () => {}, drawn = async () => {}, again = ASK_AGAIN_MS }) {
   const engine = () => slate.v2 ?? slate
   const live = () => slate.collab ?? slate.v2?.collab
   let stopped = false
@@ -72,6 +73,8 @@ export function checkRoom(slate, { exported, ask, typed, onStored = () => {}, ag
     await until(() => live()?.joined)
     if (stopped) return
     await roomDrawn(live(), () => stopped)
+    if (stopped) return
+    await drawn()
     if (stopped) return
     open = differing(slate.saveBase, exported(), typed())
     for (let tries = 0; open.length && !stopped; tries += 1) {

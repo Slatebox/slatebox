@@ -20,6 +20,7 @@ import { saveBaseOf } from '../common/slate-save-patch.mjs'
 import { copyOfWords, followEdits, notesWritten, ownOnly, screened } from '../common/own-words.mjs'
 import { settlePaintedName } from '../common/own-slate-names.mjs'
 import { withValues } from '../common/room-check.mjs'
+import { bubblesGone, dropStrayBubbles } from './drawBubble.mjs'
 import { checkRoom, roomJoined } from './roomCheck.mjs'
 import { savesWaiting } from './connectionWatch'
 import { replaceInOwnStep } from './replaceSlate.mjs'
@@ -358,6 +359,7 @@ export const tookAway = (key, ids, slate) => {
   // everyone. (To the room alone: the server has it gone already. Who may only read writes nothing there.)
   const live = liveOf(slate)
   putBackOf(live?.collabMap?.entries?.() ?? [], ids, live?.getClientID?.()).forEach(id => live.writeToRoom({ type: 'onNodeDeleted', data: { id } }, `gone:${id}`))
+  bubblesGone(slate, ids)
 }
 /**
  * The words a Keep of this page's person put on notes, for the room too, where it still says what they replaced (stillOld).
@@ -374,13 +376,14 @@ export const keptWords = (reworded, slate) => {
 /**
  * Once this slate's live room is drawn, the page asks which of it is older than an agent's edit, and shows what is stored
  * instead (roomCheck.mjs). `ask(values)` asks the server. What waited here and holds such a value gives it up too, or it would
- * be taken for this person's own and put back (stillMine). Returns a function that stops.
+ * be taken for this person's own and put back (stillMine). `reopen()` asks for the slate as stored. Returns a function that stops.
  */
-export function watchRoom(key, slate, ask) {
+export function watchRoom(key, slate, ask, reopen) {
   const place = placeOf(key)
   const { done, stop } = checkRoom(slate, {
     exported: () => exportForSave(slate),
     ask,
+    drawn: () => dropStrayBubbles(slate, reopen, page => exportForSave(page).nodes ?? []),
     typed: () => editsOf(key).state.own,
     onStored: (values) => { place.entries = place.entries.map(entry => (entry.unchecked ? { ...entry, slate: withValues(entry.slate, values) } : entry)) },
   })

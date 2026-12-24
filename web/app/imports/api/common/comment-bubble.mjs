@@ -41,12 +41,19 @@ export const bubbleOptions = ({ id, x = 0, y = 0 } = {}) => ({
 // What open pages are sent of a bubble the server stored (a run, as an agent's edit is: slate-operation-runs.mjs). The
 // engine's add_nodes makes no comment bubble, so the plan names the bubble and the page draws it whole.
 const ADD_BUBBLE = 'add_comment_bubble'
-export const addBubblePlan = (note) => ({ message: '', operations: [{ kind: ADD_BUBBLE, note: note.options }] })
-export const removeBubblePlan = (noteId) => ({ message: '', operations: [{ kind: 'delete_nodes', target: { ids: [noteId] } }] })
+export const addBubblePlan = (note) => ({ message: 'Comment bubble added.', operations: [{ kind: ADD_BUBBLE, note: note.options }] })
+// (the engine draws this one, and takes no plan without a message)
+export const removeBubblePlan = (noteId) => ({ message: 'Comment bubble removed.', operations: [{ kind: 'delete_nodes', target: { ids: [noteId] } }] })
 /** The bubble a run brings, as stored options, or null for any other run. */
 export function bubbleOfPlan(plan) {
   const [operation] = plan?.operations ?? []
   return operation?.kind === ADD_BUBBLE && operation.note?.isComment === true && operation.note.id ? operation.note : null
+}
+
+/** The bubbles the server stored for someone (comments.start) in a whole slate, as the live room holds one (JSON): their ids. */
+export function startedIn(snapshot) {
+  if (typeof snapshot !== 'string' || !snapshot.includes('"startedBy"')) return []
+  try { return (JSON.parse(snapshot).nodes ?? []).map((note) => note?.options).filter((one) => one?.isComment === true && one.startedBy && one.id).map((one) => one.id) } catch { return [] }
 }
 
 /** Whether an account may be offered "Comment" in "+": it needs an account, not a team. */
