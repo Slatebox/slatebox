@@ -424,8 +424,8 @@ const LISTED = [
   {
     id: 'stripe', group: 'business', name: 'Stripe', url: 'https://mcp.stripe.com', job: 'Revenue and billing',
     lands: 'Brings customers, subscriptions, invoices and payments onto the slate for business reviews, and creates invoices or payment links you approve.',
-    try: 'List our ten largest customers by revenue', signIn: 'oauth', keyHint: 'Or paste a Stripe restricted key.', cost: 'Uses your Stripe account',
-    keyLinks: Object.freeze([link('Stripe API keys (Create restricted key)', 'https://dashboard.stripe.com/apikeys'), link('About restricted keys', 'https://docs.stripe.com/keys/restricted-api-keys')]),
+    try: 'List our ten largest customers by revenue', signIn: 'oauth', keyHint: 'Or paste a Stripe agent API key.', cost: 'Uses your Stripe account',
+    keyLinks: Object.freeze([link('Stripe API keys (Create secret key, for an agent)', 'https://dashboard.stripe.com/apikeys'), link('About agent API keys', 'https://docs.stripe.com/mcp')]),
     recipe: {
       rounds: 1, calls: 2,
       intents: [

@@ -134,7 +134,7 @@ The last column says whether About you can use the tool to personalize Slatebox 
 | Design | Wix | `https://mcp.wix.com/mcp` | Wix |  |
 | Design | Adobe Firefly workflows | `https://run-workflow.adobe.io/mcp` | Adobe |  |
 | Business | HubSpot | `https://mcp.hubspot.com` | HubSpot (needs the operator's hubspot app, see below) | Yes |
-| Business | Stripe | `https://mcp.stripe.com` | Stripe (or a restricted key) |  |
+| Business | Stripe | `https://mcp.stripe.com` | Stripe (or an agent API key) |  |
 | Business | PostHog | `https://mcp.posthog.com/mcp` | PostHog (or a personal API key) |  |
 | Business | Salesforce | `https://api.salesforce.com/platform/mcp/v1/platform/sobject-reads` | Salesforce (needs the operator's salesforce app, see below) |  |
 | Business | Typeform | `https://api.typeform.com/mcp` | Typeform |  |
