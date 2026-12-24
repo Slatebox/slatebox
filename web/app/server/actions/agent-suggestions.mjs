@@ -53,21 +53,43 @@ const saverFor = (ctx) => async (principal, slate, plan, attribution) => {
   return { revision: result.body.revision, space3d }
 }
 
+const AGENT_REFUSED = 'The person can press Undo this run themselves in Slatebox, under the recipe’s Runs.'
 /**
- * Undo of one agent action as a person, for a host that knows the action (a recipe's Undo this run): the same rules
- * as suggestions.decide's undo (the edit right on the slate, what this person may see of it, the host's gate).
+ * Why this agent may not take back a recipe's run for its person on this slate, or null. Its person agrees each time (the
+ * exec gate), so the default, that agents suggest, is no bar; what somebody chose is: agents paused, outside agents off
+ * (deps.outsideAgentsRefused, where enterprise code runs), or this agent put back to suggesting (suggestions.mjs setMode).
+ * Nor does one that only ever suggests (principal.suggest, onlyOwnerSees).
+ */
+export async function mayUndoFor(principal, slate, deps) {
+  if (principal.kind !== 'agent' || principal.builtin === 'recipe') return { status: 403, code: 'people_only', words: 'Only a person, or an agent acting for them, can undo this.' }
+  const controls = await storeOf(deps).controlsOf(slate._id)
+  if (controls.paused) return { status: 423, code: 'agents_paused', words: `Agents are paused on a slate this run changed. ${AGENT_REFUSED}` }
+  if (await deps.outsideAgentsRefused?.(principal, slate)) return { status: 403, code: 'agents_off', words: `Agents are turned off on a slate this run changed. ${AGENT_REFUSED}` }
+  const chosen = Object.keys(controls.suggestOnly).length > 0 && controls.suggestOnly[(await deps.presence.identify(principal, slate)).agentId] === true
+  if (chosen || principal.suggest === true || principal.onlyOwnerSees === true)
+    return { status: 403, code: 'suggests_only', words: `This agent may only suggest on a slate this run changed. ${AGENT_REFUSED}` }
+  return null
+}
+
+/**
+ * Undo of one agent action for a host that knows the action (a recipe's Undo this run): the same rules as
+ * suggestions.decide's undo (the edit right on the slate, what this person may see of it, the host's gate). An agent does
+ * it for its person, whose work the action is to take back; the host has asked whether this agent may (mayUndoFor).
  * choice: { shareId, actionId, keepChanged, dry } (suggestions.mjs undo); with dry, slate: { nodes } is what it is
  * tried on in place of the stored notes. ctx: { deps, now }.
  */
 export async function undoAgentWork(principal, choice, ctx) {
-  if (principal.kind !== 'person') throw problem(403, 'people_only', 'Only a person on the slate undoes an agent\'s work this way.')
   const slate = await loadFor(true)(principal, choice, ctx)
+  if (principal.kind !== 'person') {
+    const refusal = await mayUndoFor(principal, slate, ctx.deps)
+    if (refusal) throw problem(refusal.status, refusal.code, refusal.words)
+  }
   const store = storeOf(ctx.deps)
   if (await store.hiddenFrom?.(slate._id, choice.actionId, principal.userId)) throw problem(404, 'not_found', 'There is no such agent action on this slate.')
   const gate = !choice.dry && ctx.deps.suggestionGate ? await ctx.deps.suggestionGate(principal, slate, { decision: 'undo', actionId: choice.actionId }) : null
   const { actionId, keepChanged, dry } = choice
   const talked = keepChanged && ctx.deps.comments ? await ctx.deps.comments.list({ slateId: slate._id, slate, readerId: principal.userId }) : []
-  return store.undo(principal, dry && choice.slate ? { ...slate, nodes: choice.slate.nodes } : slate, { actionId, keepChanged, keepNotes: talked.map((row) => row.nodeId), dry, skip: gate?.skip || [] }, saverFor(ctx))
+  return store.undo(principal, dry && choice.slate ? { ...slate, nodes: choice.slate.nodes } : slate, { actionId, forPerson: true, keepChanged, keepNotes: talked.map((row) => row.nodeId), dry, skip: gate?.skip || [] }, saverFor(ctx))
 }
 
 const editDirectlyOn = (deps) => Boolean(deps.agentOptions?.editDirectly?.())

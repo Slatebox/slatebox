@@ -8,6 +8,7 @@
 // leaves out what would be refused, so no control does nothing.
 import { specBranch } from '/imports/api/common/recipe-spec.mjs'
 import { EACH_READ_REPO, REPO_SYNC_ERRORS, normalizeRepoSync, permissionWords, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
+import { LATER_WORDS, backWords, staysWords } from '../../common/recipes/undo-words.mjs'
 import { SYNC_TO_GITHUB, isKeeper, keeperRepo, syncLine } from '../../common/recipes/sync-naming.mjs'
 import { pullRequestCall } from '/imports/api/common/pr-ready-words.mjs'
 
@@ -663,28 +664,15 @@ export function runRow(run, now = Date.now()) {
   }
 }
 
-const listOf = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
-
-/** The window before Undo this run (recipes.undoPlan): what goes back on each slate, and what stays. */
+/** The window before Undo this run (recipes.undoPlan): what goes back on each slate, what stays, and until when it can be done. */
 export function undoRunWords(plan) {
-  const back = (plan?.slates || []).map((s) => ({
-    slateId: s.slateId,
-    name: s.name,
-    text: listOf([
-      s.added && `${plural(s.added, 'new note')} removed`,
-      s.changed && `${plural(s.changed, 'note')} put back as ${s.changed === 1 ? 'it was' : 'they were'}`,
-      s.removed && `${plural(s.removed, 'removed note')} back on the slate`,
-      s.lines && `${plural(s.lines, 'line')} undone`,
-    ].filter(Boolean)),
-  }))
-  const words = {
-    changed: ({ count }) => `What was changed or commented on since (${count})`,
-    made: ({ count }) => (count === 1 ? 'The slate it made, in this project' : `The ${count} slates it made, in this project`),
-    suggested: () => 'Its suggestions: keep or discard them on the slate',
-    boards: () => 'Its changes to boards, and its comments',
-    outside: () => 'What it sent or proposed outside Slatebox, such as messages and tickets',
+  const until = plan?.until ? new Date(plan.until).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : null
+  return {
+    title: 'Undo this run?',
+    back: (plan?.slates || []).map((s) => ({ slateId: s.slateId, name: s.name, text: backWords(s) })),
+    stays: staysWords(plan?.stays),
+    later: [LATER_WORDS, ...(until ? [`You can undo this run until ${until}.`] : [])],
   }
-  return { title: 'Undo this run?', back, stays: (plan?.stays || []).map((s) => words[s.kind]?.(s)).filter(Boolean), later: 'Later runs leave the notes you take back alone.' }
 }
 
 /** What the page says once a run was undone. */

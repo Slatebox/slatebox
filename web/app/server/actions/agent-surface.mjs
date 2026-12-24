@@ -544,7 +544,7 @@ export function typedToolText(tool, output, { origin = null, via = 'tool', view 
     lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via, view, canShare, offer, made })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null))
   } else if (output.status === 'confirmation_required') {
     const reasons = (output.confirmation?.reasons || [])
-      .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : '') + (r.count ? ` (${r.count})` : ''))
+      .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : '') + (r.count ? ` (${r.count})` : '') + (r.rule === 'removes' && r.rules?.length ? `: ${r.rules.join(' ')}` : ''))
       .join('; ')
     lines.push(
       `${tool.name}: held for the person to agree: ${reasons}.`,

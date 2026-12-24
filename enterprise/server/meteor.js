@@ -921,6 +921,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   })
   // Keeping an action card's note approves its change: the app's suggestions.decide asks the service
   // first (only while enterprise code is unlocked; a locked server has no cards).
+  deps.outsideAgentsRefused = (principal, slate) => service.outsideAgentsRefused(principal, slate)
   deps.suggestionGate = (principal, slate, choice) => (isUnlocked() ? service.gate(principal, slate, choice) : null)
   resumeGoogle = (integration) => service.resumeIntegration(integration)
   resumeSlack = (integration) => service.resumeIntegration(integration)

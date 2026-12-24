@@ -164,7 +164,7 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
       const [slateId, s] = [...store.entries()].find(([, row]) => row.shareId === shareId)
       const now = { _id: slateId, shareId, revision: s.revision, nodes: dry && slate ? slate.nodes : s.nodes }
       const talked = comments.filter((c) => c.slateId === slateId).map((c) => c.noteId)
-      return suggestions.undo(principal, now, { actionId, keepChanged, keepNotes: talked, dry }, async (_who, _slate, plan) => ({ revision: helpers.personEdit(slateId, plan.operations, principal.userId) }))
+      return suggestions.undo(principal, now, { actionId, forPerson: true, keepChanged, keepNotes: talked, dry }, async (_who, _slate, plan) => ({ revision: helpers.personEdit(slateId, plan.operations, principal.userId) }))
     },
     applied,
     boards,

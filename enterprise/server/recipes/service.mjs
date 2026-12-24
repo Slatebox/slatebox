@@ -22,6 +22,7 @@
 // on), the team's switch, the owner's "pause all my recipes", the project's pause, the instance's.
 import { shownPullRequest } from '/imports/api/common/pr-ready-words.mjs'
 import { validate } from '/server/actions/schema.mjs'
+import { UNDO_WORDS } from './run-undo.mjs'
 import { lacksScopeText } from '/server/actions/registry.mjs'
 import { isValidCron, isValidTimeZone, shortestGapAcross, shortestGapMinutes } from '../../common/recipes/cron.mjs'
 import { countProblem, defaultTriggers, MIN_SCHEDULE_MINUTES, publicManifest } from '../../common/recipes/manifest.mjs'
@@ -150,6 +151,7 @@ export function watchSlatesFor(manifest, config) {
  *   projects (A.6), switches { serverOff, installEnabled, setInstallEnabled, orgRecipesOff, ownerPaused, isMember },
  *   permissions, outbound, sealer { seal(hookId, plain), open(hookId, sealed) }, checkHookUrl(url) (throws),
  *   slateIdFor(principal, shareId) → { slateId, canRead } | null, runUndo (run-undo.mjs createRunUndo),
+ *   ownAccount(userId) → bool: an account of a person's own, not a guest's, a student's or one turned off,
  *   connected(userId, integration) → bool, connectUrl(userId, integration) → where Connect goes (or null),
  *   firstName(userId), orgOf(projectId) → orgId | null,
  *   namesFor(projectId, readerId) → nameOf(userId): firstName for a reader in the project's team and of oneself, null for anyone else,
@@ -160,7 +162,7 @@ export function watchSlatesFor(manifest, config) {
  * }
  */
 export function createRecipeService(deps) {
-  const { store, queue, runner, clock = Date.now, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl = () => {}, slateIdFor, runUndo, connected = async () => false, connectUrl = async () => null, firstName = async () => null, namesFor = async () => firstName, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {}, origin = () => '' } = deps
+  const { store, queue, runner, clock = Date.now, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl = () => {}, slateIdFor, runUndo, ownAccount = async () => true, connected = async () => false, connectUrl = async () => null, firstName = async () => null, namesFor = async () => firstName, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {}, origin = () => '' } = deps
   const newId = deps.randomId || (() => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10))
   const { instances, runs, hooks, deliveries, notes, grants, cards } = store
   const resolveMatch = deps.resolveMatch || (async (_manifest, match) => match)
@@ -204,6 +206,18 @@ export function createRecipeService(deps) {
   }
   const ownerOrManager = (principal, instance, role, doing) => {
     if (instance.ownerId !== principal.userId && rank(role) < rank('manager')) refuse(403, 'forbidden', `Only the person this recipe runs for, or a manager, can ${doing}.`)
+  }
+  // Who may undo a run: whoever may manage its recipe, with an account of their own (never a guest's or a student's), and an
+  // agent acting for such a person that may change slates. What it may do on each slate is asked there (runUndo slateOf).
+  async function runToUndo(principal, runId) {
+    if (principal.kind !== 'person' && !actsForPerson(principal)) refuse(403, 'people_only', 'Only a person, or an agent acting for them, can undo a recipe’s run. Nothing was changed.')
+    if (principal.kind === 'agent' && !principal.scopes?.includes('slates:write')) refuse(403, 'insufficient_scope', lacksScopeText(principal, 'slates:write', ' to undo a run'), { requiredScope: 'slates:write' })
+    const run = typeof runId === 'string' ? await runs.findOne({ _id: runId }) : null
+    if (!run) refuse(404, 'not_found', 'That run is not there any more.')
+    const { instance, role } = await instanceFor(principal, run.instanceId)
+    ownerOrManager(principal, instance, role, 'undo its runs')
+    if (!(await ownAccount(principal.userId))) refuse(403, 'account_required', 'This account can’t undo a recipe’s run. Nothing was changed.')
+    return run
   }
   const ownerOnly = (principal, instance, doing) => {
     if (instance.ownerId !== principal.userId) refuse(403, 'not_owner', `Only the person this recipe runs for can ${doing}.`)
@@ -784,22 +798,26 @@ export function createRecipeService(deps) {
 
     /** What Undo this run would take back for this person and what stays, before they press. state hidden: no button for them. */
     async undoPlan(principal, runId) {
-      const run = typeof runId === 'string' ? await runs.findOne({ _id: runId }) : null
-      if (!run) refuse(404, 'not_found', 'That run is not there any more.')
-      const { instance, role } = await instanceFor(principal, run.instanceId)
-      if (instance.ownerId !== principal.userId && rank(role) < rank('manager')) return { state: 'hidden', words: '', slates: [], stays: [] }
-      const { state, words = '', slates, stays } = await runUndo.look(principal, run)
-      return { state, words, slates, stays }
+      const run = await runToUndo(principal, runId).catch((error) => { if (error?.code === 'forbidden' || error?.code === 'account_required') return null; throw error })
+      if (!run) return { state: 'hidden', words: '', slates: [], stays: [] }
+      const { state, code, words: said = '', slates, stays, until } = await runUndo.look(principal, run)
+      // who took it back, as this reader may be told (the names a recipe's page shows)
+      let words = said
+      if (code === 'already_undone' && run.undoneBy) {
+        const { instance } = await instanceFor(principal, run.instanceId)
+        const name = run.undoneBy === principal.userId ? 'you' : await (await namesFor(instance.projectId, principal.userId))(run.undoneBy)
+        if (run.undoneByAgent || name) words = UNDO_WORDS.undoneBy(run.undoneByAgent, run.undoneByAgent ? name : name === 'you' ? 'You' : name)
+      }
+      return { state, words, slates, stays, ...(until && { until }) }
     },
 
     async undoRun(principal, runId) {
-      const run = typeof runId === 'string' ? await runs.findOne({ _id: runId }) : null
-      if (!run) refuse(404, 'not_found', 'That run is not there any more.')
-      const { instance, role } = await instanceFor(principal, run.instanceId)
-      ownerOrManager(principal, instance, role, 'undo its runs')
-      // the suggestion store's rule for people: an agent takes back its own work only
-      if (principal.kind !== 'person') refuse(403, 'people_only', 'Only a person can undo a recipe’s run: in Slatebox, under the recipe’s Runs. Nothing was changed.')
-      return runUndo.undo(principal, run)
+      return runUndo.undo(principal, await runToUndo(principal, runId))
+    },
+
+    /** What an agent's person agrees to before it undoes a run (the exec gate's confirmation). */
+    async peekUndoRun(principal, runId) {
+      return runUndo.peek(principal, await runToUndo(principal, runId))
     },
 
     /** The notes recipes keep on a slate: for its agent panel ("Maintained by …") and its note pane. */

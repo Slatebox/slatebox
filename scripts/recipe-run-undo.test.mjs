@@ -11,10 +11,16 @@ import { createMemoryDb } from './fakes/mongo-memory.mjs'
 import { memoryCollection, makeExecWorld } from './exec-test-world.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { createSuggestionStore } from '../web/app/server/agents/suggestions.mjs'
-import { undoAgentWork } from '../web/app/server/actions/agent-suggestions.mjs'
+import { mayUndoFor, undoAgentWork } from '../web/app/server/actions/agent-suggestions.mjs'
 import { applyToCanvas } from '../web/app/server/actions/slate-operations.mjs'
-import { createRunUndo } from '../enterprise/server/recipes/run-undo.mjs'
+import { createRunUndo, slateForUndo } from '../enterprise/server/recipes/run-undo.mjs'
+import { recipeActions } from '../enterprise/server/recipes/actions.mjs'
+import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
+import { createExecSystem } from '../web/app/server/exec/system.mjs'
+import { typedToolText } from '../web/app/server/actions/agent-surface.mjs'
 import { recipePrincipal } from '../enterprise/server/recipes/principal.mjs'
+import { undoRunWords } from '../enterprise/client/recipes/recipesModel.mjs'
 import { noteId } from '../enterprise/server/recipes/reconcile.mjs'
 
 const id = (key) => noteId('tg', `node:${key}`)
@@ -119,7 +125,6 @@ test('later runs leave alone what a person took back', async () => {
 
 test('only a person who may manage the recipe and edit its slates: nobody else sees it, and nothing changes', async () => {
   const r = await autoRun()
-  await refusedAndUntouched(r, r.w.agent('ana'), { status: 403, code: 'people_only', message: /Only a person.*Nothing was changed\./ })
   r.w.projects.share(r.drive, 'ed', 'editor')
   r.w.projects.share(r.drive, 'max', 'manager')
   assert.equal((await r.w.service.undoPlan(r.w.person('ed'), r.last._id)).state, 'hidden')
@@ -166,10 +171,159 @@ test('the window says what stays: suggestions, a slate it made, boards, what wen
   assert.deepEqual(plan.stays, [{ kind: 'made', count: 1 }, { kind: 'suggested' }, { kind: 'boards' }, { kind: 'outside', count: 1 }])
 })
 
+// ---- an agent, for a person who could press the button -------------------------------------------
+
+const EDITS = ['recipes:read', 'recipes:write', 'recipes:run', 'slates:read', 'slates:write']
+// the call as it comes over the API, MCP and a script: through the exec gate, which holds it for the person's yes
+function gateOf(w) {
+  const idempotency = createIdempotencyStore({ collection: memoryCollection() })
+  const registry = createAppRegistry({ extraActions: recipeActions(() => w.service), idempotency })
+  const { gate } = createExecSystem({ registry, idempotency, collections: { runs: memoryCollection(), confirmations: memoryCollection(), locks: memoryCollection() }, readSlate: async () => null, audienceOf: () => 'private', childPath: 'unused', runEntry: 'unused' })
+  return (who, runId, options) => gate.directCall(who, 'recipes.undoRun', { runId }, options)
+}
+const answer = (promise) => promise.then((value) => value, (error) => error)
+
+test('an agent undoes a run for its person: first the agreement, which says what goes back and what stays; then the same undo', async () => {
+  const r = await autoRun()
+  r.w.slates.comments.push({ slateId: r.mapId, noteId: id('cache'), text: 'why?', by: 'person' })
+  const call = gateOf(r.w)
+  const agent = r.w.agent('ana', EDITS)
+  const was = structuredClone(r.w.projects.slates.get(r.mapId))
+  const held = await answer(call(agent, r.last._id))
+  assert.equal(held.code, 'confirmation_required')
+  const [reason] = held.details.reasons
+  assert.equal(held.details.reasons.length, 1)
+  assert.deepEqual([reason.rule, reason.shareId], ['removes', was.shareId])
+  assert.match(reason.rules.join(' '), /^Undoes the recipe's run: .*put back as it was.* Stays: what was changed or commented on since \(\d+\)\. It can be undone until 20\d\d-\d\d-\d\d\. Later runs leave the notes it takes back alone\.$/)
+  assert.deepEqual(r.w.projects.slates.get(r.mapId), was, 'asking changes nothing')
+  // what the agent reads to its person
+  assert.match(typedToolText({ name: 'recipes_undo_run' }, { status: 'confirmation_required', confirmation: { id: 'cf', reasons: held.details.reasons }, idempotencyKey: 'k' }), /Undoes the recipe's run: .*Stays: /)
+  const done = await call(agent, r.last._id, { confirm: held.details.confirmationId })
+  assert.deepEqual(done.body.slates, [r.mapId])
+  assert.equal(r.note('api').text, 'api')
+  assert.ok(r.note('web') && r.note('cache'), 'the note with a comment stays')
+  assert.equal((await r.w.store.runs.findOne({ _id: r.last._id })).undoneBy, 'ana')
+  const after = structuredClone(r.w.projects.slates.get(r.mapId))
+  assert.equal((await answer(call(agent, r.last._id))).code, 'already_undone')
+  assert.deepEqual(r.w.projects.slates.get(r.mapId), after)
+})
+
+test('an agreement holds only for what it named: somebody changes a note in between, and the agent asks again', async () => {
+  const r = await autoRun()
+  const call = gateOf(r.w)
+  const agent = r.w.agent('ana', EDITS)
+  const held = await answer(call(agent, r.last._id))
+  r.w.slates.personEdit(r.mapId, [{ kind: 'update_nodes', target: { ids: [id('api')] }, changes: { text: 'Payments API' } }])
+  const was = structuredClone(r.w.projects.slates.get(r.mapId))
+  assert.equal((await answer(call(agent, r.last._id, { confirm: held.details.confirmationId }))).code, 'confirmation_invalid')
+  assert.deepEqual(r.w.projects.slates.get(r.mapId), was)
+  const again = await answer(call(agent, r.last._id))
+  await call(agent, r.last._id, { confirm: again.details.confirmationId })
+  assert.equal(r.note('api').text, 'Payments API')
+})
+
+test('one agreement, one undo: not twice, not at once, not for another run', async () => {
+  const r = await autoRun()
+  const call = gateOf(r.w)
+  const agent = r.w.agent('ana', EDITS)
+  r.graph.nodes = [...r.graph.nodes, { key: 'queue', text: 'queue' }]
+  const other = await r.run()
+  const { details } = await answer(call(agent, r.last._id))
+  const was = structuredClone(r.w.projects.slates.get(r.mapId))
+  assert.equal((await answer(call(agent, other._id, { confirm: details.confirmationId }))).code, 'confirmation_invalid')
+  assert.deepEqual(r.w.projects.slates.get(r.mapId), was)
+  const again = await answer(call(agent, other._id))
+  const both = await Promise.all([1, 2].map(() => answer(call(agent, other._id, { confirm: again.details.confirmationId }))))
+  assert.equal(both.filter((one) => one.status === 200 || one.body?.undone).length, 1, JSON.stringify(both.map((one) => one.code || one.body)))
+  const after = structuredClone(r.w.projects.slates.get(r.mapId))
+  assert.ok((await answer(call(agent, other._id, { confirm: again.details.confirmationId }))) instanceof Error)
+  assert.deepEqual(r.w.projects.slates.get(r.mapId), after)
+})
+
+test('the run\'s page says who undid it: a person, or which agent for whom', async () => {
+  const r = await autoRun()
+  r.w.projects.share(r.drive, 'max', 'manager')
+  await r.w.service.undoRun({ ...r.w.agent('ana', EDITS), tokenName: 'Helper' }, r.last._id)
+  const says = async (userId, runId = r.last._id) => (await r.w.service.undoPlan(r.w.person(userId), runId)).words
+  assert.equal(await says('ana'), 'Helper, an agent, undid this run for you.')
+  assert.equal(await says('max'), 'Helper, an agent, undid this run for Ana.')
+  const s = await autoRun()
+  await s.w.service.undoRun(s.ana, s.last._id)
+  assert.equal((await s.w.service.undoPlan(s.ana, s.last._id)).words, 'You undid this run.')
+})
+
+test('what goes back could not be read: the call is held, never saved without the agreement', async () => {
+  const r = await autoRun()
+  const was = structuredClone(r.w.projects.slates.get(r.mapId))
+  const real = r.w.service.peekUndoRun
+  r.w.service.peekUndoRun = async () => { throw new Error('the database is away') }
+  const held = await answer(gateOf(r.w)(r.w.agent('ana', EDITS), r.last._id))
+  r.w.service.peekUndoRun = real
+  assert.equal(held.code, 'confirmation_required')
+  assert.deepEqual(r.w.projects.slates.get(r.mapId), was)
+})
+
+test('later runs leave alone what an agent took back for its person', async () => {
+  const r = await autoRun()
+  await r.w.service.undoRun(r.w.agent('ana', EDITS), r.last._id)
+  await r.run()
+  assert.equal(r.note('cache'), undefined)
+  assert.equal(r.note('api').text, 'api')
+})
+
+test('who may not: each is refused before any agreement, with a plain sentence, and nothing changes', async () => {
+  const r = await autoRun()
+  const call = gateOf(r.w)
+  r.w.projects.share(r.drive, 'ed', 'editor')
+  r.w.projects.share(r.drive, 'max', 'manager')
+  const agent = (userId, more = {}) => ({ ...r.w.agent(userId, EDITS), ...more })
+  r.w.suggestOnly.add('tok_suggests')
+  const no = async (who, status, code) => {
+    const was = structuredClone(r.w.projects.slates.get(r.mapId))
+    for (const ask of [() => r.w.service.undoRun(who, r.last._id), ...(who.kind === 'agent' ? [() => call(who, r.last._id)] : [])]) {
+      const error = await answer(ask())
+      assert.deepEqual([error.status, error.code], [status, code], error.message)
+      assert.ok(error.message.length > 20)
+    }
+    assert.deepEqual(r.w.projects.slates.get(r.mapId), was, 'nothing was changed')
+  }
+  await no(agent('ed'), 403, 'forbidden')
+  await no(agent('zoe'), 404, 'not_found')
+  await no(agent('ana', { tokenId: 'tok_suggests' }), 403, 'suggests_only')
+  await no({ ...agent('ana'), scopes: ['recipes:read', 'recipes:write', 'recipes:run'] }, 403, 'insufficient_scope')
+  const noRecipes = { ...agent('ana'), scopes: ['recipes:read', 'slates:read', 'slates:write'] }
+  assert.equal((await answer(call(noRecipes, r.last._id))).code, 'insufficient_scope', 'the recipes\' own permission is needed too')
+  await no(agent('ana', { builtin: 'recipe', direct: true }), 403, 'people_only')
+  await no(agent('ana', { firstParty: 'zapier', onlyActions: ['recipes.undoRun'] }), 403, 'people_only')
+  // a guest's, a student's or a turned-off account: neither the person nor their agent
+  r.w.notOwn.add('max')
+  await no(r.w.person('max'), 403, 'account_required')
+  await no(agent('max'), 403, 'account_required')
+  assert.equal((await r.w.service.undoPlan(r.w.person('max'), r.last._id)).state, 'hidden')
+  r.w.notOwn.clear()
+  r.w.viewOnly.add(r.mapId)
+  await no(agent('max'), 403, 'edit_role_required')
+  r.w.viewOnly.clear()
+  const held = await answer(call(agent('max'), r.last._id))
+  await call(agent('max'), r.last._id, { confirm: held.details.confirmationId })
+  assert.deepEqual(shape(r.nodes()), shape(r.before), 'a manager\'s agent may')
+})
+
+test('the window says until when a run can be undone', async () => {
+  const r = await autoRun()
+  const plan = await r.w.service.undoPlan(r.ana, r.last._id)
+  const ends = (await r.w.slates.actions.find({ runId: r.last._id }).toArray()).map((a) => +new Date(a.expiresAt))
+  assert.equal(+new Date(plan.until), Math.min(...ends))
+  const words = undoRunWords(plan)
+  const day = new Date(plan.until).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+  assert.deepEqual(words.later, ['Later runs leave the notes you take back alone.', `You can undo this run until ${day}.`])
+  assert.match(words.back[0].text, /put back as it was/)
+})
+
 // ---- the whole way in the app ----------------------------------------------------------------
 
-function appWorld(t) {
-  const w = makeExecWorld()
+function appWorld(t, { grants = [], roles = {} } = {}) {
+  const w = makeExecWorld({ grants })
   t.after(() => w.close())
   let n = 0
   const actions = createMemoryDb().agentSuggestions
@@ -180,7 +334,7 @@ function appWorld(t) {
   const runs = createMemoryDb().recipeRuns
   const undoer = createRunUndo({
     runs, findAction: (slateId, actionId) => actions.findOne({ _id: actionId, slateId }),
-    slateOf: async (principal) => ({ shareId: 'demo', name: 'Demo', canEdit: w.slate('demo').userId === principal.userId, slate: w.slate('demo') }),
+    slateOf: slateForUndo({ read: async () => ({ shareId: 'demo', name: 'Demo', slate: w.slate('demo') }), deps: w.deps, roleFor: async (userId) => roles[userId] || null, mayUndoFor }),
     undoWork: (principal, choice) => undoAgentWork(principal, choice, { deps: w.deps, now: () => new Date() }),
     applyPreview: (slate, plan) => applyPlanToJSON(slate, plan, { requireMatches: false }).slate,
   })
@@ -202,10 +356,14 @@ test('in the app: the run\'s note goes, and the later edits of a person and of a
   assert.ok(action, 'the save is filed under its run and revision, as meteor.js looks it up')
   const run = { _id: 'run1', state: 'done', changes: [{ slateId: w.slate('demo')._id, outcome: 'saved', actionId: action._id }] }
   await runs.insertOne(run)
-  // what an agent of theirs may not do, whichever way it asks
-  await assert.rejects(undoAgentWork(agent, { shareId: 'demo', actionId: action._id }, { deps: w.deps, now: () => new Date() }), { code: 'people_only' })
+  // the recipe itself never takes work back, and an agent people let only suggest doesn't either
+  const as = (who) => undoAgentWork(who, { shareId: 'demo', actionId: action._id }, { deps: w.deps, now: () => new Date() })
+  await assert.rejects(as(recipe), { code: 'people_only' })
+  const back = await w.principalFor(['slates:read', 'slates:write'])
+  await w.deps.suggestions.setMode(w.slate('demo')._id, (await w.presence.identify(back, w.slate('demo'))).agentId, 'suggest', owner)
+  await assert.rejects(as(back), { code: 'suggests_only' })
   assert.equal((await undoer.look({ ...owner, userId: 'stranger' }, run)).state, 'hidden')
-  assert.deepEqual((await undoer.look(owner, run)).slates, [{ slateId: w.slate('demo')._id, name: 'Demo', added: 1, changed: 0, removed: 0, lines: 0 }])
+  assert.deepEqual((await undoer.look(owner, run)).slates, [{ slateId: w.slate('demo')._id, shareId: 'demo', name: 'Demo', added: 1, changed: 0, removed: 0, lines: 0 }])
   assert.deepEqual(ids(), [...was, 'recipes', 'agents', 'mine'], 'looking changes nothing')
   await undoer.undo(owner, run)
   assert.deepEqual(ids(), [...was, 'agents', 'mine'])
@@ -228,4 +386,51 @@ test('in the app: a slate that changed at that moment is said plainly, and the n
   assert.deepEqual([ids().includes('one'), ids().includes('two')], [true, false])
   await undoer.undo(owner, await runs.findOne({ _id: 'run1' }))
   assert.equal(ids().includes('one'), false)
+})
+
+test('in the app: an agent nobody set takes back the run\'s note and no more; what a person chose for agents holds', async (t) => {
+  const { w, actions, save, runs, undoer, ids } = appWorld(t)
+  w.deps.agentOptions = { editDirectly: () => false } // as a server is by default: every agent's own edits are suggestions
+  const slateId = w.slate('demo')._id
+  const recipe = recipePrincipal({ _id: 'inst1', ownerId: 'owner', recipeId: 'tg' }, 'run1', { agentName: 'Cartographer' }, { direct: true })
+  const agent = { ...(await w.principalFor(['slates:read', 'slates:write', 'recipes:write'])), tokenName: 'Helper' }
+  const { agentId, label } = await w.presence.identify(agent, w.slate('demo'))
+  const was = ids()
+  await save(recipe, adds('recipes'))
+  const run = { _id: 'run1', state: 'done', changes: [{ slateId, outcome: 'saved', actionId: (await actions.findOne({ runId: 'run1' }))._id }] }
+  await runs.insertOne(run)
+  const no = (who, status, code) => assert.rejects(undoer.undo(who, run), { status, code, message: /The person can press Undo this run themselves.*Nothing was changed\.$/ })
+  const { suggestions } = w.deps
+  await suggestions.setMode(slateId, agentId, 'suggest', owner)
+  await no(agent, 403, 'suggests_only')
+  await suggestions.setMode(slateId, agentId, 'direct', owner)
+  assert.deepEqual((await suggestions.controlsOf(slateId)).suggestOnly, {}, 'let edit again: the choice is gone')
+  await no({ ...agent, onlyOwnerSees: true }, 403, 'suggests_only')
+  await no({ ...agent, suggest: true }, 403, 'suggests_only')
+  await suggestions.pause(slateId, true, owner)
+  await no(agent, 423, 'agents_paused')
+  await suggestions.pause(slateId, false, owner)
+  w.deps.outsideAgentsRefused = async () => true
+  await no(agent, 403, 'agents_off')
+  w.deps.outsideAgentsRefused = async () => false
+  assert.deepEqual(ids(), [...was, 'recipes'])
+  await undoer.undo(agent, run)
+  assert.deepEqual(ids(), was)
+  // the slate's history and the run say which agent did it, and for whom
+  const action = await actions.findOne({ runId: 'run1' })
+  assert.equal(action.undoneBy, `${label}, for Ada`)
+  const done = await runs.findOne({ _id: 'run1' })
+  assert.deepEqual([done.undoneBy, done.undoneByAgent], ['owner', 'Helper'])
+  const entry = w.runs.at(-1)
+  assert.deepEqual([entry.userId, entry.tokenId], ['owner', agent.tokenId])
+})
+
+test('in the app: the edit right is a person\'s own, never only a public link\'s', async (t) => {
+  const link = { slateId: 'slate-5', type: 'public', slateAccessPermissionId: 'EDIT' }
+  const { w } = appWorld(t, { grants: [link, { slateId: 'slate-5', type: 'public', userId: 'named', accessKey: 'k1', slateAccessPermissionId: 'EDIT' }] })
+  w.deps.resolveSlateForUser = async (shareId) => ({ slate: w.slate(shareId), canRead: true, canEdit: true }) // the link opens it for editing
+  w.slate('open').projectId = 'p1'
+  const slateOf = slateForUndo({ read: async () => ({ shareId: 'open', name: 'Open', slate: w.slate('open') }), deps: w.deps, roleFor: async (userId) => (userId === 'editor' ? 'editor' : null), mayUndoFor: async () => null })
+  for (const [userId, may] of [['owner', true], ['named', true], ['editor', true], ['passer-by', false]])
+    for (const kind of ['person', 'agent']) assert.equal((await slateOf({ kind, userId }, 'slate-5')).canEdit, may, `${kind} ${userId}`)
 })

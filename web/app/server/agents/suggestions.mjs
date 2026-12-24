@@ -357,7 +357,7 @@ export function createSuggestionStore({
 
   async function controlsOf(slateId) {
     const row = await controls.findOne({ _id: slateId })
-    return { paused: Boolean(row?.paused), pausedBy: row?.pausedBy ?? null, modes: { ...(row?.modes || {}) }, modeBy: { ...(row?.modeBy || {}) } }
+    return { paused: Boolean(row?.paused), pausedBy: row?.pausedBy ?? null, modes: { ...(row?.modes || {}) }, modeBy: { ...(row?.modeBy || {}) }, suggestOnly: { ...(row?.suggestOnly || {}) } }
   }
 
   /**
@@ -809,11 +809,12 @@ export function createSuggestionStore({
    * keepNotes: ids of notes to leave where they are (they carry comments, which would go with them).
    * dry: nothing is saved; answers the operations it would save, and which items.
    */
-  async function undo(principal, slate, { actionId, skip = [], keepChanged = false, keepNotes = null, dry = false }, apply = applyPlan) {
+  async function undo(principal, slate, { actionId, skip = [], keepChanged = false, keepNotes = null, forPerson = false, dry = false }, apply = applyPlan) {
     const action = await collection.findOne({ _id: actionId, slateId: slate._id })
     if (!action || !visibleTo(action, principal.userId)) throw problem(404, 'not_found', 'There is no such agent action on this slate.')
     // An agent may take back its own work only, never another agent's or what a person kept of another's.
-    if (principal.kind === 'agent' && action.agentId !== (await identify(principal, slate)).agentId)
+    // (forPerson: a host asked for its person, by that person's right: agent-suggestions.mjs undoAgentWork)
+    if (principal.kind === 'agent' && !forPerson && action.agentId !== (await identify(principal, slate)).agentId)
       throw problem(403, 'people_only', 'Only a person on the slate undoes another agent\'s work.')
     // skip: items a host keeps as they are (an outside action's card: what it did elsewhere stays, so its record does too).
     const skipped = new Set(Array.isArray(skip) ? skip : [])
@@ -908,6 +909,7 @@ export function createSuggestionStore({
         }
       }
       const by = await decider(principal)
+      if (principal.kind === 'agent' && forPerson) by.name = `${(await identify(principal, slate)).label}, for ${by.name}`
       let failed = null
       for (const part of parts) {
         const saving = part.map(({ item }) => item).filter(Boolean)
@@ -990,12 +992,13 @@ export function createSuggestionStore({
     return controlsOf(slateId)
   }
 
+  // suggestOnly: a person put this agent back to suggesting. A missing entry is only the default, which nobody chose.
   async function setMode(slateId, agentId, mode, principal = null) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(agentId))) throw problem(400, 'invalid_request', 'agentId is the id list_suggestions gives.')
     const by = mode === 'direct' && principal ? (await decider(principal)).name : null
     await controls.findOneAndUpdate({ _id: slateId }, mode === 'direct'
-      ? { $set: { ['modes.' + agentId]: 'direct', ['modeBy.' + agentId]: by } }
-      : { $unset: { ['modes.' + agentId]: '', ['modeBy.' + agentId]: '' } }, { upsert: true })
+      ? { $set: { ['modes.' + agentId]: 'direct', ['modeBy.' + agentId]: by }, $unset: { ['suggestOnly.' + agentId]: '' } }
+      : { $set: { ['suggestOnly.' + agentId]: true }, $unset: { ['modes.' + agentId]: '', ['modeBy.' + agentId]: '' } }, { upsert: true })
     return controlsOf(slateId)
   }
 

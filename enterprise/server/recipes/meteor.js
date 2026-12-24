@@ -62,8 +62,8 @@ import { createPrWaiting, KEEPER as SYNC_KEEPER } from './pr-waiting.mjs'
 import { createIntercepts } from './webhooks/intercept.mjs'
 import { createHookAuthority } from './webhooks/authority.mjs'
 import { createRecipeService } from './service.mjs'
-import { createRunUndo } from './run-undo.mjs'
-import { undoAgentWork } from '/server/actions/agent-suggestions.mjs'
+import { createRunUndo, slateForUndo } from './run-undo.mjs'
+import { mayUndoFor, undoAgentWork } from '/server/actions/agent-suggestions.mjs'
 import { createInstallService } from './install.mjs'
 import { setInstallReturn } from './install-return.mjs'
 import { createRecipeAI, recipeFeature, recipeRequest, runsWithoutAgent, withRecipeAI } from './metering.mjs'
@@ -84,6 +84,7 @@ import { setLibraryRecipes } from '/server/library/recipe-hooks.mjs'
 import { setChatRecipes } from '/server/recipes-chat-hooks.mjs'
 import { seedLibraryRecipes } from '/server/library/meteor.js'
 import { addRemovalHooks } from '/server/removal-hooks.mjs'
+import { isStudentAccount } from '/imports/api/common/classroom.mjs'
 import { emailsOfUser } from '/imports/api/common/pasted-secret.mjs'
 
 // A recipe reads an answer's words and links only: its pictures (base64) never reach a prompt.
@@ -447,17 +448,17 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   const runUndo = createRunUndo({
     runs: store.runs, clock,
     findAction: (slateId, actionId) => AgentSuggestions.rawCollection().findOne({ _id: actionId, slateId }),
-    slateOf: async (principal, slateId) => {
-      const read = await boards.read(slateId)
-      if (!read) return null
-      const opened = await deps.resolveSlateForUser(read.shareId, principal.userId)
-      return { shareId: read.shareId, name: read.name, canEdit: Boolean(opened?.canEdit), slate: read.slate }
-    },
+    slateOf: slateForUndo({ read: boards.read, deps, roleFor: (userId, projectId) => projects.roleFor(userId, projectId), mayUndoFor }),
     undoWork: (principal, choice) => undoAgentWork(principal, choice, { deps, now: () => new Date(clock()) }),
     applyPreview: boards.applyPreview,
   })
   service = createRecipeService({
-    store, queue, runner, clock, runUndo, randomId, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl, origin: appOrigin,
+    store, queue, runner, clock, runUndo,
+    ownAccount: async (userId) => {
+      const user = await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1, isDisabled: 1, classroom: 1 } })
+      return Boolean(user) && !user.isAnonymous && !user.isDisabled && !isStudentAccount(user)
+    },
+    randomId, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl, origin: appOrigin,
     syncMapChanged: (shareIds) => slateSaves.forget(shareIds),
     slateIdFor: async (principal, shareId) => {
       const opened = await resolvePresentationSlate(shareId, principal.userId)

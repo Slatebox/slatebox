@@ -418,6 +418,11 @@ export function createConnectorService({
     if (setting === 'off') refuse(403, 'agents_off', 'This slate\'s owner turned off outside agents here.')
     if (setting === 'owner' && slate.userId !== principal.userId) refuse(403, 'owner_only', 'Only this slate\'s owner can bring outside agents here.')
   }
+  /** Whether the slate's owner keeps outside agents off this slate, for this person (a recipe's run undone by their agent). */
+  const outsideAgentsRefused = async (principal, slate) => {
+    const setting = await outsideAgentsOf(slate)
+    return setting === 'off' || (setting === 'owner' && slate.userId !== principal.userId)
+  }
   async function requireReader(principal, shareId) {
     const found = principal?.userId ? await accessOf(principal, shareId) : null
     if (!found?.slate || !found.canRead) refuse(404, 'not_found', 'Slate not found or unavailable.')
@@ -3294,6 +3299,7 @@ export function createConnectorService({
     approve,
     decline,
     gate,
+    outsideAgentsRefused,
     setActing,
     integrationSetActing,
     outsideList,

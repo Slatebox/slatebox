@@ -182,7 +182,10 @@ export function createGate({
         if (!(Number.isInteger(error?.status) && error.status >= 400 && error.status < 500)) reasons.push({ rule: 'removes', ...(shareId && { shareId }) })
         return { reasons }
       }
-      if (seen?.removes) reasons.push({ rule: 'removes', ...(shareId && { shareId }), count: seen.removes, ...(seen.edit && { edit: seen.edit }) })
+      // parts: what goes back on each slate, in sentences to show the person (recipes.undoRun)
+      if (seen?.removes && seen.parts?.length)
+        for (const part of seen.parts) reasons.push({ rule: 'removes', shareId: part.shareId, count: part.count, rules: part.rules, edit: seen.edit })
+      else if (seen?.removes) reasons.push({ rule: 'removes', ...(shareId && { shareId }), count: seen.removes, ...(seen.edit && { edit: seen.edit }) })
       return { reasons, ...(seen?.edit && { fingerprintInput: { ...input, edit: seen.edit } }) }
     }
     if (action.id !== 'slates.applyOperations') {

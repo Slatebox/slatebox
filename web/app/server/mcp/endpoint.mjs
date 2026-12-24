@@ -116,7 +116,7 @@ export function execText(output, { origin = null, view = true, canShare = true, 
   if (output.status === 'confirmation_required')
     lines.push(
       'Held for the person to agree: ' +
-        output.confirmation.reasons.map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : '') + (r.count ? ` (${r.count})` : '')).join('; ') +
+        output.confirmation.reasons.map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : '') + (r.count ? ` (${r.count})` : '') + (r.rule === 'removes' && r.rules?.length ? `: ${r.rules.join(' ')}` : '')).join('; ') +
         `. If they agree, run the same code again with confirm "${output.confirmation.id}" and idempotencyKey "${output.idempotencyKey}".`
     )
   if (output.error) lines.push(`error: ${output.error.code}: ${output.error.message}${output.error.line ? ` (line ${output.error.line})` : ''}`)

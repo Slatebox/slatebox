@@ -455,6 +455,8 @@ export function recipeActions(service) {
       input: obj({ runId: runIdInput }, ['runId']),
       output: open({ undone: { type: 'integer' }, slates: { type: 'array', items: { type: 'string' } } }),
       audit: { inside: 'slates.undo records each slate it takes back (the save core)' },
+      // an agent's person agrees first, shown what goes back and what stays (exec/gate.mjs assess)
+      peek: (principal, input) => service().peekUndoRun(principal, input.runId),
       handler: call((s, p, i) => s.undoRun(p, i.runId)),
     }),
     defineAction({

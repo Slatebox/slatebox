@@ -237,6 +237,9 @@ test('the slate owner chooses who brings outside agents: editors, only the owner
   assert.deepEqual(ruled.joined, [])
   assert.equal(ruled.skipped[0].code, 'agents_off')
   await refusedWith(world.service.slateSetting(world.ada, { shareId: 'shareB', outsideAgents: 'sometimes' }), 'invalid_request')
+  // the same choice holds for an agent that would undo a recipe's run here (deps.outsideAgentsRefused)
+  const [a, b] = [{ _id: 'slateA', userId: 'ada' }, { _id: 'slateB', userId: 'ada' }]
+  assert.deepEqual(await Promise.all([[world.ada, a], [world.sam, a], [world.ada, b]].map(([who, slate]) => world.service.outsideAgentsRefused(who, slate))), [false, true, true])
 })
 
 test('free (owner, 2026-11-26): a free account connects, invites and has its rules run, with no plan checked anywhere', async () => {

@@ -89,6 +89,7 @@ const reason = {
     shareId: { type: 'string' },
     count: { type: 'integer' },
     // breaks_board_rule: the board's rules each card moved anyway breaks, in the board's words (show them to the person).
+    // removes: what goes back and what stays, when the call can say (recipes.undoRun).
     rules: { type: 'array', items: { type: 'string' } },
   },
   required: ['rule'],

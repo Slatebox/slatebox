@@ -48,7 +48,7 @@ function UndoRunDialog({ plan, busy, note, onUndo, onClose }) {
             </Box>
           </Box>
         )}
-        <Typography variant="body2" color="text.secondary">{words.later}</Typography>
+        {words.later.map((line) => <Typography variant="body2" color="text.secondary" key={line}>{line}</Typography>)}
         {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
       </DialogContent>
       <DialogActions>

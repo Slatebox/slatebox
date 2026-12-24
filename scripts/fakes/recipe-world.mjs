@@ -36,6 +36,9 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
   const slates = createFakeSlates({ slates: projects.slates, onSave: (save) => listener?.slateSaved(save) })
   // slates people may open and not edit (undo asks for the edit right on each)
   const viewOnly = new Set()
+  // agents people let only suggest (by token id), and accounts that are a guest's, a student's or turned off
+  const suggestOnly = new Set()
+  const notOwn = new Set()
   const audits = []
   const notices = []
   // what the person a recipe runs for is emailed when it pauses itself (pause-mail.mjs): [instanceId, reason, extra]
@@ -117,12 +120,13 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
         const read = await slates.adapter.read(slateId)
         if (!read) return null
         const role = await projects.api.roleFor(principal.userId, projects.slates.get(slateId).projectId)
-        return { shareId: read.shareId, name: read.name, canEdit: ['editor', 'manager', 'owner'].includes(role) && !viewOnly.has(slateId), slate: read.slate }
+        const refusal = principal.kind === 'agent' && suggestOnly.has(principal.tokenId) ? { status: 403, code: 'suggests_only', words: 'This agent may only suggest here.' } : null
+        return { shareId: read.shareId, name: read.name, canEdit: ['editor', 'manager', 'owner'].includes(role) && !viewOnly.has(slateId) && !refusal, ...(refusal && { refusal }), slate: read.slate }
       },
       undoWork: slates.undoWork, applyPreview: slates.adapter.applyPreview,
     })
     service = createRecipeService({
-      runUndo, store, queue, runner, clock, randomId, recipeFor, catalog: () => recipes.map((r) => r.manifest), projects: projects.api, switches, permissions, outbound, sealer,
+      runUndo, ownAccount: async (userId) => !notOwn.has(userId), store, queue, runner, clock, randomId, recipeFor, catalog: () => recipes.map((r) => r.manifest), projects: projects.api, switches, permissions, outbound, sealer,
       syncMapChanged: (shareIds) => slateSaves.forget(shareIds),
       checkHookUrl: (url) => { if (!/^https:\/\//.test(url)) throw new Error('Slatebox sends hooks only to https addresses.') },
       slateIdFor: async (principal, shareId) => {
@@ -156,7 +160,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
   const pod = createPod('a')
   listener = pod.slateSaves
   return {
-    viewOnly, store, db, clock, advance: (ms) => { at += ms }, projects, slates, audits, notices, pauseMails, fetched, routes, performed, aiCalls, state, sealer,
+    viewOnly, suggestOnly, notOwn, store, db, clock, advance: (ms) => { at += ms }, projects, slates, audits, notices, pauseMails, fetched, routes, performed, aiCalls, state, sealer,
     createPod, ...pod,
     person: (userId) => ({ kind: 'person', userId }),
     agent: (userId, scopes = ['recipes:read', 'recipes:write', 'recipes:run']) => ({ kind: 'agent', userId, tokenId: `tok_${userId}`, scopes }),
