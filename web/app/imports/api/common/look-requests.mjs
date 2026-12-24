@@ -23,7 +23,8 @@ const WHOSE = `(?:\\s+(?:from|of|on|off|around|under|for|to)\\s+${NOTES})?`
 const OFF = `(?:\\s+(?:from\\s+|of\\s+|on\\s+)?${NOTES})?` // “take the border off this note”
 const ARTICLE = '(?:the\\s+|its\\s+|their\\s+|this\\s+|these\\s+|any\\s+|all\\s+(?:the\\s+|of\\s+the\\s+)?|a\\s+)?'
 const FORMS = [
-  new RegExp(`^(?:remove|delete|drop|clear|lose|hide|turn\\s+off|get\\s+rid\\s+of|take\\s+(?:off|away))\\s+(${ARTICLE})${THING}${WHOSE}$`, 'i'),
+  // (“drop shadow” is the name of a shadow, not a request to drop one: the agent answers it)
+  new RegExp(`^(?!drop\\s+shadow)(?:remove|delete|drop|clear|lose|hide|turn\\s+off|get\\s+rid\\s+of|take\\s+(?:off|away))\\s+(${ARTICLE})${THING}${WHOSE}$`, 'i'),
   new RegExp(`^take\\s+(${ARTICLE})${THING}\\s+(?:off|away)${OFF}$`, 'i'),
   new RegExp(`^turn\\s+(${ARTICLE})${THING}\\s+off${OFF}$`, 'i'),
   new RegExp(`^(?:make|set)\\s+(${ARTICLE})${THING}${WHOSE}\\s+(?:to\\s+)?(?:none|nothing|zero|0)$`, 'i'),
