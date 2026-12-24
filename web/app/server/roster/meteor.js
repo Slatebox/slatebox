@@ -6,6 +6,7 @@
 // under a lease so one server runs them. Everything it calls is a plain module, unit-tested in
 // scripts/roster-*.test.mjs.
 import { hkdfSync } from 'node:crypto'
+import { teamExists } from '../teams/store'
 import { Meteor } from 'meteor/meteor'
 import { singleton } from '../singleton'
 import { Accounts } from 'meteor/accounts-base'
@@ -200,6 +201,7 @@ async function schoolSession(userId) {
 export const rosters = createRosterService({
   stores,
   io: {
+    teamExists: (orgId) => teamExists(orgId),
     newId: () => Random.id(),
     now: () => Date.now(),
     audit: (entry) => audit.record(entry),

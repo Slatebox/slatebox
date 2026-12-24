@@ -754,9 +754,23 @@ export function createRosterService({ stores: allStores, io: server }) {
     return new Map(rows.map((row) => [row.externalId, row]))
   }
 
+  /** Whether a team exists now: asked afresh (teams/store.js teamExists in the app). */
+  const teamHere = async (orgId) => (io.teamExists ? io.teamExists(orgId) : Boolean(await organizations.findOne({ _id: orgId }, { projection: { _id: 1 } })))
+  /**
+   * A class whose team was deleted (2026-12-24): the school's roster stays the school's, but this class adds nobody and is
+   * never made again in a new team by a sync (a class new on the school's list gets a team as any other). Said once.
+   */
+  async function teamGone(connection, row) {
+    if (!row.orgId || (await teamHere(row.orgId))) return false
+    const { matchedCount } = await classes.updateOne({ _id: row._id, teamGoneAt: null }, { $set: { teamGoneAt: at() } })
+    if (matchedCount) io.log?.(`roster ${connection._id}: class ${row._id} belongs to a team that was deleted; it adds nobody and is not made again, and taking people out still works`)
+    return true
+  }
+
   /** Makes (or finds) the class project in the primary teacher's team. Waits when the teacher has no account yet. */
   async function materializeClass(connection, row) {
     if (await projectStands(row)) return row.projectId
+    if (await teamGone(connection, row)) return null
     const teacher = (await userIdsOf(connection, [row.primaryTeacherId])).get(row.primaryTeacherId)
     let teacherId = teacher?.userId || null
     // an account that was deleted: the class waits for its person to link another
@@ -851,6 +865,8 @@ export function createRosterService({ stores: allStores, io: server }) {
     }
     // once for everyone taken out (the row still lists them)
     if (out) await recheck(row)
+    // its team is gone: nobody is added
+    if ((students.add.length || coteachers.add.length) && (await teamGone(connection, row))) return
     const former = new Map(((students.add.length || coteachers.add.length) && (await classes.findOne({ _id: row._id }))?.formerRoles || []).map((one) => [`${one.as} ${one.externalId}`, one.role]))
     const aside = students.add.length && slates ? await projects.findOne({ rootId: row.projectId, 'managedBy.key': LEFT_KEY }) : null
     // each student is their own account, so a class seats several at once
@@ -2922,6 +2938,8 @@ export function createRosterService({ stores: allStores, io: server }) {
     refuseIfPastTerm(row, PAST_TERM_JOIN_REFUSAL)
     if (treatedAsUnder13(row.ageBand)) refuse(403, 'card_needed', 'Use the sign-in card your teacher gave you.')
     if (!(row.studentIds || []).includes(studentId)) refuse(404, 'not_found', 'Pick your name from the list.')
+    // a class's code ends with its team
+    if (row.orgId && !(await teamHere(row.orgId))) refuse(404, 'not_found', 'That class code does not work. Check it with your teacher.')
     const connection = await connections.findOne({ _id: row.connectionId })
     const identity = await identities.findOne({ connectionId: connection._id, externalId: studentId })
     if (!identity || identity.role !== 'student' || identity.archivedAt || identity.tombstone) refuse(404, 'not_found', 'Pick your name from the list.')

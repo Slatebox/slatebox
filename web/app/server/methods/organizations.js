@@ -4,6 +4,7 @@
 // methods.js
 import { Random } from 'meteor/random'
 import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
 import { MongoInternals } from 'meteor/mongo'
 import { check, Match } from 'meteor/check'
 import { getSharerName } from './users'
@@ -41,6 +42,7 @@ import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpda
 import { leftTeam, multiTeam } from '../teams/store'
 import { classroomRefusal, isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
+import { signInAfterWords } from '../../imports/api/common/sign-in-after.mjs'
 
 const method = {}
 
@@ -102,6 +104,14 @@ method[CONSTANTS.methods.organizations.create] = async function createOrganizati
 const ENDED = ['canceled', 'incomplete_expired']
 const hasBalance = async (walletId) => ((await Wallets.findOneAsync({ _id: walletId }, { fields: { balanceMicros: 1 } }))?.balanceMicros || 0) > 0
 
+const SsoConnectionsRaw = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('ssoConnections')
+
+async function signInAfterTeam(userId, orgId) {
+  const { waysAfterTeam } = await import('../sso')
+  const { verificationMailAvailable } = await import('../instance/meteor')
+  return waysAfterTeam(userId, orgId, { mail: verificationMailAvailable() })
+}
+
 async function cancellationImplications(user) {
   // the team's other members, whichever team is each one's current one (server/teams)
   const otherUsers = await Meteor.users.find(withMembers(user.orgId, { _id: { $ne: user._id } }), { fields: { _id: 1 } }).fetchAsync()
@@ -128,10 +138,13 @@ async function cancellationImplications(user) {
   // they sign in with the team's own single sign-on: it ends with the team, and the window says how they sign in then
   const linked = person?.services?.sso?.connectionId
   const signOn = typeof linked === 'string' && Boolean(await MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('ssoConnections').findOne({ _id: linked, orgId: user.orgId }, { projection: { _id: 1 } }))
+  // only the ways that work for them on this server afterwards (sso/index.js waysAfterTeam)
+  const signInAfter = signOn ? await signInAfterTeam(user._id, user.orgId) : null
   return {
     otherUsers: otherUsers.length,
     otherTeams,
     signOn,
+    signInAfter,
     otherSlates,
     mySlates,
     myOtherSlates,
@@ -165,7 +178,7 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
     // Deleting a team never deletes its owner's account (2026-12-24), in other teams or not, also when an older open page
     // said it would: the team, its balance (refunded), Business and the owner's slates in it end (deleteTeamOnly). The
     // account goes only by its own Delete account in Profile (users.delete), which works once they are in no team.
-    if (implications.otherUsers === 0 && implications.otherSlates === 0) return deleteTeamOnly(user)
+    if (implications.otherUsers === 0 && implications.otherSlates === 0) return deleteTeamOnly(user, { method: this, signInAfter: implications.signInAfter })
     return {
       success: false,
       reason: `You still have ${implications.otherUsers} team members and ${implications.otherSlates} slates for those team members that need to be removed prior to deleting your team account.`,
@@ -180,8 +193,18 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
 // The owner deletes the team: the team, its balance (refunded) and Slatebox Business, and the slates they own in it, end;
 // their account, Slatebox Pro, own balance, other teams, slates outside it and everything about them stay. Their current
 // team moves to another of theirs, or they are in none (leaveUpdate).
-async function deleteTeamOnly(user) {
+async function deleteTeamOnly(user, { method = null, signInAfter = null } = {}) {
   const orgId = user.orgId
+  const teamName = (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name
+  // the asking session, when the team's own sign-on made it: it ends with the connection, so this connection lets go of
+  // it first and still answers, as users.delete and logoutAllClients do; it is signed out at the very end
+  const connection = method?.connection || null
+  const token = (connection && Accounts._getLoginToken(connection.id)) || null // eslint-disable-line no-underscore-dangle
+  const session = token && (await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { 'services.resume.loginTokens': 1 } }))?.services?.resume?.loginTokens?.find((one) => one.hashedToken === token)
+  const ownConnections = session?.ssoConnectionId ? await SsoConnectionsRaw().findOne({ _id: session.ssoConnectionId, orgId }, { projection: { _id: 1 } }) : null
+  const release = Boolean(ownConnections)
+  // what a tab or phone still open on one of its sessions hears at its next sign-in (sso/index.js endedSessions)
+  const endedWords = async () => `${teamName || 'The team'} was deleted, and its single sign-on with it. ${signInAfterWords(signInAfter)}`.trim()
   // first: their link to the team's own single sign-on ends, as leaving and a removal end it (teams/store.js leftTeam). The
   // account stays, and an owner was let in with a password, passkey or Google only because they owned the team: a try
   // that stops half way is finished by the next try
@@ -191,6 +214,19 @@ async function deleteTeamOnly(user) {
     endPro: async () => endBusinessForRemoval(orgId).catch(() => { throw new Meteor.Error('business-end-failed', BUSINESS_END_FAILED) }),
     remove: async () => true,
   }).catch(error => { throw error instanceof Meteor.Error ? error : new Meteor.Error('refund-failed', error.message) })
+  // the team's company sign-in, directory tokens and waiting invitations end while they are still its owner: a try that
+  // stops here or later is finished by the same owner's next try, and nobody is signed into the team in between
+  const { endTeamSignIn } = await import('../sso')
+  if (release) Accounts._setLoginToken(user._id, connection, null) // eslint-disable-line no-underscore-dangle
+  try {
+    await endTeamSignIn(orgId, { endedWords })
+  } catch (error) {
+    if (release) Accounts._setLoginToken(user._id, connection, token) // eslint-disable-line no-underscore-dangle
+    throw error
+  }
+  // its LMS connections end with it too (their classes, class lists and grade links)
+  const { endTeamLms } = await import('../lti/meteor')
+  await endTeamLms(orgId)
   // the class slates they only hold in this team for someone who left a school's roster are not theirs: never deleted
   await releaseHeldSlates(user._id, { orgId })
   const team = await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } })
@@ -216,13 +252,14 @@ async function deleteTeamOnly(user) {
   const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
   const leave = leaveUpdate(person, orgId)
   await Meteor.users.rawCollection().updateOne({ _id: user._id }, leave.modifier)
-  // the team's company sign-in, directory tokens and waiting invitations end before the team: nobody is signed back into it
-  const { endTeamSignIn } = await import('../sso')
-  await endTeamSignIn(orgId)
   await Organizations.removeAsync({ _id: orgId })
   await removalHooks.teamRemoved(orgId)
   const stays = leave.next ? 'Your account and your other teams stay.' : 'Your account stays. To delete it too, open Profile and choose Delete account.'
-  return { success: true, reason: `The team and your slates in it are removed. ${stays}`, teamOnly: true }
+  // signed in through the team's sign-on: this session ends once the page has the answer, and it says how to sign in
+  if (release) await method.setUserId(null)
+  const signedOut = release
+  const how = signInAfter ? ` ${signInAfterWords(signInAfter)}` : ''
+  return { success: true, reason: `The team and your slates in it are removed. ${stays}${how}`, teamOnly: true, ...(signedOut && { signedOut }) }
 }
 
 async function guestOwnerName(slate) {

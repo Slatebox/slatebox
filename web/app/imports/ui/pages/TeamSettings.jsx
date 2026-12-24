@@ -200,6 +200,8 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
       if (out?.success) {
         // what was removed and what stays, on the next page (Main.jsx shows it once)
         if (out.reason) sayAfterReload(window.sessionStorage, out.reason)
+        // signed in with the team's own sign-on: that session ends now, and the next page says how to sign in
+        if (out.signedOut) await new Promise((resolve) => { Meteor.logout(() => resolve()) })
         window.location.href = '/'
         return
       }

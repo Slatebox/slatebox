@@ -40,7 +40,7 @@ const sameHash = (a, b) => {
 
 /**
  * store: { insert(doc) → id, findActiveByPrefix(prefix) → [doc], listForTeam(orgId) → [doc],
- *          countActive(orgId) → n, revoke(orgId, id, at) → boolean, touch(id, at) }
+ *          countActive(orgId) → n, revoke(orgId, id, at) → boolean, touch(id, at), teamExists?(orgId) → boolean }
  */
 export function createScimTokens({ store, now = Date.now, random = randomBytes }) {
   // Which team a request is for, or null: the token must be well formed, known, not revoked.
@@ -52,6 +52,8 @@ export function createScimTokens({ store, now = Date.now, random = randomBytes }
     const candidates = await store.findActiveByPrefix(prefix)
     const found = candidates.find((doc) => !doc.revokedAt && sameHash(doc.tokenHash, hash))
     if (!found) return null
+    // a deleted team's token counts as gone (store.teamExists: absent where the store can't tell)
+    if (store.teamExists && !(await store.teamExists(found.orgId))) return null
     const at = now()
     if (!found.lastUsedAt || at - found.lastUsedAt >= LAST_USED_EVERY_MS) await store.touch(found._id, at)
     return { tokenId: found._id, orgId: found.orgId }

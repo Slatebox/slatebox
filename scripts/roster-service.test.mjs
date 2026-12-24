@@ -1072,3 +1072,58 @@ test('deleting a student who is already deleted changes nothing and records noth
   // someone who never was a student here is still not found
   await assert.rejects(w.service.deleteStudent(admin, connectionId, 'nobody'), { status: 404 })
 })
+
+test('a district, one teacher deletes their team: their old class adds nobody and is not made again; the other teacher\'s classes sync as always', async () => {
+  const w = world()
+  const logged = []
+  w.io.log = (line) => logged.push(line)
+  await seedSchoolAdmin(w)
+  const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  const bio = await classRow(w, 'k-bio-3')
+  const sci = await classRow(w, 'k-sci7-1')
+  // Jordan deletes their team: it goes with its projects (organizations.delete); the school's roster stays
+  await w.stores.organizations.deleteOne({ _id: bio.orgId })
+  await w.stores.projects.deleteMany({ orgId: bio.orgId })
+  const teamsBefore = (await w.stores.organizations.find({}).toArray()).length
+  // the school's next list: a newcomer in each teacher's class, and a class of Jordan's that is new
+  const users = `${USERS_11}\r\n${csv([['u5', 'active', '2026-08-01T00:00:00Z', 'true', 's2', 'student', 'nnew', '', 'Nia', 'New', '', 'S5', '', '', '', '', '09', ''], ['u6', 'active', '2026-08-01T00:00:00Z', 'true', 's1', 'student', 'onew', '', 'Oli', 'New', '', 'S6', '', '', '', '', '07', '']]).split('\r\n').slice(0).join('\r\n')}`
+  const enrollments = `${ENROLLMENTS}\r\n${csv([['e10', 'active', '', 'k-bio-3', 's2', 'u5', 'student', 'false', '', ''], ['e11', 'active', '', 'k-sci7-1', 's1', 'u6', 'student', 'false', '', ''], ['e12', 'active', '', 'k-new', 's2', 't1', 'teacher', 'true', '', ''], ['e13', 'active', '', 'k-new', 's2', 'u2', 'student', 'false', '', '']])}`
+  const classesCsv = `${CLASSES}\r\n${csv([['k-new', 'active', '2026-08-01T00:00:00Z', 'Biology 2', '09', 'c-bio', 'BIO2', 'scheduled', 'Room 12', 's2', 'fall', 'science', '', '4']])}`
+  const run = () => w.service.importCsv(admin, { bytes: sampleZip({ overrides: { 'users.csv': users, 'enrollments.csv': enrollments, 'classes.csv': classesCsv } }), connectionId })
+  await run()
+  // the old class: no account for the newcomer, nobody added to a team that is gone, and it is not made again
+  const nia = await identity(w, 'u5')
+  assert.ok(!nia?.userId, 'no account made for a class whose team is gone')
+  assert.equal(await w.stores.users.countDocuments({ 'teams.orgId': bio.orgId, _id: { $nin: [] }, 'teams.role': 'student', 'profile.firstName': 'Nia' }), 0)
+  assert.equal(await w.stores.organizations.findOne({ _id: bio.orgId }), null, 'the deleted team is not made anew')
+  const bioAfter = await classRow(w, 'k-bio-3')
+  assert.equal(bioAfter.orgId, bio.orgId)
+  assert.equal(await w.stores.projects.findOne({ 'roster.externalId': 'k-bio-3' }), null, 'nor its class')
+  // the new class of Jordan's: a team through teacherTeam, as today, and only then
+  const fresh = await classRow(w, 'k-new')
+  assert.ok(fresh.orgId && fresh.orgId !== bio.orgId)
+  assert.equal((await w.stores.organizations.find({}).toArray()).length, teamsBefore + 1)
+  // the other teacher's class: the newcomer is seated as always
+  const oli = await identity(w, 'u6')
+  assert.ok(oli.userId)
+  assert.equal((await w.stores.projectAccess.findOne({ projectId: sci.projectId, userId: oli.userId })).role, 'viewer')
+  // said once in the log, not at every sync
+  const said = logged.filter((line) => line.includes('k-bio-3') || line.includes(bio._id))
+  assert.equal(said.length, 1, JSON.stringify(logged))
+  await run()
+  assert.equal(logged.filter((line) => line.includes('k-bio-3') || line.includes(bio._id)).length, 1)
+})
+
+test('a class whose team is gone still takes people out', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  const bio = await classRow(w, 'k-bio-3')
+  const noah = (await identity(w, 'u2')).userId
+  await w.stores.organizations.deleteOne({ _id: bio.orgId })
+  const without = USERS_11.split('\r\n').filter((line) => !line.startsWith('u2,')).join('\r\n')
+  await w.service.importCsv(admin, { bytes: sampleZip({ overrides: { 'users.csv': without } }), connectionId })
+  assert.ok((await identity(w, 'u2')).archivedAt)
+  assert.equal(await w.access.roleFor({ _id: noah }, bio.projectId), null, 'their place ends')
+  assert.ok(w.ended.includes(noah))
+})

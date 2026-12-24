@@ -4,6 +4,7 @@
 // rule SCIM adds (a disabled account signs in no way at all). Everything it calls is a plain
 // module, unit-tested in scripts/scim.test.mjs.
 import { confirmAddress } from '../confirm-address/host.mjs'
+import { teamExists } from '../teams/store'
 import express from 'express'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
@@ -107,6 +108,8 @@ const store = {
     return { total, users: docs.map(seenBy(orgId)) }
   },
   async createUser({ email, givenName, familyName, orgId, scim }) {
+    // asked afresh right before the account is made, as every other way in asks (teams/store.js teamExists)
+    if (!(await teamExists(orgId))) throw new ScimError(401, 'This SCIM token is not valid.')
     const userId = await createTrustedUser({ email, profile: { firstName: givenName, lastName: familyName } }, { orgId, madeBy: 'directory' })
     // No password: the person signs in with SSO, which links this account by its verified address.
     await users().updateOne({ _id: userId }, { $set: { 'emails.0.verified': true, scim } })
@@ -246,6 +249,7 @@ export const scimTokens = createScimTokens({
       return true
     },
     touch: (id, at) => ScimTokens.rawCollection().updateOne({ _id: id }, { $set: { lastUsedAt: at } }),
+    teamExists: (orgId) => teamExists(orgId),
   },
 })
 

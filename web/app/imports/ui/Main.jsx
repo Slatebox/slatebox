@@ -4,6 +4,7 @@
 import React, { Suspense, useEffect, useState } from 'react'
 import { takeAfterReloadMessage } from './common/after-reload-message.mjs'
 import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link, useLocation } from './router'
 import { opensCanvasPage } from './common/canvas-frame.mjs'
@@ -175,6 +176,14 @@ export default function Main() {
   useEffect(() => {
     const said = takeAfterReloadMessage(window.sessionStorage)
     if (said) setGlobalMessage({ visible: true, isSnackBar: true, text: said, severity: 'success', autoHide: 10000 })
+  }, [])
+  // a session a deleted team's sign-on ended (another tab, a phone): why, and how to sign in, not a bare sign-out
+  useEffect(() => {
+    const handle = Accounts.onLoginFailure((details) => {
+      const error = details?.error
+      if (error?.details?.ended && error.reason) setGlobalMessage({ visible: true, isSnackBar: true, text: error.reason, severity: 'info', autoHide: 20000 })
+    })
+    return () => handle?.stop?.()
   }, [])
   const [isMainDrawerOpen, setMainDrawerOpen] = useAtom(mainDrawerOpen)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)

@@ -67,7 +67,13 @@ export const passkeys = createPasskeys({
   rp: () => rp,
   ssoOnly: () => Boolean(sso?.only),
   users: {
-    get: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: USER_FIELDS }),
+    // a link to a deleted team's sign-on counts as none here too (sso/index.js withLiveLink)
+    get: async (id) => {
+      const user = await Meteor.users.findOneAsync({ _id: id }, { fields: USER_FIELDS })
+      if (!user?.services?.sso) return user
+      const { withLiveLink } = await import('../sso')
+      return withLiveLink(user)
+    },
     byEmail: (email) => Accounts.findUserByEmail(email, { fields: { _id: 1 } }),
     // Set once: a second tab racing this one keeps the first handle.
     async setHandle(id, handle) {

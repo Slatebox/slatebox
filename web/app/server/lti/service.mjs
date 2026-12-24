@@ -39,6 +39,10 @@ export const LAUNCH_MS = 60 * 60_000
 const hashOf = (value) => createHash('sha256').update(String(value)).digest('base64url')
 const id = () => randomBytes(12).toString('base64url').replace(/[^A-Za-z0-9]/g, '').slice(0, 16) || randomBytes(8).toString('hex')
 
+
+/** What a launch into a team that is gone says (owner's words, 2026-12-24). */
+export const TEAM_GONE = "This class connection isn't set up in Slatebox any more. Ask your teacher."
+
 export function createLtiService({ stores, io }) {
   const now = () => io.now?.() ?? Date.now()
   const origin = () => io.origin()
@@ -169,6 +173,7 @@ export function createLtiService({ stores, io }) {
   async function registrationFinish({ token, openidConfiguration, registrationToken }) {
     const link = await peekLink(token)
     if (!link) refuse(403, 'link_expired', 'This registration link has expired or was used. Ask your Slatebox administrator for a new one (Admin > Integration apps).')
+    if (await teamGone(link)) refuse(410, 'team_gone', 'The Slatebox team this link was made for is gone. Ask your Slatebox administrator for a new one.')
     const config = await readPlatformConfiguration({ url: openidConfiguration, token: registrationToken, fetch: io.fetch, allowHttp: io.allowHttp })
     const list = await platforms()
     if (list.length >= PLATFORM_LIMIT) refuse(409, 'limit', `At most ${PLATFORM_LIMIT} LMSs on one server.`)
@@ -201,6 +206,9 @@ export function createLtiService({ stores, io }) {
    *   { kind: 'refused', message }                a person the classroom seam does not admit yet
    *   { kind: 'again', secret }                   the account was set up again for its address, or its name is another's: this browser is asked first
    */
+  /** A platform (or link) of a team that is gone: io.teamExists asked afresh; one with no team never is. */
+  const teamGone = async (row) => Boolean(row?.orgId) && Boolean(io.teamExists) && !(await io.teamExists(row.orgId))
+
   async function launch({ idToken, state, cookie }) {
     if (!available()) refuse(503, 'not_available', NO_KEY)
     const opened = openLaunchState(io.stateKey, state, now())
@@ -209,6 +217,8 @@ export function createLtiService({ stores, io }) {
     const list = await platforms()
     const verified = await verifyLaunch({ idToken, opened, platforms: list, keysets, nonces: stores.nonces, now: now() })
     const platform = list.find((p) => p._id === verified.platformId)
+    // an LMS of a team deleted since counts as gone (a platform with no team goes on)
+    if (await teamGone(platform)) return { kind: 'refused', message: TEAM_GONE }
     const picking = verified.messageType === MESSAGE_TYPES.deepLinking
     if (picking && !isTeacherRole(verified.role)) refuse(403, 'forbidden', 'Only a teacher can add Slatebox content to a class.')
     if (!platform.deploymentIds?.includes(verified.deploymentId)) {
@@ -269,6 +279,7 @@ export function createLtiService({ stores, io }) {
     const found = await waiting(secret)
     if (!found) return null
     const { doc, platform } = found
+    if (await teamGone(platform)) refuse(410, 'team_gone', TEAM_GONE)
     let userId = doc.again.userId
     if (doc.again.ask) {
       if (answer !== 'new') refuse(403, 'ask_admin', 'Ask whoever set up Slatebox in your LMS.')

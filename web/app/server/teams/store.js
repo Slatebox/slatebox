@@ -30,6 +30,12 @@ Meteor.settings.public.teams = { ...(Meteor.settings.public.teams || {}), multi:
 /** Invitations of existing accounts to another team: { _id, orgId, userId, email, invitedBy, status, createdAt, expiresAt }. */
 export const teamInvitations = () => db().collection('teamInvitations')
 
+/**
+ * Whether a team exists now (2026-12-24): a fresh read every time, never kept, so a connection, claim, directory token
+ * or LMS of a deleted team counts as gone wherever it is read. A failed read throws.
+ */
+export const teamExists = async (orgId) => typeof orgId === 'string' && orgId !== '' && Boolean(await Organizations.rawCollection().findOne({ _id: orgId }, { projection: { _id: 1 } }))
+
 /** The team's owner (whichever team is their current one), or null. */
 export const teamOwner = (orgId, projection = { _id: 1 }) => Meteor.users.rawCollection().findOne(ownerSelector(orgId), { projection })
 

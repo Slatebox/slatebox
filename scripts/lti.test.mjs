@@ -7,7 +7,7 @@ import http from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
-import { createLtiService } from '../web/app/server/lti/service.mjs'
+import { TEAM_GONE, createLtiService } from '../web/app/server/lti/service.mjs'
 import { createRoutes, stateCookie } from '../web/app/server/lti/routes.mjs'
 import { classRoleOf, CLAIMS, SCOPES } from '../web/app/server/lti/claims.mjs'
 import { createClassroomSeam, createContentSeam, createScoreSeam, STUDENTS_WAIT } from '../web/app/server/lti/seams.mjs'
@@ -756,4 +756,24 @@ test('a first launch\'s account: keyed by the LMS and its user id, and the LMS\'
 
 test('the state cookie is Secure, SameSite=None and Partitioned over https', () => {
   assert.equal(stateCookie('v', { secure: true }), 'slatebox_lti=v; Path=/lti; HttpOnly; SameSite=None; Secure; Partitioned; Max-Age=600')
+})
+
+test('an LMS connection ends with its team and says so; one with no team goes on', async () => {
+  const ctx = await setup()
+  const platform = await registerManually(ctx)
+  let alive = true
+  ctx.io.teamExists = async (orgId) => (orgId === 'team1' ? alive : true)
+  const known = await ctx.service.launch(await startLaunch(ctx))
+  assert.equal(known.kind, 'signIn', 'while the team is there, as always')
+  assert.equal(ctx.accounts.length, 1)
+  alive = false
+  // the one who launched before, and a newcomer
+  assert.deepEqual(await ctx.service.launch(await startLaunch(ctx)), { kind: 'refused', message: TEAM_GONE })
+  const newcomer = { claims: { sub: 'lms-user-new' } }
+  assert.deepEqual(await ctx.service.launch(await startLaunch(ctx, newcomer)), { kind: 'refused', message: TEAM_GONE })
+  assert.equal(ctx.accounts.length, 1, 'no account made')
+  assert.equal(TEAM_GONE, 'This class connection isn\'t set up in Slatebox any more. Ask your teacher.')
+  // a platform that belongs to no team is no leftover
+  await ctx.stores.platforms.update(platform._id, { orgId: null })
+  assert.equal((await ctx.service.launch(await startLaunch(ctx, newcomer))).kind, 'signIn')
 })

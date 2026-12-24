@@ -12,6 +12,7 @@
 // set any address. A teacher's new account joins the LMS's Slatebox team (via 'lti'). A student
 // waits for classroom mode (seams.mjs).
 import { Meteor } from 'meteor/meteor'
+import { teamExists } from '../teams/store'
 import { WebApp } from 'meteor/webapp'
 import { Accounts } from 'meteor/accounts-base'
 import { Mongo } from 'meteor/mongo'
@@ -30,7 +31,7 @@ import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
 import { confirmAddress } from '../confirm-address/host.mjs'
 import { MARK_CLASSES_TEAM } from '../teams/classes-team.mjs'
-import { createLtiService } from './service.mjs'
+import { TEAM_GONE, createLtiService } from './service.mjs'
 import { ltiAccountFields, ltiAccountKey } from './accounts.mjs'
 import { createLaunchNames, createLeave } from './launch-names.mjs'
 import { createFirstAccounts, isDuplicate } from './first-account.mjs'
@@ -172,6 +173,8 @@ const firstAccount = createFirstAccounts({
 
 /** Their first launch: the account it makes, or the one another launch of theirs makes at the same moment (first-account.mjs). */
 async function makeAccount(launch, platform) {
+  // asked afresh right before the account is made: never one in a team that is gone
+  if (platform.orgId && !(await teamExists(platform.orgId))) throw new Meteor.Error(410, TEAM_GONE)
   // no address from the LMS on the account, not even unverified (accounts.mjs)
   const { profile, services } = ltiAccountFields(platform, launch)
   const doc = {
@@ -231,11 +234,20 @@ export const ltiService = createLtiService({
     allowHttp,
     audit: (entry) => audit.record(entry),
     accounts: { forLaunch, rejoin, startAnew, launched, asks: launchNames.list, answer: launchNames.answer },
+    teamExists,
     classroom: ltiClassroom,
     scores: ltiScores,
     content: ltiContent,
   },
 })
+
+/** A deleted team's LMS connections end with it: their classes, class lists, grade links and launches too. */
+export async function endTeamLms(orgId) {
+  if (typeof orgId !== 'string' || !orgId) return 0
+  const own = await LtiPlatforms.find({ orgId }, { fields: { _id: 1 } }).fetchAsync()
+  for (const { _id } of own) await stores.platforms.remove(_id)
+  return own.length
+}
 
 /** Learn reports a finished knowledge check here: ({ userId, target: 'course:id', scoreGiven, scoreMaximum }). */
 export const reportLtiScore = (input) => ltiService.reportScore(input)

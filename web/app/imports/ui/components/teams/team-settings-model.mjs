@@ -3,6 +3,8 @@
 // the same code. Every section is backed by something real: a server method, a collection field
 // or a page. Nothing here invents a setting.
 
+import { signInAfterWords } from '../../../api/common/sign-in-after.mjs'
+
 // The sections, in the order the left list shows them.
 export const SECTIONS = Object.freeze([
   { id: 'general', label: 'General' },
@@ -117,7 +119,7 @@ export function deleteTeamState({ implications, failed = false, owner, teamName,
       ? `To delete your account too, leave or delete your other ${teams === 1 ? noun : `${noun}s`} first, then choose Delete account in Profile.`
       : 'To delete your account too, choose Delete account in Profile afterwards.',
     // the team's own single sign-on ends with it: the one way left that works for everybody is a link to their address
-    signIn: implications.signOn ? `You sign in with the ${noun}'s single sign-on, which ends with it. Afterwards, sign in with a link sent to your email address.` : null,
+    signIn: implications.signOn ? `You sign in with the ${noun}'s single sign-on, which ends with it. ${signInAfterWords(implications.signInAfter)}` : null,
     first,
     lines: [`No other ${people} or their slates are left, so you can delete the ${noun}. This cannot be undone.`],
     safety: first.length ? 'If any of this fails, nothing is removed.' : null,

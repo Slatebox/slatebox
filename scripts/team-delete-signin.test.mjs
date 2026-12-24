@@ -103,14 +103,160 @@ test('the team\'s sign-in ends with it: its connection, domain claim, directory 
   assert.equal(await db.users.countDocuments({ 'services.sso.connectionId': 'conn-T' }), 0)
 })
 
-test('the delete window says how they sign in afterwards, and promises no more than the emailed link', async () => {
+test('the delete window says how they sign in afterwards: only the ways they have', async () => {
   const before = await meteor.call('organizations.getCancellationImplications', as('olga'))
   assert.equal(before.signOn, true)
   const { deleteTeamState } = await import('../web/app/imports/ui/components/teams/team-settings-model.mjs')
   const plan = deleteTeamState({ implications: before, owner: true, teamName: 'Printers' })
-  assert.equal(plan.signIn, 'You sign in with the team\'s single sign-on, which ends with it. Afterwards, sign in with a link sent to your email address.')
+  assert.equal(plan.signIn, 'You sign in with the team\'s single sign-on, which ends with it. Afterwards, sign in with your password or a link sent to your email address.')
   await db.users.updateOne({ _id: 'olga' }, { $unset: { 'services.sso': '' } })
   const unlinked = await meteor.call('organizations.getCancellationImplications', as('olga'))
   assert.equal(unlinked.signOn, false)
   assert.equal(deleteTeamState({ implications: unlinked, owner: true, teamName: 'Printers' }).signIn, null)
+})
+
+test('the window names only ways that work for this person here: their own, another team\'s required sign-on, or the server\'s', async () => {
+  const { signInAfterWords } = await import('../web/app/imports/api/common/sign-in-after.mjs')
+  // a passkey and Google, no password
+  await db.users.updateOne({ _id: 'olga' }, { $set: { 'services.google': { id: 'g1' } }, $unset: { 'services.password': '' } })
+  await db.passkeys.insertOne({ _id: 'pk1', userId: 'olga' })
+  assert.deepEqual((await meteor.call('organizations.getCancellationImplications', as('olga'))).signInAfter, { password: false, passkey: true, google: true, link: true })
+  // in another team that requires single sign-on for their address: everything else is refused there, so only it is named
+  await db.users.updateOne({ _id: 'olga' }, { $set: { teams: [{ orgId: 'T', owner: true }, { orgId: 'H' }], emails: [{ address: 'olga@home.example', verified: true }] } })
+  await db.ssoConnections.updateOne({ _id: 'conn-H' }, { $set: { policy: { requireSso: true } } })
+  const required = (await meteor.call('organizations.getCancellationImplications', as('olga'))).signInAfter
+  assert.deepEqual(required, { team: 'Home' })
+  assert.equal(signInAfterWords(required), 'Afterwards, sign in with the single sign-on of Home, which your address requires.')
+  // the words for each case, the emailed link only where this server sends mail
+  assert.equal(signInAfterWords({ server: true }), 'Afterwards, sign in with this server\'s single sign-on.')
+  assert.equal(signInAfterWords({ password: false, passkey: true, google: true, link: false }), 'Afterwards, sign in with a passkey or Google.')
+  assert.equal(signInAfterWords({ password: true, passkey: true, google: true, link: true }), 'Afterwards, sign in with your password, a passkey, Google or a link sent to your email address.')
+  assert.match(signInAfterWords({ password: false, passkey: false, google: false, link: false }), /no other way to sign in here: ask this server's administrator before you delete it/)
+})
+
+test('the owner who deleted it hears so: their page gets the answer, then is signed out; another tab or phone hears why at its next sign-in', async () => {
+  const tokens = [{ hashedToken: 'hashed:asking', ssoConnectionId: 'conn-T', when: new Date() }, { hashedToken: 'hashed:phone', ssoConnectionId: 'conn-T', when: new Date() }, { hashedToken: 'hashed:pw', when: new Date() }]
+  await db.users.updateOne({ _id: 'olga' }, { $set: { 'services.resume.loginTokens': tokens } })
+  const released = []
+  packages['accounts-base'].Accounts._setLoginToken = (userId, connection, token) => { released.push(token); meteor.loginToken(connection.id, token) }
+  meteor.loginToken('c', 'hashed:asking')
+  const ctx = as('olga')
+  try {
+    const answer = await meteor.call('organizations.delete', ctx)
+    assert.equal(answer.success, true)
+    assert.equal(answer.signedOut, true, 'the page signs out right after the message')
+    assert.match(answer.reason, /The team and your slates in it are removed\. .* Afterwards, sign in with your password or a link sent to your email address\.$/)
+    assert.deepEqual(released, [null], 'this connection let go of its session first, so the answer reached the page')
+    // no session the team's sign-on made stays alive anywhere
+    assert.deepEqual((await person('olga')).services.resume.loginTokens.map((one) => one.hashedToken), ['hashed:pw'])
+    // the phone (or a second tab) tries its session again: the same sentence, not a bare sign-out
+    const phone = await signIn({ type: 'resume', methodName: 'login', methodArguments: [{ resume: 'phone' }], user: undefined, allowed: false })
+    assert.equal(phone, 'Printers was deleted, and its single sign-on with it. Afterwards, sign in with your password or a link sent to your email address.')
+    assert.equal(await signIn({ type: 'resume', methodName: 'login', methodArguments: [{ resume: 'asking' }], user: undefined, allowed: false }), phone)
+  } finally {
+    meteor.loginToken('c', null)
+    delete packages['accounts-base'].Accounts._setLoginToken
+  }
+})
+
+test('signed in with a password, the owner stays signed in after deleting the team', async () => {
+  await db.users.updateOne({ _id: 'olga' }, { $set: { 'services.resume.loginTokens': [{ hashedToken: 'hashed:pw', when: new Date() }] } })
+  meteor.loginToken('c', 'hashed:pw')
+  try {
+    const answer = await meteor.call('organizations.delete', as('olga'))
+    assert.equal(answer.success, true)
+    assert.equal(answer.signedOut, undefined)
+    assert.deepEqual((await person('olga')).services.resume.loginTokens.map((one) => one.hashedToken), ['hashed:pw'])
+  } finally {
+    meteor.loginToken('c', null)
+  }
+})
+
+test('an LMS connection of the team ends with it; one of another team, or of none, stays', async () => {
+  await db.ltiPlatforms.insertMany([{ _id: 'lms-T', orgId: 'T', name: 'Canvas' }, { _id: 'lms-H', orgId: 'H', name: 'Moodle' }, { _id: 'lms-none', orgId: null, name: 'Server-wide' }])
+  await db.ltiClasses.insertOne({ _id: 'cls-T', platformId: 'lms-T' })
+  await meteor.call('organizations.delete', as('olga'))
+  assert.deepEqual((await db.ltiPlatforms.find({}).toArray()).map((row) => row._id).sort(), ['lms-H', 'lms-none'])
+  assert.equal(await db.ltiClasses.findOne({ _id: 'cls-T' }), null)
+})
+
+test('a deletion that stops half way is finished by the same owner\'s next try, and the sign-on is gone before they stop owning it', async () => {
+  const real = db.scimTokens.updateMany.bind(db.scimTokens)
+  const raw = db.scimTokens
+  let once = true
+  raw.updateMany = async (...args) => { if (once) { once = false; throw new Error('the database went away') } return real(...args) }
+  try {
+    await assert.rejects(meteor.call('organizations.delete', as('olga')))
+  } finally {
+    raw.updateMany = real
+  }
+  const between = await person('olga')
+  assert.equal(between.isOrgOwner, true, 'still its owner')
+  assert.ok(await db.organizations.findOne({ _id: 'T' }))
+  assert.deepEqual(await ways(between), [null, null, null, null, false], 'the ways in, in between')
+  const answer = await meteor.call('organizations.delete', as('olga'))
+  assert.equal(answer.success, true, answer.reason)
+  assert.equal(await db.organizations.findOne({ _id: 'T' }), null)
+  assert.equal(await db.ssoConnections.findOne({ _id: 'conn-T' }), null)
+  assert.ok((await db.scimTokens.findOne({ _id: 'tok-T' })).revokedAt)
+})
+
+test('a team deleted earlier: its link and its connection count as gone', async () => {
+  // as an older server left it: the team gone, its connection, claim and a linked member still there
+  await db.organizations.deleteOne({ _id: 'T' })
+  await db.users.insertOne({ _id: 'mia', orgId: null, teams: [], emails: [{ address: 'mia@printers.example', verified: true }], services: { sso: { connectionId: 'conn-T', subject: 's2' }, password: { bcrypt: 'x' } } })
+  const mia = await person('mia')
+  assert.deepEqual(await ways(mia), [null, null, null, null, false])
+  const { withLiveLink } = await import('../web/app/server/sso/index.js')
+  assert.equal((await withLiveLink(mia)).services.sso, undefined, 'passkeys and the server\'s own sign-on read the account through this too')
+  // its "Require single sign-on" covers nobody any more: a member of another team with that address gets in with a password
+  await db.ssoConnections.updateOne({ _id: 'conn-T' }, { $set: { policy: { requireSso: true } } })
+  await db.users.insertOne({ _id: 'max', orgId: 'H', teams: [{ orgId: 'H' }], emails: [{ address: 'max@printers.example', verified: true }], services: { password: { bcrypt: 'x' } } })
+  assert.equal(await signIn({ type: 'password', methodName: 'login', user: await person('max') }), null)
+  // its directory token answers for no team
+  const { createScimTokens, mintScimToken } = await import('../web/app/server/scim/tokens.mjs')
+  const minted = mintScimToken()
+  const row = { _id: 'tok-old', orgId: 'T', prefix: minted.prefix, tokenHash: minted.tokenHash, revokedAt: null }
+  const store = { findActiveByPrefix: async () => [row], touch: async () => {}, teamExists: async (orgId) => Boolean(await db.organizations.findOne({ _id: orgId })) }
+  assert.equal(await createScimTokens({ store }).authenticate(`Bearer ${minted.token}`), null)
+  row.orgId = 'H'
+  assert.equal((await createScimTokens({ store }).authenticate(`Bearer ${minted.token}`)).orgId, 'H', 'a live team\'s token still works')
+})
+
+test('a team deleted a moment ago counts as gone on every server', async () => {
+  await db.users.insertOne({ _id: 'mia', orgId: 'T', teams: [{ orgId: 'T' }], emails: [{ address: 'mia@printers.example', verified: true }], services: { sso: { connectionId: 'conn-T', subject: 's2' }, password: { bcrypt: 'x' } } })
+  // remembered: asked once while the team is there (the connection is in the cache now)
+  assert.equal(await teamSsoOnly(await person('mia')), true)
+  // the team goes as another server deletes it: its rows stay here for the moment, the cache too
+  await db.organizations.deleteOne({ _id: 'T' })
+  await db.users.updateOne({ _id: 'mia' }, { $set: { teams: [], orgId: null } })
+  assert.deepEqual(await ways(await person('mia')), [null, null, null, null, false], 'asked afresh, not taken from the cache')
+})
+
+test('when it can\'t be asked whether the team is here, the sign-in is refused', async () => {
+  const raw = db.organizations
+  const real = raw.findOne.bind(raw)
+  await db.users.insertOne({ _id: 'mia', orgId: 'T', teams: [{ orgId: 'T' }], emails: [{ address: 'mia@printers.example', verified: true }], services: { sso: { connectionId: 'conn-X' }, password: { bcrypt: 'x' } } })
+  await db.ssoConnections.insertOne({ _id: 'conn-X', orgId: 'T', enabled: true, protocol: 'oidc', label: 'X', domains: [], policy: {} })
+  raw.findOne = async () => { throw new Error('the database is slow') }
+  try {
+    const refusal = await signIn({ type: 'password', methodName: 'login', user: await person('mia') })
+    assert.notEqual(refusal, null, 'refused, not let in')
+  } finally {
+    raw.findOne = real
+  }
+})
+
+test('a deleted team\'s domain goes to a team that has proved it, one at a time', async () => {
+  const { domainClaims } = await import('../web/app/server/sso/index.js')
+  await db.organizations.deleteOne({ _id: 'T' })
+  assert.equal(await domainClaims.owner('printers.example'), null, 'adding the domain is not refused')
+  assert.equal((await domainClaims.owner('home.example')).orgId, 'H', 'a live team\'s claim still holds')
+  // two teams prove it at the same moment: exactly one gets it (claim runs only after the usual check passed)
+  const at = new Date()
+  const both = await Promise.all([domainClaims.claim('printers.example', { orgId: 'H', connectionId: 'conn-H', at }), domainClaims.claim('printers.example', { orgId: 'U', connectionId: 'conn-U', at })])
+  assert.equal(both.filter(Boolean).length, 1)
+  const now = await db.ssoDomainClaims.findOne({ _id: 'printers.example' })
+  assert.equal(now.orgId, both[0] ? 'H' : 'U')
+  assert.equal(await domainClaims.claim('home.example', { orgId: 'U', connectionId: 'conn-U', at }), false, 'never a live team\'s')
 })

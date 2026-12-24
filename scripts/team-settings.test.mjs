@@ -114,14 +114,18 @@ test('the page keeps the same server paths and checks, and links the pages it do
   assert.match(page, /const ready = confirmsName\(typed, teamName\)/)
   assert.match(page, /if \(busy \|\| !ready\) return/)
   // what was removed and what stays, said on the next page
-  assert.match(page, /if \(out\.reason\) sayAfterReload\(window\.sessionStorage, out\.reason\)\n {8}window\.location\.href = '\/'/)
+  assert.match(page, /if \(out\.reason\) sayAfterReload\(window\.sessionStorage, out\.reason\)\n(?: {8}\/\/[^\n]*\n {8}if \(out\.signedOut\) await new Promise\(\(resolve\) => \{ Meteor\.logout\(\(\) => resolve\(\)\) \}\)\n)? {8}window\.location\.href = '\/'/)
+  // signed in with the deleted team's own sign-on: the page signs out before the next one says how to sign in
+  assert.match(page, /if \(out\.signedOut\) await new Promise\(\(resolve\) => \{ Meteor\.logout/)
   // and the server never removes the account here: every delete is the team only (deleteTeamOnly), also when an older
   // open page said the account would go too
   const orgs = app('server/methods/organizations.js')
   const del = orgs.slice(orgs.indexOf('method[CONSTANTS.methods.organizations.delete]'), orgs.indexOf('async function admitSlateGuest'))
   assert.match(del, /async function deleteOrganization\(\)/)
-  assert.doesNotMatch(del, /Meteor\.users\.remove|users\.removeAsync|_setLoginToken|setUserId|endProForRemoval|refundBalance\('user:/)
-  assert.match(del, /if \(implications\.otherUsers === 0 && implications\.otherSlates === 0\) return deleteTeamOnly\(user\)/)
+  assert.doesNotMatch(del, /Meteor\.users\.remove|users\.removeAsync|endProForRemoval|refundBalance\('user:/)
+  // signed out only when the deleted team's own sign-on made the asking session (it ends with the team): never otherwise
+  for (const line of del.split('\n').filter((one) => /_setLoginToken|setUserId/.test(one))) assert.match(line, /^\s*(if \(release\) )/, line)
+  assert.match(del, /if \(implications\.otherUsers === 0 && implications\.otherSlates === 0\) return deleteTeamOnly\(user(?:, \{ method: this, signInAfter: implications\.signInAfter \})?\)/)
   // the owner-only, no-one-else-left rule is unchanged
   assert.match(del, /if \(user\?\.orgId && \(await ownsTeam\(user\._id, user\.orgId\)\)\)/)
   assert.match(del, /implications\.otherUsers === 0 && implications\.otherSlates === 0/)

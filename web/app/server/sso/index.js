@@ -69,13 +69,17 @@ import { membersChanged } from '../methods/business'
 import { clearSetupCookie, completeSetupWith, defaultTeamId, pendingSsoSetup } from '../self-host-setup/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { activeMemberships, asMemberOf, isMemberOf, memberSelector } from '../teams/memberships.mjs'
-import { hasOpenInvitation, joinInvitedTeam, setSwitchRefusal, teamInvitations } from '../teams/store'
+import { hasOpenInvitation, joinInvitedTeam, setSwitchRefusal, teamInvitations, teamExists } from '../teams/store'
 import { namedAccess } from '../sharing/named-access-meteor'
 import { departedHolds } from '../roster/departed-meteor'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const SsoConnections = new Mongo.Collection('ssoConnections')
 const SsoDomainClaims = new Mongo.Collection('ssoDomainClaims')
+// Sessions a deleted team's sign-on ended (_id: the hashed token): a tab still open on one hears why at its next
+// sign-in instead of a bare sign-out. Kept 30 days.
+const EndedSessions = new Mongo.Collection('endedSessions')
+const ENDED_SESSION_DAYS = 30
 const SsoTickets = new Mongo.Collection('ssoTickets')
 const SsoRequests = new Mongo.Collection('ssoRequests')
 const SsoLeases = new Mongo.Collection('ssoLeases')
@@ -111,10 +115,67 @@ async function connectionById(id) {
   if (typeof id !== 'string' || !id) return null
   if (id === MANAGED_KEYCLOAK_ID) return managed()
   const hit = cache.get(id)
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.connection
-  const connection = await SsoConnections.findOneAsync({ _id: id })
-  cache.set(id, { at: Date.now(), connection })
-  return connection
+  const found = hit && Date.now() - hit.at < CACHE_MS ? hit.connection : await SsoConnections.findOneAsync({ _id: id })
+  if (!hit || hit.connection !== found) cache.set(id, { at: Date.now(), connection: found })
+  // a deleted team's connection counts as gone, on every server,
+  // wherever it is read (and so does a link to it:
+  // withLiveLink). Asked on every call, never kept with the cached row.
+  return found && (await teamExists(found.orgId)) ? found : null
+}
+
+/** Every session the connection made, with what its tab hears at its next sign-in (EndedSessions). */
+async function rememberEndedSessions(connectionId, endedWords, now) {
+  const people = await Meteor.users.rawCollection().find({ 'services.resume.loginTokens.ssoConnectionId': connectionId }, { projection: { 'services.resume.loginTokens': 1 } }).toArray()
+  for (const person of people) {
+    const text = String(await endedWords(person._id) || '').slice(0, 400)
+    if (!text) continue
+    for (const one of person.services?.resume?.loginTokens || []) {
+      if (one.ssoConnectionId !== connectionId || typeof one.hashedToken !== 'string') continue
+      await EndedSessions.rawCollection().updateOne({ _id: one.hashedToken }, { $set: { text, at: new Date(now) } }, { upsert: true })
+    }
+  }
+}
+
+/** What a session a deleted team's sign-on ended says at its next sign-in, or null. */
+export async function endedSessionWords(resumeToken) {
+  if (typeof resumeToken !== 'string' || !resumeToken) return null
+  return (await EndedSessions.rawCollection().findOne({ _id: Accounts._hashLoginToken(resumeToken) }))?.text || null // eslint-disable-line no-underscore-dangle
+}
+
+/** Which team holds a verified domain (ssoDomainClaims, _id = the domain); a deleted team holds none. */
+export const domainClaims = {
+  async claim(domain, { orgId, connectionId, at }) {
+    try {
+      await SsoDomainClaims.rawCollection().insertOne({ _id: domain, orgId, connectionId, at })
+      return true
+    } catch (error) {
+      if (error?.code !== 11000) throw error
+      // this connection's own claim (a check pressed twice) is still its own
+      const held = await SsoDomainClaims.findOneAsync({ _id: domain })
+      if (held?.connectionId === connectionId) return true
+      // a deleted team's claim goes to the team that has just proved the domain, in one conditional
+      // write on that old row: two teams at once can't both get it
+      if (held && !(await teamExists(held.orgId))) {
+        const { matchedCount } = await SsoDomainClaims.rawCollection().updateOne({ _id: domain, orgId: held.orgId, connectionId: held.connectionId }, { $set: { orgId, connectionId, at } })
+        return matchedCount === 1
+      }
+      return false
+    }
+  },
+  async release(domain, connectionId) { await SsoDomainClaims.removeAsync({ _id: domain, connectionId }) },
+  // a deleted team's claim is replaced once the domain is proved (claim)
+  async owner(domain) {
+    const held = await SsoDomainClaims.findOneAsync({ _id: domain })
+    return held && (await teamExists(held.orgId)) ? held : null
+  },
+}
+
+/** A link to a connection that is gone (removed, or its team deleted) counts as none: nobody stays outside because of it. */
+export async function withLiveLink(user) {
+  const id = user?.services?.sso?.connectionId
+  if (!user || typeof id !== 'string' || !id || id === MANAGED_KEYCLOAK_ID || (await connectionById(id))) return user
+  const { sso: gone, ...services } = user.services // eslint-disable-line no-unused-vars
+  return { ...user, services }
 }
 
 async function connectionForAddress(email) {
@@ -195,7 +256,8 @@ async function credentialCounts(user) {
 async function managedAccountFor(claims, refreshToken) {
   const identity = { ...ssoIdentity(claims, sso.provider), connectionId: MANAGED_KEYCLOAK_ID }
   const bySubject = await Meteor.users.findOneAsync({ 'services.sso.issuer': sso.provider, 'services.sso.subject': identity.subject })
-  const byEmail = !bySubject && identity.email ? await Accounts.findUserByEmail(identity.email) : undefined
+  // a link to a deleted team's sign-on counts as none (withLiveLink)
+  const byEmail = !bySubject && identity.email ? await withLiveLink(await Accounts.findUserByEmail(identity.email)) : undefined
   const counts = await credentialCounts(byEmail)
   const decision = decideAccount(identity, { bySubject, byEmail, byEmailApiTokens: counts.apiTokens, byEmailPasskeys: counts.passkeys, domains: sso.domains })
   if (decision.action === 'refuse') throw new SsoError('account', decision.reason)
@@ -231,6 +293,8 @@ async function managedAccountFor(claims, refreshToken) {
 
 /** What a team connection's sign-in would do, read only: the address, the identity and the decision. */
 async function planTeamAccount(connection, claims) {
+  // another server may still remember a connection of a team deleted seconds ago: nobody is made or joined into it
+  if (!(await teamExists(connection.orgId))) throw new SsoError('no-connection', 'the connection\'s team is gone')
   let email
   try {
     email = assertedEmail(connection, claims)
@@ -240,7 +304,7 @@ async function planTeamAccount(connection, claims) {
   }
   const identity = teamIdentity(claims, connection, email)
   const bySubject = await Meteor.users.findOneAsync({ 'services.sso.issuer': identity.issuer, 'services.sso.subject': identity.subject })
-  const byEmail = !bySubject ? await Accounts.findUserByEmail(email) : undefined
+  const byEmail = !bySubject ? await withLiveLink(await Accounts.findUserByEmail(email)) : undefined
   const counts = await credentialCounts(byEmail)
   const first = decideTeamAccount(identity, { connection, bySubject, byEmail, byEmailApiTokens: counts.apiTokens, byEmailPasskeys: counts.passkeys })
   // in another team, and invited to this one: it joins as a second team (server/teams)
@@ -525,6 +589,30 @@ async function requiredConnectionFor(user) {
   return null
 }
 
+/**
+ * How someone linked to a team's own sign-on gets in once that team is deleted: only ways that work for them on this
+ * server. { server } under single sign-on only; { team } when another team's "Require single sign-on" covers their
+ * address (it refuses everything else); else the ways they have, the emailed link only where this server sends mail.
+ */
+export async function waysAfterTeam(userId, orgId, { mail = true } = {}) {
+  if (sso?.only) return { server: true }
+  const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { emails: 1, services: 1, teams: 1, orgId: 1, isOrgOwner: 1, isAnonymous: 1 } })
+  if (!user) return null
+  const { sso: ending, ...services } = user.services || {} // eslint-disable-line no-unused-vars
+  const after = { ...user, services, teams: (user.teams || []).filter((m) => m.orgId !== orgId), orgId: user.orgId === orgId ? null : user.orgId }
+  const required = await requiredConnectionFor(after)
+  if (required && required.orgId !== orgId) {
+    const team = await Organizations.findOneAsync({ _id: required.orgId }, { fields: { name: 1 } })
+    return { team: team?.name || 'another team' }
+  }
+  return {
+    password: Boolean(services.password?.bcrypt),
+    passkey: (await Passkeys.find({ userId }).countAsync()) > 0,
+    google: Boolean(services.google),
+    link: Boolean(mail) && (user.emails || []).length > 0,
+  }
+}
+
 /** Whether this account signs in only with a team connection's single sign-on (sessions from elsewhere do not count). */
 export async function teamSsoOnly(user) {
   if (!user || user.isAnonymous) return false
@@ -546,7 +634,8 @@ export async function teamSsoOnly(user) {
 export async function socialSignInRefusal(user) {
   if (sso?.only) return SSO_ONLY_MESSAGE
   if (!user) return null
-  const refusal = loginRefusal({ type: 'social', user }, sso, { breakGlass: await breakGlassFor(user) })
+  const live = await withLiveLink(user)
+  const refusal = loginRefusal({ type: 'social', user: live }, sso, { breakGlass: await breakGlassFor(live) })
   if (refusal) return refusal
   if (user.isAnonymous || !activeMemberships(user).length) return null
   for (const entry of user.emails || []) {
@@ -608,8 +697,13 @@ function accountsHooks() {
   })
 
   Accounts.validateLoginAttempt(async (attempt) => {
-    const user = attempt.user
-    const refusal = loginRefusal(attempt, sso, { breakGlass: await breakGlassFor(user) })
+    // a tab still open on a session a deleted team's sign-on ended: why, and how to sign in (not a bare sign-out)
+    if (attempt.type === 'resume' && !attempt.user) {
+      const ended = await endedSessionWords(attempt.methodArguments?.[0]?.resume)
+      if (ended) throw new Meteor.Error(403, ended, { ended: true })
+    }
+    const user = await withLiveLink(attempt.user)
+    const refusal = loginRefusal({ ...attempt, user }, sso, { breakGlass: await breakGlassFor(user) })
     if (refusal) throw new Meteor.Error(403, refusal)
     if (attempt.type !== 'sso') {
       const policy = teamPolicyRefusal(attempt, { covered: Boolean(await requiredConnectionFor(user)) })
@@ -807,6 +901,8 @@ async function sweepSessionLengths() {
 async function recheckDomains() {
   const connections = await SsoConnections.find({ 'domains.verifiedAt': { $ne: null } }).fetchAsync()
   for (const connection of connections) {
+    // a deleted team's connection is not checked
+    if (!(await teamExists(connection.orgId).catch(() => true))) continue
     for (const entry of connection.domains || []) {
       if (!dueForRecheck(entry)) continue
       const { status } = await lookupChallenge({ domain: entry.domain, token: entry.token, resolveTxt: dns.resolveTxt })
@@ -866,10 +962,15 @@ async function teamAdmins(orgId) {
   }))
 }
 
-/** The accounts a connection signed in are no longer tied to it, and their sessions from it end (they sign in another way). */
-async function unlinkAccountsOf(connectionId) {
+/**
+ * The accounts a connection signed in are no longer tied to it, and their sessions from it end (they sign in another way).
+ * keep: the hashed token of the session that asked (a team's owner deleting it): it ends at its next resume, once the
+ * answer is out, instead of closing the connection that waits for it.
+ */
+async function unlinkAccountsOf(connectionId, { keep = null } = {}) {
+  const ending = keep ? { ssoConnectionId: connectionId, hashedToken: { $ne: keep } } : { ssoConnectionId: connectionId }
   await Meteor.users.updateAsync({ 'services.resume.loginTokens.ssoConnectionId': connectionId },
-    { $pull: { 'services.resume.loginTokens': { ssoConnectionId: connectionId } } }, { multi: true })
+    { $pull: { 'services.resume.loginTokens': ending } }, { multi: true })
   const unlinked = await Meteor.users.updateAsync({ 'services.sso.connectionId': connectionId }, { $unset: { 'services.sso': '' } }, { multi: true })
   if (unlinked) log(`connection ${connectionId} removed: ${unlinked} account${unlinked === 1 ? '' : 's'} no longer linked to it`)
 }
@@ -882,10 +983,11 @@ async function unlinkAccountsOf(connectionId) {
  * invitations. The server's own sign-on (the bundled Keycloak) is the server's, never a team's to end. Every step may
  * run again: a deletion that stopped half way is finished by the next try.
  */
-export async function endTeamSignIn(orgId, now = Date.now()) {
+export async function endTeamSignIn(orgId, { now = Date.now(), endedWords = null } = {}) {
   if (typeof orgId !== 'string' || !orgId) return { connections: 0 }
   const own = await SsoConnections.find({ orgId }, { fields: { _id: 1 } }).fetchAsync()
   for (const { _id } of own) {
+    if (endedWords) await rememberEndedSessions(_id, endedWords, now)
     await unlinkAccountsOf(_id)
     await SsoDomainClaims.removeAsync({ connectionId: _id })
     await SsoConnections.removeAsync({ _id })
@@ -920,21 +1022,7 @@ export const teamSso = createTeamSso({
       async setDomain(id, domain, entry) { await SsoConnections.rawCollection().updateOne({ _id: id, 'domains.domain': domain }, { $set: { 'domains.$': entry } }); forget(id) },
       async pullDomain(id, domain) { await SsoConnections.updateAsync({ _id: id }, { $pull: { domains: { domain } } }); forget(id) },
     },
-    claims: {
-      async claim(domain, { orgId, connectionId, at }) {
-        try {
-          await SsoDomainClaims.rawCollection().insertOne({ _id: domain, orgId, connectionId, at })
-          return true
-        } catch (error) {
-          if (error?.code !== 11000) throw error
-          // this connection's own claim (a check pressed twice) is still its own
-          const held = await SsoDomainClaims.findOneAsync({ _id: domain })
-          return held?.connectionId === connectionId
-        }
-      },
-      async release(domain, connectionId) { await SsoDomainClaims.removeAsync({ _id: domain, connectionId }) },
-      owner: (domain) => SsoDomainClaims.findOneAsync({ _id: domain }),
-    },
+    claims: domainClaims,
     people: {
       teamAdmins,
       person: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, isOrgOwner: 1, teams: 1, 'services.sso.connectionId': 1, emails: 1 } }),
@@ -1011,6 +1099,7 @@ export async function signOutUrl(userId) {
 Meteor.startup(async () => {
   const raw = (c) => c.rawCollection()
   await raw(SsoConnections).createIndex({ orgId: 1 })
+  await raw(EndedSessions).createIndex({ at: 1 }, { expireAfterSeconds: ENDED_SESSION_DAYS * 86400 })
   await raw(SsoTickets).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
   await raw(SsoRequests).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
   await raw(Meteor.users).createIndex({ 'services.sso.issuer': 1, 'services.sso.subject': 1 }, { sparse: true })
