@@ -86,6 +86,8 @@ async function inSight(page, at) {
   return box
 }
 const middle = (box) => [box.x + box.width / 2, box.y + box.height / 2]
+/** A press where it stands: Playwright's own click may first scroll the page behind the header, which a person's never does. */
+const pressAt = async (page, at) => { await expect(at).toBeVisible(); await page.mouse.click(...middle(await at.boundingBox())) }
 
 for (const [width, height] of [[1440, 900], [1024, 768]]) {
   test(`by mouse at ${width}: nine lines, submenus on hover and on press, alone, then with someone, then alone with a round running`, async ({ browser }) => {
@@ -150,7 +152,7 @@ for (const [width, height] of [[1440, 900], [1024, 768]]) {
     await line(page, 'Private ideas').click()
     await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(page.locator('[data-ideas-setup-panel]')).toBeVisible()
-    await page.locator('[data-ideas-start]').click()
+    await pressAt(page, page.locator('[data-ideas-start]'))
     await expect(page.locator('[data-ideas-turnout]')).toBeVisible({ timeout: 15000 })
     await expect(other.page.locator('[data-ideas-bar]')).toBeVisible({ timeout: 15000 })
 
@@ -170,9 +172,9 @@ for (const [width, height] of [[1440, 900], [1024, 768]]) {
     await shot(page, `${width}-5-left-with-a-round`)
     await line(page, 'Private ideas').click()
     await expect(page.locator('[data-ideas-setup-panel]')).toBeVisible()
-    await page.locator('[data-ideas-setup-close]').click()
-    await page.locator('[data-ideas-clear]').click()
-    await page.locator('[data-ideas-confirm="clear"]').getByRole('button', { name: 'Clear round' }).click()
+    await pressAt(page, page.locator('[data-ideas-setup-close]'))
+    await pressAt(page, page.locator('[data-ideas-clear]'))
+    await pressAt(page, page.locator('[data-ideas-confirm="clear"]').getByRole('button', { name: 'Clear round' }))
     await expect(page.locator('[data-ideas-bar]')).toHaveCount(0, { timeout: 15000 })
     await cog(page).click()
     await line(page, 'Run a session').click()
