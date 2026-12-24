@@ -13,7 +13,8 @@ import { crc32, readZip } from '../web/app/server/diagram-import/zip.mjs'
 import { closeJpeg } from '../web/app/imports/ui/common/closeJpeg.mjs'
 import { grainSide, LIGHT, lightPicture, packedPng, pngRows, repeatedGrain } from '../web/app/imports/ui/common/smallPictures.mjs'
 import { drawPng, slatePng } from '../web/app/imports/ui/common/slatePicture.mjs'
-import { deckPdfBytes, deckPptxBytes, deckSlideImages, PNG_MAIL_BYTES, smallerPngWords } from '../web/app/imports/ui/components/slate/slatePdf.js'
+import { deckPdfBytes, deckPptxBytes, deckSlideImages, PNG_MAIL_BYTES, presentationSteps, smallerPngWords } from '../web/app/imports/ui/components/slate/slatePdf.js'
+import { takeOffStyle, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 
 const require = createRequire(new URL('../web/app/package.json', import.meta.url))
 const sharp = require('sharp')
@@ -334,4 +335,32 @@ test('a slide whose camera is turned is as light, and nothing of it is see-throu
   const { bytes } = await deckPptxBytes(engine, [{ box: { x: -140, y: -40, width: 1600, height: 900 }, camera: { fill: 1, roll: 4 }, hide: [] }], { title: 'Turned' })
   const names = [...readZip(Buffer.from(bytes)).keys()].filter((name) => name.includes('media'))
   assert.deepEqual(names, ['ppt/media/image1.jpeg'])
+})
+
+test('after "Remove style" a talk of large slides keeps every step, on its notes, and every caption as text', async (t) => {
+  browser(t)
+  const note = (id, xPos, text) => ({ options: { id, xPos, yPos: 100, width: 180, height: 90, text, fontSize: 18, shape: 'rectangle', backgroundColor: '#eeeeee', fontColor: '#222222' }, relationships: { associations: [] } })
+  const slate = { _id: 's1', shareId: 'abc', options: { name: 'Bees', containerStyle: { backgroundColor: '#ffffff' } }, nodes: [note('a', 100, 'Why bees matter'), note('b', 400, 'Two hives by the pond'), note('c', 700, 'Plant wildflowers')] }
+  const { slate: worn, deck: made } = wearStyle(slate, { id: 'neon' }, { name: 'Bees' })
+  const deck = { ...made, steps: made.steps.map((step, i) => ({ ...step, narrative: `Our words ${i}` })) }
+  const row = { _id: 'p', userId: 'u', name: 'Bees', style: { id: 'neon' }, deck, viewpoints: deck.steps }
+  const steps = await presentationSteps({ shareId: 'abc', slateJSON: { ...takeOffStyle(worn), _id: 's1', shareId: 'abc' }, call: async () => ({ presentations: [row] }) })
+  assert.equal(steps.length, deck.steps.length)
+  // Each frame is drawn as asked for, with a photo in it, so every slide is a large one.
+  const picture = `data:image/png;base64,${(await photo(1600, 900)).toString('base64')}`, asked = []
+  const engine = { nodes: { allNodes: [] }, options: { containerStyle: { backgroundColor: '#ffffff' } }, svg: ({ frame }) => {
+    const { x, y, width, height } = frame ?? { x: 80, y: 80, width: 820, height: 130 }
+    if (frame) asked.push(frame)
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${width} ${height}"><image href="${picture}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="none"/></svg>`
+  } }
+  const { bytes, pages } = await deckPptxBytes(engine, steps, { title: 'Bees' })
+  assert.equal(pages, steps.length, 'no step is lost')
+  const parts = readZip(Buffer.from(bytes))
+  steps.forEach((step, i) => {
+    assert.ok(parts.has(`ppt/media/image${i + 1}.jpeg`), `slide ${i + 1} is a light picture`)
+    const words = [...parts.get(`ppt/slides/slide${i + 1}.xml`)().toString('utf8').matchAll(/<a:t>([^<]*)/g)].map((m) => m[1]).join(' ')
+    assert.ok(words.includes(`Our words ${i}`), `slide ${i + 1} has its caption as text: ${words}`)
+    const f = asked[i]
+    assert.ok(slate.nodes.some(({ options: o }) => o.xPos < f.x + f.width && o.xPos + o.width > f.x && o.yPos < f.y + f.height && o.yPos + o.height > f.y), `slide ${i + 1} shows a note`)
+  })
 })
