@@ -251,7 +251,7 @@ test('the run history rows', () => {
   assert.equal(row.kept, '1 note kept as people left them')
   assert.deepEqual(row.slates, ['s1', 's2'])
   assert.deepEqual(row.writes, [{ text: 'github.check_run · acme/api', state: 'waiting for approval' }])
-  assert.equal(row.undoable, true)
+  assert.equal(row.undoable, false, 'a run that does not name what it saved offers no Undo')
   assert.equal(row.log[0].when, '1 min ago')
   const skipped = runRow({ state: 'skipped', skippedReason: 'paused', trigger: { kind: 'schedule' } }, NOW)
   assert.equal(skipped.state, 'Skipped: paused')
@@ -485,6 +485,8 @@ test('runs: live from recipes.runsFor, a log per run, and Undo this run', () => 
   assert.match(runs, /Meteor\.subscribe\('recipes\.runsFor', instance\._id, limit\)/)
   assert.match(runs, /Undo this run/)
   assert.match(runs, /recipesApi\.undoRun\(\{ runId: run\._id \}\)/)
+  // the last edit of whoever asks is never what a run is undone by
+  assert.doesNotMatch(readFileSync(new URL('../enterprise/server/recipes/meteor.js', import.meta.url), 'utf8'), /'slates\.undo'/)
   assert.match(ent('recipes/ProjectRecipes.jsx'), /Meteor\.subscribe\('recipes\.forProject', projectId\)/)
   assert.match(ent('collections.js'), /new Mongo\.Collection\('recipeInstances'\)/)
   assert.match(ent('collections.js'), /new Mongo\.Collection\('recipeRuns'\)/)

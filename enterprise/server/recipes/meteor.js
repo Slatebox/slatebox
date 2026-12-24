@@ -451,11 +451,6 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     },
     // a Diagrams as code going away takes its own "Synced with" notes off its slates (service.mjs clearSyncNotes)
     slates: slatesAdapter(),
-    undo: async (principal, slateId) => {
-      const shareId = (await Slates.findOneAsync({ _id: slateId }, { fields: { shareId: 1 } }))?.shareId
-      const { body } = await registry.run(principal, 'slates.undo', { shareId })
-      return { revision: body?.revision ?? null }
-    },
     connected: (userId, integration) => connectedFor(userId, integration),
     // where Connect goes: GitHub's install screen for the Slatebox GitHub App (null until an admin makes the App)
     // (a server with no GitHub App set up says so: Sync to GitHub sends the person's admin to set it up; other callers catch it)

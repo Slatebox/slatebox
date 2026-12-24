@@ -656,7 +656,8 @@ export function runRow(run, now = Date.now()) {
     kept: stats.keptByPerson ? `${plural(stats.keptByPerson, 'note')} kept as people left them` : '',
     slates: run?.changes ? [...new Set(run.changes.map((c) => c.slateId))] : [],
     writes: writes.map((w) => ({ text: `${w.kind}${w.target?.repo ? ` · ${w.target.repo}` : ''}${w.target?.channel ? ` · ${w.target.channel}` : ''}`, state: w.state === 'card' ? 'waiting for approval' : w.state })),
-    undoable: ['done', 'partial'].includes(run?.state) && (run?.changes || []).some((c) => c.outcome === 'saved'),
+    // a run is undone only where the server can show what it saved (service.mjs undoRun)
+    undoable: false,
     log: (run?.log || []).map((l) => ({ ...l, when: ago(l.at, now) })),
     error: run?.error ? [run.error.name, run.error.code, run.error.status].filter(Boolean).join(' · ') : '',
   }
