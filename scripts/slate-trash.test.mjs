@@ -37,7 +37,7 @@ function world({ projectRoles = {}, projects = ['p1'] } = {}) {
     ownedProjectIds: async (userId) => Object.entries(projectRoles).filter(([who, role]) => who === userId && role === 'owner').map(() => 'p1'),
     onTrashed: async (row) => events.trashed.push(row.shareId),
     onRestored: async (row) => events.restored.push(row.shareId),
-    onPurge: async (row) => events.purged.push(row.shareId),
+    onPurge: async (rows) => events.purged.push(...rows.map((row) => row.shareId)),
     now: () => now,
   })
   const registry = createAppRegistry({ deps: { trash: bin }, now: () => now })
@@ -162,8 +162,9 @@ test('Delete everywhere goes to the trash; deleting an account empties its trash
     const text = await read(file)
     assert.ok(text.indexOf('await purgeTrashOf(') > text.indexOf('await projectsCore.personGone('), `${file}: after the projects rule, which may delete more`)
   }
-  // the hourly sweep, on one server at a time (singleton)
-  assert.match(await read('trash/meteor.js'), /singleton\('trash\.sweep', 60 \* 60 \* 1000, sweepSoon, \{ firstAfterMs: 5 \* 60 \* 1000 \}\)/)
+  // the sweep, on one server at a time (singleton). Restated (2026-12-24): as often as a claim lapses, so that a deletion
+  // whose server stopped is finished soon after
+  assert.match(await read('trash/meteor.js'), /singleton\('trash\.sweep', PURGE_LEASE_MS, sweepSoon, \{ firstAfterMs: 5 \* 60 \* 1000 \}\)/)
 })
 
 // Review fixes (2026-11-30): a trashed slate keeps its address; deleting for good is claimed once;
@@ -296,7 +297,8 @@ test('delete for good removes chat by the share id too, and transcripts and vers
   for (const { collection, selector } of sel) assert.deepEqual(Object.values(selector).length === 1 && ['s1', 'share1'].includes(Object.values(selector)[0]), true, collection)
   // the Meteor side removes each by its collection's name, the one way every deletion for good uses
   const meteor = await readFile(new URL('../web/app/server/trash/meteor.js', import.meta.url), 'utf8')
-  assert.match(meteor, /await deletedSlates\.removeParts\(row\)/)
+  // (restated 2026-12-24: a group of slates at once)
+  assert.match(meteor, /await deletedSlates\.removeParts\(rows\)/)
   const deleted = await readFile(new URL('../web/app/server/deleted-slates/meteor.js', import.meta.url), 'utf8')
   assert.match(deleted, /createDeletedSlates\(\{ deleted: DeletedSlates\.rawCollection\(\), parts: raw \}\)/)
 })
@@ -345,7 +347,7 @@ test('empty the trash walks in batches, stops at its limit with more: true, and 
     slates: w.slates, trash: w.trash, withTransaction: runOnce, now: () => T0,
     projectRoleOf: async () => 'editor',
     ownedProjectIds: async (userId) => (userId === 'ana' ? ['p9'] : []),
-    onPurge: async (row) => { purged.push(row.shareId) },
+    onPurge: async (rows) => { purged.push(...rows.map((row) => row.shareId)) },
   })
   for (let i = 0; i < 12; i += 1) {
     const n = String(i).padStart(2, '0')
@@ -372,13 +374,15 @@ test('empty the trash walks in batches, stops at its limit with more: true, and 
 test('the Trash page: Delete all up top with the count, a confirm that names it, rate-limited', async () => {
   const page = await readFile(new URL('../web/app/imports/ui/pages/Trash.jsx', import.meta.url), 'utf8')
   assert.match(page, /actions=\{actions\}/, 'in the page header, right side')
-  assert.match(page, /const actions = rows && rows\.length > 0 && total > 0 \?/, 'hidden when the trash is empty')
-  assert.match(page, /`Delete all \(\$\{total\}\)`/)
+  // Restated (2026-12-24): the count leaves out slates being deleted, and the call carries a key of its own, so that the
+  // same request sent again after a lost connection is answered once (behavior in trash-page.test.mjs)
+  assert.match(page, /const actions = rows && rows\.length > 0 && left > 0 \?/, 'hidden when the trash is empty')
+  assert.match(page, /`Delete all \(\$\{left\}\)`/)
   assert.match(page, /variant="outlined" color="error"[^>]*onClick=\{\(\) => purgeAll\(\)\}/, 'the row button\'s destructive outline')
   assert.match(page, /title: `Delete \$\{slatesWord\(count\)\}\?`/)
   assert.match(page, /This cannot be undone\./)
   assert.match(page, /label: `Delete \$\{slatesWord\(count\)\}`, return: true \}, \{ key: 'keep', label: 'Cancel', return: false \}/)
-  assert.match(page, /Meteor\.callAsync\('trash\.purgeAll', \{\}\)/)
+  assert.match(await readFile(new URL('../web/app/imports/api/common/trash-page.mjs', import.meta.url), 'utf8'), /once\('trash\.purgeAll', \{\}\)/)
   const meteor = await readFile(new URL('../web/app/server/trash/meteor.js', import.meta.url), 'utf8')
   assert.match(meteor, /DDPRateLimiter\.addRule\(\{ type: 'method', name: emptyTrash, userId: \(userId\) => Boolean\(userId\) \}, 5, 60000\)/)
   assert.match(meteor, /const emptyTrash = \(name\) => name === 'trash\.purgeAll'/)
@@ -390,9 +394,10 @@ test('empty the trash: a slate whose removals fail stops nothing else, is counte
   const failures = []
   const bin = createTrash({
     slates: w.slates, trash: w.trash, withTransaction: runOnce, now: () => T0,
-    onPurge: async (row) => {
-      if (row.shareId === 'bad1' || row.shareId === 'bad2') throw new Error('store down')
-      purged.push(row.shareId)
+    // Restated (2026-12-24): a group goes together; when it fails, each of its slates is deleted on its own
+    onPurge: async (rows) => {
+      if (rows.some((row) => row.shareId === 'bad1' || row.shareId === 'bad2')) throw new Error('store down')
+      purged.push(...rows.map((row) => row.shareId))
     },
   })
   for (const id of ['ok1', 'bad1', 'ok2', 'bad2', 'ok3']) await w.slates.insertOne({ _id: `y-${id}`, shareId: id, userId: 'ana', options: { name: id } })
@@ -410,7 +415,10 @@ test('empty the trash: a slate whose removals fail stops nothing else, is counte
   const many = createTrash({ slates: w.slates, trash: w.trash, withTransaction: runOnce, now: () => T0, onPurge: async () => { throw new Error('store down') } })
   for (let i = 0; i < 8; i += 1) await w.slates.insertOne({ _id: `z${i}`, shareId: `z${i}`, userId: 'bo', options: { name: `z${i}` } })
   for (const doc of w.slates.docs()) if (/^z\d$/.test(doc._id)) await many.put(doc)
-  assert.deepEqual(await many.purgeAll({ userId: 'bo', kind: 'user' }), { purged: 0, failed: PURGE_ALL_FAILURES, more: true })
+  // Restated (2026-12-24): what it had begun is counted and finished by the sweep, what it had not is back in the list
+  const bo = { userId: 'bo', kind: 'user' }
+  assert.deepEqual(await many.purgeAll(bo, { batch: 1 }), { purged: 0, failed: PURGE_ALL_FAILURES, more: true })
+  assert.equal((await many.list(bo)).total, 8 - PURGE_ALL_FAILURES)
 })
 
 // ---- guests ----------------------------------------------------------------------------------------------------

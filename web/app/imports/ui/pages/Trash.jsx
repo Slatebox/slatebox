@@ -2,9 +2,12 @@
 // projects you own. Restore puts a slate back with its sharing and comments; Delete for good ends it,
 // and Delete all for good (up top, owner 2026-12-02) empties the trash after one confirm.
 // The page calls trash.list, trash.restore, trash.purge and trash.purgeAll. An agent may call the
-// first two; only a person deletes for good.
-import React, { useCallback, useEffect, useState } from 'react'
+// first two; only a person deletes for good. What it shows while slates go, and how it ended, is
+// decided in api/common/trash-page.mjs.
+import React, { useEffect, useRef, useSyncExternalStore } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { Random } from 'meteor/random'
+import { useTracker } from 'meteor/react-meteor-data'
 import { Link as RouterLink } from '../router'
 import { useTheme } from '@mui/material/styles'
 import Box from '@mui/material/Box'
@@ -14,46 +17,48 @@ import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import EmptyState from '../components/EmptyState'
 import confirmService from '../common/confirm'
-
-// The confirm's words name the count: "Delete 23 slates for good".
-export const slatesWord = (n) => `${n} ${n === 1 ? 'slate' : 'slates'}`
-// One call deletes at most 1,000 (more: true); the page calls again a few times at most.
-const EMPTY_CALLS = 5
+import { createTrashPage, deletingWords, slatesWord } from '../../api/common/trash-page.mjs'
 
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
+// one for the tab: a deletion goes on while the person is on another page
+const trashPage = createTrashPage({ call: (name, input, options) => Meteor.callAsync(name, input, ...(options ? [options] : [])), newKey: () => Random.id(24) })
+
+const card = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 2 }
+
 export default function Trash() {
   const theme = useTheme()
-  const [rows, setRows] = useState(null)
-  const [total, setTotal] = useState(0)
-  const [failed, setFailed] = useState('')
-  const [busy, setBusy] = useState(null)
-  const [note, setNote] = useState(null)
+  const { rows: listed, total, unread, emptying, going, restoring, note } = useSyncExternalStore(trashPage.subscribe, trashPage.snapshot, trashPage.snapshot)
+  const connected = useTracker(() => Meteor.status().connected, [])
+  const userId = useTracker(() => Meteor.userId(), [])
+  const said = useRef(null)
 
-  const load = useCallback(async () => {
-    try {
-      const answer = await Meteor.callAsync('trash.list', {})
-      setRows(answer.slates || [])
-      setTotal(Number.isInteger(answer.total) ? answer.total : (answer.slates || []).length)
-      setFailed('')
-    } catch (error) {
-      setFailed(error.reason || 'The trash could not be read. Try again.')
+  useEffect(() => {
+    trashPage.open(userId)
+    return () => trashPage.close()
+  }, [userId])
+
+  // Another tab may have emptied it meanwhile: the list is read again when this one is looked at.
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === 'visible') trashPage.load() }
+    document.addEventListener('visibilitychange', look)
+    window.addEventListener('focus', look)
+    return () => {
+      document.removeEventListener('visibilitychange', look)
+      window.removeEventListener('focus', look)
     }
   }, [])
-  useEffect(() => { load() }, [load])
 
-  async function restore(row) {
-    setBusy(row.shareId)
-    setNote(null)
-    try {
-      await Meteor.callAsync('trash.restore', { shareId: row.shareId })
-      setNote({ text: `${row.name} is back.`, to: `/canvas/${row.shareId}` })
-      await load()
-    } catch (error) {
-      setNote({ text: error.reason || `${row.name} could not be restored.` })
-    } finally {
-      setBusy(null)
-    }
+  // What is being deleted is out of the list from the press on.
+  const rows = listed && !emptying ? listed.filter((row) => !going.some((one) => one.shareId === row.shareId)) : null
+  const left = emptying ? 0 : Math.max(0, total - (listed ? listed.length - rows.length : 0))
+  const deleting = deletingWords({ emptying, going }, { connected })
+  const text = deleting || note?.text || ''
+
+  // The button that was pressed is gone with its row, so the keyboard goes to the sentence that says what happens.
+  const start = (work) => {
+    work()
+    said.current?.focus({ preventScroll: true })
   }
 
   async function purge(row) {
@@ -63,22 +68,11 @@ export default function Trash() {
       message: 'Its notes, sharing, comments, chat and versions are deleted. This cannot be undone.',
       actionItems: [{ key: 'delete', label: 'Delete', return: true }, { key: 'keep', label: 'Keep it', return: false }],
     })
-    if (!sure) return
-    setBusy(row.shareId)
-    setNote(null)
-    try {
-      await Meteor.callAsync('trash.purge', { shareId: row.shareId })
-      setNote({ text: `${row.name} is deleted.` })
-      await load()
-    } catch (error) {
-      setNote({ text: error.reason || `${row.name} could not be deleted.` })
-    } finally {
-      setBusy(null)
-    }
+    if (sure) start(() => trashPage.remove(row))
   }
 
   async function purgeAll() {
-    const count = total
+    const count = left
     if (!count) return
     const sure = await confirmService.show({
       theme,
@@ -86,71 +80,52 @@ export default function Trash() {
       message: `All ${slatesWord(count)} in the trash are deleted, with their notes, sharing, comments, chat and versions. This cannot be undone.`,
       actionItems: [{ key: 'delete', label: `Delete ${slatesWord(count)}`, return: true }, { key: 'keep', label: 'Cancel', return: false }],
     })
-    if (!sure) return
-    setBusy('all')
-    setNote(null)
-    let purged = 0
-    let notDeleted = 0
-    let more = false
-    try {
-      for (let call = 0; call < EMPTY_CALLS; call += 1) {
-        // one call after another: each answers whether there is more
-        // eslint-disable-next-line no-await-in-loop
-        const answer = await Meteor.callAsync('trash.purgeAll', {})
-        purged += answer.purged || 0
-        notDeleted += answer.failed || 0
-        more = Boolean(answer.more)
-        // a slate that failed: stop here, and say so
-        if (!more || answer.failed) break
-      }
-      const done = purged ? `${slatesWord(purged)} deleted.` : 'Nothing was left to delete.'
-      if (notDeleted) setNote({ text: `${done} ${slatesWord(notDeleted)} could not be deleted now; they are removed when their 30 days end.` })
-      else if (more) setNote({ text: `${done} Some are left: select Delete all again.` })
-      else setNote({ text: done })
-    } catch (error) {
-      // what went before the error is gone all the same: say how many
-      const why = error.reason || 'Try again.'
-      setNote({ text: purged ? `${slatesWord(purged)} deleted; the rest could not be. ${why}` : `The trash could not be emptied. ${why}` })
-    } finally {
-      setBusy(null)
-      await load()
-    }
+    if (sure) start(() => trashPage.empty(count))
   }
 
-  const actions = rows && rows.length > 0 && total > 0 ? (
-    <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={() => purgeAll()} data-trash-empty="">
-      {busy === 'all' ? 'Deleting…' : `Delete all (${total})`}
+  const actions = rows && rows.length > 0 && left > 0 ? (
+    <Button variant="outlined" color="error" onClick={() => purgeAll()} data-trash-empty="">
+      {`Delete all (${left})`}
     </Button>
   ) : null
 
   return (
     <AppPage title="Trash" subtitle="Deleted slates stay here for 30 days. Restore one to bring it back with its sharing and comments." actions={actions}>
-      {note && (
-        <Typography role="status" sx={{ mb: 2 }}>
-          {note.text}{' '}
-          {note.to && <Button component={RouterLink} to={note.to} size="small">Open it</Button>}
-        </Typography>
+      {/* always here, so a screen reader hears the sentence change: the start and the end of a deletion */}
+      <Box role="status" ref={said} tabIndex={-1} data-trash-note="" sx={{ outline: 'none', ...(text && { ...card, mb: 2 }) }}>
+        {text && <Typography sx={{ flex: '1 1 220px', minWidth: 0, overflowWrap: 'anywhere' }}>{text}</Typography>}
+        {!deleting && note?.to && <Button component={RouterLink} to={note.to} variant="outlined">Open it</Button>}
+        {!deleting && note?.again && (
+          <Button variant="contained" disableElevation onClick={() => start(() => (note.again === true ? trashPage.empty() : trashPage.remove(note.again)))}>Try again</Button>
+        )}
+      </Box>
+      {unread && !emptying && (
+        <Box role="alert" sx={{ ...card, mb: 2 }}>
+          <Typography color="error" sx={{ flex: '1 1 220px', minWidth: 0 }}>{unread}</Typography>
+          <Button variant="outlined" onClick={() => trashPage.load()}>Try again</Button>
+        </Box>
       )}
-      {failed && <Typography role="alert" color="error" sx={{ mb: 2 }}>{failed}</Typography>}
-      {!rows && !failed && <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress aria-label="Reading the trash" /></Box>}
+      {!listed && !unread && !emptying && <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress aria-label="Reading the trash" /></Box>}
       {rows && rows.length === 0 && (
         <EmptyState title="The trash is empty" body="Slates you delete stay here for 30 days, then they are removed." action={{ label: 'Open My slates', to: '/' }} />
       )}
       {rows && rows.length > 0 && (
         <Box component="ul" aria-label="Deleted slates" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gap: 1 }}>
-          {rows.map((row) => (
-            <Box component="li" key={row.shareId} data-trash-row={row.shareId}
-              sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 2 }}>
-              <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 600 }} noWrap>{row.name}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Deleted {day(row.deletedAt)} · removed on {day(row.purgeAt)}{row.yours ? '' : ' · in a project you own'}
-                </Typography>
+          {rows.map((row) => {
+            const busy = restoring.includes(row.shareId)
+            return (
+              <Box component="li" key={row.shareId} data-trash-row={row.shareId} sx={card}>
+                <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 600 }} noWrap>{row.name}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Deleted {day(row.deletedAt)} · removed on {day(row.purgeAt)}{row.yours ? '' : ' · in a project you own'}
+                  </Typography>
+                </Box>
+                <Button variant="contained" disableElevation disabled={busy} onClick={() => trashPage.restore(row)} aria-label={`Restore ${row.name}`}>Restore</Button>
+                <Button variant="outlined" color="error" disabled={busy} onClick={() => purge(row)} aria-label={`Delete ${row.name}`}>Delete</Button>
               </Box>
-              <Button variant="contained" disableElevation disabled={Boolean(busy)} onClick={() => restore(row)} aria-label={`Restore ${row.name}`}>Restore</Button>
-              <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={() => purge(row)} aria-label={`Delete ${row.name}`}>Delete</Button>
-            </Box>
-          ))}
+            )
+          })}
         </Box>
       )}
     </AppPage>
