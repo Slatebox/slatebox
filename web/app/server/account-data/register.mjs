@@ -1,7 +1,7 @@
 // Every collection the server keeps, what it holds about a person, how it names them, and what becomes of it when their
 // account ends: their own delete (users.delete), a school-made student account or one nobody ever
-// used removed from a team (organizations.removeMember, teams/unused-account.mjs), a
-// team deleted with its owner's account (organizations.delete), and a roster student (roster/student-removal.mjs).
+// used removed from a team (organizations.removeMember, teams/unused-account.mjs), and a roster student
+// (roster/student-removal.mjs). Deleting a team keeps its owner's account (organizations.delete, 2026-12-24).
 //
 // Adding a collection? scripts/account-data.test.mjs fails until it is here. Decide what happens to a person's rows:
 //   goes(file, code)     removed with the account by the code named, on all four ways
