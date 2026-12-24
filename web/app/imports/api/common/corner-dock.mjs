@@ -59,10 +59,44 @@ export const DOCK_MOVE = 'sb-corner-dock-move'
 export const UNDO_RISE_VAR = '--sb-undo-redo-rise'
 
 /**
- * The dock's bottom: above Undo/Redo (row or a phone's column) and who's here (and any board footer),
- * and above a huddle's tiles.
+ * What the dock stands on, measured (CanvasCornerDock.jsx place()): px from the window's bottom to 8px above the highest of
+ * the corner's foot that lies under the dock's width: Undo/Redo, who's here, the "Made with Slatebox" mark. A visitor by
+ * link has no Undo/Redo, and their stack stands 8px over the mark instead of over a row that isn't there.
  */
-export const DOCK_BOTTOM = `max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(${UNDO_RISE_VAR}, 0px) + 8px), calc(var(${HUDDLE_TOP_VAR}, 0px) + 8px))`
+export const DOCK_FOOT_VAR = '--sb-dock-foot'
+/** The dock's left edge, measured: Undo/Redo's, or the mark's where there is no Undo/Redo (one left edge for the corner). */
+export const DOCK_LEFT_VAR = '--sb-dock-left'
+
+/**
+ * The dock's bottom: on what lies under it (DOCK_FOOT_VAR; until measured, above the Undo/Redo and who's-here row), and
+ * always above Undo/Redo (a phone's column too) and above a huddle's tiles.
+ */
+export const DOCK_BOTTOM = `max(var(${DOCK_FOOT_VAR}, calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px)), calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(${UNDO_RISE_VAR}, 0px) + 8px), calc(var(${HUDDLE_TOP_VAR}, 0px) + 8px))`
+
+/**
+ * dock: the dock's box; below: the boxes of the corner's foot, in viewport px; floor: the px from the window's bottom the
+ * dock never goes under (the canvas's foot and a board's footer, + gap). → px from the window's bottom: gap above the
+ * highest box that lies under the dock's width, never under floor.
+ */
+export function dockFoot({ dock, below = [], innerHeight, floor = 0, gap = 8 }) {
+  const height = Number(innerHeight)
+  const least = Math.max(0, Math.round(Number(floor) || 0))
+  if (!dock || !(dock.right > dock.left) || !Number.isFinite(height)) return least
+  let top = Infinity
+  for (const box of below) {
+    if (!box || !(box.right > box.left) || !(box.bottom > box.top)) continue
+    // beside the dock, not under it (who's here, right of the mark, under a narrow line)
+    if (box.right <= dock.left || box.left >= dock.right) continue
+    top = Math.min(top, box.top)
+  }
+  return Number.isFinite(top) ? Math.max(least, Math.round(height - top + gap)) : least
+}
+
+/** undo, mark: their boxes, or null. → the left edge the dock keeps, px, or null (its own default). */
+export function dockLeft({ undo = null, mark = null } = {}) {
+  const edge = [undo, mark].find((box) => box && box.right > box.left && box.bottom > box.top)
+  return edge ? Math.round(edge.left) : null
+}
 
 /**
  * The board's status where the dock is away (a narrow window's chat, an embed): the same place, measured inside the

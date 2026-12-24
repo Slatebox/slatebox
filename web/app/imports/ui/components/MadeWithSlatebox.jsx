@@ -14,6 +14,7 @@ import CONSTANTS from '../../api/common/constants'
 import { isCloudEdition } from '../../api/common/edition.mjs'
 import { MADE_WITH_LABEL, MADE_WITH_TEXT, inFrame, madeWithHref, madeWithTarget } from '../../api/common/made-with.mjs'
 import { CORNER_MARK_VAR } from '../../api/common/corner-model.mjs'
+import { DOCK_MOVE } from '../../api/common/corner-dock.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 
 let asked = null
@@ -71,6 +72,8 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
       const box = node.getBoundingClientRect()
       if (box.width > 0) root.style.setProperty(CORNER_MARK_VAR, `${Math.round(box.right)}px`)
       else root.style.removeProperty(CORNER_MARK_VAR)
+      // the corner's stack (CanvasCornerDock.jsx) stands on it where there is no Undo/Redo
+      window.dispatchEvent(new Event(DOCK_MOVE))
     }
     place()
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
@@ -80,6 +83,7 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
       watch?.disconnect()
       window.removeEventListener('resize', place)
       root.style.removeProperty(CORNER_MARK_VAR)
+      window.dispatchEvent(new Event(DOCK_MOVE))
     }
   }, [shown, placement, ownPlace])
   if (!show || enabled !== true) return null

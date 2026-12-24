@@ -52,3 +52,44 @@ export function noticeKeeper(show, shownFor, timers = globalThis) {
     stop,
   }
 }
+
+// A save is said once it takes this long: most are done sooner, and a line that comes and goes with every card moved
+// would make the corner jump.
+export const SAVING_SAID_MS = 400
+
+/**
+ * Whether the strip says "Saving…": set(true) only once a save has taken SAVING_SAID_MS, set(false) as soon as it ends.
+ * @param {(said: boolean) => void} set
+ * @param {{setTimeout: Function, clearTimeout: Function}} [timers]
+ */
+export function savingWatch(set, timers = globalThis) {
+  let timer = null
+  const stop = () => { if (timer !== null) timers.clearTimeout(timer); timer = null }
+  return {
+    saving(on) {
+      stop()
+      if (!on) { set(false); return }
+      timer = timers.setTimeout(() => { timer = null; set(true) }, SAVING_SAID_MS)
+    },
+    stop,
+  }
+}
+
+/** The line the strip shows: while a save is under way, the one from before it stands (kept); otherwise the board's. */
+export function heldNotice(kept, { saving, notice }) {
+  return saving ? kept : notice
+}
+
+/**
+ * Whether a thing that happened (a notice, by when it happened) is new to the conversation: each is written there once,
+ * also after the panel is closed and opened again or the page reloads (storage: the tab's sessionStorage). Records it.
+ */
+export function firstHearing(storage, key, at) {
+  if (!at) return false
+  const name = `slatebox.heard:${key}`
+  try {
+    if (storage?.getItem(name) === String(at)) return false
+    storage?.setItem(name, String(at))
+  } catch { /* private browsing can block storage: the panel's own memory still holds it */ }
+  return true
+}

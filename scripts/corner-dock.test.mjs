@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { chromeFootInset, dockReserve, dockRightRoom, DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_RIGHT_VAR, DOCK_MOVE, DOCK_ORDER, HUDDLE_TOP_VAR, startRoom, UNDO_RISE_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
+import { chromeFootInset, DOCK_BOTTOM, DOCK_FOOT_VAR, DOCK_LEFT_VAR, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, DOCK_RIGHT_VAR, dockFoot, dockLeft, dockReserve, dockRightRoom, HUDDLE_TOP_VAR, startRoom, UNDO_RISE_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -104,7 +104,9 @@ test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and th
   // just above the Undo/Redo + who's-here row (21px + 38px + 8px), above any board footer, 8px above
   // Undo/Redo's top however tall it is (a phone's column), and 8px above a huddle's row of call tiles while
   // one shows; under popovers (1300)
-  assert.equal(DOCK_BOTTOM, 'max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(--sb-undo-redo-rise, 0px) + 8px), calc(var(--sb-huddle-top, 0px) + 8px))')
+  // Restated (corner, 2026-12-24): on what lies under it, measured (--sb-dock-foot: 8px over Undo/Redo, who's here, or a
+  // visitor's Made with mark); until measured, the old row
+  assert.equal(DOCK_BOTTOM, 'max(var(--sb-dock-foot, calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px)), calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(--sb-undo-redo-rise, 0px) + 8px), calc(var(--sb-huddle-top, 0px) + 8px))')
   assert.match(dock, /bottom: DOCK_BOTTOM,/)
   assert.match(dock, /zIndex: 1200/)
   assert.match(dock, /flexDirection: 'column-reverse'/)
@@ -164,7 +166,8 @@ test('the dock is as wide as its widest item, never a fixed 380px column that sq
   // never past the canvas's right (Ask Slatebox beside it), nor under a phone's zoom column (viewer follow-ups 2026-12-13)
   assert.match(dock, /maxWidth: DOCK_MAX_WIDTH,/)
   assert.equal(DOCK_MAX_WIDTH, `calc(100vw - 16px - var(${DOCK_RIGHT_VAR}, calc(var(--sb-canvas-right, 0px) + 16px)))`)
-  assert.match(dock, /'& > \[data-corner-dock-item\]': \{ pointerEvents: 'auto', maxWidth: '100%' \}/)
+  // Restated (corner, 2026-12-24): an item is never past the dock, and no wider than its own limit (the board's 420px)
+  assert.match(dock, /'& > \[data-corner-dock-item\]': \{ pointerEvents: 'auto', maxWidth: 'min\(var\(--sb-dock-item-max, 100%\), 100%\)' \}/)
 })
 
 // growth-1213 TEST walk A (2026-12-13): on a 390px phone the viewer card (calc(100vw - 32px) wide, from the dock's 16px
@@ -298,4 +301,44 @@ test('the start card makes room for the call: over it, under it between the tool
     assert.ok(bottom - top >= 60, `${width} x ${foot}`)
     for (const one of call) if (one.right > width / 2 - 220) assert.ok(one.top >= bottom || one.bottom <= top, `${width} x ${foot}, ${people} people`)
   }
+})
+
+// Owner's corner, 2026-12-24: a visitor by link (no Undo/Redo) saw the board's line at 16 and "Made with Slatebox" at 12,
+// 27px apart. The stack stands 8px over what lies under it, at that thing's left edge.
+test('dockFoot: 8px over the highest box under the dock\'s width; beside it does not count; never under the floor', () => {
+  const dock = { left: 12, right: 432, top: 700, bottom: 760 }
+  const mark = { left: 12, right: 190, top: 848, bottom: 876 } // a visitor's mark at bottom 12 of a 888 canvas foot
+  assert.equal(dockFoot({ dock, below: [mark], innerHeight: 900, floor: 8 }), 60)
+  const undo = { left: 16, right: 98, top: 841, bottom: 879 }
+  assert.equal(dockFoot({ dock, below: [undo, null], innerHeight: 900, floor: 8 }), 67, 'the old row, measured')
+  assert.equal(dockFoot({ dock, below: [undo, mark], innerHeight: 900, floor: 8 }), 67, 'the highest of them')
+  assert.equal(dockFoot({ dock, below: [{ left: 440, right: 600, top: 500, bottom: 540 }], innerHeight: 900, floor: 8 }), 8, 'beside, not under')
+  assert.equal(dockFoot({ dock, below: [{ left: 12, right: 12, top: 500, bottom: 500 }], innerHeight: 900, floor: 8 }), 8, 'an empty box')
+  assert.equal(dockFoot({ dock, below: [mark], innerHeight: 900, floor: 80 }), 80, 'the floor')
+  assert.equal(dockFoot({ dock: { left: 0, right: 0, top: 0, bottom: 0 }, below: [mark], innerHeight: 900, floor: 8 }), 8, 'hidden: nothing to stand on')
+})
+
+test('dockLeft: Undo/Redo\'s left edge, else the mark\'s, else the dock\'s own default', () => {
+  assert.equal(dockLeft({ undo: { left: 16, right: 98, top: 1, bottom: 39 }, mark: { left: 12, right: 190, top: 1, bottom: 29 } }), 16)
+  assert.equal(dockLeft({ undo: null, mark: { left: 12, right: 190, top: 1, bottom: 29 } }), 12)
+  assert.equal(dockLeft({ undo: { left: 0, right: 0, top: 0, bottom: 0 }, mark: null }), null)
+  assert.equal(dockLeft(), null)
+})
+
+test('the dock measures what it stands on and its left edge; an item is never wider than what it paints', () => {
+  const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
+  assert.equal(DOCK_FOOT_VAR, '--sb-dock-foot')
+  assert.equal(DOCK_LEFT_VAR, '--sb-dock-left')
+  assert.match(dock, /dockLeft\(\{ undo, mark \}\)/)
+  assert.match(dock, /dockFoot\(\{ dock: node\.getBoundingClientRect\(\), below: \[undo, box\('\[data-corner-presence\]'\), mark\]/)
+  assert.match(dock, /left: \{ xs: `var\(\$\{DOCK_LEFT_VAR\}, 12px\)`, sm: `var\(\$\{DOCK_LEFT_VAR\}, 16px\)` \}/)
+  assert.match(dock, /'& > \[data-corner-dock-item\]': \{ pointerEvents: 'auto', maxWidth: 'min\(var\(--sb-dock-item-max, 100%\), 100%\)' \}/)
+  assert.match(dock, /maxWidth && \{ '--sb-dock-item-max': maxWidth \}/)
+  // the board's strip is at most 420px, and so is its item (it was 604px beside a 420px strip, and took the canvas's presses)
+  const chrome = read('web/app/imports/ui/components/workshop/WorkshopChrome.jsx')
+  assert.match(chrome, /maxWidth: 'min\(420px, 100%\)'/)
+  assert.match(chrome, /<CornerDockItem order=\{DOCK_ORDER\.board\} fallback=\{BOARD_STATUS_PLACE\} maxWidth="420px">/)
+  // the mark tells the dock when it comes, goes or moves
+  const mark = read('web/app/imports/ui/components/MadeWithSlatebox.jsx')
+  assert.equal((mark.match(/window\.dispatchEvent\(new Event\(DOCK_MOVE\)\)/g) || []).length, 2)
 })

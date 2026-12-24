@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Box, Button, Paper, Typography } from '@mui/material'
 import { resolveWorkshopSignals } from 'slateboxjs/workshops/model'
-import { noticeKeeper, standingLines } from '../../../api/common/workshop-notice.mjs'
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
+import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined'
+import { heldNotice, noticeKeeper, savingWatch, standingLines } from '../../../api/common/workshop-notice.mjs'
 import { BOARD_STATUS_PLACE } from '../../../api/common/corner-dock.mjs'
 import { CornerDockItem, DOCK_ORDER } from '../CanvasCornerDock'
 
@@ -10,9 +12,6 @@ const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0
 // A line that may hold a long card name or reason: its words break anywhere and it holds two lines.
 const twoLines = { overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', minWidth: 0 }
 const shownFor = 6000
-// A save is said once it takes this long: most are done sooner, and a line that comes and goes with every card moved
-// would make the corner jump.
-const SAVING_SAID_MS = 400
 // A refusal or failure holds three lines; a tap or the keyboard (it can take focus) shows all of it,
 // so the part that says what to do is never out of reach on a phone, where there is no hover.
 const reasonLines = { ...twoLines, WebkitLineClamp: 3, cursor: 'pointer', borderRadius: 1,
@@ -21,13 +20,17 @@ const reasonLines = { ...twoLines, WebkitLineClamp: 3, cursor: 'pointer', border
 /** The save under way as the strip says it: only once it takes a moment, or at once without a connection. */
 function useSavingSaid(saving, offline) {
   const [slow, setSlow] = useState(false)
-  useEffect(() => {
-    if (!saving) return undefined
-    const timer = setTimeout(() => setSlow(true), SAVING_SAID_MS)
-    return () => { clearTimeout(timer); setSlow(false) }
-  }, [saving])
+  const watch = useRef(null)
+  if (!watch.current) watch.current = savingWatch(setSlow)
+  useEffect(() => { watch.current.saving(Boolean(saving)) }, [saving])
+  useEffect(() => () => watch.current.stop(), [])
   return Boolean(saving && (slow || offline))
 }
+
+// What went wrong or needs care says so in words, with a sign before them; the words keep the ordinary text color
+// (4.5:1 on the strip), and only the sign is red (a refusal, a failure) or orange (a warning).
+const signed = { display: 'flex', alignItems: 'flex-start', gap: .5, minWidth: 0 }
+const sign = { fontSize: 18, mt: '1px', flex: 'none' }
 
 /**
  * What a person may do with the workshop on this slate. Their changes are taken back with the canvas's
@@ -41,7 +44,7 @@ export function WorkshopStatus({ board, docked = false, dock = true, conversatio
   const saidSaving = useSavingSaid(saving, offline)
   // while a quick save is under way the line before it stands
   const last = useRef(null)
-  if (!saving) last.current = board.notice
+  last.current = heldNotice(last.current, { saving, notice: board.notice })
   const notice = saidSaving || error ? null : last.current
   // `viewing`: a phone, where slates are only viewed (phoneView.mjs): no Join to edit, and it says View only.
   const editable = canEdit && !viewing
@@ -67,13 +70,16 @@ export function WorkshopStatus({ board, docked = false, dock = true, conversatio
     {previewing && <Typography variant="body2" role="status">Preview: a proposed change is on the canvas. Cards stay where they are until you keep or discard it.</Typography>}
     {previewing && onReview && <Button variant="contained" size="small" onClick={onReview}>Review proposal</Button>}
     {saidSaving && <Typography variant="body2" role="status">{offline ? 'Offline. Your changes will be saved when the connection is back.' : 'Saving…'}</Typography>}
-    {failure && <Typography variant="body2" role="alert" tabIndex={0} title={failure} sx={reasonLines}>{failure}</Typography>}
+    {failure && <Box sx={signed}><ErrorOutlineIcon color="error" aria-hidden="true" sx={sign} /><Typography variant="body2" role="alert" tabIndex={0} title={failure} sx={reasonLines}>{failure}</Typography></Box>}
     {failure && board.retryBoard && <Button size="small" onClick={board.retryBoard}>Try again</Button>}
-    {error && <Typography variant="body2" color="error" role="alert" tabIndex={0} title={error} sx={reasonLines}>{error}</Typography>}
-    {notice && <Typography variant="body2" role="status" sx={{ color: 'warning.dark' }}>{notice.text}</Typography>}
+    {error && <Box sx={signed}><ErrorOutlineIcon color="error" aria-hidden="true" sx={sign} /><Typography variant="body2" role="alert" tabIndex={0} title={error} sx={reasonLines}>{error}</Typography></Box>}
+    {notice && (notice.rule
+      ? <Typography variant="body2" role="status">{notice.text}</Typography>
+      : <Box sx={signed}><WarningAmberOutlined color="warning" aria-hidden="true" sx={sign} /><Typography variant="body2" role="status">{notice.text}</Typography></Box>)}
   </Paper>
   if (docked) return strip
-  return dock ? <CornerDockItem order={DOCK_ORDER.board} fallback={BOARD_STATUS_PLACE}>{strip}</CornerDockItem> : <Box sx={BOARD_STATUS_PLACE}>{strip}</Box>
+  // the item is no wider than the strip it paints (420px): no unseen part beside the strip takes presses meant for the canvas
+  return dock ? <CornerDockItem order={DOCK_ORDER.board} fallback={BOARD_STATUS_PLACE} maxWidth="420px">{strip}</CornerDockItem> : <Box sx={BOARD_STATUS_PLACE}>{strip}</Box>
 }
 
 

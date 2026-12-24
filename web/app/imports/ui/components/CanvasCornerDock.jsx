@@ -18,7 +18,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import Box from '@mui/material/Box'
-import { DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, DOCK_RIGHT_VAR, dockReserve, dockRightRoom, overDesign, visibleCards } from '../../api/common/corner-dock.mjs'
+import { DOCK_BOTTOM, DOCK_FOOT_VAR, DOCK_LEFT_VAR, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, DOCK_RIGHT_VAR, dockFoot, dockLeft, dockReserve, dockRightRoom, overDesign, visibleCards } from '../../api/common/corner-dock.mjs'
 import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 import { onHandsOff } from '../../api/client/hands.mjs'
@@ -85,6 +85,15 @@ export default function CanvasCornerDock({ hidden = false, designs = null }) {
       const canvasRight = parseFloat(css.getPropertyValue('--sb-canvas-right')) || 0
       const room = dockRightRoom({ innerWidth: window.innerWidth, canvasRight, zoom, dockBottom: node.getBoundingClientRect().bottom })
       if (root.style.getPropertyValue(DOCK_RIGHT_VAR) !== `${room}px`) root.style.setProperty(DOCK_RIGHT_VAR, `${room}px`)
+      // On what lies under it, at one left edge with it: Undo/Redo, who's here, the Made with mark (a visitor has no Undo/Redo)
+      const box = (selector) => document.querySelector(selector)?.getBoundingClientRect() || null
+      const undo = box('.sb-undo-redo'), mark = box('[data-made-with-chip]')
+      const left = dockLeft({ undo, mark })
+      if (left === null) root.style.removeProperty(DOCK_LEFT_VAR)
+      else if (root.style.getPropertyValue(DOCK_LEFT_VAR) !== `${left}px`) root.style.setProperty(DOCK_LEFT_VAR, `${left}px`)
+      const floor = canvasBottom + (parseFloat(css.getPropertyValue('--sb-board-footer')) || 0) + 8
+      const foot = dockFoot({ dock: node.getBoundingClientRect(), below: [undo, box('[data-corner-presence]'), mark], innerHeight: window.innerHeight, floor })
+      if (root.style.getPropertyValue(DOCK_FOOT_VAR) !== `${foot}px`) root.style.setProperty(DOCK_FOOT_VAR, `${foot}px`)
       window.dispatchEvent(new Event(DOCK_RESIZED))
       // The chips the fit keeps clear of (the recipe row, Listen to a call) moved with the dock, though
       // their own size did not change (an item came or went under them, a huddle's tiles showed).
@@ -110,14 +119,16 @@ export default function CanvasCornerDock({ hidden = false, designs = null }) {
       window.removeEventListener(DOCK_MOVE, place)
       root.style.removeProperty('--sb-corner-reserve')
       root.style.removeProperty(DOCK_RIGHT_VAR)
+      root.style.removeProperty(DOCK_FOOT_VAR)
+      root.style.removeProperty(DOCK_LEFT_VAR)
     }
   }, [hidden])
   return (
     <Box ref={ref} data-corner-dock="" data-canvas-chrome=""
       sx={{
         position: 'fixed',
-        // Undo and Redo's own left edge (12 on a phone)
-        left: { xs: 12, sm: 16 },
+        // Undo and Redo's own left edge (12 on a phone), or the Made with mark's where there is no Undo/Redo (measured)
+        left: { xs: `var(${DOCK_LEFT_VAR}, 12px)`, sm: `var(${DOCK_LEFT_VAR}, 16px)` },
         // Above Undo/Redo and who's here, and above a huddle's row of call tiles while one shows.
         bottom: DOCK_BOTTOM,
         zIndex: 1200,
@@ -131,7 +142,8 @@ export default function CanvasCornerDock({ hidden = false, designs = null }) {
         maxWidth: DOCK_MAX_WIDTH,
         // Only the items take presses: the gaps between them are the canvas's.
         pointerEvents: 'none',
-        '& > [data-corner-dock-item]': { pointerEvents: 'auto', maxWidth: '100%' },
+        // An item is as wide as what it paints (its own limit, CornerDockItem maxWidth): no unseen part beside it takes presses.
+        '& > [data-corner-dock-item]': { pointerEvents: 'auto', maxWidth: 'min(var(--sb-dock-item-max, 100%), 100%)' },
         '& > [data-corner-dock-item]:empty': { display: 'none' },
         // An item whose only content is empty (the recipe row before its answers come) takes no gap either.
         '& > [data-corner-dock-item]:not(:has(> :not(:empty)))': { display: 'none' },
@@ -177,7 +189,7 @@ const useGrowthUp = () => useSyncExternalStore(subscribeGrowth, () => growthSnap
  * growth: a growth card's kind (corner-dock.mjs GROWTH_CARDS): only the first one up shows; the others stay mounted,
  * hidden, until it goes (fun P2-7), and until the person's hands are off (hands.mjs).
  */
-export function CornerDockItem({ order, fallback = null, growth = null, children }) {
+export function CornerDockItem({ order, fallback = null, growth = null, maxWidth = null, children }) {
   const dock = useDock()
   const up = useGrowthUp()
   useLayoutEffect(() => {
@@ -204,6 +216,6 @@ export function CornerDockItem({ order, fallback = null, growth = null, children
   }, [behind, held])
   const waiting = queued || covered || (Boolean(growth) && !turn) || held
   const hide = waiting ? { display: 'none' } : null
-  if (dock) return createPortal(<Box data-corner-dock-item="" data-growth-card={growth || undefined} sx={{ order, ...hide }}>{children}</Box>, dock)
+  if (dock) return createPortal(<Box data-corner-dock-item="" data-growth-card={growth || undefined} sx={{ order, ...(maxWidth && { '--sb-dock-item-max': maxWidth }), ...hide }}>{children}</Box>, dock)
   return fallback ? <Box sx={{ ...fallback, ...hide }}>{children}</Box> : <>{children}</>
 }

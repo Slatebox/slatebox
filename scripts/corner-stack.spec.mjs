@@ -24,8 +24,9 @@ const SHOTS = process.env.SLATEBOX_SHOTS || ''
 const WIDTHS = [[1440, 900], [1024, 768], [390, 844]]
 const GAP = 8
 
+const REFUSAL = 'Pros holds at most two cards, and “The team already knows how this works and has shipped it before” would make three; take one out first, or give the column a higher limit in Change this board.'
 /** The stand-in answers, in place before the page's own code asks. */
-const standIn = (context) => context.addInitScript(() => {
+const standIn = (context) => context.addInitScript((REFUSAL) => {
   const has = (name) => (sessionStorage.getItem('corner-spec') || '').split('+').includes(name)
   const answers = {
     'live.status': () => (has('call') || has('actions') || has('listening') ? { available: true, plan: 'pro', minutes: null } : { available: false, code: 'turned-off' }),
@@ -43,10 +44,16 @@ const standIn = (context) => context.addInitScript(() => {
     if (!Meteor?.callAsync || Meteor.cornerSpec) return
     const call = Meteor.callAsync
     Meteor.cornerSpec = true
-    Meteor.callAsync = function answered(name, ...args) { return answers[name] ? Promise.resolve().then(answers[name]) : call.call(this, name, ...args) }
+    Meteor.callAsync = async function answered(name, ...args) {
+      if (answers[name]) return answers[name]()
+      // a board's save: slow (still under way while the corner is measured), or refused with a long reason
+      if (name === 'creativeSlates.play' && has('slow')) await new Promise((done) => later.call(window, done, 30000))
+      if (name === 'creativeSlates.play' && has('refuse')) throw new Meteor.Error('refused', REFUSAL)
+      return call.call(this, name, ...args)
+    }
     clearInterval(own)
   }, 1)
-})
+}, REFUSAL)
 
 const canvasReady = async (page) => {
   await page.waitForFunction(() => Boolean(window.slate?.v2?.canvas && window.Meteor?.userId()), null, { timeout: 120000 })
@@ -183,6 +190,26 @@ test('the measure itself: an overlap, an empty box, a wrong gap and a crooked le
   expect(cornerFaults([undo, { ...call, left: 12 }]).join()).toMatch(/starts at 12, Undo at 16/)
 })
 
+/** Each item in the dock, and the box of what it paints (its children together). */
+const dockItems = (page) => page.evaluate(() => [...document.querySelectorAll('[data-corner-dock-item]')].map((item) => {
+  const box = item.getBoundingClientRect()
+  const kids = [...item.children].map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0 && one.height > 0)
+  if (!box.width || !kids.length) return null
+  return { what: item.innerText.replace(/\s+/g, ' ').slice(0, 40), item: { left: box.left, right: box.right }, painted: { left: Math.min(...kids.map((one) => one.left)), right: Math.max(...kids.map((one) => one.right)) } }
+}).filter(Boolean))
+
+/** An item wider than what it paints: the unseen part beside it takes presses meant for the canvas. */
+export function itemFaults(items) {
+  return items.filter(({ item, painted }) => item.left < painted.left - 1 || item.right > painted.right + 1)
+    .map(({ what, item, painted }) => `"${what}" item ${Math.round(item.left)}..${Math.round(item.right)}, painted ${Math.round(painted.left)}..${Math.round(painted.right)}`)
+}
+
+test('the measure itself: an item wider than what it paints is a fault', () => {
+  expect(itemFaults([{ what: 'Give Pros a limit of 2.', item: { left: 16, right: 436 }, painted: { left: 16, right: 436 } }])).toEqual([])
+  // the owner's corner: the item 16..604 beside a strip 16..436
+  expect(itemFaults([{ what: 'Give Pros a limit of 2.', item: { left: 16, right: 604 }, painted: { left: 16, right: 436 } }]).join()).toMatch(/item 16\.\.604, painted 16\.\.436/)
+})
+
 const panel = (page) => page.locator('aside[aria-label="Ask Slatebox"]')
 async function chat(page, open) {
   if (await panel(page).isVisible().catch(() => false) !== open) await page.locator('[data-conversation-toggle]:visible').first().click()
@@ -205,7 +232,7 @@ async function measure(page, label) {
       const at = `${label}-${width}-${open ? 'chat' : 'nochat'}`
       const boxes = await painted(page)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/${at}.png` })
-      const faults = cornerFaults(boxes)
+      const faults = [...cornerFaults(boxes), ...itemFaults(await dockItems(page))]
       say(at, faults.length ? `FAULTS ${JSON.stringify(faults)}` : 'ok', boxes.map((box) => `${box.what} ${Math.round(box.left)},${Math.round(box.top)}-${Math.round(box.right)},${Math.round(box.bottom)}`).join(' | '))
       if (faults.length) problems.push(`${at}: ${faults.join('; ')}`)
     }
@@ -257,3 +284,90 @@ for (const who of ['member', 'guest']) for (const surface of ['board', 'plain'])
     await context.close()
   })
 }
+
+const center = (page, words) => page.evaluate((source) => {
+  const box = [...document.querySelectorAll('#slateCanvas text')].find((one) => new RegExp(source).test(one.textContent)).getBoundingClientRect()
+  return [box.x + box.width / 2, box.y + box.height / 2]
+}, words)
+async function drag(page, card, lane) {
+  const from = await center(page, card), to = await center(page, lane)
+  await page.mouse.move(...from); await page.mouse.down()
+  await page.mouse.move(from[0] + 15, from[1] + 15, { steps: 5 }); await page.mouse.move(to[0] + 20, to[1] + 110, { steps: 15 })
+  await page.waitForTimeout(200); await page.mouse.up()
+}
+const strip = (page) => page.locator('[role="group"][aria-label="Workshop"]')
+
+// Owner's corner, 2026-12-24: the board's line as it says a slow save, a refusal and no connection, measured at every
+// width; "Saving…" only once a save takes a moment; and a visitor by link, whose line stands on "Made with Slatebox".
+test('the board\'s line in the stack: a slow save, a refusal, no connection, a visitor by link', async ({ browser }) => {
+  problems.length = 0
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', reducedMotion: 'reduce' })
+  await standIn(context)
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await signUpDisposable(page, ORIGIN, 'cornerline')
+  await page.goto(`${ORIGIN}/library?probe=1`)
+  await page.waitForFunction(() => Boolean(window.Meteor?.status().connected && window.Meteor.userId()), null, { timeout: 120000 })
+  const shareId = await page.evaluate(async () => (await window.Meteor.callAsync('library.fork', { itemId: 'builtin-pros-cons' })).shareId)
+
+  // a slow save: nothing said at first, "Saving…" once it takes a moment
+  await openWith(page, shareId, ['slow'])
+  await drag(page, 'knows it', '^Criteria$')
+  await page.waitForTimeout(150)
+  const early = await strip(page).innerText().catch(() => '')
+  if (/Saving/.test(early)) problems.push(`"Saving…" said within 0.15 s of the drop: ${early}`)
+  await expect(strip(page)).toContainText('Saving…', { timeout: 5000 })
+  await measure(page, 'slow-save')
+
+  // a refusal: its whole reason, with a sign, in the stack
+  await openWith(page, shareId, ['refuse'])
+  await drag(page, 'Licenses', '^Cons$')
+  await expect(strip(page).getByRole('alert')).toContainText('Pros holds at most two cards', { timeout: 15000 })
+  await expect(strip(page).locator('svg[data-testid="ErrorOutlineIcon"]')).toHaveCount(1)
+  await measure(page, 'refused')
+
+  // no connection: the Offline line
+  await openWith(page, shareId, [])
+  await page.evaluate(() => window.Meteor.disconnect())
+  await page.waitForTimeout(500)
+  await drag(page, 'Licenses', '^Cons$')
+  await expect(strip(page)).toContainText('Offline. Your changes will be saved when the connection is back.', { timeout: 15000 })
+  await measure(page, 'offline')
+  await page.evaluate(() => window.Meteor.reconnect())
+
+  // a visitor by link: no Undo/Redo; their line stands 8px over the Made with mark, on its left edge
+  await openWith(page, shareId, [])
+  const { accessKey } = await page.evaluate(() => window.Meteor.callAsync('slateAccess.configureLink', { slateId: window.slate.v2.options.id, type: 'unlisted', permission: 'READ' }))
+  const visiting = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', reducedMotion: 'reduce' })
+  await standIn(visiting)
+  const guest = await visiting.newPage()
+  guest.on('pageerror', (error) => errors.push(error.message))
+  await guest.goto(`${ORIGIN}/canvas/${accessKey}?probe=1`)
+  await guest.waitForFunction(() => Boolean(window.slate?.v2?.canvas), null, { timeout: 120000 })
+  await guest.locator('[data-cookie-notice] button').first().click({ timeout: 2500 }).catch(() => {})
+  await expect(strip(guest)).toContainText('View only', { timeout: 60000 })
+  for (const [width, height] of WIDTHS) {
+    await guest.setViewportSize({ width, height })
+    await guest.mouse.move(width / 2, 200)
+    await guest.waitForTimeout(1200)
+    const at = `visitor-${width}`
+    const seen = await guest.evaluate(() => {
+      const box = (selector) => { const one = document.querySelector(selector)?.getBoundingClientRect(); return one?.width ? { left: one.left, top: one.top, right: one.right, bottom: one.bottom } : null }
+      return { line: box('[role="group"][aria-label="Workshop"]'), mark: box('[data-made-with-chip]'), undo: box('.sb-undo-redo') }
+    })
+    if (SHOTS) await guest.screenshot({ path: `${SHOTS}/${at}.png` })
+    const faults = itemFaults(await dockItems(guest))
+    if (!seen.line) faults.push('no line')
+    else if (seen.mark && !seen.undo) {
+      if (Math.abs(seen.line.left - seen.mark.left) > 1) faults.push(`the line starts at ${seen.line.left}, the mark at ${seen.mark.left}`)
+      if (Math.abs(seen.mark.top - seen.line.bottom - GAP) > 1.5) faults.push(`${(seen.mark.top - seen.line.bottom).toFixed(1)} px between the line and the mark`)
+    }
+    say(at, faults.length ? `FAULTS ${JSON.stringify(faults)}` : 'ok', JSON.stringify(seen))
+    if (faults.length) problems.push(`${at}: ${faults.join('; ')}`)
+  }
+  expect(problems).toEqual([])
+  expect(errors).toEqual([])
+  await visiting.close()
+  await context.close()
+})

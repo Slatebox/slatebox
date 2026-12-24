@@ -60,6 +60,7 @@ import { revealSuggestion } from '../AgentPresenceListener'
 import { focusChatBox } from '../presence/agentDetailsFocus.mjs'
 import { lazyInside as lazy } from '../../common/guarded'
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import { firstHearing } from '../../../api/common/workshop-notice.mjs'
 
 const LibraryView = lazy(loadLibrary)
 LibraryView.what = 'The library'
@@ -925,11 +926,10 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (preview || drawing) { setError('Keep or discard the preview first: it is not saved yet.'); return }
     onNewSlate(say)
   }
-  // A warn rule let a card land: one line in the chat, as well as under the board.
-  const heard = useRef(null)
+  // A warn rule let a card land: one line in the chat, as well as under the board. Once: the panel opened again or the
+  // page reloaded does not write it again (firstHearing keeps what was heard for the tab).
   useEffect(() => {
-    if (!board.notice || heard.current === board.notice.at) return
-    heard.current = board.notice.at
+    if (!board.notice || !firstHearing(typeof sessionStorage === 'undefined' ? null : sessionStorage, storageKey, board.notice.at)) return
     append({ role: 'assistant', content: board.notice.text })
   }, [board.notice?.at])
   const browse = (start = {}) => setView({ start })
