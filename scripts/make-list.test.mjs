@@ -101,7 +101,7 @@ test('a size typed by hand is taken exactly, or what is wrong is said', () => {
 
 test('the room a phone gives the conversation is asked for by name, and stays today\'s height without one', () => {
   const panel = readFileSync(new URL('../web/app/imports/ui/components/ConversationPanel.jsx', import.meta.url), 'utf8')
-  assert.match(panel, /UNDER_CANVAS_ROOM = \{ door: '576px', choose: '366px', talk: '450px' \}/)
+  assert.match(panel, /UNDER_CANVAS_ROOM = \{ door: '576px', talk: '408px' \}/)
   assert.match(panel, /asked \|\| \(previewRoom \? UNDER_CANVAS_PREVIEW_SHARE : UNDER_CANVAS_SHARE\)/)
 })
 test('a pick is handed to Ask Slatebox in words it reads, and only for a moment', () => {

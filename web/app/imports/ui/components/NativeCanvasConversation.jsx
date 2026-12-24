@@ -845,7 +845,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     </Suspense>
   </ConversationPanel>
   // A drawing previewed on the canvas: under it (a phone), the sheet gives the canvas room to show it.
-  return <ConversationPanel anchor={firstTurn ? 'top' : 'bottom'} room={design.room ?? (firstTurn && designHere() ? 'door' : undefined)} onClose={onClose} composer={composer} previewRoom={Boolean(draft?.canvas && !stale) || roomKept} checking={Boolean(check)}>
+  return <ConversationPanel anchor={firstTurn ? 'top' : 'bottom'} room={design.room ?? (!designHere() ? undefined : firstTurn ? 'door' : history.length || busy ? 'talk' : undefined)} onClose={onClose} composer={composer} previewRoom={Boolean(draft?.canvas && !stale) || roomKept} checking={Boolean(check)}>
     {about}
     {/* A launch-day welcome's slate (Show HN, Product Hunt) says hello first, until the first message. */}
     {!history.length && board.options?.firstRun?.welcome && <ChatTurn who="slatebox" as="div">{firstRunGreeting(board.options.firstRun)}</ChatTurn>}

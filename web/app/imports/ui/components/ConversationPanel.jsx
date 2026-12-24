@@ -40,9 +40,10 @@ export const UNDER_CANVAS_CHECK_HISTORY_MIN = 'min(64px, 8dvh)'
 export const UNDER_CANVAS_SHARE = '57dvh'
 export const UNDER_CANVAS_PREVIEW_SHARE = '38dvh'
 // On a phone, what the conversation is for may ask for its own room (`room`), as much as the screen has: 'door' the choices
-// of an empty slate, with nothing on the canvas to cover; 'choose' a few names while the pages stand above; 'talk' a talk
-// about a page. The canvas keeps 130px whatever is asked.
-export const UNDER_CANVAS_ROOM = { door: '576px', choose: '366px', talk: '450px' }
+// of an empty slate, with nothing on the canvas to cover; 'talk' everything said after that. One height for all of it: when a
+// choice, a change and a plain reply each had their own, the page over it jumped with every reply (2026-12-24, 0.085 at 390).
+// The canvas keeps 130px whatever is asked.
+export const UNDER_CANVAS_ROOM = { door: '576px', talk: '408px' }
 
 /**
  * The ink of what to check on a drawing before it is kept (`hold.check`): the theme's warning orange, dark enough on a light panel to be read easily (its own is 3 to 1 on

@@ -1011,7 +1011,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     </Suspense>
   </ConversationPanel></>
 
-  return <>{bar}<ConversationPanel room={design.room} onClose={onClose} composer={composer} checking={Boolean(hold?.check)}>
+  return <>{bar}<ConversationPanel room={design.room ?? (design.on && (history.length || busy) ? 'talk' : null)} onClose={onClose} composer={composer} checking={Boolean(hold?.check)}>
     <Box component="ol" role="log" aria-label="Conversation" sx={{ listStyle: 'none', p: 0, my: 1 }}>
       {/* A first-run slate's welcome, until the first message. */}
       {!history.length && creationBrief && <ChatTurn who="you">{'You asked for: ' + creationBrief}</ChatTurn>}

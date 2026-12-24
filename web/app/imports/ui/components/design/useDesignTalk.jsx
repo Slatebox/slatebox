@@ -196,7 +196,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     canvas: useMemo(() => (choice ? talk.current?.canvas() ?? null : null), [choice]),
     /** What is selected, when it is not to be told to the agent. */
     ignores: whole === key && pressed.length > 0,
-    room: choice?.items.length && !finishing ? 'choose' : selected ? 'talk' : null,
+    room: choice || selected ? 'talk' : null,
     placeholder: choice ? (['keep', 'drawing'].includes(choice.source) ? 'Say “do it”, or what to change' : choice.source === 'ops' ? 'The first one' : 'The second one, in green') : selected ? 'Say what to change' : null,
     /** What the button says: what is typed here changes the page at once, or picks one. Nothing is a preview then. */
     submitLabel: choice ? 'Send' : selected ? 'Change it' : undefined,
