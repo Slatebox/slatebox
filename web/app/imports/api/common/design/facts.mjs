@@ -223,6 +223,7 @@ export function readFacts(said, now = new Date()) {
   words = words.replace(new RegExp(`(${MONTH}) the (?=\\d)`, 'iu'), '$1 ')
   // "it starts at 3 and ends at 5" is from 3 to 5
   words = words.replace(new RegExp(`(?<=${CLOCK}),? (?:and|but) (?:it )?(?:${END}|goes(?: on)?)(?: (?:at|by|until|till))? (?=${CLOCK})`, 'iu'), ' to ')
+  words = words.replace(/^(?:(?:the|our|my) )?(?:web ?site|web address|site) (?=\S+\.\p{L}{2,}\S*$)/iu, 'add website ')
   let expect = null, way = null, of = null, own = false // own: a number or an address that is said to be one, beside whatever else the page gives
   const A_CONTACT = /(?:phone|number|e-?mail|website|web address|site)(?!\p{L})/iu
   words = words.replace(/^(?:add|put(?: on| in)?|write|say|include|note)(?: (?:that|on|in))?:? (?=(?:the |our |a )?(?:date|day|time|place|address|location|venue|reply(?: line)?|rsvp|phone(?: number)?|e-?mail|website|web address|site)?(?:[:, ]|$)|\S*[\d@.]\S+$)/iu, () => { expect = 'add'; own = true; return '' })

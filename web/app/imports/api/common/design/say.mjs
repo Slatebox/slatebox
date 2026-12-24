@@ -158,7 +158,7 @@ const SAYS = [
   say('words', 'words', `(?:make|change|have) ${THING} (?:say|to say|read|to read) (?:["“](?<q>[^"”]{1,300})["”]|(?<p>[^"“”]{1,120}))`, ({ thing, q, p }) => ({ thing, to: q ?? p, whole: true })),
   say('words', 'words', `(?:change|replace|switch|set) ${THING} (?:to|with) ["“](?<q>[^"”]{1,300})["”]`, ({ thing, q }) => ({ thing, to: q, whole: true })),
   // "it's at The Crown not the anchor": a place, a day or a time for the one that stands there
-  say('words', 'facts', '(?<to>.{4,120}?),? (?:(?:and )?not|instead of)(?: (?<how>at|on|in))? (?<from>[^"“”]{1,80})', ({ to: said, from, how }, ctx) => { const page = pageOfCtx(ctx), nth = page && sameMonth(page, said, from), to = nth ?? said, next = page && !/(?<!\p{L})(?:not|is|are) *$/iu.test(to) && readFacts(to.replace(/,? now$/i, ''), ctx.now); return next && !next.quiet && !next.loose && !next.reply && !next.names && Object.keys(next).length === 1 && (nth || insteadOf(page, next, from, how)) ? { facts: next } : null }),
+  say('words', 'facts', '(?<to>.{4,120}?),? (?:(?:and )?not|instead of)(?: (?<how>at|on|in))? (?<from>[^"“”]{1,80})', ({ to: said, from, how }, ctx) => { const page = pageOfCtx(ctx), nth = page && sameMonth(page, said, from), to = nth ?? said, next = page && !/(?<!\p{L})(?:not|is|are) *$/iu.test(to) && (readFacts(to.replace(/,? now$/i, ''), ctx.now) ?? readFacts(to.replace(/,? now$/i, '').replace(/^(it(?:['’]s| is)) (?=(?:the )?\p{Lu})/u, '$1 at '), ctx.now)); return next && !next.quiet && !next.loose && !next.reply && !next.names && Object.keys(next).length === 1 && (nth || insteadOf(page, next, from, how)) ? { facts: next } : null }),
   say('words', 'found', '(?:(?:the|our|my|his|her|their) [\\p{L}\'’ ]{2,30}?|it|that|this|we)(?: (?:is|are|starts?|begins?|opens?|(?:should|must|has to|needs to) (?:be|say|read|start))|[\'’](?:s|re))(?: (?:at|on|for|with|by|from|called|spelled))? (?<to>[^"“”]{1,80}?),? (?:(?:and )?not|instead of)(?: (?:at|on|for|with|by|from))? (?<from>[^"“”]{1,80})', ({ from, to }) => (/\bnot\b/i.test(to) ? null : { from, to: to.replace(/,? now$/i, ''), word: true })),
   // a dish's price: "make the lamb 24", "soup is $10", "the bread costs 5"
   say('words', 'words', '(?:(?:make|change|set|put) )?(?<dish>[^"“”\\d]{2,60}?)(?:[\'’]s)?(?: price)?(?: (?:is|are|costs?|to|at|for|now))* (?<price>[$€£]? ?\\d{1,4}(?:[.,]\\d{1,2})?)', ({ dish, price }, ctx) => priceOf(dish, price, ctx)),
@@ -229,7 +229,7 @@ function insteadOf(page, facts, from, how) {
   const [kind] = Object.keys(facts), was = kind === 'place' ? [placeOn(page)] : kind === 'day' ? daysOn(page) : timesOn(page)
   // (a line that says "in the orchard" is changed word for word)
   if (kind === 'place' && how && was[0] && wordAt(was[0].text, `${how} ${from}`) >= 0) return false
-  return was.some((one) => one && (one.several ?? [one]).length === 1 && (wordAt(one.text, from) >= 0 || kind !== 'place' && Boolean(readFacts(from)?.[kind]) && same(readFacts(from)[kind].bare ?? readFacts(from)[kind].from) === same(kind === 'day' ? readFacts(one.text)?.day?.bare : one.from)))
+  return was.some((one) => one && (one.several ?? [one]).length === 1 && ([from, from.replace(/^(?:the|our|a) (?=\S{3})/i, '')].some((words) => wordAt(one.text, words) >= 0) || kind !== 'place' && Boolean(readFacts(from)?.[kind]) && same(readFacts(from)[kind].bare ?? readFacts(from)[kind].from) === same(kind === 'day' ? readFacts(one.text)?.day?.bare : one.from)))
 }
 /** The price beside a dish of a menu, and what it is now, with the money sign it had. */
 function priceOf(dish, price, ctx) {

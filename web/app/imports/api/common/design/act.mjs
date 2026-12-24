@@ -291,6 +291,14 @@ function factsOn({ facts, page, pages, slots, newId, on = null }) {
       const { of } = asked, clock = clockWords(asked.from ?? asked.to) ?? asked.from ?? asked.to
       return { ask: `The page does not say when ${of === 'doors' ? 'the doors open' : `${/^(?:dinner|lunch|brunch|breakfast)$/.test(of) ? '' : 'the '}${of} ${/s$/.test(of) ? 'are' : 'is'}`}. Its time is ${found.other.text}, and I left it.`, choices: [`add “${Cap(of)} at ${clock}”`, `it starts at ${clock}`] }
     }
+    // ("saturday 9-2" where a line says the hours of several days: which of them it is about is theirs to say, word for word)
+    if (kind === 'day' && !asked.full && found && !found.several) {
+      const line = oneLine(wordsOf(found.o)), rest = line.replace(oneLine(found.text), ' '), of = (words) => new Set([...words.toLowerCase().matchAll(/(?<!\p{L})(mon|tue|wed|thu|fri|sat|sun)(?:s|rs?|nes|ur)?(?:days?)?(?!\p{L})/gu)].map(([, day]) => day))
+      if (of(rest).size) {
+        const [day] = of(asked.line), was = new RegExp(`(?<!\\p{L})${day}[^,;.]*`, 'iu').exec(line)?.[0]?.trim(), next = [asked.line, facts.time && (clockWords(facts.time.from) ?? facts.time.from), facts.time?.to && `to ${facts.time.to}`].filter(Boolean).join(' ')
+        return { ask: 'That line says more than one day, so I left it.', choices: [`change “${was ?? found.text}” to “${next}”`] }
+      }
+    }
     if (found?.several) return { ask: `There are ${found.several.length} ${CALLED[kind]}s on the page. Which one?`, choices: found.several.slice(0, 3).map(({ text }) => `change “${oneLine(text).slice(0, 60)}” to “${oneLine(kind === 'time' && asked.from ? clockWords(asked.from) ?? asked.from : factWords[kind](asked) ?? '').slice(0, 60)}”`) }
     // ("Apply at Rosie's Diner, 200 Main St", or an email, and then a number to call: both are how to)
     // (and a website beside a line that says how to reply is a line of its own)
