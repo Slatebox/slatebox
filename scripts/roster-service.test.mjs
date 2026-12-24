@@ -1187,6 +1187,41 @@ test('a card never used of a student with a class of a deleted team and another 
   assert.ok((await w.service.signInWithCard(noah)).userId, 'a class waiting for its team is no gone team')
 })
 
+test('a card\'s name shows while one of its classes\' teams is here', async () => {
+  const w = world()
+  await seedPerson(w, 'teacher')
+  const me = { kind: 'person', userId: 'teacher' }
+  const made = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera\nLena Ortiz', ages: 'under13', attest: true })
+  const { cards } = await w.service.cards(me, made.classId)
+  const [maya, lena] = cards.map((one) => ({ cardId: one.link.split('/c/card/')[1].split('#')[0], secret: one.link.split('#s=')[1] }))
+  const row = await w.stores.classes.findOne({ _id: made.classId })
+  // as rows whose account comes at their first sign-in
+  for (const { cardId } of [maya, lena]) {
+    const identity = await w.stores.identities.findOne({ _id: cardId })
+    await w.stores.users.deleteOne({ _id: identity.userId })
+    await w.stores.identities.updateOne({ _id: cardId }, { $set: { userId: null, createdByRoster: false } })
+  }
+  const externalId = async (card) => (await w.stores.identities.findOne({ _id: card.cardId })).externalId
+  // both on a class of a deleted team; Maya also on one of a team that is here
+  await w.stores.classes.updateOne({ _id: made.classId }, { $set: { orgId: 'gone-team', studentIds: [await externalId(maya), await externalId(lena)] } })
+  const { _id, codeHash, qrHash, ...rest } = row // eslint-disable-line no-unused-vars
+  await w.stores.classes.insertOne({ ...rest, _id: 'second', orgId: row.orgId, studentIds: [await externalId(maya)] })
+  // one living team and one deleted: the name shows, and the card signs in
+  assert.equal((await w.service.cardName(maya)).name, 'Maya')
+  assert.ok((await w.service.signInWithCard(maya)).userId)
+  // only deleted teams
+  const answer = async (call) => {
+    try { await call(); return 'no refusal' } catch (e) { return JSON.stringify({ name: e.name, code: e.code, error: e.error, status: e.status, reason: e.reason, message: e.message, details: e.details }) }
+  }
+  const wrong = { cardId: lena.cardId, secret: maya.secret }
+  for (const call of ['cardName', 'signInWithCard']) {
+    const got = await answer(() => w.service[call](lena))
+    assert.notEqual(got, 'no refusal', call)
+    assert.equal(got, await answer(() => w.service[call](wrong)), `${call}: the same answer`)
+    assert.doesNotMatch(got, /Lena|Ortiz/, `${call}: no name`)
+  }
+})
+
 test('a card never used of a student on no class, or only on an archived class of a team that is here, still signs in', async () => {
   const w = world()
   await seedPerson(w, 'teacher')
