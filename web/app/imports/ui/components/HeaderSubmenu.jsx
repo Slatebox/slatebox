@@ -25,6 +25,9 @@ export default function HeaderSubmenu({ lines, line, sheet, menu, onKeyDown, aut
   const id = useId()
   // the open group, and whether the keyboard goes into it
   const [at, setAt] = useState(null)
+  // Opened again before it had faded: the first level, as always. (Not on closing: a sheet keeps its lines on the way out.)
+  const [was, setWas] = useState(open)
+  if (was !== open) { setWas(open); if (open) setAt(null) }
   const listRef = useRef(null)
   const panelRef = useRef(null)
   const waiting = useRef(null)
@@ -36,7 +39,7 @@ export default function HeaderSubmenu({ lines, line, sheet, menu, onKeyDown, aut
   const groupLine = (key) => listRef.current?.querySelector(`[data-submenu="${key}"]`)
 
   const wait = () => { clearTimeout(waiting.current?.id); waiting.current = null }
-  useEffect(() => wait, [])
+  useEffect(() => wait, [open])
   const go = (key, keys = false) => {
     wait()
     if (openKey && openKey !== key && (sheet || panelRef.current?.contains(document.activeElement))) backTo.current = openKey

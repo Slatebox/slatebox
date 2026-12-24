@@ -31,6 +31,7 @@ const LINES = [{ key: 'rename', label: 'Rename' }, 'divider', { key: 'session', 
 test.after(() => win.close())
 const pause = (ms) => act(async () => { await new Promise((resolve) => { setTimeout(resolve, ms) }) })
 
+let openAgain
 async function mount({ sheet = false } = {}) {
   const host = document.body.appendChild(document.createElement('div'))
   const button = document.body.appendChild(document.createElement('button'))
@@ -39,6 +40,7 @@ async function mount({ sheet = false } = {}) {
   function Page() {
     const [open, setOpen] = React.useState(true)
     const line = (item) => h(MenuItem, { key: item.key, 'aria-disabled': item.off || undefined, onClick: item.off ? undefined : () => { setOpen(false); did.push(item.key) } }, h(ListItemText, { primary: item.label }))
+    openAgain = () => setOpen(true)
     return h(HeaderMenu, { label: 'Slate', sheet, anchorEl: button, open, onClose: () => { setOpen(false); did.push('closed') }, footer: 'More tools' }, (list) => h(HeaderSubmenu, { ...list, menu: 'slate', sheet, lines: LINES, line }))
   }
   const root = createRoot(host)
@@ -99,6 +101,10 @@ test('letters and Enter; a line of the submenu closes all of it; Tab closes from
   await key('r'); await key('ArrowRight'); assert.equal(at(), 'Vote and timer')
   await key('Tab')
   assert.deepEqual(page.did, ['closed'])
+  // opened again while it still fades: the first level, with the keyboard on its first line
+  await act(async () => openAgain())
+  await pause(20)
+  assert.deepEqual([menus(), at()], [['Slate'], 'Rename'])
   await page.done()
 })
 
