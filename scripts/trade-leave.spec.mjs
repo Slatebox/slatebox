@@ -229,10 +229,13 @@ test('on a phone with a slow connection, the canvas is left with the way back wh
   const edit = page.locator('.sb-canvas-bar [data-phone-mode="view"]')
   if (await edit.isVisible()) await edit.tap()
   await expect(page.locator('.sb-canvas-bar [data-phone-mode="edit"]')).toHaveText('Done')
+  const cookies = page.getByRole('button', { name: 'Got it' })
+  if (await cookies.isVisible()) await cookies.tap()
+  await page.locator('.slatebox-zoom-slider').getByRole('button', { name: 'Fit to screen' }).tap()
   await page.waitForTimeout(1500)
   const lane = await middle(page, 'column-doing')
   const from = await middle(page, 'one')
-  const to = { x: lane.x, y: lane.top + lane.height * 0.7 }
+  const to = { x: lane.x, y: lane.top + lane.height * 0.6 }
   const cdp = await context.newCDPSession(page)
   const finger = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y), id: 1 }] : [] })
   await finger('touchStart', from)

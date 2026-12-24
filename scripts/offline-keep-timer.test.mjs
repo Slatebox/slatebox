@@ -128,13 +128,15 @@ test('typed without a pause: never more than a couple of seconds behind', async 
 // Slate.destroy: marked, then no notes (the canvas closed, or the slate is being drawn again)
 const takeDown = (p) => { p.slate._destroyed = true; p.slate.exportJSON = () => JSON.stringify({ options: { id: 's' }, nodes: [] }) } // eslint-disable-line no-underscore-dangle
 // (before the cases whose saves are never answered: the page waits for those first)
-test('a slate taken down while the page waits for its room is not sent, not to the room either, and nobody is told', async () => {
+test('a slate taken down while the page waits for its room: nothing is sent, nobody is told, and the words that waited go once it is drawn again', async () => {
   const { openKept, unsavedDrawn } = await import('../web/app/imports/api/client/offlineCanvas.js')
-  for (const down of [false, true]) {
+  // (drawn again within the second in which the page tries once more, or much later: then the drawing says so)
+  for (const down of [0, 500, 8000]) {
     // typed with no connection, then the page opens from what was kept and is connected again
     const p = await page()
-    const drawing = JSON.parse(p.slate.exportJSON())
+    const room = JSON.parse(p.slate.exportJSON())
     p.type('typed offline')
+    const drawing = JSON.parse(p.slate.exportJSON())
     await outage(2300)
     p.close()
     await settle()
@@ -142,9 +144,12 @@ test('a slate taken down while the page waits for its room is not sent, not to t
     const sent = []
     const told = []
     let drawn
+    let shown = room // (the room puts back what it held before)
+    p.slate.exportJSON = () => JSON.stringify(shown)
+    const { exportJSON } = p.slate
     answer = async () => { sent.push('server'); return true }
     const live = { synced: true, applying: true, isCollabConnected: () => true, whenApplied: () => new Promise((resolve) => { drawn = () => { live.applying = null; resolve() } }) }
-    Object.assign(p.slate, { collab: live, ownStep: (step) => step(), invoker: { onSlateReplaced() {} }, broadcast() { sent.push('room') } })
+    Object.assign(p.slate, { collab: live, ownStep: (step) => step(), invoker: { onSlateReplaced({ data }) { shown = JSON.parse(data.snapshot) } }, broadcast() { sent.push('room') } })
     assert.ok(await openKept(p.key))
     const stop = saveUnsaved(p.key, { getSlate: () => p.slate, save: p.save, look: async () => undefined, mayWrite: () => true, tell: (what) => told.push(what) })
     unsavedDrawn(p.key, p.slate, drawing)
@@ -152,8 +157,14 @@ test('a slate taken down while the page waits for its room is not sent, not to t
     assert.ok(drawn, 'the page waits for its room')
     if (down) takeDown(p)
     drawn()
+    await pass(down)
+    if (down) {
+      assert.deepEqual([sent, told], [[], []])
+      Object.assign(p.slate, { _destroyed: false, exportJSON })
+      if (down > 1000) unsavedDrawn(p.key, p.slate, drawing)
+    }
     await pass(8000)
-    assert.deepEqual([sent, told], [down ? [] : ['server'], []])
+    assert.deepEqual([sent, told, shown.nodes[0].options.text], [['room', 'server'], [], 'typed offline'])
     stop()
   }
 })
