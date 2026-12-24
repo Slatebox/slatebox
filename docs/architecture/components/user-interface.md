@@ -44,7 +44,7 @@ flowchart LR
   ga_v5sk65ifohtw -->|"charges and meters [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
-As of Slatebox/slatebox @ 3e3e6f7.
+As of Slatebox/slatebox @ 48be5a8.
 
 User interface: The application that people interact with inside their web browser. A part with modules opens them; the others link to their folder on GitHub.
 
