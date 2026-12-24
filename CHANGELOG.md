@@ -27,12 +27,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 ### Changed
 
 - **My slates, Team slates and projects show changes when you come back to the tab.** A slate saved since you left gets a
-  fresh picture. Your page, your filter and your place in the list stay.
+  fresh picture. Your page, your filter and your place in the list stay. The pictures no longer keep a live connection each.
 
 ### Fixed
 
-- **An agent's change stays when you open the slate again,** also when it was accepted from another page. This holds for
-  changes made from this release on.
+- **Words an agent wrote stay when you open the slate again,** also when the change was accepted from another page. This
+  holds for changes made from this release on.
 - **The older three-container kit now makes an encryption key at `./run init`,** so agent keys and sign-in secrets can be saved
   there. An existing server gets one with a line from [COMPOSE-KIT.md](self-host/COMPOSE-KIT.md). A server without a key still
   starts, and its log says what doesn't work.
