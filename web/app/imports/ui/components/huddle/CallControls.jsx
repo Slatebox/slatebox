@@ -10,6 +10,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Tooltip from '@mui/material/Tooltip'
 import CallEndIcon from '@mui/icons-material/CallEnd'
 import CloseIcon from '@mui/icons-material/Close'
+import HeadphonesIcon from '@mui/icons-material/Headphones'
 import MicIcon from '@mui/icons-material/Mic'
 import MicOffIcon from '@mui/icons-material/MicOff'
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
@@ -17,10 +18,10 @@ import PeopleIcon from '@mui/icons-material/People'
 import SettingsIcon from '@mui/icons-material/Settings'
 import VideocamIcon from '@mui/icons-material/Videocam'
 import VideocamOffIcon from '@mui/icons-material/VideocamOff'
-import { barHeight, CONTROL, CORNER_WORDS } from '../../../api/common/call-corner.mjs'
+import { barHeight, CONTROL, CORNER_WORDS, SLIM } from '../../../api/common/call-corner.mjs'
 
-/** One round button. tone: on (the microphone or camera is on), off, plain or leave. */
-export const RoundButton = React.forwardRef(function RoundButton({ label, hint = label, tone = 'plain', size, colors, idle = false, onClick, children, ...rest }, ref) {
+/** One round button. tone: on (the microphone or camera is on), off, plain or leave. marked: a dot, its tooltip says why. */
+export const RoundButton = React.forwardRef(function RoundButton({ label, hint = label, tone = 'plain', size, colors, idle = false, marked = false, onClick, children, ...rest }, ref) {
   const look = {
     on: { bgcolor: 'primary.main', color: 'primary.contrastText', '&:hover': { bgcolor: 'primary.dark' } },
     off: { bgcolor: colors.offset, color: colors.ink, '&:hover': { boxShadow: `inset 0 0 0 1px ${colors.border}` } },
@@ -30,10 +31,11 @@ export const RoundButton = React.forwardRef(function RoundButton({ label, hint =
   return (
     <Tooltip title={hint} placement="top">
       <ButtonBase ref={ref} aria-label={label} aria-disabled={idle ? 'true' : undefined} onClick={idle ? undefined : onClick} data-call-button={tone} {...rest}
-        sx={{ width: size, height: size, minWidth: size, flex: 'none', borderRadius: '50%', transition: 'background-color .15s ease', '& .MuiSvgIcon-root': { fontSize: 21 },
+        sx={{ position: 'relative', width: size, height: size, minWidth: size, flex: 'none', borderRadius: '50%', transition: 'background-color .15s ease', '& .MuiSvgIcon-root': { fontSize: 21 },
           ...look, ...(idle && { opacity: 0.45, cursor: 'default' }),
           '&.Mui-focusVisible, &:focus-visible': { outline: `2px solid ${colors.focus}`, outlineOffset: 2 } }}>
         {children}
+        {marked && <Box component="span" aria-hidden="true" data-call-mark="" sx={{ position: 'absolute', top: 0, right: 0, width: 11, height: 11, borderRadius: '50%', bgcolor: colors.warn, boxShadow: `0 0 0 2px ${colors.surface}` }} />}
       </ButtonBase>
     </Tooltip>
   )
@@ -43,29 +45,42 @@ export const RoundButton = React.forwardRef(function RoundButton({ label, hint =
  * joined: in the call (before that the buttons stand there and wait). talk: this person may speak and show themselves
  * here; someone who may only read listens, and has no microphone or camera to press. voice: the call has no pictures yet.
  * camComing: they asked for their camera, and it goes on once the call is in its next room.
+ * slim: on a small canvas, the buttons' size there. told: what the corner's one line would say (cornerHint), which is a mark
+ * on the button it is about there, and its tooltip.
  */
-export default function CallControls({ colors, phone = false, joined = false, talk = true, voice = true, micOff = true, camOff = true, camComing = false, count = 1,
+export default function CallControls({ colors, phone = false, joined = false, talk = true, voice = true, micOff = true, camOff = true, camComing = false, count = 1, slim = null, told = null,
   onMic, onCamera, onLeave, onPeople, onSettings, listen = null }) {
   const [menu, setMenu] = useState(false)
   const more = useRef(null)
   const menuId = useId()
-  const size = phone ? CONTROL.phone : CONTROL.wide
+  const size = slim ?? (phone ? CONTROL.phone : CONTROL.wide)
+  const around = slim ? SLIM.around - 1 : 4
+  const height = slim ? size + 2 * SLIM.around : barHeight(phone)
+  const micTold = ['unheard', 'blocked'].includes(told?.kind) || told?.text === CORNER_WORDS.both ? told.text : ''
+  const camTold = told?.kind === 'camera' ? told.text : ''
   const pick = (run) => () => { setMenu(false); run() }
   return (
     <Box role="group" aria-label="Your buttons for this call" data-call-controls=""
-      sx={{ pointerEvents: 'auto', display: 'inline-flex', alignItems: 'center', gap: '4px', height: barHeight(phone), p: '4px', boxSizing: 'border-box', borderRadius: `${barHeight(phone) / 2}px`,
+      sx={{ pointerEvents: 'auto', display: 'inline-flex', alignItems: 'center', gap: slim ? `${SLIM.between}px` : '4px', height, p: `${around}px`, boxSizing: 'border-box', borderRadius: `${height / 2}px`,
         flex: 'none', bgcolor: colors.surface, color: colors.ink, border: `1px solid ${colors.border}`, boxShadow: colors.shadow }}>
       {talk && (
         <>
-          <RoundButton size={size} colors={colors} idle={!joined} tone={micOff ? 'off' : 'on'} onClick={onMic} label={micOff ? 'Unmute microphone' : 'Mute microphone'}
-            hint={micOff ? 'Your microphone is off. Turn it on.' : 'Your microphone is on. Turn it off.'}>
+          <RoundButton size={size} colors={colors} idle={!joined} tone={micOff ? 'off' : 'on'} onClick={onMic} label={micOff ? 'Unmute microphone' : 'Mute microphone'} marked={Boolean(micTold)}
+            hint={told?.kind === 'unheard' ? `${told.text} Turn on your microphone.` : micTold ? micTold : micOff ? 'Your microphone is off. Turn it on.' : 'Your microphone is on. Turn it off.'}>
             {micOff ? <MicOffIcon /> : <MicIcon />}
           </RoundButton>
-          <RoundButton size={size} colors={colors} idle={!joined} tone={camOff && !camComing ? 'off' : 'on'} onClick={onCamera} label={camComing ? 'Keep camera off' : camOff ? 'Turn camera on' : 'Turn camera off'}
-            hint={camComing ? 'Your camera turns on in a moment. Press to keep it off.' : !camOff ? 'Your camera is on. Turn it off.' : voice ? 'This is a voice call. Turn on your camera.' : 'Your camera is off. Turn it on.'}>
+          <RoundButton size={size} colors={colors} idle={!joined} tone={camOff && !camComing ? 'off' : 'on'} onClick={onCamera} label={camComing ? 'Keep camera off' : camOff ? 'Turn camera on' : 'Turn camera off'} marked={Boolean(camTold)}
+            hint={camTold ? camTold : camComing ? 'Your camera turns on in a moment. Press to keep it off.' : !camOff ? 'Your camera is on. Turn it off.' : voice ? 'This is a voice call. Turn on your camera.' : 'Your camera is off. Turn it on.'}>
             {camOff && !camComing ? <VideocamOffIcon /> : <VideocamIcon />}
           </RoundButton>
         </>
+      )}
+      {!talk && told?.kind === 'listener' && (
+        <Tooltip title={told.text} placement="top">
+          <Box role="img" tabIndex={0} aria-label={told.text} data-call-listener="" sx={{ width: size, height: size, flex: 'none', display: 'grid', placeItems: 'center', borderRadius: '50%', color: colors.ink2, '& .MuiSvgIcon-root': { fontSize: 21 }, '&:focus-visible': { outline: `2px solid ${colors.focus}`, outlineOffset: 2 } }}>
+            <HeadphonesIcon />
+          </Box>
+        </Tooltip>
       )}
       <RoundButton ref={more} size={size} colors={colors} label={CORNER_WORDS.more} hint="More" aria-haspopup="menu" aria-expanded={menu ? 'true' : 'false'} aria-controls={menu ? menuId : undefined} onClick={() => setMenu(true)}>
         <MoreHorizIcon />

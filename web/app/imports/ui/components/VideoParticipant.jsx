@@ -25,7 +25,7 @@ const rings = (size, color, colors, speaking) => {
 
 export function PersonCircle({ person, size, names = 'full', colors, micOff = false, speaking = false, picture = null }) {
   const color = plainColor(person.color, '#486351')
-  const badge = size >= 90 ? 28 : 22
+  const badge = size >= 90 ? 28 : size < 40 ? 16 : 22
   const name = person.you ? 'You' : person.name
   return (
     <Box component="li" data-call-person={person.you ? 'you' : person.name} data-speaking={speaking ? '' : undefined} data-away={person.away ? '' : undefined}
@@ -33,7 +33,7 @@ export function PersonCircle({ person, size, names = 'full', colors, micOff = fa
       <Box data-call-circle="" title={person.you ? undefined : person.name}
         sx={{
           position: 'relative', width: size, height: size, flex: 'none', borderRadius: '50%', display: 'grid', placeItems: 'center', pointerEvents: 'auto',
-          bgcolor: color, color: '#fff', fontSize: Math.round(size * 0.32), fontWeight: 700, letterSpacing: '.02em', lineHeight: 1, userSelect: 'none',
+          bgcolor: color, color: '#fff', fontSize: size < 40 ? 11 : Math.round(size * 0.32), fontWeight: 700, letterSpacing: '.02em', lineHeight: 1, userSelect: 'none',
           boxShadow: rings(size, colors.ring?.(color) ?? color, colors, speaking), transition: 'width .22s ease, height .22s ease, box-shadow .25s ease', ...CALM,
         }}>
         <Box component="span" aria-hidden="true">{initialsOf(person.name, person.you)}</Box>
@@ -44,7 +44,7 @@ export function PersonCircle({ person, size, names = 'full', colors, micOff = fa
         {micOff && (
           <Box component="span" aria-hidden="true" data-call-muted=""
             sx={{ position: 'absolute', right: size >= 90 ? 0 : -5, bottom: size >= 90 ? 0 : -5, width: badge, height: badge, borderRadius: '50%', display: 'grid', placeItems: 'center',
-              bgcolor: colors.surface, color: colors.ink, boxShadow: `0 0 0 1px ${colors.border}`, '& .MuiSvgIcon-root': { fontSize: badge - 10 } }}>
+              bgcolor: colors.surface, color: colors.ink, boxShadow: `0 0 0 1px ${colors.border}`, '& .MuiSvgIcon-root': { fontSize: badge < 20 ? 11 : badge - 10 } }}>
             <MicOffIcon />
           </Box>
         )}

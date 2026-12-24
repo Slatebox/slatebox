@@ -25,7 +25,7 @@ import {
 } from '@daily-co/daily-react'
 import CONSTANTS from '../../../api/common/constants'
 import { DOCK_MOVE, HUDDLE_TOP_VAR } from '../../../api/common/corner-dock.mjs'
-import { callSaid, CORNER_FOOT, CORNER_WORDS, cornerHint, maySend, seatedPeople } from '../../../api/common/call-corner.mjs'
+import { CALL_LAYER, callSaid, CORNER_FOOT, CORNER_WORDS, cornerHint, maySend, seatedPeople, SLIM_LEFT, slimFoot } from '../../../api/common/call-corner.mjs'
 
 import {
   slateHuddleType,
@@ -41,6 +41,7 @@ import HuddleProperties from '../HuddleProperties'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import { callTurn, leavePageCall, setJoinedCall } from './daily-call.mjs'
 import CallCorner from './CallCorner'
+import useCornerRoom from './useCornerRoom'
 import useWordsInSight from './useWordsInSight'
 
 // The slate's huddle once this person has been in one: Daily's call, and its people (CallCorner) and voices while it is
@@ -51,6 +52,8 @@ const tellLeft = (callId) => Meteor.callAsync(CONSTANTS.methods.daily.leave, { c
 
 // How long someone who is not back yet keeps their place after the call moved to another room.
 const BACK_WITHIN = 6000
+// How long a call just joined may take to reach this page.
+const HEARD_WITHIN = 8000
 const micIsOff = (person) => ['off', 'blocked'].includes(person?.tracks?.audio?.state ?? 'off')
 
 export default function CollaborationHuddle({ slate, localCollaborator = null }) {
@@ -124,6 +127,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
   // The corner's top is kept for the bottom-left corner dock (CanvasCornerDock.jsx), which then stacks above it instead
   // of over it.
   const [tiles, setTiles] = useState(null)
+  const room = useCornerRoom(tiles)
   const waits = useWordsInSight(slate, tiles)
   useLayoutEffect(() => {
     if (!tiles || typeof window === 'undefined') return undefined
@@ -151,7 +155,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
       root.style.removeProperty(HUDDLE_TOP_VAR)
       window.dispatchEvent(new Event(DOCK_MOVE))
     }
-  }, [tiles])
+  }, [tiles, room.small, room.column, room.pill])
 
   // release: off the slate (the canvas going), so the microphone and camera stop and the call object goes too
   function endHuddle({ release = false } = {}) {
@@ -314,10 +318,15 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
     setNoticeAction(call.warning !== 'alone' && joined?.starter ? payAction({ code: 'calls-month', reason: 'Your included calls for this month are used up.' }, { from: 'call' }) : null)
   }, [call?.warning])
 
-  // The call ended while this browser was in it.
+  // The call ended while this browser was in it: it leaves and says so, also when it ended just as this person came back to
+  // it, and they stood there alone. (A call just joined may take a moment to be heard of here.)
+  const heardOf = useRef(null)
   useEffect(() => {
-    if (isHuddleEnabled && joined && !call) setHuddleEnabled(false)
-  }, [Boolean(call)])
+    if (!isHuddleEnabled || !joined) return undefined
+    if (call?._id === joined.callId) { heardOf.current = joined.callId; return undefined }
+    const over = setTimeout(() => { setNotice(CORNER_WORDS.over); setNoticeAction(null); setHuddleEnabled(false) }, heardOf.current === joined.callId ? 0 : HEARD_WITHIN)
+    return () => clearTimeout(over)
+  }, [isHuddleEnabled, joined?.callId, call?._id])
 
   const turnOnCamera = async () => {
     setCameraAsk(false)
@@ -394,6 +403,10 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
   }, [joined?.callId])
   useEffect(() => { setClosedHints([]) }, [joined?.callId])
   const hint = Boolean(joined) && !settled ? null : cornerHint({ joined: Boolean(joined), canTalk: talk, micOff, micBlocked: !moving && audio.state === 'blocked', micWasOn: Boolean(joined) && micWasOn === joined.callId, camBlocked: !moving && video && cameraPressed && videoTrack.state === 'blocked', closed: closedHints })
+  // On a small canvas the line is a mark on its button (CallCorner). What the browser blocks is said at the top as well: the
+  // person waits for it.
+  const blocked = room.small && ['blocked', 'camera'].includes(hint?.kind) ? hint.text : ''
+  useEffect(() => { if (blocked) { setNotice(blocked); setNoticeAction(null) } }, [blocked])
   const pressCamera = () => {
     if (moving) {
       // between two rooms (somebody else said yes a moment ago): the press counts in the next one, a second takes it back
@@ -407,6 +420,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
       setCameraPressed(true)
       // a camera the browser still blocks says so at every press, also after its line was closed
       setClosedHints((was) => was.filter((kind) => kind !== 'camera'))
+      if (blocked) setNotice(blocked)
     }
     callObject.setLocalVideo(camOff)
   }
@@ -451,10 +465,10 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
               data-canvas-chrome=""
               // Over the canvas, only the people and their buttons take the pointer: the empty room between and beside
               // them leaves the notes under it to be held and dragged.
-              sx={{ position: 'fixed', left: 16, bottom: CORNER_FOOT, zIndex: 1100, pointerEvents: 'none' }}
+              sx={{ position: 'fixed', left: room.column ? SLIM_LEFT : 16, bottom: room.column ? slimFoot(room.pill) : CORNER_FOOT, zIndex: CALL_LAYER, pointerEvents: 'none' }}
             >
               <CallCorner
-                at={tiles}
+                room={room}
                 people={people}
                 speakingId={activeSpeakerId}
                 video={video}
@@ -474,7 +488,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
                   onSettings: () => setHuddlePropertyDetails({ open: true }),
                   onCloseHint: () => setClosedHints((was) => [...was, hint?.kind]),
                 }}
-                listen={joined ? ({ compact }) => <EnterpriseSlot name="huddle.live" slate={slate} compact={compact} /> : null}
+                listen={joined ? ({ compact, size }) => <EnterpriseSlot name="huddle.live" slate={slate} compact={compact} size={size} /> : null}
               />
             </Box>
           )}

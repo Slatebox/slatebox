@@ -7,7 +7,7 @@
 // which mixes everyone's audio (the person's own included) into the same capture as a call tab,
 // with source daily. Tell the room comes first there too. While it shows, the corner's Listen to a call steps aside
 // (huddleListenShown), so there is one listen button at a time. It is round, in the size of the call's other buttons
-// (compact: a phone's, 44px), with its words as its name and its tooltip. While the agent listens it gives way to the
+// (compact: a phone's, 44px; size: the slim call's on a small canvas), with its words as its name and its tooltip. While the agent listens it gives way to the
 // canvas's Listening bar, or its badge for everyone else (ListenButton), which say so in words.
 import React, { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -24,7 +24,7 @@ import { huddleListenShown } from '/imports/ui/jotai/atoms'
 import { askToListenToHuddle } from './live-context.js'
 import { useLiveStatus } from './ListenButton'
 
-export default function HuddleListen({ slate, compact = false }) {
+export default function HuddleListen({ slate, compact = false, size: given = null }) {
   const callObject = useDaily()
   const shareId = slate?.shareId || null
   const user = useTracker(() => Meteor.user(), [])
@@ -37,7 +37,7 @@ export default function HuddleListen({ slate, compact = false }) {
   const setShown = useSetAtom(huddleListenShown)
   useEffect(() => { setShown(shown); return () => setShown(false) }, [shown, setShown])
   if (!shown) return null
-  const size = compact ? 44 : 40
+  const size = given ?? (compact ? 44 : 40)
   const listen = () => { reportLive('opened', 'huddle'); askToListenToHuddle(callObject) }
   return (
     <Tooltip title={UI_WORDS.huddleListen} placement="top">

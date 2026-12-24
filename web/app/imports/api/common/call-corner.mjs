@@ -3,10 +3,24 @@
 // scripts/call-corner.test.mjs runs the same code.
 import { UNDO_RISE_VAR } from './corner-dock.mjs'
 
+/**
+ * The call's layer on the page. It is the canvas's furniture: over the slate and its notes (which have no layer of their
+ * own), and under all that a person opens there: a board's status (5), a selection's bar with its menus (bar.css: 6), the
+ * + menu (1050) and every sheet, menu and dialog.
+ */
+export const CALL_LAYER = 4
+
 /** A round button of this person's own: every one the same, before and after the camera is on. */
-export const CONTROL = Object.freeze({ wide: 40, phone: 44 })
+export const CONTROL = Object.freeze({ wide: 40, phone: 44, least: 36 })
 /** The bar the buttons stand in: 4px around them and its 1px border. */
 export const barHeight = (phone) => (phone ? CONTROL.phone : CONTROL.wide) + 10
+
+/**
+ * Whether the canvas is small: a small phone, a phone on its side, or Ask Slatebox open under a narrow window's canvas. A
+ * note has no room beside or over the whole call there, so the call has one slim form for as long as the canvas is small
+ * (slimLayout). height: the canvas's own, in px. was: small until now; the way back needs a little more, so it never flips.
+ */
+export const smallCanvas = (height, was = false) => Number.isFinite(height) && height > 0 && height < (was ? 520 : 480)
 
 // The circles' diameters, by how many people are in the call: [up to this many, px]. The last row is for everyone else.
 const SIZES = Object.freeze({
@@ -16,9 +30,6 @@ const SIZES = Object.freeze({
 /** More people than this: eight circles, then "+N". */
 export const MOST = 9
 const SHOWN_OF_MANY = 8
-// Less canvas than this above the corner's foot, and the circles are the smallest, without names.
-const SHORT = 320
-const SMALLEST = 48
 /** Between the line, the circles and the buttons, in px. */
 export const BETWEEN = 12
 
@@ -41,20 +52,10 @@ const fitting = (size, room) => {
 
 /**
  * How the row is laid out for `count` people in `room` px (null: not measured yet, so nothing is cut).
- * height: the canvas above the corner's foot, in px (null: not measured). Where it is short (Ask Slatebox's sheet over a
- * phone), the circles are the smallest and go without names; where even those have no room over the buttons (and the
- * line, where it stands over them: `line`), the buttons stay alone. So the call never covers what is left of the slate.
- * line: whether the line has room there, too (where it has none, a screen reader still hears it).
- * → { size, shown, more, names: 'full' | 'first' | 'none', line }
+ * → { size, shown, more, names: 'full' | 'first' }
  */
-export function cornerLayout({ count = 0, video = false, phone = false, room = null, height = null, line = false } = {}) {
-  const short = Number.isFinite(height) && height < SHORT
-  const fits = Boolean(line) && !(short && height < 2 * barHeight(phone) + BETWEEN)
-  if (short) {
-    const taken = (barHeight(phone) + BETWEEN) * (line ? 2 : 1)
-    if (height - taken < SMALLEST + 3 * ringsOf(SMALLEST).own) return { size: 0, shown: 0, more: 0, names: 'none', line: fits }
-  }
-  const steps = short ? [[Infinity, SMALLEST]] : SIZES[phone ? 'phone' : 'wide'][video ? 'video' : 'voice']
+export function cornerLayout({ count = 0, video = false, phone = false, room = null } = {}) {
+  const steps = SIZES[phone ? 'phone' : 'wide'][video ? 'video' : 'voice']
   const width = Number.isFinite(room) ? room : Infinity
   // the places wanted: one each, or for many people eight and the "+N"
   const places = count > MOST ? SHOWN_OF_MANY + 1 : count
@@ -64,7 +65,34 @@ export function cornerLayout({ count = 0, video = false, phone = false, room = n
   const here = Math.min(places, fitting(size, width))
   // the "+N" takes a place of its own
   const shown = here >= count ? count : Math.max(1, here - 1)
-  return { size, shown, more: count - shown, names: short ? 'none' : size >= 90 ? 'full' : 'first', line: fits }
+  return { size, shown, more: count - shown, names: size >= 90 ? 'full' : 'first' }
+}
+
+/** The slim call's faces; around its buttons 3px and the bar's 1px border, 2px between them. */
+export const SLIM = Object.freeze({ face: 28, around: 4, between: 2 })
+// this person's buttons, More, Leave and Listen
+const SLIM_BUTTONS = 5
+const slimBar = (button) => SLIM_BUTTONS * button + (SLIM_BUTTONS - 1) * SLIM.between + 2 * SLIM.around
+// Canvas this low keeps a note's width free beside the call; on a phone lower still, its height over the buttons.
+const LOW = 300
+const LOWEST = 200
+
+/**
+ * The call on a small canvas: its buttons, and the people small in one row; what the line says is the microphone's own mark
+ * and tooltip. Nothing of it comes or goes while somebody writes, so nothing lands on a note that is put down.
+ * column: Undo and zoom stand as columns at the canvas's sides (a phone): the call stands between them (room: px there), at
+ * the foot, the people over the buttons. Else the people stand beside the buttons. height: the canvas's.
+ * → { button (px), people: 'over' | 'beside' | 'none', size, shown, more, names: 'none' }
+ */
+export function slimLayout({ count = 0, column = false, room = null, height = null } = {}) {
+  const width = Number.isFinite(room) ? room : Infinity
+  const button = width >= slimBar(CONTROL.wide) ? CONTROL.wide : CONTROL.least
+  const row = column ? width : width - slimBar(button) - BETWEEN
+  const wanted = Math.min(count, !column && height < LOW ? 3 : MOST)
+  const here = Math.min(wanted, fitting(SLIM.face, row))
+  if (here < 1 || (column && height < LOWEST)) return { button, people: 'none', size: 0, shown: 0, more: 0, names: 'none' }
+  const shown = here >= count ? count : Math.max(1, here - 1)
+  return { button, people: column ? 'over' : 'beside', size: SLIM.face, shown, more: count - shown, names: 'none' }
 }
 
 /**
@@ -115,6 +143,7 @@ export const CORNER_WORDS = Object.freeze({
   camera: 'Your browser is blocking the camera. Allow it for this page, then press the camera.',
   both: 'Your browser is blocking the camera and the microphone. Allow them for this page, then press their buttons.',
   cameraAgain: 'Your camera is still off. Press it once more to turn it on.',
+  over: 'This call has ended.',
   people: (count) => `Everyone in the call (${count})`,
   settings: 'Huddle settings',
   leave: 'Leave the call',
@@ -148,3 +177,7 @@ export function personLabel({ name, you = false, micOff = false, speaking = fals
 
 /** Where the corner's foot is, as CSS: 8px above Undo and Redo and who's here, and a phone's taller Undo and Redo. */
 export const CORNER_FOOT = `max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(${UNDO_RISE_VAR}, 0px) + 8px))`
+
+/** The slim call's place on a phone: between Undo and Redo and the zoom control, at the canvas's foot, or over who's here (pill). */
+export const SLIM_LEFT = 'calc(max(var(--sb-undo-redo-end, 4px), var(--sb-made-with-end, 0px)) + 8px)'
+export const slimFoot = (pill) => `calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(--slatebox-zoom-offset, 0px) + ${pill ? 58 : 12}px)`

@@ -1,39 +1,16 @@
 // While the slate's call is on, a note's words are never written under it. A new note opens where the call leaves room
 // (slate.duringCall.spot, asked by newNote.mjs and addNote.js), and the view moves for the note a person writes in: when
-// they start, as its words grow, when the call starts, grows or turns to video, and when the phone's keyboard comes. Where
-// a phone has no room for all of it, the line about the microphone and the circles wait until the person is done with the
-// note; the call's buttons always stay. The places themselves are api/common/clear-room.mjs's.
+// they start, as its words grow, when the call starts, grows or turns to video, and when the phone's keyboard comes. On a
+// small canvas the call is slim and stays as it is. Where a larger one has no room for all of a note, the line about the
+// microphone and the circles wait until the person is done with it; the call's buttons always stay. The places themselves are api/common/clear-room.mjs's.
 import { useEffect, useState } from 'react'
 import { DOCK_MOVE } from '../../../api/common/corner-dock.mjs'
+import { boxOf, EDITOR, wordsBox } from '../../common/noteWords.mjs'
 import { barBeside, clearRooms, moveInto, newNoteAt, placeForNote, seenCanvas } from '../../../api/common/clear-room.mjs'
 
-const EDITOR = 'sb-inline-editor'
 const TOOLS = '.sb-undo-redo, [data-people-open], .slatebox-zoom-slider, [data-corner-dock-item], [data-facilitation-bars] > *'
 const PARTS = { bar: '[data-call-controls]', line: '[data-call-hint]', people: '[data-call-people]' }
 const GLIDE = 160
-
-const boxOf = (element) => {
-  const box = element?.getClientRects?.().length ? element.getBoundingClientRect() : null
-  return box && box.width > 0 && box.height > 0 ? box : null
-}
-
-/** The words in an open editor, and the line with its cursor. An empty one: the line its first word will be on. */
-function wordsBox(box, node) {
-  const all = box.getBoundingClientRect()
-  const scale = all.height / (box.offsetHeight || all.height)
-  const size = (parseFloat(getComputedStyle(box).fontSize) || 18) * 1.3 * scale
-  const range = document.createRange()
-  range.selectNodeContents(box)
-  const words = box.textContent.trim() ? range.getBoundingClientRect() : null
-  if (!words?.height) {
-    const side = { top: all.top, bottom: all.bottom - size }[node?.options?.textYAlign] ?? (all.top + all.bottom - size) / 2
-    const line = { left: all.left, right: all.right, top: side, bottom: side + size }
-    return { words: line, line, size }
-  }
-  const picked = window.getSelection()
-  const cursor = picked?.rangeCount && box.contains(picked.focusNode) ? [...picked.getRangeAt(0).getClientRects()].at(-1) : null
-  return { words, size, line: cursor?.height ? cursor : { left: words.left, right: words.right, top: words.bottom - size, bottom: words.bottom } }
-}
 
 /** slate: the open slate. corner: the call's section, once it is on the page. → what waits: 'line', 'people', both or '' */
 export default function useWordsInSight(slate, corner) {
@@ -51,9 +28,15 @@ export default function useWordsInSight(slate, corner) {
     const zoom = () => { const [a, b] = [v2.worldToClient({ x: 0, y: 0 }), v2.worldToClient({ x: 100, y: 0 })]; return (b.x - a.x) / 100 || 1 }
     const around = () => ({
       canvas: seenCanvas(v2.element.getBoundingClientRect(), window.visualViewport),
-      call: Object.fromEntries(Object.entries(PARTS).map(([part, selector]) => [part, boxOf(corner.querySelector(selector))])),
-      tools: [...document.querySelectorAll(TOOLS)].map(boxOf).filter(Boolean),
+      ...parts(),
     })
+    // (a slim call, on a small canvas, stays as it is: its people are one more thing to keep clear of, and nothing of it waits)
+    const parts = () => {
+      const call = Object.fromEntries(Object.entries(PARTS).map(([part, selector]) => [part, boxOf(corner.querySelector(selector))]))
+      const tools = [...document.querySelectorAll(TOOLS)].map(boxOf)
+      const slim = corner.querySelector('[data-call-slim]')
+      return { call: slim ? { bar: call.bar } : call, tools: [...tools, slim && call.people].filter(Boolean) }
+    }
     const nodeOf = (id) => (id ? v2.getNode?.(id) ?? null : null)
     const measure = () => {
       const node = nodeOf(active)

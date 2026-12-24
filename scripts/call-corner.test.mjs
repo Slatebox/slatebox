@@ -2,7 +2,8 @@
 // 20 people, on a desktop and a phone, who is behind the "+12", and the one line about this person's own microphone.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { barHeight, callSaid, CONTROL, CORNER_FOOT, cornerHint, cornerLayout, maySend, personLabel, ringsOf, seatedPeople, shownPeople } from '../web/app/imports/api/common/call-corner.mjs'
+import { readFileSync } from 'node:fs'
+import { barHeight, CALL_LAYER, callSaid, CONTROL, CORNER_FOOT, cornerHint, cornerLayout, maySend, personLabel, ringsOf, seatedPeople, shownPeople, SLIM, slimLayout, smallCanvas } from '../web/app/imports/api/common/call-corner.mjs'
 
 // how wide the row is: every circle, the gaps, the "+N" and the outer rings
 const width = ({ size, shown, more }) => { const { own, gap } = ringsOf(size); const places = shown + (more ? 1 : 0); return places * size + (places - 1) * gap + 2 * own }
@@ -33,16 +34,52 @@ test('2, 5, 9 and 20 people: everybody up to nine, then eight and "+12"; circles
   assert.deepEqual([2, 5, 9, 20].map((count) => { const { shown, more } = cornerLayout({ count, video: true, phone: true, room: 312 }); return [shown, more] }), [[2, 0], [5, 0], [4, 5], [4, 16]])
 })
 
-test('where little canvas is left (a phone with the chat open) the circles are the smallest, without names; where hardly any is, the buttons stay alone', () => {
-  const at = (height, line = false) => cornerLayout({ count: 3, video: true, phone: true, room: 312, height, line })
-  assert.deepEqual([at(600).size, at(600).names], [76, 'first'])
-  // 390 x 844 with Ask Slatebox open: 224px of canvas above the corner's foot
-  assert.deepEqual([at(224).size, at(224).names, at(224).shown], [48, 'none', 3])
-  assert.equal(at(224, true).size, 48, 'with the line over them, too')
-  assert.equal(at(150, true).size, 0)
-  assert.equal(at(100).size, 0)
-  // the line over the buttons, or, where the page's header would cover it, only for a screen reader
-  assert.deepEqual([at(600, true).line, at(150, true).line, at(100, true).line, at(600).line], [true, true, false, false])
+test('a canvas is small from 480 px down, and large again from 520 up: in between it stays what it was', () => {
+  // measured with the app on 2026-12-24: 320 x 568; 430 x 932, 768 x 1024 and 844 x 390 with Ask Slatebox open; 844 x 390
+  for (const height of [440, 342, 412, 128, 270]) assert.equal(smallCanvas(height), true, `${height}`)
+  // 360 x 740, 390 x 844, a laptop's 1280 x 720 with the chat open or closed, a low 1280 x 600 window
+  for (const height of [620, 724, 656, 536]) assert.equal(smallCanvas(height, true), false, `${height}`)
+  assert.deepEqual([smallCanvas(500), smallCanvas(500, true)], [false, true], 'a few px more or less never flip it')
+  for (const unknown of [null, undefined, NaN, 0]) assert.equal(smallCanvas(unknown), false, 'not measured: as on a large one')
+})
+
+test('the slim call: every button, and the people small in one row, in the room there is', () => {
+  const wide = ({ button, people, shown, more, size }) => { const places = shown + (more ? 1 : 0); const { own, gap } = ringsOf(28)
+    const row = places ? places * size + (places - 1) * gap + 2 * own : 0; const bar = 5 * button + 4 * SLIM.between + 2 * SLIM.around
+    return people === 'over' ? Math.max(row, bar) : bar + (row ? 12 + row : 0) }
+  // between Undo and zoom at 320, 360, 390 and 430 px, Ask Slatebox open: they never reach either
+  for (const room of [196, 236, 266, 306]) for (let count = 1; count <= 20; count += 1) {
+    const row = slimLayout({ count, column: true, room, height: 243 })
+    assert.equal(row.people, 'over')
+    assert.ok(wide(row) <= room, `${count} in ${room}: ${JSON.stringify(row)}`)
+    assert.equal(row.shown + row.more, count)
+    assert.equal(row.button, room < 216 ? 36 : 40)
+  }
+  assert.deepEqual([2, 5].map((count) => { const { shown, more } = slimLayout({ count, column: true, room: 266, height: 243 }); return [shown, more] }), [[2, 0], [5, 0]])
+  assert.equal(slimLayout({ count: 5, column: true, room: 196, height: 125 }).people, 'none', 'a phone this low keeps its buttons')
+  // sideways, 844 x 390 with the chat open: a note's 160 px stay free between the call and the zoom control at 541
+  for (let count = 1; count <= 20; count += 1) { const row = slimLayout({ count, room: 505, height: 128 }); assert.equal(row.people, 'beside'); assert.ok(16 + wide(row) + 8 + 160 + 8 <= 541, `${count}`) }
+  assert.deepEqual([slimLayout({ count: 5, room: 720, height: 412 }).shown, slimLayout({ count: 5, room: 505, height: 128 }).more], [5, 3])
+  // nobody writing, the line, a microphone: none of it is asked
+  assert.equal(slimLayout.length <= 1, true)
+})
+
+test('the call lies under everything a person opens on the canvas: one layer, below the note bar, the + menu and every sheet', () => {
+  const read = (path) => readFileSync(new URL(`../web/app/imports/ui/${path}`, import.meta.url), 'utf8')
+  const layers = [...read('components/stylebar/bar.css').matchAll(/^\.(sb-style-layer|sb-line-tool-status|sb-sheet) \{[^}]*?z-index: (\d+)/gms)]
+  assert.deepEqual(layers.map(([, name]) => name).sort(), ['sb-line-tool-status', 'sb-sheet', 'sb-style-layer'])
+  for (const [, name, layer] of layers) assert.ok(CALL_LAYER < Number(layer), name)
+  assert.ok(CALL_LAYER > 0, 'and over the slate, which has none')
+  assert.ok(CALL_LAYER < Number(read('components/ink/ink.css').match(/^\.sb-ink \{[^}]*?z-index: (\d+)/ms)[1]), 'the Pen')
+  for (const file of ['components/workshop/WorkshopChrome.jsx', 'components/workshop/GridPrintButton.jsx', 'components/SlateTrail.jsx', 'components/UndoRedoControls.jsx', 'components/presence/CornerPresence.jsx', 'components/CanvasCornerDock.jsx']) {
+    const floating = [...read(file).matchAll(/position: '(?:absolute|fixed)',[^}]*?zIndex: (\d+)/gs)].map(([, layer]) => Number(layer))
+    assert.ok(floating.length, file)
+    for (const layer of floating) assert.ok(CALL_LAYER < layer, `${file}: ${layer}`)
+  }
+  // the + menu is MUI's SpeedDial, in MUI's own layer for one (1050)
+  assert.doesNotMatch(read('components/node/QuickNodeActions.jsx').match(/className="sb-add-dock"[\s\S]*?'& \.MuiSpeedDial-fab'/)[0], /zIndex/)
+  const huddle = read('components/huddle/CollaborationHuddle.jsx')
+  assert.deepEqual([...huddle.matchAll(/zIndex: ([^,]+)/g)].map(([, one]) => one), ['CALL_LAYER'], 'named, and nowhere else')
 })
 
 test('a camera the browser blocks has a line of its own, before the microphone\'s; a broken server is never quoted', () => {
