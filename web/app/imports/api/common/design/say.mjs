@@ -15,6 +15,7 @@ import { SIZES, boxOf, saidSize } from './sizes.mjs'
 import { alone } from './alone.mjs'
 import { kindOf, setOf, spoken, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { hasStarters } from '../make/kinds.mjs'
+import { MONTHS } from '../make/days.mjs'
 import { readMake } from '../make/read.mjs'
 import { daysOn, meantOf, pieceOn, placeOn, readFacts, same, saysSuch, timesOn, typed } from './facts.mjs'
 
@@ -224,6 +225,21 @@ function sameMonth(page, to, from) {
   const nth = (words) => /(?:^| )the (\d{1,2})(?:st|nd|rd|th)$/i.exec(words.trim())?.[1] ?? null, days = [...new Set(daysOn(page).map((one) => readFacts(one.text)?.day?.bare))]
   return nth(to) && nth(from) && days.length === 1 && days[0]?.endsWith(` ${nth(from)}`) ? days[0].replace(/\d+$/, nth(to)) : null
 }
+/** "It's on the 4th" of a page that says April 3 is April 4, and "the ceremony starts at 4:30" is the line "Ceremony at 4" where there is one. */
+function ofThisPage(facts, text, ctx) {
+  const page = facts?.day || facts?.time ? pageOfCtx(ctx) : null
+  if (!page) return facts
+  const nth = facts.day ? /^(?:(\p{L}+day),? )?the (\d{1,2})(?:st|nd|rd|th)$/iu.exec(facts.day.line) : null, was = nth && meantOf(daysOn(page), 'day|date')
+  const said = was && !was.several ? readFacts(was.text, ctx.now)?.day?.bare : null, [, month, day] = /^(\p{L}+) (\d{1,2})(?!\d)/u.exec(said ?? '') ?? []
+  if (month) {
+    const n = Number(nth[2]), at = MONTHS.indexOf(month), other = n < Number(day) ? MONTHS[(at + 1) % 12] : MONTHS[(at + 11) % 12], next = readFacts([nth[1], `${month} ${n}`].filter(Boolean).join(', '), ctx.now)?.day
+    // ("the 2nd", of a page that says April 30: which month is not ours to say)
+    if (Math.abs(n - Number(day)) > 20) return { ...facts, day: { ...facts.day, which: [`${month} ${n}`, `${other} ${n}`] } }
+    if (next) return { ...facts, day: next }
+  }
+  const [, of] = facts.time && !facts.time.of ? /^\s*(?:the |our )?(ceremony|party|show|wedding|shower)(?!\p{L})/iu.exec(text) ?? [] : []
+  return of && new RegExp(`(?<!\\p{L})${of}(?: (?:starts?|begins?|is))?(?: at)? \\d`, 'iu').test(page.parts.map(wordsOf).join('\n')) ? { ...facts, time: { ...facts.time, of: of.toLowerCase() } } : facts
+}
 /** Whether what they say it is not stands on the page as what this fact is: its place, its day or its time. */
 function insteadOf(page, facts, from, how) {
   const [kind] = Object.keys(facts), was = kind === 'place' ? [placeOn(page)] : kind === 'day' ? daysOn(page) : timesOn(page)
@@ -342,7 +358,7 @@ function aboutOf(row, input, ctx) {
     if (!page || (selected && !selected.page)) return null
     if (input.facts.loose && timesOn(page).length) return null
     // ("Weekends" is no date and no weekday)
-    if (input.facts.day?.full === false && !/day(?!\p{L})|^(?:(?:Mon|Tues?|Weds?|Thu(?:rs?)?|Fri|Sat|Sun)\.?(?:,? (?:and|to|&) |, ?| ?[-–/] ?| |$)){2,7}$/iu.test(input.facts.day.line)) return null
+    if (input.facts.day?.full === false && !input.facts.day.which && !/day(?!\p{L})|^(?:(?:Mon|Tues?|Weds?|Thu(?:rs?)?|Fri|Sat|Sun)\.?(?:,? (?:and|to|&) |, ?| ?[-–/] ?| |$)){2,7}$/iu.test(input.facts.day.line)) return null
     // ("Theo is seven" is his age)
     const { of, from } = input.facts.time ?? {}
     if (of && from && !/noon|midnight|[ap]\.?m|:|clock|past|quarter/i.test(from) && page.parts.some((o) => /^(?:name|first|second|host|to|from)$/i.test(o.partName ?? '') && wordAt(wordsOf(o), of) >= 0)) return null
@@ -460,7 +476,7 @@ function asTyped(input, text) {
 export function readAsk(text, given = {}) {
   const ctx = own(given)
   let read
-  ctx.facts = () => (read === undefined ? (read = readFacts(text, ctx.now)) : read)
+  ctx.facts = () => (read === undefined ? (read = ofThisPage(readFacts(text, ctx.now), text, ctx)) : read)
   // ("also Sunday May 2": one more, never instead of what is there)
   ctx.again = /^\s*(?:(?:ok|okay|oh|please)[, ]+)*(?:and|also|plus)[, ]/iu.test(String(text))
   const clean = ctx.said = cleanRequest(typed(text)).replace(/^(?:now|then|also|ok|okay|and|actually|maybe),? /i, '').replace(/ (?:now|instead|maybe)$/i, '')

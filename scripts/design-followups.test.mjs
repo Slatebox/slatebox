@@ -38,6 +38,7 @@ const DESIGNS = {
 }
 Object.assign(DESIGNS, {
   'big-words list': ['poster', 'poster for the drama club play Romeo and Juliet, May 6, 7, 8 at 7pm'], 'big-words camp': ['flyer', 'flyer summer camp June 7-11, 14-18, 9am to 3pm, Pine Hall'],
+  'big-words sunday': ['flyer', 'flyer: sale Sunday the 14th 9am, 14 Oak St'],
   'big-words yoga': ['flyer', 'flyer: yoga, Mon Wed Fri at 6am, 12 Oak St, Dayton, OH 45402'], 'big-words maple': ['flyer', 'flyer yard sale at 1420 Maple Ave, Minneapolis, MN 55407, Saturday 9am'],
 })
 async function opened(starter, said = DESIGNS[starter]?.[1], make = DESIGNS[starter][0]) {
@@ -401,3 +402,14 @@ table('a list of days is one day of the page, and only what they say is wrong of
   ['big-words camp', 'change June 7-11 to June 8-11', { Day: 'June 8-11, 14-18' }], ['big-words camp', 'it’s June 14-18 now', { Day: 'June 14-18' }], ['big-words yoga', 'make it Mon/Wed', { Day: 'Mon/Wed' }], ['big-words yoga', 'its tue thu now', { Day: 'Tue Thu' }],
   ['big-words maple', 'it’s 1422 Maple Ave not 1420', { Place: '1422 Maple Ave Minneapolis, MN 55407' }], ['big-words maple', 'it’s in St. Paul not Minneapolis', { Place: '1420 Maple Ave St. Paul, MN 55407' }], ['big-words maple', 'it’s at The Mill not 1420 Maple Ave', { Place: 'The Mill' }],
 ])
+table('"the 4th" is of the month the page says, and the ceremony is not the whole party', [
+  ['toasted swim', 'its on the 4th', { Day: 'Sunday, April 4' }], ['toasted swim', 'it’s Saturday the 10th', { Day: 'Saturday, April 10' }], ['big-words bakery', 'it’s now Sunday the 14th', { Day: 'Sunday, February 14' }], ['big-words list', 'it’s the 7th', { Day: 'May 7' }],
+  ['toasted swim', 'make it the 28th', {}, /The 28th of which month\? .*April 28.* March 28/], ['reef-knot bare', 'the date moved to October 2', { Day: 'Saturday, October 2' }], ['reef-knot bare', 'it’s going to be September 25', { Day: 'Saturday, September 25' }],
+  ['big-words maple', 'it’s now Sunday the 14th', { Day: 'Sunday the 14th' }], ['big-words sunday', 'make it Feb 13 and 14', { Day: 'Feb 13 and 14' }],
+])
+test('when the ceremony starts is changed where the page says it, and the time of the day stays', async () => {
+  const w = await opened('reef-knot'), page = () => byPart(readPages(w.nodes()).find(({ id }) => id === w.page)), time = page().Time
+  await w.ask('add ceremony at 4, dinner at 6'); await w.ask('the ceremony starts at 4:30')
+  assert.equal(page().Time, time)
+  assert.ok(Object.values(page()).includes('Ceremony at 4:30, dinner at 6'), JSON.stringify(page()))
+})

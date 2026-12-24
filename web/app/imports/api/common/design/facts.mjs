@@ -131,7 +131,7 @@ const WEEKDAY = '(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day'
 const MONTH = '(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\\.?'
 const SHORT_DAY = '(?:Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun)\\.?'
 const FULL = `(?:(?<weekday>${WEEKDAY}|${SHORT_DAY}),? (?:the )?)?(?:${MONTH} \\d{1,2}(?:st|nd|rd|th)?(?!\\d|[:.]\\d)(?: ?(?:to|and|&|–|-) ?(?:${MONTH} )?\\d{1,2}(?:st|nd|rd|th)?(?![\\d:.]|\\s?[ap]\\.?m))?|\\d{1,2}(?:st|nd|rd|th)? (?:of )?${MONTH})(?!\\p{L})(?<year>,? 20\\d\\d)?`
-const DAYS = new RegExp(`(?<![\\p{L}\\p{N}])(?:${FULL}|(?:(?:every|each|this|next) )?(?<only>${WEEKDAY})s?(?:,? (?:to|through|and|&|-|–) ${WEEKDAY}s?)?)(?![\\p{L}\\p{N}])`, 'giu')
+const DAYS = new RegExp(`(?<![\\p{L}\\p{N}])(?:${FULL}|(?:(?:every|each|this|next) )?(?<only>${WEEKDAY})(?:,? the \\d{1,2}(?:st|nd|rd|th)|s?(?:,? (?:to|through|and|&|-|–) ${WEEKDAY}s?)?))(?![\\p{L}\\p{N}])`, 'giu')
 const BEFORE_REPLY = /(?:by|before|until|no later than)(?: (?:on|the))?\s*$/iu
 // ("Wren and Otis wed June 5" is no Wednesday)
 const unwed = (match) => { const [verb] = /^wed (?=\S)/.exec(match[0]) ?? []; return verb ? Object.assign([match[0].slice(verb.length)], { index: match.index + verb.length, groups: { ...match.groups, weekday: undefined } }) : match }
@@ -186,7 +186,7 @@ const LEADS = [
   // "date: June 12", "new time 4 pm"
   ['day', /^(?:(?:the |our )?(?:new )?(?:date|day|when):|new (?:date|day)(?= ))/iu], ['time', /^(?:(?:the |our )?(?:new )?(?:time|hours):|new (?:time|hours)(?= ))/iu],
   ['place', /^(?:(?:the |our )?(?:new )?(?:place|venue|location|address|where):|new (?:place|venue|location|address)(?= )|address(?= \d))/iu],
-  ['any', /^(?:(?:it|that)(?:['’]s| is| was| has| has been)? (?:now |been )?)?(?:moved|postponed|rescheduled|pushed(?: back)?|brought forward) to(?= )/iu],
+  ['any', /^(?:(?:it|that|(?:the|our) (?:date|day|party|wedding|event|show|sale|dinner|meeting))(?:['’]s| is| was| has| has been)? (?:now |been )?)?(?:moved|postponed|rescheduled|pushed(?: back)?|brought forward) to(?= )/iu],
   ['time', new RegExp(`^${OF}(?:['’]s)? (?:now |actually |really )?(?<way>${START}|${END}|goes(?: on)?|lasts?|runs?)(?: now)?(?=$|[ ,])`, 'iu')],
   ['time', /^(?:the )?(?<way>start(?:ing)?|end(?:ing)?|opening|closing)(?: time)? (?:is|at|should be)(?: now)?/iu], ['time', /^(?<way>starts|begins|opens?|ends|closes?|finishes)(?: now)?(?: at)?(?= (?:\d|noon|midnight|half|quarter))/iu],
   ['time', /^(?:change|move|set|make|push|bring|put|update|fix|correct) (?:the |our )?(?:(?<way>start(?:ing)?|end(?:ing)?|opening|closing) ?)?(?:time|start|end|hours?)(?: (?:of|for) (?:the |our )?(?<of>[\p{L}-]+))? (?:to|at|as|back to|up to)(?= )/iu],
@@ -203,7 +203,7 @@ const LEADS = [
   ['any', /^(?:move|change|make|set|push|bring|switch) (?:it|that|this) (?:to|for|on|at|back to|up to)(?= )/iu],
   ['any', /^make (?:it|that)(?= )/iu],
   ['any', new RegExp(`^${OF} (?:is|are|will be|should be|takes place|happens|must be|has to be|needs to be)(?: now| actually| going to be)?(?: held)?`, 'iu')],
-  ['any', /^(?:it|that)['’]s(?: now| actually)?/iu], ['any', /^we['’]re(?: now)?/iu],
+  ['any', /^(?:it|that)['’]s(?: now| actually| going to be)?/iu], ['any', /^we['’]re(?: now)?/iu],
   ['any', new RegExp('^(?<of>doors|dinner|lunch|brunch|breakfast|drinks|ceremony|reception|show|music)(?= at )', 'iu')],
 ]
 const GENERIC = /^(?:it|this|that|we|they|now|party|event|start|starting|time|wedding|ceremony|shower|birthday|celebration|gathering|open day|meeting|sale|day|night|evening|bake sale|yard sale)$/iu

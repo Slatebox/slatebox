@@ -235,6 +235,7 @@ function factAnew(kind, said, found) {
     return out?.text ? { next: `${out.text}${said.zone ?? timesIn(was, true)[0]?.zone ?? ''}` } : out ?? { ask: 'What time is that?' }
   }
   if (kind === 'day') {
+    if (said.which) return { ask: `It says ${was}. ${said.line} of which month?`, choices: said.which.map((one) => `change the date to ${one}`) }
     if (!said.full && !found.only) return { ask: `It says ${was}. Which ${said.line.replace(/^(?:Next|This|Every|Each)(?= )/, (word) => word.toLowerCase())}? Say the date with it.` }
     // ("Open mic every Thursday": a capital only where a line starts)
     if (!said.full) return { next: !partIs(found.o, FACT.day) && /[\p{L}\d,]\s*$/u.test(String(found.o.text).slice(0, found.index)) ? said.line.replace(/^(?:Next|This|Every|Each)(?= )/, (word) => word.toLowerCase()) : said.line }
