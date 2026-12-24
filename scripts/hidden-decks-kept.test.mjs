@@ -650,6 +650,8 @@ test('a step of a style\'s own caption is not filled in with a hidden answer whe
   const row = await ready(); await turn('tray')
   const deck = await opened(), direction = { ...row.direction, steps: [{ nodeIds: ['sb-stage-9-quote'], layout: 'statement' }, ...deck.direction.steps] }
   await db.slatePresentations.updateMany({}, { $set: { presentationData: pageLayout('Quokka sales tripled') } })
+  // (the style's caption stands on the slate, as a real one does: only then does the published talk get a look of its own)
+  await db.slates.updateOne({ _id: 'plan' }, { $push: { nodes: { ...note('sb-stage-9-quote', 'Quokka sales tripled', 0, 900), options: { ...note('sb-stage-9-quote', 'Quokka sales tripled', 0, 900).options, styleRole: 'caption' } } } })
   await publish({ ...deck, direction }, { leftOut: 'empty' })
-  const out = await visitor(); assert.ok(out.direction?.steps?.length, 'its direction is published'); assert.equal(tells(out), false, JSON.stringify(out).match(/.{60}(?:quokka|tripled|merger).{20}/i)?.[0])
+  const out = await visitor(); assert.ok(out.slateJSON && out.direction?.steps?.some(({ nodeIds }) => nodeIds.includes('sb-stage-9-quote')), 'it has a look of its own, with that step'); assert.equal(tells(out), false, JSON.stringify(out).match(/.{60}(?:quokka|tripled|merger).{20}/i)?.[0])
 })
