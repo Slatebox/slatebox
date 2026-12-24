@@ -9,6 +9,7 @@ import { SIZES, pageChange } from '../web/app/imports/api/common/design/sizes.mj
 import { PALETTES, repaint } from '../web/app/imports/api/common/design/palettes.mjs'
 import { boxOf, kindOf, readPages, optionsOf } from '../web/app/imports/api/common/design/pages.mjs'
 import { contrast } from '../web/app/imports/api/common/note-style.mjs'
+import { inkOf as lettersOf } from '../web/app/imports/api/common/design/room.mjs'
 import { MAKE } from '../web/app/imports/api/common/make/list.mjs'
 import { loadStarter, pagedPlans, starterNames } from '../web/app/imports/api/common/make/starters.mjs'
 
@@ -159,11 +160,13 @@ test('a drawing that ends in a straight line inside a page of another shape ends
       const panel = now.panel && boxOf(now.panel)
       if (panel) {
         panels += 1; shades.add(`${now.panel.backgroundColor} ${page.options.backgroundColor}`)
-        for (const [i, o] of now.parts.entries()) if (kindOf(o) === 'words' && !kindOf(page.parts[i]).startsWith('d')) assert.ok(boxOf(o).x >= panel.x + panel.width - 1, `${name} ${o.id} ${id}: the words are beside it`)
+        const card = now.parts.every((o) => boxOf(o).x >= panel.x - 1 && boxOf(o).x + boxOf(o).width <= panel.x + panel.width + 1)
+        // (the whole page on its panel, as a card, or the picture on it and the words beside it; a badge on the picture stays there)
+        if (!card) for (const [i, o] of now.parts.entries()) if (!/^#/.test(o.backgroundColor ?? '') && kindOf(o) === 'words' && !kindOf(page.parts[i]).startsWith('d')) assert.ok(lettersOf(o).x >= panel.x + panel.width - 1, `${name} ${o.id} ${id}: the words are beside it`)
       }
       page.parts.forEach((o, i) => {
         if (kindOf(o) !== 'drawing') return
-        const was = boxOf(o), is = boxOf(now.parts[i]), drawn = /stroke[=:]/.test(o.svgContent) || (paintsAt({ ...o.artwork, svg: o.svgContent }, was, [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].map((y) => [0.998, y]))?.some(Boolean) ?? true), ranOff = drawn && was.x + was.width >= page.box.x + page.box.width - 1, ends = is.x + is.width
+        const was = boxOf(o), is = boxOf(now.parts[i]), drawn = (paintsAt({ ...o.artwork, svg: o.svgContent }, was, [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].map((y) => [0.998, y]))?.some(Boolean) ?? true), ranOff = drawn && was.x + was.width >= page.box.x + page.box.width - 1, ends = is.x + is.width
         if (ranOff && ends < now.box.x + now.box.width - 1 && !(panel && Math.abs(panel.x + panel.width - ends) < now.box.width * 0.02)) bare.push(`${name} ${page.id} ${o.id} ${id}`)
       })
     }
@@ -172,17 +175,21 @@ test('a drawing that ends in a straight line inside a page of another shape ends
   assert.ok(panels > 5)
   for (const pair of shades) { const [panel, paper] = pair.split(' '); assert.ok(panel !== paper && contrast(panel, paper) < 1.6, pair) }
 })
-test('a page with a panel in another shape again has one panel, at the edge the picture ends at', async () => {
+test('a page in another shape again and again has one panel at most, at the edge the picture ends at, and none where it reaches both sides', async () => {
   let slate = { options: {}, nodes: [] }
   for (const plan of pagedPlans(await loadStarter('reef-knot')).plans) slate = applyPlanToJSON(slate, plan).slate
   let n = 0
-  for (const id of ['square', 'wide', 'story', 'square']) {
+  const seen = []
+  for (const id of ['square', 'wide', 'story', 'square', 'wide', 'letter']) {
     const size = SIZES.find((one) => one.id === id), { ops } = act('size', { page: pageChange(size) }, { slate, target: { page: 'invitation_page' }, newId: () => `new-${n += 1}` })
     slate = applyPlanToJSON(slate, { message: 'Size', operations: ops }).slate
     const page = readPages(slate.nodes).find((one) => one.id === 'invitation_page'), panels = page.parts.filter((o) => o.partName === 'Panel'), rope = boxOf(page.parts.find((o) => kindOf(o) === 'drawing'))
+    seen.push(panels.length)
+    if (!panels.length) { assert.ok(rope.x <= page.box.x + 1 && rope.x + rope.width >= page.box.x + page.box.width - 1, `${id}: from side to side`); continue }
     assert.equal(panels.length, 1, id)
     assert.equal(page.parts[0].id, panels[0].id, 'under everything on the page')
     const panel = boxOf(panels[0])
     assert.ok(Math.abs(panel.x + panel.width - rope.x - rope.width) < page.box.width * 0.02 && panel.y === page.box.y && Math.abs(panel.height - page.box.height) < 1, id)
   }
+  assert.ok(seen.includes(1) && seen.includes(0), seen.join())
 })

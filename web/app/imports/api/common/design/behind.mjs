@@ -40,7 +40,7 @@ function paintOf(value, token) {
 
 /** The shapes of a drawing, the last drawn last: [{ rings, matrix, evenOdd, paint }], or null when it cannot be read. */
 export function shapesOf(svg) {
-  const out = [], lines = [], stack = [{ at: IDENTITY, fill: '#000000', token: null, rule: null, faint: 1, cut: false, stroke: 'none', thick: 1 }]
+  const out = [], lines = [], tints = [], stack = [{ at: IDENTITY, fill: '#000000', token: null, rule: null, faint: 1, cut: false, stroke: 'none', pen: null, thick: 1 }]
   let hidden = 0, view = null
   try {
     for (const [, closing, name, rest, own] of String(svg ?? '').matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g)) {
@@ -53,24 +53,26 @@ export function shapesOf(svg) {
       const over = stack.at(-1)
       const here = {
         at: a.transform ? times(over.at, matrixOf(a.transform)) : over.at, fill: a.fill ?? over.fill, token: a.fill ? a['data-sb-token-fill'] ?? null : over.token,
-        rule: a['fill-rule'] ?? over.rule, faint: over.faint * Number(a.opacity ?? 1) * (a['fill-opacity'] ? Number(a['fill-opacity']) : 1), cut: over.cut || Boolean(a['clip-path'] && a['clip-path'] !== 'none') || Boolean(a.mask), stroke: a.stroke ?? over.stroke, thick: a['stroke-width'] ? Number(a['stroke-width']) : over.thick,
+        rule: a['fill-rule'] ?? over.rule, faint: over.faint * Number(a.opacity ?? 1) * (a['fill-opacity'] ? Number(a['fill-opacity']) : 1), cut: over.cut || Boolean(a['clip-path'] && a['clip-path'] !== 'none') || Boolean(a.mask), stroke: a.stroke ?? over.stroke, pen: a.stroke ? a['data-sb-token-stroke'] ?? null : over.pen, thick: a['stroke-width'] ? Number(a['stroke-width']) : over.thick,
       }
       if (GROUPS.has(name)) { if (!own) stack.push(here); continue }
-      if (!hidden && here.stroke !== 'none' && here.faint >= 0.2) lines.push({ rings: ringsOf(name, a), matrix: here.at, thick: here.thick, closed: !['path', 'polyline'].includes(name) || /z\s*$/i.test(a.d ?? '') })
-      if (hidden || here.fill === 'none' || here.faint < 0.2) continue
+      if (!hidden && here.stroke !== 'none' && here.faint >= 0.2) lines.push({ rings: ringsOf(name, a), matrix: here.at, thick: here.thick, color: paintOf(here.stroke, here.pen), closed: !['path', 'polyline'].includes(name) || /z\s*$/i.test(a.d ?? '') })
+      if (hidden || here.fill === 'none' || here.faint < 0.05) continue
+      // (a breath of color hides nothing and is no ground of its own, but it ends in a line where it is cut)
+      if (here.faint < 0.2) { tints.push({ rings: ringsOf(name, a), matrix: here.at, evenOdd: here.rule === 'evenodd', paint: UNKNOWN }); continue }
       out.push({ rings: ringsOf(name, a), matrix: here.at, evenOdd: here.rule === 'evenodd', paint: here.cut || here.faint < 0.85 ? UNKNOWN : paintOf(here.fill, here.token) })
     }
   } catch { return null }
-  return view?.every(Number.isFinite) && view[2] > 0 && view[3] > 0 ? { view, shapes: out, lines } : null
+  return view?.every(Number.isFinite) && view[2] > 0 && view[3] > 0 ? { view, shapes: out, lines, tints } : null
 }
 
 const read = new Map()
-function drawingOf(svg) {
+export function drawingOf(svg) {
   if (!read.has(svg)) { if (read.size > 24) read.clear(); read.set(svg, shapesOf(svg)) }
   return read.get(svg)
 }
 /** Where a drawing's own box lies in the note's: { sx, sy, left, top }. */
-function fitted({ view: [, , vw, vh] }, fit, align, { width, height }) {
+export function fitted({ view: [, , vw, vh] }, fit, align, { width, height }) {
   const each = [width / vw, height / vh], same = fit === 'fill' || fit === 'none' || fit === 'stretch' ? null : (fit === 'meet' || fit === 'contain' ? Math.min : Math.max)(...each)
   const [sx, sy] = same ? [same, same] : each
   const [, ax = 'Mid', ay = 'Mid'] = /x(Min|Mid|Max)Y(Min|Mid|Max)/.exec(align) ?? []
@@ -93,11 +95,11 @@ export function linesThrough({ svg, fit = 'meet', align = 'xMidYMid' }, box, at)
     })
   })
 }
-/** What a drawing paints at spots of its box ([x, y] from 0 to 1): a paint, UNKNOWN, or null where nothing is drawn. Null when it cannot be read. */
-export function paintsAt({ svg, fit = 'meet', align = 'xMidYMid' }, { width, height }, spots) {
+/** What a drawing paints at spots of its box ([x, y] from 0 to 1): a paint, UNKNOWN, or null where nothing is drawn. Null when it cannot be read. tints: faint washes of color count, too. */
+export function paintsAt({ svg, fit = 'meet', align = 'xMidYMid' }, { width, height }, spots, { tints = false } = {}) {
   const drawing = drawingOf(svg)
   if (!drawing || !(width > 0) || !(height > 0)) return null
-  const { view: [vx, vy, vw, vh], shapes } = drawing, { sx, sy, left, top } = fitted(drawing, fit, align, { width, height })
+  const { view: [vx, vy, vw, vh] } = drawing, shapes = tints ? [...drawing.tints, ...drawing.shapes] : drawing.shapes, { sx, sy, left, top } = fitted(drawing, fit, align, { width, height })
   return spots.map(([px, py]) => {
     const x = (px * width - left) / sx + vx, y = (py * height - top) / sy + vy
     if (x < vx || y < vy || x > vx + vw || y > vy + vh) return null

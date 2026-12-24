@@ -13,11 +13,12 @@ import { contrast } from '../note-style.mjs'
 import { designDrawingOf } from '../design-art/brief.mjs'
 import { findFonts, fontNamed, goesWith } from './fonts/find.mjs'
 import { asLight, colorsOf, lightOf, lighter, paletteNamed, readableStill, repaint, threePalettes } from './palettes.mjs'
-import { cutTo, paintsAt } from './behind.mjs'
+import { cutTo } from './behind.mjs'
 import { boxOf, kindOf, optionsOf, readPages, setOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { refit } from './refit.mjs'
 import { CONTACT, bareContacts, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
-import { inkOf as lettersOf, lineOn, roomSaid } from './room.mjs'
+import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
+import { inkOf as lettersOf, lineOn, roomSaid, setterOf } from './room.mjs'
 import { alone } from './alone.mjs'
 
 const MOST = 50
@@ -59,13 +60,6 @@ export function besidePage(nodes, page, { width, height }, but = []) {
 /** Words set a step off their place in the box (a tall headline near an edge) stay as far off, in their own size. */
 const offsetBy = (o, by) => (o.textOffset ? { textOffset: { x: round((Number(o.textOffset.x) || 0) * by), y: round((Number(o.textOffset.y) || 0) * by) } } : null)
 const PANEL = 'Panel'
-const RIGHT = [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].map((y) => [0.998, y])
-/** Whether something is drawn at the right edge of a drawing's box, so it would end there in a straight line. Not known is yes (lines, a rope, are not read). */
-function runsOff(o) {
-  if (/stroke[=:]/.test(o.svgContent ?? '')) return true
-  const paints = paintsAt({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, boxOf(o), RIGHT)
-  return !paints || paints.some(Boolean)
-}
 /** A shade of the page's own color behind a picture that ends in a straight line inside the page: the line is the panel's edge then. */
 function panelOps(page, panel, at, newId, on, group) {
   const paper = page.options.backgroundColor
@@ -74,27 +68,46 @@ function panelOps(page, panel, at, newId, on, group) {
   return [{ kind: 'add_nodes', count: 1, ids: [id], shape: 'rectangle', text: '', x: round(panel.x - page.box.x + at.x), y: round(panel.y - page.box.y + at.y), width: round(panel.width), height: round(panel.height),
     style: { backgroundColor: lighter(paper, lightOf(paper) < 0.3 ? 0.05 : -0.06), borderWidth: 0, ...(group && { groupId: group }), design: { page: on, part: PANEL } } }, ...behind([id], { id: on })]
 }
+/** A note as refit.mjs reads it: what it is, where its letters or its paint are, and how its words are set at another size. */
+function partOf(o, page) {
+  const box = boxOf(o), kind = kindOf(o), art = kind === 'drawing', words = wordsOf(o) && !filled(o), grid = art && !o.rotate?.rotationAngle ? gridOf({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align, tokens: o.artwork?.tokens }, box) : null
+  return {
+    id: o.id, box, art, said: Boolean(wordsOf(o)), stretch: kind === 'photo' || (kind === 'note' && !o.svgContent), words: words ? (['left', 'right'].includes(o.textXAlign) ? o.textXAlign : 'middle') : null,
+    ...(words && { ink: lettersOf(o), set: setterOf(o), trims: !o.textBox, size: Number(o.fontSize) || 14, color: o.fontColor || o.foregroundColor }), ...(kind === 'note' && { fill: o.fillGradient ? null : o.backgroundColor }),
+    ...(grid && { grid, runsOff: grid.ends, ink: { x: box.x + box.width * grid.ink.x, y: box.y + box.height * grid.ink.y, width: box.width * grid.ink.width, height: box.height * grid.ink.height }, elastic: box.width > page.box.width * 0.95 && box.height > page.box.height * 0.95 && isPlain(o.svgContent) }),
+  }
+}
+/** The least size words are set in on a page of this size while there is room: 8 points on paper, and as much of a screen. */
+const leastOn = ({ width, height, page }) => (page.unit === 'px' ? Math.sqrt(width * height) / 45 : 32 / 3)
+/** The sides on which a drawing ends in a straight line at the edge of its panel. */
+const cutAt = ({ grid, ink }, panel) => grid && { ...(grid.ends.right && Math.abs(ink.x + ink.width - panel.x - panel.width) < 2 && { right: true }), ...(grid.ends.left && Math.abs(ink.x - panel.x) < 2 && { left: true }) }
 /** The operations that give a page and its parts another size, at a place. ids: what each note is called there. */
 function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options.groupId) {
-  const of = (list) => list.map((o) => ({ id: o.id, box: boxOf(o), stretch: kindOf(o) === 'photo' || (kindOf(o) === 'note' && !o.svgContent), words: wordsOf(o) && !filled(o) ? (['left', 'right'].includes(o.textXAlign) ? o.textXAlign : 'middle') : null, art: kindOf(o) === 'drawing', ...(kindOf(o) === 'drawing' && { runsOff: runsOff(o) }) }))
+  const of = (list) => list.map((o) => partOf(o, page))
   // (a panel made for the shape it had is made again for this one, or goes along as what it is)
   const old = page.parts.filter((o) => o.partName === PANEL && !o.isLocked), rest = page.parts.filter((o) => !old.includes(o))
-  let laid = refit({ ...page.box }, size, of(rest))
-  if (laid.panel || !old.length) page = { ...page, parts: rest } // eslint-disable-line no-param-reassign
-  else laid = refit({ ...page.box }, size, of(page.parts), { split: false })
+  const by = { paper: page.options.fillGradient ? null : page.options.backgroundColor, least: leastOn(size) }
+  // (a design that stood on its panel as a card is that card's page; a picture cut at its panel's edge is cut there still)
+  const was = old[0] && boxOf(old[0]), card = was && rest.length > 0 && rest.every((o) => { const b = boxOf(o); return b.x >= was.x - 2 && b.y >= was.y - 2 && b.x + b.width <= was.x + was.width + 2 && b.y + b.height <= was.y + was.height + 2 })
+  const from = card ? was : { ...page.box }
+  let laid = refit(from, size, was && !card ? of(rest).map((one) => ({ ...one, cutAt: cutAt(one, was) })) : of(rest), by)
+  const anew = laid.panel || !old.length || !laid.faults
+  if (anew) page = { ...page, box: from, parts: rest } // eslint-disable-line no-param-reassign
+  else laid = refit({ ...page.box }, size, of(page.parts), { ...by, split: false })
   const { boxes, scale, moved, panel } = laid
-  const by = new Map(page.parts.map((o) => [o.id, o])), inks = moved ? readableStill(page, boxes) : new Map()
+  const notes = new Map(page.parts.map((o) => [o.id, o])), inks = moved ? readableStill(page, boxes) : new Map()
   const sized = size.page
   return {
     scale, moved,
     ops: [
       update([ids(page.id)], { x: at.x, y: at.y, page: { ...sized, bleed: sized.unit === 'px' ? null : sized.unit === 'mm' ? 3 : 0.125, margin: null, safe: sized.unit === 'px' && sized.h / sized.w > 1.7 ? 'story' : null } }),
       ...boxes.map((box) => {
-        const o = by.get(box.id)
+        const o = notes.get(box.id)
         const changes = { x: round(box.x - page.box.x + at.x), y: round(box.y - page.box.y + at.y), width: round(box.width), height: round(box.height) }
-        if (wordsOf(o) && Number(o.fontSize)) { changes.fontSize = round(within(Number(o.fontSize) * scale, 4, 500)); Object.assign(changes, offsetBy(o, scale)) }
+        if (wordsOf(o) && Number(o.fontSize)) { changes.fontSize = round(within(Number(o.fontSize) * box.scale, 4, 500)); Object.assign(changes, offsetBy(o, box.scale)) }
         if (inks.has(box.id)) changes.foregroundColor = inks.get(box.id)
         if (Number(o.borderWidth) > 0) changes.borderWidth = round(within(Number(o.borderWidth) * scale, 0.5, 100))
+        if (box.stretched) { const art = stretchedTo({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, boxOf(o), box, box.stretched); if (art) changes.artwork = { ...art, align: 'xMidYMid', ...(o.artwork?.tokens && { tokens: o.artwork.tokens }) } }
         if (box.crop) { // the part of a drawing that would hang off the page is cut away; what cannot be cut hangs off it
           const svg = cutTo({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, { width: box.width / box.crop[2], height: box.height / box.crop[3] }, box.crop)
           if (svg) changes.artwork = { svg, fit: o.artwork?.fit ?? 'meet', align: o.artwork?.align ?? 'xMidYMid', ...(o.artwork?.tokens && { tokens: o.artwork.tokens }) }
@@ -103,7 +116,7 @@ function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options
         if (kindOf(o) === 'photo') { const crop = coverCrop(o, box); if (crop) changes.design = { crop } }
         return update([ids(box.id)], changes)
       }),
-      ...(panel && old.length ? [{ kind: 'delete_nodes', target: { ids: old.map((o) => ids(o.id)) } }] : []),
+      ...(anew && old.length ? [{ kind: 'delete_nodes', target: { ids: old.map((o) => ids(o.id)) } }] : []),
       ...panelOps(page, panel, at, newId, ids(page.id), group),
     ],
   }

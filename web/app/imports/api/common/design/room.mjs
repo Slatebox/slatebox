@@ -10,16 +10,16 @@ import { boxOf, kindOf, wordsOf } from './pages.mjs'
 const round = (n, places = 1) => Math.round(n * 10 ** places) / 10 ** places
 // a letter's width by its kind, as a share of the size, and how much wider or narrower a face is than most
 const WIDTHS = [[/[ilj.,:;'’|!1tfr\s()-]/u, 0.34], [/[mwMW@]/u, 0.88], [/&/u, 0.75], [/[\d$€£+=#]/u, 0.64], [/\p{Lu}/u, 0.66]]
-const FACES = { Anton: 0.86, 'Space Grotesk': 1.06, 'Archivo Black': 1.2, 'Bebas Neue': 0.76, 'League Gothic': 0.68, Oswald: 0.86 }
+const FACES = { Anton: 0.71, 'Space Grotesk': 0.99, 'PT Sans': 0.9, 'Courier Prime': 1.16, Caveat: 0.74, 'Archivo Black': 1.2, 'Bebas Neue': 0.76, 'League Gothic': 0.68, Oswald: 0.86 }
 const wideOf = (o, line) => { const said = o.textTransform === 'uppercase' ? line.toUpperCase() : line; return ([...said].reduce((sum, letter) => sum + (WIDTHS.find(([kind]) => kind.test(letter))?.[1] ?? 0.56), 0) * (FACES[o.fontFamily] ?? 1) * (Number(o.fontWeight) >= 600 ? 1.06 : 1) + (Number(o.letterSpacing) || 0) * said.length) * (Number(o.fontSize) || 14) }
 const turned = (o) => Boolean(o.rotate?.rotationAngle || o.rotationAngle)
 const filled = (o) => !['', 'transparent', 'none'].includes(String(o.backgroundColor ?? '').toLowerCase())
-/** The lines words take in a width. */
+/** The lines words take in a width. (Widths are near, not exact: words that nearly fit do.) */
 function linesOf(o, width) {
   const rows = []
   for (const line of String(o.text).split('\n')) {
     let now = ''
-    for (const word of line.split(' ')) { const next = now ? `${now} ${word}` : word; if (now && wideOf(o, next) > width) { rows.push(now); now = word } else now = next }
+    for (const word of line.split(' ')) { const next = now ? `${now} ${word}` : word; if (now && wideOf(o, next) > width * 1.1) { rows.push(now); now = word } else now = next }
     rows.push(now)
   }
   return rows
@@ -36,6 +36,26 @@ export function inkOf(o, box = boxOf(o)) {
   const top = o.textYAlign === 'top' ? part.y + 5 : o.textYAlign === 'bottom' ? part.y + part.height - 5 - all : part.y + (part.height - all) / 2
   const y = top + highOf(o) / 2 - size * 0.38 + (Number(o.textOffset?.y) || 0), height = more + size * 0.94
   return { x, y, width, height }
+}
+/**
+ * The same words in letters `scale` times as large, for a page in another size: → { scale, width, height, at(x, y) → box } what the letters
+ * take, and the note's box when they begin at a place. In lines no wider than `most`: a little smaller when that is enough or when the
+ * lines were broken by hand (never under `least`), else in more lines. Null: a plain box.
+ */
+export function setterOf(o) {
+  if (turned(o) || filled(o) || o.textBox || !(Number(o.fontSize) > 0)) return null
+  const box = boxOf(o), size = Number(o.fontSize), room = Math.max(box.width - 14, 1), were = linesOf(o, room), wide = Math.max(...were.map((row) => wideOf(o, row))) * 1.03
+  return (asked, most = Infinity, least = 0) => {
+    const fits = most / wide, narrow = asked > fits, whole = String(o.text).includes('\n')
+    let scale = narrow && (whole || fits > asked * 0.72) ? Math.max(least, Math.min(asked, fits)) : asked
+    // (one line more than there were, no tower of single words)
+    while (narrow && !whole && scale > least && linesOf({ ...o, fontSize: size * scale }, most * 0.92).length > were.length + 1) scale = Math.max(least, scale * 0.93)
+    // (the room a note keeps around its words is the same in every size: only the rest of it grows)
+    const next = { ...o, fontSize: size * scale, ...(o.textOffset && { textOffset: { x: (Number(o.textOffset.x) || 0) * scale, y: (Number(o.textOffset.y) || 0) * scale } }) }
+    const again = scale > fits * 1.001 && !whole, width = again ? most + 14 : room * scale + 14, rows = again ? linesOf(next, most * 0.92).length : were.length
+    const height = Math.max(1, box.height - 10) * scale + 10 + Math.max(0, rows - were.length) * highOf(next), ink = inkOf(next, { x: 0, y: 0, width, height })
+    return { scale, width: ink.width, height: ink.height, at: (x, y) => ({ x: x - ink.x, y: y - ink.y, width, height }) }
+  }
 }
 const meets = (a, b, pad = 0) => a.x < b.x + b.width + pad && b.x < a.x + a.width + pad && a.y < b.y + b.height + pad && b.y < a.y + a.height + pad
 const across = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width

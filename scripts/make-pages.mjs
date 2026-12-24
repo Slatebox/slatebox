@@ -6,8 +6,10 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { applyPlanToJSON } from 'slateboxjs/operations'
+import { normalizeShapePath } from 'slateboxjs/shapes'
+import { UNKNOWN, paintsAt } from '../web/app/imports/api/common/design/behind.mjs'
 import { loadStarter, pagedPlans, startersFit, wordStarter } from '../web/app/imports/api/common/make/starters.mjs'
-import { layoutWords, lettersBox, pageStill, pageWords } from './design-starters-still.mjs'
+import { contrast, hexRgb, layoutWords, lettersBox, luminance, pageStill, pageWords, placeOf } from './design-starters-still.mjs'
 
 const require = createRequire(new URL('../web/app/package.json', import.meta.url))
 const hasWords = (o) => Boolean(String(o.text ?? '').trim())
@@ -24,9 +26,55 @@ export async function pagesMade(made) {
     return { shape: made.starter.pages.find(({ shape }) => `${shape.id}_page` === id).shape, at: { id, ...place(page), width: page.width, height: page.height }, notes }
   })
 }
-/** The words of a page that stand on other words, that shrank, and that do not fit, in words of their own. */
+/** What a shape paints, as a drawing of its own: its outline in its color. A gradient is not known. */
+function shapeArt(o) {
+  if (o.svgContent) return { svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }
+  const name = o.shape === 'custom' ? 'custom' : String(o.shape ?? 'rectangle').toLowerCase()
+  const fill = o.fillGradient ? 'url(#shade)' : /^#[0-9a-f]{6}$/i.test(o.backgroundColor ?? '') ? o.backgroundColor : 'none'
+  const { d, aspect } = name === 'custom' ? normalizeShapePath(o.vectorPath) : { aspect: 1 }, [w, h] = aspect >= 1 ? [100, 100 / aspect] : [100 * aspect, 100]
+  const mark = name === 'custom' ? `<path d="${d}" fill-rule="${o.fillRule || 'nonzero'}"` : /^(?:ellipse|circle)$/.test(name) ? '<circle cx="50" cy="50" r="50"' : '<rect width="100" height="100"'
+  return { svg: `<svg viewBox="0 0 ${w} ${h}">${mark} fill="${fill}" opacity="${o.opacity ?? 1}"/></svg>`, fit: 'fill' }
+}
+/** The colors of a page at spots of it ([x, y] from its corner), as they are painted under a note: a hex, or null where it is not known. */
+export function colorsAt({ at, notes }, o, spots) {
+  const found = spots.map(() => undefined)
+  for (const under of notes.slice(0, notes.indexOf(o) + 1).reverse()) { // (its own fill too: a sticker)
+    if (!found.includes(undefined)) break
+    const box = placeOf(under), turn = ((Number(under.rotate?.rotationAngle) || 0) * -Math.PI) / 180, open = found.flatMap((color, i) => (color === undefined ? [i] : []))
+    const here = open.map((i) => { const [dx, dy] = [spots[i][0] + at.x - box.x - box.width / 2, spots[i][1] + at.y - box.y - box.height / 2]; return [(dx * Math.cos(turn) - dy * Math.sin(turn)) / box.width + 0.5, (dx * Math.sin(turn) + dy * Math.cos(turn)) / box.height + 0.5] })
+    if (!here.some(([x, y]) => x >= 0 && y >= 0 && x <= 1 && y <= 1)) continue
+    const paints = under.image ? here.map(() => UNKNOWN) : paintsAt(shapeArt(under), box, here)
+    open.forEach((i, k) => { const [x, y] = here[k], paint = paints ? paints[k] : UNKNOWN; if (x >= 0 && y >= 0 && x <= 1 && y <= 1 && paint) found[i] = paint === UNKNOWN ? null : under.artwork?.tokens?.[paint.name] ?? paint.hex ?? null })
+  }
+  return found.map((color) => color ?? null)
+}
+const apart = (a, b) => hexRgb(a).reduce((sum, c, i) => sum + Math.abs(c - hexRgb(b)[i]), 0) > 60
+/**
+ * The lines of a page's words that lie on a color they cannot be read on, or across an edge between two colors, in words of their own.
+ * A headline may cross an edge where it reads on both sides: some are drawn so (titles: true says those too).
+ */
+export function colorFaults({ at, notes }, { titles = false } = {}) {
+  const out = [], largest = Math.max(0, ...notes.filter(hasWords).map((o) => Number(o.fontSize)))
+  for (const o of notes.filter(hasWords)) {
+    const ink = o.fontColor || o.foregroundColor, laid = layoutWords(o), box = placeOf(o), turn = ((Number(o.rotate?.rotationAngle) || 0) * Math.PI) / 180
+    if (!/^#[0-9a-f]{6}$/i.test(ink ?? '')) continue
+    for (const line of laid.lines.filter(({ text }) => text.trim())) {
+      const n = Math.max(6, Math.ceil(line.width / (laid.size * 0.3))), tops = [0.62, 0.34, 0.04]
+      const spots = tops.flatMap((up) => Array.from({ length: n }, (_, i) => {
+        const [x, y] = [line.x + (line.width * (i + 0.5)) / n - box.width / 2, line.baseline - up * laid.size - box.height / 2]
+        return [box.x - at.x + box.width / 2 + x * Math.cos(turn) - y * Math.sin(turn), box.y - at.y + box.height / 2 + x * Math.sin(turn) + y * Math.cos(turn)]
+      }))
+      const under = colorsAt({ at, notes }, o, spots), lost = under.filter((color) => color && contrast(luminance(...hexRgb(ink)), luminance(...hexRgb(color))) < 2)
+      const cut = Array.from({ length: n }, (_, i) => under[i] && under[2 * n + i] && apart(under[i], under[2 * n + i])).filter(Boolean).length
+      if (lost.length > spots.length * 0.05) out.push(`${o.id} “${line.text}” cannot be read on ${[...new Set(lost)].join(' and ')} (${Math.round((lost.length / spots.length) * 100)}% of it)`)
+      else if (cut > n * 0.4 && (titles || o.fontSize < largest * 0.95)) out.push(`${o.id} “${line.text}” lies across an edge of color`)
+    }
+  }
+  return out
+}
+/** The words of a page that stand on other words, that do not fit or leave the page, and that lie on a color they cannot be read on, in words of their own. */
 export function wordFaults({ at, notes }) {
-  const worded = notes.filter(hasWords), out = []
+  const worded = notes.filter(hasWords), out = colorFaults({ at, notes })
   const boxes = new Map(worded.map((o) => [o, lettersBox(o, at)]))
   worded.forEach((o, i) => {
     const box = boxes.get(o), laid = layoutWords(o)

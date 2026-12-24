@@ -7,6 +7,7 @@ import { contrast } from '../web/app/imports/api/common/note-style.mjs'
 import * as studio from 'slateboxjs/design'
 import { DESIGN_ACTIONS, matchDesignAction, runDesignAction, sentencesFor, actionsFor, byHand } from '../web/app/imports/api/common/design/actions.mjs'
 import { boxOf, optionsOf, readPages, readSelected, wordsOf } from '../web/app/imports/api/common/design/pages.mjs'
+import { inkOf } from '../web/app/imports/api/common/design/room.mjs'
 import { refit } from '../web/app/imports/api/common/design/refit.mjs'
 import { DESIGN_FONTS_HERE, back, board, invitation, story } from './fixtures/design-page.mjs'
 
@@ -273,8 +274,11 @@ const madePage = () => {
 }
 test('in another shape the lines of a page still begin under each other, and a drawing in two parts stays one', () => {
   for (const said of ['make it square', 'make it landscape', 'make it an instagram story']) {
-    const nodes = applied(madePage(), does(madePage(), said, { page: 'm' }).out.ops), was = (id) => boxOf(by(madePage(), id)), now = (id) => boxOf(by(nodes, id)), k = by(nodes, 'hours').fontSize / 24.1
-    for (const id of ['head', 'when', 'where']) assert.ok(Math.abs((now(id).x - now('hours').x) - (was(id).x - was('hours').x) * k) < 1.5, `${said}: ${id}`)
+    const nodes = applied(madePage(), does(madePage(), said, { page: 'm' }).out.ops), now = (id) => boxOf(by(nodes, id)), k = by(nodes, 'head').fontSize / 266.8
+    // (small lines are kept as large as can be read, so it is the letters that begin under each other, not the boxes)
+    const left = (list, id) => inkOf(by(list, id)).x
+    for (const id of ['head', 'when', 'where']) assert.ok(Math.abs((left(nodes, id) - left(nodes, 'hours')) - (left(madePage(), id) - left(madePage(), 'hours')) * k) < 1.5, `${said}: ${id}`)
+    assert.ok(by(nodes, 'hours').fontSize >= 24.1 * k - 0.1, said)
     assert.ok(Math.abs(by(nodes, 'head').textOffset.y + 160.7 * k) < 1, `${said}: ${JSON.stringify(by(nodes, 'head').textOffset)}`)
     const by2 = now('big').width / 380
     assert.ok(Math.abs(now('dot').x - now('big').x - 134 * by2) < 1.5 && Math.abs(now('dot').y - now('big').y - 130 * by2) < 1.5, `${said}: the dot left its circle`)

@@ -5,6 +5,7 @@ import { contrast } from '../note-style.mjs'
 import { designDrawingOf } from '../design-art/brief.mjs'
 import { boxOf, kindOf } from './pages.mjs'
 import { UNKNOWN, paintsAt } from './behind.mjs'
+import { inkOf as lettersOf } from './room.mjs'
 
 const palette = (id, name, feel, paper, ink, accent, accent2, soft) => Object.freeze({ id, name, feel, paper, ink, accent, accent2, soft })
 export const PALETTES = Object.freeze([
@@ -192,16 +193,16 @@ function namesUnder(words, box, o) {
 const whole = ({ crop, ...box }) => (crop ? { ...box, width: box.width / crop[2], height: box.height / crop[3], x: box.x - (box.width / crop[2]) * crop[0], y: box.y - (box.height / crop[3]) * crop[1] } : box)
 /**
  * Words that stood where they could be read, and in another shape of the page stand on something they cannot be read on: the color of
- * the page's own that reads there. boxes: where each part is now, [{ id, x, y, width, height }]. → Map of id → color.
+ * the page's own that reads there. boxes: where each part is now, [{ id, x, y, width, height, ink (its letters) }]. → Map of id → color.
  */
 export function readableStill(page, boxes) {
   const { paper, ink, others } = colorsOf(page), out = new Map(), now = new Map(boxes.map((box) => [box.id, box])), then = [], after = []
   for (const o of page.parts) {
     const drawing = designDrawingOf(o), art = o.artwork || o.svgContent ? drawing?.tokens ?? o.artwork?.tokens ?? {} : null, photo = kindOf(o) === 'photo', hex = !art && !photo && painted(o) ? hexOf(o.backgroundColor) : null
     if (kindOf(o) === 'words' && !hex && !o.isLocked && now.has(o.id)) {
-      const was = inkOf(o) ?? ink, on = [[boxOf(o), then], [now.get(o.id), after]].map(([box, layers]) => colorsUnder(box, layers, [paper, paper]))
+      const was = inkOf(o) ?? ink, there = now.get(o.id), on = [[there.ink ? lettersOf(o) : boxOf(o), then], [there.ink ?? there, after]].map(([box, layers]) => colorsUnder(box, layers, [paper, paper]))
       const least = (color, list) => Math.min(...list.map(([one]) => contrast(color, one))), most = (color) => on[1].reduce((sum, [one, , spots]) => sum + (contrast(color, one) >= 3 ? spots ?? 1 : 0), 0)
-      if (on[0]?.length && on[1]?.length && least(was, on[0]) >= 3 && least(was, on[1]) < 3) {
+      if (on[1]?.length && least(was, on[1]) < 3 && (!most(was) || (on[0]?.length && least(was, on[0]) >= 3))) {
         const all = [was, ink, paper, ...others, '#141414', '#ffffff'].filter(Boolean)
         const best = all.find((color) => least(color, on[1]) >= 4.5) ?? all.sort((a, b) => most(b) - most(a) || least(b, on[1]) - least(a, on[1]))[0]
         if (best !== was) out.set(o.id, best)
@@ -209,7 +210,7 @@ export function readableStill(page, boxes) {
     }
     if (!hex && !art && !photo) continue
     const layer = { colors: hex ? [hex] : [], was: hex, note: o, photo, art: art && { svg: o.svgContent ?? o.artwork?.svg, fit: o.artwork?.fit, align: o.artwork?.align, was: art, now: art } }
-    then.push({ ...layer, box: boxOf(o) }); after.push({ ...layer, box: whole(now.get(o.id) ?? boxOf(o)) })
+    then.push({ ...layer, box: boxOf(o) }); after.push({ ...layer, ...(now.get(o.id)?.stretched && { art: { ...layer.art, fit: 'none' } }), box: whole(now.get(o.id) ?? boxOf(o)), ...(now.get(o.id)?.crop && { shows: now.get(o.id) }) })
   }
   return out
 }
@@ -222,7 +223,7 @@ function colorsUnder(box, under, paper) {
     if (!found.includes(null)) break
     if (!meets(one.box, box)) continue
     const here = at.map(([x, y]) => [(x - one.box.x) / one.box.width, (y - one.box.y) / one.box.height])
-    const open = here.map(([x, y], i) => found[i] === null && x >= 0 && y >= 0 && x <= 1 && y <= 1)
+    const open = here.map(([x, y], i) => found[i] === null && x >= 0 && y >= 0 && x <= 1 && y <= 1 && (!one.shows || (at[i][0] >= one.shows.x && at[i][0] <= one.shows.x + one.shows.width && at[i][1] >= one.shows.y && at[i][1] <= one.shows.y + one.shows.height)))
     if (!open.includes(true)) continue
     if (Number(one.note.rotate?.rotationAngle ?? one.note.rotationAngle)) return null
     const paints = one.art ? paintsAt(one.art, one.box, here) : null
