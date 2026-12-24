@@ -34,7 +34,7 @@ export { useLearnMode }
  * `mode`: the page's own useLearnMode (the canvas reads it too, to take a check step's knowledge check); left out, the
  * bar reads it. `check`: the page's useComponentTaking, drawn under the bar on a check step.
  */
-export default function LearnBar({ shareId, top = 12, mode = null, check = null }) {
+export default function LearnBar({ shareId, top = 12, mode = null, check = null, mayEdit = false }) {
   const history = useNavigate()
   const own = useLearnMode(mode ? null : shareId)
   const { projectId, linkKey, answer, setAnswer, place, leave } = mode ?? own
@@ -104,6 +104,8 @@ export default function LearnBar({ shareId, top = 12, mode = null, check = null 
       </Box>
       {place.prev && <ButtonBase aria-label={`Back: ${place.prev.title}`} title={place.prev.title} onClick={() => go(place.prev)} sx={crumb} data-learn-back="">‹ Back</ButtonBase>}
       {place.next && <ButtonBase aria-label={`Next: ${place.next.title}`} title={place.next.title} onClick={() => go(place.next)} sx={{ ...crumb, color: '#2d6cdf', fontWeight: 600 }} data-learn-next="">Next ›</ButtonBase>}
+      {/* Opened as a learner sees it: whoever may edit the slate opens it whole, outside the course. */}
+      {mayEdit && <ButtonBase onClick={() => { rememberLearning(null); window.location.assign(`/canvas/${shareId}${linkKey ? `?p=${encodeURIComponent(linkKey)}` : ''}`) }} sx={{ ...crumb, color: '#2d6cdf' }} data-learn-edit="">Edit slate</ButtonBase>}
       <ButtonBase aria-label="Leave the course" title="Leave the course" onClick={leave} sx={{ ...crumb, px: 0.5 }}><CloseIcon sx={{ fontSize: 16 }} /></ButtonBase>
       <CertificateToast credential={earned} title={answer.course.title} onClose={() => setEarned(null)} />
     </Box>

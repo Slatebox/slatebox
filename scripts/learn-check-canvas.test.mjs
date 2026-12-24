@@ -103,7 +103,7 @@ test('the wiring: the canvas draws the learner\'s view, their moves go to learn.
   const strip = ui('components/learn/CheckBar.jsx')
   for (const marker of ['data-check-submit', 'data-check-again', 'data-check-next', 'data-check-prev', 'onClick={check.submit}', 'onClick={check.again}']) assert.ok(strip.includes(marker), marker)
   const canvas = ui('pages/Canvas.jsx')
-  assert.match(canvas, /const checkTaking = useComponentTaking\(\{ shareId: id, enabled: Boolean\(workshopSlate && !asEmbed\), learnStepKind: learnMode\.place\?\.step\.kind \?\? null,\s*engine: getCheckEngine, passMark: learnMode\.place\?\.step\.passMark \?\? null \}\)/)
+  assert.match(canvas, /const checkTaking = useComponentTaking\(\{ shareId: id, enabled: Boolean\(workshopSlate && !asEmbed\), learnStepKind: learnMode\.place\?\.step\.kind \?\? null,\s*engine: getCheckEngine, passMark: learnMode\.place\?\.step\.passMark \?\? null,[^\n]*\s*(?:\/\/[^\n]*\s*)?onSubmitted: \(\) => \{\s*if \(!checkCopy\.current/)
   assert.match(canvas, /check: checkTaking\.check,/)
   assert.match(canvas, /<LearnBar shareId=\{slate\.current\.shareId \?\? id\} mode=\{learnMode\} check=\{checkTaking\}/)
   // Restated (first load, 2026-12-06): the strip loads when a check is taken (CheckBar is null until then), still

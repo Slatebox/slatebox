@@ -303,7 +303,7 @@ test('refresh runs the access check again and returns only the token', () => {
   const body = source.slice(source.indexOf('methods.collaborators.refresh]'))
   // Restated (growth tick 69, together-signal.test.mjs): the account is read once, for the access check and the together signal
   assert.match(body, /const user = await Meteor\.userAsync\(\)\n\s+const access = await accessFor\(user, ask\)/)
-  assert.match(body, /const ask = askOf\(this\?\.connection, \{ id, guestSecret, shareId, routeKey, readOnly, projectKey \}\)/)
+  assert.match(body, /const ask = askOf\(this\?\.connection, \{ id, guestSecret, shareId, routeKey, readOnly, projectKey, learn \}\)/)
   assert.match(body, /legacy: false/)
   assert.match(app('imports/api/common/constants.js'), /refresh: 'collaborators\.refresh'/)
 })

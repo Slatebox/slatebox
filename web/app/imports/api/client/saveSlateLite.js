@@ -173,7 +173,7 @@ const LEAVE_BACK_MAX = 20000
 export function leaveSaveOf(options) {
   const { slate } = options
   const engine = slate?.v2 ?? slate
-  if (!slate?.saveBase || takenDown(slate)) return null
+  if (!slate?.saveBase || slate.lacksNotes || takenDown(slate)) return null
   const waits = Boolean(engine.hasHeldChanges?.())
   const trading = waits ? heldTrades(engine) : new Set()
   if (waits && !trading.size) return null
@@ -240,6 +240,8 @@ const send = async (options) => {
 }
 
 const saveSlateLiteOnce = (options) => {
+  // A page of a course's knowledge check lacks the notes its board keeps back (Canvas.jsx checkCopy): it is only looked at.
+  if (options.slate?.lacksNotes) return Promise.reject(new Meteor.Error('looked-at-only', 'This slate is open as a knowledge check. Open it to edit to change it.'))
   const answeredNow = onItsWay(options.slate)
   return send(options).finally(answeredNow)
 }

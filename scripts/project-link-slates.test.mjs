@@ -259,9 +259,12 @@ test('the canvas reads the link\'s key from its address, or from the shared cour
 test('the canvas sends the link\'s key to every door: slates.open, the room token and saves', () => {
   const canvas = source('imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /projectKeyRef\.current = canvasProjectKey\(searchparams, recalledLearning\(\)\)/)
-  assert.match(canvas, /Meteor\.callAsync\(CONSTANTS\.methods\.slates\.open, withProjectKey\(\{\s*shareId: id,\s*\}\)\)/)
-  assert.match(between(canvas, 'CONSTANTS.methods.collaborators.init,', 'catch (error)'), /withProjectKey\(\{/)
-  assert.match(canvas, /CONSTANTS\.methods\.collaborators\.refresh, withProjectKey\(\{/)
+  // (fromHere: the link's key, and the course the slate was opened from)
+  assert.match(canvas, /const fromHere = \(input\) => \{\s*const learn = [^\n]+\s*return withProjectKey\(learn \? \{ \.\.\.input, learn \} : input\)\s*\}/)
+  assert.match(canvas, /Meteor\.callAsync\(CONSTANTS\.methods\.slates\.open, fromHere\(\{\s*shareId: id,\s*\}\)\)/)
+  assert.doesNotMatch(canvas, /slates\.open, (?:\[)?\{/)
+  assert.match(between(canvas, 'CONSTANTS.methods.collaborators.init,', 'catch (error)'), /fromHere\(\{/)
+  assert.match(canvas, /CONSTANTS\.methods\.collaborators\.refresh, fromHere\(\{/)
   // the four saves of an open slate (an edit, its picture, the sizes of notes grown to fit their words, what could not be
   // saved before: saveUnsaved) name the link too,
   // and so does the save sent as the page is hidden (leave-save.mjs)

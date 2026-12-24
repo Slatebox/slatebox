@@ -239,7 +239,7 @@ test('the canvas: kept slates open offline, edits are kept while offline, and sa
   // Offline: from the kept copy, its next save measured from what the server last held.
   assert.match(canvas, /await loadSlate\(kept\.slateBase, false, false, true\)/)
   assert.match(canvas, /slate\.current\.saveBase = kept\.saveBase/)
-  assert.match(canvas, /keepWhileOffline\(id, \(\) => slate\.current\)/)
+  assert.match(canvas, /keepWhileOffline\(id, \(\) => \(checkCopy\.current \? null : slate\.current\)\)/)
   assert.match(canvas, /rememberSaved\(id, slate\.current\)/)
   const create = app('imports/api/client/createSlate.js')
   assert.match(create, /if \(!offline\) await ensureDeps\(\)/, 'offline the account never loads: no waiting for it')

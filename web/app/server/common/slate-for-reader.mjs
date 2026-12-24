@@ -20,9 +20,9 @@ const withoutCopies = (options) => {
   return left
 }
 
-export function slateForReader(slate, { canEdit = false, isOwner = false } = {}) {
-  if (!slate || canEdit || isOwner) return slate
-  const hidden = waitingNotes(slate)
+// hidden: the notes this person waits for, where that is known better than from the board alone (learn/check-copy.mjs).
+export function slateForReader(slate, { canEdit = false, isOwner = false, hidden = slate && !canEdit && !isOwner ? waitingNotes(slate) : null } = {}) {
+  if (!slate || !hidden) return slate
   if (!hidden.size) return slate
   const nodes = Array.isArray(slate.nodes) ? slate.nodes : []
   const gone = new Set([...hidden, ...quotingArt(nodes, hidden)])

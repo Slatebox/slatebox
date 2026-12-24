@@ -34,7 +34,8 @@ import useKeptElsewhere from '../common/useKeptElsewhere'
 import { createSettledWriter, fontsSettled, maySettle } from '../../api/common/settled-sizes.mjs'
 import { canvasProjectKey, presentationStateOpts } from '../common/canvasProjectKey.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
-import { recalledLearning } from '../../api/client/learn'
+import { learningFrom, recalledLearning } from '../../api/client/learn'
+import { drawReleased } from '../../api/client/drawReleased'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import {
   drawWaiting, editsOf, keepWhileOffline, keptForGone, keptWords, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
@@ -362,12 +363,23 @@ export default function Canvas() {
   const history = useNavigate()
   const { id, asEmbed } = useParams()
   const [searchparams, setSearchParams] = useSearchParams()
+  const searchParamsRef = React.useRef(searchparams)
+  searchParamsRef.current = searchparams
   // A drive link's key (?p=<key>, or the shared course this tab is taking): slates.open, the relay's
   // room token and saves send it, so a slate in a project shared by its link opens for the link's holder.
   const projectKeyRef = React.useRef(null)
   projectKeyRef.current = canvasProjectKey(searchparams, recalledLearning())
   const mayStartGuest = useMayStartGuest()
   const withProjectKey = (input) => (projectKeyRef.current ? { ...input, projectKey: projectKeyRef.current } : input)
+  // Opening the slate and its live room also say the course it was opened from: a course's knowledge check opens without the
+  // notes its board keeps back, and is only looked at (server/learn/check-copy.mjs).
+  const fromHere = (input) => {
+    const learn = asEmbed ? null : learningFrom(searchParamsRef.current)
+    return withProjectKey(learn ? { ...input, learn } : input)
+  }
+  // What the server said of such a page ({ mayEdit }), and the notes it was given: null for a slate that came whole.
+  const checkCopy = React.useRef(null)
+  const [copyMayEdit, setCopyMayEdit] = React.useState(false)
   const [possibleInitialPrompt, setPossibleInitialPrompt] = React.useState(() =>
     searchparams.get('prompt')
   )
@@ -772,7 +784,7 @@ export default function Canvas() {
   useEffect(() => { here.current = true; return () => { here.current = false } }, [])
   commentsStopped.current = async (slateId) => {
     if (!here.current || !projectKeyRef.current || slate.current?.options?.id !== slateId) return
-    const now = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })).catch(() => undefined)
+    const now = await Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id })).catch(() => undefined)
     if (now === undefined) return
     const rights = commentRights(now)
     if (!rights.canComment && accessLevel.current.isCommentOnly) Object.assign(accessLevel.current, { isCommentOnly: false, isReadOnly: true })
@@ -851,7 +863,7 @@ export default function Canvas() {
     return ppkg
   }
 
-  const mayConverse = (board, isNew = false) => Boolean(Meteor.userId() && !asEmbed && !board.options?.isEmbedded &&
+  const mayConverse = (board, isNew = false) => Boolean(Meteor.userId() && !asEmbed && !checkCopy.current && !board.options?.isEmbedded &&
     (isNew || Meteor.userId() === board.userId || accessLevel.current.isEditable))
 
   const onUpdateNode = (pkg, node) => {
@@ -1142,7 +1154,7 @@ export default function Canvas() {
         try {
           collaboratorDetails = await Meteor.callAsync(
             CONSTANTS.methods.collaborators.init,
-            withProjectKey({
+            fromHere({
               ...asVisitor,
               shareId: slateBase.shareId,
               routeKey: id,
@@ -1223,7 +1235,7 @@ export default function Canvas() {
         const nextToken = roomTokens({
           role: collaboratorDetails.relayRole,
           pass: collaboratorDetails.wsParams?.token ?? null,
-          refresh: (pass) => Meteor.callAsync(CONSTANTS.methods.collaborators.refresh, withProjectKey({
+          refresh: (pass) => Meteor.callAsync(CONSTANTS.methods.collaborators.refresh, fromHere({
             ...asVisitor, shareId: slateBase.shareId, routeKey: id, ...(pass && { pass }),
           })),
           carry: (fresh, pass) => (fresh?.carry && pass ? carryOn({ wsUrl: collaboratorDetails.wsUrl, room: fresh.carry, from: pass, to: fresh.wsParams.token }) : null),
@@ -1232,7 +1244,7 @@ export default function Canvas() {
         // The server says at once when what this person may do here changes (liveSeat.js): the live room asks for a new
         // token (view only, or none), and the page stops or starts editing.
         seatStop.current?.()
-        seatStop.current = asEmbed ? null : followSeat(withProjectKey({ ...asVisitor, shareId: slateBase.shareId, routeKey: id }), (role) => {
+        seatStop.current = asEmbed || checkCopy.current ? null : followSeat(fromHere({ ...asVisitor, shareId: slateBase.shareId, routeKey: id }), (role) => {
           const live = slate.current?.v2?.collab
           const held = live?.getRole?.() ?? null
           if (collaboratorDetails.wsParams && held && (role === 'none' || role !== held)) live.accessChanged?.()?.catch?.(() => { /* the engine asks again before its token runs out */ })
@@ -1240,13 +1252,15 @@ export default function Canvas() {
         })
         const userBaseData = {
           websocketUrl: collaboratorDetails.wsUrl,
-          websocketParams: collaboratorDetails.wsParams,
+          // (a page that lacks notes never joins, whatever this person may do by now)
+          websocketParams: checkCopy.current ? null : collaboratorDetails.wsParams,
           // 'read' or 'write': what the relay lets this socket do in the room.
           websocketRole: collaboratorDetails.relayRole ?? null,
           // A new room token for this slate, the access check run again: the engine asks before
           // its token runs out and when the relay refuses it. Resolves { token, exp } or null.
           refreshWebsocketParams: async () => {
             staysLive(slate.current?.v2?.collab)
+            if (checkCopy.current) return null
             return nextToken()
           },
           ...collaborator.current,
@@ -1401,6 +1415,8 @@ export default function Canvas() {
 
     followSlate(slate.current, cameBack)
     slate.current.nativeConversationRevision = sBase.nativeConversationRevision ?? 0
+    // (saveSlateLite.js refuses such a page's save, whatever asks for one)
+    slate.current.lacksNotes = Boolean(checkCopy.current)
     slate.current.creativeKind = sBase.creative?.model?.kind
     // A first-run slate (methods/first-slate.js): the toolbar's one-time Share label reads it.
     slate.current.firstRun = sBase.options?.firstRun ?? null
@@ -1616,7 +1632,7 @@ export default function Canvas() {
       let isNew = false
       let slateBase = null
       askedAt.current = Date.now()
-      let getSlate = await startWait('open', () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({
+      let getSlate = await startWait('open', () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({
         shareId: id,
       })), opening)
       if (!active) return
@@ -1627,13 +1643,16 @@ export default function Canvas() {
       // slate as it is stored now (others' work made meanwhile stays), then the slate is read again. When they cannot be
       // saved yet they are drawn on it, and the page goes on trying (saveUnsaved, below).
       let drawOn = null
-      if (getSlate?.slateBase && !asEmbed) {
+      checkCopy.current = getSlate?.checkCopy ? { had: new Set(getSlate.slateBase.nodes?.map((node) => node?.options?.id)) } : null
+      setCopyMayEdit(Boolean(getSlate?.checkCopy?.mayEdit))
+      // (what waits here for this slate is saved when it is opened to be edited, never through a page that lacks notes)
+      if (getSlate?.slateBase && !asEmbed && !checkCopy.current) {
         const kept = await sendKept(id, getSlate.slateBase.nativeConversationRevision, {
-          opened: getSlate, open: () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })),
+          opened: getSlate, open: () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id })),
         })
         if (!active) return
         if (kept.sent) {
-          getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id }))
+          getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id }))
           if (!active) return
         } else if (kept.answer) getSlate = kept.answer
         drawOn = kept.waiting ?? null
@@ -1711,7 +1730,7 @@ export default function Canvas() {
 
       setPlainCards(cardsPredateLook(slateBase))
       // Kept on this device as the server holds it, so it opens offline next time (offline-slates.mjs says which).
-      rememberLoaded({ key: id, slateBase, accessLevel: accessLevel.current, requiresTracking, asEmbed, isNew })
+      if (!checkCopy.current) rememberLoaded({ key: id, slateBase, accessLevel: accessLevel.current, requiresTracking, asEmbed, isNew })
       // (a slate opened from a link may wait for its reader in a dialog meanwhile: only a new one has the limit)
       storedNotes.current = isNew ? null : handedOver(slateBase)
       if (drawOn && !isNew) {
@@ -1723,17 +1742,18 @@ export default function Canvas() {
       } else {
         if (wasMadeHere(id)) await startWait('draw', () => loadSlate(slateBase, isNew, requiresTracking), opening)
         else await loadSlate(slateBase, isNew, requiresTracking)
-        if (active && !asEmbed) unsavedDrawn(id, slate.current, slateBase)
+        if (active && !asEmbed && !checkCopy.current) unsavedDrawn(id, slate.current, slateBase)
       }
-      if (active && !isNew) followRoom()
+      if (active && !isNew && !checkCopy.current) followRoom()
     } // prep
 
     // The guest a project's link makes came after the slate had opened for viewing: what they may do now, without a reload.
     // The page stays as it is (what they typed, what is selected); the live room asks for its new token itself (followSeat).
     async function rightsArrived() {
-      const now = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id }))
+      const now = await Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id }))
       if (!active || !slate.current || !now?.accessLevel) return
       const { edit, comment } = CONSTANTS.slateAccessPermissions
+      if (checkCopy.current) { setCopyMayEdit(now.checkCopy ? Boolean(now.checkCopy.mayEdit) : now.accessLevel === edit.id); return }
       const isEditable = now.accessLevel === edit.id
       const isCommentOnly = now.accessLevel === comment.id
       Object.assign(accessLevel.current, { isEditable, isCommentOnly, isReadOnly: !isEditable && !isCommentOnly, accountMayComment: Boolean(now.accountMayComment) })
@@ -1748,8 +1768,8 @@ export default function Canvas() {
     // What the live room holds from before an agent's edit is not what this page goes on with (roomCheck.mjs).
     function followRoom() {
       stopRoomWatch.current?.()
-      if (slate.current) stopRoomWatch.current = watchRoom(id, slate.current, (roomSays) => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id, roomSays })),
-        () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })))
+      if (slate.current) stopRoomWatch.current = watchRoom(id, slate.current, (roomSays) => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, roomSays })),
+        () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id })))
     }
 
     // No connection: the slate opens from the copy kept on this device, if there is one. Sharing and
@@ -1815,7 +1835,7 @@ export default function Canvas() {
   }, [])
 
   // While the server cannot be reached, what this page holds is kept on this device (offlineCanvas.js).
-  useEffect(() => (asEmbed ? undefined : keepWhileOffline(id, () => slate.current)), [id])
+  useEffect(() => (asEmbed ? undefined : keepWhileOffline(id, () => (checkCopy.current ? null : slate.current))), [id])
   // What did not reach the server is saved as soon as it can be, for as long as the page is open.
   const noticeWays = { show: setGlobalMessage, open: (shareId) => history(`/canvas/${shareId}`) }
   useEffect(() => (asEmbed ? undefined : saveUnsaved(id, {
@@ -1826,8 +1846,8 @@ export default function Canvas() {
         ...visitor.current })
       rememberSaved(id, slate.current)
     },
-    look: () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })),
-    mayWrite: () => !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly,
+    look: () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id })),
+    mayWrite: () => !checkCopy.current && !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly,
     tell: (what, entries, more) => setGlobalMessage(unsavedNotice(what, { key: id, entries, ...more, ...noticeWays })),
     // someone who only viewed or commented: the server opens nothing for them now (or it is in the trash)
     onGone: (now) => {
@@ -1860,8 +1880,9 @@ export default function Canvas() {
       slate.current?.v2?.clearSelection?.()
       setNativeBoard((board) => board && { ...board, canConverse: false })
     },
-    // opened to look at or comment on, by the slate's own sharing (a workshop's visitor joins its board instead)
-    mayReturn: () => grantedReadOnly.current || Boolean(accessLevel.current?.isCommentOnly),
+    // opened to look at or comment on, by the slate's own sharing (a workshop's visitor joins its board instead; a check
+    // step's page holds the learner's own board and is never drawn from the slate)
+    mayReturn: () => !checkCopy.current && (grantedReadOnly.current || Boolean(accessLevel.current?.isCommentOnly)),
     // the slate as the server holds it, drawn over what the page has: the view stays where it is, undo starts from it
     redraw: async (stored) => {
       const engine = slate.current.v2 ?? slate.current
@@ -1870,6 +1891,7 @@ export default function Canvas() {
     },
     // they may edit it, again or from now on: as the slate would open now (it was read again and drawn just before)
     onBack: (now, { first = false } = {}) => {
+      if (checkCopy.current) { setCopyMayEdit(true); return }
       Object.assign(accessLevel.current, { isEditable: true, isCommentOnly: false, isReadOnly: false })
       grantedReadOnly.current = false
       if (first && slate.current?.options?.ai) setAIContext({ ...slate.current.options.ai })
@@ -2052,7 +2074,7 @@ export default function Canvas() {
   const rooms = React.useRef({})
   const avoidFor = React.useCallback(boardId => () => Object.entries(rooms.current).filter(([other, box]) => other !== boardId && box).map(([, box]) => box), [])
   const boardOptions = boardId => ({ engine: workshopSlate && boardId ? slate.current?.v2 : null, shareId: id, enabled: Boolean(workshopSlate && boardId),
-    embedded: Boolean(asEmbed), guestAdmitted: guestEditLink === id, boardId: boardId ?? 'main', serial, avoid: avoidFor(boardId), frames: boardId === framer, plainCards,
+    embedded: Boolean(asEmbed || checkCopy.current), guestAdmitted: guestEditLink === id, boardId: boardId ?? 'main', serial, avoid: avoidFor(boardId), frames: boardId === framer, plainCards,
     // A builder slate of the shared library shows its board's rule controls at all times; any other, on a selected board.
     controls: nativeBoard?.library?.mode === 'build' ? 'always' : 'selected',
     // The slate's owner hosts its boards: a poll whose shares show to the host only shows them to them.
@@ -2064,11 +2086,18 @@ export default function Canvas() {
   // The canvas's engine, for the check's delight effects (a ripple as a chip lands, a glow on a right answer).
   const getCheckEngine = React.useCallback(() => slate.current?.v2 ?? null, [])
   const checkTaking = useComponentTaking({ shareId: id, enabled: Boolean(workshopSlate && !asEmbed), learnStepKind: learnMode.place?.step.kind ?? null,
-    engine: getCheckEngine, passMark: learnMode.place?.step.passMark ?? null })
+    engine: getCheckEngine, passMark: learnMode.place?.step.passMark ?? null,
+    // answered: the notes the board kept back come now, for this learner's page
+    onSubmitted: () => {
+      if (!checkCopy.current || !slate.current) return
+      Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id }))
+        .then((now) => (now?.slateBase && checkCopy.current && slate.current ? drawReleased(slate.current, now.slateBase, checkCopy.current.had) : null))
+        .catch((error) => console.warn('The notes of this check come when it is opened again.', error?.reason ?? error)) // eslint-disable-line no-console
+    } })
   const workshop = useWorkshopOnCanvas({
     ...boardOptions('main'),
     check: checkTaking.check,
-    engine: workshopSlate ? slate.current?.v2 : null, shareId: id, enabled: workshopSlate, embedded: Boolean(asEmbed),
+    engine: workshopSlate ? slate.current?.v2 : null, shareId: id, enabled: workshopSlate, embedded: Boolean(asEmbed || checkCopy.current),
     guestAdmitted: guestEditLink === id, namesSlate: workshopTitled,
     // The place is saved with the slate's next save, so notes put beside the workshop stay beside it.
     origin: nativeBoard?.options?.workshopOrigin, onPlaced: origin => { if (slate.current) slate.current.workshopOrigin = origin },
@@ -2174,7 +2203,7 @@ export default function Canvas() {
     let active = true
     const timer = setTimeout(async () => {
       let found
-      try { found = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })) } catch { return }
+      try { found = await Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id })) } catch { return }
       if (!active || found?.slateBase) return
       await wordsKept(id)
       if (active) leaveWithoutAccess()
@@ -2743,7 +2772,7 @@ export default function Canvas() {
             </Beside>
             {/* Learn mode (?learn=<projectId>): the course bar, "Step 4 of 18", Back and Next, under the trail when it shows. */}
             {boardLoaded && !asEmbed && !overlayKind && slate.current && learnMode.projectId && (
-              <React.Suspense fallback={null}><LearnBar shareId={slate.current.shareId ?? id} mode={learnMode} check={checkTaking} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
+              <React.Suspense fallback={null}><LearnBar shareId={slate.current.shareId ?? id} mode={learnMode} check={checkTaking} mayEdit={copyMayEdit} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
             {/* A knowledge check opened outside a course (by someone who cannot edit it): its strip, where the course bar would be. */}
             {boardLoaded && !asEmbed && !overlayKind && slate.current && !learnMode.place && checkTaking?.taking && (
@@ -3088,7 +3117,7 @@ export default function Canvas() {
             onDialogClosed={(e) => {
               setSnapshotOpen(false)
             }}
-            mayEdit={async () => (await Meteor.applyAsync(CONSTANTS.methods.slates.open, [withProjectKey({ shareId: id })],
+            mayEdit={async () => (await Meteor.applyAsync(CONSTANTS.methods.slates.open, [fromHere({ shareId: id })],
               { noRetry: true, returnServerResultPromise: true }))?.accessLevel === CONSTANTS.slateAccessPermissions.edit.id}
             onRestored={() => {
               contextuallySetSlate(slate.current)

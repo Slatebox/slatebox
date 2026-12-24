@@ -12,15 +12,20 @@ import { resolvePresentationSlate } from '../methods/creative-slates'
 import { followReader } from '../common/outside-names-meteor'
 import { AgentSlateControls, suggestions } from './suggestions-meteor'
 import { publicAction, readerOf, shownTo } from './suggestions.mjs'
+import { suggestedForReader } from '../common/slate-for-reader.mjs'
+import { checkCopies } from '../learn/check-copy-meteor.js'
 
 const COLLECTION = 'agentSuggestions'
 export const CONTROLS_ID = 'controls'
 
 async function read(shareId, userId) {
-  const slate = (await resolvePresentationSlate(shareId, userId))?.slateBase
+  const access = await resolvePresentationSlate(shareId, userId)
+  const slate = access?.slateBase
   if (!slate?._id) return null
   const [all, set, mine, reader] = await Promise.all([suggestions.list(slate._id), suggestions.controlsOf(slate._id), suggestions.agentsOf(slate._id, userId), readerOf(suggestions, slate, userId)])
-  const actions = await reader.actions(shownTo(all, userId))
+  // (a course's knowledge check: nothing suggested on a note this person still waits for)
+  const { slate: seen } = await checkCopies.open(slate, userId ? await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1 } }) : null, { canEdit: Boolean(access.canEdit) })
+  const actions = (await reader.actions(shownTo(all, userId))).map((action) => suggestedForReader(seen, action))
   const controls = reader.controls(set)
   const editDirectly = editDirectlyEnabled(Meteor.settings)
   return {

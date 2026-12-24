@@ -22,6 +22,8 @@ export function rememberLearning(value) {
 export function recalledLearning() {
   try { return JSON.parse(sessionStorage.getItem(LEARN_KEY) || 'null') } catch { return null }
 }
+/** The course this page's slate was opened from: the address's, else the one kept for this tab. */
+export const learningFrom = (params) => params.get('learn') || recalledLearning()?.projectId || null
 /** The address that opens a step's slate in learn mode. */
 export const learnPath = (shareId, projectId) => `/canvas/${shareId}?learn=${encodeURIComponent(projectId)}`
 

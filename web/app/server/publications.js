@@ -39,6 +39,7 @@ import { publishShownComments, SAVED_EDIT } from './common/outside-names.mjs'
 import { chatReader, commentsReader, followReader } from './common/outside-names-meteor'
 import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS } from './common/slate-people.mjs'
 import { cleanProjectKey } from '../imports/api/common/project-link-key.mjs'
+import { checkCopies } from './learn/check-copy-meteor.js'
 
 // Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
 // every selector has an index (server/indexes): scripts/publication-bounds.test.mjs and
@@ -283,7 +284,11 @@ Meteor.publish(CONSTANTS.publications.comments, async function (filter) {
   const query = { slateId: filter.slateId }
   if (filter.nodeId) query.nodeId = filter.nodeId
   const cursor = Comments.find(query, { sort: { timestamp: -1 }, limit: publicationLimit('comments', filter.limit) })
-  return publishShownComments(this, { name: 'comments', cursor, follow: (again) => followReader(this, slate, commentsReader, again) })
+  // A course's knowledge check: no comment on a note this person still waits for (learn/check-copy.mjs), asked as the page opens.
+  const boards = slate.projectId ? await Slates.findOneAsync({ _id: slate._id }, { fields: { creative: 1, boards: 1, projectId: 1 } }) : null
+  const held = boards && await checkCopies.hiddenFrom(boards, await Meteor.users.findOneAsync(this.userId ?? '', { fields: { isAnonymous: 1 } }), { canEdit: () => canEditSlate(this.userId, slate, byLink) })
+  return publishShownComments(this, { name: 'comments', cursor, follow: (again) => followReader(this, slate, commentsReader, again),
+    ...(held && { mayShow: (row) => !held.has(row.nodeId) }) })
 })
 
 Meteor.publish(

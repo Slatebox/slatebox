@@ -6,6 +6,7 @@ import { MongoInternals } from 'meteor/mongo'
 import { GuestViews, Permissions, ProjectAccess, ProjectArrivals, Projects, SlateAccess, SlateApiTokens, Slates } from '../../imports/api/common/models'
 import { slateOpenStores } from '../methods/slates'
 import { slateProjectRoleOf } from '../projects/access-meteor.js'
+import { checkCopies } from '../learn/check-copy-meteor.js'
 import { relayAccess, RELAY_CODES } from './relay-access.mjs'
 import { createRelayControl } from './relay-control.mjs'
 import { createSeatPrints } from './relay-seat-prints.mjs'
@@ -19,6 +20,8 @@ export const relayStores = {
   ...slateOpenStores,
   access: SlateAccess.rawCollection(),
   guestViews: GuestViews.rawCollection(),
+  // a course's knowledge check: no seat for someone who still answers it (learn/check-copy.mjs)
+  checkCopies,
 }
 
 const NO_ACCESS = Object.freeze({ code: RELAY_CODES.noAccess })

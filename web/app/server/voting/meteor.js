@@ -13,6 +13,7 @@ import { Random } from 'meteor/random'
 import { Slates } from '../../imports/api/common/models'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { canCommentSlate } from '../common/slate-access'
+import { checkCopies } from '../learn/check-copy-meteor.js'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { createVoting } from './core.mjs'
 import { createVoteFeed } from './feed.mjs'
@@ -44,7 +45,9 @@ async function accessOf(shareId, userId) {
   const canVote = Boolean(userId && (canRun || (await canCommentSlate(userId, slate, { inPage: true }))))
   // asking the Slatebox agent takes a right of one's own: by a project's link alone the page doesn't offer it
   const canAsk = canRun && Boolean((await resolvePresentationSlate(shareId, userId))?.canEdit)
-  return { slateId: slate._id, canVote, canRun, canAsk }
+  // (a course's knowledge check: a note this person still waits for is not in the results, as votes.get leaves it out)
+  const held = await checkCopies.hiddenFrom(slate, userId ? await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1 } }) : null, { canEdit: canRun })
+  return { slateId: slate._id, canVote, canRun, canAsk, held }
 }
 
 // The notes' ids and words, and the board cards, only (after the reveal): never the whole slate.
@@ -65,11 +68,16 @@ Meteor.publish('votes.forSlate', async function (shareId) {
     else if (shown !== json) this.changed(VIEWS, shareId, row)
     shown = json
   }
+  let held = null
   const feed = createVoteFeed({
     userId: this.userId,
-    access: () => accessOf(shareId, this.userId),
+    access: async () => {
+      const who = await accessOf(shareId, this.userId)
+      held = who?.held ?? null
+      return who
+    },
     readVotes: (slateId) => voting.read(slateId),
-    readNotes: notesOf,
+    readNotes: async (slateId) => (await notesOf(slateId)).filter((node) => !held?.has(node.options.id)),
     send,
     onError: (error) => console.error('[votes] publication', error?.message), // eslint-disable-line no-console
   })

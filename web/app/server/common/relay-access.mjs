@@ -23,6 +23,8 @@ export const RELAY_CODES = Object.freeze({
   notFound: 'slate-not-found',
   // The slate exists and this person may not open it.
   noAccess: 'no-access',
+  // A course's knowledge check this person still answers: the room carries the notes their page was not given.
+  answerFirst: 'answer-first',
 })
 
 const isKey = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
@@ -34,9 +36,10 @@ const isKey = (value) => typeof value === 'string' && value.length > 0 && value.
  * admission). readOnly: the caller asks for read only (a slate's picture never edits).
  * projectKey: a drive link's key the canvas was opened with (?p=<key>). inPage: a person's own page asks, so the project link
  * they came by before counts too (projects/arrivals.mjs); a token's seat (relay-live.mjs) never says so.
+ * learn: the course the page was opened from (?learn=<projectId>).
  * Returns { code, role?, room?, slateId?, until? } (until: when a protected link ends, ms).
  */
-export async function relayAccess(stores, { user, shareId, routeKey, visitor, readOnly = false, projectKey = null, inPage = false } = {}) {
+export async function relayAccess(stores, { user, shareId, routeKey, visitor, readOnly = false, projectKey = null, inPage = false, learn = null } = {}) {
   const key = isKey(routeKey) ? routeKey : isKey(shareId) ? shareId : null
   if (!key) return { code: RELAY_CODES.invalidSlate }
   const opened = await openSlateRole(stores, key, user || null, { projectKey, inPage })
@@ -45,6 +48,7 @@ export async function relayAccess(stores, { user, shareId, routeKey, visitor, re
   const { slate } = opened
   // An address and a share id that name two different slates are refused, not mixed.
   if (isKey(shareId) && isKey(routeKey) && shareId !== slate.shareId) return { code: RELAY_CODES.noAccess }
+  if (stores.checkCopies && await stores.checkCopies.hiddenFrom(slate, user || null, { canEdit: opened.accessLevel === 'EDIT', learn: isKey(learn) ? learn : null })) return { code: RELAY_CODES.answerFirst }
   // The engine joins the room named by the slate's options.id (compat-facade collab.init({ roomName: options.id })),
   // which is not the Mongo _id; a slate saved without one falls back to its _id.
   const room = String(slate.options?.id || slate._id)

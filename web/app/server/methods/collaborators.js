@@ -24,7 +24,7 @@ import { slateLive } from '../teams/from-slate-meteor'
 const text = (value) => (typeof value === 'string' && value.length > 0 && value.length <= 128 ? value : undefined)
 
 // What the caller asks to join, and as whom: what relayAccess is asked now, and again while they are there (relay-seats.mjs).
-const askOf = (connection, { id, guestSecret, shareId, routeKey, readOnly, projectKey } = {}) => ({
+const askOf = (connection, { id, guestSecret, shareId, routeKey, readOnly, projectKey, learn } = {}) => ({
   userId: Meteor.userId() || null,
   // the session it was asked in: signed out, here or everywhere, and the seat is over
   login: (Meteor.userId() && connection && Accounts._getLoginToken?.(connection.id)) || null, // eslint-disable-line no-underscore-dangle
@@ -35,11 +35,13 @@ const askOf = (connection, { id, guestSecret, shareId, routeKey, readOnly, proje
   readOnly: readOnly === true,
   // a drive link's key the canvas was opened with (?p=<key>; server/projects)
   projectKey: text(projectKey) || null,
+  // the course it was opened from (?learn=<projectId>)
+  ...(text(learn) && { learn }),
   // a page's own connection: the project link they came by counts too, now and whenever the seat is asked again
   inPage: true,
 })
-const accessFor = (user, { shareId, routeKey, visitor, readOnly, projectKey, inPage }) =>
-  relayAccess(relayStores, { user: user || null, shareId, routeKey, visitor, readOnly, projectKey, inPage })
+const accessFor = (user, { shareId, routeKey, visitor, readOnly, projectKey, inPage, learn }) =>
+  relayAccess(relayStores, { user: user || null, shareId, routeKey, visitor, readOnly, projectKey, inPage, learn })
 // The canvas renews its token every minute (relay-token.mjs). A slate's picture, of which a page shows many and none
 // writes, keeps its token to the end; its seat is watched as any other (relay-seats.mjs).
 const shortFor = (ask) => (ask.readOnly ? null : RELAY_TOKEN_SHORT_SECONDS)
@@ -69,8 +71,8 @@ const namelessIn = (orgId) => Meteor.users.find(
 
 const method = {}
 // A token is a credential: neither method logs its answer.
-method[CONSTANTS.methods.collaborators.init] = async function init({ id, guestSecret, shareId, routeKey, readOnly, projectKey } = {}) {
-  const ask = askOf(this?.connection, { id, guestSecret, shareId, routeKey, readOnly, projectKey })
+method[CONSTANTS.methods.collaborators.init] = async function init({ id, guestSecret, shareId, routeKey, readOnly, projectKey, learn } = {}) {
+  const ask = askOf(this?.connection, { id, guestSecret, shareId, routeKey, readOnly, projectKey, learn })
   const user = await Meteor.userAsync()
   const access = await accessFor(user, ask)
   const slate = access?.slateId ? await Slates.findOneAsync({ _id: access.slateId }, { fields: { userId: 1, orgId: 1 } }) : null
@@ -94,8 +96,8 @@ method[CONSTANTS.methods.collaborators.init] = async function init({ id, guestSe
 // A fresh room token for the same slate, the access check run again (the engine asks before its
 // token runs out and when the relay refuses it). Only the token: no legacy credential. `pass`: the token the page
 // holds; its connection carries on with the new one.
-method[CONSTANTS.methods.collaborators.refresh] = async function refresh({ id, guestSecret, shareId, routeKey, readOnly, projectKey, pass } = {}) {
-  const ask = askOf(this?.connection, { id, guestSecret, shareId, routeKey, readOnly, projectKey })
+method[CONSTANTS.methods.collaborators.refresh] = async function refresh({ id, guestSecret, shareId, routeKey, readOnly, projectKey, pass, learn } = {}) {
+  const ask = askOf(this?.connection, { id, guestSecret, shareId, routeKey, readOnly, projectKey, learn })
   const user = await Meteor.userAsync()
   const access = await accessFor(user, ask)
   const wsParams = relayParams({ settings: Meteor.settings, access, legacy: false, short: shortFor(ask) })
@@ -123,14 +125,14 @@ Meteor.methods(method)
 // What the caller may do in a slate's live room now, and from the moment it changes: one document, { role: 'write' |
 // 'read' | 'none' | 'new' (no such slate yet) }. The canvas follows it, so it stops or starts editing without waiting for a save to be answered.
 Meteor.publish(CONSTANTS.publications.collaborators.seat, async function seat(asked) {
-  const { id, guestSecret, shareId, routeKey, projectKey } = asked && typeof asked === 'object' ? asked : {}
+  const { id, guestSecret, shareId, routeKey, projectKey, learn } = asked && typeof asked === 'object' ? asked : {}
   const key = text(shareId)
   if (!key) { this.ready(); return }
   let shown = false
   let stopped = false
   let stop = null
   this.onStop(() => { stopped = true; stop?.() })
-  stop = await relaySeats.page(askOf(this.connection, { id, guestSecret, shareId, routeKey, projectKey }), (role) => {
+  stop = await relaySeats.page(askOf(this.connection, { id, guestSecret, shareId, routeKey, projectKey, learn }), (role) => {
     if (stopped) return
     if (shown) this.changed('liveSeats', key, { role })
     else this.added('liveSeats', key, { role })

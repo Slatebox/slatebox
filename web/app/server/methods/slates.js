@@ -48,6 +48,7 @@ import { deletedSlates } from '../deleted-slates/meteor'
 import { createShareIdGenerator } from './share-id.mjs'
 import { rowForCard } from '../common/slate-for-reader.mjs'
 import { searchForReader } from '../common/search-for-reader.mjs'
+import { checkCopies } from '../learn/check-copy-meteor.js'
 
 // Where published board pictures are served from: the instance itself when self-hosted.
 export const embedViewerOrigin = () =>
@@ -83,6 +84,8 @@ export const slateOpenStores = {
   // last term's class: its slates open read-only for everyone (projects/project-access.mjs slateInArchive)
   inArchive: slateInArchive,
 }
+
+const text = (value) => (typeof value === 'string' && value.length > 0 && value.length <= 128 ? value : null)
 
 const method = {}
 
@@ -178,7 +181,13 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
 // (makers-words.mjs: the words its maker started from are not a viewer's).
 method[CONSTANTS.methods.slates.open] = async opts => {
   const user = await Meteor.userAsync()
-  const answer = await getSlatesForUser(opts, user, { inPage: true })
+  let answer = await getSlatesForUser(opts, user, { inPage: true })
+  // A course's knowledge check: a page that takes it gets the slate without the notes its board keeps back, and changes
+  // nothing on it (learn/check-copy.mjs). opts.learn: the course it was opened from.
+  if (opts?.shareId && answer?.slateBase) {
+    const { slate, copy } = await checkCopies.open(answer.slateBase, user, { canEdit: answer.accessLevel === 'EDIT', learn: text(opts.learn) })
+    if (copy) answer = { ...answer, slateBase: slate, checkCopy: copy, ...(copy.mayEdit && { accessLevel: 'COMMENT' }) }
+  }
   // A page that has it open asks which of the values its live room drew an agent's edit had replaced (replaced-values.mjs):
   // the same rule for who may ask, and only what is stored now for an answer.
   if (opts?.roomSays !== undefined) return answer?.slateBase ? { stored: await replacedValues.storedInstead(answer.slateBase, opts.roomSays) } : null
