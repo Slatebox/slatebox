@@ -5,7 +5,7 @@
 html[data-sb-solid] .sb-solid-host { pointer-events: auto; }
 /* The cards come once the camera rests, and are gone before it moves again. */
 .sb-solid-stage > :not(.sb-solid-host) { pointer-events: auto; animation: sb-solid-in 140ms ease-out; }
-/* Just after a note was pressed its card may be under the finger: the second press is the note's (secondTap.mjs). */
+/* Just after a note was pressed its card may be under the finger: the second press there is the note's, and the card takes none (secondTap.mjs). */
 .sb-solid-stage[data-tapped] > :is(.sb-solid-side-card, .sb-solid-foot) { pointer-events: none; }
 @keyframes sb-solid-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sb-solid-stage > :not(.sb-solid-host) { animation: none; } }

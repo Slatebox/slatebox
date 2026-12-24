@@ -14,7 +14,7 @@ import '../stylebar/bar.css'
 import './solid.css'
 import { carryOut, solidEngine } from './here.mjs'
 import { openSession } from './solidSession.mjs'
-import { letSecondTapThrough } from './secondTap.mjs'
+import { letSecondTapThrough, pressed } from './secondTap.mjs'
 import { gridOn, keepGrid } from './gridKept.mjs'
 import SolidCard from './SolidCard'
 import SolidSize, { SizeSheet } from './SolidSize'
@@ -166,7 +166,7 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
     onShow={showNotes} onPlan={edit} onSize={() => setOpen('size')} onDownload={() => { setOpen(null); setOutput('solids') }} />
 
   return (
-    <div className="sb-solid-stage" ref={stage} tabIndex={-1} data-settled={settled ? '' : undefined} data-phone={phone ? '' : undefined} data-card={settled && cardView && !open ? '' : undefined} onKeyDown={keys}>
+    <div className="sb-solid-stage" ref={stage} tabIndex={-1} data-settled={settled ? '' : undefined} data-phone={phone ? '' : undefined} data-card={settled && cardView && !open ? '' : undefined} onKeyDown={keys} onPointerDownCapture={(event) => pressed(event.currentTarget, event)}>
       <div ref={host} className="sb-solid-host" />
       {slate.shareId && settled && !picture && <SolidSuggestions shareId={slate.shareId} onList={suggest} decide={decide} />}
       {picture && <SolidPicture engine={solidEngine()} slate={() => session.current?.slate()} shown={() => session.current?.onScreen()} view={angle} known={known} onKnown={setKnown} chosen={chosen}

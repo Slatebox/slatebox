@@ -107,18 +107,21 @@ test('on a phone, tapped twice: over the keyboard to come, and the finger does n
   assert.deepEqual(broke, [])
 })
 
-test('a second tap that lands on the card the first one brought up is the note’s, and moves nothing on the card', { timeout: 120000, skip: !chromium && 'playwright is not installed' }, async (t) => {
-  const { page, broke } = await open(t, { width: 390, height: 780, touch: true, calm: true })
-  // The stage as SolidStage has it: the view, and the note's card at a phone's foot once a note is chosen.
+/** The stage as SolidStage has it: the view, and the note's card at a phone's foot once a note is chosen. */
+async function withCard(t, calm) {
+  const { page, broke } = await open(t, { width: 390, height: 780, touch: true, calm })
   await page.addStyleTag({ url: '/app/imports/ui/components/solid/solid.css' })
   await page.evaluate(async () => {
-    const { letSecondTapThrough } = await import('/app/imports/ui/components/solid/secondTap.mjs'), host = document.getElementById('solid'), stage = document.createElement('div')
+    const { letSecondTapThrough, pressed } = await import('/app/imports/ui/components/solid/secondTap.mjs'), host = document.getElementById('solid'), stage = document.createElement('div')
     stage.className = 'sb-solid-stage'
     stage.dataset.phone = ''
     host.replaceWith(stage)
     host.className = 'sb-solid-host'
     stage.append(host)
+    stage.addEventListener('pointerdown', (event) => pressed(stage, event), true)
+    window.picked = []
     window.chosen = (ids) => {
+      window.picked.push(ids.join())
       if (ids.length) letSecondTapThrough(stage)
       document.querySelector('.sb-solid-foot')?.remove()
       if (ids.length) requestAnimationFrame(() => stage.insertAdjacentHTML('beforeend', '<div class="sb-solid-foot" style="left:0;right:0;padding:0;height:600px"><input type="range" min="0" max="120" value="40" style="width:100%;height:100%;margin:0" /></div>'))
@@ -126,22 +129,38 @@ test('a second tap that lands on the card the first one brought up is the note�
   })
   const slider = () => page.evaluate(() => { const box = document.querySelector('.sb-solid-foot input')?.getBoundingClientRect(); return box && { value: document.querySelector('.sb-solid-foot input').value, left: box.left, top: box.top, right: box.right, bottom: box.bottom } })
   await page.evaluate(() => window.solid())
-  // One after the other as a slow hand taps, and not on the same pixel.
-  for (const [wait, off] of [[90, 0], [200, 6], [400, 16]]) {
-    const spot = await find(page, 'raised')
+  return { page, broke, slider }
+}
+
+test('a second tap that lands on the card the first one brought up is the note’s, and moves nothing on the card', { timeout: 120000, skip: !chromium && 'playwright is not installed' }, async (t) => {
+  // One after the other as a slow hand taps, and not on the same pixel. With less motion and without.
+  for (const [wait, off, calm] of [[90, 0, true], [90, 0, false], [200, 6, true], [400, 16, false]]) {
+    const { page, broke, slider } = await withCard(t, calm), when = `after ${wait} ms${calm ? ', with less motion' : ''}`, spot = await find(page, 'raised')
     await page.touchscreen.tap(spot.x, spot.y)
     await page.waitForTimeout(wait)
     const under = await slider()
     assert.ok(under && under.left < spot.x && under.right > spot.x + off && under.top < spot.y && under.bottom > spot.y, 'the card is over the note: ' + JSON.stringify([under, spot]))
     await page.touchscreen.tap(spot.x + off, spot.y)
-    assert.equal((await slider()).value, '40', `the slider after ${wait} ms`)
+    assert.equal((await slider()).value, '40', `the slider ${when}`)
     await page.waitForFunction(() => window.left === 1, null, { timeout: 10000 })
-    assert.equal((await now(page, 'raised')).text, 'raised', `its words are open after ${wait} ms`)
-    await page.evaluate(() => { document.querySelector('.sb-inline-editor')?.blur(); document.querySelector('.sb-solid-foot')?.remove() })
-    await page.evaluate(() => window.solid())
+    await page.waitForTimeout(400)
+    assert.equal((await now(page, 'raised')).text, 'raised', `its words are open ${when}`)
+    assert.deepEqual(broke, [])
   }
+  const { page, broke, slider } = await withCard(t, true)
+  // A quick press somewhere else on the card is nobody's: not the card's, and not that of a note behind it.
+  const spot = await find(page, 'raised'), behind = await find(page, 'locked')
+  await page.evaluate(() => { window.picked = [] })
+  await page.touchscreen.tap(spot.x, spot.y)
+  await page.waitForTimeout(120)
+  const card = await slider()
+  assert.ok(Math.hypot(behind.x - spot.x, behind.y - spot.y) > 40 && behind.x > card.left && behind.x < card.right && behind.y > card.top && behind.y < card.bottom, 'another note is behind the card: ' + JSON.stringify([behind, spot, card]))
+  await page.touchscreen.tap(behind.x, behind.y)
+  await page.waitForTimeout(500)
+  assert.deepEqual([await page.evaluate(() => window.picked), (await slider()).value, await page.evaluate(() => window.left)], [['raised'], '40', 0])
+  await page.evaluate(() => { window.session.select([]); document.querySelector('.sb-solid-foot')?.remove() })
+  await page.waitForTimeout(600)
   // One tap alone: the keyboard has the card at once, a finger a moment later.
-  const spot = await find(page, 'raised')
   await page.touchscreen.tap(spot.x, spot.y)
   await page.waitForSelector('.sb-solid-foot')
   await page.focus('.sb-solid-foot input')

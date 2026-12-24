@@ -101,7 +101,8 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
   const place = (frame) => { v2.canvas.viewbox(frame.x, frame.y, frame.width, frame.height); v2.frameViewChanged?.() }
   /** While 3D glides to a note, a press on it does not take the keyboard from the note's words (a finger's tap sends a mouse press after it). */
   const PRESSES = ['pointerdown', 'mousedown', 'wheel'], pass = (event) => { event.preventDefault(); event.stopPropagation() }
-  const holdKeyboard = () => { for (const type of PRESSES) host.addEventListener(type, pass, { capture: true, passive: false }) }
+  // (with less motion the page is 2D before that press comes, and solid.css then lets it through to the canvas)
+  const holdKeyboard = () => { host.style.pointerEvents = 'auto'; for (const type of PRESSES) host.addEventListener(type, pass, { capture: true, passive: false }) }
   const view = mount(host, {
     get slate() { return seen ? seen.shown : shownAs(live.get()) },
     get readOnly() { return !editable || Boolean(seen) },
@@ -318,6 +319,7 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
       clearTimeout(kept)
       watch?.disconnect()
       for (const type of PRESSES) host.removeEventListener(type, pass, true)
+      host.style.pointerEvents = ''
       if (typeof stopUndo === 'function') stopUndo()
       stopHidden()
       tell({ view: '2d', drag: null }, true)
