@@ -9,6 +9,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import { INK_COLORS, INK_SIZES, INK_TOOL_NAMES, inkDefaults, inkToolLabel, tidyInkMessage } from './ink-choices.mjs'
 import './ink.css'
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import { useCornerReserve } from '../../../api/client/corner-reserve.mjs'
 
 const EraserIcon = () => (
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden focusable="false">
@@ -27,6 +28,7 @@ const ICONS = { pen: <DrawIcon />, highlighter: <BorderColorIcon />, eraser: <Er
  */
 export default function InkTools({ engine, current, phone = false, open: openWanted = false, onClosed }) {
   const [told, setTold] = React.useState('')
+  const reserve = useCornerReserve()
   // The last color and size each tool was used with, for when it is picked again.
   const kept = React.useRef({ pen: inkDefaults('pen'), highlighter: inkDefaults('highlighter'), eraser: inkDefaults('eraser') })
   const on = Boolean(current)
@@ -69,7 +71,7 @@ export default function InkTools({ engine, current, phone = false, open: openWan
   const tool = current.tool ?? 'pen'
   const sizes = INK_SIZES[tool]
   return (
-    <div className={'sb-ink sb-ink--open' + (phone ? ' sb-ink--phone' : '')} role="toolbar" aria-label="Draw" aria-orientation={phone ? 'horizontal' : 'vertical'}
+    <div className={'sb-ink sb-ink--open' + (phone ? ' sb-ink--phone' : '')} style={reserve} role="toolbar" aria-label="Draw" aria-orientation={phone ? 'horizontal' : 'vertical'}
       data-ink-tools={tool}>
       {INK_TOOL_NAMES.map((name) => (
         <Tooltip key={name} title={inkToolLabel(name)} placement={phone ? 'top' : 'right'}>

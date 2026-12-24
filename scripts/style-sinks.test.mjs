@@ -134,6 +134,9 @@ const SAFE = {
   ],
   'numbers worked out in the code': [
     'web/app/imports/ui/common/smallPictures.mjs | address | src | `data:image/svg+xml,${encodeURIComponent(svg)}`',
+    'web/app/imports/ui/components/ArchitectureViewerBar.jsx | style | style | reserve',
+    'web/app/imports/ui/components/ink/InkTools.jsx | style | style | reserve',
+    'web/app/imports/ui/components/rooms/RoomChrome.jsx | style | style | reserve',
     'web/app/imports/ui/components/rooms/RoomChrome.jsx | css | right | `${f.left}%`',
     'web/app/imports/ui/components/rooms/RoomChrome.jsx | css | animation | `sbRoomFloat 3.2s ease-out ${f.delay}ms both`',
     'web/app/imports/ui/components/stylebar/StyleBar.jsx | style | style | style',

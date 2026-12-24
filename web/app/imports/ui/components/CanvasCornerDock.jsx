@@ -9,7 +9,7 @@
 // The camera's fit keeps the diagram clear of the dock's chips: the recipe row and Listen to a call
 // register their own boxes (useCanvasReserve -> useFitClear), not the dock's full-width column.
 //
-// The dock also says how much of the canvas's foot it covers (--sb-corner-reserve: from the canvas's
+// The dock also says how much of the canvas's foot it covers (setCornerReserve, --sb-corner-reserve: from the canvas's
 // bottom edge up to the dock's top), so the Pen stays above it (ink.css) and the agents' pointers,
 // tags and step lists rest above it (AgentPresenceListener coveredEdges).
 //
@@ -18,7 +18,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import Box from '@mui/material/Box'
-import { DOCK_BOTTOM, DOCK_FOOT_VAR, DOCK_LEFT_VAR, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, DOCK_RIGHT_VAR, dockFoot, dockLeft, dockReserve, dockRightRoom, overDesign, visibleCards } from '../../api/common/corner-dock.mjs'
+import { DOCK_BOTTOM, DOCK_FOOT_VAR, DOCK_LEFT_VAR, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, DOCK_RIGHT_VAR, dockFoot, dockLeft, dockReserve, dockRightRoom, overDesign, setCornerReserve, visibleCards } from '../../api/common/corner-dock.mjs'
 import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 import { onHandsOff } from '../../api/client/hands.mjs'
@@ -94,21 +94,21 @@ export default function CanvasCornerDock({ hidden = false, designs = null }) {
       // First where it stands: on what lies under it, at one left edge with it (Undo/Redo, who's here, the Made with mark in
       // the bottom-left corner; a visitor has no Undo/Redo). Then it is measured once, where it now is.
       const left = dockLeft({ undo: cornerBox('.sb-undo-redo'), mark: cornerMark() })
-      if (left === null) root.style.removeProperty(DOCK_LEFT_VAR)
-      else if (root.style.getPropertyValue(DOCK_LEFT_VAR) !== `${left}px`) root.style.setProperty(DOCK_LEFT_VAR, `${left}px`)
+      if (left === null) node.style.removeProperty(DOCK_LEFT_VAR)
+      else if (node.style.getPropertyValue(DOCK_LEFT_VAR) !== `${left}px`) node.style.setProperty(DOCK_LEFT_VAR, `${left}px`)
       const floor = canvasBottom + (parseFloat(css.getPropertyValue('--sb-board-footer')) || 0) + 8
       const below = [cornerBox('.sb-undo-redo'), cornerBox('[data-corner-presence]'), cornerMark()]
       const foot = dockFoot({ dock: node.getBoundingClientRect(), below, innerHeight: window.innerHeight, floor })
-      if (root.style.getPropertyValue(DOCK_FOOT_VAR) !== `${foot}px`) root.style.setProperty(DOCK_FOOT_VAR, `${foot}px`)
+      if (node.style.getPropertyValue(DOCK_FOOT_VAR) !== `${foot}px`) node.style.setProperty(DOCK_FOOT_VAR, `${foot}px`)
       // Hidden (a narrow window showing the chat): only the Undo/Redo row is reserved.
       const hiddenNow = node.offsetParent === null && getComputedStyle(node).display === 'none'
       const box = node.getBoundingClientRect()
-      root.style.setProperty('--sb-corner-reserve', `${dockReserve({ dockTop: hiddenNow ? null : box.top, innerHeight: window.innerHeight, canvasBottom })}px`)
+      setCornerReserve(`${dockReserve({ dockTop: hiddenNow ? null : box.top, innerHeight: window.innerHeight, canvasBottom })}px`)
       // Clear of a phone's zoom control (the engine's slim column at the canvas's right edge), never under it.
       const zoom = document.querySelector('#slateCanvas .slatebox-zoom-slider, .slatebox-zoom-slider')?.getBoundingClientRect() || null
       const canvasRight = parseFloat(css.getPropertyValue('--sb-canvas-right')) || 0
       const room = dockRightRoom({ innerWidth: window.innerWidth, canvasRight, zoom, dockBottom: box.bottom })
-      if (root.style.getPropertyValue(DOCK_RIGHT_VAR) !== `${room}px`) root.style.setProperty(DOCK_RIGHT_VAR, `${room}px`)
+      if (node.style.getPropertyValue(DOCK_RIGHT_VAR) !== `${room}px`) node.style.setProperty(DOCK_RIGHT_VAR, `${room}px`)
       window.dispatchEvent(new Event(DOCK_RESIZED))
       // The chips the fit keeps clear of (the recipe row, Listen to a call) moved with the dock, though
       // their own size did not change (an item came or went under them, a huddle's tiles showed).
@@ -132,10 +132,10 @@ export default function CanvasCornerDock({ hidden = false, designs = null }) {
       watch?.disconnect()
       window.removeEventListener('resize', place)
       window.removeEventListener(DOCK_MOVE, place)
-      root.style.removeProperty('--sb-corner-reserve')
-      root.style.removeProperty(DOCK_RIGHT_VAR)
-      root.style.removeProperty(DOCK_FOOT_VAR)
-      root.style.removeProperty(DOCK_LEFT_VAR)
+      setCornerReserve(null)
+      node.style.removeProperty(DOCK_RIGHT_VAR)
+      node.style.removeProperty(DOCK_FOOT_VAR)
+      node.style.removeProperty(DOCK_LEFT_VAR)
     }
   }, [hidden])
   return (

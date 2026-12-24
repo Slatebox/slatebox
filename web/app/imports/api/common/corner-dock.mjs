@@ -115,6 +115,27 @@ export const BOARD_STATUS_PLACE = Object.freeze({
  * viewer card covered the column's top at 390px).
  */
 export const DOCK_RIGHT_VAR = '--sb-dock-right-room'
+
+/**
+ * How much of the canvas's foot the dock covers ('NNpx'; null with no dock), for the few that rest above it: the Pen, a
+ * room's badge, the architecture bar. Each carries it as --sb-corner-reserve on its own element (useCornerReserve), not
+ * <html>: a custom property written there restyles every element of the slate (14 s on a 2,500-note slate).
+ */
+export const CORNER_RESERVE_VAR = '--sb-corner-reserve'
+let cornerReserveNow = null
+const cornerReserveListeners = new Set()
+export const cornerReserve = () => cornerReserveNow
+export function setCornerReserve(value) {
+  if (value === cornerReserveNow) return
+  cornerReserveNow = value
+  for (const listener of cornerReserveListeners) listener()
+}
+export function onCornerReserve(listener) {
+  cornerReserveListeners.add(listener)
+  return () => cornerReserveListeners.delete(listener)
+}
+/** The style that gives an element the reserve: {} with no dock, so its own fallback holds. */
+export const cornerReserveStyle = (value) => (value ? { [CORNER_RESERVE_VAR]: value } : {})
 /** The dock's maxWidth: from its 16px left to the room DOCK_RIGHT_VAR keeps (without it, the canvas's right + 16px). */
 export const DOCK_MAX_WIDTH = `calc(100vw - 16px - var(${DOCK_RIGHT_VAR}, calc(var(--sb-canvas-right, 0px) + 16px)))`
 

@@ -3,8 +3,10 @@
 // page's whole layout, the slate's drawing too, inside the commit's task (a phone's main thread, 4x CPU: about 12 ms of
 // a 0.11 s task). It measures in the next frame now, before that frame paints. In jsdom, with the real component:
 //   1. mounting it reads no layout in the commit;
-//   2. by the next frame it has placed itself (--sb-corner-reserve, the room it leaves on the right), as before;
-//   3. taken down before that frame, it never measures.
+//   2. by the next frame it has placed itself (the reserve it covers, the room it leaves on the right), as before;
+//   3. taken down before that frame, it never measures;
+//   4. it writes nothing on <html>: a custom property there restyles every element of the slate (14 s on a 2,500-note
+//      slate). The reserve goes to those that rest above the dock (cornerReserve), the room on the dock itself.
 // Its own file: MUI picks its layout effects when it first loads, so it loads after the page exists.
 // Run: node --test scripts/canvas-boot-dock.test.mjs
 import assert from 'node:assert/strict'
@@ -21,6 +23,7 @@ for (const k of [...own, ...Object.getOwnPropertyNames(dom.window).filter((k) =>
 }
 const { React } = await import('./jsx-render.mjs')
 const { default: CanvasCornerDock } = await import('../web/app/imports/ui/components/CanvasCornerDock.jsx')
+const { cornerReserve } = await import('../web/app/imports/api/common/corner-dock.mjs')
 const { createRoot } = appRequire('react-dom/client')
 const { flushSync } = appRequire('react-dom')
 
@@ -51,13 +54,14 @@ test('the dock reads no layout in the commit that mounts it, and has placed itse
   const reads = await layoutReads(async () => flushSync(() => root.render(React.createElement(CanvasCornerDock))))
   assert.ok(doc.querySelector('[data-corner-dock]'), 'the dock is on the page')
   assert.equal(reads, 0, 'no layout read in the commit')
-  assert.equal(doc.documentElement.style.getPropertyValue('--sb-corner-reserve'), '', 'not placed yet')
+  assert.equal(cornerReserve(), null, 'not placed yet')
   await frame()
   await frame()
-  assert.match(doc.documentElement.style.getPropertyValue('--sb-corner-reserve'), /^\d+px$/, 'placed by the next frame')
-  assert.match(doc.documentElement.style.getPropertyValue('--sb-dock-right-room'), /^\d+px$/)
+  assert.match(cornerReserve(), /^\d+px$/, 'placed by the next frame')
+  assert.match(doc.querySelector('[data-corner-dock]').style.getPropertyValue('--sb-dock-right-room'), /^\d+px$/)
+  assert.equal(doc.documentElement.getAttribute('style'), null, 'nothing written on <html>')
   flushSync(() => root.unmount())
-  assert.equal(doc.documentElement.style.getPropertyValue('--sb-corner-reserve'), '', 'taken down: its room goes')
+  assert.equal(cornerReserve(), null, 'taken down: its room goes')
 })
 
 test('a dock taken down before its frame never measures', async () => {
@@ -66,5 +70,5 @@ test('a dock taken down before its frame never measures', async () => {
   flushSync(() => root.unmount())
   const reads = await layoutReads(async () => { await frame(); await frame() })
   assert.equal(reads, 0)
-  assert.equal(doc.documentElement.style.getPropertyValue('--sb-corner-reserve'), '')
+  assert.equal(cornerReserve(), null)
 })

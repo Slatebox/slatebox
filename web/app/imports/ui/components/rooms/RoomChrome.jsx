@@ -31,6 +31,7 @@ import { ROOM_BADGE_RISE_VAR, answerArrived, askForStep, askInPanel, asksInPanel
 import { rememberRoomCode, roomForPresenter } from './room-codes.mjs'
 import { HostRooms } from './host-rooms'
 import { cheerEverywhere } from '../../delight/cheer'
+import { useCornerReserve } from '../../../api/client/corner-reserve.mjs'
 
 // The presenter's view of their room, as rooms.forHost publishes it (never the code hashes, never who answered).
 const HostTallies = new Mongo.Collection('roomTallies')
@@ -146,6 +147,7 @@ function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, ask
  * never opened again, and no join card is added to the slate being presented.
  */
 export default function RoomChrome({ shareId, adopt = null, onClose }) {
+  const reserve = useCornerReserve()
   const [state, setState] = useState({ roomId: null, code: null, link: null })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -282,11 +284,11 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
 
   const label = useMemo(() => badgeText(code, room?.seatCount), [code, room?.seatCount])
   if (error && !roomId) {
-    return createPortal(<Box role="alert" sx={{ position: 'fixed', left: 16, bottom: badgeBottom(presenting), zIndex: OVER_FRAME, bgcolor: 'error.main', color: 'error.contrastText', px: 2, py: 1, borderRadius: 1 }}>
+    return createPortal(<Box role="alert" style={reserve} sx={{ position: 'fixed', left: 16, bottom: badgeBottom(presenting), zIndex: OVER_FRAME, bgcolor: 'error.main', color: 'error.contrastText', px: 2, py: 1, borderRadius: 1 }}>
       {error} <Button color="inherit" size="small" onClick={onClose}>Close</Button></Box>, document.body)
   }
   return <>
-    {createPortal(<Box ref={stack} data-room-badge-stack="" sx={{ position: 'fixed', left: 16, bottom: badgeBottom(presenting), zIndex: OVER_FRAME, display: 'flex', flexDirection: 'column', gap: .5, alignItems: 'flex-start', pointerEvents: 'none' }}>
+    {createPortal(<Box ref={stack} data-room-badge-stack="" style={reserve} sx={{ position: 'fixed', left: 16, bottom: badgeBottom(presenting), zIndex: OVER_FRAME, display: 'flex', flexDirection: 'column', gap: .5, alignItems: 'flex-start', pointerEvents: 'none' }}>
       {error && <Box role="alert" className="sb-room-error" sx={{ display: 'flex', alignItems: 'center', gap: .5, maxWidth: 'min(420px, calc(100vw - 32px))', bgcolor: 'error.main', color: 'error.contrastText', pl: 1.5, pr: .5, py: .25, borderRadius: 1, pointerEvents: 'none' }}>
         <Typography variant="body2" sx={{ pointerEvents: 'none' }}>{error}</Typography>
         <IconButton size="small" color="inherit" aria-label="Dismiss" onClick={() => setError('')} sx={{ pointerEvents: 'auto' }}><CloseIcon fontSize="small" /></IconButton>

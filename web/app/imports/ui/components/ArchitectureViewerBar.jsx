@@ -28,6 +28,7 @@ import { CARD } from '../../api/common/card-tokens.mjs'
 import { readRemembered } from '../../api/common/growth.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { dropServerArchBar, serverBarHolds, takeServerArchBar, wireServerArchBar } from '../../api/client/arch-bar-hand-off.mjs'
+import { useCornerReserve } from '../../api/client/corner-reserve.mjs'
 
 function tell(step, shareId) {
   const kept = readRemembered()
@@ -37,6 +38,7 @@ function tell(step, shareId) {
 }
 
 export default function ArchitectureViewerBar({ shareId }) {
+  const reserve = useCornerReserve()
   const userId = useTracker(() => Meteor.userId())
   const guest = useTracker(() => Boolean(Meteor.user()?.isAnonymous))
   // whether the account is known yet (signed in, its record not here yet: a guest or not is not known)
@@ -152,7 +154,7 @@ export default function ArchitectureViewerBar({ shareId }) {
     ...(offerJoin && { '@media (min-width:960px)': oneRow }),
   }
   return (
-    <BalancedCard variant="bar" kind="arch-bar" role="region" aria-label="About this architecture" data-arch-viewer-bar=""
+    <BalancedCard variant="bar" kind="arch-bar" role="region" aria-label="About this architecture" data-arch-viewer-bar="" style={reserve}
       onClose={() => setClosed(true)}
       sx={{
         position: 'fixed', zIndex: 5, width: 'max-content',

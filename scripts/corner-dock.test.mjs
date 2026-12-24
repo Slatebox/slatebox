@@ -111,7 +111,7 @@ test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and th
   assert.match(dock, /zIndex: 1200/)
   assert.match(dock, /flexDirection: 'column-reverse'/)
   assert.match(dock, /data-canvas-chrome=""/)
-  assert.match(dock, /--sb-corner-reserve/)
+  assert.match(dock, /setCornerReserve\(`\$\{dockReserve\(/)
   // a dock that grows or moves tells the camera's fit: the chips it carries moved (useFitClear refits while the view is the fitted one)
   assert.match(dock, /window\.dispatchEvent\(new Event\(DOCK_RESIZED\)\)\s*(\/\/.*\s*)*canvasReserve\.changed\(\)/)
   const ink = read('web/app/imports/ui/components/ink/ink.css')
@@ -215,9 +215,9 @@ test('the dock measures the zoom column as it places itself, and again once the 
   assert.match(dock, /const zoom = document\.querySelector\('#slateCanvas \.slatebox-zoom-slider, \.slatebox-zoom-slider'\)\?\.getBoundingClientRect\(\) \|\| null/)
   // Restated (corner, 2026-12-24): measured once, after the dock has moved to its foot and left edge
   assert.match(dock, /\n\s*const room = dockRightRoom\(\{ innerWidth: window\.innerWidth, canvasRight, zoom, dockBottom: box\.bottom \}\)\n/)
-  assert.match(dock, /if \(root\.style\.getPropertyValue\(DOCK_RIGHT_VAR\) !== `\$\{room\}px`\) root\.style\.setProperty\(DOCK_RIGHT_VAR, `\$\{room\}px`\)/)
+  assert.match(dock, /if \(node\.style\.getPropertyValue\(DOCK_RIGHT_VAR\) !== `\$\{room\}px`\) node\.style\.setProperty\(DOCK_RIGHT_VAR, `\$\{room\}px`\)/)
   assert.match(dock, /const later = setTimeout\(place, 1500\)/)
-  assert.match(dock, /root\.style\.removeProperty\(DOCK_RIGHT_VAR\)/)
+  assert.match(dock, /node\.style\.removeProperty\(DOCK_RIGHT_VAR\)/)
   // the engine's phone column: 12px off the canvas's right, 40px buttons (the geometry the tests above use)
   const css = read('web/app/imports/ui/common/main.css')
   assert.match(css, /@media\(min-width:600px\)\{#slateCanvas \.slatebox-zoom-slider\{left:auto!important;right:76px!important;bottom:21px!important\}\}/, 'only a tablet up moves it')
@@ -335,7 +335,7 @@ test('the dock measures what it stands on and its left edge; an item is never wi
   assert.match(dock, /dockFoot\(\{ dock: node\.getBoundingClientRect\(\), below, innerHeight: window\.innerHeight, floor \}\)/)
   // it moves first and measures afterwards; the reserve and the room are read where it now is
   const place = dock.split('const place = () => {')[1].split('window.dispatchEvent(new Event(DOCK_RESIZED))')[0]
-  const order = ['setProperty(DOCK_LEFT_VAR', 'setProperty(DOCK_FOOT_VAR', 'const box = node.getBoundingClientRect()', "'--sb-corner-reserve'", 'setProperty(DOCK_RIGHT_VAR'].map((mark) => place.indexOf(mark))
+  const order = ['setProperty(DOCK_LEFT_VAR', 'setProperty(DOCK_FOOT_VAR', 'const box = node.getBoundingClientRect()', 'setCornerReserve(', 'setProperty(DOCK_RIGHT_VAR'].map((mark) => place.indexOf(mark))
   assert.ok(order.every((at) => at > 0), JSON.stringify(order))
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'left and foot set before the dock is measured')
   assert.equal((place.match(/node\.getBoundingClientRect\(\)/g) || []).length, 2, 'once for its width (to know what lies under it), once where it stands')
@@ -355,4 +355,27 @@ test('the dock measures what it stands on and its left edge; an item is never wi
   // the mark tells the dock when it comes, goes or moves
   const mark = read('web/app/imports/ui/components/MadeWithSlatebox.jsx')
   assert.equal((mark.match(/window\.dispatchEvent\(new Event\(DOCK_MOVE\)\)/g) || []).length, 2)
+})
+
+test('the reserve the dock covers reaches those that rest above it on their own element, never on <html>', async () => {
+  const { CORNER_RESERVE_VAR, cornerReserve, cornerReserveStyle, onCornerReserve, setCornerReserve } = await import('../web/app/imports/api/common/corner-dock.mjs')
+  assert.equal(CORNER_RESERVE_VAR, '--sb-corner-reserve')
+  let told = 0
+  const stop = onCornerReserve(() => { told += 1 })
+  setCornerReserve('91px'); setCornerReserve('91px')
+  assert.equal(cornerReserve(), '91px')
+  assert.equal(told, 1, 'told once per change')
+  assert.deepEqual(cornerReserveStyle(cornerReserve()), { '--sb-corner-reserve': '91px' })
+  setCornerReserve(null)
+  assert.deepEqual(cornerReserveStyle(cornerReserve()), {}, 'no dock: the reader keeps its own fallback')
+  stop(); setCornerReserve('12px'); setCornerReserve(null)
+  assert.equal(told, 2)
+  const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
+  assert.doesNotMatch(dock, /root\.style\.(setProperty|removeProperty)/, 'the dock writes nothing on <html>')
+  assert.match(dock, /node\.style\.setProperty\(DOCK_RIGHT_VAR/)
+  // the three that read it carry it themselves: the Pen, a room's badge stack and its alert, the architecture bar
+  assert.match(read('web/app/imports/ui/components/ink/InkTools.jsx'), /className=\{'sb-ink sb-ink--open'[^>]*style=\{reserve\}/)
+  const room = read('web/app/imports/ui/components/rooms/RoomChrome.jsx')
+  assert.equal(room.match(/style=\{reserve\} sx=\{\{ position: 'fixed', left: 16, bottom: badgeBottom\(presenting\)/g)?.length, 2)
+  assert.match(read('web/app/imports/ui/components/ArchitectureViewerBar.jsx'), /data-arch-viewer-bar="" style=\{reserve\}/)
 })
