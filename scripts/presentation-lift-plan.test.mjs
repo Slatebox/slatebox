@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { FIXTURES } from './lift-fixtures.mjs'
 import { REST_LEAST, RUN_MOST, WHY_FLAT, liftPlan, plannedLifts, liftWords } from '../web/app/imports/ui/components/presentations/liftPlan.mjs'
-import { applyLift, applyLiftHere } from '../web/app/imports/ui/components/presentations/liftApply.mjs'
+import { applyLift, applyLiftHere, liftToSay } from '../web/app/imports/ui/components/presentations/liftApply.mjs'
 import { MOVES, angleOf, drawnSlate, moveOf, roomBeside } from '../web/app/imports/ui/components/presentations/liftMoves.mjs'
 import { slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { settledView } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
@@ -164,6 +164,9 @@ test('the 3D button: a press raises the step on screen, the first one chooses th
   const settled = applyLiftHere({ ask: { want: 'off' }, here: 3, ...now })
   assert.deepEqual(settled.lifts, [{ step: 3, lift: { ...now.deck.steps[3].lift, off: true, set: true } }], 'only the step on screen, and planning the talk again leaves it flat')
   assert.deepEqual(applyLiftHere({ ask: { want: 'on' }, here: 0, ...start }).steps, [1, 2], 'the first step opens flat')
+  // A press where nothing is seen to move says what will: the opening picture stays flat. One that rises or settles needs no words.
+  const said = (want, here, from) => liftToSay({ ask: { want }, here, done: applyLiftHere({ ask: { want }, here, ...from }) })
+  assert.deepEqual([said('on', 0, start), said('on', 3, start), said('off', 3, now), said('on', null, start)], [true, false, false, true])
   const words = flat(FIXTURES.longWords())
   assert.deepEqual(applyLiftHere({ ask: { want: 'on' }, here: 1, ...words }).lifts, [{ step: 1, lift: {} }], 'a presenter may lift words')
 })

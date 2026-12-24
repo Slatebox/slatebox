@@ -888,7 +888,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     const saved = curPresentation.slateJSON
     if (!look || !saved) return
     try {
-      const { applyLiftHere } = await import('./presentations/liftApply.mjs')
+      const { applyLiftHere, liftToSay } = await import('./presentations/liftApply.mjs')
       const drawn = typeof saved === 'string' ? JSON.parse(saved) : saved
       const { viewpoints, currentView } = curPresentation
       const deck = playableDeck({ deck: look.deck, viewpoints, slateJSON: saved })
@@ -899,7 +899,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       const boards = deck.steps.filter((step) => step.box && [step.nodeIds ?? []].flat().some((id) => lanes.has(String(id)))).map((step) => step.box)
       const done = applyLiftHere({ ask, here: here ? currentView : null, deck: { ...deck, steps }, slate: drawn, boards })
       if (!done.lifts.length) { if (done.refused) sayLift(done.say); return }
-      if (!here) sayLift(done.say)
+      if (liftToSay({ ask, here: here ? currentView : null, done })) sayLift(done.say)
       const next = withLifts(row, done.lifts)
       setCurPresentation((prev) => ({ ...prev, viewpoints: next.viewpoints, deckLook: { ...prev.deckLook, ...(next.deck && { deck: next.deck }), ...(next.direction && { direction: next.direction }) } }))
       // each step is named by its notes as the server has them (one that was deleted since may be missing here)

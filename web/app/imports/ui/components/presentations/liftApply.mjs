@@ -60,3 +60,6 @@ export function applyLiftHere({ ask, here = null, deck, slate, boards = [] }) {
   const lifts = [...all.lifts.filter(({ step }) => step !== here), ...one.lifts]
   return { ...one, lifts, steps: lifts.map(({ step }) => step).sort((a, b) => a - b), say: liftWords(lifts.map(({ step }) => step), deck.steps.length) }
 }
+
+/** Whether what was done has to be said: asked in words, or a press on a step that stays flat, where nothing is seen to move. */
+export const liftToSay = ({ ask, here = null, done }) => here === null || (ask.want !== 'off' && !done.steps.includes(here))
