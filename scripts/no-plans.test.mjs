@@ -50,7 +50,10 @@ test('no plan code remains in the app', () => {
 // takes payment first. Only that feature's own modules below may say upgrade; an import of one of them is a module
 // name, and the Cloud Connect routes the sheet calls are addresses, not words anyone reads. Everything else, Slatebox
 // Cloud's own pages included, is still scanned.
-const ownerAllowed = {}
+const ownerAllowed = {
+  // names the steps of an example slate in a tips email; nobody is asked to buy anything
+  'server/tips/recipes.mjs': ['You and an agent explore Customers · Trial → Upgrade → Renewal.'],
+}
 const selfhostUpgradeModules = [
   'imports/api/common/selfhost-upgrade.mjs',
   'imports/api/common/selfhost-reasons.mjs',
