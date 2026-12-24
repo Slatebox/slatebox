@@ -135,6 +135,15 @@ test('one team per person: an account in a team, a guest, a student\'s or one tu
     assert.equal((await inviteOne(account(more), false, true)).refused, off(more) && !more.orgId && !more.classroom ? TURNED_OFF : REFUSED, `self-hosted: ${JSON.stringify(more)}`)
 })
 
+test('several teams per person: a self-hosted server refuses an account its directory turned off, in a team or not; Slatebox Cloud invites it as before', async () => {
+  const off = { isDisabled: true, disabledBy: 'scim' }
+  for (const more of [off, { ...off, orgId: 'other' }, { ...off, orgId: 'crew' }, { ...off, orgId: 'crew', teamEnrollmentSentAt: new Date() }, { ...off, orgId: null, teams: [{ orgId: 'other', disabled: true }] }])
+    assert.deepEqual(await inviteOne(account(more), true, true), { refused: TURNED_OFF, asked: [], wrote: [] }, JSON.stringify(more))
+  for (const more of [off, { ...off, orgId: 'other' }]) assert.deepEqual(await inviteOne(account(more), true, false), { sent: 1, asked: [['crew', 'cleo']], wrote: [] }, `Cloud: ${JSON.stringify(more)}`)
+  // turned off by one of their teams only: the account is on, and can accept
+  assert.deepEqual(await inviteOne(account({ orgId: 'other', teams: [{ orgId: 'other' }, { orgId: 'third', disabled: true }] }), true, true), { sent: 1, asked: [['crew', 'cleo']], wrote: [] })
+})
+
 test('the method itself: Slatebox Cloud answers a turned-off address exactly as any other refused one; a self-hosted server says why', async () => {
   const { meteor } = await import('./meteor-stubs.mjs')
   const instance = await import('../web/app/server/instance/meteor.js')

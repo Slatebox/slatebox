@@ -172,6 +172,8 @@ for (const [way, happens] of Object.entries(WAYS)) {
 test('Slatebox Cloud: turned off by the company directory, then removed by an admin, in no other team: on again, and nothing of the team opens', async (t) => {
   meteor.Meteor.settings.public.edition = 'cloud'
   t.after(() => { delete meteor.Meteor.settings.public.edition })
+  // (there a company's directory comes with Slatebox Business)
+  await db.organizations.updateOne({ _id: 'A' }, { $set: { business: { status: 'active' } } })
   await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')] } })
   // a drive of the team they were given, with a slate in it nobody named them on
   await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Plans' })

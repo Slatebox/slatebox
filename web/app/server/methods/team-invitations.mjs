@@ -10,8 +10,8 @@ import { DISABLED_BY_SCIM } from '../scim/deprovision.mjs'
 // (it never joins until it accepts, and keeps its other teams); someone already in the team is skipped.
 // Where people are in one team only (io.multi false), the same invitation goes to an account that is in no team at all:
 // someone who was removed, or left, comes back this way. One in a team, turned off there or not, stays refused.
-const ofNoTeam = (user) => Boolean(user) && !membershipsOf(user).length &&
-  !user.isAnonymous && !user.handedOverTo && !user.rosterHolder && !isStudentAccount(user)
+const ownAccount = (user) => Boolean(user) && !user.isAnonymous && !user.handedOverTo && !user.rosterHolder && !isStudentAccount(user)
+const ofNoTeam = (user) => ownAccount(user) && !membershipsOf(user).length
 /** An account in no team that may join one: not a guest or a student's, not turned off, not a roster's stand-in. */
 export const inNoTeam = (user) => ofNoTeam(user) && !user.isDisabled
 
@@ -19,7 +19,7 @@ const REFUSED = 'This address is unavailable for a new enrollment invitation.'
 // On a self-hosted server (io.selfHosted) an account its directory turned off stays off once it is out of its team
 // (methods/team-member-slates.js), so its address is told apart there. Never on Slatebox Cloud: one answer for all.
 const TURNED_OFF = 'This account is turned off on this server. The company directory can turn it on again by adding the person.'
-const refusal = (user, io) => (io.selfHosted === true && ofNoTeam(user) && user.isDisabled === true && user.disabledBy === DISABLED_BY_SCIM ? TURNED_OFF : REFUSED)
+const turnedOffHere = (user, io) => io.selfHosted === true && ownAccount(user) && user.isDisabled === true && user.disabledBy === DISABLED_BY_SCIM
 
 export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
   const resend = memberIds !== undefined
@@ -55,6 +55,8 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
       pending.push({ profile })
       continue
     }
+    // where people may be in several teams: in a team or in none, nobody could accept it
+    if (!resend && several && turnedOffHere(user, io)) throw io.error('invalid-invitation', TURNED_OFF)
     if (!resend && io.inviteExisting && (several ? user && !user.isAnonymous && user.orgId !== org._id : inNoTeam(user))) {
       if (!isMemberOf(user, org._id)) existing.push(user)
       continue
@@ -62,7 +64,8 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
     if (!resend && user?.orgId === org._id && user.teamEnrollmentSentAt) continue
     if (!user || user.orgId !== org._id || user.isAnonymous ||
         user.services?.password?.bcrypt || user.services?.password?.argon2 || user.emails?.[0]?.verified || !user.emails?.[0]?.address) {
-      throw io.error('invalid-invitation', refusal(user, io))
+      // (in one team only: someone in a team reads what everyone in a team does)
+      throw io.error('invalid-invitation', !resend && turnedOffHere(user, io) && ofNoTeam(user) ? TURNED_OFF : REFUSED)
     }
     pending.push({ id: user._id, email: user.emails[0].address })
   }
