@@ -3,6 +3,7 @@ import { Mongo } from 'meteor/mongo'
 import { Email } from 'meteor/email'
 import { WebApp } from 'meteor/webapp'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
+import { namePart } from '../../imports/api/common/person-name.mjs'
 import { microsoftImportOn } from '../../imports/api/common/microsoft-import/flag.mjs'
 import { libraryRecipes } from '../library/recipe-hooks.mjs'
 import { preferences, memberInterests } from './interests.mjs'
@@ -127,7 +128,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     if (isStaff(user, (await meterSettings()).staffDomains)) return null
     const person = await people.findOne({ _id: id, probe: { $ne: true }, 'steps.signup': { $exists: true } }, { projection: { _id: 1 } })
     const [identity] = signupKeysOf({ emails: user.emails.slice(0, 1) })
-    return person && identity ? { identity, ...(welcome && { firstName:user.profile?.firstName }), to: user.emails[0].address, unverified: !allowedAccount(user) } : null
+    return person && identity ? { identity, ...(welcome && { firstName:namePart(user.profile?.firstName) }), to: user.emails[0].address, unverified: !allowedAccount(user) } : null
   }
   const send = (to, mail) => Email.sendAsync({ to, ...mail })
   const welcome = makeWelcome({ people, account, send, ready: () => on() && mailReady() })
