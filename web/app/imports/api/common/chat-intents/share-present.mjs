@@ -174,7 +174,7 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
     // text: the words without the style they name (matchSharePresent), which travels on its own, never as a brief
     read: (text, _original, asked) => {
       const brief = String(text).match(/\b(?:about|on|focus(?:ing)? on|for)\s+(.{3,200})$/i)
-      return { ...(brief ? { brief: brief[1].trim() } : asked?.unknown ? { brief: `in a ${asked.unknown} style` } : {}), ...styleParams(asked) }
+      return { ...(brief ? { brief: brief[1].trim() } : asked?.unknown ? { brief: `in ${/^[aeiou]/i.test(asked.unknown) ? 'an' : 'a'} ${asked.unknown} style` } : {}), ...styleParams(asked) }
     },
   },
   {
