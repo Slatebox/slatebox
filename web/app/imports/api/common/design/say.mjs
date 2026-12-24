@@ -428,7 +428,7 @@ function pageSaid(said, { pages, selected }, here) {
   if (all.length > 1) return all.includes(selected?.page) ? { page: selected.page } : all.includes(here) ? { page: here } : { several: true }
   if (all.length) return { page: all[0] }
   // (a story is one size and no other: "the story" is no letter or A4 that happens to be in view)
-  return here && (A_KIND.test(here.name) || (name === 'story' && selected?.kind !== 'page')) && !(/^this|^that/i.test(word[0])) ? { none: name } : null
+  return here && (A_KIND.test(here.name) || name === 'story') && !(/^this|^that/i.test(word[0])) ? { none: name } : null
 }
 /** The page with this very name ("the front", "the inside right", "the A4"), of the design in view first. Null when it is a thing on a page. */
 function pageCalled(thing, pages, here) {

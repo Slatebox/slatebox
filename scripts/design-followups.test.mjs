@@ -424,3 +424,11 @@ test('"X not Y" finds the word on another side of the card, and without its "the
     assert.doesNotMatch(all(), new RegExp(from), ask); assert.match(all(), new RegExp(to), ask)
   }
 })
+test('"delete the story" never takes the page that is selected, where there is no story', async () => {
+  // ("Use this one" leaves the page selected)
+  for (const held of [false, true]) for (const starter of ['unzipped', 'big-words maple', 'wont-forget', 'long-leash mail']) for (const ask of ['delete the story', 'remove the story', 'delete our story']) {
+    const w = await opened(starter, undefined, undefined, { held }), was = JSON.stringify(w.nodes()), { reply } = await w.ask(ask)
+    assert.equal(JSON.stringify(w.nodes()), was, `${starter}, selected ${held}: ${ask}: ${reply}`)
+    assert.match(reply, /There is no story here/, `${starter}, selected ${held}: ${ask}`)
+  }
+})
