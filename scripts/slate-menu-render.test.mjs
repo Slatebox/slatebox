@@ -71,7 +71,7 @@ test('the keyboard: Right goes in, also to a line that is off; Left and Escape c
   assert.equal(document.getElementById(item('Run a session').getAttribute('aria-controls'))?.getAttribute('aria-label'), 'Run a session')
   // the same layer as the menu, so it is not hidden with the page behind it
   const layer = document.querySelector('[role="presentation"]')
-  assert.ok([...document.querySelectorAll('[role="menu"]')].every((el) => layer.contains(el) && !el.closest('[aria-hidden="true"]')))
+  assert.ok([...document.querySelectorAll('[role="menu"]')].every((el) => layer.contains(el) && !el.closest('[aria-hidden="true"], [role="tooltip"]')))
   await key('ArrowDown'); assert.equal(at(), 'Private ideas')
   await key('ArrowDown'); assert.equal(at(), 'Vote and timer')
   await key('ArrowLeft'); assert.equal(at(), 'Run a session')

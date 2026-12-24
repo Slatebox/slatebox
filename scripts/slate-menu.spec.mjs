@@ -64,6 +64,9 @@ const line = (page, name) => page.getByRole('menuitem', { name: HINTED.has(name)
 const lines = (list) => list.getByRole('menuitem').evaluateAll((all) => all.map((one) => one.querySelector('.MuiListItemText-primary').textContent))
 const smallPrint = (list) => list.locator('.MuiListItemText-secondary')
 const FIRST = ['Rename', 'Slate style', 'Slate settings', 'Run a session', 'Versions and sign-off', 'Import and export', 'Connect', 'Make a copy or course', 'Delete slate…']
+// (below 1000 the header has no room for the credit of a library copy, which this board is: it stands in the menu)
+const CREDIT = 'Retro by Slatebox, from the library'
+const FIRST_NARROW = [...FIRST.slice(0, 3), CREDIT, ...FIRST.slice(3)]
 const GROUPS = { 'Run a session': ['Vote and timer', 'Private ideas'], 'Versions and sign-off': ['Versions', 'Mark as reviewed'], 'Import and export': ['Export', 'Import a diagram', 'Mermaid', 'Embed'],
   Connect: ['Connect your agent (MCP)', 'Linear cards'], 'Make a copy or course': ['Make a copy', 'Make a course from this slate'] }
 async function isOff(at, why) {
@@ -351,7 +354,7 @@ for (const [who, size, press] of [['a window of 390', window_(390, 844), 'click'
     const at = who.replaceAll(' ', '-')
     await cog(page)[press]()
     await expect(line(page, 'Connect')).toBeVisible({ timeout: 15000 })
-    expect(await lines(menu(page))).toEqual(FIRST)
+    expect(await lines(menu(page))).toEqual(FIRST_NARROW)
     await expect(smallPrint(menu(page))).toHaveCount(0)
     await shot(page, `${at}-1-sheet`)
     await line(page, 'Run a session')[press]()
@@ -365,7 +368,7 @@ for (const [who, size, press] of [['a window of 390', window_(390, 844), 'click'
     await line(page, 'Private ideas')[press]()
     await expect(sub(page, 'Run a session')).toBeVisible()
     await back[press]()
-    expect(await lines(menu(page))).toEqual(FIRST)
+    expect(await lines(menu(page))).toEqual(FIRST_NARROW)
     await expect(line(page, 'Run a session')).toBeFocused()
     await line(page, 'Run a session')[press]()
     const other = await joins(browser, one)
@@ -402,7 +405,7 @@ test('a phone: the short sheet, no session tools, "More tools" once at its foot,
   await expect(page.locator('[data-phone-mode="edit"]')).toBeVisible({ timeout: 30000 })
   await cog(page).tap()
   await expect(line(page, 'Rename')).toBeVisible({ timeout: 15000 })
-  expect(await lines(menu(page))).toEqual(['Rename', 'Slate style', 'Slate settings', 'Versions and sign-off', 'Import and export', 'Connect your agent (MCP)', 'Make a copy or course', 'Delete slate…'])
+  expect(await lines(menu(page))).toEqual(['Rename', 'Slate style', 'Slate settings', CREDIT, 'Versions and sign-off', 'Import and export', 'Connect your agent (MCP)', 'Make a copy or course', 'Delete slate…'])
   const foot = page.locator('[data-menu-footer]')
   await expect(foot).toHaveText('More tools on a larger screen.')
   await expect(foot).toBeVisible()
@@ -421,7 +424,7 @@ test('a phone: the short sheet, no session tools, "More tools" once at its foot,
   await expect(page.locator('[data-phone-mode="view"]')).toBeVisible()
   await cog(page).tap()
   await expect(line(page, 'Mermaid')).toBeVisible({ timeout: 15000 })
-  expect(await lines(menu(page))).toEqual(['Versions', 'Mermaid', 'Connect your agent (MCP)', 'Make a copy or course'])
+  expect(await lines(menu(page))).toEqual([CREDIT, 'Versions', 'Mermaid', 'Connect your agent (MCP)', 'Make a copy or course'])
   await shot(page, 'phone-1-view')
   await one.context.close()
 })

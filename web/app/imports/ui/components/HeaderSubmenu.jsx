@@ -97,8 +97,8 @@ export default function HeaderSubmenu({ lines, line, sheet, menu, onKeyDown, aut
           {icon(one.icon)}<ListItemText primary={one.label} /><ChevronRight aria-hidden="true" sx={{ fontSize: 20, ml: 1.5, mr: -.5, opacity: .7 }} />
         </MenuItem>))}
     </MenuList>
-    {!sheet && openKey && <Popper open placement="right-start" anchorEl={() => groupLine(openKey)} sx={{ zIndex: 1 }}
-      // inside the menu's own layer, so it is part of what is open to a screen reader, and not cut off by the menu's scrolling
+    {!sheet && openKey && <Popper open role="none" placement="right-start" anchorEl={() => groupLine(openKey)} sx={{ zIndex: 1 }}
+      // (no role of its own: MUI's is a tooltip's) inside the menu's own layer, so it is part of what is open to a screen reader, and not cut off by the menu's scrolling
       container={() => listRef.current.closest('[role="presentation"]')} modifiers={BESIDE}>
       <Paper ref={panelRef} elevation={8} onPointerEnter={wait} onPointerLeave={onPointerLeave}
         sx={{ minWidth: 220, maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto' }}>
