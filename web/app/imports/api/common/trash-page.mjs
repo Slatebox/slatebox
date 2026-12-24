@@ -37,6 +37,13 @@ export function emptiedWords({ purged, failed, more, reason, listed }) {
   return { text: say.join(' '), again }
 }
 
+// Why a call was refused, in a plain sentence. Meteor's rate limiter names the wait in details.timeToReset.
+function reasonOf(error) {
+  if (error.error !== 'too-many-requests') return error.reason || 'Slatebox did not answer.'
+  const seconds = Math.ceil(Number(error.details?.timeToReset) / 1000)
+  return seconds > 0 ? `That was too many tries in a minute. Try again in ${seconds === 1 ? '1 second' : `${seconds} seconds`}.` : 'That was too many tries in a minute. Wait a minute and try again.'
+}
+
 const empty = (userId = null) => ({ userId, rows: null, total: 0, unread: '', emptying: null, going: [], restoring: [], note: null })
 
 export function createTrashPage({ call, newKey, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) }) }) {
@@ -108,7 +115,7 @@ export function createTrashPage({ call, newKey, wait = (ms) => new Promise((reso
           if (!end.more || answer.failed) break
         }
       } catch (error) {
-        end.reason = error.reason || 'Slatebox did not answer.'
+        end.reason = reasonOf(error)
       }
       if (state.userId !== userId) return // someone else is signed in now
       await load()
@@ -123,7 +130,7 @@ export function createTrashPage({ call, newKey, wait = (ms) => new Promise((reso
       try {
         await once('trash.purge', { shareId: row.shareId })
       } catch (error) {
-        reason = error.reason || 'Slatebox did not answer.'
+        reason = reasonOf(error)
       }
       if (state.userId !== userId) return
       await load()
@@ -142,7 +149,7 @@ export function createTrashPage({ call, newKey, wait = (ms) => new Promise((reso
         await call('trash.restore', { shareId: row.shareId })
         note = { text: `${row.name} is back.`, to: `/canvas/${row.shareId}` }
       } catch (error) {
-        note = { text: `${row.name} could not be restored. ${error.reason || 'Slatebox did not answer.'}` }
+        note = { text: `${row.name} could not be restored. ${reasonOf(error)}` }
       }
       await load()
       set({ restoring: state.restoring.filter((id) => id !== row.shareId), note })

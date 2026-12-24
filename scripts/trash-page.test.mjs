@@ -92,9 +92,9 @@ test('a failure: what is back is in the list with the reason, and Try again is o
   assert.match(note.text, /^10 slates could not be deleted yet\. Slatebox keeps trying until they are gone\. 30 slates could not be deleted and are back in the list\. /)
   assert.equal(s.of('trash.purgeAll').length, 1, 'it does not press on by itself')
   // refused whole
-  s.purgeAll.push(() => { throw refusal('too-many-requests', 'Too many requests. Wait 40 seconds.') })
+  s.purgeAll.push(() => { throw Object.assign(refusal('too-many-requests', 'Error, too many requests. Please slow down. You must wait 38 seconds before trying again.'), { details: { timeToReset: 37_400 } }) })
   await s.page.empty()
-  assert.equal(s.page.snapshot().note.text, '30 slates could not be deleted and are back in the list. Too many requests. Wait 40 seconds.')
+  assert.equal(s.page.snapshot().note.text, '30 slates could not be deleted and are back in the list. That was too many tries in a minute. Try again in 38 seconds.')
 })
 
 test('the list from before a deletion never comes back while the trash can\'t be read', async () => {
