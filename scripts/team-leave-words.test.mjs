@@ -79,3 +79,15 @@ test('the leave window\'s words, the message after it, and the remove window unt
   assert.match(read('imports/ui/Main.jsx'), /const said = takeAfterReloadMessage\(window\.sessionStorage\)\n\s+if \(said\) setGlobalMessage\(/)
   assert.doesNotMatch(read('imports/ui/components/teams/remove-member-model.mjs'), /go to its owner/, 'removal deletes them: its own words')
 })
+
+test('the tab that deleted its team keeps its own answer: a later "was deleted" sentence does not replace it', async () => {
+  const { afterReloadWaiting } = await import('../web/app/imports/ui/common/after-reload-message.mjs')
+  const storage = memory()
+  assert.equal(afterReloadWaiting(storage), false)
+  sayAfterReload(storage, 'The team and your slates in it are removed. Afterwards, sign in with your password.')
+  assert.equal(afterReloadWaiting(storage), true)
+  assert.equal(afterReloadWaiting({ getItem: () => { throw new Error('private mode') } }), false)
+  // the watcher and the page ask it before they say the shorter sentence
+  assert.match(read('imports/ui/sso/sso.jsx'), /if \(ended && !afterReloadWaiting\(window\.sessionStorage\)\) sayAfterReload\(window\.sessionStorage, message\.error\.reason\)/)
+  assert.match(read('imports/ui/Main.jsx'), /if \(error\?\.details\?\.ended && error\.reason && !saidAtLoad\.current\) setGlobalMessage\(/)
+})

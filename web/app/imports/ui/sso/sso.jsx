@@ -12,7 +12,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
 import { getOpenPage } from '../../api/client/offlineDevice'
 import { leavesTogether } from '../../api/client/signOut'
-import { sayAfterReload } from '../common/after-reload-message.mjs'
+import { afterReloadWaiting, sayAfterReload } from '../common/after-reload-message.mjs'
 import { keepPlace, takePlace, wholePlace } from '../../api/common/signin-place.mjs'
 import { Navigate, useLocation, useNavigate } from '../router'
 import Box from '@mui/material/Box'
@@ -42,7 +42,9 @@ if (Meteor.isClient) {
     const refused = ended || (message?.msg === 'result' && message.error?.error === 403 &&
       /logged out by the server|no longer has access|single sign-on session ended|your company signs in with single sign-on|account is turned off/i.test(message.error.reason || ''))
     if (!refused) return
-    if (ended) sayAfterReload(window.sessionStorage, message.error.reason)
+    // the tab that deleted the team keeps its own answer (it says the same ways, and what was removed): another tab of
+    // this browser shares its session, so this tab can be refused as well
+    if (ended && !afterReloadWaiting(window.sessionStorage)) sayAfterReload(window.sessionStorage, message.error.reason)
     // the open slate keeps what its person was writing for them first (offlineCanvas.js), for at most a second
     const kept = Promise.race([getOpenPage()?.sessionEnded?.(), new Promise((resolve) => { setTimeout(resolve, 1000) })]).catch(() => {})
     kept.then(() => Accounts.makeClientLoggedOut()).finally(() => { if (!leavesTogether()) window.location.reload() })

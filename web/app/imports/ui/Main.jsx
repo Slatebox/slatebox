@@ -173,15 +173,18 @@ export default function Main() {
   const areAIRequestsOutstanding = useAtomValue(outstandingAIRequests)
   const [message, setGlobalMessage] = useAtom(globalMessage)
   // a message an action that ended in a full load left for this load (leaving a team: "You left <team>.")
+  const saidAtLoad = React.useRef(false)
   useEffect(() => {
     const said = takeAfterReloadMessage(window.sessionStorage)
     if (said) setGlobalMessage({ visible: true, isSnackBar: true, text: said, severity: 'success', autoHide: 10000 })
+    saidAtLoad.current = Boolean(said)
   }, [])
   // a session a deleted team's sign-on ended (another tab, a phone): why, and how to sign in, not a bare sign-out
   useEffect(() => {
     const handle = Accounts.onLoginFailure((details) => {
       const error = details?.error
-      if (error?.details?.ended && error.reason) setGlobalMessage({ visible: true, isSnackBar: true, text: error.reason, severity: 'info', autoHide: 20000 })
+      // not over the answer this load already shows (the tab that deleted the team: it names the same ways)
+      if (error?.details?.ended && error.reason && !saidAtLoad.current) setGlobalMessage({ visible: true, isSnackBar: true, text: error.reason, severity: 'info', autoHide: 20000 })
     })
     return () => handle?.stop?.()
   }, [])

@@ -7,6 +7,11 @@ export function sayAfterReload(storage, text) {
   try { if (typeof text === 'string' && text) storage?.setItem(KEY, text.slice(0, 400)) } catch { /* private mode: no message */ }
 }
 
+/** Whether a message already waits for the next load (it is not replaced by a later, shorter one). */
+export function afterReloadWaiting(storage) {
+  try { return Boolean(storage?.getItem(KEY)) } catch { return false }
+}
+
 /** The message saved for this load, once; '' when there is none. */
 export function takeAfterReloadMessage(storage) {
   try {
