@@ -258,7 +258,7 @@ body:has(#slateCanvas[data-choosing]) .sb-style-anchor{display:none}
   /* The photo card stands where what the agent added is told: that comes back when the photo is done with. */
   body:has([data-photo-card=top]) [data-made-told]{display:none}}
 @media(max-width:389.95px){#slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider>:is(button:last-child,[aria-hidden]){display:none!important}}
-@media(max-width:340px){#slateCanvas:has([data-sb-page-label]) :is(.slatebox-zoom-slider,.sb-undo-redo) button{width:40px!important;height:40px!important}}
+@media(max-width:340px){#slateCanvas:has([data-sb-page-label]) :is(.slatebox-zoom-slider,.sb-undo-redo) button{width:40px!important;min-width:40px!important;height:40px!important}body:has(#slateCanvas [data-sb-page-label]) [data-corner-presence]>span[aria-hidden]{display:none}}
 /* A page has an edge on the screen, so a white one is seen on a white slate. In no file: only the slate has this rule. */
 #slateCanvas [data-node-id]:has(>[data-sb-page-label]) [data-node-background-path]:is([stroke=none],[stroke=transparent],[stroke-width="0"]){stroke:rgb(25 53 41 / 22%);stroke-width:1px;vector-effect:non-scaling-stroke}
 /* The minimap and the zoom controls, in the app's own surface, border and ink (light and dark). */
