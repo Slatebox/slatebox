@@ -448,7 +448,7 @@ export function createRunner(deps) {
           throw withSaved(error, mappedChanges)
         }
         if (saved.outcome === 'saved') revision = saved.revision
-        mappedChanges.push({ slateId: target.slateId, operationRunId: saved.operationRunId || null, actionId: saved.actionId || null, outcome: saved.outcome })
+        mappedChanges.push({ slateId: target.slateId, operationRunId: saved.operationRunId || null, actionId: saved.actionId || null, outcome: saved.outcome, ...(saved.notesUnchanged && { notesUnchanged: true }), ...(target.fresh && { made: true }) })
         for (const op of plan.operations || []) {
           const n = Array.isArray(op.ids) ? op.ids.length : Number.isInteger(op.count) ? op.count : 1
           if (['add_nodes', 'connect_nodes'].includes(op.kind)) mappedStats.added += n
@@ -509,7 +509,7 @@ export function createRunner(deps) {
         for (const plan of result.plans) {
           const saved = await slates.apply(principalFor(direct), target.slateId, plan, revision, { runId: run._id })
           if (saved.outcome === 'saved') revision = saved.revision
-          changes.push({ slateId: target.slateId, operationRunId: saved.operationRunId || null, actionId: saved.actionId || null, outcome: saved.outcome })
+          changes.push({ slateId: target.slateId, operationRunId: saved.operationRunId || null, actionId: saved.actionId || null, outcome: saved.outcome, ...(saved.notesUnchanged && { notesUnchanged: true }), ...(target.fresh && { made: true }) })
         }
       } catch (error) {
         if (error?.code !== 'slate_changed' || changes.length > mappedChanges.length) throw withSaved(error, changes)
@@ -535,6 +535,8 @@ export function createRunner(deps) {
         else if (!suggested) updates.push(row)
       }
       await saveOwned(updates, suggested ? result.ownedRemovals.filter((id) => !before.has(id) || before.get(id).pending) : result.ownedRemovals, instance._id, target.slateId)
+      // named for Undo this run's window: they stay (run-undo.mjs)
+      if (result.comments.length) changes.push({ slateId: target.slateId, outcome: 'comment' })
       for (const comment of result.comments) await slates.comment(principal, target.slateId, comment.noteId, comment.text).catch(() => log('warn', 'comment_failed', 'A removal comment could not be added.'))
       // boards on the slate (team boards, timelines)
       const boardStats = { added: 0, updated: 0, removed: 0, keptByPerson: 0 }
@@ -552,6 +554,7 @@ export function createRunner(deps) {
         }
         for (const key of Object.keys(boardStats)) boardStats[key] += done?.[key] || 0
       }
+      if (boardStats.added + boardStats.updated + boardStats.removed > 0) changes.push({ slateId: target.slateId, outcome: 'board' })
       revisionBySlate[target.slateId] = revision
       const stats = { ...result.stats }
       for (const key of Object.keys(mappedStats)) stats[key] = (stats[key] || 0) + mappedStats[key]

@@ -3,13 +3,18 @@
 //
 // A recipe's run history (recipes.runsFor, live): when, what started it, how it ended, how long, the
 // agent tokens it used, what it changed (with links to the slates) and what it did outside Slatebox.
-// A run opens to its log. "Undo this run" undoes each slate change it saved, as one step per slate.
-import React, { useState } from 'react'
+// A run opens to its log. "Undo this run" takes back what it saved, for whoever may manage the recipe and edit its
+// slates: the server says whether it can (recipes.undoPlan), and a window says what goes back and what stays first.
+import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogTitle from '@mui/material/DialogTitle'
 import Typography from '@mui/material/Typography'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
@@ -21,16 +26,69 @@ import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
 import { RecipeRuns as RunsCollection } from '../collections'
 import recipesApi from './recipesApi'
-import { recipeErrorWords, runRow } from './recipesModel.mjs'
+import { recipeErrorWords, runRow, undoneWords, undoRunWords } from './recipesModel.mjs'
+
+function UndoRunDialog({ plan, busy, note, onUndo, onClose }) {
+  const words = undoRunWords(plan)
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth aria-labelledby="undo-run-title" data-undo-run-dialog="">
+      <DialogTitle id="undo-run-title">{words.title}</DialogTitle>
+      <DialogContent sx={{ display: 'grid', gap: 1.5 }}>
+        <Box>
+          <Typography variant="subtitle2" component="h3">Goes back</Typography>
+          <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+            {words.back.map((s) => <Typography component="li" variant="body2" key={s.slateId}><b>{s.name}</b>: {s.text}</Typography>)}
+          </Box>
+        </Box>
+        {words.stays.length > 0 && (
+          <Box>
+            <Typography variant="subtitle2" component="h3">Stays</Typography>
+            <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+              {words.stays.map((line) => <Typography component="li" variant="body2" key={line}>{line}</Typography>)}
+            </Box>
+          </Box>
+        )}
+        <Typography variant="body2" color="text.secondary">{words.later}</Typography>
+        {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={busy}>Cancel</Button>
+        <Button variant="contained" onClick={onUndo} disabled={busy}>Undo this run</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
 
 function RunLine({ run, slateLinks, canEdit, onUndone }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  const [plan, setPlan] = useState(null)
+  const [asking, setAsking] = useState(false)
   const row = runRow(run)
+  const asks = open && canEdit && row.asksUndo
+  // read as the run opens, and again as the window opens: people go on working on the slate meanwhile
+  const readPlan = () => recipesApi.undoPlan({ runId: run._id })
+  useEffect(() => {
+    if (!asks) return undefined
+    let live = true
+    readPlan().then((p) => { if (live) setPlan(p) }, () => {})
+    return () => { live = false }
+  }, [asks, run._id]) // eslint-disable-line react-hooks/exhaustive-deps
+  async function ask() {
+    setBusy(true); setNote('')
+    try {
+      const now = await readPlan()
+      setPlan(now)
+      if (now.state === 'ready') setAsking(true)
+    } catch (e) { setNote(recipeErrorWords(e)) } finally { setBusy(false) }
+  }
   async function undo() {
-    setBusy(true)
-    try { await recipesApi.undoRun({ runId: run._id }); setNote('Undone.'); onUndone() } catch (e) { setNote(recipeErrorWords(e)) } finally { setBusy(false) }
+    setBusy(true); setNote('')
+    try {
+      const done = await recipesApi.undoRun({ runId: run._id })
+      setPlan({ state: 'done' }); setAsking(false); setNote(undoneWords(done)); onUndone()
+    } catch (e) { setNote(recipeErrorWords(e)) } finally { setBusy(false) }
   }
   return (
     <>
@@ -62,8 +120,10 @@ function RunLine({ run, slateLinks, canEdit, onUndone }) {
                 <li key={i}><Box component="span" sx={{ color: l.level === 'error' ? 'error.main' : l.level === 'warn' ? 'warning.main' : 'text.secondary' }}>{l.level}</Box> {l.code} · {l.msg}</li>
               )) : <li>No log lines.</li>}
             </Box>
-            {canEdit && row.undoable && <Button size="small" sx={{ mt: 1 }} disabled={busy} onClick={undo}>Undo this run</Button>}
-            {note && <Typography role="status" variant="body2">{note}</Typography>}
+            {asks && plan?.state === 'ready' && <Button size="small" sx={{ mt: 1 }} disabled={busy} onClick={ask}>Undo this run</Button>}
+            {asks && plan?.state === 'refused' && <Typography variant="body2" sx={{ mt: 1 }}>{plan.words}</Typography>}
+            {note && !asking && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
+            {asking && <UndoRunDialog plan={plan} busy={busy} note={note} onUndo={undo} onClose={() => { setAsking(false); setNote('') }} />}
           </TableCell>
         </TableRow>
       )}

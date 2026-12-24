@@ -458,6 +458,17 @@ export function recipeActions(service) {
       handler: call((s, p, i) => s.undoRun(p, i.runId)),
     }),
     defineAction({
+      ...people,
+      id: 'recipes.undoPlan',
+      title: 'What undoing a recipe run takes back',
+      description: 'For the window before Undo this run: what goes back on each slate, and what stays.',
+      kind: 'read',
+      scope: 'recipes:read',
+      input: obj({ runId: runIdInput }, ['runId']),
+      output: open({ state: { type: 'string', enum: ['ready', 'refused', 'hidden'] }, words: { type: 'string' }, slates: { type: 'array', items: { type: 'object' } }, stays: { type: 'array', items: { type: 'object' } } }),
+      handler: call((s, p, i) => s.undoPlan(p, i.runId)),
+    }),
+    defineAction({
       ...recipesBase,
       id: 'recipes.notesOn',
       title: 'Notes recipes keep on a slate',

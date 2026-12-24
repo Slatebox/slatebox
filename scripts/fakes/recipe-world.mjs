@@ -11,6 +11,7 @@ import { createInbound } from '../../enterprise/server/recipes/webhooks/inbound.
 import { createIntercepts } from '../../enterprise/server/recipes/webhooks/intercept.mjs'
 import { createHookAuthority } from '../../enterprise/server/recipes/webhooks/authority.mjs'
 import { createRecipeService } from '../../enterprise/server/recipes/service.mjs'
+import { createRunUndo } from '../../enterprise/server/recipes/run-undo.mjs'
 import { createSlateSaveListener } from '../../enterprise/server/recipes/slate-saves.mjs'
 import { createRecipeFor } from '../../enterprise/server/recipes/recipe-for.mjs'
 import custom from '../../enterprise/recipes/custom/index.mjs'
@@ -33,6 +34,8 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
   // Every save is told to the first pod's listener, as the app tells this server's recipes.
   let listener = null
   const slates = createFakeSlates({ slates: projects.slates, onSave: (save) => listener?.slateSaved(save) })
+  // slates people may open and not edit (undo asks for the edit right on each)
+  const viewOnly = new Set()
   const audits = []
   const notices = []
   // what the person a recipe runs for is emailed when it pauses itself (pause-mail.mjs): [instanceId, reason, extra]
@@ -107,8 +110,19 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
       ...(withAI && { withAI }),
     })
     const slateSaves = createSlateSaveListener({ store, queue, clock, ...(saveLimits && { limits: saveLimits }) })
+    const runUndo = createRunUndo({
+      runs: store.runs, clock,
+      findAction: (slateId, actionId) => slates.actions.findOne({ _id: actionId, slateId }),
+      slateOf: async (principal, slateId) => {
+        const read = await slates.adapter.read(slateId)
+        if (!read) return null
+        const role = await projects.api.roleFor(principal.userId, projects.slates.get(slateId).projectId)
+        return { shareId: read.shareId, name: read.name, canEdit: ['editor', 'manager', 'owner'].includes(role) && !viewOnly.has(slateId), slate: read.slate }
+      },
+      undoWork: slates.undoWork, applyPreview: slates.adapter.applyPreview,
+    })
     service = createRecipeService({
-      store, queue, runner, clock, randomId, recipeFor, catalog: () => recipes.map((r) => r.manifest), projects: projects.api, switches, permissions, outbound, sealer,
+      runUndo, store, queue, runner, clock, randomId, recipeFor, catalog: () => recipes.map((r) => r.manifest), projects: projects.api, switches, permissions, outbound, sealer,
       syncMapChanged: (shareIds) => slateSaves.forget(shareIds),
       checkHookUrl: (url) => { if (!/^https:\/\//.test(url)) throw new Error('Slatebox sends hooks only to https addresses.') },
       slateIdFor: async (principal, shareId) => {
@@ -142,7 +156,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
   const pod = createPod('a')
   listener = pod.slateSaves
   return {
-    store, db, clock, advance: (ms) => { at += ms }, projects, slates, audits, notices, pauseMails, fetched, routes, performed, aiCalls, state, sealer,
+    viewOnly, store, db, clock, advance: (ms) => { at += ms }, projects, slates, audits, notices, pauseMails, fetched, routes, performed, aiCalls, state, sealer,
     createPod, ...pod,
     person: (userId) => ({ kind: 'person', userId }),
     agent: (userId, scopes = ['recipes:read', 'recipes:write', 'recipes:run']) => ({ kind: 'agent', userId, tokenId: `tok_${userId}`, scopes }),

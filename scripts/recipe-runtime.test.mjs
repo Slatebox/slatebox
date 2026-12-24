@@ -93,15 +93,9 @@ test('in auto mode a run saves in place, keeps people\'s edits and positions, an
   assert.equal(notes.find((n) => n.id === webId), undefined, 'the recipe\'s own dropped note goes')
   assert.ok(notes.find((n) => n.id === noteId('tg', 'node:cache')))
   assert.ok(w.slates.applied.filter((a) => a.slateId === mapId).at(-1).direct)
-  // a run that cannot show which changes are its own is refused, and the slate stays as it is
-  const runs = await w.service.runsOf(ana, id)
-  const latest = runs.runs[0]
-  assert.ok(latest.changes.some((c) => c.outcome === 'saved'))
-  assert.ok(latest.changes.every((c) => c.undoable === false), 'no Undo is offered for it')
-  const asItWas = structuredClone(w.projects.slates.get(mapId))
-  await assert.rejects(w.service.undoRun(ana, latest.runId), { status: 409, code: 'run_not_undoable', message: /nothing was changed/ })
-  await assert.rejects(w.service.undoRun({ ...ana, kind: 'agent', tokenId: 'tok1' }, latest.runId), { status: 409, code: 'run_not_undoable' })
-  assert.deepEqual(w.projects.slates.get(mapId), asItWas)
+  // each saved change names the action it was filed as: Undo this run takes back those (recipe-run-undo.test.mjs)
+  const latest = (await w.service.runsOf(ana, id)).runs[0]
+  assert.ok(latest.changes.some((c) => c.outcome === 'saved' && c.undoable))
   // the notes a recipe keeps on the slate, for its agent panel
   const shareId = w.projects.slates.get(mapId).shareId
   const kept = await w.service.notesOn(ana, shareId)

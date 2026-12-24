@@ -45,6 +45,7 @@ const recipesApi = {
   /** @param {{instanceId: string, before?: string, limit?: number}} input */
   runs: (input) => call('recipes.runs', input),
   /** @param {{runId: string}} input */
+  undoPlan: (input) => call('recipes.undoPlan', input),
   undoRun: (input) => call('recipes.undoRun', input),
   /** @param {{instanceId: string, shareId?: string}} input  a synced slate (or all of them) to its repository now */
   saveNow: (input) => call('recipes.saveNow', input),

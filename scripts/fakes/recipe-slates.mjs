@@ -6,12 +6,15 @@
 //   board / addBoard / boardEdits   a small lanes board (24 cards at most: a batch past it is refused
 //                                   whole, 409 edit_refused, as the engine refuses it)
 //   mermaidHash(slateId)
+// A direct save is filed in the real suggestion store, as canvasEdit files it, and undone by its real undo (undoWork).
 // Test helpers: personEdit(slateId, ops) (a person's save), keepAll(slateId), discardAll(slateId), pause(slateId),
 // failApply / failBoard: Map slateId → error (that slate's next saves, or its boards' edits, throw it)
 // onSave({ slateId, shareId, actor }) is told of every save, as the app's save core tells recipes
 // (web/app/server/recipes-hooks.mjs slateSaved).
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { createHash } from 'node:crypto'
+import { createSuggestionStore } from '../../web/app/server/agents/suggestions.mjs'
+import { createMemoryDb } from './mongo-memory.mjs'
 
 const idOf = (node) => node?.options?.id
 function diff(before, after) {
@@ -41,6 +44,12 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
   const failApply = new Map()
   const failBoard = new Map()
   let n = 0
+  const db = createMemoryDb()
+  const suggestions = createSuggestionStore({
+    collection: db.agentSuggestions, controls: db.agentSlateControls, newId: () => `sg${++n}`, findName: async () => 'Ana',
+    identify: async (principal) => ({ agentId: `agent:${principal.tokenId}`, label: principal.agent?.name || 'Agent', initial: 'A', colorIndex: 0 }),
+    applyPlan: async () => { throw new Error('undo saves through undoWork') },
+  })
   const slateOf = (slateId) => {
     const s = store.get(slateId)
     if (!s) throw Object.assign(new Error('no slate'), { status: 404, code: 'not_found' })
@@ -80,9 +89,11 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
         waitingBy.get(slateId).push({ plan, principal })
         return { outcome: 'suggested', revision: s.revision, actionId: `act${++n}` }
       }
+      const before = { nodes: structuredClone(s.nodes) }
       const result = applyPlanToJSON({ nodes: s.nodes }, plan, { requireMatches: false })
       const revision = save(slateId, { kind: 'agent', userId: principal.userId, tokenId: principal.tokenId }, result.slate)
-      return { outcome: 'saved', revision, operationRunId: `op${++n}` }
+      const action = await suggestions.applied(principal, { _id: slateId, shareId: s.shareId }, { before, after: result.slate, revision, message: plan.message })
+      return { outcome: 'saved', revision, operationRunId: `op${++n}`, actionId: action?._id || null, ...(!action && { notesUnchanged: true }) }
     },
     applyPreview(slate, plan) {
       return applyPlanToJSON(slate, plan, { requireMatches: false }).slate
@@ -147,6 +158,14 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
     settle: () => Promise.all(helpers.saves.splice(0)),
     events,
     comments,
+    actions: db.agentSuggestions,
+    /** What agent-suggestions.mjs undoAgentWork does, over these slates: the real undo, saved as the person. */
+    async undoWork(principal, { shareId, actionId, keepChanged, dry, slate }) {
+      const [slateId, s] = [...store.entries()].find(([, row]) => row.shareId === shareId)
+      const now = { _id: slateId, shareId, revision: s.revision, nodes: dry && slate ? slate.nodes : s.nodes }
+      const talked = comments.filter((c) => c.slateId === slateId).map((c) => c.noteId)
+      return suggestions.undo(principal, now, { actionId, keepChanged, keepNotes: talked, dry }, async (_who, _slate, plan) => ({ revision: helpers.personEdit(slateId, plan.operations, principal.userId) }))
+    },
     applied,
     boards,
     failApply,

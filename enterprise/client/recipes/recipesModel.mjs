@@ -656,12 +656,39 @@ export function runRow(run, now = Date.now()) {
     kept: stats.keptByPerson ? `${plural(stats.keptByPerson, 'note')} kept as people left them` : '',
     slates: run?.changes ? [...new Set(run.changes.map((c) => c.slateId))] : [],
     writes: writes.map((w) => ({ text: `${w.kind}${w.target?.repo ? ` · ${w.target.repo}` : ''}${w.target?.channel ? ` · ${w.target.channel}` : ''}`, state: w.state === 'card' ? 'waiting for approval' : w.state })),
-    // a run is undone only where the server can show what it saved (service.mjs undoRun)
-    undoable: false,
+    // whether the server is asked if it can be undone, and how (recipes.undoPlan)
+    asksUndo: ['done', 'partial'].includes(run?.state) && (run?.changes || []).some((c) => ['saved', 'suggested'].includes(c.outcome)),
     log: (run?.log || []).map((l) => ({ ...l, when: ago(l.at, now) })),
     error: run?.error ? [run.error.name, run.error.code, run.error.status].filter(Boolean).join(' · ') : '',
   }
 }
+
+const listOf = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
+
+/** The window before Undo this run (recipes.undoPlan): what goes back on each slate, and what stays. */
+export function undoRunWords(plan) {
+  const back = (plan?.slates || []).map((s) => ({
+    slateId: s.slateId,
+    name: s.name,
+    text: listOf([
+      s.added && `${plural(s.added, 'new note')} removed`,
+      s.changed && `${plural(s.changed, 'note')} put back as ${s.changed === 1 ? 'it was' : 'they were'}`,
+      s.removed && `${plural(s.removed, 'removed note')} back on the slate`,
+      s.lines && `${plural(s.lines, 'line')} undone`,
+    ].filter(Boolean)),
+  }))
+  const words = {
+    changed: ({ count }) => `What was changed or commented on since (${count})`,
+    made: ({ count }) => (count === 1 ? 'The slate it made, in this project' : `The ${count} slates it made, in this project`),
+    suggested: () => 'Its suggestions: keep or discard them on the slate',
+    boards: () => 'Its changes to boards, and its comments',
+    outside: () => 'What it sent or proposed outside Slatebox, such as messages and tickets',
+  }
+  return { title: 'Undo this run?', back, stays: (plan?.stays || []).map((s) => words[s.kind]?.(s)).filter(Boolean), later: 'Later runs leave the notes you take back alone.' }
+}
+
+/** What the page says once a run was undone. */
+export const undoneWords = (done) => (done?.left ? `Undone. What was changed since stayed (${done.left}).` : 'Undone.')
 
 /** One row of a hook's delivery log. */
 export function deliveryRow(d, now = Date.now()) {

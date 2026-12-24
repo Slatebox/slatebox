@@ -70,8 +70,6 @@ const refuse = (status, code, message, details) => {
   throw new RecipeRefused(status, code, message, details)
 }
 const NOT_FOUND = 'That recipe is not there any more.'
-// A run that cannot show which changes on a slate are its own is never undone.
-export const RUN_NOT_UNDOABLE = 'This run can’t be undone here, so nothing was changed. On the slate, the recipe’s Activity takes back its updates one by one.'
 // The automation service a principal signed in through (a connected app limited to its own actions,
 // principal.firstParty: 'zapier'), or null for a person or a personal token.
 const appOf = (principal) => (principal?.kind === 'agent' && Array.isArray(principal.onlyActions) && typeof principal.firstParty === 'string' ? principal.firstParty : null)
@@ -151,7 +149,7 @@ export function watchSlatesFor(manifest, config) {
  *   recipeFor({ recipeId, spec? }) → { manifest, run, matchFor?, watchSlates? } | null (recipe-for.mjs), catalog() → manifests,
  *   projects (A.6), switches { serverOff, installEnabled, setInstallEnabled, orgRecipesOff, ownerPaused, isMember },
  *   permissions, outbound, sealer { seal(hookId, plain), open(hookId, sealed) }, checkHookUrl(url) (throws),
- *   slateIdFor(principal, shareId) → { slateId, canRead } | null,
+ *   slateIdFor(principal, shareId) → { slateId, canRead } | null, runUndo (run-undo.mjs createRunUndo),
  *   connected(userId, integration) → bool, connectUrl(userId, integration) → where Connect goes (or null),
  *   firstName(userId), orgOf(projectId) → orgId | null,
  *   namesFor(projectId, readerId) → nameOf(userId): firstName for a reader in the project's team and of oneself, null for anyone else,
@@ -162,7 +160,7 @@ export function watchSlatesFor(manifest, config) {
  * }
  */
 export function createRecipeService(deps) {
-  const { store, queue, runner, clock = Date.now, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl = () => {}, slateIdFor, connected = async () => false, connectUrl = async () => null, firstName = async () => null, namesFor = async () => firstName, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {}, origin = () => '' } = deps
+  const { store, queue, runner, clock = Date.now, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl = () => {}, slateIdFor, runUndo, connected = async () => false, connectUrl = async () => null, firstName = async () => null, namesFor = async () => firstName, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {}, origin = () => '' } = deps
   const newId = deps.randomId || (() => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10))
   const { instances, runs, hooks, deliveries, notes, grants, cards } = store
   const resolveMatch = deps.resolveMatch || (async (_manifest, match) => match)
@@ -784,16 +782,24 @@ export function createRecipeService(deps) {
       return { runs: rows.map(publicRun), next: rows.length === limit ? new Date(rows.at(-1).created).toISOString() : null }
     },
 
+    /** What Undo this run would take back for this person and what stays, before they press. state hidden: no button for them. */
+    async undoPlan(principal, runId) {
+      const run = typeof runId === 'string' ? await runs.findOne({ _id: runId }) : null
+      if (!run) refuse(404, 'not_found', 'That run is not there any more.')
+      const { instance, role } = await instanceFor(principal, run.instanceId)
+      if (instance.ownerId !== principal.userId && rank(role) < rank('manager')) return { state: 'hidden', words: '', slates: [], stays: [] }
+      const { state, words = '', slates, stays } = await runUndo.look(principal, run)
+      return { state, words, slates, stays }
+    },
+
     async undoRun(principal, runId) {
       const run = typeof runId === 'string' ? await runs.findOne({ _id: runId }) : null
       if (!run) refuse(404, 'not_found', 'That run is not there any more.')
       const { instance, role } = await instanceFor(principal, run.instanceId)
       ownerOrManager(principal, instance, role, 'undo its runs')
-      const saved = (run.changes || []).filter((c) => c.outcome === 'saved')
-      if (!saved.length) refuse(409, 'nothing_to_undo', 'This run saved nothing that can be undone (its suggestions are kept or discarded on the slate).')
-      // Only what this run saved is ever taken back. A run that does not name the actions it saved cannot show which
-      // they are: nothing is changed (never "the last edit on the slate", which may be somebody's own).
-      return refuse(409, 'run_not_undoable', RUN_NOT_UNDOABLE)
+      // the suggestion store's rule for people: an agent takes back its own work only
+      if (principal.kind !== 'person') refuse(403, 'people_only', 'Only a person can undo a recipe’s run: in Slatebox, under the recipe’s Runs. Nothing was changed.')
+      return runUndo.undo(principal, run)
     },
 
     /** The notes recipes keep on a slate: for its agent panel ("Maintained by …") and its note pane. */
@@ -1526,7 +1532,7 @@ export function publicRun(run) {
     runId: run._id, trigger: { kind: run.trigger?.kind, ...(run.trigger?.event && { event: run.trigger.event }), ...(run.trigger?.reason && { reason: run.trigger.reason }), ...(run.trigger?.count && { count: run.trigger.count }) },
     state: run.state, created: new Date(run.created).toISOString(), startedAt: run.startedAt ? new Date(run.startedAt).toISOString() : null, finishedAt: run.finishedAt ? new Date(run.finishedAt).toISOString() : null,
     durationMs: run.durationMs ?? null, attempts: run.attempts || 0, stats: run.stats || null,
-    changes: (run.changes || []).map((c) => ({ slateId: c.slateId, outcome: c.outcome, undoable: false })),
+    changes: (run.changes || []).map((c) => ({ slateId: c.slateId, outcome: c.outcome, undoable: Boolean(c.outcome === 'saved' && c.actionId && !run.undoneAt) })),
     writes: (run.writes || []).map((w) => ({ kind: w.kind, target: w.target, state: w.state, ...(w.cardId && { cardId: w.cardId }), ...(w.ref && { ref: w.ref }) })),
     log: (run.log || []).map((l) => ({ at: new Date(l.at).toISOString(), level: l.level, code: l.code, msg: l.msg })),
     error: run.error || null, skippedReason: run.skippedReason || null,

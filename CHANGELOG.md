@@ -212,6 +212,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   now a small part of that and look the same. A PNG over 15 MB is saved with fewer pixels at 1x and 2x, and Export says so;
   4x keeps every pixel.
 - **A photo upload is no longer refused as too slow because the server was busy.** Only the sender's own time counts.
+- **Undo this run** on a recipe takes back what that run saved on its slates, and only that. A window first says what
+  goes back and what stays: what people changed since, suggestions, boards, new slates and what was sent outside
+  Slatebox. Runs from before this version can't be undone this way.
 
 ### Added
 

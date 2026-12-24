@@ -37,7 +37,7 @@ import { loadMasterKey, open as openSealed, seal } from '/server/metering/vault.
 import { SlateEvents } from '/server/slate-save.js'
 import { slateBoards } from '/imports/api/common/slate-boards.mjs'
 import { firstNameOf } from '/imports/api/common/agent-label.mjs'
-import { Messages, Organizations, Projects, SlateAccess, Slates } from '/imports/api/common/models'
+import { AgentSuggestions, Messages, Organizations, Projects, SlateAccess, Slates } from '/imports/api/common/models'
 import { recipeLinkSharing } from '/server/methods/general-slate-link.mjs'
 import { SlateLinkSecrets } from '/server/link-protection/meteor'
 import { firstNameOf as emailFirstName } from '/server/email/templates.mjs'
@@ -62,6 +62,8 @@ import { createPrWaiting, KEEPER as SYNC_KEEPER } from './pr-waiting.mjs'
 import { createIntercepts } from './webhooks/intercept.mjs'
 import { createHookAuthority } from './webhooks/authority.mjs'
 import { createRecipeService } from './service.mjs'
+import { createRunUndo } from './run-undo.mjs'
+import { undoAgentWork } from '/server/actions/agent-suggestions.mjs'
 import { createInstallService } from './install.mjs'
 import { setInstallReturn } from './install-return.mjs'
 import { createRecipeAI, recipeFeature, recipeRequest, runsWithoutAgent, withRecipeAI } from './metering.mjs'
@@ -150,7 +152,11 @@ function slatesAdapter() {
       const { body } = await registry.run(principal, 'slates.applyOperations', { shareId, plan, expectedRevision, mode: 'save' }, { idempotencyKey })
       if (body.outcome === 'suggested') return { outcome: 'suggested', revision: expectedRevision, actionId: body.suggestion?.actionId || null }
       const receipt = await deps.operationRuns.findOneAsync({ tokenId: principal.tokenId, idempotencyKey }, { fields: { _id: 1 } })
-      return { outcome: 'saved', revision: body.revision, operationRunId: receipt?._id || null }
+      // The agent action this save was filed as, which Undo this run takes back (run-undo.mjs). A save that changed no
+      // note (settings only, or nothing at all) files none.
+      const action = await AgentSuggestions.rawCollection().findOne({ slateId, runId: principal.runId, mode: 'direct', 'items.revision': body.revision }, { projection: { _id: 1 } })
+      const notesUnchanged = !action && (body.revision === expectedRevision || plan.operations.every((op) => op.kind === 'update_slate'))
+      return { outcome: 'saved', revision: body.revision, operationRunId: receipt?._id || null, actionId: action?._id || null, ...(notesUnchanged && { notesUnchanged: true }) }
     },
     applyPreview: (slate, plan) => applyPlanToJSON(slate, plan, { requireMatches: false }).slate,
     async comment(principal, slateId, noteId, text) {
@@ -437,8 +443,21 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (picker === 'infra-providers' && vendors.get('clouds')?.connections) return vendors.get('clouds').connections(userId)
     return []
   }
+  const boards = slatesAdapter()
+  const runUndo = createRunUndo({
+    runs: store.runs, clock,
+    findAction: (slateId, actionId) => AgentSuggestions.rawCollection().findOne({ _id: actionId, slateId }),
+    slateOf: async (principal, slateId) => {
+      const read = await boards.read(slateId)
+      if (!read) return null
+      const opened = await deps.resolveSlateForUser(read.shareId, principal.userId)
+      return { shareId: read.shareId, name: read.name, canEdit: Boolean(opened?.canEdit), slate: read.slate }
+    },
+    undoWork: (principal, choice) => undoAgentWork(principal, choice, { deps, now: () => new Date(clock()) }),
+    applyPreview: boards.applyPreview,
+  })
   service = createRecipeService({
-    store, queue, runner, clock, randomId, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl, origin: appOrigin,
+    store, queue, runner, clock, runUndo, randomId, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl, origin: appOrigin,
     syncMapChanged: (shareIds) => slateSaves.forget(shareIds),
     slateIdFor: async (principal, shareId) => {
       const opened = await resolvePresentationSlate(shareId, principal.userId)
@@ -450,7 +469,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       }
     },
     // a Diagrams as code going away takes its own "Synced with" notes off its slates (service.mjs clearSyncNotes)
-    slates: slatesAdapter(),
+    slates: boards,
     connected: (userId, integration) => connectedFor(userId, integration),
     // where Connect goes: GitHub's install screen for the Slatebox GitHub App (null until an admin makes the App)
     // (a server with no GitHub App set up says so: Sync to GitHub sends the person's admin to set it up; other callers catch it)

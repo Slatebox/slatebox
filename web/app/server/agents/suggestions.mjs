@@ -75,6 +75,15 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
 const linesTouching = (nodes, nodeId) => [...linesById(nodes).values()].filter((line) => line.parentId === nodeId || line.childId === nodeId)
 
+/** Whether anybody changed this added note since it was saved, or drew a line of their own to it. */
+function changedSince(item, note, lines, going) {
+  const was = writableNote(item.node)
+  const now = writableNote(note)
+  if ([...new Set([...Object.keys(was), ...Object.keys(now)])].some((key) => !same(was[key], now[key]))) return true
+  for (const [id, line] of lines) if (!going.has(id) && (line.parentId === item.nodeId || line.childId === item.nodeId)) return true
+  return false
+}
+
 /**
  * The note's keys that differ between two stored versions of it: { changes, previous } in engine keys. A value taken
  * off is null where an edit takes null for it; what a note is in 3D, or in a design, is the change to it, field by field.
@@ -795,8 +804,12 @@ export function createSuggestionStore({
   /**
    * Undo one action: its kept (or directly applied) items, each only as far as nobody changed it
    * since. Saved as one change. Answers what was undone and what was left, and why.
+   * keepChanged: a note the action added stays too once anybody changed it or drew a line to it, and so
+   * does a line somebody changed. A recipe's Undo this run (enterprise/server/recipes/run-undo.mjs) asks for it.
+   * keepNotes: ids of notes to leave where they are (they carry comments, which would go with them).
+   * dry: nothing is saved; answers the operations it would save, and which items.
    */
-  async function undo(principal, slate, { actionId, skip = [] }, apply = applyPlan) {
+  async function undo(principal, slate, { actionId, skip = [], keepChanged = false, keepNotes = null, dry = false }, apply = applyPlan) {
     const action = await collection.findOne({ _id: actionId, slateId: slate._id })
     if (!action || !visibleTo(action, principal.userId)) throw problem(404, 'not_found', 'There is no such agent action on this slate.')
     // An agent may take back its own work only, never another agent's or what a person kept of another's.
@@ -825,6 +838,9 @@ export function createSuggestionStore({
       let ops = item.undo
       let why = null
       if (item.kind === 'add' && !notes.has(item.nodeId)) why = 'The note is no longer on the slate.'
+      else if (item.kind === 'add' && keepChanged && changedSince(item, notes.get(item.nodeId), lines, new Set(steps.map((done) => done.item?.association?.id))))
+        why = 'Someone changed the note since.'
+      else if (item.kind === 'add' && keepNotes?.includes(item.nodeId)) why = 'The note has comments.'
       const isLocked = notes.get(item.nodeId)?.options?.isLocked === true
       if (item.kind === 'add' && isLocked) why = 'The note is locked. Unlock it first.'
       if (item.kind === 'update') {
@@ -849,6 +865,7 @@ export function createSuggestionStore({
       }
       if (item.kind === 'remove' && notes.has(item.nodeId)) why = 'A note with this id is on the slate again.'
       if (item.kind === 'link' && !lines.has(item.association.id)) why = 'The line is no longer on the slate.'
+      else if (item.kind === 'link' && keepChanged && !same(readConnector(lines.get(item.association.id)), readConnector(item.association))) why = 'Someone changed the line since.'
       if (item.kind === 'unlink' && (lines.has(item.association.id) || !notes.has(item.association.parentId ?? item.parentId) || !notes.has(item.association.childId)))
         why = 'The line or a note at its end changed since.'
       if (why || !ops.length) {
@@ -872,6 +889,10 @@ export function createSuggestionStore({
     if (step?.change) steps.push({ item: null, ops: [{ kind: 'update_slate', changes: { space3d: step.change } }] })
     if (step?.left.length) left.push({ setting: 'space3d', reason: 'Someone changed the real size since.' })
     let revision = slate.revision ?? 0
+    if (dry) {
+      const items = steps.map(({ item }) => item).filter(Boolean)
+      return { actionId, undone: items.map((item) => item.id), kinds: items.map((item) => item.kind), left, operations: steps.flatMap(({ ops }) => ops), revision }
+    }
     const undone = []
     if (steps.length) {
       // As a Keep is, in as few saves as the engine's most operations in one plan allow: a page comes back with all that was on it.
