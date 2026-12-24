@@ -114,6 +114,7 @@ export const CORNER_WORDS = Object.freeze({
   blocked: 'Your browser is blocking the microphone. Allow it for this page, then press the microphone.',
   camera: 'Your browser is blocking the camera. Allow it for this page, then press the camera.',
   both: 'Your browser is blocking the camera and the microphone. Allow them for this page, then press their buttons.',
+  cameraAgain: 'Your camera is still off. Press it once more to turn it on.',
   people: (count) => `Everyone in the call (${count})`,
   settings: 'Huddle settings',
   leave: 'Leave the call',

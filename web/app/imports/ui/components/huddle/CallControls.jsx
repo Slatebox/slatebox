@@ -42,8 +42,9 @@ export const RoundButton = React.forwardRef(function RoundButton({ label, hint =
 /**
  * joined: in the call (before that the buttons stand there and wait). talk: this person may speak and show themselves
  * here; someone who may only read listens, and has no microphone or camera to press. voice: the call has no pictures yet.
+ * camComing: they asked for their camera, and it goes on once the call is in its next room.
  */
-export default function CallControls({ colors, phone = false, joined = false, talk = true, voice = true, micOff = true, camOff = true, count = 1,
+export default function CallControls({ colors, phone = false, joined = false, talk = true, voice = true, micOff = true, camOff = true, camComing = false, count = 1,
   onMic, onCamera, onLeave, onPeople, onSettings, listen = null }) {
   const [menu, setMenu] = useState(false)
   const more = useRef(null)
@@ -60,9 +61,9 @@ export default function CallControls({ colors, phone = false, joined = false, ta
             hint={micOff ? 'Your microphone is off. Turn it on.' : 'Your microphone is on. Turn it off.'}>
             {micOff ? <MicOffIcon /> : <MicIcon />}
           </RoundButton>
-          <RoundButton size={size} colors={colors} idle={!joined} tone={camOff ? 'off' : 'on'} onClick={onCamera} label={camOff ? 'Turn camera on' : 'Turn camera off'}
-            hint={!camOff ? 'Your camera is on. Turn it off.' : voice ? 'This is a voice call. Turn on your camera.' : 'Your camera is off. Turn it on.'}>
-            {camOff ? <VideocamOffIcon /> : <VideocamIcon />}
+          <RoundButton size={size} colors={colors} idle={!joined} tone={camOff && !camComing ? 'off' : 'on'} onClick={onCamera} label={camComing ? 'Keep camera off' : camOff ? 'Turn camera on' : 'Turn camera off'}
+            hint={camComing ? 'Your camera turns on in a moment. Press to keep it off.' : !camOff ? 'Your camera is on. Turn it off.' : voice ? 'This is a voice call. Turn on your camera.' : 'Your camera is off. Turn it on.'}>
+            {camOff && !camComing ? <VideocamOffIcon /> : <VideocamIcon />}
           </RoundButton>
         </>
       )}

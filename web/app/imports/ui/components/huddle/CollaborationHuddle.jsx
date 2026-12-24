@@ -25,7 +25,7 @@ import {
 } from '@daily-co/daily-react'
 import CONSTANTS from '../../../api/common/constants'
 import { DOCK_MOVE, HUDDLE_TOP_VAR } from '../../../api/common/corner-dock.mjs'
-import { callSaid, CORNER_FOOT, cornerHint, maySend, seatedPeople } from '../../../api/common/call-corner.mjs'
+import { callSaid, CORNER_FOOT, CORNER_WORDS, cornerHint, maySend, seatedPeople } from '../../../api/common/call-corner.mjs'
 
 import {
   slateHuddleType,
@@ -66,6 +66,10 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
   // This person said yes to their camera, and the call has yet to turn to video: it goes on once they are in that room.
   // One yes is for one answer: a refusal, an error or leaving takes it back, so nobody's camera goes on later by itself.
   const wantsCamera = useRef(false)
+  const askingVideo = useRef(false) // the server has yet to answer it
+  // The camera's button while the call is between two rooms: pressed (or a yes) there, the camera goes on in the next one.
+  const [cameraComing, setCameraComing] = useState(false)
+  const want = (yes) => { wantsCamera.current = yes; setCameraComing(yes) }
   const [cameraPressed, setCameraPressed] = useState(false) // they asked for their camera in this call
   const [joined, setJoined] = useState(null) // { callId, url, starter }
   const slateHuddle = useAtomValue(slateHuddleType)
@@ -90,16 +94,17 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
     setCameraPressed(true)
     // somebody else turned the call to video while the question stood open
     if (inVideoRoom()) { callObject.setLocalVideo(true); return }
-    wantsCamera.current = true
+    want(true)
     if (isVideoNow(callId)) return // on its way there: the move turns the camera on
+    askingVideo.current = true
     try {
       await Meteor.callAsync(CONSTANTS.methods.daily.useVideo, { callId })
     } catch (error) {
       // two said yes at once and the other one's answer won: the call is video, which is what this person asked for
       if (isVideoNow(callId) && error.error !== 'huddle-forbidden') return
-      wantsCamera.current = false
+      want(false)
       refused(error)
-    }
+    } finally { askingVideo.current = false }
   }
   // after a top-up from the voice fallback: the camera on again in the same call
   const videoOnAgain = (callId) => cameraOn(callId, (error) => setNotice(callSaid(error, 'Video is not available for this call.')))
@@ -151,7 +156,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
   // release: off the slate (the canvas going), so the microphone and camera stop and the call object goes too
   function endHuddle({ release = false } = {}) {
     setCanTranscribe(false)
-    wantsCamera.current = false
+    want(false)
     if (isListening) {
       callObject?.stopTranscription()
     }
@@ -275,7 +280,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
       if (toVoice) callObject.setLocalVideo(false)
       await callObject.leave()
       // left while the call was moving: not joined again, and no camera goes on after that
-      if (callTurn() !== mine || !(await provisionAndJoinRoom({ micOn }))) { wantsCamera.current = false; setMoving(null); return }
+      if (callTurn() !== mine || !(await provisionAndJoinRoom({ micOn }))) { want(false); setMoving(null); return }
       // Daily's first word on this person's own microphone in the new room takes a moment
       setTimeout(() => setMoving(null), 600)
       if (toVoice) {
@@ -284,9 +289,20 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
         setNoticeAction(joined.starter ? payAction({ code: 'video-stage', reason: 'Video for this month is used up.' }, { from: 'call', retry: () => videoOnAgain(joined.callId) }) : null)
       }
       else if (wantsCamera.current) callObject.setLocalVideo(true)
-      wantsCamera.current = false
-    })().catch(error => { wantsCamera.current = false; setMoving(null); setJoinError(callSaid(error, 'The call could not be opened.')) })
+      want(false)
+    })().catch(error => { want(false); setMoving(null); setJoinError(callSaid(error, 'The call could not be opened.')) })
   }, [call?.roomName, joined?.url])
+
+  // Everybody is where the call goes on: a camera press nothing answered on the way is answered now, never lost.
+  const wasMoving = useRef(false)
+  useEffect(() => {
+    const landed = wasMoving.current && !moving
+    wasMoving.current = Boolean(moving)
+    if (!landed || !wantsCamera.current || askingVideo.current) return
+    want(false)
+    if (inVideoRoom() && callObject.meetingState() === 'joined-meeting') callObject.setLocalVideo(true)
+    else if (callNow.current.joined) setNotice((was) => was || CORNER_WORDS.cameraAgain)
+  }, [moving])
 
   // The call is about to end: say why, once.
   useEffect(() => {
@@ -379,7 +395,12 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
   useEffect(() => { setClosedHints([]) }, [joined?.callId])
   const hint = Boolean(joined) && !settled ? null : cornerHint({ joined: Boolean(joined), canTalk: talk, micOff, micBlocked: !moving && audio.state === 'blocked', micWasOn: Boolean(joined) && micWasOn === joined.callId, camBlocked: !moving && video && cameraPressed && videoTrack.state === 'blocked', closed: closedHints })
   const pressCamera = () => {
-    if (moving) return
+    if (moving) {
+      // between two rooms (somebody else said yes a moment ago): the press counts in the next one, a second takes it back
+      setCameraPressed(true)
+      if (inVideoRoom() && callObject.meetingState() === 'joined-meeting') { want(false); callObject.setLocalVideo(!callObject.localVideo()) } else want(!wantsCamera.current)
+      return
+    }
     // one camera makes a voice call a video call for everybody: asked first (CameraWarning)
     if (!video) { setCameraAsk(true); return }
     if (camOff) {
@@ -446,6 +467,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
                   voice: !video,
                   micOff,
                   camOff,
+                  camComing: Boolean(moving) && cameraComing,
                   onMic: () => { if (!moving) callObject.setLocalAudio(micOff) },
                   onCamera: pressCamera,
                   onLeave: () => setHuddleEnabled(false),

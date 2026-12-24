@@ -399,6 +399,66 @@ test('a yes while the call is on its way to the video room goes on once this per
   await page.end()
 })
 
+// ---- a camera press while the call is between two rooms (found on 2026-12-23: 60 to 250 ms after somebody else's yes it was lost)
+async function onItsWay(options) {
+  const page = await inCall({ others: [['Ana Ruiz', {}]], ...options })
+  await wait(50)
+  const { leave } = page.call
+  let go = null
+  page.call.leave = () => new Promise((done) => { go = async () => { page.call.leave = leave; await leave(); done() } })
+  await toVideo()
+  await wait(20)
+  return { page, land: async () => { await act(async () => { await go() }); await wait(800) } }
+}
+
+test('a camera press while somebody else\'s yes is turning the call to video takes effect in the video room, and the button shows it is coming', async () => {
+  const { page, land } = await onItsWay()
+  await page.press('Turn camera on')
+  assert.ok(!page.$('[role="dialog"]'), 'it is a video call already: nothing to ask')
+  assert.deepEqual(page.call.askedFor('setLocalVideo'), [])
+  assert.equal(page.button('Keep camera off')?.dataset.callButton, 'on')
+  await land()
+  assert.deepEqual(page.call.askedFor('setLocalVideo'), [['setLocalVideo', true]])
+  assert.ok(page.button('Turn camera off'))
+})
+
+test('a camera press taken back on the way counts as taken back, and without a press no camera goes on', async () => {
+  const back = await onItsWay()
+  await back.page.press('Turn camera on')
+  await back.page.press('Keep camera off')
+  await back.land()
+  assert.deepEqual(back.page.call.askedFor('setLocalVideo'), [])
+  assert.ok(back.page.button('Turn camera on'))
+  await back.page.end()
+  const none = await onItsWay()
+  await none.land()
+  assert.deepEqual(none.page.call.askedFor('setLocalVideo'), [])
+})
+
+test('a camera press just after this person is in the video room, while the corner still settles, works both ways', async () => {
+  const page = await inCall({ others: [['Ana Ruiz', {}]] })
+  await wait(50)
+  await toVideo()
+  for (let i = 0; i < 40 && page.call.askedFor('join').length < 2; i += 1) await wait(5)
+  await wait(20)
+  await page.press('Turn camera on')
+  assert.deepEqual(page.call.askedFor('setLocalVideo'), [['setLocalVideo', true]])
+  await wait(800)
+  assert.equal(page.call.localVideo(), true)
+  assert.ok(page.button('Turn camera off'))
+})
+
+test('a camera press when the old room closed and no new one came says that the camera is still off', async () => {
+  const page = await inCall({ others: [['Ana Ruiz', {}]] })
+  await wait(50)
+  await act(async () => page.call.close())
+  await page.press('Turn camera on')
+  assert.deepEqual(alerts(page), [])
+  await wait(6200)
+  assert.deepEqual(page.call.askedFor('setLocalVideo'), [])
+  assert.deepEqual(alerts(page), ['Your camera is still off. Press it once more to turn it on.'])
+})
+
 test('back in the same call after leaving it: muted again, and told so again', async () => {
   const page = await inCall({ others: [['Ana Ruiz', { audio: true }]] })
   await wait(1000)
