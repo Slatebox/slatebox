@@ -8,11 +8,12 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { findEsbuild } from './esbuild.mjs'
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), APP = join(REPO, 'web/app'), UI = join(APP, 'imports/ui')
 let chromium = null
 try { ({ chromium } = createRequire(import.meta.url)('playwright')) } catch { /* said below */ }
-const esbuild = [join(REPO, 'node_modules/.bin/esbuild'), join(APP, 'node_modules/.bin/esbuild')].find((path) => existsSync(path))
+const esbuild = findEsbuild()
 /** Why these checks cannot run here, or false. */
 export const missing = !chromium ? 'playwright is not installed' : !esbuild ? 'esbuild is not installed' : false
 

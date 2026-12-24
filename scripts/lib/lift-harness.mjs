@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BIG, FIXTURES } from '../lift-fixtures.mjs'
+import { findEsbuild } from './esbuild.mjs'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const APP = join(REPO, 'web/app')
@@ -31,7 +32,7 @@ function engineFiles() {
   return found && wasm ? { ...found, wasm } : null
 }
 const engine = engineFiles()
-const esbuild = [join(REPO, 'node_modules/.bin/esbuild'), engine && join(engine.modules, '.bin/esbuild')].filter(Boolean).find((path) => existsSync(path))
+const esbuild = findEsbuild(engine?.modules)
 /** Why these checks cannot run here, or false. */
 export const missing = !chromium ? 'playwright is not installed' : !engine ? 'the installed slateboxjs has no 3D view for presenting (set SLATEBOX_SOLID_ENGINE to an engine folder that has)' : !esbuild ? 'esbuild is not installed' : false
 
