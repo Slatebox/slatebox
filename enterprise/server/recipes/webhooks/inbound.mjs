@@ -29,7 +29,8 @@ export const pointerOf = (path) => (path ? '/' + String(path).replace(/\[(\d+)\]
 /**
  * deps: { store, clock, sealer: { open(hookId, sealed) }, manifestFor(instance), enqueue(instance, trigger), isOn(),
  *         hookAllowed(hook, instance) → boolean (authority.mjs),
- *         held(userId) → boolean: its person has yet to look at what is on the account (server/account-review) }
+ *         held(userId) → boolean: its person has yet to look at what is on the account (server/account-review), or it is
+ *         turned off }
  */
 export function createInbound({ store, clock = Date.now, sealer, manifestFor, enqueue, isOn = async () => true, limits = INBOUND_LIMITS, hookAllowed = async () => true, held = async () => false }) {
   const { hooks, instances, runs, inbox } = store

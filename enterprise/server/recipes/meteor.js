@@ -331,8 +331,12 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   const queue = createRecipeQueue({ store, clock, worker, onOverLimit: (instance, { limit }) => tellOwner(instance, 'budget', { limit, integration: recipeFor(instance)?.manifest?.integration ?? null }) })
   const scheduler = createScheduler({ store, clock, queue })
   const hookAllowed = createHookAuthority({ projects })
-  const outbound = createOutbound({ store, clock, fetch: hookFetch, sealer, notify, hookAllowed, held: accountHeld, log: (level, code, msg) => log({ kind: 'delivery', level, code, msg }) })
-  const intercepts = createIntercepts({ store, clock, fetch: hookFetch, sealer, hookAllowed, held: accountHeld, log: (level, code, msg) => log({ kind: 'intercept', level, code, msg }) })
+  // whose webhooks wait: the person has yet to look at what is on the account (server/account-review), or it is turned off
+  // (as ownerPaused above). Sign-ins and outside agents ask accountHeld alone: an account that is off starts nothing
+  const ownerWaits = async (userId) => await accountHeld(userId)
+    || Boolean(typeof userId === 'string' && userId && await Meteor.users.findOneAsync({ _id: userId, isDisabled: true }, { fields: { _id: 1 } }))
+  const outbound = createOutbound({ store, clock, fetch: hookFetch, sealer, notify, hookAllowed, held: ownerWaits, log: (level, code, msg) => log({ kind: 'delivery', level, code, msg }) })
+  const intercepts = createIntercepts({ store, clock, fetch: hookFetch, sealer, hookAllowed, held: ownerWaits, log: (level, code, msg) => log({ kind: 'intercept', level, code, msg }) })
   const vendors = new Map()
   const trigger = async (selector, event, { debounceMs = 0 } = {}) => {
     // a Sync to GitHub pull request merged or closed on GitHub: its "Waiting for you" goes (pr-waiting.mjs)
@@ -598,7 +602,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   addRemovalHooks({ accountRemoved: (userId) => install.forgetPerson(userId) })
   addRemovalHooks({ accountRemoved: (userId) => forgetRunsOf(store, userId) })
   addRemovalHooks({ accountRemoved: (userId) => forgetBackupsOf(MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('recipeMigrationBackups'), userId) })
-  const inbound = createInbound({ store, clock, sealer, hookAllowed, held: accountHeld, manifestFor: (instance) => recipeFor(instance)?.manifest || null, enqueue: (instance, t) => queue.enqueue(instance, t), isOn: async () => !(await switches.serverOff()) && (await switches.installEnabled()) })
+  const inbound = createInbound({ store, clock, sealer, hookAllowed, held: ownerWaits, manifestFor: (instance) => recipeFor(instance)?.manifest || null, enqueue: (instance, t) => queue.enqueue(instance, t), isOn: async () => !(await switches.serverOff()) && (await switches.installEnabled()) })
 
   // A person's sign-in a recipe runs on stays while the recipe is live (the connectors' sweep).
   addCredentialUser(async (row) => (await store.instances.countDocuments({ ownerId: row.ownerId, state: { $in: ['active', 'paused', 'draft'] } })) > 0)
@@ -802,5 +806,5 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     for (const instance of matched) await runner.stopInstance(instance, state, state === 'blocked_access' ? 'access' : 'sign_in')
     return matched.length
   }
-  return { service, install, inbound, vendors, store, queue, runner, trigger, pause, slateSaves: { slateSaved: async (save) => ((await on()) ? slateSaves.slateSaved(save) : 0) } }
+  return { service, install, inbound, outbound, vendors, store, queue, runner, trigger, pause, slateSaves: { slateSaved: async (save) => ((await on()) ? slateSaves.slateSaved(save) : 0) } }
 }

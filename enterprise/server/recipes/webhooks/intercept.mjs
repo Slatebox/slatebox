@@ -134,7 +134,8 @@ export function applyOutputNotes(desired, { notes }) {
 
 /**
  * deps: { store, clock, fetch, sealer, randomId, log, hookAllowed(hook, instance) → boolean (authority.mjs),
- *         held(userId) → boolean: its person has yet to look at what is on the account (server/account-review) }
+ *         held(userId) → boolean: its person has yet to look at what is on the account (server/account-review), or it is
+ *         turned off }
  * call(point, { instance, run, data }) → the quarantined answer, null (no hook, or failMode open
  * after a bad answer), or throws InterceptFailed (failMode closed).
  */

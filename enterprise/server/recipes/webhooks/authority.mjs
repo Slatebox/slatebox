@@ -9,7 +9,7 @@
 const RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 
 /** projects: { roleFor(userId, projectId) } (context.projects). → allowed(hook, instance) → boolean. A hook whose person
- *  has yet to look at what is on the account (server/account-review) is still theirs: it waits, each kind in its own way
+ *  has yet to look at what is on the account (server/account-review), or whose account is turned off, is still theirs: it waits, each kind in its own way
  *  (outbound.mjs keeps what happens, inbound.mjs asks to try again later, intercept.mjs follows its failMode). */
 export function createHookAuthority({ projects }) {
   return async function allowed(hook, instance) {

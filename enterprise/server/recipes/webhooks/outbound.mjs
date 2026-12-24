@@ -16,7 +16,7 @@
 import { validate } from '/server/actions/schema.mjs'
 import { ENVELOPE_LIMITS, envelope, eventSchema } from '../../../common/recipes/events.mjs'
 import { DELIVERY_HEADER, EVENT_HEADER, SIGNATURE_HEADER, liveSecrets, signatureHeader } from './sign.mjs'
-import { docOf } from '../store.mjs'
+import { RETENTION, docOf } from '../store.mjs'
 
 export const DELIVERY_LIMITS = Object.freeze({
   timeoutMs: 10000, bodyBytes: ENVELOPE_LIMITS.bodyBytes, backoffMs: [60e3, 300e3, 1800e3, 7200e3, 21600e3, 86400e3],
@@ -32,10 +32,13 @@ export class EventRefused extends Error {
 }
 
 const HELD_MS = 10 * 60_000
+// how long a delivery waits for its person at most: as long as the run it tells about is kept
+const HELD_FOR_MS = RETENTION.runsDays * 86400e3
 
 /**
  * deps: { store, clock, fetch (createMcpFetch), sealer: { open(hookId, sealed) }, randomId, notify(ownerId, message), log,
- *         hookAllowed(hook, instance) → boolean (authority.mjs) }
+ *         hookAllowed(hook, instance) → boolean (authority.mjs),
+ *         held(userId) → boolean: what this person has going out waits (their account is under review or turned off) }
  */
 export function createOutbound({ store, clock = Date.now, fetch, sealer, randomId, notify = async () => {}, log = () => {}, limits = DELIVERY_LIMITS, hookAllowed = async () => true, held = async () => false }) {
   const { hooks, deliveries } = store
@@ -97,9 +100,13 @@ export function createOutbound({ store, clock = Date.now, fetch, sealer, randomI
       await deliveries.updateOne({ _id: delivery._id }, { $set: { state: 'dead', leaseUntil: null, responseCode: null } })
       return { ok: false, status: null }
     }
-    // its person has yet to look at what is on the account: the delivery stays, untried, and is looked at again later
+    // its person has yet to look at what is on the account, or the account is turned off: the delivery stays, untried, and is
+    // looked at again later. The wait is not part of the days a delivery is kept (they count from created); queuedAt keeps
+    // when it was written
     if (await held(hook.ownerId)) {
-      await deliveries.updateOne({ _id: delivery._id }, { $set: { leaseUntil: null, nextAt: new Date(now + HELD_MS) } })
+      const queuedAt = delivery.queuedAt || delivery.created
+      const waits = queuedAt && now - queuedAt < HELD_FOR_MS && { queuedAt, created: new Date(+delivery.created + HELD_MS) }
+      await deliveries.updateOne({ _id: delivery._id }, { $set: { leaseUntil: null, nextAt: new Date(now + HELD_MS), ...waits } })
       return { ok: false, status: null, held: true }
     }
     const secrets = liveSecrets(hook.secrets, now).map((s) => ({ plain: sealer.open(hook._id, s.sealed) })).filter((s) => s.plain)

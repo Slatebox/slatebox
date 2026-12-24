@@ -126,6 +126,9 @@ your messages or files):
 - A **410 Gone** answer means the receiver no longer wants the events: the hook is turned off at once
   (`disabledReason: "gone"`), with no retries and no notice. **New secret** turns it back on.
 - At least once: dedupe on `Slatebox-Delivery`.
+- While the account of the person who added the hook is turned off (or under review), its deliveries
+  wait, untried, for up to 90 days, and go out when the account is on again. Meanwhile an inbound hook
+  answers `503` with `Retry-After`, and an intercept follows its `failMode`.
 - `recipes.deliveries` lists the last 14 days (event, attempt, status code, time).
   `recipes.hooks.test` sends a signed `ping` now.
 

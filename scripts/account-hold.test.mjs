@@ -83,7 +83,8 @@ test('company sign-on clears before it links, on a team\'s connection and on the
 test('recipes, outside agents and own connections read the hold', () => {
   assert.match(read('enterprise/server/recipes/meteor.js'), /user\?\.profile\?\.recipesPaused \|\| user\?\.accountHold/)
   assert.match(read('enterprise/server/meteor.js'), /if \(await accountHeld\(options\?\.ownerId\)\) throw new SignInNeeded\('held', HELD\)/)
-  for (const kind of ['intercept', 'inbound']) assert.match(read('enterprise/server/recipes/meteor.js'), new RegExp(kind === 'inbound' ? 'createInbound\\(\\{ store, clock, sealer, hookAllowed, held: accountHeld' : 'createIntercepts\\(\\{[^\\n]*held: accountHeld'))
+  assert.match(read('enterprise/server/recipes/meteor.js'), /const ownerWaits = async \(userId\) => await accountHeld\(userId\)\n\s+\|\| /)
+  for (const kind of ['intercept', 'inbound', 'outbound']) assert.match(read('enterprise/server/recipes/meteor.js'), new RegExp({ inbound: 'createInbound\\(\\{ store, clock, sealer, hookAllowed, held: ownerWaits', intercept: 'createIntercepts\\(\\{[^\\n]*held: ownerWaits', outbound: 'createOutbound\\(\\{[^\\n]*held: ownerWaits' }[kind]))
 })
 
 test('a step a webhook must approve is not taken while its person has yet to look, and nothing is sent', async () => {

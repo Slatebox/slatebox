@@ -975,7 +975,7 @@ export function createRecipeService(deps) {
     async deliveriesOf(principal, hookId, { limit = 50 } = {}) {
       const hook = await ownHook(principal, hookId, false)
       const rows = await deliveries.find({ hookId: hook._id }, { sort: { created: -1 }, limit: Math.min(100, limit) }).toArray()
-      return { deliveries: rows.map((d) => ({ deliveryId: d._id, event: d.event, attempt: d.attempt, state: d.state, responseCode: d.responseCode, durationMs: d.durationMs, at: new Date(d.created).toISOString() })) }
+      return { deliveries: rows.map((d) => ({ deliveryId: d._id, event: d.event, attempt: d.attempt, state: d.state, responseCode: d.responseCode, durationMs: d.durationMs, at: new Date(d.queuedAt || d.created).toISOString() })) }
     },
 
     // ---------- permissions outside Slatebox ----------
