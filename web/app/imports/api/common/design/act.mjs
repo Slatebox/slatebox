@@ -241,6 +241,14 @@ function factAnew(kind, said, found) {
     const bare = !found.weekday && !found.only
     return { next: `${bare ? said.bare : said.line}${said.year ? `, ${said.year}` : ''}` }
   }
+  // ("1422 Maple Ave, not 1420": the town behind the street was not what was wrong)
+  if (kind === 'place' && said.not) {
+    const [street] = /(?<![\p{L}\d])\d{1,5}[a-z]? [^,\n]+/u.exec(was) ?? []
+    if (street && street !== was && /^\d{1,5}[a-z]? [^,\n]+$/u.test(said.text) && street.toLowerCase().includes(said.not.toLowerCase())) return { next: was.replace(street, () => said.text) }
+    // ("St. Paul, not Minneapolis": the street was not)
+    const at = street ? was.toLowerCase().indexOf(said.not.toLowerCase(), was.indexOf(street) + street.length) : -1
+    if (at > 0 && !/^\d/.test(said.text) && !said.text.includes('\n') && !/[\p{L}\d]/u.test(was.charAt(at - 1) + was.charAt(at + said.not.length))) return { next: was.slice(0, at) + said.text + was.slice(at + said.not.length) }
+  }
   if (kind === 'place') { const lines = was.split('\n'); return /^\d/.test(said.text) && lines.length > 1 && /^\d/.test(lines.at(-1)) ? { next: [...lines.slice(0, -1), said.text].join('\n') } : { next: said.text } }
   return { next: replyAnew(was, said) }
 }
@@ -508,7 +516,7 @@ const ACTS = {
     if (input.many) return { ask: `${quoted(input.from)} is there ${input.many} times. Say it with a word or two beside it.`, choices: [`change “${around3(on.text, input.from)}” to …`] }
     // one date for another: the weekday beside it is the new one's
     const [day] = input.word ? [] : daysIn(input.from), next = day && !day.only && same(day.text) === same(input.from) ? readFacts(input.to, now) : null
-    if (next?.day?.full && Object.keys(next).length === 1 && daysIn(on.text).some(({ text }) => wordAt(text, input.from) >= 0 && same(meantOf(daysOn(page), 'day|date')?.text) === same(text))) return factsOn({ facts: { day: next.day }, page, pages, slots, newId })
+    if (next?.day?.full && Object.keys(next).length === 1 && daysIn(on.text).some(({ text }) => wordAt(text, input.from) >= 0 && !(/\d ?,/.test(text) && same(text) !== same(input.from)) && same(meantOf(daysOn(page), 'day|date')?.text) === same(text))) return factsOn({ facts: { day: next.day }, page, pages, slots, newId })
     const at = input.word ? (alone(input.from, 'u').exec(on.text) ?? alone(input.from, 'iu').exec(on.text))?.index ?? -1 : wordAt(on.text, input.from)
     if (at < 0) return { say: `I do not see ${quoted(input.from)} there.` }
     if (input.word) {

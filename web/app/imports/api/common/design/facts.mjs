@@ -8,6 +8,7 @@
 //     quiet  "no date yet", "skip": nothing to put on, and nothing to change
 //   findFact(page, kind, …)       → { o, at, was, … } where it stands, { several }, or null
 import { ZONE } from '../make/facts.mjs'
+import { daysIn as daysSaid } from '../make/days.mjs'
 import { dayDoubt, dayIn, noDay } from '../make/read.mjs'
 import { kindOf, wordsOf } from './pages.mjs'
 
@@ -134,7 +135,16 @@ const DAYS = new RegExp(`(?<![\\p{L}\\p{N}])(?:${FULL}|(?:(?:every|each|this|nex
 const BEFORE_REPLY = /(?:by|before|until|no later than)(?: (?:on|the))?\s*$/iu
 // ("Wren and Otis wed June 5" is no Wednesday)
 const unwed = (match) => { const [verb] = /^wed (?=\S)/.exec(match[0]) ?? []; return verb ? Object.assign([match[0].slice(verb.length)], { index: match.index + verb.length, groups: { ...match.groups, weekday: undefined } }) : match }
-export const daysIn = (text) => [...String(text ?? '').matchAll(DAYS)].map(unwed).filter(({ index }) => !BEFORE_REPLY.test(String(text).slice(0, index))).map((match) => ({ index: match.index, text: match[0], weekday: match.groups.weekday ?? null, only: match.groups.only ?? null, year: match.groups.year ?? null }))
+// "May 6, 7, 8", "June 7-11, 14-18", "Thursday to Saturday May 6, 7, 8": on a page the whole list is the day, as it is where it was said
+const wholeList = (text) => {
+  const lists = /\d[^\n]*[,&]|(?:day|[a-z]{3}\.?) [^\n]*\d[^\n]*,/iu.test(text) ? daysSaid(text).filter(({ single }) => !single) : []
+  return (match) => {
+    const end = match.index + match[0].length, list = !match.groups.only && lists.find((one) => one.start <= match.index && one.end >= end && one.end - one.start > match[0].length)
+    const more = list ? text.slice(list.start, match.index) + text.slice(end, list.end) : ''
+    return more && !new RegExp(`(?<!\\p{L})${MONTH}(?!\\p{L})`, 'iu').test(more) ? Object.assign([text.slice(list.start, list.end)], { index: list.start, groups: { ...match.groups, weekday: undefined } }) : match
+  }
+}
+export const daysIn = (text) => [...String(text ?? '').matchAll(DAYS)].map(unwed).map(wholeList(String(text ?? ''))).filter(({ index }) => !BEFORE_REPLY.test(String(text).slice(0, index))).map((match) => ({ index: match.index, text: match[0], weekday: match.groups.weekday ?? null, only: match.groups.only ?? null, year: match.groups.year ?? null }))
 
 // ---- how to reply -----------------------------------------------------------------------------------------------------------
 const EMAIL = /[^\s,;:<>()]+@[^\s,;<>()]+\.[a-z]{2,}/i
@@ -176,7 +186,7 @@ const LEADS = [
   // "date: June 12", "new time 4 pm"
   ['day', /^(?:(?:the |our )?(?:new )?(?:date|day|when):|new (?:date|day)(?= ))/iu], ['time', /^(?:(?:the |our )?(?:new )?(?:time|hours):|new (?:time|hours)(?= ))/iu],
   ['place', /^(?:(?:the |our )?(?:new )?(?:place|venue|location|address|where):|new (?:place|venue|location|address)(?= )|address(?= \d))/iu],
-  ['any', /^(?:(?:it|that)(?:['’]s| is| was| has been) (?:now |been )?)?(?:moved|postponed|rescheduled|pushed(?: back)?|brought forward) to(?= )/iu],
+  ['any', /^(?:(?:it|that)(?:['’]s| is| was| has| has been)? (?:now |been )?)?(?:moved|postponed|rescheduled|pushed(?: back)?|brought forward) to(?= )/iu],
   ['time', new RegExp(`^${OF}(?:['’]s)? (?:now |actually |really )?(?<way>${START}|${END}|goes(?: on)?|lasts?|runs?)(?: now)?(?=$|[ ,])`, 'iu')],
   ['time', /^(?:the )?(?<way>start(?:ing)?|end(?:ing)?|opening|closing)(?: time)? (?:is|at|should be)(?: now)?/iu], ['time', /^(?<way>starts|begins|opens?|ends|closes?|finishes)(?: now)?(?: at)?(?= (?:\d|noon|midnight|half|quarter))/iu],
   ['time', /^(?:change|move|set|make|push|bring|put|update|fix|correct) (?:the |our )?(?:(?<way>start(?:ing)?|end(?:ing)?|opening|closing) ?)?(?:time|start|end|hours?)(?: (?:of|for) (?:the |our )?(?<of>[\p{L}-]+))? (?:to|at|as|back to|up to)(?= )/iu],
@@ -205,6 +215,8 @@ const PAIR = new RegExp(`^(${NAME}) (?:and|&|\\+|y|und|et) (${NAME})$`, 'u')
 
 /** "its in the cafeteria now", "hes turning 8": the apostrophe a phone leaves out, where the next word shows it was meant. */
 export const typed = (text) => String(text ?? '').replace(/^(\s*(?:(?:no|oh|and|also|actually|sorry|ok|okay)[, ]+)*)(it|he|she|that)s (?=(?:\d|at|in|on|now|not|from|going|the|called|spelled|starting|moved|turning|with|for|by|noon|midnight|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?!\p{L})|\p{Lu}|\d|(\p{L}+) not )/iu, "$1$2's ")
+  // "not the orchard, the barn", "not Otis, Otto": the same as "it's the barn, not the orchard"
+  .replace(/^\s*(?:no,? )?(?:it['’]?s |it is )?not ((?:(?:at|on|in|with|for|from) )?[^,;."“”]{2,40})[,;] ?(?:(?:it['’]?s|but|it is) )?(?!(?:not|and|or|please|thanks|just|yet|now|sure|sorry)(?!\p{L}))([^,;"“”]{2,60})$/iu, "it's $2 not $1")
   .replace(/^(\s*(?:please )?)(?:make|have) (it|the \p{L}+) (start|begin|end|open|close|finish) (?=at |on |by |\d)/iu, '$1$2 $3s ')
 /** What a sentence says of a page's facts, or null when any of it is something else. */
 export function readFacts(said, now = new Date()) {
@@ -218,7 +230,7 @@ export function readFacts(said, now = new Date()) {
   if (!words || words.length > 200 || /[?"“”]|(?<!\p{L})(?:not (?!yet|sure|decided|known|a |now)|instead of)/iu.test(words)) return null
   words = words.replace(/[.! ]+$/, '')
   if (QUIET.test(words)) return { quiet: true }
-  words = words.replace(/^(?:(?:ok|okay|sure|yes|yeah|yep|and|also|well|actually|sorry|oh|hi|hello|please|so|no|then|now)(?:[, ]+)(?=\S))+/iu, '').replace(/(?:,? (?:please|thanks|thank you|instead))+$/iu, '').replace(/^(?:(?:can|could) you |you can )/iu, '')
+  words = words.replace(/^(?:(?:ok|okay|sure|yes|yeah|yep|and|also|well|actually|sorry|oh|hi|hello|please|so|no|then|now)(?:[, ]+)(?=\S))+/iu, '').replace(/(?:,? (?:please|thanks|thank you|instead|now))+$/iu, '').replace(/^(?:(?:can|could) you |you can )/iu, '')
   if (QUIET.test(words)) return { quiet: true }
   words = words.replace(new RegExp(`(${MONTH}) the (?=\\d)`, 'iu'), '$1 ')
   // "it starts at 3 and ends at 5" is from 3 to 5

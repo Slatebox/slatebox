@@ -36,6 +36,10 @@ const DESIGNS = {
   'paper-shapes zones': ['invitation', 'All hands Thursday 10am PT / 1pm ET, Zoom link in calendar'], 'big-words bakery': ['flyer', 'Grand opening! Bluebird Bakery, 210 Main St, Sat Feb 13, 7am. Free coffee for the first 50'], 'toasted swim': ['invitation', 'birthday party for Max, turning 6, April 3 at 2, 14 Oak St, bring a swimsuit'],
   'paper-shapes card': ['business-card', 'Priya Nair, architect, 555 0142, priya@nair.example'], 'empty-seat': ['flyer', 'We’re hiring! Two dishwashers, $18/hr, apply at Rosie’s Diner, 200 Main St'],
 }
+Object.assign(DESIGNS, {
+  'big-words list': ['poster', 'poster for the drama club play Romeo and Juliet, May 6, 7, 8 at 7pm'], 'big-words camp': ['flyer', 'flyer summer camp June 7-11, 14-18, 9am to 3pm, Pine Hall'],
+  'big-words yoga': ['flyer', 'flyer: yoga, Mon Wed Fri at 6am, 12 Oak St, Dayton, OH 45402'], 'big-words maple': ['flyer', 'flyer yard sale at 1420 Maple Ave, Minneapolis, MN 55407, Saturday 9am'],
+})
 async function opened(starter, said = DESIGNS[starter]?.[1], make = DESIGNS[starter][0]) {
   await pageWords()
   const one = wordStarter(await loadStarter(starter.split(' ')[0]), make, startersFit(make, said, NOW).said)
@@ -208,6 +212,7 @@ table('one more day is one more line, and what it is not is what it was', [
   ...[['also Sunday May 2', 'Sunday May 2'], ['also on May 8', 'May 8'], ['and Saturday 30 January', 'Saturday 30 January'], ['add Sunday May 2 too', 'Sunday May 2']].flatMap(([ask, add]) => [['big-words yards', ask, { add }, /^Added “/], ['paper-shapes rooftop', ask, { add }, /^Added “/]]),
   ['big-words yards', 'it’s May 8 not May 1', { Day: 'Saturday, May 8' }], ['big-words yards', 'its the 8th not the 1st', { Day: 'Saturday, May 8' }], ['big-words yards', 'it’s at 10am not 9am', { Time: '10am' }],
   ['toasted maya', 'its at the park now, not our place', { Place: 'The park' }], ['toasted maya', 'it’s at the park now not our place', { Place: 'The park' }], ['paper-shapes raj', 'it’s at The Crown not the anchor', { Place: 'The Crown' }],
+  ['reef-knot bare', 'not the orchard, the barn', { Place: 'The barn' }], ['reef-knot bare', 'not Otis, Otto', { Second: '& Otto' }], ['reef-knot bare', 'it moved to Oak Barn', { Place: 'Oak Barn' }], ['paper-shapes raj', 'it’s Mon/Wed now', { Day: 'Mon/Wed' }],
   ['toasted leo', 'the party is for Leah not Leo', { Name: 'Leah' }], ['reef-knot bare', 'it’s with Otto not Otis', { Second: '& Otto' }], ['reef-knot bare', 'its otto not otis', { Second: '& Otto' }], ['reef-knot bare', 'its Ottis not Otis', { Second: '& Ottis' }],
   ['big-words fair', 'its in the cafeteria now', { Place: 'The cafeteria' }], ['big-words fair', 'its in the cafeteria instead of the gym', { Place: 'The cafeteria' }], ['paper-shapes rooftop', 'its at the library, not the rooftop', { Place: 'The library' }], ['paper-shapes rooftop', 'its the Crown not the rooftop', { Place: 'The Crown' }],
   // (a line with the hours of several days: only the piece they name, and it is offered to them whole)
@@ -390,3 +395,9 @@ test('two toothbrushes are two in any other colors: neither like the other, nor 
   }
 })
 test('the table is as long as it says', () => assert.ok(rows >= 200, String(rows)))
+
+table('a list of days is one day of the page, and only what they say is wrong of an address is changed', [
+  ['big-words list', 'it’s May 13-15 now', { Day: 'May 13-15' }], ['big-words list', 'it’s May 13, 14, 15 now', { Day: 'May 13, 14, 15' }], ['big-words list', 'it’s May 13', { Day: 'May 13' }], ['big-words list', 'it’s at 8pm now', { Time: 'at 8pm' }],
+  ['big-words camp', 'change June 7-11 to June 8-11', { Day: 'June 8-11, 14-18' }], ['big-words camp', 'it’s June 14-18 now', { Day: 'June 14-18' }], ['big-words yoga', 'make it Mon/Wed', { Day: 'Mon/Wed' }], ['big-words yoga', 'its tue thu now', { Day: 'Tue Thu' }],
+  ['big-words maple', 'it’s 1422 Maple Ave not 1420', { Place: '1422 Maple Ave Minneapolis, MN 55407' }], ['big-words maple', 'it’s in St. Paul not Minneapolis', { Place: '1420 Maple Ave St. Paul, MN 55407' }], ['big-words maple', 'it’s at The Mill not 1420 Maple Ave', { Place: 'The Mill' }],
+])

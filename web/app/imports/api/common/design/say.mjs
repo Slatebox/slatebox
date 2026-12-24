@@ -158,7 +158,7 @@ const SAYS = [
   say('words', 'words', `(?:make|change|have) ${THING} (?:say|to say|read|to read) (?:["“](?<q>[^"”]{1,300})["”]|(?<p>[^"“”]{1,120}))`, ({ thing, q, p }) => ({ thing, to: q ?? p, whole: true })),
   say('words', 'words', `(?:change|replace|switch|set) ${THING} (?:to|with) ["“](?<q>[^"”]{1,300})["”]`, ({ thing, q }) => ({ thing, to: q, whole: true })),
   // "it's at The Crown not the anchor": a place, a day or a time for the one that stands there
-  say('words', 'facts', '(?<to>.{4,120}?),? (?:(?:and )?not|instead of)(?: (?<how>at|on|in))? (?<from>[^"“”]{1,80})', ({ to: said, from, how }, ctx) => { const page = pageOfCtx(ctx), nth = page && sameMonth(page, said, from), to = nth ?? said, next = page && !/(?<!\p{L})(?:not|is|are) *$/iu.test(to) && (readFacts(to.replace(/,? now$/i, ''), ctx.now) ?? readFacts(to.replace(/,? now$/i, '').replace(/^(it(?:['’]s| is)) (?=(?:the )?\p{Lu})/u, '$1 at '), ctx.now)); return next && !next.quiet && !next.loose && !next.reply && !next.names && Object.keys(next).length === 1 && (nth || insteadOf(page, next, from, how)) ? { facts: next } : null }),
+  say('words', 'facts', '(?<to>.{4,120}?),? (?:(?:and )?not|instead of)(?: (?<how>at|on|in))? (?<from>[^"“”]{1,80})', ({ to: said, from, how }, ctx) => { const page = pageOfCtx(ctx), nth = page && sameMonth(page, said, from), to = nth ?? said, next = page && !/(?<!\p{L})(?:not|is|are) *$/iu.test(to) && (readFacts(to.replace(/,? now$/i, ''), ctx.now) ?? readFacts(to.replace(/,? now$/i, '').replace(/^(it(?:['’]s| is)) (?=(?:the )?\p{Lu})/u, '$1 at '), ctx.now)); return next && !next.quiet && !next.loose && !next.reply && !next.names && Object.keys(next).length === 1 && (nth || insteadOf(page, next, from, how)) ? { facts: next.place ? { place: { ...next.place, not: from.trim() } } : next } : null }),
   say('words', 'found', '(?:(?:the|our|my|his|her|their) [\\p{L}\'’ ]{2,30}?|it|that|this|we)(?: (?:is|are|starts?|begins?|opens?|(?:should|must|has to|needs to) (?:be|say|read|start))|[\'’](?:s|re))(?: (?:at|on|for|with|by|from|called|spelled))? (?<to>[^"“”]{1,80}?),? (?:(?:and )?not|instead of)(?: (?:at|on|for|with|by|from))? (?<from>[^"“”]{1,80})', ({ from, to }) => (/\bnot\b/i.test(to) ? null : { from, to: to.replace(/,? now$/i, ''), word: true })),
   // a dish's price: "make the lamb 24", "soup is $10", "the bread costs 5"
   say('words', 'words', '(?:(?:make|change|set|put) )?(?<dish>[^"“”\\d]{2,60}?)(?:[\'’]s)?(?: price)?(?: (?:is|are|costs?|to|at|for|now))* (?<price>[$€£]? ?\\d{1,4}(?:[.,]\\d{1,2})?)', ({ dish, price }, ctx) => priceOf(dish, price, ctx)),
@@ -342,7 +342,7 @@ function aboutOf(row, input, ctx) {
     if (!page || (selected && !selected.page)) return null
     if (input.facts.loose && timesOn(page).length) return null
     // ("Weekends" is no date and no weekday)
-    if (input.facts.day?.full === false && !/day(?!\p{L})/iu.test(input.facts.day.line)) return null
+    if (input.facts.day?.full === false && !/day(?!\p{L})|^(?:(?:Mon|Tues?|Weds?|Thu(?:rs?)?|Fri|Sat|Sun)\.?(?:,? (?:and|to|&) |, ?| ?[-–/] ?| |$)){2,7}$/iu.test(input.facts.day.line)) return null
     // ("Theo is seven" is his age)
     const { of, from } = input.facts.time ?? {}
     if (of && from && !/noon|midnight|[ap]\.?m|:|clock|past|quarter/i.test(from) && page.parts.some((o) => /^(?:name|first|second|host|to|from)$/i.test(o.partName ?? '') && wordAt(wordsOf(o), of) >= 0)) return null
