@@ -9,3 +9,13 @@ export function withoutMoveMarks(board) {
     return plain
   }) }
 }
+
+// Who set a rule, when nobody did: a board's own kind, and the agent that drafted it.
+const OURS = new Set(['Slatebox', 'Slatebox agent', 'Slatebox course compiler'])
+
+/** A new slate's board as its page sent it, with the rules somebody set named after who makes the slate (`by`, mover-name.mjs). */
+export function rulesSetBy(board, by) {
+  const rules = board?.behaviour?.rules
+  if (!Array.isArray(rules) || !rules.some(rule => rule?.set && rule.set.by !== by && !OURS.has(rule.set.by))) return board
+  return { ...board, behaviour: { ...board.behaviour, rules: rules.map(rule => rule?.set && !OURS.has(rule.set.by) ? { ...rule, set: { ...rule.set, by } } : rule) } }
+}

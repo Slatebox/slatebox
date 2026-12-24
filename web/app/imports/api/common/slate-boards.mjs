@@ -191,7 +191,8 @@ export function furtherBoardSet(slate, id, workshop, origin, now = Date.now()) {
 // trades) and where it sits. The first board's record keeps the slate's share id as its id, as it always
 // has; a further board's is `<shareId>:<boardId>`. The slate's counter for all its boards (`through`, the
 // revision its trades are settled through) is a record of its own (`<shareId>#through`), so a change to one
-// board resends that board and the counter, never every board (plan §2.4).
+// board resends that board and the counter, never every board (plan §2.4). `nameHere`: what a board calls the person whose
+// page this is (mover-name.mjs), for somebody who may change it.
 export function boardRecordId(shareId, boardId) { return boardId === MAIN_BOARD ? shareId : shareId + ':' + boardId }
 export const boardsCounterRecordId = shareId => shareId + '#through'
 export function boardRecords(state, shareId) {
@@ -200,7 +201,7 @@ export function boardRecords(state, shareId) {
   // Another creative kind (not a workshop) is one record, as it has always been.
   if (slate.creative.model?.kind !== 'workshop') return [[shareId, { ...slate.creative, canEdit: state.canEdit, canJoin: state.canJoin }]]
   return [...slateBoards(slate).map(({ id, origin, ...record }) => [boardRecordId(shareId, id),
-    { ...record, boardId: id, shareId, origin, canEdit: state.canEdit, canJoin: state.canJoin }]),
+    { ...record, boardId: id, shareId, origin, canEdit: state.canEdit, canJoin: state.canJoin, ...(state.nameHere && { nameHere: state.nameHere }) }]),
   [boardsCounterRecordId(shareId), { shareId, through: boardsCounter(slate) }]]
 }
 

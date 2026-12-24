@@ -10,6 +10,7 @@ import { meteor } from './meteor-stubs.mjs'
 
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 await import('../web/app/server/methods/creative-slates.js')
+const { forgetNameShown } = await import('../web/app/server/roster/board-names-meteor.js')
 const { db } = meteor
 
 const PEOPLE = {
@@ -27,17 +28,20 @@ const PEOPLE = {
 }
 
 test('a name on a board, for every kind of account', () => {
-  for (const [kind, [account, name]] of Object.entries(PEOPLE)) assert.equal(moverName(account), name, kind)
+  for (const [kind, [account, name]] of Object.entries(PEOPLE)) assert.equal(moverName(account, 'name'), name, kind)
+  // the page, and a server that could not find out, say no first name
+  assert.deepEqual(Object.fromEntries(Object.entries(PEOPLE).map(([kind, [account]]) => [kind, moverName(account)])), { ...Object.fromEntries(Object.entries(PEOPLE).map(([kind, [, name]]) => [kind, name])), member: 'someone', older: 'sam.old', lastOnly: 'someone' })
   assert.equal(moverName(null), 'a guest', 'nobody signed in')
   // one line, at most 80 letters, no half letter: a board refuses a longer one
-  assert.equal(moverName({ profile: { firstName: ' Mary\n Jane ' } }), 'Mary Jane')
-  assert.ok(moverName({ profile: { firstName: '😀'.repeat(300) } }).length <= 80)
-  assert.ok(moverName({ profile: { firstName: '😀'.repeat(300) } }).isWellFormed())
-  for (const odd of [7, {}, ['x'], '']) assert.equal(moverName({ profile: { firstName: odd } }), 'someone')
+  assert.equal(moverName({ profile: { firstName: ' Mary\n Jane ' } }, 'name'), 'Mary Jane')
+  assert.ok(moverName({ profile: { firstName: '😀'.repeat(300) } }, 'name').length <= 80)
+  assert.ok(moverName({ profile: { firstName: '😀'.repeat(300) } }, 'name').isWellFormed())
+  for (const odd of [7, {}, ['x'], '']) assert.equal(moverName({ profile: { firstName: odd } }, 'name'), 'someone')
 })
 
 beforeEach(async () => {
   meteor.resetDb()
+  for (const userId of Object.keys(PEOPLE)) forgetNameShown(userId)
   await db.users.insertMany(Object.entries(PEOPLE).map(([_id, [account]]) => structuredClone({ _id, ...account })))
 })
 const columns = { version: 1, title: 'Work', lanes: [{ id: 'todo', label: 'Todo' }, { id: 'done', label: 'Done' }], cards: [{ id: 'card-1', label: 'First', laneId: 'todo' }] }

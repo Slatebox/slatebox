@@ -27,11 +27,12 @@ import { storeTradePictures, storeWorkshopPictures } from './workshop-pictures.m
 import { recordedUndo, replaceWorkshop } from './workshop-replace.mjs'
 import { reshapeBoard } from '../../imports/api/common/board-reshape.mjs'
 import { HOW_NOTE_ID, howItWorksText, rebuiltNoteLines } from '../first-slate-board.mjs'
-import { MOVER_FIELDS, moverName } from '../../imports/api/common/mover-name.mjs'
+import { rulesSetBy } from '../../imports/api/common/workshop-marks.mjs'
 import { storeFile } from '../common/fileStore'
 import { decksWithoutHidden } from './hidden-decks.mjs'
 import { MAIN_BOARD, recordsGone, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateAsCreative, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
+import { forgetNameShown, nameOnBoard, nameShownOnBoard } from '../roster/board-names-meteor'
 import { followSlate } from '../link-protection/slate-marks-meteor'
 
 // The slate's picture store: the file store (the S3 bucket when one is set, else the database).
@@ -180,6 +181,7 @@ Meteor.methods({
         catch { throw new Meteor.Error('invalid-model', 'This workshop link contains an invalid model.') }
       }
       if (model?.kind !== kind) throw unavailable()
+      if (localWorkshop) model = { ...model, workshop: rulesSetBy(model.workshop, await nameOnBoard(user._id, { userId: user._id, orgId: user.orgId })) }
       content = { options: namedFrom(config, model), nodes: [], creative: { model, revision: 0 } }
     }
     return createWorkshopSlate(user, content, 'creative-' + user._id + '-' + requestId)
@@ -214,7 +216,7 @@ Meteor.methods({
       }
       let replaced
       // Who changes a rule, as the rule's audit line says it (the server stamps it, never the page).
-      const actor = { by: await nameOnBoard(this.userId) }
+      const actor = { by: await nameOnBoard(this.userId, access.slateBase) }
       try { replaced = replaceWorkshop(before, model.workshop, { undo: slate.creative.undo ?? null, revision, current: slate.creative.revision, userId: this.userId, actor }) }
       catch { throw new Meteor.Error('invalid-model', 'That change could not be saved.') }
       // Made on an older revision: a teammate's change came first (before anything else is said of it).
@@ -287,7 +289,7 @@ Meteor.methods({
       let played
       // Who moves a card anyway, as the card says it (the server stamps it, never the page); a rule control's
       // change is stamped with who set it too (its audit line says 'canvas').
-      const actor = changes.some(change => change.override || isRuleChange(change)) ? { by: await nameOnBoard(this.userId) } : null
+      const actor = changes.some(change => change.override || isRuleChange(change)) ? { by: await nameOnBoard(this.userId, access.slateBase) } : null
       try { played = playWorkshopChanges(before.workshop, changes, noteIds, slate.creative.trades, actor) } catch { throw invalid() }
       if (played.refused) {
         throw new Meteor.Error('refused', played.refused.reason, { laneId: played.refused.laneId, revision, model: before, at: played.at, ...(played.taken ? { taken: true } : {}),
@@ -324,9 +326,6 @@ Meteor.methods({
   },
 })
 
-// The name a board keeps of this person: on a card they moved anyway, and on the audit line of a rule they set.
-const nameOnBoard = async (userId) => moverName(await Meteor.users.findOneAsync(userId, { fields: { ...MOVER_FIELDS } }))
-
 const stale = () => new Meteor.Error('stale', 'A teammate changed this slate. Try your change on the latest version.')
 
 // Two boards of different structure: another kind, or other lanes (a reshape and its Undo).
@@ -352,7 +351,7 @@ export async function reshapeSave({ userId, shareId, boardId, revision, input, i
   if (!slate || slate.creative?.model?.kind !== 'workshop') throw unavailable()
   if (slate.creative.revision !== revision) throw stale()
   const before = slate.creative.model.workshop
-  const by = await nameOnBoard(userId)
+  const by = await nameOnBoard(userId, access.slateBase)
   let made
   try { made = reshapeBoard(before, input.spec, commands, { by }) } catch (error) {
     throw new Meteor.Error('refused', String(error?.message || 'That change could not be saved.').slice(0, 300))
@@ -426,6 +425,8 @@ async function publishPresentationState(shareId, native, opts = null) {
   const shown = new Map()
   const handles = []
   let expiryTimer
+  // (the name a board keeps of them goes with it: board-names.mjs)
+  const personChanged = () => { if (userId) forgetNameShown(userId); return refresh() }
   this.onStop(() => { stopped = true; clearTimeout(expiryTimer); handles.forEach(handle => handle.stop()) })
   const show = (records) => {
     for (const [id, fields] of records) {
@@ -445,6 +446,8 @@ async function publishPresentationState(shareId, native, opts = null) {
       while (!stopped) {
         const pass = sequence
         const state = await resolve()
+        // the name a board keeps of this person here: their page draws a move anyway before the server has stored it
+        const nameHere = !native && userId && state?.canEdit ? await nameShownOnBoard(userId, state.slateBase) : null
         if (stopped) return
         if (pass !== sequence) continue
         clearTimeout(expiryTimer)
@@ -472,7 +475,7 @@ async function publishPresentationState(shareId, native, opts = null) {
               ? { x: state.slateBase.options.workshopOrigin.x, y: state.slateBase.options.workshopOrigin.y } : null,
             // Every board on the slate, by id, where it sits.
             boards: boards.map(board => ({ id: board.id, origin: board.origin })),
-          }]] : boardRecords(state, shareId))
+          }]] : boardRecords({ ...state, nameHere }, shareId))
         } else show([])
         this.ready()
         break
@@ -498,7 +501,7 @@ async function publishPresentationState(shareId, native, opts = null) {
   try {
     for (const cursor of cursors) {
       if (stopped) return
-      const handle = await cursor.observeChangesAsync({ added: refresh, changed: refresh, removed: refresh })
+      const handle = await cursor.observeChangesAsync({ added: personChanged, changed: personChanged, removed: personChanged })
       if (stopped) { await handle.stop(); return }
       handles.push(handle)
     }

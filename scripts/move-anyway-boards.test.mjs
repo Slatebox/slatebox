@@ -195,7 +195,7 @@ test("a board from a page, a draft or a file carries no move-anyway marks; a gue
   const over = { ...samplePipeline(), cards: samplePipeline().cards.map((item) => item.id === "northwind" ? { ...item, laneId: "proposal", override: { by: "Alice", at: "2026-01-01T00:00:00Z", sentence: "x", from: "lead" } } : item) };
   assert.ok(validateWorkshop(over));
   assert.throws(() => validateWorkshop(withoutMoveMarks(over)));
-  assert.equal(moverName({ profile: { name: "Sam Lee" } }), "Sam");
+  assert.equal(moverName({ profile: { name: "Sam Lee" } }, "name"), "Sam");
   assert.equal(moverName({ username: "sam" }), "sam");
   assert.equal(moverName({ isAnonymous: true, username: "anon-1f2e" }), "a guest");
   // (an account with no name at all is not a guest: board-names.test.mjs)

@@ -1,7 +1,7 @@
 import { mapObjectSelection } from '../../imports/api/common/map-object-edits.mjs'
 import { Meteor } from 'meteor/meteor'
 import { validateWorkshop, workshopToSlate } from 'slateboxjs/workshops/model'
-import { withoutMoveMarks } from '../../imports/api/common/workshop-marks.mjs'
+import { rulesSetBy, withoutMoveMarks } from '../../imports/api/common/workshop-marks.mjs'
 import { boardFull, laneInstructions, laneTool, prepareLaneReply, withoutDeadKeep } from './lane-chat.mjs'
 import { laneObjectSelection } from '../../imports/api/common/lane-conversation.mjs'
 import { mapChatHistory, mapChatInstructions, mapChatTool, prepareMapReply } from './map-chat.mjs'
@@ -25,6 +25,7 @@ import { authorTool, laneDraftCheck, parseLaneDraft } from './workshop-lane-draf
 import { componentDraftCheck, componentTool, parseComponentDraft } from './workshop-component-draft.mjs'
 import { gridDraftCheck, gridTool, parseGridDraft } from './workshop-grid-draft.mjs'
 import { slateSaveCore, SlateEvents } from '../slate-save'
+import { nameOnBoard } from '../roster/board-names-meteor'
 import { readMoveLog, timeInLane, waitedLine } from '../workshop-move-log.mjs'
 import { MAIN_BOARD, boardIdPattern, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
@@ -345,10 +346,11 @@ Meteor.methods({
     if (typeof requestId !== 'string' || !/^[a-zA-Z0-9]{17}$/.test(requestId)) {
       throw new Meteor.Error('invalid-save', 'Please try opening the canvas again.')
     }
+    const by = await nameOnBoard(user._id, { userId: user._id, orgId: user.orgId })
     let model
     try {
       // A new slate's board carries no move-anyway marks: the server writes those, never a page.
-      model = validateWorkshop(withoutMoveMarks(draft))
+      model = rulesSetBy(validateWorkshop(withoutMoveMarks(draft)), by)
     } catch {
       throw new Meteor.Error('invalid-workshop', 'The workshop must be valid before opening the canvas.')
     }

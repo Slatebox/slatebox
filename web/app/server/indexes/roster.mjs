@@ -4,7 +4,9 @@
 // ends: sparse too.
 // The slates and trash rows held for a teacher off the roster (roster/held-slates.mjs), by class: every sync asks per
 // class, and almost none is held. Sparse.
+// Whether a team has classes, asked before a board keeps somebody's first name (roster/board-names.mjs).
 export default [
+  ['rosterClasses', { orgId: 1 }],
   ['rosterClasses', { 'movedFrom.userId': 1 }, { sparse: true }],
   ['projects', { 'leftShares.userId': 1 }, { sparse: true }],
   ['projects', { 'leftShares.until': 1 }, { sparse: true }],

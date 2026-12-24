@@ -205,7 +205,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     })
     return grammar.current
   }
-  const actor = { by: moverName(Meteor.user()) }
+  const actor = { by: board.nameHere ?? moverName(Meteor.user()) }
   // The one chat-intent order (chat-intents/route.mjs) and the card host its share and present cards run in.
   const intentRouter = useRef(null)
   intentRouter.current ??= createIntentRouter({ shareId })

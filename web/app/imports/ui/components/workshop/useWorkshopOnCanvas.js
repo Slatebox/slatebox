@@ -111,6 +111,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   const placeAt = main ? origin : state?.origin
   const workshop = enabled && state?.model?.kind === 'workshop' ? state.model.workshop : null
   const editable = Boolean(workshop && state.canEdit && !embedded)
+  // what the board calls this person (the server says it with the board, mover-name.mjs)
+  const nameHere = useRef(null)
+  nameHere.current = state?.nameHere ?? null
   const boardKind = BOARD_KINDS.includes(workshop?.kind) ? workshop.kind : null
   // Taking a knowledge check: the board as the learner sees it, their moves theirs alone.
   const taking = Boolean(check)
@@ -516,7 +519,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
         onFocusDone: () => leaveRef.current?.(),
         // A drop the rules refuse: "Move anyway?" with the rule's sentence; confirmed, the server marks who and when.
         confirmOverride: askMoveAnyway,
-        overrideBy: () => moverName(Meteor.user()),
+        overrideBy: () => nameHere.current ?? moverName(Meteor.user()),
         // The rule controls (drawn once their chunk has loaded): a control's edits go through the same door a drag does,
         // as a change of the rules alone, saved at once with Undo.
         controls: checkRef.current ? 'off' : controlsRef.current,
@@ -961,6 +964,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // What the canvas shows now: a proposal, the board a held or staged card would make, or the workshop.
     visible: proposal ?? candidate ?? controller?.value ?? newest.workshop,
     revision: newest.revision,
+    nameHere: nameHere.current,
     editable: editsBoard,
     // Taking the board's knowledge check: its answer chips move, and a move is the learner's answer.
     taking,
@@ -1039,7 +1043,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
           const agreed = probe.cards.find(item => item.id === cardId)?.override?.sentence || reason
           askMoveAnyway({ cardId, laneId, card: card.label, lane: lane.label, reason: agreed }).then(yes => {
             if (!yes || live.current !== board) return
-            const forced = workshopOverrideCandidate(board.value, cardId, laneId, { by: moverName(Meteor.user()), at: new Date().toISOString() })
+            const forced = workshopOverrideCandidate(board.value, cardId, laneId, { by: nameHere.current ?? moverName(Meteor.user()), at: new Date().toISOString() })
             if (!forced) return
             board.update(forced)
             queueChange({ cardId, laneId, override: true, reason: agreed })
