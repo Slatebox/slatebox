@@ -191,6 +191,8 @@ export default function GuestSaveNudge() {
   const inputNow = useRef({ shareId: null, at: 0 })
   const copyTimers = useRef([])
   const lastShown = useRef(0)
+  // the slate whose card is on its way (the free allowance asked about, or the guest typing again meanwhile)
+  const coming = useRef(null)
   // the guest's hands: a press held (a drag, a resize) and the last key pressed (quietNow)
   const hands = useRef({ pressed: false, lastKeyAt: 0 })
   // the card as it is now, for the page leaving (reportOutcome 'left') and for a pointer or focus over it (touched)
@@ -219,6 +221,7 @@ export default function GuestSaveNudge() {
     edits.current = { shareId, count: 0, lastAt: 0 }
     outcome('left')
     cardNow.current = null
+    coming.current = null
     setCard(null)
     setFolded(null)
     // a fresh copy from the viewer card: asked again once it settles and once COPIED_ASK_MS has gone by
@@ -380,7 +383,9 @@ export default function GuestSaveNudge() {
   // Shown: marked as it shows (this slate's seen, the session's count), so a reload does not show it again.
   // (useOnceDrawn: the reason comes with time, once the guest's hands are off)
   useOnceDrawn(reason, () => {
-    if (!reason) return
+    // (one is on its way: it answers this moment too)
+    if (!reason || coming.current === shareId) return
+    coming.current = shareId
     write(nudgeSeenKey(shareId), today())
     session.write(NUDGE_SESSION_KEY, String((Number(session.read(NUDGE_SESSION_KEY)) || 0) + 1))
     lastShown.current = Date.now()
@@ -390,7 +395,14 @@ export default function GuestSaveNudge() {
     const shownFor = shareId
     const openFor = Date.now() - opened.current.at
     const show = (allowance) => {
-      if (opened.current.shareId !== shownFor) return
+      if (opened.current.shareId !== shownFor || coming.current !== shownFor) return
+      // the answer came late and the guest is at it again: once their hands are off
+      if (!quietNow({ ...hands.current, now: Date.now() })) {
+        copyTimers.current.push(setTimeout(() => show(allowance), hands.current.pressed ? 400 : TYPING_QUIET_MS))
+        return
+      }
+      coming.current = null
+      lastShown.current = Date.now()
       const next = { shareId: shownFor, reason, moment: counted, allowance, screen }
       outcome('left')
       cardNow.current = next

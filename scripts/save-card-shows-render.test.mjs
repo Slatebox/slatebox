@@ -134,3 +134,73 @@ test('the save card comes with "Bring a teammate" beside it, and neither stops t
   await done()
   mock.timers.reset()
 })
+
+const passing = async (ms) => { for (let gone = 0; gone < ms; gone += 50) await act(async () => { mock.timers.tick(50) }) }
+const key = () => win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'a' }))
+const saveCard = () => document.querySelector('[data-guest-save-nudge]')
+// whether a person sees it: a growth card that waits for another stays drawn, hidden
+const seen = (node) => { for (let at = node; at && at !== document.body; at = at.parentElement) if (win.getComputedStyle(at).display === 'none') return false; return Boolean(node) }
+
+test('the free allowance answered late, while the guest types again: the card waits for their hands, and comes once for two Keeps', async () => {
+  localStorage.clear(); sessionStorage.clear()
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_800_000_000_000 })
+  const quick = globalThis.__paySheetTest.call
+  globalThis.__paySheetTest.call = async (...args) => { const answer = await quick(...args); await new Promise((go) => setTimeout(go, 800)); return answer }
+  try {
+    const store = createStore()
+    store.set(currentSlate, { shareId: 'share1', userId: 'g1', nodes: [], options: { name: 'Launch plan' } })
+    store.set(conversationOpen, true)
+    const { done } = await mount(h(Provider, { store }, h(BrowserRouter, null, h(GuestSaveNudge))))
+    await passing(1000)
+    asked.length = 0
+    await act(async () => { markAgentKept('share1') })
+    assert.equal(asked.length, 1, 'the allowance is asked about')
+    for (let k = 0; k < 20; k++) {
+      key(); await passing(200); assert.equal(saveCard(), null, `not while they type (${k})`)
+      if (k === 5) await act(async () => { markAgentKept('share1') })
+    }
+    await passing(6000)
+    assert.ok(saveCard(), 'their hands are off: it came')
+    assert.equal(asked.length, 1, 'the second Keep asked nothing of its own')
+    // untouched, it folds; the two Keeps were answered by it
+    let folded = false
+    for (let k = 0; k < 60; k++) { await passing(5000); await act(async () => { win.dispatchEvent(new win.Event('resize')) }); if (!saveCard()) folded = true; else assert.ok(!folded, 'it does not come back by itself') }
+    assert.ok(folded)
+    await done()
+  } finally { globalThis.__paySheetTest.call = quick; mock.timers.reset() }
+})
+
+test('one card at the bottom at a time on a wide screen: Bring a teammate steps aside for the save card and is back once that is put away', async () => {
+  localStorage.clear(); sessionStorage.clear()
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_800_000_000_000 })
+  const { slatePrivacy } = await import('../web/app/imports/ui/jotai/atoms.js')
+  const { default: TeammateNudge } = await import('../web/app/imports/ui/components/TeammateNudge.jsx')
+  const store = createStore()
+  store.set(slatePrivacy, { isPrivate: true })
+  store.set(currentSlate, { shareId: 'share1', userId: 'g1', nodes: [], options: { name: 'Launch plan' } })
+  store.set(conversationOpen, true)
+  const { done } = await mount(h(Provider, { store }, h(BrowserRouter, null, h(GuestSaveNudge), h(TeammateNudge))))
+  const mate = () => document.querySelector('[data-teammate-nudge]')
+  const look = async (ms, each = () => {}) => { for (let k = 0; k < ms; k += 500) { each(); await passing(500); if (k % 5000 === 0) await act(async () => { win.dispatchEvent(new win.Event('resize')) }); assert.ok(!(seen(mate()) && seen(saveCard())), 'never both') } }
+  const putAway = () => act(async () => { saveCard().dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  await passing(1000)
+  await act(async () => { markAgentKept('share1') })
+  await look(8000)
+  assert.ok(seen(saveCard()))
+  await putAway()
+  await look(150_000, key)
+  assert.equal(mate(), null, 'due by now, but not while they type')
+  await look(8000)
+  assert.ok(seen(mate()), 'Bring a teammate, once their hands are off')
+  await act(async () => { markAgentKept('share1') })
+  await look(8000)
+  assert.ok(seen(saveCard()), 'kept again: the save card')
+  assert.ok(mate() && !seen(mate()), 'and the other waits')
+  await putAway()
+  await look(4000, key)
+  assert.ok(!seen(mate()), 'not back while they type')
+  await look(4000)
+  assert.ok(seen(mate()), 'back once their hands are off')
+  await done()
+  mock.timers.reset()
+})

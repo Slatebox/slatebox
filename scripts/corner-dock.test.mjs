@@ -217,7 +217,8 @@ test('the guest save card and its pill never ask for more than the dock gives th
 // Restated (2026-12-24): every screen does. This test kept two at once on a wide one, against the owner's rule of 2026-12-17
 // (one card or popup at the foot at a time): at 1440 Make one of your own stood on top of Keep weekly board.
 // Restated (viewer-to-signup, 2026-12-13): the viewer card is a growth card too, last, so it waits for any other.
-test('at most one growth card shows on any screen (guest save, then together, then teammate, then the viewer card)', async () => {
+// Restated (2026-12-24): one popup at the bottom at a time on every screen, so a wide one shows one growth card too.
+test('at most one growth card shows, on a phone and on a wide screen (guest save, then together, then teammate, then the viewer card)', async () => {
   const { GROWTH_CARDS, visibleCards } = await import('../web/app/imports/api/common/corner-dock.mjs')
   // Restated (activation P5, 2026-12-14): Make your own slate last of all, so it waits for any other card on a phone.
   assert.deepEqual(GROWTH_CARDS, ['guestSave', 'joinerKeep', 'together', 'teammate', 'viewerCopy', 'ownSlate'])
@@ -234,13 +235,15 @@ test('at most one growth card shows on any screen (guest save, then together, th
   assert.deepEqual(visibleCards({ phone: true, cards: ['teammate', 'together'] }), ['together'])
   assert.deepEqual(visibleCards({ phone: true, cards: ['teammate'] }), ['teammate'], 'the next one shows once the first goes')
   assert.deepEqual(visibleCards({ cards: all }), phone, 'a wide screen too')
-  assert.deepEqual(visibleCards({ phone: false, cards: all }), phone)
+  assert.deepEqual(visibleCards({ phone: false, cards: all }), phone, 'the same on a wide screen')
   assert.deepEqual(visibleCards({ phone: true }), [])
+  assert.deepEqual(visibleCards(), [])
   const dock = readFileSync(new URL('../web/app/imports/ui/components/CanvasCornerDock.jsx', import.meta.url), 'utf8')
   assert.match(dock, /const queued = Boolean\(growth\) && !visibleCards\(\{ cards: up \}\)\.includes\(growth\)/)
   // and the foot of the screen's turn (bottom-popups.mjs): a Pro offer first
-  // and never over a design being worked on, nor holding the turn from a dock nobody can see (a phone's open conversation)
-  assert.match(dock, /const turn = useBottomTurn\('saveCard', Boolean\(growth\) && !queued && !covered && !unseen\)\n\s*const waiting = queued \|\| covered \|\| \(Boolean\(growth\) && !turn\)/)
+  // and never over a design being worked on, nor holding the turn from a dock nobody can see (a phone's open conversation),
+  // and back from behind another popup only once the person's hands are off
+  assert.match(dock, /const turn = useBottomTurn\('saveCard', Boolean\(growth\) && !queued && !covered && !unseen\)\n\s*[\s\S]*?const waiting = queued \|\| covered \|\| \(Boolean\(growth\) && !turn\) \|\| held/)
   for (const [file, kind] of [['GuestSaveNudge.jsx', 'guestSave'], ['TeammateNudge.jsx', 'teammate'], ['TogetherCardDock.jsx', 'together'], ['OwnSlateCard.jsx', 'ownSlate']]) {
     const source = readFileSync(new URL(`../web/app/imports/ui/components/${file}`, import.meta.url), 'utf8')
     assert.match(source, new RegExp(`<CornerDockItem order=\\{DOCK_ORDER\\.${kind}\\} growth="${kind}"`), `${file} is a growth card`)

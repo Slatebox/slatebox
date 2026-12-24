@@ -18,6 +18,7 @@ import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, agentMadeAway, a
 import { growthOn, privacySignal } from '../../api/common/growth.mjs'
 import { SEND_LABEL, canSendLink, sendLink } from '../../api/client/send-link.mjs'
 import useOnceDrawn from '../common/useOnceDrawn'
+import { handsBusy, onHandsOff } from '../../api/client/hands.mjs'
 import { cardSurface } from './cards/BalancedCard'
 import { CARD } from '../../api/common/card-tokens.mjs'
 
@@ -116,7 +117,7 @@ export default function TeammateNudge() {
 
   const phone = matches('(max-width: 600px)')
   const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening()
-  const reason = !shown && loaded ? teammateReason({
+  const due = !shown && loaded ? teammateReason({
     own: Boolean(user?.id && slate.userId === user.id),
     private: privacy?.isPrivate === true,
     student: Boolean(user?.student),
@@ -134,6 +135,10 @@ export default function TeammateNudge() {
     agentMade,
     agentAway,
   }) : null
+  // never while they type or hold a press: asked again once their hands are off
+  const reason = due && !handsBusy() ? due : null
+  const waiting = Boolean(due && !reason)
+  useEffect(() => (waiting ? onHandsOff(() => tick(n => n + 1)) : undefined), [waiting])
   // Marked as it shows, so a reload or another slate does not show it again for a while. Not the agent-made card: it
   // comes back on that slate until shared or put away, and leaves the once-in-a-while card's turn alone.
   // (useOnceDrawn: the reason comes with time)

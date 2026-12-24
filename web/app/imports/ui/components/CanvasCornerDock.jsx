@@ -14,12 +14,13 @@
 //
 // Z-order in the corner (low to high): the canvas SVG (agent pointer, tag, steps) < the Pen 6 <
 // Undo/Redo 1000 < this dock and CornerPresence 1200 < popovers, menus and the Listen gate 1300 < dialogs.
-import React, { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import Box from '@mui/material/Box'
 import { DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, DOCK_RIGHT_VAR, dockReserve, dockRightRoom, overDesign, visibleCards } from '../../api/common/corner-dock.mjs'
 import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
+import { onHandsOff } from '../../api/client/hands.mjs'
 
 export { DOCK_ORDER }
 
@@ -168,8 +169,8 @@ const useGrowthUp = () => useSyncExternalStore(subscribeGrowth, () => growthSnap
 /**
  * One item in the dock, at its place in the stack (DOCK_ORDER: lower is nearer Undo/Redo). Where
  * no canvas shows the dock (another page), it sits where it always did: fallback, a fixed place.
- * growth: a growth card's kind (corner-dock.mjs GROWTH_CARDS): only the first one up shows; the others
- * stay mounted, hidden, until it goes (fun P2-7).
+ * growth: a growth card's kind (corner-dock.mjs GROWTH_CARDS): only the first one up shows; the others stay mounted,
+ * hidden, until it goes (fun P2-7), and until the person's hands are off (hands.mjs).
  */
 export function CornerDockItem({ order, fallback = null, growth = null, children }) {
   const dock = useDock()
@@ -189,7 +190,14 @@ export function CornerDockItem({ order, fallback = null, growth = null, children
   // a growth card is the foot of the screen's save card (bottom-popups.mjs saveCard): it waits while a Pro offer is up,
   // and the architecture bar and the Made with mark wait for it
   const turn = useBottomTurn('saveCard', Boolean(growth) && !queued && !covered && !unseen)
-  const waiting = queued || covered || (Boolean(growth) && !turn)
+  // it waited behind another popup: once that one goes it comes back, but never while they type or hold a press
+  const behind = Boolean(growth) && up.includes(growth) && (queued || !turn)
+  const [held, setHeld] = useState(false)
+  useEffect(() => {
+    if (behind) { setHeld(true); return undefined }
+    return held ? onHandsOff(() => setHeld(false)) : undefined
+  }, [behind, held])
+  const waiting = queued || covered || (Boolean(growth) && !turn) || held
   const hide = waiting ? { display: 'none' } : null
   if (dock) return createPortal(<Box data-corner-dock-item="" data-growth-card={growth || undefined} sx={{ order, ...hide }}>{children}</Box>, dock)
   return fallback ? <Box sx={{ ...fallback, ...hide }}>{children}</Box> : <>{children}</>
