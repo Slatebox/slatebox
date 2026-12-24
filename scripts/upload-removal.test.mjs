@@ -518,7 +518,7 @@ test("every path that removes a saved account removes its uploads after the acco
   const paths = {
     "server/methods/users.js": ["Meteor.users.removeAsync({ _id: user._id })", "await removeUploadsOfAccount(user)", "await SlateSnapshots.removeAsync(owner)"],
     "server/methods/organizations.js": ["Meteor.users.removeAsync({ _id: user._id })", "await removeUploadsOfAccount(user)", "await SlateSnapshots.removeAsync({ userId: user._id })"],
-    "server/methods/team-member-slates.js": ["Meteor.users.removeAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })", "await removeUploadsOfAccount(removed)", "await SlateSnapshots.removeAsync({ userId: memberId })"],
+    "server/methods/team-member-slates.js": ["Meteor.users.removeAsync({ ...goes, $or: [{ orgId }, { 'teams.orgId': orgId }] })", "await removeUploadsOfAccount(removed)", "await SlateSnapshots.removeAsync({ userId: memberId })"],
   };
   for (const [file, [removal, uploads, snapshots]] of Object.entries(paths)) {
     const text = app(file);
@@ -527,6 +527,12 @@ test("every path that removes a saved account removes its uploads after the acco
     assert.ok(text.includes(snapshots), `${file}: snapshots`);
     assert.ok(text.indexOf("await releaseUploadsOfSlates(") < text.indexOf("await deleteSlatesForGood("), `${file}: slates read before they go`);
   }
+  // a removal from a team deletes this one account, and only one it may (teams/unused-account.mjs); an account that is still
+  // there after that keeps its uploads
+  const member = app("server/methods/team-member-slates.js");
+  const steps = ["const goes = why === 'student' ? { _id: memberId } : stillUnused(memberId, orgId)\n", "const deleted = await Meteor.users.removeAsync({ ...goes, ", "if (!deleted && why !== 'student' && await Meteor.users.findOneAsync(memberId, { fields: { _id: 1 } })) return outOfTeam()\n", "await removeUploadsOfAccount(removed)"].map((step) => member.indexOf(step));
+  assert.ok(steps[0] > 0 && steps.every((at, i) => i === 0 || at > steps[i - 1]), String(steps));
+  assert.equal(member.split("Meteor.users.removeAsync(").length, 2, "the one delete");
   // queuing never throws and never waits on the store
   const glue = app("server/upload-removal.js");
   assert.match(glue, /export async function removeUploadsOfAccount\(user\) \{\n  try \{/);
@@ -553,7 +559,7 @@ test("every account removal removes the account's tokens, presentations, AI keys
   ]) assert.ok(rows.includes(line), line);
   for (const [file, call, removal] of [
     ["server/methods/organizations.js", "await removeAccountRows(user._id)", "Meteor.users.removeAsync({ _id: user._id })"],
-    ["server/methods/team-member-slates.js", "await removeAccountRows(memberId, { chatStays: true })", "Meteor.users.removeAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })"],
+    ["server/methods/team-member-slates.js", "await removeAccountRows(memberId, { chatStays: true })", "Meteor.users.removeAsync({ ...goes, $or: [{ orgId }, { 'teams.orgId': orgId }] })"],
   ]) {
     const text = app(file);
     assert.match(text, /import \{ removeAccountRows \} from '\.\/account-rows'/, file);
