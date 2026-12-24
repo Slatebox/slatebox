@@ -3,6 +3,7 @@
 /* eslint-disable no-nested-ternary */
 import React, { Suspense, useEffect, useState } from 'react'
 import { afterReloadShown, answerShownFor, takeAfterReloadMessage } from './common/after-reload-message.mjs'
+import { takeDeleteOutcome } from './components/teams/delete-outcome.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -178,6 +179,16 @@ export default function Main() {
     const said = takeAfterReloadMessage(window.sessionStorage)
     if (said) setGlobalMessage({ visible: true, isSnackBar: true, ...afterReloadShown(said), autoHide: said.length > 120 ? 20000 : 10000 })
   }, [])
+  // a team deletion whose answer a dropped connection lost: once signed in again, what is true (components/teams/delete-outcome.mjs)
+  const signedInId = useTracker(() => Meteor.userId())
+  useEffect(() => {
+    if (!signedInId) return
+    takeDeleteOutcome({
+      storage: window.sessionStorage,
+      signedIn: () => Boolean(Meteor.userId()),
+      mine: () => Meteor.callAsync(CONSTANTS.methods.teams.mine),
+    }).then((words) => { if (words) setGlobalMessage({ visible: true, isSnackBar: true, text: words, severity: 'info', autoHide: 20000 }) })
+  }, [signedInId])
   // a session a deleted team's sign-on ended (another tab, a phone): why, and how to sign in, not a bare sign-out
   useEffect(() => {
     const handle = Accounts.onLoginFailure((details) => {

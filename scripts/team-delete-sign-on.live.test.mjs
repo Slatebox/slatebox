@@ -144,36 +144,48 @@ test('0b. a second tab, and the tab of someone who left the team, hear at their 
   assert.doesNotMatch(leaver, /your password/, 'never a way they do not have: this account has no password')
 })
 
-test('0c. the deleting page has its answer before its own session ends; every other session ends before that answer', open, async (t) => {
+test('0c. the session that deletes ends at once everywhere but on the deleting connection: every other connection, the same session in another tab too, before the answer', open, async (t) => {
   const owner = await linkedOwner('order', { second: true })
   const phone = await ways.signOn(owner.connection, { nameId: 'order-1', email: owner.email })
   assert.equal(phone.userId, owner.person.userId)
+  // another tab of the same browser: the same session
+  const sameTab = await connect()
+  assert.equal((await sameTab.call('login', { resume: owner.tab.token })).id, owner.person.userId)
+  let sameClosedAt = 0
+  sameTab.ws.addEventListener('close', () => { sameClosedAt = Date.now() })
   const hashed = (token) => createHash('sha256').update(token).digest('base64')
   const own = hashed(owner.tab.token), other = hashed(phone.token)
   const sessions = async () => new Set(((await db.collection('users').findOne({ _id: owner.person.userId }, { projection: { 'services.resume.loginTokens.hashedToken': 1 } }))?.services?.resume?.loginTokens || []).map((one) => one.hashedToken))
-  assert.ok((await sessions()).has(own) && (await sessions()).has(other), 'both sessions open before')
-  // what the database holds while the page waits, against when the answer arrived
   let answeredAt = 0
   const asking = owner.tab.call('organizations.delete').then((value) => { answeredAt = Date.now(); return value }, (error) => { answeredAt = Date.now(); return { error: error.message } })
   let ownEndedAt = 0, otherEndedAt = 0
-  // (an answer that never comes ends the watch after 20 s: the page heard nothing)
-  const started = Date.now()
-  while ((!answeredAt || !ownEndedAt) && Date.now() - (answeredAt || started) < (answeredAt ? 8000 : 20000)) {
+  while (!answeredAt) {
     const now = await sessions(), at = Date.now()
     if (!otherEndedAt && !now.has(other)) otherEndedAt = at
     if (!ownEndedAt && !now.has(own)) ownEndedAt = at
     await new Promise((next) => setTimeout(next, 5))
   }
-  const value = answeredAt ? await asking : { error: 'no answer within 20 s' }
-  t.diagnostic(`other session ended ${otherEndedAt - answeredAt} ms from the answer; the page's own ${ownEndedAt ? ownEndedAt - answeredAt : 'never'} ms`)
+  const value = await asking
+  t.diagnostic(`before the answer by: the phone ${answeredAt - otherEndedAt} ms, the session itself ${answeredAt - ownEndedAt} ms, the other tab closed ${sameClosedAt ? answeredAt - sameClosedAt : 'never'} ms`)
   assert.equal(value?.success, true, JSON.stringify(value))
-  assert.ok(otherEndedAt && otherEndedAt <= answeredAt, 'every other session ended before the answer')
-  // (a database read that saw it end completes after the end; the answer is a few ms on its way: 50 ms is plenty)
-  assert.ok(ownEndedAt && ownEndedAt >= answeredAt - 50, `the page's own session ended only after its answer (${ownEndedAt - answeredAt} ms)`)
-  assert.ok(ownEndedAt - answeredAt <= 5000, 'and within a few seconds of it')
+  assert.ok(otherEndedAt && otherEndedAt <= answeredAt, 'the phone\'s session ended before the answer')
+  assert.ok(ownEndedAt && ownEndedAt <= answeredAt, 'the deleting session itself ended before the answer: nothing is kept')
+  assert.ok(sameClosedAt && sameClosedAt <= answeredAt, 'the other tab on the same session was closed before the answer')
   const says = async (token) => (await errorOf((await connect()).call('login', { resume: token }))).error?.message || 'signed in'
-  assert.match(await says(owner.tab.token), /order team was deleted/, 'the page\'s session, ended, says why')
+  assert.match(await says(owner.tab.token), /order team was deleted/, 'the session, ended, says why')
   assert.match(await says(phone.token), /order team was deleted/)
+})
+
+test('0d. after its answer the deleting connection is nobody: its next call is refused', open, async () => {
+  const owner = await linkedOwner('after', { second: true })
+  const shown = () => owner.tab.collection('users').some((one) => one._id === owner.person.userId)
+  const settled = async (want) => { for (let i = 0; i < 40 && shown() !== want; i += 1) await new Promise((next) => setTimeout(next, 50)); return shown() }
+  assert.equal(await settled(true), true, 'signed in on it before')
+  assert.equal((await owner.tab.call('organizations.delete'))?.success, true)
+  assert.equal(await settled(false), false, 'its account is gone from it')
+  const next = await errorOf(owner.tab.call('organizations.create', { name: 'after again', createdByUserId: owner.person.userId }))
+  assert.ok(next.error, `refused: ${JSON.stringify(next.value)}`)
+  assert.equal(await db.collection('organizations').countDocuments({ name: 'after again' }), 0, 'nothing was made')
 })
 
 test('1. their only team: the account stays, and every way in works', open, async (t) => {

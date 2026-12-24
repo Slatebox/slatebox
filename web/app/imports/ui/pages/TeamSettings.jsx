@@ -14,7 +14,11 @@
 // components/teams/team-settings-model.mjs. ?section=<id> opens a section.
 import React from 'react'
 import { sayAfterReload } from '../common/after-reload-message.mjs'
+import { holdTeamReload } from '../common/team-reload'
+import { deleteTeam } from '../components/teams/delete-team.mjs'
+import { DROPPED_WORDS, markDeleting } from '../components/teams/delete-outcome.mjs'
 import { Meteor } from 'meteor/meteor'
+import { Tracker } from 'meteor/tracker'
 import { educationActive } from '../../api/education/entitlement.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link as RouterLink, useSearchParams } from '../router'
@@ -196,15 +200,24 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
     setBusy(true)
     setError('')
     try {
-      const out = await Meteor.callAsync(CONSTANTS.methods.organizations.delete)
-      if (out?.success) {
-        // what was removed and what stays, on the next page (Main.jsx shows it once)
-        if (out.reason) sayAfterReload(window.sessionStorage, out.reason)
+      // the team goes from this page before the answer is here: its reload waits for it (components/teams/delete-team.mjs)
+      const out = await deleteTeam({
+        // sent once: a dropped connection never sends it again by itself (lost, below)
+        remove: () => Meteor.applyAsync(CONSTANTS.methods.organizations.delete, [], { noRetry: true }),
+        hold: holdTeamReload,
+        say: (words) => sayAfterReload(window.sessionStorage, words),
         // signed in with the team's own sign-on: that session ends now, and the next page says how to sign in
-        if (out.signedOut) await new Promise((resolve) => { Meteor.logout(() => resolve()) })
-        window.location.href = '/'
-        return
-      }
+        signOut: () => new Promise((resolve) => { Meteor.logout(() => resolve()) }),
+        go: () => { window.location.href = '/' },
+        // no answer: neither "deleted" nor "still there"; once connected again a full load, signed in, says which (Main.jsx)
+        lost: async () => {
+          markDeleting(window.sessionStorage, { orgId: org?._id, name: teamName })
+          setError(DROPPED_WORDS)
+          await new Promise((resolve) => { Tracker.autorun((run) => { if (Meteor.status().connected) { run.stop(); resolve() } }) })
+          window.location.reload()
+        },
+      })
+      if (out?.success || out?.unknown) return
       setError(out?.reason || 'The team was not deleted. Try again.')
     } catch (err) {
       setError(err?.reason || err?.message || 'The team was not deleted. Try again.')

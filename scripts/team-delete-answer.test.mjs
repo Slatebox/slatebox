@@ -1,14 +1,14 @@
 // Deleting a team from its own page (1225): the page hears the server's answer. The account's team goes from the page
 // while the server is still deleting, and a change of team reloads the page at once: on the deleting page that reload
-// waits for the answer, with an end. On the server, the asking session, when the team's own sign-on made it, ends once
-// that answer is out (and within a few seconds anyway); every other session ends at once, as before.
+// waits for the answer, with an end. A connection that drops before the answer claims neither way; signed in again, a
+// load says what is true. (The server's side, on a real server: team-delete-sign-on.live.test.mjs 0, 0c, 0d.)
 // Run: node --test scripts/team-delete-answer.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { holdTeamReload, teamReloadHeld, teamWatch } from '../web/app/imports/ui/common/team-reload.js'
 import { DELETE_HOLD_MS, deleteTeam } from '../web/app/imports/ui/components/teams/delete-team.mjs'
-import { ANSWER_WITHIN_MS, endAfterAnswer } from '../web/app/server/common/after-answer.mjs'
+import { DROPPED_WORDS, deletingTeam, markDeleting, takeDeleteOutcome } from '../web/app/imports/ui/components/teams/delete-outcome.mjs'
 
 const read = (file) => readFileSync(new URL(`../web/app/${file}`, import.meta.url), 'utf8')
 
@@ -36,7 +36,7 @@ function clock() {
 
 const ANSWER = { success: true, reason: 'The team and your slates in it are removed. Your account stays.', teamOnly: true, signedOut: true }
 
-async function deleting({ answer = ANSWER, refused = null, hold = holdTeamReload, never = false } = {}) {
+async function deleting({ answer = ANSWER, refused = null, hold = holdTeamReload, never = false, dropped = false } = {}) {
   const page = watchedPage('printers'), steps = [], time = clock()
   let release = null
   const run = deleteTeam({
@@ -45,6 +45,7 @@ async function deleting({ answer = ANSWER, refused = null, hold = holdTeamReload
       page.teamIs(null)
       if (never) return new Promise(() => {})
       await new Promise(setImmediate)
+      if (dropped) throw Object.assign(new Error('Method invocation might have failed due to dropped connection'), { error: 'invocation-failed' })
       if (refused) throw refused
       return answer
     },
@@ -52,6 +53,7 @@ async function deleting({ answer = ANSWER, refused = null, hold = holdTeamReload
     say: (words) => { steps.push(`said: ${words}`) },
     signOut: async () => { steps.push('signed out') },
     go: () => { steps.push('gone') },
+    lost: async () => { steps.push(`lost, held: ${teamReloadHeld()}`) },
     timer: time.set,
     clear: time.clear,
   }).then((out) => ({ out }), (error) => ({ error }))
@@ -97,61 +99,46 @@ test('refused or failed: the hold is let go at once, nothing is said, the window
 
 test('the delete window uses it, with the page\'s hold and the after-load message', () => {
   const page = read('imports/ui/pages/TeamSettings.jsx')
-  assert.match(page, /await deleteTeam\(\{\n\s+remove: \(\) => Meteor\.callAsync\(CONSTANTS\.methods\.organizations\.delete\),\n\s+hold: holdTeamReload,\n\s+say: \(words\) => sayAfterReload\(window\.sessionStorage, words\),/)
+  assert.match(page, /await deleteTeam\(\{\n.*\n\s+remove: \(\) => Meteor\.applyAsync\(CONSTANTS\.methods\.organizations\.delete, \[\], \{ noRetry: true \}\),\n\s+hold: holdTeamReload,\n\s+say: \(words\) => sayAfterReload\(window\.sessionStorage, words\),/)
+  assert.match(page, /markDeleting\(window\.sessionStorage, \{ orgId: org\?\._id, name: teamName \}\)\n\s+setError\(DROPPED_WORDS\)/)
+  assert.match(read('imports/ui/Main.jsx'), /takeDeleteOutcome\(\{\n\s+storage: window\.sessionStorage,\n\s+signedIn: \(\) => Boolean\(Meteor\.userId\(\)\),\n\s+mine: \(\) => Meteor\.callAsync\(CONSTANTS\.methods\.teams\.mine\),/)
   assert.doesNotMatch(page, /const out = await Meteor\.callAsync\(CONSTANTS\.methods\.organizations\.delete\)/, 'no second way around the hold')
 })
 
-// the server's connection as ddp-server keeps it: send(msg) writes a frame
-function session() {
-  const sent = []
-  return { sent, send(msg) { sent.push(msg) } }
-}
+const memory = () => { const rows = new Map(); return { setItem: (k, v) => rows.set(k, String(v)), getItem: (k) => (rows.has(k) ? rows.get(k) : null), removeItem: (k) => rows.delete(k) } }
 
-test('the asking session ends once the answer is out, not before, and only once', async () => {
-  const time = clock(), ends = [], s = session(), closes = []
-  const original = s.send
-  endAfterAnswer({ session: s, onClose: (fn) => closes.push(fn), end: async () => { ends.push(s.sent.map((m) => m.msg).join(',')) }, timer: time.set, clear: time.clear })
-  s.send({ msg: 'changed', collection: 'users' })
-  s.send({ msg: 'updated', methods: ['9'] })
-  await new Promise(setImmediate)
-  assert.deepEqual(ends, [], 'not before the answer')
-  s.send({ msg: 'result', id: '9', result: ANSWER })
-  await new Promise(setImmediate)
-  assert.deepEqual(ends, ['changed,updated,result'], 'right after the answer was written')
-  s.send({ msg: 'result', id: '10' })
-  closes.forEach((fn) => fn())
-  time.fire()
-  await new Promise(setImmediate)
-  assert.equal(ends.length, 1, 'once')
-  assert.deepEqual(time.pending(), [], 'its end timer is cleared')
-  assert.equal(s.send, original, 'send is itself again')
+test('the connection drops before the answer: the hold is let go, nothing is claimed, the page is told it is not known', async () => {
+  const { steps, out, held, time } = await deleting({ dropped: true })
+  assert.deepEqual(out, { unknown: true })
+  assert.deepEqual(steps, ['lost, held: false'], 'no answer said, no sign-out, no claim')
+  assert.deepEqual([held, time.pending()], [false, []])
+  assert.doesNotMatch(DROPPED_WORDS, /was deleted|still|is gone/)
+  assert.match(DROPPED_WORDS, /not known/)
 })
 
-test('an answer that is not out within a few seconds: the session ends anyway; a closed connection ends it at once', async () => {
-  assert.ok(ANSWER_WITHIN_MS >= 1000 && ANSWER_WITHIN_MS <= 5000, String(ANSWER_WITHIN_MS))
-  const time = clock(), ends = []
-  endAfterAnswer({ session: session(), onClose: () => {}, end: async () => { ends.push('timer') }, timer: time.set, clear: time.clear })
-  assert.deepEqual(time.pending(), [ANSWER_WITHIN_MS])
-  time.fire()
-  await new Promise(setImmediate)
-  assert.deepEqual(ends, ['timer'])
-  const closes = [], closed = []
-  endAfterAnswer({ session: session(), onClose: (fn) => closes.push(fn), end: async () => { closed.push('closed') }, timer: time.set, clear: time.clear })
-  closes.forEach((fn) => fn())
-  await new Promise(setImmediate)
-  assert.deepEqual(closed, ['closed'])
-  // no connection to watch (a call from the server itself): it ends at once
-  const bare = []
-  endAfterAnswer({ session: null, onClose: null, end: async () => { bare.push('now') }, timer: time.set, clear: time.clear })
-  await new Promise(setImmediate)
-  assert.deepEqual(bare, ['now'])
+test('signed in again after a drop: the team still there says so, a team that is gone says so, once', async () => {
+  const mine = (teams) => async () => ({ teams })
+  const asked = async (teams, { signedIn = () => true } = {}) => {
+    const storage = memory()
+    markDeleting(storage, { orgId: 'O1', name: 'Printers Guild' })
+    const words = await takeDeleteOutcome({ storage, signedIn, mine: mine(teams) })
+    return { words, again: await takeDeleteOutcome({ storage, signedIn, mine: mine(teams) }), kept: deletingTeam(storage) }
+  }
+  assert.deepEqual(await asked([{ orgId: 'O1', name: 'Printers Guild' }, { orgId: 'O2' }]), { words: 'Printers Guild was not deleted. You can delete it from Team settings.', again: '', kept: null })
+  assert.deepEqual(await asked([{ orgId: 'O2' }]), { words: 'Printers Guild was deleted.', again: '', kept: null })
+  assert.deepEqual(await asked([]), { words: 'Printers Guild was deleted.', again: '', kept: null })
 })
 
-test('the deletion keeps only the asking session for its answer: every other one of the team\'s sign-on ends at once', () => {
-  const sso = read('server/sso/index.js')
-  assert.match(sso, /export async function endTeamSignIn\(orgId, \{ now = Date\.now\(\), endedWords = null, keep = null \} = \{\}\)/)
-  assert.match(sso, /await unlinkAccountsOf\(_id, \{ keep \}\)/)
-  const organizations = read('server/methods/organizations.js')
-  assert.match(organizations, /await endTeamSignIn\(orgId, \{ endedWords, keep: release \? token : null \}\)/)
-  assert.match(organizations, /endAfterAnswer\(\{/)
+test('not signed in, or no answer about their teams: nothing is said and it waits for a later load', async () => {
+  const storage = memory()
+  markDeleting(storage, { orgId: 'O1', name: 'Printers Guild' })
+  assert.equal(await takeDeleteOutcome({ storage, signedIn: () => false, mine: async () => { throw new Error('not asked') } }), '')
+  assert.equal(await takeDeleteOutcome({ storage, signedIn: () => true, mine: async () => { throw new Error('offline') } }), '')
+  // the session that asked ended meanwhile (a refused resume): the answer is about nobody
+  let signed = true
+  assert.equal(await takeDeleteOutcome({ storage, signedIn: () => signed, mine: async () => { signed = false; return { teams: [] } } }), '')
+  assert.deepEqual(deletingTeam(storage), { orgId: 'O1', name: 'Printers Guild' }, 'still waiting')
+  assert.equal(await takeDeleteOutcome({ storage: memory(), signedIn: () => true, mine: async () => ({ teams: [] }) }), '', 'nothing waiting')
+  markDeleting(storage, { orgId: '' })
+  assert.deepEqual(deletingTeam(storage), { orgId: 'O1', name: 'Printers Guild' }, 'no team, nothing kept')
 })

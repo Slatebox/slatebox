@@ -152,6 +152,12 @@ async function answerStays(page, ways) {
   await expect(page.getByText(/was deleted, and its single sign-on with it/)).toHaveCount(0)
 }
 
+// on the sign-in page itself, ready to use: never a page that keeps loading
+async function onSignInPage(page) {
+  await expect(page).toHaveURL(new RegExp(`^${escape(ORIGIN)}/login(\\?.*)?$`), { timeout: 30000 })
+  await expect(page.getByLabel('Email address')).toBeVisible({ timeout: 15000 })
+}
+
 async function openDeleteWindow(page) {
   await page.goto(`${ORIGIN}/team/settings?section=danger`)
   await page.locator('[data-team-delete-open]').click({ timeout: 60000 })
@@ -169,9 +175,20 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   // with pictures kept: what the deleting tab's connection said and heard, in order (methods, results, sign-ins, closes)
   const heard = []
   if (SHOTS) {
-    const keep = (way) => (frame) => { const text = String(frame.payload || ''); if (/"msg\\?":\\?"(method|result|connected|failed)|login|logout|resume/.test(text)) heard.push(`${Date.now()} ${way} ${text.replace(/"(resume|token|hashedToken)\\?":\\?"[^"\\]+/g, '"$1":"…').slice(0, 400)}`) }
+    const keep = (way) => (frame) => { const text = String(frame.payload || ''); if (/"msg\\?":\\?"(method|result|connected|failed|updated)|login|logout|resume|collection\\?":\\?"users/.test(text)) heard.push(`${Date.now()} ${way} ${text.replace(/"(resume|token|hashedToken)\\?":\\?"[^"\\]+/g, '"$1":"…').slice(0, 400)}`) }
     first.on('websocket', (ws) => { heard.push(`${Date.now()} open ${ws.url()}`); ws.on('framesent', keep('>')); ws.on('framereceived', keep('<')); ws.on('close', () => heard.push(`${Date.now()} close`)) })
     first.on('console', (m) => heard.push(`${Date.now()} console ${m.type()} ${m.text().slice(0, 240)}`))
+    // why the page leaves: who takes the sign-in token away (with the stack), and the page going (to tell a sign-out from a team reload)
+    await first.addInitScript(() => {
+      const say = (what) => console.log(`walk-why ${what} ${(new Error().stack || '').split('\\n').slice(2, 9).map((line) => line.trim()).join(' < ')}`)
+      for (const name of ['removeItem', 'setItem']) {
+        const was = Storage.prototype[name]
+        Storage.prototype[name] = function (key, ...rest) { if (/loginToken|afterReload/i.test(String(key))) say(`${name} ${key}`); return was.call(this, key, ...rest) }
+      }
+      const reload = Location.prototype.reload
+      try { Location.prototype.reload = function () { say('location.reload'); return reload.call(this) } } catch { /* fixed in this browser */ }
+      addEventListener('beforeunload', () => say('beforeunload'))
+    })
     first.on('framenavigated', (frame) => { if (frame === first.mainFrame()) heard.push(`${Date.now()} page ${frame.url()}`) })
   }
   writeHeard = async () => { if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}/first-tab-ddp.txt`, heard.join('\n')) }
@@ -205,6 +222,7 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   await first.waitForURL(new RegExp(`^${escape(ORIGIN)}/(login)?(\\?.*)?$`), { timeout: 60000 })
   await answerStays(first, ways)
   await shot(first, 'deleted-this-tab-1440')
+  await onSignInPage(first)
   expect(await first.evaluate(() => window.Meteor.userId())).toBeNull()
 
   // the other tab and the phone: the same words at their next sign-in
@@ -212,15 +230,18 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   await expect(second.getByText(ended)).toBeVisible({ timeout: 60000 })
   await shot(second, 'deleted-second-tab-1440')
   expect(await second.evaluate(() => window.Meteor.userId())).toBeNull()
+  await onSignInPage(second)
   await expect(phone.getByText(ended)).toBeVisible({ timeout: 60000 })
   await shot(phone, 'deleted-phone-390')
   expect(await phone.evaluate(() => window.Meteor.userId())).toBeNull()
+  await onSignInPage(phone)
   // the second person: the team is gone, in their own words (not the owner's ways; no password of theirs)
   const theirs = other.getByText(/was deleted, and its single sign-on with it\. /)
   await expect(theirs).toBeVisible({ timeout: 60000 })
   await shot(other, 'deleted-second-person-1440')
   expect(await theirs.textContent()).not.toMatch(/your password/)
   expect(await other.evaluate(() => window.Meteor.userId())).toBeNull()
+  await onSignInPage(other)
 
   // the sign-in routes with the deleted connection, for real
   const start = await fetch(`${ORIGIN}/sso/start?${new URLSearchParams({ c: owner.connection._id, next: '/', verifier: randomBytes(33).toString('base64url') })}`, { redirect: 'manual' })
@@ -249,6 +270,42 @@ test('signed in through the team\'s own sign-on, alone: the deleting tab ends on
   await answerStays(page, ways)
   await shot(page, 'deleted-alone-1440')
   expect(await page.evaluate(() => window.Meteor.userId())).toBeNull()
+  await context.close()
+})
+
+test('the connection drops right after the delete is sent: the page claims nothing, and signed in again it says what is true', async ({ browser }) => {
+  const owner = await ownerWithSignOn('drop')
+  const context = await browser.newContext({ viewport: WIDE })
+  const page = await context.newPage()
+  // the page's connection, through the walk: once armed, it drops right after the delete leaves for the server
+  let armed = false, dropped = false
+  await page.routeWebSocket(/\/websocket$/, (ws) => {
+    const server = ws.connectToServer()
+    ws.onMessage((message) => {
+      server.send(message)
+      if (armed && !dropped && String(message).includes('organizations.delete')) { dropped = true; ws.close({ code: 4000, reason: 'walk: dropped' }); server.close() }
+    })
+    server.onMessage((message) => ws.send(message))
+  })
+  await signOnIn(page, owner)
+  const dialog = await openDeleteWindow(page)
+  await dialog.locator('[data-testid="delete-team-typed"]').fill(owner.teamName)
+  armed = true
+  await dialog.locator('[data-team-delete-confirm]').click()
+  await expect.poll(() => dropped, { timeout: 15000 }).toBe(true)
+  // its answer never came: no "removed" from it, ever
+  const removed = page.getByText(/The team and your slates in it are removed/)
+  // the team went on the server all the same, and the session the team's sign-on made with it: the next sign-in says so
+  await expect.poll(async () => db.collection('organizations').countDocuments({ _id: owner.orgId }), { timeout: 60000 }).toBe(0)
+  await expect(page.getByText(/was deleted, and its single sign-on with it/)).toBeVisible({ timeout: 60000 })
+  await onSignInPage(page)
+  await shot(page, 'dropped-then-signed-out-1440')
+  await expect(removed).toHaveCount(0)
+  // signed in again (their password): what is true, once
+  await page.evaluate(([email, password]) => new Promise((done, fail) => window.Meteor.loginWithPassword(email, password, (error) => (error ? fail(error) : done()))), [owner.email, owner.person.password])
+  await expect(page.getByText(new RegExp(`^${escape(owner.teamName)} was deleted\\.$`))).toBeVisible({ timeout: 30000 })
+  await shot(page, 'dropped-signed-in-again-1440')
+  await expect(removed).toHaveCount(0)
   await context.close()
 })
 
