@@ -64,7 +64,10 @@ export function slateForUndo({ read, deps, roleFor, mayUndoFor }) {
 export function createRunUndo({ runs, clock = Date.now, findAction, slateOf, takenNotes, undoWork, applyPreview }) {
   const refused = (code, words) => ({ state: 'refused', code, words, slates: [], stays: [], work: [] })
 
-  /** What an undo of this run would do for this principal. state: ready | refused | hidden (it may not, on one of its slates). */
+  /**
+   * What an undo of this run would do for this principal. state: ready | refused | hidden (it may not, on one of its slates).
+   * exact: per saved change, what goes back (its items and the operations) and what stays.
+   */
   async function look(principal, run) {
     if (run.undoneAt) return refused('already_undone', UNDO_WORDS.undone)
     if (!FINISHED.includes(run.state)) return refused('not_finished', UNDO_WORDS.running)
@@ -92,6 +95,7 @@ export function createRunUndo({ runs, clock = Date.now, findAction, slateOf, tak
     const taken = new Map()
     for (const slateId of now.keys()) taken.set(slateId, await takenNotes(slateId))
     let left = 0
+    const exact = []
     for (const row of work) {
       const slate = slates.get(row.slateId)
       let tried
@@ -102,6 +106,7 @@ export function createRunUndo({ runs, clock = Date.now, findAction, slateOf, tak
         throw error
       }
       left += tried.left.length
+      exact.push([row.slateId, row.actionId, tried.undone, tried.operations, tried.left])
       if (!tried.undone.length) continue
       now.set(row.slateId, applyPreview(now.get(row.slateId), { message: 'Undo', operations: tried.operations }))
       const count = out.get(row.slateId) || { slateId: row.slateId, shareId: slate.shareId, name: slate.name, added: 0, changed: 0, removed: 0, lines: 0 }
@@ -118,7 +123,7 @@ export function createRunUndo({ runs, clock = Date.now, findAction, slateOf, tak
       ...(has((row) => ['board', 'comment'].includes(row.outcome)) ? [{ kind: 'boards' }] : []),
       ...(writes.length ? [{ kind: 'outside', count: writes.length }] : []),
     ]
-    return { state: 'ready', slates: [...out.values()], stays, ...(until && { until: until.toISOString() }), work }
+    return { state: 'ready', slates: [...out.values()], stays, ...(until && { until: until.toISOString() }), work, exact }
   }
 
   const refuse = (status, code, message) => { throw Object.assign(new Error(message), { status, code }) }
@@ -158,13 +163,14 @@ export function createRunUndo({ runs, clock = Date.now, findAction, slateOf, tak
 
   /**
    * What an agent's person agrees to first (the registry's peek): what goes back on each slate and what stays. edit names
-   * exactly that, so an agreement holds only while the same would go back. null: nothing to agree to, the call refuses.
+   * exactly that (look's exact: which notes and lines, and what happens to each, not how many), so an agreement holds only
+   * while the same would go back. null: nothing to agree to, the call refuses.
    */
   async function peek(principal, run) {
     const seen = await look(principal, run)
     if (seen.state !== 'ready') return null
     const parts = confirmWords(seen)
-    const edit = createHash('sha256').update(JSON.stringify([run._id, seen.work.map((row) => row.actionId), parts])).digest('base64url').slice(0, 22)
+    const edit = createHash('sha256').update(JSON.stringify([run._id, seen.exact, parts])).digest('base64url').slice(0, 22)
     return { edit, removes: parts.reduce((sum, part) => sum + part.count, 0), parts }
   }
 

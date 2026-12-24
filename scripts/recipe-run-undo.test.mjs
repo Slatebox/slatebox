@@ -268,6 +268,63 @@ test('an agent leaves a note whose updates somebody stopped, and asks again when
   assert.equal(r.note('api').text, 'api')
 })
 
+test('an agreement holds only for the notes it was given for: as many others in their place, and the agent asks again', async () => {
+  const r = await autoRun()
+  r.graph.nodes = [...r.graph.nodes, { key: 'k1', text: 'k1' }, { key: 'k2', text: 'k2' }]
+  r.last = await r.run()
+  const call = gateOf(r.w)
+  const agent = r.w.agent('ana', EDITS)
+  const { shareId } = r.w.projects.slates.get(r.mapId)
+  await r.w.service.makeMine(r.ana, shareId, id('k1'))
+  const held = await answer(call(agent, r.last._id))
+  await r.w.service.keepUpdating(r.ana, shareId, id('k1'))
+  await r.w.service.makeMine(r.ana, shareId, id('k2'))
+  const was = structuredClone(r.w.projects.slates.get(r.mapId))
+  assert.equal((await answer(call(agent, r.last._id, { confirm: held.details.confirmationId }))).code, 'confirmation_invalid')
+  assert.deepEqual(r.w.projects.slates.get(r.mapId), was, 'nothing was changed')
+  const again = await answer(call(agent, r.last._id))
+  assert.deepEqual(again.details.reasons[0].rules, held.details.reasons[0].rules, 'the same counts, other notes')
+  await call(agent, r.last._id, { confirm: again.details.confirmationId })
+  assert.ok(!r.note('k1') && r.note('k2'))
+})
+
+test('an agreement holds only for what happens to each note: less of the same note goes back, and the agent asks again', async () => {
+  const r = await autoRun()
+  // the run changed two things of one note; somebody then changes one of them
+  const action = await r.w.slates.actions.findOne({ _id: r.last.changes.find((row) => row.slateId === r.mapId && row.actionId).actionId })
+  const item = action.items.find((one) => one.kind === 'update' && one.nodeId === id('api'))
+  r.w.slates.personEdit(r.mapId, [{ kind: 'update_nodes', target: { ids: [id('api')] }, changes: { opacity: 0.5 } }])
+  item.changes.opacity = 0.5
+  item.undo[0].changes.opacity = 1
+  await r.w.slates.actions.updateOne({ _id: action._id }, { $set: { items: action.items } })
+  const call = gateOf(r.w)
+  const agent = r.w.agent('ana', EDITS)
+  const held = await answer(call(agent, r.last._id))
+  r.w.slates.personEdit(r.mapId, [{ kind: 'update_nodes', target: { ids: [id('api')] }, changes: { opacity: 0.7 } }])
+  const was = structuredClone(r.w.projects.slates.get(r.mapId))
+  assert.equal((await answer(call(agent, r.last._id, { confirm: held.details.confirmationId }))).code, 'confirmation_invalid')
+  assert.deepEqual(r.w.projects.slates.get(r.mapId), was, 'nothing was changed')
+})
+
+test('an agreement still holds when somebody changes a note the run never touched', async () => {
+  const r = await autoRun()
+  const call = gateOf(r.w)
+  const agent = r.w.agent('ana', EDITS)
+  const held = await answer(call(agent, r.last._id))
+  r.w.slates.personEdit(r.mapId, [{ kind: 'update_nodes', target: { ids: [id('db')] }, changes: { text: 'Our database' } }])
+  await call(agent, r.last._id, { confirm: held.details.confirmationId })
+  assert.equal(r.note('api').text, 'api')
+  assert.equal(r.note('db').text, 'Our database')
+})
+
+test('a note of the same id whose updates somebody stopped on another slate does not hold this one back', async () => {
+  const r = await autoRun()
+  const [row] = await r.w.store.notes.find({ slateId: r.mapId, noteId: id('cache') }).toArray()
+  await r.w.store.notes.insertOne({ ...row, _id: 'elsewhere', slateId: 'another-slate', owner: 'person', personProps: ['claimed'] })
+  await r.w.service.undoRun(r.ana, r.last._id)
+  assert.equal(r.note('cache'), undefined)
+})
+
 test('one agreement, one undo: not twice, not at once, not for another run', async () => {
   const r = await autoRun()
   const call = gateOf(r.w)
