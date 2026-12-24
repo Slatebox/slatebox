@@ -744,9 +744,10 @@ function accountsHooks() {
     return true
   })
 
-  // A new sign-in clears an earlier revocation.
+  // A new sign-in clears an earlier revocation: through single sign-on, or any sign-in of theirs once the link is to a
+  // deleted team's sign-on
   Accounts.onLogin(async ({ type, user }) => {
-    if (type === 'sso' && user?.services?.sso?.revokedAt) {
+    if (user?.services?.sso?.revokedAt && (type === 'sso' || !(await withLiveLink(user))?.services?.sso)) {
       await Meteor.users.updateAsync({ _id: user._id }, { $unset: { 'services.sso.revokedAt': '' } })
     }
   })

@@ -1162,3 +1162,24 @@ test('a card of a class whose team was deleted: used before, and never used', as
   // the account made before stays, and its card still signs it in
   assert.equal((await w.service.signInWithCard(used)).userId, usedBy)
 })
+
+test('a card never used of a student on no class, or only on an archived class of a team that is here, still signs in', async () => {
+  const w = world()
+  await seedPerson(w, 'teacher')
+  const me = { kind: 'person', userId: 'teacher' }
+  const made = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera\nNoah Khan', ages: 'under13', attest: true })
+  const { cards } = await w.service.cards(me, made.classId)
+  const [maya, noah] = cards.map((one) => ({ cardId: one.link.split('/c/card/')[1].split('#')[0], secret: one.link.split('#s=')[1] }))
+  // as a row whose account comes at its first sign-in
+  for (const { cardId } of [maya, noah]) {
+    const row = await w.stores.identities.findOne({ _id: cardId })
+    await w.stores.users.deleteOne({ _id: row.userId })
+    await w.stores.identities.updateOne({ _id: cardId }, { $set: { userId: null, createdByRoster: false } })
+  }
+  const mayaId = (await w.stores.identities.findOne({ _id: maya.cardId })).externalId
+  // Maya: taken off the class, on no list now; Noah: the class archived at the end of term, its team still here
+  await w.stores.classes.updateOne({ _id: made.classId }, { $pull: { studentIds: mayaId } })
+  assert.ok((await w.service.signInWithCard(maya)).userId)
+  await w.stores.classes.updateOne({ _id: made.classId }, { $set: { archivedAt: new Date() } })
+  assert.ok((await w.service.signInWithCard(noah)).userId)
+})

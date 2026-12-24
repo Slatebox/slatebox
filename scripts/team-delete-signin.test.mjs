@@ -12,6 +12,9 @@ const noop = async () => {}
 // the sign-in rule the server registers (Accounts.validateLoginAttempt), kept to be asked as Meteor asks it
 const loginRules = []
 packages['accounts-base'].Accounts.validateLoginAttempt = (fn) => { loginRules.push(fn); return { stop() {} } }
+// and what runs after a sign-in (Accounts.onLogin)
+const afterLogin = []
+packages['accounts-base'].Accounts.onLogin = (fn) => { afterLogin.push(fn); return { stop() {} } }
 const wallet = await import('../web/app/server/methods/wallet.js')
 meteor.mock('server/methods/wallet', { ...wallet, refundBalance: async () => ({ refundedCents: 0 }) })
 const recorder = await import('../web/app/server/audit/recorder.mjs')
@@ -194,6 +197,22 @@ test('a link to a deleted team\'s sign-on is no way in for Connected sign-ins, n
   assert.match(read('social-signin/connect.js'), /const getUser = async \(id\) => \{ const user = await Meteor\.users\.findOneAsync\(\{ _id: id \}, \{ fields: USER_FIELDS \}\); return user && withLiveLink\(user\) \}/)
   assert.match(read('confirm-address/meteor.js'), /async function waysOf\(account\) \{\n[^\n]*\n  const user = await withLiveLink\(account\)/)
   assert.match(read('confirm-address/meteor.js'), /const fresh = await withLiveLink\(await users\.findOne\(\{ _id: user\._id \}\)\)/)
+})
+
+test('a link to a deleted team\'s sign-on is cleared at that person\'s next sign-in; a live link only by a sign-in through it', async () => {
+  assert.ok(afterLogin.length > 0, 'the server registers what runs after a sign-in')
+  const signedIn = async (type, id) => { const user = await person(id); for (const hook of afterLogin) await hook({ type, user }) }
+  // olga's link is to Printers' sign-on; Printers is gone
+  await db.users.updateOne({ _id: 'olga' }, { $set: { 'services.sso.revokedAt': new Date() } })
+  await db.organizations.deleteOne({ _id: 'T' })
+  await signedIn('password', 'olga')
+  assert.equal((await person('olga')).services.sso.revokedAt, undefined, 'the link is cleared')
+  // hana's link is to Home's, which is here: her password (an owner's break glass) leaves the mark
+  await db.users.updateOne({ _id: 'hana' }, { $set: { 'services.sso.revokedAt': new Date() } })
+  await signedIn('password', 'hana')
+  assert.ok((await person('hana')).services.sso.revokedAt)
+  await signedIn('sso', 'hana')
+  assert.equal((await person('hana')).services.sso.revokedAt, undefined)
 })
 
 test('signed in with a password, the owner stays signed in after deleting the team', async () => {
