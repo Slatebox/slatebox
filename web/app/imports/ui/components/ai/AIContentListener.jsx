@@ -30,6 +30,24 @@ import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import defaultShapes from '../node/defaultShapes'
 import { AIContent } from '../../../api/common/models'
 import CONSTANTS from '../../../api/common/constants'
+import { summarizeSlate } from 'slateboxjs/operations'
+import { finishedView } from '../../../api/common/finished-view.mjs'
+
+// The finished drawing: whole where its words can be read, else its beginning (finished-view.mjs).
+function showFinished(slate) {
+  const engine = slate?.v2
+  const canvas = engine?.element?.getBoundingClientRect?.()
+  const view = canvas && engine.canvas?.viewbox ? finishedView({
+    canvas,
+    notes: (slate.nodes?.allNodes ?? []).map((n) => {
+      const o = n?.v2?.options ?? n?.options ?? {}
+      return { id: o.id, x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width, height: o.height, fontSize: o.fontSize, text: o.text }
+    }),
+    children: summarizeSlate(slate).connections.map((line) => line.to),
+  }) : null
+  if (view) engine.canvas.viewbox(view.x, view.y, view.width, view.height)
+  else slate.controller.scaleToFitAndCenter()
+}
 
 export default function AIContentListener({
   slate,
@@ -77,7 +95,7 @@ export default function AIContentListener({
       })
       clearTimeout(window.fitAIContentLayout)
       window.fitAIContentLayout = setTimeout(() => {
-        slate.controller.scaleToFitAndCenter()
+        showFinished(slate)
       }, 600)
     } catch (error) {
       // eslint-disable-next-line no-console
