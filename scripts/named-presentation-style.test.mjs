@@ -97,10 +97,38 @@ test('a style there is none of: the agent chooses, and the card says so', async 
   assert.match(card.words, /Slatebox has no "steampunk" style, so the agent chose Editorial\./)
 })
 
+// A reader's sentences (2026-12-23): a style, or a look there is none of, read inside the topic, and its words cut out of it.
+const INSIDE = ['trends in web design', 'careers in interior design', 'a calm talk with your teen', 'how to give a calm presentation', 'the clean design system we use', 'our move to a store with a modern look',
+  'working with a difficult vibe at work', 'differences in learning style', 'changes in leadership style', 'mistakes in user interface design', 'the history of neon in Las Vegas', 'how artists work in neon',
+  'life in space', 'companies that look like a journey', 'a house drawn in blueprint', 'how a galaxy looks like a sketch', 'a cafe with a calm look', 'kitchens in a minimalist style', 'signs in neon', 'our talk in the calm style of Bob Ross',
+  'writing in the editorial style', 'architects working in the blueprint style', 'a room painted in the neon style', 'colors: red, blue, neon']
+const MEMO = 'this memo: The new shop opens in May. Visitors asked for a calm look in the waiting room, and the hall is painted in neon, with a modern design. Costs are 40,000 dollars, and staff want it in the calm style.'
+test('a topic keeps every word it has, on a slate with notes and on an empty one', () => {
+  for (const topic of [...INSIDE, MEMO.replace(/\.$/, '')]) {
+    const said = `make a presentation about ${topic}`
+    const full = matchSharePresent(said)
+    // (a topic that says "sketch" is read as a drawing there, as before)
+    if (/sketch/.test(topic)) assert.equal(full, null, said)
+    else if (said.length < 200) assert.deepEqual(full?.params, { brief: topic }, said)
+    else assert.equal(full?.params?.style, undefined)
+    assert.deepEqual(makeRequest(said, { empty: true }), { kind: 'presentation', brief: topic, draw: makeRequest(said, { empty: true }).draw }, said)
+  }
+})
+test('in clear words before the topic or at the very end, a style is read, and the topic is what is left', () => {
+  for (const [said, brief, id] of [['make a presentation about our Q3 plan. Use the neon style', 'our Q3 plan', 'neon'], ['make a presentation about our Q3 plan. Use neon.', 'our Q3 plan', 'neon'], ['make a presentation about our Q3 plan, in the neon look', 'our Q3 plan', 'neon'],
+    ['make a presentation about our Q3 plan in the neon style', 'our Q3 plan', 'neon'], ['make a presentation about careers in interior design in the calm style', 'careers in interior design', 'calm'], ['make a calm presentation about a neon sign', 'a neon sign', 'calm'],
+    ['make a presentation for the board in the editorial style about revenue', 'the board about revenue', 'editorial'], ['make a presentation, neon style', undefined, 'neon'], ['make a presentation - neon style', undefined, 'neon'],
+    ['make a presentation of this slate in the neon style', undefined, 'neon'], ['make a deck in the style of a magazine', undefined, 'editorial']]) {
+    const match = matchSharePresent(said)
+    assert.deepEqual([match?.params?.brief, match?.params?.style], [brief, id], said)
+  }
+})
+
 test('a topic is never a style', () => {
   for (const said of ['make a presentation about neon signs', 'make a presentation on neon signs', 'make a presentation on blueprint reading for apprentices', 'make a presentation about keynote speakers', 'make a presentation about a sketch of our Q3 plan', 'make a presentation with a blueprint design process', 'make a presentation about a neon sign', 'make a presentation on chalkboard paint', 'make a presentation on a chalkboard', 'make a deck for a sketch comedy night', 'make a presentation about painting like a pro', 'make a presentation about our customer journey', 'make a presentation on stage two results', 'make a presentation about blueprints', 'make a road map presentation',
     'make a presentation about how to stay calm', 'create a deck on editorial calendars', 'make a presentation about life on a stage', 'make a presentation in the same style', 'make a presentation in English', 'make a presentation for the calm app',
-    'make a presentation about the neon tetra', 'make a presentation about our voyage in space']) {
+    'make a presentation about the neon tetra', 'make a presentation about our voyage in space', 'make the neon presentation shorter', 'make a presentation in web design', 'make a presentation, the theme is journey to Mars',
+    ...INSIDE.map((topic) => `make a presentation about ${topic}`)]) {
     const match = matchSharePresent(said)
     assert.equal(match?.params?.style, undefined, said)
     assert.equal(match?.params?.unknown, undefined, said)

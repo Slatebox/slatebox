@@ -1,8 +1,9 @@
 // The presentation style a person names in their own words: "make a presentation in the neon style", "a talk that looks
 // like a chalkboard". Read here, by rule, so the style named is the style stored, whatever the
-// planner would pick; no agent use. A topic is never a style: "a presentation about neon signs", "our customer journey"
-// and "stage two results" name none, because a style counts only where the words say it is one ("in the … style",
-// "looks like a …", "a neon presentation").
+// planner would pick; no agent use. A topic is never a style, and keeps every word it has: a style is read only before the
+// topic ("a neon presentation about tides"), or in clear words at the very end of a short one ("... about tides, in the
+// neon style"). Inside a topic nothing is read ("about a calm talk with your teen", "trends in web design"); when unsure,
+// the words stay and no style is set. A look there is none of is only read before the topic.
 // Pure and small (the chat loads it): the ids and names are presentationStyles.mjs STYLES (a test compares them).
 
 export const STYLE_NAMES = Object.freeze({
@@ -53,7 +54,7 @@ const FRAMES = [
   { any: true, re: new RegExp(`\\b(?:in|with|using)\\s+the\\s+${KIND}\\s+of\\s+(?:an?\\s+|the\\s+)?((?:[\\w'-]+\\s+){0,1}[\\w'-]+)`, 'gi'), known: true },
   { re: new RegExp(`(?:\\b(?:that|which|and|to|so it|make it|made to)\\s+)?\\b(?:looks?|looking|styled|drawn|designed)\\s+(?:like|as|in)\\s+(?:it(?:'|’)?s\\s+(?:on\\s+)?)?(?:an?\\s+|the\\s+)?(${AROUND_WORD}(?:${KNOWN})${LIT})\\b(?:\\s+${KIND}\\b)?`, 'gi') },
   { re: new RegExp(`\\b(?:like|as if on)\\s+an?\\s+(${AROUND_WORD}(?:${KNOWN})${LIT})\\s*(?=$|[,.!?;]|\\s(?:about|on|for|of)\\b)`, 'gi') },
-  { re: new RegExp(`\\b${KIND}\\s*(?::|=|is|should be)\\s*(?:an?\\s+|the\\s+)?(${AROUND_WORD}(?:${KNOWN})${LIT})\\b`, 'gi') },
+  { re: new RegExp(`\\b${KIND}\\s*(?::|=|is|should be)\\s*(?:an?\\s+|the\\s+)?(${AROUND_WORD}(?:${KNOWN})${LIT})\\s*(?=$|[,.!?;]|\\s(?:about|on|for|of|and)\\b)`, 'gi') },
   { re: new RegExp(`\\bin\\s+(${AROUND_WORD}(?:${OWN_WORDS}|glowing)${LIT})\\s*(?=$|[,.!?;]|\\s(?:about|on|for|of)\\b)`, 'gi') },
 ]
 // "a neon presentation". Stage, journey, road map and the looser words are as likely the topic there ("a road map deck").
@@ -67,17 +68,55 @@ const tidy = (text) => text.replace(/\s+/g, ' ').replace(/\s+([,.!?;:])/g, '$1')
 
 function firstOf(text, frames) {
   let found = null
-  for (const { re, any, known } of frames) {
+  for (const { re, any, known, made } of frames) {
     for (const match of text.matchAll(re)) {
+      if (made && !TO_MAKE.test(text.slice(0, match.index))) continue
       if (NOT_THIS.test(text.slice(0, match.index))) continue
       const look = lookOf(match[1])
-      if (!look && (!any || known || NO_LOOK.test(match[1]) || /^(?:an?|the)$/i.test(match[1]))) continue
+      if (!look && (!any || known || NO_LOOK.test(match[1]) || /design$/i.test(match[0]) || /^(?:an?|the)$/i.test(match[1]))) continue
       const one = { index: match.index, length: match[0].length, ...(look ? { style: look.id, ...(look.near && { near: look.near }) } : { unknown: match[1].trim().toLowerCase() }) }
       // a style that exists wins over one that doesn't; else the first said
       if (!found || (one.style && !found.style) || (Boolean(one.style) === Boolean(found.style) && one.index < found.index)) found = one
     }
   }
   return found
+}
+
+// Where a presentation's topic starts: the first of these after the words "presentation", "deck"...; "in the style of a
+// magazine" and "as if it's on a chalkboard" are still the style.
+const TOPIC = new RegExp(`(?<!\\b${KIND}\\s)(?<!(?:it's|it’s|its|as if|based)\\s)\\b(about|on|for|of|covering|explaining|introducing)\\s`, 'i')
+const DECK_WORD = new RegExp(`\\b${DECK}\\b`, 'i')
+// "a neon presentation" is one to make; "the neon presentation", "our calm talk" is one there is
+const TO_MAKE = /(?:^|\s)(?:an?|new|short|quick|some|make|create|build|generate|draft|into)\s+$/i
+const HEAD = [...FRAMES, { re: BEFORE_DECK, made: true }, { re: STYLED_DECK, made: true }]
+// At the very end, said as a request of its own after a comma, a full stop or a dash: "... Use the neon style".
+const LOOKS = `(${AROUND_WORD}(?:${KNOWN})${LIT})`
+const APART = new RegExp(`(?:[,;:.!?\\n]|\\s[-–—])\\s*(?:(?:and|then|please)\\s+)*(?:${[
+  `in\\s+(?:an?\\s+|the\\s+)?${LOOKS}\\s+${KIND}`,
+  `(?:with|using)\\s+(?:the|your)\\s+${LOOKS}\\s+${KIND}`,
+  `(?:use|make it|make it in|do it in|style it)\\s+(?:the\\s+|an?\\s+|your\\s+)?${LOOKS}(?:\\s+${KIND})?`,
+  `like\\s+an?\\s+${LOOKS}`,
+  `${KIND}\\s*(?::|=|is)?\\s*${LOOKS}`,
+].join('|')})\\s*(?:please)?[\\s.!?]*$`, 'i')
+// ... or only "in the neon style", which may as well be the topic's: a style's own name, and the word style, theme or look.
+const PLAIN_END = new RegExp(`\\s(?:in|with|using)\\s+(?:the\\s+|your\\s+)?(${AROUND_WORD}(?:${OWN_WORDS}))\\s+(?:style|theme|look)\\s*(?:please)?[\\s.!?]*$`, 'i')
+// "writing in the editorial style", "a room painted in the neon style": what the topic says of something it names
+const DONE_IN = /\b(?:writ|work|paint|draw|design|decorat|furnish|dress|build|print|film|photograph|sing|danc|teach|speak|liv)(?:ing|e?d)$|\b(?:written|drawn|made|built|done|shot|sung|taught|told|dressed|talk|speech|room|house|home|cafe|shop|store|office|building|logo|poster|painting|book|song)$/i
+// "make a presentation, neon style": no topic it could belong to
+const NO_TOPIC_END = new RegExp(`(?:[,;:.!?]|\\s[-–—])\\s*${LOOKS}(?:\\s+${KIND})?\\s*(?:please)?[\\s.!?]*$`, 'i')
+// A topic longer than this is a document someone pasted: its last words are its own.
+const SHORT_TOPIC = 200
+
+function atEnd(words, from, topic) {
+  const end = words.slice(from)
+  if (end.length > SHORT_TOPIC) return null
+  for (const re of [APART, ...(topic ? [] : [NO_TOPIC_END]), ...(/[.!?;\n]\s*\S/.test(end) ? [] : [PLAIN_END])]) {
+    const match = end.match(re)
+    if (!match || NOT_THIS.test(end.slice(0, match.index)) || (topic && re === PLAIN_END && DONE_IN.test(end.slice(0, match.index)))) continue
+    const look = lookOf(match.slice(1).find(Boolean))
+    if (look) return { index: from + match.index, length: match[0].length, style: look.id, ...(look.near && { near: look.near }) }
+  }
+  return null
 }
 
 /**
@@ -87,9 +126,17 @@ function firstOf(text, frames) {
  */
 export function styleAsked(text) {
   const words = String(text ?? '')
-  if (!words.trim()) return null
-  const frames = [...FRAMES, { re: BEFORE_DECK }, { re: STYLED_DECK }]
-  const found = firstOf(words, frames)
+  const deck = words.match(DECK_WORD)
+  if (!deck) return null
+  const after = deck.index + deck[0].length
+  const topic = words.slice(after).match(TOPIC)
+  const start = topic ? after + topic.index : words.length
+  let found = firstOf(words.slice(0, start), HEAD)
+  if (!found?.style) {
+    // who it is for, then the topic: "for the board in the editorial style about revenue"
+    const about = topic?.[1].toLowerCase() === 'for' ? words.slice(start).search(/\sabout\s/i) : -1
+    found = (about > 0 && atEnd(words.slice(0, start + about), start, true)) || atEnd(words, topic ? start : after, Boolean(topic)) || found
+  }
   if (!found) return null
   if (found.unknown) return { unknown: found.unknown, rest: words }
   return { style: found.style, ...(found.near && { near: found.near }), rest: tidy(`${words.slice(0, found.index)} ${words.slice(found.index + found.length)}`) }
