@@ -369,7 +369,7 @@ test("the action's published presentation is the player's: publishedDeckOf", asy
   const wiring = mount.slice(mount.indexOf("async publishedPresentation("), mount.indexOf("latestPresentation:"));
   assert.match(wiring, /return slate \? publishedDeckOf\(slate, \{ withSteps \}\) : null/);
   assert.doesNotMatch(wiring, /SlatePresentations/);
-  assert.match(mount, /import \{ createPresentationFor, deckRequestFor, planDeckPointsFor, publishedDeckOf \} from '\.\.\/methods\/presentations'/);
+  assert.match(mount, /import \{[^}]*\bpublishedDeckOf\b[^}]*\} from '\.\.\/methods\/presentations'/);
   const presentations = await readFile(new URL("../web/app/server/methods/presentations.js", import.meta.url), "utf8");
   const rule = presentations.slice(presentations.indexOf("export async function publishedDeckOf"), presentations.indexOf("function barColors"));
   assert.match(rule, /\.\.\.\(withSteps && \{ 'viewpoints\.0': \{ \$exists: true \} \}\)/);
