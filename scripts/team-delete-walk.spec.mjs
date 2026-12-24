@@ -1,0 +1,198 @@
+// Deleting a team, in a browser (2026-12-24): what its owner sees, at 1440 and 390.
+//   - signed in through the team's own single sign-on, with a second tab and a phone open: the page that deleted it says so
+//     and how to sign in, then is signed out; the other tab and the phone say the same at their next sign-in, not a bare
+//     sign-out;
+//   - the delete window, for each kind of person: their password, nothing but the emailed link (or the administrator), and
+//     another team's required single sign-on;
+//   - the sign-in web routes with the deleted connection, called for real, and the words the sign-in page shows for them.
+// The team's provider is played with a signing key made for the run (fixtures/sso/fake-saml-idp.mjs). Disposable accounts on
+// .invalid addresses; a local app only, with its own database:
+//   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:5047 SLATEBOX_LIVE_MONGO_URL=mongodb://… npx playwright test team-delete-walk.spec.mjs
+// SLATEBOX_SHOTS=<folder> keeps the pictures.
+import { createRequire } from 'node:module'
+import { randomBytes } from 'node:crypto'
+import { inflateRawSync } from 'node:zlib'
+import { expect, test } from '@playwright/test'
+import { closeAll, registeredUser } from './ddp-client.mjs'
+import { findDriver } from './rooms-mongo.mjs'
+import { b64, makeSigner, responseXml, signAssertion } from './fixtures/sso/fake-saml-idp.mjs'
+
+const ORIGIN = process.env.SLATEBOX_ORIGIN || ''
+const MONGO = process.env.SLATEBOX_LIVE_MONGO_URL || ''
+const SHOTS = process.env.SLATEBOX_SHOTS || ''
+process.env.SLATEBOX_APP_URL ||= ORIGIN
+test.skip(!ORIGIN || !MONGO || new URL(ORIGIN).hostname !== '127.0.0.1', 'NOT RUN: a local app and its own database only')
+test.use({ ...(process.env.SLATEBOX_CHROMIUM && { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } }) })
+test.setTimeout(180000)
+test.describe.configure({ mode: 'serial' })
+
+const run = randomBytes(3).toString('hex')
+const WIDE = { width: 1440, height: 900 }
+const PHONE = { width: 390, height: 844 }
+let mongo, db, idp
+const membership = (orgId, owner = false) => ({ orgId, owner, joinedAt: new Date(), via: owner ? 'create' : 'invite' })
+const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) : null)
+
+test.beforeAll(async () => {
+  const { MongoClient } = createRequire(import.meta.url)(findDriver())
+  mongo = await new MongoClient(MONGO).connect()
+  db = mongo.db()
+  idp = await makeSigner()
+})
+test.afterAll(async () => { closeAll(); await mongo?.close() })
+
+/** An owner of a team with its own connection (SAML, for its domain), with their password. */
+async function ownerWithSignOn(label, { requireElsewhere = false } = {}) {
+  const domain = `${label}-${run}.invalid`, email = `${label}@${domain}`
+  const person = await registeredUser(label)
+  await db.collection('users').updateOne({ _id: person.userId }, { $set: { emails: [{ address: email, verified: true }] } })
+  const orgId = await person.call('organizations.create', { name: `${label} team ${run}`, createdByUserId: person.userId })
+  const teams = [membership(orgId, true)]
+  if (requireElsewhere) {
+    // another team of theirs requires its own single sign-on for their address once this one's is gone
+    const other = `other-${label}-${run}`
+    await db.collection('organizations').insertOne({ _id: other, name: `Harbor ${run}`, createdByUserId: 'nobody' })
+    teams.push(membership(other))
+    await db.collection('ssoConnections').insertOne(samlConnection(`${label}-req-${run}`, other, `harbor-${run}.invalid`, { requireSso: true }))
+    await db.collection('users').updateOne({ _id: person.userId }, { $push: { emails: { address: `${label}@harbor-${run}.invalid`, verified: true } } })
+    await db.collection('ssoDomainClaims').insertOne({ _id: `harbor-${run}.invalid`, connectionId: `${label}-req-${run}`, orgId: other })
+  }
+  await db.collection('users').updateOne({ _id: person.userId }, { $set: { orgId, isOrgOwner: true, teams } })
+  const connection = samlConnection(`${label}-${run}`, orgId, domain)
+  await db.collection('ssoConnections').insertOne(connection)
+  await db.collection('ssoDomainClaims').insertOne({ _id: domain, connectionId: connection._id, orgId })
+  return { person, orgId, email, connection, teamName: `${label} team ${run}` }
+}
+
+function samlConnection(_id, orgId, domain, policy = {}) {
+  return {
+    _id, orgId, protocol: 'saml', preset: 'saml', label: `${domain} sign-on`, enabled: true,
+    saml: { idpEntityId: `https://idp.${domain}/entity`, ssoUrl: `https://idp.${domain}/sso`, certs: [idp.cert] },
+    domains: [{ domain, verifiedAt: new Date(), checkedAt: new Date() }],
+    policy: { requireSso: false, breakGlass: [], joinRule: 'member', sessionHours: 24, signOutOfIdp: false, ...policy }, createdAt: new Date(),
+  }
+}
+
+/** The company's sign-on up to the address the browser is sent to with its ticket (or where it is sent instead). */
+async function signOnAnswer(connection, { nameId, email, verifier }) {
+  const started = await fetch(`${ORIGIN}/sso/start?${new URLSearchParams({ c: connection._id, next: '/', verifier })}`, { redirect: 'manual' })
+  const asked = new URL(started.headers.get('location'), ORIGIN).searchParams.get('SAMLRequest')
+  if (!asked) return { location: started.headers.get('location') }
+  const inResponseTo = /ID="([^"]+)"/.exec(inflateRawSync(Buffer.from(asked, 'base64')).toString())[1]
+  const spEntityId = `${ORIGIN}/sso/saml/${connection._id}`
+  const xml = signAssertion(responseXml({ idpEntityId: connection.saml.idpEntityId, spEntityId, acsUrl: `${spEntityId}/acs`, inResponseTo, nameId, email }), idp)
+  const answered = await fetch(`${spEntityId}/acs`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ SAMLResponse: b64(xml) }) })
+  return { location: answered.headers.get('location') || '' }
+}
+
+/** A browser tab signed in through the team's sign-on, as its page does it (the verifier is the tab's own). */
+async function signOnIn(page, owner) {
+  await page.goto(`${ORIGIN}/login`)
+  const verifier = randomBytes(33).toString('base64url')
+  await page.evaluate((v) => window.sessionStorage.setItem('slatebox.sso.verifier', v), verifier)
+  const { location } = await signOnAnswer(owner.connection, { nameId: `${owner.person.userId}-sub`, email: owner.email, verifier })
+  expect(location, 'the sign-on answers with a ticket').toContain('ticket=')
+  await page.goto(new URL(location, ORIGIN).href)
+  await page.waitForFunction(() => Boolean(window.Meteor?.userId?.()), null, { timeout: 60000 })
+}
+
+/** A tab signed in with the person's own session (their password's), put where Meteor keeps it. */
+async function signedInWithToken(page, client) {
+  await page.goto(`${ORIGIN}/login`)
+  await page.evaluate(({ id, token }) => {
+    window.localStorage.setItem('Meteor.loginToken', token)
+    window.localStorage.setItem('Meteor.loginTokenExpires', new Date(Date.now() + 864e5).toString())
+    window.localStorage.setItem('Meteor.userId', id)
+  }, { id: client.userId, token: client.token })
+  await page.goto(`${ORIGIN}/`)
+  await page.waitForFunction(() => Boolean(window.Meteor?.userId?.()), null, { timeout: 60000 })
+}
+
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** The sentence the server's rules give for this owner afterwards (imports/api/common/sign-in-after.mjs), from what they have. */
+async function waysOf(owner) {
+  const user = await db.collection('users').findOne({ _id: owner.person.userId })
+  const passkey = await db.collection('passkeys').countDocuments({ userId: owner.person.userId })
+  const own = [user.services?.password?.bcrypt && 'your password', passkey && 'a passkey', user.services?.google && 'Google', 'a link sent to your email address'].filter(Boolean)
+  return `Afterwards, sign in with ${own.length < 2 ? own.join('') : `${own.slice(0, -1).join(', ')} or ${own.at(-1)}`}.`
+}
+
+async function openDeleteWindow(page) {
+  await page.goto(`${ORIGIN}/team/settings?section=danger`)
+  await page.locator('[data-team-delete-open]').click({ timeout: 60000 })
+  return page.locator('[role="dialog"]')
+}
+
+test('signed in through the team\'s own sign-on, with a second tab and a phone: each hears the team is gone and how to sign in', async ({ browser }) => {
+  const owner = await ownerWithSignOn('walk')
+  const wide = await browser.newContext({ viewport: WIDE })
+  const first = await wide.newPage()
+  await signOnIn(first, owner)
+  const second = await wide.newPage()
+  await second.goto(`${ORIGIN}/`)
+  await second.waitForFunction(() => Boolean(window.Meteor?.userId?.()), null, { timeout: 60000 })
+  const phoneContext = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })
+  const phone = await phoneContext.newPage()
+  await signOnIn(phone, owner)
+
+  // what they have after signing in through it (a password kept or not): the window names exactly that
+  const ways = await waysOf(owner)
+  const dialog = await openDeleteWindow(first)
+  const sentence = dialog.locator('[data-delete-sign-in]')
+  await expect(sentence).toHaveText(`You sign in with the team's single sign-on, which ends with it. ${ways}`)
+  await shot(first, 'delete-window-1440')
+  await dialog.locator('[data-testid="delete-team-typed"]').fill(owner.teamName)
+  await dialog.locator('[data-team-delete-confirm]').click()
+
+  // the page that deleted it: the answer, then signed out, on the next page
+  await first.waitForURL(`${ORIGIN}/`, { timeout: 60000 })
+  await expect(first.getByText(new RegExp(`The team and your slates in it are removed\\..*${escape(ways)}`))).toBeVisible({ timeout: 30000 })
+  await shot(first, 'deleted-this-tab-1440')
+  expect(await first.evaluate(() => window.Meteor.userId())).toBeNull()
+
+  // the other tab and the phone: the same words at their next sign-in
+  const ended = new RegExp(`was deleted, and its single sign-on with it\\. ${escape(ways)}`)
+  await expect(second.getByText(ended)).toBeVisible({ timeout: 60000 })
+  await shot(second, 'deleted-second-tab-1440')
+  expect(await second.evaluate(() => window.Meteor.userId())).toBeNull()
+  await expect(phone.getByText(ended)).toBeVisible({ timeout: 60000 })
+  await shot(phone, 'deleted-phone-390')
+  expect(await phone.evaluate(() => window.Meteor.userId())).toBeNull()
+
+  // the sign-in routes with the deleted connection, for real
+  const start = await fetch(`${ORIGIN}/sso/start?${new URLSearchParams({ c: owner.connection._id, next: '/', verifier: randomBytes(33).toString('base64url') })}`, { redirect: 'manual' })
+  expect(start.headers.get('location')).toContain('/login?sso=no-connection')
+  const acs = await fetch(`${ORIGIN}/sso/saml/${owner.connection._id}/acs`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ SAMLResponse: b64('<x/>') }) })
+  expect(acs.headers.get('location') || '').toContain('/login?sso=')
+  expect(await db.collection('ssoConnections').findOne({ _id: owner.connection._id })).toBeNull()
+  const fresh = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })
+  const page = await fresh.newPage()
+  await page.goto(`${ORIGIN}${new URL(start.headers.get('location'), ORIGIN).pathname}${new URL(start.headers.get('location'), ORIGIN).search}`)
+  await expect(page.getByText('That single sign-on connection is turned off or no longer exists. Ask your administrator.')).toBeVisible({ timeout: 30000 })
+  await shot(page, 'sign-in-deleted-connection-390')
+  await Promise.all([wide.close(), phoneContext.close(), fresh.close()])
+})
+
+for (const [kind, setUp, words] of [
+  ['who kept a password', null, /^You sign in with the team's single sign-on, which ends with it\. Afterwards, sign in with your password(?: or a link sent to your email address)?\.$/],
+  ['with nothing but their address', async (owner) => {
+    await db.collection('users').updateOne({ _id: owner.person.userId }, { $unset: { 'services.password': '', 'services.google': '' } })
+    await db.collection('passkeys').deleteMany({ userId: owner.person.userId })
+  }, /^You sign in with the team's single sign-on, which ends with it\. Afterwards, (?:sign in with a link sent to your email address\.|you have no other way to sign in here: ask this server's administrator before you delete it\.)$/],
+  ['whose address another team requires its own sign-on for', 'elsewhere', /^You sign in with the team's single sign-on, which ends with it\. Afterwards, sign in with the single sign-on of Harbor \w+, which your address requires\.$/],
+]) {
+  test(`the delete window names only the ways in that work afterwards: someone ${kind}`, async ({ browser }) => {
+    const owner = await ownerWithSignOn(`k${kind.length}`, { requireElsewhere: setUp === 'elsewhere' })
+    if (setUp === null) await db.collection('users').updateOne({ _id: owner.person.userId }, { $set: { 'services.password.bcrypt': 'kept-for-the-walk' } })
+    for (const [viewport, name] of [[WIDE, '1440'], [PHONE, '390']]) {
+      const context = await browser.newContext({ viewport, ...(viewport === PHONE && { isMobile: true, hasTouch: true }) })
+      const page = await context.newPage()
+      await signOnIn(page, owner)
+      if (typeof setUp === 'function') await setUp(owner)
+      const dialog = await openDeleteWindow(page)
+      await expect(dialog.locator('[data-delete-sign-in]')).toHaveText(words)
+      await shot(page, `delete-window-${kind.split(' ').slice(-1)[0]}-${name}`)
+      await context.close()
+    }
+  })
+}
