@@ -44,6 +44,9 @@ const RENEW_AFTER_MS = 60 * 1000
 // Slates deleted for good together, and the pause between two such groups, which leaves the database to others.
 export const PURGE_GROUP = 50
 export const PURGE_PAUSE_MS = 20
+// Delete on one slate another deletion holds: looked at so many times, with this pause, before it answers being_deleted.
+const HELD_LOOKS = 10
+const HELD_PAUSE_MS = 200
 // Empty the trash (purgeAll): slates deleted at most in one call (the Trash page's call has no such end).
 export const PURGE_ALL_MAX = 1000
 // How many failed removals end one run (the store is likely down: the rest go back to the trash).
@@ -124,7 +127,7 @@ export function createTrash({
   recordDeleted = async () => {},
   now = Date.now,
   days = TRASH_DAYS,
-  pause = () => new Promise((resolve) => { setTimeout(resolve, PURGE_PAUSE_MS) }),
+  pause = (ms = PURGE_PAUSE_MS) => new Promise((resolve) => { setTimeout(resolve, ms) }),
 }) {
   // What mayManage asks of the database. Over a list, the same people, teams and projects come up again and again:
   // askedOnce() keeps each answer for that list (never longer, so a right that ends counts from the next list on).
@@ -205,13 +208,18 @@ export function createTrash({
     return out
   }
 
-  async function rowFor(principal, shareId, { brief = false } = {}) {
-    if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) throw problem(404, 'not_found', 'There is no slate with that id in the trash.')
-    const row = await trash.findOne({ shareId }, brief ? { projection: BRIEF } : {})
-    if (!row) throw problem(404, 'not_found', 'There is no slate with that id in the trash.')
+  const notInTrash = () => problem(404, 'not_found', 'There is no slate with that id in the trash.')
+  async function mustManage(principal, row) {
     if (!await mayManage(principal, row))
       throw problem(403, 'forbidden', 'Only the slate\'s owner, or the owner of its project, can restore it or delete it for good.')
     return row
+  }
+
+  async function rowFor(principal, shareId, { brief = false } = {}) {
+    if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) throw notInTrash()
+    const row = await trash.findOne({ shareId }, brief ? { projection: BRIEF } : {})
+    if (!row) throw notInTrash()
+    return mustManage(principal, row)
   }
 
   // Whose slates in the team's trash its owner manages: everyone's who is out of the team.
@@ -424,11 +432,34 @@ export function createTrash({
    */
   const purgeRow = async (row, principal = null) => (await removeOrThrow([row], principal)) === 1
 
-  async function purge(principal, shareId) {
-    const row = await rowFor(principal, shareId, { brief: true })
-    // Claimed by another server already: it is being deleted for good all the same.
-    await purgeRow(row, principal)
-    return { shareId: row.shareId, purged: true }
+  /**
+   * One slate for good. Answers purged: true only once it is gone. When this call could not take the row, it looks what
+   * became of it: restored (404), someone else's now (403), or held by another deletion, which it waits for a moment. Still
+   * there then, or begun here and failed half way: being_deleted (409). The sweep finishes those.
+   */
+  async function purge(principal, shareId, { onFailure = () => {} } = {}) {
+    let row = await rowFor(principal, shareId, { brief: true })
+    const { _id } = row
+    const answer = { shareId: row.shareId, purged: true }
+    const unfinished = () => problem(409, 'being_deleted', 'This slate is out of the trash and still being deleted for good. Slatebox finishes it by itself.')
+    for (let look = 0; look < HELD_LOOKS; look += 1) {
+      if (look) await pause(HELD_PAUSE_MS)
+      try {
+        if (await purgeRow(row, principal)) return answer
+      } catch (error) {
+        const left = await trash.findOne({ _id }, { projection: { _id: 1, purgingAt: 1 } }).catch(() => null)
+        if (!left?.purgingAt) throw error
+        onFailure(error)
+        throw unfinished()
+      }
+      row = await trash.findOne({ _id }, { projection: BRIEF })
+      if (!row) {
+        if (await slates.findOne({ _id }, { projection: { _id: 1 } })) throw notInTrash()
+        return answer
+      }
+      await mustManage(principal, row)
+    }
+    throw unfinished()
   }
 
   /**

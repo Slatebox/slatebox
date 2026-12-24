@@ -88,3 +88,32 @@ test('many entries at once keep the activity log\'s numbers whole, beside entrie
   const checked = await store.verify('teamA')
   assert.deepEqual([checked.ok, checked.checked, checked.pending], [true, 51, 0])
 })
+
+test('Delete on one slate answers what is true of it: restored, someone else\'s, or held by another deletion', { skip }, async () => {
+  const { db } = shared
+  for (const name of ['slateTrash', 'comments', 'deletedSlates']) await db.collection(name).deleteMany({})
+  const names = await fill(db, 3)
+  const record = createDeletedSlates({ deleted: db.collection('deletedSlates'), parts: (name) => db.collection(name) })
+  const make = (own = {}) => createTrash({ slates: db.collection('slates'), trash: db.collection('slateTrash'), withTransaction: (fn) => fn(), recordDeleted: (rows) => record.record(rows), onPurge: (rows) => record.removeParts(rows), ...own })
+  const bin = make()
+  // what happens between the reading of the row and its claim
+  const between = (first) => {
+    let done = false
+    return make({ trash: new Proxy(db.collection('slateTrash'), { get(target, key) {
+      if (key === 'updateMany') return async (...args) => { if (!done) { done = true; await first() } return target.updateMany(...args) }
+      return typeof target[key] === 'function' ? target[key].bind(target) : target[key]
+    } }) })
+  }
+  await assert.rejects(between(() => bin.restore(ana, 's0-share')).purge(ana, 's0-share'), { status: 404, code: 'not_found' })
+  assert.ok(await db.collection('slates').findOne({ _id: 's0' }))
+  await assert.rejects(between(() => db.collection('slateTrash').updateOne({ _id: 's1' }, { $set: { userId: 'ben' } })).purge(ana, 's1-share'), { status: 403, code: 'forbidden' })
+  assert.deepEqual((await bin.list({ userId: 'ben', kind: 'person' })).slates.map((one) => one.shareId), ['s1-share'])
+  await db.collection('slateTrash').updateOne({ _id: 's2' }, { $set: { purgingAt: new Date(), purgingBy: 'a server that stopped' } })
+  await assert.rejects(bin.purge(ana, 's2-share'), { status: 409, code: 'being_deleted' })
+  for (const id of ['s0', 's1', 's2']) assert.ok(await db.collection('comments').findOne({ slateId: id }), `${id} is whole`)
+  assert.ok(names.size > 10)
+  // its claim lapsed: this very call finishes it
+  await db.collection('slateTrash').updateOne({ _id: 's2' }, { $set: { purgingAt: new Date(Date.now() - trashCore.PURGE_LEASE_MS - 1000) } })
+  assert.deepEqual(await bin.purge(ana, 's2-share'), { shareId: 's2-share', purged: true })
+  assert.equal(await db.collection('comments').countDocuments({ slateId: 's2' }), 0)
+})

@@ -210,6 +210,72 @@ test('the page\'s own call takes all; any other keeps its limit and says there i
   assert.deepEqual(await w.bin.purgeAll(ana), { purged: 3, failed: 0, more: false })
 })
 
+/** The trash of w as one more server sees it, on which first() happens between the reading of a row and its claim. */
+function between(w, first, own = {}) {
+  let done = false
+  const store = { ...w.trash, updateMany: async (...args) => {
+    if (!done) { done = true; await first() }
+    return w.trash.updateMany(...args)
+  } }
+  return w.make({ trash: store, ...own })
+}
+
+test('Delete on one slate that a restore took first: not "purged", and the slate is back whole', async () => {
+  const w = await world(3)
+  await assert.rejects(between(w, () => w.bin.restore(ana, 's001-share')).purge(ana, 's001-share'), (error) => error.status === 404 && error.code === 'not_found')
+  assert.ok(await w.slates.findOne({ _id: 's001' }))
+  assert.ok(await w.parts('comments').findOne({ slateId: 's001' }))
+})
+
+test('Delete on one slate that becomes someone else\'s in that moment: refused, and it is whole in their trash', async () => {
+  const w = await world(3)
+  const bin = between(w, () => w.trash.updateOne({ _id: 's001' }, { $set: { userId: 'ben' } }))
+  await assert.rejects(bin.purge(ana, 's001-share'), (error) => error.status === 403 && error.code === 'forbidden')
+  assert.deepEqual((await w.bin.list({ userId: 'ben', kind: 'person' })).slates.map((s) => s.shareId), ['s001-share'])
+  assert.ok(await w.parts('comments').findOne({ slateId: 's001' }))
+})
+
+test('Delete on one slate that only moved to another project in that moment: it is deleted, as asked', async () => {
+  const w = await world(3)
+  const bin = between(w, () => w.trash.updateOne({ _id: 's001' }, { $set: { projectId: 'p2' } }))
+  assert.deepEqual(await bin.purge(ana, 's001-share'), { shareId: 's001-share', purged: true })
+  assert.equal(await w.trash.findOne({ _id: 's001' }), null)
+  assert.deepEqual(w.left().filter((id) => id.includes(':s001')), [])
+})
+
+test('Delete on one slate that another deletion holds: "purged" once it is gone, else it says it is being deleted', async () => {
+  const w = await world(3)
+  let finish
+  const other = w.make({ onPurge: async (rows) => { await new Promise((resolve) => { finish = resolve }); await w.record.removeParts(listOf(rows)) } }).purgeAll(ana)
+  for (let i = 0; i < 20; i += 1) await tick()
+  // still running, or its server stopped: the rows are there
+  await assert.rejects(w.bin.purge(ana, 's001-share'), (error) => error.status === 409 && error.code === 'being_deleted')
+  assert.ok(await w.trash.findOne({ _id: 's001' }))
+  assert.ok(await w.parts('comments').findOne({ slateId: 's001' }))
+  // it ends while the second one waits
+  let waits = 0
+  const waiting = w.make({ pause: async () => { waits += 1; if (waits === 2) { finish(); await other } } })
+  assert.deepEqual(await waiting.purge(ana, 's001-share'), { shareId: 's001-share', purged: true })
+  assert.ok(waits >= 2)
+  assert.equal(await w.trash.findOne({ _id: 's001' }), null)
+})
+
+test('Delete on one slate that fails half way says that it is being deleted, and the log hears why', async () => {
+  const w = await world(3)
+  const heard = []
+  const bin = w.make({ onPurge: async () => { throw new Error('store down') } })
+  await assert.rejects(bin.purge(ana, 's001-share', { onFailure: (error) => heard.push(error.message) }), (error) => error.status === 409 && error.code === 'being_deleted')
+  assert.deepEqual(heard, ['store down'])
+  await assert.rejects(w.bin.restore(ana, 's001-share'), refused('being_deleted'))
+  w.clock.t += PURGE_LEASE_MS + MINUTE
+  await w.bin.sweep()
+  assert.equal(await w.trash.findOne({ _id: 's001' }), null, 'and it was true')
+  // nothing of it was begun: the failure itself, and the slate is whole in the trash
+  const down = w.make({ trash: { ...w.trash, updateMany: async () => { throw new Error('no claim') } } })
+  await assert.rejects(down.purge(ana, 's002-share'), /no claim/)
+  assert.equal((await w.bin.list(ana)).total, 2)
+})
+
 test('the tab\'s other pages answer while a deletion runs', async () => {
   const unblocked = []
   const actions = ['trash.purgeAll', 'trash.purge', 'slates.delete'].map((id) => ({ id, mounts: { ddp: true }, idempotency: 'none' }))

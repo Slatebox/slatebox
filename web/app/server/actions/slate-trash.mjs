@@ -10,6 +10,9 @@ const PURGE_IS_A_PERSONS =
 const EMPTY_IS_A_PERSONS =
   'Only a person can empty the trash, in Slatebox. An agent can move a slate to the trash (delete_slate), where it is kept 30 days; the person can delete slates for good on the Trash page.'
 
+// A slate whose removals failed is never named in the log.
+const logFailure = (error) => console.log('[trash] a slate could not be deleted for good', { name: error?.name }) // eslint-disable-line no-console
+
 const trashed = {
   type: 'object',
   properties: {
@@ -93,7 +96,7 @@ export const slatesPurge = defineAction({
   },
   tool: { name: 'delete_slate_for_good', title: 'Delete a slate for good', description: 'Delete a slate in the trash for good. This cannot be undone.' },
   personOnly: PURGE_IS_A_PERSONS,
-  handler: (principal, input, { deps }) => deps.trash.purge(principal, input.shareId),
+  handler: (principal, input, { deps }) => deps.trash.purge(principal, input.shareId, { onFailure: logFailure }),
 })
 
 export const slatesPurgeAll = defineAction({
@@ -123,10 +126,9 @@ export const slatesPurgeAll = defineAction({
   },
   tool: { name: 'empty_trash', title: 'Empty the trash', description: 'Delete every slate in the trash for good (list_trash shows them). This cannot be undone.' },
   personOnly: EMPTY_IS_A_PERSONS,
-  // A slate whose removals failed is counted, never named in the log. The Trash page asks for all of them in one call: they
-  // are claimed at once, so the page may be left and the server goes on.
+  // The Trash page asks for all of them in one call: they are claimed at once, so the page may be left and the server goes on.
   handler: (principal, _input, { deps, inPage }) =>
-    deps.trash.purgeAll(principal, { ...(inPage && { max: Infinity }), onFailure: (error) => console.log('[trash] a slate could not be deleted for good', { name: error?.name }) }), // eslint-disable-line no-console
+    deps.trash.purgeAll(principal, { ...(inPage && { max: Infinity }), onFailure: logFailure }),
 })
 
 export default [slatesListTrash, slatesRestore, slatesPurge, slatesPurgeAll]
