@@ -22,6 +22,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **Leaving a slate while a change is still being saved no longer loses notes.**
 - **The Versions panel says when a version is kept.** That's when you undo or redo, for three days. Before, it said versions were
   saved automatically.
 
