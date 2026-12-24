@@ -225,15 +225,17 @@ export const votesReveal = defineAction({
   idempotency: 'optional',
   replay: 'rerun',
   mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/votes/reveal', operationId: 'revealVotes' } },
-  input: slateOnly,
+  input: { ...slateOnly, properties: { ...slateOnly.properties,
+    roundId: { type: 'string', minLength: 1, maxLength: 128, description: 'When supplied, only close this vote. A later vote is left open.' },
+  } },
   output: viewOutput,
   successStatus: 200,
   load: loadFor('run'),
   audit: { action: 'vote.revealed', target: slateTarget, details: (_input, output) => ({ count: output?.round?.dots ?? 0 }) },
   tool: { name: 'reveal_votes', title: 'Reveal a dot vote', description: 'Close a dot vote and show everyone how many dots each note got.' },
-  async handler(principal, _input, { deps, now, resource: slate }) {
+  async handler(principal, input, { deps, now, resource: slate }) {
     try {
-      const doc = await votingOf(deps).reveal(slate)
+      const doc = await votingOf(deps).reveal(slate, { roundId: input.roundId })
       return viewFor(principal, slate, deps, now, doc)
     } catch (error) { throw asProblem(error) }
   },

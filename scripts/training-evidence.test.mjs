@@ -660,3 +660,44 @@ test('Ask Slatebox: "send our security training evidence to Sprinto" shows the S
   const none = await startIntent({ intent: 'evidence.training', params: { kind: 'exercise', destination: 'sprinto' } }, { typed: true, call: async () => ({ reports: [] }) })
   assert.match(none.reply, /no after-action report to send yet/)
 })
+
+test('a rehearsal report distinguishes decisions from votes and an early stop from completion', async () => {
+  const { t, at, projectId, service } = await tabletop()
+  const { tabletopEntry } = await import('../web/app/server/learn/team-tabletops.mjs')
+  const { exercise } = tabletopEntry({ _id:'builtin-course-ransomware-tabletop', origin:'builtin' }, 'supplier').steps[1]
+  const scripted = { ...exercise, injects:exercise.injects.map((text,i) => ({ id:'i'+(i+1), text })) }
+  await t.buildStore.updateOne({ _id:projectId }, { $set:{ 'steps.tabletop.exercise':scripted } })
+  const run = async (who, action, args = {}) => (await t.run(t.person(who), 'learn.exercise.'+action, { ...at, ...args })).session
+  for (const n of [1,4]) {
+    const {sessionId} = await run('ana','start')
+    await run('ben','join')
+    await run('cy','join')
+    let decision = {}
+    for (let i=1;i<=n;i++) {
+      await run('ana','next',decision)
+      await run('ben','idea',{text:'Wait for the vendor '+i})
+      const vote = await run('ana','reveal')
+      await run('cy','vote',{noteId:vote.choices[0].noteId})
+      decision = {resolution:{sessionId,injectId:'i'+i,text:'Pause the sync for review '+i}}
+    }
+    await run('ana','close',decision)
+    const { report } = await service.exercise(t.person('dee'), { ...at, sessionId, summary:'Supplier review under plan revision 3',
+      findings:['Escalation contacts were missing'], actions:[{ text:'Update the call tree',owner:'Cy',dueAt:'2027-01-15' }] })
+    assert.deepEqual(report.summary.rehearsal, {planned:4,voted:n,recorded:n,completed:n===4})
+    const file = await service.file(t.person('dee'), {reportId:report.reportId,format:'zip'})
+    const entries = unzip(Buffer.from(file.base64,'base64'))
+    const bytes = entries.get('record.json')
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),report.contentHash)
+    const record = JSON.parse(bytes)
+    assert.equal(record.injects.length,n)
+    assert.equal(record.injects.at(-1).resolution.text,'Pause the sync for review '+n)
+    assert.equal(record.injects.at(-1).resolution.recordedBy.userId,'ana')
+    assert.equal(record.injects.at(-1).decisions[0].text,'Wait for the vendor '+n)
+    assert.match(entries.get('decisions.csv').toString(),/Pause the sync for review 1/)
+    assert.match(entries.get('action-items.csv').toString(),/Update the call tree,Cy,2027-01-15/)
+    const pdf = (await pdfWords(entries.get('report.pdf'))).join(' ')
+    assert.match(pdf,n===4 ? /Participation requirements met/ : /Incomplete/)
+    assert.match(pdf,/Pause the sync for review 1/)
+    if (n===1) assert.ok(!bytes.toString().includes(exercise.injects[1]))
+  }
+})

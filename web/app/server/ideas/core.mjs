@@ -74,22 +74,23 @@ export function createIdeas({ collection, now = () => Date.now(), newId, rate = 
     read,
 
     /** A new round. Refused while one is on the slate unless replace (which drops its private ideas). */
-    start(slate, by, { prompt, anonymous, replace = false } = {}) {
+    start(slate, by, { prompt, anonymous, replace = false, keepOpen = false } = {}) {
       const settings = ideaRoundSettings({ prompt, anonymous })
       return change(slate, (round, at) => {
         if (round && round.status === 'revealing' && at - (round.claimAt ?? 0) < CLAIM_MS)
           refuse({ status: 409, code: 'reveal_in_progress', message: 'The round is being revealed now. Wait a moment.' })
-        if (round && !replace)
+        if (round && (!replace || (keepOpen && round.status !== 'revealed')))
           refuse({ status: 409, code: 'round_in_progress', message: 'There is a private round on this slate already. Clear it first, or start again with replace (it removes everyone\'s private ideas).' })
         return { id: id(), status: 'open', ...settings, startedBy: by.label || '', startedById: by.userId || null, startedAt: at, revealedAt: null, ideas: [] }
       })
     },
 
     /** One private idea added (text), or taken back (remove: its id). The author is the person. */
-    async add(slate, author, { text, remove = null } = {}) {
+    async add(slate, author, { text, remove = null, roundId } = {}) {
       take(slate._id, author.userId)
       let added = null
       const doc = await change(slate, (round, at) => {
+        if (roundId && round?.id !== roundId) throw new IdeaError(409, 'wrong_update', 'The private round changed. Review the current update.')
         const refusal = ideaRefusal(round, author.userId, { text, remove })
         if (refusal) refuse(refusal)
         added = remove ? null : id()
@@ -102,9 +103,10 @@ export function createIdeas({ collection, now = () => Date.now(), newId, rate = 
      * Claim the reveal of the open round: { claimed: true, round } with every idea, for the caller to
      * draw; { claimed: false, doc } when it is revealed already (revealing twice is one reveal).
      */
-    async claimReveal(slate) {
+    async claimReveal(slate, { roundId } = {}) {
       let answer = null
       const doc = await change(slate, (round, at) => {
+        if (roundId && round?.id !== roundId) throw new IdeaError(409, 'wrong_update', 'The private round changed. Review the current update.')
         if (!round) refuse({ status: 409, code: 'no_round', message: 'There is no private round on this slate to reveal.' })
         if (round.status === 'revealed') { answer = { claimed: false }; return undefined }
         if (round.status === 'revealing' && at - (round.claimAt ?? 0) < CLAIM_MS)

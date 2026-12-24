@@ -216,7 +216,7 @@ export const ideasReveal = defineAction({
     if (principal.kind === 'agent' && deps.suggestions && (await deps.suggestions.controlsOf(slate._id)).paused)
       throw problem(423, 'agents_paused', 'People on this slate paused its agents. Ask one of them to resume agents, then retry.')
     let claim
-    try { claim = await store.claimReveal(slate) } catch (error) { throw asProblem(error) }
+    try { claim = await store.claimReveal(slate, { roundId: ctx.exerciseRoundId }) } catch (error) { throw asProblem(error) }
     if (!claim.claimed) return viewFor(principal, slate, deps, claim.doc)
     const round = claim.round
     let doc

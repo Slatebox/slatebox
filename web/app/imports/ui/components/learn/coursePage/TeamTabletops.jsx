@@ -10,7 +10,7 @@ export default function TeamTabletops({ onCreate, busy, failure, signedIn }) {
   return (
     <Box component="section" aria-labelledby="team-drills" sx={{ my: 3, p: { xs: 2, md: 3 }, border: 1, borderColor: 'divider', borderRadius: 2 }}>
       <Box component="h2" id="team-drills" sx={{ m: 0, fontSize: 23 }}>Run a live team tabletop</Box>
-      <Box component="p" sx={{ mt: 0.5 }}>10 scenarios · 30 minutes each · 2 or more contributors</Box>
+      <Box component="p" sx={{ mt: 0.5 }}>10 scenarios · 30 minutes · 2+ contributors</Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
         <TextField select label="Practice scenario" value={id} disabled={busy} onChange={e => select(e.target.value)}
           SelectProps={{ native: true }} sx={{ flex: '1 1 340px', minWidth: 0 }}>
@@ -22,10 +22,19 @@ export default function TeamTabletops({ onCreate, busy, failure, signedIn }) {
         <strong>{scenario.objective}</strong>
         <Box sx={{ fontSize: 14, mt: 0.5 }}>{scenario.roles.join(' · ')}</Box>
       </Box>
-      <Box component="p">{!signedIn && 'Sign in to create a project. '}Invite everyone to the same project. Read the briefing, join the exercise and vote on all four updates for participation credit. Give people comment or edit access to speak in an audio or video huddle. Viewers can listen where calls are available.</Box>
+      {!signedIn && <p>Sign in to create a project.</p>}
+      <Box component="ol" sx={{ pl: 2.5, lineHeight: 1.5, '& li + li': { mt: 0.5 } }}>
+        <li>Invite everyone to one project. Read the briefing, then join the exercise.</li>
+        <li>Propose responses privately. Reveal them and vote on all four updates.</li>
+        <li>Record the team’s decisions. Everyone who offered an idea or voted earns credit when at least two people contribute and every update has a vote.</li>
+      </Box>
+      <Box component="details" sx={{ mb: 1 }}>
+        <summary style={{ cursor: 'pointer' }}>Talk it through in a huddle</summary>
+        <p>On desktop, use the exercise slate’s audio or video huddle where calls are enabled. Sign in and ask for comment or edit access to speak. Viewers can listen.</p>
+      </Box>
       <Box component="details">
         <summary style={{ cursor: 'pointer' }}>Collect evidence for SOC 2 CC7.4 and CC7.5</summary>
-        <p>Run the exercise in your team’s project with your incident plan. In Compliance evidence, select the finished exercise and add your scope, plan version, decisions, gaps, owners and due dates. Review the record before signing off and saving the PDF or evidence ZIP.</p>
+        <p>Use a team project and have everyone sign in so the report can identify them. Record the decision and reason after each vote. In Team settings → Data → Compliance evidence, a team admin can add the scope, plan version, gaps, owners and due dates, then sign off and save the PDF or evidence ZIP.</p>
         A rehearsal documents practice. Keep technical test results and proof of fixes separately. Your auditor decides whether the evidence meets your controls.
       </Box>
       {failure && <Box role="alert" sx={{ color: 'error.main', mt: 1 }}>{failure}</Box>}

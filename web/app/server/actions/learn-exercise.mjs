@@ -21,7 +21,7 @@ import { stickyPlan } from '../../imports/api/common/sticky-plan.mjs'
 import { atLeast } from '../../imports/api/common/project-roles.mjs'
 import { EXERCISE_TEMPLATES, SESSION_STATES, decisionKey, sessionView, voteChoices } from '../../imports/api/common/learn/exercises.mjs'
 import { IDEA_LIMITS } from '../../imports/api/common/private-ideas.mjs'
-import { voteView } from '../../imports/api/common/voting.mjs'
+import { dotsLeft, dotsOf, tallies, turnout, voteView } from '../../imports/api/common/voting.mjs'
 import { isVotable, votableNotes } from '../voting/notes.mjs'
 import { ideaCounts, voteCounts } from '../learn/sessions.mjs'
 
@@ -40,6 +40,12 @@ const need = (deps) => {
 const stepIdInput = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'The exercise step, by its stepId in the course\'s path.' }
 const linkKeyInput = { type: 'string', minLength: 16, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens.' }
 const where = { projectId: projectIdInput, stepId: stepIdInput }
+const ideaRoundId = { type: 'string', minLength: 1, maxLength: 128, description: 'For a rehearsal, bind the request to the private round you saw.' }
+const resolutionInput = {
+  type: 'object', additionalProperties: false, required: ['sessionId', 'injectId', 'text'],
+  description: 'Optional for a team rehearsal. Record the team decision and rationale for the current vote in the after-action report.',
+  properties: { sessionId: { type:'string', minLength:1, maxLength:128 }, injectId:stepIdInput, text:{ type:'string', minLength:1, maxLength:500 } },
+}
 const path = (end) => `/projects/{projectId}/course/steps/{stepId}/exercise${end}`
 
 const sessionOutput = {
@@ -65,11 +71,17 @@ const sessionOutput = {
     participants: { type: 'integer' },
     joined: { type: 'boolean' },
     myRole: { type: ['string', 'null'] },
+    rehearsal: { type: 'object', properties: {
+      ideaRoundId, voted: { type: 'integer' }, contributors: { type: 'integer' }, ready: { type: 'boolean' },
+      ballot: { type: 'object', properties: {
+        roundId: { type: 'string' }, open: { type: 'boolean' }, left: { type: 'integer' }, voters: { type: 'integer' },
+      } },
+    } },
     myContributions: { type: ['object', 'null'], properties: { ideas: { type: 'integer' }, votes: { type: 'integer' }, moves: { type: 'integer' } } },
     credited: { type: 'boolean', description: 'This exercise counts for you (you joined and took part, and it ended).' },
     closedAt: { type: ['string', 'null'] },
     creditedCount: { type: 'integer' },
-    choices: { type: 'array', description: 'While people vote: the notes the round\'s ideas became, to put dots on (learn.exercise.vote).', items: { type: 'object', properties: { noteId: { type: 'string' }, text: { type: 'string' } }, required: ['noteId', 'text'] } },
+    choices: { type: 'array', description: 'While people vote: the notes the round\'s ideas became, to put dots on (learn.exercise.vote).', items: { type: 'object', properties: { noteId: { type: 'string' }, text: { type: 'string' }, mine: { type: 'boolean' }, dots: { type: 'integer', description: 'Total for this choice after voting closes.' } }, required: ['noteId', 'text'] } },
   },
   required: ['sessionId', 'projectId', 'stepId', 'state', 'phase', 'injects', 'participants', 'joined', 'credited'],
 }
@@ -112,12 +124,28 @@ function needFacilitator(principal, session, role) {
 const view = (session, principal, ctx) => ({ session: sessionView(session, { userId: principal.userId, now: ctx.now() }) })
 
 // While people vote, what they vote on: the notes the round's ideas became (their words are on the slate for everyone).
-async function withChoices(answer, found, deps) {
-  if (answer.session?.phase !== 'vote') return answer
+async function withChoices(session, principal, found, ctx) {
+  const { deps } = ctx
+  const answer = view(session, principal, ctx)
+  if (session.phase !== 'vote') return answer
   const round = (await deps.ideas.read(found.slate._id))?.round
-  const ids = new Set(round?.status === 'revealed' ? round.noteIds || [] : [])
+  const ids = new Set(round?.status === 'revealed' && (!session.teamDrill || session.ownRounds?.includes(round.id)) ? round.noteIds || [] : [])
   const slate = (await deps.learn.courses.slateById(found.slate._id)) || found.slate
   const choices = (slate.nodes || []).filter((node) => ids.has(node?.options?.id)).map((node) => ({ noteId: node.options.id, text: String(node.options.text || '').slice(0, 280) }))
+  if (session.teamDrill) {
+    const raw = (await deps.voting.read(slate._id))?.round
+    const vote = rehearsalBallots(session, raw, ids)
+    if (!vote) return answer
+    const open = vote.status === 'open'
+    const mine = dotsOf(vote, principal.userId)
+    // A learner sees their own ballot and turnout while voting. Team totals only appear after the reveal.
+    const totals = new Map(open ? [] : tallies(vote).map(row => [row.noteId, row.dots]))
+    answer.session.rehearsal.ballot = { roundId: vote.id, open, left: dotsLeft(raw, principal.userId), voters: turnout(vote).voters }
+    for (const choice of choices) {
+      choice.mine = Boolean(mine[choice.noteId])
+      if (!open) choice.dots = totals.get(choice.noteId) || 0
+    }
+  }
   return { session: { ...answer.session, choices } }
 }
 const byOf = async (principal, deps) => ({ userId: principal.userId, label: principal.userId && deps.userName ? (await deps.userName(principal.userId)) || '' : '' })
@@ -128,9 +156,35 @@ async function tallyIdeas(session, slate, deps) {
   if (round && round.status !== 'revealed') await deps.learn.sessions.tally(session._id, 'ideas', round.id, ideaCounts(round))
   return round
 }
+// A separate brainstorm may have replaced this exercise's round on the slate.
+function expectedRound(session, input) {
+  if (!session.teamDrill) return undefined
+  const id = session.ownRounds?.at(-1)
+  if (!id || (input.ideaRoundId && input.ideaRoundId !== id))
+    throw problem(409, 'wrong_update', 'This round has changed. Check the current update.')
+  return id
+}
+
+// Restrict the report to votes from participants on this update's revealed
+// responses. The general slate voting controls can also vote on other notes.
+async function rehearsalChoices(session, slate, deps) {
+  const ideas = (await deps.ideas.read(slate._id))?.round
+  return new Set(ideas?.status === 'revealed' && session.ownRounds?.includes(ideas.id) ? ideas.noteIds || [] : [])
+}
+
+function rehearsalBallots(session, round, notes) {
+  if (session.phase !== 'vote' || !session.ownRounds?.includes(round?.id)) return null
+  const ballots = {}
+  for (const [userId, ballot] of Object.entries(round.ballots || {})) {
+    if (session.participants?.[userId]?.joinedAt) ballots[userId] = { notes:(ballot.notes || []).filter(id => notes.has(id)) }
+  }
+  return { ...round, ballots }
+}
+
 // Also what the vote chose, under the inject it was about, for the after-action report (dots per note, never who).
 async function tallyVotes(session, slate, deps) {
-  const round = (await deps.voting.read(slate._id))?.round
+  const current = (await deps.voting.read(slate._id))?.round
+  const round = session.teamDrill ? rehearsalBallots(session, current, await rehearsalChoices(session, slate, deps)) : current
   if (round) {
     await deps.learn.sessions.tally(session._id, 'votes', round.id, voteCounts(round))
     if (deps.learn.sessions.decide) {
@@ -155,26 +209,34 @@ async function note(principal, slate, ctx, text, message) {
   }, { ...ctx, mode: 'save', idempotencyKey: null, resource: fresh, source: 'exercise' })
 }
 
-async function closeRun(session, found, ctx, { by, principal = null, debrief = false }) {
+async function closeRun(session, found, ctx, { by, principal = null, debrief = false, resolution }) {
   const { deps } = ctx
   const learn = deps.learn
   await tallyIdeas(session, found.slate, deps)
   const vote = await tallyVotes(session, found.slate, deps)
   const since = session.startedAt || session.opensAt
   const moves = learn.moveCounts ? await learn.moveCounts(found.slate._id, since) : {}
-  const { session: closed, credited } = await learn.sessions.close(session._id, { moves, by })
+  const { session: closed, credited } = await learn.sessions.close(session._id, { moves, by, resolution })
   for (const person of credited) {
     const learner = person.guest ? { userId: null, guestId: person.userId, key: 'guest:' + person.userId } : { userId: person.userId, guestId: null, key: 'user:' + person.userId }
     await learn.courses.creditExercise(found.drive._id, found.step.stepId, learner)
+  }
+  // The slate may already be on another vote. Do not close that one or strand anyone's credit.
+  if (closed.teamDrill && vote?.status === 'open') {
+    try { await deps.voting.reveal(found.slate, { roundId: vote.id }) }
+    catch (error) { if (error?.code !== 'wrong_update') throw error }
   }
   if (debrief && principal) {
     const people = Object.values(closed.participants || {}).filter((p) => p.joinedAt).length
     // the vote ends with the exercise: its tallies (dots per note, never who) name what was chosen most
     const slate = (await learn.courses.slateById(found.slate._id)) || found.slate
-    const ended = vote ? (vote.status === 'open' ? await deps.voting.reveal(slate) : await deps.voting.read(slate._id)) : null
+    const ended = vote && !closed.teamDrill ? (vote.status === 'open' ? await deps.voting.reveal(slate) : await deps.voting.read(slate._id)) : null
     const results = ended ? voteView(ended, principal.userId, { now: ctx.now(), nodes: votableNotes(slate) }).round?.results || [] : []
-    const top = results.filter((row) => row.dots > 0).slice(0, 3).map((row) => row.text.split('\n')[0].slice(0, 80))
-    const text = [`Debrief: ${closed.title || 'the exercise'}`, `${people} ${people === 1 ? 'person' : 'people'} took part; ${credited.length} earned credit.`, ...(top.length ? [`Chosen most: ${top.join('; ')}.`] : [])].join('\n')
+    const top = closed.teamDrill ? [] : results.filter((row) => row.dots > 0).slice(0, 3).map((row) => row.text.split('\n')[0].slice(0, 80))
+    const outcome = closed.teamDrill ? [credited.length
+      ? 'Rehearsal complete. Ask a team admin to review Compliance evidence under Team settings → Data.'
+      : 'Incomplete rehearsal. Credit requires two people contributing ideas or votes and a vote on every update.'] : []
+    const text = [`Debrief: ${closed.title || 'the exercise'}`, ...outcome, `${people} ${people === 1 ? 'person' : 'people'} took part; ${credited.length} earned credit.`, ...(top.length ? [`Chosen most: ${top.join('; ')}.`] : [])].join('\n')
     await note(principal, found.slate, ctx, text, 'Added the exercise debrief.')
   }
   return closed
@@ -184,7 +246,7 @@ export const learnExerciseStart = defineAction({
   id: 'learn.exercise.start',
   title: 'Start a group exercise',
   description:
-    'Run a course\'s group exercise step on its slate. You become its facilitator (an editor of the project). A private round, a dot-vote decision or a retro opens a private round on the step\'s prompt with the shared timer; an incident tabletop waits for Next inject. schedule async (with closesAt) leaves it open for people to take part in their own time, until then; live runs while you present or huddle. Starting a run that is open already carries on with it.',
+    'Run a course\'s group exercise step on its slate. You become its facilitator (an editor of the project). A private round, a dot-vote decision or a retro opens a private round on the step\'s prompt with the shared timer. An incident tabletop waits for Next inject. Team rehearsals run live only. schedule async (with closesAt) leaves it open for people to take part in their own time, until then; live runs while you present or huddle. Starting a run that is open already carries on with it.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:write',
@@ -237,7 +299,7 @@ export const learnExerciseStart = defineAction({
 export const learnExerciseJoin = defineAction({
   id: 'learn.exercise.join',
   title: 'Join a group exercise',
-  description: 'Take part in a course\'s group exercise: anyone who may open the course (a guest with its link too). You get the next role of a tabletop. Taking part (an idea, a dot, a card moved) earns the step when the facilitator ends it.',
+  description: 'Take part in a course\'s group exercise: anyone who may open the course (a guest with its link too). You get the next role of a tabletop. In a team rehearsal two people must contribute ideas or votes and every update needs a vote. In other exercises, moving a card can also count.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:read',
@@ -274,14 +336,14 @@ export const learnExerciseGet = defineAction({
   async handler(principal, input, ctx) {
     const found = await stepOf(principal, input, ctx)
     const session = (await settle(found, ctx)) || (await ctx.deps.learn.sessions.latest(found.slate._id, found.step.stepId))
-    return session ? withChoices(view(session, principal, ctx), found, ctx.deps) : { session: null }
+    return session ? withChoices(session, principal, found, ctx) : { session: null }
   },
 })
 
 export const learnExerciseNext = defineAction({
   id: 'learn.exercise.next',
   title: 'Next inject',
-  description: 'The facilitator reveals the next inject of an incident tabletop: it goes on the slate as a note, and a private round opens on it with the timer. The round before is counted first.',
+  description: 'The facilitator reveals the next inject of an incident tabletop: it goes on the slate as a note, and a private round opens on it with the timer. The round before is counted first. In a team rehearsal vote before advancing, then optionally record the decision and reason for the report.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:write',
@@ -290,7 +352,7 @@ export const learnExerciseNext = defineAction({
   replay: 'stored',
   successStatus: 200,
   mounts: { ddp: true, http: { method: 'POST', path: path('/next'), operationId: 'nextInject' } },
-  input: { type: 'object', properties: where, required: ['projectId', 'stepId'], additionalProperties: false },
+  input: { type: 'object', properties: { ...where, resolution:resolutionInput }, required: ['projectId', 'stepId'], additionalProperties: false },
   output: answerOutput,
   audit: { off: 'an inject revealed is a note on the slate, kept by the slate\'s own history' },
   tool: { name: 'next_inject', title: 'Reveal the next inject', description: 'Reveal the next inject of a running incident tabletop as a note, with a private round and the timer.' },
@@ -302,17 +364,19 @@ export const learnExerciseNext = defineAction({
     if (session.state === 'closed') throw problem(409, 'closed', 'This exercise has ended.')
     return guarded(async () => {
       if (!session.injects.some((inject) => !inject.revealedAt)) throw problem(409, 'no_injects_left', 'Every inject is out. Reveal the round, or end the exercise.')
-      await tallyIdeas(session, found.slate, deps)
-      await tallyVotes(session, found.slate, deps)
-      if (session.teamDrill && session.injects.some(i => i.revealedAt)) {
-        const latest = await deps.learn.sessions.get(session._id)
-        if (!latest.decisions?.[decisionKey(latest)]?.length)
-          throw problem(409, 'missing_vote', 'Reveal the ideas and vote on this update before moving on.')
-      }
-      const { session: next, inject } = await deps.learn.sessions.revealNextInject(session._id)
+      const ideas = await tallyIdeas(session, found.slate, deps)
+      if (session.teamDrill && ideas && ideas.status !== 'revealed' && !session.ownRounds?.includes(ideas.id))
+        throw problem(409, 'round_in_progress', 'Finish the separate private round on this slate before starting an update.')
+      const previous = await tallyVotes(session, found.slate, deps)
+      if (session.teamDrill && previous?.status === 'open' && turnout(previous).voters)
+        await deps.voting.reveal(found.slate, { roundId: previous.id })
+      const { session: next, inject } = await deps.learn.sessions.revealNextInject(session._id, {
+        resolution: input.resolution, by: principal.userId,
+      })
+      if (!inject) throw problem(409, 'no_injects_left', 'All updates have been revealed.')
       const n = next.injects.findIndex((item) => item.id === inject.id) + 1
       await note(principal, found.slate, ctx, `Inject ${n}: ${inject.text}`, `Revealed inject ${n}.`)
-      const opened = await deps.ideas.start(found.slate, await byOf(principal, deps), { prompt: inject.text.slice(0, IDEA_LIMITS.prompt), anonymous: true, replace: true })
+      const opened = await deps.ideas.start(found.slate, await byOf(principal, deps), { prompt: inject.text.slice(0, IDEA_LIMITS.prompt), anonymous: true, replace: true, keepOpen: session.teamDrill })
       await deps.learn.sessions.own(session._id, opened?.round?.id)
       await deps.voting.timer(found.slate, 'start', { seconds: (EXERCISE_TEMPLATES[next.format] || {}).seconds || 300 })
       return view(await deps.learn.sessions.get(session._id), principal, ctx)
@@ -332,7 +396,7 @@ export const learnExerciseReveal = defineAction({
   replay: 'stored',
   successStatus: 200,
   mounts: { ddp: true, http: { method: 'POST', path: path('/reveal'), operationId: 'revealExerciseRound' } },
-  input: { type: 'object', properties: where, required: ['projectId', 'stepId'], additionalProperties: false },
+  input: { type: 'object', properties: { ...where, ideaRoundId }, required: ['projectId', 'stepId'], additionalProperties: false },
   output: answerOutput,
   audit: { action: 'ideas.revealed', target: (input, output) => ({ type: 'slate', id: output?.session?.shareId || input.stepId }) },
   tool: { name: 'reveal_exercise_round', title: 'Reveal an exercise round', description: 'Reveal a running exercise\'s private round as notes and open a dot vote on them.' },
@@ -342,17 +406,23 @@ export const learnExerciseReveal = defineAction({
     const session = await runOf(found, ctx)
     needFacilitator(principal, session, found.role)
     if (session.state === 'closed') throw problem(409, 'closed', 'This exercise has ended.')
+    if (session.teamDrill && session.phase !== 'round') throw problem(409, 'wrong_phase', 'Wait for a new round before revealing responses.')
     const round = await guarded(() => tallyIdeas(session, found.slate, deps))
     if (!round) throw problem(409, 'no_round', 'There is no round to reveal. Start the exercise, or reveal the next inject.')
+    const exerciseRoundId = expectedRound(session, input)
+    if (exerciseRoundId && round.id !== exerciseRoundId)
+      throw problem(409, 'wrong_update', 'A different private round is running on the slate.')
+    if (session.teamDrill && (await deps.voting.read(found.slate._id))?.round?.status === 'open')
+      throw problem(409, 'vote_in_progress', 'Finish the vote on the slate before revealing this update.')
     if (session.teamDrill && round.status !== 'revealed' && !round.ideas?.length)
       throw problem(409, 'missing_idea', 'Add at least one response before revealing the round.')
-    await ideasReveal.handler(principal, { shareId: found.slate.shareId }, { ...ctx, resource: found.slate })
+    await ideasReveal.handler(principal, { shareId: found.slate.shareId }, { ...ctx, resource: found.slate, exerciseRoundId })
     return guarded(async () => {
       await tallyVotes(session, found.slate, deps)
       const slate = (await deps.learn.courses.slateById(found.slate._id)) || found.slate
-      const vote = await deps.voting.start(slate, await byOf(principal, deps), { replace: true })
+      const vote = await deps.voting.start(slate, await byOf(principal, deps), { replace: true, keepOpen: session.teamDrill })
       await deps.learn.sessions.own(session._id, vote?.round?.id)
-      return withChoices(view(await deps.learn.sessions.setPhase(session._id, 'vote'), principal, ctx), found, deps)
+      return withChoices(await deps.learn.sessions.setPhase(session._id, 'vote'), principal, found, ctx)
     })
   },
 })
@@ -360,7 +430,7 @@ export const learnExerciseReveal = defineAction({
 export const learnExerciseClose = defineAction({
   id: 'learn.exercise.close',
   title: 'End a group exercise',
-  description: 'The facilitator ends the exercise. Everyone who joined and took part (an idea, a dot or a card moved on its board while it ran) is credited with the step in the course; someone who joined and did nothing is not. debrief true adds a note to the slate: how many took part and what was chosen most. Ending it again changes nothing.',
+  description: 'The facilitator ends the exercise. A team rehearsal credits those who submitted an idea or vote only if at least two people contributed and every update received a vote. In other exercises a card move also counts. Set debrief to add a note on the slate. Ending it again changes nothing.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:write',
@@ -370,7 +440,7 @@ export const learnExerciseClose = defineAction({
   replay: 'rerun',
   successStatus: 200,
   mounts: { ddp: true, http: { method: 'POST', path: path('/close'), operationId: 'closeExercise' } },
-  input: { type: 'object', properties: { ...where, debrief: { type: 'boolean', default: false, description: 'Add a debrief note to the slate.' } }, required: ['projectId', 'stepId'], additionalProperties: false },
+  input: { type: 'object', properties: { ...where, resolution:resolutionInput, debrief: { type: 'boolean', default: false, description: 'Add a debrief note to the slate.' } }, required: ['projectId', 'stepId'], additionalProperties: false },
   output: answerOutput,
   audit: { action: 'learn.exercise_closed', target: (input, output) => ({ type: 'project', id: output?.session?.projectId || input.projectId }), details: (_input, output) => ({ count: output?.session?.creditedCount ?? 0 }) },
   tool: { name: 'end_exercise', title: 'End a group exercise', description: 'End a running group exercise: participants who took part are credited with the step, and a debrief note can be added.' },
@@ -381,7 +451,7 @@ export const learnExerciseClose = defineAction({
     if (!session) throw problem(404, 'no_session', 'This exercise has not started. The facilitator starts it.')
     needFacilitator(principal, session, found.role)
     if (session.state === 'closed') return view(session, principal, ctx)
-    return guarded(async () => view(await closeRun(session, found, ctx, { by: principal.userId, principal, debrief: input.debrief === true }), principal, ctx))
+    return guarded(async () => view(await closeRun(session, found, ctx, { by: principal.userId, principal, debrief: input.debrief === true, resolution: input.resolution }), principal, ctx))
   },
 })
 
@@ -406,7 +476,7 @@ export const learnExerciseIdea = defineAction({
   successStatus: 200,
   changesNoSlate: true,
   mounts: { ddp: true, http: { method: 'POST', path: path('/ideas'), operationId: 'addExerciseIdea' } },
-  input: { type: 'object', properties: { ...where, linkKey: linkKeyInput, text: { type: 'string', maxLength: 2000 }, remove: { type: 'string', minLength: 1, maxLength: 64 } }, required: ['projectId', 'stepId'], additionalProperties: false },
+  input: { type: 'object', properties: { ...where, linkKey: linkKeyInput, ideaRoundId, text: { type: 'string', maxLength: 2000 }, remove: { type: 'string', minLength: 1, maxLength: 64 } }, required: ['projectId', 'stepId'], additionalProperties: false },
   output: { type: 'object', properties: { ...answerOutput.properties, ideaId: { type: ['string', 'null'] }, mine: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } } } } }, required: ['session'] },
   audit: { off: 'a private idea stays its author\'s until the reveal', agentWrite: false },
   tool: { name: 'add_exercise_idea', title: 'Add an idea to an exercise', description: 'Add a private idea to a running exercise\'s round as a participant, or take one back.' },
@@ -414,7 +484,7 @@ export const learnExerciseIdea = defineAction({
     if (!input.remove && typeof input.text !== 'string') throw problem(400, 'invalid_request', 'Send the idea as text, or remove with the id of one of yours.')
     const { found, session } = await participantRun(principal, input, ctx, 'round')
     return guarded(async () => {
-      const { doc, ideaId } = await ctx.deps.ideas.add(found.slate, { userId: principal.userId }, { text: input.text, remove: input.remove || null })
+      const { doc, ideaId } = await ctx.deps.ideas.add(found.slate, { userId: principal.userId }, { text: input.text, remove: input.remove || null, roundId: expectedRound(session, input) })
       await ctx.deps.learn.sessions.tally(session._id, 'ideas', doc.round.id, ideaCounts(doc.round))
       const mine = (doc.round.ideas || []).filter((idea) => idea.by === principal.userId).map((idea) => ({ id: idea.id, text: idea.text }))
       return { ...view(await ctx.deps.learn.sessions.get(session._id), principal, ctx), ideaId: ideaId ?? null, mine }
@@ -442,9 +512,16 @@ export const learnExerciseVote = defineAction({
     const { found, session } = await participantRun(principal, input, ctx, 'vote')
     return guarded(async () => {
       const slate = (await ctx.deps.learn.courses.slateById(found.slate._id)) || found.slate
-      const doc = await ctx.deps.voting.cast(slate, { userId: principal.userId }, input.noteId, { remove: input.remove === true, noteExists: input.remove ? true : isVotable(slate, input.noteId) })
-      await ctx.deps.learn.sessions.tally(session._id, 'votes', doc.round.id, voteCounts(doc.round))
-      return withChoices(view(await ctx.deps.learn.sessions.get(session._id), principal, ctx), found, ctx.deps)
+      let roundId
+      if (session.teamDrill) {
+        roundId = (await ctx.deps.voting.read(slate._id))?.round?.id
+        if (!session.ownRounds?.includes(roundId) || !(await rehearsalChoices(session, slate, ctx.deps)).has(input.noteId))
+          throw problem(409, 'wrong_update', 'Vote on a response from the current update.')
+      }
+      const doc = await ctx.deps.voting.cast(slate, { userId: principal.userId }, input.noteId, { roundId, remove: input.remove === true, noteExists: input.remove ? true : isVotable(slate, input.noteId) })
+      if (session.teamDrill) await tallyVotes(session, slate, ctx.deps)
+      else await ctx.deps.learn.sessions.tally(session._id, 'votes', doc.round.id, voteCounts(doc.round))
+      return withChoices(await ctx.deps.learn.sessions.get(session._id), principal, found, ctx)
     })
   },
 })

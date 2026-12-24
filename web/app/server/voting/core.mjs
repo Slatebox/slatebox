@@ -81,11 +81,11 @@ export function createVoting({ collection, now = () => Date.now(), newId, castLi
      * true: replacing removes that round and everyone's dots, which a person agrees to first (the bar
      * asks; an agent's script is held for its person). seconds starts the timer too.
      */
-    async start(slate, by, { budget, perNote, seconds, replace = false } = {}) {
+    async start(slate, by, { budget, perNote, seconds, replace = false, keepOpen = false } = {}) {
       let settings
       try { settings = roundSettings({ budget, perNote }) } catch (error) { throw new VoteError(400, 'invalid_request', error.message) }
       return change(slate, (state, at) => {
-        if (state.round && !replace)
+        if (state.round && (!replace || (keepOpen && state.round.status === 'open')))
           refuse({ status: 409, code: 'vote_in_progress', message: 'There is a vote on this slate already. Clear it first, or start again with replace to remove it and everyone\'s dots.' })
         let timer = state.timer
         if (seconds !== undefined) {
@@ -99,9 +99,10 @@ export function createVoting({ collection, now = () => Date.now(), newId, castLi
     },
 
     /** One dot on a note, or one taken back (remove). The voter is the person (their agents included). */
-    async cast(slate, voter, noteId, { remove = false, noteExists = true } = {}) {
+    async cast(slate, voter, noteId, { remove = false, noteExists = true, roundId } = {}) {
       takeCast(slate._id, voter.userId)
       return change(slate, (state) => {
+        if (roundId && roundId !== state.round?.id) throw new VoteError(409, 'wrong_update', 'The vote has changed. Check the current update.')
         const refusal = castRefusal(state.round, voter.userId, noteId, { remove, noteExists })
         if (refusal) refuse(refusal)
         return { ...state, round: withCast(state.round, voter.userId, noteId, { remove }) }
@@ -109,8 +110,9 @@ export function createVoting({ collection, now = () => Date.now(), newId, castLi
     },
 
     /** Close the round and show the tallies. Revealing twice is the same reveal. */
-    reveal(slate) {
+    reveal(slate, { roundId } = {}) {
       return change(slate, (state, at) => {
+        if (roundId && roundId !== state.round?.id) throw new VoteError(409, 'wrong_update', 'The vote has changed. Check the current update.')
         if (!state.round) refuse({ status: 409, code: 'no_vote', message: 'There is no vote on this slate to reveal.' })
         if (state.round.status === 'revealed') return null
         return { ...state, round: { ...state.round, status: 'revealed', revealedAt: at } }

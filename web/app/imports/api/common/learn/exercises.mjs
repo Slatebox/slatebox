@@ -90,6 +90,24 @@ export function creditOf(participant) {
   return (c.ideas || 0) + (c.votes || 0) + (c.moves || 0) > 0
 }
 
+// Count each joined person once. Moving the role cards alone is not a response
+// to an incident. Expose totals and the caller's own role, never the ballots.
+export function rehearsalProgress(session) {
+  const contributors = new Set()
+  for (const rounds of [session.ideaRounds, session.voteRounds]) {
+    for (const counts of Object.values(rounds || {})) {
+      for (const [id, n] of Object.entries(counts)) {
+        if (n > 0 && session.participants?.[id]?.joinedAt) contributors.add(id)
+      }
+    }
+  }
+  const updates = session.injects || []
+  const voted = updates.filter(i => i.revealedAt && session.decisions?.[i.id]?.length).length
+  const ideaRoundId = session.phase === 'round' && session.ownRounds?.at(-1)
+  return { voted, contributors: contributors.size, ready: voted === updates.length && voted > 0 && contributors.size >= 2,
+    ...(ideaRoundId && { ideaRoundId }) }
+}
+
 /**
  * The session as one person reads it. Injects not yet revealed carry no words for anyone: the facilitator runs them
  * by Next inject (the words of the next one are theirs to read on the exercise's builder record, not here). A
@@ -102,6 +120,7 @@ export function sessionView(session, { userId = null, now = Date.now() } = {}) {
   const people = Object.values(session.participants || {})
   return {
     sessionId: session._id,
+    ...(session.teamDrill && { rehearsal: rehearsalProgress(session) }),
     shareId: session.shareId,
     projectId: session.projectId,
     stepId: session.stepId,

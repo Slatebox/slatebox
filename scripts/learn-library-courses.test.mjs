@@ -523,21 +523,90 @@ test('ten SOC 2 rehearsal projects keep updates private and require joint decisi
       assert.ok(!visible.includes(i.text))
       updates.add(i.text)
     }
-    if (!['agent', 'identity'].includes(s.id)) continue
+    if (!['agent', 'identity', 'release', 'supplier'].includes(s.id)) continue
     await t.run(host, 'projects.share', { projectId, userId: 'ben', role: 'viewer' })
     const run = async (what, person = host, extra = {}) => (await t.run(person, 'learn.exercise.'+what, { ...at, ...extra })).session
+    await assert.rejects(run('start', host, {schedule:'async'}), {code:'invalid_request'})
     await run('start')
     await run('join')
     const joined = await run('join', peer)
     assert.ok(joined.injects.every(i => i.text === null))
-    for (let i = 0; i < 4; i++) {
+    if (s.id === 'supplier') {
+      const slate = await t.w.slates.findOne({ shareId: joined.shareId })
+      const elsewhere = async () => t.deps.ideas.start(slate, { userId: 'ana' }, { prompt: 'Separate round', anonymous: true, replace: true })
+      await elsewhere()
+      await assert.rejects(run('next'), { code: 'round_in_progress' })
+      assert.equal((await run('get')).injectsLeft, 4)
+      await t.deps.ideas.clear(slate)
+      const current = await run('next')
+      const ideaRoundId = current.rehearsal.ideaRoundId
+      assert.ok(ideaRoundId)
+      await assert.rejects(run('idea', peer, { ideaRoundId: 'stale', text: 'Previous update' }), { code: 'wrong_update' })
+      await elsewhere()
+      await t.deps.ideas.add(slate, { userId: 'ben' }, { text: 'Keep this separate' })
+      await assert.rejects(run('idea', peer, { ideaRoundId, text: 'Rehearsal idea' }), { code: 'wrong_update' })
+      await assert.rejects(run('reveal', host, { ideaRoundId }), { code: 'wrong_update' })
+      await run('close')
+      const other = (await t.deps.ideas.read(slate._id)).round
+      assert.equal(other.status, 'open')
+      assert.deepEqual(other.ideas.map(x => x.text), ['Keep this separate'])
+      continue
+    }
+    if (s.id === 'release') {
       await run('next')
+      await run('idea', host, { text:'Initial assessment' })
+      await run('idea', peer, { text:'Second assessment' })
+      const partial = await run('close')
+      assert.equal(partial.creditedCount, 0)
+      assert.equal(partial.rehearsal.ready, false)
+      continue
+    }
+    const resolution = i => ({ resolution:{ sessionId:joined.sessionId, injectId:'i'+i, text:'Action and rationale '+i } })
+    let previous = null
+    for (let i = 0; i < 4; i++) {
+      await run('next', host, i ? resolution(i) : {})
+      await assert.rejects(run('reveal'), { code:'missing_idea' })
       await run('idea', host, { text: 'Team response '+i })
       if (!i) await assert.rejects(run('next'), { code: 'missing_vote' })
       const vote = await run('reveal')
-      await run('vote', s.id === 'agent' ? peer : host, { noteId: vote.choices[0].noteId })
+      await assert.rejects(run('reveal'), { code:'wrong_phase' })
+      if (previous) await assert.rejects(run('vote', peer, { noteId:previous }), { code:'wrong_update' })
+      previous = vote.choices[0].noteId
+      const voter = s.id === 'agent' ? peer : host
+      const voted = await run('vote', voter, { noteId: previous })
+      assert.equal(voted.choices[0].mine, true)
+      assert.equal('dots' in voted.choices[0], false)
+      assert.equal(voted.rehearsal.ballot.voters, 1)
+      const other = await run('get', voter === host ? peer : host)
+      assert.equal(other.choices[0].mine, false)
+      assert.equal('dots' in other.choices[0], false)
+      if (i === 0) {
+        const undo = await run('vote', voter, { noteId: previous, remove: true })
+        assert.equal(undo.rehearsal.voted, 0)
+        assert.equal(undo.rehearsal.ballot.voters, 0)
+        assert.equal(undo.choices[0].mine, false)
+        await assert.rejects(run('next'), { code:'missing_vote' })
+        await run('vote', voter, { noteId: previous })
+      }
+      const { roundId } = voted.rehearsal.ballot
+      const shareId = voted.shareId
+      await assert.rejects(t.run(host, 'votes.reveal', { shareId, roundId: 'stale' }), { code:'wrong_update' })
+      assert.equal((await run('get')).rehearsal.ballot.open, true)
+      await t.run(host, 'votes.reveal', { shareId, roundId })
+      const shown = await run('get', peer)
+      assert.equal(shown.rehearsal.ballot.open, false)
+      assert.equal(shown.choices[0].dots, 1)
+      await assert.rejects(run('vote', peer, { noteId: previous }), { code:'vote_closed' })
+      assert.equal(voted.rehearsal.voted, i + 1)
+      assert.equal(voted.rehearsal.contributors, s.id === 'agent' ? 2 : 1)
+      if (i === 1) await assert.rejects(run('next', host, resolution(1)), { code:'wrong_update' })
     }
-    assert.equal((await run('close')).creditedCount, s.id === 'agent' ? 2 : 0)
+    const ended = await run('close', host, resolution(4))
+    assert.equal(ended.creditedCount, s.id === 'agent' ? 2 : 0)
+    assert.equal(ended.rehearsal.ready, s.id === 'agent')
+    const kept = await t.learn.sessions.get(ended.sessionId)
+    assert.deepEqual(Object.values(kept.resolutions).map(r => r.text), [1,2,3,4].map(i => 'Action and rationale '+i))
+    assert.ok(!JSON.stringify(await run('get', peer)).includes('rationale'))
   }
   assert.equal(updates.size, 40)
 })

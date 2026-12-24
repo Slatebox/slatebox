@@ -52,19 +52,35 @@ export function exerciseControls(session, { canRun = false } = {}) {
   const runs = canRun && (!session || session.facilitator || session.state === 'closed')
   return {
     start: runs && (!session || session.state === 'closed'),
-    next: Boolean(running && session.facilitator && session.injectsLeft > 0),
+    next: Boolean(running && session.facilitator && session.injectsLeft > 0 &&
+      (!session.rehearsal || session.phase === 'waiting' || session.rehearsal.ballot?.open === false)),
     reveal: Boolean(running && session.facilitator && session.phase === 'round'),
     timer: Boolean(running && session.facilitator),
     end: Boolean(running && session.facilitator),
     join: Boolean(running && !session.joined),
     idea: Boolean(running && session.joined && session.phase === 'round'),
-    vote: Boolean(running && session.joined && session.phase === 'vote' && session.choices?.length),
+    vote: Boolean(running && session.joined && session.phase === 'vote' && session.choices?.length && (!session.rehearsal || session.rehearsal.ballot?.open)),
   }
 }
 
 /** The words the course bar says about the exercise now. */
 export function exerciseStatus(session) {
   if (!session) return 'Not started yet.'
+  if (session.rehearsal) {
+    const update = session.injects.filter(i => i.revealedAt).at(-1)
+    if (session.state === 'closed') {
+      if (!session.rehearsal.ready) return 'Incomplete rehearsal. No participation credit was awarded.'
+      return session.credited ? 'Rehearsal complete. You earned participation credit.' : 'Rehearsal complete.'
+    }
+    if (session.phase === 'waiting') return 'Join the team before the first update. Each person needs to submit an idea or vote for credit.'
+    const { ballot } = session.rehearsal
+    if (session.phase === 'vote' && ballot && !ballot.open) return [update?.text, 'Voting closed. Discuss the results.'].filter(Boolean).join(' ')
+    if (session.phase === 'vote' && !ballot) return 'This vote is no longer available. Check the vote on the slate.'
+    const instruction = session.phase === 'vote'
+      ? `Select a response to vote. Select it again to undo. ${ballot.left} ${ballot.left === 1 ? 'vote' : 'votes'} left.`
+      : 'Add a private response.'
+    return [update?.text, session.joined ? instruction : 'Join the exercise to contribute.'].filter(Boolean).join(' ')
+  }
   if (session.state === 'closed') return session.credited ? 'Ended. It counts for you.' : 'Ended.'
   const people = `${session.participants} ${session.participants === 1 ? 'person' : 'people'}`
   const last = [...(session.injects || [])].reverse().find((i) => i.text)

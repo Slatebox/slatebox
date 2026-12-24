@@ -117,6 +117,7 @@ const learnApi = {
     idea: (input) => once('learn.exercise.idea', input),
     vote: (input) => once('learn.exercise.vote', input),
   },
+  revealVotes: (input) => once('votes.reveal', input),
   /** The slate's shared timer (timer.set), the exercise's Timer. @param {{shareId: string, action: string, seconds?: number}} input */
   timer: (input) => once('timer.set', input),
 }

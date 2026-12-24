@@ -123,6 +123,9 @@ export default function TrainingEvidence({ orgId, courses = [] }) {
       {reports.length === 0 ? <Typography variant="body2" color="text.secondary">{W.none}</Typography> : reports.map((r) => (
         <Box key={r.reportId} data-training-evidence-report={r.reportId} sx={(theme) => ({ display: 'grid', gap: 0.5, p: 1.25, border: `1px solid ${theme.palette.divider}`, borderRadius: 1.5 })}>
           <Typography variant="body2" fontWeight={600}>{r.kind === 'exercise' ? 'After-action report' : 'Training evidence'}: {r.title}</Typography>
+          {r.summary.rehearsal && <Typography variant="body2" color={r.summary.rehearsal.completed ? 'text.secondary' : 'warning.main'}>
+            {r.summary.rehearsal.completed ? 'Participation requirements met' : 'Incomplete rehearsal'} · {r.summary.rehearsal.voted} of {r.summary.rehearsal.planned} updates voted on · {r.summary.rehearsal.recorded} decisions recorded
+          </Typography>}
           <Typography variant="caption" color="text.secondary">
             {r.kind === 'exercise'
               ? `${r.summary.participants} took part, ${r.summary.credited} credited, ${r.summary.findings} findings, ${r.summary.actionItems} action items`

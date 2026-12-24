@@ -44,6 +44,14 @@ test('the exercise strip: the facilitator\'s controls only for them, a learner\'
   assert.deepEqual(Object.entries(exerciseControls(vote)).filter(([, on]) => on).map(([k]) => k), ['vote'])
   assert.equal(exerciseStatus(round), 'Inject: A phishing email. Add your ideas. 3 people in.')
   assert.equal(exerciseStatus({ state: 'closed', credited: true }), 'Ended. It counts for you.')
+  const drill = { ...vote, facilitator: true, injectsLeft: 3, rehearsal: { ballot: { open: true, left: 2 } } }
+  assert.equal(exerciseControls(drill).next, false)
+  assert.equal(exerciseControls(drill).vote, true)
+  assert.match(exerciseStatus(drill), /2 votes left/)
+  drill.rehearsal.ballot.open = false
+  assert.equal(exerciseControls(drill).vote, false)
+  assert.equal(exerciseControls(drill).next, true)
+  assert.match(exerciseStatus(drill), /Voting closed/)
 })
 
 test('the wiring: the Course tab builds with the agent for editors; the course bar runs an exercise; every call is a learn.* action', () => {

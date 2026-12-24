@@ -196,6 +196,14 @@ export function exerciseRecord({ team, drive, step, session, names, findings = [
   const start = session.startedAt || session.opensAt
   const end = session.closedAt
   const decisions = session.decisions || {}
+  const injects = (session.injects || []).filter(i => i.revealedAt).map((inject, index) => {
+    const decision = session.resolutions?.[inject.id]
+    return {
+      n: index + 1, text: inject.text, revealedAt: iso(inject.revealedAt), decisions: decisions[inject.id] || [],
+      ...(decision && { resolution: { text: words(decision.text), recordedAt: iso(decision.at),
+        recordedBy: { userId: decision.by, name: names[decision.by] || 'Facilitator' } } }),
+    }
+  })
   const people = Object.entries(session.participants || {}).filter(([, p]) => p.joinedAt).map(([userId, p]) => ({
     name: p.guest ? 'Guest' : names[userId] || 'A member', ...(p.guest ? {} : { userId }), role: session.roles?.[userId] || null,
     guest: Boolean(p.guest), credited: p.credited === true, contributions: { ideas: p.contributions?.ideas || 0, votes: p.contributions?.votes || 0, moves: p.contributions?.moves || 0 },
@@ -206,12 +214,18 @@ export function exerciseRecord({ team, drive, step, session, names, findings = [
     course: { projectId: drive._id, title: drive.course?.title || '', library: libraryOf(drive) },
     exercise: {
       stepId: step.stepId, sessionId: session._id, title: session.title || step.title || 'Exercise', format: session.format, mode: session.mode,
+      ...(session.teamDrill && { rehearsal: {
+        planned: session.injects.length,
+        voted: injects.filter(i => i.decisions.length).length,
+        recorded: injects.filter(i => i.resolution).length,
+        completed: people.filter(p => p.credited).length >= 2 && injects.length === session.injects.length && injects.every(i => i.decisions.length),
+      } }),
       scenario: words(session.prompt || step.goal || step.title || session.title, 2000),
     },
     startedAt: iso(start), endedAt: iso(end), durationMinutes: start && end ? Math.max(0, Math.round((new Date(end) - new Date(start)) / 60000)) : null,
     facilitator: { userId: session.facilitatorId, name: names[session.facilitatorId] || 'The facilitator' },
     participants: people.sort((a, b) => a.name.localeCompare(b.name)),
-    injects: (session.injects || []).filter((inject) => inject.revealedAt).map((inject, i) => ({ n: i + 1, text: inject.text, revealedAt: iso(inject.revealedAt), decisions: decisions[inject.id] || [] })),
+    injects,
     ...(decisions.round && { decisions: decisions.round }),
     findings: findings.map((text) => words(text)).filter(Boolean).slice(0, LIMITS.findings),
     actionItems: actions.map((a) => ({ text: words(a?.text), owner: words(a?.owner, 120), dueAt: iso(a?.dueAt) ? day(a.dueAt) : null })).filter((a) => a.text).slice(0, LIMITS.actions),
@@ -240,6 +254,11 @@ export function recordCsvFiles(record) {
     }
   }
   return {
+    ...(record.exercise?.rehearsal && {
+      'decisions.csv': csv(['update', 'revealed_at', 'scenario', 'votes', 'decision_and_reason', 'recorded_by', 'recorded_at'],
+        record.injects.map(i => [i.n, i.revealedAt, i.text, i.decisions.map(d => d.dots + ' × ' + d.text).join(' | '),
+          i.resolution?.text, i.resolution?.recordedBy.name, i.resolution?.recordedAt])),
+    }),
     'participants.csv': csv(['name', 'role', 'guest', 'credited', 'ideas', 'votes', 'cards_moved'], record.participants.map((p) => [p.name, p.role, p.guest, p.credited, p.contributions.ideas, p.contributions.votes, p.contributions.moves])),
     'action-items.csv': csv(['action', 'owner', 'due'], record.actionItems.map((a) => [a.text, a.owner, a.dueAt])),
   }
@@ -302,6 +321,12 @@ export async function recordPdf(record, contentHash) {
       write(`${pdfName(r.name, r.userId)}: ${said}${r.dueAt ? `, due ${day(r.dueAt)}${r.overdue ? ' (overdue)' : ''}` : ''}`, { size: 10 })
     }
   } else {
+    const run = record.exercise.rehearsal
+    if (run) {
+      field('Rehearsal', (run.completed ? 'Participation requirements met' : 'Incomplete') +
+        ' · ' + run.voted + ' of ' + run.planned + ' updates voted on · ' + run.recorded + ' decisions recorded')
+      write('Discussion exercise only. Votes show preferences. The facilitator records the actual decisions. Retain technical test results separately.', { size: 9.5, color: quiet })
+    }
     field('Scenario', record.exercise.scenario)
     field('Date (UTC)', `${record.startedAt ? record.startedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC') : '-'}${record.durationMinutes !== null ? `, ${record.durationMinutes} minutes` : ''}`)
     field('How it ran', record.exercise.mode === 'async' ? 'In people\'s own time (async)' : 'Live')
@@ -312,6 +337,11 @@ export async function recordPdf(record, contentHash) {
     if (!record.injects.length && !record.decisions) write('No injects were revealed.', { color: quiet })
     for (const inject of record.injects) {
       write(`Inject ${inject.n}: ${inject.text}`, { f: bold, size: 10 })
+      if (run) {
+        const entry = inject.resolution
+        write(entry ? 'Decision and reason · ' + entry.text : 'No facilitator decision recorded.', { size: 10, indent: 12 })
+        if (entry) write('Recorded by ' + pdfName(entry.recordedBy.name, entry.recordedBy.userId) + ' · ' + entry.recordedAt, { size: 9, indent: 12, color: quiet })
+      }
       if (!inject.decisions.length) write('No vote was taken.', { size: 9.5, color: quiet, indent: 12 })
       for (const d of inject.decisions) write(`${d.text} (${d.dots} ${d.dots === 1 ? 'dot' : 'dots'})`, { size: 9.5, indent: 12 })
     }
@@ -417,7 +447,7 @@ export function createTrainingEvidence(deps) {
       signedBy: doc.signedBy?.name || '', madeBy: record.madeBy?.kind || 'person', signedAt: iso(doc.signedAt), suggestedControls: record.suggestedControls,
       summary: doc.kind === 'training'
         ? { completed: record.summary.completed, notCompleted: record.summary.notCompleted, from: record.period.from, to: record.period.to, ...(record.summary.truncated && { truncated: true }) }
-        : { participants: record.participants.length, credited: record.participants.filter((p) => p.credited).length, injects: record.injects.length, findings: record.findings.length, actionItems: record.actionItems.length },
+        : { ...(record.exercise.rehearsal && { rehearsal:record.exercise.rehearsal }), participants: record.participants.length, credited: record.participants.filter((p) => p.credited).length, injects: record.injects.length, findings: record.findings.length, actionItems: record.actionItems.length },
     }
   }
   // Who may read a report's files, checked again on every read: the owner or admins of its team, as they are now. A
@@ -548,7 +578,7 @@ export function createTrainingEvidence(deps) {
     const actions = Array.isArray(input.actions) ? input.actions : []
     if (findings.length > LIMITS.findings || actions.length > LIMITS.actions) throw fail(400, 'invalid_request', `At most ${LIMITS.findings} findings and ${LIMITS.actions} action items.`)
     const names = {}
-    for (const userId of [session.facilitatorId, ...Object.keys(session.participants || {})]) if (userId && !names[userId]) names[userId] = (await deps.userName(userId)) || ''
+    for (const userId of [session.facilitatorId, ...Object.keys(session.participants || {}), ...Object.values(session.resolutions || {}).map(r => r.by)]) if (userId && !names[userId]) names[userId] = (await deps.userName(userId)) || ''
     const team = drive.orgId ? { id: drive.orgId, name: (await deps.teamName?.(drive.orgId)) || '' } : null
     const record = exerciseRecord({ team, drive, step, session, names, findings, actions, summary: input.summary || '', signedBy: await signer(principal, session.facilitatorId === principal.userId ? 'facilitator' : 'team admin'), at: now() })
     let doc
@@ -601,7 +631,7 @@ export function createTrainingEvidence(deps) {
     const { record, pdf, base } = await files(doc)
     const description = doc.kind === 'training'
       ? `Training evidence for "${record.course.title}", ${day(record.period.from)} to ${day(record.period.to)}: ${record.summary.completed} completed, ${record.summary.notCompleted} not yet. Signed by ${record.signedBy.name}. SHA-256 ${doc.contentHash}.`
-      : `After-action report for "${record.exercise.title}" on ${day(record.startedAt)}: ${record.participants.length} took part, ${record.findings.length} findings, ${record.actionItems.length} action items. Signed off by ${record.signedBy.name}. SHA-256 ${doc.contentHash}.`
+      : (record.exercise.rehearsal && !record.exercise.rehearsal.completed ? 'Incomplete rehearsal. ' : '') + `After-action report for "${record.exercise.title}" on ${day(record.startedAt)}: ${record.participants.length} took part, ${record.findings.length} findings, ${record.actionItems.length} action items. Signed off by ${record.signedBy.name}. SHA-256 ${doc.contentHash}.`
     if (wanted === 'application/pdf') return { fileName: `${base}.pdf`, mimeType: wanted, bytes: pdf, description, effectiveAt: iso(doc.signedAt) }
     const entries = [{ name: 'report.pdf', data: pdf }, { name: 'record.json', data: doc.json }]
     for (const [name, text] of Object.entries(recordCsvFiles(record))) entries.push({ name, data: text })

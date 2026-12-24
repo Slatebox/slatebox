@@ -11,7 +11,7 @@
 // Every change is read, changed and written only if nothing changed since the read (rev). No Meteor here: the store
 // takes a MongoDB driver collection (server/learn/meteor.js gives it the real one).
 import { LearnError } from './keys.mjs'
-import { SESSION_LIMITS, creditOf } from '../../imports/api/common/learn/exercises.mjs'
+import { SESSION_LIMITS, creditOf, decisionKey, rehearsalProgress } from '../../imports/api/common/learn/exercises.mjs'
 
 const TRIES = 8
 const DAY = 24 * 60 * 60 * 1000
@@ -38,6 +38,19 @@ export const voteCounts = (round) => {
     if (dots > 0) out[userId] = dots
   }
   return out
+}
+
+// Record a facilitator's actual decision separately from an anonymous preference.
+// Bind it to the update and run the facilitator was viewing, including on a retry.
+function recordDecision(doc, resolution, by, at) {
+  if (!resolution) return {}
+  const key = decisionKey(doc)
+  if (!doc.teamDrill || doc.phase !== 'vote' || !by || key === 'round' ||
+      resolution.sessionId !== doc._id || resolution.injectId !== key)
+    throw fail(409, 'wrong_update', 'The exercise has moved on. Review the current update before saving your decision.')
+  const text = typeof resolution.text === 'string' ? resolution.text.trim() : ''
+  if (!text || text.length > 500) throw fail(400, 'invalid_request', 'Use 1 to 500 characters for the decision.')
+  return { resolutions: { ...doc.resolutions, [key]: { text, by, at: new Date(at) } } }
 }
 
 export function createLearnSessions({ collection, now = () => Date.now(), newId = () => Math.random().toString(36).slice(2, 14) }) {
@@ -116,30 +129,35 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
     }),
 
     /** The next inject not yet revealed, now revealed: → { session, inject } (inject null when none is left). */
-    async revealNextInject(sessionId) {
+    async revealNextInject(sessionId, { resolution, by } = {}) {
       let revealed = null
       const session = await change(sessionId, (doc, at) => {
         if (doc.state === 'closed') throw fail(409, 'closed', 'This exercise has ended.')
         const next = doc.injects.findIndex((inject) => !inject.revealedAt)
-        if (next < 0) return null
+        if (doc.teamDrill && next !== 0 && (doc.phase !== 'vote' || !doc.decisions?.[decisionKey(doc)]?.length))
+          throw fail(409, 'missing_vote', 'Reveal the ideas and vote on this update before moving on.')
+        if (next < 0) {
+          revealed = null
+          return null
+        }
         const injects = doc.injects.map((inject, i) => (i === next ? { ...inject, revealedAt: new Date(at) } : inject))
         revealed = injects[next]
-        return { injects, state: 'running', phase: 'round', startedAt: doc.startedAt || new Date(at) }
+        return { ...recordDecision(doc, resolution, by, at), injects, state: 'running', phase: 'round', startedAt: doc.startedAt || new Date(at) }
       })
       return { session, inject: revealed }
     },
 
-    setPhase: (sessionId, phase) => change(sessionId, (doc) => (doc.phase === phase ? null : { phase })),
+    setPhase: (sessionId, phase) => change(sessionId, (doc) => (doc.state === 'closed' || doc.phase === phase ? null : { phase })),
 
     /** A round (a private round or a vote) this run started: only its own rounds count toward credit. */
-    own: (sessionId, roundId) => change(sessionId, (doc) => (!roundId || (doc.ownRounds || []).includes(roundId) ? null : { ownRounds: [...(doc.ownRounds || []), roundId].slice(-40) })),
+    own: (sessionId, roundId) => change(sessionId, (doc) => (doc.state === 'closed' || !roundId || (doc.ownRounds || []).includes(roundId) ? null : { ownRounds: [...(doc.ownRounds || []), roundId].slice(-40) })),
 
     /**
      * Keep a round's counts (ideas or votes) under its id: read again, they replace the round's earlier counts. A round
      * this run did not start (one left on the slate from before) is never counted.
      */
     tally: (sessionId, kind, roundId, counts) => change(sessionId, (doc) => {
-      if (!roundId || !(doc.ownRounds || []).includes(roundId)) return null
+      if (doc.state === 'closed' || !roundId || !(doc.ownRounds || []).includes(roundId)) return null
       const field = kind === 'votes' ? 'voteRounds' : 'ideaRounds'
       if (JSON.stringify(doc[field]?.[roundId] || {}) === JSON.stringify(counts || {})) return null
       return { [field]: { ...(doc[field] || {}), [roundId]: { ...(counts || {}) } } }
@@ -149,26 +167,23 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
      * End the run: each participant who joined and took part is credited (creditOf). → the closed session and who was
      * credited ([{ userId, guest }]). Closing again changes nothing.
      */
-    async close(sessionId, { moves = {}, by = null } = {}) {
+    async close(sessionId, { moves = {}, by = null, resolution } = {}) {
       const credited = []
       const session = await change(sessionId, (doc, at) => {
         credited.length = 0
         if (doc.state === 'closed') return null
         const participants = {}
+        const merged = { ...doc, moves: { ...(doc.moves || {}), ...moves } }
+        const ready = !doc.teamDrill || rehearsalProgress(doc).ready
         for (const [userId, p] of Object.entries(doc.participants)) {
-          const merged = { ...doc, moves: { ...(doc.moves || {}), ...moves } }
           const contributions = contributionsOf(merged, userId)
-          const done = creditOf({ ...p, contributions })
+          const done = doc.teamDrill
+            ? ready && Boolean(p.joinedAt) && contributions.ideas + contributions.votes > 0
+            : creditOf({ ...p, contributions })
           participants[userId] = { ...p, contributions, credited: done }
           if (done) credited.push({ userId, guest: Boolean(p.guest) })
         }
-        // An incomplete rehearsal can be ended and retained without awarding a training badge.
-        if (doc.teamDrill && (credited.length < 2 || doc.injects.length !== 4 ||
-          !doc.injects.every(i => i.revealedAt && doc.decisions?.[i.id]?.length))) {
-          credited.length = 0
-          for (const participant of Object.values(participants)) participant.credited = false
-        }
-        return { state: 'closed', live: false, phase: 'closed', closedAt: new Date(at), closedBy: by, participants, moves: { ...(doc.moves || {}), ...moves } }
+        return { ...recordDecision(doc, resolution, by, at), state: 'closed', live: false, phase: 'closed', closedAt: new Date(at), closedBy: by, participants, moves: { ...(doc.moves || {}), ...moves } }
       })
       return { session, credited }
     },
@@ -180,7 +195,8 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
      * this run did not start is never kept.
      */
     decide: (sessionId, key, roundId, choices) => change(sessionId, (doc) => {
-      if (!key || !roundId || !(doc.ownRounds || []).includes(roundId)) return null
+      if (doc.state === 'closed' || !key || !roundId || !(doc.ownRounds || []).includes(roundId)) return null
+      if (doc.teamDrill && (doc.phase !== 'vote' || key !== decisionKey(doc))) return null
       const voteKeys = doc.voteKeys || {}
       const at = voteKeys[roundId] || key
       const list = (Array.isArray(choices) ? choices : []).slice(0, 5).map((c) => ({ text: String(c.text || '').slice(0, 160), dots: Number(c.dots) || 0 }))

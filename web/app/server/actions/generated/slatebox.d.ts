@@ -6542,12 +6542,21 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn.exercise {
-  /** End a group exercise. The facilitator ends the exercise. Everyone who joined and took part (an idea, a dot or a card moved on its board while it ran) is credited with the step in the course; someone who joined and did nothing is not. debrief true adds a note to the slate: how many took part and what was chosen most. Ending it again changes nothing. @scope projects:write @idempotent */
+  /** End a group exercise. The facilitator ends the exercise. A team rehearsal credits those who submitted an idea or vote only if at least two people contributed and every update received a vote. In other exercises a card move also counts. Set debrief to add a note on the slate. Ending it again changes nothing. @scope projects:write @idempotent */
   function close(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
     /** The exercise step, by its stepId in the course's path. (1–64 characters) */
     stepId: string;
+    /** Optional for a team rehearsal. Record the team decision and rationale for the current vote in the after-action report. */
+    resolution?: {
+      /** (1–128 characters) */
+      sessionId: string;
+      /** The exercise step, by its stepId in the course's path. (1–64 characters) */
+      injectId: string;
+      /** (1–500 characters) */
+      text: string;
+    };
     /** Add a debrief note to the slate. (default false) */
     debrief?: boolean;
   }): Promise<({
@@ -6585,6 +6594,21 @@ declare namespace slatebox.learn.exercise {
       participants: number;
       joined: boolean;
       myRole?: string | null;
+      rehearsal?: {
+        /** For a rehearsal, bind the request to the private round you saw. (1–128 characters) */
+        ideaRoundId?: string;
+        voted?: number;
+        contributors?: number;
+        ready?: boolean;
+        ballot?: {
+          roundId?: string;
+          open?: boolean;
+          left?: number;
+          voters?: number;
+          [key: string]: unknown;
+        };
+        [key: string]: unknown;
+      };
       myContributions?: {
         ideas?: number;
         votes?: number;
@@ -6599,6 +6623,9 @@ declare namespace slatebox.learn.exercise {
       choices?: Array<{
         noteId: string;
         text: string;
+        mine?: boolean;
+        /** Total for this choice after voting closes. */
+        dots?: number;
         [key: string]: unknown;
       }>;
       [key: string]: unknown;
@@ -6651,6 +6678,21 @@ declare namespace slatebox.learn.exercise {
       participants: number;
       joined: boolean;
       myRole?: string | null;
+      rehearsal?: {
+        /** For a rehearsal, bind the request to the private round you saw. (1–128 characters) */
+        ideaRoundId?: string;
+        voted?: number;
+        contributors?: number;
+        ready?: boolean;
+        ballot?: {
+          roundId?: string;
+          open?: boolean;
+          left?: number;
+          voters?: number;
+          [key: string]: unknown;
+        };
+        [key: string]: unknown;
+      };
       myContributions?: {
         ideas?: number;
         votes?: number;
@@ -6665,6 +6707,9 @@ declare namespace slatebox.learn.exercise {
       choices?: Array<{
         noteId: string;
         text: string;
+        mine?: boolean;
+        /** Total for this choice after voting closes. */
+        dots?: number;
         [key: string]: unknown;
       }>;
       [key: string]: unknown;
@@ -6682,6 +6727,8 @@ declare namespace slatebox.learn.exercise {
     stepId: string;
     /** The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens. (16–64 characters) */
     linkKey?: string;
+    /** For a rehearsal, bind the request to the private round you saw. (1–128 characters) */
+    ideaRoundId?: string;
     /** (at most 2000 characters) */
     text?: string;
     /** (1–64 characters) */
@@ -6721,6 +6768,21 @@ declare namespace slatebox.learn.exercise {
       participants: number;
       joined: boolean;
       myRole?: string | null;
+      rehearsal?: {
+        /** For a rehearsal, bind the request to the private round you saw. (1–128 characters) */
+        ideaRoundId?: string;
+        voted?: number;
+        contributors?: number;
+        ready?: boolean;
+        ballot?: {
+          roundId?: string;
+          open?: boolean;
+          left?: number;
+          voters?: number;
+          [key: string]: unknown;
+        };
+        [key: string]: unknown;
+      };
       myContributions?: {
         ideas?: number;
         votes?: number;
@@ -6735,6 +6797,9 @@ declare namespace slatebox.learn.exercise {
       choices?: Array<{
         noteId: string;
         text: string;
+        mine?: boolean;
+        /** Total for this choice after voting closes. */
+        dots?: number;
         [key: string]: unknown;
       }>;
       [key: string]: unknown;
@@ -6750,7 +6815,7 @@ declare namespace slatebox.learn.exercise {
 }
 
 declare namespace slatebox.learn.exercise {
-  /** Join a group exercise. Take part in a course's group exercise: anyone who may open the course (a guest with its link too). You get the next role of a tabletop. Taking part (an idea, a dot, a card moved) earns the step when the facilitator ends it. @scope projects:read @idempotent */
+  /** Join a group exercise. Take part in a course's group exercise: anyone who may open the course (a guest with its link too). You get the next role of a tabletop. In a team rehearsal two people must contribute ideas or votes and every update needs a vote. In other exercises, moving a card can also count. @scope projects:read @idempotent */
   function join(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
@@ -6793,6 +6858,21 @@ declare namespace slatebox.learn.exercise {
       participants: number;
       joined: boolean;
       myRole?: string | null;
+      rehearsal?: {
+        /** For a rehearsal, bind the request to the private round you saw. (1–128 characters) */
+        ideaRoundId?: string;
+        voted?: number;
+        contributors?: number;
+        ready?: boolean;
+        ballot?: {
+          roundId?: string;
+          open?: boolean;
+          left?: number;
+          voters?: number;
+          [key: string]: unknown;
+        };
+        [key: string]: unknown;
+      };
       myContributions?: {
         ideas?: number;
         votes?: number;
@@ -6807,6 +6887,9 @@ declare namespace slatebox.learn.exercise {
       choices?: Array<{
         noteId: string;
         text: string;
+        mine?: boolean;
+        /** Total for this choice after voting closes. */
+        dots?: number;
         [key: string]: unknown;
       }>;
       [key: string]: unknown;
@@ -6816,12 +6899,21 @@ declare namespace slatebox.learn.exercise {
 }
 
 declare namespace slatebox.learn.exercise {
-  /** Next inject. The facilitator reveals the next inject of an incident tabletop: it goes on the slate as a note, and a private round opens on it with the timer. The round before is counted first. @scope projects:write */
+  /** Next inject. The facilitator reveals the next inject of an incident tabletop: it goes on the slate as a note, and a private round opens on it with the timer. The round before is counted first. In a team rehearsal vote before advancing, then optionally record the decision and reason for the report. @scope projects:write */
   function next(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
     /** The exercise step, by its stepId in the course's path. (1–64 characters) */
     stepId: string;
+    /** Optional for a team rehearsal. Record the team decision and rationale for the current vote in the after-action report. */
+    resolution?: {
+      /** (1–128 characters) */
+      sessionId: string;
+      /** The exercise step, by its stepId in the course's path. (1–64 characters) */
+      injectId: string;
+      /** (1–500 characters) */
+      text: string;
+    };
   }): Promise<({
     session: {
       sessionId: string;
@@ -6857,6 +6949,21 @@ declare namespace slatebox.learn.exercise {
       participants: number;
       joined: boolean;
       myRole?: string | null;
+      rehearsal?: {
+        /** For a rehearsal, bind the request to the private round you saw. (1–128 characters) */
+        ideaRoundId?: string;
+        voted?: number;
+        contributors?: number;
+        ready?: boolean;
+        ballot?: {
+          roundId?: string;
+          open?: boolean;
+          left?: number;
+          voters?: number;
+          [key: string]: unknown;
+        };
+        [key: string]: unknown;
+      };
       myContributions?: {
         ideas?: number;
         votes?: number;
@@ -6871,6 +6978,9 @@ declare namespace slatebox.learn.exercise {
       choices?: Array<{
         noteId: string;
         text: string;
+        mine?: boolean;
+        /** Total for this choice after voting closes. */
+        dots?: number;
         [key: string]: unknown;
       }>;
       [key: string]: unknown;
@@ -6886,6 +6996,8 @@ declare namespace slatebox.learn.exercise {
     projectId: string;
     /** The exercise step, by its stepId in the course's path. (1–64 characters) */
     stepId: string;
+    /** For a rehearsal, bind the request to the private round you saw. (1–128 characters) */
+    ideaRoundId?: string;
   }): Promise<({
     session: {
       sessionId: string;
@@ -6921,6 +7033,21 @@ declare namespace slatebox.learn.exercise {
       participants: number;
       joined: boolean;
       myRole?: string | null;
+      rehearsal?: {
+        /** For a rehearsal, bind the request to the private round you saw. (1–128 characters) */
+        ideaRoundId?: string;
+        voted?: number;
+        contributors?: number;
+        ready?: boolean;
+        ballot?: {
+          roundId?: string;
+          open?: boolean;
+          left?: number;
+          voters?: number;
+          [key: string]: unknown;
+        };
+        [key: string]: unknown;
+      };
       myContributions?: {
         ideas?: number;
         votes?: number;
@@ -6935,6 +7062,9 @@ declare namespace slatebox.learn.exercise {
       choices?: Array<{
         noteId: string;
         text: string;
+        mine?: boolean;
+        /** Total for this choice after voting closes. */
+        dots?: number;
         [key: string]: unknown;
       }>;
       [key: string]: unknown;
@@ -6944,7 +7074,7 @@ declare namespace slatebox.learn.exercise {
 }
 
 declare namespace slatebox.learn.exercise {
-  /** Start a group exercise. Run a course's group exercise step on its slate. You become its facilitator (an editor of the project). A private round, a dot-vote decision or a retro opens a private round on the step's prompt with the shared timer; an incident tabletop waits for Next inject. schedule async (with closesAt) leaves it open for people to take part in their own time, until then; live runs while you present or huddle. Starting a run that is open already carries on with it. @scope projects:write */
+  /** Start a group exercise. Run a course's group exercise step on its slate. You become its facilitator (an editor of the project). A private round, a dot-vote decision or a retro opens a private round on the step's prompt with the shared timer. An incident tabletop waits for Next inject. Team rehearsals run live only. schedule async (with closesAt) leaves it open for people to take part in their own time, until then; live runs while you present or huddle. Starting a run that is open already carries on with it. @scope projects:write */
   function start(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
@@ -6989,6 +7119,21 @@ declare namespace slatebox.learn.exercise {
       participants: number;
       joined: boolean;
       myRole?: string | null;
+      rehearsal?: {
+        /** For a rehearsal, bind the request to the private round you saw. (1–128 characters) */
+        ideaRoundId?: string;
+        voted?: number;
+        contributors?: number;
+        ready?: boolean;
+        ballot?: {
+          roundId?: string;
+          open?: boolean;
+          left?: number;
+          voters?: number;
+          [key: string]: unknown;
+        };
+        [key: string]: unknown;
+      };
       myContributions?: {
         ideas?: number;
         votes?: number;
@@ -7003,6 +7148,9 @@ declare namespace slatebox.learn.exercise {
       choices?: Array<{
         noteId: string;
         text: string;
+        mine?: boolean;
+        /** Total for this choice after voting closes. */
+        dots?: number;
         [key: string]: unknown;
       }>;
       [key: string]: unknown;
@@ -7059,6 +7207,21 @@ declare namespace slatebox.learn.exercise {
       participants: number;
       joined: boolean;
       myRole?: string | null;
+      rehearsal?: {
+        /** For a rehearsal, bind the request to the private round you saw. (1–128 characters) */
+        ideaRoundId?: string;
+        voted?: number;
+        contributors?: number;
+        ready?: boolean;
+        ballot?: {
+          roundId?: string;
+          open?: boolean;
+          left?: number;
+          voters?: number;
+          [key: string]: unknown;
+        };
+        [key: string]: unknown;
+      };
       myContributions?: {
         ideas?: number;
         votes?: number;
@@ -7073,6 +7236,9 @@ declare namespace slatebox.learn.exercise {
       choices?: Array<{
         noteId: string;
         text: string;
+        mine?: boolean;
+        /** Total for this choice after voting closes. */
+        dots?: number;
         [key: string]: unknown;
       }>;
       [key: string]: unknown;
@@ -14034,6 +14200,8 @@ declare namespace slatebox.votes {
   function reveal(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
+    /** When supplied, only close this vote. A later vote is left open. (1–128 characters) */
+    roundId?: string;
   }): Promise<({
     shareId: string;
     /** The vote on this slate, or null when there is none. */

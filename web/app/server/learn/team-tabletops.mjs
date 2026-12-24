@@ -76,15 +76,15 @@ export function tabletopEntry(item, id) {
     course: {
       title, summary: objective+' Allow five minutes per update. Record plan version, scope, gaps, owners and due dates in the after-action report. This rehearsal can support SOC 2 CC7.4 and CC7.5 evidence. Verify technical recovery separately.',
       level: 'core', minutes: 30, completion: { passMark: 80 },
-      badge: { name: title, color: '#195448', criteria: 'Contributed to a live team simulation with at least two active participants and a vote on each update. Records participation only.' },
+      badge: { name: title, color: '#195448', criteria: 'Submitted an idea or vote in a live simulation with two or more contributors and a team vote on every update. Records participation only.' },
     },
     steps: [{ stepId: 'brief', title: 'Before the rehearsal', kind: 'read', notes: [
       objective+' Use fictional details only. Name the service in scope and the version of your incident response plan.',
-      'Choose a facilitator. Share this project with your team and open the exercise together. Everyone contributing should select Join, including the facilitator.',
+      'Choose a facilitator. Share this project with your team and open the exercise together. Sign in for a named record. Everyone contributing should select Join, including the facilitator.',
       'Cover these responsibilities together. '+roles.join(', ')+'. Have extra participants act as reviewers. Start a huddle if available.',
-      'Choose Next inject for each update. Submit ideas privately, reveal them and vote before advancing. Allow five minutes per round.',
+      'Choose First update. Submit ideas privately, reveal them and vote. Close the vote to show results. Allow five minutes per round.',
       'After each vote, record the decision, reason and time. Note any difference between the vote and the incident lead’s decision.',
-      'Debrief before ending. Review what worked, gaps, owners, deadlines and retest dates. Ask a team admin to sign off the after-action report in Compliance evidence.',
+      'Debrief before ending. Review gaps, owners, deadlines and retest dates. Ask a team admin to sign off in Team settings → Data → Compliance evidence.',
     ] }, { stepId: 'drill-'+id, title, kind: 'exercise', required: true,
       exercise: { title, teamDrill: true, template: 'incident-tabletop', mode: 'live', minPeople: 2, prompt, roles, injects: updates[id] } }],
   }
