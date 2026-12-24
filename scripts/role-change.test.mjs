@@ -394,6 +394,34 @@ test('3b. an editor\'s own words are still offered when the slate cannot be draw
   assert.deepEqual([page.seen.putBack, page.exported().nodes.map((one) => one.options.text)], [2, ['A by Ben', 'B', 'C']])
 })
 
+for (const alone of [true, false]) {
+  test(`3b, what was being written on a board's card, ${alone ? 'and nothing else' : 'with a note of the slate'}: its words are offered as well`, async (t) => {
+    const page = await open(t, 'EDIT')
+    clock(t)
+    const { slate: { v2 }, seen, server, key } = page
+    let writing = true
+    const card = { ...note('card', 'A card'), editor: { isInlineEditing: () => writing, draft: () => ({ text: 'On the card, by Ben' }), cancelInline() { writing = false } } }
+    // (a card is the board's: it stands beside the slate's own notes)
+    const { nodes, governanceOf } = v2
+    v2.governanceOf = (one) => (one === card ? { capabilities: { persist: false } } : governanceOf.call(v2, one))
+    v2.nodes = new Proxy(nodes, { get: (own, name) => (name === 'allNodes' ? [...own.allNodes, card] : own[name]) })
+    if (!alone) page.write('a', 'A by Ben')
+    server.role = 'READ'
+    seatSays(key, 'read')
+    await pass(1000)
+    assert.equal(writing, false)
+    v2.nodes = nodes
+    seen.failDraw = 100
+    server.role = 'EDIT'
+    seatSays(key, 'write')
+    await pass(120000)
+    const last = seen.told.at(-1)
+    const words = last.entries.flatMap((entry) => entry.slate.nodes.map((one) => one.options.text))
+    assert.deepEqual([last.what, last.broken, words.includes('On the card, by Ben'), words.includes('A by Ben')], ['unread', true, true, !alone])
+    assert.match(unsavedNotice('unread', { key, ...last }).line2, /Download what you wrote last first/)
+  })
+}
+
 test('3c. the same after a quick flip, before they were told anything: the words are offered, and not said to be kept', async (t) => {
   const page = await open(t, 'EDIT')
   clock(t)

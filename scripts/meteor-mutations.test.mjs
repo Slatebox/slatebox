@@ -42,6 +42,7 @@ const MUTATIONS = [
   ['attestations', 'server/attestations/core.mjs', 'const [shown] = await shownRows([row], principal.userId, slate)', 'const shown = row'],
   ['attestations-mongo', 'server/attestations/store.mjs', 'sealedWithPlace: async (id) => Boolean(', 'sealedWithPlace: async (id) => false && Boolean('],
   ['attestations-mongo', 'server/attestations/core.mjs', 'previous.contentHash === canonicalSlate(slate, { makersWords: true }).hash', 'previous.contentHash === canonicalSlate(slate).hash'],
+  ['role-change', 'imports/api/client/offlineCanvas.js', '!mine.length && cards.length ? [cardsAlone(cards)] : withCards(mine[0], mine)', 'mine'],
   ['panel-restore', 'imports/api/client/slate-load-slices.mjs', '!MAKERS_WORDS.includes(key) && ', ''],
   ['relay-seats', 'server/common/relay-seat-prints.mjs', '...COURSE_MARK_FIELDS,', "'options.learn.compiled': 1,"],
   // relay-seats: each field a way of losing access shows in, and what is told when it does

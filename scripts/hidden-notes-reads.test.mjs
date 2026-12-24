@@ -47,7 +47,9 @@ const RECORD = { v: 2, provenance: { contentHash: 'h', look: { styleId: 'plain',
   facts: [fact('f1', 'Quokka sales', '3x'), fact('f2', 'People', '40')] } } }
 // what a stored slate keeps of its notes a second time, as the server and the page write it
 const secondCopies = (all) => ({ ...searchFieldsOf({ options: { name: 'Plan' }, nodes: all }), staticImage: 'https://files.x.example/quokka_1.png', staticImageTimestamp: 1, staticFrameImage: 'https://files.x.example/quokka_2.png',
-  uploadedFiles: [{ name: 'quokka.pdf', url: 'https://files.x.example/quokka.pdf' }], lastSavedGoogleDocUrl: 'https://docs.x.example/quokka' })
+  uploadedFiles: [{ name: 'quokka.pdf', url: 'https://files.x.example/quokka.pdf' }], lastSavedGoogleDocUrl: 'https://docs.x.example/quokka',
+  // what its maker typed for it (makers-words.mjs): a reader is sent neither that nor the hidden notes
+  creationBrief: 'A quokka plan', briefSource: 'quokka source', templatePrompt: 'quokka prompt', startTalk: { brief: 'quokka talk', state: 'talk', v: 1 }, ai: { documents: [{ name: 'quokka.pdf' }] } })
 const SLATES = { open: { isPublic: true }, link: { isUnlisted: true }, named: { isPrivate: true }, drive: { isPrivate: true }, info: { isPrivate: true, infographic: RECORD } }
 // what its notes and lines are in security terms: the tables made of it quote them
 const SECURITY = { v: 1, notes: { answer: { element: 'boundary', notes: 'giraffe house' }, two: { element: 'process' } }, lines: { l1: { notes: 'giraffe files' }, l2: { notes: 'plain files' } } }
@@ -155,6 +157,12 @@ test('Mermaid written for an editor is never handed to a reader', async () => {
     assert.deepEqual(told((await ask(viewer, 'slates.exportMermaid', input)).body), [])
     assert.deepEqual(await ask(editor, 'slates.exportMermaid', input), first)
   }
+  // nor to the same person, by the same token, once they may only read it
+  const theirs = { _id: 'editor-named' }, was = await db.slateAccess.findOne(theirs)
+  await db.slateAccess.updateOne(theirs, { $set: { slateAccessPermissionId: 'READ' } })
+  try {
+    for (const input of [{}, { canonical: true }]) assert.deepEqual(told((await ask(editor, 'slates.exportMermaid', input)).body), [])
+  } finally { await db.slateAccess.replaceOne(theirs, was) }
 })
 
 test('a vote that is over names the note it chose only to who may read the note', async () => {
