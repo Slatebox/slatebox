@@ -615,7 +615,7 @@ test('on a small canvas the call is slim: its buttons and small faces, and no li
       writing.className = 'sb-inline-editor'
       await act(async () => { mic.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true })) })
       await wait(400)
-      assert.equal(page.$('[role="tooltip"]'), null)
+      assert.ok(!page.$('[role="tooltip"]'), 'no words over the note')
       writing.remove()
       assert.deepEqual([...page.call.askedFor('setLocalAudio'), ...page.call.askedFor('setLocalVideo')], [], 'only the person turns them on')
       await page.press('Unmute microphone')
