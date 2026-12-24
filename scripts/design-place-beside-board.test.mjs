@@ -31,7 +31,8 @@ test('a slate with no board has its page where it had it', () => {
 
 test('the page reads the places of what a board draws, and only of that', () => {
   const lane = { id: 'lane', options: { id: 'lane', x: 380, y: 40, width: 900, height: 600 } }, own = { id: 'own', options: { id: 'own', x: 0, y: 0, width: 10, height: 10 } }
-  const engine = { nodes: { allNodes: [lane, own] }, isDerivedNode: (node) => node === lane }
+  const waits = { id: 'preview-a', options: { id: 'preview-a', x: 2000, y: 40, width: 900, height: 1200 } } // one of those to choose from: no board's
+  const engine = { nodes: { allNodes: [lane, own, waits] }, isDerivedNode: (node) => node !== own }
   assert.deepEqual(boardNotes(engine).map(({ options }) => options), [{ id: 'board-lane', xPos: 380, yPos: 40, width: 900, height: 600 }])
   assert.deepEqual(boardNotes(null), [])
   assert.deepEqual(boardNotes({}), [])

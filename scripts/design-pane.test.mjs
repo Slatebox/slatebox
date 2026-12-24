@@ -174,8 +174,11 @@ test('a design asked for: three side by side as they come, one chosen, the other
   await until(() => w.state().choice?.phase === 'choose')
   assert.match(w.said.t0, /^Three ways to do it\. Which one\? I added “are getting married”\. The rest is yours\./)
   assert.match((await w.ask('make the names red')).reply, /Choose one first/)
-  const pages = readPages(w.nodes()).length
+  const pages = readPages(w.nodes()).length, waiting = []
+  const choose = w.host.choose
+  w.host.choose = (id) => { waiting.push(Boolean(w.state().choice)); choose(id) }
   const kept = await w.ask('big letters')
+  assert.deepEqual(waiting, [true], 'the one that came is selected before the choice goes, so the pane never falls back to its starters in between')
   assert.match(kept.reply, /^Done, and on your slate\. “are getting married” is mine/)
   assert.deepEqual(w.calls.find(([name]) => name === 'keep'), ['keep', 'run1', 2])
   assert.deepEqual([w.atKeep[0]?.phase, w.atKeep[0]?.items.map(({ n }) => n)], ['finishing', [2]], 'the one chosen is in sight until it is on the slate')

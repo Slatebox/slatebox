@@ -52,7 +52,8 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
   props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, made, phone, whole, near: null }
   const pressed = selection?.kind === 'node' || selection?.kind === 'nodes' ? selection.ids ?? [] : []
   // nothing selected, and one page fills the view (it was opened from "What should we make?"): that one, with the same tag and chips
-  const near = usePageNear(on && nearby && !pressed.length ? slateNow : null, readFrame)
+  // (looked at all the while, so it is there the moment nothing is selected any more)
+  const seen = usePageNear(on && nearby ? slateNow : null, readFrame), near = pressed.length ? null : seen
   const ids = pressed.length ? pressed : near ? [near] : []
   const key = near && !pressed.length ? `near ${near}` : ids.join()
   const tagged = useRef([])

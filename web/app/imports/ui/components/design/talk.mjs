@@ -345,6 +345,7 @@ export function createDesignTalk(host) {
         page = readPages(host.nodes()).find((one) => !before.has(one.id)) ?? null
         if (!page) await wait(host.beatMs ? host.beatMs : 50)
       }
+      if (page) { await host.settled(); host.choose(page.id) }
     } finally {
       if (choice === shown) setChoice(null)
       if (page) host.look(page.box)
@@ -352,7 +353,7 @@ export function createDesignTalk(host) {
     await host.settled()
     const say = `Done, and on your slate.${item.ours ? ` “${item.ours}” is mine. The rest is yours.` : ''} Say what to change, or press any part of it.`
     last = { turn, say, slider: null, ids: page ? [page.id] : [], undo: Boolean(page), at: host.mark(), others: others.length ? { turn, source: 'run', id, label, message, asked, phase: 'choose', items: others } : null }
-    if (page) { memory.given = page.id; host.choose(page.id); nameIt(message, label) }
+    if (page) { memory.given = page.id; nameIt(message, label) }
     tell()
     const done = { reply: say, attach: { type: 'design' } }
     if (!page) return done

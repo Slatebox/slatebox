@@ -27,6 +27,7 @@ VoiceControl.what = 'Voice'
 
 // A short screen: a phone held sideways.
 const short = '@media (max-height:500px)'
+const tall = '@media (min-height:500.05px)'
 // Under the canvas (a phone, a narrow window): the conversation keeps room for its first turns and the message box
 // scrolls instead. The PH phone walk on PROD (2026-12-05, hn-journey/phone/out/28-ph-launch-ask.png) found the starters,
 // Add to this slate and the message box taking the whole panel, the history about 10px tall and the "Welcome,
@@ -44,9 +45,9 @@ export const UNDER_CANVAS_PREVIEW_SHARE = '38dvh'
 // of an empty slate, with nothing on the canvas to cover; 'talk' everything said after that. One height for all of it: when a
 // choice, a change and a plain reply each had their own, the page over it jumped with every reply (2026-12-24, 0.085 at 390).
 // The canvas keeps 130px whatever is asked.
-export const UNDER_CANVAS_ROOM = { door: '576px', talk: '408px' }
-// 'talk': a reply and its buttons, so the sentences to try and the tag of what is spoken about are whole under it.
-export const UNDER_CANVAS_TALK_HISTORY_MIN = 'min(106px, 28dvh)'
+export const UNDER_CANVAS_ROOM = { door: '576px', talk: '424px' }
+// 'talk': what stands over the message box leaves a reply and its buttons this much; why it waits, with Keep and Discard, comes first.
+const REPLY_ROOM = 104, REPLY_ROOM_HELD = 48
 
 /**
  * The ink of what to check on a drawing before it is kept (`hold.check`): the theme's warning orange, dark enough on a light panel to be read easily (its own is 3 to 1 on
@@ -93,6 +94,30 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
   const turns = useRef(null)
   const stood = useRef(null)
   const gliding = useRef(null)
+  // While designs are spoken about, the message box keeps its place: what goes with it (the sentences to try, the tag, why it waits)
+  // stands on it, over the foot of the conversation, which ends above it. In the row it pushed the box's edge about with every reply.
+  const steady = designHere() && !inline && room === 'talk' && !previewRoom && !checking
+  const standing = useRef(null)
+  const makeRoom = () => {
+    const el = history.current, over = steady ? panel.current?.querySelector('[data-composer-around]') : null
+    if (!el) return
+    if (standing.current?.of !== over) {
+      standing.current?.watch?.disconnect()
+      const watch = over && window.ResizeObserver ? new window.ResizeObserver(() => makeRoom()) : null
+      standing.current = over ? { of: over, watch, height: standing.current?.height ?? 0 } : null
+      watch?.observe(over)
+    }
+    if (!over) { if (el.style.marginBottom) el.style.marginBottom = ''; return }
+    const was = parseFloat(el.style.marginBottom) || 0, lies = window.getComputedStyle(over).position === 'absolute', top = el.scrollTop
+    if (lies) over.style.maxHeight = `${Math.max(44, el.clientHeight + was - (over.dataset.composerAround ? REPLY_ROOM_HELD : REPLY_ROOM))}px`
+    const height = lies ? over.offsetHeight : 0
+    if (height === was) return
+    el.style.marginBottom = height ? `${height}px` : ''
+    // the newest stays in sight over it, as when the conversation grows
+    if (anchor === 'bottom') el.scrollTop = newestTop(el) ?? el.scrollHeight
+    else el.scrollTop = top
+  }
+  useEffect(() => () => standing.current?.watch?.disconnect(), [])
   // Where designs are on, under the canvas: the message box and its button stay in sight (what goes with them scrolls), above
   // a phone's keyboard too, where the panel stands on the keyboard and leaves its starters out.
   const underRoom = designHere() && !inline
@@ -119,6 +144,7 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
   }
   useLayoutEffect(() => {
     gliding.current?.cancel()
+    makeRoom()
     follow()
     gliding.current = anchor === 'bottom' && designHere() ? glide(turns.current, stood.current) : null
     stood.current = null
@@ -157,20 +183,22 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
         history out-shrank the message box, which kept 55px and hid Keep changes behind the bar (PROD launch walk
         2026-12-07, 390x844, the welcome's mind map). Now the box keeps its reason and Keep and Discard in sight. */}
     <Box ref={history} data-conversation-history={anchor} sx={{flex:'1 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',px:2.5,
-      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:room === 'talk' ? UNDER_CANVAS_TALK_HISTORY_MIN : UNDER_CANVAS_HISTORY_MIN,flexBasis:0},...(checking && !inline && {[under]:{minHeight:UNDER_CANVAS_CHECK_HISTORY_MIN,flexBasis:0}}),[short]:{flexBasis:0,minHeight:0}}}>
+      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:steady ? 0 : UNDER_CANVAS_HISTORY_MIN,flexBasis:0},...(checking && !inline && {[under]:{minHeight:UNDER_CANVAS_CHECK_HISTORY_MIN,flexBasis:0}}),[short]:{flexBasis:0,minHeight:0}}}>
       <Box ref={turns} sx={{ mt: anchor === 'bottom' ? 'auto' : 0, flex: 'none', minWidth: 0 }}>{designHere() ? <BeforeChange read={() => placesOf(turns.current)} keep={(places) => { stood.current = places }}>{children}</BeforeChange> : children}</Box>
     </Box>
-    {composer && <Box data-conversation-composer="" sx={{flex:'none',borderTop:1,borderColor:'divider',px:2.5,pt:1.5,pb:'max(12px, env(safe-area-inset-bottom))',[wide]:{pb:2},
+    {composer && <Box data-conversation-composer="" data-steady={steady ? '' : undefined} sx={{flex:'none',borderTop:1,borderColor:'divider',px:2.5,pt:1.5,pb:'max(12px, env(safe-area-inset-bottom))',[wide]:{pb:2},
       [under]:inline ? {} : {flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',...(underRoom && {display:'flex',flexDirection:'column','& > form':{display:'flex',flexDirection:'column',flex:'0 1 auto',minHeight:0,'& > *:not([data-composer-around])':{flex:'none'}}})},
       // On a short screen (a phone held sideways) the message box scrolls rather than push the panel past its height.
-      [short]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',pt:1,pb:'max(8px, env(safe-area-inset-bottom))'}}}>{composer}</Box>}
+      [short]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',pt:1,pb:'max(8px, env(safe-area-inset-bottom))'},
+      ...(steady && {[tall]:{position:'relative',flex:'none',overflowY:'visible'}})}}>{composer}</Box>}
   </Paper>
 }
 
-/** What stands over the message box: nothing around it where designs are off. */
+/** What stands over the message box: nothing around it where designs are off. While designs are spoken about it stands on the box (`steady`, above). */
+const onTheBox = {[tall]:{'[data-steady] &':{position:'absolute',left:0,right:0,bottom:'100%',boxSizing:'border-box',m:0,px:2.5,pt:1.5,pb:0,borderTop:1,borderColor:'divider',bgcolor:'background.paper',backgroundImage:'var(--Paper-overlay)',overflowY:'auto'}}}
 function Around({ held, children }) {
   if (!designHere()) return children
-  return <Box data-composer-around="" sx={held ? undefined : {[under]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',mx:-1,px:1,mb:1,pb:.5,'[data-over-keyboard] &':{display:'none'}}}}>{children}</Box>
+  return <Box data-composer-around={held ? 'held' : ''} sx={held ? onTheBox : {...onTheBox,[under]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',mx:-1,px:1,mb:1,pb:.5,'[data-over-keyboard] &':{display:'none'}}}}>{children}</Box>
 }
 
 /**
@@ -308,7 +336,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
     }}>
     {/* Where designs are on, what goes with the box scrolls by itself when there is no room for all of it, so the box and its button
         are never pushed under the edge (a phone's half screen); and it is left out while a phone's keyboard is up. */}
-    <Around held={held}>
+    {(held || prompt || starters || extra || notice || !designHere()) && <Around key={held ? 'held' : submitLabel} held={held}>
     {/* 16px under Keep and Discard: the box's label rises about 9px above its outline and was drawn over them. */}
     {held ? <Box ref={actions} sx={{display:'flex',flexWrap:'wrap',alignItems:'center',columnGap:1,rowGap:.5,mb:2}}>
       {hold.check && <Typography data-preview-check="" role="note" aria-live="polite" variant="body2" sx={{color:theme=>CHECK_INK[theme.palette.mode],flex:'1 1 100%',minWidth:0,overflowWrap:'anywhere'}}>{hold.check}</Typography>}
@@ -322,7 +350,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
         whose label rises about 8px above it (boards S1). */}
     {extra && <Box data-composer-extra sx={{ mb: 1.5 }}>{extra}</Box>}
     {notice && <Box data-composer-notice="" sx={{ mb: 1.5 }}>{notice}</Box>}
-    </Around>
+    </Around>}
     <Box ref={boxRef}>
     <TextField inputRef={inputRef} label="Message Slatebox" multiline minRows={isShort ? 1 : 2} maxRows={6} fullWidth size="small" value={value}
       // On a short screen the box is left out while it is off, so the reason and Keep and Discard fit; under the canvas
@@ -352,11 +380,12 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
     </Popper>}
     </Box>
     {error && <Typography role="alert" color="error" variant="body2" sx={{mt:.5}}>{error}</Typography>}
-    {(!held || voiceOn) && <Box sx={{display:'flex',alignItems:'flex-start',justifyContent:'flex-end',gap:1,mt:.5}}>
+    {/* Where designs are on, the button waits with the box, so neither moves. */}
+    {(!held || voiceOn || designHere()) && <Box sx={{display:'flex',alignItems:'flex-start',justifyContent:'flex-end',gap:1,mt:.5}}>
       {voiceOn && <Box data-composer-voice="" sx={{flex:'1 1 auto',minWidth:0}}>
         <Suspense fallback={null}><VoiceControl surface={voice.surface} shareId={voice.shareId ?? null} run={voice.run} status={voiceStatus} /></Suspense>
       </Box>}
-      {!held && <Button type="submit" variant="contained" size="small" disabled={!canSubmit} sx={{flex:'none',...(designHere() && {[under]:{minHeight:44}})}}>{submitLabel}</Button>}
+      {(!held || designHere()) && <Button type="submit" variant="contained" size="small" disabled={held || !canSubmit} sx={{flex:'none',...(designHere() && {[under]:{minHeight:44}})}}>{submitLabel}</Button>}
     </Box>}
   </Box>
 }
