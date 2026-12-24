@@ -67,7 +67,8 @@ const settle = () => new Promise((resolve) => { setTimeout(resolve, 5) })
 // ---- the page's own lines: from asking for the slate to what it goes on with
 const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
 const part = (from, to) => { const at = canvas.indexOf(from); assert.ok(at > 0, from); return canvas.slice(at, canvas.indexOf(to, at)) }
-const withOpenNow = `const withProjectKey = (input) => input\n${part('  const openNow = () =>', '\n')}\n`
+// (fromHere: how this page asks, a course's learner or a project link with it; here the input as it is)
+const withOpenNow = `const withProjectKey = (input) => input\nconst fromHere = (input) => input\n${part('  const openNow = () =>', '\n')}\n`
 const AsyncFunction = (async () => {}).constructor
 const opens = (id) => new AsyncFunction('Meteor', 'CONSTANTS', 'onceHandedOver', 'id', 'startWait', `${withOpenNow}
   const active = true, opening = {}, askedAt = { current: 0 }, setOpenStalled = () => {}
