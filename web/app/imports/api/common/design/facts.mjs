@@ -187,13 +187,15 @@ const LEADS = [
   ['day', /^(?:(?:the |our )?(?:new )?(?:date|day|when):|new (?:date|day)(?= ))/iu], ['time', /^(?:(?:the |our )?(?:new )?(?:time|hours):|new (?:time|hours)(?= ))/iu],
   ['place', /^(?:(?:the |our )?(?:new )?(?:place|venue|location|address|where):|new (?:place|venue|location|address)(?= )|address(?= \d))/iu],
   ['any', /^(?:(?:it|that|(?:the|our) (?:date|day|party|wedding|event|show|sale|dinner|meeting))(?:['’]s| is| was| has| has been)? (?:now |been )?)?(?:moved|postponed|rescheduled|pushed(?: back)?|brought forward) to(?= )/iu],
+  // "we are open until 5 now"
+  ['time', /^(?:(?:we|it|they)(?:['’](?:re|s)| are| is)? )?(?:now )?(?<way>open)(?: now)?(?= (?:until|till|til) )/iu],
   ['time', new RegExp(`^${OF}(?:['’]s)? (?:now |actually |really )?(?<way>${START}|${END}|goes(?: on)?|lasts?|runs?)(?: now)?(?=$|[ ,])`, 'iu')],
   ['time', /^(?:the )?(?<way>start(?:ing)?|end(?:ing)?|opening|closing)(?: time)? (?:is|at|should be)(?: now)?/iu], ['time', /^(?<way>starts|begins|opens?|ends|closes?|finishes)(?: now)?(?: at)?(?= (?:\d|noon|midnight|half|quarter))/iu],
   ['time', /^(?:change|move|set|make|push|bring|put|update|fix|correct) (?:the |our )?(?:(?<way>start(?:ing)?|end(?:ing)?|opening|closing) ?)?(?:time|start|end|hours?)(?: (?:of|for) (?:the |our )?(?<of>[\p{L}-]+))? (?:to|at|as|back to|up to)(?= )/iu],
   ['time', /^(?:the |our )?(?:new |right |correct )?(?:time|hours) (?:is|are|should be|will be)(?: now)?/iu],
   ['day', /^(?:change|move|set|make|push|bring|put|update|fix|correct) (?:the |our )?(?:date|day|wedding|party|event|dinner|shower|meeting|sale|show|concert|celebration) (?:to|as|for|on|back to|up to)(?= )/iu],
   ['day', /^(?:the |our )?(?:new |right |correct )?(?:date|day) (?:is|should be|will be)(?: now)?/iu],
-  ['place', /^(?:change|move|set|make|update|fix|correct) (?:the |our )?(?:place|venue|location|address|where) (?:to|as)(?= )/iu],
+  ['place', /^(?:change|move|set|make|update|fix|correct) (?:the |our )?(?:place|venue|location|address|where|pub|bar|church|chapel|hall|restaurant|caf[eé]|hotel|school|gym|club|park) (?:to|as)(?= )/iu],
   ['place', /^(?:the |our )?(?:new |right |correct )?(?:place|venue|location|address) (?:is|should be|will be)(?: now)?(?: (?:in|at|on)(?= ))?/iu],
   ['reply', /^(?:change|set|make|update|fix|correct) (?:the |our )?(?:reply|rsvp|contact|phone|number|phone number|email|website)(?: line| address)? (?:to|as)(?= )/iu],
   ['contact', /^(?:(?:the |our |my )?(?:new |right |correct )?(?:phone|number|phone number|email|website)(?: address)? (?:is|should be|will be)(?: now)?|(?:(?:the |our |my )(?:new )?|new )(?:phone|number|phone number|email|website)(?: address)?:?(?= \S*[\d@.])|(?:phone|number|phone number|e-?mail|website)(?: address)?:(?= ))/iu],
@@ -217,7 +219,13 @@ const PAIR = new RegExp(`^(${NAME}) (?:and|&|\\+|y|und|et) (${NAME})$`, 'u')
 export const typed = (text) => String(text ?? '').replace(/^(\s*(?:(?:no|oh|and|also|actually|sorry|ok|okay)[, ]+)*)(it|he|she|that)s (?=(?:\d|at|in|on|now|not|from|going|the|called|spelled|starting|moved|turning|with|for|by|noon|midnight|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?!\p{L})|\p{Lu}|\d|(\p{L}+) not )/iu, "$1$2's ")
   // "not the orchard, the barn", "not Otis, Otto": the same as "it's the barn, not the orchard"
   .replace(/^\s*(?:no,? )?(?:it['’]?s |it is )?not ((?:(?:at|on|in|with|for|from) )?[^,;."“”]{2,40})[,;] ?(?:(?:it['’]?s|but|it is) )?(?!(?:not|and|or|please|thanks|just|yet|now|sure|sorry)(?!\p{L}))([^,;"“”]{2,60})$/iu, "it's $2 not $1")
+  // ("half 2" is half past two)
+  .replace(/(?<=(?:^|\s)(?:at|to|from|until|till|is|it['’]?s) )half (?=(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?!\p{L}|\d|[:.%]))/giu, 'half past ')
   .replace(/^(\s*(?:please )?)(?:make|have) (it|the \p{L}+) (start|begin|end|open|close|finish) (?=at |on |by |\d)/iu, '$1$2 $3s ')
+const DAY_FIRST = new RegExp(`(?<!\\d)\\d{1,2}(?:st|nd|rd|th)? (?:of )?${MONTH}(?!\\p{L})`, 'iu'), A_MONTH = new RegExp(`(?<!\\p{L})${MONTH}(?!\\p{L})`, 'iu')
+/** "Monday, March 15, 2027" the way whoever says "15 March" writes it: "Monday, 15 March 2027". */
+export const dayFirst = (line) => String(line).replace(/^(\p{L}+, )?(\p{L}+) (\d{1,2})(?:, (\d{4}))?$/u, (all, weekday = '', month, day, year) => `${weekday}${day} ${month}${year ? ` ${year}` : ''}`)
+export const isDayFirst = (words) => DAY_FIRST.test(String(words))
 /** What a sentence says of a page's facts, or null when any of it is something else. */
 export function readFacts(said, now = new Date()) {
   const text = typed(said)
@@ -225,8 +233,8 @@ export function readFacts(said, now = new Date()) {
   let words = String(text ?? '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:can|could|would|will) you (?:please )?)(.+?) ?\?$/iu, '$1')
   // "the address is wrong, it's 41 Canal Street"
   // "we changed the venue to Oak Barn"
-  words = words.replace(/^(?:we|i)(?:['’]ve| have)?(?: had to| just)? (change|move)d? (?=(?:the|our) \p{L}+ to )/iu, '$1 ')
-  words = words.replace(/^((?:the|our|my) [\p{L} ]{3,20}? is) (?:wrong|not right|incorrect)[,;.:–-]* (?:it|that)(?:['’]s| is| should be) /iu, '$1 ')
+  words = words.replace(/^(?:we|i)(?:['’]ve| have)?(?: had to| just)? (change|move)d? (?=(?:(?:the|our) \p{L}+|it) to )/iu, '$1 ')
+  words = words.replace(/^((?:the|our|my) [\p{L} ]{3,20}? is) (?:wrong|not right|incorrect)[,;.:–-]* (?:it|that)(?:['’]?s| is| should be) /iu, '$1 ')
   if (!words || words.length > 200 || /[?"“”]|(?<!\p{L})(?:not (?!yet|sure|decided|known|a |now)|instead of)/iu.test(words)) return null
   words = words.replace(/[.! ]+$/, '')
   if (QUIET.test(words)) return { quiet: true }
@@ -236,6 +244,8 @@ export function readFacts(said, now = new Date()) {
   // "it starts at 3 and ends at 5" is from 3 to 5
   words = words.replace(new RegExp(`(?<=${CLOCK}),? (?:and|but) (?:it )?(?:${END}|goes(?: on)?)(?: (?:at|by|until|till))? (?=${CLOCK})`, 'iu'), ' to ')
   words = words.replace(/^(?:(?:the|our|my) )?(?:web ?site|web address|site) (?=\S+\.\p{L}{2,}\S*$)/iu, 'add website ')
+  // (a website or a number is put where the page has room for it)
+  words = words.replace(/^((?:add|put|write|include) .*\S*[\d@.]\S+) at the (?:very )?(?:bottom|top|end)$/iu, '$1')
   let expect = null, way = null, of = null, own = false // own: a number or an address that is said to be one, beside whatever else the page gives
   const A_CONTACT = /(?:phone|number|e-?mail|website|web address|site)(?!\p{L})/iu
   words = words.replace(/^(?:add|put(?: on| in)?|write|say|include|note)(?: (?:that|on|in))?:? (?=(?:the |our |a )?(?:date|day|time|place|address|location|venue|reply(?: line)?|rsvp|phone(?: number)?|e-?mail|website|web address|site)?(?:[:, ]|$)|\S*[\d@.]\S+$)/iu, () => { expect = 'add'; own = true; return '' })
@@ -265,7 +275,7 @@ export function readFacts(said, now = new Date()) {
       tail.unshift(clauses.pop())
     }
     const line = clauses.join(', ').trim()
-    out.reply = { text: capital(line), contact: CONTACT.exec(line.replace(BY, ''))?.[0] ?? /(?:to|with|at|call|text|email|contact|tell|know) ((?:(?:Mr|Mrs|Ms|Dr)\.? )?\p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*)*)$/iu.exec(line.replace(BY, ''))?.[1] ?? null, by: BY.exec(line)?.[0].replace(/^,? /, '') ?? null }
+    out.reply = { text: capital(line).replace(/^rsvp(?!\p{L})/iu, 'RSVP'), contact: CONTACT.exec(line.replace(BY, ''))?.[0] ?? /(?:to|with|at|call|text|email|contact|tell|know) ((?:(?:Mr|Mrs|Ms|Dr)\.? )?\p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*)*)$/iu.exec(line.replace(BY, ''))?.[1] ?? null, by: BY.exec(line)?.[0].replace(/^,? /, '') ?? null }
     words = [lead, ...tail].join(' ')
     words = trimmed(words)
     if (!words) return out
@@ -289,7 +299,7 @@ export function readFacts(said, now = new Date()) {
       // (a day of ours is worked out from the calendar of the year they said)
       const dated = year && full ? dayIn(words, new Date(Number(year), 0, 1)) ?? day : day
       const line = dated.other ? dated.line.replace(/^\p{L}+, /u, '') : dated.line
-      out.day = { line, bare: dated.line.replace(/^\p{L}+, /u, ''), full, year, ...(dated.other && { other: dated.other }), ...(dayDoubt(dated) && { doubt: dayDoubt(dated) }) }
+      out.day = { line, bare: dated.line.replace(/^\p{L}+, /u, ''), full, year, ...(DAY_FIRST.test(day.said) ? { order: / of /i.test(day.said) ? 'of' : 'day' } : A_MONTH.test(day.said) && { order: 'month' }), ...(/\p{L}{3}/u.test(day.said) && !A_MONTH.test(day.said) && full && /\d/.test(day.said) && !/(?:st|nd|rd|th)$/i.test(day.said) && { theirs: day.said }), ...(dated.other && { other: dated.other }), ...(dayDoubt(dated) && { doubt: dayDoubt(dated) }) }
       words = words.slice(0, at) + ' ' + words.slice(at + day.said.length).replace(/^,? 20\d\d/, '')
       if (full && weekday) words = words.replace(new RegExp(`${L}(?:on )?(?:${WEEKDAY}|${SHORT_DAY})${R},?`, 'iu'), ' ')
       words = trimmed(words.replace(/\s+/g, ' '))

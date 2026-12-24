@@ -16,7 +16,7 @@ import { asLight, colorsOf, lightOf, lighter, paletteNamed, readableStill, repai
 import { cutTo } from './behind.mjs'
 import { boxOf, kindOf, optionsOf, readPages, setOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { refit } from './refit.mjs'
-import { CONTACT, bareContacts, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
+import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
 import { inkOf as lettersOf, lineOn, readsStill, roomSaid, safeOf, setterOf } from './room.mjs'
 import { alone } from './alone.mjs'
@@ -238,7 +238,14 @@ function factOn(page, kind, said) {
   return meantOf(meant, FACT.time)
 }
 /** What a fact is once it is changed: { next } the piece as it will stand, { ask, choices } or { say }. */
-function factAnew(kind, said, found) {
+/** A date in the order they say it ("14 March", "March 14"), or the page's own where they say neither ("the 14th of March"); in another language it is their words, with the year the page had. */
+function ordered(line, said, was) {
+  if (said.theirs) { const year = said.year ?? /(?<!\d)20\d\d(?!\d)/.exec(was)?.[0]; return `${said.theirs}${year && !said.theirs.includes(year) ? `${/ de /i.test(said.theirs) ? ' de' : ''} ${year}` : ''}` }
+  // (on a page in another language no English weekday is put beside their day)
+  if (/\d/.test(was) && /\p{L}{3}/u.test(was) && !daysIn(was).length) { const year = said.year ?? /(?<!\d)20\d\d(?!\d)/.exec(was)?.[0], bare = `${said.bare}${year ? `, ${year}` : ''}`; return ['day', 'of'].includes(said.order) ? dayFirst(bare) : bare }
+  return said.order === 'day' || said.order !== 'month' && (isDayFirst(was) || said.order === 'of' && !daysIn(was).length) ? dayFirst(line) : line
+}
+function factAnew(kind, said, found, now) {
   const was = found.text
   if (kind === 'time') {
     if (said.of && !said.to && found.to && !said.from) return null
@@ -253,7 +260,13 @@ function factAnew(kind, said, found) {
     // ("Open mic every Thursday": a capital only where a line starts)
     if (!said.full) return { next: !partIs(found.o, FACT.day) && /[\p{L}\d,]\s*$/u.test(String(found.o.text).slice(0, found.index)) ? said.line.replace(/^(?:Next|This|Every|Each)(?= )/, (word) => word.toLowerCase()) : said.line }
     const bare = !found.weekday && !found.only
-    return { next: `${bare ? said.bare : said.line}${said.year ? `, ${said.year}` : ''}` }
+    // (a page that says the year keeps saying it: the one it had, or the next when that day is over)
+    if (found.year && !said.year) {
+      const had = Number(/\d{4}/.exec(found.year)[0]), [month, n] = said.bare.split(' '), over = new Date(`${month} ${parseInt(n, 10)}, ${had}`) < new Date(now.getFullYear(), now.getMonth(), now.getDate())
+      const day = readFacts(`${said.bare}, ${over ? had + 1 : had}`, now)?.day
+      if (day?.full && !said.theirs) return { next: ordered(`${bare ? day.bare : day.line}, ${day.year}`, said, was) }
+    }
+    return { next: ordered(`${bare ? said.bare : said.line}${said.year ? `, ${said.year}` : ''}`, said, was) }
   }
   // ("1422 Maple Ave, not 1420": the town behind the street was not what was wrong)
   if (kind === 'place' && said.not) {
@@ -266,15 +279,17 @@ function factAnew(kind, said, found) {
   if (kind === 'place') { const lines = was.split('\n'); return /^\d/.test(said.text) && lines.length > 1 && /^\d/.test(lines.at(-1)) ? { next: [...lines.slice(0, -1), said.text].join('\n') } : { next: said.text } }
   return { next: replyAnew(was, said) }
 }
+// ("7.30pm" and "7:30 pm" are one time)
+const sameClock = (text) => String(text).toLowerCase().replace(/[.:\s]/g, '')
 const oneLine = (text) => String(text).replace(/,?\s*\n\s*/g, (gap) => (gap.startsWith(',') ? ', ' : kindOfBreak(text))).trim()
 const kindOfBreak = (text) => (/\n\d/.test(text) ? ', ' : ' ')
 const plainly = (kind, text) => (kind === 'time' || kind === 'day' ? oneLine(text) : quoted(oneLine(text)))
 /** The words a fact is put on a page with, where it had none. */
 const factWords = {
-  day: (said) => `${said.line}${said.year ? `, ${said.year}` : ''}`,
+  day: (said, page) => ordered(`${said.line}${said.year ? `, ${said.year}` : ''}`, said, page?.parts.map((o) => (partIs(o, FACT.day) ? wordsOf(o) : '')).join(' ') ?? ''),
   time: (said) => (said.from ? [said.from, said.to].filter(Boolean).join(' to ').replace(/^(\d{1,2}(?::\d\d)?|(?:half past |quarter past |quarter to )?(?!noon|midnight)\p{L}+(?: thirty| fifteen)?(?: o['’]clock)?)$/iu, 'at $1') + (said.zone ?? '') : null), // (in their own words; a 7 on its own line says nothing: "at 7")
   place: (said) => said.text,
-  reply: (said, page) => said.text ?? (page && (bareContacts(page) || said.own && replyOn(page)) ? said.contact : null) ?? `${replyTo(said.contact)}${said.by ? ` ${said.by}` : ''}`,
+  reply: (said, page) => said.text ?? (said.own || page && bareContacts(page) ? said.contact : null) ?? `${replyTo(said.contact)}${said.by ? ` ${said.by}` : ''}`,
 }
 
 /**
@@ -282,7 +297,7 @@ const factWords = {
  * and wherever the same stands on the ones that go with it, and nothing else. What it has no place for yet is `missing`: whoever has
  * the design's own places (starters.mjs moreSaid) puts it there, else (slots: false) it is a line of its own. All of it or nothing.
  */
-function factsOn({ facts, page, pages, slots, newId, on = null }) {
+function factsOn({ facts, page, pages, slots, newId, on = null, now = new Date() }) {
   const where = on ? `, on the ${on}` : ''
   if (facts.quiet) return { say: 'All right, it stays off. Say it when you know, and I will add it.' }
   if (facts.day?.none) return { say: `There is no ${facts.day.none}, so I left the date. Which day is it?` }
@@ -334,9 +349,9 @@ function factsOn({ facts, page, pages, slots, newId, on = null }) {
       continue
     }
     if (found.o.isLocked) return LOCKED
-    const out = factAnew(kind, asked, found)
+    const out = factAnew(kind, asked, found, now)
     if (!out?.next) return out ?? { ask: 'What time is that?' }
-    if (same(out.next) === same(found.text)) { already = `It says ${plainly(kind, found.text)} already.`; continue }
+    if (same(out.next) === same(found.text) || kind === 'time' && sameClock(out.next) === sameClock(found.text)) { already = `It says ${plainly(kind, found.text)} already.`; continue }
     put(found, out.next)
     first.push(found.o.id)
     if (kind === 'place') for (const [o, text, mate] of doorNumber(mates, found.text, out.next)) { texts.set(o.id, text); if (mate !== page) names.add(mate.name) }
@@ -522,7 +537,7 @@ const ACTS = {
 
   words({ input, notes, page, pages, slots = false, newId, now }) {
     if (input.none) return { say: `There is no ${input.none} here, so I changed nothing. This page is the ${page.name.toLowerCase()}${setOf(pages, page).length > 1 ? `, and with it ${setOf(pages, page).length > 2 ? 'are' : 'is'} the ${listed(setOf(pages, page).filter(({ id }) => id !== page.id).map(({ name }) => (/^A\d/.test(name) ? name : name.toLowerCase())))}` : ''}.` }
-    if (input.facts) return factsOn({ facts: input.facts, page, pages, slots, newId, on: input.page })
+    if (input.facts) return factsOn({ facts: input.facts, page, pages, slots, newId, on: input.page, now })
     const [on] = notes
     if (!on) return { say: 'Which words?' }
     if (on.isLocked) return LOCKED
@@ -534,9 +549,10 @@ const ACTS = {
     if (input.many) return { ask: `${quoted(input.from)} is there ${input.many} times. Say it with a word or two beside it.`, choices: [`change “${around3(on.text, input.from)}” to …`] }
     // one date for another: the weekday beside it is the new one's
     const [day] = input.word ? [] : daysIn(input.from), next = day && !day.only && same(day.text) === same(input.from) ? readFacts(input.to, now) : null
-    if (next?.day?.full && Object.keys(next).length === 1 && daysIn(on.text).some(({ text }) => wordAt(text, input.from) >= 0 && !(/\d ?,/.test(text) && same(text) !== same(input.from)) && same(meantOf(daysOn(page), 'day|date')?.text) === same(text))) return factsOn({ facts: { day: next.day }, page, pages, slots, newId })
+    if (next?.day?.full && Object.keys(next).length === 1 && daysIn(on.text).some(({ text }) => wordAt(text, input.from) >= 0 && !(/\d ?,/.test(text) && same(text) !== same(input.from)) && same(meantOf(daysOn(page), 'day|date')?.text) === same(text))) return factsOn({ facts: { day: next.day }, page, pages, slots, newId, now })
     const at = input.word ? (alone(input.from, 'u').exec(on.text) ?? alone(input.from, 'iu').exec(on.text))?.index ?? -1 : wordAt(on.text, input.from)
     if (at < 0) return { say: `I do not see ${quoted(input.from)} there.` }
+    if (input.word && same(input.from) === same(input.to)) return { say: `It says ${quoted(input.to)} already.` }
     if (input.word) {
       const to = /^\p{Lu}/u.test(String(on.text).slice(at)) ? capital(input.to) : input.to, text = String(on.text).slice(0, at) + to + String(on.text).slice(at + input.from.length)
       const too = alsoOn(pages, page, { was: on.text, text, from: input.from, to })
@@ -601,10 +617,11 @@ const ACTS = {
       let best = 0
       for (const one of ['middle', 'up', 'down', 'push']) { let by = next / now; while (by > 1.04 && crowded(free, page, by, one)) by -= 0.02; if (by > best + 0.03) { best = by; way = one } }
       grow = best
-      if (grow <= 1.04) return { say: 'It is as big as this page has room for. Take something out, or give the page a larger size.' }
+      if (grow <= 1.04 && input.stand && Number(free[0].fontWeight) < 700 && fontHasBold(free[0])) return { ops: [update([free[0].id], { fontWeight: 700 })], say: `${Cap(called(free))}: bold now. It is as big as this page has room for.` }
+      if (grow <= 1.04) return { say: `It is as big as this page has room for. ${input.stand ? 'Another color helps: say “make the headline red”.' : 'Take something out, or give the page a larger size.'}` }
     } else if (page && grow > 1 && free.length > 1 && !input.size) { const least = 1.04; while (grow > least && crowded(free, page, grow)) grow -= 0.02; if (grow <= least) return { say: 'They are as big as this page has room for. Take something out, or give the page a larger size.' } }
     const most = grow < next / now - 0.001
-    return { ops: free.map((o) => update([o.id], grownTo(o, grow, page, way))).concat(way === 'push' ? under(free[0], page).map((o) => update([o.id], { y: round(boxOf(o).y + boxOf(free[0]).height * (grow - 1)) })) : []), say: most ? `${Cap(called(free))}: bigger, as far as the page has room.` : `${Cap(called(free))}: ${next > now ? 'bigger' : 'smaller'}, from ${now} to ${next}.`, slider: { label: ['Smaller', 'Bigger'], from: round(Math.max(4, now * 0.5)), to: round(now * 2.2), value: next, key: 'size', step: next > 40 ? 1 : 0.5, input: {} } }
+    return { ops: free.map((o) => update([o.id], grownTo(o, grow, page, way))).concat(way === 'push' ? under(free[0], page).map((o) => update([o.id], { y: round(boxOf(o).y + boxOf(free[0]).height * (grow - 1)) })) : []), say: most ? `${Cap(called(free))}: bigger, as far as the page has room.` : `${Cap(called(free))}: ${next > now ? 'bigger' : 'smaller'}, from ${Math.round(now)} to ${Math.round(next)}.`, slider: { label: ['Smaller', 'Bigger'], from: round(Math.max(4, now * 0.5)), to: round(now * 2.2), value: next, key: 'size', step: next > 40 ? 1 : 0.5, input: {} } }
   },
   textStyle({ input, notes }) {
     const free = open(notes)
@@ -672,7 +689,11 @@ const ACTS = {
   },
 
   findPicture: ({ input }) => ({ card: 'pictures', props: { query: input.query } }),
-  ownPhoto: ({ input, page }) => ({ card: 'photos', props: { page: page.id, ...(input.behind && { behind: true }) } }),
+  ownPhoto({ input, page }) {
+    // (the design's own place for a logo, when it has one that is empty)
+    const place = input.logo && page.parts.find((o) => o.slot === 'logo' && !o.isLocked)
+    return { card: 'photos', props: { page: page.id, ...(input.behind && { behind: true }), ...(input.logo && { logo: true }), ...(place && { note: place.id }) } }
+  },
   swap: ({ input, notes }) => (notes[0]?.isLocked ? LOCKED : { card: input.other ? 'pictures' : 'photos', props: { note: notes[0].id, ...(input.other && { query: input.other }) } }),
   crop({ input, notes }) {
     const [o] = notes
@@ -881,6 +902,7 @@ function letters(o) {
   return { ...box, y: box.y + (o.textYAlign === 'top' ? 0 : o.textYAlign === 'bottom' ? room : room / 2) + (Number(o.textOffset?.y) || 0), height }
 }
 // (a badge is a shape of its own size, and its words are set to it)
+const fontHasBold = (o) => (fontNamed(String(o.fontFamily ?? '').split(',')[0].replace(/['"]/g, ''))?.weights ?? []).some((weight) => weight >= 700)
 const allWords = (page) => open(page.parts).filter((o) => kindOf(o) === 'words' && !filled(o))
 /** "Make the words bigger": all of them, on every page of the design, each page as far as it has room inside its own margin. */
 function everyWord({ input, page, pages, free }) {

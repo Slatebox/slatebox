@@ -5,6 +5,7 @@
 //
 // host: { shareId, nodes() as stored, selected() → ids or null, pageInView() → id or null, can, kit() → the brand kit,
 //   apply(plans, label) one own step, undo(), canUndo(), mark() the slate as it is, to know whether it has changed since, settled(),
+//   named(name) the slate's name, or gives it another, called(name) names one nobody named,
 //   keep(id, n, label) saves a design of a run, look(box) brings a box into view, choose(id) selects a page, call(method, ...args), say(turnId, reply),
 //   prepare(plan) the part of the engine a plan needs, fetched; made() → { make, starter, text } what opened this slate; phone() → whether it is one,
 //   change(state) every change, watch: design/watch.mjs watchDesign,
@@ -14,7 +15,7 @@
 //   chosen, message, yours } · last: { turn, slider, undo, others }
 import { afterOps, canvasOf, keepShown, pageCopy, rowBeside, smallPage, takesBeside } from '../../../api/common/design/shown.mjs'
 import { byHand, matchDesignAction, runDesignAction, sentencesFor } from '../../../api/common/design/actions.mjs'
-import { boxOf, optionsOf, pageSized, readPages, readSelected, setOf, sizeWords, spoken, wordsOf } from '../../../api/common/design/pages.mjs'
+import { boxOf, optionsOf, pageSized, readPages, readSelected, setOf, sizeWords, spoken, wordAt, wordsOf } from '../../../api/common/design/pages.mjs'
 import { asksChange, doorAsk, paletteWords, startAsk } from '../../../api/common/design/say.mjs'
 import { plainDesign } from '../../../api/common/design/request.mjs'
 import { designEndWords } from '../../../api/common/chat-words.mjs'
@@ -32,12 +33,21 @@ export function smallOf(nodes, { kind, page, notes }) {
   return smallPage([{ options: o }], { id: o.id, options: page.options, box, parts: [o] })
 }
 
+/** On a phone that only shows the slate: whether these words ask for a change of a design on it, which starts with Edit. */
+export function wantsEdit(nodes, words, view = null) {
+  const pages = readPages(nodes)
+  if (!pages.length) return false
+  const found = matchDesignAction(String(words).trim(), { pages, selected: null, page: pageInView(nodes, view) ?? pages[0].id, last: [], now: new Date() })
+  return found ? !['check', 'download', 'print', 'share', 'present', 'sendOut', 'start'].includes(found.id) : asksChange(words) || TO_DO.test(String(words).trim()) && !A_NEW_ONE.test(words) && !/^(?:show|give|get|open)(?!\p{L})/iu.test(String(words).trim())
+}
+export const TAP_EDIT = 'You are only looking at the slate, so nothing changed. Tap Edit, then say it again.'
+
 const YES = /^(?:(?:yes|yeah|ok|okay|sure|great)[,! ]*)?(?:just do it|do it|keep (?:it|them|that|this)|yes|looks? good|perfect|use (?:it|this one))[.! ]*$/i
 const NO = /^(?:no|none(?: of (?:them|these|those))?|neither|never ?mind|cancel|no thanks|discard(?: it| them)?|drop (?:it|them)|leave it(?: as it is)?)[.! ]*$/i
 // what is told to be done is no line of a page
 const TO_DO = /^(?:(?:can|could|would) (?:you|we)|please|let['’]?s|make|change|move|set|remove|delete|erase|take|get|drop|swap|switch|replace|raise|lower|increase|reduce|turn|rename|fix|update|use|try|give|show|put|new|we (?:changed|moved)|i (?:want|need))(?!\p{L})/iu
 // (what is said about the design, and not on it: "its $14", "he's turning 8 not 7", "title: Launch night")
-const ABOUT = /^(?:it|its|it['’]s|s?he|s?he['’]?s|that|that['’]?s|this is|sorry|wrong|oops|oh|actually|no,|not|don['’]?t|do not|keep|why|what|how|is|are|call it|title|headline|heading|(?:the |my |our )?(?:title|headline|heading|date|day|time|place|name)|ok|okay|thanks)(?![\p{L}])/iu
+const ABOUT = /^(?:it|its|it['’]s|s?he|s?he['’]?s|that|that['’]?s|this is|sorry|wrong|oops|oh|actually|no,|not|don['’]?t|do not|keep|why|what|how|is|are|call it|title|headline|heading|(?:the |my |our |his |her |their )?(?:title|headline|heading|date|day|time|place|name)|ok|okay|thanks)(?![\p{L}])/iu
 // what asks for something else to be made: no change of a page
 const A_NEW_ONE = /^\s*(?:please\s+)?(?:make|create|build|draw|start|set up|give (?:me|us)|add)\s+(?:(?:me|us)\s+)?(?:an?|another|some)\s/i
 // ... or what another part of Slatebox answers
@@ -197,6 +207,7 @@ export function createDesignTalk(host) {
     const was = looksNow(), before = readPages(host.nodes()), about = look ?? found?.target?.page ?? null, beside = matesOf(before, before.find(({ id }) => id === about)).map(({ id }) => id)
     await host.apply(plans, say)
     await host.settled()
+    await renamed(was)
     last = { turn, say, was, slider, found, ids: notes ?? found?.target?.ids ?? pages, others, undo: true, at: host.mark() }
     if (pages.length || look) { const page = readPages(host.nodes()).find(({ id }) => id === (pages[0] ?? look)); if (page) { if (pages.length) { memory.given = page.id; host.choose(page.id) } host.look(page.box) } }
     // the page itself was taken out: one that goes with it is what is looked at
@@ -443,6 +454,27 @@ export function createDesignTalk(host) {
     return { reply: 'Those are all I have ready-made.' }
   }
 
+  /** A slate that is called by what its design says ("Leo, invitation") goes on being, after a change and after its Undo. A name somebody gave it stays. */
+  async function renamed(was) {
+    const from = String(host.named?.() ?? '').trim(), made = host.made?.() ?? [...madeHere.values()][0]
+    if (!from || !made) return
+    const lib = await host.starters(), given = lib?.calledFrom?.(made.make, lib.startersFit(made.make, made.text ?? '').said)
+    if (from !== given && from !== memory.called) return
+    const line = (words) => String(words ?? '').replace(/\s+/g, ' ').trim(), says = (one) => line(JSON.parse(one?.says ?? '[""]')[0]).replace(/^& /, '')
+    let to = from
+    for (const [id, one] of looksNow()) {
+      const [old, now] = [says(was.get(id)), says(one)]
+      if (!old || !now || old === now) continue
+      // the words that changed, whole: "Leo" for "Teo", and "Otis" for "Otto" inside a line
+      const [a, b] = [old, now].map((words) => words.split(' ')), head = a.findIndex((word, i) => word !== b[i]), tail = [...a].reverse().findIndex((word, i) => word !== b[b.length - 1 - i])
+      const piece = head < 0 || tail < 0 ? '' : a.slice(head, a.length - tail).join(' '), next = b.slice(head, b.length - tail).join(' ')
+      for (const [x, y] of [[old, now], [piece, next]]) { const at = x && y ? wordAt(to, x) : -1; if (at >= 0 && /\p{L}{2}/u.test(x)) { to = to.slice(0, at) + y + to.slice(at + x.length); break } }
+    }
+    if (to === from || to.length > 80) return
+    memory.called = to
+    host.named(to)
+  }
+
   // ---- after it landed ---------------------------------------------------------------------------------------------------
 
   /** What every note says, where it is and its colors: to know whether an Undo brought all of it back. */
@@ -451,7 +483,7 @@ export function createDesignTalk(host) {
   /** Undo below the reply, "undo that", or the slider's own. */
   async function undo({ typed = false } = {}) {
     if (last?.undo && host.mark() === last.at) {
-      const { turn, others, was, found, ids } = last, were = readPages(host.nodes())
+      const { turn, others, was, found, ids } = last, before = looksNow(), were = readPages(host.nodes())
       await host.undo()
       await host.settled()
       last = { turn, others, ids: [], undo: false, slider: null }
@@ -459,10 +491,11 @@ export function createDesignTalk(host) {
       const now = new Set(readPages(host.nodes()).map(({ id }) => id))
       if (!host.pageInView() || were.some(({ id }) => !now.has(id))) rest(found?.target?.page ?? ids?.[0])
       tell()
+      await renamed(before)
       // (a teammate's change that came in with it is theirs, and stays)
       return { reply: was && !sameLooks(was, looksNow()) ? 'Your change is undone. What somebody else changed since is still there.' : 'Back as it was.', turn }
     }
-    if (typed && host.canUndo()) { await host.undo(); last = null; tell(); return { reply: 'Undone.' } }
+    if (typed && host.canUndo()) { const before = looksNow(); await host.undo(); last = null; tell(); await renamed(before); return { reply: 'Undone.' } }
     return { reply: typed ? 'There is nothing of yours to undo.' : CHANGED, turn: last?.turn }
   }
   /** The same action with another number, in place of the step it made. */
@@ -614,7 +647,10 @@ export function createDesignTalk(host) {
     // ("add Sorry!" is Sorry!; what starts with another verb is no line of a page)
     const words = String(message).trim().replace(/[.\s]+$/, '').replace(/["“”]/g, '').replace(/^(?:(?:please|and|also|plus|oh),? )*(?:(?:add|write|put|include|mention)(?: in)? )?(?=\S)/i, ''), ctx = { pages: at.pages, page: page.id, now: host.now?.() ?? new Date() }
     const does = (text) => { const found = matchDesignAction(text, ctx), out = found && run(found.id, found.input, at, found); return Boolean(out?.ops?.length || out?.takes?.length || out?.missing) }
-    const theirs = words.length <= 60 && !/[?\n]/.test(words) && !TO_DO.test(words) && !ABOUT.test(words) ? [`add “${words}”`] : []
+    const theirs = words.length <= 60 && !/[?\n]/.test(words) && !TO_DO.test(words) && !ABOUT.test(words) && !/ to match$/i.test(words) ? [`add “${words}”`] : []
+    // ("he is turning 6", where nothing says how old: the words that would)
+    const [aged] = /(?<!\p{L})(?:turning|turns) \p{L}*\d*(?= |$)/iu.exec(words) ?? []
+    if (aged && !/(?<!\p{L})not(?!\p{L})/iu.test(words)) theirs.push(`add “${aged}”`)
     const own = [timesOn(page).length && 'it starts at 7 pm', placeOn(page) && 'change the place to The Mill', daysOn(page).length && 'change the date to June 12']
     const first = page.parts.map((o) => String(o.text ?? '').trim()).find((text) => text && text.length <= 24 && !/\n/.test(text))
     const list = [...theirs, ...own, first && `change “${first}” to “…”`, 'make it warmer'].filter(Boolean).filter(does).slice(0, 3).map((text) => (/“/.test(text) ? text : `“${text}”`))
@@ -641,7 +677,7 @@ export function createDesignTalk(host) {
 
   function card(out, { pages, page, selected }, { turn }) {
     const { card: name, props, chose } = out
-    if (name === 'photos') { if (props.note) host.photos({ noteId: props.note }) }
+    if (name === 'photos' && props.note) host.photos({ noteId: props.note })
     if (name === 'share') return { reply: 'Here is who can see it.', attach: { type: 'sharePresent', match: { intent: props.anyone ? 'share.public' : 'share.copyLink', params: props.anyone ? {} : { role: 'view', copy: true }, typed: true } } }
     if (name === 'present') return { reply: slidesOf(pages).length > 1 ? 'One slide for each page.' : 'One slide.', attach: { type: 'sharePresent', match: { intent: 'present.create', params: { brief: 'One slide for each page.' }, typed: true } } }
     if (name === 'send') return { reply: 'Where should it go?', attach: { type: 'intent', intent: { intent: 'export.saveTo', card: 'save-to', args: { to: props.to } } } }
@@ -652,7 +688,7 @@ export function createDesignTalk(host) {
       if (place && !place.isLocked) props.note = place.id
     }
     const args = Object.fromEntries(Object.entries(props).filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value)))
-    const reply = ['check', 'download'].includes(name) ? handOver(name, args, pages, chose) : props.behind ? 'Choose the photo, then say “put it behind the words”.' : CARD_SAYS[name] ?? 'Here it is.'
+    const reply = ['check', 'download'].includes(name) ? handOver(name, args, pages, chose) : props.behind ? 'Choose the photo, then say “put it behind the words”.' : props.logo ? `Choose the picture file of your logo.${props.note ? '' : ' It lands on your slate, and you drag it to its place.'}` : CARD_SAYS[name] ?? 'Here it is.'
     return { reply, attach: { type: 'intent', intent: { intent: `design.${name}`, card: CARD[name] ?? name, args } }, turn }
   }
 

@@ -13,6 +13,7 @@ import { findFonts, fontNamed } from './fonts/find.mjs'
 import { PALETTES, feelOf, paletteNamed } from './palettes.mjs'
 import { SIZES, boxOf, saidSize } from './sizes.mjs'
 import { alone } from './alone.mjs'
+import { ageSaid, codeSaid, noReason, otherwise, sumSaid } from './plainly.mjs'
 import { kindOf, setOf, spoken, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { hasStarters } from '../make/kinds.mjs'
 import { MONTHS } from '../make/days.mjs'
@@ -22,7 +23,7 @@ import { daysOn, meantOf, pieceOn, placeOn, readFacts, same, saysSuch, timesOn, 
 const re = (source, flags = 'iu') => new RegExp(`^(?:${source})$`, flags)
 const IT = '(?:it|this|that|these|those|them|this one|that one|these ones|(?:the|this|that|these|those) (?:selected )?(?:thing|things|note|notes))'
 const PAGE_WORD = '(?:page|design|poster|flyer|invitation|card|post|story|menu|sign|ticket|certificate|label|whole (?:page|thing)|everything)'
-const THE = '(?:the|our|my|all the|all of the) [\\p{L}\\p{N}\'’&-]+(?: [\\p{L}\\p{N}\'’&-]+){0,3}?'
+const THE = '(?:the|our|my|all the|all of the) [\\p{L}\\p{N}\'’&%$€£-]+(?: [\\p{L}\\p{N}\'’&%$€£-]+){0,3}?'
 const THING = `(?<thing>${IT}|(?:this|that) ${PAGE_WORD}|${THE})`
 // a font, a style, a color or a time is how words look or when they start, never words to put in their place
 const A_LOOK = /^(?:not )?(?:bold(?:er)?|italics?|upright|all cap(?:s|itals)|cap(?:s|itals)|uppercase|lowercase|underlined|regular|normal|plain|something .*|(?:an? )?.* (?:font|colou?r|typeface))$/i
@@ -121,7 +122,9 @@ const SAYS = [
   say('background', 'page', `(?:put (?:${IT}|the page) on|(?:make|change|set|turn|paint|colou?r) the (?:background|page|paper)(?: colou?r)?(?: to)?|use) (?:an? )?${COLOR}(?: (?:background|paper|page))?`, ({ color }, _, whole) => (/^use/i.test(whole) && !/(?:background|paper|page)$/i.test(whole) ? null : oneColor(color) && { color: oneColor(color).hex, said: color })),
   say('background', 'page', `(?:an? )?${COLOR} background`, ({ color }) => oneColor(color) && { color: oneColor(color).hex, said: color }),
   say('ownPhoto', 'page', '(?:put|use|add) (?:our|my|a|one of our|one of my)(?: own)? (?:photo|picture)s? (?:behind (?:it|everything|the words|this)|as the background|in the background)', () => ({ behind: true })),
-  say('ownPhoto', 'page', '(?:use|add|put in|upload|insert) (?:our|my|one of (?:our|my)|some of (?:our|my))(?: own)? (?:photo|picture)s?(?: (?:on|to|in|for) (?:it|this|the page|here))?'),
+  say('ownPhoto', 'page', '(?:use|add|put(?: in)?|upload|insert) (?:our|my|his|her|their|one of (?:our|my|his|her|their)|some of (?:our|my|his|her|their))(?: own)? (?:photo|picture)s?(?: (?:on|to|in|for) (?:it|this|the page|here))?'),
+  // a logo is a picture they have, never the words "our logo"
+  say('ownPhoto', 'page', `(?:use|add|put(?: in)?|place|include|upload|insert|show) (?:our|my|his|her|their|the) (?:[\\p{L}'’-]+ ){0,2}logo(?: (?:on|to|in|at|onto|for) (?:it|this|there|here|(?:the|a|this) .{2,40}))?`, () => ({ logo: true })),
   say('findPicture', 'page', '(?:find|look for|search for|get)(?: me| us)? (?:an? |some )?(?:picture|photo|image)s? (?:of|with|showing) (?<query>.{2,60})', ({ query }) => ({ query })),
   say('check', 'page', '(?:is (?:it|this|this page|the page|everything) (?:ready|ok|okay|good|right|fine)(?: (?:to (?:print|send|post|share|go)|for (?:print(?:ing)?|the printer)))?|check (?:it|this|this page|the page|the design|my design|for (?:problems|mistakes))|(?:is )?(?:anything|something) wrong(?: with (?:it|this))?|does everything fit|can (?:people|you|everyone) read (?:it|everything)|will (?:it|this) print (?:well|ok|okay|right))'),
   say('print', 'page', '(?:get|make) (?:it|this|this page|the page|them) (?:ready to print|ready for (?:the printer|print(?:ing)?)|print[- ]ready)|print (?:it|this|this page|them)|a (?:print|printer[\'’]?s) file', () => ({})),
@@ -172,6 +175,11 @@ const SAYS = [
   }),
   // a dish's price: "make the lamb 24", "soup is $10", "the bread costs 5"
   say('words', 'words', '(?:(?:make|change|set|put) )?(?<dish>[^"“”\\d]{2,60}?)(?:[\'’]s)?(?: price)?(?: (?:is|are|costs?|to|at|for|now))* (?<price>[$€£]? ?\\d{1,4}(?:[.,]\\d{1,2})?)', ({ dish, price }, ctx) => priceOf(dish, price, ctx)),
+  // "his name is Samuel", where the design has a place for one name
+  say('words', 'words', "(?:his|her|their|the|(?:the|our|my) [\\p{L}]+['’]s) name (?:is|should be|has to be)(?: actually| now)? (?<p>[^\"“”]{1,60})", ({ p }, ctx) => (/^(?:wrong|too|not|on|in|missing|bigger|spelled|spelt|misspelled)(?!\p{L})/iu.test(p) || pageOfCtx(ctx)?.parts.filter((o) => /^name$/i.test(o.partName ?? '') && wordsOf(o)).length !== 1 ? null : { thing: 'the name', to: p.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()), whole: true })),
+  // "he is turning 6", "it's 30% off now", "cookies are $3": the one place that says so (plainly.mjs)
+  say('words', 'found', '.+', (_, ctx, whole) => { const page = pageOfCtx(ctx); for (const one of page ? [page, ...setOf(ctx.pages, page).filter(({ id }) => id !== page.id)] : []) { const found = ageSaid(whole, one) ?? sumSaid(whole, one) ?? codeSaid(whole, one); if (found?.from) return found } return null }),
+  say('addWords', 'page', '.+', (_, ctx, whole) => { const text = sumSaid(whole, pageOfCtx(ctx))?.add; return text ? { text } : null }),
   // a fact of the page: its day, its time, where it is, who to reply to, whose it is (facts.mjs reads it, from the words as they were typed)
   // ("also Sunday May 2" beside the day that is there is a line of its own, as they said it)
   say('addWords', 'page', '(?:on |at )?(?<text>(?!(?:it|that|we|the|our|move|change|make|set|put|add|reply|rsvp|call|text|email)(?![\\p{L}])).{3,120})', ({ text }, ctx) => { const facts = ctx.again && ctx.facts(), page = facts && pageOfCtx(ctx); return page && !facts.reply && !facts.names && !facts.quiet && !facts.day?.none && ['day', 'time', 'place'].some((kind) => facts[kind] && saysSuch(page, { [kind]: facts[kind] })) ? { text: text.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()) } : null }),
@@ -181,6 +189,7 @@ const SAYS = [
   say('rewrite', 'words', '(?:rewrite|reword|rephrase) (?<thing>it|this|that|these|the .{2,40})|say (?:it|this) (?:another|a different) way', ({ thing }) => ({ thing, how: 'another way' })),
   say('addWords', 'page', '(?:add|write|put) ["“](?<text>[^"”]{1,300})["”](?: (?<side>under|below|above|over|beside|next to) (?<by>the .{2,40}|it|this))?(?: at the (?:bottom|end|foot))?(?: (?:on|to) (?:it|the page|this page|(?<only>(?:the|this) (?:invitation|flyer|poster|card|menu|post|story))(?: only)?))?', ({ text, side, by, only }) => ({ text, ...(only && { only: true }), ...(side && { side: /above|over/i.test(side) ? 'above' : /beside|next/i.test(side) ? 'beside' : 'under' }), ...(by && { by }) })),
   say('addWords', 'page', '(?:add|write|put(?: in)?) (?:a|another|one more) (?:new )?line(?: that says|that reads|,? saying|,? reading|:| with(?= ["“]))[: ]*["“]?(?<text>[^"“”]{2,200})["”]?', ({ text }) => ({ text: text.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()) })),
+  say('addWords', 'page', '(?:add|put|include|write|show) (?:our|my|the) (?:insta(?:gram)?|tik ?tok|facebook|twitter|threads|youtube|handle)(?: (?:handle|page|account))?(?: (?:is|on it))?:? (?<text>@[\\p{L}\\p{N}_.]{2,40})', ({ text }) => ({ text })),
   say('addWords', 'page', '(?:add|write|put in) (?<what>(?:the |our |my |an? )(?:address|date|time|website|phone number|email|hashtag|price|name|location|dress code|rsvp(?: line)?|deadline|line (?:about|for|that says) .{2,80}|sentence (?:about|for) .{2,80}))(?: (?<side>under|below|above|beside) (?<by>the .{2,40}|it|this))?', ({ what, side, by }) => ({ what, ...(side && { side: /above/i.test(side) ? 'above' : /beside/i.test(side) ? 'beside' : 'under' }), ...(by && { by }) })),
   say('font', 'words', `(?:(?:set|put|make|change|write) ${THING} (?:in|to|into) (?<name>[\\p{L}0-9 ]{3,30}?)(?: font)?|use (?<name2>[\\p{L}0-9 ]{3,30}?)(?: font)?(?: (?:for|on) (?<thing2>it|this|these|${THE}))?)`, ({ thing, thing2, name, name2 }) => { const font = fontNamed(name ?? name2); return font && { thing: thing ?? thing2, font: font.name } }),
   say('font', 'words', `(?:(?:make|set|put|change|turn|try) ${THING} (?:in|to|into) |use |try |i want |give me |show me )(?:an? |some )?(?<like>[\\p{L}][\\p{L} -]{2,30}?) (?:fonts?|typefaces?|lettering)(?: (?:for|on) (?<thing2>it|this|these|${THE}))?`, ({ thing, thing2, like }) => (/^(?:(?:some |an)?other|different|new|same|our|the|that|this|nicer?|better)(?![\p{L}])/iu.test(like) || !findFonts(like).length ? null : { thing: thing ?? thing2, like: like.toLowerCase() })),
@@ -193,6 +202,8 @@ const SAYS = [
 
   // anything on a page
   say('grow', 'any', `(?:make ${THING} )?(?<much>${LITTLE} )?(?<way>bigger|larger|smaller)(?: ${LITTLE})?`, ({ thing, way }, _, whole) => ({ thing, by: /small/i.test(way) ? 'smaller' : 'bigger', much: howMuch(whole), ...(/^(?:all )?(?:of )?(?:the )?(?:words|text|letters|lettering)$/i.test(thing ?? '') && { all: true }) })),
+  // "make the headline stand out more": larger, and in bold where there is no room (act.mjs textSize)
+  say('grow', 'any', `(?:make|let|have) ${THING} (?:(?<much>${LITTLE}) )?(?:more )?(?:to )?(?:stand out|pop(?: out)?|jump out|(?:be )?(?:more )?(?:prominent|visible|noticeable|eye[- ]catching|important))(?: (?:more|better|a (?:little|bit|lot)(?: more)?))?`, ({ thing }, _, whole) => (isPageWord(thing) ? null : { thing, by: 'bigger', much: howMuch(whole), stand: true })),
   say('grow', 'any', `make ${THING} (?<times>twice|three times|half) (?:as (?:big|large)|the size)|(?:double|halve) (?:its|the) size|half the size|twice (?:as big|the size)`, ({ thing }, _, whole) => ({ thing, times: /three/i.test(whole) ? 3 : /twice|double/i.test(whole) ? 2 : 0.5 })),
   say('color', 'any', `(?:make|colou?r|paint|turn|change) ${THING}(?: to| into)? ${COLOR}`, ({ thing, color }) => { const one = oneColor(color); return DARKER.test(color) ? { thing, shift: color.toLowerCase() } : one && { thing, color: one.hex, said: color } }),
   say('color', 'any', `(?:${LITTLE} )?(?<shift>darker|lighter)`, ({ shift }) => ({ shift: shift.toLowerCase() })),
@@ -501,8 +512,22 @@ function asTyped(input, text) {
   const own = (words) => { const at = words.includes("'") ? straight.toLowerCase().indexOf(words.toLowerCase()) : -1; return at < 0 ? words : [...words].map((letter, i) => (letter === "'" ? raw[at + i] : letter)).join('') }
   return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, ['to', 'text', 'title'].includes(key) && typeof value === 'string' ? own(value) : value]))
 }
-/** What a sentence asks of a design. ctx is described at the top of the file. */
+/** What a sentence asks of a design. ctx is described at the top of the file. What nobody reads whole is read once more without what people say around it. */
 export function readAsk(text, given = {}) {
+  const found = readOne(text, given)
+  // ("change plants to flowers because we have none": a word is changed for a word. A whole line may say why)
+  if (found?.id === 'words' && found.input.from && !/\s\S+\s/.test(found.input.from) && found.input.to && !/["“”]/.test(text)) return { ...found, input: { ...found.input, to: noReason(found.input.to) } }
+  if (found) return found
+  const clean = cleanRequest(typed(text)), ctx = own(given)
+  if (!clean || clean.length > 300) return null
+  for (const words of otherwise(clean, pageOfCtx(ctx))) {
+    const again = readOne(words, given)
+    // (a line to print is every word of it, the reason too: never a part)
+    if (again && !(again.id === 'addWords' && !clean.toLowerCase().endsWith(words.toLowerCase()))) return { ...again, input: asTyped(again.input, text) }
+  }
+  return null
+}
+function readOne(text, given) {
   const ctx = own(given)
   let read
   ctx.facts = () => (read === undefined ? (read = ofThisPage(readFacts(text, ctx.now), text, ctx)) : read)

@@ -38,9 +38,9 @@ const onDesign = (o) => Boolean(o?.page || o?.pageId || o?.sbRole === 'backgroun
 /**
  * made() → the ready-made design this slate was opened with: { make, starter, text }.
  * slateNow() → the open slate; readNodes() → its notes as stored, as JSON; frame: what is selected (Canvas selectionFrame);
- * nearby: with nothing selected, the page that fills the view is spoken about as if it were; onTurn(id, { reply, attach }) says something under a turn; onKeeping, onKeep, onStay: Canvas's own Keep.
+ * viewed() → the open slate where somebody who may edit it only looks at it (a phone, before Edit), else null; nearby: with nothing selected, the page that fills the view is spoken about as if it were; onTurn(id, { reply, attach }) says something under a turn; onKeeping, onKeep, onStay: Canvas's own Keep.
  */
-export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, made = null, busy = false, nearby = true }) {
+export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, made = null, busy = false, nearby = true, viewed = null }) {
   const on = designHere() && Boolean(slateNow)
   const phone = useMediaQuery('(max-width:599.95px)')
   const [lib, setLib] = useState(null)
@@ -49,6 +49,13 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
   const [whole, setWhole] = useState(null) // the selection whose tag was taken off: they mean the whole slate
   const setName = useSetAtom(currentSlateName)
   const talk = useRef(null), props = useRef({}), lib_ = useRef(null)
+  // a phone that only shows the slate: a change asked for in words starts with Edit, for whoever may edit
+  const lookOnly = async (message) => {
+    const nodes = designHere() && viewed ? viewed()?.v2?.getAllNodes?.() ?? [] : []
+    if (!nodes.some(({ options }) => onDesign(options))) return null
+    const mod = lib_.current ?? (lib_.current = await loadTalk())
+    return mod.wantsEdit(nodes.map(({ options }) => ({ options })), message, props.current.readFrame?.()) ? { reply: mod.TAP_EDIT, keep: true } : null
+  }
   props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, made, phone, whole, near: null }
   const pressed = selection?.kind === 'node' || selection?.kind === 'nodes' ? selection.ids ?? [] : []
   // nothing selected, and one page fills the view (it was opened from "What should we make?"): that one, with the same tag and chips
@@ -97,6 +104,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       // a page that just came is what is spoken about next: the tag and the bar go with it
       choose(id) { const now = engine(), node = now?.getNode?.(id); if (node) now.selectNodes([node]) },
       called(name) { if (name && /^(untitled( slate)?)?$/i.test(String(props.current.slateNow()?.options?.name ?? '').trim())) setName(name) },
+      named(name) { if (name) setName(name); return String(props.current.slateNow()?.options?.name ?? '') },
       photos: askForPhotos,
       starters: () => import('../../../api/common/make/starters.mjs'),
       async keep(id, n) {
@@ -189,7 +197,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     working,
     /** What a sentence does here, before anything else reads it (talk.mjs answer). Null where there is nothing of a design. */
     async answer(message, about) {
-      if (!on) return null
+      if (!on) return lookOnly(message)
       window.dispatchEvent(new Event(PHOTO_WORDS_LATER))
       const engineNow = slateNow()?.v2
       if (!talk.current && !engineNow?.getAllNodes?.().some(({ options }) => onDesign(options))) return null

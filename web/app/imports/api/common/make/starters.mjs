@@ -193,10 +193,11 @@ export function wordStarter(starter, kind, said) {
   // ("Birthday dinner for Lou": how old Lou is was not said, and what it is stands in that place)
   if (rest.name && !rest.age && nameOf(starter) === 'toasted') { const called = calledIn(rest); if (called) rest.age = { called } }
   const once = place && parts.some(({ id }) => rest[id] === place)
-  const { starter: filled, missing, added } = fillStarter(starter, once || !place ? rest : { ...rest, place }, { ours: !said.tongue })
-  const { occasion } = FILES[nameOf(starter)] ?? {}
-  // ("Space night" on the space night poster is what they called it too)
+  // what is printed is what they said: a line of ours stays only where they said it too ("Space night" on the space night poster, "Thank you" for "thanks")
   const plain = (words) => ` ${String(words).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `, typed = plain(said.text ?? '')
+  const theirs = (words) => plain(words).split(' ').filter((word) => /\p{L}{4}/u.test(word)).every((word) => typed.includes(` ${word.slice(0, 5)}`))
+  const { starter: filled, missing, added } = fillStarter(starter, once || !place ? rest : { ...rest, place }, { ours: theirs })
+  const { occasion } = FILES[nameOf(starter)] ?? {}
   return { starter: filled, page, called, filled: true, added: added.filter((words) => !typed.includes(plain(words))), doubt, ...told(leftOff(said, shownOn(filled), { occasion }), missing.filter(({ id }) => !(once && id === 'place') && !isThere(said, id))) }
 }
 /** What a day for somebody is called, without the name: "Birthday dinner for Lou", "Lou's birthday dinner" → "Birthday dinner", or null. */
@@ -205,8 +206,10 @@ function calledIn({ name, title = '', what }) {
   const said = at < 0 || title === name ? what : !after ? /^(.+?) (?:for|of)$/iu.exec(before)?.[1] : !before ? /^['’]s? (.+)$/u.exec(after)?.[1] : null
   return said && said.length <= 26 && !/\d/.test(said) ? said.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()) : null
 }
+// (a weekday in another language that stayed in the line it was said in)
+const A_DAY = /(?<!\p{L})(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wochenende|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)s?(?!\p{L})/iu
 /** A time or a day that stands in a line of theirs ("Doors 7 pm for members"): the page says it, so nobody is asked for it. */
-const isThere = ({ timed, dated, reached, own }, id) => (id === 'place' && Boolean(own?.includes('place'))) || (['phone', 'reply'].includes(id) && reached) || (id === 'time' && timed) || (id === 'day' && dated)
+const isThere = ({ timed, dated, reached, own, parts }, id) => (id === 'place' && Boolean(own?.includes('place'))) || (['phone', 'reply'].includes(id) && reached) || (id === 'time' && timed) || (id === 'day' && (dated || A_DAY.test(`${parts.title ?? ''} ${parts.about ?? ''}`)))
 /** Whether a line of theirs may say what no place was found for: then it is never said that they did not say it. */
 function maySay({ loose, parts }, id) {
   // (an age, a price and "30th" are no time)
@@ -296,7 +299,7 @@ function relaid(was, next, pages) {
   const plans = []
   for (let k = 0; k < operations.length; k += OPS) plans.push(operations.slice(k, k + OPS))
   // what is new of a line that was there with less: "2nd prize, $500", and never what the page said before
-  const said = (text) => String(text ?? '').split(/\n|(?<=[.!?]) /), had = new Set(pages.flatMap(({ parts }) => parts.flatMap((o) => said(o.text).map(plainly)))), fresh = words.map((text) => said(text).filter((one) => !had.has(plainly(one))).join(' ').replace(/\.$/, '')).filter(Boolean)
+  const said = (text) => String(text ?? '').split(/\n|(?<=[.!?]) /), had = new Set(pages.flatMap(({ parts }) => parts.flatMap((o) => said(o.text).map(plainly)))), there = new Set(pages.flatMap(({ parts }) => parts.map((o) => plainly(o.text ?? '')))), fresh = words.filter((text) => !there.has(plainly(text))).map((text) => said(text).filter((one) => !had.has(plainly(one))).join(' ').replace(/\.$/, '')).filter(Boolean)
   return { plans, words: [...new Set(fresh.length ? fresh : words)], lines: words, pages: on, moved, smaller }
 }
 const ASKED = new Set(['names', 'name', 'day', 'time', 'place', 'reply', 'phone', 'work', 'from', 'dishes', 'hours', 'jobs', 'age', 'school', 'team', 'to', 'why'])

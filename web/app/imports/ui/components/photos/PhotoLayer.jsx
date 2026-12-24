@@ -111,7 +111,7 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
       const detail = event.detail ?? {}
       wanted.current = detail
       if (detail.noteId && live.current.byId(detail.noteId)?.options?.isLocked) { setSaid({ words: [PHOTO_WORDS.locked], bad: true }); return }
-      input.current.multiple = !detail.noteId
+      input.current.multiple = !detail.noteId && !detail.one
       input.current.click()
     }
     window.addEventListener(PHOTOS_EVENT, ask)

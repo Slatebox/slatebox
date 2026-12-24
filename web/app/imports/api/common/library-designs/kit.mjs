@@ -368,7 +368,7 @@ export const part = (id, is, { needed = false, asked = true, notes = [id], put =
  * A starter in a person's own words. said: { part id: words } (a list where the part's `put` takes one).
  * → { starter, missing: [{ id, is, needed }], added: [words] }
  * What they did not say is taken off the page, never left as our example, and is named in `missing`. `added` is the words
- * that are ours and stayed ("are getting married"), so Slatebox can say so. ours: false leaves ours off, for words in another language.
+ * that are ours and stayed ("are getting married"), so Slatebox can say so. ours(words) says whether words of ours stay; without it all do.
  */
 /**
  * A line that needs two in its box is broken where it is said ("Reply to 555 0100 / by October 1"), so a last word never stands
@@ -381,7 +381,7 @@ function saidBreak(note, text) {
   const fit = cuts.filter((two) => two.every((line) => wide(line) <= room)).sort((a, b) => Math.max(...a.map(wide)) - Math.max(...b.map(wide)))
   return fit.length ? fit[0].join('\n') : text
 }
-export function fillStarter(starter, said, { ours = true } = {}) {
+export function fillStarter(starter, said, { ours = () => true } = {}) {
   const parts = starter.parts || []
   const text = new Map()
   const missing = []
@@ -420,7 +420,7 @@ export function fillStarter(starter, said, { ours = true } = {}) {
     notes: notes.flatMap((note) => {
       const id = note.ids[0]
       if (note.beside && text.get(note.beside) === '') return []
-      if (!text.has(id)) { if (String(note.text || '').trim()) { if (!ours) return []; added.add(note.text.replace(/\s*\n\s*/g, ' ')) } return [note] }
+      if (!text.has(id)) { if (String(note.text || '').trim()) { if (!ours(note.text)) return []; added.add(note.text.replace(/\s*\n\s*/g, ' ')) } return [note] }
       const now = text.get(id)
       if (!now) return []
       const share = shares.get(id) ?? 1

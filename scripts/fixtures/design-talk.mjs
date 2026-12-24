@@ -61,12 +61,12 @@ export const REQUESTS = Object.freeze([
   ...all('none', 'remove', ['take out the bird']),
   ...all('none', 'undo', ['undo that']),
   ...all('none', 'addWords', ['add "Dinner to follow" under the date']),
-  // ---- only the agent can read it, with the page in view (22)
+  // ---- only the agent can read it, with the page in view (21)
   { on: 'names', text: 'these letters feel too heavy for a garden party', goes: 'agent', says: { id: 'textStyle', target: ['inv-names'], input: { fontWeight: 400 } }, does: 'textStyle' },
   { on: 'page', text: 'the whole thing is a bit gloomy, my aunt will hate it', goes: 'agent', says: { id: 'colors', target: ['inv'], input: { feel: 'bright' } }, does: 'colors' },
   { on: 'page', text: 'nobody over sixty will be able to read the bottom line', goes: 'agent', says: { id: 'textSize', target: ['inv-rsvp'], input: { by: 'bigger', much: 'some' } }, does: 'textSize' },
   { on: 'line', text: 'say it the way my grandmother would', goes: 'agent', says: { id: 'rewrite', target: ['inv-line'], input: { takes: [{ name: 'Plain', words: [{ id: 'inv-line', text: 'are to be wed' }] }, { name: 'Warm', words: [{ id: 'inv-line', text: 'are marrying at last' }] }, { name: 'Short', words: [{ id: 'inv-line', text: 'are to marry' }] }] } }, does: 'rewrite' },
-  { on: 'page', text: 'we moved it to four in the afternoon because of the band', goes: 'agent', says: { id: 'words', target: ['inv-date'], input: { text: 'Saturday, June 12 at 4 pm' } }, does: 'words' },
+  { on: 'page', text: 'we moved it to four in the afternoon because of the band', goes: 'words' },
   { on: 'photo', text: 'you can hardly see the dog in this one', goes: 'agent', says: { id: 'crop', target: ['sto-photo'], input: { by: 'closer', much: 'lot' } }, does: 'crop' },
   { on: 'page', text: 'the printer in town only takes A6 paper, can you fix that', goes: 'agent', says: { id: 'size', target: ['inv'], input: { size: 'A6' } }, does: 'size' },
   { on: 'bird', text: 'it is crowding the names, give them some air', goes: 'agent', says: { id: 'move', target: ['inv-bird'], input: { way: 'up', much: 'little' } }, does: 'move' },

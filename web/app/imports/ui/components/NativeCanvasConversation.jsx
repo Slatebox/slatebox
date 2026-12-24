@@ -288,7 +288,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   }
   // Designs (design/useDesignTalk.jsx): what is selected, what a sentence does to it, and the cards under its reply.
   const madeNow=useRef(null)
-  const design=useDesignTalk({made:()=>madeNow.current,shareId,slateNow:canEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),onKeeping,onStay,onKeep,
+  const design=useDesignTalk({made:()=>madeNow.current,shareId,slateNow:canEdit ? slateNow : null,viewed:!canEdit && mayEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),onKeeping,onStay,onKeep,
     onTurn:(turnId,said)=>{const row=historyNow.current.find(turn=>turn.id===turnId);if(row) remember({...row,...said,pending:false,failed:false,next:undefined})}})
   // The draft is drawn on the canvas while it waits for Keep or Discard.
   useEffect(() => { onPreview?.(draft?.canvas && !stale ? {canvas:draft.canvas} : design.canvas ? {canvas:design.canvas} : null) }, [draft?.canvas,stale,design.canvas])

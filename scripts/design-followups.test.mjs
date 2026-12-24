@@ -124,7 +124,7 @@ table('the place and who to reply to: theirs, whole', [
 table('names and other words, on every page they stand', [
   ...each(['reef-knot', 'full-bloom', 'two-brushes'], [['the names are Asha and Dev', { First: 'Asha', Second: null }]]).map(([starter, ask]) => [starter, ask, { First: 'Asha', Second: starter === 'full-bloom' ? 'and Dev' : '& Dev' }, /^It is Asha and Dev now\. The story says so too\./]),
   ...each(['reef-knot', 'two-brushes'], [['change Otis to Bo', { Second: '& Bo' }]]), ['full-bloom', 'change Wren to Robin', { First: 'Robin' }], ['quiet-frame', 'the couple is Asha and Dev', { Title: 'Asha and Dev' }], ['quiet-frame', 'change Otis to Bo', { Title: 'Wren and Bo' }],
-  ['toasted', 'change June to Jude', { Name: 'Jude' }], ['hat-dinosaur', 'change Theo to Teo', { Name: 'Teo' }], ['one-more-peg', 'change Priya to Pia', { Name: 'A baby shower for Pia' }], ['reef-knot', 'change orchard to barn', { Place: 'The barn' }],
+  ['toasted', 'change June to Jude', { Name: 'Jude' }], ['hat-dinosaur', 'change Theo to Teo', { Name: 'Teo' }], ['one-more-peg', 'change Priya to Pia', { Name: 'for Pia' }], ['reef-knot', 'change orchard to barn', { Place: 'The barn' }],
   ['wont-forget', 'change Beatriz to Bea', { To: 'Dear Bea,' }, /on the inside right/], ['wont-forget', 'change Leo to Leo and Mia', { From: 'Leo and Mia' }], ['wont-forget', 'change sofa to lamp', { Why: 'For the lamp.' }], ['one-skewer', 'change soup to stew', { 'Dish 1': 'Stew' }], ['one-skewer', 'change Rosie to Rose’s', { Name: 'Rose’s' }],
   ['long-leash', 'change Ana Ruiz to Ana Diaz', { Name: 'Ana Diaz' }], ['long-leash', 'the phone number is 555 0199', { Phone: '555 0199' }], ['big-words', 'change the title to Pie sale', { Title: 'Pie sale' }], ['paper-shapes', 'change cakes and pies to cookies', { About: 'Cookies' }], ['unzipped', 'change Alder & Finch to Oak & Co', { Team: 'Oak & Co', Place: 'Oak & Co 22 Canal Street' }],
 ])
@@ -150,7 +150,7 @@ table('what is said of one thing never touches the one beside it', [
   ['one-skewer', 'add salad 8', { add: ['Salad', '8'] }, /^Added “Salad” at 8\. The A4 has it too\.$/], ['one-skewer', 'add “Plum cake $7”', { add: ['Plum cake', '$7'] }],
   ['unzipped', 'change the date from October 8 to October 9', { Day: 'Saturday, October 9' }], ['unzipped', 'change the time from four to five', { Time: 'five to eight' }], ['unzipped', 'change open day to open house', { Title: 'Open house', What: 'Open house' }, /^“Open day” is “Open house” now/],
   // an apostrophe however it is typed
-  ...['change “I won’t forget it.” to “Thank you all.”', 'change "I won\'t forget it." to "Thank you all."'].map((ask) => ['wont-forget', ask, { Inside: 'Thank you all.' }]),
+  ...['change “Lou’s house” to “The Mill”', 'change "Lou\'s house" to "The Mill"'].map((ask) => ['one-more-peg', ask, { Place: 'The Mill' }]),
   // as a note to somebody says it
   ...[['date: May 2', { Day: 'Sunday, May 2' }], ['new time 4 pm', { Time: 'at 4 pm' }], ['where: The barn', { Place: 'The barn' }], ['when: May 2 at 3 pm', { Day: 'Sunday, May 2', Time: 'at 3 pm' }], ['postponed to May 2', { Day: 'Sunday, May 2' }], ['it’s been moved to the barn', { Place: 'The barn' }], ['near the river', { Place: 'Near the river' }], ['new address 5 Main Street', { Place: '5 Main Street' }]].map((row) => ['one-more-peg', ...row]),
   ['hat-dinosaur', 'add a line that says bring socks', { add: 'Bring socks' }], ['hat-dinosaur', 'move the party to next Saturday', {}, /Which next Saturday\?/],
@@ -166,7 +166,7 @@ table('short sentences people say, on pages in their own words', [
   ['reef-knot', 'the email is wren@otis.example', { add: 'wren@otis.example' }], ['reef-knot', 'can you add our website wrenandotis.example', { add: 'wrenandotis.example' }], ['empty-seat', 'call 555 0133', { add: 'Call 555 0133' }],
   ['empty-seat', 'apply by June 1', { Reply: 'Apply at Rosie’s Diner, 200 Main St by June 1' }],
   // a short weekday beside a date goes with it: never "Sat March 7", which is a Sunday
-  ['paper-shapes kai', 'the date is March 7', { Day: 'Sunday, March 7' }], ['paper-shapes kai', 'change March 6 to March 7', { Day: 'Sunday, March 7' }], ['paper-shapes kai', 'move it to Sat 13 March', { Day: 'Saturday, March 13' }],
+  ['paper-shapes kai', 'the date is March 7', { Day: 'Sunday, March 7' }], ['paper-shapes kai', 'change March 6 to March 7', { Day: 'Sunday, March 7' }], ['paper-shapes kai', 'move it to Sat 13 March', { Day: 'Saturday, 13 March' }],
   // a time in their own words
   ['reef-knot bare', 'half past three', { add: 'at half past three' }], ['reef-knot bare', 'half past three, and reply to Mia on 555 0142', { add: ['at half past three', 'Reply to Mia on 555 0142'] }], ['toasted', 'starts 5:30', { Time: 'at 5:30 pm' }],
   ['reef-knot', 'we changed the venue to Oak Barn', { Place: 'Oak Barn' }],
@@ -201,7 +201,10 @@ test('one piece of a line is taken out alone, and what is left of it still reads
   await menu.ask('do it')
   assert.ok(!readPages(menu.nodes())[0].parts.some((o) => /^(?:dish|price) 2$/i.test(o.partName ?? '')))
   // an age is no time, and "under" is no "behind" for a line of words
-  for (const ask of ['Theo is seven', 'put the address under the date']) assert.equal(await (await opened('hat-dinosaur')).ask(ask), null, ask)
+  assert.equal(await (await opened('hat-dinosaur')).ask('put the address under the date'), null)
+  const older = await opened('hat-dinosaur'), at = byPart(older.page ? readPages(older.nodes()).find(({ id }) => id === older.page) : readPages(older.nodes())[0]).Time
+  assert.match((await older.ask('Theo is seven')).reply, /^“is six” is “is seven” now\./)
+  for (const page of readPages(older.nodes())) assert.equal(byPart(page).Time ?? at, at)
   // no number there: nothing is taken instead of it
   assert.equal(await (await opened('evening mail')).ask('remove the phone number'), null)
   // a bare hour that is new is said as one
@@ -222,7 +225,7 @@ table('one more day is one more line, and what it is not is what it was', [
 ])
 table('a website is itself, never who to reply to and never the words of the request', [
   ...['add our website bluebird.example', 'add our website, bluebird.example', 'put our website on it: bluebird.example', 'website: bluebird.example', 'our website is bluebird.example', 'add bluebird.example'].flatMap((ask) => [['big-words bakery', ask, { add: 'bluebird.example' }, /^(?:Added )?“bluebird\.example”(?: is on it now)?\./], ['reef-knot bare', ask, { add: 'bluebird.example' }]]),
-  ['big-words bakery', 'add www.bluebird.example', { add: 'www.bluebird.example' }], ['reef-knot bare', 'rsvp by May 1', { add: 'Rsvp by May 1' }, null, { first: ['add our website bluebird.example'] }], ['reef-knot bare', 'our website is wren.example', { Reply: 'wren.example' }, /is “wren\.example” now/, { first: ['add our website bluebird.example'] }],
+  ['big-words bakery', 'add www.bluebird.example', { add: 'www.bluebird.example' }], ['reef-knot bare', 'rsvp by May 1', { add: 'RSVP by May 1' }, null, { first: ['add our website bluebird.example'] }], ['reef-knot bare', 'our website is wren.example', { Reply: 'wren.example' }, /is “wren\.example” now/, { first: ['add our website bluebird.example'] }],
 ])
 test('a line more never stands on the stripes of an awning, and never takes another one onto them', async () => {
   for (const starter of ['big-words', 'big-words cat', 'big-words bakery', 'big-words yards', 'big-words job', 'big-words mic', 'big-words office']) for (const ask of ['add rsvp to 555 0101', 'also add $100 reward', 'add our website bluebird.example', 'add free parking', 'add “Bring a friend, a chair and something to share”']) {

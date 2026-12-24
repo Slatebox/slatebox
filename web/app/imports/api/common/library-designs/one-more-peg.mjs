@@ -33,7 +33,7 @@ function onesie() {
 }
 
 const PARTS = Object.freeze([
-  part('name', 'who the shower is for', { needed: true, put: (n) => ({ name: `A baby shower for ${n}` }) }),
+  part('name', 'who the shower is for', { needed: true, notes: ['what', 'name'], put: (n) => ({ what: 'Baby shower', name: `for ${n}` }) }),
   part('day', 'the day', { needed: true }), part('time', 'what time it starts'), part('place', 'where it is', { needed: true }), part('reply', 'who to reply to, and by when'),
 ])
 const SAYS = 'A washing line with a big sweater, big overalls and one very small baby suit between them'

@@ -265,6 +265,17 @@ const unlabeled = (words) => inLines(words).replace(LABELED, (all, before, what,
   const value = words.slice(at + all.length)
   return before + (time && /^\d{1,2}(?=\s*(?:$|[,.;\n]))/.test(value) || where && !/^(?:(?:[Aa]t|[Ii]n|[Oo]n|[Bb]y|[Nn]ear|[Bb]ehind|[Oo]utside|[Ii]nside|[Oo]nline|[Zz]oom)(?!\p{L})|\p{Lu}[\p{L} .'’-]+, \p{Lu}{2}(?!\p{L}))/u.test(value) ? 'at ' : '')
 })
+// What they tell Slatebox to do is no line of the page: "add our website, maple.org" is maple.org, "please mention that kids are welcome" is
+// "kids are welcome", and "put our logo on it" is a picture they have, said again once the design is open.
+const OPENS = '(?<=^|[\\n,.;!?] ?|(?<!\\p{L})(?:and|also) )'
+const TO_ADD = new RegExp(`${OPENS}(?:(?:please|also|and) )*(?:(?:can|could|would) you (?:please )?)?(?:add|include|mention|write|say|put|show|print)(?: in)? (?:(?:our|my|the|a) )?(?:web ?site|web address|site|e-?mail(?: address)?|phone(?: number)?|number|insta(?:gram)?)(?: (?:is|on it|at the bottom))?[:,]? (?=\\S*[\\d@.]\\S)`, 'giu')
+const TO_SAY = new RegExp(`${OPENS}(?:(?:(?:please|also) )+(?:(?:can|could) you )?(?:add|include|mention|write|say|note)(?: that)?|(?:(?:can|could) you )?(?:mention|say|write|note|add) that) (?=\\p{L}+ \\S)`, 'giu')
+const LOGO = new RegExp(`(?:,? *(?:(?:please|also|and) )*(?:with|put|place|use|add|include|plus) (?:our|my) logo(?: (?:on|in|at) (?:it|there|top|(?:the|a|one) (?:top|bottom|corner|middle|front|back)(?: (?:left|right)?(?: ?corner)?)?))?)(?= *(?:$|[,.;!?\\n]| and ))(?: and(?= ))?`, 'giu')
+function untold(words) {
+  const logos = []
+  return { words: words.replace(LOGO, (all, at) => { logos.push(all.replace(/^[, ]*(?:(?:please|also|and) )*| and$/giu, '').trim()); return at + all.length < words.length && !/^[\s,.;!?]*$/.test(words.slice(at + all.length)) ? ',' : '' }).replace(/,(?=,)/g, '').replace(TO_ADD, '\u0001').replace(/ (?:and|also) \u0001/giu, ', ').replaceAll('\u0001', '').replace(TO_SAY, '')
+    .replace(/((?:^|[,;\n]) *)(?:(?:our|the) )?address (?=\d)/giu, '$1'), logos }
+}
 // a word that only says what the number or the address behind its colon is for, and lines whose place or day is not the event's
 const CALLS = /^(?:please )?(?:call|text|e-?mail|mail|phone|tel|telephone|mobile|cell|whatsapp|(?:more )?info(?:rmation)?|tickets|bookings|orders|website|web|online|contact)(?: or (?:call|text|e-?mail))?$/iu
 const OF_ITS_OWN = /^(?:who|last seen|parking|rain (?:date|location)|pick ?-?up|drop ?-?off|after ?-?party|next (?:one|time|date|meeting))$/iu
@@ -278,7 +289,7 @@ const OF_ITS_OWN = /^(?:who|last seen|parking|rain (?:date|location)|pick ?-?up|
  *   looks: what they said of how it should look; cut: whether the text was longer than is read; content: the words to account for.
  */
 export function saidOf(text, now = new Date(), kind = null) {
-  const { whole: all, cut } = cleaned(text), given = all.replace(/^\s*make an? (?:[\p{L}-]+ ){0,3}[\p{L}-]+: (?=\S)/iu, ''), whole = ['post', 'story', 'card', 'menu', 'business-card'].includes(kind) ? given : unlabeled(given), read = factsIn(whole, now, { listed: kind === 'menu' || /(?<!\p{L})(?:menu|wine list|price list)(?!\p{L})/iu.test(whole) }), { full, of } = read
+  const { whole: all, cut } = cleaned(text), { words: given, logos } = untold(all.replace(/^\s*make an? (?:[\p{L}-]+ ){0,3}[\p{L}-]+: (?=\S)/iu, '')), whole = ['post', 'story', 'card', 'menu', 'business-card'].includes(kind) ? given : unlabeled(given), read = factsIn(whole, now, { listed: kind === 'menu' || /(?<!\p{L})(?:menu|wine list|price list)(?!\p{L})/iu.test(whole) }), { full, of } = read
   const tongue = tongueOf(whole)
   const speaks = kind === 'post' || kind === 'story', isCard = kind === 'card' || (!kind && /(?<!\p{L}|business |visiting )cards?(?!\p{L})/iu.test(whole)), trade = kind === 'business-card' || (!kind && /(?:business|visiting|calling) cards?/iu.test(whole)), eats = kind === 'menu' || (!kind && /(?<!\p{L})menu(?!\p{L})/iu.test(whole))
   const works = !kind && re(`^\\s*${NAME}, \\p{Ll}[^,${D.slice(1, -1)}${T.slice(1, -1)}]+, ?${P}`, 'u').test(read.t)
@@ -290,7 +301,7 @@ export function saidOf(text, now = new Date(), kind = null) {
   // ("Emma and Noah, June 5, ceremony at 3, dinner at 5" is no dinner party)
   const occasion = about_ === 'dinner' && re(`^\\s*${NAME} (?:and|&) ${NAME}[,.]`, 'u').test(rest) && word('ceremony|vows').test(rest) ? 'wedding' : about_
   const done = (parts, more = {}) => ({
-    parts: Object.fromEntries(Object.entries(parts).filter(([, value]) => value)), tongue, day: null, text: whole, occasion, own: [], loose: false, looks: [], cut, ...more,
+    parts: Object.fromEntries(Object.entries(parts).filter(([, value]) => value)), tongue, day: null, text: whole, occasion, own: [], loose: false, cut, ...more, looks: [...logos, ...(more.looks ?? [])],
     content: { t: [what, rest].filter(Boolean).join(', '), full, of },
   })
   if (speaks) { const [title, about] = spoken(capital(rest.trim() || what), full); return done({ title, about, what: what && headline(full(what)) !== title ? headline(full(what)) : null }) }

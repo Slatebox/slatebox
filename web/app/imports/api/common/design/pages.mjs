@@ -156,6 +156,9 @@ export function thingsSaid(page, said) {
   const largest = [...words].sort((a, b) => sizeOf(b) - sizeOf(a))
   const top = largest.filter((o) => sizeOf(o) >= sizeOf(largest[0]) * 0.95)
   if (/^(?:words|text|lettering|letters|type|writing)$/.test(name)) return words
+  // (somebody's name is where the design has it, though its headline is larger)
+  const names = /^names?$/.test(name) ? words.filter((o) => /^(?:name|first|second)$/i.test(o.partName ?? '')) : []
+  if (names.length) return names
   if (/^(?:names?|title|headline|heading|header|big (?:words|letters|text)|main (?:words|text|title))$/.test(name)) return top
   if (/^(?:small (?:words|text|print|letters)|details|facts|rest|other words|rest of the (?:words|text))$/.test(name)) return words.filter((o) => !top.includes(o))
   const like = { date: DAY, day: DAY, dates: DAY, time: CLOCK, 'start time': CLOCK, hour: CLOCK, price: PRICE, cost: PRICE, address: ADDRESS, contact: CONTACT, website: CONTACT, phone: PHONE, 'phone number': PHONE, number: PHONE, email: /\S@\S/, 'email address': /\S@\S/ }[name]
