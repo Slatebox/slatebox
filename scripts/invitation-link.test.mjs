@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { accountKind } from '../web/app/imports/api/common/account-kind.mjs'
 import { INVITATIONS_PATH, invitationSignIn } from '../web/app/imports/api/common/invitation-link.mjs'
-import { loginDestination, recalledLoginReturn, rememberLoginReturn } from '../web/app/imports/api/common/login-return.mjs'
+import { loginDestination, recalledLoginReturn, rememberLoginReturn, untilPlaceCanBeChecked } from '../web/app/imports/api/common/login-return.mjs'
 import { INVITED_WELCOME } from '../web/app/imports/ui/common/accountCopy.mjs'
 
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
@@ -76,6 +76,41 @@ test('a second person at the same computer never lands on the first one\'s place
   }
 })
 
+test('the account is on the page before its addresses are: the place waits for them, and is used up only once it was checked', async () => {
+  // as the page has it right after a mailed link signed the person in, and `after` pauses later
+  const arriving = (address, after) => {
+    const account = { _id: 'd', createdAt: new Date(T), isAnonymous: false, orgId: null }
+    let pauses = 0
+    return { user: () => (pauses < after ? account : { ...account, ...person(address) }), pause: async () => { pauses += 1 }, pauses: () => pauses }
+  }
+  const signedIn = async (here, page) => {
+    await untilPlaceCanBeChecked(here, page.user, { pause: page.pause })
+    return recalledLoginReturn(here, T + MINUTE, page.user())
+  }
+  for (const place of [INVITATIONS_PATH, '/profile', '/oauth/consent?request=0123456789abcdef0123456789abcdef']) {
+    const here = browser()
+    rememberLoginReturn(here, place, T, 'dora@example.com')
+    assert.equal(recalledLoginReturn(here, T + MINUTE, arriving('dora@example.com', 1).user()), '/', 'nobody can tell yet')
+    assert.equal(await signedIn(here, arriving('dora@example.com', 7)), place, 'and it was not used up by that')
+    assert.equal(here.kept.size, 0)
+    rememberLoginReturn(here, place, T, 'dora@example.com')
+    assert.equal(await signedIn(here, arriving('ben@example.com', 7)), '/', 'somebody else, just as late')
+    assert.equal(here.kept.size, 0, 'and it is gone after that')
+  }
+  // addresses that never come: home after five seconds, not a page that stands still; the half hour goes on
+  const here = browser()
+  rememberLoginReturn(here, INVITATIONS_PATH, T, 'dora@example.com')
+  const never = arriving('dora@example.com', Infinity)
+  assert.deepEqual([await signedIn(here, never), never.pauses()], ['/', 100])
+  assert.equal(recalledLoginReturn(here, T + 31 * MINUTE, person('dora@example.com')), '/')
+  // no place, or one that belongs to no address: nobody waits
+  const plain = browser()
+  const quick = arriving('dora@example.com', Infinity)
+  assert.equal(await signedIn(plain, quick), '/')
+  rememberLoginReturn(plain, '/profile', T)
+  assert.deepEqual([await signedIn(plain, quick), quick.pauses()], ['/profile', 0])
+})
+
 test('only a place inside the app, checked when it is stored and again when it is used', () => {
   const plain = ['//other.example', '/\\other.example', '\\\\other.example', 'https://other.example', 'https:other.example', 'javascript:alert(1)', 'data:text/html,x',
     '//other.example/team?invitations=1', `${INVITATIONS_PATH}&next=//other.example`, `${INVITATIONS_PATH}\n`, ` ${INVITATIONS_PATH}`, '/team?invitations=2', '/team/../x',
@@ -125,5 +160,5 @@ test('the pages do it: the team route asks, the sign-in page says what waits, th
   const recover = read('imports/ui/pages/RecoverPassword.jsx')
   assert.match(recover, /if \(isMember\(Meteor\.user\(\)\)\) \{\n\s+history\('\/'\)/) // a guest may ask for their account's
   assert.match(recover, /if \(sent\) \{\n[^\n]*\n\s+if \(state\?\.back\) rememberLoginReturn\(globalThis\.localStorage, state\.back, Date\.now\(\), userEmail\)/)
-  for (const page of ['ResetPassword', 'ConfirmAddress']) assert.match(read(`imports/ui/pages/${page}.jsx`), /recalledLoginReturn\(\w+\.localStorage, Date\.now\(\), Meteor\.user\(\)\)/, page)
+  for (const page of ['ResetPassword', 'ConfirmAddress']) assert.match(read(`imports/ui/pages/${page}.jsx`), /await untilPlaceCanBeChecked\(\w+\.localStorage, \(\) => Meteor\.user\(\)\)\n[\s\S]{0,400}?recalledLoginReturn\(\w+\.localStorage, Date\.now\(\), Meteor\.user\(\)\)/, page)
 })

@@ -204,13 +204,33 @@ export function withRememberedLink(destination, storage, now) {
   }
 }
 
-/** Where the person who just signed in goes, read once: user is their account, for a place that belongs to one address. */
+// An account arrives in parts: right after signing in the page has it without its addresses.
+const addressesKnown = (user) => Array.isArray(user?.emails)
+
+/**
+ * Waits until the page has the addresses of the account that just signed in (account() reads it), when the place kept here
+ * belongs to one address: recalledLoginReturn can't tell whose it is before. Not at all for any other place, and five seconds
+ * at most.
+ */
+export async function untilPlaceCanBeChecked(storage, account, { limit = 5000, every = 50, pause = (ms) => new Promise((done) => { setTimeout(done, ms) }) } = {}) {
+  let owner = null
+  try { owner = storage.getItem(KEY) && storage.getItem(FOR) } catch { /* Storage blocked: nothing was remembered. */ }
+  if (!owner) return
+  // eslint-disable-next-line no-await-in-loop
+  for (let waited = 0; waited < limit && !addressesKnown(account()); waited += every) await pause(every)
+}
+
+/**
+ * Where the person who just signed in goes, read once: user is their account, for a place that belongs to one address. One
+ * whose addresses the page doesn't have yet goes home, and the place stays for its half hour: nobody has used it.
+ */
 export function recalledLoginReturn(storage, now, user) {
   let saved = ''
   let owner = null
   try {
     saved = storage.getItem(KEY) || ''
     owner = storage.getItem(FOR)
+    if (saved && owner && !addressesKnown(user)) return '/'
     storage.removeItem(KEY)
     storage.removeItem(FOR)
   } catch {

@@ -19,7 +19,7 @@ import Typography from '@mui/material/Typography'
 import { signOutHere } from '../../api/client/signOut'
 import { Link as RouterLink, useNavigate, useParams } from '../router'
 import CONSTANTS from '../../api/common/constants'
-import { recalledLoginReturn } from '../../api/common/login-return.mjs'
+import { recalledLoginReturn, untilPlaceCanBeChecked } from '../../api/common/login-return.mjs'
 import { isMember } from '../../api/common/account-kind.mjs'
 import { PROVIDERS } from '../../api/common/social-signin.mjs'
 import { PASSWORD_MIN } from '../../api/common/confirm-address.mjs'
@@ -50,7 +50,10 @@ export default function ConfirmAddress({ kind }) {
   // the link acts once, also where React runs an effect twice
   const started = React.useRef(null)
 
-  const onward = () => navigate(Meteor.user()?.accountHold ? '/account-review' : recalledLoginReturn(window.localStorage, Date.now(), Meteor.user()), { replace: true })
+  const onward = async () => {
+    await untilPlaceCanBeChecked(window.localStorage, () => Meteor.user())
+    navigate(Meteor.user()?.accountHold ? '/account-review' : recalledLoginReturn(window.localStorage, Date.now(), Meteor.user()), { replace: true })
+  }
   const attempt = async (fn) => {
     setBusy(true)
     setProblem('')

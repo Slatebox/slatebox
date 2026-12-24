@@ -11,7 +11,7 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../api/common/constants'
-import { recalledLoginReturn } from '../../api/common/login-return.mjs'
+import { recalledLoginReturn, untilPlaceCanBeChecked } from '../../api/common/login-return.mjs'
 import { resetFailure } from '../../api/common/reset-words.mjs'
 
 export default function ResetPassword({ asEnroll = false }) {
@@ -52,7 +52,7 @@ export default function ResetPassword({ asEnroll = false }) {
     if (submitting || !recipient || !password || password !== confirmation) return
     setSubmitting(true)
     setSubmitError('')
-    Accounts.resetPassword(token, password, (error) => {
+    Accounts.resetPassword(token, password, async (error) => {
       if (error) {
         const failure = resetFailure(error)
         setSubmitting(false)
@@ -60,6 +60,7 @@ export default function ResetPassword({ asEnroll = false }) {
         else setSubmitError(failure.text)
         return undefined
       }
+      if (!asEnroll) await untilPlaceCanBeChecked(globalThis.localStorage, () => Meteor.user())
       // a reset begun from somewhere that asked to come back (a recipe setup's Forgot password?): back there
       if (Meteor.user()?.accountHold) return navigate('/account-review', { replace: true })
       return navigate(Meteor.userId() ? (asEnroll ? '/team/slates' : recalledLoginReturn(globalThis.localStorage, Date.now(), Meteor.user())) : '/login', { replace: true })
