@@ -97,6 +97,39 @@ test('hidden for all, seen by one person, answered for all: what the page\'s pic
   assert.deepEqual(seen.all, { ...whole, onScreen: 1 })
 })
 
+// The note is the only red on the slate, so its pixels can be counted in the finished file.
+test('a PNG leaves a hidden note out, also one drawn again with fewer pixels; a note the person picked is in it', { timeout: 60000 }, async (t) => {
+  const seen = await (await page(t)).evaluate(async () => {
+    const [{ Slate }, { hideInFiles }, { slatePng }] = await Promise.all([import('slateboxjs'), import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/ui/common/slatePicture.mjs')])
+    const note = (id, y, backgroundColor) => ({ options: { id, text: id, xPos: 0, yPos: y, width: 200, height: 80, backgroundColor, foregroundColor: '#000000' }, relationships: { associations: [] } })
+    const slate = new Slate(document.getElementById('slate'), {})
+    await slate.loadJSON(JSON.stringify({ options: {}, nodes: [note('intro', 0, '#00ff00'), note('answer', 200, '#ff0000')] }))
+    const look = async (opts = {}, more) => {
+      let said
+      const file = await slatePng(slate, { scale: 2, asBinary: true, ...opts }, (_, heard) => { said = heard }, more)
+      const { width, height } = await createImageBitmap(file), canvas = Object.assign(document.createElement('canvas'), { width, height }), ink = canvas.getContext('2d')
+      ink.drawImage(await createImageBitmap(file), 0, 0)
+      const { data } = ink.getImageData(0, 0, width, height), found = { red: 0, green: 0 }
+      for (let i = 0; i < data.length; i += 4) { const [r, g, b] = data.slice(i, i + 3); if (r > 200 && g < 60 && b < 60) found.red += 1; else if (g > 200 && r < 60 && b < 60) found.green += 1 }
+      return { width, bytes: file.size, red: found.red / width / height > 0.02, green: found.green / width / height > 0.02, smaller: Boolean(said.smaller) }
+    }
+    const out = { free: await look() }
+    hideInFiles(slate, 'board', () => ['answer'])
+    out.hidden = await look()
+    out.smaller = await look({ maxBytes: Math.floor(out.hidden.bytes * 0.7) })
+    out.picked = await look({ nodes: ['answer'] }, { picked: ['answer'] })
+    out.pickedSmaller = await look({ nodes: ['answer'], maxBytes: Math.floor(out.picked.bytes * 0.7) }, { picked: ['answer'] })
+    return out
+  })
+  const colors = ({ red, green, smaller }) => ({ red, green, smaller })
+  assert.deepEqual(colors(seen.free), { red: true, green: true, smaller: false })
+  assert.deepEqual(colors(seen.hidden), { red: false, green: true, smaller: false })
+  assert.deepEqual(colors(seen.smaller), { red: false, green: true, smaller: true })
+  assert.ok(seen.smaller.width < seen.hidden.width && seen.smaller.bytes < seen.hidden.bytes, JSON.stringify(seen))
+  assert.deepEqual(colors(seen.picked), { red: true, green: false, smaller: false })
+  assert.deepEqual(colors(seen.pickedSmaller), { red: true, green: false, smaller: true })
+})
+
 test('a note kept from the person at the screen is not there for a screen reader, find in page or a selection, and is never read aloud', { timeout: 60000 }, async (t) => {
   const opened = await page(t)
   const at = async (readOnly, taken = false) => {
