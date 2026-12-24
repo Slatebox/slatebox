@@ -86,8 +86,12 @@ async function inSight(page, at) {
   return box
 }
 const middle = (box) => [box.x + box.width / 2, box.y + box.height / 2]
-/** A press where it stands: Playwright's own click may first scroll the page behind the header, which a person's never does. */
-const pressAt = async (page, at) => { await expect(at).toBeVisible(); await page.mouse.click(...middle(await at.boundingBox())) }
+/** A press where it stands: Playwright's own click may first scroll the page behind the header, which a person's never does.
+ *  Nothing may lie on it: a menu that closes covers the page until it has faded, 2 s at most. */
+async function pressAt(page, at) {
+  await expect.poll(() => at.evaluate((el) => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) }), { timeout: 2000 }).toBe(true)
+  await page.mouse.click(...middle(await at.boundingBox()))
+}
 
 for (const [width, height] of [[1440, 900], [1024, 768]]) {
   test(`by mouse at ${width}: nine lines, submenus on hover and on press, alone, then with someone, then alone with a round running`, async ({ browser }) => {
