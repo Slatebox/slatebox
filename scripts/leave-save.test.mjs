@@ -7,7 +7,7 @@ import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync, readdirSync } from 'node:fs'
-import { KEPT_ANSWERS_KEY, KEPT_ANSWERS_MAX_AGE_MS, LEAVE_SAVE_MAX_BYTES, LEAVE_SAVE_METHODS, LEAVE_SAVE_PATH, createLeaveSaves, keptAnswers, leaveSaveBody, listenForLeave, settleKeptAnswers } from '../web/app/imports/api/common/leave-save.mjs'
+import { KEPT_ANSWERS_KEY, KEPT_ANSWERS_MAX_AGE_MS, LEAVE_SAVE_MAX_BYTES, LEAVE_SAVE_METHODS, LEAVE_SAVE_PATH, closeTextBox, createLeaveSaves, keptAnswers, leaveSaveBody, listenForLeave, settleKeptAnswers } from '../web/app/imports/api/common/leave-save.mjs'
 import { handleLeaveSave } from '../web/app/server/leave-save-server.mjs'
 import { createAnswerSync } from '../web/app/imports/api/common/learn/check-taking.mjs'
 import { applySavePatch, saveBaseOf } from '../web/app/imports/api/common/slate-save-patch.mjs'
@@ -113,6 +113,37 @@ test('the page listens for pagehide and a hidden document, never unload or befor
   // nowhere in the leave save's files
   for (const file of ['web/app/imports/api/common/leave-save.mjs', 'web/app/imports/api/client/leaveSave.js'])
     assert.doesNotMatch(read(file).replace(/^\s*\/\/.*$/gm, ''), /['"](unload|beforeunload)['"]/, file)
+})
+
+test('words in a note\'s open text box go with a page that goes; in a tab that is only hidden the box stays open', () => {
+  const { sent, saves } = posted()
+  const words = { note: 'Plan', box: 'Plan B', open: true }
+  const box = { classList: { contains: (name) => name === 'sb-inline-editor' }, blur: () => { words.note = words.box; words.open = false } }
+  const heard = {}
+  const doc = { visibilityState: 'hidden', get activeElement() { return words.open ? box : null }, addEventListener: (type, fn) => { heard[type] = fn }, removeEventListener() {} }
+  const win = { document: doc, addEventListener: (type, fn) => { heard[type] = fn }, removeEventListener() {} }
+  saves.watch('slate:a', () => (words.note === 'Plan' ? null : { method: 'slates.update', input: { slate: { options: { id: 'a' } }, patch: { v: 1, words: words.note } } }))
+  // as leaveSave.js listens
+  assert.match(read('web/app/imports/api/client/leaveSave.js'), /listenForLeave\(window, \(why\) => \{\n[^\n]*\n\s*try \{ if \(why === 'pagehide'\) closeTextBox\(window\.document\) \} finally \{ leaveSaves\.leave\(\) \}\n\s*\}\)/)
+  listenForLeave(win, (why) => { try { if (why === 'pagehide') closeTextBox(win.document) } finally { saves.leave() } })
+  heard.visibilitychange()
+  assert.deepEqual([doc.activeElement, sent.length], [box, 0])
+  heard.pagehide()
+  assert.deepEqual([doc.activeElement, sent.map((one) => one.input.patch.words)], [null, ['Plan B']])
+  // a box that cannot put its words on the note takes nothing else along: what waits is sent all the same
+  Object.assign(words, { note: 'Plan C', open: true })
+  box.blur = () => { throw new Error('the note is gone') }
+  assert.throws(() => heard.pagehide(), /the note is gone/)
+  assert.deepEqual(sent.map((one) => one.input.patch.words), ['Plan B', 'Plan C'])
+  // any other field, and no field at all, are left as they are
+  const field = { classList: { contains: () => false }, blur: () => assert.fail('not a note\'s text box') }
+  closeTextBox({ activeElement: field }); closeTextBox({ activeElement: null }); closeTextBox(undefined)
+})
+
+test('the text box of a note is the one the engine opens, and it saves as it loses focus', () => {
+  const folder = new URL('../web/app/node_modules/slateboxjs/dist/', import.meta.url)
+  const files = readdirSync(folder).filter((name) => name.endsWith('.mjs')).map((name) => readFileSync(new URL(name, folder), 'utf8'))
+  assert.ok(files.some((one) => one.includes('sb-inline-editor') && /addEventListener\(["'`]blur["'`],\s*\(\)\s*=>\s*\w+\((true|!0)\)\)/.test(one)))
 })
 
 // ---------------------------------------------------------------- the server's door

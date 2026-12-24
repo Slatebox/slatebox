@@ -3,7 +3,7 @@
 // Meteor login token goes in a header (never a cookie: another site cannot make this request as them).
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
-import { LEAVE_SAVE_PATH, createLeaveSaves, keptAnswers, listenForLeave, settleKeptAnswers } from '../common/leave-save.mjs'
+import { LEAVE_SAVE_PATH, closeTextBox, createLeaveSaves, keptAnswers, listenForLeave, settleKeptAnswers } from '../common/leave-save.mjs'
 
 const loginToken = () => {
   try { return Accounts._storedLoginToken?.() || null } catch { return null }
@@ -76,7 +76,10 @@ let listening = false
 function listen() {
   if (listening || typeof window === 'undefined') return
   listening = true
-  listenForLeave(window, () => leaveSaves.leave())
+  listenForLeave(window, (why) => {
+    // whatever closing the box does, what waits is sent
+    try { if (why === 'pagehide') closeTextBox(window.document) } finally { leaveSaves.leave() }
+  })
 }
 
 /** Meteor.callAsync for a write that must outlive the page: sent again over HTTP if the page goes before the answer. */

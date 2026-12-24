@@ -113,6 +113,16 @@ export function createLeaveSaves({ post, keep = null, forget = null }) {
   }
 }
 
+/**
+ * A note's text box that is open as the page goes closes as on a click beside it: the engine puts its words on the note
+ * (at its blur), and the save the page sends then has them. For a page that really goes, never for one that is only
+ * hidden: in a tab somebody looks away from, the box stays open.
+ */
+export function closeTextBox(doc) {
+  const box = doc?.activeElement
+  if (box?.classList?.contains('sb-inline-editor')) box.blur()
+}
+
 /** Listens for the page being hidden on `win` (pagehide) and its document (visibilitychange to hidden). */
 export function listenForLeave(win, onLeave) {
   if (!win?.addEventListener) return () => {}

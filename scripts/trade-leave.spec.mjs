@@ -221,6 +221,27 @@ test('the server does not take a card that became a note, and the canvas is left
   expect(now.cards.sort()).toEqual(['Hire a tester', 'Ship it'])
 })
 
+for (const refused of [false, true]) {
+  test(`the page is loaded again while a trade waits and words are being typed in another note, the trade ${refused ? 'refused' : 'taken'}: the words are kept and no note is lost`, async ({ page }) => {
+    const key = await start(page, { ms: 2500, refused })
+    await toLane(page)
+    const three = await middle(page, 'three')
+    await page.mouse.dblclick(three.x, three.y)
+    await expect(page.locator('.sb-inline-editor')).toBeVisible()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' and more')
+    expect(await waits(page)).toEqual({ held: true, trades: ['asked'] })
+    await page.reload()
+    await drawn(page)
+    await page.waitForTimeout(4000)
+    const now = await stored(page, key)
+    console.log(`LOADED AGAIN ${refused ? 'refused' : 'taken'}`, JSON.stringify(now), JSON.stringify(page.leaves))
+    expect(page.leaves.flatMap((one) => one.removed ?? ['whole'])).toEqual([])
+    expect(now.notes).toEqual({ ...(refused && { one: 'Note one' }), two: 'Note two', three: 'Note three and more', four: 'Note four', five: 'Note five' })
+    expect(now.cards.sort()).toEqual(refused ? ['Hire a tester', 'Ship it'] : ['Hire a tester', 'Note one', 'Ship it'])
+  })
+}
+
 test('on a phone with a slow connection, the canvas is left with the way back while a trade waits: no note is lost', async ({ browser, browserName }) => {
   test.skip(browserName !== 'chromium', 'The finger is Chromium\'s own.')
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
