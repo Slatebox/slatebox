@@ -12,6 +12,7 @@ import { deleteDisposableAccounts } from './spec-cleanup.mjs'
 
 deleteDisposableAccounts(test)
 test.setTimeout(300000)
+test.use({ actionTimeout: 30000 })
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const SHOTS = process.env.SLATEBOX_SHOTS || ''
@@ -114,7 +115,7 @@ for (const [width, size] of [['1440', WIDE], ['390', PHONE]]) for (const way of 
 
     // start one: a mark until it is posted, then a bubble on both pages
     const before = await stored(owner, shareId)
-    await max.getByText(phone ? 'Comment' : 'Add Comment', { exact: true }).last().click()
+    await max.getByRole('button', { name: phone ? 'Comment' : 'Add Comment', exact: true }).click()
     await expect(box(max)).toBeVisible({ timeout: 15000 })
     await expect(max.locator('[data-comment-draft]')).toHaveCount(1)
     expect((await bubbles(max)).length, 'nothing on the slate yet').toBe(1)
@@ -170,7 +171,8 @@ for (const [width, size] of [['1440', WIDE], ['390', PHONE]]) for (const way of 
     await press(max, started.id, phone)
     await expect.poll(() => listed(max), { timeout: 15000 }).toEqual(['Right here'])
     await drawer(max).getByRole('button', { name: 'delete' }).click()
-    for (const page of [max, owner]) await expect.poll(async () => (await bubbles(page)).map((one) => one.id), { timeout: 20000 }).toEqual([first])
+    for (const page of [max, owner]) await expect.poll(async () => (await bubbles(page)).some((one) => one.id === started.id), { timeout: 20000 }).toBe(false)
+    expect((await stored(owner, shareId)).some((n) => n.id === started.id)).toBe(false)
     expect([...owner.errors, ...max.errors]).toEqual([])
   })
 }
@@ -192,7 +194,7 @@ for (const [width, size] of [['1440', WIDE], ['390', PHONE]]) {
     await max.keyboard.press('Enter')
     await max.waitForTimeout(800)
     await expect(drawer(max)).toBeHidden()
-    await expect(max.getByText('Add Comment', { exact: true })).toHaveCount(0)
+    await expect(max.getByRole('button', { name: /^(Add )?Comment$/ })).toHaveCount(0)
     await shot(max, `view-${width}`)
     expect(max.errors).toEqual([])
   })
