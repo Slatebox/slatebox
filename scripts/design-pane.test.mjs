@@ -250,6 +250,18 @@ test('what is said while the agent\'s three wait is kept for the one they choose
   }
 })
 
+test('a place an agent wrote, "In the orchard" or "The orchard", is the place when they say another', async () => {
+  for (const place of ['In the orchard', 'The orchard', 'At the lake house']) {
+    const w = world({ nodes: invitation({ first: true }).map((node) => (node.options.id === 'inv-place' ? { ...node, options: { ...node.options, text: place } } : node)) })
+    assert.equal((await w.ask("it's at The Mill", ['inv'])).reply, `“${place}” is “The Mill” now.`)
+    assert.equal(w.by('inv-place').text, 'The Mill')
+  }
+  // the biggest words are what it is about, wherever they are
+  const w = world({ nodes: invitation({ first: true }).map((node) => (node.options.id === 'inv-names' ? { ...node, options: { ...node.options, text: 'At the zoo' } } : node)) })
+  await w.ask("it's at The Mill", ['inv'])
+  assert.equal(w.by('inv-names').text, 'At the zoo')
+})
+
 test('nobody to make one: finished designs in their words, and by hand', async () => {
   const w = world({ nodes: [...board()] }), before = structuredClone(w.nodes())
   const refusal = { error: 'drafting-off' }

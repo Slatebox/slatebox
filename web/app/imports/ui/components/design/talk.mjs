@@ -370,10 +370,9 @@ export function createDesignTalk(host) {
     landed = page
     try {
       for (const words of asked) {
-        const before = host.mark()
         let out = await answer(words, { turn })
         if (choice) out = await pick(choice.items[0]?.key, { turn })
-        replies.push(host.mark() !== before && out?.reply ? out.reply : `I could not do “${words}” with it: say it again now that it is there.`)
+        replies.push(out?.reply ?? `I could not do “${words}” with it: say it again now that it is there.`)
       }
     } finally { landed = null }
     last = { ...last, others }

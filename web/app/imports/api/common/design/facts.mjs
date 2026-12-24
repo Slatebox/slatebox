@@ -347,7 +347,9 @@ export function placeOn(page) {
   }
   if (named.length === 1) return free(named[0])
   if (named.length > 1) return { several: named.map((o) => ({ o, index: 0, text: String(o.text) })) }
-  const seen = all.filter((o) => { const words = wordsOf(o); return /^(?:in|at) (?:the|our|my|\p{Lu})/u.test(words) || ADDRESS.test(words) || (NAMED.test(words) && ENDS.test(words) && !partIs(o, 'title|what|name|team|school|host')) })
+  // ("In the orchard", "The orchard", as an agent writes a place: the biggest words of a page are what it is about)
+  const biggest = Math.max(...all.map((o) => Number(o.fontSize) || 0)), under = (o) => (Number(o.fontSize) || 0) < biggest && !partIs(o, 'title|what|name|names|team|school|host')
+  const seen = all.filter((o) => { const words = wordsOf(o); return /^(?:in|at) (?:the|our|my|\p{Lu})/u.test(words) || (under(o) && !new RegExp(MONTH, 'iu').test(words) && (/^(?:In|At) (?:the|our|my|\p{Lu})[^.!?]{1,40}$/u.test(words) || (/^The [^.!?,]{2,30}$/u.test(words) && ENDS.test(words)))) || ADDRESS.test(words) || (NAMED.test(words) && ENDS.test(words) && !partIs(o, 'title|what|name|team|school|host')) })
   return seen.length === 1 ? free(seen[0]) : seen.length ? { several: seen.map((o) => ({ o, index: 0, text: String(o.text) })) } : null
 }
 const KINDS = [EMAIL, PHONE, SITE]
