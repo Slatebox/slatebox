@@ -95,8 +95,10 @@ export function createDesignTalk(host) {
     // what is said while a drawing waits is about that drawing, unless it names something else on the page
     const drawn = choice?.source === 'drawing' && choice.phase === 'choose' ? choice : null
     if (drawn && /^(?:(?:draw )?another(?: one| take)?|try again|three more|more|draw it again)[.! ]*$/i.test(words)) return more(null, { turn })
-    // (while the view is on the ones to choose from, the page they were made from is the page meant)
-    const found = matchDesignAction(words, { pages: at.pages, selected: at.selected, page: at.page ?? choice?.found?.target?.page ?? null, given: memory.given ?? null, choosing, chosen: Boolean(last?.others), last: last?.ids ?? [], now: host.now?.() ?? new Date() })
+    // (while the view is on the ones to choose from, the page they were made from is the page meant, not one of its own that shows beside them)
+    const from = choice ? at.pages.find(({ id }) => id === (choice.found?.target?.page ?? choice.target)) : null, ours = from && (!at.page || matesOf(at.pages, from).some(({ id }) => id === at.page))
+    const found = matchDesignAction(words, { pages: at.pages, selected: at.selected, page: ours ? from.id : at.page ?? null, given: memory.given ?? null, choosing, chosen: Boolean(last?.others), last: last?.ids ?? [], now: host.now?.() ?? new Date() })
+    if (ours && found?.input?.chose === 'view') found.input.chose = 'last'
     if (drawn && !(found && (found.named || ['pick', 'undo', 'draw', 'start'].includes(found.id)))) return redrawn(words, { turn })
     // finished designs to choose from, and no agent: what is said is about all of them, as it would be about the one
     if (choice?.source === 'ready' && !['pick', 'more', 'start'].includes(found?.id)) return onEach(words, found, { turn })
@@ -624,7 +626,7 @@ export function createDesignTalk(host) {
   /** What is said over the check and the files: which page it is, by its size, and that it was chosen here when nobody said which. */
   function handOver(name, args, pages, chose) {
     const page = pages.find(({ id }) => id === args.page), its = pageSized(page), screen = page.size.unit === 'px', other = chose ? setOf(pages, page).find((one) => one.id !== page.id && (one.size.unit === 'px') === screen) ?? setOf(pages, page).find((one) => one.id !== page.id) : null
-    const verb = name === 'check' ? 'check' : args.print ? 'print' : 'download', why = chose === 'paper' ? 'the page made for paper' : 'the page in view'
+    const verb = name === 'check' ? 'check' : args.print ? 'print' : 'download', why = { paper: 'the page made for paper', last: 'the page we were on' }[chose] ?? 'the page in view'
     const took = chose ? `I took ${its}, ${why}.` : null, more = other ? ` For another one, say “${verb} ${pageSized(other).replace(/,? \d.*$/, '').replace(/ page$/, '')}”.` : ''
     if (name === 'check') return `${took ?? `I looked at ${its}.`}${more}`
     if (!args.print) return `${took ? `${took} Here is the file.` : pages.length > 1 ? `Here is the file of ${its}.` : 'Here is the file.'}${more}`

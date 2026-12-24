@@ -40,6 +40,18 @@ test('after a post and a story are kept, printing is about the page made for pap
   assert.match(own.reply, /^This is the post, 1080 x 1350 px\. It is a size for a screen/)
   assert.doesNotMatch(own.reply, /sharp/)
 })
+test('asked while new sizes or colors still wait, it is about the page they were made from, not the one that shows beside them', async () => {
+  for (const [text, over] of [['a post and a story of this', 'get it ready to print'], ['try some other colors', 'is it ready to print?']]) {
+    const { w, see, pages } = await open('flyer', 'big-words')
+    await w.ask(text)
+    see.page = pages[1].id // the A4 stands between the Letter page and what waits
+    const out = await w.ask(over)
+    assert.equal(about(out), pages[0].id, over)
+    assert.match(out.reply, /^I took the Letter page, 8\.5 x 11 in, the page we were on\./, over)
+    assert.equal(w.state().choice, null)
+    assert.deepEqual(w.looked.at(-1), pages[0].box, 'and the view is on it')
+  }
+})
 test('a page that is named is the one, then the one selected, then the one in view', async () => {
   const { w, see, pages } = await open('poster', 'gym-planets'), of = (name) => pages.find((page) => page.name === name).id
   see.page = of('Poster')
