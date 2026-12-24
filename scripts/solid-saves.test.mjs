@@ -287,7 +287,7 @@ test('a note that starts from a hole\'s look is not a hole', () => {
   assert.deepEqual(solidOf(look), { solidThickness: 2, solidBase: 1, ...HOLE }, 'the hole still is')
   assert.equal(withoutSolid(undefined), undefined)
   // the tool dock, a phone's + Add, the quick actions and the style bar all start from noteBase
-  assert.match(readFileSync(new URL('../web/app/imports/ui/components/node/addNote.js', import.meta.url), 'utf8'), /return withoutSolid\(cloneDeep\(ownNotes\[/)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/node/addNote.js', import.meta.url), 'utf8'), /return withoutSolid\(cloneDeep\(\[\.\.\.ownNotes\]\.reverse\(\)\.find\(/)
 })
 
 test('a version put back has its own real size and 3D fields, or none, and nothing in the room from before it comes over it', async () => {
