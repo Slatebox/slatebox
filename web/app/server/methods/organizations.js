@@ -4,6 +4,7 @@
 // methods.js
 import { Random } from 'meteor/random'
 import { Meteor } from 'meteor/meteor'
+import { MongoInternals } from 'meteor/mongo'
 import { check, Match } from 'meteor/check'
 import { getSharerName } from './users'
 import { guestSharerName } from '../common/sharer-name.mjs'
@@ -37,7 +38,7 @@ import { keepPublishedDecks } from './published-deck-meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
-import { multiTeam } from '../teams/store'
+import { leftTeam, multiTeam } from '../teams/store'
 import { classroomRefusal, isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
@@ -122,11 +123,15 @@ async function cancellationImplications(user) {
     }
   }
   // an owner in other teams too deletes only this team (deleteTeamOnly); their account stays
-  const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+  const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, 'services.sso.connectionId': 1 } })
   const otherTeams = activeMemberships(person).filter((m) => m.orgId !== user.orgId).length
+  // they sign in with the team's own single sign-on: it ends with the team, and the window says how they sign in then
+  const linked = person?.services?.sso?.connectionId
+  const signOn = typeof linked === 'string' && Boolean(await MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('ssoConnections').findOne({ _id: linked, orgId: user.orgId }, { projection: { _id: 1 } }))
   return {
     otherUsers: otherUsers.length,
     otherTeams,
+    signOn,
     otherSlates,
     mySlates,
     myOtherSlates,
@@ -177,6 +182,10 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
 // team moves to another of theirs, or they are in none (leaveUpdate).
 async function deleteTeamOnly(user) {
   const orgId = user.orgId
+  // first: their link to the team's own single sign-on ends, as leaving and a removal end it (teams/store.js leftTeam). The
+  // account stays, and an owner was let in with a password, passkey or Google only because they owned the team: a try
+  // that stops half way is finished by the next try
+  await leftTeam(orgId, user._id)
   await removeAccountAfterRefund({
     refund: async () => { await refundBalance('org:' + orgId) },
     endPro: async () => endBusinessForRemoval(orgId).catch(() => { throw new Meteor.Error('business-end-failed', BUSINESS_END_FAILED) }),
@@ -207,6 +216,9 @@ async function deleteTeamOnly(user) {
   const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
   const leave = leaveUpdate(person, orgId)
   await Meteor.users.rawCollection().updateOne({ _id: user._id }, leave.modifier)
+  // the team's company sign-in, directory tokens and waiting invitations end before the team: nobody is signed back into it
+  const { endTeamSignIn } = await import('../sso')
+  await endTeamSignIn(orgId)
   await Organizations.removeAsync({ _id: orgId })
   await removalHooks.teamRemoved(orgId)
   const stays = leave.next ? 'Your account and your other teams stay.' : 'Your account stays. To delete it too, open Profile and choose Delete account.'

@@ -240,6 +240,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
                 <Box component="ul" sx={{ m: 0, pl: 2.5 }}>{plan.removed.map((l) => <Typography component="li" variant="body2" key={l}>{l}</Typography>)}</Box>
               </Box>
               {plan.kept && <Typography variant="body2" data-delete-kept="">{plan.kept}</Typography>}
+              {plan.signIn && <Typography variant="body2" data-delete-sign-in="">{plan.signIn}</Typography>}
               {plan.account && <Typography variant="body2" color="text.secondary" data-delete-account-where="">{plan.account}</Typography>}
               {plan.first.length > 0 && (
                 <Box>

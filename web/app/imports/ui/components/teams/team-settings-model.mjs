@@ -116,6 +116,8 @@ export function deleteTeamState({ implications, failed = false, owner, teamName,
     account: teams > 0
       ? `To delete your account too, leave or delete your other ${teams === 1 ? noun : `${noun}s`} first, then choose Delete account in Profile.`
       : 'To delete your account too, choose Delete account in Profile afterwards.',
+    // the team's own single sign-on ends with it: the one way left that works for everybody is a link to their address
+    signIn: implications.signOn ? `You sign in with the ${noun}'s single sign-on, which ends with it. Afterwards, sign in with a link sent to your email address.` : null,
     first,
     lines: [`No other ${people} or their slates are left, so you can delete the ${noun}. This cannot be undone.`],
     safety: first.length ? 'If any of this fails, nothing is removed.' : null,

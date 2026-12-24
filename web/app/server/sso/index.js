@@ -37,7 +37,7 @@ import { Random } from 'meteor/random'
 import express from 'express'
 import dns from 'node:dns/promises'
 import { hkdfSync } from 'node:crypto'
-import { APILinks, LoginLinks, Organizations, Permissions, SlateApiTokens, SystemSettings } from '../../imports/api/common/models'
+import { APILinks, LoginLinks, Organizations, Permissions, ScimTokens, SlateApiTokens, SystemSettings } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { teamSecurityOn } from '../../imports/api/common/team-security.mjs'
@@ -69,7 +69,7 @@ import { membersChanged } from '../methods/business'
 import { clearSetupCookie, completeSetupWith, defaultTeamId, pendingSsoSetup } from '../self-host-setup/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { activeMemberships, asMemberOf, isMemberOf, memberSelector } from '../teams/memberships.mjs'
-import { hasOpenInvitation, joinInvitedTeam, setSwitchRefusal } from '../teams/store'
+import { hasOpenInvitation, joinInvitedTeam, setSwitchRefusal, teamInvitations } from '../teams/store'
 import { namedAccess } from '../sharing/named-access-meteor'
 import { departedHolds } from '../roster/departed-meteor'
 import { shownName } from '../../imports/api/common/person-name.mjs'
@@ -866,6 +866,38 @@ async function teamAdmins(orgId) {
   }))
 }
 
+/** The accounts a connection signed in are no longer tied to it, and their sessions from it end (they sign in another way). */
+async function unlinkAccountsOf(connectionId) {
+  await Meteor.users.updateAsync({ 'services.resume.loginTokens.ssoConnectionId': connectionId },
+    { $pull: { 'services.resume.loginTokens': { ssoConnectionId: connectionId } } }, { multi: true })
+  const unlinked = await Meteor.users.updateAsync({ 'services.sso.connectionId': connectionId }, { $unset: { 'services.sso': '' } }, { multi: true })
+  if (unlinked) log(`connection ${connectionId} removed: ${unlinked} account${unlinked === 1 ? '' : 's'} no longer linked to it`)
+}
+
+/**
+ * A team is deleted (methods/organizations.js deleteTeamOnly, before the team itself goes): its company sign-in ends
+ * with it, so nobody is signed back into a team that is gone, on Slatebox Cloud and self-hosted alike. Each of its
+ * connections: first the accounts it signed in are let go (as removing a connection does), then its domain claims (a
+ * new team has the domain only by verifying it again), then the connection. Its directory tokens end, and its waiting
+ * invitations. The server's own sign-on (the bundled Keycloak) is the server's, never a team's to end. Every step may
+ * run again: a deletion that stopped half way is finished by the next try.
+ */
+export async function endTeamSignIn(orgId, now = Date.now()) {
+  if (typeof orgId !== 'string' || !orgId) return { connections: 0 }
+  const own = await SsoConnections.find({ orgId }, { fields: { _id: 1 } }).fetchAsync()
+  for (const { _id } of own) {
+    await unlinkAccountsOf(_id)
+    await SsoDomainClaims.removeAsync({ connectionId: _id })
+    await SsoConnections.removeAsync({ _id })
+    forget(_id)
+    discovered.delete(_id)
+  }
+  await SsoDomainClaims.removeAsync({ orgId })
+  await ScimTokens.rawCollection().updateMany({ orgId, revokedAt: null }, { $set: { revokedAt: now } })
+  await teamInvitations().updateMany({ orgId, status: 'pending' }, { $set: { status: 'withdrawn', withdrawnAt: new Date(now) } })
+  return { connections: own.length }
+}
+
 export const teamSso = createTeamSso({
   store: {
     connections: {
@@ -909,12 +941,7 @@ export const teamSso = createTeamSso({
       // the team's members as the team sees them, whichever team is each one's current one (server/teams)
       teamMembers: async (orgId) => (await Meteor.users.find(memberSelector(orgId), { fields: { orgId: 1, isOrgOwner: 1, teams: 1, emails: 1, isAnonymous: 1, 'services.sso.connectionId': 1 } }).fetchAsync())
         .map((member) => asMemberOf(member, orgId)),
-      async unlinkConnection(connectionId) {
-        await Meteor.users.updateAsync({ 'services.resume.loginTokens.ssoConnectionId': connectionId },
-          { $pull: { 'services.resume.loginTokens': { ssoConnectionId: connectionId } } }, { multi: true })
-        const unlinked = await Meteor.users.updateAsync({ 'services.sso.connectionId': connectionId }, { $unset: { 'services.sso': '' } }, { multi: true })
-        if (unlinked) log(`connection ${connectionId} removed: ${unlinked} account${unlinked === 1 ? '' : 's'} no longer linked to it`)
-      },
+      unlinkConnection: (connectionId) => unlinkAccountsOf(connectionId),
       async endSessions(userIds) {
         await Meteor.users.updateAsync({ _id: { $in: userIds } }, { $set: { 'services.resume.loginTokens': [] } }, { multi: true })
         // Their API tokens and sign-in links end too: a token made with a password session must not
