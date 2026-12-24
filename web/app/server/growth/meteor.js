@@ -405,6 +405,12 @@ Meteor.methods({
   async [CONSTANTS.methods.admin.growth](options) {
     if (!(await isInstanceAdmin(this.userId))) throw new Meteor.Error('denied', 'Only an administrator of this server can see this.')
     if (!on()) return { on: false }
+    if (options?.report === 'courses') {
+      const { courseActivity } = await import('./course-activity.mjs')
+      const { meterSettings } = await import('../metering/meteor')
+      const { staffDomains } = await meterSettings()
+      return { on:true, periods:await courseActivity({ db:Meteor.users.rawDatabase(), staffDomains }) }
+    }
     const weeks = Number.isInteger(options?.weeks) && options.weeks >= 1 && options.weeks <= 52 ? options.weeks : SUMMARY_WEEKS
     const now = Date.now()
     const since = new Date(now - (weeks + 1) * 7 * 86_400_000).toISOString().slice(0, 10)

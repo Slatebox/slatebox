@@ -26,7 +26,7 @@ const LEVEL_WORDS = { intro: 'Introductory', core: 'Core', advanced: 'Advanced' 
  * filled button and Full course as the outlined one beside it. A learner part way through the quick run
  * (actions.primary.run 'quick') continues it from the filled button, and the outlined one opens the full course.
  */
-export default function CourseHero({ item, course, look, counts, actions, playerTo: coursePlay, quickTo: quickPlay = null, onCopy, busy, failure, sceneId, place }) {
+export default function CourseHero({ item, course, award, look, counts, actions, playerTo: coursePlay, quickTo: quickPlay = null, onCopy, busy, failure, sceneId, place }) {
   // part way through the quick run: the filled button continues it, the outlined one opens the full course
   const swap = Boolean(actions.primary.run === 'quick' && actions.quick?.full && quickPlay)
   const playerTo = swap ? quickPlay : coursePlay
@@ -113,10 +113,15 @@ export default function CourseHero({ item, course, look, counts, actions, player
           {counts.line}
         </Typography>
       )}
-      {course.badge?.name && (
-        <Stack direction="row" spacing={1} sx={{ mt: 1.5, alignItems: 'center', color: hero.muted }} data-course-badge="">
-          <WorkspacePremiumOutlinedIcon fontSize="small" sx={{ color: hero.accent }} />
-          <Typography sx={{ fontFamily: fonts.text, fontSize: 15 }}>Earn the badge <Box component="strong" sx={{ color: hero.ink }}>{course.badge.name}</Box></Typography>
+      {award?.name && (
+        <Stack direction="row" spacing={1} sx={{ mt: 1.5, alignItems: 'flex-start', color: hero.muted }} data-course-badge="">
+          <WorkspacePremiumOutlinedIcon fontSize="small" sx={{ color: hero.accent, mt: '2px' }} />
+          <Box>
+            <Typography sx={{ fontFamily: fonts.text, fontSize: 15 }}>
+              {award.kind} · <Box component="strong" sx={{ color: hero.ink }}>{award.name}</Box>
+            </Typography>
+            <Typography data-course-requirements="" sx={{ fontFamily: fonts.text, fontSize: 15 }}>{award.requirements}</Typography>
+          </Box>
         </Stack>
       )}
 

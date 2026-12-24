@@ -12,6 +12,7 @@ export default [
   ['learnEnrollments', { userId: 1 }, { sparse: true }],
   ['learnEnrollments', { guestId: 1 }, { sparse: true }],
   ['learnEnrollments', { itemId: 1 }],
+  ['learnEnrollments', { startedAt: 1 }],
   ['learnResponses', { enrollmentId: 1 }],
   ['learnResponses', { itemId: 1 }],
   // learn.tally counts one component's rows (a poll or scale on a course slate) on every answer

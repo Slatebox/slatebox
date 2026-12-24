@@ -40,7 +40,7 @@ function scriptCredits(script) {
  * cites (each a citation: title, authors or org, date, venue and link), every credit (videos, art and icons), and the
  * pages its facts come from.
  */
-export default function CourseAbout({ item, version, content, script, look }) {
+export default function CourseAbout({ award, item, version, content, script, look }) {
   const course = content?.course || {}
   // a course its author made from their own posts, notes or slates says so ("Based on <title> by <author>")
   const basedOn = (Array.isArray(course.basedOn) ? course.basedOn : Array.isArray(item?.course?.basedOn) ? item.course.basedOn : []).slice(0, 5)
@@ -68,11 +68,17 @@ export default function CourseAbout({ item, version, content, script, look }) {
           </Box>
         </>)}
 
-        {course.badge?.name && (<>
+        {award?.name && (<>
           {sectionTitle('about-earn', 'What you earn', fonts)}
           <Typography sx={{ fontFamily: fonts.text, fontSize: 17, maxWidth: '40em' }}>
-            The badge <strong>{course.badge.name}</strong>{course.badge.criteria ? `: ${course.badge.criteria}` : '.'} Your progress, answers and badge are kept in your learning record, under My learning.
+            {award.kind} · <strong>{award.name}</strong>
           </Typography>
+          <Typography sx={{ fontFamily: fonts.text, fontSize: 17, maxWidth: '40em', mt: 1 }}>
+            {award.requirements} {award.detail}
+          </Typography>
+          {course.badge?.criteria && <Typography sx={{ fontFamily: fonts.text, fontSize: 16, maxWidth: '40em', mt: 1 }}>
+            <strong>Badge criteria</strong> · {course.badge.criteria}
+          </Typography>}
         </>)}
 
         {artifacts.length > 0 && (<>

@@ -87,6 +87,8 @@ Meteor.startup(async () => {
     console.error('[credentials] certificates are off:', error?.message)
     return
   }
+  // The course page distinguishes a signed certificate from a local completion record.
+  if (Meteor.settings.public) Meteor.settings.public.courseCertificates = credentials.ready()
   if (!ring) return console.log('[credentials] certificates are off: no signing key is set (docs/credentials-signing.md)')
   console.log(`[credentials] signing certificates as ${issuer().did} with key ${ring.current.id}`)
   if (cloud() && ring.due()) console.error(`[credentials] the signing key ${ring.current.id} is over a year old: rotate it (docs/credentials-signing.md)`)

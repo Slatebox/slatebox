@@ -15,6 +15,7 @@ import Typography from '@mui/material/Typography'
 import OpenInNew from '@mui/icons-material/OpenInNew'
 import Refresh from '@mui/icons-material/Refresh'
 import { AppPageHeader } from '../../common/AppPage'
+import CourseActivity from './CourseActivity'
 import CONSTANTS from '../../../api/common/constants'
 import { PLAN_ROWS, count, day, micros, moneyTotals } from './overview-format.mjs'
 import ShareOfVoiceCard from './ShareOfVoiceCard'
@@ -267,6 +268,7 @@ export default function AdminOverview() {
                 action={<Link component={RouterLink} to="/admin/library" underline="hover" variant="body2" sx={{ fontWeight: 600 }}>Review queue</Link>}>
                 <Big value={count(data.library?.waiting)} label="waiting for review" />
               </Card>
+              {!data.selfHosted && <CourseActivity refresh={data} />}
               <Usage data={data.usage} />
               <Agents data={data.agents} />
               <ShareOfVoiceCard />

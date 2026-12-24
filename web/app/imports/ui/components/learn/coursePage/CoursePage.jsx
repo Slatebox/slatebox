@@ -11,6 +11,8 @@ import coursesApi from '../../../../api/client/courses'
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import CourseReportDialog from './CourseReportDialog'
 import { canReport } from './courseModeration.mjs'
+import { isCloudEdition } from '../../../../api/common/edition.mjs'
+import { courseAward } from './courseAward.mjs'
 import CourseHero from './CourseHero'
 import { offersQuick, quickFirst, quickRunPath } from '../../../../api/common/learn/course-quick.mjs'
 import { CourseTabList, CourseTabPanel } from './CourseTabs'
@@ -62,6 +64,10 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
 
   const script = scriptOf(content)
   const course = content?.course || {}
+  const award = courseAward(course, {
+    signed:Meteor.settings.public?.courseCertificates === true,
+    slatebox:item.origin === 'builtin' && isCloudEdition(Meteor.settings),
+  })
   const bands = useMemo(() => pathBands({ content, script }), [content, script])
   const look = useMemo(() => courseLook({ script, eras: script ? null : bands }), [script, bands])
   const theme = useMemo(() => (outer) => createTheme(outer, courseThemeOptions(look)), [look])
@@ -96,6 +102,7 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
       <Box data-course-page="" data-course-faces={shown ? 'shown' : 'waiting'} sx={{ minWidth: 0 }}>
         <Button component={RouterLink} to="/library?kind=course" startIcon={<ArrowBackIcon />} size="small" sx={{ mb: 1.5 }}>Library</Button>
         <CourseHero
+          award={award}
           item={item}
           course={course}
           look={look}
@@ -113,7 +120,7 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
         <CourseTabList value={tab} onChange={choose} look={look} />
         <CourseTabPanel tab="overview" value={tab}><CourseOverviewStage item={item} chapters={chapters} look={look} badge={course.badge} /></CourseTabPanel>
         <CourseTabPanel tab="path" value={tab}><CoursePathTrack item={item} track={track} look={look} /></CourseTabPanel>
-        <CourseTabPanel tab="about" value={tab}><CourseAbout item={item} version={version} content={content} script={script} look={look} /></CourseTabPanel>
+        <CourseTabPanel tab="about" value={tab}><CourseAbout award={award} item={item} version={version} content={content} script={script} look={look} /></CourseTabPanel>
         {/* the next step from here: related courses, presentations and infographics, and make your own */}
         {belowFold && <CourseKeepGoing item={item} look={look} />}
         {/* a person's public course: anyone but its author can report it (courses.report; a visitor becomes a guest) */}

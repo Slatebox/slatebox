@@ -15,6 +15,7 @@ import Refresh from '@mui/icons-material/Refresh'
 import Visibility from './Visibility'
 import AppPage from '../../common/AppPage'
 import AdminNavigation from './AdminNavigation'
+import CourseActivity from './CourseActivity'
 import CONSTANTS from '../../../api/common/constants'
 import {
   AGENT_STEPS, AGENT_STEP_LABELS, MOMENT_OFFERS, PAID_KINDS, PAID_LABELS, PROMPT_MOMENTS, PROMPT_MOMENT_LABELS, PROMPT_OFFER_LABELS, STARTER_STEPS, STARTER_STEP_LABELS, STEPS, STEP_LABELS,
@@ -434,6 +435,7 @@ export default function Growth() {
             </Select>
           </Box>
           <Funnel totals={data.totals} />
+          <CourseActivity refresh={data} />
           <Onboarding report={data.onboarding} />
           <TipSeries report={data.emails} weeks={weeks} />
           {data.live && <Live live={data.live} />}
