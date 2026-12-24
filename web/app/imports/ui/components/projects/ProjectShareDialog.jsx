@@ -20,6 +20,7 @@ import Box from '@mui/material/Box'
 import Divider from '@mui/material/Divider'
 import CloseIcon from '@mui/icons-material/Close'
 import { Organizations } from '../../../api/common/models'
+import { ignoreHeldEnter } from '../../../api/common/share-choice.mjs'
 import projectsApi from '../../../api/client/projects'
 import { useProjectsChanged } from './useProjects'
 import {
@@ -52,6 +53,9 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
   const whoField = useRef(null)
   const [newRole, setNewRole] = useState('editor')
   const [teamRole, setTeamRole] = useState('viewer')
+  const [teamPicked, setTeamPicked] = useState(false)
+  const [teamUnsent, setTeamUnsent] = useState(false)
+  const teamButton = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState('')
@@ -59,10 +63,11 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
   useEffect(() => {
     if (!open || !drive?._id) return undefined
     let live = true
-    setGrants(null); setError(''); setCopied(''); setWho(''); setUnsent(false)
+    setGrants(null); setError(''); setCopied(''); setWho(''); setUnsent(false); clearTeam()
     projectsApi.access({ projectId: drive._id }).then((a) => { if (live) setGrants(a?.grants ?? []) }, (e) => { if (live) { setGrants([]); setError(projectErrorWords(e)) } })
     return () => { live = false }
   }, [open, drive?._id])
+  function clearTeam() { setTeamRole('viewer'); setTeamPicked(false); setTeamUnsent(false) }
   async function share(change) {
     setBusy(true)
     setError('')
@@ -84,11 +89,15 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
     if (!looksLikeEmail(who)) { setError('Enter the email address of the person to invite.'); return }
     if (await share({ email: who.trim(), role: newRole })) setWho('')
   }
-  // An address typed and not sent would be lost on the way out: say so, and leave the cursor in it.
+  // An address typed and not sent, or a team's role picked and not added, would be lost on the way out: say so, and go there.
   function leave() {
-    if (!who.trim()) { onClose(); return }
-    setUnsent(true)
-    whoField.current?.focus()
+    const address = Boolean(who.trim())
+    const forTeam = Boolean(teamPicked && team && !teamGrant && options.length)
+    setUnsent(address)
+    setTeamUnsent(forTeam)
+    if (address) whoField.current?.focus()
+    else if (forTeam) teamButton.current?.focus()
+    else onClose()
   }
   const rows = grants ? accessRows({ drive, grants }) : []
   const link = linkGrant(grants)
@@ -138,8 +147,10 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
             <Divider />
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
               <Typography sx={{ flex: '1 1 220px' }}>{teamGrant ? `Everyone in ${team.name} has access` : `Give everyone in ${team.name} access`}</Typography>
-              {!teamGrant && <RoleSelect value={teamRole} options={options} onChange={setTeamRole} label="Role for the team" disabled={busy} />}
-              {!teamGrant && <Button variant="outlined" disabled={busy} onClick={() => share({ orgId: team.orgId, role: teamRole })}>Add team</Button>}
+              {!teamGrant && <RoleSelect value={teamRole} options={options} onChange={(next) => { setTeamRole(next); setTeamPicked(true); setTeamUnsent(false) }} label="Role for the team" disabled={busy} />}
+              {!teamGrant && <Button ref={teamButton} variant="outlined" disabled={busy} onClick={async () => { if (await share({ orgId: team.orgId, role: teamRole })) clearTeam() }}>Add team</Button>}
+              {!teamGrant && teamPicked && <Button disabled={busy} onClick={clearTeam}>Clear</Button>}
+              {teamUnsent && <Typography role="alert" color="error" variant="body2" sx={{ flexBasis: '100%' }}>Add the team first, or clear the choice.</Typography>}
             </Box>
           </>
         )}
@@ -170,7 +181,7 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
         )}
         {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
       </DialogContent>
-      <DialogActions><Button onClick={leave} disabled={busy}>Done</Button></DialogActions>
+      <DialogActions><Button onClick={() => { ignoreHeldEnter(window); leave() }} disabled={busy}>Done</Button></DialogActions>
     </Dialog>
   )
 }

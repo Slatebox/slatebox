@@ -17,6 +17,9 @@ export function addressWords(reach) {
   return [`Its address opens only for ${who}.`, linkWords(reach)].filter(Boolean).join(' ')
 }
 
+/** The private choice's own name, for someone in a team: people of the slate's project open it too. */
+export const privateTitle = (reach) => (reach?.people ? 'People you add and the project' : 'Only people you add')
+
 /**
  * @param {object} asked
  * @param {object|null|undefined|'failed'} asked.reach  slateAccess.projectReach's answer; undefined while it is asked

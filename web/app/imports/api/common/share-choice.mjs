@@ -13,6 +13,7 @@ export const CHOICE_WORDS = Object.freeze({
   discard: 'Discard',
   applying: 'Applying…',
   offline: "You're offline, so this can't be applied now.",
+  viewComments: 'People who can view can also read the comments.',
 })
 
 /** Under Unlisted and Public: what the slate's link gives now, as it is stored; null where there is none. */
@@ -31,6 +32,22 @@ export function openChoice({ choice, visibility, permission }) {
   if (!choice?.type || !choice.permission) return null
   const make = choice.type !== visibility
   return make || choice.permission !== permission ? { type: choice.type, permission: choice.permission, make } : null
+}
+
+/**
+ * Enter held down on a button that closes the window: the focus goes back to what opened it, and the repeats of the same
+ * press would open it again. They count for nothing until the next press (or the key is let go).
+ */
+export function ignoreHeldEnter(win) {
+  const stop = () => { win.removeEventListener('keydown', down, true); win.removeEventListener('keyup', stop, true) }
+  function down(event) {
+    if (event.key !== 'Enter' || !event.repeat) { stop(); return }
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  win.addEventListener('keydown', down, true)
+  win.addEventListener('keyup', stop, true)
+  return stop
 }
 
 /** The button that applies a level: it says what it does. */

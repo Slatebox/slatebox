@@ -11,7 +11,7 @@ import {
 import { SIDE_STEPS, STEPS, TEAMMATE_REASONS, TEAMMATE_STEPS, TEAMMATE_STEP_LABELS, teammateReasonKind } from '../web/app/imports/api/common/growth.mjs'
 import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
 import { SEND_LABEL, canSendLink, sendLink } from '../web/app/imports/api/client/send-link.mjs'
-import { privateWords } from '../web/app/imports/api/common/private-words.mjs'
+import { privateTitle, privateWords } from '../web/app/imports/api/common/private-words.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const ready = { own: true, private: true, notes: 7, baseNotes: 5, sinceMs: TEAMMATE_MIN_MS }
@@ -265,9 +265,11 @@ test('the Share dialog says who can open it in plain words, and a shared link ne
   for (const banned of ['· current', 'Define team access', 'no team members defined', 'Waiting for your team', 'Start building your team now']) {
     assert.ok(!sharing.includes(banned), `no "${banned}" in the Share dialog`)
   }
-  assert.match(sharing, /'Only people you add \(chosen\)' : 'Only people you add'/)
+  assert.match(sharing, /`\$\{privateTitle\(reach\)\} \(chosen\)` : privateTitle\(reach\)/)
+  assert.equal(privateTitle(null), 'Only people you add')
+  assert.equal(privateTitle({ people: true }), 'People you add and the project')
   // the team's sentence, from private-words.mjs, under the choice
-  assert.match(sharing, /'Only people you add'\}\s+secondary=\{privateSays\}/)
+  assert.match(sharing, /privateTitle\(reach\)\}\s+secondary=\{privateSays\}/)
   assert.equal(privateWords({ reach: null, team: true }).who, 'Choose who on your team can open it')
   assert.match(sharing, /No one on your team yet\./)
   assert.match(sharing, />\s*Invite someone\s*</)

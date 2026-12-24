@@ -58,8 +58,8 @@ import { TEAM_SOURCE, TEAM_START_WORDS, readTeamRequest, teamStartDue } from '..
 import { growthOn, privacySignal } from '../../../api/common/growth.mjs'
 
 import { linkRoleLabel } from './link-roles.mjs'
-import { REACH_FAILED, addressWords, privateWords } from '../../../api/common/private-words.mjs'
-import { CHOICE_WORDS, applyWords, leaveStep, openChoice, storedLinkWords } from '../../../api/common/share-choice.mjs'
+import { REACH_FAILED, addressWords, privateTitle, privateWords } from '../../../api/common/private-words.mjs'
+import { CHOICE_WORDS, applyWords, ignoreHeldEnter, leaveStep, openChoice, storedLinkWords } from '../../../api/common/share-choice.mjs'
 import {
   isShareDialogOpen,
   shareDialogAsk,
@@ -89,7 +89,7 @@ function useClassroomHint(slateId, open) {
 
 // choice: the picked level that isn't stored yet (share-choice.mjs), kept by the window: leaving it asks. The link, its
 // Copy and the line under Unlisted or Public stay what is stored; a level that changes keeps the same link.
-function LinkSettings({ type, active, grant, currentPermission, busy, configure, shareId, slateName = '', choice, setChoice, draft, onDraft }) {
+function LinkSettings({ type, active, grant, currentPermission, busy, configure, shareId, slateName = '', choice, setChoice, held, draft, onDraft }) {
   const [copyState, setCopyState] = useState('')
   const urlField = React.useRef(null)
   const permission = choice?.type === type ? choice.permission : currentPermission
@@ -108,7 +108,7 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
     }
   }
   return <Box sx={{ display: 'grid', gap: 1.5, justifyItems: 'start' }}>
-    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', maxWidth: '100%' }}>
       Link permission{' '}
       <Select size="small" disabled={busy} value={permission} inputProps={{ 'aria-label': 'Link permission' }}
         onChange={event => setChoice({ type, permission: event.target.value })}>
@@ -116,7 +116,9 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
           <MenuItem key={item.id} value={item.id}>{linkRoleLabel(item.id, item.description)}</MenuItem>)}
       </Select>
     </Box>
-    {picked && <Button variant="contained" disabled={busy} data-share-apply="" onClick={() => configure(type, permission, 'dialog-link')}>{applyWords({ type, make: !(active && url) })}</Button>}
+    {permission === CONSTANTS.slateAccessPermissions.read.id && <Typography variant="body2" color="text.secondary" data-share-view-comments="">{CHOICE_WORDS.viewComments}</Typography>}
+    {/* while the window is held, the same button stands at its foot, and only there */}
+    {picked && !held && <Button variant="contained" disabled={busy} sx={GRAYED} data-share-apply="" onClick={() => configure(type, permission, 'dialog-link')}>{applyWords({ type, make: !(active && url) })}</Button>}
     {url && <>
       <Box component="input" ref={urlField} aria-label="Invitation link" readOnly value={url}
         sx={{ width: '100%', boxSizing: 'border-box', color: 'text.primary', bgcolor: 'background.paper',
@@ -137,11 +139,19 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
 
 const HELD_PAUSE_MS = 600
 
+// A button grayed while a change is on its way still says what it does: its words stay readable (4.5:1 and more).
+const GRAYED = { '&.Mui-disabled': { color: 'text.primary' } }
+// The four ways to share: each name on one line, also on a phone.
+const WAY = { px: { xs: 0, sm: 2 }, '& .MuiListItemIcon-root': { minWidth: { xs: 32, sm: 56 } } }
+
 // On a phone the sheet fills the screen, inside the safe area, with thumb-sized controls (phoneView.mjs).
 const PHONE_SHEET = {
   pt: 'env(safe-area-inset-top)', pb: 'env(safe-area-inset-bottom)', pl: 'env(safe-area-inset-left)', pr: 'env(safe-area-inset-right)',
   '& .MuiButton-root, & .MuiAccordionSummary-root, & .MuiSelect-select, & .MuiRadio-root': { minHeight: 44 },
   '& .MuiSelect-select': { display: 'flex', alignItems: 'center' },
+  // narrower sides: "People you add and the project (chosen)" stands on one line at 390 px
+  '& .MuiDialogTitle-root, & .MuiDialogContent-root, & .MuiDialogActions-root': { px: 2 },
+  '& .MuiAccordionSummary-root, & .MuiAccordionDetails-root': { px: 1.5 },
 }
 
 export default function SlateSharing({ slate }) {
@@ -158,6 +168,10 @@ export default function SlateSharing({ slate }) {
   const [openShareDialog, setOpenShareDialog] = useAtom(isShareDialogOpen)
   const [, setSlatePrivacy] = useAtom(slatePrivacy)
   const slateId = slate?.options?.id
+  // the header's word follows what is stored, wherever the link was made: here, in the chat or on another device
+  useEffect(() => {
+    if (visibility) setSlatePrivacy({ isPublic: visibility === 'public', isPrivate: visibility === 'private', isUnlisted: visibility === 'unlisted' })
+  }, [slateId, visibility])
   const [recipients, setRecipients] = useState(null)
   const [recipientError, setRecipientError] = useState(false)
   useEffect(() => {
@@ -241,6 +255,16 @@ export default function SlateSharing({ slate }) {
   const applyButton = React.useRef(null)
   const heldAt = React.useRef(0)
   useEffect(() => { if (holding) applyButton.current?.focus() }, [holding])
+  // a button that was grayed or went away while a change was saved lets go of the focus: the window's own button has it then
+  const doneButton = React.useRef(null)
+  const wasSaving = React.useRef(false)
+  useEffect(() => {
+    const over = wasSaving.current && !savingLink
+    wasSaving.current = savingLink
+    if (!over || !openShareDialog) return
+    const at = document.activeElement
+    if (!at || at === document.body || at.matches('[role="dialog"], [role="presentation"], [tabindex="-1"]')) (applyButton.current || doneButton.current)?.focus()
+  }, [savingLink])
   // source: which control asked (growth.mjs SHARE_SOURCES), counted with a first share
   async function configureLink(type, nextPermission = permission, source = null) {
     if (sending.current) return
@@ -358,6 +382,7 @@ export default function SlateSharing({ slate }) {
 
   // Every way out of the window, or into another part of it (to): what is picked and not applied is applied, or said.
   const leave = (how, to = null) => {
+    if (how === 'done') ignoreHeldEnter(window)
     const step = leaveStep({ how, choice: unapplied, safety: safetyOpen, saving: savingLink || savingMember || savingCopy })
     if (step === 'wait') return
     if (step === 'hold') { if (how === 'done') heldAt.current = Date.now(); setLinkError(''); setHeld({ to }) }
@@ -503,12 +528,12 @@ export default function SlateSharing({ slate }) {
               id={`${panelId}-private-header`}
             >
               <List dense>
-                <ListItem>
+                <ListItem sx={WAY}>
                   <ListItemIcon>
                     <VpnKeyIcon />
                   </ListItemIcon>
                   <ListItemText
-                    primary={visibility === 'private' ? 'Only people you add (chosen)' : 'Only people you add'}
+                    primary={visibility === 'private' ? `${privateTitle(reach)} (chosen)` : privateTitle(reach)}
                     secondary={privateSays}
                   />
                 </ListItem>
@@ -632,7 +657,7 @@ export default function SlateSharing({ slate }) {
               id={`${panelId}-private-header`}
             >
               <List dense>
-                <ListItem>
+                <ListItem sx={WAY}>
                   <ListItemIcon>
                     <HttpsIcon />
                   </ListItemIcon>
@@ -657,7 +682,7 @@ export default function SlateSharing({ slate }) {
             id={`${panelId}-unlisted-header`}
           >
             <List dense>
-              <ListItem>
+              <ListItem sx={WAY}>
                 <ListItemIcon>
                   <InsertLinkIcon />
                 </ListItemIcon>
@@ -671,7 +696,7 @@ export default function SlateSharing({ slate }) {
           <AccordionDetails>
             {expandedPanel === 'unlisted' && <LinkSettings type="unlisted" active={visibility === 'unlisted'} grant={link} shareId={slate?.shareId} slateName={slate?.options?.name || ''}
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink}
-              choice={choice} setChoice={setChoice} draft={draft} onDraft={setSafetyOpen} />}
+              choice={choice} setChoice={setChoice} held={holding} draft={draft} onDraft={setSafetyOpen} />}
           </AccordionDetails>
         </Accordion>
         <Accordion
@@ -685,7 +710,7 @@ export default function SlateSharing({ slate }) {
             id={`${panelId}-public-header`}
           >
             <List dense>
-              <ListItem>
+              <ListItem sx={WAY}>
                 <ListItemIcon>
                   <PublicIcon />
                 </ListItemIcon>
@@ -699,7 +724,7 @@ export default function SlateSharing({ slate }) {
           <AccordionDetails>
             {expandedPanel === 'public' && <LinkSettings type="public" active={visibility === 'public'} grant={link} slateName={slate?.options?.name || ''}
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink}
-              choice={choice} setChoice={setChoice} draft={draft} onDraft={setSafetyOpen} />}
+              choice={choice} setChoice={setChoice} held={holding} draft={draft} onDraft={setSafetyOpen} />}
             {expandedPanel === 'public' && visibility === 'public' && <Box sx={{ mt: 1.5 }}>
               <FormControlLabel data-share-allow-copy=""
                 control={<Switch checked={copyShown} disabled={savingCopy} onChange={(event) => changeCopy(event.target.checked)} />}
@@ -752,18 +777,19 @@ export default function SlateSharing({ slate }) {
           </Typography>
           <Button variant="outlined" sx={{ ml: 'auto', px: { xs: 1.5, sm: 2 } }} disabled={savingLink} data-share-held-discard="" onClick={discardOpen}>{CHOICE_WORDS.discard}</Button>
           {/* it stands where Done stood: the second press of a double one on Done is not a yes to "Make public" */}
-          <Button ref={applyButton} variant="contained" sx={{ px: { xs: 1.5, sm: 2 } }} disabled={savingLink} data-share-held-apply=""
+          <Button ref={applyButton} variant="contained" sx={{ px: { xs: 1.5, sm: 2 }, ...GRAYED }} disabled={savingLink} data-share-held-apply=""
             onKeyDown={(event) => { if (event.repeat) event.preventDefault() }} // an Enter still held down from Done is no press here
-            onClick={() => { if (Date.now() - heldAt.current > HELD_PAUSE_MS) applyOpen(held.to) }}>
+            onClick={() => { if (Date.now() - heldAt.current > HELD_PAUSE_MS) { ignoreHeldEnter(window); applyOpen(held.to) } }}>
             {savingLink ? CHOICE_WORDS.applying : unapplied ? applyWords(unapplied) : 'Apply'}
           </Button>
         </Box>}
         {!holding && <Button
+          ref={doneButton}
           variant="contained"
           color="primary"
           disabled={savingLink || savingMember}
           onClick={() => leave('done')}
-          sx={{ ml: 'auto' }}
+          sx={{ ml: 'auto', ...GRAYED }}
         >
           {savingLink ? CHOICE_WORDS.applying : 'Done'}
         </Button>}

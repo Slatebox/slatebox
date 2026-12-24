@@ -253,6 +253,67 @@ test('an Enter held down from Done is no press on the main button, however long;
   assert.deepEqual([levels(), open()], [[], true])
 })
 
+test('Enter held down on Done with a new level for a link that exists: applied once, the window closes, and what opened it is not pressed again', async () => {
+  await show(); await pick('Can view')
+  const opener = win.document.body.appendChild(win.document.createElement('button'))
+  let opened = 0
+  // as a browser does: Enter presses the button it is on, held down again and again, unless the key press was refused
+  const enter = async (element, repeat) => {
+    const event = new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat })
+    await act(async () => { if (element.dispatchEvent(event)) element.click() }); await settle()
+  }
+  opener.addEventListener('click', () => { opened += 1 })
+  await enter(button('Done'), false)
+  assert.deepEqual([levels(), open()], [['unlisted READ'], false])
+  await enter(opener, true); await enter(opener, true)
+  assert.equal(opened, 0, 'the same press')
+  opener.dispatchEvent(new win.KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))
+  await enter(opener, false)
+  assert.equal(opened, 1, 'a new press')
+  opener.remove()
+})
+
+test('Enter held down on Done with Public picked for a slate that has a link: nobody more gets in', async () => {
+  await show()
+  await press([...box().querySelectorAll('button')].find((one) => /^Public/.test(one.textContent)))
+  await pick('Can edit')
+  const enter = async (element, repeat) => {
+    const event = new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat })
+    await act(async () => { if (element.dispatchEvent(event)) element.click() }); await settle(150)
+  }
+  await enter(button('Done'), false)
+  for (let i = 0; i < 6; i += 1) await enter(win.document.activeElement, true) // past the pause for a double press
+  assert.deepEqual([levels(), open()], [[], true])
+  assert.equal(win.document.activeElement.textContent, 'Make public')
+})
+
+test('while the window is held there is one button that applies, at its foot; saved, the focus is on a button', async () => {
+  await show({}, [])
+  await press([...box().querySelectorAll('button')].find((one) => /^Public/.test(one.textContent)))
+  await pick('Can edit')
+  const count = () => [...box().querySelectorAll('button')].filter((one) => one.textContent === 'Make public').length
+  assert.deepEqual([count(), Boolean(held())], [1, false])
+  await escape()
+  assert.deepEqual([count(), Boolean(held())], [1, true])
+  await apply()
+  assert.deepEqual([levels(), open(), win.document.activeElement.textContent], [['public EDIT'], true, 'Done'])
+})
+
+test('under "Can view" it says that comments can be read too, also while it is only picked; under the others not', async () => {
+  await show()
+  const line = () => box().querySelector('[data-share-view-comments]')?.textContent ?? null
+  assert.equal(line(), null)
+  await pick('Can view')
+  assert.equal(line(), 'People who can view can also read the comments.')
+})
+
+test("the header's word follows what is stored, wherever the link was made", async () => {
+  await show({}, [])
+  assert.deepEqual(store.get(slatePrivacy), { isPublic: false, isPrivate: true, isUnlisted: false })
+  await act(async () => set({ isUnlisted: true }, [link('EDIT')])); await settle() // in the chat, or on another device
+  assert.deepEqual(store.get(slatePrivacy), { isPublic: false, isPrivate: false, isUnlisted: true })
+})
+
 test('Esc, then the main button at once: it applies, without a pause', async () => {
   await show(); await pick('Can view'); await escape()
   await press(held().querySelector('[data-share-held-apply]'))
@@ -337,4 +398,37 @@ test('a private slate: nothing is said about who can open it before the people o
   await act(async () => set({}, rows))
   assert.match(box().textContent, /Only you and people you add\./)
   assert.doesNotMatch(box().textContent, /Keep this slate to yourself/)
+})
+
+test("a project's Share window: a role picked for the team and not added is not lost either, and it can be cleared", async () => {
+  const { default: ProjectShareDialog } = await import('../web/app/imports/ui/components/projects/ProjectShareDialog.jsx')
+  let closed = 0
+  const user = globalThis.__paySheetTest.user
+  globalThis.__paySheetTest.user = () => ({ ...user(), orgId: 'o1' })
+  globalThis.__paySheetTest.rows = { ...globalThis.__paySheetTest.rows, organizations: [{ _id: 'o1', name: 'Garden club' }] }
+  await act(async () => root.unmount())
+  root = createRoot(win.document.getElementById('root'))
+  await act(async () => root.render(React.createElement(Provider, { store }, React.createElement(ProjectShareDialog, { open: true, drive: { _id: 'p1', name: 'Field school' }, role: 'owner', onClose: () => { closed += 1 } }))))
+  await settle()
+  const words = /Add the team first, or clear the choice\./
+  const choose = async (role) => {
+    const field = box().querySelector('[aria-label="Role for the team"]').closest('.MuiInputBase-root').querySelector('[role="combobox"]')
+    await act(async () => { field.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true, button: 0 })) })
+    await press([...win.document.querySelectorAll('[role="option"]')].find((one) => one.getAttribute('data-value') === role))
+  }
+  for (const way of [() => press(button('Done')), escape, outside]) {
+    await choose('editor'); await way()
+    assert.equal(closed, 0)
+    assert.match(box().textContent, words)
+    assert.equal(win.document.activeElement.textContent, 'Add team')
+    await press(button('Clear'))
+    assert.doesNotMatch(box().textContent, words)
+  }
+  await press(button('Done'))
+  assert.equal(closed, 1, 'cleared: it closes at once')
+  await choose('editor'); await press(button('Add team'))
+  assert.deepEqual(world.calls.filter(({ name }) => name === 'projects.share').map(({ orgId, role }) => `${orgId} ${role}`), ['o1 editor'])
+  await press(button('Done'))
+  assert.equal(closed, 2, 'added: it closes at once')
+  globalThis.__paySheetTest.user = user
 })
