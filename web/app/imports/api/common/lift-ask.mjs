@@ -16,6 +16,8 @@ const HAS_3D = re(String.raw`\b${D3}\b`)
 /** 3D as a thing, not a way of showing: "3D models", "our 3D printer". */
 const THING = re(String.raw`\b${D3}[- ]+(?:print\w*|model\w*|assets?|files?|scan\w*|render\w*|game\w*|art|artists?|animat\w*|design\w*|tools?|software|engine\w*|graphics?|shapes?|objects?|parts?|movies?|films?|glasses|tv|cad|roadmap|team|product\w*|studio|world|maps?|charts?|viewers?|sensors?|cameras?)\b`)
 const IN_3D = re(String.raw`\bin\s+(?:full\s+)?${D3}(?:\s+(?:mode|view))?\b`)
+/** "turn 3D off", "3D view off please": the off after the 3D. */
+const D3_OFF = re(String.raw`\b${D3}(?:\s+(?:mode|view|scenes?|steps?))?\s+(?:back\s+)?off\b(?!-)`)
 /** What follows is a topic: the words after it are not about how it is shown, unless they say "in 3D" at their end. */
 const TOPIC = /\b(?:about|on|for|covering|regarding|explaining|of)\s+(?!(?:step|slide)\b|it\b|this\b|all\b|every\b)/i
 const STEP = /\b(?:step|slide)\s+(?:number\s+)?(\d{1,3})\b/i
@@ -46,6 +48,7 @@ export function liftAsk(text) {
   const showing = !THING.test(told)
 
   if (/\b(?:flat|2[- ]?d)\b/i.test(told) && (/\b(?:present|make|show|play|put|turn|keep|go|back|leave|set)\b/i.test(told) || /^flat(?:\s+again)?[.!?]*$/i.test(told)) && !/\bflat\s+(?:design|icons?|rate|fee|colou?rs?|style|screw|roof|tax)/i.test(words)) return { want: 'off', ...at }
+  if (showing && D3_OFF.test(told)) return { want: 'off', ...at }
   if (showing && HAS_3D.test(told) && /\b(?:turn off|stop|without|remove|no more|not in|switch off|disable)\b/i.test(told)) return /\bmotion|movement|moving\b/i.test(told) ? { want: 'calm' } : { want: 'off', ...at }
   if (showing && HAS_3D.test(told) && (/\b(?:calm(?:er)?|gentl(?:e|er|y)|still|less motion|no (?:motion|movement|moving)|slow(?:er)?)\b/i.test(told))) return { want: 'calm' }
   if (/^(?:use\s+)?(?:calm motion|less motion)(?:\s+please)?[.!?]*$/i.test(words)) return { want: 'calm' }

@@ -25,6 +25,7 @@ const SAID = [
   ['take the layers apart on step 4', { want: 'on', step: 3, move: 'layers' }], ['follow the links on step 3', { want: 'on', step: 2, move: 'follow' }],
   ['hold up the part on step 2', { want: 'on', step: 1, move: 'hold' }], ['stand the notes up on step 3', { want: 'on', step: 2, move: 'stand' }],
   ['make it flat again', { want: 'off' }], ['present it flat', { want: 'off' }], ['make step 3 flat', { want: 'off', step: 2 }], ['turn off 3D', { want: 'off' }], ['stop the 3D', { want: 'off' }],
+  ['turn 3D off', { want: 'off' }], ['Turn the 3D off please', { want: 'off' }], ['switch 3D mode off', { want: 'off' }], ['3D off', { want: 'off' }], ['turn 3D off for step 2', { want: 'off', step: 1 }],
   ['calmer 3D', { want: 'calm' }], ['no motion in 3D', { want: 'calm' }],
   ['darker 3D lighting', { want: 'look', look: 'night' }], ['daylight', { want: 'look', look: 'day' }],
 ]
@@ -32,7 +33,7 @@ const TOPICS = [
   'a presentation about our 3D printer', 'our 3D printing roadmap', '3D models', '3D assets', '3D files', 'make a presentation about 3D models', 'make a presentation about 3D',
   'make a presentation on 3D printing for schools', 'draw a diagram of our 3D pipeline', 'export this as a 3D file', 'print this in 3D', 'a deck for our 3D design team',
   'show step 3', 'make a presentation', 'present this', 'next step', 'flat design principles', 'make a flat rate table', 'follow the links in the doc', 'light mode',
-  'make the background darker', 'present to everyone', 'show the layers of the cake', 'daylight saving time rules', 'make a presentation about flat earth', '', null,
+  'our 3D off-road game', 'make the background darker', 'present to everyone', 'show the layers of the cake', 'daylight saving time rules', 'make a presentation about flat earth', '', null,
 ]
 
 test('a style and 3D asked for together: a presentation is made with both; one alone is read as before', () => {
