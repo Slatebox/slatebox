@@ -18,7 +18,8 @@ import Switch from '@mui/material/Switch'
 import { Mention, MentionsInput } from 'react-mentions'
 import { MENTION_DEFAULTS } from './mention-defaults.mjs'
 import { mentionListStyle } from './mention-list-style.mjs'
-import { commentCall, commentOptions } from './comment-calls.mjs'
+import { commentCall, commentOptions, tryNames } from './comment-calls.mjs'
+import { newSaveName } from '../../api/common/slate-save-patch.mjs'
 import { draftKey, keepDraft, readDraft } from './comment-drafts.mjs'
 import { COMMENT_ACCOUNT_WORDS, commentReturn } from './comment-account.mjs'
 import { useSaveYourWork } from './saveYourWork'
@@ -80,13 +81,21 @@ export default function CommentDrawer({
   own = false,
   orgId,
   slateId,
-  nodeId,
+  nodeId: onNote,
+  // A comment being started: the place its bubble will have ({ x, y }). The bubble is on the slate once it is posted.
+  draft: starting = null,
+  onStarted,
   closeDrawer,
   open,
 }) {
+  // (a new comment's words are kept under a name of their own, whichever place it was started at)
+  const nodeId = starting ? 'new' : onNote
   const [message, setMessage] = useAtom(globalMessage)
   const [editableComment, setEditableComment] = React.useState(null)
   const [comment, setComment] = React.useState('')
+  const [posting, setPosting] = React.useState(false)
+  const tryName = React.useRef(null)
+  tryName.current ??= tryNames(newSaveName)
   const saveYourWork = useSaveYourWork()
   // Posting needs an account: a guest, or someone with no session, is asked to make one in the box's place.
   const user = useTracker(() => Meteor.user())
@@ -207,17 +216,37 @@ export default function CommentDrawer({
     if (answer.missed?.length) setMessage({ visible: true, text: notToldWords(answer.missed, text, Meteor.users.find({}).fetch()), severity: 'info' })
   }
 
+  // one press at a time: a second one while the first is on its way posts nothing more
+  const sending = React.useRef(false)
   const sendComment = async () => {
+    if (sending.current) return
+    sending.current = true
+    setPosting(true)
+    try { await postComment() } finally {
+      sending.current = false
+      setPosting(false)
+    }
+  }
+
+  const postComment = async () => {
     if (comment.trim() !== '') {
       // Posted on the server (comments.add): the slate's comment role decides, and "@Slatebox …"
       // asks the Slatebox agent there, the same as from the API, MCP or exec.
       const sent = comment
-      const done = await commentCall(comment$, 'comments.add', { shareId, noteId: nodeId, text: sent }, 'The comment could not be posted.')
+      const start$ = { call: (id, input) => Meteor.callAsync(id, input, ...commentOptions(id, projectKey, tryName.current(sent))), setMessage }
+      const done = starting
+        ? await commentCall(start$, 'comments.start', { shareId, x: starting.x, y: starting.y, text: sent }, 'The comment could not be posted.')
+        : await commentCall(comment$, 'comments.add', { shareId, noteId: nodeId, text: sent }, 'The comment could not be posted.')
       if (!done.ok) return
       // posted: only the words that were sent leave the box
       if (readDraft(draft) === sent) keepDraft(draft, '')
       setComment((now) => (now === sent ? '' : now))
       const posted = done.value
+      if (starting) {
+        // the same words said again later are another comment
+        tryName.current = null
+        onStarted?.(posted.noteId)
+      }
       const commId = posted.commentId
       const mentioned = mentionedIds(sent)
       if (posted.agentNote) setMessage({ visible: true, text: posted.agentNote, severity: 'info' })
@@ -265,9 +294,9 @@ export default function CommentDrawer({
     <StyledSwipeableDrawer
       anchor="right"
       open={mounted && Boolean(open)}
-      onClose={() => {
+      onClose={(_event, reason) => {
         if (closeDrawer) {
-          closeDrawer()
+          closeDrawer(reason)
         }
       }}
       onOpen={() => {}}
@@ -359,6 +388,8 @@ export default function CommentDrawer({
               <Button
                 variant="outlined"
                 color="secondary"
+                disabled={posting}
+                sx={{ minHeight: 44 }}
                 onClick={async () => sendComment()}
               >
                 Go

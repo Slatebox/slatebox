@@ -4,6 +4,8 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../../api/common/constants'
 import { SlateOperationRuns } from '../../api/common/models'
 import executeSlateOperations from '../../api/client/executeSlateOperations'
+import { drawBubble } from '../../api/client/drawBubble.mjs'
+import { bubbleOfPlan } from '../../api/common/comment-bubble.mjs'
 import { waitForRun } from '../../api/client/waitForRun.mjs'
 import { appliesToCanvas, askWhileOpen, runsSince } from '../../api/common/slate-operation-runs.mjs'
 import { exportForSave } from '../../api/client/saveSlateLite'
@@ -58,7 +60,9 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           // it back as an edit of its own over someone's later change.
           // A run this page's person caused (a Keep, an import) is a step of theirs, which they can undo;
           // anyone else's (an agent's, another page's) is not, and no undo of theirs takes it away.
-          const own = await isOwnRun(slate, run)
+          // A comment bubble someone started is nobody's step here: it goes when its comments do.
+          const bubble = bubbleOfPlan(run.plan)
+          const own = !bubble && await isOwnRun(slate, run)
           // The page as it is right before the drawing (not before that wait, which can take seconds: what the person
           // changed meanwhile is theirs to save), and of its settings only those the run's plan changes (an
           // infographic's record, a background), so a setting the person changes while it is drawn is still sent.
@@ -67,7 +71,7 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           const settingsBefore = slate.saveBase && settings.size ? exportForSave(slate).options || {} : null
           let drawing
           try {
-            drawing = executeSlateOperations({
+            drawing = bubble ? drawBubble(slate, bubble) : executeSlateOperations({
               as: own ? 'own' : 'others',
               slate,
               plan: run.plan,

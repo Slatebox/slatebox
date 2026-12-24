@@ -28,7 +28,7 @@ BoardsRow.what = 'Boards and starters'
  * waits (busy), and a tap already in the open sheet adds its note the moment the access lands, so nothing is made
  * while the room would not take it (launch check 2026-12-05: a phone's first note after Join to edit never went live).
  */
-export default function AddTools({ slate, onAdded, commentOnly = false, canComment = false, selectedNotes, onShapeNotes, onDraw, simple = false, holding = false }) {
+export default function AddTools({ slate, onAdded, commentOnly = false, canComment = false, selectedNotes, onShapeNotes, onDraw, simple = false, holding = false, onStartComment = null }) {
   const [open, setOpen] = React.useState(false)
   const [maker, setMaker] = React.useState(false)
   const [targets, setTargets] = React.useState([])
@@ -36,6 +36,11 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
   const button = React.useRef(null)
   const add = (shape) => {
     setOpen(false)
+    // someone who may only comment: the server puts the bubble on the slate once it is written (comments.start)
+    if (shape.key === 'comment' && onStartComment) {
+      onStartComment()
+      return
+    }
     if (holding) {
       setWaiting(shape)
       return

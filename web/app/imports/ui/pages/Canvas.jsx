@@ -227,7 +227,9 @@ import { mergeNoteLimits, roleNoteLimits } from '../../api/common/group-edit.mjs
 import { PHONE_CONNECT_COPY, connectNotes, connectableNote, phoneConnectStep } from '../common/phoneConnect.mjs'
 import { BOARD_SETTLING_LINE, PHONE_NOTE_LIMITS, phoneBannerSlate, phoneCanvasMode, phoneOpensWelcome, phoneStartsEditing, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
 import PhoneModeButton from '../components/PhoneModeButton'
-import addNote from '../components/node/addNote'
+import addNote, { bubblePlace } from '../components/node/addNote'
+import { showDraftBubble, watchBubbles } from '../common/bubble-press.mjs'
+import { BUBBLE_COLOR, BUBBLE_PATH, mayStartComments } from '../../api/common/comment-bubble.mjs'
 import { useNoteOnDoubleClick } from '../common/newNote.mjs'
 import '../common/main.css'
 import { noteSelection } from '../../api/common/chat-selection.mjs'
@@ -314,6 +316,8 @@ export function visibleCanvasArea(slate, area) {
 // changes it; Stop updating gives it back.
 // ?note=: the wait after the slate is drawn, so the engine's fit (and the trail's arrival) land first
 const NOTE_FOCUS_DELAY_MS = 450
+// how soon after a press opened the comments another press still belongs to it
+const DOUBLE_PRESS_MS = 700
 const MAINTAINED_NOTE = Object.freeze({ canMove: false, canDelete: false, canEditText: false, canResize: false, canRotate: false })
 
 // The facilitation bars' box (dot voting and its timer, a private round of ideas), at the top of the canvas: 12 px down,
@@ -719,9 +723,14 @@ export default function Canvas() {
     if (!rights.canComment) setArrival(null)
     setCommentDrawer((was) => (was.open ? { ...was, ...rights } : was))
   }
-  function openComments(node) {
+  // node: the bubble whose comments open; draft: the place of a comment being started ({ x, y }), whose bubble the server
+  // puts on the slate once it is posted. (A press asks commentsHidden first; a thread's own address opens, and says why it is empty.)
+  function openComments(node, draft = null) {
+    const openedAt = performance.now()
     setCommentDrawer({
-      nodeId: node.options.id,
+      nodeId: node?.options.id ?? null,
+      draft,
+      onStarted: (nodeId) => setCommentDrawer((was) => (was.open && was.draft ? { ...was, nodeId, draft: null } : was)),
       slateId: slate.current.options.id,
       shareId: slate.current.shareId,
       // Readers read; the comment role (or edit) posts and resolves, on a phone in view mode too. The server checks it too.
@@ -733,10 +742,13 @@ export default function Canvas() {
       slateName: slate.current.options.name,
       orgId: slateOrgId.current,
       open: true,
-      closeDrawer: () => {
+      closeDrawer: (reason) => {
+        // the second press of a double click falls beside the drawer the first one opened
+        if (reason === 'backdropClick' && performance.now() - openedAt < DOUBLE_PRESS_MS) return
         setCommentDrawer({
           open: false,
           nodeId: null,
+          draft: null,
           slateId: null,
           slateName: null,
         })
@@ -744,6 +756,14 @@ export default function Canvas() {
     })
   }
 
+  const openCommentsNow = React.useRef(openComments)
+  openCommentsNow.current = openComments
+  // "Comment" for someone who may comment and not edit: written first, on a bubble that is only a mark on this page.
+  const startComment = () => { if (slate.current) openComments(null, bubblePlace(slate.current)) }
+  const commentDraft = commentDrawerOpts.open ? commentDrawerOpts.draft : null
+  React.useEffect(() => (commentDraft
+    ? showDraftBubble(slate.current?.v2?.canvas, { ...commentDraft, path: BUBBLE_PATH, color: BUBBLE_COLOR })
+    : undefined), [commentDraft])
   function contextuallySetSlate({ userId, orgId, shareId }) {
     const exportSlate = JSON.parse(slate.current.exportJSON())
     exportSlate.userId = userId
@@ -2155,13 +2175,14 @@ export default function Canvas() {
   const bannerOfferEdit = bannerSlate ? bannerSlate.offerEdit : null
   React.useEffect(() => { setPhoneViewSlate(bannerOfferEdit === null ? null : { offerEdit: bannerOfferEdit }) }, [bannerOfferEdit])
   React.useEffect(() => () => setPhoneViewSlate(null), [])
-  // In view mode a commenter (the comment role, or an editor in a team, as "+ Add" offers it) still adds a
+  // In view mode a commenter (the comment role, or an editor with an account, as "+ Add" offers it) still adds a
   // comment: the comment note, its thread open in the drawer, as "+ Add" makes it.
   // (offerEdit: a phone in view mode, for someone the sharing lets comment or edit.)
   const viewComment = Boolean(phoneMode.offerEdit && boardLoaded && !asEmbed && !creativeKind && Meteor.userId() &&
-    (accessLevel.current.isCommentOnly || Meteor.user()?.orgId))
+    (accessLevel.current.isCommentOnly || mayStartComments(Meteor.user())))
   const addViewComment = () => {
     if (!slate.current) return
+    if (accessLevel.current.isCommentOnly) { startComment(); return }
     handleNodeCreated(addNote(slate.current, { key: 'comment' }))
   }
   // Agent chat works in view mode too (the owner, 2026-12-01): what it proposes is kept through the conversation.
@@ -2186,6 +2207,20 @@ export default function Canvas() {
   useMinimapWhenNeeded(boardLoaded && !creativeKind && !asEmbed ? slate.current?.v2 : null, canvasRef.current, boardLoaded && !creativeKind && !asEmbed)
   // A double-click on empty canvas makes the note Add a note makes, open for typing.
   useNoteOnDoubleClick(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId)
+  // One press, a tap or Enter on a bubble opens its comments, for everybody who may read them (bubble-press.mjs).
+  const canvasTool = React.useRef(false)
+  canvasTool.current = Boolean(drawingLine || inkTool || phoneConnect)
+  React.useEffect(() => {
+    const container = document.getElementById(containerId)
+    if (!container || asEmbed) return undefined
+    const bubble = (node) => (node?.options?.isComment ? node : null)
+    return watchBubbles(container, {
+      bubbleOf: (nodeId) => bubble(slate.current?.v2?.getNode?.(nodeId)),
+      may: () => Boolean(slate.current) && !commentsHidden.current && !canvasTool.current,
+      selected: () => { const chosen = slate.current?.v2?.getSelectedNodes?.() ?? []; return chosen.length === 1 ? bubble(chosen[0]) : null },
+      open: (node) => openCommentsNow.current(node),
+    })
+  }, [boardLoaded, id])
   // Nested-slate navigation: the trail above this slate and the slates it links to (SlateTrail.jsx).
   const trailOn = Boolean(boardLoaded && !creativeKind && !asEmbed && !overlayKind && slate.current?.v2)
   trailOnRef.current = trailOn
@@ -2477,7 +2512,7 @@ export default function Canvas() {
     const tapped = slate.current?.v2?.getNode?.(selectionFrame.ids[0])
     if (!tapped?.options?.isComment) return
     slate.current.v2.clearSelection?.()
-    openComments(tapped)
+    if (!commentsHidden.current) openComments(tapped)
   }, [phoneView, selectionFrame])
   // Controls fixed to the canvas's corner (quick add) keep clear of the panel and the bar. The rows a
   // board docks under the canvas on a phone (its "View only" strip, Print / Export PDF) sit inside the
@@ -2807,7 +2842,7 @@ export default function Canvas() {
           <CanvasBottomBar conversation={canShowConversation} huddle={showHuddle} mode={phoneModeControl}
             comment={viewComment ? addViewComment : null}
             add={addInBar && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} selectedNotes={shapeableNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
-              canComment={Boolean(Meteor.user()?.orgId)} simple={onPhone} onDraw={onPhone ? null : () => setDrawAsked(true)} holding={holdAdd} /> : null} />}
+              canComment={mayStartComments(Meteor.user())} onStartComment={commentOnly ? startComment : null} simple={onPhone} onDraw={onPhone ? null : () => setDrawAsked(true)} holding={holdAdd} /> : null} />}
         </Guarded>
       </Grid>
       {overlayKind && <div style={{ position: 'fixed', inset: asEmbed ? '0' : '64px 0 0', zIndex: 2, display: 'flex', flexDirection: 'column', background: theme.palette.background.default }}>
@@ -2837,6 +2872,7 @@ export default function Canvas() {
             onShapeNotes={shapeNotes}
             isMU={accessLevel.current.isMU}
             commentAccessOnly={commentOnly}
+            onStartComment={commentOnly ? startComment : null}
             // Draw (the Pen) is in the + menu where the Pen can open: a board loaded, and edit access.
             onDraw={boardLoaded && !commentOnly && slate.current?.v2 ? () => setDrawAsked(true) : null}
           />

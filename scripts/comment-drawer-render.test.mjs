@@ -312,3 +312,40 @@ test('signing out forgets the words typed and not posted, in the tab too, and no
   assert.deepEqual(keys.map((key) => dom.window.sessionStorage.getItem(key)), [null, null, null])
   assert.equal(dom.window.sessionStorage.getItem('something-else'), 'stays')
 })
+
+test('a comment being started: refused, its words stay; posted, the drawer goes on with its bubble; one press is one comment', async () => {
+  world.me = { ...PEOPLE[0], orgId: 'org1' }
+  sessionStorage.clear()
+  const started = []
+  const starting = { nodeId: null, draft: { x: 12, y: 34 }, onStarted: (id) => started.push(id) }
+  const type = async (text) => {
+    const box = document.querySelector('textarea')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set.call(box, text)
+      box.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    })
+  }
+  const go = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Go')
+  await draw(starting)
+  await type('Start here')
+  world.calls = []
+  world.refuse = { 'comments.start': 'Your role on this slate does not include commenting.' }
+  await act(async () => go().click())
+  await wait(20)
+  assert.equal(document.querySelector('textarea').value, 'Start here')
+  assert.equal(store.get(globalMessage).text, world.refuse['comments.start'])
+  assert.deepEqual(started, [])
+  world.refuse = null
+  const answer = globalThis.__paySheetTest.call
+  globalThis.__paySheetTest.call = async (...args) => { const said = await answer(...args); return args[0] === 'comments.start' ? { commentId: 'k1', noteId: 'b1' } : said }
+  try {
+    await act(async () => { go().click(); go().click() })
+    await wait(20)
+  } finally { globalThis.__paySheetTest.call = answer }
+  const calls = world.calls.filter((c) => c.name === 'comments.start')
+  assert.deepEqual(calls.map((c) => c.args), Array(2).fill({ shareId: 'share1', x: 12, y: 34, text: 'Start here' }), 'the refused one, and one more')
+  assert.ok(calls[0].options.idempotencyKey)
+  assert.equal(calls[1].options.idempotencyKey, calls[0].options.idempotencyKey, 'the same words are the same try')
+  assert.deepEqual(started, ['b1'])
+  assert.equal(document.querySelector('textarea').value, '')
+})

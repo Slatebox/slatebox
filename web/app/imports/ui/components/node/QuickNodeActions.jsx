@@ -19,6 +19,7 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import defaultShapes from './defaultShapes'
 import addNote, { noteBase } from './addNote'
+import { mayStartComments } from '../../../api/common/comment-bubble.mjs'
 import { loadBoardsRows } from '../library/libraryBus'
 import ShapeMaker from '../shapes/ShapeMaker'
 import { lazyInside as lazy } from '../../common/guarded'
@@ -63,6 +64,7 @@ export default function QuickNodeActions({
   selectedNotes,
   onShapeNotes,
   onDraw,
+  onStartComment = null,
 }) {
 
   const [actionMenuOpen, setActionMenuOpen] = React.useState(false)
@@ -136,6 +138,11 @@ export default function QuickNodeActions({
       setActionMenuOpen(false)
       return
     }
+    // Someone who may only comment writes it first: the server puts the bubble on the slate (comments.start).
+    if (shape.key === 'comment' && onStartComment) {
+      onStartComment()
+      return
+    }
     const node = createNode(shape)
 
     // The new note is selected; its style bar is where it is styled.
@@ -160,7 +167,8 @@ export default function QuickNodeActions({
     },
   ]
 
-  if (Meteor.user()?.orgId) {
+  // Commenting needs an account, not a team.
+  if (mayStartComments(Meteor.user())) {
     customActions.push({
       key: 'comment',
       text: 'Comment',

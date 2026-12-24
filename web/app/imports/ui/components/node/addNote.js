@@ -5,6 +5,7 @@ import { Slatebox } from 'slateboxjs'
 import defaultShapes from './defaultShapes'
 import { dockNoteStyle, stickyNoteLook } from '../../common/noteStyle.mjs'
 import pathAtOrigin from './pathAtOrigin'
+import { BUBBLE_SIZE, bubbleOptions } from '../../../api/common/comment-bubble.mjs'
 import { freeSpot, noteBoxes } from './freeSpot.mjs'
 
 /**
@@ -32,6 +33,11 @@ export function visibleCenter(slate) {
   }
   const orient = slate?.getOrientation?.() ?? { left: 10000, top: 10000, width: 0, height: 0 }
   return { x: orient.left + orient.width / 2, y: orient.top + orient.height / 2 }
+}
+
+/** Where a new comment bubble goes: the middle of the view, or a free spot beside what is there. Its top left corner. */
+export function bubblePlace(slate) {
+  return freeSpot({ center: visibleCenter(slate), ...BUBBLE_SIZE, notes: noteBoxes(slate), view: visibleView(slate) })
 }
 
 /** The visible area in canvas coordinates (the canvas viewBox), or null. */
@@ -62,8 +68,6 @@ export default function addNote(slate, shape) {
   let { path } = shape
   if (shape.key === 'addText') {
     path = defaultShapes.find((s) => s.key === 'rect').path
-  } else if (shape.key === 'comment') {
-    path = `M 2.7402 0.25 C 1.3817 0.25 0.2805 1.155 0.2805 2.2714 c 0 0.5665 0.2836 1.0784 0.7404 1.4454 c -0.0232 0.3369 -0.175 0.7774 -0.8208 0.7262 c 0 0 0.9442 0.5851 1.7462 -0.2578 c 0.2491 0.0698 0.5162 0.1077 0.7941 0.1077 c 1.3586 0 2.4598 -0.905 2.4598 -2.0214 S 4.0987 0.25 2.7402 0.25 z`
   }
 
   let xPos = 0
@@ -162,18 +166,8 @@ export default function addNote(slate, shape) {
   } else if (shape.key === 'searchCustom') {
     nodeOpts = setDimens(`T${xPos + 10},${yPos}`)
   } else if (shape.key === 'comment') {
-    nodeOpts = setDimens(`T${xPos},${yPos}s8,8`)
-    nodeOpts.borderOpacity = 1
-    nodeOpts.isComment = true
-    nodeOpts.borderWidth = 1
-    nodeOpts.borderColor = '#000'
-    nodeOpts.borderStyle = '-'
-    nodeOpts.backgroundColor = '#B76C0D'
-    nodeOpts.foregroundColor = '#fff'
-    nodeOpts.textXAlign = 'middle'
-    nodeOpts.text = '?'
-    nodeOpts.fontSize = 20
-    nodeOpts.fontFamily = 'Bangers'
+    // the one look every comment bubble has, whoever starts it (comment-bubble.mjs)
+    nodeOpts = bubbleOptions({ x: xPos, y: yPos })
   } else if (shape.key === 'stickyNote') {
     // The default note's rounded shape and size, in sticky yellow, no border, the post-it shadow on;
     // as tall as the default note for the font size it copied from the last note.
