@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import Avatar from '@mui/material/Avatar'
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import Typography from '@mui/material/Typography'
-import { Link as RouterLink, useNavigate, useParams } from '../router'
+import { Link as RouterLink, useLocation, useNavigate, useParams } from '../router'
 import Link from '@mui/material/Link'
 import Container from '@mui/material/Container'
 import { useSetAtom } from 'jotai'
@@ -13,6 +13,7 @@ import TextField from '@mui/material/TextField'
 import promisify from '../../api/client/promisify'
 import CONSTANTS from '../../api/common/constants'
 import { isMember } from '../../api/common/account-kind.mjs'
+import { rememberLoginReturn } from '../../api/common/login-return.mjs'
 
 import { globalMessage } from '../jotai/atoms'
 import { useTheme } from '@mui/material/styles'
@@ -23,6 +24,8 @@ export default function RecoverPassword(props) {
   const history = useNavigate(props)
   const setMessage = useSetAtom(globalMessage)
   const { email } = useParams()
+  // the sign-in page this was opened from says where the person was going (Login.jsx, InstallAccount.jsx)
+  const { state } = useLocation()
   const [userEmail, setEmail] = React.useState(email)
   const [recoverySent, sentRecovery] = React.useState(false)
 
@@ -40,6 +43,8 @@ export default function RecoverPassword(props) {
       email: userEmail,
     })
     if (sent) {
+      // the new password leads there, for this address only
+      if (state?.back) rememberLoginReturn(globalThis.localStorage, state.back, Date.now(), userEmail)
       sentRecovery(true)
     } else {
       setMessage({

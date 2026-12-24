@@ -50,7 +50,7 @@ export default function ConfirmAddress({ kind }) {
   // the link acts once, also where React runs an effect twice
   const started = React.useRef(null)
 
-  const onward = () => navigate(Meteor.user()?.accountHold ? '/account-review' : recalledLoginReturn(window.localStorage, Date.now()), { replace: true })
+  const onward = () => navigate(Meteor.user()?.accountHold ? '/account-review' : recalledLoginReturn(window.localStorage, Date.now(), Meteor.user()), { replace: true })
   const attempt = async (fn) => {
     setBusy(true)
     setProblem('')

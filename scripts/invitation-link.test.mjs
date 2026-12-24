@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { accountKind } from '../web/app/imports/api/common/account-kind.mjs'
 import { INVITATIONS_PATH, invitationSignIn } from '../web/app/imports/api/common/invitation-link.mjs'
 import { loginDestination, recalledLoginReturn, rememberLoginReturn } from '../web/app/imports/api/common/login-return.mjs'
+import { INVITED_WELCOME } from '../web/app/imports/ui/common/accountCopy.mjs'
 
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 const searchOf = (path) => path.slice(path.indexOf('?'))
@@ -33,23 +34,89 @@ test('a member, a session still on its way, and any other visit to the team page
   for (const search of ['', '?new=1', '?pay=business', '?invitations=', '?invitations=2', '?ref=hn']) assert.equal(invitationSignIn(search, NOBODY), null, search)
 })
 
-test('after "Forgot password?" the new password leads back to the invitation, once; nothing else is let through', () => {
+// ---- the place remembered while a mail is on its way (a new password, a sign-in link) ----
+const browser = () => {
   const kept = new Map()
-  const storage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) }
-  rememberLoginReturn(storage, INVITATIONS_PATH, 1000)
-  assert.equal(recalledLoginReturn(storage, 2000), INVITATIONS_PATH)
-  assert.equal(recalledLoginReturn(storage, 2000), '/')
-  for (const other of [`${INVITATIONS_PATH}&next=//evil.example`, '/team?invitations=2', '//evil.example/team?invitations=1']) {
-    rememberLoginReturn(storage, other, 1000)
-    assert.equal(recalledLoginReturn(storage, 2000), '/', other)
+  return { kept, getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, String(value)), removeItem: (key) => kept.delete(key) }
+}
+const person = (address) => ({ emails: [{ address, verified: true }] })
+const MINUTE = 60 * 1000
+const T = 1_000_000_000
+
+test('after "Forgot password?" the new password leads back to the invitation: once, for half an hour, in this browser', () => {
+  const here = browser()
+  const remember = () => rememberLoginReturn(here, INVITATIONS_PATH, T, 'Dora@Example.com ')
+  remember()
+  assert.equal(recalledLoginReturn(browser(), T + MINUTE, person('dora@example.com')), '/', 'another browser')
+  assert.equal(recalledLoginReturn(here, T + MINUTE, person('dora@example.com')), INVITATIONS_PATH)
+  assert.equal(recalledLoginReturn(here, T + MINUTE, person('dora@example.com')), '/', 'once')
+  assert.equal(here.kept.size, 0, 'nothing is left behind')
+  for (const late of [30 * MINUTE, 60 * MINUTE, -MINUTE]) {
+    remember()
+    assert.equal(recalledLoginReturn(here, T + late, person('dora@example.com')), '/', `${late / MINUTE} minutes`)
   }
 })
 
-test('the pages do it: the team route asks, the sign-in page remembers, a guest may ask for a new password', () => {
+test('a second person at the same computer never lands on the first one\'s place', () => {
+  for (const place of [INVITATIONS_PATH, '/canvas/slate-of-dora', '/oauth/consent?request=0123456789abcdef0123456789abcdef']) {
+    const here = browser()
+    rememberLoginReturn(here, place, T, 'dora@example.com')
+    assert.ok(![...here.kept.values()].join().includes('dora@'), 'the address itself is not kept')
+    // (an account whose addresses are not on the page is nobody's either)
+    assert.equal(recalledLoginReturn(here, T + MINUTE, person('ben@example.com')), '/', place)
+    assert.equal(recalledLoginReturn(here, T + MINUTE, person('dora@example.com')), '/', 'and it is gone after that')
+    for (const nobody of [undefined, null, {}, { emails: [] }]) {
+      rememberLoginReturn(here, place, T, 'dora@example.com')
+      assert.equal(recalledLoginReturn(here, T + MINUTE, nobody), '/', place)
+    }
+    // signing in, or asking for a password with nowhere to go back to, forgets the first one's
+    rememberLoginReturn(here, place, T, 'dora@example.com')
+    rememberLoginReturn(here, '/', T + MINUTE, 'ben@example.com')
+    assert.equal(here.kept.size, 0, place)
+  }
+})
+
+test('only a place inside the app, checked when it is stored and again when it is used', () => {
+  const plain = ['//other.example', '/\\other.example', '\\\\other.example', 'https://other.example', 'https:other.example', 'javascript:alert(1)', 'data:text/html,x',
+    '//other.example/team?invitations=1', `${INVITATIONS_PATH}&next=//other.example`, `${INVITATIONS_PATH}\n`, ` ${INVITATIONS_PATH}`, '/team?invitations=2', '/team/../x',
+    '/canvas/x?next=//other.example', '/canvas//other.example', '/oauth/consent?request=0123456789abcdef0123456789abcdef&allow=1']
+  for (const one of plain.flatMap((bad) => [bad, encodeURIComponent(bad), encodeURI(bad), `/${encodeURIComponent(bad)}`, encodeURIComponent(encodeURIComponent(bad))])) {
+    const here = browser()
+    rememberLoginReturn(here, one, T, 'dora@example.com')
+    assert.equal(here.kept.size, 0, `stored: ${one}`)
+    // written there by something else than the app: a real entry's shape, with this place in it
+    rememberLoginReturn(here, INVITATIONS_PATH, T, 'dora@example.com')
+    for (const [key, value] of here.kept) here.kept.set(key, value.replace(INVITATIONS_PATH, () => one))
+    assert.equal(recalledLoginReturn(here, T + MINUTE, person('dora@example.com')), '/', `used: ${one}`)
+    assert.equal(loginDestination(new URLSearchParams({ to: one })), '/', `asked for: ${one}`)
+  }
+})
+
+test('back at an app\'s connection, the person is asked as before: only its buttons decide', () => {
+  const consent = read('imports/ui/pages/OAuthConsent.jsx')
+  assert.equal(consent.match(/methods\.oauth\.decide/g).length, 1)
+  assert.match(consent, /const answer = async \(allow\) => \{[\s\S]{0,200}?methods\.oauth\.decide/)
+  const uses = consent.match(/\banswer\(/g).length
+  assert.equal(consent.match(/onClick=\{\(\) => answer\((?:true|false)\)\}/g).length, uses, 'answered by a press, nowhere else')
+  // a link to update an app's access opens that same page
+  const developer = read('imports/ui/components/profile/DeveloperAccess.jsx')
+  assert.match(developer, /const \{ consentPath \} = await Meteor\.callAsync\(CONSTANTS\.methods\.oauth\.updateAccess,[\s\S]{0,120}?window\.location\.assign\(consentPath\)/)
+})
+
+test('the pages do it: the team route asks, the sign-in page says what waits, the mail\'s address goes with the place', () => {
   const routes = read('imports/ui/SBRoutes.jsx')
   assert.match(routes, /path="\/team"\n\s+element=\{<TeamRoute \/>\}/)
   const route = routes.slice(routes.indexOf('function TeamRoute()'), routes.indexOf('function AdminRoute('))
   assert.match(route, /const signIn = invitationSignIn\(search, kind\)\n\s+if \(signIn\) return <Navigate to=\{signIn\} replace \/>\n\s+return <PrivateRoute><Team \/><\/PrivateRoute>/)
-  assert.match(read('imports/ui/pages/Login.jsx'), /to="\/recover" size="small" data-auth="forgot"\n\s+onClick=\{\(\) => \{ if \(destination !== '\/'\) rememberLoginReturn\(localStorage, destination, Date\.now\(\)\) \}\}>Forgot password\?/)
-  assert.match(read('imports/ui/pages/RecoverPassword.jsx'), /if \(isMember\(Meteor\.user\(\)\)\) \{\n\s+history\('\/'\)/)
+  // it names neither the address nor the team, and nothing about an account
+  assert.equal(INVITED_WELCOME.lede, 'Sign in to see your invitation.')
+  const login = read('imports/ui/pages/Login.jsx')
+  assert.match(login, /query\.get\('to'\) === 'invitations' \? INVITED_WELCOME : greeting/)
+  assert.match(login, /to="\/recover" state=\{\{ back: destination \}\} size="small" data-auth="forgot">Forgot password\?/)
+  assert.match(login, /rememberLoginReturn\(localStorage, destination, Date\.now\(\), em\)/)
+  assert.match(login, /rememberLoginReturn\(globalThis\.localStorage, '\/', Date\.now\(\)\)\n\s+history\(destination\)/)
+  const recover = read('imports/ui/pages/RecoverPassword.jsx')
+  assert.match(recover, /if \(isMember\(Meteor\.user\(\)\)\) \{\n\s+history\('\/'\)/) // a guest may ask for their account's
+  assert.match(recover, /if \(sent\) \{\n[^\n]*\n\s+if \(state\?\.back\) rememberLoginReturn\(globalThis\.localStorage, state\.back, Date\.now\(\), userEmail\)/)
+  for (const page of ['ResetPassword', 'ConfirmAddress']) assert.match(read(`imports/ui/pages/${page}.jsx`), /recalledLoginReturn\(\w+\.localStorage, Date\.now\(\), Meteor\.user\(\)\)/, page)
 })

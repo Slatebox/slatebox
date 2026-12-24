@@ -21,7 +21,7 @@ import { providersKnown } from '../../api/client/social-signin'
 import { useSso } from '../sso/sso'
 import { SsoForAddress, SsoSignIn } from '../sso/sso-sign-in'
 import { loginReturn } from '../components/billing/pay/pay-url.mjs'
-import { loginWelcome, rememberSignedIn, signedInBefore } from '../common/accountCopy.mjs'
+import { INVITED_WELCOME, loginWelcome, rememberSignedIn, signedInBefore } from '../common/accountCopy.mjs'
 import { connectLoginWelcome } from '../../api/common/oauth-connect-copy.mjs'
 import PasskeySignIn from '../passkeys/PasskeySignIn'
 import SocialSignIn from '../social/SocialSignIn'
@@ -73,7 +73,8 @@ export default function Login() {
   // Opened from an MCP app's consent page (?oauth=<request id>): say what is being connected, "Connect Slatebox to
   // Claude" (the app's own name, from the request), instead of a plain welcome.
   const connecting = useConnectingApp(query.get('oauth'))
-  const welcome = connecting ? connectLoginWelcome(connecting) : greeting
+  const invited = query.get('to') === 'invitations' ? INVITED_WELCOME : greeting
+  const welcome = connecting ? connectLoginWelcome(connecting) : invited
   const sso = useSso()
   // No field takes focus on load on a touch device: a focused webauthn field raised iOS's passkey
   // sheet uninvited in the app's sign-in sheet (passkeys/passkey-request.mjs).
@@ -121,7 +122,7 @@ export default function Login() {
     e.preventDefault()
     const em = document.getElementById('email').value
     if (em) {
-      rememberLoginReturn(localStorage, destination, Date.now())
+      rememberLoginReturn(localStorage, destination, Date.now(), em)
       generateLoginToken(em)
     } else {
       setGlobalMessage({
@@ -136,6 +137,8 @@ export default function Login() {
   // A passkey sign-in (the button or the email field's autofill) lands where a password one does.
   const signedIn = async (token) => {
     rememberSignedIn(globalThis.localStorage)
+    // signed in and on the way there: a place remembered for a mail is not kept for whoever comes next
+    rememberLoginReturn(globalThis.localStorage, '/', Date.now())
     history(destination)
     setGlobalMessage({ visible: false })
     const text = await handOverGuest(token)
@@ -229,8 +232,7 @@ export default function Login() {
           </Button>
           <PasskeySignIn onSignedIn={passkeySignedIn} onError={passkeyFailed} />
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-            <Button sx={quiet} component={RouterLink} to="/recover" size="small" data-auth="forgot"
-              onClick={() => { if (destination !== '/') rememberLoginReturn(localStorage, destination, Date.now()) }}>Forgot password?</Button>
+            <Button sx={quiet} component={RouterLink} to="/recover" state={{ back: destination }} size="small" data-auth="forgot">Forgot password?</Button>
             <Button sx={quiet} type="button" size="small" onClick={oneTimeSignIn} data-auth="link">Email me a sign-in link</Button>
           </Box>
           </>}

@@ -50,7 +50,7 @@ export default function InstallAccount({ returnTo }) {
   }
   async function emailLink() {
     if (!email.trim()) { setNote({ text: 'Enter your email address and we’ll send you a sign-in link.', error: true }); return }
-    rememberLoginReturn(localStorage, returnTo, Date.now())
+    rememberLoginReturn(localStorage, returnTo, Date.now(), email)
     const sent = await Meteor.callAsync(CONSTANTS.methods.users.generateSpecialUseLoginToken, { email: email.trim(), asEmail: true }).catch(() => false)
     setNote(sent ? { text: 'Check your inbox: the link in our email signs you in and brings you back here.', error: false } : { text: 'We couldn’t send a sign-in link to that address. Check the email and try again.', error: true })
   }
@@ -65,7 +65,7 @@ export default function InstallAccount({ returnTo }) {
         <TextField size="small" label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'space-between' }}>
           <Button size="small" onClick={emailLink} disabled={Boolean(busy)}>Email me a sign-in link</Button>
-          <Button size="small" component={RouterLink} to="/recover" onClick={() => rememberLoginReturn(localStorage, returnTo, Date.now())}>Forgot password?</Button>
+          <Button size="small" component={RouterLink} to="/recover" state={{ back: returnTo }}>Forgot password?</Button>
         </Box>
         <Button type="submit" variant="outlined" disabled={Boolean(busy) || !email.trim() || !password} data-install-signin="">Sign in</Button>
       </Box>

@@ -165,10 +165,24 @@ export function deviceCodeFromQuery(query) {
   return DEVICE_CODE.test(shown) ? shown : null
 }
 
-export function rememberLoginReturn(storage, destination, now) {
+// Whose place it is, when it's remembered for one address (a sign-in link or a new password on its way there): a short
+// mark of the address, never the address itself. Only an account with that address is brought to the place.
+const FOR = `${KEY}.for`
+const markOf = (address) => {
+  let mark = 0x811c9dc5
+  for (const char of String(address).trim().toLowerCase()) mark = Math.imul(mark ^ char.codePointAt(0), 0x01000193) >>> 0
+  return mark.toString(36)
+}
+const fresh = (at, now) => now - at >= 0 && now - at < LIFETIME_MS
+
+/** address: the one a mail is on its way to, when this waits for that mail. '/' forgets what was remembered. */
+export function rememberLoginReturn(storage, destination, now, address) {
   try {
     storage.removeItem(KEY)
-    if (allowed(destination)) storage.setItem(KEY, `${destination}|${now}`)
+    storage.removeItem(FOR)
+    if (!allowed(destination)) return
+    if (address) storage.setItem(FOR, markOf(address))
+    storage.setItem(KEY, `${destination}|${now}`)
   } catch {
     // Storage blocked (a private window): the person goes home after signing in.
   }
@@ -184,17 +198,21 @@ export function withRememberedLink(destination, storage, now) {
     const saved = storage.getItem(KEY) || ''
     const cut = saved.lastIndexOf('|')
     const path = saved.slice(0, cut)
-    return path.startsWith(`${destination}?p=`) && SLATE_PAGE.test(path) && now - Number(saved.slice(cut + 1)) < LIFETIME_MS ? path : destination
+    return path.startsWith(`${destination}?p=`) && SLATE_PAGE.test(path) && fresh(Number(saved.slice(cut + 1)), now) ? path : destination
   } catch {
     return destination
   }
 }
 
-export function recalledLoginReturn(storage, now) {
+/** Where the person who just signed in goes, read once: user is their account, for a place that belongs to one address. */
+export function recalledLoginReturn(storage, now, user) {
   let saved = ''
+  let owner = null
   try {
     saved = storage.getItem(KEY) || ''
+    owner = storage.getItem(FOR)
     storage.removeItem(KEY)
+    storage.removeItem(FOR)
   } catch {
     // Storage blocked: nothing was remembered.
   }
@@ -203,7 +221,8 @@ export function recalledLoginReturn(storage, now) {
   const at = Number(saved.slice(cut + 1))
   // Before this module the key held a bare room id.
   const destination = ROOM.test(path) ? `/workshops?room=${path}` : path
-  return allowed(destination) && now - at < LIFETIME_MS ? destination : '/'
+  if (owner && !(user?.emails || []).some((entry) => entry?.address && markOf(entry.address) === owner)) return '/'
+  return allowed(destination) && fresh(at, now) ? destination : '/'
 }
 
 /**

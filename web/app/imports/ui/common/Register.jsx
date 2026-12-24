@@ -220,7 +220,7 @@ export default function Register({ user = null }) {
     // Made from the sign-in page's Create an account (SignUp.jsx): the query it came with, so any place it was going
     // (the pay sheet, a room, a device sign-in) survives; otherwise only a recipe setup or a consent page rides along.
     const backQuery = (back && getRegistrationDetails.loginQuery) || loginQueryFor(back)
-    if (backQuery) rememberLoginReturn(globalThis.localStorage, back, Date.now())
+    if (backQuery) rememberLoginReturn(globalThis.localStorage, back, Date.now(), email)
     const nextPath = await confirmService.show({
       theme,
       title: 'Account already exists',

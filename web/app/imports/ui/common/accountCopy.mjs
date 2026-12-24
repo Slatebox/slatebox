@@ -19,6 +19,9 @@ export function loginWelcome(returning) {
     : { heading: 'Sign in to Slatebox', lede: 'New here? Create an account, or start a slate with no account at all.' }
 }
 
+/** The sign-in page opened from the link in an invitation mail (it says nothing about the address or the team). */
+export const INVITED_WELCOME = Object.freeze({ heading: 'Sign in to Slatebox', lede: 'Sign in to see your invitation.' })
+
 // The account form (common/Register.jsx). A guest either chose to sign up (from the sign-in page's
 // Create an account) or is saving what they made; a signed-in person verifies their email. A guest
 // may choose a passkey instead of a password (passkey: true).
