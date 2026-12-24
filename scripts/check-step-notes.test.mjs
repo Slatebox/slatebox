@@ -6,10 +6,15 @@ import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
+meteor.db.slateEvents.aggregate = () => ({ toArray: async () => [] })
 await meteor.startup()
 await import('../web/app/server/methods/slates.js')
 await import('../web/app/server/methods/collaborators.js')
 await import('../web/app/server/publications.js')
+await import('../web/app/server/permissions.js')
+await import('../web/app/server/methods/creative-slates.js')
+await import('../web/app/server/methods/presentationStepSlate.js')
+const { createPresentationFor } = await import('../web/app/server/methods/presentations.js')
 const { searchFieldsOf } = await import('../web/app/server/slate-search-fields.mjs')
 const { relaySeats } = await import('../web/app/server/common/relay-seats-meteor.js')
 after(() => relaySeats.stop())
@@ -26,11 +31,12 @@ const line = (id, parentId, childId, label) => ({ id, parentId, childId, label }
 const note = (id, text, associations = [], more = {}) => ({ options: { id, text, xPos: 0, yPos: 0, width: 200, height: 80, ...more }, relationships: { associations } })
 const nodes = () => [note('intro', 'Your turn', [line('l1', 'intro', 'answer', 'zanzibar line'), line('l2', 'intro', 'two', 'plain line')]), note('two', 'Second'), note('answer', 'Quokka sales tripled after the merger'),
   note('cap', 'So sales tripled after the merger', [], { styleRole: 'caption' })]
-const stored = (id, more) => ({ _id: id, shareId: `share-${id}`, userId: 'owner', orgId: 'A', sharingRevision: 1, revision: 1, nodes: nodes(), options: { id, name: 'Check', isPrivate: true, ...searchFieldsOf({ options: { name: 'Check' }, nodes: nodes() }), styleOriginal: { nodes: nodes() }, staticImage: 'https://files.x.example/quokka_1.png', uploadedFiles: [{ name: 'quokka.pdf', url: 'https://files.x.example/quokka.pdf' }] },
+const stored = (id, more) => ({ _id: id, shareId: `share${id}`, userId: 'owner', orgId: 'A', sharingRevision: 1, revision: 1, nodes: nodes(), options: { id, name: 'Check', isPrivate: true, ...searchFieldsOf({ options: { name: 'Check' }, nodes: nodes() }), styleOriginal: { nodes: nodes() }, staticImage: 'https://files.x.example/quokka_1.png', uploadedFiles: [{ name: 'quokka.pdf', url: 'https://files.x.example/quokka.pdf' }] },
   creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: board() } }, nativeCanvasDrawing: true, ...more })
 before(async () => {
   meteor.resetDb()
   await db.organizations.insertOne({ _id: 'A', name: 'Team A' })
+  await db.permissions.insertOne({ _id: 'p1', userId: 'owner', orgId: 'A', claimId: 'admin' })
   const person = (_id, more = {}) => ({ _id, orgId: 'A', teams: [{ orgId: 'A', via: 'invite' }], isAnonymous: false, emails: [{ address: `${_id}@x.example`, verified: true }], profile: { firstName: _id }, ...more })
   await db.users.insertMany([person('owner'), person('learner'), person('other'), person('editor'), { _id: 'gus', isAnonymous: true, profile: {} }])
   const path = [{ stepId: 'one', kind: 'read', slateId: 'lesson', title: 'Read' }, { stepId: 'two', kind: 'check', slateId: 'quiz', title: 'Check', required: true }]
@@ -41,8 +47,8 @@ before(async () => {
   await db.comments.insertMany([{ _id: 'c1', slateId: 'quiz', nodeId: 'answer', text: 'giraffe words', timestamp: 1, createdByUserId: 'owner', createdByUserName: 'Ada' }, { _id: 'c2', slateId: 'quiz', nodeId: 'two', text: 'fine words', timestamp: 2, createdByUserId: 'owner', createdByUserName: 'Ada' }])
 })
 const as = (userId) => ({ userId, connection: { id: `c-${userId}`, clientAddress: '127.0.0.1' } })
-const open = (userId, more = {}, slate = 'quiz') => meteor.call('slates.open', as(userId), { shareId: `share-${slate}`, ...more })
-const seat = (userId, more = {}) => meteor.call('collaborators.init', as(userId), { shareId: 'share-quiz', routeKey: 'share-quiz', ...more })
+const open = (userId, more = {}, slate = 'quiz') => meteor.call('slates.open', as(userId), { shareId: `share${slate}`, ...more })
+const seat = (userId, more = {}) => meteor.call('collaborators.init', as(userId), { shareId: 'sharequiz', routeKey: 'sharequiz', ...more })
 // what a publication sends this person at first; then the page is left (a vote's asks again every minute until it is)
 const read = async (name, userId, ...args) => { const page = await meteor.subscribe(name, { userId }, ...args); page.stop(); return page.docs }
 const says = (answer) => WORD.test(JSON.stringify(answer))
@@ -77,13 +83,13 @@ test('no seat in the live room for a page that lacks the notes, and one for ever
   try {
     for (const [who, more] of [['learner', {}], ['other', {}], ['gus', { projectKey: 'viewkey-0001' }], ['editor', { learn: 'drive' }]]) {
       for (const door of ['init', 'refresh']) {
-        const answer = await meteor.call(`collaborators.${door}`, as(who), { shareId: 'share-quiz', routeKey: 'share-quiz', ...more })
+        const answer = await meteor.call(`collaborators.${door}`, as(who), { shareId: 'sharequiz', routeKey: 'sharequiz', ...more })
         assert.equal(answer.relayCode, 'answer-first', `${who} ${door}`)
         assert.ok(!answer.wsParams, `${who} ${door}`)
       }
     }
     assert.equal((await seat('editor')).relayRole, 'write')
-    assert.equal((await meteor.call('collaborators.init', as('learner'), { shareId: 'share-lesson', routeKey: 'share-lesson' })).relayRole, 'read')
+    assert.equal((await meteor.call('collaborators.init', as('learner'), { shareId: 'sharelesson', routeKey: 'sharelesson' })).relayRole, 'read')
   } finally { Object.assign(Meteor.settings, had) }
 })
 
@@ -93,20 +99,27 @@ test('a comment on such a note waits too', async () => {
   assert.deepEqual(await ids('editor'), ['c1', 'c2'])
 })
 
+// What a page can ask of a slate that this test does not ask: it changes or deletes something, or needs an id made before. A new
+// one belongs above (more), or here once it is known to give a learner no words of a note.
+const NOT_ASKED = `
+  agentTasks.create agentTasks.update audit.recordDownload classroom.post comments.remove comments.resolve comments.start ideas.clear ideas.start
+  infographics.facts.update infographics.fonts invites.email learn.answer learn.setKey learn.submit library.submit presentations.notes.set
+  projects.moveSlate rooms.ask rooms.removeAsk security.draw slates.addMedia slates.addPhoto slates.attest slates.delete suggestions.decide timer.set
+  trail.setParent trash.purge versions.restore votes.cast votes.clear votes.start walkthroughs.addAudio walkthroughs.audio walkthroughs.delete
+  walkthroughs.finish walkthroughs.get walkthroughs.start`.trim().split(/\s+/)
 test('nor does anything a learner\'s page can ask for answer with a word of it', async () => {
   const more = { 'slates.get': [{}, { include: 'full' }, { q: 'quokka', match: 'contains' }, { ids: 'answer' }], 'comments.list': [{}, { noteId: 'answer' }], 'slates.exportMermaid': [{}, { canonical: true }, { styles: true }],
     'exports.slate': ['svg', 'mermaid', 'drawio', 'excalidraw'].map((format) => ({ format })), 'comments.add': [{ noteId: 'answer', text: 'hi' }], 'slates.checkMove': [{ card: 'chip', lane: 'yes' }], 'components.get': [{ id: 'main' }] }
   const kept = await db.slates.findOne({ _id: 'quiz' }), words = await db.comments.find({}).toArray()
-  const gave = [], read = new Set()
+  const gave = [], read = new Set(), left = []
   for (const action of registry.list()) {
     const { id } = action
-    if (!action.input?.properties?.shareId || action.destructive) continue
-    if (!more[id] && (action.input.required || []).some((name) => name !== 'shareId')) continue
+    if (!action.input?.properties?.shareId || !action.principals.includes('person')) continue
+    if (action.destructive || (!more[id] && (action.input.required || []).some((name) => name !== 'shareId'))) { left.push(id); continue }
     for (const userId of ['learner', 'other', 'editor']) for (const input of more[id] || [{}]) {
       const caller = { kind: 'person', userId, tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write', 'projects:read'] }
-      if (!action.principals.includes('person')) continue
       let answer
-      try { answer = (await registry.run(caller, id, { shareId: 'share-quiz', ...input }, { inPage: true })).body } catch (error) { answer = `${error.message} ${JSON.stringify(error.details ?? '')}` }
+      try { answer = (await registry.run(caller, id, { shareId: 'sharequiz', ...input }, { inPage: true })).body } catch (error) { answer = `${error.message} ${JSON.stringify(error.details ?? '')}` }
       const said = WORD.test(JSON.stringify(answer, (_key, value) => (Buffer.isBuffer(value) ? value.toString('utf8') : value)))
       if (said) { if (userId === 'editor') read.add(id); else gave.push(`${id} ${JSON.stringify(input)} ${userId}`) }
     }
@@ -115,15 +128,57 @@ test('nor does anything a learner\'s page can ask for answer with a word of it',
       await db.comments.deleteMany({}); await db.comments.insertMany(words)
     }
   }
+  assert.deepEqual(left.sort(), NOT_ASKED)
   assert.ok(read.has('comments.list'), `an editor's page is given it: ${[...read]}`)
   assert.deepEqual(gave, [])
 })
 
+test('nor a presentation of it: its plan, its published version, a talk given live', async () => {
+  const own = as('owner'), page = (name, args) => meteor.call(`presentations.${name}`, own, args), slate = { shareId: 'sharequiz', name: 'Check' }
+  // planned, written and presented by its author while the notes were in sight
+  await createPresentationFor({ userId: 'owner', shareId: 'sharequiz' })
+  const viewpoints = [['intro'], ['answer'], ['two']].map((nodeIds, i) => ({ nodeIds, narrative: ['Your turn', 'Quokka sales tripled after the merger', 'Then the quokka came'][i], duration: 3000 }))
+  await db.slatePresentations.updateMany({}, { $set: { automatic: false, name: 'Check', viewpoints, style: null, direction: null } })
+  const kept = await db.slatePresentations.findOne({}); assert.ok(says(kept))
+  const opened = await page('load', { slate })
+  const publish = (leftOut) => page('publish', { marks: true, slateShareId: 'sharequiz', version: opened.version ?? 1, svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><g data-node-id="two"><text>Second</text></g></svg>', rawSVG: '', presentationData: opened.presentationData, viewpoints: opened.viewpoints, orientData: { width: 100, height: 100 }, ...(leftOut && { leftOut }) })
+  await publish().catch((error) => { assert.equal(error.error, 'lines-left-out'); return publish(error.details.lines.map(({ line }) => ({ line, text: '' }))) })
+  await meteor.call('creativeSlates.startPresentation', own, 'sharequiz', { name: 'Check', viewpoints })
+  assert.ok(says((await db.slates.findOne({ _id: 'quiz' })).livePresentation))
+  try {
+    const gave = [], seen = new Set()
+    for (const who of ['learner', 'other', 'gus', null]) {
+      const more = who === 'learner' || who === 'other' ? {} : { projectKey: 'viewkey-0001' }
+      const ways = {
+        'its published version': () => meteor.call('presentations.forPlayer', as(who), { slateShareId: 'sharequiz', asPublished: true, forPlayback: true }),
+        'their own versions': () => meteor.call('presentations.forPlayer', as(who), { slateShareId: 'sharequiz' }),
+        'the kept plan': () => meteor.call('presentations.load', as(who), { slate }),
+        'a new plan': () => meteor.call('presentations.analyze', as(who), { slate, presentationData: kept.presentationData }),
+        'the slate a step opens': () => meteor.call('presentations.stepSlate', as(who), { shareId: 'sharequiz' }),
+        'the live talk': () => read('slates.presentationState', who, 'sharequiz', more),
+        'its boards': () => read('creativeSlates.state', who, 'sharequiz', more),
+        'the slate opened meanwhile': () => open(who, more),
+      }
+      for (const [way, ask] of Object.entries(ways)) {
+        const answer = await ask().catch((error) => ({ refused: error.message }))
+        if (says(answer)) gave.push(`${way}: ${who}`)
+        if (answer && !answer.refused && JSON.stringify(answer).includes('Your turn')) seen.add(way)
+      }
+    }
+    assert.deepEqual(gave, [])
+    // the rest of it does reach them, so the test looks at the right answers; and whoever may edit follows it whole
+    for (const way of ['its published version', 'the slate a step opens', 'the live talk', 'the slate opened meanwhile']) assert.ok(seen.has(way), way)
+    assert.ok(says(await read('slates.presentationState', 'editor', 'sharequiz')))
+  } finally {
+    await db.slatePresentations.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $unset: { livePresentation: '' } })
+  }
+})
+
 test('nor is it named in the results of a vote', async () => {
   const editor = { kind: 'person', userId: 'editor', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
-  const vote = (id, input) => registry.run(editor, id, { shareId: 'share-quiz', ...input }, { inPage: true })
+  const vote = (id, input) => registry.run(editor, id, { shareId: 'sharequiz', ...input }, { inPage: true })
   await vote('votes.start', {}); await vote('votes.cast', { noteId: 'answer' }); await vote('votes.reveal', {})
-  const row = async (userId) => (await read('votes.forSlate', userId, 'share-quiz')).map(({ round }) => round?.results ?? null)
+  const row = async (userId) => (await read('votes.forSlate', userId, 'sharequiz')).map(({ round }) => round?.results ?? null)
   assert.deepEqual(await row('other'), [[]])
   assert.equal((await row('editor'))[0][0].noteId, 'answer')
   await vote('votes.clear', {})
