@@ -26,15 +26,26 @@ export function takesCheck({ board, canEdit = false, learnStepKind = null } = {}
   return learnStepKind === 'check' || !canEdit
 }
 
-/** The board as this learner sees one question of it: their chips where they put them, ringed once graded. */
-export function checkStageView(board, { placements = [], perQuestion = null, qid } = {}) {
+/**
+ * The board once an attempt at it is submitted. A reveal rule that waits for every chip then waits for an answer to every
+ * question only: chips that are part of no answer (the wrong ones where several are right) rightly stay in the tray, and its
+ * notes would never come. Right or wrong makes no difference, as for every other question. The stored board keeps its rule.
+ */
+export function submittedBoard(board) {
+  const waits = (rule) => rule?.kind === 'reveal' && rule.after === 'all-placed'
+  if (!checkQuestions(board) || !board.behaviour?.rules?.some(waits)) return board
+  return { ...board, behaviour: { ...board.behaviour, rules: board.behaviour.rules.map((rule) => (waits(rule) ? { ...rule, after: 'answer' } : rule)) } }
+}
+
+/** The board as this learner sees one question of it: their chips where they put them, ringed once graded. `submitted`: their attempt is in. */
+export function checkStageView(board, { placements = [], perQuestion = null, qid, submitted = false } = {}) {
   const questions = checkQuestions(board)
   if (!questions) return board
   const stage = questions.find((question) => question.qid === qid) ?? questions[0]
   let view
   try { view = applyPlacements(board, placements) } catch { view = board }
   if (Array.isArray(perQuestion) && perQuestion.length) view = markQuizResults(view, { score: 0, max: 0, perQuestion })
-  return quizStageBoard(view, stage.qid)
+  return quizStageBoard(submitted ? submittedBoard(view) : view, stage.qid)
 }
 
 /**

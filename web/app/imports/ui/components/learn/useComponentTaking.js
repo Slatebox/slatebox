@@ -284,7 +284,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     // are right or its third hint says so (practiceHint showRight); before that the strip's hint is the help
     const asked = fromRef.current?.assessment ? shuffledForAttempt(workshop, `${fromRef.current.componentId}:${fromRef.current.assessment.attempt ?? 1}`) : workshop
     const rings = !course || fromRef.current?.assessment || now?.correct === true || triesRef.current >= 3
-    const staged = checkStageView(asked, { placements: now?.placements ?? [], perQuestion: now?.state === 'submitted' && rings ? now.perQuestion : null, qid })
+    const staged = checkStageView(asked, { placements: now?.placements ?? [], perQuestion: now?.state === 'submitted' && rings ? now.perQuestion : null, qid, submitted: now?.state === 'submitted' })
     return withTally(staged, tally)
   }, [qid, tally, release, tries])
 

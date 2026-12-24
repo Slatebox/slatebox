@@ -7,6 +7,7 @@
 import { applyPlacements, revealRule } from 'slateboxjs/workshops/model'
 import { revealDue } from 'slateboxjs/workshops/learn'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { submittedBoard } from '../../imports/api/common/learn/check-taking.mjs'
 import { waitingOn } from '../../imports/api/common/waiting-notes.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
 import { learnerOf } from './attempts.mjs'
@@ -14,7 +15,10 @@ import { learnerOf } from './attempts.mjs'
 /** Whether this attempt answers the board, as its own rule says (what a host lets one person see is never kept in one). */
 function answers(workshop, attempt) {
   if (attempt?.state !== 'submitted') return false
-  try { return revealDue(applyPlacements(workshop, attempt.placements ?? []), revealRule(workshop)?.after, false) } catch { return false }
+  try {
+    const board = submittedBoard(applyPlacements(workshop, attempt.placements ?? []))
+    return revealDue(board, revealRule(board)?.after, false)
+  } catch { return false }
 }
 
 /**

@@ -129,9 +129,9 @@ test('nor is it named in the results of a vote', async () => {
   await vote('votes.clear', {})
 })
 
-test('an answer that is open, unfinished or somebody else\'s brings nothing; a submitted one brings all of it, to its learner alone', async () => {
+test('an answer that is open, empty or somebody else\'s brings nothing; a submitted one brings all of it, to its learner alone', async () => {
   await attempt('user:learner', all, { state: 'open' })
-  await attempt('user:learner', all.slice(0, 1))
+  await attempt('user:learner', [])
   await attempt('user:other', all)
   assert.ok(!says(await open('learner')))
   await db.learnAttempts.insertOne({ _id: 'elsewhere', slateId: 'lesson', boardId: 'main', learner: 'user:learner', n: 1, state: 'submitted', placements: all })
@@ -145,6 +145,16 @@ test('an answer that is open, unfinished or somebody else\'s brings nothing; a s
   // the author in the course: answered, and the slate is theirs to edit again
   await attempt('user:editor', all)
   assert.equal((await open('editor', { learn: 'drive' })).accessLevel, 'EDIT')
+})
+
+test('a submitted answer brings them too when a chip stays in the tray; nothing answered, or a host who shows them, does not', async () => {
+  await db.learnAttempts.deleteMany({ learner: 'user:learner' })
+  await attempt('user:learner', [], { _id: 'none' })
+  assert.ok(!says(await open('learner')))
+  const own = board().behaviour.rules, set = (after) => db.slates.updateOne({ _id: 'quiz' }, { $set: { 'creative.model.workshop.behaviour.rules': own.map((rule) => (rule.kind === 'reveal' ? { ...rule, after } : rule)) } })
+  await attempt('user:learner', all.slice(0, 1), { _id: 'one' })
+  try { await set('host'); assert.ok(!says(await open('learner'))) } finally { await set('all-placed') }
+  assert.ok(says(await open('learner')))
 })
 
 test('nothing about it is stored on the slate', async () => {

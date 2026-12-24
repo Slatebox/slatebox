@@ -8,11 +8,12 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
-import { answeredCount, checkErrorWords, checkQuestions, checkStageView, checkStripWords, createAnswerSync, placementsAfterMove, questionSentence, takesCheck } from '../web/app/imports/api/common/learn/check-taking.mjs'
+import { answeredCount, checkErrorWords, checkQuestions, checkStageView, checkStripWords, createAnswerSync, placementsAfterMove, questionSentence, submittedBoard, takesCheck } from '../web/app/imports/api/common/learn/check-taking.mjs'
 import { cardBar } from '../web/app/imports/api/common/note-style.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
-const { validateWorkshop, workshopCandidate, gradeQuiz } = appRequire('slateboxjs/workshops/model')
+const { validateWorkshop, workshopCandidate, gradeQuiz, revealRule } = appRequire('slateboxjs/workshops/model')
+const { revealDue } = appRequire('slateboxjs/workshops/learn')
 appRequire('slateboxjs/workshops/behaviour')
 const ui = (path) => readFileSync(new URL('../web/app/imports/ui/' + path, import.meta.url), 'utf8')
 
@@ -243,4 +244,27 @@ test('the wiring of the fix: drops go through createAnswerSync, submit waits for
   assert.match(hook, /editable: editsBoard,/)
   assert.match(hook, /if \(taking && checkRef\.current && board && current\) \{/)
   assert.match(ui('components/stylebar/StyleBar.jsx'), /answering: Boolean\(workshop\.taking\),/)
+})
+
+test('notes that wait for every chip come once the attempt is submitted with an answer to every question, whatever stays in the tray', () => {
+  const several = buildQuizBoard({ title: 'Several', mode: 'graded', questions: [{ type: 'multi', prompt: 'Which are transformers?', choices: ['BERT', 'AlexNet', 'GPT-2'], answer: ['BERT', 'GPT-2'] }, { type: 'truefalse', prompt: 'One?', answer: true }] })
+  const reveal = (after) => ({ id: 'show', kind: 'reveal', on: true, severity: 'warn', set: { by: 'Ada', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after, notes: ['answer'] })
+  const withRule = (after) => ({ ...several.workshop, behaviour: { ...several.workshop.behaviour, rules: [...several.workshop.behaviour.rules, reveal(after)] } })
+  const waiting = validateWorkshop(withRule('all-placed')), before = structuredClone(waiting)
+  const [first, second] = waiting.quiz.questions, key = Object.values(several.keys)[0]
+  const right = first.cards.map((cardId, i) => ({ cardId, laneId: key.lanes[i], index: 0 })).filter((one) => one.laneId)
+  const wrong = [{ cardId: first.cards.find((id) => !right.some((one) => one.cardId === id)), laneId: right[0].laneId, index: 0 }]
+  assert.equal(right.length, 2, 'the third chip is part of no right answer')
+  const due = (placements, qid, submitted) => { const view = checkStageView(waiting, { placements, qid, submitted }); return revealDue(view, revealRule(view).after, false) }
+  for (const placements of [right, wrong]) {
+    assert.equal(due(placements, first.qid, false), false, 'not before it is submitted')
+    assert.equal(due(placements, first.qid, true), true)
+    assert.equal(due(placements, second.qid, true), false, 'a question without an answer keeps them back')
+  }
+  assert.equal(due([], first.qid, true), false)
+  assert.doesNotThrow(() => validateWorkshop(checkStageView(waiting, { placements: right, qid: first.qid, submitted: true })))
+  assert.deepEqual(waiting, before, 'the stored board keeps its rule')
+  for (const after of ['answer', 'host', 'arrive']) { const own = withRule(after); assert.equal(submittedBoard(own), own) }
+  const cards = { ...waiting, quiz: undefined }
+  assert.equal(submittedBoard(cards), cards, 'a workshop board keeps today\'s rule')
 })
