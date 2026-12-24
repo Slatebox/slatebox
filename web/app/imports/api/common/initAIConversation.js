@@ -7,6 +7,7 @@ import { Slatebox } from 'slateboxjs'
 import difference from 'lodash.difference'
 import prepAISlate from './prepAISlate'
 import CONSTANTS from './constants'
+import { NOTE_FONT } from './note-look.mjs'
 import defaultShapes from '../../ui/components/node/defaultShapes'
 import pathAtOrigin from '../../ui/components/node/pathAtOrigin'
 import parseTemplateIntoCategories from './parseTemplateIntoCategories'
@@ -311,7 +312,7 @@ export default async function initAIConversation({
               ),
               shapeHint: rect.hint,
               backgroundColor: '#fff',
-              fontFamily: 'Roboto Sans',
+              fontFamily: NOTE_FONT,
               fontSize: 34,
               foregroundColor: '#000',
               lineColor: '#333',

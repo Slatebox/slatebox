@@ -13,6 +13,7 @@ import CONSTANTS from './constants'
 import defaultShapes from '../../ui/components/node/defaultShapes'
 import pathAtOrigin from '../../ui/components/node/pathAtOrigin'
 import utils from './utils'
+import { drawnFont } from './drawn-font.mjs'
 
 const groupColors = {}
 let groupColorIndex = -1
@@ -164,12 +165,10 @@ async function createAIConversationNode(
     (styleNode?.options.fontSize ?? (isCategory ? '24' : '16'))
   const fontStyle =
     styleNode?.options.fontStyle ?? 'normal'
-  const fontFamily =
-    nodeToCreate.fontFamily ||
-    (styleNode?.options.fontFamily ??
-      (isCategory
-        ? currentAIContext.titleFont || 'Roboto Sans'
-        : currentAIContext.textFont || 'Roboto Sans'))
+  // (a note made in the look of another keeps that note's font, whatever it is)
+  const fontFamily = !nodeToCreate.fontFamily && styleNode?.options.fontFamily
+    ? styleNode.options.fontFamily
+    : drawnFont(nodeToCreate.fontFamily, styleNode?.options.fontFamily, isCategory ? currentAIContext.titleFont : currentAIContext.textFont)
 
   const textDimens = Slatebox.utils.getTextWidth(
     text,
