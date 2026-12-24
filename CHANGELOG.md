@@ -41,6 +41,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   starts, and its log says what doesn't work.
 - **A presentation's step lights up when the window changes size on the way to it.** Before, its words could stay dim
   until the next step, and in a course the question there took no answers.
+- In Firefox, the bar for a selected line on a map opens right above the line.
 - Administrators no longer get "This page isn't here" when they open an admin page by its address or reload it.
 - **A presentation keeps its style when you open it again.** Present no longer plans it anew because the style added its own
   title cards and captions to the slate.
