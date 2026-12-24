@@ -10,6 +10,7 @@ import StopIcon from '@mui/icons-material/Stop'
 import PresentSlate from '../PresentSlate'
 import confirmService from '../../common/confirm'
 import PresenterFrame from '../presentations/PresenterFrame'
+import { frameOf } from '../presentations/presentationSteps.mjs'
 import { currentPresentation, slateBackgroundColorAtom, slatePrivacy } from '../../jotai/atoms'
 import { WALKTHROUGH_LIMITS, clock, walkthroughPath } from '../../../api/common/walkthroughs.mjs'
 import { createMarks, recordingType, toParts } from './recording.mjs'
@@ -143,7 +144,7 @@ export default function WalkthroughRecorder({ slate, shareId, title, workshop, o
     : phase === 'saving' ? (progress || 'Saving') : phase === 'saved' ? 'Walkthrough saved' : deck ? 'Ready to record' : 'Opening the presentation…'
 
   return <PresenterFrame open keepOutOfFullScreen escapeExits={phase !== 'recording'} label="Record a walkthrough" title={title} background={background}
-    error={error} immersive={Boolean(playing?.deckLook)} status={status} exitLabel={phase === 'recording' ? 'Stop and save' : 'Close'} onExit={exit}>
+    error={error} {...frameOf(playing?.deckLook)} status={status} exitLabel={phase === 'recording' ? 'Stop and save' : 'Close'} onExit={exit}>
     <PresentSlate slate={slate} workshop={workshop} live={{
       onDeck: (next) => setDeck(next),
       onViewChange: (next) => { step.current = next; marks.current.step(next, performance.now()) },

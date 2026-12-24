@@ -6,7 +6,7 @@ import { presentationNodeParts } from './presentationRuntime.mjs'
 import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 import { QUALITY_BAR, layoutKeyOf, presentationQuality } from '../../../api/common/presentation-quality.mjs'
 import { STYLES, STYLE_IDS, cleanStyleRef } from './presentationStyles.mjs'
-import { stepFields } from '../../../api/common/presentation-lift.mjs'
+import { liftField, stepFields } from '../../../api/common/presentation-lift.mjs'
 
 /**
  * Decks planned by this planner. An older deck is planned again: one note per step (1), an AI
@@ -364,11 +364,11 @@ export function normalizePresentationPlan(plan, layout, { name = '', scenes = []
     const sequence = localPlan(layout, name, { scenes })
     return { ...out, viewpoints: sequence.map(step => {
       const supplied = viewpoints.find(v => targetsKey(v.nodeIds) === targetsKey(step.nodeIds))
-      return supplied?.narrative ? { ...step, narrative: supplied.narrative, duration: supplied.duration } : step
+      return { ...(supplied?.narrative ? { ...step, narrative: supplied.narrative, duration: supplied.duration } : step), ...liftField(supplied) }
     }) }
   }
   if (all.length === 1) {
-    return { ...out, viewpoints: [{ nodeIds: all, narrative: viewpoints[0]?.narrative || overviewNarrative(name), duration: viewpoints[0]?.duration || 3500 }] }
+    return { ...out, viewpoints: [{ nodeIds: all, narrative: viewpoints[0]?.narrative || overviewNarrative(name), duration: viewpoints[0]?.duration || 3500, ...liftField(viewpoints[0]) }] }
   }
   const opened = isOverview(viewpoints[0]) ? viewpoints.shift() : null
   const closed = viewpoints.length && isOverview(viewpoints.at(-1)) ? viewpoints.pop() : null

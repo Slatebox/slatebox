@@ -38,7 +38,7 @@ import { SWIPE_HELD, isOverviewAt, startView, stepOf, swipeMove, viewAfter } fro
 import { currentPresentation, isMobileOrTouchDevice } from '../../jotai/atoms'
 import LiveStage from './LiveStage'
 import { LIFT_MS, LIFT_REST_MS } from './livePresenter.mjs'
-import { liftedStep } from '../../../api/common/presentation-lift.mjs'
+import { liftedStep, sameLift } from '../../../api/common/presentation-lift.mjs'
 import { stepSlateLoader } from './stepSlate'
 import { playableDeck } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
@@ -50,6 +50,7 @@ import { LOGO, PHONE_QUERY, barGlass, captionPlaceSx, phoneBarSx } from './prese
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
+import { wholeSteps } from './smallTalk.mjs'
 
 // Whether two SVG viewpoints show the same: the same notes, framed the same, with the same narrative.
 const sameViewpoint = (a, b) => Boolean(a && b) && JSON.stringify([...(a.nodeIds || [])].map(String).sort()) === JSON.stringify([...(b.nodeIds || [])].map(String).sort())
@@ -93,6 +94,8 @@ const BasePresent = forwardRef(
       stageJSON,
       // a live stage whose deck writes none of its steps' words (FollowPresentation): each step's narrative stands over it, as over the slate's drawing
       captions = false,
+      // for as long as this is set, the slate's drawing stands in the live stage's place
+      onDrawing = false,
       // told once the stage has drawn (the SVG loaded; a live deck: its stage ready), so a page can drop its wait
       onReady,
       // told if a live deck's stage could not start (its own alert says so), so a page can drop its wait too
@@ -117,15 +120,17 @@ const BasePresent = forwardRef(
     // drawn, since the player draws nothing of its own. Without a look, the slate's SVG snapshot.
     const liveRef = useRef(null)
     const look = curPresentation.deckLook
+    // (a talk of a note or two has no deck of its own there: its steps are its viewpoints, smallTalk.mjs)
+    const plainSteps = look?.stage && !look.deck ? curPresentation.viewpoints : null
     const liveDeck = useMemo(() => {
-      if (!(look?.deck || look?.direction?.steps) || !slateJSON) return null
+      if (!(look?.deck || look?.direction?.steps || plainSteps?.length) || !slateJSON || onDrawing) return null
       try {
-        return playableDeck({ deck: look.deck, viewpoints: curPresentation.viewpoints, slateJSON: slateJSON })
+        return playableDeck({ deck: look.deck, viewpoints: plainSteps ? wholeSteps(plainSteps) : curPresentation.viewpoints, slateJSON: slateJSON })
       } catch (error) {
         console.error('The deck could not be read:', error)
         return null
       }
-    }, [look, slateJSON])
+    }, [look, slateJSON, plainSteps, onDrawing])
     const isLive = Boolean(liveDeck)
     const { svg: drawing, left: drawingLeftOut } = useMemo(() => (isLive ? { svg: '', left: false } : slateDrawingOf(curPresentation.slateSVG)), [isLive, curPresentation.slateSVG])
     const captioned = isLive && captions
@@ -240,6 +245,18 @@ const BasePresent = forwardRef(
     const initRef = useRef(setInitTransform)
     initRef.current = setInitTransform
 
+    // A small talk leaves its stage for the slate's drawing while its scenes are edited (PresentSlate.jsx), and comes
+    // back to it after: on the step it is on.
+    const wasLive = useRef(isLive)
+    useEffect(() => {
+      if (wasLive.current === isLive) return
+      wasLive.current = isLive
+      if (!plainSteps) return
+      if (isLive) { liveRef.current?.goTo(Math.max(0, curPresentation.currentView)); return }
+      setInitTransform()
+      if (svgHasLoaded && curPresentation.currentView >= 0) goToView(curPresentation.currentView)
+    }, [isLive])
+
     // Reduced motion: a note is shown, not animated in.
     const plain = isLowPerformance || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -298,6 +315,7 @@ const BasePresent = forwardRef(
     // Whether two steps show the same on this screen: a step that repeats the one on screen is skipped (viewAfter).
     const sameStep = (a, b) => {
       if (!isLive) return sameViewpoint(a, b)
+      if (plainSteps) return sameViewpoint(a, b) && sameLift(a, b)
       const box = containerRef.current?.getBoundingClientRect?.()
       return repeatsStep(a, b, { w: box?.width || 0, h: box?.height || 0 }, liveBoxes)
     }

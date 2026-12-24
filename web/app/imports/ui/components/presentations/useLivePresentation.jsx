@@ -7,7 +7,7 @@ import PresenterFrame from './PresenterFrame'
 import SlateLoading from '../SlateLoading'
 import { NativePresentationStates, livePresentationTicket } from '../../../api/client/creativeSlateStates'
 import { currentPresentation, slateBackgroundColorAtom } from '../../jotai/atoms'
-import { stepOf } from './presentationSteps.mjs'
+import { frameOf, stepOf } from './presentationSteps.mjs'
 import { lazy } from '../../common/guarded'
 import { canvasProjectKey, presentationStateOpts } from '../../common/canvasProjectKey.mjs'
 import { recalledLearning } from '../../../api/client/learn'
@@ -209,13 +209,13 @@ export function useLivePresentation({ enabled = true, shareId, title, workshop, 
     // A presenter back in a session it leads (this tab reloaded) plays the session's deck from
     // where everyone is.
     const resume = active && !opening && deck ? { deck, step: session.step } : null
-    view = <PresenterFrame open keepOutOfFullScreen escapeExits={false} label="Live presentation" title={title} background={background} error={error} immersive={Boolean(playing?.deckLook)}
+    view = <PresenterFrame open keepOutOfFullScreen escapeExits={false} label="Live presentation" title={title} background={background} error={error} {...frameOf(playing?.deckLook)}
       status={!connected ? 'Reconnecting…' : active ? 'Presenting to everyone here · ' + where(playing.currentView, playing.viewpoints) : 'Starting…'}
       exitLabel={active ? 'End presentation' : 'Exit presentation'} onExit={leave}>
       <PresentSlate slate={window.slate} workshop={workshop} live={{ onDeck: begin, onViewChange: moveTo, onFail: fail, resume }} />
     </PresenterFrame>
   } else if (active && deck) {
-    view = <PresenterFrame open keepOutOfFullScreen label="Live presentation" title={title} background={background} error={error}
+    view = <PresenterFrame open keepOutOfFullScreen label="Live presentation" title={title} background={background} error={error} ownInk={frameOf(playing?.deckLook).ownInk}
       status={!connected ? 'Reconnecting…' : 'Following the presenter · ' + where(session.step, deck.viewpoints)}
       exitLabel="Leave presentation" onExit={leave}>
       <Suspense fallback={<SlateLoading label="Opening the presentation…" fill={false} />}><FollowPresentation slate={window.slate} deck={deck} step={session.step} workshop={workshop} /></Suspense>

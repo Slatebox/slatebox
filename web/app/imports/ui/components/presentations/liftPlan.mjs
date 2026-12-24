@@ -86,10 +86,10 @@ export function liftPlan({ deck, slate, boards = [], asked = null }) {
   })
   const moveFor = (one) => (one.hole ? 'hold' : one.layers.length >= 2 && one.crossed ? 'layers' : one.joined ? 'follow' : 'rise')
   const legible = (one, move, least) => one.smallest * Math.cos((MOVES[moveOf({ move })].tilt * Math.PI) / 180) * 0.9 >= least
-  const fits = (one, { last = false, only = false, most = 12, least = 14 } = {}) => {
+  const fits = (one, { last = false, only = false, most = 12, least = 14, few = false } = {}) => {
     const edge = only ? false : one.index === 0 || (one.index === steps.length - 1 && !last)
     return !edge && !FLAT_LAYOUTS.has(one.layout) && !one.board
-      && one.solid.length >= (one.hole ? 1 : 2) && one.notes.length <= most && one.solid.length >= one.notes.length * 0.6
+      && one.solid.length >= (one.hole || few ? 1 : 2) && one.notes.length <= most && one.solid.length >= one.notes.length * 0.6
       && one.words.reduce((sum, n) => sum + n, 0) <= WORDS_MOST * Math.max(1, one.words.length)
       && legible(one, moveFor(one), least)
   }
@@ -108,13 +108,14 @@ export function liftPlan({ deck, slate, boards = [], asked = null }) {
     })) }
   }
 
-  // the strict rules, then looser ones, one at a time, until something fits
-  const tries = [{}, ...(steps.length === 2 ? [{ last: true }] : []), ...(steps.length === 1 ? [{ only: true }] : []), { most: 60 }, { least: 12 }]
+  // the strict rules, then looser ones, one at a time, until something fits; at last, on a slate of a note or two, a step
+  // that shows a single filled note
+  const tries = [{}, ...(steps.length === 2 ? [{ last: true }] : []), ...(steps.length === 1 ? [{ only: true }] : []), { most: 60 }, { least: 12 }, ...(plain.length <= 2 ? [{ few: true, only: steps.length === 1, least: 12 }] : [])]
   for (const [round, looser] of tries.entries()) {
     const able = seen.filter((one) => fits(one, looser))
     if (!able.length) continue
     const deep = able.filter((one) => one.score >= DEPTH_LEAST)
-    const picked = pick(deep.length ? deep : [able.reduce((best, one) => (one.score > best.score ? one : best))], steps.length, round > 0)
+    const picked = pick(looser.few ? able : deep.length ? deep : [able.reduce((best, one) => (one.score > best.score ? one : best))], steps.length, round > 0)
     return { lifts: movesOf(picked), why: null }
   }
   const boarded = seen.filter((one) => one.board).length

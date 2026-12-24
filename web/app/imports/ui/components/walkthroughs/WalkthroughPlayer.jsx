@@ -7,7 +7,8 @@ import Typography from '@mui/material/Typography'
 import SubjectIcon from '@mui/icons-material/Subject'
 import FollowPresentation from '../presentations/FollowPresentation'
 import PresenterFrame from '../presentations/PresenterFrame'
-import { slateBackgroundColorAtom } from '../../jotai/atoms'
+import { frameOf } from '../presentations/presentationSteps.mjs'
+import { currentPresentation, slateBackgroundColorAtom } from '../../jotai/atoms'
 import { chapterAt, clock, transcriptNotice } from '../../../api/common/walkthroughs.mjs'
 import { fromParts } from './recording.mjs'
 
@@ -22,6 +23,7 @@ const POLL_FOR_MS = 4 * 60_000
  */
 export default function WalkthroughPlayer({ slate, shareId, id, title, workshop, onClose }) {
   const background = useAtomValue(slateBackgroundColorAtom)
+  const playing = useAtomValue(currentPresentation)
   const [walkthrough, setWalkthrough] = useState(null)
   const [deck, setDeck] = useState(null)
   const [src, setSrc] = useState(null)
@@ -89,7 +91,7 @@ export default function WalkthroughPlayer({ slate, shareId, id, title, workshop,
   const status = walkthrough ? `${walkthrough.title} · ${chapter ? `chapter ${chapter.index + 1} of ${chapters.length}` : ''}` : 'Opening the walkthrough…'
   const notice = walkthrough ? transcriptNotice(walkthrough.transcript, walkthrough.transcriptReason) : ''
 
-  return <PresenterFrame open label="Walkthrough" title={title} background={background} error={error} status={status} exitLabel="Close walkthrough" onExit={onClose}>
+  return <PresenterFrame open label="Walkthrough" title={title} background={background} error={error} status={status} exitLabel="Close walkthrough" ownInk={frameOf(playing?.deckLook).ownInk} onExit={onClose}>
     {/* The slate plays beside the transcript and above the controls, never under them. */}
     <Box sx={{ position: 'absolute', top: 0, left: 0, bottom: 64, right: showText ? { xs: 0, md: 360 } : 0 }}>
       {followed && <FollowPresentation slate={slate} deck={followed} step={step} workshop={workshop} />}

@@ -17,7 +17,8 @@ import { commandLiveSession, visibleLiveSession } from '../methods/live-presenta
 import { decksWithoutHidden } from '../methods/hidden-decks.mjs'
 import { playedDeckOf } from './presentations.mjs'
 import { stepFields } from '../../imports/api/common/presentation-lift.mjs'
-import { isBakedDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { hasOwnLook, smallSlate } from '../../imports/ui/components/presentations/smallTalk.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 
 // The core's refusals, as the API says them.
 const REFUSALS = {
@@ -41,7 +42,8 @@ const command = ({ deps, now }, principal, shareId, name, args) =>
 
 // The deck a follower plays, from the presentation the caller would play (their latest, else the
 // slate's published one): its steps' notes and captions, and its style when it wears one.
-export function liveDeckFrom(row) {
+// `slate`: the one it is a talk of, as stored: a talk of one or two notes plays on the live canvas too (smallTalk.mjs).
+export function liveDeckFrom(row, slate = null) {
   const fieldsOf = stepFields(row?.viewpoints)
   const viewpoints = (Array.isArray(row?.viewpoints) ? row.viewpoints : []).map((point) => ({
     nodeIds: [point?.nodeIds ?? []].flat().filter((id) => typeof id === 'string' && id),
@@ -52,7 +54,7 @@ export function liveDeckFrom(row) {
   const style = row?.style || row?.deck?.style || null
   const direction = row?.direction || null
   // (without a style: whether the person's own Present plays it on the live canvas, liveDeckLook)
-  const stage = isBakedDeck(row?.deck) || Boolean(direction?.steps)
+  const stage = hasOwnLook(row) || Boolean(slate && smallSlate(slate) && !slateBoards(slate).length)
   return { name: typeof row?.name === 'string' ? row.name : '', viewpoints, ...(style && direction ? { style, direction } : stage && { stage }) }
 }
 
@@ -89,7 +91,7 @@ export const presentationsLiveStart = defineAction({
   audit: AUDIT,
   tool: { name: 'start_live_presentation', title: 'Present a slate live', description: 'Present a slate\'s presentation to everyone who has the slate open: they follow each step you move to. Keep the session id and key it answers.' },
   async handler(principal, input, ctx) {
-    const deck = liveDeckFrom(await playedDeckOf(ctx.deps, input.shareId, principal, ctx.resource))
+    const deck = liveDeckFrom(await playedDeckOf(ctx.deps, input.shareId, principal, ctx.resource), ctx.resource)
     const started = await command(ctx, principal, input.shareId, 'start', { deck })
     return { ...started, steps: deck.viewpoints.length }
   },

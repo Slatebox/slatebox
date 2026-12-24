@@ -32,15 +32,16 @@ const covering = (surface) => ({
 })
 
 export default function PresenterFrame({ open, label = 'Presentation', title, status, exitLabel = 'Exit presentation', onExit,
-  keepOutOfFullScreen = false, escapeExits = true, background, error, immersive = false, children }) {
+  keepOutOfFullScreen = false, escapeExits = true, background, error, immersive = false, ownInk = false, children }) {
   const exit = useRef(onExit)
   exit.current = onExit
   // The slate is shown as it is on its canvas: a background nobody chose is the dark canvas in dark
   // mode, and the drawing's ink is lifted to read on it (canvasTheme.mjs).
-  // A styled deck (immersive) keeps its own style's backdrop and ink in both modes: no theming.
+  // A styled deck (immersive) keeps its own style's backdrop and ink in both modes: no theming. Neither has a
+  // talk on the live stage without a style (ownInk): its ground is the slate's own.
   const [stage, setStage] = useState(null)
   const mode = useCanvasTheme(() => (immersive ? null : stage), () => background, [stage, background, immersive])
-  const surface = !immersive && canvasMode(mode, background) === 'dark' ? CANVAS.dark.background : plainBackground(background)
+  const surface = !immersive && canvasMode(ownInk ? 'light' : mode, background) === 'dark' ? CANVAS.dark.background : plainBackground(background)
   // While this frame is open the app's own notes (ProNudge) keep off the stage.
   const setPresenters = useSetAtom(presentersOnScreen)
   useEffect(() => {
@@ -93,7 +94,7 @@ export default function PresenterFrame({ open, label = 'Presentation', title, st
       </Button>
     </Box>
     {error && <Typography role="alert" variant="body2" sx={{ px: 2, py: .5, bgcolor: 'error.main', color: 'error.contrastText' }}>{error}</Typography>}
-    <Box component="main" ref={setStage} sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, ...UNSCROLLABLE }}>
+    <Box component="main" ref={ownInk ? null : setStage} sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, ...UNSCROLLABLE }}>
       {children}
     </Box>
   </Dialog>

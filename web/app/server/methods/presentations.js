@@ -74,6 +74,8 @@ import { isBakedDeck, playableDeck } from '../../imports/ui/components/presentat
 import { applyLift } from '../../imports/ui/components/presentations/liftApply.mjs'
 import { plannedLifts } from '../../imports/ui/components/presentations/liftPlan.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
+import { hasOwnLook, smallSlate } from '../../imports/ui/components/presentations/smallTalk.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
 const MAX_SLATE_JSON = 5_000_000
@@ -97,11 +99,14 @@ const BOARD_PART = /^(?:b\d+:)?(?:(?:lane|card|column|caption|image)-|rules-boar
 
 // A published deck's look, made on the server: its direction checked against the layout its
 // deck was planned for, its style, and the slate copy the player draws. → null without one.
+// A slate of one or two notes has no style to check: with 3D on, its talk keeps the slate copy alone ({ slateJSON }), and
+// plays on the live stage over it (smallTalk.mjs).
 async function publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON: sent, viewpoints }) {
-  if (!direction || typeof direction !== 'object' || !Array.isArray(direction.steps)) return null
+  const directed = Boolean(direction && typeof direction === 'object' && Array.isArray(direction.steps))
+  if (!directed && (!solidsHere() || hasOwnLook(presentation))) return null
   const { layout: planned } = sanitizeLayout(presentation.presentationData ?? presentationData)
   if (!planned) return null
-  const saved = await checkCopies.start(await Slates.findOneAsync({ shareId: slateShareId }, { fields: { ...HIDING_FIELDS, 'options.name': 1, 'options.viewPort': 1, 'options.space3d': 1 } }))
+  const saved = await checkCopies.start(await Slates.findOneAsync({ shareId: slateShareId }, { fields: { ...HIDING_FIELDS, 'options.name': 1, 'options.viewPort': 1, 'options.space3d': 1, ...(!directed && { 'options.containerStyle': 1 }) } }))
   // The saved slate, when it has every note the deck shows; otherwise (an edit not saved yet) the
   // editor's own copy, cut down the same way to what the player draws.
   const wanted = [], hidden = saved ? waitingNotes(saved) : new Set(), art = quotingArt(saved?.nodes, hidden)
@@ -135,9 +140,16 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
     try { slateJSON = await copyOf(JSON.parse(sent)) } catch { slateJSON = null }
   }
   if (!covers(slateJSON) || slateJSON.length > MAX_SLATE_JSON) return null
+  if (!directed) return smallSlate(slateJSON) && !slateBoards(saved).length && !picturesLeftOut(saved, slateJSON) ? { slateJSON } : null
   const ref = cleanStyleRef(style || direction.style)
   const checked = normalizeDirection(direction, layout, { name: saved?.options?.name || '' })
   return { direction: { ...checked, style: ref }, style: ref, slateJSON, shortened }
+}
+
+// Whether a note shows a person's own picture or drawing that its published copy leaves out: the slate's drawing has it.
+const picturesLeftOut = (saved, copy) => {
+  const kept = new Map(JSON.parse(copy).nodes.map(({ options }) => [String(options.id), options]))
+  return (saved?.nodes || []).some(({ options: own }) => { const now = kept.get(String(own?.id)); return now && ((own.image && !now.image) || (own.svgContent && !now.svgContent)) })
 }
 
 // A searched picture, copied into Slatebox's own storage: a published deck never hotlinks a stranger's server (their link may
@@ -659,10 +671,10 @@ async function publishOnce(user, {
   // here, never taken as sent: the slate copy from the saved slate (only what the player needs),
   // the direction checked against the slate it was planned for (its notes, honest numbers and
   // quotes, safe picture links), and a known style.
-  const look = await publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON, viewpoints })
+  const played = await publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON, viewpoints }), look = played?.direction ? played : null
   // Published without a look, it plays over the drawing just made: a copy of the slate from an earlier publishing would play in its place,
-  // without a board that came since. A style worn on the slate still plays over the copy it was worn with.
-  const dropsCopy = !look && (Boolean(forget) || !isBakedDeck(presentation.deck))
+  // without a board that came since. A style worn on the slate still plays over the copy it was worn with. A small talk's own copy counts as played.
+  const dropsCopy = !played && (Boolean(forget) || !isBakedDeck(presentation.deck))
   // A board's deck plays over the slate's drawing dressed in the presenter's style (BasePresent boardDress): the
   // published page wears the same dress. A known style only; a deck with its own look wears that.
   const dress = publishedBoardStyle(boardStyle, look)
@@ -689,7 +701,7 @@ async function publishOnce(user, {
         presentationData,
         viewpoints: steps,
         ...cleared,
-        ...(look ? { direction: Array.isArray(steps) ? heldDirection(steps, look.direction) : look.direction, style: look.style, slateJSON: look.slateJSON } : {}),
+        ...(look ? { direction: Array.isArray(steps) ? heldDirection(steps, look.direction) : look.direction, style: look.style, slateJSON: look.slateJSON } : played ? { slateJSON: played.slateJSON } : {}),
         // A style worn on the slate plays its deck over the published slate (which carries the art).
         ...(look && presentation.deck?.version === 5 ? { deck: { ...presentation.deck, steps: heldSteps(latest, presentation.deck.steps) } } : {}),
         url: presentationUrl,

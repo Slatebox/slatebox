@@ -1,0 +1,336 @@
+// A slate of one or two notes, presented (smallTalk.mjs). Where 3D is on it plays on the live stage as a larger one does,
+// with its simple steps, its words over the stage and the 3D button; where 3D is off it plays the slate's drawing, as it
+// always did. Here: PresentSlate.jsx in jsdom (the drawing, the player and the graphics chip stand-ins), the player itself
+// (BasePresent.jsx, its stage a stand-in), the rule that chooses the steps, publishing over a database in memory, and what a
+// published talk and a follower are given.
+import assert from 'node:assert/strict'
+import { createRequire, registerHooks } from 'node:module'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { meteor } from './meteor-stubs.mjs'
+import { React } from './jsx-render.mjs'
+
+const STAND_INS = {
+  './presentations/prepareSlateSurface': 'exports.default = async () => globalThis.__surface; exports.retakeStage = async () => {}; exports.stageFollowsHidden = () => () => {}',
+  './presentations/BasePresent': "const React = require('react'); exports.default = React.forwardRef((props, ref) => { React.useImperativeHandle(ref, () => ({ handleRestart() {}, setInitTransform() {}, handleNavigate() {} })); globalThis.__player = props; return React.createElement('div', { ref: props.containerRef }, props.renderCustomControls ? props.renderCustomControls() : null) })",
+  './presentations/liftLoader.mjs': 'exports.drawsSolids = () => true; exports.flatWords = String; exports.loadLift = async () => null',
+  './PayNotice': 'exports.default = () => null',
+  './library/PublishStatus': 'exports.default = () => null',
+  './liveDeckStack.mjs': 'exports.mountPresentation = async (o) => { const it = { deck: o.deck, lifts: null, at: null }; globalThis.__stage = it; return { setInset() {}, setWords() {}, setLifts(list) { it.lifts = list }, goTo: async (i) => { it.at = i }, destroy() { it.gone = true }, resize() {} } }',
+}
+const HERE = createRequire(import.meta.url).resolve('../web/app/package.json')
+registerHooks({
+  resolve: (spec, context, next) => (Object.hasOwn(STAND_INS, spec) && /\/(PresentSlate|LiveStage)\.jsx$/.test(context.parentURL ?? '') ? { url: `stand-in:${spec}`, shortCircuit: true, format: 'commonjs' }
+    : spec === 'react' && context.parentURL?.startsWith('stand-in:') ? next(createRequire(HERE).resolve('react'), context) : next(spec, context)),
+  load: (url, context, next) => (url.startsWith('stand-in:') ? { format: 'commonjs', shortCircuit: true, source: STAND_INS[url.slice(9)].replace("require('react')", 'globalThis.__react') } : next(url, context)),
+})
+globalThis.__react = React
+
+process.chdir(fileURLToPath(new URL('../web/app', import.meta.url)))
+const appRequire = createRequire(HERE)
+const { Meteor } = await import('meteor/meteor')
+await import('../web/app/server/permissions.js')
+const { createPresentationFor } = await import('../web/app/server/methods/presentations.js')
+const { liveDeckFrom } = await import('../web/app/server/actions/presentations-live.mjs')
+const { liveDeckLook } = await import('../web/app/server/methods/presentationDeck.mjs')
+
+const { JSDOM } = appRequire('jsdom')
+const dom = new JSDOM('<!doctype html><div id="host"></div>', { pretendToBeVisual: true, url: 'http://localhost/canvas/abc123' })
+const own = ['window', 'document', 'navigator', 'sessionStorage', 'localStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle', 'getSelection']
+for (const k of [...own, ...Object.getOwnPropertyNames(dom.window).filter((k) => /^[A-Z]/.test(k) && !(k in globalThis))]) Object.defineProperty(globalThis, k, { value: k === 'window' ? dom.window : dom.window[k], configurable: true, writable: true })
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+// (jsdom has none, and lays nothing out)
+globalThis.ResizeObserver = class { observe() {} disconnect() {} }
+
+const ui = '../web/app/imports/ui/components/'
+const { default: PresentSlate } = await import(`${ui}PresentSlate.jsx`)
+const { default: BasePresent } = await import(`${ui}presentations/BasePresent.jsx`)
+const { playerCanPlay, publishedLook } = await import(`${ui}presentations/libraryPlay.mjs`)
+const { frameOf } = await import(`${ui}presentations/presentationSteps.mjs`)
+const { default: buildFallbackPresentation } = await import(`${ui}presentations/buildFallbackPresentation.mjs`)
+const { normalizePresentationPlan } = await import(`${ui}presentations/presentationPlan.mjs`)
+const { cameraDeck } = await import(`${ui}presentations/presentationBake.mjs`)
+const { WHY_FLAT, liftPlan } = await import(`${ui}presentations/liftPlan.mjs`)
+const { liftedSteps } = await import('../web/app/imports/api/common/presentation-lift.mjs')
+const { currentPresentation } = await import('../web/app/imports/ui/jotai/atoms.js')
+const { Provider, createStore } = appRequire('jotai')
+const { createRoot } = appRequire('react-dom/client')
+const { act } = appRequire('react')
+globalThis.Meteor = Meteor
+
+const turn3d = (on) => { process.env.SLATEBOX_3D = on ? '1' : '0'; Meteor.settings.public = { ...Meteor.settings.public, solids: { on } } }
+const COLORS = ['#ffd54f', '#37474f', '#7cb342']
+const note = (id, k, more = {}) => ({ options: { id, text: `The ${id}`, xPos: k * 500, yPos: 0, width: 200, height: 120, shape: 'rectangle', vectorPath: 'rectangle', backgroundColor: COLORS[k], foregroundColor: '#222222', fontSize: 24, fontFamily: 'Arial', opacity: 1, ...more }, relationships: { associations: [] } })
+const slateOf = (count, more) => ({ options: { name: 'Plan', containerStyle: { backgroundColor: '#ffffff' } }, nodes: ['sun', 'moon', 'star'].slice(0, count).map((id, k) => note(id, k, more)) })
+const layoutOf = ({ nodes }) => ({ nodes: nodes.map(({ options: o }) => ({ nodeId: o.id, description: o.text, metrics: { bbox: { x: o.xPos, y: o.yPos, width: o.width, height: o.height }, rotation: 0 }, childrenNodes: [] })) })
+const settle = async (times = 4) => { for (let i = 0; i < times; i += 1) await act(async () => { await new Promise((done) => { setTimeout(done, 15) }) }) }
+
+/** Present on this slate, its server's answer to the plan call `kept`. → the page */
+async function present(slate, { on = true, kept = null, canAuthor = true, live = null, saved = null } = {}) {
+  turn3d(on)
+  const layout = layoutOf(slate)
+  globalThis.__surface = { svg: '<svg width="1000" height="200"/>', rawSvg: '<svg/>', orient: { left: 0, top: 0, width: 1000, height: 200 }, layout }
+  const calls = []
+  Meteor.callAsync = async (name, args) => {
+    calls.push([name, args])
+    if (name === 'presentations.forPlayer') return args.asPublished ? { presentation: saved } : { presentations: [{ _id: 'p1', version: 1, showNarrative: true }], mayPublish: true }
+    if (name === 'presentations.analyze') return kept ?? { presentationId: 'p1', version: 1, automatic: true, trivial: true, name: 'Plan', viewpoints: [] }
+    if (name === 'presentations.publish') return 'https://example.com/present/abc123'
+    return null
+  }
+  const engine = { shareId: 'abc123', options: slate.options, nodes: { allNodes: [], one: () => null }, exportJSON: () => JSON.stringify(slate) }
+  const store = createStore(), host = document.getElementById('host'), root = createRoot(host)
+  await act(async () => { root.render(React.createElement(Provider, { store }, React.createElement(PresentSlate, { slate: engine, canAuthor, workshop: null, live }))) })
+  await settle()
+  const now = () => store.get(currentPresentation)
+  const button = () => host.querySelector('[data-present-lift]')
+  return {
+    now, calls, button, host, look: () => now().deckLook, player: () => globalThis.__player, lifted: () => liftedSteps(now().viewpoints),
+    at: (view) => act(async () => store.set(currentPresentation, (prev) => ({ ...prev, currentView: view }))),
+    press: async (el) => { await act(async () => { el.click() }); await settle() },
+    close: () => act(async () => root.unmount()),
+  }
+}
+
+test('3D on: one note or two play on the live stage with the 3D button, their steps the simple ones, and no agent is asked', async () => {
+  for (const [count, steps] of [[1, 1], [2, 4]]) {
+    const slate = slateOf(count), page = await present(slate)
+    try {
+      assert.deepEqual(page.look(), { stage: true, direction: null, style: null }, `${count}: the live stage, and nothing worn`)
+      assert.ok(page.button(), `${count}: the 3D button`)
+      assert.ok(page.host.querySelector('[data-present-more]'), 'and the sheet, where a phone has its 3D switch')
+      assert.equal(page.player().captions, true, 'its words stand over the stage')
+      assert.deepEqual(JSON.parse(page.player().stageJSON).nodes.map(({ options }) => options.id), slate.nodes.map(({ options }) => options.id))
+      const { viewpoints } = page.now(), simple = buildFallbackPresentation(layoutOf(slate), 'Plan').viewpoints
+      assert.deepEqual(viewpoints.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration })), simple.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration })))
+      assert.equal(viewpoints.length, steps)
+      assert.ok(viewpoints.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)), 'each still has its place in the drawing, for a published talk and its scenes')
+      assert.ok(page.calls.every(([name]) => name.startsWith('presentations.')))
+    } finally { await page.close() }
+  }
+})
+
+test('3D off: one note or two play the slate\'s drawing, with no 3D button and no stage, and nothing of 3D is published', async () => {
+  for (const count of [1, 2]) {
+    const page = await present(slateOf(count), { on: false })
+    try {
+      assert.equal(page.look(), null)
+      assert.equal(page.now().slateJSON, null)
+      assert.equal(page.button(), null)
+      assert.ok(!page.player().captions)
+      assert.equal(page.host.querySelector('[data-present-more]'), null, 'its bar is the one it had')
+    } finally { await page.close() }
+  }
+})
+
+test('an empty slate has no stage and no 3D button: there is nothing to show', async () => {
+  const page = await present({ ...slateOf(0) })
+  try { assert.equal(page.look(), null); assert.equal(page.button(), null) } finally { await page.close() }
+})
+
+test('3D on: a press puts the notes\' steps in 3D and keeps them, and the next press on one lays it flat again', async () => {
+  const page = await present(slateOf(2))
+  try {
+    await page.at(1)
+    await page.press(page.button())
+    assert.deepEqual(page.lifted(), [1, 2], 'each note; it opens and ends flat')
+    const saves = page.calls.filter(([name]) => name === 'presentations.update')
+    assert.deepEqual(saves.map(([, args]) => [args.presentationId, args.scenes.map(({ step }) => step).sort()]), [['p1', [1, 2]]])
+    assert.equal(page.button().getAttribute('aria-label'), 'Present flat')
+    await page.press(page.button())
+    assert.deepEqual(page.lifted(), [2])
+    assert.equal(page.look().stage, true, 'on the same stage')
+  } finally { await page.close() }
+})
+
+test('3D on: after a reload its steps are in 3D where they were, of an automatic talk and of one somebody edited', async () => {
+  const slate = slateOf(2), steps = buildFallbackPresentation(layoutOf(slate), 'Plan').viewpoints.map((step, k) => (k === 2 ? { ...step, lift: { turn: 30, set: true } } : step))
+  for (const automatic of [true, false]) {
+    const page = await present(slate, { kept: { presentationId: 'p1', version: 1, automatic, trivial: automatic, name: 'Plan', viewpoints: automatic ? steps : steps.slice(1) } })
+    try {
+      assert.equal(page.look().stage, true)
+      assert.deepEqual(page.now().viewpoints.map(({ lift }) => lift ?? null), automatic ? [null, null, { turn: 30, set: true }, null] : [null, { turn: 30, set: true }, null])
+    } finally { await page.close() }
+  }
+})
+
+test('3D on: whoever leads it live says that it plays on the stage, and goes on there after a reload with its words', async () => {
+  const slate = slateOf(2), decks = [], live = { onDeck: (deck) => decks.push(deck), onViewChange() {}, onFail() {}, resume: null }
+  const steps = buildFallbackPresentation(layoutOf(slate), 'Plan').viewpoints.map((step, k) => (k === 1 ? { ...step, lift: {} } : step))
+  let page = await present(slate, { live, saved: { viewpoints: steps, automatic: false, name: 'Plan' } })
+  try {
+    assert.equal(decks.length, 1)
+    assert.deepEqual([decks[0].stage, decks[0].style, decks[0].direction], [true, null, null])
+    assert.deepEqual(liftedSteps(decks[0].viewpoints), [1])
+    assert.equal(page.look().stage, true)
+    assert.ok(page.now().viewpoints.every(({ x }) => Number.isFinite(x)))
+  } finally { await page.close() }
+  page = await present(slate, { live: { ...live, resume: { step: 1, deck: { name: 'Plan', viewpoints: decks[0].viewpoints, stage: true } } } })
+  try {
+    assert.equal(page.look().stage, true)
+    assert.equal(page.player().captions, true)
+    assert.deepEqual(page.lifted(), [1])
+  } finally { await page.close() }
+  page = await present(slate, { on: false, live, saved: { viewpoints: steps, automatic: false, name: 'Plan' } })
+  try { assert.equal(decks.at(-1).stage, undefined, '3D off: said as before') } finally { await page.close() }
+})
+
+test('the frame: a talk without a style keeps the bar over it and its slate\'s own ink; a styled one fills the screen', () => {
+  assert.deepEqual(frameOf(null), { immersive: false, ownInk: false })
+  assert.deepEqual(frameOf({ direction: {}, style: { id: 'calm' } }), { immersive: true, ownInk: false })
+  assert.deepEqual(frameOf({ stage: true }), { immersive: false, ownInk: true })
+})
+
+// ── the player ──
+async function player(look) {
+  turn3d(true)
+  const slate = slateOf(2), store = createStore(), host = document.getElementById('host'), root = createRoot(host), containerRef = { current: null }
+  const viewpoints = buildFallbackPresentation(layoutOf(slate), 'Plan').viewpoints.map((step, k) => ({ ...step, x: k * 10, y: 0, scale: 1, width: 200, height: 120 }))
+  store.set(currentPresentation, (prev) => ({ ...prev, slateSVG: '<svg width="1000" height="200"><g data-node-id="sun"><rect/></g></svg>', presentationData: layoutOf(slate), orientData: { left: 0, top: 0, width: 1000, height: 200 }, viewpoints, deckLook: look, slateJSON: JSON.stringify(slate), currentView: -1, isPlaying: false, showNarrative: true }))
+  globalThis.__stage = null
+  const show = (onDrawing) => act(async () => { root.render(React.createElement(Provider, { store }, React.createElement(BasePresent, { containerRef, isEditable: true, stageJSON: JSON.stringify(slate), captions: Boolean(look?.stage), onDrawing }))) })
+  await show(false)
+  await settle()
+  return { show, host, store, viewpoints, stage: () => globalThis.__stage, drawing: () => Boolean(host.querySelector('.sb-presentation-camera svg')), said: () => host.querySelector('.sb-presentation-narrative')?.textContent ?? null,
+    next: async () => { await act(async () => { host.querySelector('button[aria-label="Next"]').click() }); await settle(2) }, close: () => act(async () => root.unmount()) }
+}
+
+test('the player: its steps on the stage, whole on a phone, with their words, and a step\'s 3D changes it where it is', async () => {
+  const page = await player({ stage: true, direction: null, style: null })
+  try {
+    assert.equal(page.drawing(), false)
+    assert.deepEqual(page.stage().deck.steps.map(({ nodeIds, camera }) => [nodeIds, camera.fitFrame]), page.viewpoints.map(({ nodeIds }) => [nodeIds, true]))
+    assert.equal(page.said(), page.viewpoints[0].narrative)
+    await page.next()
+    assert.deepEqual([page.stage().at, page.said()], [1, page.viewpoints[1].narrative])
+    const first = page.stage()
+    await act(async () => page.store.set(currentPresentation, (prev) => ({ ...prev, deckLook: { ...prev.deckLook }, viewpoints: prev.viewpoints.map((step, k) => (k === 1 ? { ...step, lift: {} } : step)) })))
+    await settle(2)
+    assert.equal(page.stage(), first, 'the same stage')
+    assert.deepEqual(first.lifts, [undefined, {}, undefined, undefined])
+  } finally { await page.close() }
+})
+
+test('the player: while its scenes are edited the slate\'s drawing stands there, and after it the stage, on the step it was on', async () => {
+  const page = await player({ stage: true, direction: null, style: null })
+  try {
+    await page.next()
+    await page.show(true)
+    await settle(2)
+    assert.equal(page.drawing(), true)
+    assert.equal(page.said(), page.viewpoints[1].narrative)
+    await page.show(false)
+    await settle()
+    assert.equal(page.drawing(), false)
+    assert.equal(page.stage().at, 1)
+  } finally { await page.close() }
+})
+
+// ── which steps ──
+const planOf = (slate, count) => { const steps = buildFallbackPresentation(layoutOf(slate), 'Plan').viewpoints; assert.equal(steps.length, count); return liftPlan({ deck: cameraDeck(JSON.stringify(slate), steps), slate }) }
+test('the steps: the only one of a single note; each note of a pair, which opens and ends flat', () => {
+  assert.deepEqual([...planOf(slateOf(1), 1).lifts.keys()], [0])
+  assert.deepEqual([...planOf(slateOf(2), 4).lifts.keys()], [1, 2])
+  // (one filled, one outline: the filled one)
+  const half = slateOf(2); half.nodes[1].options.backgroundColor = 'transparent'
+  assert.deepEqual([...planOf(half, 4).lifts.keys()], [1])
+})
+test('the steps: with nothing filled, or nothing but words, it stays flat and says why', () => {
+  assert.equal(planOf(slateOf(2, { backgroundColor: 'transparent' }), 4).why, WHY_FLAT.few)
+  assert.ok(Object.values(WHY_FLAT).includes(planOf(slateOf(1, { text: 'word '.repeat(80) }), 1).why))
+})
+test('a talk of two notes planned again keeps the 3D of its steps', () => {
+  const layout = layoutOf(slateOf(2)), steps = buildFallbackPresentation(layout, 'Plan').viewpoints
+  assert.deepEqual(liftedSteps(normalizePresentationPlan({ viewpoints: steps.map((step, k) => (k === 1 ? { ...step, lift: { turn: 20 } } : step)) }, layout, { name: 'Plan' }).viewpoints), [1])
+  assert.deepEqual(liftedSteps(normalizePresentationPlan({ viewpoints: steps }, layout, { name: 'Plan' }).viewpoints), [])
+  const one = layoutOf(slateOf(1))
+  assert.deepEqual(liftedSteps(normalizePresentationPlan({ viewpoints: [{ nodeIds: ['sun'], narrative: 'Sun', lift: {} }] }, one, { name: 'Plan' }).viewpoints), [0])
+})
+
+// ── published ──
+const { db } = meteor
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><g data-node-id="sun"><text>The sun</text></g></svg>'
+async function talk(slate, { on = true, more = {} } = {}) {
+  turn3d(on)
+  meteor.resetDb()
+  await db.users.insertOne({ _id: 'own', orgId: 'A', isOrgOwner: true, teams: [{ orgId: 'A', owner: true, via: 'invite' }], profile: { firstName: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
+  await db.organizations.insertOne({ _id: 'A', name: 'A' })
+  await db.slates.insertOne({ _id: 'plan', shareId: 'planShare', userId: 'own', orgId: 'A', revision: 1, options: { ...slate.options, isPublic: true, isPrivate: false }, nodes: slate.nodes, ...more })
+  await createPresentationFor({ userId: 'own', shareId: 'planShare' })
+  const row = await db.slatePresentations.findOne({})
+  return row.viewpoints
+}
+const publish = (slate, viewpoints, more = {}) => meteor.call('presentations.publish', { userId: 'own' }, { marks: true, slateShareId: 'planShare', version: 1, svg: SVG, rawSVG: '', presentationData: layoutOf(slate), viewpoints, slateJSON: JSON.stringify(slate), ...more })
+const visitor = async () => JSON.parse(JSON.stringify((await meteor.call('presentations.forPlayer', { userId: null }, { slateShareId: 'planShare', asPublished: true })).presentation))
+const raised = (steps, at) => steps.map((step, k) => (k === at ? { ...step, lift: {} } : step))
+
+test('published with 3D on: a visitor plays it on the live stage, its step in 3D and its words over it, and the drawing is kept', async () => {
+  for (const [count, at] of [[1, 0], [2, 1]]) {
+    const slate = slateOf(count), steps = raised(await talk(slate), at)
+    await db.slatePresentations.updateMany({}, { $set: { viewpoints: steps } })
+    assert.ok(await publish(slate, steps))
+    for (const again of [false, true]) {
+      if (again) assert.ok(await meteor.call('presentations.publishAgain', { userId: 'own' }, { slateShareId: 'planShare' }), 'Publish again')
+      const row = await visitor(), look = publishedLook(row)
+      assert.equal(row.svg, SVG, 'with 3D turned off later, it plays its drawing')
+      assert.equal(row.direction ?? null, null)
+      assert.equal(row.style ?? null, null)
+      assert.equal(look.stage, true)
+      assert.equal(look.background, '#ffffff')
+      assert.deepEqual(liftedSteps(look.deck.steps), [at])
+      assert.ok(look.deck.steps.every(({ camera }) => camera.fitFrame), 'a phone shows each step whole')
+      assert.deepEqual(look.deck.steps.map(({ narrative }) => narrative), steps.map(({ narrative }) => narrative))
+    }
+  }
+})
+
+test('with 3D off it is published and played as it was, also one that was published while 3D was on', async () => {
+  const slate = slateOf(2)
+  let steps = await talk(slate, { on: false })
+  await publish(slate, steps)
+  let row = await visitor()
+  assert.equal('slateJSON' in row, false)
+  assert.equal(publishedLook(row), null)
+  assert.equal(playerCanPlay(row), true)
+  steps = await talk(slate)
+  await publish(slate, steps)
+  turn3d(false)
+  row = await visitor()
+  assert.equal(publishedLook(row), null, 'over its drawing')
+  assert.equal(playerCanPlay(row), true)
+})
+
+test('a published talk keeps its drawing alone where the stage would show less: a photo, a board, a slate that has grown', async () => {
+  const photo = slateOf(2); photo.nodes[0].options.image = 'https://example.com/a.png'
+  const board = { creative: { revision: 1, model: { kind: 'workshop', workshop: { version: 1, title: 'Plan', lanes: [{ id: 'todo', label: 'To do' }], cards: [] } } } }
+  for (const [what, slate, more] of [['a photo', photo, {}], ['a board', slateOf(2), board], ['three notes, two of them presented', slateOf(3), {}]]) {
+    const steps = await talk(slate, { more })
+    await publish(slate, steps, { slateJSON: undefined, presentationData: layoutOf(slate) })
+    const row = await visitor()
+    assert.equal(row.svg, SVG, what)
+    if (what !== 'three notes, two of them presented') assert.equal('slateJSON' in row, false, what)
+  }
+  // and a copy kept from before goes once the slate is not that small any more
+  const slate = slateOf(2), steps = await talk(slate)
+  await publish(slate, steps)
+  assert.ok((await visitor()).slateJSON)
+  await db.slates.updateOne({ _id: 'plan' }, { $set: { nodes: slateOf(3).nodes } })
+  await publish(slate, steps)
+  assert.equal('slateJSON' in (await visitor()), false)
+})
+
+test('a talk of three notes without a style is played as before, whatever its row holds', () => {
+  turn3d(true)
+  const slate = slateOf(3), viewpoints = [{ nodeIds: ['sun', 'moon', 'star'], narrative: 'All', duration: 3000 }]
+  assert.equal(publishedLook({ slateJSON: JSON.stringify(slate), viewpoints }), null)
+  assert.equal(publishedLook({ slateJSON: JSON.stringify(slateOf(2)), viewpoints: [] }), null)
+})
+
+test('an agent that presents it live says that it plays on the stage, with 3D on alone', () => {
+  const row = { name: 'Plan', viewpoints: [{ nodeIds: ['sun'], narrative: 'Sun', duration: 3000, lift: {} }] }
+  const deck = liveDeckFrom(row, slateOf(2))
+  assert.equal(deck.stage, true)
+  assert.deepEqual([liveDeckLook(deck, { solids: true }), liveDeckLook(deck, { solids: false })], [{ stage: true }, {}])
+  assert.equal(liveDeckFrom(row, slateOf(3)).stage, undefined)
+  assert.equal(liveDeckFrom(row, { ...slateOf(2), creative: { model: { kind: 'workshop', workshop: { version: 1, title: 'P', lanes: [{ id: 'a', label: 'A' }], cards: [] } } } }).stage, undefined)
+})

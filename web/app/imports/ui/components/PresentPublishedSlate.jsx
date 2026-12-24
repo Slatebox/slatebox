@@ -105,7 +105,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         presentationData: pinnedPrezi.presentationData,
         presentationName: pinnedPrezi.name,
         slateJSON: styled ? pinnedPrezi.slateJSON : null,
-        deckLook: styled ? { deck: styled.deck } : null,
+        deckLook: styled ? { deck: styled.deck, ...(styled.stage && { stage: true }) } : null,
         // A board's deck plays dressed in the presenter's style, as published (presentationPlan publishedBoardStyle).
         boardStyle: styled ? null : publishedBoardStyle(pinnedPrezi.boardStyle),
         viewpoints: styled ? styled.deck.steps : pinnedPrezi.viewpoints,
@@ -323,6 +323,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
           curPresentation.presentationControlsColorKey
         }
         showControls={!curPresentation.autoplayOnPublish}
+        captions={Boolean(curPresentation.deckLook?.stage)}
         ending={atLast && solidsHere() ? ending({ replay: () => refMethods.current?.handleRestart?.() }) : null}
         onReady={() => setDrawn(true)}
         onFailed={() => setStageFailed(true)}

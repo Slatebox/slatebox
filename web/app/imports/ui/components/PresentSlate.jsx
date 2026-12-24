@@ -73,6 +73,7 @@ import { keptByHand } from '../../api/common/refinement-words.mjs'
 import { ledAgain, lookOn, missingNotes, sameOrient, stageCopy, stageLook, whenDrawn } from './presentations/stageCopy.mjs'
 import { useCleanStage } from './presentations/useCleanStage.js'
 import { showReverted } from './presentations/revertedStage.mjs'
+import { SMALL_LOOK, smallLayout } from './presentations/smallTalk.mjs'
 import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
 import { slateCarriesFacts } from './infographics/factsModel.mjs'
 import StyleSheet from './presentations/StyleSheet'
@@ -397,13 +398,14 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         }
         // The local deck, styled: the slate's kind picks its style, composed at once (no AI). A
         // workshop (its lanes are drawn by the host, not notes) and a slate of one or two notes
-        // play over the slate's SVG instead.
+        // play over the slate's SVG instead; with 3D on, a slate that small has the live stage too (smallTalk.mjs).
         const styledOK = !scenes.length && !isTrivialLayout(ownData)
         // An infographic slate plays section group by section group over its own notes (presentationInfographic.mjs),
         // wherever it is: the infographics switch gates only making new ones, never how a slate plays.
         const graphic = infographicDeck(slate)
         const local = !graphic && styledOK ? pushInDeckRecord({ layout: ownData, name: slate.options.name, scenes }) : null
-        const localLook = graphic ? { deck: graphic, direction: null, style: graphic.style } : local ? { direction: local.direction, style: local.style } : null
+        const smallStage = solidsHere() && !scenes.length && !graphic && smallLayout(ownData) ? stageCopy(slate) : null
+        const localLook = graphic ? { deck: graphic, direction: null, style: graphic.style } : local ? { direction: local.direction, style: local.style } : smallStage ? SMALL_LOOK : null
         // A kept deck plays in its kept style, boards or not: a style the slate wears is on the
         // slate itself, so its deck is the camera over the slate's notes, lanes and cards included.
         const styledDeckOf = (saved) => (playsLook(saved, { boards: scenes.length > 0, trivial: isTrivialLayout(preziData) }) ? styledDeck(saved, preziData) : null)
@@ -424,6 +426,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           slateSVG: surface.svg,
           slateJSON: styledOK || graphic ? stageCopy(slate) : null,
           boardStyle,
+          ...(smallStage && { slateJSON: smallStage }),
           presentationData: preziData,
           presentationName: fallback.name,
           deckLook: localLook,
@@ -436,12 +439,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           // Its steps are not made again from its direction: the count and the order everyone follows are the kept ones.
           const deck = ledAgain(slate, resume.deck)
           // (over the slate's drawing only where everyone follows it there: FollowPresentation.jsx)
-          const staged = localLook || deck.direction?.steps || (deck.stage && solidsHere()) ? stageLook(slate, deck.viewpoints) : null
+          const staged = smallStage ? null : localLook || deck.direction?.steps || (deck.stage && solidsHere()) ? stageLook(slate, deck.viewpoints) : null
           setCurPresentation((prev) => ({
             ...prev,
             presentationName: deck.name || fallback.name,
             ...(staged && { slateJSON: staged.slateJSON }),
-            deckLook: staged?.look ?? null,
+            deckLook: staged?.look ?? (smallStage && SMALL_LOOK),
             viewpoints: staged?.look.deck.steps ?? processViewpoints(reconcileViewpoints(deck.viewpoints, preziData, scenes, { keep: true }), preziData),
           }))
           return
@@ -510,7 +513,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           if (deck.length) {
             // The deck replaces the local sequence (see arrive).
             setCurPresentation((prev) => ({ ...prev, showNarrative: saved?.presentation?.showNarrative ?? true }))
-            arrive({ name, viewpoints: look ? viewpoints : processViewpoints(viewpoints, preziData), look, kept: true }, { live: Boolean(live) })
+            arrive({ name, viewpoints: look && !look.stage ? viewpoints : processViewpoints(viewpoints, preziData), look, kept: true }, { live: Boolean(live) })
           }
           const fieldsOf = stepFields(viewpoints)
           // Followers get the deck with its look, and compose it over their own drawing of the slate.
@@ -802,6 +805,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           ...prev,
           viewpoints: processedViewpoints,
         }))
+        // (on a small talk's stage too, a refined talk that was in 3D is put in 3D again)
+        if (curPresentation.deckLook?.stage) setLiftNext(asked || (liftedSteps(curPresentation.viewpoints).length && !liftedSteps(processedViewpoints).length ? { want: 'on' } : null))
       }
       setCurPresentation((prev) => ({ ...prev, isAnalyzing: false }))
     } else {
@@ -903,6 +908,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     const look = curPresentation.deckLook
     const saved = curPresentation.slateJSON
     if (!look || !saved) return
+    // (3D is seen on the stage: a small talk whose scenes are being edited goes back to it)
+    if (look.stage && ask.want !== 'off') setShowViewpointBorders(false)
     try {
       const { applyLiftHere, carryLifts, liftToSay, missingWords, sameSteps } = await import('./presentations/liftApply.mjs')
       const drawn = typeof saved === 'string' ? JSON.parse(saved) : saved
@@ -1784,6 +1791,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           }}
         />
       </FormGroup>
+      {lifting && !curPresentation.deckLook && workshopScenes(workshop).length > 0 && (
+        <Typography variant="caption" component="p" color="text.secondary" data-present-stays-flat="" sx={{ mt: 1 }}>
+          This presentation plays on boards, which stay flat.
+        </Typography>
+      )}
       {/* The library: anyone who uses Slatebox can open a copy of this presentation once it is reviewed. */}
       {authoring && mayPublish && (
         <Box data-testid="present-library" sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider', display: 'grid', gap: 1 }}>
@@ -2088,6 +2100,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         holdAtStart={livePlanning && planning}
         containerRef={containerRef}
         stageJSON={stageJSON}
+        captions={Boolean(curPresentation.deckLook?.stage)}
+        // (a small talk's scenes are edited over the slate's drawing, where their numbers are)
+        onDrawing={showViewpointBorders && Boolean(curPresentation.deckLook?.stage)}
         slateSVG={curPresentation.slateSVG}
         orientData={curPresentation.orientData}
         showNarrative={curPresentation.showNarrative}

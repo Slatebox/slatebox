@@ -84,3 +84,8 @@ export function swipeMove(from, to, { startedOnBoard = false } = {}) {
 export function planArrival(view, viewpoints) {
   return view <= startView(viewpoints) ? 'swap' : 'offer'
 }
+
+/** What the presenter's frame does around a talk's look (currentPresentation.deckLook). A styled deck fills the screen under a
+ * floating bar. A talk on the live stage without a style (`stage`: smallTalk.mjs) keeps the bar over it, which its words
+ * would meet, and its slate's own ink in both modes. */
+export const frameOf = (look) => ({ immersive: Boolean(look && !look.stage), ownInk: Boolean(look?.stage) })

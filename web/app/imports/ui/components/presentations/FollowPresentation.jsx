@@ -68,7 +68,7 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
         slateSVG: surface.svg, orientData: surface.orient, presentationData: surface.layout,
         presentationName: said.name,
         slateJSON: copy,
-        deckLook: styled && copy ? { deck: styled } : null,
+        deckLook: styled && copy ? { deck: styled, ...(plainStage(deck) && { stage: true }) } : null,
         // The deck as the presenter plays it; cards that moved since are framed where they are now.
         viewpoints: styled && copy ? styled.steps : reconcileViewpoints(said.viewpoints, surface.layout, scenes, { keep: true }),
         // A board's deck over the drawing is dressed in its deck's style, as the presenter's is (BasePresent boardDress).
