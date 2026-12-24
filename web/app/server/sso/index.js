@@ -79,9 +79,8 @@ import { shownName } from '../../imports/api/common/person-name.mjs'
 export const SsoConnections = new Mongo.Collection('ssoConnections')
 const SsoDomainClaims = new Mongo.Collection('ssoDomainClaims')
 // Sessions a deleted team's sign-on ended (_id: the hashed token): a tab still open on one hears why at its next
-// sign-in instead of a bare sign-out. Kept 30 days.
+// sign-in instead of a bare sign-out. Kept 30 days (indexes/accounts.mjs ended_sessions_expire).
 const EndedSessions = new Mongo.Collection('endedSessions')
-const ENDED_SESSION_DAYS = 30
 const SsoTickets = new Mongo.Collection('ssoTickets')
 const SsoRequests = new Mongo.Collection('ssoRequests')
 const SsoLeases = new Mongo.Collection('ssoLeases')
@@ -1107,7 +1106,6 @@ export async function signOutUrl(userId) {
 Meteor.startup(async () => {
   const raw = (c) => c.rawCollection()
   await raw(SsoConnections).createIndex({ orgId: 1 })
-  await raw(EndedSessions).createIndex({ at: 1 }, { expireAfterSeconds: ENDED_SESSION_DAYS * 86400 })
   await raw(SsoTickets).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
   await raw(SsoRequests).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
   await raw(Meteor.users).createIndex({ 'services.sso.issuer': 1, 'services.sso.subject': 1 }, { sparse: true })

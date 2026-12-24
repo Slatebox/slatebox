@@ -37,6 +37,8 @@ const EXEMPT = {
   // a flag on a membership just turned off: whose names on students' slates stay theirs while they are on the roster
   'roster/service.mjs › leaveTeam $set teams.$.keptNames': 'marks a team they are leaving',
   'roster/service.mjs › endKeptShares $set teams.$.keptNames': 'marks a team they have left',
+  // not a person: the sign-on claim of a team that has proved its domain
+  'sso/index.js › claim $set orgId': 'a domain claim row (ssoDomainClaims), not a person',
 }
 // `orgId` set on these is not a person's team
 // rows that are not people: slates (and slates in the trash), tokens, grants, projects, classes, ...

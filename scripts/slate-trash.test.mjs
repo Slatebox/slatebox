@@ -158,10 +158,12 @@ test('Delete everywhere goes to the trash; deleting an account empties its trash
   // a new slate never takes the id of one in the trash
   // the share id generator (share-id.mjs, its taken check in slates.js) skips a slate in the trash, by id or share id
   assert.match(slates, /if \(await SlateTrash\.findOneAsync\(asId \? \{ _id: shareId \} : \{ shareId \}, \{ fields: \{ _id: 1 \} \}\)\) return true/)
-  for (const file of ['methods/users.js', 'methods/organizations.js', 'methods/team-member-slates.js']) {
+  for (const file of ['methods/users.js', 'methods/team-member-slates.js']) {
     const text = await read(file)
     assert.ok(text.indexOf('await purgeTrashOf(') > text.indexOf('await projectsCore.personGone('), `${file}: after the projects rule, which may delete more`)
   }
+  // deleting a team removes no account (2026-12-24), so it empties no account's trash
+  assert.doesNotMatch(await read('methods/organizations.js'), /purgeTrashOf/)
   // the sweep, on one server at a time (singleton). Restated (2026-12-24): as often as a claim lapses, so that a deletion
   // whose server stopped is finished soon after
   assert.match(await read('trash/meteor.js'), /singleton\('trash\.sweep', PURGE_LEASE_MS, sweepSoon, \{ firstAfterMs: 5 \* 60 \* 1000 \}\)/)

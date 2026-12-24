@@ -434,9 +434,10 @@ test('removeIntegrationsOf: the enterprise hook first, then every integration co
 test('every path that removes a saved account removes its integrations first, before its slates and the account; MIT core imports no enterprise code', () => {
   const paths = {
     'web/app/server/methods/users.js': 'user._id',
-    'web/app/server/methods/organizations.js': 'user._id',
     'web/app/server/methods/team-member-slates.js': 'memberId',
   }
+  // deleting a team removes no account (2026-12-24): the owner's integrations stay with it
+  assert.doesNotMatch(read('web/app/server/methods/organizations.js'), /Meteor\.users\.removeAsync\(|removeIntegrationsOfAccount\(/)
   for (const [file, id] of Object.entries(paths)) {
     const text = read(file)
     assert.match(text, /import \{ removeIntegrationsOfAccount \} from '\.\.\/integrations\/meteor'/, file)

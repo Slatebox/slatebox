@@ -13,4 +13,6 @@ export default [
   ['users', { handedOverTo: 1 }, { name: 'account_ends_guests', sparse: true }],
   // an account being made at a first launch from a learning platform (lti/first-account.mjs)
   ['ltiFirstLaunches', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
+  // what a tab a deleted team's sign-on had signed in hears at its next sign-in (sso/index.js endedSessions): 30 days
+  ['endedSessions', { at: 1 }, { name: 'ended_sessions_expire', expireAfterSeconds: 30 * 86400 }],
 ]
