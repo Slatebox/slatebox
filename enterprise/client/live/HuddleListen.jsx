@@ -37,7 +37,7 @@ export default function HuddleListen({ slate, compact = false, size: given = nul
   const setShown = useSetAtom(huddleListenShown)
   useEffect(() => { setShown(shown); return () => setShown(false) }, [shown, setShown])
   if (!shown) return null
-  const size = given ?? (compact ? 44 : 40)
+  const size = given ? Number(given) : compact ? 44 : 40
   const listen = () => { reportLive('opened', 'huddle'); askToListenToHuddle(callObject) }
   return (
     <Tooltip title={UI_WORDS.huddleListen} placement="top">
