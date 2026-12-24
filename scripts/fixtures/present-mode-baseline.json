@@ -8,6 +8,7 @@
    "reduced",
    "resize",
    "setInset",
+   "setWords",
    "slate",
    "view"
   ],
@@ -205,6 +206,7 @@
    "reduced",
    "resize",
    "setInset",
+   "setWords",
    "slate",
    "view"
   ],
