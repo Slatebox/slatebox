@@ -20,6 +20,13 @@ const cleaned = new WeakSet()
 // Every context a spec opened, so the accounts in one a failed test never closed are deleted too.
 const opened = new Set()
 
+/** What a page answers to `asked`, or `late` once `ms` are over: a page that never answers must not hold up a walk. */
+function within(ms, asked, late = null) {
+  let timer
+  const over = new Promise(resolve => { timer = setTimeout(() => resolve(late), ms) })
+  return Promise.race([asked, over]).finally(() => clearTimeout(timer))
+}
+
 export function deleteDisposableAccounts(test) {
   test.beforeEach(async ({ browser }) => patchBrowser(browser))
   test.afterEach(async ({ page, context, browser }, testInfo) => {
@@ -48,22 +55,24 @@ export function deleteDisposableAccounts(test) {
 // id → where, and the sign-in. After the test a fresh window deletes them; the last one of theirs may be offline.
 const remembered = new Map()
 async function remember(page, id) {
-  const token = await page.evaluate(() => window.localStorage.getItem('Meteor.loginToken')).catch(() => null)
+  const token = await within(5000, page.evaluate(() => window.localStorage.getItem('Meteor.loginToken')).catch(() => null))
   if (token) remembered.set(id, { origin: new URL(page.url()).origin, token })
 }
 
 /** Sign in once more as an account remembered above, and delete it. Never throws; an account that stays is named. */
 async function deleteAfterwards(browser, id, { origin, token }) {
-  let context, result = null, why = 'not deleted'
+  let context, result = null, why = 'the page did not answer'
   try {
     context = await browser.newContext()
     const page = await context.newPage()
     await page.goto(`${origin}/login?probe=1`, { timeout: 20000 })
     await page.waitForFunction(() => window.Meteor?.loginWithToken && window.Meteor.status().connected, null, { timeout: 20000 })
-    await page.evaluate((resume) => new Promise((done, stop) => { window.Meteor.loginWithToken(resume, (error) => (error ? stop(new Error(error.reason || error.message)) : done())) }), token)
-    result = await deleteAccountOn(page)
+    // (refused also when the account went meanwhile in a way this page never saw)
+    const refused = await within(20000, page.evaluate((resume) => new Promise(done => { window.Meteor.loginWithToken(resume, (error) => done(error ? error.reason || error.message : '')) }), token), 'no answer in 20 s')
+    if (refused) why = `already deleted, or left behind: no new sign-in (${refused})`
+    else result = await deleteAccountOn(page)
   } catch (error) { why = String(error.message).split('\n')[0].slice(0, 120) }
-  if (!result?.deleted) console.log(`clean-up: account ${id} left behind after the test: ${result?.kept ?? why}`)
+  if (!result?.deleted && !GONE.test(result?.kept)) console.log(`clean-up: account ${id} not deleted after the test: ${result?.kept ?? why}`)
   await context?.close().catch(() => null)
 }
 
@@ -71,12 +80,15 @@ async function deleteAfterwards(browser, id, { origin, token }) {
 export async function deleteAccountOn(page) {
   if (page.isClosed() || cleaned.has(page)) return null
   cleaned.add(page)
-  const result = await page.evaluate(inBrowser(removeAccount)).catch(() => null)
-  if (/offline|no answer/.test(result?.kept)) await remember(page, result.id)
-  if (result?.deleted) remembered.delete(result.id)
+  const result = await within(45000, page.evaluate(inBrowser(removeAccount)).catch(() => null), { id: null, deleted: false, kept: 'the page gave no answer in 45 s' })
+  if (result?.id === null) console.log(`clean-up: ${page.url()}: ${result.kept}, an account may be left behind`)
+  else if (/offline|no answer/.test(result?.kept)) await remember(page, result.id)
+  if (result?.deleted || GONE.test(result?.kept)) remembered.delete(result.id)
   if (result && process.env.SLATEBOX_CLEANUP_LOG) appendFileSync(process.env.SLATEBOX_CLEANUP_LOG, JSON.stringify(result) + '\n')
   return result
 }
+
+const GONE = /already deleted/
 
 // Pages on their way out: two that close at the same moment do not keep the account for each other.
 const leaving = new WeakSet()
@@ -84,9 +96,7 @@ const leaving = new WeakSet()
 /** Who is signed in on `page`: null for nobody, for a page that is not the app, and for one that does not answer in 3 s. */
 async function userOn(page) {
   if (page.isClosed()) return null
-  let timer
-  const late = new Promise(resolve => { timer = setTimeout(() => resolve(null), 3000) })
-  return Promise.race([page.evaluate(() => window.Meteor?.userId?.() ?? null).catch(() => null), late]).finally(() => clearTimeout(timer))
+  return within(3000, page.evaluate(() => window.Meteor?.userId?.() ?? null).catch(() => null))
 }
 
 /** As a page closes: delete its disposable account, unless another open window is signed in with it. */

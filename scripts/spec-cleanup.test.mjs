@@ -213,13 +213,14 @@ async function windows() {
             evaluate: async (asked, given) => {
               if (page.silent) return new Promise(() => {})
               if (/loginWithToken/.test(asked)) {
-                if (revoked.has(given)) throw new Error('You have been signed out')
+                if (revoked.has(given)) return 'You have been signed out'
                 page.user = given.slice(6)
-                return undefined
+                return ''
               }
               if (/loginToken/.test(asked)) return page.user && `token-${page.user}`
               if (typeof asked === 'function') return page.user
               if (!page.user) return null
+              if (page.emptied) return { id: page.user, deleted: false, kept: 'no account (already deleted)' }
               if (page.offline) return { id: page.user, deleted: false, kept: 'offline for 5 s' }
               const id = page.user
               deleted.push(id)
@@ -285,6 +286,37 @@ test('another window that never answers does not hold up a close', { timeout: 10
   stuck.silent = true
   await page.context().close()
   assert.deepEqual(deleted, ['ada'])
+  stuck.silent = false
+  await stuck.context().close()
+})
+
+test('a window that never answers does not hold up the end of a test: 45 s, then the others are cleaned up', { timeout: 30000 }, async (t) => {
+  const { deleted, open, end } = await windows()
+  const said = []
+  t.mock.method(console, 'log', (line) => { said.push(line) })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  ;(await open('ben')).silent = true
+  await open('ada')
+  let over = false, waited = 0
+  const ending = end().finally(() => { over = true })
+  while (!over && waited < 120) {
+    for (let i = 0; i < 20; i++) await new Promise(setImmediate)
+    if (!over) { t.mock.timers.tick(1000); waited += 1 }
+  }
+  assert.ok(over && waited <= 46, `${waited} s`)
+  await ending
+  assert.deepEqual([deleted, said], [['ada'], ['clean-up: https://app.example/canvas/x: the page gave no answer in 45 s, an account may be left behind']])
+})
+
+test('an account that went another way is not looked for after the test', async (t) => {
+  const { deleted, open, end, visited } = await windows()
+  const said = []
+  t.mock.method(console, 'log', (line) => { said.push(line) })
+  const desk = await open('ada')
+  await (await open('ada')).context().close()
+  desk.emptied = true
+  await end()
+  assert.deepEqual([deleted, visited, said], [[], [], []])
 })
 
 test('a kept account whose last window is offline at the end goes after the test, from a fresh window', async () => {
@@ -312,5 +344,5 @@ test('nothing is opened again for an account that went; one that cannot be signe
   revoked.add('token-ben')
   tab.user = null // signed out in its own window
   await end()
-  assert.deepEqual([deleted, said], [['ada'], ['clean-up: account ben left behind after the test: You have been signed out']])
+  assert.deepEqual([deleted, said], [['ada'], ['clean-up: account ben not deleted after the test: already deleted, or left behind: no new sign-in (You have been signed out)']])
 })
