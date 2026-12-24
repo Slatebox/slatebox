@@ -22,15 +22,42 @@ export const afterReloadShown = (said) => (said.startsWith(WARNING)
   ? { text: said.slice(WARNING.length), severity: 'warning' }
   : { text: said, severity: 'success' })
 
+// what this load took and showed (one page load: a module's life)
+let shownAtThisLoad = ''
+
 /** The message saved for this load, once; '' when there is none. */
 export function takeAfterReloadMessage(storage) {
   try {
     const text = storage?.getItem(KEY) || ''
     if (text) storage.removeItem(KEY)
+    if (text) shownAtThisLoad = text
     return text
   } catch {
     return ''
   }
+}
+
+/**
+ * Whether a message names the same ways to sign in as the refusal of a session a deleted team's sign-on made
+ * ("<team> was deleted, and its single sign-on with it. <ways>"): the deleting tab's own answer does.
+ */
+export function namesSameWays(text, endedReason) {
+  const at = typeof endedReason === 'string' ? endedReason.indexOf(' with it. ') : -1
+  const ways = at < 0 ? '' : endedReason.slice(at + ' with it. '.length).trim()
+  return Boolean(ways) && typeof text === 'string' && text.includes(ways)
+}
+
+/** The message this load showed when it names the refusal's ways (the deleting tab's answer), else ''. */
+export const answerShownFor = (endedReason) => (namesSameWays(shownAtThisLoad, endedReason) ? shownAtThisLoad : '')
+
+/**
+ * A session a deleted team's sign-on made is refused, and the tab reloads: what the next load says. A message still
+ * waiting stays (the deleting tab's answer, not shown yet); one this load showed that names the same ways is said
+ * again, as the reload would lose it; otherwise the refusal itself.
+ */
+export function sayEndedAfterReload(storage, endedReason) {
+  if (afterReloadWaiting(storage)) return
+  sayAfterReload(storage, answerShownFor(endedReason) || endedReason)
 }
 
 /** What leaving a team says once the page has loaded again. */

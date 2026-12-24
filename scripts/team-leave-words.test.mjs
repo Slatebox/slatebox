@@ -94,6 +94,31 @@ test('the tab that deleted its team keeps its own answer: a later "was deleted" 
   assert.ok(long.length > 300)
   assert.equal(afterReloadWaiting({ getItem: () => { throw new Error('private mode') } }), false)
   // the watcher and the page ask it before they say the shorter sentence
-  assert.match(read('imports/ui/sso/sso.jsx'), /if \(ended && !afterReloadWaiting\(window\.sessionStorage\)\) sayAfterReload\(window\.sessionStorage, message\.error\.reason\)/)
-  assert.match(read('imports/ui/Main.jsx'), /if \(error\?\.details\?\.ended && error\.reason && !saidAtLoad\.current\) setGlobalMessage\(/)
+  assert.match(read('imports/ui/sso/sso.jsx'), /if \(ended\) sayEndedAfterReload\(window\.sessionStorage, message\.error\.reason\)/)
+  assert.match(read('imports/ui/Main.jsx'), /if \(error\?\.details\?\.ended && error\.reason && !answerShownFor\(error\.reason\)\) setGlobalMessage\(/)
+})
+
+test('the deleting tab\'s answer, already shown at this load, is said again when a refused session reloads the tab', async () => {
+  const { sayEndedAfterReload, namesSameWays, answerShownFor } = await import('../web/app/imports/ui/common/after-reload-message.mjs')
+  const ways = 'Afterwards, sign in with your password or a link sent to your email address.'
+  const answer = `The team and your slates in it are removed. Your account stays. ${ways}`
+  const ended = `Walk team was deleted, and its single sign-on with it. ${ways}`
+  // waiting, not shown yet: it stays
+  const waiting = memory()
+  sayAfterReload(waiting, answer)
+  sayEndedAfterReload(waiting, ended)
+  assert.equal(takeAfterReloadMessage(waiting), answer)
+  // that take was this load's: the refusal after it says the answer again for the next load, not the shorter sentence
+  const next = memory()
+  sayEndedAfterReload(next, ended)
+  assert.equal(takeAfterReloadMessage(next), answer)
+  // a message shown at this load that names other ways (or none) is no answer: the refusal says itself
+  assert.equal(namesSameWays('You left Printers Guild.', ended), false)
+  assert.equal(namesSameWays(answer, 'Your session ended.'), false, 'a refusal with no ways matches nothing')
+  assert.equal(answerShownFor(`Other team was deleted, and its single sign-on with it. Afterwards, ask this server's administrator.`), '')
+  const other = memory()
+  sayEndedAfterReload(other, `Other team was deleted, and its single sign-on with it. Afterwards, ask this server's administrator.`)
+  assert.match(takeAfterReloadMessage(other), /^Other team was deleted/)
+  // a long message (the answer with its ways) stays 20 seconds, a short one 10
+  assert.match(read('imports/ui/Main.jsx'), /autoHide: said\.length > 120 \? 20000 : 10000/)
 })

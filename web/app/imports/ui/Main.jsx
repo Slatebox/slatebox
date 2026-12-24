@@ -2,7 +2,7 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable no-nested-ternary */
 import React, { Suspense, useEffect, useState } from 'react'
-import { afterReloadShown, takeAfterReloadMessage } from './common/after-reload-message.mjs'
+import { afterReloadShown, answerShownFor, takeAfterReloadMessage } from './common/after-reload-message.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -173,18 +173,17 @@ export default function Main() {
   const areAIRequestsOutstanding = useAtomValue(outstandingAIRequests)
   const [message, setGlobalMessage] = useAtom(globalMessage)
   // a message an action that ended in a full load left for this load (leaving a team: "You left <team>.")
-  const saidAtLoad = React.useRef(false)
+  // (a long one, as a deleted team's answer with the ways to sign in, stays twice as long)
   useEffect(() => {
     const said = takeAfterReloadMessage(window.sessionStorage)
-    if (said) setGlobalMessage({ visible: true, isSnackBar: true, ...afterReloadShown(said), autoHide: 10000 })
-    saidAtLoad.current = Boolean(said)
+    if (said) setGlobalMessage({ visible: true, isSnackBar: true, ...afterReloadShown(said), autoHide: said.length > 120 ? 20000 : 10000 })
   }, [])
   // a session a deleted team's sign-on ended (another tab, a phone): why, and how to sign in, not a bare sign-out
   useEffect(() => {
     const handle = Accounts.onLoginFailure((details) => {
       const error = details?.error
       // not over the answer this load already shows (the tab that deleted the team: it names the same ways)
-      if (error?.details?.ended && error.reason && !saidAtLoad.current) setGlobalMessage({ visible: true, isSnackBar: true, text: error.reason, severity: 'info', autoHide: 20000 })
+      if (error?.details?.ended && error.reason && !answerShownFor(error.reason)) setGlobalMessage({ visible: true, isSnackBar: true, text: error.reason, severity: 'info', autoHide: 20000 })
     })
     return () => handle?.stop?.()
   }, [])

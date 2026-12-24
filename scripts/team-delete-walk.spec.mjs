@@ -124,10 +124,23 @@ async function openDeleteWindow(page) {
   return page.locator('[role="dialog"]')
 }
 
+// the deleting tab's connection log is written when the test ends, passed or failed
+let writeHeard = null
+test.afterEach(async () => { await writeHeard?.(); writeHeard = null })
+
 test('signed in through the team\'s own sign-on, with a second tab and a phone: each hears the team is gone and how to sign in', async ({ browser }) => {
   const owner = await ownerWithSignOn('walk')
   const wide = await browser.newContext({ viewport: WIDE })
   const first = await wide.newPage()
+  // with pictures kept: what the deleting tab's connection said and heard, in order (methods, results, sign-ins, closes)
+  const heard = []
+  if (SHOTS) {
+    const keep = (way) => (frame) => { const text = String(frame.payload || ''); if (/"msg\\?":\\?"(method|result|connected|failed)|login|logout|resume/.test(text)) heard.push(`${Date.now()} ${way} ${text.replace(/"(resume|token|hashedToken)\\?":\\?"[^"\\]+/g, '"$1":"…').slice(0, 400)}`) }
+    first.on('websocket', (ws) => { heard.push(`${Date.now()} open ${ws.url()}`); ws.on('framesent', keep('>')); ws.on('framereceived', keep('<')); ws.on('close', () => heard.push(`${Date.now()} close`)) })
+    first.on('console', (m) => heard.push(`${Date.now()} console ${m.type()} ${m.text().slice(0, 240)}`))
+    first.on('framenavigated', (frame) => { if (frame === first.mainFrame()) heard.push(`${Date.now()} page ${frame.url()}`) })
+  }
+  writeHeard = async () => { if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}/first-tab-ddp.txt`, heard.join('\n')) }
   await signOnIn(first, owner)
   const second = await wide.newPage()
   await second.goto(`${ORIGIN}/`)
@@ -146,6 +159,7 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   await dialog.locator('[data-team-delete-confirm]').click()
 
   // the page that deleted it: the answer, then signed out, on the next page
+  test.info().annotations.push({ type: 'first-tab', description: 'see first-tab-ddp.txt' })
   // signed out, the home address lands on the sign-in page; the answer shows there for 10 seconds
   await first.waitForURL(new RegExp(`^${escape(ORIGIN)}/(login)?(\\?.*)?$`), { timeout: 60000 })
   await expect(first.getByText(new RegExp(`The team and your slates in it are removed\\..*${escape(ways)}`))).toBeVisible({ timeout: 8000 })
