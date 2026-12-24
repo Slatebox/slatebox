@@ -58,7 +58,7 @@ npx slatebox install --team-address acme --yes
 With `--yes` nothing is asked: what you did not give takes its default (this
 computer, AI off until you add a model with `npx slatebox ai add`, no single
 sign-on, daily backups, size small). The pinned image is downloaded first
-(about 1 GB, once), so nothing is claimed for an image this computer cannot get.
+(about 700 MB, once), so nothing is claimed for an image this computer cannot get.
 `acme.slatebox.team` is claimed for your Slatebox account when you approve a
 short code in your browser (like `gh auth login`). The container then connects
 out to Cloudflare through a secure tunnel, which carries HTTPS and live

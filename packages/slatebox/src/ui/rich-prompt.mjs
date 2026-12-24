@@ -442,7 +442,7 @@ export function createRichPrompt({ input, output, term, redactor, version = '', 
   const open = new Map()
   // Steps' words, shorter for a row: the download, and the start with its clock against the limit.
   const stepLabel = detail => String(detail)
-    .replace(/^(Downloading \S+) \(about 1 GB the first time;.*\)$/, '$1 (about 1 GB the first time)')
+    .replace(/^(Downloading \S+) \(about 700 MB the first time;.*\)$/, '$1 (about 700 MB the first time)')
   const startLimit = detail => {
     const m = /^Starting Slatebox and waiting until it is healthy \(up to (\d+)s\)$/.exec(detail)
     return m ? Number(m[1]) * 1000 : null

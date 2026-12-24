@@ -201,14 +201,14 @@ const seconds = ms => Math.max(1, Math.round(ms / 1000))
 
 /**
  * docker pull, saying so first and then every so often while it runs (the first pull of the
- * one-container image is about 1 GB), so a long download never looks like a hang: how many layers
+ * one-container image is about 700 MB), so a long download never looks like a hang: how many layers
  * are done, and for how long it has run. A download that drops part way (the link, a registry
  * hiccup) is tried again after a pause (10 s, then 30 s), at most `attempts` times in all; Docker
  * keeps the layers it finished, so a retry fetches only the rest. Each try may run `timeout` ms.
  * → the last docker result, with timedOut when that try ran out of time.
  */
 export async function pullWithProgress(docker, ref, step, { every = 15_000, timeout = 60 * 60_000, attempts = 3, pauses = [10_000, 30_000], sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now } = {}) {
-  step('image', 'start', `Downloading ${ref} (about 1 GB the first time; later installs and upgrades fetch only what changed)`)
+  step('image', 'start', `Downloading ${ref} (about 700 MB the first time; later installs and upgrades fetch only what changed)`)
   const started = now()
   const layers = layerProgress()
   const progress = () => (layers.total ? `${layers.done} of ${layers.total} layers done, ` : '')
