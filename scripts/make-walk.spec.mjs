@@ -48,7 +48,7 @@ const openAsk = async (page) => { if (!(await field(page).isVisible())) await pr
 // on a phone a design that was kept has the screen (Canvas.jsx giveScreen): what was said about it is there when Ask Slatebox is opened again
 const taken = async (page, timeout = 60000) => {
   await expect(page.locator('[data-design-choice]')).toHaveCount(0, { timeout })
-  if (PHONE) await openAsk(page)
+  if (PHONE) { await page.waitForTimeout(1200); await openAsk(page) }
   await expect(page.locator('[data-design-done]')).toBeVisible({ timeout })
 }
 const closeAsk = async (page) => { const shut = page.locator('aside[aria-label="Ask Slatebox"]').getByRole('button', { name: /^Close/ }).first(); if (await shut.isVisible()) await press(shut) }

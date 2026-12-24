@@ -335,3 +335,11 @@ test('what is wrong is said in the words on the page', () => {
   assert.equal(inTheirWords({ message: 'A picture covers part of Second.', noteIds: ['a', 'x'] }, by, names), 'A picture covers part of “& Otis”.')
   assert.equal(inTheirWords({ message: 'Ropes covers part of Second.', noteIds: ['a', 'b'] }, by, names), 'Ropes covers part of “& Otis”.')
 })
+
+test('a turn about a design is still one when the conversation is read back, or its Undo and the others have no place', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
+  const read = source.slice(source.indexOf('.map(({id,message,reply,attach,'), source.indexOf('.slice(-6) : []'))
+  const kinds = new Set([...read.matchAll(/attach\?\.type==='(\w+)'/g)].map(([, kind]) => kind))
+  for (const kind of ['design', 'catalog', 'feedback', 'intent', 'card']) assert.ok(kinds.has(kind), kind)
+})
