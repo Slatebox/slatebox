@@ -12,6 +12,7 @@ import Grid from '@mui/material/Grid2'
 import TextField from '@mui/material/TextField'
 import promisify from '../../api/client/promisify'
 import CONSTANTS from '../../api/common/constants'
+import { isMember } from '../../api/common/account-kind.mjs'
 
 import { globalMessage } from '../jotai/atoms'
 import { useTheme } from '@mui/material/styles'
@@ -25,7 +26,8 @@ export default function RecoverPassword(props) {
   const [userEmail, setEmail] = React.useState(email)
   const [recoverySent, sentRecovery] = React.useState(false)
 
-  if (Meteor.user()) {
+  // (a guest has no password here, and may be asking for the one of their account)
+  if (isMember(Meteor.user())) {
     history('/')
   }
 

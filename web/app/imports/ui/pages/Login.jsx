@@ -229,7 +229,8 @@ export default function Login() {
           </Button>
           <PasskeySignIn onSignedIn={passkeySignedIn} onError={passkeyFailed} />
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-            <Button sx={quiet} component={RouterLink} to="/recover" size="small" data-auth="forgot">Forgot password?</Button>
+            <Button sx={quiet} component={RouterLink} to="/recover" size="small" data-auth="forgot"
+              onClick={() => { if (destination !== '/') rememberLoginReturn(localStorage, destination, Date.now()) }}>Forgot password?</Button>
             <Button sx={quiet} type="button" size="small" onClick={oneTimeSignIn} data-auth="link">Email me a sign-in link</Button>
           </Box>
           </>}

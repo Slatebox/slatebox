@@ -12,6 +12,7 @@
 // link opens in a new tab, so the place is also remembered (thirty minutes, read once). Only
 // these shapes of address are ever returned; anything else goes home.
 import { INSTALL_KEY, recipeInstallPath } from './recipe-install-path.mjs'
+import { INVITATIONS_PATH } from './invitation-link.mjs'
 
 export { recipeInstallPath }
 const ROOM = /^[a-f0-9]{10}$/
@@ -79,7 +80,7 @@ const allowed = (path) =>
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
-    /^\/tips\/[a-f0-9]{48}$/.test(path) || ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach' || path === '/lti/rejoin'))
+    /^\/tips\/[a-f0-9]{48}$/.test(path) || ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach' || path === '/lti/rejoin' || path === INVITATIONS_PATH))
 
 /**
  * The sign-in page's query that comes back to a place (a recipe being set up, a slate), for a link to
@@ -142,6 +143,8 @@ export function loginDestination(query) {
   if (query.get('to') === 'profile') return '/profile'
   // a teacher's first run (/teach: a live poll, a lesson slate, a course), asked for signed out
   if (query.get('to') === 'teach') return '/teach'
+  // the link in a team invitation's mail, opened signed out: back to it, where the invitation waits
+  if (query.get('to') === 'invitations') return INVITATIONS_PATH
   // an account a school's LMS opened, set up again for its address: back to joining the two (imports/ui/lti)
   if (query.get('to') === 'school') return '/lti/rejoin'
   // a guest the start page's free build or talk refused (Save your work): back to /new, where their tiles wait

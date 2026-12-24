@@ -4,6 +4,8 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/recipe-install-path.mjs'
+import { invitationSignIn } from '../api/common/invitation-link.mjs'
+import { accountKind } from '../api/common/account-kind.mjs'
 import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from './router'
 import { infographicsPath } from './components/library/gallery/infographics-path.mjs'
 import { infographicsHiddenHere } from '../api/common/infographics/flag.mjs'
@@ -152,6 +154,15 @@ function PrivateRoute({ children }) {
   }
 
   return children
+}
+
+// /team. Its link in an invitation's mail asks for an account first (invitation-link.mjs).
+function TeamRoute() {
+  const { search } = useLocation()
+  const kind = useTracker(() => accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() }), [])
+  const signIn = invitationSignIn(search, kind)
+  if (signIn) return <Navigate to={signIn} replace />
+  return <PrivateRoute><Team /></PrivateRoute>
 }
 
 // The server admin pages (/admin, /admin/ai, /admin/library): for an administrator of this server
@@ -337,11 +348,7 @@ export default function SBRoutes() {
       <Route path="/team/branding" element={<BrandingRedirect />} />
       <Route
         path="/team"
-        element={
-          <PrivateRoute>
-            <Team />
-          </PrivateRoute>
-        }
+        element={<TeamRoute />}
       />
       <Route path="/admin" element={<PrivateRoute><AdminRoute><AdminTools /></AdminRoute></PrivateRoute>} />
       <Route path="/admin/library" element={<PrivateRoute><AdminRoute><LibraryReview /></AdminRoute></PrivateRoute>} />
