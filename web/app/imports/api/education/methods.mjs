@@ -1,23 +1,6 @@
-// The Meteor method names for free Slatebox Pro for teachers and staff (server/education/meteor.js),
-// shared by the page and the server.
-export const EDUCATION_METHODS = Object.freeze({
-  status: 'education.status',
-  // whether Share to Google Classroom is open in the share dialog (imports/api/education/classroom-scope.mjs)
-  classroomHint: 'education.classroomHint',
-  start: 'education.start',
-  confirm: 'education.confirm',
-  signIn: 'education.signIn',
-  request: 'education.request',
-  // Slatebox staff's educator mode (staff-mode.mjs): the account menu's toggle
-  staffMode: 'education.staffMode',
-  adminQueue: 'education.admin.queue',
-  adminDecide: 'education.admin.decide',
-  adminSearch: 'education.admin.search',
-  adminGrant: 'education.admin.grant',
-  adminRevoke: 'education.admin.revoke',
-  adminDomains: 'education.admin.domains',
-  adminSetDomain: 'education.admin.setDomain',
-})
+// Free Slatebox Pro for teachers and staff: the page's words, and the method names (method-names.mjs: the side menu, in every
+// page's first load, reads those alone).
+export { EDUCATION_METHODS } from './method-names.mjs'
 
 // The page's words (US spelling; "agent", not "AI"). The confirmation every way of verifying asks for.
 export const EDUCATION_WORDS = Object.freeze({

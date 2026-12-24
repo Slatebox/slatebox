@@ -1,7 +1,7 @@
 import React from 'react'
 import { useAtom, useAtomValue } from 'jotai'
 import CloseIcon from '@mui/icons-material/Close'
-import CONSTANTS from '../../../api/common/constants'
+import { AI_WORDS } from '../../../api/common/ai-words.mjs'
 import { askAboutNotes, outstandingAIRequests } from '../../jotai/atoms'
 import useOutsideSearch from './useOutsideSearch'
 
@@ -44,7 +44,7 @@ export default function AskAboutNote({ send }) {
       </div>
       {view === 'tone' && (
         <div role="group" aria-label="Tone" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-          {Object.entries(CONSTANTS.ai.tone).map(([key, { display, description }]) => (
+          {Object.entries(AI_WORDS.tone).map(([key, { display, description }]) => (
             <button key={key} type="button" style={chip} title={description} disabled={busy} onClick={() => { ai({ tone: key }); setView(null) }}>{display}</button>
           ))}
         </div>

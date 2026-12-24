@@ -14,7 +14,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import usePhoneView from '../common/usePhoneView'
-import { bannerHiddenOn, dismissPhoneBanner, phoneBanner } from '../common/phoneView.mjs'
+import { bannerHiddenOn, dismissPhoneBanner, phoneBanner } from '../common/phone-view-shell.mjs'
 import { isSlateEmbedded, phoneViewSlate } from '../jotai/atoms'
 import { shownBox } from '../../api/client/shown-box.mjs'
 

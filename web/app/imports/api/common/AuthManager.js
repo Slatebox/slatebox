@@ -4,7 +4,7 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from './constants'
 import utils from './utils'
 import { Permissions } from './models'
-import { decideClaims, serverAdminSelector, splitClaims } from './server-admin.mjs'
+import { decideClaims, serverAdminSelector, splitClaims } from './server-admin-rules.mjs'
 
 export default class AuthManager {
   // Server only: (userId, orgId) -> whether this person's team claims count in this team now. Someone off a school's

@@ -29,6 +29,7 @@ import promisify from '../../../api/client/promisify'
 import urlExists from '../../../api/client/urlExists'
 import AISelect from './AISelect'
 import CONSTANTS from '../../../api/common/constants'
+import { AI_WORDS } from '../../../api/common/ai-words.mjs'
 
 export default function AISettings({
   isOpen,
@@ -70,7 +71,7 @@ export default function AISettings({
     const copy = { ...aiSettings }
     copy[type] = val
     if (type === 'layoutStrategy') {
-      if (val !== CONSTANTS.ai.layoutStrategy.url.name) {
+      if (val !== AI_WORDS.layoutStrategy.url.name) {
         if (!(enteredPrompt || aiDescription)) {
           setPromptValid(false)
         } else if (enteredPrompt === copy.url) {
@@ -105,13 +106,13 @@ export default function AISettings({
   }
 
   useEffect(() => {
-    if (aiSettings.layoutStrategy === CONSTANTS.ai.layoutStrategy.url.name) {
+    if (aiSettings.layoutStrategy === AI_WORDS.layoutStrategy.url.name) {
       potentiallyEnableMagicLink(aiSettings.url)
     }
   }, [Meteor.user()])
 
   const savePreference = async (e) => {
-    if (aiSettings.layoutStrategy === CONSTANTS.ai.layoutStrategy.url.name) {
+    if (aiSettings.layoutStrategy === AI_WORDS.layoutStrategy.url.name) {
       if (!(await urlExists(aiSettings.url))) {
         setGlobalMessage({
           visible: true,
@@ -126,7 +127,7 @@ export default function AISettings({
     }
 
     if (
-      aiSettings.layoutStrategy === CONSTANTS.ai.layoutStrategy.template.name &&
+      aiSettings.layoutStrategy === AI_WORDS.layoutStrategy.template.name &&
       (aiSettings.templateId == null || aiSettings.templateId === '')
     ) {
       setGlobalMessage({
@@ -164,7 +165,7 @@ export default function AISettings({
     } else {
       if (
         promptValid &&
-        aiSettings.layoutStrategy === CONSTANTS.ai.layoutStrategy.url.name
+        aiSettings.layoutStrategy === AI_WORDS.layoutStrategy.url.name
       ) {
         onChangePrompt(aiSettings.url)
       } else if (enteredPrompt === aiSettings.url) {
@@ -269,7 +270,7 @@ export default function AISettings({
                 <Grid
                   size={
                     aiSettings.layoutStrategy ===
-                    CONSTANTS.ai.layoutStrategy.url.name
+                    AI_WORDS.layoutStrategy.url.name
                       ? 12
                       : 6
                   }
@@ -282,7 +283,7 @@ export default function AISettings({
                   />
                 </Grid>
                 {aiSettings.layoutStrategy ===
-                  CONSTANTS.ai.layoutStrategy.url.name && (
+                  AI_WORDS.layoutStrategy.url.name && (
                   <Grid size={12}>
                     <TextField
                       fullWidth

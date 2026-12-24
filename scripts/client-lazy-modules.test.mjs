@@ -186,6 +186,23 @@ test("the page for an unknown address loads when it is shown", () => {
   assert.match(readFileSync(join(app, "imports/ui/SBRoutes.jsx"), "utf8"), /^const NotFound = lazy\(\(\) => import\('\.\/pages\/NotFound'\)\)$/m);
 });
 
+// Words nothing in the first load says (2026-12-24): each of these modules was there whole for one or two names, so the
+// names moved to a small module of their own, which the old one exports too.
+test("the first load reads the small modules, not the pages' words beside them", () => {
+  for (const [words, own] of [
+    ["imports/api/common/ai-words.mjs", null], // the tones and lengths of the older agent settings, out of constants.js
+    ["imports/api/common/server-admin.mjs", "imports/api/common/server-admin-rules.mjs"],
+    ["imports/api/common/selfhost-upgrade.mjs", "imports/api/common/selfhost-offer.mjs"],
+    ["imports/api/education/methods.mjs", "imports/api/education/method-names.mjs"],
+    ["imports/api/common/classroom.mjs", "imports/api/common/student-account.mjs"],
+    ["imports/ui/common/phoneView.mjs", "imports/ui/common/phone-view-shell.mjs"],
+  ]) {
+    assert.ok(existsSync(join(app, words)), words + " exists");
+    assert.ok(!shell.files.has(join(app, words)), words + " is in the first load");
+    if (own) assert.ok(shell.files.has(join(app, own)), own + " is in the first load");
+  }
+});
+
 // Each public page's own chunk, as its route loads it: none reaches the whole engine, the canvas or Mermaid. (A
 // library card's still picture uses the engine's small parts, slateboxjs/boards/still and slateboxjs/workshops/model.)
 test("the library, an item's page, the course catalog and Sign in reach no engine, canvas or Mermaid", () => {

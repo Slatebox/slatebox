@@ -8,13 +8,7 @@
 // Move your team: one button. The payment for everyone moving comes first; only once Slatebox Cloud
 // says it is paid does the move start. A payment that fails or is canceled moves nothing.
 // The app never names an amount: the sheet shows the price Stripe returns, per person.
-import { editionOf } from './edition.mjs'
-
-/**
- * Whether the paid upgrade is offered on this install: never on Slatebox Cloud; off with
- * settings.public.selfhostUpgrade false (or Do more switched off, which hides the sheet).
- */
-export const upgradeOn = (settings) => editionOf(settings) !== 'cloud' && settings?.public?.selfhostDoMore !== false && settings?.public?.selfhostUpgrade !== false
+export { upgradeOn } from './selfhost-offer.mjs'
 
 export const UPGRADE_ACTION = 'Upgrade this server'
 export const MOVE_ACTION = 'Move your team'

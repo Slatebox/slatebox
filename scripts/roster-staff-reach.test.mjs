@@ -114,7 +114,7 @@ test('every door that works out team admin for a slate goes through staff-reach'
 const NOT_A_SLATE = {
   'imports/api/billing/pay-route.mjs': 'who pays for the team',
   'imports/api/common/AuthManager.js': 'the claim itself',
-  'imports/api/common/server-admin.mjs': 'this server\'s administrator',
+  'imports/api/common/server-admin-rules.mjs': 'this server\'s administrator',
   'server/account-review/meteor.js': 'account review',
   'server/join-requests/meteor.js': 'who may let someone join',
   'server/metering/meteor.js': 'the team\'s spend',

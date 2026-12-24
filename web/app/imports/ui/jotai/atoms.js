@@ -219,8 +219,9 @@ export const allowance = atom(null)
 export const initialPrompt = atom(null)
 
 export const currentAISettings = atom({
-  layoutStrategy: CONSTANTS.ai.layoutStrategy.mindmap.name,
-  tone: CONSTANTS.ai.tone.informative.name,
+  // (names of ai-words.mjs, whose words no page needs at first)
+  layoutStrategy: 'mindmap',
+  tone: 'informative',
   templateId: '',
   url: '',
   levelOfDetail: 1,

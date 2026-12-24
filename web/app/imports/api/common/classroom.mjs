@@ -15,6 +15,7 @@
 
 // What a student account may never do (a district may switch chosen agent features back on).
 import { namePart } from './person-name.mjs'
+import { isStudentAccount } from './student-account.mjs'
 
 export const STUDENT_LOCKS = Object.freeze({
   agents: 'Agents are off for student accounts. Your teacher or school can turn chosen ones on.',
@@ -38,8 +39,7 @@ export const CAPABILITIES = Object.freeze(Object.keys(STUDENT_LOCKS))
 // The membership roles that keep a person out of the team's team-wide reads.
 export const NARROW_ROLES = Object.freeze(['student', 'coteacher'])
 
-/** Whether the account is a student account (classroom mode). */
-export const isStudentAccount = (user) => user?.classroom?.student === true
+export { isStudentAccount }
 
 /** Whether the person is a student: a student account, or somebody who joined a class with an account of their own. */
 export const isStudentAnywhere = (user) => isStudentAccount(user) || (Array.isArray(user?.teams) && user.teams.some((team) => team?.role === 'student' && team.disabled !== true))

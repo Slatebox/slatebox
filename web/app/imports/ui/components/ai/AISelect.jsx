@@ -6,7 +6,7 @@ import FormControl from '@mui/material/FormControl'
 import InputLabel from '@mui/material/InputLabel'
 import MenuItem from '@mui/material/MenuItem'
 
-import CONSTANTS from '../../../api/common/constants'
+import { AI_WORDS } from '../../../api/common/ai-words.mjs'
 
 export default function AISelect({
   aiProp,
@@ -43,10 +43,10 @@ export default function AISelect({
         }}
         fullWidth
       >
-        {Object.keys(CONSTANTS.ai[aiProp]).map((p) => (
+        {Object.keys(AI_WORDS[aiProp]).map((p) => (
           <MenuItem value={p}>
             &nbsp;&nbsp;
-            {CONSTANTS.ai[aiProp][p].display}
+            {AI_WORDS[aiProp][p].display}
           </MenuItem>
           // </Tooltip>
         ))}

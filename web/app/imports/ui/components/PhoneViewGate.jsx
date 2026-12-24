@@ -10,7 +10,7 @@ import Typography from '@mui/material/Typography'
 import BrandBar from '../common/BrandBar'
 import { TileArt } from './EmptyState'
 import usePhoneView from '../common/usePhoneView'
-import { PHONE_GATE_COPY } from '../common/phoneView.mjs'
+import { PHONE_GATE_COPY } from '../common/phone-view-shell.mjs'
 
 export default function PhoneViewGate({ children, line = PHONE_GATE_COPY.line }) {
   const phoneView = usePhoneView()

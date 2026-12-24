@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { phoneViewStore } from './phoneView.mjs'
+import { phoneViewStore } from './phone-view-shell.mjs'
 
 // One answer for the page, kept fresh by the window's events (phoneView.mjs phoneViewStore).
 const store = phoneViewStore(typeof window === 'undefined' ? null : window)

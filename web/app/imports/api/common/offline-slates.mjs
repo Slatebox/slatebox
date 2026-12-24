@@ -24,7 +24,7 @@
 // Changes that wait go only when the server has them. Only a clear no ends the trying (`refusalOf`: no right to edit, the
 // slate is gone), and then they stay here too, marked `refused`, until their person lets them go; any other answer, or none,
 // leaves them waiting.
-import { isStudentAccount } from './classroom.mjs'
+import { isStudentAccount } from './student-account.mjs'
 import { applySavePatch, newSaveName, propertiesOf, readPath, saveBaseOf, savePatch, writePath } from './slate-save-patch.mjs'
 import { hasLoadGuard, keepLines } from './keep-lines.mjs'
 
