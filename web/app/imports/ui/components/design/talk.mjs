@@ -59,10 +59,12 @@ export function createDesignTalk(host) {
   const setChoice = (next) => { choice = next; tell() }
   const leave = () => { watch?.leave(); watch = null }
   const drop = () => { leave(); setChoice(null) }
+  // the page that just landed, while what was said before it was chosen is done on it
+  let landed = null
 
   function here() {
-    const nodes = host.nodes(), pages = readPages(nodes), ids = host.selected()
-    return { nodes, pages, selected: ids ? readSelected(nodes, ids, pages) : null, page: host.pageInView() }
+    const nodes = host.nodes(), pages = readPages(nodes), ids = landed ? [landed] : host.selected()
+    return { nodes, pages, selected: ids ? readSelected(nodes, ids, pages) : null, page: landed ?? host.pageInView() }
   }
   const run = (id, input, { nodes, pages }, { target, named, kit = null }) => runDesignAction(id, input, { slate: { nodes }, pages, target, named, kit, can: host.can, slots: true, now: host.now?.() ?? new Date() })
 
@@ -86,11 +88,13 @@ export function createDesignTalk(host) {
     if (drawn && !(found && (found.named || ['pick', 'undo', 'draw', 'start'].includes(found.id)))) return redrawn(words, { turn })
     // finished designs to choose from, and no agent: what is said is about all of them, as it would be about the one
     if (choice?.source === 'ready' && !['pick', 'more', 'start'].includes(found?.id)) return onEach(words, found, { turn })
+    // ... and while an agent's own wait, the words are kept for the one they choose
+    if (choice?.source === 'run' && !found?.ask && !['pick', 'more', 'start'].includes(found?.id)) { const kept = await forTheirs(words, found, { turn }); if (kept) return kept }
     if (!found && !choice) { const more_ = await toldMore(words, at, { turn }); if (more_) return more_ }
     if (!found || found.id === 'start') return null
     if (found.id === 'pick') return pick(choice.items[found.input.n - 1]?.key, { turn, then: found.input.then })
     if (found.id === 'more') return found.input.back ? others({ turn }) : more(found.input.like ?? null, { turn, message: words })
-    if (choice?.source === 'run' && found.id !== 'undo') return { reply: `Choose one first, then I change it. You can say both: “the second one, ${words.charAt(0).toLowerCase()}${words.slice(1).replace(/[.!]+$/, '')}”.` }
+    if (choice?.source === 'run' && found.id !== 'undo') return { reply: chooseFirst(words) }
     if (found.ask) return { reply: 'Which page? Press it on the slate, then say it again.' }
     if (choice) drop()
     return doIt(found, at, { turn, message: words })
@@ -131,6 +135,7 @@ export function createDesignTalk(host) {
     // (on one of our designs it is said the way it is said when the design has a place for it)
     return lines.ops ? land([lines.ops], lib ? { ...lines, say: lines.say.replace(/^Added (“[^”]+”)\.(?=$| )/, '$1 is on it now.') } : lines, { turn, found }) : { reply: said(lines) }
   }
+  const chooseFirst = (words) => `Choose one first, then I change it. You can say both: “the second one, ${words.charAt(0).toLowerCase()}${words.slice(1).replace(/[.!]+$/, '')}”.`
   const said = (out) => [out.ask ?? out.say, out.choices?.length ? `You can say: ${out.choices.join(', or ')}.` : ''].filter(Boolean).join(' ')
 
   /** One action, read or pressed, on the slate as it is. */
@@ -204,11 +209,11 @@ export function createDesignTalk(host) {
   }
 
   /** A run followed until there is one to look at: what it says then. It goes on after that, by itself. */
-  async function follow(answered, { turn, message, extra = '' }) {
+  async function follow(answered, { turn, message, extra = '', asked = [] }) {
     leave()
     last = null
     const logo = /\blogo\b/i.test(answered.title ?? '')
-    setChoice({ turn, source: 'run', id: answered.id, label: answered.title, phase: 'making', step: 'idea', items: [], chosen: null, message, yours: null })
+    setChoice({ turn, source: 'run', id: answered.id, label: answered.title, phase: 'making', step: 'idea', items: [], chosen: null, message, yours: null, asked })
     const mine = host.watch({ call: host.call, shareId: host.shareId, id: answered.id, onState(now) {
       if (watch !== mine || !choice) return
       const items = (now.takes?.length ? now.takes : now.n ? [{ ...now, n: now.n }] : []).map(runItem)
@@ -304,7 +309,7 @@ export function createDesignTalk(host) {
   }
 
   /** A design of a run, saved by the server as ordinary notes and drawn here as this person's own step. */
-  async function keepRun(item, { turn, id, label, others = [], then = null, message }) {
+  async function keepRun(item, { turn, id, label, others = [], then = null, message, asked = [] }) {
     const before = new Set(readPages(host.nodes()).map((page) => page.id))
     leave()
     // the one they chose stays in sight until it is on the slate, so the slate is never empty in between
@@ -323,11 +328,57 @@ export function createDesignTalk(host) {
     }
     await host.settled()
     const say = `Done, and on your slate.${item.ours ? ` “${item.ours}” is mine. The rest is yours.` : ''} Say what to change, or press any part of it.`
-    last = { turn, say, slider: null, ids: page ? [page.id] : [], undo: Boolean(page), at: host.mark(), others: others.length ? { turn, source: 'run', id, label, message, phase: 'choose', items: others } : null }
+    last = { turn, say, slider: null, ids: page ? [page.id] : [], undo: Boolean(page), at: host.mark(), others: others.length ? { turn, source: 'run', id, label, message, asked, phase: 'choose', items: others } : null }
     if (page) { host.choose(page.id); nameIt(message, label) }
     tell()
     const done = { reply: say, attach: { type: 'design' } }
-    return then && page ? andThen(then, done, page.id) : done
+    if (!page) return done
+    const also = asked.length ? await doneOn(page.id, asked, { turn, say }) : done
+    if (!then) return also
+    const more_ = await andThen(then, also, page.id)
+    return asked.length && more_ !== also ? { ...more_, reply: `${also.reply} ${more_.reply.replace(/^Done, and on your slate\. /, '')}` } : more_
+  }
+
+  /** "3 pm", "add Black tie" while the agent's three wait: tried on them, and kept for the one they choose. Null when it is nothing of a design's. */
+  async function forTheirs(words, found, { turn }) {
+    const was = choice, asked = was.asked ?? []
+    if (found?.id === 'undo') {
+      if (!asked.length) return null
+      setChoice({ ...was, turn, asked: asked.slice(0, -1) })
+      return { reply: `“${asked.at(-1)}” is off again. Which one?`, attach: { type: 'design' } }
+    }
+    if (!found && (startAsk(words) || plainDesign(words) || A_NEW_ONE.test(words) || ELSEWHERE.test(words))) return null
+    // (what it says is kept; how it looks is theirs to choose first)
+    const pages = readPages(was.items[0]?.nodes ?? []), how = matchDesignAction(words, { pages, selected: null, page: pages[0]?.id ?? null, last: [], now: host.now?.() ?? new Date() })
+    if (how && !['words', 'addWords'].includes(how.id)) return { reply: chooseFirst(words) }
+    const tried = []
+    for (const { nodes } of was.items) {
+      const one = { nodes: structuredClone(nodes) }
+      const { ask } = talkOn({ get: () => one.nodes, draw: async (operations) => { await host.prepare?.({ operations }); one.nodes = afterOps(one.nodes, operations) } })
+      for (const said of asked) await ask(said)
+      tried.push(await ask(words))
+    }
+    if (choice?.id !== was.id || choice.phase === 'finishing') return { reply: 'You went on to something else, so nothing changed.' }
+    const does = tried.some((one) => one.changed), said = tried.map(({ reply }) => reply).find(Boolean)
+    if (!does && !said) return null
+    setChoice({ ...choice, turn, ...(does && { asked: [...asked, words] }) })
+    return { reply: does ? `Got it: “${words}”, on the one you choose. Which one?` : said, attach: { type: 'design' } }
+  }
+  /** What was said while it waited, on the page that landed: each a step of its own, and each owned up to. */
+  async function doneOn(page, asked, { turn, say }) {
+    const others = last?.others ?? null, replies = []
+    landed = page
+    try {
+      for (const words of asked) {
+        const before = host.mark()
+        let out = await answer(words, { turn })
+        if (choice) out = await pick(choice.items[0]?.key, { turn })
+        replies.push(host.mark() !== before && out?.reply ? out.reply : `I could not do “${words}” with it: say it again now that it is there.`)
+      }
+    } finally { landed = null }
+    last = { ...last, others }
+    tell()
+    return { reply: `${say.replace(/ Say what to change, or press any part of it\.$/, '')} ${replies.join(' ')}`, attach: { type: 'design' } }
   }
 
   /** A slate nobody named is called what was made on it is for, as one picked at the door is. */
@@ -357,7 +408,7 @@ export function createDesignTalk(host) {
     if (was.source === 'run') {
       const like = n ? was.items[n - 1] ?? null : null
       const next = await host.call('canvasConversation.designMore', host.shareId, was.id, like?.n ?? null)
-      return follow({ ...next, title: next.title ?? was.label }, { turn, message: was.message, extra: like ? `More like ${like.name}.` : '' })
+      return follow({ ...next, title: next.title ?? was.label }, { turn, message: was.message, asked: was.asked, extra: like ? `More like ${like.name}.` : '' })
     }
     if (was.source === 'drawing') return redrawn(null, { turn })
     if (was.source === 'ops') {
@@ -439,6 +490,21 @@ export function createDesignTalk(host) {
   const SIDES = ['card', 'business-card']
   const plansOf = (lib, { worded, only }, { x, y }) => lib.pagedPlans({ ...worded.starter, ...(!SIDES.includes(worded.made.make) && { pages: [only] }) }, { at: { x, y }, first: only.shape.id, prefix: `made${Date.now().toString(36)}${(nth += 1)}_` }).plans
 
+  /** The same reading and the same bars as on the slate, on a slate that is only this design: get() → its notes, draw(operations) changes them. */
+  function talkOn({ get, draw, made = null }) {
+    const page = readPages(get())[0]?.id, nothing = () => {}
+    const inner = createDesignTalk({ ...host, memory: {}, nodes: get, selected: () => null, pageInView: () => page, made: () => made, phone: () => false, mark: get, canUndo: () => false, settled: async () => {},
+      change: nothing, look: nothing, choose: nothing, say: nothing, called: null, apply: async (list) => { for (const operations of list) await draw(operations) } })
+    return { inner, page, async ask(words) {
+      const was = get()
+      let answer = await inner.answer(words, { turn: 'each' })
+      const shown = inner.state().choice, one = shown?.items[0]
+      if (shown) answer = shown.source === 'keep' ? await inner.pick(one?.key ?? null) : one ? { ...(await inner.pick(one.key)), took: true } : null
+      if (answer?.does || answer?.send || answer?.attach?.type === 'intent' || answer?.attach?.type === 'sharePresent') answer = null
+      answer = { ...answer, changed: get() !== was }
+      return answer.changed || answer.reply ? answer : { ...answer, instead: (await inner.refused({ error: 'ai-unavailable' }, words, { turn: 'each' }))?.reply ?? null }
+    } }
+  }
   /** A finished design laid out at a place, with what was asked of it while it stood among the others done again: { steps, nodes, made, answer }. */
   async function dressed(lib, item, asked, at) {
     const { made } = item.worded, steps = []
@@ -446,19 +512,8 @@ export function createDesignTalk(host) {
     const draw = async (operations) => { await host.prepare?.({ operations }); nodes = afterOps(nodes, operations); steps.push(operations) }
     for (const { operations } of plansOf(lib, item, at)) await draw(operations)
     if (!asked.length) return { steps, nodes, made, answer }
-    // the same reading and the same bars as on the slate, on a slate that is only this design
-    const page = readPages(nodes)[0]?.id, nothing = () => {}
-    const inner = createDesignTalk({ ...host, memory: {}, nodes: () => nodes, selected: () => null, pageInView: () => page, made: () => made, phone: () => false, mark: () => nodes, canUndo: () => false, settled: async () => {},
-      change: nothing, look: nothing, choose: nothing, say: nothing, called: null, apply: async (list) => { for (const operations of list) await draw(operations) } })
-    for (const words of asked) {
-      const was = nodes
-      answer = await inner.answer(words, { turn: 'each' })
-      const shown = inner.state().choice, one = shown?.items[0]
-      if (shown) answer = shown.source === 'keep' ? await inner.pick(one?.key ?? null) : one ? { ...(await inner.pick(one.key)), took: true } : null
-      if (answer?.does || answer?.send || answer?.attach?.type === 'intent' || answer?.attach?.type === 'sharePresent') answer = null
-      answer = { ...answer, changed: nodes !== was }
-      if (!answer.changed && !answer.reply) answer = { ...answer, instead: (await inner.refused({ error: 'ai-unavailable' }, words, { turn: 'each' }))?.reply ?? null }
-    }
+    const { inner, page, ask } = talkOn({ get: () => nodes, draw, made })
+    for (const words of asked) answer = await ask(words)
     return { steps, nodes, made: inner.madeFor(page) ?? made, answer }
   }
   /** One of the finished designs as it is shown: the page they asked for, the words of theirs it has no room for beside it. */

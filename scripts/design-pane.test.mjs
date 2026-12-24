@@ -223,6 +223,33 @@ test('"the second one, in green": chosen, finished, and then the rest of the sen
   w.talk.close()
 })
 
+test('what is said while the agent\'s three wait is kept for the one they choose, and done on it', async () => {
+  for (const finish of [false, true]) {
+    const server = kitchen({ finish }), w = world({ server, nodes: board() }), before = structuredClone(w.nodes()), wordsOn = () => readPages(w.nodes()).flatMap(({ parts }) => parts.map((o) => String(o.text ?? '')))
+    server.takes.push({ ...server.takes[1], n: 4 })
+    await w.talk.take({ run: true, id: 'run1', title: 'invitation' }, { turn: 't0', message: 'an invitation' })
+    await until(() => w.state().choice?.phase === 'choose')
+    assert.equal((await w.ask('3 pm')).reply, 'Got it: “3 pm”, on the one you choose. Which one?')
+    assert.equal((await w.ask('add Black tie')).reply, 'Got it: “add Black tie”, on the one you choose. Which one?')
+    assert.equal((await w.ask('add No gifts')).reply, 'Got it: “add No gifts”, on the one you choose. Which one?')
+    assert.equal((await w.ask('undo')).reply, '“add No gifts” is off again. Which one?')
+    assert.match((await w.ask('make it warmer')).reply, /^Choose one first, .*“the second one, make it warmer”/)
+    // nothing of it is on the slate, and the three are still there to choose from
+    assert.deepEqual(w.nodes(), before)
+    assert.equal(w.state().choice.items.length, 3)
+    // what is no change of a design goes on as it did
+    assert.equal(await w.ask('make a retro for our sprint'), null)
+    assert.equal(await w.ask('what time is it?'), null)
+    const kept = await w.ask('big letters'), turn = 't8'
+    if (finish) { assert.match(kept.reply, /I am finishing it now/); await until(() => /^Done/.test(w.said[turn] ?? '')) }
+    const told = finish ? w.said[turn] : kept.reply
+    assert.equal(told, `Done, and on your slate.${finish ? '' : ' “are getting married” is mine. The rest is yours.'} 2 pm is 3 pm now. Added “Black tie”.`)
+    assert.ok(!wordsOn().some((text) => /No gifts/.test(text)) && wordsOn().some((text) => /3 pm/.test(text)) && wordsOn().some((text) => /Black tie/.test(text)), wordsOn().join(' | '))
+    assert.equal(w.talk.others().reply, 'Here are the others again. Yours stays.')
+    w.talk.close()
+  }
+})
+
 test('nobody to make one: finished designs in their words, and by hand', async () => {
   const w = world({ nodes: [...board()] }), before = structuredClone(w.nodes())
   const refusal = { error: 'drafting-off' }
