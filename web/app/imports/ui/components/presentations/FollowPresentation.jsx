@@ -4,8 +4,7 @@ import { useAtom } from 'jotai'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import BasePresent from './BasePresent'
-import prepareSlateSurface, { retakeStage } from './prepareSlateSurface'
-import { onHiddenChange } from '../../common/hiddenNotes.mjs'
+import prepareSlateSurface, { stageFollowsHidden } from './prepareSlateSurface'
 import { cssUrl } from './presentationBackground.mjs'
 import { reconcileViewpoints } from './buildFallbackPresentation.mjs'
 import { workshopScenes } from './workshopScenes.mjs'
@@ -75,11 +74,7 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
   }, [slate, deck])
 
   // A board answered during the talk shows the note it kept back until then, as on the presenter's stage.
-  useEffect(() => {
-    let gone = false
-    const stop = onHiddenChange(slate, () => retakeStage(slate, setPresentation, { alive: () => !gone }))
-    return () => { gone = true; stop() }
-  }, [slate])
+  useEffect(() => stageFollowsHidden(slate, setPresentation), [slate])
 
   if (failed) return <Typography role="alert" sx={{ p: 3 }}>This slate could not be drawn for the presentation. Leave and follow again.</Typography>
   return <>

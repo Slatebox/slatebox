@@ -51,8 +51,8 @@ import { presentationShareUrl, presentationShareLinks } from './presentations/pr
 import { refineButtonSx } from './presentations/presenterBar.mjs'
 import buildFallbackPresentation, { reconcileViewpoints } from './presentations/buildFallbackPresentation.mjs'
 import { workshopScenes, workshopScenesKey } from './presentations/workshopScenes.mjs'
-import prepareSlateSurface, { retakeStage } from './presentations/prepareSlateSurface'
-import { hiddenNotes, onHiddenChange } from '../common/hiddenNotes.mjs'
+import prepareSlateSurface, { retakeStage, stageFollowsHidden } from './presentations/prepareSlateSurface'
+import { hiddenNotes } from '../common/hiddenNotes.mjs'
 import LeftOutLines from './presentations/LeftOutLines'
 import { leftOutAfter } from './presentations/leftOutWords.mjs'
 import { cssUrl } from './presentations/presentationBackground.mjs'
@@ -609,11 +609,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   }, [slate, workshop])
 
   // A board answered during the talk shows the note it kept back until then, the same way.
-  useEffect(() => {
-    let gone = false
-    const stop = onHiddenChange(slate, () => retakeStage(slate, setCurPresentation, { alive: () => !gone, onRaw: setRawSvg }))
-    return () => { gone = true; stop() }
-  }, [slate])
+  useEffect(() => stageFollowsHidden(slate, setCurPresentation, { onRaw: setRawSvg }), [slate])
 
   const handleUnpublish = async (presentation) => {
     await Meteor.callAsync(CONSTANTS.methods.presentations.unpublish, {

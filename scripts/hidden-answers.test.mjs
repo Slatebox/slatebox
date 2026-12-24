@@ -287,6 +287,37 @@ test('the picture of a hidden note: its address is in no drawing, a picture in s
   assert.equal(seen.same, true, 'nothing on the canvas is marked afterwards')
   assert.deepEqual(seen.answered, seen.free)
 })
+test('the stage shows a board\'s cards where the change that hid or showed a note put them, and never an older drawing over a newer one', { timeout: 60000 }, async (t) => {
+  const seen = await (await page(t)).evaluate(async () => {
+    const [{ Slate }, { hideInFiles, hiddenSettled }, { stageCopy }, { default: prepareSlateSurface, stageFollowsHidden }] = await Promise.all([import('slateboxjs'),
+      import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/ui/components/presentations/stageCopy.mjs'), import('/app/imports/ui/components/presentations/prepareSlateSurface.js')])
+    const note = (id, text, x, y) => ({ options: { id, text, xPos: x, yPos: y, width: 200, height: 80 }, relationships: { associations: [] } })
+    const slate = new Slate(document.getElementById('slate'), {})
+    await slate.loadJSON(JSON.stringify({ options: {}, nodes: [note('answer', 'Forty-two', 0, 0), note('edge', 'Edge', 900, 0), note('card', 'chip', 300, 300)] }))
+    let ids = [], sets = 0
+    const undo = hideInFiles(slate, 'main', () => ids), surface = await prepareSlateSurface(slate)
+    let stage = { slateSVG: surface.svg, orientData: surface.orient, presentationData: surface.layout, slateJSON: stageCopy(slate) }
+    const stop = stageFollowsHidden(slate, (change) => { sets += 1; stage = change(stage) }), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    const card = () => { const box = document.body.appendChild(document.createElement('div')); box.innerHTML = stage.slateSVG; const el = box.querySelector('[data-node-id="card"]'), { x } = el.getBBox(), at = Math.round(x + (el.getCTM().e - box.querySelector('svg').getCTM().e)); box.remove(); return at }
+    const look = () => ({ answer: [stage.slateSVG.includes('Forty-two'), stage.slateJSON.includes('Forty-two')], card: card(), kept: JSON.parse(stage.slateJSON).nodes.find((n) => n.options.id === 'card').options.xPos })
+    // (as a board does it: what waits is known first, its card moves a moment later)
+    const turn = async (hidden, x) => { ids = hidden; hiddenSettled(slate); await wait(60); slate.nodes.one('card').position(x, 300, undefined, undefined, 180) }
+    const start = card(), out = { start: look() }
+    await turn(['answer'], 600); await wait(250); out.soon = look().answer
+    await wait(1500); out.hidden = look()
+    await turn([], 300); await wait(20); await turn(['answer'], 600); await wait(1800); out.quick = look()
+    await turn([], 300); stop(); const at = sets; await wait(1500); out.after = sets - at
+    undo()
+    for (const one of [out.start, out.hidden, out.quick]) one.card -= start
+    return out
+  })
+  assert.deepEqual(seen.start, { answer: [true, true], card: 0, kept: 300 })
+  assert.deepEqual(seen.soon, [false, false], 'the note is gone at once')
+  assert.deepEqual(seen.hidden, { answer: [false, false], card: 300, kept: 600 }, 'and the card stands where it was put')
+  assert.deepEqual(seen.quick, { answer: [false, false], card: 300, kept: 600 }, 'answered and cleared at once: the last word counts')
+  assert.equal(seen.after, 0, 'nothing more once the talk is closed')
+})
+
 test('a talk plays without it and shows it once it is answered, with nothing else moved', { timeout: 60000 }, async (t) => {
   const seen = await (await page(t)).evaluate(async () => {
     const [{ Slate }, { hideInFiles, hiddenSettled, onHiddenChange }, { stageCopy }, { default: prepareSlateSurface, retakeStage }] = await Promise.all([import('slateboxjs'),
@@ -379,7 +410,7 @@ test('each board on the page says which of its notes wait, as it is saved; a not
   assert.match(read('workshop/useWorkshopOnCanvas.js'), /undo\(\{ lost: !CreativeStates\.findOne\(boardsCounterRecordId\(shareId\)/)
   assert.match(readFileSync(app + 'imports/api/client/createSlate.js', 'utf8'), /unseenUntilDrawn\(hiding, slate\)\n[\s\S]*await loadSlateInSlices\(/)
   assert.match(read('workshop/useWorkshopOnCanvas.js'), /const board = [\s\S]*boardDrawn\(boardId, engine, board, \(\) => live\.current === board\)/)
-  for (const file of ['PresentSlate.jsx', 'presentations/FollowPresentation.jsx']) assert.match(read(file), /onHiddenChange\(slate, \(\) => retakeStage\(slate, set\w+, \{ alive/)
+  for (const file of ['PresentSlate.jsx', 'presentations/FollowPresentation.jsx']) assert.match(read(file), /stageFollowsHidden\(slate, set\w+/)
   assert.match(read('PresentSlate.jsx'), /wearStyle\(current, styleRef, \{[^\n]*presentation, hidden \}\)[\s\S]{0,700}slateJSON: hidden\.size \? stageCopy\(slate\) : snapshot/)
   assert.match(read('PresentSlate.jsx'), /onRaw: setRawSvg/)
   assert.match(read('stylebar/NoteBar.jsx'), /\{ slate: v2, picked: ids \}/)

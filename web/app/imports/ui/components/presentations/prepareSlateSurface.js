@@ -8,7 +8,7 @@ import { forExport } from '../../common/slatePicture.mjs'
 import { isDecoration, wornStyle } from './presentationBake.mjs'
 import { STYLE_ART, STYLE_WORN } from './presentationFraming.mjs'
 import { previewFrame } from './previewFrame.mjs'
-import { hiddenNotes } from '../../common/hiddenNotes.mjs'
+import { hiddenNotes, onHiddenChange } from '../../common/hiddenNotes.mjs'
 import { wordless } from '../../../api/common/slate-layout-core.mjs'
 import { newlyHidden, untold } from './untold.mjs'
 import { sameOrient, stageCopy } from './stageCopy.mjs'
@@ -120,4 +120,21 @@ export async function retakeStage(slate, setPresentation, { drawn = [], alive = 
       return { ...now, slateSVG: surface.svg, orientData: surface.orient, presentationData: surface.layout, viewpoints: untold(prev.viewpoints, lost, surface.layout), deckLook: untold(prev.deckLook, lost, surface.layout) }
     })
   } catch { /* the drawing stays as it was */ }
+}
+
+const AT_REST = 700 // ms: the board has put its cards in their new places by then (they glide for 0.2 s)
+/**
+ * The stage takes its slate again when a board lets a note go or hides one again: at once, so that nothing hidden stays on it,
+ * and once more when the board's cards stand where that change put them. setPresentation, onRaw: as above. → stop()
+ */
+export function stageFollowsHidden(slate, setPresentation, { onRaw } = {}) {
+  let gone = false, rest = 0, newest = 0
+  const changed = () => {
+    const mine = ++newest, take = () => retakeStage(slate, setPresentation, { alive: () => !gone && mine === newest, onRaw })
+    const first = take()
+    clearTimeout(rest)
+    rest = setTimeout(async () => { await first; if (!gone && mine === newest) take() }, AT_REST)
+  }
+  const stop = onHiddenChange(slate, changed)
+  return () => { gone = true; clearTimeout(rest); stop() }
 }
