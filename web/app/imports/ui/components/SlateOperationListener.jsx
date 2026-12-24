@@ -61,7 +61,7 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           // A run this page's person caused (a Keep, an import) is a step of theirs, which they can undo;
           // anyone else's (an agent's, another page's) is not, and no undo of theirs takes it away.
           // A comment bubble someone started is nobody's step here: it goes when its comments do.
-          const bubble = bubbleOfPlan(run.plan)
+          const bubble = bubbleOfPlan(runPlan(run))
           const own = !bubble && await isOwnRun(slate, run)
           // The page as it is right before the drawing (not before that wait, which can take seconds: what the person
           // changed meanwhile is theirs to save), and of its settings only those the run's plan changes (an
