@@ -240,11 +240,12 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   }
 
   // A presentation's link (/canvas/<id>?present=1, from presentations.create or an agent) presents the slate as Present
-  // does, for whoever may press Present, once the canvas has drawn it whole: every board with its lanes (slateDrawnFor,
-  // pages/Canvas.jsx). Started before that, the presenter planned a slate still being drawn: a board alone planned as empty,
-  // a board's lanes left out. Lanes that never come are waited for PRESENT_LINK_WAIT_MS after the slate is drawn, then it
-  // starts with what is there. It waits as well to know whether
-  // a live presentation is going on: one is followed, and a tab already in it opens nothing more. Once it starts, present=1 leaves the address, so a reload or Back does not start it again.
+  // does, for whoever may press Present, once the canvas has drawn it whole: every board with its lanes, each having said
+  // which of its notes wait (slateDrawnFor, pages/Canvas.jsx). Started before that, the presenter planned a slate still
+  // being drawn: a board alone planned as empty, a board's lanes left out. Lanes that never come are waited for
+  // PRESENT_LINK_WAIT_MS after the slate is drawn, then it starts with what is there. It waits as well to know whether a
+  // live presentation is going on: one is followed, and a tab already in it opens nothing more. Once it starts,
+  // present=1 leaves the address, so a reload or Back does not start it again.
   const [search, setSearch] = useSearchParams()
   const presentAsked = search.get('present') === '1'
   const drawnFor = useAtomValue(slateDrawnFor)

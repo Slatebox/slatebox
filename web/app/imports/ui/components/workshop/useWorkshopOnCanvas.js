@@ -132,6 +132,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
 
   const [controller, setController] = useState(null)
   const [failure, setFailure] = useState('')
+  // The board has said which of its notes wait (hiddenNotes.mjs boardDrawn): until then the page keeps them unseen, and a
+  // presentation's link waits (Canvas.jsx drawnWhole).
+  const [hidesSettled, setHidesSettled] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   // A warn rule's sentence for a card that landed anyway: said under the board and in the chat.
@@ -580,7 +583,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       return undefined
     }
     live.current = board
+    setHidesSettled(false)
     boardDrawn(boardId, engine, board, () => live.current === board).catch((err) => console.warn('The board was not drawn; the notes it hides stay unseen, in 3D too.', err))
+      .finally(() => { if (live.current === board) setHidesSettled(true) })
     // Where the workshop sits is part of the slate, so the notes a person puts beside it stay beside it.
     placing.current.onPlaced?.(board.origin)
 
@@ -974,6 +979,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     room,
     active: true,
     ready: Boolean(controller),
+    hidesSettled,
     failure,
     // Set while a board that could not be loaded can be tried again.
     retryBoard: failure && ((boardKind && !kitsReady) || (hasRules && !rules)) ? retryBoard : null,

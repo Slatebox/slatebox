@@ -35,7 +35,11 @@ test('the link waits for the drawn slate, then at most a few seconds, for whoeve
   assert.equal(PRESENT_LINK_WAIT_MS, 8000)
   const canvas = read('../web/app/imports/ui/pages/Canvas.jsx')
   // the canvas says the slate is drawn whole: the slate, each board ready (or failed), and their lanes on the engine
-  assert.match(canvas, /const drawnWhole = Boolean\(boardLoaded && boards\.every\(board => board\.ready \|\| board\.failure \|\| board\.unavailable\) &&\n\s+lanesOnCanvas\(slate\.current\?\.v2,/)
+  // (each board drawn and having said which of its notes wait: a talk started before would show what a board still hides)
+  assert.match(canvas, /const drawnWhole = Boolean\(boardLoaded && boards\.every\(board => \(board\.ready && board\.hidesSettled\) \|\| board\.failure \|\| board\.unavailable\) &&\n\s+lanesOnCanvas\(slate\.current\?\.v2,/)
+  const boardHook = read('../web/app/imports/ui/components/workshop/useWorkshopOnCanvas.js')
+  assert.match(boardHook, /setHidesSettled\(false\)\n\s+boardDrawn\(boardId, engine, board, \(\) => live\.current === board\)[^\n]*\n\s+\.finally\(\(\) => \{ if \(live\.current === board\) setHidesSettled\(true\) \}\)/)
+  assert.match(boardHook, /ready: Boolean\(controller\),\n\s+hidesSettled,/)
   assert.match(canvas, /useEffect\(\(\) => \{ setDrawnFor\(drawnWhole \? id : null\) \}, \[drawnWhole, id\]\)/)
   const toolbar = read('../web/app/imports/ui/components/CanvasToolbar.jsx')
   assert.match(toolbar, /const lanesDrawn = Boolean\(route && drawnFor === route\)/)
