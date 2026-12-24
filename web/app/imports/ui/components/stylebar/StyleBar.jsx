@@ -23,6 +23,25 @@ function facilitationRects(root = typeof document === 'undefined' ? null : docum
   return [...host.children].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
 }
 
+// The client box of a selected map line. A map line is a stroked <path>; in Firefox getBoundingClientRect over-reports
+// a stroked path's box by about twice the stroke width on each side (a Firefox quirk, not the painted extent), so the
+// frame sat ~22px too large there against Chromium. getBBox (the geometry, stroke aside) through getScreenCTM is the
+// same to the pixel in every browser. Falls back to the client rect when the SVG geometry is not available.
+function pathClientRect(el) {
+  const box = el.getBBox?.()
+  const m = el.getScreenCTM?.()
+  if (!box || !m) return el.getBoundingClientRect()
+  const pts = [[box.x, box.y], [box.x + box.width, box.y], [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]]
+    .map(([x, y]) => ({ x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f }))
+  const xs = pts.map((p) => p.x)
+  const ys = pts.map((p) => p.y)
+  const left = Math.min(...xs)
+  const right = Math.max(...xs)
+  const top = Math.min(...ys)
+  const bottom = Math.max(...ys)
+  return { left, top, right, bottom, width: right - left, height: bottom - top }
+}
+
 /**
  * The small bar over whatever is selected on the canvas, drawn from the engine's selection
  * frame (`onSelectionFrame`): a note, several notes, a line, or a workshop card. It sits 12px
@@ -94,7 +113,7 @@ export default function StyleBar({
   const selectedPath = workshop?.ready && onChangeBoard && !workshop.focus && workshop.selection?.kind === 'path'
     ? workshop.selection : null
   const pathEl = selectedPath ? document.querySelector(`#slateCanvas [data-board-link="${CSS.escape(selectedPath.id)}"]`) : null
-  const pathRect = pathEl?.getBoundingClientRect()
+  const pathRect = pathEl ? pathClientRect(pathEl) : undefined
   const pathFrame = pathRect ? { kind: 'path', ids: [], rect: { left: pathRect.left, top: pathRect.top, right: pathRect.right, bottom: pathRect.bottom,
     width: pathRect.width, height: pathRect.height } } : null
   const stepName = (id) => workshop?.model?.lanes?.find((l) => l.id === id)?.label ?? id
