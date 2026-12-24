@@ -240,6 +240,25 @@ test('while a change is open the row is Discard, then the main action, and Done 
   assert.deepEqual(row(), ['Done'])
 })
 
+test('an Enter held down from Done is no press on the main button, however long; a new one is', async () => {
+  await show({}, [])
+  await press([...box().querySelectorAll('button')].find((one) => /^Public/.test(one.textContent)))
+  await pick('Can edit'); await press(button('Done')); await settle(650)
+  const key = async (repeat) => {
+    const event = new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat })
+    await act(async () => { held().querySelector('[data-share-held-apply]').dispatchEvent(event) })
+    return event.defaultPrevented // the browser makes no click of a key press that is refused
+  }
+  assert.deepEqual([await key(true), await key(false)], [true, false])
+  assert.deepEqual([levels(), open()], [[], true])
+})
+
+test('Esc, then the main button at once: it applies, without a pause', async () => {
+  await show(); await pick('Can view'); await escape()
+  await press(held().querySelector('[data-share-held-apply]'))
+  assert.deepEqual([levels(), open()], [['unlisted READ'], false])
+})
+
 test('another part of the window: the choice is not lost on the way', async () => {
   await show(); await pick('Can view')
   const part = () => [...box().querySelectorAll('button')].find((one) => /^Public/.test(one.textContent))

@@ -360,7 +360,7 @@ export default function SlateSharing({ slate }) {
   const leave = (how, to = null) => {
     const step = leaveStep({ how, choice: unapplied, safety: safetyOpen, saving: savingLink || savingMember || savingCopy })
     if (step === 'wait') return
-    if (step === 'hold') { if (!held) heldAt.current = Date.now(); setLinkError(''); setHeld({ to }) }
+    if (step === 'hold') { if (how === 'done') heldAt.current = Date.now(); setLinkError(''); setHeld({ to }) }
     else if (step === 'apply') applyOpen(null)
     else if (to) setPanel(to)
     else closeShareDialog()
@@ -753,6 +753,7 @@ export default function SlateSharing({ slate }) {
           <Button variant="outlined" sx={{ ml: 'auto', px: { xs: 1.5, sm: 2 } }} disabled={savingLink} data-share-held-discard="" onClick={discardOpen}>{CHOICE_WORDS.discard}</Button>
           {/* it stands where Done stood: the second press of a double one on Done is not a yes to "Make public" */}
           <Button ref={applyButton} variant="contained" sx={{ px: { xs: 1.5, sm: 2 } }} disabled={savingLink} data-share-held-apply=""
+            onKeyDown={(event) => { if (event.repeat) event.preventDefault() }} // an Enter still held down from Done is no press here
             onClick={() => { if (Date.now() - heldAt.current > HELD_PAUSE_MS) applyOpen(held.to) }}>
             {savingLink ? CHOICE_WORDS.applying : unapplied ? applyWords(unapplied) : 'Apply'}
           </Button>
