@@ -136,7 +136,7 @@ export const foundUs = createFoundUs({
  */
 export function growthStep(userId, step, kind = null) {
   growth.step({ userId, step, kind }).catch(() => {})
-  if (step === 'course-finish') tips.action(userId, 'Finish that course', kind).catch(() => {})
+  if (step === 'course-finish') courseReminderFinished(userId, kind)
   if (step === 'share') tips.action(userId, 'Share').catch(() => {})
   if (step === 'signup') foundUs.ask(userId).catch(() => {})
 }
@@ -182,6 +182,7 @@ const together = createTogether({
 const GrowthAgentSlates = new Mongo.Collection('growthAgentSlates')
 const agentSlateRows = GrowthAgentSlates.rawCollection()
 const tips = installTips({ on, people, signups, agentSlateRows, signupKeysOf, io })
+export const courseReminderFinished = (userId, itemId) => tips.action(userId, 'Finish that course', itemId).catch(() => {})
 export const courseDraftReady = userId => tips.action(userId, 'Course draft').catch(() => {})
 const agentSlates = createAgentSlates({
   rows: agentSlateRows,

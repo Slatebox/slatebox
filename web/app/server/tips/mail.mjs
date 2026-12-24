@@ -63,19 +63,25 @@ ${track ? '<img width="1" height="1" alt="" src="'+track+'open.png">' : ''}
 }
 
 // The artwork is a sample of the course seal. It has no recipient, verification URL or credential ID.
-export function renderReminder({ course, link, metric, remove, address, preview = false, assets = origin }) {
+export function renderReminder({ course, done, link, metric, remove, address, preview = false, assets = origin }) {
   if (!course || (!preview && (!address?.trim() || !/^[a-f0-9]{48}$/.test(link) ||
     !/^[a-f0-9]{48}$/.test(metric) || !new RegExp('^'+CODE+'$').test(remove)))) throw new Error('Incomplete course reminder')
   const track = preview ? '' : origin+'/tip-events/'+metric+'/'
   const url = preview ? '#preview' : track+'main'
   const stop = preview ? '#preview' : origin+'/tips-off/'+remove
   const subject = 'Pick up where you left off in '+course.title
-  const heading = 'Ready for the next step?'
-  const intro = 'Your place in '+course.title+' is saved. Come back when it suits you.'
+  const progress = Number.isInteger(done) && done > 0 && done < course.required
+  const left = progress ? course.required - done : null
+  const heading = left === 1 ? 'One required step to go' : 'Ready for the next step?'
+  const intro = progress
+    ? 'You’ve completed '+done+' of '+course.required+' required steps in '+course.title+'. Your place is saved.'
+    : 'Your place in '+course.title+' is saved. Come back when it suits you.'
   const award = 'Earn the '+course.badge+' badge'
-  const standard = 'Open Badges 3.0 is a shared standard. Your digitally signed badge carries the issuer, achievement and criteria so someone else can verify what you completed.'
-  const display = 'Show it on LinkedIn, link to it from your portfolio or save the dated certificate for your manager.'
-  const compliance = 'For a compliance review, pair it with your team’s exercise reports to document training.'
+  const standard = 'Your digitally signed badge uses the Open Badges 3.0 standard. Anyone you share it with can verify who issued it, what you learned and how you earned it.'
+  const display = 'Add the badge to LinkedIn or link to it from your portfolio.'
+  const compliance = course.team
+    ? 'Keep the dated certificate with your team’s after-action report as evidence of training and practice.'
+    : 'Save the dated certificate for your manager or a compliance review.'
   const caption = 'You chose personalized Slatebox tips. This is your only course reminder in this series.'
   const text = ['Slatebox · '+tagline, heading, intro, 'Resume course → '+url, award, course.how, standard, display, compliance,
     caption, 'Unsubscribe from tips → '+stop, 'Slatebox LLC · '+address].join('\n\n')
@@ -89,6 +95,7 @@ export function renderReminder({ course, link, metric, remove, address, preview 
 <img src="${assets}/brand/email-logo.png" alt="Slatebox" width="120" height="30" style="display:block">
 <h1 style="font:normal 36px/1.1 Georgia,serif;margin:28px 0 10px">${heading}</h1>
 <p style="margin:0 0 20px;font:17px/1.45 Arial,sans-serif;color:#daf4e5">${escape(intro)}</p>
+${progress ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:20px"><tr><td width="${Math.round(100*done/course.required)}%" height="6" bgcolor="#ffda95" style="font-size:0;line-height:0">&nbsp;</td><td height="6" bgcolor="#41685c" style="font-size:0;line-height:0">&nbsp;</td></tr></table>` : ''}
 <a href="${url}" style="display:inline-block;background:#ffda95;border:14px solid #ffda95;border-radius:28px;color:#143f36;text-decoration:none;font:bold 16px Arial,sans-serif">&nbsp; Resume course &nbsp;→&nbsp;</a></td></tr>
 <tr><td style="padding:24px;font:16px/1.5 Arial,sans-serif">
 <a href="${url}"><img width="552" style="width:100%;height:auto;display:block;border:0;border-radius:12px" alt="Preview of the ${escape(course.badge)} badge" src="${assets}/tips/finish-${course.slug}.gif"></a>

@@ -246,7 +246,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
         const course = reminderDetails(key.slice('resumeCourse:'.length))
         if (!course) return null
         await refresh()
-        const mail = renderReminder({ course,
+        const mail = renderReminder({ course, done: Math.floor(course.required / 2),
           address:config.postalAddress || 'Sender address pending', preview:true })
         return { subject:mail.subject, ...snapshot(mail) }
       }

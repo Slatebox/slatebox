@@ -42,7 +42,8 @@ import { createSlateIO } from './slate-io.mjs'
 import { createCourseStarter, isLibraryCourseDrive, seedCoursePack } from './course-pack.mjs'
 import { createCoursePublisher } from './course-publish.mjs'
 import { createEnrollments } from './enrollments.mjs'
-import { growthStep } from '../growth/meteor.js'
+import { growthStep, courseReminderFinished } from '../growth/meteor.js'
+import { completedTeamCourse } from '../tips/course-reminder.mjs'
 import { certificateCourseKind } from '../../imports/api/common/growth.mjs'
 import { createCompiledFallback } from './course-compiled.mjs'
 import { setLibraryCourses } from '../library/course-hooks.mjs'
@@ -85,7 +86,14 @@ export const LearnResponses = new Mongo.Collection('learnResponses')
 
 const keys = createLearnKeys({ collection: LearnKeys.rawCollection() })
 const attempts = createLearnAttempts({ collection: LearnAttempts.rawCollection() })
-const progress = createLearnProgress({ collection: LearnProgress.rawCollection() })
+const progress = createLearnProgress({
+  collection: LearnProgress.rawCollection(),
+  async onProjectComplete(record) {
+    if (!isCloudEdition(Meteor.settings)) return
+    const itemId = await completedTeamCourse(LearnBuild.rawCollection(), record)
+    if (itemId) courseReminderFinished(record.userId, itemId)
+  },
+})
 const appOrigin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()
 // The projects core, read when called (it is made in projects/meteor.js, which may load after this file).
 const projects = {

@@ -163,7 +163,7 @@ export function firstGraphic({ slate, set, actor }) {
 
 // Dedicated one-message follow-up. Exclude it from the feature mixer.
 export const campaignCards = { ...CARDS, resumeCourse: {
-  label:'Resume a course', trigger:'Once after 72 hours away from a started course, in place of a tip', goal:'Finish that course',
+  label:'Resume a course', cta:'Resume course', trigger:'Once after 72 hours away from a started course, in place of a tip', goal:'Finish that course',
 } }
 
 export function report(rows, now, live) {
@@ -172,6 +172,8 @@ export function report(rows, now, live) {
     accepted: 0, opens: 0, clicks: 0, returns: 0, failed: 0, mature: 0, goals: 0 }))
   const group = () => ({ assigned: 0, mature: 0, decks: 0, edits: 0, shares: 0, courses: 0, graphics: 0 })
   const groups = { mail: group(), control: group() }
+  const outcomes = () => ({ eligible:0, mature:0, completed:0 })
+  const reminders = { mail:outcomes(), control:outcomes() }
   for (const r of rows) {
     if (r.basis === 'default') totals.defaults++
     else if (r.source === 'signup') totals.signupOptIns++
@@ -185,6 +187,19 @@ export function report(rows, now, live) {
       g.mature++
       for (const [name, field] of [['decks','deckAt'],['edits','editAt'],['shares','shareAt'],['courses','courseAt'],['graphics','graphicAt']]) {
         if (r[field] >= first && r[field] < first + WINDOW) g[name]++
+      }
+    }
+    // The series has one reminder opportunity per account, which can be a
+    // later slot. Start its own seven days at that opportunity for both arms.
+    const reminder = r.history.find(h => h.key === 'resumeCourse' &&
+      (r.arm === 'control' ? h.status === 'withheld' : h.status === 'accepted'))
+    if (reminder) {
+      const cohort = reminders[r.arm]
+      cohort.eligible++
+      if (now - reminder.at >= WINDOW) {
+        cohort.mature++
+        if (Number.isFinite(reminder.goalAt) && reminder.goalAt >= reminder.at && reminder.goalAt < reminder.at + WINDOW)
+          cohort.completed++
       }
     }
     if (r.arm === 'control') continue
@@ -205,5 +220,5 @@ export function report(rows, now, live) {
       }
     }
   }
-  return { ...totals, cards, groups }
+  return { ...totals, cards, groups, reminders }
 }

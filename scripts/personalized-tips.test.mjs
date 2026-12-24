@@ -781,8 +781,18 @@ test('72 hours idle on a published course, never after finishing or moving to a 
     },
     distinct: async () => ['team'],
   }) }
-  assert.equal(await unfinishedCourse(db,'user',now-1),null)
-  assert.equal(await unfinishedCourse(db,'user',now),latest.itemId)
+  assert.deepEqual(await unfinishedCourse(db,'user',now-1),{waitUntil:now})
+  assert.deepEqual(await unfinishedCourse(db,'user',now),{itemId:latest.itemId,done:0})
+  data.learnProgress = { updatedAt:new Date(now-HOUR) }
+  assert.deepEqual(await unfinishedCourse(db,'user',now),{ waitUntil:now-HOUR+3*DAY })
+  data.learnProgress = { steps:{ phishing:{ dwellAt:new Date(1) }, 'check-phishing':{ bestApp:{score:2,max:3} } } }
+  assert.deepEqual(await unfinishedCourse(db,'user',now),{ itemId:latest.itemId,done:1 })
+  const { LIBRARY_COURSES } = await import('../web/app/imports/api/common/learn/library-courses/index.mjs')
+  const steps = LIBRARY_COURSES.find(c=>latest.itemId==='builtin-course-'+c.slug).steps
+  data.learnProgress = { steps:Object.fromEntries(steps.map(s=>[s.stepId, { dwellAt:new Date(1), bestApp:{score:3,max:3} }])) }
+  assert.equal(await unfinishedCourse(db,'user',now),null,'The path is complete even before the certificate is stamped.')
+  data.learnProgress = { credentialId:'signed' }
+  assert.equal(await unfinishedCourse(db,'user',now),null)
   data.learnProgress = { completedAt:new Date(now-1) }
   assert.equal(await unfinishedCourse(db,'user',now),null)
   data.learnProgress = {}
@@ -816,7 +826,7 @@ test('course follow-up takes one tip slot, respects the holdout, rechecks before
     }
     const worker = makeTips({ rows, clock:()=>now, live:()=>true, address:'Test',
       account:async()=>({ identity:'address', to:'test@example.invalid' }), state:async()=>({}),
-      unfinished:async()=> (++reads===2 && mode==='finished') ? null : itemId, send:async(_to,m)=>sent.push(m) })
+      unfinished:async()=> (++reads===2 && mode==='finished') ? null : { itemId, done:2 }, send:async(_to,m)=>sent.push(m) })
     if (mode==='finished') await worker.tick()
     else await Promise.all([worker.tick(),worker.tick()])
     assert.equal(row.history.length,1)
@@ -830,6 +840,9 @@ test('course follow-up takes one tip slot, respects the holdout, rechecks before
     if (mode === 'mail') {
       assert.equal(await worker.follow(row._id,row.history[0].link,false),'/library/security-awareness/play')
       assert.match(sent[0].html,/tip-events\/[a-f0-9]{48}\/main/)
+      assert.match(sent[0].text,/2 of 10 required steps/)
+      assert.match(sent[0].html,/2 of 10 required steps/)
+      assert(!('done' in row.history[0]),'Scores and progress stay out of campaign history')
     }
     now += 2*DAY
     await worker.tick()
@@ -841,4 +854,121 @@ test('course follow-up takes one tip slot, respects the holdout, rechecks before
     const stats = report([row],now+7*DAY,true).cards.find(c=>c.key==='resumeCourse')
     assert.equal(stats.goals,mode==='mail'?1:0)
   }
+})
+
+test('a recent learner can keep the last tip slot for a single course follow-up, within the same 14 days', async () => {
+  const { makeTips } = await import('../web/app/server/tips/worker.mjs')
+  const itemId = 'builtin-course-security-awareness'
+  let now = 6*DAY
+  const sent = []
+  const row = { _id:'user', start:0, arm:'mail', history:[{at:DAY,key:'start'},{at:4*DAY,key:'edit'}], due:now,
+    identity:'address', remove:'e'.repeat(48), basis:'explicit', consent:'personalized-tips-v1', consentAt:0 }
+  const rows = {
+    find:()=>({sort:()=>({limit:()=>row.due <= now ? [structuredClone(row)] : []})}),
+    findOne:async()=>row,
+    updateOne:async(q,u)=>{
+      if (q.due && q.due !== row.due) return { modifiedCount:0 }
+      if (u.$push) row.history.push(u.$push.history)
+      if (u.$unset) delete row.due
+      if (u.$set?.due) row.due = u.$set.due
+      return {modifiedCount:1}
+    },
+  }
+  const tips = makeTips({ rows, live:()=>true, clock:()=>now, address:'Test',
+    account:async()=>({ identity:'address', to:'test@example.invalid' }), state:async()=>({}),
+    unfinished:async()=>now<7*DAY ? { waitUntil:7*DAY } : { itemId,done:9 }, send:async(_to,m)=>sent.push(m) })
+  await tips.tick()
+  assert.equal(row.history.length,2)
+  assert.equal(row.due,7*DAY)
+  assert.equal(sent.length,0)
+  now=7*DAY
+  await Promise.all([tips.tick(),tips.tick()])
+  assert.equal(row.history.length,3)
+  assert.equal(row.history[2].key,'resumeCourse')
+  assert.equal(row.due,undefined)
+  assert.equal(sent.length,1)
+  assert.match(sent[0].text,/One required step to go/)
+})
+
+test('a reminder has one tracked destination, privacy signals work and the redirect never points to a different course', async () => {
+  const { engagementHandler } = await import('../web/app/server/tips/engagement.mjs')
+  const metric='a'.repeat(48), link='d'.repeat(48)
+  let now = DAY
+  const event = { key:'resumeCourse', metric, link, at:0, status:'accepted' }
+  const row = { _id:'learner', history:[event] }
+  const changes=[]
+  const handler = engagementHandler({
+    findOne:async q=>q['history.metric']===metric ? row : null,
+    updateOne:async(q,u)=>{ changes.push(u.$set) },
+  },()=>now)
+  const request = async (action,headers={}) => {
+    const res={ setHeader(k,v){this[k]=v},end(){} }
+    await handler({url:'/'+metric+'/'+action,method:'GET',headers},res)
+    return res
+  }
+  for (const action of ['browse','demo0','card1']) assert.equal((await request(action)).statusCode,404)
+  await request('main',{purpose:'prefetch'})
+  await request('open.png',{dnt:'1'})
+  assert.equal((await request('main',{'sec-gpc':'1'})).Location,'https://app.slatebox.com/tips/'+link)
+  assert.equal(changes.length,0)
+  await request('open.png')
+  assert.equal((await request('main')).Location,'https://app.slatebox.com/tips/'+link)
+  assert.deepEqual(changes,[{'history.$.openAt':DAY},{'history.$.clickAt':DAY,'history.$.firstClick':'main'}])
+  now=8*DAY
+  assert.equal((await request('main')).statusCode,302)
+  assert.equal(changes.length,2)
+  now=30*DAY
+  assert.equal((await request('main')).statusCode,404)
+})
+
+test('only the required steps in the actual shared course copy can count for its reminder', async () => {
+  const { createLearnProgress } = await import('../web/app/server/learn/progress.mjs')
+  const { completedTeamCourse } = await import('../web/app/server/tips/course-reminder.mjs')
+  const { LIBRARY_COURSES } = await import('../web/app/imports/api/common/learn/library-courses/index.mjs')
+  const { libraryCollection } = await import('./library-test-stores.mjs')
+  const team = LIBRARY_COURSES.filter(c=>c.steps.some(s=>s.kind==='exercise' && s.required!==false))
+  assert.equal(team.length,2)
+  for (const course of team) {
+    const itemId = 'builtin-course-'+course.slug
+    const projectId = 'copy'
+    const completion = new Date(5*DAY)
+    const required = course.steps.filter(s=>s.required!==false)
+    const steps = Object.fromEntries(required.map(s=>[s.stepId,{ dwellAt:new Date(1), credited:true, bestApp:{ score:3,max:3 } }]))
+    const source = Object.fromEntries(required.map(s=>[s.stepId,{fromLibrary:itemId}]))
+    const builds = libraryCollection([{ _id:projectId,steps:source }])
+    const result = []
+    const progress = createLearnProgress({ collection:libraryCollection(), onProjectComplete:record=>{
+      result.push(completedTeamCourse(builds, record))
+    } })
+    const learner = { userId:'student', key:'user:student' }
+    const credited = () => ({ steps, completedAt:completion })
+    await progress.update(projectId,learner,()=>({ steps }))
+    await progress.update(projectId,learner,credited)
+    await progress.update(projectId,learner,()=>({ credentialId:'badge' }))
+    await progress.update('other', {guestId:'guest',key:'guest:guest'},credited)
+    await progress.update('lib:'+itemId,learner,credited)
+    assert.deepEqual(await Promise.all(result),[itemId])
+    const partial = { ...steps }
+    delete partial[required[0].stepId]
+    assert.equal(await completedTeamCourse(builds,{projectId,steps:partial,completedAt:completion}),null)
+    assert.equal(await completedTeamCourse(builds,{projectId:'different',steps,completedAt:completion}),null)
+    assert.equal(await completedTeamCourse(builds,{projectId,steps:{'drill-agent':{credited:true}},completedAt:completion}),null)
+    await builds.updateOne({_id:projectId},{$set:{['steps.'+required[0].stepId+'.fromLibrary']:'other'}})
+    assert.equal(await completedTeamCourse(builds,{projectId,steps,completedAt:completion}),null)
+  }
+})
+
+test('course rates start at the reminder slot for each group and exclude cancelled sends and late finishes', () => {
+  const key='resumeCourse'
+  const row=(arm,status,at,goalAt)=>({arm,history:[{key:'start',at:1,status:'accepted'},{key,status,at,goalAt}]})
+  const data = report([
+    row('mail','accepted',5*DAY,8*DAY),
+    row('mail','accepted',6*DAY,7*DAY),
+    row('mail','cancelled',4*DAY,8*DAY),
+    row('control','withheld',4*DAY,11*DAY),
+    row('control','withheld',5*DAY,7*DAY),
+  ],12*DAY,true)
+  assert.deepEqual(data.reminders,{
+    mail:{eligible:2,mature:1,completed:1}, control:{eligible:2,mature:2,completed:1},
+  })
 })

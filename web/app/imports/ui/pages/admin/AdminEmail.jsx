@@ -139,7 +139,7 @@ function Campaign({ preview }) {
       {data.cards.map(c => <Box key={c.key} sx={{ ...surface, mb: 0 }}>
         <Box sx={row}><Typography fontWeight={700}>{c.label}</Typography>{c.held && <Chip size="small" label="On hold" />}</Box>
         <Typography variant="body2" sx={{ my: 1 }}>{c.trigger}</Typography>
-        {c.key === 'resumeCourse' && <TextField select fullWidth size="small" label="Preview course" value={course} onChange={e => setCourse(e.target.value)} sx={{ mb:1 }}>
+        {c.key === 'resumeCourse' && <TextField select fullWidth size="small" label="Preview course" helperText="Preview uses sample progress. The email uses the member’s saved progress." value={course} onChange={e => setCourse(e.target.value)} sx={{ mb:1 }}>
           {data.reminderCourses.map(item => <MenuItem key={item.id} value={item.id}>{item.title}</MenuItem>)}
         </TextField>}
         <Box sx={{ ...row, justifyContent: 'space-between' }}><Typography variant="caption">Goal · {c.goal}</Typography>

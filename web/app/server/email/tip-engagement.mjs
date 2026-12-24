@@ -1,9 +1,9 @@
 import { FEATURES } from '../tips/features.mjs'
-import { CARDS } from '../tips/series.mjs'
+import { campaignCards } from '../tips/series.mjs'
 
 function clicked(item) {
   const action = item.firstClick
-  if (action === 'main') return CARDS[item.key]?.cta
+  if (action === 'main') return campaignCards[item.key]?.cta
   if (action === 'browse') return 'Browse integrations'
   if (!/^(card|demo)[0-2]$/.test(action)) return
   const feature = FEATURES[item.mix?.ids?.[Number(action.at(-1))]]
@@ -27,7 +27,7 @@ export async function tipEngagement(tips, mail) {
     if (candidates.length !== 1) continue
     const h = candidates[0]
     result.set(m._id, { openAt:h.openAt || null, clickAt:h.clickAt || null, target:h.clickAt ? clicked(h) || null : null,
-      returnAt:h.returnAt || null, goalAt:h.goalAt || null, goal:CARDS[h.key]?.goal || null })
+      returnAt:h.returnAt || null, goalAt:h.goalAt || null, goal:campaignCards[h.key]?.goal || null })
   }
   return result
 }

@@ -185,6 +185,23 @@ function TipSeries({ report, weeks }) {
       Accounts with a full week since eligibility, including failed sends. Edits are meaningful changes by the owner. Course drafts must be playable and infographics must be saved.
       {Math.min(groups.mail.mature, groups.control.mature) < 30 && ' Small sample. Wait for more accounts before drawing conclusions.'}
     </Typography>
+    {report.reminders && <>
+      <Typography component="h3" variant="h6" sx={{ mt: 2 }}>Course reminders</Typography>
+      <Box sx={{ overflowX: 'auto' }}>
+        <Box component="table" sx={tableSx} aria-label="Course reminder outcomes">
+          <thead><tr><th>After 72 hours away</th><th>Accounts</th><th>Full 7 days</th><th>Finished that course</th><th>Completion rate</th></tr></thead>
+          <tbody>
+            {[['Reminder accepted', report.reminders.mail], ['No tips sent', report.reminders.control]].map(([label, group]) =>
+              <tr key={label}><th scope="row">{label}</th><td>{num(group.eligible)}</td><td>{num(group.mature)}</td>
+                <td>{num(group.completed)}</td><td>{percent(group.completed, group.mature)}</td></tr>)}
+          </tbody>
+        </Box>
+      </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ my: 1.5 }}>
+        Each rate counts completions within seven days of the reminder or the equivalent time for the comparison group. Only accounts with a full week count. Earlier tips can also influence who returns.
+        {Math.min(report.reminders.mail.mature, report.reminders.control.mature) < 30 && ' Small sample. Wait for more accounts before drawing conclusions.'}
+      </Typography>
+    </>}
     <Box component="table" sx={tableSx} aria-label="Email outcomes by tip">
       <thead><tr><th>Tip</th><th>Accepted</th><th>Est. opens</th><th>Clicks</th><th>Returns</th><th>Goal</th><th>Full 7 days</th><th>Reached goal</th></tr></thead>
       <tbody>{cards.map(c => <tr key={c.key}><th scope="row">{c.label}</th>

@@ -16,7 +16,7 @@ export const SEEN_RATE = Object.freeze({ count: 120, windowMs: 60_000 })
 
 export const progressId = (projectId, learner) => projectId + ':' + (learner.userId || learner.guestId)
 
-export function createLearnProgress({ collection, now = () => Date.now(), rate = SEEN_RATE }) {
+export function createLearnProgress({ collection, now = () => Date.now(), rate = SEEN_RATE, onProjectComplete = null }) {
   if (!collection) throw new Error('createLearnProgress needs a collection')
   const recent = new Map()
   function take(projectId, learner) {
@@ -34,6 +34,15 @@ export function createLearnProgress({ collection, now = () => Date.now(), rate =
   }
 
   const get = (projectId, learner) => collection.findOne({ _id: progressId(projectId, learner) })
+
+  // Notify once, only on the write that first marks completion. A reporting
+  // failure cannot hold up a participant's credit or certificate.
+  function saved(previous, next) {
+    if (onProjectComplete && !previous?.completedAt && next.completedAt && next.userId && !next.projectId.startsWith('lib:')) {
+      Promise.resolve().then(() => onProjectComplete(next)).catch(() => {})
+    }
+    return next
+  }
 
   /**
    * Change a learner's progress: change(doc) gets a copy (a fresh one for the first write) and returns the fields to
@@ -55,7 +64,7 @@ export function createLearnProgress({ collection, now = () => Date.now(), rate =
       if (!doc) {
         try {
           await collection.insertOne({ ...next, rev: 1 })
-          return { ...next, rev: 1 }
+          return saved(doc, { ...next, rev: 1 })
         } catch (error) {
           if (error?.code === 11000) continue
           throw error
@@ -63,7 +72,7 @@ export function createLearnProgress({ collection, now = () => Date.now(), rate =
       }
       const { _id: _ignored, rev: _rev, ...set } = next
       const result = await collection.updateOne({ _id, rev: doc.rev }, { $set: { ...set, rev: doc.rev + 1 } })
-      if (result.matchedCount) return { ...next, rev: doc.rev + 1 }
+      if (result.matchedCount) return saved(doc, { ...next, rev: doc.rev + 1 })
     }
     throw new LearnError(409, 'busy', 'Your progress changed somewhere else at the same moment. Try again.')
   }

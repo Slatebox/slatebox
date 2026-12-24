@@ -133,3 +133,10 @@ test('opted-in members wait a full day after the welcome, then one audited tip r
   assert.equal(m.engagement.openAt,now)
   assert.deepEqual((await outbox.detail(m.id,'admin')).engagement,m.engagement)
 })
+
+test('a reminder in the mail audit names the resume link and the matching course goal', async () => {
+  const entry = { key:'resumeCourse', metric:'secret', mailId:'abc', firstClick:'main', clickAt:11, goalAt:22 }
+  const tips = {find:()=>({toArray:async()=>[{_id:'learner',history:[entry]}]})}
+  const events = await tipEngagement(tips,[{_id:'audit',userId:'learner',kind:'tip',message:'abc@slatebox.com'}])
+  assert.deepEqual(events.get('audit'),{openAt:null,clickAt:11,target:'Resume course',returnAt:null,goalAt:22,goal:'Finish that course'})
+})

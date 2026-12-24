@@ -74,8 +74,13 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     }
     if (row.history.length >= LIMIT || now - row.start < HOUR ||
         (row.history.length && now - row.history.at(-1).at < 2 * DAY)) return
-    const itemId = !row.history.some(h => h.key === 'resumeCourse') && available('resumeCourse')
+    const candidate = !row.history.some(h => h.key === 'resumeCourse') && available('resumeCourse')
       ? await unfinished(row._id, now) : null
+    // Keep a last slot for a course that is still active, within the same window
+    // and message cap. A later visit, completion or opt-out changes the next pick.
+    if (row.history.length === LIMIT - 1 && candidate?.waitUntil > now && candidate.waitUntil < row.start + RUN)
+      return rows.updateOne(filter, { $set: { due: candidate.waitUntil } })
+    const itemId = candidate?.itemId
     const course = reminderDetails(itemId)
     const signals = course ? null : await state(row._id)
     const next = course ? { key:'resumeCourse', itemId } : pick(row, signals, now, policy().weights)
@@ -92,7 +97,8 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     const targetMissing = h.slate && !await owned(row._id, h.slate)
     // Progress may change between selection and the atomic claim. Never chase a
     // completion with a reminder, or unsubscribe the learner because they finished.
-    if (course && (!available(h.key) || await unfinished(row._id, clock()) !== itemId))
+    const latest = course && available(h.key) ? await unfinished(row._id, clock()) : null
+    if (course && latest?.itemId !== itemId)
       return rows.updateOne({ _id:row._id, 'history.link':h.link }, { $set:{ [`history.${slot}.status`]:'cancelled' } })
     if (targetMissing || (mix && !mix.ids.every(available)) || !current || current.unverified || current.identity !== row.identity || !live() ||
       !await rows.findOne({ _id: row._id, ...permitted, 'history.link': h.link })) {
@@ -102,7 +108,7 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     let status = 'accepted'
     try {
       const info = { link: h.link, metric: h.metric, remove: codes.make(row.remove, row.identity), address: typeof address === 'function' ? address() : address }
-      const mail = course ? renderReminder({ ...info, course }) : renderTip({ ...info, key:h.key, ids:mix.ids })
+      const mail = course ? renderReminder({ ...info, course, done:latest.done }) : renderTip({ ...info, key:h.key, ids:mix.ids })
       await send(current.to, { messageId: '<' + h.mailId + '@slatebox.com>', ...mail })
     } catch {
       status = 'failed'

@@ -66,16 +66,62 @@ async function world(courses = [AI, SEC]) {
   const items = store(); const versions = store(); const libEvents = store(); const secrets = store()
   let n = 0
   const report = await seedCoursePack({ items, versions, events: libEvents, secrets, newId: () => 'e' + (n += 1), now, courses, publisher })
+  const learnEnrollments = store()
+  const learnProgress = store()
   const svc = createEnrollments({
-    enrollments: store(), responses: store(), items, versions, secrets,
-    progress: createLearnProgress({ collection: store(), now }), attempts: createLearnAttempts({ collection: store(), now }),
+    enrollments: learnEnrollments, responses: store(), items, versions, secrets,
+    progress: createLearnProgress({ collection: learnProgress, now }), attempts: createLearnAttempts({ collection: store(), now }),
     grade: { read: readPlacements, quiz: gradeQuiz }, now, appOrigin: () => 'https://app.test', presentations,
     compiledFallback: createCompiledFallback({ courses }),
   })
   // presentations.stepSlate as the player calls it: anyone may read an unlisted course slate by its address
   const stepSlate = (shareId) => readStepSlate({ findSlate: async (id) => slates.docs.find((d) => d.shareId === id) || null, canRead: async () => true }, { shareId })
-  return { svc, slates, presentations, publisher, keys, versions, items, report, stepSlate, tick: (ms) => { clock += ms } }
+  return { svc, slates, presentations, publisher, keys, versions, items, report, stepSlate, learnEnrollments, learnProgress, now, tick: (ms) => { clock += ms } }
 }
+
+test('a course reminder follows the account to its latest saved stop and camera, even after another visit', async () => {
+  const { unfinishedCourse } = await import('../web/app/server/tips/course-reminder.mjs')
+  const { makeTips } = await import('../web/app/server/tips/worker.mjs')
+  const { quickResume } = await import('../web/app/imports/api/common/learn/course-quick-resume.mjs')
+  const w = await world([SEC])
+  const day = 86400000
+  const ann = person('ann')
+  const itemId = COURSE_PACK_PREFIX + SEC.slug
+  const db = { collection: key => ({ learnEnrollments:w.learnEnrollments, learnProgress:w.learnProgress, libraryItems:w.items })[key] }
+  const candidate = () => unfinishedCourse(db, ann.userId, w.now())
+  const state = await w.svc.enroll(ann, { itemId })
+  const tour = state.slates.tour
+  const save = async (index, event = 'open') => {
+    const { stopId, stepId } = savePoint(tour, index, state.script.steps.map(s=>s.id))
+    const cam = { slateKey:tour.steps[index].slate, viewbox:{ x:100+index, y:320, width:800, height:480 } }
+    await w.svc.step(ann, { itemId, stepId:stepId || stopId, stopId, cam, event })
+    return { stopId, cam }
+  }
+  assert.equal(await candidate(), null, 'opening the course alone is insufficient')
+  await save(1)
+  w.tick(20000)
+  await save(1, 'leave')
+  w.tick(3*day)
+  const ready = await candidate()
+  assert.equal(ready?.itemId, itemId)
+  const link = 'a'.repeat(48)
+  const message = { link, key:'resumeCourse', itemId:ready.itemId, status:'accepted', at:w.now() }
+  const worker = makeTips({ clock:w.now, rows:{ findOne:async q => q._id === ann.userId ? { history:[message] } : null } })
+  assert.equal(await worker.follow('other', link, false), null)
+  const path = await worker.follow('ann', link, false)
+  assert.equal(path, '/library/' + SEC.slug + '/play')
+  w.tick(day)
+  const later = await save(2)
+  assert.deepEqual(await candidate(), { waitUntil:w.now()+3*day })
+  const resume = await worker.follow('ann', link, false)
+  assert.equal(resume, path)
+  const reopened = await w.svc.enroll(ann, { itemId:resume.split('/')[2] })
+  assert.equal(quickResume(reopened.slates.tour, reopened.script, reopened.enrollment, reopened.progress), null)
+  assert.equal(reopened.enrollment.at, later.stopId)
+  assert.deepEqual(reopened.enrollment.cam, later.cam)
+  w.tick(30*day)
+  assert.equal(await worker.follow('ann', link, false), null)
+})
 
 /**
  * The right answer to a stop's board, as the player sends it: a reflection's words; a round 2 board's QuizResponse
