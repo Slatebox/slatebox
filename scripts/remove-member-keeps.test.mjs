@@ -23,8 +23,6 @@ meteor.mock('server/upload-removal', { releaseUploadsOfSlates: async () => {}, r
 meteor.mock('server/agents/suggestions-removal', { removeSuggestionsOfSlates: async () => {}, removeSuggestionsOfSlateIds: async () => {} })
 meteor.mock('server/projects/meteor', { projectsCore: { personLeftTeam: record('personLeftTeam'), personGone: record('personGone'), teamAskedAgain: async () => {}, adminAskedAgain: async () => {} } })
 meteor.mock('server/trash/meteor', { purgeTrashOf: record('purgeTrashOf'), handOverTrash: async (orgId, memberId) => { calls.push(['handOverTrash', memberId]) } })
-// a teacher on the student's roster removes them (roster/staff-reach.mjs has tests of its own)
-meteor.mock('server/roster/staff-reach-meteor', { staffReach: { slateRight: async () => true }, slateAdminOf: async () => false })
 await import('../web/app/server/methods/team-member-slates.js')
 const { loginRefusal } = await import('../web/app/server/sso/policy.mjs')
 const { resolveSlateRole } = await import('../web/app/server/methods/slate-role.mjs')
@@ -57,7 +55,7 @@ const KINDS = {
 }
 const NEVER_ACCEPTED = ['invited', 'notYet', 'directoryNever']
 const KEPT = ['only', 'legacy', 'several', 'elsewhere', 'offHere', 'offThere', 'directoryOff', 'invitedBefore', 'directoryBefore']
-const COLLECTIONS = ['users', 'slates', 'slateApiTokens', 'slateSnapshots', 'permissions']
+const COLLECTIONS = ['users', 'slates', 'slateApiTokens', 'slateSnapshots', 'permissions', 'rosterIdentities']
 const counts = async () => Object.fromEntries(await Promise.all(COLLECTIONS.map(async (name) => [name, (await db[name].find({}).toArray()).length])))
 const said = (a, b) => COLLECTIONS.map((name) => `${name} ${a[name]}${a[name] === b[name] ? '' : `→${b[name]}`}`).join(', ')
 
@@ -67,11 +65,18 @@ beforeEach(async () => {
   await db.users.insertMany([
     person('owner', 'A', [team('A', { owner: true })], { isOrgOwner: true }),
     person('manager', 'A', [team('A')]),
+    person('teacher', 'A', [team('A')]),
     ...Object.values(KINDS).map((doc) => structuredClone(doc)),
   ])
   await db.permissions.insertMany([
     { _id: 'p-owner', userId: 'owner', orgId: 'A', claimId: 'admin' },
     { _id: 'p-manager', userId: 'manager', orgId: 'A', claimId: 'canRemoveUsers' },
+    { _id: 'p-teacher', userId: 'teacher', orgId: 'A', claimId: 'canRemoveUsers' },
+  ])
+  // the student's own teacher, on the same roster: who may remove a student is asked for real (roster/staff-reach.mjs)
+  await db.rosterIdentities.insertMany([
+    { _id: 'r-student', userId: 'student', connectionId: 'school', role: 'student' },
+    { _id: 'r-teacher', userId: 'teacher', connectionId: 'school', role: 'teacher' },
   ])
   for (const id of Object.keys(KINDS).filter((kind) => !NEVER_ACCEPTED.includes(kind))) { // (those own nothing)
     await db.slates.insertMany([
@@ -138,9 +143,9 @@ test('with no other team they end as someone who never had one: no current team,
 })
 
 test('a school-made student account is still deleted with its removal, and the preview says so', async () => {
-  assert.deepEqual(await as('manager')('organizations.removalPreview', 'student'), { slateCount: 1, account: 'deleted', why: 'student' })
+  assert.deepEqual(await as('teacher')('organizations.removalPreview', 'student'), { slateCount: 1, account: 'deleted', why: 'student' })
   const before = await counts()
-  await as('manager')('organizations.removeMember', 'student', { slateCount: 1, account: 'deleted' })
+  await as('teacher')('organizations.removeMember', 'student', { slateCount: 1, account: 'deleted' })
   console.log(`COUNTS student | ${said(before, await counts())}`)
   assert.equal(await db.users.findOne({ _id: 'student' }), null)
   for (const name of ['removeAccountRows', 'removePersonalData', 'personGone', 'purgeTrashOf']) assert.ok(calls.some(([called, who]) => called === name && who === 'student'), name)

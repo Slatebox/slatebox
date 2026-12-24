@@ -20,8 +20,6 @@ meteor.mock('server/upload-removal', { releaseUploadsOfSlates: nothing, removeUp
 meteor.mock('server/agents/suggestions-removal', { removeSuggestionsOfSlates: nothing, removeSuggestionsOfSlateIds: nothing })
 meteor.mock('server/projects/meteor', { projectsCore: { personLeftTeam: nothing, personGone: nothing, teamAskedAgain: nothing, adminAskedAgain: nothing } })
 meteor.mock('server/trash/meteor', { purgeTrashOf: nothing, handOverTrash: nothing })
-let teacherMay = true
-meteor.mock('server/roster/staff-reach-meteor', { staffReach: { slateRight: async (_caller, slate) => teacherMay || slate.userId !== 'student' }, slateAdminOf: async () => false })
 await import('../web/app/server/methods/team-member-slates.js')
 const { GOING_MS, MADE_BY, OWNED, beingRemoved, neverUsedIn, unusedMark } = await import('../web/app/server/teams/unused-account.mjs')
 const { ACCOUNT_DATA } = await import('../web/app/server/account-data/register.mjs')
@@ -44,7 +42,6 @@ const DELETED = { invitation: { slateCount: 0, account: 'deleted', why: 'invitat
 beforeEach(async () => {
   meteor.resetDb()
   meanwhile = nothing
-  teacherMay = true
   await db.organizations.insertOne({ _id: 'A', name: 'Printers Guild' })
   await db.users.insertMany([
     { _id: 'owner', orgId: 'A', isOrgOwner: true, emails: [{ address: 'o@example.com', verified: true }], services: { password: { bcrypt: 'x' } } },
@@ -286,13 +283,14 @@ test('a password chosen, or a sign-in linked, while the account goes: the delete
 test('a school-made student account goes as before; someone it is not for is told why, and that nothing changed', async () => {
   await db.users.insertOne({ _id: 'student', orgId: 'A', classroom: { student: true }, emails: [], services: { resume: { loginTokens: [{ hashedToken: 'h' }] } } })
   await db.slates.insertOne({ _id: 's', userId: 'student', orgId: 'A', options: {} })
-  teacherMay = false
+  await db.rosterIdentities.insertOne({ _id: 'r-student', userId: 'student', connectionId: 'school', role: 'student' })
   const refusal = { error: 'remove-denied', reason: 'Only teachers and staff on this student\'s school roster can remove them. Nothing was changed.' }
   await assert.rejects(preview('student'), refusal)
   await assert.rejects(remove('student'), refusal)
   assert.ok(await there('student'))
   assert.ok(await db.slates.findOne({ _id: 's' }))
-  teacherMay = true
+  // the same person, now a teacher on the student's roster (asked for real: roster/staff-reach.mjs)
+  await db.rosterIdentities.insertOne({ _id: 'r-teacher', userId: 'manager', connectionId: 'school', role: 'teacher' })
   assert.deepEqual(await preview('student'), { slateCount: 1, account: 'deleted', why: 'student' })
   await remove('student')
   assert.equal(await there('student'), false)

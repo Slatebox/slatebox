@@ -12,9 +12,6 @@ import { createGuestRemoval } from '../web/app/server/account-data/guests.mjs'
 
 const wallet = await import('../web/app/server/methods/wallet.js')
 meteor.mock('server/methods/wallet', { ...wallet, refundBalance: async () => {} })
-// a teacher on the student's roster removes them (roster/staff-reach.mjs has tests of its own)
-const reach = await import('../web/app/server/roster/staff-reach-meteor.js')
-meteor.mock('server/roster/staff-reach-meteor', { ...reach, staffReach: { ...reach.staffReach, slateRight: async () => true } })
 await import('../web/app/server/methods/users.js')
 await import('../web/app/server/methods/organizations.js')
 await import('../web/app/server/methods/team-member-slates.js')
@@ -128,17 +125,38 @@ async function onlyTheirsWent(way) {
 }
 const as = (userId) => ({ userId, connection: { id: 'c', clientAddress: '127.0.0.1', httpHeaders: {} } })
 
+// The one account with anything of its own that a removal deletes: a school-made student's. Who may remove them is asked for
+// real (roster/staff-reach.mjs): their own teacher may, in the team as a member who may remove people.
+const TEACHERS = [
+  ['teacher', { connectionId: 'school', role: 'teacher' }],
+  ['teacher-elsewhere', { connectionId: 'other-school', role: 'teacher' }],
+  ['teacher-who-left', { connectionId: 'school', role: 'teacher', archivedAt: new Date(0) }],
+]
+async function aStudentOfTheTeam() {
+  await db.users.updateOne({ _id: GOING }, { $set: { orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }], classroom: { student: true } } })
+  await db.users.insertMany([
+    person('owner', { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] }),
+    ...TEACHERS.map(([id]) => person(id, { orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }] })),
+  ])
+  await db.permissions.insertMany([
+    { _id: 'p', userId: 'owner', orgId: 'T', claimId: 'admin' },
+    ...TEACHERS.map(([id]) => ({ _id: `p-${id}`, userId: id, orgId: 'T', claimId: 'canRemoveUsers' })),
+  ])
+  await db.rosterIdentities.insertMany([
+    { _id: 'r-student', userId: GOING, connectionId: 'school', role: 'student' },
+    ...TEACHERS.map(([id, row]) => ({ _id: `r-${id}`, userId: id, ...row })),
+  ])
+}
+
 const WAYS = {
   'their own delete': async () => {
     await seed()
     assert.equal(await meteor.call('users.delete', as(GOING)), true)
   },
-  // (the one account with anything of its own that a removal deletes: a school-made student's)
   'a member removed': async () => {
-    await seed({ user: { orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }], classroom: { student: true } } })
-    await db.users.insertOne(person('owner', { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] }))
-    await db.permissions.insertOne({ _id: 'p', userId: 'owner', orgId: 'T', claimId: 'admin' })
-    await meteor.call('organizations.removeMember', as('owner'), GOING)
+    await seed({ user: { orgId: 'T' } })
+    await aStudentOfTheTeam()
+    await meteor.call('organizations.removeMember', as('teacher'), GOING)
   },
   'a team deleted with its owner\'s account': async () => {
     await seed({ user: { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] } })
@@ -368,10 +386,7 @@ test('a roster student: the account is kept until every part is gone, so the nex
 // ---------- a member removed: the chat lines they wrote on others' slates stay, as a guest too ----------
 async function aMemberWhoWasAGuest() {
   await asAGuestFirst()
-  // the one account with anything of its own that a removal deletes: a school-made student's
-  await db.users.updateOne({ _id: GOING }, { $set: { orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }], classroom: { student: true } } })
-  await db.users.insertOne(person('owner', { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] }))
-  await db.permissions.insertOne({ _id: 'p', userId: 'owner', orgId: 'T', claimId: 'admin' })
+  await aStudentOfTheTeam()
   await db.messages.insertMany([
     { _id: 'line-as-guest', userId: 'guest', type: 'chat', slateShareId: 'otherShare', text: 'written as a guest' },
     { _id: 'line-signed-in', userId: GOING, type: 'chat', slateShareId: 'otherShare', text: 'written signed in' },
@@ -380,15 +395,28 @@ async function aMemberWhoWasAGuest() {
 
 test('a member removed: the chat lines they wrote on a teammate\'s slate as a guest stay, as the ones written signed in do; the guest\'s notifications go', async () => {
   await aMemberWhoWasAGuest()
-  await meteor.call('organizations.removeMember', as('owner'), GOING)
+  await meteor.call('organizations.removeMember', as('teacher'), GOING)
   assert.equal(await db.users.findOne({ _id: GOING }), null, 'the account goes')
   assert.deepEqual(await ids('messages'), ['line-as-guest', 'line-signed-in', 'messages-guest-now', 'messages-guest-of-other', 'messages-other'])
   assert.equal(await db.users.findOne({ _id: 'guest' }), null, 'the guest goes')
 })
 
+test('a student is removed by their own teacher only: the team\'s owner, a teacher of another school and one who left are refused, and nothing changes', async () => {
+  await aMemberWhoWasAGuest()
+  const refusal = { error: 'remove-denied', reason: 'Only teachers and staff on this student\'s school roster can remove them. Nothing was changed.' }
+  const all = async () => JSON.stringify(await Promise.all(['users', 'slates', 'permissions', 'messages', 'rosterIdentities', 'accountLeftovers', ...Object.keys(OWN), 'libraryItems', 'libraryVersions', 'libraryEvents', 'aiContent', 'uploadRemovals'].map((name) => db[name].find({}).toArray())))
+  const before = await all()
+  for (const caller of ['owner', 'teacher-elsewhere', 'teacher-who-left']) {
+    await assert.rejects(meteor.call('organizations.removalPreview', as(caller), GOING), refusal, `${caller}: the window`)
+    await assert.rejects(meteor.call('organizations.removeMember', as(caller), GOING), refusal, `${caller}: the removal`)
+    assert.equal(await all(), before, `${caller}: nothing changed`)
+  }
+  assert.equal((await meteor.call('organizations.removalPreview', as('teacher'), GOING)).why, 'student', 'their own teacher is asked to confirm')
+})
+
 test('their own delete: the chat lines they wrote go, signed in and as a guest', async () => {
   await aMemberWhoWasAGuest()
-  await db.users.updateOne({ _id: GOING }, { $set: { orgId: null, teams: [] } })
+  await db.users.updateOne({ _id: GOING }, { $set: { orgId: null, teams: [] }, $unset: { classroom: '' } })
   assert.equal(await meteor.call('users.delete', as(GOING)), true)
   assert.deepEqual(await ids('messages'), ['messages-guest-now', 'messages-guest-of-other', 'messages-other'])
 })
@@ -396,7 +424,7 @@ test('their own delete: the chat lines they wrote go, signed in and as a guest',
 test('a member removed whose guest\'s step failed: the daily job finishes it the same way, the guest\'s chat lines kept', async () => {
   await aMemberWhoWasAGuest()
   failOnce('personalTiles', { of: 'guest' })
-  await quietly(() => meteor.call('organizations.removeMember', as('owner'), GOING))
+  await quietly(() => meteor.call('organizations.removeMember', as('teacher'), GOING))
   assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['guestsChatStays'])
   await finishLeftovers()
   assert.equal(await db.users.findOne({ _id: 'guest' }), null)
@@ -453,7 +481,7 @@ test('a listener that fails when an account ends is told again by the daily job,
   await aMemberWhoWasAGuest()
   // their own (their guest's is told first, as the guest ends)
   Object.assign(flaky, { accountRemoved: 1, only: GOING })
-  await quietly(() => meteor.call('organizations.removeMember', as('owner'), GOING))
+  await quietly(() => meteor.call('organizations.removeMember', as('teacher'), GOING))
   assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['hooksChatStays'])
   flaky.seen = []
   await finishLeftovers()
