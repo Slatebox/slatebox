@@ -511,14 +511,15 @@ const deckNotes = (deck) => new Set((deck?.viewpoints || []).flatMap((viewpoint)
 
 /**
  * Whether the slate moved on from a deck: it has notes the deck never shows, or most of the
- * deck's notes are gone.
+ * deck's notes are gone. `drawn`: the layout with a worn style's notes, which an older deck may show too.
  */
-export function slateMovedOn(deck, layout) {
+export function slateMovedOn(deck, layout, drawn = null) {
   const now = layoutNotes(layout)
   if (!now.size) return false
   const shown = deckNotes(deck)
   if ([...now.keys()].some((id) => !shown.has(id))) return true
-  const kept = [...shown].filter((id) => now.has(id)).length
+  const there = drawn ? layoutNotes(drawn) : now
+  const kept = [...shown].filter((id) => now.has(id) || there.has(id)).length
   return kept * 2 < shown.size
 }
 
@@ -610,7 +611,7 @@ export function needsPlan(deck, layout = null, { prompts, drawn = null } = {}) {
   if (prompts !== undefined && (deck.promptsKey || '') !== prompts) return true
   // A plan made for this very slate is kept; the slate changed since, it is planned again.
   if (deck.layoutKey && layout) return !plannedFor(deck, layout, drawn)
-  return Boolean(layout) && slateMovedOn(deck, layout)
+  return Boolean(layout) && slateMovedOn(deck, layout, drawn)
 }
 
 /**
@@ -623,7 +624,7 @@ export function needsPlan(deck, layout = null, { prompts, drawn = null } = {}) {
 export function deckBehindSlate(deck, layout, { drawn = null } = {}) {
   if (!deck?.viewpoints?.length || !layout) return false
   if (deck.layoutKey) return !plannedFor(deck, layout, drawn)
-  return slateMovedOn(deck, layout)
+  return slateMovedOn(deck, layout, drawn)
 }
 
 /**

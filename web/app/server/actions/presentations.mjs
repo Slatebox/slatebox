@@ -16,7 +16,7 @@ import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { showAgent } from './slate-operations.mjs'
-import { isBakedDeck, picturesShowCaptions, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { isBakedDeck, picturedCaptions, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { drawnSlate } from './slate-view.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
 import { DECK_FORMATS, exportDeckFile } from '../common/slate-export.mjs'
@@ -769,10 +769,10 @@ export const presentationsSetNotes = defineAction({
 export function makeDeckFile(principal, deps, slate, row, format, deadline, { speakerNotes = true } = {}) {
   const { steps: summary } = deckSummary(row, slate, { withNotes: speakerNotes && format === 'pptx' && ownDeck(row, principal) })
   const frames = framesOf(row, slate)
-  const steps = summary.map((step, i) => ({ ...step, camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
+  const shown = picturedCaptions(row, slate)
+  const steps = summary.map((step, i) => ({ ...step, captionAsText: !shown(i), camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
   return exportDeckFile(slateViewModel(drawnSlate(slate)), steps, {
     format,
-    captionAsText: !picturesShowCaptions(row),
     name: row.name || slate.options?.name,
     shareId: slate.shareId,
     link: slateLink(deps, slate),

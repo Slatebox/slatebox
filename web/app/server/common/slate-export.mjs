@@ -215,9 +215,9 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
 /**
  * A presentation's PDF or PowerPoint file: one 16:9 page (a slide) per step, each the frame the
  * presenter's camera comes to rest on. steps: [{ box, fill, camera?, deep?, hide, kicker?, caption?,
- * speakerNotes? }] (deckSummary's, with the step's camera). pptx: each slide's notes page holds the
+ * speakerNotes?, captionAsText? }] (deckSummary's, with the step's camera). pptx: each slide's notes page holds the
  * step's speakerNotes, and captionAsText puts its kicker and caption on the slide as real text (a
- * deck that wears no style: its pictures do not show them). buildPptx: the PowerPoint builder (a worker
+ * deck that wears no style: its pictures do not show them); a step may say so for itself. buildPptx: the PowerPoint builder (a worker
  * thread, pptx-worker.mjs; a test may pass its own).
  * → { bytes, mimeType, fileName, pages, width, height, warnings }
  */
@@ -235,7 +235,7 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
       if (!page) continue
       pages.push(page)
       hides.push(new Set(step.hide || []))
-      words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '' })
+      words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: step.captionAsText ?? captionAsText })
     }
     if (!pages.length) throw new ExportError(422, 'empty', 'This presentation has no steps to export.')
     const budgeted = withinPixelBudget(pages)
@@ -247,7 +247,7 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
       bytes += png.length
       if (bytes > MAX_FILE_BYTES)
         throw new ExportError(413, 'too_large', `That presentation is larger than 12 MB as a ${format === 'pptx' ? 'PowerPoint file' : 'PDF'}.`, { bytes, maxBytes: MAX_FILE_BYTES, pages: pages.length, drawn: i + 1 })
-      pictures.push({ size: page.size, place: page.place, png, ...words[i], captionAsText })
+      pictures.push({ size: page.size, place: page.place, png, ...words[i] })
     }
     const title = name || 'Presentation'
     // A PowerPoint file is built in a worker thread (pptx-worker.mjs), inside what is left of the budget.

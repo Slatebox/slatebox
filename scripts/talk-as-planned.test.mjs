@@ -6,7 +6,7 @@ import test from 'node:test'
 import { makeDeckFile } from '../web/app/server/actions/presentations.mjs'
 import { readZip } from '../web/app/server/diagram-import/zip.mjs'
 import { presentationSteps } from '../web/app/imports/ui/components/slate/slatePdf.js'
-import { ownLayout, picturesShowCaptions, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { ownLayout, revertToOriginal, revertedPresentation, takeOffStyle, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { deckBehindSlate, needsPlan, planKey, PLAN_VERSION } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { STYLE_IDS } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 
@@ -38,7 +38,7 @@ const measured = (slate) => {
 }
 const planned = (slate) => {
   const drawn = measured(slate)
-  const own = ownLayout(drawn, (id) => slate.nodes.find(({ options }) => options.id === id)?.options)
+  const own = ownLayout(drawn, (id) => slate.nodes.find(({ options }) => options.id === id)?.options, { worn: Boolean(slate.options.style?.id) })
   return { own, drawn: own === drawn ? null : drawn }
 }
 const idsOf = (nodes) => nodes.flatMap((one) => [one.nodeId, ...idsOf(one.childrenNodes)]).sort()
@@ -106,22 +106,75 @@ const worn = () => {
   return [{ _id: 'p', userId: 'u', name: 'Bees', style: { id: 'neon' }, deck, viewpoints: deck.steps }, { ...slate, _id: 's1', shareId: 'abc' }]
 }
 
-test('a PowerPoint file has the captions, once: as text unless the pictures show them', async () => {
-  const words = async (row, slate) => {
-    const file = await makeDeckFile({ userId: 'u' }, {}, slate, row, 'pptx', Date.now() + 90000)
-    return [...readZip(Buffer.from(file.bytes))].filter(([name]) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).map(([, open]) => [...Buffer.from(open()).toString().matchAll(/<a:t>([^<]*)/g)].map((m) => m[1]).join(' '))
-  }
-  assert.deepEqual(await words(plain(null), bees()), SAID)
-  assert.deepEqual(await words(plain({ id: 'neon' }), bees()), SAID, 'a style that is only named')
-  assert.ok((await words(...worn())).every((one) => one === ''), 'a worn style shows them itself')
+const wordsOf = async (row, slate) => {
+  const file = await makeDeckFile({ userId: 'u' }, {}, slate, row, 'pptx', Date.now() + 90000)
+  return [...readZip(Buffer.from(file.bytes))].filter(([name]) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).map(([, open]) => [...Buffer.from(open()).toString().matchAll(/<a:t>([^<]*)/g)].map((m) => m[1]).join(' '))
+}
+/** Which steps write their caption as text: the server's file, and the browser's own export, which must agree. */
+const asText = async (row, slate) => {
+  const words = await wordsOf(row, slate)
+  const steps = await presentationSteps({ shareId: 'abc', slateJSON: slate, call: async () => ({ presentations: [row] }) })
+  assert.deepEqual(steps.map((step) => step.captionAsText && Boolean(step.kicker || step.caption)), words.map(Boolean), 'the server and the browser agree')
+  row.viewpoints.forEach(({ narrative }, i) => { if (words[i]) assert.ok(words[i].replaceAll('&amp;', '&').includes(narrative), `step ${i}`) })
+  return words.map(Boolean)
+}
+/** The steps that have words to write (a title step has none). */
+const spoken = (row) => row.viewpoints.map(({ narrative, kicker }) => Boolean(narrative || kicker))
+const captionOf = (slate, step) => slate.nodes.find(({ options }) => step.own.includes(options.id) && options.styleRole === 'caption')
+
+test('a caption is in the file once: as text unless the picture of its step shows it', async () => {
+  assert.deepEqual(await wordsOf(plain(null), bees()), SAID)
+  assert.deepEqual(await wordsOf(plain({ id: 'neon' }), bees()), SAID, 'a style that is only named')
+  assert.deepEqual(await asText(plain({ id: 'neon' }), bees()), [true, true])
+  assert.ok((await asText(...worn())).every((one) => !one), 'a worn style shows them itself')
 })
 
-test('the browser\'s own export follows the same rule', async () => {
-  const stepsOf = (row, slateJSON) => presentationSteps({ shareId: 'abc', slateJSON, call: async () => ({ presentations: [row] }) })
-  for (const [row, slate, asText] of [[plain(null), bees(), true], [plain({ id: 'neon' }), bees(), true], [...worn(), false]]) {
-    const steps = await stepsOf(row, slate)
-    assert.ok(steps.length >= 2)
-    assert.ok(steps.every((step) => step.captionAsText === asText), `${row.style?.id ?? 'no style'}, worn ${Boolean(row.deck)}`)
-    assert.equal(picturesShowCaptions(row), !asText)
+test('a style reverted: the captions are text again, also for a deck that named one before', async () => {
+  const before = { style: { id: 'sketch' }, direction: null, deck: null }
+  const { slate, deck } = wearStyle(bees(), { id: 'neon' }, { name: 'Bees', presentation: before })
+  const { slate: back, presentation } = revertToOriginal(slate)
+  const now = revertedPresentation(back, presentation, deck.steps)
+  assert.deepEqual([now.style.id, now.deck.version], ['sketch', 5], 'a deck of today\'s kind that names a style it does not wear')
+  const row = { ...plain(now.style), deck: now.deck, viewpoints: deck.steps }
+  assert.deepEqual(await asText(row, { ...back, _id: 's1', shareId: 'abc' }), spoken(row))
+})
+
+test('a style removed, or another worn from the slate\'s settings: the captions are text', async () => {
+  const [row, slate] = worn()
+  assert.deepEqual(await asText(row, { ...takeOffStyle(slate), _id: 's1', shareId: 'abc' }), spoken(row))
+  const other = wearStyle(slate, { id: 'calm' }, { ambient: true }).slate
+  assert.deepEqual(await asText(row, { ...other, _id: 's1', shareId: 'abc' }), row.deck.steps.map((step, i) => spoken(row)[i] && !captionOf(other, step)))
+})
+
+test('one caption note deleted: only that step writes it; reworded or made one\'s own, it still shows', async () => {
+  const [row, slate] = worn()
+  const step = row.deck.steps.findIndex((one) => captionOf(slate, one))
+  const caption = captionOf(slate, row.deck.steps[step])
+  const only = row.deck.steps.map((_, i) => i === step)
+  assert.deepEqual(await asText(row, { ...slate, nodes: slate.nodes.filter((one) => one !== caption) }), only)
+  const other = (options) => ({ ...slate, nodes: slate.nodes.map((one) => (one === caption ? { ...one, options } : one)) })
+  assert.ok((await asText(row, other({ ...caption.options, text: 'Our own words' }))).every((one) => !one))
+  const { styleRole, ...own } = caption.options
+  assert.ok(styleRole && (await asText(row, other(own))).every((one) => !one))
+})
+
+test('a style worn from the slate\'s settings does not look like a changed slate, not even one of locked art alone', () => {
+  const short = () => ({ ...bees(), nodes: [note('a', 100, 100, 'One'), note('b', 400, 100, 'Two'), note('c', 700, 100, 'Three')] })
+  let artAlone = 0
+  for (const id of STYLE_IDS) for (const make of [bees, short]) {
+    const { slate } = wearStyle(make(), { id }, { ambient: true })
+    const { own, drawn } = planned(slate)
+    artAlone += slate.nodes.some(({ options }) => options.styleRole) && !slate.nodes.some(({ options }) => options.styleBase || (options.styleRole && !options.isLocked))
+    assert.ok(drawn, id)
+    assert.equal(needsPlan(deckOf(planned(make()).own), own, { drawn }), false, id)
   }
+  assert.ok(artAlone > 0, 'some of them add locked art and nothing else')
+})
+
+test('an older deck without a key, whose steps also show the style\'s notes, stays', () => {
+  const { slate } = wearStyle(bees(), { id: 'editorial' })
+  const { own, drawn } = planned(slate)
+  const older = { planVersion: PLAN_VERSION, viewpoints: [{ nodeIds: idsOf(drawn.nodes) }] }
+  assert.equal(needsPlan(older, own, { drawn }), false)
+  assert.equal(needsPlan(older, own), true, 'without the style\'s notes to look at, most of it seems gone')
 })

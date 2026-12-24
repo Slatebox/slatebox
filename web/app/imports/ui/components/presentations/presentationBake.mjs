@@ -768,10 +768,11 @@ export const ownNotesOf = (slateJSON) => {
  * A layout as the browser measures it (extractPresentationLayout), as a plan should see it: a worn style's own notes
  * (its title cards, captions, art) are no stops, and the person's notes have the size and turn they had before the
  * style, so wearing one does not look like a changed slate. `noteOf(id)` → the note's options. A note connected under
- * one of the style's notes takes its place. → the same layout when nothing on it is a style's.
+ * one of the style's notes takes its place. `worn`: the slate wears a style (even one of locked art alone moves the
+ * corner the layout is measured from). → the same layout when the slate has nothing of a style.
  */
-export function ownLayout(layout, noteOf) {
-  let dressed = false
+export function ownLayout(layout, noteOf, { worn = false } = {}) {
+  let dressed = worn
   const walk = (nodes) => (nodes || []).flatMap((node) => {
     const options = node?.nodeId == null ? null : noteOf(String(node.nodeId))
     const below = walk(node?.childrenNodes)
@@ -844,10 +845,27 @@ export function revertedPresentation(back, kept = null, ...fallbackSteps) {
 export const playsWornStyle = (row) => isBakedDeck(row?.deck) && Boolean(row.deck.style || row.style)
 
 /**
- * Whether a presentation's pictures already show its captions: only a worn style has them, as notes on the slate. A
- * style that is only named (planned, asked for, never worn) shows none, so an export writes them itself.
+ * Whether the picture of a presentation's step already shows its caption, so an export need not write it as text. Only
+ * a style the slate wears has captions, as notes on it: a style that is only named, one reverted or removed since, or a
+ * caption note somebody deleted shows none. A step the style gives no words (its note says it itself) needs none while
+ * the style is worn. → (index of the step) => boolean
  */
-export const picturesShowCaptions = (row) => Boolean(row?.style?.id) && isBakedDeck(row.deck)
+export function picturedCaptions(row, slateJSON) {
+  const steps = isBakedDeck(row?.deck) && row.deck.style?.id ? row.deck.steps : []
+  const doc = steps.length ? parse(slateJSON) : null
+  const worn = Boolean(doc) && wornStyle(doc)?.id === row.deck.style.id
+  const notes = new Map((doc?.nodes || []).map((node) => [idOf(node), node.options || {}]))
+  // (a caption somebody made their own has lost its role, not its id)
+  const says = (id) => {
+    const note = notes.get(String(id))
+    return Boolean(note && !note.hidden && String(note.text || '').trim()) && (!note.styleRole || note.styleRole === 'caption')
+  }
+  return (index) => {
+    const step = steps[index]
+    if (!step) return false
+    return step.own?.length ? step.own.some(says) : worn
+  }
+}
 
 /**
  * The deck the player plays for a presentation as it is saved: a worn style's deck as is; any

@@ -303,7 +303,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   }, [containerRef.current, curPresentation.orientData])
 
   // The slate as a plan sees it: without a worn style's own title cards, captions and art.
-  const asPlanned = (layout) => ownLayout(layout, (noteId) => (slate.v2 || slate).nodes?.one?.(noteId)?.options)
+  const asPlanned = (layout) => ownLayout(layout, (noteId) => (slate.v2 || slate).nodes?.one?.(noteId)?.options,
+    { worn: Boolean((slate.v2 || slate).options?.style?.id) })
 
   // A deck replaces the one being played, from its start (the overview).
   const applyDeck = (deck) => {
