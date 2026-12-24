@@ -37,6 +37,7 @@ const { commandLiveSession, visibleLiveSession } = await import('../web/app/serv
 const { liveDeckFrom } = await import('../web/app/server/actions/presentations-live.mjs')
 const { cameraDeck } = await import('../web/app/imports/ui/components/presentations/presentationBake.mjs')
 const { stageOf } = await import('../web/app/imports/ui/components/presentations/stageCopy.mjs')
+const { hideInFiles } = await import('../web/app/imports/ui/common/hiddenNotes.mjs')
 const { useLivePresentation } = await import('../web/app/imports/ui/components/presentations/useLivePresentation.jsx')
 const { default: FollowPresentation } = await import('../web/app/imports/ui/components/presentations/FollowPresentation.jsx')
 const { currentPresentation } = await import('../web/app/imports/ui/jotai/atoms.js')
@@ -73,11 +74,10 @@ async function kept(deck) {
 }
 
 /** The kept deck on a follower's page: as the header's hook hands it on, then as the page plays it. */
-async function followed(deck) {
+async function followed(deck, engine = { options: slate.options, exportJSON: () => JSON.stringify(slate) }) {
   globalThis.__state = { livePresentation: { sessionId: 's1', step: 1, revision: 1 }, liveDeck: { sessionId: 's1', ...deck } }
   globalThis.__followed = null
   const host = document.getElementById('host')
-  const engine = { options: slate.options, exportJSON: () => JSON.stringify(slate) }
   const Header = () => useLivePresentation({ shareId: 'abc123', title: 'The shop' }).view
   const settle = () => act(async () => { await new Promise((done) => { setTimeout(done, 20) }) })
   const store = createStore()
@@ -129,6 +129,23 @@ test('3D on: a presenter who reloads goes on over the same steps', () => {
   assert.deepEqual(deck.steps.map((step) => step.lift ?? null), [null, LIFT])
   assert.deepEqual(JSON.parse(slateJSON).nodes.map((one) => one.options.id), ['a', 'b', 'answer'])
   assert.equal(stageOf({ exportJSON: () => null }, viewpoints), null)
+})
+
+test('3D on: a note a board still hides is an empty place for who follows a plain talk, and for its presenter back from a reload', async (t) => {
+  turn3d(true)
+  const words = structuredClone(slate)
+  words.nodes[2].options.text = 'Grace Hopper'
+  words.nodes[0].relationships.associations = [{ childId: 'answer', parentId: 'a', lineText: 'wrote it' }]
+  const steps = [...viewpoints, { nodeIds: ['answer'], narrative: 'Who wrote it?', duration: 3000, lift: LIFT }]
+  const engine = { options: words.options, exportJSON: () => JSON.stringify(words), nodes: { one: (id) => words.nodes.find((one) => one.options.id === id) } }
+  const shown = await followed(await kept({ ...plain, viewpoints: steps, stage: true }), engine)
+  assert.match(shown.slateJSON, /Grace Hopper/)
+  t.after(hideInFiles(engine, 'main', () => ['answer']))
+  const now = await followed(await kept({ ...plain, viewpoints: steps, stage: true }), engine)
+  // the step still plays in 3D and is framed where the note stands; nothing of what it says, nor the line to it
+  assert.deepEqual(stage(now), [null, LIFT, LIFT])
+  assert.deepEqual(now.deckLook.deck.steps[2].nodeIds, ['answer'])
+  for (const one of [now, stageOf(engine, steps)]) assert.doesNotMatch(JSON.stringify(one), /Grace|Hopper|wrote it"/)
 })
 
 test('a styled talk is kept the same with 3D on and off', async () => {
