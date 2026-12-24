@@ -33,8 +33,8 @@ import {
   resolvePresentationFrameNodeIds,
 } from './presentationRuntime.mjs'
 import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, overviewBox, STYLE_ART, STYLE_WORN, unionFrame, wholeSlateFrame, WORN_OVERVIEW } from './presentationFraming.mjs'
-import { isPhoneScreen, phoneSteps, repeatsStep } from './presentationCamera.mjs'
-import { SWIPE_HELD, isOverviewAt, startView, stepOf, swipeMove, viewAfter, withNotes } from './presentationSteps.mjs'
+import { isPhoneScreen, repeatsStep } from './presentationCamera.mjs'
+import { SWIPE_HELD, isOverviewAt, startView, stepOf, swipeMove, viewAfter } from './presentationSteps.mjs'
 import { currentPresentation, isMobileOrTouchDevice } from '../../jotai/atoms'
 import LiveStage from './LiveStage'
 import { LIFT_MS, LIFT_REST_MS } from './livePresenter.mjs'
@@ -93,10 +93,6 @@ const BasePresent = forwardRef(
       stageJSON,
       // a live stage whose deck writes none of its steps' words (FollowPresentation): each step's narrative stands over it, as over the slate's drawing
       captions = false,
-      // Next and Previous stop at every step, also one that shows the same as the one before (presentationSteps.mjs)
-      everyStep = false,
-      // what the presenter wrote to say at each step (one string a step): a step with notes of its own is never passed over
-      stepNotes = null,
       // told once the stage has drawn (the SVG loaded; a live deck: its stage ready), so a page can drop its wait
       onReady,
       // told if a live deck's stage could not start (its own alert says so), so a page can drop its wait too
@@ -301,11 +297,10 @@ const BasePresent = forwardRef(
 
     // Whether two steps show the same on this screen: a step that repeats the one on screen is skipped (viewAfter).
     const sameStep = (a, b) => {
-      if ((a?.speakerNotes || '') !== (b?.speakerNotes || '')) return false
       if (!isLive) return sameViewpoint(a, b)
-      return repeatsStep(a, b, stageSize(), liveBoxes)
+      const box = containerRef.current?.getBoundingClientRect?.()
+      return repeatsStep(a, b, { w: box?.width || 0, h: box?.height || 0 }, liveBoxes)
     }
-    const stageSize = () => { const box = containerRef.current?.getBoundingClientRect?.(); return { w: box?.width || 0, h: box?.height || 0 } }
 
     const handleNavigate = (direction) => {
       // Held at the start (a live presentation whose deck is still being planned: nobody follows
@@ -313,10 +308,7 @@ const BasePresent = forwardRef(
       if (holdAtStart) return
       // Next on the last step stays there (no wrap-around to the start): Restart is its own button. Previous on the
       // first step goes back to the cover; a live deck's cover is its first step.
-      // A phone goes by what it shows of each step: the stage's own word, or before it stands, the same sum (phoneSteps).
-      const phoneNow = isLive && isPhoneScreen(stageSize()) && liveDeck.steps.length === curPresentation.viewpoints.length
-      const steps = phoneNow ? liveRef.current?.steps?.() ?? phoneSteps(liveDeck.steps, stageSize(), liveBoxes, { inset: showControls ? Math.round(controlsHeight) : 0, decor: liveDeck.decor }) : curPresentation.viewpoints
-      const targetView = viewAfter(curPresentation.currentView, direction, withNotes(steps, stepNotes), { live: isLive, same: sameStep, everyStep, atFirst: phoneNow })
+      const targetView = viewAfter(curPresentation.currentView, direction, curPresentation.viewpoints, { live: isLive, same: sameStep })
       if (targetView === null) return
       if (targetView < 0) {
         showCover()

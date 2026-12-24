@@ -4,7 +4,7 @@
 /* eslint-disable consistent-return */
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable no-restricted-syntax */
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { Meteor } from 'meteor/meteor'
 import TextField from '@mui/material/TextField'
 import { useAtom, useAtomValue } from 'jotai'
@@ -62,8 +62,7 @@ import {
   withPresentationTimeout,
 } from './presentations/presentationRuntime.mjs'
 import { completeDeck, isTrivialLayout, planFailureReason, presentedDeck, publishOffer, refineGlow, workshopDeck } from './presentations/presentationPlan.mjs'
-import { planArrival, stopsAtEvery } from './presentations/presentationSteps.mjs'
-import { wordsAtSteps } from '../../api/common/speaker-notes.mjs'
+import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from './presentations/presentationPushIns.mjs'
 import { replaceInOwnStep } from '../../api/client/replaceSlate.mjs'
@@ -202,9 +201,6 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const [styleCanRevert, setStyleCanRevert] = useState(false)
   // Presenter view: the presenter's own speaker notes, the next step and a clock (SpeakerNotes.jsx).
   const [notesOpen, setNotesOpen] = useState(false)
-  // the presentation playing as it is saved, and what its presenter wrote to say at each step
-  const savedTalk = authoring && presentationId ? slatePresentations.find((p) => p._id === presentationId) : null
-  const stepNotes = useMemo(() => wordsAtSteps(curPresentation.viewpoints, savedTalk), [savedTalk, curPresentation.viewpoints])
   // A styled deck's "More" sheet: versions, settings, publishing and sharing.
   const [moreAnchorEl, setMoreAnchorEl] = useState(null)
   const [settingsAnchorEl, setSettingsAnchorEl] = useState(null)
@@ -2091,8 +2087,6 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           if (failed && authoring && (liftAsked.current || liftSays.up)) sayFlat(failed)
           else if (failed) setLiftDark(failed)
         }}
-        everyStep={stopsAtEvery({ live, authoring, presentationId, notes: stepNotes, notesOpen })}
-        stepNotes={stepNotes}
         showFooter={showFooter}
         baseUrl={baseUrl}
         renderCustomControls={authoring ? () => (
@@ -2133,7 +2127,6 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           viewpoints={curPresentation.viewpoints}
           currentView={curPresentation.currentView}
           onClose={() => setNotesOpen(false)}
-          onKept={(row) => setSlatePresentations((list) => list.map((p) => (p._id === row._id ? row : p)))}
         />
       )}
 
