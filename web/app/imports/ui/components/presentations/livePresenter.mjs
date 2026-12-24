@@ -834,6 +834,10 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     placeNotes()
     camera.configure({ hostSide: side })
     refit()
+    // The engine watches its canvas too and keeps the zoom it finds: done a moment later, it zoomed the step framed here
+    // once more. It takes the new size now (turned as the step leaves it, for it measures the canvas as turned), then the
+    // step is framed.
+    if (slate.resizePanZoom) { slate.resizePanZoom(); refit() }
     remeasure()
   }
 

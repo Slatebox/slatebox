@@ -136,6 +136,18 @@ async function stage({ w, h, style = null, reduced = false, flown = false, onSte
     },
     disablePanZoom() {}, enablePanZoom() {}, destroy() {},
   }
+  // As the engine follows its canvas (Slate._syncViewBoxToElement): it measures the canvas as turned, takes a size it has
+  // not taken yet, and keeps the zoom it finds. A browser asks it a moment after the size changed; here `watch` does.
+  let taken = 0
+  slate.watch = () => {
+    const roll = host.querySelector('.sbp-roll'), lean = (parseFloat(/rotate\((.*)deg/.exec(roll.style.transform)?.[1]) || 0) * Math.PI / 180
+    const px = Math.round(parseFloat(roll.style.width) * (Math.abs(Math.cos(lean)) + Math.abs(Math.sin(lean))))
+    if (px === taken) return
+    const size = px * vb.width / (taken || px)
+    taken = px
+    slate.canvas.viewbox(vb.x + vb.width / 2 - size / 2, vb.y + vb.height / 2 - size / 2, size, size)
+  }
+  slate.resizePanZoom = slate.watch
   slate.camera = new Camera(slate)
   const fly = slate.camera.flyTo.bind(slate.camera)
   const flights = []
@@ -199,18 +211,18 @@ test('reduced motion: every step is a cut (no flight to wait for)', async () => 
 // ---- 1b. a flight cut short by a change of size still arrives (2026-12-23) --------------------------------------------
 
 /** Real flights: the engine's camera moves by animation frames, here one every few milliseconds. */
-async function flown(run) {
+async function flown(run, more = {}) {
   const before = { raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame }
   globalThis.requestAnimationFrame = (draw) => setTimeout(() => draw(performance.now()), 4)
   globalThis.cancelAnimationFrame = clearTimeout
   const steps = []
   try {
-    const { player, slate } = await stage({ w: 1440, h: 900, flown: true, onStep: (event) => steps.push(`${event.index} ${event.flying ? 'leaves' : 'lands'}`) })
+    const { player, slate, turn } = await stage({ w: 1440, h: 900, flown: true, onStep: (event) => steps.push(`${event.index} ${event.flying ? 'leaves' : 'lands'}`), ...more })
     await player.goTo(0, { instant: true })
     steps.length = 0
     // everything a step shows: each note's opacity, and where the camera stands
     const looks = () => ({ light: slate.nodes.allNodes.map((n) => [n.options.id, n.svgGroup.node.style.opacity]), view: slate.canvas.viewbox() })
-    await run({ player, steps, looks, later: (ms) => new Promise((go) => setTimeout(go, ms)) })
+    await run({ player, slate, turn, steps, looks, later: (ms) => new Promise((go) => setTimeout(go, ms)) })
     player.destroy()
   } finally { globalThis.requestAnimationFrame = before.raf; globalThis.cancelAnimationFrame = before.caf }
 }
@@ -319,6 +331,46 @@ for (const flies of [false, true]) test(`a phone turned ${flies ? 'during a flig
   assert.deepEqual(light(), upright)
   s.player.destroy()
 }))
+
+// ---- 1c. a window that changes its size leaves the step framed as it would be there (2026-12-24) -----------------------
+
+/** The deck with its steps turned: a style leans them, and the engine measures the canvas as turned. */
+const LEANING = () => { const deck = DECK(null); deck.steps.forEach((step, k) => { step.camera = { ...step.camera, roll: [0, -4, 6, 3, 0][k] } }); return deck }
+const near = (a, b, label) => ['x', 'y', 'width', 'height'].forEach((k) => assert.ok(Math.abs(a[k] - b[k]) <= Math.abs(b.width) * 1e-6, `${label}: ${k} ${a[k]}, not ${b[k]}`))
+
+test('a window that changes its size: the engine\'s own watcher, a moment later, does not zoom the step once more', async () => {
+  for (const reduced of [false, true]) {
+    const { player, slate, turn } = await stage({ w: 1440, h: 900, reduced, deck: LEANING() })
+    for (const index of [2, 3]) {
+      await player.goTo(index, { instant: true })
+      slate.watch()
+      for (const [w, h] of [[1000, 700], [1440, 900], [768, 1024], [1024, 768]]) {
+        turn(w, h)
+        slate.watch()
+        const now = slate.canvas.viewbox()
+        await player.goTo(0, { instant: true })
+        await player.goTo(index, { instant: true })
+        near(now, slate.canvas.viewbox(), `step ${index} at ${w} by ${h}`)
+        slate.watch()
+      }
+    }
+    player.destroy()
+  }
+})
+
+test('a window that changes its size in a flight from one lean to another: the step is framed for the new size', () => flown(async ({ player, slate, turn, later }) => {
+  await player.goTo(2, { instant: true })
+  slate.watch()
+  const move = player.goTo(3)
+  await later(40)
+  turn(1000, 700)
+  slate.watch()
+  await move
+  const now = slate.canvas.viewbox()
+  await player.goTo(0, { instant: true })
+  await player.goTo(3, { instant: true })
+  near(now, slate.canvas.viewbox(), 'on the way')
+}, { deck: LEANING() }))
 
 // ---- 2. the Refine wand is round, with the bar's 44px tap -------------------------------------------------------------
 
