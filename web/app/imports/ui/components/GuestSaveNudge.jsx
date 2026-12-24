@@ -25,6 +25,7 @@ import { browserErrorText } from '../passkeys/passkey-copy.mjs'
 import { AFTER_SAVE_WORDS, afterGuestSave } from '../common/guestRegistration.mjs'
 import usePhoneView from '../common/usePhoneView'
 import useDialogOpen from '../common/useDialogOpen'
+import useOnceDrawn from '../common/useOnceDrawn'
 import { cardSurface } from './cards/BalancedCard'
 import { CARD } from '../../api/common/card-tokens.mjs'
 import SaveCardPhone from './SaveCardPhone'
@@ -377,7 +378,8 @@ export default function GuestSaveNudge() {
   })
 
   // Shown: marked as it shows (this slate's seen, the session's count), so a reload does not show it again.
-  useEffect(() => {
+  // (useOnceDrawn: the reason comes with time, once the guest's hands are off)
+  useOnceDrawn(reason, () => {
     if (!reason) return
     write(nudgeSeenKey(shareId), today())
     session.write(NUDGE_SESSION_KEY, String((Number(session.read(NUDGE_SESSION_KEY)) || 0) + 1))
@@ -400,7 +402,7 @@ export default function GuestSaveNudge() {
     }
     if (reason !== 'kept' || Meteor.settings.public?.metered !== true) { show(null); return }
     Meteor.callAsync(CONSTANTS.methods.meter.agentAllowance).then(show, () => show(null))
-  }, [reason])
+  })
 
   // Armed a moment after it appears; folded once it has been on screen SAVE_CARD_IGNORE_MS untouched (ignored).
   // (a layout effect: unarmed before the card is painted, never left armed from the card before it)

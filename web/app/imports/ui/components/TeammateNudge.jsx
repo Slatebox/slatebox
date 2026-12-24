@@ -135,13 +135,14 @@ export default function TeammateNudge() {
   }) : null
   // Marked as it shows, so a reload or another slate does not show it again for a while. Not the agent-made card: it
   // comes back on that slate until shared or put away, and leaves the once-in-a-while card's turn alone.
-  useEffect(() => {
+  // (useOnceDrawn: the reason comes with time)
+  useOnceDrawn(reason, () => {
     if (!reason) return
     if (reason !== 'agent-made') write(TEAMMATE_SEEN_KEY, today())
     setShown(true)
     setWhy(reason)
     reportShown(reason)
-  }, [reason])
+  })
 
   if (!shown || !loaded || phone || covered || away === shareId) return null
   // shared another way meanwhile (the Share dialog): nothing left to ask
