@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography'
 import { exportFileName } from '../../../api/common/export-layout.mjs'
 import noteDownload from '../../../api/client/noteDownload'
 import { MAKE, NEEDS_SIZE, ROWS, VIEW_EVENT, learn, measured, real, realWords, refusalIssues, sizeOf, sizeWords } from '../../../api/common/solids/page.mjs'
+import { hiddenWords } from '../../common/hiddenNotes.mjs'
 import { slateOutputOpen } from '../../jotai/atoms'
 import ExportCard from '../slate/ExportCard.jsx'
 import { saveFile } from '../slate/slatePdf'
@@ -26,7 +27,7 @@ const LINES = 1 + Math.max(...MAKE.map(({ files }) => files.length))
 export default function SolidExport({ slate, editable = true, alone = false }) {
   const v2 = slate.v2 ?? slate
   const live = useRef(null)
-  live.current ??= liveSlate(v2)
+  live.current ??= liveSlate(v2, { forFile: true })
   const setOutput = useSetAtom(slateOutputOpen)
   const [known, setKnown] = useState(null)
   const [asking, setAsking] = useState(null) // the row waiting for a real size, or true
@@ -34,6 +35,7 @@ export default function SolidExport({ slate, editable = true, alone = false }) {
   const [told, setTold] = useState(null) // { words, issues, key }
   const [turn, setTurn] = useState(0)
   const [broke, setBroke] = useState('') // why the slate itself could not be worked out
+  useEffect(() => live.current.watch(() => setTurn((n) => n + 1)), [])
   useEffect(() => {
     let here = true
     live.current.changed(null)
@@ -76,7 +78,7 @@ export default function SolidExport({ slate, editable = true, alone = false }) {
       saveFile(file.bytes, exportFileName(title, shareId, file.extension), file.mimeType)
       noteDownload(shareId, format)
       const warnings = file.warnings.filter((issue) => issue.code !== 'words_left_out')
-      setTold({ words: `Saved ${file.extension.toUpperCase()}${file.size ? `, ${realWords(file.size)}` : ''}.`, issues: warnings })
+      setTold({ words: [`Saved ${file.extension.toUpperCase()}${file.size ? `, ${realWords(file.size)}` : ''}.`, hiddenWords(v2)].filter(Boolean).join(' '), issues: warnings })
     } catch (error) {
       setTold({ words: error?.name === 'SolidRefusal' ? 'No file was made, because it would come out wrong.' : error?.message || 'The file could not be made.', issues: refusalIssues(error?.issues ?? []), key })
     } finally { setMaking('') }
@@ -84,7 +86,7 @@ export default function SolidExport({ slate, editable = true, alone = false }) {
 
   const size = sizeOf(known), space = known?.space
   const nothing = (known && !known.parts.size) || (broke && !known)
-  const about = asking && known ? measured((v2.nodes?.allNodes ?? []).map((node) => node.options), [], known) : null
+  const about = asking && known ? measured((v2.nodes?.allNodes ?? []).map((node) => node.options).filter(({ id }) => !live.current.hides(id)), [], known) : null
   const Card = alone ? 'div' : ExportCard
   const card = alone ? { className: 'sb-solid-files' } : { title: '3D and fabrication', description: 'Your notes as solids, for a shop, a printer or a page.', 'data-export-card': 'solids' }
   return (

@@ -162,10 +162,10 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
     if (gone) return
     const ids = pending
     pending = []
-    live.changed(ids)
+    const revealed = live.changed(ids)
     if (ids === null) landed()
     if (kept) return
-    const other = suggest()
+    const other = suggest() || revealed
     // The cards beside it are about the slate as it is, whatever is on screen.
     if (seen) ask({ slate: shownAs(live.get()) }).then(learned, () => {})
     redraw(other ? undefined : ids ?? undefined)
@@ -204,12 +204,16 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
     showPeers()
   }
   const stopUndo = slate.onUndoRedo?.(() => changed(null))
+  // A note a board shows only once it is answered stands here the moment it is on the canvas.
+  const stopHidden = live.watch(() => changed(null))
 
   const api = {
     /** Called after a change was read, for a page with no view to draw it (SolidPicture). */
     onChange: null,
     view, edit, choose,
     slate: () => live.get(),
+    /** Whether a board on the canvas still hides this note from this person. */
+    hides: live.hides,
     /** The slate on screen: a suggestion's while one is shown (SolidPicture draws it). */
     onScreen: () => (seen ? seen.shown : live.get()),
     known: () => known,
@@ -281,6 +285,7 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
       clearTimeout(kept)
       watch?.disconnect()
       if (typeof stopUndo === 'function') stopUndo()
+      stopHidden()
       tell({ view: '2d', drag: null }, true)
       mark(null)
       view.destroy()

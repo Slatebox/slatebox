@@ -5,6 +5,9 @@ import { ActionError, problem } from '../errors.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
 import { SolidBusy, SolidRefused } from '../../common/solid-worker.mjs'
 import { heldSizeOf, withOwnGhosts } from '../../agents/suggestions.mjs'
+import { withoutTheseNotes } from '../../../imports/api/common/hidden-copy.mjs'
+import { withoutWaitingNotes } from '../../../imports/api/common/waiting-notes.mjs'
+import { waitingWords } from '../../../imports/api/common/waiting-words.mjs'
 
 export const SOLID_UNITS = ['mm', 'cm', 'm', 'in', 'ft']
 
@@ -75,24 +78,40 @@ export function withOwnSuggestions(slate, actions) {
   return { slate: out, suggestions: items.length, noteIds: [...new Set(items.map((item) => item.nodeId).filter(Boolean))] }
 }
 
-/** → { slate, ids, space, includesWaiting, waiting: the warning to add to an answer, or null } */
+/** The slate without the notes its boards still hide, and the lines that end on them. → { slate, hidden: how many they are } */
+function asShown(slate, saved) {
+  const { waiting: hidden = 0, ...left } = withoutWaitingNotes(slate, saved)
+  if (left.nodes === slate.nodes) return { slate, hidden: 0 }
+  const there = new Set(left.nodes.map((node) => node?.options?.id))
+  return { slate: withoutTheseNotes(slate, new Set(slate.nodes.map((node) => node?.options?.id).filter((id) => !there.has(id)))), hidden }
+}
+
+/** → { slate, options, includesWaiting, waiting: whether suggestions of this agent's count, also: the warnings to add to an answer } */
 export async function askedFor(principal, input, { deps, resource }) {
   let seen = { slate: resource, suggestions: 0, noteIds: [] }
   if (principal.kind === 'agent' && !input.saved && deps.suggestions) {
     const who = await deps.presence.identify(principal, resource)
     seen = withOwnSuggestions(resource, (await deps.suggestions.list(resource._id)).filter((action) => action.agentId === who.agentId))
   }
+  const { slate, hidden } = asShown(seen.slate, resource)
   const ids = input.ids ? [...new Set(input.ids.split(','))] : undefined
-  const have = new Set((seen.slate.nodes || []).map((node) => node?.options?.id))
+  const have = new Set((slate.nodes || []).map((node) => node?.options?.id))
   const missing = (ids || []).filter((id) => !have.has(id))
+  const held = hidden ? missing.filter((id) => (seen.slate.nodes || []).some((node) => node?.options?.id === id)) : []
+  if (held.length)
+    throw problem(404, 'note_not_found', `${held.length === 1 ? 'This note stays' : 'These notes stay'} hidden until ${held.length === 1 ? 'its' : 'their'} board is answered, and out of 3D until then: ${held.slice(0, 5).join(', ')}${held.length > 5 ? ` and ${held.length - 5} more` : ''}. Leave ${held.length === 1 ? 'it' : 'them'} out of ids.`, { details: { noteIds: held.slice(0, 50) } })
   if (missing.length)
     throw problem(404, 'note_not_found', `${missing.length === 1 ? 'This note is' : 'These notes are'} not on the slate: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}. slates.get lists the notes and their ids.`, { details: { noteIds: missing.slice(0, 50) } })
   const n = seen.suggestions
   return {
-    slate: seen.slate,
+    slate,
     options: { ...(ids && { ids }), ...(input.mmPerUnit !== undefined && { space: { mmPerUnit: input.mmPerUnit } }) },
     includesWaiting: n ? { suggestions: n } : null,
-    waiting: n ? { code: 'includes_waiting', level: 'warn', noteIds: seen.noteIds, message: `${n === 1 ? 'One change here is a suggestion of yours' : `${n} changes here are suggestions of yours`} that nobody has kept yet. Send saved: true for only what is saved on the slate.` } : null,
+    waiting: n > 0,
+    also: [
+      n > 0 && { code: 'includes_waiting', level: 'warn', noteIds: seen.noteIds, message: `${n === 1 ? 'One change here is a suggestion of yours' : `${n} changes here are suggestions of yours`} that nobody has kept yet. Send saved: true for only what is saved on the slate.` },
+      hidden > 0 && { code: 'notes_hidden', level: 'warn', noteIds: [], message: `${waitingWords(hidden)[0]}, and out of this.` },
+    ].filter(Boolean),
   }
 }
 

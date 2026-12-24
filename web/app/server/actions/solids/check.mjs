@@ -14,7 +14,7 @@ export default defineAction({
   id: 'solids.check',
   title: 'Check a slate in 3D',
   description: [
-    'Work a slate out in 3D (CAD, CNC, laser cut, 3D print) and get its real size, each part\'s size, and what is wrong with it, before you make a file. Every filled note is a flat part, extruded to its thickness; a note with solid.kind cut is a hole; notes in one group that touch are one part. Flat parts, no bends or toolpaths. Words are not in files yet.',
+    'Work a slate out in 3D (three-dimensional, for fabrication or manufacturing: CAD, CNC, laser cut, 3D printer) and get its real size, each part\'s size, and what is wrong with it, before you make a file. Every filled note is a flat part, extruded to its thickness; a note with solid.kind cut is a hole; notes in one group that touch are one part. Flat parts, no bends or toolpaths. Words are not in files yet.',
     'for says what it is meant for: cut, cad, print, game or any. An issue of level stop refuses a file until it is put right; its fix.operations go into slates.applyOperations as they are. Your own waiting suggestions count (includesWaiting).',
     'Example, a bracket 60 x 40 x 3 mm with two 5 mm holes, on an empty slate where one unit is 0.1 mm, in one plan: operations: [{ kind: "update_slate", changes: { space3d: { mmPerUnit: 0.1, unit: "mm", thickness: 30 } } },',
     '{ kind: "add_nodes", count: 1, ids: ["foot"], shape: "rectangle", text: "Bracket", x: 0, y: 300, width: 600, height: 100, style: { solid: { kind: "add" }, groupId: "bracket" } }, { kind: "add_nodes", count: 1, ids: ["arm"], shape: "rectangle", text: "", x: 0, y: 0, width: 100, height: 400, style: { solid: { kind: "add" }, groupId: "bracket" } },',
@@ -73,7 +73,7 @@ export default defineAction({
       const taken = await deps.exportQuota.take(`solids:${principal.userId}`, [{ count: CHECKS_PER_HOUR, seconds: 3600 }])
       if (!taken.allowed) throw problem(429, 'rate_limited', `You can check slates in 3D ${CHECKS_PER_HOUR} times an hour. Try again later.`, { retryAfter: taken.retryAfter })
     }
-    const { slate, options, includesWaiting, waiting } = await askedFor(principal, input, ctx)
+    const { slate, options, includesWaiting, also } = await askedFor(principal, input, ctx)
     const seen = await solidWork(principal, deps, 'check', slate, { ...options, for: input.for ?? 'any' })
     return {
       shareId: resource.shareId,
@@ -82,7 +82,7 @@ export default defineAction({
       parts: seen.parts.slice(0, PARTS_LISTED),
       partCount: seen.parts.length,
       bodies: seen.bodies,
-      issues: waiting ? [...seen.issues, waiting] : seen.issues,
+      issues: [...seen.issues, ...also],
       includesWaiting,
       ...(deps.appOrigin && { url: new URL(`/canvas/${resource.shareId}?view=3d`, deps.appOrigin()).href }),
     }

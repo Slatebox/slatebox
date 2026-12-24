@@ -67,6 +67,7 @@ import { shownName } from '../../imports/api/common/person-name.mjs'
 import { heldDirection, heldSteps, keptScenes, liftField, liftedStep, stepFields, turnLifts, withLifts } from '../../imports/api/common/presentation-lift.mjs'
 import { liftAsk } from '../../imports/api/common/lift-ask.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
+import { deckAsHiddenNow } from '../../imports/api/common/hidden-copy.mjs'
 import { playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { applyLift } from '../../imports/ui/components/presentations/liftApply.mjs'
 import { plannedLifts } from '../../imports/ui/components/presentations/liftPlan.mjs'
@@ -108,7 +109,7 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
   const covers = (copy) => {
     if (!copy) return false
     const ids = new Set(JSON.parse(copy).nodes.map((node) => String(node.options.id)))
-    return wanted.every((id) => ids.has(id))
+    return wanted.every((id) => ids.has(id) || hidden.has(id) || art.has(id))
   }
   // (its colors, fonts and drawings as plain values, as a save stores them: common/plain-stored.mjs)
   const copyOf = async (slate) => playerSlateCopy({ ...(await plainSetInTurns(slate)), creative: saved?.creative, boards: saved?.boards })
@@ -314,6 +315,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
       [presentation] = await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync({ slateShareId, userId: Meteor.userId(), ...deck }, { sort: { version: -1 } }))])
     }
 
+    if (solidsHere() && presentation?.slateJSON) presentation = deckAsHiddenNow(presentation, await Slates.findOneAsync({ shareId: slateShareId }, { fields: { 'creative.model': 1, boards: 1 } }))
     presentation = await withShownAuthor(presentation, slateDetails, Meteor.userId())
 
     const ret = {

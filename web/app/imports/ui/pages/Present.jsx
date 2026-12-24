@@ -9,6 +9,7 @@ import PresentPublishedSlate from '../components/PresentPublishedSlate'
 import readLibraryItem from '../components/library/libraryItemRead'
 import { loadingLabel } from '../components/library/playLoading.mjs'
 import { libraryPlayRow } from '../components/presentations/libraryPlay.mjs'
+import { solidsHere } from '../../api/common/solids/flag.mjs'
 import { LibraryPlayEnd } from '../components/library/LibraryNext'
 
 const palette = {
@@ -104,7 +105,10 @@ const theme = createTheme({
  */
 async function libraryDeck(slug) {
   const answer = await readLibraryItem(slug)
-  const presentation = libraryPlayRow(answer?.version?.content)
+  let content = answer?.version?.content
+  // (its steps can stand up in 3D, where nothing would hide a note its board still hides)
+  if (solidsHere() && content?.deck) content = await import('../../api/common/hidden-copy.mjs').then((m) => m.libraryContentAsShown(content))
+  const presentation = libraryPlayRow(content)
   return presentation ? { presentation } : null
 }
 

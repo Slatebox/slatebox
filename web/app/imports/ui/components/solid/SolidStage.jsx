@@ -130,7 +130,7 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
     if ((event.key === 'Delete' || event.key === 'Backspace') && !event.target.closest('button') && editable && !phone && chosen.length) { event.preventDefault(); deleteNotes(slate, chosen.map((id) => v2.getNode(id)).filter(Boolean)) }
   }
 
-  const notes = chosen.map((id) => v2.getNode(id)?.options).filter(Boolean)
+  const notes = chosen.filter((id) => !session.current?.hides(id)).map((id) => v2.getNode(id)?.options).filter(Boolean)
   const card = cardOf(notes, known)
   // The size said is that of the slate on screen: a suggestion's while it is shown as it would be kept.
   const seen = offer?.shown && offer.size ? offer : null
@@ -140,7 +140,7 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
   /** The size and the check are about the slate as it is, so a suggestion steps aside for them. */
   const openCard = (name) => { if (open !== name) session.current?.showSuggestion(false); setOpen(open === name ? null : name) }
   const stored = settled ? session.current?.slate() : null
-  const about = settled && open === 'size' ? measured((v2.nodes?.allNodes ?? []).map((node) => node.options), chosen, known) : null
+  const about = settled && open === 'size' ? measured((v2.nodes?.allNodes ?? []).map((node) => node.options).filter(({ id }) => !session.current?.hides(id)), chosen, known) : null
   const edit = (plan) => session.current?.edit(plan)
   const showNotes = (ids) => { const here = ids.filter((id) => v2.getNode(id)); if (!here.length) return; session.current?.choose(here); session.current?.select(here); session.current?.view.fit(); if (phone) setOpen(null) }
 

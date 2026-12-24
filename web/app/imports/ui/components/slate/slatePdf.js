@@ -15,6 +15,7 @@ import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
 import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
 import { slatePages, validBox } from '../../../api/common/export-layout.mjs'
 import { slidePage } from '../presentations/presentationCamera.mjs'
+import { cleanCopy } from '../presentations/stageCopy.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { liftedStep } from '../../../api/common/presentation-lift.mjs'
 
@@ -158,7 +159,7 @@ async function deckPictures(engine, steps, onPage) {
   const pictures = []
   const photos = slatePictures({ pages: true })
   const lifts = steps.find((step) => step.lifted)?.lifted
-  const stills = lifts ? await import('../presentations/liftStills.mjs').then((m) => m.openLiftStills({ engine, ...lifts })).catch(() => null) : null
+  const stills = lifts ? await import('../presentations/liftStills.mjs').then((m) => m.openLiftStills({ engine, ...lifts, slateJSON: cleanCopy(lifts.slateJSON, engine) })).catch(() => null) : null
   try {
     for (const [i, step] of steps.entries()) {
       onPage?.(i + 1, steps.length)

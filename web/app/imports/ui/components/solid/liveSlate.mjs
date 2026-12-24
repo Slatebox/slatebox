@@ -2,6 +2,22 @@
 // live one). Reading all of a large slate takes longer than a frame, so only the notes a change is about are read again;
 // a note that did not change is the same object as before.
 import { CANVAS, liftInk, parseColor } from '../../common/canvasTheme.mjs'
+import { hiddenNotes, leftOut, onHiddenChange } from '../../common/hiddenNotes.mjs'
+
+const MARK = 'data-workshop-reveal' // the engine's own, on a note that a board on the canvas shows or hides
+/**
+ * The ids of the notes this person does not see on the canvas: a board shows them once it is answered. Who may edit sees
+ * them there (faint), and so here. forFile: a file is handed on, so whatever still waits stays out, whoever makes it.
+ * What a style wrote out of such a note goes and comes with it, as on the canvas (hiddenNotes.mjs).
+ */
+function unseenOn(v2, forFile) {
+  const markOf = (id) => v2.nodes?.one?.(id)?.svgGroup?.node, held = hiddenNotes(v2), out = new Set(forFile ? leftOut(v2) : [])
+  for (const id of held) if (!markOf(id)?.hasAttribute(MARK)) out.add(id)
+  for (const el of v2.element?.querySelectorAll?.(`[${MARK}][opacity]`) ?? []) if (Number(el.getAttribute('opacity')) === 0) out.add(el.getAttribute('data-node-id'))
+  const inFull = (id) => { const el = markOf(id); return el?.hasAttribute(MARK) && Number(el.getAttribute('opacity') ?? 1) === 1 }
+  if (![...held].every(inFull)) for (const id of leftOut(v2)) if (!held.has(id)) out.add(id)
+  return out
+}
 
 /** Whether a note has no fill of its own, so its words stand on the canvas. */
 const clear = ({ backgroundColor, opacity }) => /^(transparent|none|)$/i.test(String(backgroundColor ?? 'x').trim()) || parseColor(backgroundColor)?.a === 0 || Number(opacity ?? 1) === 0
@@ -27,10 +43,29 @@ export function asShown(element) {
   }
 }
 
-/** v2: the engine's slate. → { get(): the stored slate, changed(ids | null) } */
-export function liveSlate(v2) {
+/**
+ * v2: the engine's slate. forFile: what is read goes into a file. The notes a board still hides are left out, with the
+ * lines that end on them. → { get(): the stored slate, changed(ids | null), hides(id), watch(moved): moved() is called
+ * the moment a board shows or hides one; → a function that stops it }
+ */
+export function liveSlate(v2, { forFile = false } = {}) {
   const kept = new Map()
-  let options = {}
+  let options = {}, unseen = unseenOn(v2, forFile), cut = new WeakMap()
+  /** Whether other notes are hidden than before. */
+  const look = () => {
+    const now = unseenOn(v2, forFile)
+    if (now.size === unseen.size && [...now].every((id) => unseen.has(id))) return false
+    unseen = now
+    cut = new WeakMap()
+    return true
+  }
+  const ends = (line) => unseen.has(line?.parentId) || unseen.has(line?.childId)
+  const shown = (node) => {
+    const lines = node.relationships?.associations
+    if (!lines?.some(ends)) return node
+    if (!cut.has(node)) cut.set(node, { ...node, relationships: { ...node.relationships, associations: lines.filter((line) => !ends(line)) } })
+    return cut.get(node)
+  }
   const read = (nodes) => {
     const text = v2.exportJSON(nodes)
     const slate = typeof text === 'string' ? JSON.parse(text) : text
@@ -45,14 +80,27 @@ export function liveSlate(v2) {
   const all = () => v2.nodes?.allNodes ?? []
   read(all())
   return {
-    get: () => ({ options, nodes: all().map((node) => kept.get(node.options.id)).filter(Boolean) }),
-    /** ids: the notes that may differ; null: any of them. */
+    get() {
+      const nodes = all().map((node) => kept.get(node.options.id)).filter(Boolean)
+      return { options, nodes: unseen.size ? nodes.filter((node) => !unseen.has(node.options.id)).map(shown) : nodes }
+    },
+    hides: (id) => unseen.has(id),
+    watch(moved) {
+      const tell = () => { if (look()) moved() }
+      const watcher = v2.element?.querySelectorAll && typeof MutationObserver === 'function' ? new MutationObserver((list) => { if (list.some(({ attributeName, target }) => attributeName === MARK || target.hasAttribute(MARK))) tell() }) : null
+      watcher?.observe(v2.element, { attributes: true, subtree: true, attributeFilter: [MARK, 'opacity'] })
+      const stop = onHiddenChange(v2, tell)
+      return () => { watcher?.disconnect(); stop() }
+    },
+    /** ids: the notes that may differ; null: any of them. → whether others are hidden than before, so that all of it is to be drawn */
     changed(ids) {
-      if (ids === null) { kept.clear(); read(all()); return }
+      const other = look()
+      if (ids === null) { kept.clear(); read(all()); return other }
       const wanted = new Set(ids), nodes = all()
       for (const id of wanted) kept.delete(id)
       // A note this has not met (made, or put back by an undo) is read too.
       read(nodes.filter((node) => wanted.has(node.options.id) || !kept.has(node.options.id)))
+      return other
     },
   }
 }

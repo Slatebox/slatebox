@@ -224,7 +224,7 @@ export function playerSlateCopy(slate, { solids = solidsHere() } = {}) {
       }
       return {
         options,
-        relationships: { associations: (node.relationships?.associations || []).slice(0, 200).map((assoc) => pick(assoc, PLAYER_LINE_KEYS)) },
+        relationships: { associations: (node.relationships?.associations || []).filter((line) => !there || (there.has(line?.childId) && there.has(line?.parentId ?? node.options.id))).slice(0, 200).map((assoc) => pick(assoc, PLAYER_LINE_KEYS)) },
       }
     }),
   }

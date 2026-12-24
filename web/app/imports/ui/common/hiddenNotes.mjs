@@ -53,7 +53,9 @@ export async function boardDrawn(id, engine, board, alive = () => true) {
   const waits = () => (kept.art.length > 0 && !artStyles.has(engine)) || kept.notes.some((note) => { const el = engine.nodes?.one?.(note)?.svgGroup?.node; return el && !el.hasAttribute(MARK) })
   for (let i = 0; i < 60 && waits(); i += 1) await new Promise((resolve) => { setTimeout(resolve, 50) })
   kept.style.remove()
-  if (unseen.get(id) === kept) unseen.delete(id)
+  if (unseen.get(id) !== kept) return
+  unseen.delete(id)
+  hiddenSettled(engine) // (the open 3D view reads the board's own marks from here on)
 }
 
 const early = (engine) => [...unseen].filter(([id, kept]) => kept.engine === engine && !boards.get(engine)?.has(id)).map(([, kept]) => kept)
@@ -108,8 +110,8 @@ function artByBoard(engine) {
   const hidden = hiddenNotes(engine), all = (engine.nodes?.allNodes ?? []).map(({ options }) => ({ options }))
   return said.map(({ notes, find }) => { const own = new Set(notes); return { notes, art: [...find(all.filter(({ options }) => own.has(options?.id) || !hidden.has(options?.id)), own)] } }).filter(({ art }) => art.length)
 }
-/** Everything that stays out of a file: the notes, and what a style wrote out of them. */
-const leftOut = (slate) => {
+/** Everything that stays out of a file, 3D's too: the notes, and what a style wrote out of them. */
+export const leftOut = (slate) => {
   const engine = engineOf(slate), hidden = hiddenNotes(slate)
   if (!hidden.size) return hidden
   return new Set([...hidden, ...early(engine).flatMap((kept) => kept.art), ...artByBoard(engine).flatMap(({ art }) => art)])

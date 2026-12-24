@@ -12,7 +12,7 @@ export default defineAction({
   id: 'solids.picture',
   title: 'Picture of a slate in 3D',
   description:
-    'Draw a slate in 3D as a PNG and look at it: extruded parts, holes and what stands on what. view: corner (from above, turned), top, front or side; width in pixels, 4 to 3. Returns an address good for 15 minutes (url: GET it, no token), the real size, and the same issues solids.check gives. Your own waiting suggestions are in the picture (includesWaiting); saved: true leaves them out. Words are not in the picture yet. Counts as an export: 60 an hour.',
+    'Draw a slate in 3D as a PNG and look at it: extruded parts, holes and what stands on what. view: corner (from above, turned, much as an isometric drawing), top, front or side; width in pixels, 4 to 3. Returns an address good for 15 minutes (url: GET it, no token), the real size, and the same issues solids.check gives. Your own waiting suggestions are in the picture (includesWaiting); saved: true leaves them out. Words are not in the picture yet. Counts as an export: 60 an hour.',
   toolset: EXPORT_TOOLSET,
   kind: 'read',
   scope: 'slates:read',
@@ -49,14 +49,14 @@ export default defineAction({
   load: loadSlateForCaller(false),
   async handler(principal, input, ctx) {
     const { deps, resource } = ctx
-    const { slate, options, includesWaiting, waiting } = await askedFor(principal, input, ctx)
+    const { slate, options, includesWaiting, waiting, also } = await askedFor(principal, input, ctx)
     const view = input.view ?? 'corner'
     const width = input.width ?? 1200
     const made = await runExport(principal, deps, () => solidWork(principal, deps, 'picture', slate, { ...options, view, width, height: Math.round((width * 3) / 4) }), { drawn: false })
     try {
       const { size: bytes, pages: _pages, format: _format, warnings: issues, ...kept } = await deliverExport(principal, deps, resource, {
-        bytes: made.png, mimeType: 'image/png', width: made.width, height: made.height, warnings: waiting ? [...made.issues, waiting] : made.issues,
-        fileName: draftName(exportFileName(resource.options?.name, resource.shareId, 'png', `3d_${view}`), Boolean(waiting)),
+        bytes: made.png, mimeType: 'image/png', width: made.width, height: made.height, warnings: [...made.issues, ...also],
+        fileName: draftName(exportFileName(resource.options?.name, resource.shareId, 'png', `3d_${view}`), waiting),
       }, 'png')
       return { ...kept, bytes, size: made.size, issues, includesWaiting }
     } catch (error) {

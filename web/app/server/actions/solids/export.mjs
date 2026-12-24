@@ -11,7 +11,7 @@ export default defineAction({
   id: 'solids.export',
   title: 'Export a slate as a 3D file (STEP, DXF, SVG, 3MF, STL, GLB, OBJ, USDZ)',
   description:
-    'Make a slate into a file for a machine or a modeler. step: exact solids for CAD, CNC and quotes. dxf and svg: flat outlines at true size to laser cut or route. 3mf and stl: 3D print. glb: games and the web. obj: a zip for modelers. usdz: iPhone and iPad. step, dxf, svg, 3mf and stl need the slate\'s real size (space3d.mmPerUnit, or mmPerUnit here). Filled notes are extruded, holes are cut. Flat parts, no bends or toolpaths. Words are not in files yet. Returns a download address good for 15 minutes (url: GET it, no token), the real size, how many bodies it holds and warnings. Refused with 422 solid_refused when a part would come out wrong: details.issues has the notes and fix.operations. Your own waiting suggestions count, and the file\'s name then ends in -draft; saved: true leaves them out. Ask solids.check first.',
+    'Make a slate into a 3D model file for fabrication or manufacturing (a machine shop, a laser cutter, a 3D printer), for a modeler, a game or the web. step: exact solids for CAD, CNC and quotes. dxf and svg: flat outlines at true size to laser cut or route. 3mf and stl: 3D print. glb: games and the web. obj: a zip for modelers. usdz: iPhone and iPad. step, dxf, svg, 3mf and stl need the slate\'s real size (space3d.mmPerUnit, or mmPerUnit here). Filled notes are extruded, holes are cut. Flat parts, no bends or toolpaths. Words are not in files yet. Returns a download address good for 15 minutes (url: GET it, no token), the real size, how many bodies it holds and warnings. Refused with 422 solid_refused when a part would come out wrong: details.issues has the notes and fix.operations. Your own waiting suggestions count, and the file\'s name then ends in -draft; saved: true leaves them out. Ask solids.check first.',
   toolset: EXPORT_TOOLSET,
   kind: 'read',
   scope: 'slates:read',
@@ -50,7 +50,7 @@ export default defineAction({
   load: loadSlateForCaller(false),
   async handler(principal, input, ctx) {
     const { deps, resource } = ctx
-    const { slate, options, includesWaiting, waiting } = await askedFor(principal, input, ctx)
+    const { slate, options, includesWaiting, waiting, also } = await askedFor(principal, input, ctx)
     const { format, purpose, inch, lines } = input
     const made = await runExport(principal, deps, () => solidWork(principal, deps, 'write', slate, {
       ...options, format, name: `${resource.options?.name || 'Slate'}`,
@@ -59,8 +59,8 @@ export default defineAction({
     }), { drawn: false })
     try {
       const { size: bytes, pages: _pages, width: _width, height: _height, ...kept } = await deliverExport(principal, deps, resource, {
-        bytes: made.bytes, mimeType: made.mimeType, warnings: waiting ? [...made.warnings, waiting] : made.warnings,
-        fileName: draftName(exportFileName(resource.options?.name, resource.shareId, made.extension), Boolean(waiting)),
+        bytes: made.bytes, mimeType: made.mimeType, warnings: [...made.warnings, ...also],
+        fileName: draftName(exportFileName(resource.options?.name, resource.shareId, made.extension), waiting),
       }, format)
       return { ...kept, bytes, size: made.size, bodies: made.bodies, includesWaiting }
     } catch (error) {

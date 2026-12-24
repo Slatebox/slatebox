@@ -568,7 +568,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       return undefined
     }
     live.current = board
-    boardDrawn(boardId, engine, board, () => live.current === board).catch((err) => console.warn('The board was not drawn; the notes it hides stay unseen.', err))
+    boardDrawn(boardId, engine, board, () => live.current === board).catch((err) => console.warn('The board was not drawn; the notes it hides stay unseen, in 3D too.', err))
     // Where the workshop sits is part of the slate, so the notes a person puts beside it stay beside it.
     placing.current.onPlaced?.(board.origin)
 
