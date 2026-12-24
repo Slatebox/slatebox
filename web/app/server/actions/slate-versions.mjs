@@ -48,7 +48,7 @@ export const slatesVersionsList = defineAction({
   id: 'versions.list',
   title: 'Recent versions',
   description:
-    'A slate\'s recent versions, newest first. The canvas keeps one whenever the slate changed enough. For the slate\'s owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop\'s revisions).',
+    'A slate\'s recent versions, newest first. A version is kept when somebody undoes or redoes on the canvas, for three days. For the slate\'s owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop\'s revisions).',
   // The Versions panel's other tab: a typed tool of its own, beside the sign-offs (client-render.mjs TOOL_ONLY_TOOLSETS).
   toolset: 'signoffs',
   kind: 'read',
@@ -56,7 +56,7 @@ export const slatesVersionsList = defineAction({
   // Ask Slatebox ("show versions") calls it for its person too, by the same rule.
   principals: ['person', 'agent'],
   mounts: { ddp: true, http: { method: 'GET', path: '/slates/{shareId}/versions', operationId: 'listSlateVersions' } },
-  tool: { name: 'list_slate_versions', title: 'List a slate\'s recent versions', description: 'List the earlier versions of a slate that Slatebox kept as it changed (the owner\'s, or a project manager\'s), newest first.' },
+  tool: { name: 'list_slate_versions', title: 'List a slate\'s recent versions', description: 'List the earlier versions of a slate that Slatebox kept when somebody undid or redid (the owner\'s, or a project manager\'s), newest first.' },
   input: {
     type: 'object',
     properties: { shareId: shareIdInput, skip: { type: 'integer', minimum: 0, maximum: 10000 }, limit: { type: 'integer', minimum: 1, maximum: 50 } },

@@ -26371,7 +26371,7 @@
       "name": "versions.list",
       "id": "versions.list",
       "title": "Recent versions",
-      "summary": "A slate's recent versions, newest first. The canvas keeps one whenever the slate changed enough. For the slate's owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop's revisions).",
+      "summary": "A slate's recent versions, newest first. A version is kept when somebody undoes or redoes on the canvas, for three days. For the slate's owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop's revisions).",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -26395,11 +26395,11 @@
       "index": "versions.list({shareId,skip?,limit?}): Recent versions",
       "toolset": "signoffs",
       "types": [],
-      "dts": "declare namespace slatebox.versions {\n  /** Recent versions. A slate's recent versions, newest first. The canvas keeps one whenever the slate changed enough. For the slate's owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop's revisions). @scope slates:read */\n  function list(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** (0 to 10000) */\n    skip?: number;\n    /** (1 to 50) */\n    limit?: number;\n  }): Promise<{\n    shareId: string;\n    /** (at least 0) */\n    count: number;\n    versions: Array<{\n      versionId: string;\n      created: string;\n      /** How many notes the slate had then. (at least 0) */\n      notes: number;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.versions {\n  /** Recent versions. A slate's recent versions, newest first. A version is kept when somebody undoes or redoes on the canvas, for three days. For the slate's owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop's revisions). @scope slates:read */\n  function list(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** (0 to 10000) */\n    skip?: number;\n    /** (1 to 50) */\n    limit?: number;\n  }): Promise<{\n    shareId: string;\n    /** (at least 0) */\n    count: number;\n    versions: Array<{\n      versionId: string;\n      created: string;\n      /** How many notes the slate had then. (at least 0) */\n      notes: number;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "list_slate_versions",
         "title": "List a slate's recent versions",
-        "description": "List the earlier versions of a slate that Slatebox kept as it changed (the owner's, or a project manager's), newest first.\n\nA slate's recent versions, newest first. The canvas keeps one whenever the slate changed enough. For the slate's owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop's revisions).",
+        "description": "List the earlier versions of a slate that Slatebox kept when somebody undid or redid (the owner's, or a project manager's), newest first.\n\nA slate's recent versions, newest first. A version is kept when somebody undoes or redoes on the canvas, for three days. For the slate's owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop's revisions).",
         "inputSchema": {
           "type": "object",
           "properties": {

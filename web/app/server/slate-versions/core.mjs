@@ -1,6 +1,6 @@
 // A slate's automatic versions (the Versions panel's "Recent" tab), without Meteor
-// (server/slate-versions/meteor.js wires the real stores; the tests use stand-ins). The canvas saves
-// one when the slate changed enough (slates.createSnapshot); the slate's owner, and a manager or
+// (server/slate-versions/meteor.js wires the real stores; the tests use stand-ins). The canvas sends
+// one after an undo or a redo, kept when it differs enough from the last (slates.createSnapshot); the slate's owner, and a manager or
 // the owner of its project, list them, open one and put one back. An agent reads and restores
 // exactly what its person may: their own versions of a slate they manage, never another's.
 //

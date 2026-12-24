@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Versions panel says when a version is kept.** That's when you undo or redo, for three days. Before, it said versions were
+  saved automatically.
+
 ## [2.70.15] - 2026-12-24
 
 ### Highlights

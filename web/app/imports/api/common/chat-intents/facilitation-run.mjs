@@ -468,7 +468,7 @@ export async function startIntent(found, ctx) {
       case 'versions.list': {
         const out = await ctx.call('versions.list', { shareId: ctx.shareId, limit: 10 })
         const versions = out?.versions ?? []
-        if (!versions.length) return { reply: 'This slate has no earlier versions yet. Slatebox keeps one whenever it changes enough.', card: null }
+        if (!versions.length) return { reply: 'This slate has no earlier versions yet. A version is kept when you undo or redo, for three days.', card: null }
         return { reply: 'Pick a version to restore. You are asked before anything changes.', card: { kind: 'versions', versions: versions.map((v) => ({ ...v, words: versionWords(v, now) })) } }
       }
       case 'versions.restore': {

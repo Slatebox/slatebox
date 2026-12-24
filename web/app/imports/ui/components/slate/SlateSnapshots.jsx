@@ -35,8 +35,8 @@ export default function SlateSnapshots({
   manage = false,
   canReview = false,
 }) {
-  // Versions: the signed-off versions (everyone who can open the slate), and the recent automatic
-  // versions of the last three days (the slate's owner, who can restore them).
+  // Versions: the signed-off versions (everyone who can open the slate), and the versions kept when this person undid or
+  // redid in the last three days (the slate's owner and its project's managers, who can restore them).
   const [tab, setTab] = React.useState('signed')
   const openSignOff = useSetAtom(signOffDialog)
   const reloadKey = useAtomValue(signOffCount)
@@ -216,7 +216,7 @@ export default function SlateSnapshots({
           title="Versions"
           description={tab === 'signed'
             ? 'Versions someone reviewed and signed off. Free for everyone.'
-            : 'Saved automatically for three days. Click one to go back to it: changes made since are lost.'}
+            : 'A version is kept when you undo or redo, for three days. Click one to go back to it: changes made since are lost.'}
         />
         {manage && (
           <Tabs value={tab} onChange={(e, next) => setTab(next)} sx={{ px: 3 }} aria-label="Versions">

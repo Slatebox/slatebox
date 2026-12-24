@@ -13064,7 +13064,7 @@ declare namespace slatebox.versions {
 }
 
 declare namespace slatebox.versions {
-  /** Recent versions. A slate's recent versions, newest first. The canvas keeps one whenever the slate changed enough. For the slate's owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop's revisions). @scope slates:read */
+  /** Recent versions. A slate's recent versions, newest first. A version is kept when somebody undoes or redoes on the canvas, for three days. For the slate's owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop's revisions). @scope slates:read */
   function list(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
