@@ -1,5 +1,6 @@
 // A knowledge check on the canvas (Slatebox Learn): a small strip like the course bar, never over the notes. The
 // question itself is the board on the canvas (its title, its columns and the learner's own chips, which they drag);
+// where a board's name would cut it (a phone, a long question), the strip asks it whole (check.question);
 // the strip says which question it is and what is left to answer, turns the questions (Previous question / Next
 // question, labeled buttons; a question done turns to the next by itself), submits the attempt once every question has
 // an answer, and once graded says the score, whether it passed, and the question's sentence (right or not quite, and
@@ -25,6 +26,7 @@ import { ONCE_WORDS } from '../../../api/common/learn/component-taking.mjs'
 import { assessmentWords, nextAttemptWord } from '../../../api/common/learn/assessment.mjs'
 import CheckKeys from './CheckKeys'
 import Round2Keys from './Round2Keys'
+import { CHECK_QUESTION_ID } from './learnStripsClear.mjs'
 import { round2KeyMode } from '../../../api/common/learn/round2-keyboard.mjs'
 import { FOCUS_RING_VAR, focusRingColor } from '../../../api/common/learn/key-focus.mjs'
 
@@ -162,6 +164,11 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
       sx={{ position: 'absolute', zIndex: 6, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5,
         bgcolor: 'rgba(255,255,255,0.96)', boxShadow: '0 1px 3px rgba(0,0,0,0.08)', ...place,
         ...(palette?.bg2 && worn(palette)) }}>
+      {check.question && (
+        <Box component="p" id={CHECK_QUESTION_ID} dir="auto" data-check-question="" sx={{ flexBasis: '100%', m: 0, px: 0.5, pt: 0.5, fontSize: 16, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+          {check.question}
+        </Box>
+      )}
       {several && <Button size="small" variant="outlined" sx={turnSx} disabled={busy || !attempt || index === 0} aria-label="Previous question" data-check-prev="" onClick={() => check.turn(-1)}>‹ Previous question</Button>}
       <Box component="span" aria-live="polite" sx={{ fontSize: docked ? { xs: 14, sm: 15 } : 13, fontWeight: docked ? 600 : 400, mx: 0.5 }} data-check-status="">
         {checkStripWords({ index, count, attempt, answered, left, group, practice, once })}

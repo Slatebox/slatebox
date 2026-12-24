@@ -28,6 +28,7 @@ import { cheer } from '../../delight/cheer'
 import { holdTrade } from '../../../api/common/held-trades.mjs'
 import { PREVIEW_GONE, holdView, takeRememberedView, viewHeld, viewNow } from '../../../api/client/kept-view.mjs'
 import { VIEW_HELD } from '../../common/previewCamera.mjs'
+import { CHECK_QUESTION_ID, watchCheckStrip } from '../learn/learnStripsClear.mjs'
 
 // The boards whose cards are numbers worked out from where they are: a move made anyway works them out again.
 const NUMBER_BOARDS = new Set(['pipeline', 'budget', 'launch-plan', 'hiring-plan'])
@@ -695,6 +696,25 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // (Read once held: the hold may have moved it, to show all of what was kept.)
     const stayed = stays ? { box: back?.box ?? bounds(), view: viewNow(engine) } : null
     if (stays) { fitted = framed(); markWhole() } else fitSoon()
+    // Named by the question in the strip; where the strip asks none, that name is not there and the board's own holds. A
+    // drawing a later one took over leaves no chrome to name: then it is named after that one.
+    const nameByStrip = () => {
+      const drawn = board.whenDrawn()
+      drawn.then(() => {
+        if (live.current !== board) return
+        const chrome = element?.querySelector('[data-board-scope="main"][role="group"]')
+        if (chrome) chrome.setAttribute('aria-labelledby', CHECK_QUESTION_ID)
+        else if (board.whenDrawn() !== drawn) nameByStrip()
+      })
+    }
+    if (taking) nameByStrip()
+    // The check's strip asks the question and says the result over the top of the canvas: while the view is still the one
+    // the board was fitted to, the board goes on starting below it as it grows. A wide canvas moves only when it has to.
+    const unwatchStrip = taking ? watchCheckStrip(element, () => {
+      if (live.current !== board || viewIsTheirs || !fitted || framed() !== fitted) return
+      const zoom = element.clientWidth / (engine.canvas?.viewbox?.().width || element.clientWidth)
+      if (isPhoneView(measure()) || !inView(bounds(zoom))) fitSoon()
+    }) : null
     // A slate that loads with no notes of its own keeps trying to frame its content for a few
     // seconds, and frames the workshop's notes when they appear. Until that has run its course,
     // put the view back where the board was fitted, unless the person has taken it.
@@ -780,6 +800,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     return () => {
       cancelAnimationFrame(settling)
       fitBoardRef.current = null
+      unwatchStrip?.()
       observer?.disconnect()
       element?.removeEventListener(PREVIEW_GONE, previewGone)
       viewed?.disconnect()

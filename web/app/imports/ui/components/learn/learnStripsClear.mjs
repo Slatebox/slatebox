@@ -28,6 +28,42 @@ export function barsTopClear(strips, areaWidth, barsWidth, base = 12) {
     .reduce((top, s) => Math.max(top, Math.ceil(s.top + s.height + GAP)), base)
 }
 
+/**
+ * The question as a check's strip asks it (CheckBar): it names the board on the canvas for a screen reader, whose own
+ * name is then only "Question 2" (useWorkshopOnCanvas).
+ */
+export const CHECK_QUESTION_ID = 'check-question'
+
+/**
+ * Tells `onSize` when a check's strip over the canvas (`element`) comes, goes or changes height: a question with more
+ * lines, a result's sentence. → a function that ends it.
+ */
+export function watchCheckStrip(element, onSize) {
+  const area = element?.parentElement
+  if (!area || typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return () => {}
+  let strip = null
+  let height = 0
+  const measure = () => {
+    const now = strip?.offsetHeight ?? 0
+    if (now === height) return
+    height = now
+    onSize()
+  }
+  const sizes = new ResizeObserver(measure)
+  const look = () => {
+    const found = area.querySelector('[data-check-bar]')
+    if (found === strip) return
+    if (strip) sizes.unobserve(strip)
+    strip = found
+    if (strip) sizes.observe(strip)
+    else measure()
+  }
+  look()
+  const watch = new MutationObserver(look)
+  watch.observe(area, { childList: true })
+  return () => { watch.disconnect(); sizes.disconnect() }
+}
+
 /** The bars' top kept current as strips come and go, change size, and as the window resizes. `bars`: the bars' element
  * (a callback ref's, so the watch starts when it mounts). */
 export function useBarsClearOfLearnStrips(bars, base = 12) {

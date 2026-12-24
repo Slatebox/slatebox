@@ -2,6 +2,7 @@ import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { LANE_DROP_KINDS, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
@@ -36,6 +37,8 @@ const names = workshopNodeIds.of()
 const SETTLE_MS = 220
 // A question done on a check of several turns to the next one by itself once its chip has settled and been seen.
 export const ADVANCE_MS = 700
+// The longest question a board's name holds on every wide screen, with room to spare.
+const NAME_HOLDS = 60
 // What the strip says before a round 2 board is answered: how its own drag answers (component-taking.mjs answerShape).
 const ROUND2_HINT = Object.freeze({
   values: 'Drag each marker onto the line where you think it goes.',
@@ -291,6 +294,14 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     return withTally(staged, tally)
   }, [qid, tally, release, tries, fresh])
 
+  // A slate's check: a question must be read whole, and a board's name is cut to its room (a few words on a phone, about 90
+  // characters on a wide screen). So on a phone, and in a check with a long question, the strip asks each question
+  // (`question`) and the board is named by its number.
+  const phone = useMediaQuery('(max-width:599.95px)')
+  const asks = !course && (phone || questions?.some((one) => one.prompt.length > NAME_HOLDS))
+  const question = asks ? questions?.[at]?.prompt ?? null : null
+  const numbered = React.useCallback((workshop) => ({ ...view(workshop), title: `Question ${at + 1}` }), [view, at])
+
   // A chip moved on the canvas: the learner's placements for this question as the canvas now has them. They are
   // theirs at once (drawn where they let go) and go to their answer in turn. False puts the chip back (a right answer,
   // an estimate answered once with its truth shown, none open yet). An answer graded not quite right on a course board
@@ -476,13 +487,14 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   return {
     taking,
     // for useWorkshopOnCanvas: the learner's view, their moves and words; `version` redraws the board when any changes
-    check: taking ? { view, onMove, ...(write && { onWrite, written: words }), version: `${version}:${qid}:${tally?.total ?? ''}:${release?.truth ? 't' : ''}:${tries >= 3 ? 'r' : ''}` } : null,
+    check: taking ? { view: question ? numbered : view, onMove, ...(write && { onWrite, written: words }), version: `${version}:${question ? 'n' : ''}${qid}:${tally?.total ?? ''}:${release?.truth ? 't' : ''}:${tries >= 3 ? 'r' : ''}` } : null,
     attempt,
     // the whole board, for answering by keyboard (CheckKeys.jsx)
     board,
     index: at,
     count,
     qid,
+    question,
     answered: board ? (round2 ? responseAnswered(board, attempt?.response) : answeredCount(board, attempt?.placements)) : 0,
     // the questions still without an answer (numbers from 1), and whether the one shown is done (a round 2 board is
     // answered whole: none of these)

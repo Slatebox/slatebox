@@ -21,6 +21,7 @@ import EnterpriseSlot from '../../common/EnterpriseSlot'
 import held from '../../../api/common/design/held.mjs'
 import { designHere } from '../../../api/common/design/flag.mjs'
 import { lazyInside as lazy } from '../../common/guarded'
+import { LEARN_STRIPS } from '../learn/learnStripsClear.mjs'
 import './bar.css'
 
 // The bar over a page of a design: fetched when one is selected (designs on).
@@ -40,7 +41,9 @@ function facilitationRects(root = typeof document === 'undefined' ? null : docum
   const host = root?.querySelector?.(FACILITATION_BARS)
   // The photo layer's card (PhotoLayer.jsx): there too on a phone, at the foot on a computer.
   const cards = root?.querySelectorAll?.('[data-photo-card]') ?? []
-  return [...(host?.children ?? []), ...cards].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+  // and of a course's strips along the top: the course bar, a check's question and result
+  const strips = root?.querySelectorAll?.(LEARN_STRIPS) ?? []
+  return [...(host?.children ?? []), ...cards, ...strips].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
 }
 
 // The client box of a selected map line. A map line is a stroked <path>; in Firefox getBoundingClientRect over-reports
@@ -227,10 +230,10 @@ export default function StyleBar({
     }
   }, [])
   React.useEffect(() => {
-    const host = what ? document.querySelector(FACILITATION_BARS) : null
-    if (!host || typeof ResizeObserver !== 'function') return undefined
+    const bars = what ? [...document.querySelectorAll(`${FACILITATION_BARS},${LEARN_STRIPS}`)] : []
+    if (!bars.length || typeof ResizeObserver !== 'function') return undefined
     const watch = new ResizeObserver(() => setClearTick((t) => t + 1))
-    watch.observe(host)
+    bars.forEach((bar) => watch.observe(bar))
     return () => watch.disconnect()
   }, [what])
 
