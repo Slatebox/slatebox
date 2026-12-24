@@ -37,16 +37,6 @@ until we delete them. A team's activity log keeps a keyed hash of the address ea
 a year.
 Details for every kind of data are in the [privacy policy](https://slatebox.com/privacy/).
 
-## Finding pictures
-
-When someone searches for a picture to use on a slate, the search words go to Google's picture search,
-a student's too, with nothing about who is searching. Google ends that search on January 1, 2027.
-
-Pictures from museums are part of the design studio, which is not on yet. Once it is, our server also
-sends the search words, and nothing about who is searching, to the Art Institute of Chicago, the
-Cleveland Museum of Art and The Metropolitan Museum of Art. A student's search words do not go to the
-museums.
-
 ## Deletion
 
 - A school, a teacher or a parent (through the school) can ask us to delete a student's data:
@@ -85,6 +75,19 @@ The disk that holds our live database is not encrypted, and some copies of the d
 hand are not encrypted either. Access on our side is limited. If a breach affects student data, we tell
 the school without undue delay and within the time the law where the school is requires.
 
+## Finding pictures
+
+When a teacher searches for a picture, in the search box or by asking in the chat, our server sends
+those words to the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of
+Art. They go as the teacher typed them, up to three words. We do not add the teacher's name or account.
+
+When a teacher asks the Slatebox agent for a drawing or a presentation with pictures, the words for the
+things in it, up to three for each, go to the Art Institute of Chicago and The Metropolitan Museum of
+Art. We do not add the teacher's name or account.
+
+Until January 1, 2027, the words may go to Google's picture search as well. Student accounts have no
+picture search, and their drawings get no found pictures, so no words of theirs go to these museums.
+
 ## Subprocessors
 
 Slatebox Cloud runs on Slatebox's own servers, in the United States; there is no separate hosting company.
@@ -115,6 +118,8 @@ student reaches them only after the school enables an agent feature for students
 | Chatwoot | In-app support chat | What is written in the chat | Only when someone opens the chat |
 | The Noun Project | Icon search | The words searched for | Only when a teacher, or an agent for a teacher, searches for an icon; never for student accounts |
 | Google (picture search, until December 31, 2026) | Picture search | The words searched for, and the IP address of the browser that loads the small previews | Only when a teacher, or an agent for a teacher, searches for a picture; never for student accounts |
+| Art Institute of Chicago, The Metropolitan Museum of Art | Picture search: art and older photographs | The words searched for, three at most | Only when a teacher, or an agent for a teacher, searches for a picture, or a teacher asks for a drawing or presentation with pictures; never for student accounts |
+| Cleveland Museum of Art | Picture search: art and older photographs | The words of the search, three at most | Only when a teacher searches for a picture; never for student accounts |
 | Stability AI | Makes a picture from a description, where that is set up | The description | Only when a teacher has a picture made; never for student accounts |
 | Stripe | Payments | Payment details | Only when a teacher or school pays; never for students |
 

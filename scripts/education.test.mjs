@@ -277,8 +277,11 @@ test('the school docs are there: student privacy, the DPA draft and the IT guide
   assert.deepEqual(row('Cloudflare (R2)'), ['| Cloudflare (R2) | Stores our regular database backups, encrypted | A full copy of the database, kept 30 days | Always |'])
   assert.deepEqual(row('Cloudflare'), ['| Cloudflare | Network, security and delivery for app.slatebox.com | All traffic, in transit | Always |'])
   // what the searches and the picture maker receive, and that no student account reaches them (classroom/outside-search.mjs)
-  for (const first of ['The Noun Project', 'Google (picture search, until December 31, 2026)', 'Stability AI']) assert.match(row(first).join(), /; never for student accounts \|$/, first)
+  for (const first of ['The Noun Project', 'Google (picture search, until December 31, 2026)', 'Art Institute of Chicago, The Metropolitan Museum of Art', 'Cleveland Museum of Art', 'Stability AI']) assert.match(row(first).join(), /; never for student accounts \|$/, first)
   assert.match(privacy.replace(/\s+/g, ' '), /search for icons and pictures, or make pictures, are the exception: they receive only the words searched for or the description, and handle them under their own public terms\./)
+  const said = privacy.replace(/\s+/g, ' ')
+  assert.match(said, /When a teacher searches for a picture, in the search box or by asking in the chat, our server sends those words to the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of Art\. They go as the teacher typed them, up to three words\. We do not add the teacher's name or account\./)
+  assert.match(said, /with pictures, the words for the things in it, up to three for each, go to the Art Institute of Chicago and The Metropolitan Museum of Art\. .* no words of theirs go to these museums\./)
   assert.match(dpa, /The current list is in \[Student privacy\]\(student-privacy\.md#subprocessors\)/)
   for (const page of [privacy, dpa]) {
     const words = page.replace(/\s+/g, ' ')

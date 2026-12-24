@@ -114,6 +114,9 @@ test('a self-hosted server turns the search off by its environment, and its guid
   assert.match(guide, /^\| `SLATEBOX_PICTURE_SEARCH` \| `on`:.* `off`: nobody here can search for pictures/m)
   assert.match(guide, /It sends the search words and nothing about the person or this server/)
   // and the page schools read names everybody who receives a search
+  const schools = read('docs/education/student-privacy.md').replace(/\s+/g, ' ')
+  assert.match(schools, /sends those words to the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of Art\. .* no words of theirs go to these museums\./)
+  assert.equal(schools.split('## Finding pictures').length, 2, 'said in one place')
 })
 
 // ---- what comes back --------------------------------------------------------------------------
