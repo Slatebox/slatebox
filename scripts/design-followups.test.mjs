@@ -294,6 +294,70 @@ test('Undo says it is back as it was only when it is: a teammate’s later date 
   w.host.undo = async () => { await undo(); w.edit(day, { text: 'Sunday, October 10' }) }
   assert.equal((await w.talk.undo()).reply, 'Your change is undone. What somebody else changed since is still there.')
 })
+/** Three finished designs shown to somebody with no agent: a message on an empty slate, and what is said after it. */
+async function three(words) {
+  let page = null
+  const w = world({ nodes: [], host: { pageInView: () => page, choose: (id) => { page = id }, now: () => NOW } })
+  await pageWords()
+  const out = await w.talk.refused(OFF, words, { turn: 't0' }), items = () => w.state().choice?.items ?? []
+  return { ...w, out, items, says: () => items().map(({ nodes }) => optionsOf(nodes).map((o) => flat(o.text ?? '')).filter(Boolean).join(' | ')), page: () => page }
+}
+test('a card or a business card chosen from the three has all its sides, with every word that is said to be on it', async () => {
+  const w = await three('business card for Dana Whitlock, owner, Whitlock Plumbing, 555-0162, dana@whitlockplumbing.example, whitlockplumbing.example')
+  assert.match(w.out.reply, /You see the front\. The back comes with it\.$/)
+  for (const nth of [0, 1, 2]) {
+    const one = await three('business card for Dana Whitlock, owner, Whitlock Plumbing, 555-0162, dana@whitlockplumbing.example, whitlockplumbing.example')
+    const { reply } = await one.talk.pick(one.items()[nth].key), pages = readPages(one.nodes())
+    assert.match(reply, /Every word you gave me is on it\.$/)
+    assert.deepEqual(pages.slice(0, 2).map(({ name }) => name), ['Front', 'Back'])
+    for (const said of ['Dana Whitlock', 'Whitlock Plumbing', '555-0162', 'dana@whitlockplumbing.example', 'whitlockplumbing.example']) assert.ok(JSON.stringify(byPart(pages[1])).includes(said) || JSON.stringify(byPart(pages[0])).includes(said), `${nth}: ${said}`)
+    assert.match((await one.ask('the email is hello@whitlockplumbing.example', [one.page()])).reply, /“hello@whitlockplumbing\.example” now, on the back\./)
+    await one.talk.undo(); await one.talk.undo()
+  }
+  const thanks = await three('Need a thank you card for Coach Rivera from the U10 girls')
+  assert.match(thanks.out.reply, /The other sides come with it\.$/)
+  const { reply } = await thanks.talk.pick(thanks.items()[0].key), all = readPages(thanks.nodes()).map(byPart)
+  assert.equal(all.length, 4)
+  assert.match(JSON.stringify(all), /Coach Rivera.*U10 girls/)
+  for (const [, words] of reply.matchAll(/I kept “([^”]+)”/g)) assert.ok(JSON.stringify(all).includes(words), reply)
+})
+test('what is said while the three wait is done on all three, by a guest too, and stays when one is chosen', async () => {
+  const w = await three('a wedding invitation for Wren and Otis, September 18, in the orchard')
+  for (const [ask, says] of [['3 pm', /3 pm/], ['move it to the barn', /The barn/], ['add no early birds', /No early birds/], ['it’s September 25', /Saturday, September 25/]]) {
+    const out = await w.ask(ask)
+    assert.match(out?.reply ?? 'nothing', / All three have it\. Which one\?$/, ask)
+    assert.equal(w.items().length, 3, ask)
+    for (const one of w.says()) assert.match(one, says, ask)
+    assert.equal(w.nodes().length, 0, 'nothing is on the slate before one is chosen')
+    assert.equal(w.state().choice.turn, w.seen.at(-1).choice.turn)
+  }
+  const was = w.items().map(({ nodes }) => nodes[0].options.backgroundColor)
+  assert.match((await w.ask('make it warmer')).reply, /^Done\. All three have it\./)
+  assert.notDeepEqual(w.items().map(({ nodes }) => nodes[0].options.backgroundColor), was)
+  assert.match((await w.ask('undo')).reply, /^Back as it was\./)
+  assert.deepEqual(w.items().map(({ nodes }) => nodes[0].options.backgroundColor), was)
+  // what nobody reads leaves them there, and goes back in the box
+  const odd = await w.ask('bigger names')
+  assert.match(odd.reply, /^I did not understand that, so nothing changed\./)
+  assert.ok(odd.keep && w.items().length === 3)
+  // what another part of Slatebox answers is not taken from it
+  for (const ask of ['import from Canva', 'how do I share this?', 'make a retro for the team']) { assert.equal(await w.ask(ask), null, ask); assert.equal(w.items().length, 3, ask) }
+  const kept = w.says()[1], { reply } = await w.talk.pick(w.items()[1].key), now = readPages(w.nodes())[0]
+  assert.equal(reply, 'Done, and on your slate. Say what else to change.')
+  assert.equal(now.parts.filter(wordsOf).map((o) => flat(o.text)).join(' | '), kept)
+  assert.deepEqual(wordFaults(drawnAs(w.nodes(), now)), [])
+  await w.talk.undo()
+  assert.equal(w.nodes().length, 0)
+})
+test('a design says which words of theirs it leaves off before anybody chooses it, until they add them', async () => {
+  const w = await three('invite for Maya\'s 5th bday, unicorn theme, Sunday 1/17 11am-1pm, our place 42 Elm St')
+  const short = w.items().filter((one) => one.short)
+  assert.ok(short.length > 0)
+  for (const one of w.items()) assert.equal(/unicorn theme/i.test(optionsOf(one.nodes).map((o) => o.text ?? '').join(' ')), !one.short, one.name)
+  assert.match(short[0].short, /^Not on this one: “unicorn theme”\.$/i)
+  await w.ask('add unicorn theme')
+  assert.deepEqual(w.items().filter((one) => one.short), [])
+})
 test('an agent that did not finish leaves the ready-made designs in their words', async () => {
   const server = { call: async (name) => (name === 'designProgress' ? { state: 'failed', reason: 'late', running: false, n: 0, takes: [] } : null) }
   const w = world({ nodes: [], server, host: { pageInView: () => null } })

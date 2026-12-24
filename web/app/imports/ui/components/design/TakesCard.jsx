@@ -53,6 +53,8 @@ function Choice({ choice, busy, phone, onPick, onMore, onDrop, onLook }) {
         {!(said && phone) && <Typography component="span" variant="caption" sx={said ? { lineHeight: 1.25 } : phone ? { font: 'inherit' } : { lineHeight: 1.25, textAlign: 'center', fontWeight: 500, fontSize: 12, mx: -0.75, overflowWrap: 'anywhere' }}>{numbered(one.name)}</Typography>}
       </ButtonBase>)}
     </Box>}
+    {/* the words of theirs the one that is marked has no room for, before anybody chooses it */}
+    {on?.short && <Typography variant="body2" color="text.secondary" role="status" data-design-short="" sx={{ overflowWrap: 'anywhere' }}>{on.short}</Typography>}
     {making && <Typography variant="body2" color="text.secondary" role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><CircularProgress size={14} />Making {items.length === 1 ? 'two more' : 'one more'}…</Typography>}
     {source === 'keep' ? <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
       <Button variant="contained" sx={round} disabled={busy} onClick={() => onPick(items[0]?.key ?? null)} data-design-keep="">{choice.removes ? 'Take it out' : 'Keep'}</Button>

@@ -376,7 +376,10 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const changed=settled ? null : await design.answer(message,{turn:id})
       if(turn!==asked.current) return
       if(changed?.reply) {
-        remember({id,message,...changed})
+        const {keep:unread,...kept}=changed
+        remember({id,message,...kept})
+        // (words nobody read go back in the box, to say another way)
+        if(unread && !outside) setText(now=>now.trim() ? now : message)
         return replyAnswer(changed.reply)
       }
       // "Make a presentation about our Q3 plan" on an empty slate (start-goals.mjs makeRequest): there is nothing to present
