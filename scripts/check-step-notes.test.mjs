@@ -23,6 +23,7 @@ const { searchFieldsOf } = await import('../web/app/server/slate-search-fields.m
 const { relaySeats } = await import('../web/app/server/common/relay-seats-meteor.js')
 after(() => relaySeats.stop())
 const { registry } = await import('../web/app/server/actions/mount.js')
+const { API_TOKEN_SCOPES } = await import('../web/app/server/api-token-core.mjs')
 process.chdir(fileURLToPath(new URL('../web/app', import.meta.url)))
 const { default: tokens } = await import('../web/app/server/api-token-auth.mjs')
 const { checkCopies } = await import('../web/app/server/learn/check-copy-meteor.js')
@@ -223,6 +224,46 @@ test('nor a presentation of it: its plan, its published version, a talk given li
   } finally {
     await db.slatePresentations.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $unset: { livePresentation: '' } })
   }
+})
+
+// The ones left out above, asked with the ids of real things that hang on the hidden note, with every permission a page has.
+const WITH_IDS = {
+  'agentTasks.create': { text: 'Read note answer', assignee: 'slatebox', nodeId: 'answer' }, 'agentTasks.update': { taskId: 'task1', action: 'note', text: 'hi' }, 'audit.recordDownload': { format: 'svg' },
+  'classroom.post': { courseId: '1', kind: 'slate' }, 'comments.remove': { commentId: 'c1' }, 'comments.resolve': { noteId: 'answer' }, 'comments.start': { x: 0, y: 0, text: 'hi' }, 'ideas.clear': {}, 'ideas.start': {},
+  'infographics.facts.update': { factId: 'f1', display: '4x', expectedRevision: 1 }, 'infographics.fonts': { fonts: [{ family: 'Inter', weight: 400, style: 'normal', characters: 'abc' }] }, 'invites.email': { email: 'new@x.example', role: 'read' },
+  'learn.answer': { attemptId: 'mine', rev: 1, placements: [{ cardId: 'chip', laneId: 'yes', index: 0 }] }, 'learn.setKey': { keys: {} }, 'learn.submit': { attemptId: 'mine' }, 'library.submit': { kind: 'slate' },
+  'presentations.notes.set': { notes: [{ step: 0, text: 'hi' }] }, 'projects.moveSlate': { projectId: null }, 'rooms.ask': { kind: 'pulse' }, 'rooms.removeAsk': { askId: 'ask1' }, 'security.draw': { what: 'threat-model' },
+  'slates.addMedia': { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, 'slates.addPhoto': { photo: 'data:image/png;base64,iVBORw0KGgo=' }, 'slates.attest': { note: 'Checked against the plan' }, 'slates.delete': {},
+  'suggestions.decide': { decision: 'discard', actionId: 's1' }, 'timer.set': { action: 'start', seconds: 60 }, 'trail.setParent': { parent: null }, 'trash.purge': {}, 'versions.restore': { versionId: 'v1' }, 'votes.cast': { noteId: 'answer' },
+  'votes.clear': {}, 'votes.start': {}, 'walkthroughs.addAudio': { id: 'w1', index: 0, data: 'c291bmQ=' }, 'walkthroughs.audio': { id: 'w1', index: 0 }, 'walkthroughs.delete': { id: 'w1' },
+  'walkthroughs.finish': { id: 'w1', durationMs: 1, marks: [{ step: 0, at: 0 }] }, 'walkthroughs.get': { id: 'w1' }, 'walkthroughs.start': { deck: { viewpoints: [{ nodeIds: ['answer'], narrative: 'x' }] }, type: 'audio/webm' },
+}
+test('nor do those that need an id: a learner is refused, or answered without a word of it', async () => {
+  assert.deepEqual(Object.keys(WITH_IDS).sort(), NOT_ASKED)
+  const said = 'Quokka sales tripled after the merger', names = ['slates', 'comments', 'agentSuggestions', 'learnAttempts', 'slateWalkthroughs', 'slateWalkthroughAudio', 'agentTasks', 'slateVotes', 'slateAttestations', 'slateIdeas']
+  await db.agentSuggestions.insertOne({ _id: 's1', slateId: 'quiz', agentId: 'ag', label: 'Helper', initial: 'H', colorIndex: 1, mode: 'suggest', message: null, summary: 'One change', createdAt: new Date(), items: [{ id: 'i1', kind: 'update', nodeId: 'answer', state: 'pending', changes: { text: `${said}!` }, previous: { text: said } }] })
+  await db.slateWalkthroughs.insertOne({ _id: 'w1', slateId: 'quiz', shareId: 'sharequiz', userId: 'owner', name: 'Ada', title: said, status: 'ready', type: 'audio/webm', parts: 1, bytes: 5, createdAt: new Date(), expiresAt: null, durationMs: 9, deck: { name: said, viewpoints: [{ nodeIds: ['answer'], narrative: said }] }, marks: [], chapters: [], summary: said })
+  await db.slateWalkthroughAudio.insertOne({ _id: 'w1:0', walkthroughId: 'w1', index: 0, data: Buffer.from(said) })
+  const page = (userId) => ({ ...caller(userId), scopes: API_TOKEN_SCOPES }), answered = [], gave = []
+  await registry.run(page('editor'), 'votes.start', { shareId: 'sharequiz' }, { inPage: true })
+  await registry.run(page('editor'), 'learn.setKey', { shareId: 'sharequiz', keys: { k1: { pairs: { chip: 'yes', chip2: 'no' } } } }, { inPage: true })
+  const kept = await Promise.all(names.map(async (name) => [name, await db[name].find({}).toArray()]))
+  for (const id of NOT_ASKED) for (const userId of ['learner', 'other']) {
+    await db.learnAttempts.insertOne({ _id: 'mine', slateId: 'quiz', boardId: 'main', learner: `user:${userId}`, n: 1, rev: 1, state: 'open', placements: id === 'learn.submit' ? all : [] })
+    let answer
+    try { answer = (await registry.run(page(userId), id, { shareId: 'sharequiz', ...WITH_IDS[id] }, { inPage: true, ...(id === 'comments.start' && { idempotencyKey: `start-${userId}` }) })).body; answered.push(`${id} ${userId}`) } catch (error) {
+      if (![403, 404, 422, 501].includes(error.status)) answered.push(`${id} ${userId}: ${error.status} ${error.message}`)
+      answer = `${error.message} ${JSON.stringify(error.details ?? '')}`
+    }
+    if (WORD.test(inside(answer)) || answer.attestation?.downloads) gave.push(`${id} ${userId}`)
+    for (const [name, rows] of kept) { await db[name].deleteMany({}); if (rows.length) await db[name].insertMany(rows) }
+  }
+  for (const name of [...names.slice(2), 'learnKeys', 'learnProgress']) await db[name].deleteMany({})
+  await db.slates.updateOne({ _id: 'quiz' }, { $unset: { voting: '' } })
+  assert.deepEqual(gave, [])
+  // everything else is refused for want of the right (or is not set up on this server), so these are all that could say one
+  const both = (id) => [`${id} learner`, `${id} other`]
+  assert.deepEqual(answered, [...both('audit.recordDownload'), 'comments.resolve other', 'comments.start other', ...['infographics.fonts', 'learn.answer', 'learn.submit', 'slates.attest'].flatMap(both)])
 })
 
 test('nor does an agent, a list card, a search, a public slate\'s picture and first paint, or a sign-off', async () => {
