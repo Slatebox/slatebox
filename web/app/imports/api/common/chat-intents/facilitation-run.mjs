@@ -19,7 +19,7 @@
 
 import { pressFactCard, startFact, startRelayout } from './infographic-facts.mjs'
 import { leftOutNotice } from '../left-out.mjs'
-import { unconfirmedNotice } from '../sign-off-words.mjs'
+import { hiddenNotice, unconfirmedNotice } from '../sign-off-words.mjs'
 import { KEEPER_RECIPE, namesKeeper } from '../sync-words.mjs'
 import { repoSyncWhere, syncedWhere } from './facilitation-words.mjs'
 import { searchFold } from '../search-fold.mjs'
@@ -372,7 +372,7 @@ async function latestSignOff(ctx) {
 async function signOffCard(ctx, fields = {}) {
   const listed = await Promise.resolve(ctx.call('attestations.list', { shareId: ctx.shareId, limit: 1 })).catch(() => null)
   const current = listed?.current
-  return { kind: 'sign-off', note: '', ...(current?.ownChange === 'unconfirmed' && current.statement && { statement: current.statement }), ...fields }
+  return { kind: 'sign-off', note: '', ...(current?.ownChange === 'unconfirmed' && current.statement && { statement: current.statement }), ...(hiddenNotice(current) && { stillHidden: hiddenNotice(current) }), ...fields }
 }
 
 /** Answer a matched request: a reply, with the card it shows (or none). */

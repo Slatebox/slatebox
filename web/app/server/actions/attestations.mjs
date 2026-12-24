@@ -109,7 +109,7 @@ export const attestationsList = defineAction({
     type: 'object',
     properties: {
       shareId: { type: 'string' },
-      current: { type: 'object', properties: { revision: { type: 'integer' }, contentHash: hash, reviewed: { type: 'boolean' }, ownChange: { type: 'string', enum: ['yes', 'no', 'unconfirmed'], description: 'What a sign-off by this person now would say about their own changes to what is on the slate.' }, statement: { type: 'string', description: 'The statement they may add when it is unconfirmed.' } }, required: ['revision', 'contentHash', 'reviewed'] },
+      current: { type: 'object', properties: { revision: { type: 'integer' }, contentHash: hash, reviewed: { type: 'boolean' }, ownChange: { type: 'string', enum: ['yes', 'no', 'unconfirmed'], description: 'What a sign-off by this person now would say about their own changes to what is on the slate.' }, statement: { type: 'string', description: 'The statement they may add when it is unconfirmed.' }, hidesNotes: { type: 'boolean', description: 'true, for a person who may sign it off, while a board on the slate still hides some notes: they are part of what is signed.' } }, required: ['revision', 'contentHash', 'reviewed'] },
       chain: { type: 'object', properties: { ok: { type: 'boolean' }, checked: { type: 'integer' }, problem: { type: ['object', 'null'] } }, required: ['ok'] },
       keptDays: { type: ['integer', 'null'] },
       attestations: { type: 'array', items: record },

@@ -845,6 +845,8 @@ declare namespace slatebox.attestations {
       ownChange?: "yes" | "no" | "unconfirmed";
       /** The statement they may add when it is unconfirmed. */
       statement?: string;
+      /** true, for a person who may sign it off, while a board on the slate still hides some notes: they are part of what is signed. */
+      hidesNotes?: boolean;
       [key: string]: unknown;
     };
     chain: {
@@ -4484,6 +4486,8 @@ declare namespace slatebox.evidence {
     cardId: string;
     /** The slate, with the card open in Ask Slatebox. Show it to the person. */
     url: string;
+    /** What the person reads on a sign-off card before they sign, when a board on the slate still hides some notes. Tell them. */
+    notice?: string;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -13050,6 +13054,8 @@ declare namespace slatebox.signoffs {
     cardId: string;
     /** The slate, with the card open in Ask Slatebox. Show it to the person. */
     url: string;
+    /** What the person reads on a sign-off card before they sign, when a board on the slate still hides some notes. Tell them. */
+    notice?: string;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

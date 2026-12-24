@@ -8,6 +8,8 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { loadSlate, loadSlateForCaller } from './slate-access.mjs'
+import { STILL_HIDDEN } from '../../imports/api/common/sign-off-words.mjs'
+import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 
 const cardIdInput = { type: 'string', minLength: 6, maxLength: 40, pattern: '^[A-Za-z0-9]+$' }
 const handoffOut = {
@@ -16,6 +18,7 @@ const handoffOut = {
     pending: { type: 'boolean', description: 'Always true: nothing was signed or sent. The person does it on the card.' },
     cardId: { type: 'string' },
     url: { type: 'string', description: 'The slate, with the card open in Ask Slatebox. Show it to the person.' },
+    notice: { type: 'string', description: 'What the person reads on a sign-off card before they sign, when a board on the slate still hides some notes. Tell them.' },
   },
   required: ['pending', 'cardId', 'url'],
 }
@@ -56,7 +59,8 @@ export const signoffsRequest = defineAction({
   output: handoffOut,
   load: loadSlate(true),
   async handler(principal, input, { deps, resource: slate }) {
-    return queue('signoff', principal, slate, input.note ? { note: input.note } : {}, deps)
+    const queued = await queue('signoff', principal, slate, input.note ? { note: input.note } : {}, deps)
+    return waitingNotes(slate).size ? { ...queued, notice: STILL_HIDDEN } : queued
   },
 })
 

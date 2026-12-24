@@ -20,7 +20,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import Close from '@mui/icons-material/Close'
 import Add from '@mui/icons-material/Add'
-import { selfReviewWarning, unconfirmedNotice, STATEMENT_HELP, STATEMENT_OFFER } from '/imports/api/common/sign-off-words.mjs'
+import { hiddenNotice, selfReviewWarning, unconfirmedNotice, STATEMENT_HELP, STATEMENT_OFFER } from '/imports/api/common/sign-off-words.mjs'
 
 export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
   const [current, setCurrent] = useState(null)
@@ -96,6 +96,7 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
               {current ? ` Revision ${current.revision}.` : ''}
             </Typography>
             {current?.reviewed && <Alert severity="info">This version is already signed off. Signing it off again adds a second review.</Alert>}
+            {hiddenNotice(current) && <Alert severity="info" data-testid="still-hidden">{hiddenNotice(current)}</Alert>}
             {unnamed && <Alert severity="info">Your profile has no name, so the record says "A Slatebox user". Add your name in your profile first.</Alert>}
             <TextField
               label="Review note"

@@ -146,6 +146,7 @@ export function SignOffCard({ card, busy, onPress }) {
   const [noChanges, setNoChanges] = useState(false)
   return <Shell kind="sign-off" title="Sign off this version">
     {card.by && <Typography variant="caption" color="text.secondary">{card.by} asked you to sign off.</Typography>}
+    {card.stillHidden && <Typography variant="body2" data-still-hidden="">{card.stillHidden}</Typography>}
     <TextField size="small" label="What you reviewed" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 500 }} />
     {card.statement && <Box data-own-statement="">
       <Typography variant="caption" component="div">{STATEMENT_OFFER}</Typography>

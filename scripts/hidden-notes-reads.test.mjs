@@ -276,6 +276,21 @@ test('the files of a sign-off are the slate whole: a reader gets their addresses
   await db.slateAttestations.deleteMany({})
 })
 
+test('who may sign a slate off reads before they do that its board still hides notes, and an agent that asks them to is told the same', async () => {
+  const { STILL_HIDDEN, hiddenNotice } = await import('../web/app/imports/api/common/sign-off-words.mjs')
+  assert.equal(STILL_HIDDEN, 'This slate still hides some notes. They\'re part of what you sign.')
+  const now = async (who, shareId = 'share-named') => hiddenNotice((await registry.run(who, 'attestations.list', { shareId, limit: 1 }, { inPage: PAGE.includes(who.kind) })).body.current)
+  const says = async () => Promise.all([person('owner'), person('editor'), person('viewer')].map((who) => now(who)))
+  assert.deepEqual(await says(), [STILL_HIDDEN, STILL_HIDDEN, STILL_HIDDEN])
+  // nobody who cannot sign it: somebody from outside the team, a guest, an agent
+  for (const [who, shareId] of [[person('eve'), 'share-open'], [person('gus', 'guest'), 'share-open'], [await token('viewer'), 'share-named'], [await token('editor'), 'share-named']]) assert.equal(await now(who, shareId), null, `${who.kind} ${who.userId}`)
+  const asks = async () => (await registry.run(await token('editor'), 'signoffs.request', { shareId: 'share-named' }, {})).body.notice
+  assert.equal(await asks(), STILL_HIDDEN)
+  // once the board is answered nothing is hidden, and nothing is said
+  await db.slates.updateOne({ _id: 'named' }, { $set: { 'creative.model.workshop': { ...board, cards: [{ id: 'chip', label: 'chip', laneId: 'yes' }] } } })
+  try { assert.deepEqual([await says(), await asks()], [[null, null, null], undefined]) } finally { await seedAgain(); await db.pendingCards.deleteMany({}) }
+})
+
 test('a signed-off version opened by its id: whole for whoever can open the slate, its public part for a stranger', async () => {
   const sources = [{ url: 'https://example.org/plan', label: 'The plan' }]
   // (the one who signs is a second editor: the owner and the first one read somebody else's)

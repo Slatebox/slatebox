@@ -26,6 +26,7 @@ import { authorNameOf } from '../common/slate-authors.mjs'
 import { inSlateTeam } from '../common/slate-people.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { noChangesStatement, ownChangeLines } from '../../imports/api/common/sign-off-words.mjs'
+import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 
 export const GENESIS = '0'.repeat(64)
 export const DAY = 86_400_000
@@ -560,9 +561,11 @@ export function createAttestations(deps) {
     }
     // What a sign-off by this person would say about their own changes (Mark as reviewed offers their statement by it).
     const mine = principal?.kind === 'person' && principal.userId ? await changersSince(slate, latest, principal.userId) : null
+    // Whoever may sign it (attest) reads here that a board still hides notes: Mark as reviewed says so before they do.
+    const hidesNotes = Boolean(mine) && allFiles && (held || waitingNotes(slate).size > 0)
     return {
       shareId: slate.shareId,
-      current: { revision: slate.revision ?? 0, contentHash, reviewed: Boolean(latest && latest.contentHash === contentHash), ...(mine && { ownChange: mine.ownChange, statement: noChangesStatement((latest?.seq ?? 0) + 1) }) },
+      current: { revision: slate.revision ?? 0, contentHash, reviewed: Boolean(latest && latest.contentHash === contentHash), ...(mine && { ownChange: mine.ownChange, statement: noChangesStatement((latest?.seq ?? 0) + 1) }), ...(hidesNotes && { hidesNotes }) },
       chain: { ok: chain.ok, checked: chain.checked, problem: chain.problem },
       keptDays: deps.retention(),
       attestations: shown,

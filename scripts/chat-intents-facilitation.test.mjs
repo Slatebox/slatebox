@@ -228,6 +228,14 @@ test("the sign-off card offers the person's own statement only where the save lo
   }
 });
 
+test("the sign-off card says before it is signed that the slate still hides some notes, and only then", async () => {
+  for (const hidesNotes of [true, undefined]) {
+    const ctx = { shareId: "s1", slate: {}, call: async () => ({ current: { ownChange: "no", hidesNotes }, attestations: [] }) };
+    const { card } = await startIntent({ intent: "signoff", params: {} }, ctx);
+    assert.equal(card.stillHidden, hidesNotes && "This slate still hides some notes. They're part of what you sign.");
+  }
+});
+
 test("Sync to GitHub in Ask Slatebox: a prefilled form, nothing written until Turn on sync", async () => {
   const { ctx, calls, writes } = syncCtx();
   const out = await startIntent(matchChatIntent("sync the roadmap recipe to acme/web docs/roadmap"), ctx);

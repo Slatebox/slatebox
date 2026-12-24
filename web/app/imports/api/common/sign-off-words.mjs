@@ -21,6 +21,12 @@ export function selfReviewTooltip(attestation) {
   return attestation.seq === 1 ? SELF_REVIEW_TOOLTIP_FIRST : SELF_REVIEW_TOOLTIP_SINCE_LAST
 }
 
+// A board on the slate still hides some of its notes (waiting-notes.mjs): whoever signs may not have seen them, and they are in
+// the version all the same. Said before someone signs, and to the agent that asks its person to.
+export const STILL_HIDDEN = "This slate still hides some notes. They're part of what you sign."
+/** For the slate as it would be signed now (attestations.list current): the sentence, or null. */
+export const hiddenNotice = (current) => (current?.hidesNotes ? STILL_HIDDEN : null)
+
 /** "2 people", for a reader who is told how many changed the slate and not who. */
 export const howManyPeople = (count) => (count === 1 ? '1 person' : `${count} people`)
 

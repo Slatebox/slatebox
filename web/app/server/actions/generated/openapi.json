@@ -59649,6 +59649,10 @@
                         "statement": {
                           "type": "string",
                           "description": "The statement they may add when it is unconfirmed."
+                        },
+                        "hidesNotes": {
+                          "type": "boolean",
+                          "description": "true, for a person who may sign it off, while a board on the slate still hides some notes: they are part of what is signed."
                         }
                       },
                       "required": [
@@ -63977,6 +63981,10 @@
                     "url": {
                       "type": "string",
                       "description": "The slate, with the card open in Ask Slatebox. Show it to the person."
+                    },
+                    "notice": {
+                      "type": "string",
+                      "description": "What the person reads on a sign-off card before they sign, when a board on the slate still hides some notes. Tell them."
                     }
                   },
                   "required": [
@@ -64005,6 +64013,10 @@
                     "url": {
                       "type": "string",
                       "description": "The slate, with the card open in Ask Slatebox. Show it to the person."
+                    },
+                    "notice": {
+                      "type": "string",
+                      "description": "What the person reads on a sign-off card before they sign, when a board on the slate still hides some notes. Tell them."
                     }
                   },
                   "required": [
@@ -77054,6 +77066,10 @@
                     "url": {
                       "type": "string",
                       "description": "The slate, with the card open in Ask Slatebox. Show it to the person."
+                    },
+                    "notice": {
+                      "type": "string",
+                      "description": "What the person reads on a sign-off card before they sign, when a board on the slate still hides some notes. Tell them."
                     }
                   },
                   "required": [
@@ -77082,6 +77098,10 @@
                     "url": {
                       "type": "string",
                       "description": "The slate, with the card open in Ask Slatebox. Show it to the person."
+                    },
+                    "notice": {
+                      "type": "string",
+                      "description": "What the person reads on a sign-off card before they sign, when a board on the slate still hides some notes. Tell them."
                     }
                   },
                   "required": [
