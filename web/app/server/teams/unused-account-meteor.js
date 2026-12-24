@@ -43,6 +43,7 @@ export async function startRemoving(userId, orgId) {
     return (await Meteor.users.rawCollection().updateOne(selector, modifier)).matchedCount === 1
   }
   if (!(await going())) return null
+  // per-pod: only the server doing this removal keeps it going, while it runs
   const again = setInterval(() => { going().catch(() => {}) }, GOING_MS / 3)
   again.unref?.()
   return () => clearInterval(again)
