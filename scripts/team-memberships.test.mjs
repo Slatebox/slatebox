@@ -13,7 +13,7 @@ import {
   activeMemberships, asMemberOf, isMemberOf, joinUpdate, leaveUpdate, memberSelector, membershipDisabledUpdate, membershipsOf, multiTeamOn,
   ownerSelector, switchUpdate, tokenTeamRefusal, withMembers, MAX_TEAMS, TEAM_LIMIT_MESSAGE,
 } from '../web/app/server/teams/memberships.mjs'
-import { createTeamsCore, INVITATION_GONE, NOT_IN_TEAM, OWNER_STAYS } from '../web/app/server/teams/teams-core.mjs'
+import { createTeamsCore, INVITATION_GONE, ONE_TEAM_ONLY, NOT_IN_TEAM, OWNER_STAYS } from '../web/app/server/teams/teams-core.mjs'
 import { addTeamMemberships } from '../web/app/server/migrations/team-memberships-001.mjs'
 import { deliverTeamInvitations } from '../web/app/server/methods/team-invitations.mjs'
 import { deprovisionPlan, runDeprovision } from '../web/app/server/scim/deprovision.mjs'
@@ -231,7 +231,8 @@ test('an invitation is only its own account\'s, only while open, and never where
   assert.equal(isMemberOf(await users.findOne({ _id: 'ann' }), 'B'), false)
   const off = world({ multi: false })
   await off.core.invite({ orgId: 'B', user: await off.users.findOne({ _id: 'ann' }), invitedBy: 'bea' })
-  await assert.rejects(off.core.accept('ann', 'inv-1'), { message: INVITATION_GONE })
+  await assert.rejects(off.core.accept('ann', 'inv-1'), { message: ONE_TEAM_ONLY })
+  assert.deepEqual(activeMemberships(await off.users.findOne({ _id: 'ann' })).map((m) => m.orgId), ['A'])
   assert.deepEqual((await off.core.mine('ann')).invitations, [])
   // declined: gone from the list, never joined
   const { core: c2, users: u2 } = world()
@@ -240,6 +241,61 @@ test('an invitation is only its own account\'s, only while open, and never where
   assert.deepEqual((await c2.mine('cal')).invitations, [])
   assert.equal(isMemberOf(await u2.findOne({ _id: 'cal' }), 'B'), false)
 })
+
+for (const multi of [false, true]) {
+  const setting = multi ? 'several teams per person' : 'one team per person'
+  test(`${setting}: someone who was removed, or left, is invited again and comes back as a plain member, by accepting`, async () => {
+    const { core, users, invitations, permissions, log } = world({ multi })
+    // as a removal or leaving leaves it: a list of teams that is empty, or none
+    for (const [_id, teams] of [['ex', []], ['old', undefined]]) {
+      await users.insertOne({ _id, ...(teams && { teams }), formerTeams: [{ orgId: 'B' }], emails: [{ address: `${_id}@a.invalid` }] })
+      const { invitationId } = await core.invite({ orgId: 'B', user: await users.findOne({ _id }), invitedBy: 'bea' })
+      assert.equal((await users.findOne({ _id })).orgId, undefined, 'not in the team before accepting')
+      assert.deepEqual((await core.mine(_id)).invitations.map((row) => [row._id, row.teamName]), [[invitationId, 'Beta']])
+      await assert.rejects(core.accept('gus', invitationId), { message: INVITATION_GONE }, 'nobody else\'s')
+      assert.deepEqual(await core.accept(_id, invitationId), { orgId: 'B', current: true })
+      const back = await users.findOne({ _id })
+      assert.deepEqual([back.orgId, back.isOrgOwner, back.teams.map((m) => [m.orgId, m.owner])], ['B', false, [['B', false]]])
+      assert.equal(await permissions.findOne({ userId: _id }), null, 'no role of before')
+      assert.ok(log.starting.some(([who, orgId]) => who === _id && orgId === 'B'), 'names of before do not return')
+      assert.equal((await invitations.findOne({ _id: invitationId })).status, 'accepted')
+      await assert.rejects(core.accept(_id, invitationId), { message: INVITATION_GONE }, 'once')
+    }
+  })
+
+  test(`${setting}: they joined another team between the invitation and accepting`, async () => {
+    const { core, users, invitations } = world({ multi })
+    await users.insertOne({ _id: 'ex', teams: [], emails: [{ address: 'ex@a.invalid' }] })
+    const { invitationId } = await core.invite({ orgId: 'B', user: await users.findOne({ _id: 'ex' }), invitedBy: 'bea' })
+    await users.updateOne({ _id: 'ex' }, { $set: { orgId: 'A', isOrgOwner: false, teams: [{ orgId: 'A', owner: false }] } })
+    if (multi) {
+      assert.deepEqual(await core.accept('ex', invitationId), { orgId: 'B', current: false })
+      return
+    }
+    const before = JSON.stringify([await users.findOne({ _id: 'ex' }), await invitations.findOne({ _id: invitationId })])
+    assert.deepEqual((await core.mine('ex')).invitations, [])
+    await assert.rejects(core.accept('ex', invitationId), { code: 'one-team-only', message: ONE_TEAM_ONLY })
+    assert.equal(JSON.stringify([await users.findOne({ _id: 'ex' }), await invitations.findOne({ _id: invitationId })]), before, 'nothing changes')
+    // turned off in that team: still in it
+    await users.updateOne({ _id: 'ex' }, { $set: { orgId: null, teams: [{ orgId: 'A', disabled: true }] } })
+    await assert.rejects(core.accept('ex', invitationId), { message: ONE_TEAM_ONLY })
+  })
+
+  test(`${setting}: two invitations accepted at the same moment`, async () => {
+    const { core, users } = world({ multi })
+    for (const teams of [[], undefined]) {
+      users.rows.delete('ex')
+      await users.insertOne({ _id: 'ex', ...(teams && { teams }), emails: [{ address: 'ex@a.invalid' }] })
+      const ex = await users.findOne({ _id: 'ex' })
+      const ids = [(await core.invite({ orgId: 'A', user: ex, invitedBy: 'ann' })).invitationId, (await core.invite({ orgId: 'B', user: ex, invitedBy: 'bea' })).invitationId]
+      const done = await Promise.allSettled(ids.map((id) => core.accept('ex', id)))
+      const joined = activeMemberships(await users.findOne({ _id: 'ex' })).length
+      assert.equal(joined, multi ? 2 : 1)
+      assert.equal(done.filter((one) => one.status === 'fulfilled').length, joined)
+      if (!multi) assert.equal(done.find((one) => one.status === 'rejected').reason.message, ONE_TEAM_ONLY)
+    }
+  })
+}
 
 test('a person in no team who accepts starts in that team', async () => {
   const { core, users } = world()
@@ -337,9 +393,9 @@ test('a person who leaves a team, is removed from it, or is turned off in it whi
   assert.match(handOver.slice(classes, handOver.indexOf('const owner = await teamOwner(orgId)')), /personLeftTeam\(fromUserId, orgId, \{ keepDrives: true \}\)\s*return 0/)
   assert.match(read('server/trash/meteor.js'), /classesTeam: \(orgId\) => isClassesTeam\(/, 'the trash asks the same rule')
   const remove = read('server/methods/team-member-slates.js')
-  const kept = remove.slice(remove.indexOf('if (keepsAccount) {'), remove.indexOf('await SlateSnapshots.removeAsync({ userId: memberId })'))
-  assert.match(kept, /projectsCore\.personLeftTeam\(memberId, orgId\)/, 'removal: by the drive rule')
-  assert.match(remove, /Meteor\.users\.removeAsync\(\{ _id: memberId, \$or: \[\{ orgId \}, \{ 'teams\.orgId': orgId \}\] \}\)/, 'a whole removal matches a member whose current team is not this one')
+  const kept = remove.slice(remove.indexOf('const outOfTeam = async () => {'), remove.indexOf('if (keepsAccount) return outOfTeam()'))
+  assert.match(kept, /projectsCore\.personLeftTeam\(memberId, orgId, \{ keepOutside: true \}\)/, 'removal: by the drive rule, and their slates from outside the team stay')
+  assert.match(remove, /Meteor\.users\.removeAsync\(\{ \.\.\.goes, \$or: \[\{ orgId \}, \{ 'teams\.orgId': orgId \}\] \}\)/, 'a whole removal matches a member whose current team is not this one')
   const scim = read('server/scim/meteor.js')
   const off = scim.slice(scim.indexOf('async disableMembership(userId, orgId)'), scim.indexOf('removeRoles: (orgId, userId)'))
   assert.match(off, /projectsCore\.personLeftTeam\(userId, orgId, \{ handOverTo: /, 'SCIM: to the team owner')
@@ -535,6 +591,16 @@ test('the switcher shows a team list only with two teams, invitations always, an
   assert.deepEqual([invited.show, invited.canCreate, invited.invitations[0].line], [true, false, 'Bea invited you. Your other teams stay as they are.'])
 })
 
+test('one team per person: the menu shows an invitation to someone in no team, and nothing else', () => {
+  const invitations = [{ _id: 'i1', orgId: 'B', teamName: 'Beta', invitedBy: 'Bea' }]
+  const shown = teamsMenuModel({ multi: false, current: null, teams: [], invitations }, { multi: false })
+  assert.deepEqual([shown.show, shown.canCreate, shown.teams, shown.invitations[0].line], [true, false, [], 'Bea invited you.'])
+  assert.equal(teamsMenuModel({ multi: false, current: 'A', teams: [], invitations }, { multi: false }).show, false)
+  assert.equal(teamsMenuModel({ multi: false, current: null, teams: [], invitations: [] }, { multi: false }).show, false)
+  assert.match(read('imports/ui/components/AccountMenu.jsx'), /\{!guest && mayHaveInvitation\(\) && <TeamsMenuSection /)
+  assert.match(read('imports/ui/pages/Team.jsx'), /\{!blocked && <TeamInvitations \/>\}/)
+})
+
 test('after a switch the page reloads where it was, except a slate (it may be the other team\'s)', () => {
   assert.equal(afterSwitchPath('/team/settings', ''), '/team/settings')
   assert.equal(afterSwitchPath('/team/slates', '?q=x'), '/team/slates?q=x')
@@ -589,8 +655,8 @@ test('what a team sees of its people follows membership: seats, member lists, re
   assert.match(people, /return \{ orgId, isOrgOwner: member\?\.isOrgOwner === true, isDisabled: /, 'the row holds this team only')
   const remove = read('server/methods/team-member-slates.js')
   assert.match(remove, /teamPerson\(memberId, self\.orgId\)/)
-  assert.match(remove, /keepsAccount = accountAfter\(removed\) === 'kept'/)
-  assert.ok(remove.indexOf('if (keepsAccount) {') < remove.indexOf('await removePersonalData(memberId)'), 'a removed member keeps their account (a school-made student account excepted)')
+  assert.match(remove, /const why = await goesBecause\(removed, orgId\)[\s\S]*?const keepsAccount = !why \|\| /)
+  assert.ok(remove.indexOf('if (keepsAccount) return outOfTeam()') < remove.indexOf('await removePersonalData(memberId)'), 'a removed member keeps their account (a school-made student account excepted)')
   const users = read('server/methods/users.js')
   assert.match(users, /if \(!user \|\| user\.orgId \|\| activeMemberships\(user\)\.length\) return false/, 'users.delete: never while in any team')
   assert.match(users, /teamPerson\(u\.userId, user\.orgId\)/, 'roles: the member as this team sees them')

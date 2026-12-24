@@ -1,11 +1,18 @@
-import { isMemberOf } from '../teams/memberships.mjs'
+import { isMemberOf, membershipsOf } from '../teams/memberships.mjs'
 import { namePart } from '../../imports/api/common/person-name.mjs'
+import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
 // One delivery per pending address. Replaying a submitted batch skips recipients
 // already mailed. An explicit resend issues a fresh Meteor enrollment token.
 // Where people may be in more than one team (io.inviteExisting, server/teams), an address that
 // already has an account outside this team gets an invitation it accepts or declines in the app
 // (it never joins until it accepts, and keeps its other teams); someone already in the team is skipped.
+// Where people are in one team only (io.multi false), the same invitation goes to an account that is in no team at all:
+// someone who was removed, or left, comes back this way. One in a team, turned off there or not, stays refused.
+/** An account in no team that may join one: not a guest or a student's, not turned off, not a roster's stand-in. */
+export const inNoTeam = (user) => Boolean(user) && !membershipsOf(user).length &&
+  !user.isAnonymous && !user.handedOverTo && !user.isDisabled && !user.rosterHolder && !isStudentAccount(user)
+
 export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
   const resend = memberIds !== undefined
   if (!Array.isArray(resend ? memberIds : invites)) {
@@ -30,7 +37,8 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
   }
   if (!requested.size) return { success: true, sent: 0 }
   // an invitation to an existing account is accepted in the app, so only enrollments need email
-  if (!io.inviteExisting && !io.mailAvailable()) throw io.error('mail-disabled', 'Enrollment email is disabled on this instance. Configure email and try again.')
+  const several = Boolean(io.inviteExisting) && io.multi !== false
+  if (!several && !io.mailAvailable()) throw io.error('mail-disabled', 'Enrollment email is disabled on this instance. Configure email and try again.')
   const pending = []
   const existing = []
   for (const [key, profile] of requested) {
@@ -39,7 +47,7 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
       pending.push({ profile })
       continue
     }
-    if (!resend && io.inviteExisting && user && !user.isAnonymous && user.orgId !== org._id) {
+    if (!resend && io.inviteExisting && (several ? user && !user.isAnonymous && user.orgId !== org._id : inNoTeam(user))) {
       if (!isMemberOf(user, org._id)) existing.push(user)
       continue
     }

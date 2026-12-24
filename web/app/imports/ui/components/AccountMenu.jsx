@@ -44,7 +44,7 @@ import { paymentsHere } from './billing/pay/pay-env'
 import { menuProItem, menuProMoment } from './billing/pay/menu-pro.mjs'
 import { reportPrompt } from './billing/report-prompt'
 import SocialSignIn from '../social/SocialSignIn'
-import { TeamsMenuSection, multiTeamHere } from './teams/TeamSwitcher'
+import { TeamsMenuSection, mayHaveInvitation } from './teams/TeamSwitcher'
 import { educationActive } from '../../api/education/entitlement.mjs'
 import { EDUCATION_METHODS, TEACH_ENTRY } from '../../api/education/methods.mjs'
 import { STAFF_WORDS, isStaffMode, staffModeEligible } from '../../api/education/staff-mode.mjs'
@@ -186,8 +186,8 @@ export default function AccountMenu({ sheet = false }) {
       {!guest && adminHome && <MenuItem onClick={go(() => navigate(adminHome.to))} data-account-admin="">
         <ListItemIcon><AdminPanelSettings fontSize="small" /></ListItemIcon><ListItemText>Admin</ListItemText>
       </MenuItem>}
-      {/* Teams: switch, invitations to another team, a new team (where people may be in more than one) */}
-      {!guest && multiTeamHere() && <TeamsMenuSection open={Boolean(anchorEl)} onDone={close} />}
+      {/* Teams: switch, invitations to another team, a new team (where people may be in more than one); an invitation to someone in none */}
+      {!guest && mayHaveInvitation() && <TeamsMenuSection open={Boolean(anchorEl)} onDone={close} />}
       <Divider />
       {staffEligible && <MenuItem role="menuitemcheckbox" aria-checked={staffOn} onClick={toggleStaff} data-educator-mode={staffOn ? 'on' : 'off'}>
         <ListItemIcon><CastForEducation fontSize="small" /></ListItemIcon>

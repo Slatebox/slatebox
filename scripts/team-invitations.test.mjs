@@ -85,3 +85,46 @@ test('disabled mail and invalid input make no accounts or provider calls', async
   assert.equal(members.length, 0)
   assert.deepEqual(quantities, [])
 })
+
+// ---- an account that exists already, outside this team ----
+
+const REFUSED = 'This address is unavailable for a new enrollment invitation.'
+async function inviteOne(user, multi) {
+  const asked = [], wrote = []
+  const io = {
+    multi,
+    error: (code, message) => Object.assign(new Error(message), { code }),
+    mailAvailable: () => true,
+    byTeamId: async () => null,
+    byEmail: async () => user,
+    create: async () => { wrote.push('create') },
+    send: async () => { wrote.push('send') },
+    markSent: async () => { wrote.push('markSent') },
+    inviteExisting: async (orgId, account) => { asked.push([orgId, account._id]); return true },
+  }
+  const before = JSON.stringify(user)
+  try {
+    const { sent } = await deliverTeamInvitations({ org, invites: [first], io })
+    return { sent, asked, wrote }
+  } catch (error) {
+    return { refused: error.message, asked, wrote }
+  } finally {
+    assert.equal(JSON.stringify(user), before, 'the account itself is not touched')
+  }
+}
+const account = (more = {}) => ({ _id: 'cleo', emails: [{ address: 'first@local.invalid', verified: true }], services: { password: { bcrypt: 'x' } }, ...more })
+
+test('someone in no team is invited again, whether people may be in several teams or in one: asked in the app, no enrollment, no password', async () => {
+  const never = { emails: [{ address: 'first@local.invalid', verified: false }], services: {}, teamEnrollmentSentAt: new Date() }
+  for (const multi of [false, true]) {
+    for (const more of [{}, { teams: [] }, { orgId: null, teams: [], formerTeams: [{ orgId: 'crew' }] }, never, { services: { google: { id: 'g' } } }]) {
+      assert.deepEqual(await inviteOne(account(more), multi), { sent: 1, asked: [['crew', 'cleo']], wrote: [] }, JSON.stringify([multi, more]))
+    }
+  }
+})
+
+test('one team per person: an account in a team, a guest, a student\'s or one turned off stays refused, in the words of before', async () => {
+  const others = [{ orgId: 'other' }, { teams: [{ orgId: 'other' }] }, { orgId: null, teams: [{ orgId: 'other', disabled: true }] }, { orgId: null, teams: [{ orgId: 'crew', disabled: true }] },
+    { orgId: 'crew' }, { isAnonymous: true }, { isDisabled: true, disabledBy: 'scim' }, { classroom: { student: true } }, { rosterHolder: true }, { handedOverTo: 'x' }]
+  for (const more of others) assert.deepEqual(await inviteOne(account(more), false), { refused: REFUSED, asked: [], wrote: [] }, JSON.stringify(more))
+})

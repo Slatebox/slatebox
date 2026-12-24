@@ -1,10 +1,12 @@
 // Being in more than one team (server/teams): the person's teams and the invitations waiting for
-// them, read with teams.mine. Two places show them:
+// them, read with teams.mine. Three places show them:
 //   TeamsMenuSection   the Teams part of the account menu: switch, accept or decline an invitation,
 //                      make another team
 //   HeaderTeamSwitcher the current team's name in the header (every page outside a slate: Team
 //                      slates, Manage team, Team settings, billing): a menu of the teams
-// Both appear only where people may be in more than one team (Meteor.settings.public.teams.multi).
+//   TeamInvitations    the team page of someone in no team: the invitations waiting for them, first
+// The first two appear only where people may be in more than one team (Meteor.settings.public.teams.multi), but an invitation
+// to someone in no team shows everywhere: one who was removed, or left, comes back this way.
 // A switch reloads the page, so nothing of the team before stays on screen (a slate's page goes
 // back to My slates: it may be the other team's).
 import React from 'react'
@@ -28,6 +30,8 @@ import CONSTANTS from '../../../api/common/constants'
 import { afterSwitchPath, teamsMenuModel } from './team-switcher-model.mjs'
 
 export const multiTeamHere = () => Meteor.settings?.public?.teams?.multi === true
+/** Whether there is anything to ask for: several teams per person, or a person in none (who may be invited to one). */
+export const mayHaveInvitation = () => multiTeamHere() || Boolean(Meteor.user() && !Meteor.user().isAnonymous && !Meteor.user().orgId)
 
 /** The person's teams and invitations (teams.mine), read when `when` turns true and again on refresh(). */
 export function useMyTeams(when = true) {
@@ -35,7 +39,7 @@ export function useMyTeams(when = true) {
   const orgId = useTracker(() => Meteor.user()?.orgId, [])
   const userId = useTracker(() => Meteor.userId(), [])
   const refresh = React.useCallback(() => {
-    if (!userId || !multiTeamHere()) return Promise.resolve(null)
+    if (!userId || !mayHaveInvitation()) return Promise.resolve(null)
     return Meteor.callAsync(CONSTANTS.methods.teams.mine).then((next) => { setMine(next); return next }).catch(() => null)
   }, [userId])
   React.useEffect(() => { if (when) refresh() }, [when, refresh, orgId])
@@ -48,13 +52,25 @@ export async function switchTeam(orgId) {
   window.location.assign(afterSwitchPath(window.location.pathname, window.location.search))
 }
 
-/** The account menu's Teams part: a list of MenuItems (and a heading), or nothing. */
-export function TeamsMenuSection({ open, onDone }) {
-  const { mine, refresh } = useMyTeams(open)
+/** One invitation waiting: the team, who asked, Join and Decline. */
+function InvitationCard({ invitation, busy, onJoin, onDecline, sx }) {
+  return (
+    <Box role="group" aria-label={`Invitation to ${invitation.teamName}`} data-team-invitation={invitation.orgId}
+      sx={{ px: 2, py: 1, borderRadius: 1, bgcolor: 'action.hover', ...sx }}>
+      <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>{invitation.teamName}</Typography>
+      <Typography variant="caption" component="p" sx={{ color: 'text.secondary', whiteSpace: 'normal' }}>{invitation.line}</Typography>
+      <Box sx={{ display: 'flex', gap: 1, mt: .75 }}>
+        <Button size="small" variant="contained" disableElevation disabled={busy} onClick={onJoin} data-team-accept={invitation._id}>Join</Button>
+        <Button size="small" disabled={busy} onClick={onDecline} data-team-decline={invitation._id}>Decline</Button>
+      </Box>
+    </Box>
+  )
+}
+
+// join and decline, one at a time; what went wrong is said
+function useInvitationActions(refresh) {
   const [busy, setBusy] = React.useState(null)
   const [error, setError] = React.useState('')
-  const model = teamsMenuModel(mine, { multi: multiTeamHere() })
-  if (!model.show) return null
   const act = (key, run) => async () => {
     if (busy) return
     setBusy(key)
@@ -78,6 +94,31 @@ export function TeamsMenuSection({ open, onDone }) {
     await refresh()
     setBusy(null)
   })
+  return { busy, error, act, accept, decline }
+}
+
+/** The invitations waiting for someone in no team, on the team page; nothing when there are none. */
+export function TeamInvitations() {
+  const { mine, refresh } = useMyTeams(mayHaveInvitation())
+  const { busy, error, accept, decline } = useInvitationActions(refresh)
+  const { invitations } = teamsMenuModel(mine, { multi: multiTeamHere() })
+  if (!invitations.length) return null
+  return (
+    <Box component="section" aria-label="Team invitations" sx={{ display: 'grid', gap: 1 }}>
+      {invitations.map((invitation) => (
+        <InvitationCard key={invitation._id} invitation={invitation} busy={Boolean(busy)} onJoin={accept(invitation)} onDecline={decline(invitation)} sx={{ py: 1.5 }} />
+      ))}
+      {error && <Typography role="alert" variant="body2" sx={{ color: 'error.main' }}>{error}</Typography>}
+    </Box>
+  )
+}
+
+/** The account menu's Teams part: a list of MenuItems (and a heading), or nothing. */
+export function TeamsMenuSection({ open, onDone }) {
+  const { mine, refresh } = useMyTeams(open)
+  const { busy, error, act, accept, decline } = useInvitationActions(refresh)
+  const model = teamsMenuModel(mine, { multi: multiTeamHere() })
+  if (!model.show) return null
   return [
     <Divider key="teams-divider" />,
     <ListSubheader key="teams-heading" disableSticky sx={{ lineHeight: '32px', bgcolor: 'transparent' }}>Teams</ListSubheader>,
@@ -89,15 +130,7 @@ export function TeamsMenuSection({ open, onDone }) {
       </MenuItem>
     )),
     ...model.invitations.map((invitation) => (
-      <Box key={`invitation:${invitation._id}`} role="group" aria-label={`Invitation to ${invitation.teamName}`} data-team-invitation={invitation.orgId}
-        sx={{ px: 2, py: 1, borderRadius: 1, mx: 1, my: .5, bgcolor: 'action.hover' }}>
-        <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>{invitation.teamName}</Typography>
-        <Typography variant="caption" component="p" sx={{ color: 'text.secondary', whiteSpace: 'normal' }}>{invitation.line}</Typography>
-        <Box sx={{ display: 'flex', gap: 1, mt: .75 }}>
-          <Button size="small" variant="contained" disableElevation disabled={Boolean(busy)} onClick={accept(invitation)} data-team-accept={invitation._id}>Join</Button>
-          <Button size="small" disabled={Boolean(busy)} onClick={decline(invitation)} data-team-decline={invitation._id}>Decline</Button>
-        </Box>
-      </Box>
+      <InvitationCard key={`invitation:${invitation._id}`} invitation={invitation} busy={Boolean(busy)} onJoin={accept(invitation)} onDecline={decline(invitation)} sx={{ mx: 1, my: .5 }} />
     )),
     error ? <Typography key="teams-error" role="alert" variant="caption" component="p" sx={{ color: 'error.main', px: 2, py: .5, whiteSpace: 'normal' }}>{error}</Typography> : null,
     model.canCreate ? (

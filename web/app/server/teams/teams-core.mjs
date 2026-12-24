@@ -33,6 +33,7 @@ export class TeamError extends Error {
 
 export const NOT_IN_TEAM = 'You are not in that team.'
 export const OWNER_STAYS = 'The owner stays with the team. Delete the team in Team settings instead.'
+export const ONE_TEAM_ONLY = 'You are in a team already, and an account here is in one team only. Nothing was changed.'
 export const INVITATION_GONE = 'This invitation is no longer open. Ask the team admin to invite you again.'
 
 const ACCOUNT_FIELDS = { ...MEMBERSHIP_FIELDS, isAnonymous: 1, isDisabled: 1, emails: 1, profile: 1 }
@@ -59,7 +60,8 @@ export function createTeamsCore({ stores, io }) {
     if (!user || user.isAnonymous) return { multi: io.multi(), current: null, teams: [], invitations: [] }
     const memberships = activeMemberships(user)
     const teams = await teamsByIds(memberships.map((m) => m.orgId))
-    const pending = io.multi() ? await invitations.find({ userId, status: 'pending', expiresAt: { $gt: new Date(now()) } }, { sort: { createdAt: -1 }, limit: 20 }).toArray() : []
+    // (in one team only: an invitation is for someone in no team, turned off in one or not)
+    const pending = io.multi() || !membershipsOf(user).length ? await invitations.find({ userId, status: 'pending', expiresAt: { $gt: new Date(now()) } }, { sort: { createdAt: -1 }, limit: 20 }).toArray() : []
     const invitedTo = await teamsByIds(pending.map((row) => row.orgId))
     const inviters = new Map()
     for (const row of pending) {
@@ -120,15 +122,19 @@ export function createTeamsCore({ stores, io }) {
     return row
   }
 
-  /** Join the team an invitation is for. The current team stays (a person in no team starts there). */
+  /**
+   * Join the team an invitation is for. The current team stays (a person in no team starts there). Where people are in one
+   * team only, someone who is in another by now joins nothing: asked here, and again in the write itself.
+   */
   async function accept(userId, invitationId) {
-    if (!io.multi()) throw new TeamError('invitation-gone', INVITATION_GONE)
     const row = await openInvitation(userId, invitationId)
     const team = (await teamsByIds([row.orgId])).get(row.orgId)
     if (!team) throw new TeamError('invitation-gone', INVITATION_GONE)
     let user = await account(userId)
     if (!user || user.isAnonymous || user.isDisabled) throw new TeamError('invitation-gone', INVITATION_GONE)
     if (membershipsOf(user).some((m) => m.orgId === row.orgId && m.disabled)) throw new TeamError('invitation-gone', INVITATION_GONE)
+    const inAnother = () => !io.multi() && membershipsOf(user).some((m) => m.orgId !== row.orgId)
+    if (inAnother()) throw new TeamError('one-team-only', ONE_TEAM_ONLY)
     const before = user.orgId || null
     let joined = isMemberOf(user, row.orgId)
     // the cap holds however a team is joined (made, accepted here, or at single sign-on through this)
@@ -137,8 +143,10 @@ export function createTeamsCore({ stores, io }) {
     if (!joined) await io.membershipStarting(userId, row.orgId)
     for (let attempt = 0; !joined && attempt < 3; attempt++) {
       const update = joinUpdate(user, { orgId: row.orgId, via: 'invite', now: now() })
-      if (update && (await users.updateOne(update.selector, update.modifier)).matchedCount) joined = true
+      const selector = update && (io.multi() ? update.selector : { ...update.selector, 'teams.0': { $exists: false } })
+      if (update && (await users.updateOne(selector, update.modifier)).matchedCount) joined = true
       else user = await account(userId)
+      if (!joined && inAnother()) throw new TeamError('one-team-only', ONE_TEAM_ONLY)
       if (isMemberOf(user, row.orgId)) joined = true
     }
     if (!joined) throw new TeamError('busy', 'Your teams changed while joining. Try again.')

@@ -486,7 +486,7 @@ async function sendTeamInvitation({ to, teamId, inviter }) {
     from: Meteor.settings.mailFrom || 'no-reply@slatebox.com',
     to,
     subject: `${who} invited you to ${name} on Slatebox`,
-    text: `${who} invited you to join ${name} on Slatebox.\n\nYour other teams stay as they are. Open Slatebox and accept the invitation from your account menu, under Teams:\n\n${origin}/team?invitations=1\n\nIf you did not expect this, you can decline it there or ignore this email.\n`,
+    text: `${who} invited you to join ${name} on Slatebox.\n\n${multiTeam() ? 'Your other teams stay as they are. ' : ''}You already have a Slatebox account with this address. Sign in with it, then accept the invitation from your account menu, under Teams:\n\n${origin}/team?invitations=1\n\nIf you have no password, or forgot it, choose "Forgot password?" on the sign-in page to set a new one.\n\nIf you did not expect this, you can decline it there or ignore this email.\n`,
   })
 }
 
@@ -520,7 +520,7 @@ async function inviteTeam(opts = {}, resend) {
       throw new Meteor.Error('invite-busy', 'The invitation request expired. Try again.')
     }
   }
-  const fields = { orgId: 1, teams: 1, emails: 1, isAnonymous: 1, 'services.password.bcrypt': 1, 'services.password.argon2': 1, teamEnrollmentSentAt: 1 }
+  const fields = { orgId: 1, teams: 1, emails: 1, isAnonymous: 1, 'services.password.bcrypt': 1, 'services.password.argon2': 1, teamEnrollmentSentAt: 1, isDisabled: 1, classroom: 1, rosterHolder: 1, handedOverTo: 1 }
   try {
     const delivered = await deliverTeamInvitations({
       org, invites: opts.invites, memberIds: resend ? opts.users?.map(u => u?._id) || [] : undefined,
@@ -538,17 +538,17 @@ async function inviteTeam(opts = {}, resend) {
           await Accounts.sendEnrollmentEmail(id, email)
         },
         markSent: (teamId, id) => Meteor.users.updateAsync({ _id: id, orgId: teamId }, { $set: { teamEnrollmentSentAt: new Date() } }),
-        // an account that exists already, outside this team: an invitation it accepts in the app (server/teams)
-        ...(multiTeam() && {
-          inviteExisting: async (teamId, user) => {
-            await refresh()
-            const { state } = await teamsCore.invite({ orgId: teamId, user, invitedBy: actor._id })
-            if (state === 'member') return false
-            // the mail only tells them: the invitation waits in the app (account menu, Teams) either way
-            if (enrollmentMailAvailable()) await sendTeamInvitation({ to: user.emails?.[0]?.address, teamId, inviter: actor }).catch((error) => console.warn('[teams] invitation mail', error?.message)) // eslint-disable-line no-console
-            return true
-          },
-        }),
+        // an account that exists already, outside this team: an invitation it accepts in the app (server/teams). Where
+        // people are in one team only, that is an account in no team (deliverTeamInvitations inNoTeam)
+        multi: multiTeam(),
+        inviteExisting: async (teamId, user) => {
+          await refresh()
+          const { state } = await teamsCore.invite({ orgId: teamId, user, invitedBy: actor._id })
+          if (state === 'member') return false
+          // the mail only tells them: the invitation waits in the app (account menu, Teams) either way
+          if (enrollmentMailAvailable()) await sendTeamInvitation({ to: user.emails?.[0]?.address, teamId, inviter: actor }).catch((error) => console.warn('[teams] invitation mail', error?.message)) // eslint-disable-line no-console
+          return true
+        },
       },
     })
     // a team billed for Slatebox Business pays for a member once they accept (business-billing.mjs

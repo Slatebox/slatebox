@@ -16,7 +16,7 @@ import ManageOrganization from '../components/teams/ManageOrganization'
 import { Organizations } from '../../api/common/models'
 import CONSTANTS from '../../api/common/constants'
 import { registrationDetails } from '../jotai/atoms'
-import { multiTeamHere } from '../components/teams/TeamSwitcher'
+import { TeamInvitations, multiTeamHere } from '../components/teams/TeamSwitcher'
 import { educationActive } from '../../api/education/entitlement.mjs'
 import BusinessWall, { useBusinessWall } from '../components/teams/BusinessWall'
 import { wallAccount } from '../components/teams/business-wall.mjs'
@@ -83,6 +83,7 @@ export default function Team() {
 
   return page(
     <Box sx={{ display: 'grid', gap: 2 }}>
+      {!blocked && <TeamInvitations />}
       {wall && !blocked && <BusinessWall wall={wall} />}
       {start}
     </Box>,
