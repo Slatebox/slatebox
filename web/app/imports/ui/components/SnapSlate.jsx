@@ -2,11 +2,8 @@
 import React, { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
-import { useTracker } from 'meteor/react-meteor-data'
 import { Slatebox } from 'slateboxjs'
 import CONSTANTS from '../../api/common/constants'
-import { Collaboration } from '../../api/common/models'
-import promisify from '../../api/client/promisify'
 import { staysLive } from '../../api/client/liveReconnect'
 import { drawSlateBoards } from './workshop/boardRender'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
@@ -248,17 +245,6 @@ export default function SnapSlate({
       }
     }
   }, [])
-
-  if (!disableCollab) {
-    useTracker(() => {
-      Meteor.subscribe(
-        CONSTANTS.publications.collaboration,
-        [slate?.shareId],
-        [], // all collaborators
-        new Date().valueOf()
-      )
-    })
-  }
 
   // return null;
   return (
