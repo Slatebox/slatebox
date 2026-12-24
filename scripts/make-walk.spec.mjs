@@ -614,6 +614,22 @@ test('by hand: every change to a page and what is on it', async ({ page, browser
     }, (all) => (all.find((o) => o.image).imageCrop?.w ?? 1) < 0.9)
     await hand('fillPage', P, () => thingMore('fill'), (all) => { const o = all.find((one) => one.image), p = of(all, front.id); return round(o.width) >= round(p.width) })
     await shot(page, 'hand-photo')
+    if (PHONE) {
+      // who is here, Undo and the zoom buttons share the foot of the screen, and one card at a time stands at its top
+      const clear = () => page.evaluate(() => {
+        const box = (q) => [...document.querySelectorAll(q)].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height)
+        const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+        const foot = [...box('[data-corner-presence]'), ...box('.slatebox-zoom-slider'), ...box('.sb-undo-redo')], top = [...box('[data-photo-card=top]'), ...box('[data-made-told]')]
+        const crossed = (all) => all.some((a, i) => all.some((b, j) => j > i && hit(a, b)))
+        return { foot: foot.length, crossed: crossed(foot) || crossed(top) }
+      })
+      const { width, height } = page.viewportSize()
+      for (const wide of [width, 375, 360, 320]) {
+        await page.setViewportSize({ width: wide, height })
+        await expect.poll(clear, { message: `${wide} px wide`, timeout: 8000 }).toEqual({ foot: 3, crossed: false })
+      }
+      await page.setViewportSize({ width, height })
+    }
   }
   if (!PHONE) {
     await hand('findPicture', T, async () => { await noteMore('Picture') }, async () => (await page.getByRole('searchbox', { name: 'Search for a picture' }).isVisible()) || page.getByText(/Picture search is not on for you on this server\. You can still upload/).isVisible() /* a server with no search says so */, { undo: false })
