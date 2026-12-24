@@ -24,7 +24,7 @@ import { abortWords } from './ai/abort-words.mjs'
 import settledDesign from '../../imports/api/common/design/settled.mjs'
 import { designOf, plainDesign } from '../../imports/api/common/design/request.mjs'
 import { designRuns, startDesign } from '../design/meteor'
-import { placeOn } from '../design/runs.mjs'
+import { holds, placeOn } from '../design/runs.mjs'
 import { designContext } from '../exec/design-draft.mjs'
 import { comesToNothing, createDesignActions } from '../exec/design-action.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
@@ -43,7 +43,7 @@ import { refusalErrorArgs } from '../metering/refusal-pay.mjs'
 import { validSelection } from '../../imports/api/common/chat-selection.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { answersOnly, NOTHING_TO_PICK } from '../../imports/api/common/short-answers.mjs'
-import { chatUnavailableWords, draftWaitWords } from '../../imports/api/common/chat-words.mjs'
+import { chatUnavailableWords, DESIGN_LANDING, draftWaitWords } from '../../imports/api/common/chat-words.mjs'
 import { drawingChangeAsk, drawingRead, drawingRequest, selectedDrawing, slatePalette } from '../../imports/api/common/drawings.mjs'
 import { drawingsHere } from '../../imports/api/common/design/parts.mjs'
 import { artRequest, drawsSomething, kindAsked, keptAsked, ownDrawingAsked, recolorAsked, wordsApart } from '../../imports/api/common/design-art/asks.mjs'
@@ -52,7 +52,7 @@ import { recolorArt } from '../../imports/api/common/design-art/plan.mjs'
 import { designDrawing, drawingFrom } from '../shapes/design-drawing.mjs'
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { ShapeProblem } from '../shapes/shape-core.mjs'
-import { takeCanvasDraftSlot } from './canvas-draft-slot.mjs'
+import { takeCanvasDraftSlot, takePageChangeSlot } from './canvas-draft-slot.mjs'
 
 // In the app, a person opens a slate by its address, which may be an invitation key; the
 // session's own rule decides access (the same rule the conversation has always used).
@@ -419,12 +419,17 @@ Meteor.methods({
           } })
         if (run) return { id, mode: 'draw', format: 'design', provider: 'ai', run: true, title: run.label, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [] }
       }
+      // a sentence that changes what is on the page in view, where that page is really on this slate; words that ask for something
+      // to be thought up and drawn are a draft wherever they are said
+      const ofPage = designHere() && !design && Boolean(view?.pageId) && Boolean(designAt(board.nodes, { pageId: view.pageId }))
+        && (Boolean(does) || change || (besidePage && read === 'notes' && !needsDrafting(message)))
       const turn = async () => {
         if (useAI) {
           // Up to three drafts a minute, per person, holding the lock workshops.draft takes (canvas-draft-slot.mjs):
           // the welcome slate's three chips clicked in a row all draw. Past it, how long to wait, which the
           // conversation counts down and then asks again, a few times at most (NativeCanvasConversation).
-          const slot = await takeCanvasDraftSlot(Meteor.users, this.userId)
+          // A change to a page of a design is no draft, and has a count of its own.
+          const slot = await (ofPage ? takePageChangeSlot : takeCanvasDraftSlot)(Meteor.users, this.userId)
           if (!slot.ok) throw new Meteor.Error('busy', draftWaitWords(slot.retryAfterMs), { retryAfterMs: slot.retryAfterMs })
         }
         let chosen = false
@@ -562,7 +567,7 @@ Meteor.methods({
     const board = await resolve(shareId, this.userId)
     if (typeof id !== 'string' || !/^[A-Za-z0-9]{17}$/.test(id)) throw changed()
     // a design made in steps is on its run's own row, whichever server made it; anything else is this connection's preview
-    const design = await designRuns.kept({ id, userId: this.userId, board, shareId, n })
+    const design = await designRuns.kept({ id, userId: this.userId, board, shareId, n, fresh: () => resolve(shareId, this.userId) })
     const p = design ?? this.connection.slateboxCanvasPreview
     if (!p || p.id !== id || p.uid !== this.userId || p.boardId !== board._id || (!design && p.until < Date.now())) throw changed()
     // Another take or a change is on its way and already paid for: keeping now would leave it nowhere to go.
@@ -574,10 +579,17 @@ Meteor.methods({
     try {
       saved = await conversation.keep({ principal, writes: p.writes, execId: p.execId })
     } catch (error) {
-      if (design) await designRuns.unkeep({ id, userId: this.userId }).catch(() => {})
+      // The same Keep a moment ago is still saving: it stays the one that counts.
+      if (design && error?.code === 'request_in_progress') throw new Meteor.Error('busy', DESIGN_LANDING)
+      // On the slate all the same: an earlier Keep saved it and its answer was lost (another connection's key is another
+      // one), or this one did and failed after. It is theirs, once, and never saved a second time.
+      if (design && holds(await resolve(shareId, this.userId), design.pageId)) saved = []
+      else if (design) await designRuns.unkeep({ id, userId: this.userId, take: design.take }).catch(() => {})
       // The board moved on since the preview (a note it names is gone, or it changed under the save).
-      if (error?.status >= 400 && error.status < 500 && !['rate_limited', 'forbidden', 'not_found'].includes(error.code)) throw changed()
-      throw fail(error)
+      if (!saved) {
+        if (error?.status >= 400 && error.status < 500 && !['rate_limited', 'forbidden', 'not_found'].includes(error.code)) throw changed()
+        throw fail(error)
+      }
     }
     // The conversation changed this drawing: the same mark nativeCanvas.keep sets, which reopens
     // the conversation after the reload and refuses an older tab's autosave over the kept change.
@@ -598,7 +610,7 @@ Meteor.methods({
       // (someone kept something else in between: only the mark)
       if (!told?.matchedCount) await mark({})
     }
-    if (design) await designRuns.saved({ id, userId: this.userId })
+    if (design) await designRuns.saved({ id, userId: this.userId, take: design.take })
     p.kept = true
     // what is on the slate is the person's to use again, on any slate (drawings.list)
     if (p.drawn?.design && p.picked) {

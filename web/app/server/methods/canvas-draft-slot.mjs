@@ -31,3 +31,21 @@ export async function takeCanvasDraftSlot(users, userId, now = Date.now(), { cou
     burst && Number(burst.count) >= count ? (Number(burst.since) || 0) + windowMs : 0)
   return { ok: false, retryAfterMs: Math.min(windowMs, Math.max(1000, until - now)) }
 }
+
+// Changes to a page of a design that the agent makes ("make it pop", "we moved it to the hall"): small, and made one after
+// the other, so they have a count of their own beside the drafts. Neither uses up the other, and neither waits for it.
+export const PAGE_CHANGES = Object.freeze({ count: 6, windowMs: 60000 })
+
+/** Take one change to a page for this person, atomically. → as takeCanvasDraftSlot. */
+export async function takePageChangeSlot(users, userId, now = Date.now(), { count, windowMs } = PAGE_CHANGES) {
+  const fresh = await users.updateAsync({
+    _id: userId, $or: [{ 'pageChangeBurst.since': { $exists: false } }, { 'pageChangeBurst.since': { $lte: now - windowMs } }],
+  }, { $set: { pageChangeBurst: { since: now, count: 1 } } })
+  if (fresh) return { ok: true }
+  const more = await users.updateAsync({
+    _id: userId, 'pageChangeBurst.since': { $gt: now - windowMs }, 'pageChangeBurst.count': { $lt: count },
+  }, { $inc: { 'pageChangeBurst.count': 1 } })
+  if (more) return { ok: true }
+  const user = await users.findOneAsync({ _id: userId }, { fields: { pageChangeBurst: 1 } })
+  return { ok: false, retryAfterMs: Math.min(windowMs, Math.max(1000, (Number(user?.pageChangeBurst?.since) || 0) + windowMs - now)) }
+}

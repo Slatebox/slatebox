@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url'
 import test, { beforeEach } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { REQUESTS, standIn } from './design-steps-model.mjs'
+import { NOW, meterWorld } from './fixtures/meter-world.mjs'
+import { DESIGN_LANDING } from '../web/app/imports/api/common/chat-words.mjs'
+import { dayKey } from '../web/app/server/metering/policy.mjs'
 
 process.chdir(join(fileURLToPath(new URL('..', import.meta.url)), 'web/app'))
 const realFetch = globalThis.fetch
@@ -82,6 +85,103 @@ test('on: the answer comes at once with a run, the page follows it, and Keep put
   assert.equal((await db.slates.findOne({ _id: 'd1' })).nodes.length, slate.nodes.length)
 })
 
+// The meter as it is, over a store in memory, for the one person it knows (u1), whose calls are charged as req.js charges them.
+async function paying(t, which = 'bakery') {
+  const { chargeProviderCall, installMeter } = await import('../web/app/server/metering/context.mjs')
+  const w = await meterWorld({ person: { included: false }, address: '203.0.113.9' })
+  t.after(() => installMeter(null))
+  let calls = 0
+  const plain = standIn(which)
+  model = { ...plain, ask: async (...args) => {
+    const answer = await plain.ask(...args)
+    if (answer?.usage) await chargeProviderCall({ ref: `paid${calls += 1}`, provider: 'x', model: 'muse-ember-1.1', usage: answer.usage, costMicros: Math.ceil(answer.usage.inputTokens * 0.07 + answer.usage.outputTokens * 0.35) })
+    return answer
+  } }
+  await db.users.insertOne({ _id: 'u1', isAnonymous: false, emails: [{ address: 'u1@example.com', verified: true }] })
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { userId: 'u1' } })
+  const events = () => [...w.events.values()].reduce((all, { route: way }) => ({ ...all, [way]: (all[way] ?? 0) + 1 }), {})
+  const as = (name, ...args) => meteor.call(name, { userId: 'u1' }, ...args)
+  const again = () => db.users.updateOne({ _id: 'u1' }, { $unset: { workshopDraftAvailableAt: '', workshopDraftBurst: '' } })
+  return { as, again, events, day: () => w.stores.counters.get(`user:u1:${dayKey(NOW)}`) ?? {} }
+}
+const until = async (read, ok) => { for (let i = 0; i < 1200; i += 1) { const now = await read(); if (ok(now)) return now; await new Promise((r) => { setTimeout(r, 10) }) } throw new Error('it never came') }
+const designsOn = async () => (await db.slates.findOne({ _id: 'd1' })).nodes.filter((node) => node.options.page).length
+
+test('a design kept is a design paid for, also when the client never asked to see it', async (t) => {
+  designs({ on: true, steps: { on: 'everyone' } })
+  const { as, again, events, day } = await paying(t)
+  for (let i = 1; i <= 2; i += 1) {
+    await again()
+    const { id } = await as('canvasConversation.preview', 'share1', REQUESTS.bakery)
+    // `seen` higher than any version: told how far it is, and given no design
+    const now = await until(() => as('canvasConversation.designProgress', 'share1', id, 99), ({ n }) => n > 0)
+    assert.equal(now.canvas, undefined)
+    assert.equal((await as('canvasConversation.keep', 'share1', id, 1)).revisions.length, 1)
+    await until(() => db.designRuns.findOne({ _id: id }), ({ endedAt }) => endedAt)
+    await until(async () => day(), (now) => now.allowance_agent === i)
+    assert.equal(await designsOn(), i)
+  }
+  assert.deepEqual([Object.keys(events()), day().agentHeldMicros || 0], [['allowance'], 0])
+  assert.ok(day().agentMicros > 0)
+})
+
+test('a run nobody paid for leaves nothing to read or keep', async (t) => {
+  designs({ on: true, steps: { on: 'everyone' } })
+  const { as, events, day } = await paying(t)
+  const { id } = await as('canvasConversation.preview', 'share1', REQUESTS.bakery)
+  await until(() => as('canvasConversation.designProgress', 'share1', id, 99), ({ n }) => n > 0)
+  await as('canvasConversation.designStop', id)
+  await until(() => db.designRuns.findOne({ _id: id }), ({ endedAt }) => endedAt)
+  const end = await as('canvasConversation.designProgress', 'share1', id, 0)
+  assert.deepEqual([end.state, end.reason, end.n, end.canvas, end.takes], ['none', 'stopped', 0, undefined, undefined])
+  await assert.rejects(as('canvasConversation.keep', 'share1', id, 1), { error: 'stale' })
+  assert.deepEqual([await designsOn(), day().allowance_agent || 0, Object.keys(events())], [0, 0, ['absorbed']])
+})
+
+// three side by side, all of them there, through the methods a page calls
+async function threeToChoose() {
+  designs({ on: true, steps: { on: 'everyone' } })
+  const { id } = await call('canvasConversation.preview', 'share1', REQUESTS.bakery, [], null, { choose: true })
+  await until(() => call('canvasConversation.designProgress', 'share1', id, 0), ({ state }) => state === 'choose')
+  return { id, keep: (n, connection = 'one') => meteor.call('canvasConversation.keep', { userId: 'ana', connectionId: connection }, 'share1', id, n) }
+}
+const pagesNow = async () => (await db.slates.findOne({ _id: 'd1' })).nodes.filter((node) => node.options.page).map((node) => node.options.id)
+
+test('Keep the first, then the second, then the first again: two designs, each once', async () => {
+  const { keep } = await threeToChoose()
+  const one = await keep(1), two = await keep(2)
+  const both = await pagesNow()
+  assert.equal(new Set(both).size, 2)
+  assert.deepEqual((await keep(1)).revisions, one.revisions, 'the same save as before')
+  assert.deepEqual((await keep(2)).revisions, two.revisions)
+  assert.deepEqual(await pagesNow(), both)
+  // the first taken off again: Keep brings it back, once
+  const { nodes } = await db.slates.findOne({ _id: 'd1' })
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { nodes: nodes.filter(({ options }) => options.id !== both[0] && options.design?.page !== both[0]) } })
+  assert.deepEqual(await pagesNow(), [both[1]])
+  await keep(1)
+  assert.equal((await pagesNow()).length, 2)
+  await keep(1)
+  assert.equal((await pagesNow()).length, 2)
+})
+
+test('Keep pressed again after its answer was lost: the design is there once, on another connection too', async () => {
+  const { id, keep } = await threeToChoose()
+  await keep(1)
+  // the server stopped between the save and its note of it
+  await db.designRuns.updateOne({ _id: id }, { $unset: { 'kept.1.saved': '' } })
+  assert.ok(await keep(1, 'another'), 'on the slate: kept, as they asked')
+  assert.equal((await pagesNow()).length, 1)
+  assert.ok(await keep(1, 'a third'))
+  assert.equal((await pagesNow()).length, 1)
+  // two presses at once: one design, and a second answer that is right or says it is on its way
+  const both = await Promise.allSettled([keep(2), keep(2)])
+  assert.ok(both.some(({ status }) => status === 'fulfilled'))
+  for (const { status, reason } of both) if (status === 'rejected') assert.deepEqual([reason.error, reason.reason], ['busy', DESIGN_LANDING])
+  await keep(2)
+  assert.equal((await pagesNow()).length, 2)
+})
+
 test('on: a typed message starts the steps only when it is plainly a design; what any other asks for is the agent\'s to say', async () => {
   designs({ on: true, steps: { on: 'everyone' } })
   await db.slates.updateOne({ _id: 'd1' }, { $unset: { 'options.startTalk': '' } })
@@ -95,6 +195,36 @@ test('on: a typed message starts the steps only when it is plainly a design; wha
     await call('canvasConversation.designStop', res.id)
     await follow(res.id)
   }
+})
+
+test('changes to a page the agent makes have a count of their own: six a minute, beside the three drafts', async (t) => {
+  designs({ on: true, steps: { on: 'everyone' } })
+  let now = 1_800_000_000_000
+  t.mock.method(Date, 'now', () => now)
+  const page = [{ options: { id: 'p', xPos: 0, yPos: 0, width: 816, height: 1056, page: { v: 1, unit: 'in', w: 8.5, h: 11 } } }, { options: { id: 'a', pageId: 'p', text: 'River day', xPos: 50, yPos: 50, width: 300, height: 60 } }]
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { nodes: page }, $unset: { 'options.startTalk': '' } })
+  // the stand-in has no answer, so each one that is let through ends as one the agent could not make; one that is not says busy
+  const ask = (message, view = null) => call('canvasConversation.preview', 'share1', message, [], null, view).then(() => 'made', (error) => (error.error === 'busy' ? error.details.retryAfterMs : 'asked'))
+  const beside = { pageId: 'p' }, draft = 'draw a flowchart of how somebody signs up'
+  const said = []
+  for (const message of ['make it pop a bit', 'we moved it to the town hall', 'make the title feel warmer']) said.push(await ask(message, beside))
+  for (let i = 0; i < 3; i += 1) said.push(await ask(draft))
+  assert.deepEqual(said, Array(6).fill('asked'), 'three of each')
+  assert.equal(await ask(draft), 60_000, 'a fourth draft waits, as it always has')
+  now += 10_000
+  assert.deepEqual([await ask('make it pop a bit', beside), await ask('make it calmer', beside), await ask('make the words friendlier', beside)], Array(3).fill('asked'), 'the drafts did not use the changes up')
+  const sent = asked.length
+  assert.equal(await ask('make it bolder', beside), 50_000)
+  assert.equal(asked.length, sent, 'nothing is sent for one that waits')
+  now += 50_000
+  assert.equal(await ask('make it bolder', beside), 'asked')
+  // a draft is a draft: beside a page, and where the page named is not on this slate
+  await db.users.updateOne({ _id: 'ana' }, { $set: { workshopDraftAvailableAt: now + 60_000, workshopDraftBurst: { since: now, count: 3 } } })
+  assert.equal(await ask(draft, beside), 60_000)
+  assert.equal(await ask('make it bolder', { pageId: 'a' }), 60_000)
+  // with the studio off there are no pages of a design to change
+  designs({ on: false })
+  assert.equal(await ask('make the plan for our launch bolder and better', beside), 60_000)
 })
 
 test('staff only: others get the old way; a step an administrator turned off is the old way too', async () => {

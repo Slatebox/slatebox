@@ -158,6 +158,9 @@ export const designWordNotes = ({ ours = null, left = [] } = {}) => [
   ...(left?.length ? [`Not on it, from what you gave: ${left.join('; ')}. Add it after you keep this, or ask again.`] : []),
 ]
 
+/** Kept a second time while the first Keep is still saving. */
+export const DESIGN_LANDING = 'That design is being put on the slate now. Give it a moment.'
+
 /** What it says when none was made: they stopped it, it asks for what is missing, or it did not come out. */
 export function designEndWords({ state, reason, question, label = 'design' } = {}) {
   if (state === 'question' && question) return question
