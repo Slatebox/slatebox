@@ -12,6 +12,7 @@ import { welcomeSlateContent } from '../web/app/server/first-slate-board.mjs'
 import { besideBoardsOffset, besideBoardsPlan } from '../web/app/server/actions/beside-boards.mjs'
 import { deOverlapPlan, protectedIds, protectedPagePlan, spreadNotes } from '../web/app/server/actions/drawing-keep-clear.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
+import { writesFor } from '../web/app/server/design/runs.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { applyPlanToJSON } = await import(appRequire.resolve('slateboxjs/operations'))
@@ -285,6 +286,10 @@ test('a design is kept as it was drawn: a headline or a drawing wider than its p
   const page = { kind: 'add_nodes', count: 1, ids: ['design-page'], shape: 'rectangle', text: '', x: 0, y: 0, width: 480, height: 672, style: { backgroundColor: '#f5cf2f', borderWidth: 0, role: 'background', groupId: 'design-page-group' } }
   const plan = { message: 'An invitation.', operations: [page, piece('sun', '', -40, 300, 560, 420), piece('names', 'Maximiliana Wolfeschlegelsteinhausen', 4.4, 3.1, 484, 179), piece('day', 'June 19 at 4 pm', 16.6, 523.2, 180, 48)] }
   assert.equal(deOverlapPlan(plan, plainSlate(), { apply: apply(plainSlate()) }).plan, plan)
+  // as it is saved where the studio is on (design/runs.mjs): its parts in no group, each on its page by the page's id
+  const [{ input: { plan: saved } }] = writesFor({ label: 'invitation', message: 'An invitation' }, plan.operations, { nodes: [], revision: 0 }, 'S', { pages: true })
+  assert.ok(saved.operations.slice(1).every(({ style }) => style.design?.page === saved.operations[0].ids[0] && !style.groupId))
+  assert.equal(deOverlapPlan(saved, plainSlate(), { apply: apply(plainSlate()) }).plan, saved)
   // another drawing's notes, in no page's group, are spread as before
   const loose = { ...plan, operations: plan.operations.map((op) => ({ ...op, style: { backgroundColor: op.style.backgroundColor } })) }
   assert.notDeepEqual(deOverlapPlan(loose, plainSlate(), { apply: apply(plainSlate()) }).plan, loose)

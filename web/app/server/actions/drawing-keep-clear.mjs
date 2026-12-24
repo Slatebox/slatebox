@@ -198,14 +198,15 @@ export const onPageOf = (slate, node) => {
 
 /**
  * A piece of a design whose box reaches past its page (long names, a drawing that runs off the edge) is on that page all
- * the same: it is in the group of the page's background. Without this the page was moved out from under its headline.
+ * the same: it names that page (pageId), or is in the group of the page's background. Without this the page was moved out from under its headline.
  */
 function onItsPage(on, notes, nodes) {
   const options = new Map(nodes.map((node) => [idOf(node), node.options ?? node])), pages = new Map()
   for (const { id } of notes) { const o = options.get(id); if (o?.sbRole === 'background' && o.groupId && !pages.has(o.groupId)) pages.set(o.groupId, id) }
-  if (!pages.size) return on
+  const here = new Set(notes.map(({ id }) => id)), pageOf = (o) => (o?.pageId !== o?.id && here.has(o?.pageId) ? o.pageId : pages.get(o?.groupId))
+  if (!pages.size && !notes.some(({ id }) => pageOf(options.get(id)))) return on
   const out = new Map(on)
-  for (const { id } of notes) { const page = pages.get(options.get(id)?.groupId); if (page && page !== id) out.set(id, page) }
+  for (const { id } of notes) { const page = pageOf(options.get(id)); if (page && page !== id) out.set(id, page) }
   // what lies on such a piece goes with the page too
   for (const [id, host] of out) if (out.has(host)) out.set(id, out.get(host))
   return out
