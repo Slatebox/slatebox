@@ -283,7 +283,7 @@ once at start (`enterprise/live/config.mjs`).
 | `allowances.proMinutesPerMonth` | `300` | Slatebox Cloud: listening minutes a month for Slatebox Pro (0 turns it off) |
 | `allowances.businessMinutesPerSeatPerMonth` | `600` | Slatebox Cloud: listening minutes a month per Business seat, pooled for the team |
 | `allowances.afterCallWeight` | `0.25` | Slatebox Cloud: what one minute of an imported past meeting counts as |
-| `allowances.tryMinutes` | `0` | Slatebox Cloud: a free, email-confirmed account's one try of listening, once per account (never given back; 0, the default, keeps the try off, as Slatebox Cloud has it for now) |
+| `allowances.tryMinutes` | `0` | Slatebox Cloud: a free, email-confirmed account's one try of listening, once per account (never given back; 0 is the source default, so the try is off until an administrator sets it; Slatebox Cloud sets it to 10, giving a free account there one 10-minute try) |
 | `allowances.educationMinutesPerMonth` | `null` | Slatebox Cloud: listening minutes a month for a verified teacher or staff member, their own like Pro. `null` uses `proMinutesPerMonth` |
 | `dailyBudgetMicros` | `25000000` | Slatebox Cloud: what all listening and building may cost Slatebox in a day, in micro-dollars; once reached, no new session starts until the next day (0: none starts) |
 | `hold` | `'none'` | `'none'`, `'new-sessions'` (no new session starts) or `'all'` (running sessions also close at the end of their current minute) |
@@ -388,8 +388,8 @@ they cost is on the pricing page, not here.
   card. They are never a Business seat, and paid Pro wins for someone who has both.
 - **Free accounts** see an honest upgrade prompt instead of **Start listening**: "Listening to
   calls is part of Slatebox Pro and Business." An administrator can instead offer each free,
-  email-confirmed account one try (`allowances.tryMinutes` above 0; it is 0 on Slatebox Cloud for
-  now): its first minutes once per account, with no card. The dialog then says how many minutes
+  email-confirmed account one try (`allowances.tryMinutes` above 0; the source default is 0, and
+  Slatebox Cloud sets it to 10): its first minutes once per account, with no card. The dialog then says how many minutes
   of the try are left, and once it is used the upgrade prompt says so ("Your free listening
   minutes are used...") with the one action that works for them. A free account whose team's
   Business or whose free access for teachers and staff lapsed gets no try: it is told how to get
