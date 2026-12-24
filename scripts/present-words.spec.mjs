@@ -57,7 +57,8 @@ function settled(number) {
     let last = '', since = started
     const timer = setInterval(() => {
       const now = performance.now(), next = looks()
-      const says = document.body.innerText.match(/(\d+) *\/ *\d+/)?.[1]
+      // the player's own counter ("2 / 7"), never a fraction in a note
+      const says = [...document.querySelectorAll('div, span, h6, button')].filter((el) => !el.closest('.sb-live-stage')).map((el) => el.textContent.trim().match(/^(\d+) *\/ *\d+$/)?.[1]).find(Boolean)
       if (next !== last || says !== String(number)) { last = next; since = now }
       if (now - since > 1000) { clearInterval(timer); resolve() }
       else if (now - started > 30000) { clearInterval(timer); reject(new Error(`the player says step ${says}, not ${number}, or its stage never came to rest`)) }

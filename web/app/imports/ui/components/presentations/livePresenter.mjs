@@ -694,6 +694,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   /** Show `box` (a saved view) at once: a resume puts the camera back where the learner left it, on any screen. */
   async function look(box) {
     if (!box || !(box.width > 0) || !(box.height > 0)) return
+    // away from the step: a flight still on its way there ends here, it does not land (goTo)
+    flight?.abort()
     await camera.flyTo({ bbox: { x: box.x, y: box.y, width: box.width, height: box.height }, fill: 1, roll: 0 }, { arc: 'cut' })
   }
 

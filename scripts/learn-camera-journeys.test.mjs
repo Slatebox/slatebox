@@ -328,6 +328,15 @@ test('a stop reached by a flight that a change of size cut short takes answers, 
     await move
     assert.equal(s.steps.filter((e) => e.index === index && !e.flying).length, 1, 'it lands, once')
     assert.ok(answers() > 0, 'and its board takes answers')
+    // a saved view shown while the camera flies is a place of its own: the flight ends there and the stop does not land
+    await s.player.goTo(index - 1, { instant: true })
+    s.steps.length = 0
+    const other = s.player.goTo(index)
+    await new Promise((go) => setTimeout(go, 40))
+    await s.player.look({ x: 100, y: 100, width: 300, height: 200 })
+    await other
+    assert.equal(s.steps.filter((e) => !e.flying).length, 0, 'the view is not taken for the stop')
+    assert.equal(answers(), 0)
     s.player.destroy()
   } finally { globalThis.requestAnimationFrame = before.raf; globalThis.cancelAnimationFrame = before.caf }
 })
