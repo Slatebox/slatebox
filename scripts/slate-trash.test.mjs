@@ -377,7 +377,7 @@ test('the Trash page: Delete all up top with the count, a confirm that names it,
   // Restated (2026-12-24): the count leaves out slates being deleted, and the call carries a key of its own, so that the
   // same request sent again after a lost connection is answered once (behavior in trash-page.test.mjs)
   assert.match(page, /const actions = rows && rows\.length > 0 && left > 0 \?/, 'hidden when the trash is empty')
-  assert.match(page, /`Delete all \(\$\{left\}\)`/)
+  assert.match(page, /`Delete all \(\$\{left\.toLocaleString\('en-US'\)\}\)`/)
   assert.match(page, /variant="outlined" color="error"[^>]*onClick=\{\(\) => purgeAll\(\)\}/, 'the row button\'s destructive outline')
   assert.match(page, /title: `Delete \$\{slatesWord\(count\)\}\?`/)
   assert.match(page, /This cannot be undone\./)

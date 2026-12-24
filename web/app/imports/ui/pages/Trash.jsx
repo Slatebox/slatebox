@@ -85,7 +85,7 @@ export default function Trash() {
 
   const actions = rows && rows.length > 0 && left > 0 ? (
     <Button variant="outlined" color="error" onClick={() => purgeAll()} data-trash-empty="">
-      {`Delete all (${left})`}
+      {`Delete all (${left.toLocaleString('en-US')})`}
     </Button>
   ) : null
 
@@ -96,10 +96,11 @@ export default function Trash() {
         {text && <Typography sx={{ flex: '1 1 220px', minWidth: 0, overflowWrap: 'anywhere' }}>{text}</Typography>}
         {!deleting && note?.to && <Button component={RouterLink} to={note.to} variant="outlined">Open it</Button>}
         {!deleting && note?.again && (
-          <Button variant="contained" disableElevation onClick={() => start(() => (note.again === true ? trashPage.empty() : trashPage.remove(note.again)))}>Try again</Button>
+          <Button variant="contained" disableElevation onClick={() => start(() => (note.again.shareId ? trashPage.remove(note.again) : trashPage.empty(total || note.again.count)))}>Try again</Button>
         )}
       </Box>
-      {unread && !emptying && (
+      {/* the sentence above has its own Try again when the list couldn't be read after a deletion */}
+      {unread && !deleting && !(note?.again && !listed) && (
         <Box role="alert" sx={{ ...card, mb: 2 }}>
           <Typography color="error" sx={{ flex: '1 1 220px', minWidth: 0 }}>{unread}</Typography>
           <Button variant="outlined" onClick={() => trashPage.load()}>Try again</Button>

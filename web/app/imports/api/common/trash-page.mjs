@@ -8,8 +8,8 @@
 // The list is read again before anything of it is shown after a deletion, so a slate is only ever listed when the server
 // has it in the trash, whole.
 
-/** A count in words: "1 slate", "312 slates". */
-export const slatesWord = (n) => `${n} ${n === 1 ? 'slate' : 'slates'}`
+/** A count in words: "1 slate", "1,312 slates". */
+export const slatesWord = (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'slate' : 'slates'}`
 
 // The first call with a key is still running (sent again after a lost connection): asked again with the same key, never a
 // second deletion. Five a minute is what the server takes (server/trash/meteor.js), and each waits there for ten seconds.
@@ -26,15 +26,41 @@ export function deletingWords({ emptying, going }, { connected = true } = {}) {
   return emptying ? `Deleting ${what}. You can leave this page.` : `Deleting ${what}.`
 }
 
-/** How "Delete all" ended: { text, again }. purged, failed, more: the server's answers; listed: what the trash holds now. */
-export function emptiedWords({ purged, failed, more, reason, listed }) {
+/**
+ * How "Delete all" of count slates ended: { text, again }. purged, failed, more: the server's answers; reason: why a call
+ * was refused; listed: what the trash holds now, null when it could not be read. "Slatebox keeps trying" only of slates the
+ * server said it had begun: any other may be restored elsewhere, someone else's now, or untouched.
+ */
+export function emptiedWords({ count, purged, failed, more, reason, listed }) {
   const say = []
   if (purged) say.push(`${slatesWord(purged)} deleted.`)
   if (failed) say.push(`${slatesWord(failed)} could not be deleted yet. Slatebox keeps trying until ${failed === 1 ? 'it is' : 'they are'} gone.`)
-  const again = listed > 0 && (more || Boolean(reason))
-  if (again) say.push(`${slatesWord(listed)} could not be deleted and ${listed === 1 ? 'is' : 'are'} back in the list. ${reason || 'Too many failed one after another, so Slatebox stopped.'}`)
-  else if (!failed && (reason || !purged)) say.push(`${purged ? 'The others' : 'The slates'} are out of the trash. Slatebox finishes deleting them by itself.`)
+  const rest = Math.max(0, count - purged - failed)
+  const stopped = more || Boolean(reason)
+  const why = reason || 'Too many failed one after another, so Slatebox stopped.'
+  const others = `${purged || failed ? 'other ' : ''}${rest === 1 ? 'slate is' : purged || failed ? `${slatesWord(rest)} are` : 'slates are'}`
+  let again = false
+  if (listed === null) {
+    again = stopped && rest > 0
+    if (rest) say.push(`Slatebox could not confirm that the ${others} deleted.${stopped ? ` ${why}` : ''}`)
+  } else if (listed && stopped) {
+    again = true
+    say.push(`${slatesWord(listed)} could not be deleted and ${listed === 1 ? 'is' : 'are'} back in the list. ${why}`)
+  } else if (listed && rest) say.push(`${slatesWord(listed)} ${listed === 1 ? 'is' : 'are'} still in your trash.`)
+  else if (rest) say.push(`The ${others} no longer in your trash.${reason ? ` Slatebox could not confirm that ${rest === 1 ? 'it is' : 'they are'} deleted.` : ''}`)
   return { text: say.join(' '), again }
+}
+
+/** How Delete on one slate ended: { text, again }. failure: the refusal, or null; rows, total: the trash now, rows null when it could not be read. */
+function removedWords(row, failure, { rows, total }) {
+  if (!failure) return { text: `${row.name} is deleted.` }
+  if (rows?.some((one) => one.shareId === row.shareId)) return { text: `${row.name} could not be deleted and is back in the list. ${reasonOf(failure)}`, again: row }
+  // begun, here or by another deletion, and not finished (server/trash/core.mjs purge)
+  if (failure.error === 'being_deleted') return { text: `${row.name} is out of the trash. Slatebox finishes deleting it by itself.` }
+  // restored or deleted elsewhere, or someone else's now
+  if (failure.error === 'not_found' || failure.error === 'forbidden') return { text: `${row.name} is no longer in your trash.` }
+  if (!rows || total > rows.length) return { text: `Slatebox could not confirm that ${row.name} is deleted. ${reasonOf(failure)}`, again: row }
+  return { text: `${row.name} is no longer in your trash. Slatebox could not confirm that it is deleted.` }
 }
 
 // Why a call was refused, in a plain sentence. Meteor's rate limiter names the wait in details.timeToReset.
@@ -55,10 +81,15 @@ export function createTrashPage({ call, newKey, wait = (ms) => new Promise((reso
     listeners.forEach((fn) => fn())
   }
 
+  // Shows how a deletion ended: words() by what the trash holds. When that could not be read, it is said again once it is.
+  const tell = (words) => ({ ...words(), ...(!state.rows && { reread: words }) })
+
   // Reads the list. Read again meanwhile, only the newest answer counts, and both wait for it.
   function load() {
     const read = call('trash.list', {}).then(({ slates = [], total }) => {
-      if (read === newest) set({ rows: slates, total: Number.isInteger(total) ? total : slates.length, unread: '' })
+      if (read !== newest) return
+      set({ rows: slates, total: Number.isInteger(total) ? total : slates.length, unread: '' })
+      if (state.note?.reread) set({ note: state.note.reread() })
     }, (error) => {
       // a list from before a deletion is not shown again
       if (read === newest) set({ unread: error.reason || 'The trash could not be read.', ...((state.emptying || state.going.length) && { rows: null, total: 0 }) })
@@ -119,27 +150,27 @@ export function createTrashPage({ call, newKey, wait = (ms) => new Promise((reso
       }
       if (state.userId !== userId) return // someone else is signed in now
       await load()
-      set({ emptying: null, note: emptiedWords({ ...end, listed: state.total }) })
+      const words = () => {
+        const listed = state.rows ? state.total : null
+        const { text, again } = emptiedWords({ ...end, count, listed })
+        return { text, again: again && { count: listed ?? count } }
+      }
+      set({ emptying: null, note: tell(words) })
     },
     /** One slate, for good. The person agreed to it. */
     async remove(row) {
       if (state.going.some((one) => one.shareId === row.shareId)) return
       const { userId } = state
       set({ going: [...state.going, row], note: null })
-      let reason = null
+      let failure = null
       try {
         await once('trash.purge', { shareId: row.shareId })
       } catch (error) {
-        reason = reasonOf(error)
+        failure = error
       }
       if (state.userId !== userId) return
       await load()
-      const back = (state.rows || []).some((one) => one.shareId === row.shareId)
-      const note = reason === null
-        ? { text: `${row.name} is deleted.` }
-        : back
-          ? { text: `${row.name} could not be deleted and is back in the list. ${reason}`, again: row }
-          : { text: `${row.name} is out of the trash. Slatebox finishes deleting it by itself.` }
+      const note = tell(() => removedWords(row, failure, state))
       set({ going: state.going.filter((one) => one.shareId !== row.shareId), note })
     },
     async restore(row) {
