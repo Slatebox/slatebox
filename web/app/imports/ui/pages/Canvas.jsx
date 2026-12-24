@@ -239,6 +239,7 @@ import { startWait, wasMadeHere } from '../../api/client/startWait'
 import { restoredSince } from '../../api/client/replaceSlate.mjs'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { guestByLink, openWithGuest } from '../../api/client/guest-by-link.mjs'
+import { onceHandedOver } from '../../api/client/coming-over.mjs'
 import { useMayStartGuest } from '../../api/client/signOut'
 import { DATA_MS } from '../../api/common/start-wait.mjs'
 import useMinimapWhenNeeded, { useMapOffDesigns } from '../common/useMinimapWhenNeeded'
@@ -1617,6 +1618,9 @@ export default function Canvas() {
     })
   }
 
+  // What this person may have of the slate, as the server says now
+  const openNow = () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id }))
+
   const mayManageNow = () => Boolean(
     Meteor.userId() &&
       !phoneViewRef.current &&
@@ -1637,6 +1641,9 @@ export default function Canvas() {
       let getSlate = await startWait('open', () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({
         shareId: id,
       })), opening)
+      if (!active) return
+      // (a guest who just signed in: their slate may have been asked for before it was the account's)
+      getSlate = await startWait('open', () => onceHandedOver(askedAt.current, getSlate, openNow), opening)
       if (!active) return
       setOpenStalled(false)
       settleName(id, getSlate)
@@ -1848,7 +1855,7 @@ export default function Canvas() {
         ...visitor.current })
       rememberSaved(id, slate.current)
     },
-    look: () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id })),
+    look: async () => { const since = Date.now(); return onceHandedOver(since, await openNow(), openNow) },
     mayWrite: () => !checkCopy.current && !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly,
     tell: (what, entries, more) => setGlobalMessage(unsavedNotice(what, { key: id, entries, ...more, ...noticeWays })),
     // someone who only viewed or commented: the server opens nothing for them now (or it is in the trash)
@@ -2206,7 +2213,8 @@ export default function Canvas() {
     let active = true
     const timer = setTimeout(async () => {
       let found
-      try { found = await Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id })) } catch { return }
+      const since = Date.now()
+      try { found = await onceHandedOver(since, await openNow(), openNow) } catch { return }
       if (!active || found?.slateBase) return
       await wordsKept(id)
       if (active) leaveWithoutAccess()

@@ -13,6 +13,7 @@ import { ServiceConfiguration } from 'meteor/service-configuration'
 import { Tracker } from 'meteor/tracker'
 import './microsoft-signin'
 import { handOverGuest, sessionToHandOver } from './guest-handover'
+import { comingOver } from './coming-over.mjs'
 import { isMember } from '../common/account-kind.mjs'
 import { PROVIDERS, SOCIAL_SERVICES, chooseLoginStyle, inAppBrowser, SERVED_WAIT_MS, isSocialService, rememberSocialStart, shownProviders, socialErrorText, socialStartPending, takeSocialStart } from '../common/social-signin.mjs'
 import { placeForProvider } from '../common/signin-place.mjs'
@@ -113,9 +114,12 @@ export function startSocialSignIn(provider, { next = '/', phone = false, onError
 Accounts.onLogin(({ type } = {}) => {
   if (!isSocialService(type)) return
   const started = takeSocialStart(storage())
+  // (a page that asks for their slate before this is over asks again after it: coming-over.mjs)
+  const over = started?.guestToken ? comingOver() : () => {}
   // a synchronous tracker (a tracker reads nothing after an await); the hand-over runs once it has stopped
   Tracker.autorun((computation) => {
     const user = Meteor.user()
+    if (!Meteor.userId() || user?.isAnonymous) over() // signed out meanwhile, or a guest still: nothing comes
     // wait for the account and its guest flag: it can arrive after the rest of the account (account-kind.mjs),
     // and an account whose flag is not here yet is not a guest either
     if (!user || typeof user.isAnonymous !== 'boolean') return
@@ -123,7 +127,7 @@ Accounts.onLogin(({ type } = {}) => {
     if (!isMember(user)) return
     rememberSignedIn(globalThis.localStorage)
     const handOver = started?.guestToken ? handOverGuest(started.guestToken) : Promise.resolve(null)
-    handOver.then((text) => report({ ok: true, service: type, next: started?.next || null, text, severity: 'success' }))
+    handOver.finally(over).then((text) => report({ ok: true, service: type, next: started?.next || null, text, severity: 'success' }))
   })
 })
 

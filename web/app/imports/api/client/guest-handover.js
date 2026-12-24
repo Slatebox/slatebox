@@ -6,6 +6,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import CONSTANTS from '../common/constants'
+import { comingOver } from './coming-over.mjs'
 import { deviceSlates } from './offlineDevice'
 import { isMember } from '../common/account-kind.mjs'
 import { handedOverText } from '../common/guest-handover.mjs'
@@ -20,6 +21,7 @@ export function sessionToHandOver() {
 /** After the sign-in: bring the guest's slates. Answers the words to show, or null. Never throws. */
 export async function handOverGuest(token) {
   if (!token) return null
+  const over = comingOver() // (a page that asks for their slate meanwhile asks again after it)
   try {
     const result = await Meteor.callAsync(CONSTANTS.methods.users.handOverGuest, token)
     // The guest's changes on this device that wait to be saved go along (offline-slates.mjs), to their own slates and to
@@ -28,5 +30,7 @@ export async function handOverGuest(token) {
     return handedOverText(result?.moved)
   } catch {
     return null
+  } finally {
+    over()
   }
 }
