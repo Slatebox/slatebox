@@ -972,3 +972,23 @@ test('course rates start at the reminder slot for each group and exclude cancell
     mail:{eligible:2,mature:1,completed:1}, control:{eligible:2,mature:2,completed:1},
   })
 })
+
+test('each badge preview is animated and has a distinct illustration even with the badge and heading cropped out', async () => {
+  const { createRequire } = await import('node:module')
+  const { fileURLToPath } = await import('node:url')
+  const { createHash } = await import('node:crypto')
+  const { LIBRARY_COURSES } = await import('../web/app/imports/api/common/learn/library-courses/index.mjs')
+  const sharp = createRequire(new URL('../web/app/package.json',import.meta.url))('sharp')
+  const illustrations = new Set()
+  for (const {slug} of LIBRARY_COURSES) {
+    const file = fileURLToPath(new URL('../web/app/public/tips/finish-'+slug+'.gif',import.meta.url))
+    const info = await sharp(file,{animated:true}).metadata()
+    assert(info.format==='gif' && info.pages>=6 && info.width===720 && info.pageHeight===332,slug)
+    const digest = async page => createHash('sha256').update(await sharp(file,{page})
+      .extract({left:0,top:138,width:380,height:174}).resize(190).removeAlpha().raw().toBuffer()).digest('hex')
+    const first=await digest(0), last=await digest(info.pages-1)
+    assert.notEqual(first,last,slug+' should show the skill in motion')
+    assert(!illustrations.has(last),slug+' needs its own illustration')
+    illustrations.add(last)
+  }
+})

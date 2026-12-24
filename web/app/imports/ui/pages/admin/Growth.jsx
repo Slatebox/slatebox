@@ -212,7 +212,7 @@ function TipSeries({ report, weeks }) {
     </Box>
     <Typography variant="caption" color="text.secondary">
       Opens and clicks count once per email within seven days. Image proxies and link scanners can inflate both. Acceptance does not confirm delivery. A return is a signed-in recipient following the link within a week.
-      Goals count once for the latest tip within seven days, even without a click.
+      Goals count once within seven days, even without a click. Finishing a course counts toward its reminder. Other goals count toward the latest tip.
     </Typography>
     <Typography variant="h6" sx={{mt:3}}>Feature combinations</Typography>
     <Typography variant="body2" sx={{mb:1}}>Ordered by week sent (UTC). Each row uses its lead feature’s goal. Compare similar audiences and positions in the series.</Typography>

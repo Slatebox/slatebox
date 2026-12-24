@@ -90,7 +90,7 @@ export function renderReminder({ course, done, link, metric, remove, address, pr
 <div style="display:none;max-height:0;overflow:hidden">${escape(award)}. Your place is saved.</div>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:16px 8px">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fffef8;border-radius:18px">
-<tr><td bgcolor="#163e33" style="padding:22px 24px 30px;border-radius:18px 18px 0 0;color:white">
+<tr><td bgcolor="#223e32" style="padding:22px 24px 30px;border-radius:18px 18px 0 0;color:white">
 <span style="float:right;color:#ffda95;font:italic 16px/30px Georgia,serif">${tagline}</span>
 <img src="${assets}/brand/email-logo.png" alt="Slatebox" width="120" height="30" style="display:block">
 <h1 style="font:normal 36px/1.1 Georgia,serif;margin:28px 0 10px">${heading}</h1>
@@ -101,7 +101,7 @@ ${progress ? `<table role="presentation" width="100%" cellspacing="0" cellpaddin
 <a href="${url}"><img width="552" style="width:100%;height:auto;display:block;border:0;border-radius:12px" alt="Preview of the ${escape(course.badge)} badge" src="${assets}/tips/finish-${course.slug}.gif"></a>
 <h2 style="font:700 23px/1.2 Arial,sans-serif;margin:20px 0 8px">${escape(award)}</h2>
 <p style="margin:0">${escape(course.how)}</p><p>${standard}</p><p>${display} ${compliance}</p>
-<a href="${url}" style="color:#11594b;font-weight:bold">Continue ${escape(course.title)} →</a>
+<a href="${url}" style="color:#11594b;font-weight:bold">Continue ${escape(course.title)}&nbsp;→</a>
 </td></tr></table>
 <p style="max-width:510px;margin:18px 0 0;color:#435e55;font:14px/20px Arial,sans-serif">${caption}</p>
 <a href="${stop}" style="display:inline-block;padding:12px;color:#174d40;text-decoration:underline;font:bold 16px/22px Arial,sans-serif">Unsubscribe from tips</a>
