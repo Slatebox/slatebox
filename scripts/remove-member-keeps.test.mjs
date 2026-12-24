@@ -1,0 +1,187 @@
+// Removing someone from a team never deletes their Slatebox account (1224): an account belongs to its person, also one
+// they had long before the invitation. Without another team they end as someone who never had one; only the slates they
+// own in this team go. A school-made student account is the one exception, as before. The real server methods
+// (organizations.removalPreview, organizations.removeMember) run over the database the stubs give (in memory, or a real
+// MongoDB for the throwaway-database run), and every collection is counted before and after.
+// Run: node --import ./scripts/one-engine.mjs --test scripts/remove-member-keeps.test.mjs
+import assert from 'node:assert/strict'
+import test, { beforeEach } from 'node:test'
+import { meteor } from './meteor-stubs.mjs'
+
+const calls = []
+const record = (name) => async (...args) => { calls.push([name, args[0]]) }
+// what removal reaches outside the team's own rows (each has tests of its own): recorded, so what ran is known
+meteor.mock('server/methods/business', { membersChanged: (orgId) => { calls.push(['membersChanged', orgId]) } })
+meteor.mock('server/profile/meteor', { removePersonalData: record('removePersonalData') })
+meteor.mock('server/audit/recorder', { audit: { record: async () => {} } })
+meteor.mock('server/audit/meteor', { personLabel: () => 'Person' })
+meteor.mock('server/integrations/meteor', { removeIntegrationsOfAccount: record('removeIntegrationsOfAccount') })
+meteor.mock('server/methods/account-rows', { removeAccountRows: record('removeAccountRows') })
+meteor.mock('server/growth/meteor', { forgetGrowthOf: record('forgetGrowthOf') })
+meteor.mock('server/upload-removal', { releaseUploadsOfSlates: async () => {}, removeUploadsOfAccount: async (user) => { calls.push(['removeUploadsOfAccount', user?._id]) } })
+meteor.mock('server/agents/suggestions-removal', { removeSuggestionsOfSlates: async () => {}, removeSuggestionsOfSlateIds: async () => {} })
+meteor.mock('server/projects/meteor', { projectsCore: { personLeftTeam: record('personLeftTeam'), personGone: record('personGone'), teamAskedAgain: async () => {}, adminAskedAgain: async () => {} } })
+meteor.mock('server/trash/meteor', { purgeTrashOf: record('purgeTrashOf'), handOverTrash: async (orgId, memberId) => { calls.push(['handOverTrash', memberId]) } })
+// a teacher on the student's roster removes them (roster/staff-reach.mjs has tests of its own)
+meteor.mock('server/roster/staff-reach-meteor', { staffReach: { slateRight: async () => true }, slateAdminOf: async () => false })
+await import('../web/app/server/methods/team-member-slates.js')
+const { resolveSlateRole } = await import('../web/app/server/methods/slate-role.mjs')
+
+const { db } = meteor
+const as = (userId) => (name, ...args) => meteor.call(name, { userId }, ...args)
+const team = (orgId, more = {}) => ({ orgId, owner: false, via: 'invite', ...more })
+const person = (_id, orgId, teams, more = {}) => ({ _id, orgId, isOrgOwner: false, ...(teams && { teams }), profile: { firstName: _id, lastName: 'Lee' }, emails: [{ address: `${_id}@example.com`, verified: true }], services: { password: { bcrypt: 'a hash' } }, createdAt: new Date('2025-01-01'), ...more })
+
+// Every kind of member, and whether their account stays now.
+const KINDS = {
+  only: person('only', 'A', [team('A')]), // one team: the account they had before the invitation stays
+  legacy: person('legacy', 'A'), // from before accounts listed their teams
+  several: person('several', 'A', [team('A'), team('B')]),
+  elsewhere: person('elsewhere', 'B', [team('A'), team('B')]), // their current team is the other one
+  offHere: person('offHere', null, [team('A', { disabled: true })]), // this team turned them off
+  offThere: person('offThere', 'A', [team('A'), team('B', { disabled: true })]), // the other team turned them off
+  student: person('student', 'A', [team('A')], { classroom: { student: true } }), // a school-made student account
+  // invited by this team, never accepted: the account the invitation made, nobody ever got into it
+  invited: person('invited', 'A', null, { emails: [{ address: 'invited@example.com', verified: false }], services: { password: { enroll: { token: 'x' } } }, teamEnrollmentSentAt: new Date() }),
+  notYet: person('notYet', 'A', null, { emails: [], services: {} }), // added to the team with no address yet ('not invited yet')
+  // made by the company's directory (SCIM), never signed in
+  directoryNever: person('directoryNever', 'A', null, { emails: [{ address: 'dn@example.com', verified: false }], services: {}, scim: { orgId: 'A', externalId: 'e1' } }),
+  // made by the directory, signed in with the team's SSO, then turned off by it (SCIM, no other team: the whole account)
+  directoryOff: person('directoryOff', 'A', null, { emails: [{ address: 'do@example.com', verified: false }], services: { sso: { issuer: 'sso:conn-1', subject: 'sub-1' } }, isDisabled: true, disabledBy: 'scim', disabledAt: new Date(), scim: { orgId: 'A', externalId: 'e2' } }),
+}
+const NEVER_ACCEPTED = ['invited', 'notYet', 'directoryNever']
+const KEPT = ['only', 'legacy', 'several', 'elsewhere', 'offHere', 'offThere', 'directoryOff']
+const COLLECTIONS = ['users', 'slates', 'slateApiTokens', 'slateSnapshots', 'permissions']
+const counts = async () => Object.fromEntries(await Promise.all(COLLECTIONS.map(async (name) => [name, (await db[name].find({}).toArray()).length])))
+const said = (a, b) => COLLECTIONS.map((name) => `${name} ${a[name]}${a[name] === b[name] ? '' : `→${b[name]}`}`).join(', ')
+
+beforeEach(async () => {
+  calls.length = 0
+  for (const name of COLLECTIONS) await db[name].deleteMany({})
+  await db.users.insertMany([
+    person('owner', 'A', [team('A', { owner: true })], { isOrgOwner: true }),
+    person('manager', 'A', [team('A')]),
+    ...Object.values(KINDS).map((doc) => structuredClone(doc)),
+  ])
+  await db.permissions.insertMany([
+    { _id: 'p-owner', userId: 'owner', orgId: 'A', claimId: 'admin' },
+    { _id: 'p-manager', userId: 'manager', orgId: 'A', claimId: 'canRemoveUsers' },
+  ])
+  for (const id of Object.keys(KINDS)) {
+    await db.slates.insertMany([
+      { _id: `${id}-team`, userId: id, orgId: 'A', options: { name: 'In the team' } },
+      { _id: `${id}-own`, userId: id, orgId: null, options: { name: 'Their own, from before' } },
+      { _id: `${id}-other`, userId: id, orgId: 'B', options: { name: 'In another team' } },
+    ])
+    await db.slateApiTokens.insertMany([
+      { _id: `${id}-tok-A`, userId: id, orgId: 'A', revokedAt: null },
+      { _id: `${id}-tok-own`, userId: id, orgId: null, revokedAt: null },
+    ])
+    await db.slateSnapshots.insertMany([
+      { _id: `${id}-snap-team`, userId: id, slateId: `${id}-team` },
+      { _id: `${id}-snap-own`, userId: id, slateId: `${id}-own` },
+    ])
+  }
+})
+
+test('removing a member never deletes their account: every kind, the preview and the removal agree, counted before and after', async () => {
+  for (const id of KEPT) {
+    calls.length = 0
+    const preview = await as('manager')('organizations.removalPreview', id)
+    assert.deepEqual(preview, { slateCount: 1, account: 'kept' }, id)
+    const before = await counts()
+    assert.equal(await as('manager')('organizations.removeMember', id, { slateCount: 1, account: 'kept' }), 1, id)
+    const after = await counts()
+    console.log(`COUNTS ${id} | ${said(before, after)}`)
+    const left = await db.users.findOne({ _id: id })
+    assert.ok(left, `${id}: the account stays`)
+    assert.deepEqual([after.users, after.slates, after.slateSnapshots], [before.users, before.slates - 1, before.slateSnapshots - 1], `${id}: only their slate in the team and its snapshot go`)
+    assert.equal(await db.slates.findOne({ _id: `${id}-team` }), null)
+    for (const slate of [`${id}-own`, `${id}-other`]) assert.ok(await db.slates.findOne({ _id: slate }), `${id}: ${slate} stays`)
+    // out of this team, in no way still in it
+    assert.equal((left.teams || []).some((m) => m.orgId === 'A'), false, `${id}: no membership of the team`)
+    assert.notEqual(left.orgId, 'A', `${id}: not their current team`)
+    // the team's tokens act no more; their own do
+    assert.ok((await db.slateApiTokens.findOne({ _id: `${id}-tok-A` })).revokedAt, `${id}: the team's token is revoked`)
+    assert.equal((await db.slateApiTokens.findOne({ _id: `${id}-tok-own` })).revokedAt, null, `${id}: their own token works`)
+    // nothing of the account's own goes
+    for (const name of ['removeAccountRows', 'removePersonalData', 'removeIntegrationsOfAccount', 'purgeTrashOf', 'personGone', 'forgetGrowthOf', 'removeUploadsOfAccount']) {
+      assert.equal(calls.some(([called, who]) => called === name && who === id), false, `${id}: ${name}`)
+    }
+    for (const name of ['personLeftTeam', 'handOverTrash']) assert.ok(calls.some(([called, who]) => called === name && who === id), `${id}: ${name}`)
+    assert.ok(calls.some(([called, orgId]) => called === 'membersChanged' && orgId === 'A'), `${id}: the seat count is told`)
+    // and a slate of their own opens for them as before
+    const own = await db.slates.findOne({ _id: `${id}-own` })
+    assert.equal(resolveSlateRole(own, left, false, [], undefined), 'EDIT', `${id}: their own slate opens for them`)
+  }
+})
+
+test('with no other team they end as someone who never had one: no current team, not an owner, no memberships', async () => {
+  for (const id of ['only', 'legacy', 'offHere']) {
+    await as('manager')('organizations.removeMember', id)
+    const left = await db.users.findOne({ _id: id })
+    assert.equal(left.orgId, undefined, id)
+    assert.equal(left.isOrgOwner, undefined, id)
+    assert.deepEqual((left.teams || []).filter((m) => !m.disabled), [], id)
+    assert.deepEqual(left.profile, KINDS[id].profile, `${id}: their name stays`)
+    assert.deepEqual(left.emails, KINDS[id].emails, `${id}: their address stays, so they sign in as before`)
+  }
+  // in another team: that one is their current team now
+  await as('manager')('organizations.removeMember', 'several')
+  assert.equal((await db.users.findOne({ _id: 'several' })).orgId, 'B')
+})
+
+test('a school-made student account is still deleted with its removal, and the preview says so', async () => {
+  assert.deepEqual(await as('manager')('organizations.removalPreview', 'student'), { slateCount: 1, account: 'deleted' })
+  const before = await counts()
+  await as('manager')('organizations.removeMember', 'student', { slateCount: 1, account: 'deleted' })
+  console.log(`COUNTS student | ${said(before, await counts())}`)
+  assert.equal(await db.users.findOne({ _id: 'student' }), null)
+  for (const name of ['removeAccountRows', 'removePersonalData', 'personGone', 'purgeTrashOf']) assert.ok(calls.some(([called, who]) => called === name && who === 'student'), name)
+})
+
+test('an older open page that still says the account is deleted: the removal goes through, as kept', async () => {
+  const before = await counts()
+  assert.equal(await as('manager')('organizations.removeMember', 'only', { slateCount: 1, account: 'deleted' }), 1)
+  assert.ok(await db.users.findOne({ _id: 'only' }), 'kept, not deleted')
+  assert.equal((await counts()).users, before.users)
+  assert.equal(calls.some(([called]) => called === 'removeAccountRows'), false)
+})
+
+test('the rule in the code: only a student account or an invitation never accepted goes; the kept way runs for everyone else', async () => {
+  const { readFileSync } = await import('node:fs')
+  const code = readFileSync(new URL('../web/app/server/methods/team-member-slates.js', import.meta.url), 'utf8')
+  assert.match(code, /const accountAfter = \(person\) => \(person && !isStudentAccount\(person\) && everUsed\(person\) \? 'kept' : 'deleted'\)/)
+  assert.match(code, /const keepsAccount = accountAfter\(removed\) === 'kept'/)
+  assert.doesNotMatch(code, /keepsAccountWithout/)
+})
+
+test('an invitation never accepted (the account the team made, nobody ever got into it): deleted as before, and the preview says so', async () => {
+  for (const id of NEVER_ACCEPTED) {
+    calls.length = 0
+    assert.deepEqual(await as('manager')('organizations.removalPreview', id), { slateCount: 1, account: 'deleted' }, id)
+    const before = await counts()
+    await as('manager')('organizations.removeMember', id)
+    console.log(`COUNTS ${id} | ${said(before, await counts())}`)
+    assert.equal(await db.users.findOne({ _id: id }), null, id)
+    assert.ok(calls.some(([called, who]) => called === 'removeAccountRows' && who === id), id)
+  }
+})
+
+test('a directory account turned off by this team, in no other team: kept, out of the team, and turned on again (theirs, as one that never had a team)', async () => {
+  await as('manager')('organizations.removeMember', 'directoryOff')
+  const left = await db.users.findOne({ _id: 'directoryOff' })
+  assert.ok(left)
+  assert.equal(left.orgId, undefined)
+  assert.equal(left.isDisabled, undefined)
+  assert.equal(left.disabledBy, undefined)
+  assert.deepEqual(left.services.sso, { issuer: 'sso:conn-1', subject: 'sub-1' }, 'its sign-in is kept')
+  // one turned off by something else stays off
+  await db.users.insertOne(person('offOther', 'A', [team('A')], { isDisabled: true, disabledBy: 'someone' }))
+  await as('manager')('organizations.removeMember', 'offOther')
+  assert.equal((await db.users.findOne({ _id: 'offOther' })).isDisabled, true)
+  // one in another team too is not turned on by this team's removal
+  await db.users.insertOne(person('offBoth', 'A', [team('A'), team('B')], { isDisabled: true, disabledBy: 'scim' }))
+  await as('manager')('organizations.removeMember', 'offBoth')
+  assert.equal((await db.users.findOne({ _id: 'offBoth' })).isDisabled, true)
+})

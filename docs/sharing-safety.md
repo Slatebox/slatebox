@@ -69,9 +69,11 @@ away, and never makes a new slate there. Open **Trash** in the side menu:
 After 30 days a slate in the trash is deleted for good (an hourly job). Deleting an account or a team empties
 its trash at once.
 
-**Removing a member from a team** deletes the slates they own in that team at once, not through the trash. If
-they are in no other team, it permanently deletes their Slatebox account too, and their trash goes with it. The
-dialog says how many slates go and whether the account is kept or deleted before you confirm. If that changes
+**Removing a member from a team** deletes the slates they own in that team at once, not through the trash. Their
+Slatebox account stays, and so do the slates they made outside the team; the team's slates in their trash go to
+the team's owner. (A student account a school made, and an account made by an invitation that was never accepted,
+are deleted with the removal.) The dialog says how many slates go and what becomes of the account before you
+confirm. If that changes
 while the dialog is open and more would be deleted, nothing is removed and the dialog asks you again. A removal
 can't be undone.
 

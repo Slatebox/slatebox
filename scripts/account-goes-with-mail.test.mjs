@@ -31,7 +31,8 @@ const left = async (name) => (await db[name].find({}).toArray()).map((row) => ro
 
 const WAYS = {
   'their own delete': { more: {}, go: () => meteor.call('users.delete', { userId: 'sam', connection }) },
-  'an admin removes them': { more: { orgId: 'team1', teams: [team] }, go: () => meteor.call('organizations.removeMember', { userId: 'boss' }, 'sam') },
+  // (removing someone from a team deletes only an account the invitation made that nobody ever got into, 1224)
+  'an admin removes an invitation never accepted': { more: { orgId: 'team1', teams: [team], emails: [{ address: 'Sam@Example.com', verified: false }, { address: 'sam@work.example', verified: false }] }, go: () => meteor.call('organizations.removeMember', { userId: 'boss' }, 'sam') },
   'their team is deleted': { more: { orgId: 'team1', isOrgOwner: true, teams: [{ ...team, owner: true }] }, alone: true, go: () => meteor.call('organizations.delete', { userId: 'sam', connection }) },
 }
 
@@ -91,14 +92,15 @@ for (const how of [undefined, { chatStays: true }]) {
   })
 }
 
-test('a member who is in another team too keeps their account, and everything kept for it', async () => {
-  const way = WAYS['an admin removes them']
-  await world({ more: { orgId: 'team1', teams: [team, { orgId: 'team2' }] } })
-  await way.go()
-  assert.ok(await db.users.findOne({ _id: 'sam' }))
-  assert.equal((await left('outboundMail')).length, 6)
-  assert.deepEqual([await left('growthPeople'), await left('personalizedTips')], [['other', 'sam', 'sams-guest'], ['other', 'sam']])
-})
+for (const [what, teams] of [['in another team too', [team, { orgId: 'team2' }]], ['in this team only', [team]]]) {
+  test(`a member ${what} keeps their account, and everything kept for it`, async () => {
+    await world({ more: { orgId: 'team1', teams } })
+    await meteor.call('organizations.removeMember', { userId: 'boss' }, 'sam')
+    assert.ok(await db.users.findOne({ _id: 'sam' }))
+    assert.equal((await left('outboundMail')).length, 6)
+    assert.deepEqual([await left('growthPeople'), await left('personalizedTips')], [['other', 'sam', 'sams-guest'], ['other', 'sam']])
+  })
+}
 
 test('a student removed by the roster, and an empty account merged away: both steps, while the account can still be read', () => {
   const read = (path) => readFileSync(new URL(`../web/app/server/${path}`, import.meta.url), 'utf8')

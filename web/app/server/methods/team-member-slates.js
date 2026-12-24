@@ -25,15 +25,19 @@ import { keepPublishedDecks } from './published-deck-meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
-import { keepsAccountWithout, leaveUpdate, ownerSelector } from '../teams/memberships.mjs'
+import { leaveUpdate, ownerSelector } from '../teams/memberships.mjs'
 import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
+import { hasCredentials } from '../sso/accounts.mjs'
+import { DISABLED_BY_SCIM, enableModifier } from '../scim/deprovision.mjs'
 
 // A team member with canRemoveUsers removes another member: the slates that member owns in the
 // team, then the account, in one call. Never the owner, never yourself, and an admin only by an
-// admin (server/team-guard.mjs). The browser has no remove rule for accounts. A member who is in
-// other teams too (server/teams) keeps their account: only this team's membership, roles and their
-// slates in it go. The dialog says which before anyone confirms: organizations.removalPreview answers
-// from the same check, the same slates and the same account rule as the removal below. The dialog sends
+// admin (server/team-guard.mjs). The browser has no remove rule for accounts. An account belongs to its person:
+// removing them takes this team's membership, roles and their slates in it, never the account, whether or not they
+// are in another team (with none, they end as someone who never had one). Only a school-made student account goes
+// with its removal (isStudentAccount), and so does one the team made by inviting someone who never got into it (an
+// invitation never accepted: everUsed), as before. The dialog says which before anyone confirms: organizations.removalPreview
+// answers from the same check, the same slates and the same account rule as the removal below. The dialog sends
 // back what it showed, and a removal that would now take more is refused before anything goes.
 
 // The team the caller may remove this member from; throws the refusal when they may not. shownTeamId: the
@@ -56,7 +60,14 @@ async function removalTeam(callerId, memberId, shownTeamId) {
 const slatesOf = (memberId, orgId) => ({ userId: memberId, orgId, heldOwnerId: { $exists: false } })
 // in the team, a membership it turned off included
 const memberOf = (memberId, orgId) => ({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })
-const accountAfter = (person, orgId) => (keepsAccountWithout(person, orgId) ? 'kept' : 'deleted')
+// Whether anyone ever got into the account: a password, a saved session, an address they confirmed, or a sign-in
+// service (SSO, Google...). An account the team made by inviting someone who never accepted has none of them.
+const everUsed = (person) => hasCredentials(person) || (person?.emails || []).some((entry) => entry?.verified === true) ||
+  Object.keys(person?.services || {}).some((name) => !['password', 'email', 'resume'].includes(name))
+// the account stays, except a school-made student account (roster/student-removal.mjs) and an invitation never accepted
+const accountAfter = (person) => (person && !isStudentAccount(person) && everUsed(person) ? 'kept' : 'deleted')
+// what the account rule reads (services: never sent anywhere)
+const ACCOUNT_FIELDS = { orgId: 1, isOrgOwner: 1, teams: 1, classroom: 1, emails: 1, services: 1, disabledBy: 1 }
 // what the dialog showed, sent back with the confirmation
 const SHOWN = { teamId: Match.Maybe(String), slateCount: Match.Integer, account: Match.OneOf('kept', 'deleted') }
 
@@ -67,11 +78,11 @@ Meteor.methods({
     check(memberId, String)
     check(teamId, Match.Maybe(String))
     const orgId = await removalTeam(this.userId, memberId, teamId)
-    const person = await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+    const person = await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: ACCOUNT_FIELDS })
     if (!person) throw new Meteor.Error('remove-denied', 'Choose a member of your team.')
     return {
       slateCount: await Slates.find(slatesOf(memberId, orgId)).countAsync(),
-      account: accountAfter(person, orgId),
+      account: accountAfter(person),
     }
   },
   // Whether someone is (still) in the team, a membership it turned off included: what the Remove dialog asks when the
@@ -95,10 +106,11 @@ Meteor.methods({
     if (!(await staffReach.slateRight(this.userId, { _id: `member ${memberId}`, userId: memberId, projectId: null }))) throw new Meteor.Error('not-authorized', 'Only a teacher on this student\'s school roster can remove them.')
     const owned = await Slates.find(slatesOf(memberId, orgId), { fields: { _id: 1, shareId: 1, 'options.name': 1 } }).fetchAsync()
     const ids = owned.map(slate => slate._id)
-    // in the team, a membership it turned off included; in another team too, the account stays
-    const removed = await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: { profile: 1, emails: 1, createdAt: 1, orgId: 1, isOrgOwner: 1, teams: 1, classroom: 1 } })
-    const keepsAccount = keepsAccountWithout(removed, orgId)
-    if (removalGrew(shown, { slateCount: ids.length, account: accountAfter(removed, orgId) })) throw new Meteor.Error('removal-changed', 'What is deleted with them has changed. Nothing was removed. Check it again.')
+    // in the team, a membership it turned off included; the account stays unless a school made it for a student
+    const removed = await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: { profile: 1, createdAt: 1, ...ACCOUNT_FIELDS } })
+    const keepsAccount = accountAfter(removed) === 'kept'
+    // a page that still says the account is deleted (from before) goes ahead: what goes now is less (removalGrew)
+    if (removalGrew(shown, { slateCount: ids.length, account: accountAfter(removed) })) throw new Meteor.Error('removal-changed', 'What is deleted with them has changed. Nothing was removed. Check it again.')
     // a student's account: what they touched of others' says so first, with no name (roster/student-marks.mjs)
     if (isStudentAccount(removed)) await markTouchedBy(memberId)
     // first of all: a removal that stops part way leaves nothing for a school's roster to give back
@@ -135,6 +147,8 @@ Meteor.methods({
       await namedAccess.membershipEnded(memberId, orgId, ENDED.removed)
       // (only now are they out of the team: what they still have open of its projects asks again)
       await projectsCore.teamAskedAgain(orgId)
+      // in no team now: an account this team's directory turned off (SCIM) is theirs again, as one that never had a team
+      if (!leave.next && removed.disabledBy === DISABLED_BY_SCIM) await Meteor.users.rawCollection().updateOne({ _id: memberId, disabledBy: DISABLED_BY_SCIM }, enableModifier())
       membersChanged(orgId)
       return ids.length
     }
@@ -152,7 +166,7 @@ Meteor.methods({
     await removeAccountRows(memberId, { chatStays: true })
     // what the growth funnel and the tips kept for the account, while it can still be read
     await forgetGrowthOf(memberId)
-    // in this team only (a member in other teams too kept their account above)
+    // a school-made student account only (everyone else kept their account above)
     // (their current team may be another, or none, when this team turned their membership off)
     await Meteor.users.removeAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })
     // their uploaded files, in the background; one a team slate that stays still shows is kept (upload-removal.js)

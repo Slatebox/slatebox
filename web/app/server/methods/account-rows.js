@@ -1,7 +1,7 @@
 // What an account keeps outside its slates, removed with the account on every path that removes
 // one: users.delete (methods/users.js keeps its own copy of this list, with the refund first), a
-// team owner deleting their team (methods/organizations.js) and an admin removing a member
-// (methods/team-member-slates.js). The delete-account page on slatebox.com promises these go.
+// team owner deleting their team (methods/organizations.js) and an admin removing a school-made student account or an
+// invitation never accepted (methods/team-member-slates.js). The delete-account page on slatebox.com promises these go.
 // About you (removePersonalData) is removed by each path itself, before the account goes.
 import {
   AIChoices,

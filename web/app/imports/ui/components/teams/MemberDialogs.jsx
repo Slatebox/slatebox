@@ -1,6 +1,7 @@
 /* eslint-disable no-underscore-dangle */
 // The team page's dialogs for one person: change their email address, remove them (the slates they own
-// in the team, and their account when they are in no other: the dialog says which first), and Advanced permissions (every stored claim, one switch each). The server calls are
+// in the team; their account stays, a school-made student account and an invitation never accepted excepted: the
+// dialog says which first), and Advanced permissions (every stored claim, one switch each). The server calls are
 // the ones the old table made (users.update, users.get, users.changeRoles), and removal is one
 // organizations.removeMember call that checks who may be removed.
 import React, { useEffect, useRef, useState } from 'react'
@@ -153,7 +154,8 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, wai
     setError('')
     setOpen(null)
     press.timer = setTimeout(look, waits.answer)
-    // one server call: it checks this person may be removed, then removes their slates (and the account, in no other team)
+    // one server call: it checks this person may be removed, then removes their slates here (never the account, a school-made
+    // student account and an invitation never accepted excepted)
     // and refuses, with nothing removed, when more would go than is said here
     callOnce(Meteor.applyAsync.bind(Meteor), 'organizations.removeMember', [member._id, { teamId, slateCount: plan.slateCount, account: plan.account }], { dataMs: waits.data })
       .then(gone, (err) => {
@@ -185,7 +187,7 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, wai
           {plan.state === 'ready' && (
             <>
               <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }}>{slatesLine(plan.slateCount, team)}</Typography>
-              <Typography variant="body2" sx={{ mt: 1.5 }} data-team-remove-account={plan.account}>{accountLine(plan.account)}</Typography>
+              <Typography variant="body2" sx={{ mt: 1.5 }} data-team-remove-account={plan.account}>{accountLine(plan.account, team)}</Typography>
               <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>This can&apos;t be undone.</Typography>
             </>
           )}

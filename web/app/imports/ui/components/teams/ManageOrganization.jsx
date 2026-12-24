@@ -3,7 +3,7 @@
 // Slatebox Business as a compact card, and the people as rows (cards on a phone) with a plain-language
 // role, a status and a "more" menu. Every action is the server method the old table called, checked
 // the same way: users.update (names, address), users.changeRoles (roles, advanced permissions),
-// users.invite / users.resendEnrollment, and organizations.removeMember (their slates here, and the account when they are in no other team, one call).
+// users.invite / users.resendEnrollment, and organizations.removeMember (their slates here, one call; the account stays: server/methods/team-member-slates.js).
 import React, { useMemo, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { educationActive } from '../../../api/education/entitlement.mjs'

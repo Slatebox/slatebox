@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- Removing someone from a team no longer deletes their account or the slates they made outside it.
+
 ## [2.70.19] - 2026-12-24
 
 ### Highlights

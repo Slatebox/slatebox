@@ -44,6 +44,10 @@ import useServerAdmin from '../common/useServerAdmin'
 import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
 import EnterpriseSlot from '../common/EnterpriseSlot'
+import { multiTeamHere } from '../components/teams/TeamSwitcher'
+
+// where people can be in several teams, anyone but the owner can leave theirs (teams.leave)
+const canLeaveTeam = () => multiTeamHere() && !Meteor.user()?.isOrgOwner
 
 const BASE_DAILY_URL = Meteor.settings.public.dailyBaseUrl
 // /profile?tab=developer opens the Developer tab (the instance description links there);
@@ -416,7 +420,10 @@ export default function Profile() {
                 <AccountSection>
                   <FinePrint>
                     Would you like to remove your account?
-                    {AuthManager.userHasClaim(Meteor.userId(), [
+                    {canLeaveTeam() && (
+                      <>&nbsp;Leave the team first, then delete your account here.</>
+                    )}
+                    {!canLeaveTeam() && (AuthManager.userHasClaim(Meteor.userId(), [
                       CONSTANTS.claims.admin._id,
                     ]) ? (
                       <>
@@ -425,10 +432,10 @@ export default function Profile() {
                       </>
                     ) : (
                       <>
-                        &nbsp;Please let the org admin you'd like to remove
-                        your account.
+                        &nbsp;Ask a team admin to remove you from the team,
+                        then delete your account here.
                       </>
-                    )}
+                    ))}
                   </FinePrint>
                 </AccountSection>
               )}

@@ -95,8 +95,14 @@ const NONE = Object.fromEntries(Object.keys(ALL).map((door) => [door, false]))
 const WAYS = {
   'leaves the team': () => teamsCore.leave('person', 'A'),
   'removed by an admin, account kept': () => meteor.call('organizations.removeMember', { userId: 'owner' }, 'person'),
-  'removed by an admin, account deleted': async () => {
+  // in no other team, the account stays too (1224)
+  'removed by an admin, in no other team': async () => {
     await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')] } })
+    await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person')
+  },
+  // the one account a removal still deletes besides a student's: the one an invitation made that nobody got into
+  'removed by an admin, an invitation never accepted (account deleted)': async () => {
+    await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')], emails: [{ address: 'person@a.example', verified: false }], services: {} } })
     await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person')
   },
   'taken out by the company directory, in another team too': () => scimOff(),
@@ -116,7 +122,8 @@ const WAYS = {
 }
 // what becomes of the row: ended with this reason, gone with the account, or waiting (the company may turn the person on again)
 const ENDS = {
-  'leaves the team': 'left the team', 'removed by an admin, account kept': 'removed from the team', 'removed by an admin, account deleted': null,
+  'leaves the team': 'left the team', 'removed by an admin, account kept': 'removed from the team', 'removed by an admin, in no other team': 'removed from the team',
+  'removed by an admin, an invitation never accepted (account deleted)': null,
   'taken out by the company directory, in another team too': 'removed by the company directory', 'taken out by the company directory, in no other team': 'removed by the company directory',
   'turned off by the company directory, in another team too': 'waits', 'removed from their class by the school': 'removed by the school roster',
 }

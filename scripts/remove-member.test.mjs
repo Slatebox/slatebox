@@ -1,5 +1,5 @@
-// Removing a team member says first what goes with them (1218): the account is permanently deleted when they are in
-// no other active team, which the Remove dialog never said, and a count it could not read showed as "0 slates".
+// Removing a team member says first what goes with them (1218): the account stays (1224: always, but for a school-made
+// student account), the slates they own in the team go, and a count it could not read never shows as "0 slates".
 // The real server methods (organizations.removalPreview, organizations.removeMember) run over the in-memory
 // database, and the real dialog runs in jsdom against them, so what the dialog says is compared with what removal does.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/remove-member.test.mjs
@@ -10,7 +10,6 @@ import { meteor } from './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
 import { CHANGED, accountLine, callOnce, removalPlan, removalState, slatesLine } from '../web/app/imports/ui/components/teams/remove-member-model.mjs'
 import { removalGrew } from '../web/app/server/team-guard.mjs'
-import { keepsAccountWithout } from '../web/app/server/teams/memberships.mjs'
 import { none } from './dom-assert.mjs'
 
 const noop = async () => {}
@@ -36,16 +35,17 @@ const { db, Meteor } = meteor
 const as = (userId) => (name, ...args) => meteor.call(name, userId ? { userId } : {}, ...args)
 const preview = (userId, memberId) => as(userId)('organizations.removalPreview', memberId)
 const team = (orgId, more = {}) => ({ orgId, owner: false, via: 'invite', ...more })
-const person = (_id, orgId, teams, more = {}) => ({ _id, orgId, isOrgOwner: false, ...(teams && { teams }), profile: { firstName: _id, lastName: 'Lee' }, emails: [{ address: `${_id}@example.com` }], ...more })
+const person = (_id, orgId, teams, more = {}) => ({ _id, orgId, isOrgOwner: false, ...(teams && { teams }), profile: { firstName: _id, lastName: 'Lee' }, emails: [{ address: `${_id}@example.com` }], services: { password: { bcrypt: 'a hash' } }, ...more })
 
-// Every kind of member the rule tells apart, and whether their account stays.
+// Every kind of member, and whether their account stays: always (1224); a school-made student account is in
+// remove-member-keeps.test.mjs.
 const KINDS = {
-  only: [person('only', 'A', [team('A')]), 'deleted'],
-  legacy: [person('legacy', 'A'), 'deleted'], // from before accounts listed their teams
+  only: [person('only', 'A', [team('A')]), 'kept'],
+  legacy: [person('legacy', 'A'), 'kept'], // from before accounts listed their teams
   both: [person('both', 'A', [team('A'), team('B')]), 'kept'],
   elsewhere: [person('elsewhere', 'B', [team('A'), team('B')]), 'kept'], // their current team is the other one
-  off: [person('off', 'A', [team('A'), team('B', { disabled: true })]), 'deleted'], // the other team turned them off
-  offHere: [person('offHere', null, [team('A', { disabled: true })]), 'deleted'], // this team turned them off
+  off: [person('off', 'A', [team('A'), team('B', { disabled: true })]), 'kept'], // the other team turned them off
+  offHere: [person('offHere', null, [team('A', { disabled: true })]), 'kept'], // this team turned them off
 }
 
 beforeEach(async () => {
@@ -81,13 +81,13 @@ test('the preview says what removal then does, for every kind of member: account
   }
   assert.ok(await db.slates.findOne({ _id: 's3' }), 'a slate in their other team stays')
   // whoever keeps their account leaves the team's slates in their trash to its owner
-  assert.deepEqual(handed, ['both', 'elsewhere'].map((id) => ['A', id, 'owner']))
+  assert.deepEqual(handed, Object.keys(KINDS).map((id) => ['A', id, 'owner']))
 })
 
 test('the preview says kept or deleted and the count in this team, nothing else about other teams, and changes nothing', async () => {
   const before = meteor.snapshot()
   assert.deepEqual(await preview('manager', 'both'), { slateCount: 2, account: 'kept' })
-  assert.deepEqual(await preview('owner', 'only'), { slateCount: 1, account: 'deleted' })
+  assert.deepEqual(await preview('owner', 'only'), { slateCount: 1, account: 'kept' })
   assert.equal(meteor.snapshot(), before)
 })
 
@@ -109,7 +109,8 @@ const oneMoreSlate = () => db.slates.insertOne({ _id: 's9', userId: 'both', orgI
 const removeShown = (shown, caller = 'manager', id = 'both') => as(caller)('organizations.removeMember', id, shown)
 
 test('more would go than the dialog said: refused before anything is deleted; told again, it is removed', async () => {
-  for (const [what, change] of Object.entries({ leavesB, oneMoreSlate })) {
+  // (leaving their other team changes nothing now: the account stays either way)
+  for (const [what, change] of Object.entries({ oneMoreSlate })) {
     const shown = { teamId: 'A', ...await preview('manager', 'both') }
     assert.deepEqual(shown, { teamId: 'A', slateCount: 2, account: 'kept' })
     await change()
@@ -118,13 +119,12 @@ test('more would go than the dialog said: refused before anything is deleted; to
     await assert.rejects(removeShown(shown), { error: 'removal-changed' }, what)
     assert.equal(meteor.snapshot(), before, `${what}: nothing changed`)
     assert.equal(audited.length, logged, `${what}: the activity log does not say they were removed`)
-    if (change === leavesB) await db.users.updateOne({ _id: 'both' }, { $set: { teams: [team('A'), team('B')] } })
   }
   await leavesB()
   const again = { teamId: 'A', ...await preview('manager', 'both') }
-  assert.deepEqual(again, { teamId: 'A', slateCount: 3, account: 'deleted' })
+  assert.deepEqual(again, { teamId: 'A', slateCount: 3, account: 'kept' })
   assert.equal(await removeShown(again), 3)
-  assert.equal(await db.users.findOne({ _id: 'both' }), null)
+  assert.ok(await db.users.findOne({ _id: 'both' }), 'their account stays')
 })
 
 test('the same or less than was shown goes ahead, and a call that says nothing is compared with nothing', async () => {
@@ -137,7 +137,7 @@ test('the same or less than was shown goes ahead, and a call that says nothing i
   assert.ok(await db.users.findOne({ _id: 'both' }))
   await leavesB()
   assert.equal(await removeShown(undefined, 'manager', 'off'), 0)
-  assert.equal(await db.users.findOne({ _id: 'off' }), null, 'as before')
+  assert.ok(await db.users.findOne({ _id: 'off' }), 'their account stays')
   for (const bad of [{}, { slateCount: 1 }, { slateCount: '1', account: 'kept' }, { slateCount: { $gt: 0 }, account: 'kept' }, { slateCount: 1, account: 'gone' }, 'kept']) await assert.rejects(removeShown(bad, 'manager', 'only'), { error: 400 }, JSON.stringify(bad))
   assert.ok(await db.users.findOne({ _id: 'only' }))
 })
@@ -163,11 +163,6 @@ test('an admin of the team is removed: what is open of it is asked again once th
   assert.deepEqual(asked, [])
 })
 
-test('the rule: only another active team keeps the account', () => {
-  for (const [id, [doc, account]] of Object.entries(KINDS)) assert.equal(keepsAccountWithout(doc, 'A'), account === 'kept', id)
-  assert.equal(keepsAccountWithout(null, 'A'), false)
-})
-
 test('an answer that is missing or incomplete is unread, never 0 slates', () => {
   for (const answer of [null, undefined, {}, { account: 'kept' }, { slateCount: 0 }, { slateCount: '3', account: 'kept' }, { slateCount: 1, account: 'maybe' }]) assert.equal(removalPlan(answer).state, 'failed', JSON.stringify(answer))
   assert.equal(removalPlan({ slateCount: 0, account: 'kept' }).state, 'ready')
@@ -175,6 +170,7 @@ test('an answer that is missing or incomplete is unread, never 0 slates', () => 
   assert.equal(slatesLine(0, 'Design'), 'They own no slates in Design.')
   assert.match(slatesLine(1, 'Design'), /^The 1 slate they own in Design is deleted/)
   assert.match(accountLine('deleted'), /permanently deleted/)
+  assert.equal(accountLine('kept', 'Design'), 'Their Slatebox account stays, and so do the slates they made outside Design.')
 })
 
 // ---------------------------------------------------------------- the dialog, in a page
@@ -226,27 +222,29 @@ async function opened(memberId, call, work, { apply = (name, args) => call(name,
   }
 }
 
-test('the dialog: an account that is deleted is said to be, before Remove can be pressed', async () => {
+test('the dialog: what goes is said before Remove can be pressed, and the account stays', async () => {
   let answer
   const held = new Promise((resolve) => { answer = resolve })
   await opened('only', async (name, ...args) => { if (name.endsWith('removalPreview')) await held; return as('manager')(name, ...args) }, async (d) => {
     assert.match(d.words(), /Checking what is deleted/)
     assert.equal(d.remove().disabled, true, 'not before the answer')
     await d.settle(answer)
-    assert.equal(d.words(), 'only Lee (only@example.com) will be removed from Design.The 1 slate they own in Design is deleted too.Their Slatebox account is permanently deleted too. They can\'t sign in with it again.This can\'t be undone.')
+    assert.equal(d.words(), 'only Lee (only@example.com) will be removed from Design.The 1 slate they own in Design is deleted too.Their Slatebox account stays, and so do the slates they made outside Design.This can\'t be undone.')
     assert.equal(d.remove().disabled, false)
     await d.settle(() => d.remove().click())
     assert.equal(d.log.closed, 1)
-    assert.equal(await db.users.findOne({ _id: 'only' }), null)
+    assert.ok(await db.users.findOne({ _id: 'only' }), 'their account stays')
   })
 })
 
 test('the dialog: an account that is kept is said to be kept; no slates is said in words', async () => {
   await opened('both', as('manager'), async (d) => {
-    assert.match(d.words(), /The 2 slates they own in Design are deleted too\.Their Slatebox account is kept\./)
+    assert.match(d.words(), /The 2 slates they own in Design are deleted too\.Their Slatebox account stays, and so do the slates they made outside Design\./)
     assert.doesNotMatch(d.words(), /account is permanently deleted/)
   })
-  await opened('elsewhere', as('manager'), async (d) => assert.match(d.words(), /They own no slates in Design\.Their Slatebox account is kept\./))
+  await opened('elsewhere', as('manager'), async (d) => assert.match(d.words(), /They own no slates in Design\.Their Slatebox account stays, and so do the slates they made outside Design\./))
+  // it tells nothing about other teams: the same words for someone in none
+  await opened('only', as('manager'), async (d) => assert.match(d.words(), /Their Slatebox account stays, and so do the slates they made outside Design\./))
 })
 
 test('the dialog: a count that could not be read says so, keeps Remove off, and Try again reads it again', async () => {
@@ -266,27 +264,27 @@ test('the dialog: a count that could not be read says so, keeps Remove off, and 
   })
 })
 
-test('the dialog: they leave their other team while it is open: nothing is removed, it says so and asks again', async () => {
+test('the dialog: one more slate of theirs while it is open: nothing is removed, it says so and asks again', async () => {
   const sent = []
   await opened('both', async (name, ...args) => { sent.push([name, ...args]); return as('manager')(name, ...args) }, async (d) => {
-    assert.match(d.words(), /account is kept/)
+    assert.match(d.words(), /account stays/)
     none(d.document.querySelector('[data-team-remove-changed]'))
-    await leavesB()
+    await oneMoreSlate()
     await d.settle(() => { d.remove().focus(); d.remove().click() })
     assert.ok(await db.users.findOne({ _id: 'both' }), 'the account is still there')
-    assert.equal(await db.slates.countDocuments({ userId: 'both', orgId: 'A' }), 2)
+    assert.equal(await db.slates.countDocuments({ userId: 'both', orgId: 'A' }), 3)
     assert.equal(d.log.closed, 0)
     assert.ok(d.words().includes(CHANGED), d.words())
-    assert.match(d.words(), /The 2 slates they own in Design are deleted too\.Their Slatebox account is permanently deleted too/)
+    assert.match(d.words(), /The 3 slates they own in Design are deleted too\.Their Slatebox account stays/)
     assert.equal(textOf(d.document.activeElement), 'Cancel', 'a second press of Enter removes nobody')
     assert.equal(d.remove().disabled, false)
     await d.settle(() => d.remove().click())
     assert.equal(d.log.closed, 1)
-    assert.equal(await db.users.findOne({ _id: 'both' }), null)
+    assert.ok(await db.users.findOne({ _id: 'both' }), 'their account stays')
   })
   assert.deepEqual(sent, [
     ['organizations.removalPreview', 'both', 'A'], ['organizations.removeMember', 'both', { teamId: 'A', slateCount: 2, account: 'kept' }],
-    ['organizations.removalPreview', 'both', 'A'], ['organizations.removeMember', 'both', { teamId: 'A', slateCount: 2, account: 'deleted' }],
+    ['organizations.removalPreview', 'both', 'A'], ['organizations.removeMember', 'both', { teamId: 'A', slateCount: 3, account: 'kept' }],
   ])
 })
 
@@ -322,7 +320,7 @@ test('the dialog: the answer never comes and they are out of the team: it says s
     assert.match(d.words(), /Removing only Lee…/)
     await d.until(() => d.log.closed === 1)
     assert.deepEqual(d.log.said, ['only Lee was removed from Design.'])
-    assert.equal(await db.users.findOne({ _id: 'only' }), null)
+    assert.equal((await db.users.findOne({ _id: 'only' })).orgId, undefined, 'out of the team; the account stays')
   }, { apply: w.apply, waits: WAITS })
   assert.equal(w.times(REMOVE), 1)
   assert.deepEqual([...new Set(w.sent.map(([, noRetry]) => noRetry))], [true], 'Meteor may not send it again either, after a lost connection')
@@ -455,8 +453,8 @@ test('class slates a removed member only holds for someone who left a school ros
   await db.slates.insertOne({ _id: 'held1', userId: 'only', orgId: 'A', heldOwnerId: 'teacher-who-left', held, projectId: 'drive1', options: {} })
   assert.equal((await preview('manager', 'only')).slateCount, 1, 'only s4 is theirs')
   await as('manager')('organizations.removeMember', 'only')
-  assert.equal(await db.users.findOne({ _id: 'only' }), null)
-  assert.equal(await db.slates.findOne({ _id: 's4' }), null, 'their own slate goes, as before')
+  assert.ok(await db.users.findOne({ _id: 'only' }), 'their account stays')
+  assert.equal(await db.slates.findOne({ _id: 's4' }), null, 'their slate in the team goes, as before')
   const kept = await db.slates.findOne({ _id: 'held1' })
   assert.deepEqual([kept?.userId, kept?.heldOwnerId], ['rosterholder-conn1', 'teacher-who-left'])
 })

@@ -130,8 +130,9 @@ const WAYS = {
     await seed()
     assert.equal(await meteor.call('users.delete', as(GOING)), true)
   },
+  // (a removal deletes only a student account or the one an invitation made that nobody got into: 1224)
   'a member removed': async () => {
-    await seed({ user: { orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }] } })
+    await seed({ user: { orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }], emails: [{ address: `${GOING}@example.com`, verified: false }] } })
     await db.users.insertOne(person('owner', { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] }))
     await db.permissions.insertOne({ _id: 'p', userId: 'owner', orgId: 'T', claimId: 'admin' })
     await meteor.call('organizations.removeMember', as('owner'), GOING)
@@ -364,7 +365,8 @@ test('a roster student: the account is kept until every part is gone, so the nex
 // ---------- a member removed: the chat lines they wrote on others' slates stay, as a guest too ----------
 async function aMemberWhoWasAGuest() {
   await asAGuestFirst()
-  await db.users.updateOne({ _id: GOING }, { $set: { orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }] } })
+  // an account a removal deletes: the one an invitation made that nobody got into (1224)
+  await db.users.updateOne({ _id: GOING }, { $set: { orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }], emails: [{ address: `${GOING}@example.com`, verified: false }] } })
   await db.users.insertOne(person('owner', { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] }))
   await db.permissions.insertOne({ _id: 'p', userId: 'owner', orgId: 'T', claimId: 'admin' })
   await db.messages.insertMany([

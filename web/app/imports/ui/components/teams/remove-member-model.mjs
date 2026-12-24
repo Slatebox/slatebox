@@ -31,8 +31,8 @@ export function slatesLine(slateCount, teamName) {
   return `The ${slateCount} slates they own in ${teamName} are deleted too.`
 }
 
-export const accountLine = (account) => (account === 'kept'
-  ? 'Their Slatebox account is kept.'
+export const accountLine = (account, teamName) => (account === 'kept'
+  ? `Their Slatebox account stays, and so do the slates they made outside ${teamName}.`
   : 'Their Slatebox account is permanently deleted too. They can\'t sign in with it again.')
 
 /**
