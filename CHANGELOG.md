@@ -34,8 +34,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   download the slate as STEP, DXF, SVG, 3MF, STL, GLB, USDZ or OBJ. Parts are flat, with straight sides, and words are not in the
   files yet.
 - **Present in 3D.** Press **3D** while you present: the step on screen rises from the flat slate and settles flat again. The first step,
-  titles and boards stay flat. People who follow along see it too, it fits a phone's screen, and it is calm for anyone who asked for less
-  motion. Where a browser can't show 3D, the talk plays flat, with every step and word.
+  titles and boards stay flat. Press it before you start **Present to everyone here** and the people who follow along see it too. It fits
+  a phone's screen, and it is calm for anyone who asked for less motion. Where a browser can't show 3D, the talk plays flat, with every
+  step and word.
 - **Eight presentations in 3D are in the library,** from an ocean trench to a team's roadmap. Present one, or make it yours.
 - **The same for agents.** An agent connected to Slatebox can set sizes and holes, check a part, look at it, hand back the file, and put
   steps of a presentation in 3D, through `exec`, the API or the command line.

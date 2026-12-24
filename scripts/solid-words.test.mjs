@@ -74,7 +74,8 @@ test('the way to turn 3D on is one the self-hosted container takes: it refuses t
 
 test('3D is on: the changelog says so once, under Added, and the two pages are in the list of pages and are no draft', () => {
   assert.equal(LOG.split('**A 3D view of every slate.**').length, 2)
-  const added = section.slice(section.indexOf('\n### Added'), section.indexOf('\n### ', section.indexOf('\n### Added') + 5))
+  // (a cut release has the hand-written groups one level down, under its Highlights: scripts/release.mjs sectionBody)
+  const added = section.split(/\n(?=#{3,4} )/).find((group) => /^#{3,4} Added\n/.test(group) && group.includes('\n- **A 3D view of every slate.**')) ?? ''
   for (const start of ['A 3D view of every slate.', 'Make the part you drew.', 'Present in 3D.', 'The same for agents.', 'On your own server']) assert.ok(added.includes(`\n- **${start}`), start)
   const list = read('docs/README.md')
   for (const page of ['3d-slates.md', '3d.md']) {
