@@ -101,9 +101,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A presentation is saved with the style you ask for.** "Make a presentation in the neon style" in Ask Slatebox saves Neon,
   whatever the agent would have picked. This works for all eight styles. If Slatebox has no such style, the answer says which
   one it used.
-- **Ask for a presentation the way you would say it.** "Make me a presentation about …", "Make another presentation" and
-  "Create a new deck" in Ask Slatebox make one from the slate, as "Make a presentation" does. Changing the presentation you
-  already have — "make the presentation shorter", "make my slides blue" — is left to the model, on a slate with notes too.
+- **Ask for a presentation the way you would say it.** An order to make a new one starts it at once in Ask Slatebox, on a
+  slate that already has notes too: "Make me a presentation about …", "Create a deck that explains gravity", "Draft a deck in
+  Spanish about bees", "Make a presentation for the board", "Turn this slate into a deck". Whatever carries the wish —
+  a topic, who it is for, a source, a style — comes along. Changing the one you have ("make the presentation shorter", "make
+  my slides blue", "a presentation style like …"), a thing of one ("a presentation checklist", "a deck of cards"), a place or
+  time ("a deck on the shopping list", "a presentation for Monday"), an order for several ("a talk for each room"), and
+  asking in other words ("I want a presentation", "give me a deck") are left to the model, which still answers and offers to
+  make the presentation.
 - **The older three-container kit now makes an encryption key at `./run init`,** so agent keys and sign-in secrets can be saved
   there. An existing server gets one with a line from [COMPOSE-KIT.md](self-host/COMPOSE-KIT.md). A server without a key still
   starts, and its log says what doesn't work.

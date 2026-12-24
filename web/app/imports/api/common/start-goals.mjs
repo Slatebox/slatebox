@@ -9,7 +9,7 @@
 // A kind a server has turned off (infographics without SLATEBOX_INFOGRAPHICS) is shown nowhere: not as a chip, not in
 // describe. Pure: no Meteor, no React.
 
-import { A_DECK, WANTED, styleAsked } from './presentation-style-words.mjs'
+import { NEW_PRESENTATION, styleAsked } from './presentation-style-words.mjs'
 
 /**
  * The first turn's goals, in the order they show. kind:
@@ -138,8 +138,9 @@ const CHANGE_INFOGRAPHIC = /\b(?:change|update|edit|fix|rename|recolou?r|restyle
 export const infographicAsk = (message) => !CHANGE_INFOGRAPHIC.test(String(message ?? '')) && NEW_INFOGRAPHIC.some((re) => re.test(String(message ?? '')))
 
 // ---- what a free-text ask makes -------------------------------------------------------------------------------------
-const PRESENTATION = /^(?:(?:please|can you|could you|i(?:'|’)?d like(?: you)? to|i want(?: you)? to|let(?:'|’)?s)\s+)?(?:make|create|build|generate|draft|put together|write)\s+(?:me\s+|us\s+)?(?:an?\s+|the\s+|another\s+|one more\s+|some\s+)?(?:new\s+|short\s+|quick\s+)?(?:presentation|deck|slide ?deck|slide ?show|slides|pitch deck)\b(?!.*\b(?:gamma|google)\b)/i
-const PRESENTATION_WANTED = new RegExp(`^(?:please\\s+)?${WANTED}${A_DECK}(?!.*\\b(?:gamma|google)\\b)`, 'i')
+// An order for a new one, like the present card on a slate with notes (NEW_PRESENTATION), once the polite opening is off.
+const POLITE = /^(?:(?:hey|ok|okay|so)[,\s]+)*(?:(?:please|pls|kindly)\s+)?(?:(?:can|could|would|will)\s+(?:you|we|i)\s+(?:please\s+)?|i(?:'|’)?d\s+like\s+(?:you\s+)?to\s+|i\s+(?:want|need)\s+(?:you\s+)?to\s+|let(?:'|’)?s\s+|go\s+ahead\s+and\s+)?(?:please\s+)?/i
+const isPresentation = (words) => NEW_PRESENTATION.test(words.replace(POLITE, ''))
 // the first "about", "on"... and everything after it: a pasted document stays whole, never cut to its last lines
 const ABOUT = /\b(?:about|on|for|covering|explaining|introducing|of)\s+(.{2,})$/is
 // what the drawing step is given of the topic, so its request stays inside one turn (TURN_MAX)
@@ -159,7 +160,7 @@ export function makeRequest(message, { empty = false } = {}) {
   // the style they name goes with the presentation; words that may be the topic's own stay in it
   const asked = styleAsked(words)
   const plain = asked ? asked.rest : words
-  if (!PRESENTATION.test(plain) && !PRESENTATION_WANTED.test(plain)) return null
+  if (!isPresentation(plain)) return null
   const about = (asked?.whole ? words : plain).match(ABOUT)
   const brief = about ? about[1].trim().replace(/[.!?]+$/, '') : ''
   if (!brief || OF_THIS.test(brief)) return null

@@ -119,10 +119,64 @@ function atEnd(words, from, topic) {
   return null
 }
 
-// Asking for a presentation without a word for making one: "I want a presentation", "we need another short deck", "give me a
-// slide deck". One that is there already ("the presentation") or a thing of one ("a presentation mode") is not asked for so.
-export const WANTED = "(?:(?:i|we)\\s+(?:(?:really\\s+|just\\s+|also\\s+)?(?:want|need)|would\\s+(?:like|love))|(?:i|we)(?:'|’)d\\s+(?:like|love)|give\\s+(?:me|us))\\s+"
-export const A_DECK = '(?:(?:an?|another|one\\s+more|some)\\s+)(?:(?:new|short|quick)\\s+)?(?:presentation|slide ?deck|pitch deck|deck|slide ?show|slides)\\b(?!\\s+(?:modes?|buttons?|links?|templates?|files?|views?|of\\s+cards)\\b)'
+// An order to make a NEW presentation, which starts one at once: "make me a presentation about …", "create another deck for
+// the board", "turn this slate into a deck". A verb that makes one (make/create/build/generate/draft/write/put together/
+// prepare, or "turn/make this into"), an optional "me/us", an optional a/another/a new (never the/my/this/that/our — those
+// point at one that is already there), up to three describing words, then the word. What FOLLOWS the word then decides: a
+// joining word that carries the wish ("about bees", "that explains gravity", "in Spanish", "for the board", "titled Our
+// Year") starts one; a noun, colour or other word of its own right after it ("a presentation checklist", "a deck chair"), a
+// place in a slate ("on the left", "on the kanban"), a bare time ("for Monday", "on March 3"), "of cards", or an order for
+// several ("for each lane", "per team") go to the model.
+const DECKNOUN = '(?:presentation|slide ?deck|pitch ?deck|deck|slide ?show|slideshow|slides)'
+// a describing word before the word, never a determiner that points at one already there
+const ADJ = "(?:(?!(?:the|my|our|your|its|it|his|her|their|this|that|these|those)\\b)[\\w'’-]+\\s+){0,3}"
+const DAY = '(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)'
+const MONTH = '(?:january|february|march|april|may|june|july|august|september|october|november|december)'
+// a bare time: "Monday", "next week", "the 3rd of March", "March 3", "3 pm"
+const BARE_TIME = `(?:(?:next |this |last )?(?:${DAY}|${MONTH}|today|tonight|tomorrow|yesterday)|(?:next|this|last) week|the \\d{1,2}(?:st|nd|rd|th)?(?: of \\w+)?|\\d{1,2}(?:st|nd|rd|th)(?: of \\w+)?|${MONTH} \\d{1,2}|\\d+\\s*(?::|am|pm|o'clock))`
+const TIME_END = `(?:${BARE_TIME})(?:\\s+at\\s+\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?)?\\s*(?:please\\s*)?[.!?,…]*$`
+// places inside a slate (on the …), never an audience (for the board)
+const PLACES = 'slates?|slides?|pages?|boards?|whiteboards?|canvas|notes?|stick(?:y|ies)|cards?|lists?|lanes?|columns?|rows?|shapes?|frames?|calendars?|timelines?|screens?|walls?|floors?|rooms?|garages?|stage|left|right|top|bottom|side|corner|middle|cent(?:er|re)'
+// how it is to look, where that is still in the words: a style there is none of ("in a steampunk style"), one not wanted ("not blueprint")
+const LOOK = `(?:\\s+(?:in|with)\\s+an?\\s+(?:[\\w'’-]+\\s+){1,4}(?:style|look|theme|vibe)\\b|\\s*,?\\s*(?:but\\s+)?not\\s+(?:in\\s+)?(?:an?\\s+|the\\s+)?(?:${KNOWN})(?:\\s+(?:style|look|one))?(?:\\s*,?\\s*but)?(?![\\w-]))`
+// joining words that carry the wish forward (on/for/of handled on their own, for place/time/"of cards"/several)
+const JOIN = '(?:to|into|in|with|using|by|as|around|regarding|covering|explaining|introducing|comparing|showing|describing|outlining|highlighting|titled|called|that|which|who|where|based|so)'
+// "about …" carries a topic, but "slides about 20% smaller / about the same size / about twice as big" is a size, not a topic
+const ABOUT_SIZE = '\\d+\\s*%|the same\\b|twice\\b|half\\b|(?:much |a lot |a bit |slightly )?(?:bigger|smaller|larger|wider|taller|shorter|longer)\\b'
+const AFTER_IT = `(?:\\s*,?\\s*please\\b)?${LOOK}{0,2}(?:`
+  + `(?:\\s+(?:now|right now|asap|please|for me|for us))?[\\s,.!?…]*$` // nothing more
+  + `|\\s*[,:–—-]\\s*(?!(?:then )?(?:delete|remove)\\b|actually\\b|no\\b|never\\b|delete\\b|remove\\b)\\S` // ", about bees", ": bees"
+  + `|\\s+about\\s+(?!(?:\\d+\\s*%|the same|twice|half)?\\s*(?:as |the )?(?:much |a lot |a bit |slightly )?(?:size|big|small|long|large|wide|tall|bigger|smaller|larger|wider|taller|shorter|longer)\\b(?:\\s+as\\b[^.]*)?[\\s.!?]*$)\\S` // about a topic, not "about 20% smaller"
+  + `|\\s+${JOIN}\\s+\\S` // a wish carried by a joining word
+  + `|\\s+and\\s+(?!an?\\b|another\\b|some\\b)\\S` // "and add speaker notes", never "and a handout"
+  + `|\\s+of\\s+(?!(?:\\d+\\s+)?cards?\\s*[.!?]*$)\\S` // of a topic, not "of cards"
+  + `|\\s+from\\s+\\S|\\s+out of\\s+\\S` // from a source
+  + `|\\s+(?!(?:heading|meeting|setting|listing|drawing|building|training|landing|recording|ending|opening|greeting|bed|feed|seed|embed|red)\\b)[a-z]{2,}(?:ing|ed)\\b`
+  + `|\\s+(?:like(?! (?:the|my|our|this|that|it)\\b)|without|under|between|at|but|if|when|via|through|then(?! (?:delete|remove)\\b)|because|while|since|before|after|within|near|plus)\\s+\\S`
+  + `|\\s*[.;!?]\\s+\\S|\\s*[("“‘']\\S|\\s+\\d+[- ]\\w+ long\\b`
+  + `|\\s+(?:i|we|you|they|he|she)\\s+(?:can|could|will|would|should|might|may|want|need|use|share)\\b` // "… I can share"
+  + `|\\s+on\\s+(?!${TIME_END})(?!(?:(?!of\\b)[^\\s,.]+\\s+){0,2}?(?:${PLACES})(?:\\s+(?:side|part|half|portion|edge|corner))?(?:\\s+of\\s+(?:the|this|my|our)\\s+(?:${PLACES}))?\\s*(?:please\\s*)?(?:[.!?,…]|$))(?!(?:this|that|these|those|it|top|each|every)\\b)\\S` // on a topic, not a place or a time
+  + `|\\s+for\\s+(?!${TIME_END})(?!(?:the\\s+)?\\d{1,2}\\s*(?:am|pm|:))(?!(?:each|every|per)\\s+(?:lane|column|card|note|sticky|row|step|slide|slot|track|room|person|speaker)\\b)(?!my\\s+calendar\\b)(?!(?:step|section|slot|track|room)\\s*\\d)\\S` // for an audience or a purpose, not a time or several
+  + `)`
+// "talk" is looser in English (a talk for room B, a talk schedule), so it starts one only with a topic right after it —
+// "a talk about bees", "a talk on climate change" — never "for …" logistics or a thing of its own (arrow-reviewer's rule).
+const TOPIC_JOIN = '(?:about|covering|explaining|introducing|comparing|showing|describing|outlining|highlighting|regarding|titled|called|that|which|who)'
+const TALK_AFTER = `(?:\\s*,?\\s*please\\b)?${LOOK}{0,2}(?:`
+  + `(?:\\s+(?:now|right now|please))?[\\s,.!?…]*$`
+  + `|\\s*[,:–—-]\\s*(?!then\\b|actually\\b|no\\b|not\\b|but\\b)\\S`
+  + `|\\s+${TOPIC_JOIN}\\s+\\S`
+  + `|\\s+of\\s+(?!(?:\\d+\\s+)?cards?\\b)\\S`
+  + `|\\s+on\\s+(?!${TIME_END})(?!(?:(?!of\\b)[^\\s,.]+\\s+){0,2}?(?:${PLACES})(?:\\s+(?:side|part|half|portion|edge|corner))?(?:\\s+of\\s+(?:the|this|my|our)\\s+(?:${PLACES}))?\\s*(?:please\\s*)?(?:[.!?,…]|$))(?!(?:this|that|these|those|it|top|each|every)\\b)\\S`
+  + `)`
+const TURN_INTO = '(?:turn|make)\\s+(?:this|it)(?:\\s+slate)?\\s+into'
+const DET = '(?:(?:an?|another|one more|some)\\s+)?'
+const BODY = `(?:${DECKNOUN}\\b${AFTER_IT}|talk\\b${TALK_AFTER})`
+/** Matches an order for a new presentation once the polite opening and the style it names are off (styleAsked). */
+export const NEW_PRESENTATION = new RegExp(
+  `^(?!.*\\b(?:gamma|google)\\b)`
+  + `(?:(?:make|create|build|generate|draft|write|put together|prepare)\\s+(?:me\\s+|us\\s+)?${DET}${ADJ}`
+  + `|${TURN_INTO}\\s+${DET}${ADJ})`
+  + BODY, 'i')
 
 /**
  * The style a request for a presentation names, or null.

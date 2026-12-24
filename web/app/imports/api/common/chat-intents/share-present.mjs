@@ -20,7 +20,7 @@
 //
 // Nothing here calls anything: a match is only words → { intent, row, params }. Pure.
 
-import { A_DECK, WANTED, styleAsked } from '../presentation-style-words.mjs'
+import { NEW_PRESENTATION, styleAsked } from '../presentation-style-words.mjs'
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}/
 // "draw a sharing diagram", "map our presentation flow": a drawing about sharing, not a share
@@ -167,9 +167,9 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
   },
   {
     intent: 'present.create',
-    patterns: [/^(?:make|create|build|generate|draft|put together|(?:turn|make) (?:this|it)(?: slate)?(?: into)?)\s+(?:me\s+|us\s+)?(?:an?\s+|the\s+|another\s+|one more\s+)?(?:(?:new|short|quick)\s+)?(?:presentation|deck|slide ?deck|pitch deck|slide ?show|slides)\b(?!.*\b(?:gamma|google)\b)/i,
-      // "I want a presentation about ...": asked for, not made; never "the presentation to start on slide 2", or a thing of one
-      new RegExp(`^${WANTED}${A_DECK}(?!.*\\b(?:gamma|google)\\b)`, 'i')],
+    // (an order to make a new one, which starts it at once — see NEW_PRESENTATION: never a change to the one there is, a
+    // thing of one, a place or a time, and never "the/my/this …", a question or a "don't …")
+    patterns: [NEW_PRESENTATION],
     actionId: 'presentations.create',
     card: 'present',
     mcpTool: 'create_presentation',
