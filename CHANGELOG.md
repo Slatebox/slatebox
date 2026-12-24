@@ -20,12 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.70.19] - 2026-12-24
+
+### Highlights
+
+#### Changed
 
 - **Connecting Stripe with a key asks for an agent API key.** From January 11, 2027, Stripe's server for agents no longer takes
   other keys. If you connected with a restricted key, connect again before then.
 
-### Fixed
+#### Fixed
 
 - A timeline, presentation or pitch deck asked for on a new slate is drawn more often. Before, the agent sometimes answered with an outline in words that never reached the slate.
 - Notes the agent draws no longer have a white corner that hides the ends of words. The Sticky Note shape in a note's shape menu is whole again too.
@@ -53,6 +57,42 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A talk on a slate with a style opens on your notes.** Before, the style's own drawing could leave them tiny. The picture of
   a shared link shows them the same way.
 - **Turn your phone during a talk and the light follows.** Before, notes that came into sight stayed pale.
+
+### Changed
+
+- **indexes:** find a deleted slate's parts by an index in all of its collections ([30f56afd](https://github.com/Slatebox/slatebox/commit/30f56afde54acd1dcf9916eff8110de037c5b375))
+
+### Removed
+
+- **trash:** delete slates for good in groups, and finish what a stopped server began ([39a40e7c](https://github.com/Slatebox/slatebox/commit/39a40e7ccbfa387bba753ba1154a6aa18a4316b8))
+
+### Fixed
+
+- **slatebox:** install the signed 2.70.18 image ([72615bca](https://github.com/Slatebox/slatebox/commit/72615bcabf6b02efa4bb191a0c1c5591c8abbdc8))
+- **agent:** a new slate's first drawing is asked for by its tool, not told in words ([5cbfd35e](https://github.com/Slatebox/slatebox/commit/5cbfd35e542e5802fccb80e30cbacd1aaa99672d))
+- **agent:** drawn notes have no hole over their words ([1e883a0b](https://github.com/Slatebox/slatebox/commit/1e883a0b923f8a2676ee841ff28c59e1bfce7d40))
+- **agent:** drawn notes are in a font their readers have ([913cf7c2](https://github.com/Slatebox/slatebox/commit/913cf7c2caf4411577ed3cb24a54e6e4ad72a839))
+- **agent:** a diagram's first note is a short title ([f7c6f606](https://github.com/Slatebox/slatebox/commit/f7c6f606b73c1dae7953d1661caa0131c1de2b73))
+- **agent:** a first drawing may ask one short question back ([48be5a88](https://github.com/Slatebox/slatebox/commit/48be5a88a072cd79a96bc771fe48598e39ab6ffb))
+- **ask:** an order starts a new presentation; a change to the one there does not ([e7bf2e29](https://github.com/Slatebox/slatebox/commit/e7bf2e2991da3d1649d0e0ab6b0eae8891aa0eb5))
+- **trash page:** the list empties at once and a plain sentence says how it ended ([1066c0eb](https://github.com/Slatebox/slatebox/commit/1066c0eb284bbac5d4d9f7c3e73181b4a3853c1e))
+- **trash page:** too many tries is said in plain words, with the wait ([07a99e02](https://github.com/Slatebox/slatebox/commit/07a99e02fbbf8506201ccd376da094b43fbb41e1))
+- **trash:** Delete on one slate answers purged only once the slate is gone ([217e7d75](https://github.com/Slatebox/slatebox/commit/217e7d75e5da030d7219f6f3209f18dd23bb0f4e))
+- **trash page:** "Slatebox finishes deleting" only when the server says so ([5cab6c7b](https://github.com/Slatebox/slatebox/commit/5cab6c7b9fe6896648e4060705b7d56d4ed1696e))
+- **trash:** "deleted" is said only of slates whose rows are gone and on record ([5e6f0af3](https://github.com/Slatebox/slatebox/commit/5e6f0af35cd45cad7ae5e17c90c711f81ba9d5a9))
+- **trash page:** a deletion nobody confirmed is said so, and a waiting slate may be back ([aaa5aeb5](https://github.com/Slatebox/slatebox/commit/aaa5aeb5f99622b571ef4d9d0eb4cc92dfe852b9))
+- **saves:** words being typed in a note are kept when the page is loaded again or closed ([b18addaf](https://github.com/Slatebox/slatebox/commit/b18addafba2d5411e7a1c3c8ae382de2bd225951))
+- **share:** one button applies a change, a held Enter is one press, and the slate's header follows its link ([f161a130](https://github.com/Slatebox/slatebox/commit/f161a130007fe3d0eab0ee1caa070a0f2d5d9ca2))
+- **present:** the opening picture of a slate that wears a style shows the notes large, with the decoration behind them ([767cb89d](https://github.com/Slatebox/slatebox/commit/767cb89d92876596fd31b2b6364b656e9aacc8cb))
+- **present:** the opening fills the screen in every style, also one without decoration ([fe1c9bef](https://github.com/Slatebox/slatebox/commit/fe1c9befc9bca1c109a664e1ac0db5b44bad45f8))
+- **present:** a talk made before its slate got a style opens on the notes, not on the style's decoration ([fce0b987](https://github.com/Slatebox/slatebox/commit/fce0b9875c736d493a4c84d106ee65f6425416b1))
+- **present:** on a phone the note a talk opens on stands in the middle, also the first of a row ([d05c422f](https://github.com/Slatebox/slatebox/commit/d05c422fc23754d39f31b8dbc214cca73f5c9d62))
+- **present:** the bar of a published talk without a style can be read ([6aaacbbf](https://github.com/Slatebox/slatebox/commit/6aaacbbf2a6890361593f9a7b062c3ab947c047c))
+- **present:** a talk that gets shorter under its last step counts right ([9245682d](https://github.com/Slatebox/slatebox/commit/9245682db4fe617481a1098114a0f5647874c384))
+- **present:** a phone turned during a talk lights the notes that come into sight ([c7ceaca3](https://github.com/Slatebox/slatebox/commit/c7ceaca3907086fb83fbe0ea48f410ff0758c1c6))
+- **saves:** signing out ends saving in every tab ([bd95406a](https://github.com/Slatebox/slatebox/commit/bd95406a88d986dc4e042da44424880e9d924169))
+- **classes:** the sign-in card's question names the person who is signed in ([d81941ee](https://github.com/Slatebox/slatebox/commit/d81941eecb10d27322e8ab2f76b4d6b301441111))
+- **classes:** no school-made username in the sign-in card's question ([28e7dd36](https://github.com/Slatebox/slatebox/commit/28e7dd36a05e36bbc6f1eefca75dd85c9a3e0e22))
 
 ## [2.70.18] - 2026-12-24
 
@@ -5757,7 +5797,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.18...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.70.19...HEAD
+[2.70.19]: https://github.com/Slatebox/slatebox/compare/v2.70.18...v2.70.19
 [2.70.18]: https://github.com/Slatebox/slatebox/compare/v2.70.17...v2.70.18
 [2.70.17]: https://github.com/Slatebox/slatebox/compare/v2.70.16...v2.70.17
 [2.70.16]: https://github.com/Slatebox/slatebox/compare/v2.70.15...v2.70.16
