@@ -190,6 +190,6 @@
     "eslint-plugin-react": "^7.37.1",
     "eslint-plugin-react-hooks": "^4.6.0",
     "jsdom": "20.0.3",
-    "mermaid": "12.4.1"
+    "mermaid": "13.0.0"
   }
 }
