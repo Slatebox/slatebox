@@ -354,8 +354,8 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
       const person = there.find((one) => one.session_id === id)
       const you = id === localId
       // someone's seat keeps its name from one room to the next; the same account twice (two tabs) is two people here
-      const seat = you ? 'you' : person?.user_id || id
-      const key = seen.has(seat) ? `${seat}:${id}` : seat
+      const spot = you ? 'you' : person?.user_id || id
+      const key = seen.has(spot) ? `${spot}:${id}` : spot
       seen.add(key)
       const name = person?.user_name || 'Guest'
       return { id, key, you, name, color: you ? localCollaborator?.color : colorOf(id, name), micOff: micIsOff(person) }
