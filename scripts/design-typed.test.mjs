@@ -1,4 +1,4 @@
-// What people type about a design that is on their slate, small letters, slips and all (fixtures/design-typed.mjs: over 250 sentences on five
+// What people type about a design that is on their slate, small letters, slips and all (fixtures/design-typed.mjs: over 900 sentences on five
 // pages just as a run leaves them kept): what each changes, that its reply says so, that one Undo takes it back whole, and that what has two
 // readings, or is so already, changes nothing. No model, no words of a model: a sentence no rule reads is the agent's (null).
 import test from 'node:test'

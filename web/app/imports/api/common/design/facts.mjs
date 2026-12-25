@@ -22,7 +22,7 @@ const CLOCK = `(?:noon|midnight|(?:half past |quarter (?:past|to) )?(?:(?:${WORD
 const TILL = '(?: ?[-–—] ?| (?:to|until|till|through) )'
 const TIMES = new RegExp(`(?<![\\p{L}\\p{N}$€£#./:-])(?<from>${CLOCK})(?:(?<sep>${TILL})(?<to>${CLOCK}))?(?![\\p{L}\\p{N}%]|[-:/]\\d|\\.\\d)`, 'giu')
 const one = (source) => new RegExp(`^(?:${source})$`, 'iu')
-const capital = (words) => words.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase())
+const capital = (words) => words.replace(/^\p{Ll}(?!\p{Ll}*\p{Lu})/u, (letter) => letter.toUpperCase())
 const same = (value) => String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 
 // ---- a clock ---------------------------------------------------------------------------------------------------------------
