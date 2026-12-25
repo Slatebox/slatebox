@@ -299,7 +299,7 @@ function relaid(was, next, pages) {
   const plans = []
   for (let k = 0; k < operations.length; k += OPS) plans.push(operations.slice(k, k + OPS))
   // what is new of a line that was there with less: "2nd prize, $500", and never what the page said before
-  const said = (text) => String(text ?? '').split(/\n|(?<=[.!?]) /), had = new Set(pages.flatMap(({ parts }) => parts.flatMap((o) => said(o.text).map(plainly)))), there = new Set(pages.flatMap(({ parts }) => parts.map((o) => plainly(o.text ?? '')))), fresh = words.filter((text) => !there.has(plainly(text))).map((text) => said(text).filter((one) => !had.has(plainly(one))).join(' ').replace(/\.$/, '')).filter(Boolean)
+  const said = (text) => String(text ?? '').split(/\n|(?<=[.!?]) (?!(?<=(?<!\d)\d{1,2}\. )(?:jan|feb|m[aä]r|apr|ma[iy]|jun|jul|aug|sep|o[ck]t|nov|de[cz]))/iu), had = new Set(pages.flatMap(({ parts }) => parts.flatMap((o) => said(o.text).map(plainly)))), there = new Set(pages.flatMap(({ parts }) => parts.map((o) => plainly(o.text ?? '')))), fresh = words.filter((text) => !there.has(plainly(text))).map((text) => said(text).filter((one) => !had.has(plainly(one))).join(' ').replace(/\.$/, '')).filter(Boolean)
   return { plans, words: [...new Set(fresh.length ? fresh : words)], lines: words, pages: on, moved, smaller }
 }
 const ASKED = new Set(['names', 'name', 'day', 'time', 'place', 'reply', 'phone', 'work', 'from', 'dishes', 'hours', 'jobs', 'age', 'school', 'team', 'to', 'why'])

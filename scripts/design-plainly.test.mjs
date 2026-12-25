@@ -36,6 +36,11 @@ const MADE = {
   nair: ['business-card', 'paper-shapes', 'Priya Nair, Architect, Nair Studio, priya@nair.example, 020 7946 0958, nair.example'],
   closed: ['story', 'big-words', "We're closed Monday 28 December, back Tuesday 5 January, Moss Bakery"],
   guitar: ['flyer', 'big-words', 'Guitar lessons, all ages, £25 an hour, Leeds, call Ben 0113 496 0123'],
+  bbq: ['invitation', 'paper-shapes', 'come to my bbq on sat 12 june 1pm till late 8 willow way sheffield bring your own drinks'],
+  quiz: ['poster', 'big-words', 'Quiz night every first Thursday 8pm The Red Lion teams of 6 £2 a head'],
+  sommer: ['invitation', 'paper-shapes', 'Einladung zum Sommerfest, Samstag, 3. Juli 2027, 15 Uhr, Gemeindehaus, Hauptstraße 5, Köln'],
+  mariage: ['invitation', 'reef-knot', 'Invitation au mariage de Claire et Hugo, samedi 19 juin 2027 à 15h, Château de Vigny, 95450 Vigny'],
+  grandad: ['card', 'paper-shapes', 'get well soon grandad love from Ellie and Max'],
   casa: ['menu', 'one-skewer', 'Lunch menu for Casa Lola, tortilla 6 €, croquetas 7,50 €, paella 14 €'],
   fair: ['poster', 'big-words', 'Science fair, Thursday February 11, 6 to 8 pm, Maple Hill School gym, all families welcome'],
 }
@@ -99,6 +104,23 @@ test('a new name takes the place of the old one wherever it stands, and never of
   // (nobody's name is on it, one name for two, or somebody else's: nothing changes)
   for (const [which, ask] of [['dog', 'change the name to Otto'], ['both', 'change the name to Cleo'], ['party', "mum's name is Kate"], ['party', "the host's name is Kate"], ['thanks', 'the name is wrong'], ['closed', 'change the name to Moss & Co'], ['yoga', 'text Sam instead']]) { const w = await opened(which), was = w.all(); await w.ask(ask); assert.deepEqual(w.all(), was, ask) }
 })
+test('one line that says where it is among the rest never gets a second place beside it, and the names of nobody are not a headline', async () => {
+  for (const [which, ask, say, before, after] of [['bbq', 'its at my mums now', 'change “8 willow way” to “My mums”', '8 willow way', 'My mums'], ['quiz', 'its at the White Hart', 'change “The Red Lion” to “The White Hart”', 'The Red Lion', 'The White Hart'], ['boot', 'its at the village hall', 'change “st marys school” to “The village hall”', 'st marys school', 'The village hall']]) {
+    const w = await opened(which), was = w.all(), out = await w.ask(ask)
+    assert.deepEqual(w.all(), was, ask)
+    assert.ok(out.reply.includes(say), out.reply)
+    await w.ask(say)
+    assert.deepEqual(w.all(), was.map((page) => page.map((line) => line.replace(before, after))), say)
+  }
+  // (a headline with its day, and no place anywhere: there is room for one)
+  const fair = await opened('plain')
+  assert.match((await fair.ask('its at the gym')).reply, /The gym/)
+  const card = await opened('grandad'), said = card.all()
+  assert.doesNotMatch((await card.ask('take off the names'))?.reply ?? '', /take that out/)
+  assert.deepEqual(card.all(), said)
+  const fest = await opened('sommer')
+  assert.match((await fest.ask('change the date to 4. Juli')).reply, /^“4\. Juli 2027” is on it now/)
+})
 test('a new headline leaves the day, the place and the price that stand in the same words', async () => {
   const w = await opened('boot'), [[line]] = w.all()
   const out = await w.ask('the headline should say big car boot sale')
@@ -112,7 +134,7 @@ test('a weekday, a day of the month, a price and a phone number as they are said
   for (const [which, ask, from, to] of [
     ['yoga', 'its wednesdays now', 'Tuesdays', 'Wednesdays'], ['yoga', "it's on Thursdays", 'Tuesdays', 'Thursdays'], ['leo', 'actually sunday 17th', 'Saturday January 16', 'Sunday, January 17'],
     ['boot', 'actually sunday 21st', /sunday 14 march/, /Sunday, 21 March 9am till 1pm st marys/], ['casa', 'paella is 15 now', '14 €', '15 €'], ['casa', 'the tortilla is 6,50', '6 €', '6,50 €'],
-    ['yoga', 'change the number to 07700 900456', 'Call Priya on 07700 900123', 'Call Priya on 07700 900456'], ['guitar', 'its £30 an hour', 'All ages. £25 an hour. Leeds.', 'All ages. £30 an hour. Leeds.'], ['yoga', 'the number is 020 7946 0958', 'Call Priya on 07700 900123', 'Call Priya on 020 7946 0958'],
+    ['yoga', 'change the number to 07700 900456', 'Call Priya on 07700 900123', 'Call Priya on 07700 900456'], ['bbq', 'from 2pm till 6', /1pm till late 8 willow way/, /^Come to my bbq on sat 12 june 2pm to 6, 8 willow way sheffield/], ['sommer', 'change the time to 16 Uhr', '15 Uhr', '16 Uhr'], ['mariage', 'change the time to 16h', 'à 15h', 'à 16h'], ['guitar', 'its £30 an hour', 'All ages. £25 an hour. Leeds.', 'All ages. £30 an hour. Leeds.'], ['yoga', 'the number is 020 7946 0958', 'Call Priya on 07700 900123', 'Call Priya on 020 7946 0958'],
   ]) {
     const w = await opened(which), was = w.all(), out = await w.ask(ask), [gone, there] = changed(was, w.all()), at = `${ask} → ${out?.reply}`
     assert.equal(gone.length, 1, at)

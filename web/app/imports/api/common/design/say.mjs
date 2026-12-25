@@ -13,7 +13,7 @@ import { findFonts, fontNamed } from './fonts/find.mjs'
 import { PALETTES, feelOf, paletteNamed } from './palettes.mjs'
 import { SIZES, boxOf, saidSize } from './sizes.mjs'
 import { alone } from './alone.mjs'
-import { ageSaid, codeSaid, nameOn, noReason, otherwise, sumSaid } from './plainly.mjs'
+import { ANY_NAME, ageSaid, codeSaid, nameOn, noReason, otherwise, sumSaid } from './plainly.mjs'
 import { kindOf, setOf, spoken, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { hasStarters } from '../make/kinds.mjs'
 import { MONTHS } from '../make/days.mjs'
@@ -92,6 +92,8 @@ const escaped = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // Each row: [id, pattern, read(groups, ctx, whole) → input or null, what it may be about]
 // about: 'page' (the page), 'words', 'photo', 'drawing', 'any' (a thing on a page), 'many', 'none'
+// (a time as it is written on the Continent: "16h", "16h30", "16 Uhr", "a las 18:00", "11:00 a 15:00")
+const CLOCK_THERE = '\\d{1,2}(?: ?(?:h|[:.]) ?\\d{2}| ?h)?(?: (?:Uhr|heures|horas))?', OWN_CLOCK = `(?:(?:um|ab|à|dès|a las|desde las|alle|dalle|às) )?${CLOCK_THERE}(?: ?(?:bis|a|à|al|-|–) ?${CLOCK_THERE})?`, ONE_CLOCK = new RegExp(`^${OWN_CLOCK}$`, 'iu')
 const say = (id, about, source, read = () => ({})) => ({ id, about, pattern: re(source), read })
 const SAYS = [
   say('undo', 'none', '(?:undo|go back|take it back|revert)(?: (?:that|it|this|the last (?:one|change)))?|put it back(?: (?:how|the way) it was)?'),
@@ -162,6 +164,8 @@ const SAYS = [
   say('words', 'found', '(?:change|move|switch) (?:the |our )?(?:date|day|time|start|end|place|address|venue|location|names?|title|price|phone|number|email) from ["“]?(?<from>[^"“”]{1,80}?)["”]? to ["“]?(?<to>[^"“”]{1,120})["”]?', ({ from, to }) => ({ from, to, exact: true })),
   // "rename Lou to Lou Ann", "Otis is spelled Ottis"
   say('words', 'found', 'rename (?<from>[^"“”]{2,80}?) (?:to|as) (?<to>[^"“”]{1,120})|(?<from2>[^"“”]{2,40}?) (?:is|should be) (?:spelled|spelt|written)(?: as)? (?<to2>[^"“”]{1,60})', ({ from, to, from2 = from, to2 = to }) => (isIt(from2) || isPageWord(from2) || /^(?:the|my|our|his|her|their) /i.test(from2) || /^(?:wrong|with|right|like|in|incorrectly|correctly)(?![\p{L}])/iu.test(to2) ? null : { from: from2, to: to2, exact: true })),
+  // "change the time to 16h", "16 Uhr", "a las 18:00", where the page has its time the way they write it
+  say('words', 'found', `(?:change|move|switch|set) the (?:time|start) to (?<p>${OWN_CLOCK})`, ({ p }, ctx) => { const own = pageOfCtx(ctx)?.parts.filter((o) => /^(?:time|hours)$/i.test(o.partName ?? '') && ONE_CLOCK.test(wordsOf(o))) ?? [], was = own.length === 1 ? wordsOf(own[0]) : null, lead = was && !/^\p{L}/u.test(p) ? /^(?:\p{L}+ )+(?=\d)/u.exec(was)?.[0] ?? '' : ''; return was ? { from: was, to: `${lead}${p}`, exact: true } : null }),
   // "change the name to Sam", where the name stands in a line with other words (plainly.mjs)
   say('words', 'found', `(?:(?:change|replace|switch|set) (?:the|his|her|their|my|our) names? (?:to|with)|(?:his|her|their|the|my|our) names? (?:is|are|should be|has to be)(?: actually| now)?) (?<p>[^"“”]{1,60})`, ({ p }, ctx) => { const { from } = A_LOOK.test(p) || oneColor(p) || fontNamed(p) || NO_NAME.test(p) ? {} : nameSaid(p, ctx) ?? {}; return from ? { from, to: p.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()) } : null }),
   say('words', 'words', `(?:change|replace|switch|set) (?<thing>the (?:title|headline|heading|header|name|line)) (?:to|with) (?<p>[^"“”]{1,120})`, ({ thing, p }, ctx) => (/name$/i.test(thing) && nameSaid(p, ctx)?.none || A_LOOK.test(p) || oneColor(p) || fontNamed(p) || /^\d+(?: ?(?:pt|px|points?))?$/i.test(p) || /^(?:the|something|another|a (?:different|new)) /i.test(p) ? null : { thing, to: p, whole: true })),
@@ -231,7 +235,7 @@ const SAYS = [
   say('remove', 'any', '(?:remove|delete|erase|take (?:out|off|down)|get rid of|drop|cut|lose) (?:["“](?<quote>[^"”]{2,200})["”]|(?:the |that )?(?:(?:line|part|bit|sentence) (?:about|with|that says|on|saying) (?<about>[^"“”]{2,80})|(?<line>[^"“”]{2,80}?) (?:line|part|bit|sentence)))', ({ quote, about, line }, ctx) => lineWith(pageOfCtx(ctx), quote ?? (about ?? line).replace(/^(?:the|our|my) /i, ''), Boolean(quote))),
   // "remove Black tie": words that are a line of the page
   say('remove', 'any', '(?:remove|delete|erase|take (?:out|off|down)|get rid of|drop) (?<said>[^"“”]{2,80})', ({ said }, ctx) => (pageOfCtx(ctx)?.parts.filter((o) => wordsOf(o) && same(wordsOf(o)) === same(said)).length === 1 ? { thing: `the ${said}` } : null)),
-  say('remove', 'any', `(?:remove|delete|erase|take (?:out|off|down)|get rid of|drop) ${THING}|take ${THING.replace('thing', 'thing2')} (?:out|off)`, ({ thing, thing2 }) => ({ thing: thing ?? thing2 })),
+  say('remove', 'any', `(?:remove|delete|erase|take (?:out|off|down)|get rid of|drop) ${THING}|take ${THING.replace('thing', 'thing2')} (?:out|off)`, ({ thing: thing1, thing2 }, ctx) => { const thing = thing1 ?? thing2, page = pageOfCtx(ctx); return /^(?:the |their |our )?names?$/iu.test(thing) && page && thingsSaid(page, 'the name').some((o) => !/^(?:name|first|second|to)$/i.test(o.partName ?? '') && !ANY_NAME.test(wordsOf(o).replace(/\s+/g, ' ').trim())) ? null : { thing } }),
   // words to put on it, said without quotation marks: "add black tie", "put Kids welcome on it"
   say('addWords', 'page', '(?:(?:add|include|mention|write) (?:that )?|(?:(?:also|please) )?(?<put>put|say) (?:that )?|it should (?:also )?say (?:that )?)(?<text>[^"“”]{3,120}?)(?: (?<side>under|below|above) (?<by>the .{2,40}|it|this))?(?<on> (?:on|to|at the bottom of) (?:it|the (?:page|design|invitation|flyer|poster|card|menu|post|story)|this(?: page)?))?(?: (?:too|as well))?', ({ put, text, side, by, on }, _, whole) => (WORDS_TO_ADD(text) && (!put || on || /^say/i.test(put)) && (on || !/ (?:to|in|into) (?:my|our|the) \p{L}+$/iu.test(whole)) ? { text: text.replace(/^(?:the |a )?price(?: is| of|:)? (?=[$€£] ?\d)/iu, '').replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()), ...(/ (?:the|this) (?!page|design)/i.test(on ?? '') && { only: true }), ...(side && { side: /above/i.test(side) ? 'above' : 'under' }), ...(by && { by }) } : null)),
 ]

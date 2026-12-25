@@ -381,6 +381,20 @@ export function placeOn(page) {
   const seen = all.filter((o) => { const words = wordsOf(o); return /^(?:in|at) (?:the|our|my|\p{Lu})/u.test(words) || (under(o) && !new RegExp(MONTH, 'iu').test(words) && (/^(?:In|At) (?:the|our|my|\p{Lu})[^.!?]{1,40}$/u.test(words) || (/^The [^.!?,]{2,30}$/u.test(words) && ENDS.test(words)))) || ADDRESS.test(words) || (NAMED.test(words) && ENDS.test(words) && !partIs(o, 'title|what|name|team|school|host')) })
   return seen.length === 1 ? free(seen[0]) : seen.length ? { several: seen.map((o) => ({ o, index: 0, text: String(o.text) })) } : null
 }
+// (what stands right behind the day or the time: "8 willow way", "The Red Lion", "st marys school"; or anywhere behind an "at")
+const INSIDE = [new RegExp(`(?<![\\p{L}\\d])\\d{1,5}[a-z]? (?:[\\p{L}'’.-]+ ){1,3}(?:${NOUN})(?!\\p{L})`, 'iu'), /(?<!\p{L})The(?: \p{Lu}[\p{L}'’-]*)+/u, new RegExp(`^\\W*(?:at |in )?(?<name>(?:[\\p{L}'’.-]+ ){0,3}(?!(?:st|way|home|place|drive)(?!\\p{L}))(?:${NOUN}))(?!\\p{L})`, 'iu')]
+/** Where it is, as one line says it among its day or time and other words: the words themselves, or null. */
+export function placeInside(page) {
+  for (const o of worded(page).filter((one) => !isReply(one))) {
+    const text = String(lineOf(o)), hits = [...daysIn(text), ...timesIn(text)]
+    if (!hits.length) continue
+    const first = Math.min(...hits.map(({ index }) => index)), cut = hits.reduce((words, hit) => words.slice(0, hit.index) + '|'.repeat(hit.text.length) + words.slice(hit.index + hit.text.length), text)
+    const near = /(?<!\p{L})at (?<name>(?:the |our |my )?\p{Lu}[^|,.\n]{1,40}?)(?= *(?:[|,.\n]|on \||$))/u.exec(cut.slice(0, first + 1))
+    if (near) return near.groups.name.trim()
+    for (const piece of cut.slice(first).split(/\|+/)) for (const pattern of INSIDE) { const found = pattern.exec(piece); if (found) return (found.groups?.name ?? found[0]).trim() }
+  }
+  return null
+}
 const KINDS = [EMAIL, PHONE, SITE]
 /** Whether a text gives a number, an e-mail address or a website of the kind this one is. */
 export const sameKind = (text, contact) => KINDS[contactKind(contact)]?.test(text) ?? false

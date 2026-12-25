@@ -16,7 +16,7 @@ import { asLight, colorsOf, lightOf, lighter, paletteNamed, readableStill, repai
 import { cutTo } from './behind.mjs'
 import { boxOf, kindOf, optionsOf, readPages, setOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { refit } from './refit.mjs'
-import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
+import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeInside, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
 import { inkOf as lettersOf, lineOn, readsStill, roomSaid, safeOf, setterOf } from './room.mjs'
 import { alone } from './alone.mjs'
@@ -280,6 +280,7 @@ function factAnew(kind, said, found, now) {
   return { next: replyAnew(was, said) }
 }
 // ("7.30pm" and "7:30 pm" are one time)
+const LATE = /^\s?(?:till|til|until|to|[-–—])\s?(?:late|close|closing|dusk|sunset|dark)(?!\p{L})/iu
 const sameClock = (text) => String(text).toLowerCase().replace(/[.:\s]/g, '')
 const oneLine = (text) => String(text).replace(/,?\s*\n\s*/g, (gap) => (gap.startsWith(',') ? ', ' : kindOfBreak(text))).trim()
 const kindOfBreak = (text) => (/\n\d/.test(text) ? ', ' : ' ')
@@ -323,7 +324,9 @@ function factsOn({ facts, page, pages, slots, newId, on = null, now = new Date()
   for (const kind of ['day', 'time', 'place', 'reply']) {
     const asked = facts[kind]
     if (!asked) continue
-    const found = factOn(at(page), kind, asked)
+    // ("1pm till late", and now "2 to 6": the late goes with it)
+    const whole = (one) => { const more = kind === 'time' && asked.to && one?.text && !one.several && LATE.exec(String(one.o.text).slice(one.index + one.text.length))?.[0]; return more ? { ...one, text: one.text + more, comma: /^\s+\d/.test(String(one.o.text).slice(one.index + one.text.length + more.length)) } : one }
+    const found = whole(factOn(at(page), kind, asked))
     if (found?.other) {
       const { of } = asked, clock = clockWords(asked.from ?? asked.to) ?? asked.from ?? asked.to
       return { ask: `The page does not say when ${of === 'doors' ? 'the doors open' : `${/^(?:dinner|lunch|brunch|breakfast)$/.test(of) ? '' : 'the '}${of} ${/s$/.test(of) ? 'are' : 'is'}`}. Its time is ${found.other.text}, and I left it.`, choices: [`add “${Cap(of)} at ${clock}”`, `it starts at ${clock}`] }
@@ -343,6 +346,8 @@ function factsOn({ facts, page, pages, slots, newId, on = null, now = new Date()
     if (!found || kind === 'reply' && !asked.contact && isSite(found.text) && CONTACT.exec(found.text)?.[0] === found.text.trim() || kind === 'reply' && isSite(asked.contact) && !sameKind(found.text, asked.contact) || kind === 'reply' && asked.contact && (CONTACT.test(found.text) ? /^(?:call|text|ring|phone|e-?mail)(?!\p{L})/iu.test(asked.text ?? '') && !sameKind(found.text, asked.contact) : /\d/.test(found.text))) {
       if (kind === 'time' && asked.of) return { ask: `The page does not say when ${asked.of === 'doors' ? 'the doors open' : asked.of} ${asked.of === 'doors' ? '' : 'is'}`.trim() + '.', choices: [`add “${Cap(asked.of)} at ${clockWords(asked.from ?? asked.to) ?? asked.from}”`] }
       const words = factWords[kind](asked, at(page))
+      // ("its at the White Hart", where one line says it all, the old place too: never a second place beside it)
+      if (kind === 'place' && !found) { const old = placeInside(at(page)); if (old) return { ask: `It says ${quoted(oneLine(old))} already, in one line with the rest, so I left it.`, choices: [`change “${oneLine(old)}” to “${oneLine(asked.text)}”`] } }
       if (!words) return { ask: 'The page does not say when it starts.', choices: [`it is 3 to ${asked.to}`] }
       // ("saturday 9-2" beside other hours: "9 to 2" without its day says something else)
       missing[kind] = kind === 'time' && facts.day && !facts.day.full && !missing.day ? `${facts.day.line} ${words.replace(/^at (?=\d)/, '')}` : words
@@ -352,14 +357,14 @@ function factsOn({ facts, page, pages, slots, newId, on = null, now = new Date()
     const out = factAnew(kind, asked, found, now)
     if (!out?.next) return out ?? { ask: 'What time is that?' }
     if (same(out.next) === same(found.text) || kind === 'time' && sameClock(out.next) === sameClock(found.text)) { already = `It says ${plainly(kind, found.text)} already.`; continue }
-    put(found, out.next)
+    put(found, `${out.next}${found.comma ? ',' : ''}`)
     first.push(found.o.id)
     if (kind === 'place') for (const [o, text, mate] of doorNumber(mates, found.text, out.next)) { texts.set(o.id, text); if (mate !== page) names.add(mate.name) }
     // the same words elsewhere on it, and on the pages that go with it
     for (const mate of mates) {
-      const seen = kind === 'time' ? timesOn(at(mate)) : kind === 'day' ? daysOn(at(mate)) : mate === page ? [] : [kind === 'place' ? placeOn(at(mate)) : replyOn(at(mate), asked.contact, asked.own)].filter((one) => one && !one.several)
+      const seen = kind === 'time' ? timesOn(at(mate)).map(whole) : kind === 'day' ? daysOn(at(mate)) : mate === page ? [] : [kind === 'place' ? placeOn(at(mate)) : replyOn(at(mate), asked.contact, asked.own)].filter((one) => one && !one.several)
       const own = seen.filter((one) => !(mate === page && one.o.id === found.o.id))
-      for (const one of own.filter(({ text }) => same(text) === same(found.text))) { if (one.o.isLocked) { other.push('What is locked stayed as it was.'); continue } put(one, out.next); if (mate !== page) names.add(mate.name) }
+      for (const one of own.filter(({ text }) => same(text) === same(found.text))) { if (one.o.isLocked) { other.push('What is locked stayed as it was.'); continue } put(one, `${out.next}${one.comma ? ',' : ''}`); if (mate !== page) names.add(mate.name) }
       const differs = mate !== page && !own.some(({ text }) => same(text) === same(found.text)) && own.find(({ o }) => partIs(o, FACT[kind]))
       if (differs) other.push(`The ${spoken(mate.name)} says ${plainly(kind, differs.text)}, and I left it.`)
       // a weekday in the headline that is not the new one's
