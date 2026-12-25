@@ -434,3 +434,103 @@ test('a row that is given again is acted on once', () => {
   const listener = readFileSync(new URL('../web/app/imports/ui/components/ai/AIContentListener.jsx', import.meta.url), 'utf8')
   assert.match(listener, /\.observe\(\{\n\s*added: onceEach\(async \(doc\) => \{/)
 })
+
+// A page asks for a list again at once when the server ended it after it was there (kept-feed.mjs): this does the same, and
+// counts how often each list was asked for.
+function page(userId, names) {
+  const asked = Object.fromEntries(names.map((name) => [name, 0]))
+  const pages = {}
+  const ask = async (name) => { asked[name] += 1; pages[name] = await meteor.subscribe(name, { userId }) }
+  return {
+    asked,
+    pages,
+    async open() { for (const name of names) await ask(name) },
+    // each list that ended is asked for again, until none ends any more
+    async follow() {
+      for (let round = 0; round < 10; round += 1) {
+        const over = names.filter((name) => pages[name].stopped())
+        if (!over.length) return
+        for (const name of over) await ask(name)
+        await heard()
+      }
+      throw new Error('the lists go on ending')
+    },
+    rows: async () => Object.fromEntries(await Promise.all(names.map(async (name) => [name, (await pages[name].now()).length]))),
+    close: () => Object.values(pages).forEach((one) => one.stop()),
+  }
+}
+const sees = (userId) => db.permissions.insertOne({ _id: `p ${userId}`, userId, orgId: 'team1', claimId: 'canViewUsers' })
+const seesNot = (userId) => db.permissions.deleteOne({ _id: `p ${userId}` })
+const PEOPLE_ROWS = { orgUsers: 2, teamPeople: 3 }
+
+for (const [how, gap] of [['within 50 ms', 50], ['within 5 s', 5000]]) {
+  test(`the right to see the team's people goes and comes back ${how}: the lists are there again without a reload`, async () => {
+    const ana = page('ana', PEOPLE_LISTS)
+    await ana.open()
+    assert.deepEqual(await ana.rows(), PEOPLE_ROWS)
+    await seesNot('ana')
+    await heard()
+    assert.deepEqual(ended(ana.pages), [...PEOPLE_LISTS].sort(), 'they end with the right')
+    // asked for again while the right is away: nothing
+    for (const name of PEOPLE_LISTS) ana.pages[name] = await meteor.subscribe(name, { userId: 'ana' })
+    assert.deepEqual(await ana.rows(), { orgUsers: 0, teamPeople: 0 })
+    await pass(gap)
+    await sees('ana')
+    await heard()
+    await ana.follow()
+    assert.deepEqual(await ana.rows(), PEOPLE_ROWS)
+    ana.close()
+  })
+}
+
+test('the right to see the team\'s people is given while the page is open: the lists come', async () => {
+  await seesNot('ana')
+  const ana = page('ana', PEOPLE_LISTS)
+  await ana.open()
+  assert.deepEqual(await ana.rows(), { orgUsers: 0, teamPeople: 0 })
+  await pass(HALF_MINUTE)
+  assert.deepEqual(ended(ana.pages), [], 'nothing ends while the right stays away')
+  await sees('ana')
+  await heard()
+  await ana.follow()
+  assert.deepEqual(await ana.rows(), PEOPLE_ROWS)
+  ana.close()
+})
+
+test('the right to see the team\'s people is taken: the lists are gone at once and stay gone, asked for a few times at most', async () => {
+  const ana = page('ana', PEOPLE_LISTS)
+  await ana.open()
+  await seesNot('ana')
+  await heard()
+  await ana.follow()
+  assert.deepEqual(await ana.rows(), { orgUsers: 0, teamPeople: 0 })
+  const before = { ...ana.asked }
+  await pass(40_000)
+  await ana.follow()
+  assert.deepEqual(await ana.rows(), { orgUsers: 0, teamPeople: 0 })
+  const more = PEOPLE_LISTS.reduce((sum, name) => sum + ana.asked[name] - before[name], 0)
+  assert.ok(more < 8, `asked for again ${more} times in 40 s`)
+  assert.equal(more, 0)
+  ana.close()
+})
+
+test('30 changes of a right in a row: every page holds its team\'s people at the end, asked for under 8 times each in 40 s', async () => {
+  const [ana, ben] = [page('ana', PEOPLE_LISTS), page('ben', PEOPLE_LISTS)]
+  await ana.open()
+  await ben.open()
+  for (let i = 0; i < 30; i += 1) {
+    await (i % 2 ? sees('ana') : seesNot('ana'))
+    await heard()
+    await ana.follow()
+  }
+  // (the last change gave it back)
+  const before = { ...ana.asked }
+  await pass(40_000)
+  await ana.follow()
+  assert.deepEqual([await ana.rows(), await ben.rows()], [PEOPLE_ROWS, PEOPLE_ROWS])
+  assert.deepEqual(ended(ben.pages), [], 'nobody else\'s list ends')
+  const more = PEOPLE_LISTS.reduce((sum, name) => sum + ana.asked[name] - before[name], 0)
+  assert.ok(more < 8, `asked for again ${more} times in 40 s`)
+  ana.close()
+  ben.close()
+})

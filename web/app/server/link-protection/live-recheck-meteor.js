@@ -235,13 +235,15 @@ export async function keepProjectOpen(sub, projectId, roleFor) {
 
 /**
  * Keeps what a whole team is sent (its people, claims, settings) open while orgId is the team its person is in, and, with
- * right, while they have it there too: right(userId) => the publication's own question, called name.
+ * right, while they have it there too: right(userId) => the publication's own question, called name. want false: for a
+ * feed that was refused, which ends once they have it, so the page asks again and is sent the list.
  */
-export async function keepTeamOpen(sub, orgId, { name = 'is in', right = null } = {}) {
+export async function keepTeamOpen(sub, orgId, { name = 'is in', right = null, want = true } = {}) {
   const { userId } = sub
   await keepWhile(sub, {
     teamId: orgId,
     name,
+    want,
     async ask() {
       const person = await readOne(Meteor.users, { _id: userId }, { orgId: 1 })
       return person?.orgId === orgId && (!right || Boolean(await right(userId)))

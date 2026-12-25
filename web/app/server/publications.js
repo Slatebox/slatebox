@@ -53,7 +53,9 @@ import { checkCopies } from './learn/check-copy-meteor.js'
 const inTeam = (orgId) => ({ $or: [{ orgId }, { 'teams.orgId': orgId }] })
 // Who may see a team's people (canViewUsers), and the watch that ends such a list with that right or the team.
 const seesTeamPeople = (userId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.canViewUsers._id])
-const keepTeamPeople = (sub, orgId) => keepTeamOpen(sub, orgId, { name: 'sees its people', right: seesTeamPeople })
+// A refusal is watched too (want false): it ends once the right is there, and the page asks again (a role changed as taken
+// away and given back would otherwise leave the list empty until a reload).
+const keepTeamPeople = (sub, orgId, want = true) => keepTeamOpen(sub, orgId, { name: 'sees its people', right: seesTeamPeople, want })
 // agentPresence.forSlate: the agents saving to a slate, for anyone who may read it.
 import './presence/publication'
 // agentSuggestions.forSlate: what agents suggest on a slate, drawn live as ghosts on every screen.
@@ -405,6 +407,7 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
       }
     ))
   }
+  if (user?.orgId) await keepTeamPeople(this, user.orgId, false)
   this.ready()
   return null
 })
@@ -415,7 +418,11 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
 // For whoever may see the team's people (canViewUsers), as orgUsers.
 Meteor.publish(TEAM_PEOPLE, async function teamPeople() {
   const user = await askingPerson(this.userId)
-  if (!user?.orgId || !(await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.canViewUsers._id]))) return this.ready()
+  if (!user?.orgId) return this.ready()
+  if (!(await seesTeamPeople(user._id))) {
+    await keepTeamPeople(this, user.orgId, false)
+    return this.ready()
+  }
   const orgId = user.orgId
   await keepTeamPeople(this, orgId)
   const row = (doc) => {
