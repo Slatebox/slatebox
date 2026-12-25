@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.74.0] - 2026-12-25
+
+### Highlights
+
+#### Added
 
 - **Run a live tabletop with your team.** In Courses, choose one of ten scenarios, from a vendor breach
   to an agent sharing a private summary. Bring your team into the same project, collect private responses
@@ -32,6 +36,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Pick up an unfinished course.** On Slatebox Cloud, people who signed up for personalized tips can get
   one reminder after three days away. It shows the badge and what remains, with a link back to the course.
   The reminder takes the place of a regular tip.
+
+### Fixed
+
+- **slatebox:** install the signed 2.73.2 image ([a101273f](https://github.com/Slatebox/slatebox/commit/a101273f2e442aad7e8f3f3d1dc9624677327852))
 
 ## [2.73.2] - 2026-12-25
 
@@ -6357,7 +6365,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.73.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.74.0...HEAD
+[2.74.0]: https://github.com/Slatebox/slatebox/compare/v2.73.2...v2.74.0
 [2.73.2]: https://github.com/Slatebox/slatebox/compare/v2.73.1...v2.73.2
 [2.73.1]: https://github.com/Slatebox/slatebox/compare/v2.73.0...v2.73.1
 [2.73.0]: https://github.com/Slatebox/slatebox/compare/v2.72.0...v2.73.0
