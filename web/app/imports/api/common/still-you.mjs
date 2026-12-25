@@ -1,7 +1,7 @@
 // "Are you still Maya?" on a student's page (classroom.askSince): the school's list has another name for this account, and
 // nobody has said yet whether it is the same student (server/roster/service.mjs settleAsked). Whoever is at work goes on;
 // after a pause, a reload or in a new tab the page asks before it shows anything. "No" signs out and clears this browser of
-// that person (client/signOut.js handOn). Pure: when it asks; components/StillYou.jsx draws it.
+// that person (client/signOut.js handOn). Pure: when it asks; components/StillYouAsks.jsx draws it.
 
 /** How long nobody pressed a key, clicked or touched before the page asks. */
 export const PAUSE_MS = 5 * 60 * 1000

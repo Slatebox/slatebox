@@ -8,13 +8,12 @@ import { askIfGone, deviceSlates, deviceUserId, endSession, forgetDevice, forget
 import { bringOwed, owedTokens } from './guest-handover'
 import { forgetGuestsHere } from '../common/guest-owed.mjs'
 import { forgetPlace } from '../common/signin-place.mjs'
-import { TOGETHER_PATH } from '../common/together.mjs'
 import { forgetHeard } from '../common/workshop-notice.mjs'
 import { CONVERSATIONS_GO, forgetAtSessionEnd, forgetWordsHere, hasConversations } from '../common/clear-browser-storage.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
-  rememberMember, signOutAndLeave, storedMember, SIGN_IN_PATH,
+  rememberMember, signOutAndLeave, storedMember, SIGN_IN_PATH, TOGETHER_PATH,
 } from '../common/sign-out.mjs'
 
 const storage = () => { try { return window.localStorage } catch { return null } }
@@ -142,7 +141,7 @@ export const signOutHere = async ({ forget = false, asked = false } = {}) => {
   return true
 }
 /**
- * "No, sign out" on a student's page (components/StillYou.jsx): whoever is here now is somebody else. What waits to be saved is
+ * "No, sign out" on a student's page (components/StillYouAsks.jsx): whoever is here now is somebody else. What waits to be saved is
  * saved first when that works within a few seconds; they are not asked about it, and nothing of that person stays here.
  */
 export async function handOn() {

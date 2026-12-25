@@ -9,7 +9,6 @@ import { idIsOf, memoryBackend, offlineSlates, slateOfId } from '../common/offli
 import { dropPaintedName, ownSlateNames } from '../common/own-slate-names.mjs'
 import { holdInstallOffer } from '../common/install-app.mjs'
 import { forgetWordsHere } from '../common/clear-browser-storage.mjs'
-import { bringDrafts } from '../../ui/components/comment-drafts.mjs'
 
 // A browser that blocks storage throws on the read itself.
 const browserStorage = (name) => { try { return window[name] } catch { return null } }
@@ -306,9 +305,10 @@ export function sweepCopies() {
     sweeping = false
     const user = Meteor.user()
     // a student whose two accounts became one (together.mjs): what waits here from the other is theirs, and comes along first
-    for (const before of user?._id && user._id === deviceUserId() ? user.classroom?.had || [] : []) { // eslint-disable-line no-restricted-syntax
-      bringDrafts(before, user._id)
-      await deviceSlates.handOver(before, user._id).catch(() => {}) // eslint-disable-line no-await-in-loop
+    const had = user?._id === deviceUserId() && user?.classroom?.had
+    if (had) {
+      // (when its code can't be loaded now nothing is swept either: the next page does both)
+      try { await (await import('./bring-along.mjs')).bringAlong(had, user._id, deviceSlates) } catch { return }
     }
     // (written by a tab that was closed before it could look again)
     allWhoLeft().forEach(userId => { deviceSlates.forgetPerson(userId).catch(() => {}); forgetOwedTo(window.localStorage, userId) })

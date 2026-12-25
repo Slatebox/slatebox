@@ -4,9 +4,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { afterLogout } from '../web/app/imports/api/common/sign-out.mjs'
-import { JOINING_WORDS, TOGETHER_PATH, togetherWelcome } from '../web/app/imports/api/common/together.mjs'
-import { bringDrafts, draftKey, forgetDrafts, keepDraft, readDraft } from '../web/app/imports/ui/components/comment-drafts.mjs'
+import { TOGETHER_PATH, afterLogout } from '../web/app/imports/api/common/sign-out.mjs'
+import { JOINING_WORDS, togetherWelcome } from '../web/app/imports/api/common/together.mjs'
+import { bringAlong, bringDrafts } from '../web/app/imports/api/client/bring-along.mjs'
+import { draftKey, forgetDrafts, keepDraft, readDraft } from '../web/app/imports/ui/components/comment-drafts.mjs'
 import { bothTookNote, saidNewNote } from '../web/app/imports/ui/classes/school-signin.mjs'
 
 const app = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
@@ -26,10 +27,22 @@ test('the page whose session ends says why on the sign-in page', () => {
 
 test('what waits on the device from the other account comes along before anything is swept', () => {
   const sweep = /const sweep = async \(\) => \{([\s\S]*?)\n {2}\}/.exec(app('imports/api/client/offlineDevice.js'))[1]
-  const [along, swept] = [sweep.indexOf('deviceSlates.handOver(before, user._id)'), sweep.indexOf('deviceSlates.keepOnlyFor(')]
+  const [along, swept] = [sweep.indexOf('.bringAlong(had, user._id, deviceSlates)'), sweep.indexOf('deviceSlates.keepOnlyFor(')]
   assert.ok(along > 0 && swept > along)
-  assert.match(sweep, /user\._id === deviceUserId\(\)/)
-  assert.ok(sweep.includes('bringDrafts(before, user._id)'))
+  assert.match(sweep, /const had = user\?\._id === deviceUserId\(\) && user\?\.classroom\?\.had\n/)
+  assert.match(sweep, /catch \{ return \}/)
+})
+
+test('everything of each account a student had comes along, one that fails not in the way of the next', async () => {
+  const did = []
+  const slates = { handOver: async (from, to) => { did.push([from, to]); if (from === 'second') throw new Error('storage is blocked') } }
+  const key = (userId, nodeId) => draftKey({ userId, slateId: 'along', nodeId })
+  keepDraft(key('second', 'a'), 'typed in the second', null)
+  keepDraft(key('third', 'b'), 'typed in the third', null)
+  await bringAlong(['second', 'third'], 'first', slates, null)
+  assert.deepEqual(did, [['second', 'first'], ['third', 'first']])
+  assert.deepEqual([readDraft(key('first', 'a'), null), readDraft(key('first', 'b'), null)], ['typed in the second', 'typed in the third'])
+  forgetDrafts(null)
 })
 
 test('a comment typed in the other account and not posted yet comes along, after one already typed here', () => {

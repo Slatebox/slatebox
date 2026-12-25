@@ -10,6 +10,8 @@ export const SIGNED_OUT_KEY = 'slatebox:signed-out'
 // The member signed in on this browser, so a session that fails to resume on load is known to be theirs.
 export const MEMBER_KEY = 'slatebox:member'
 export const SIGN_IN_PATH = '/login'
+// where a session ends while its account is being put together with another (together.mjs says why there)
+export const TOGETHER_PATH = '/login?class=together'
 
 // The old session's keys: Meteor's login token, its expiry and user id (namespaced variants too), and
 // the earlier token key, and the names of the person's recent slates (own-slate-names.mjs OWN_NAMES_KEY).

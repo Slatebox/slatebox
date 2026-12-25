@@ -1,6 +1,6 @@
 // The words typed in the comment drawer and not posted yet: kept per person, slate and note while the tab is open, so a
 // refused post, another note's thread, a reload or losing the comment role never loses them or shows them on another note.
-const PREFIX = 'slatebox:comment-draft:'
+export const PREFIX = 'slatebox:comment-draft:'
 const held = new Map()
 
 export const draftKey = ({ userId, slateId, nodeId }) => (userId && slateId && nodeId ? `${PREFIX}${userId}:${slateId}:${nodeId}` : null)
@@ -22,26 +22,17 @@ export function readDraft(key, storage = store()) {
   try { return storage?.getItem(key) || '' } catch { return '' }
 }
 
-/** A student's two accounts became one: the words typed in this tab in the other one are theirs, after any already here for the same note. */
-export function bringDrafts(from, to, storage = store()) {
-  if (!from || !to || from === to) return
-  const start = `${PREFIX}${from}:`
+/** The names of everything kept that starts with this, in this page and in this tab. */
+export function draftKeys(start, storage = store()) {
   const keys = new Set(held.keys())
   try { for (let i = 0; i < (storage?.length ?? 0); i += 1) keys.add(storage.key(i)) } catch { /* storage blocked: this page's own */ }
-  for (const key of [...keys].filter((one) => one?.startsWith(start))) {
-    const here = `${PREFIX}${to}:${key.slice(start.length)}`
-    keepDraft(here, [readDraft(here, storage), readDraft(key, storage)].filter((text) => text.trim()).join('\n'), storage)
-    keepDraft(key, '', storage)
-  }
+  return [...keys].filter((key) => key?.startsWith(start))
 }
 
 /** Every kept word of this person on this slate, whichever note it was for. */
 export function draftsOn({ userId, slateId }, storage = store()) {
   if (!userId || !slateId) return []
-  const start = `${PREFIX}${userId}:${slateId}:`
-  const keys = new Set(held.keys())
-  try { for (let i = 0; i < (storage?.length ?? 0); i += 1) keys.add(storage.key(i)) } catch { /* storage blocked: this page's own */ }
-  return [...keys].filter((key) => key?.startsWith(start)).map((key) => readDraft(key, storage)).filter((text) => text.trim())
+  return draftKeys(`${PREFIX}${userId}:${slateId}:`, storage).map((key) => readDraft(key, storage)).filter((text) => text.trim())
 }
 
 /** Keeps the words as they are typed; '' (posted, or cleared by hand) forgets them. */
