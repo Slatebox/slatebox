@@ -22,6 +22,7 @@ import { designEndWords } from '../../../api/common/chat-words.mjs'
 import { pageInView } from '../../../api/common/design-art/brief.mjs'
 import { NO_AGENT, readyFor, readyWhy } from '../../../api/common/design/ready-for.mjs'
 import { daysOn, placeOn, timesOn } from '../../../api/common/design/facts.mjs'
+import { differNote } from '../../../api/common/design/differ.mjs'
 import { logoAlso, overlaps, roomSaid } from '../../../api/common/design/room.mjs'
 import { slidesOf } from '../presentations/presentationPages.mjs'
 
@@ -682,7 +683,7 @@ export function createDesignTalk(host) {
   function card(out, { pages, page, selected }, { turn }) {
     const { card: name, props, chose } = out
     if (name === 'photos' && props.note) host.photos({ noteId: props.note })
-    if (name === 'share') return { reply: 'Here is who can see it.', attach: { type: 'sharePresent', match: { intent: props.anyone ? 'share.public' : 'share.copyLink', params: props.anyone ? {} : { role: 'view', copy: true }, typed: true } } }
+    if (name === 'share') return { reply: `Here is who can see it.${differNote(pages, pages.find(({ id }) => id === (selected?.page?.id ?? page)) ?? pages[0])}`, attach: { type: 'sharePresent', match: { intent: props.anyone ? 'share.public' : 'share.copyLink', params: props.anyone ? {} : { role: 'view', copy: true }, typed: true } } }
     if (name === 'present') return { reply: slidesOf(pages).length > 1 ? 'One slide for each page.' : 'One slide.', attach: { type: 'sharePresent', match: { intent: 'present.create', params: { brief: 'One slide for each page.' }, typed: true } } }
     if (name === 'send') return { reply: 'Where should it go?', attach: { type: 'intent', intent: { intent: 'export.saveTo', card: 'save-to', args: { to: props.to } } } }
     // a found picture goes into the photo it was asked for, or the page's first empty place for one

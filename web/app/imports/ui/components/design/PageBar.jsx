@@ -24,6 +24,7 @@ import { SEND_LABEL, canSendFile, sendFiles } from '../../../api/client/send-lin
 import { takeSizes } from './pageSizes.mjs'
 import FontShelf from './fonts/FontShelf'
 import PageFindings from './PageFindings'
+import { SizesDiffer } from './SizesCard'
 import useSay from './useSay.mjs'
 import './page-bar.css'
 
@@ -141,6 +142,7 @@ function DownloadPanel({ slate, page, mates, phone = false }) {
     {page.size.unit === 'px' && format !== 'pdf' && <Choices label="Sharpness" value={twice ? 'twice' : 'exact'} options={[{ key: 'exact', text: 'Exact size', name: 'Exact size' }, { key: 'twice', text: 'Twice as sharp', name: 'Twice as sharp' }]} onPick={(next) => { setTwice(next === 'twice'); setDone('') }} />}
     <p className="sb-page-words" data-page-file="">{pages.length > 1 ? `${pages.length} pages, each at its own size` : fileWords(page, format, twice)}</p>
     {pages.map((one) => <PageFindings key={one.id} slate={slate} pageId={one.id} quiet name={pages.length > 1 ? one.name : null} />)}
+    {mates.length > 1 && <SizesDiffer slate={slate} pageId={page.id} />}
     {sends && <button type="button" className="sb-primary sb-page-go" disabled={Boolean(busy)} onClick={() => go(true)} data-page-send="">{SEND_LABEL}</button>}
     <button type="button" className={sends ? 'sb-choice-row' : 'sb-primary sb-page-go'} disabled={Boolean(busy)} onClick={() => go()} data-page-download="">{busy || `Download ${PAGE_FORMATS.find(({ id }) => id === format).label}`}</button>
     <p className="sb-page-words" role="status">{done}</p>

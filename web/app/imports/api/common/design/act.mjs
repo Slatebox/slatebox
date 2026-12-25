@@ -15,6 +15,7 @@ import { findFonts, fontNamed, goesWith } from './fonts/find.mjs'
 import { asLight, colorsOf, lightOf, lighter, paletteNamed, readableStill, repaint, threePalettes } from './palettes.mjs'
 import { cutTo } from './behind.mjs'
 import { boxOf, isLogo, kindOf, optionsOf, readPages, setOf, sizesOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
+import { differing } from './differ.mjs'
 import { refit } from './refit.mjs'
 import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeInside, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
@@ -222,6 +223,24 @@ function doorNumber(mates, was, next) {
   return !old || !now || old === now ? [] : mates.flatMap((mate) => mate.parts.filter((o) => partIs(o, 'number') && !o.isLocked && wordsOf(o) === old).map((o) => [o, now, mate]))
 }
 
+/**
+ * The lines of a design that its pages say otherwise (differ.mjs), said alike: as this page says them, or as text does. mates: only on
+ * these pages. → { ops, texts } the lines as they are said now
+ */
+export function agreeing(pages, page, { lines = differing(pages, page), text = null, mates = null } = {}) {
+  const ops = [], texts = []
+  for (const { o, others } of lines) {
+    const next = others.find((one) => one.text === text)?.o.text ?? String(o.text), was = String(o.text)
+    let done = 0
+    const put = (one, words, on) => { if (one.isLocked || String(one.text) === words) return; ops.push(saying(one, words, on)); done += 1 }
+    if (!mates) put(o, next, page)
+    for (const other of others) if (!mates || mates.includes(other.page.id)) put(other.o, next, other.page)
+    for (const [number, now, on] of partIs(o, FACT.place) ? doorNumber([page, ...setOf(pages, page).filter(({ id }) => id !== page.id)], next === was ? others[0].o.text : was, next) : []) put(number, now, on)
+    if (done) texts.push(oneLine(next))
+  }
+  return { ops, texts }
+}
+
 const FACT = { day: 'day|date', time: 'time|hours', place: 'place|venue|location|address|where', reply: 'reply|rsvp|contact|phone' }
 const CALLED = { day: 'date', time: 'time', place: 'place', reply: 'reply line' }
 /** The one place on a page a fact stands, as { o, index, text }, { several }, or null. */
@@ -320,6 +339,7 @@ function factsOn({ facts, page, pages, slots, newId, on = null, now = new Date()
     }
     said.push(`It is ${facts.names.join(' and ')} now${where}.`)
   }
+  const sizes = sizesOf(pages, page)
   let already = null
   for (const kind of ['day', 'time', 'place', 'reply']) {
     const asked = facts[kind]
@@ -327,6 +347,8 @@ function factsOn({ facts, page, pages, slots, newId, on = null, now = new Date()
     // ("1pm till late", and now "2 to 6": the late goes with it)
     const whole = (one) => { const more = kind === 'time' && asked.to && one?.text && !one.several && LATE.exec(String(one.o.text).slice(one.index + one.text.length))?.[0]; return more ? { ...one, text: one.text + more, comma: /^\s+\d/.test(String(one.o.text).slice(one.index + one.text.length + more.length)) } : one }
     const found = whole(factOn(at(page), kind, asked))
+    // a fact as another size of this page says it, in the place the design has for it
+    const own = (mate) => { const one = kind === 'day' ? meantOf(daysOn(at(mate)), FACT.day) : kind === 'time' ? meantOf(timesOn(at(mate)), FACT.time) : kind === 'place' ? placeOn(at(mate)) : replyOn(at(mate), asked.contact, asked.own); return one?.o && !one.several && partIs(one.o, FACT[kind]) ? one : null }
     if (found?.other) {
       const { of } = asked, clock = clockWords(asked.from ?? asked.to) ?? asked.from ?? asked.to
       return { ask: `The page does not say when ${of === 'doors' ? 'the doors open' : `${/^(?:dinner|lunch|brunch|breakfast)$/.test(of) ? '' : 'the '}${of} ${/s$/.test(of) ? 'are' : 'is'}`}. Its time is ${found.other.text}, and I left it.`, choices: [`add “${Cap(of)} at ${clock}”`, `it starts at ${clock}`] }
@@ -358,20 +380,29 @@ function factsOn({ facts, page, pages, slots, newId, on = null, now = new Date()
     if (found.o.isLocked) return LOCKED
     const out = factAnew(kind, asked, found, now)
     if (!out?.next) return out ?? { ask: 'What time is that?' }
-    if (same(out.next) === same(found.text) || kind === 'time' && sameClock(out.next) === sameClock(found.text)) { already = `It says ${plainly(kind, found.text)} already.`; continue }
+    if (same(out.next) === same(found.text) || kind === 'time' && sameClock(out.next) === sameClock(found.text)) {
+      // (changed on this page by hand before: a size of it that still says the old one is told now)
+      const old = sizes.flatMap((mate) => { const one = own(mate); return one && same(one.text) !== same(found.text) && !one.o.isLocked ? [[mate, one]] : [] })
+      for (const [, one] of old) put(one, found.text)
+      if (old.length) said.push(`It says ${plainly(kind, found.text)} already, and now the ${listed([...new Set(old.map(([mate]) => spoken(mate.name)))])} ${old.length > 1 ? 'do' : 'does'} too.`)
+      else already = `It says ${plainly(kind, found.text)} already.`
+      continue
+    }
     put(found, `${out.next}${found.comma ? ',' : ''}`)
     first.push(found.o.id)
     if (kind === 'place') for (const [o, text, mate] of doorNumber(mates, found.text, out.next)) { texts.set(o.id, text); if (mate !== page) names.add(mate.name) }
     // the same words elsewhere on it, and on the pages that go with it
     for (const mate of mates) {
       const seen = kind === 'time' ? timesOn(at(mate)).map(whole) : kind === 'day' ? daysOn(at(mate)) : mate === page ? [] : [kind === 'place' ? placeOn(at(mate)) : replyOn(at(mate), asked.contact, asked.own)].filter((one) => one && !one.several)
-      const own = seen.filter((one) => !(mate === page && one.o.id === found.o.id))
-      for (const one of own.filter(({ text }) => same(text) === same(found.text))) { if (one.o.isLocked) { other.push('What is locked stayed as it was.'); continue } put(one, `${out.next}${one.comma ? ',' : ''}`); if (mate !== page) names.add(mate.name) }
-      const differs = mate !== page && !own.some(({ text }) => same(text) === same(found.text)) && own.find(({ o }) => partIs(o, FACT[kind]))
-      if (differs) other.push(`The ${spoken(mate.name)} says ${plainly(kind, differs.text)}, and I left it.`)
+      const there = seen.filter((one) => !(mate === page && one.o.id === found.o.id))
+      for (const one of there.filter(({ text }) => same(text) === same(found.text))) { if (one.o.isLocked) { other.push('What is locked stayed as it was.'); continue } put(one, `${out.next}${one.comma ? ',' : ''}`); if (mate !== page) names.add(mate.name) }
+      const differs = mate !== page && !there.some(({ text }) => same(text) === same(found.text)) && there.find(({ o }) => partIs(o, FACT[kind]))
+      // (another size of this page, where this one was changed by hand before: it says the new one as well)
+      const stale = differs && sizes.includes(mate) && own(mate)
+      if (stale && !stale.o.isLocked) { put(stale, out.next); names.add(mate.name) } else if (differs) other.push(`The ${spoken(mate.name)} says ${plainly(kind, differs.text)}, and I left it.`)
       // a weekday in the headline that is not the new one's
-      const [, old] = /^(\p{L}+day)(?:,|$)/u.exec(found.text) ?? [], stale = kind === 'day' && old && mate === page && !new RegExp(old, 'i').test(out.next) && at(page).parts.find((o) => o.id !== found.o.id && kindOf(o) === 'words' && wordAt(o.text, old) >= 0)
-      if (stale) other.push(`${quoted(wordsOf(stale))} still says ${old}.`)
+      const [, old] = /^(\p{L}+day)(?:,|$)/u.exec(found.text) ?? [], headed = kind === 'day' && old && mate === page && !new RegExp(old, 'i').test(out.next) && at(page).parts.find((o) => o.id !== found.o.id && kindOf(o) === 'words' && wordAt(o.text, old) >= 0)
+      if (headed) other.push(`${quoted(wordsOf(headed))} still says ${old}.`)
     }
     said.push(`${plainly(kind, found.text)} is ${plainly(kind, out.next)} now${where}.`)
     if (asked.doubt) other.push(asked.doubt)
@@ -480,9 +511,11 @@ const ACTS = {
     // (one of the kind and the size asked for is there already: a second would be the same page again)
     const there = (one) => { const { width, height } = inBox(one.page ?? asPage(one)); return setOf(pages, page).some((mate) => same(mate.name) === same(one.name) && Math.abs(mate.box.width - width) < 1 && Math.abs(mate.box.height - height) < 1) }
     const wanted = input.sizes.filter((one, i, all) => !there(one) && all.findIndex((other) => same(other.name) === same(one.name)) === i), had = input.sizes.filter(there).map(({ name }) => name.toLowerCase())
-    const already = had.length ? `There is ${listed(had.map((name) => `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`), 'and')} of it already` : ''
-    if (!wanted.length) return { say: `${already}. Say “copy the ${had[0]}” for another one.` }
-    const ops = [...stampPage(page)], made = []
+    // (what was changed by hand on this page since: the one that is there says it too now, so nobody hands on the old day)
+    const stale = agreeing(pages, page, { mates: setOf(pages, page).filter((mate) => had.includes(mate.name.toLowerCase())).map(({ id }) => id) })
+    const already = had.length ? `There is ${listed(had.map((name) => `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`), 'and')} of it already` : '', now = stale.texts.length ? `, and ${had.length > 1 ? 'they say' : 'it says'} ${stale.texts.length > 3 ? 'what this page says' : listed(stale.texts.map(quoted), 'and')} now too` : ''
+    if (!wanted.length) return stale.ops.length ? { ops: stale.ops, say: `${already}${now}.` } : { say: `${already}. Say “copy the ${had[0]}” for another one.` }
+    const ops = [...stampPage(page), ...stale.ops], made = []
     const set = page.set ?? page.id
     if (!page.set) ops.push(update([page.id], { page: { set: {} } }))
     let after = { ...page, box: { ...page.box } }
@@ -501,7 +534,7 @@ const ACTS = {
       made.push(ids.get(page.id))
     }
     const names = wanted.map(({ name }) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}`)
-    return { ops, pages: made, lands: 'keep', long: true, say: `${Cap(listed(names, 'and'))}, beside yours. ${already ? `${already}, so I left that. ` : ''}The first page stays as it is.` }
+    return { ops, pages: made, lands: 'keep', long: true, say: `${Cap(listed(names, 'and'))}, beside yours. ${already ? `${already}${now || ', so I left that'}. ` : ''}The first page stays as it is.` }
   },
   addPage({ input, page, pages, nodes, newId }) {
     if (input.about) return { agent: { does: 'addPage', about: input.about, back: input.back ?? false } }

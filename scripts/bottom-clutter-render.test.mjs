@@ -104,7 +104,7 @@ const VIEW = (join) => ({ repo: 'Slatebox/slatebox', team: { id: 't1', name: 'sl
 test('the order of the foot of the screen: an open Send feedback dialog, Pro offer, save card, cookie notice, architecture bar, Made with mark; one at a time', () => {
   // Restated (2026-12-18): Send feedback, while a person has it open, goes over all of them, so one popup shows.
   // Restated (2026-12-22): the card of photos the person just added goes before everything that only suggests.
-  assert.deepEqual([...BOTTOM_POPUPS], ['stopped', 'feedback', 'photos', 'proOffer', 'saveCard', 'cookie', 'archBar', 'madeWith'])
+  assert.deepEqual([...BOTTOM_POPUPS], ['stopped', 'feedback', 'photos', 'sizes', 'proOffer', 'saveCard', 'cookie', 'archBar', 'madeWith'])
   // owner 2026-12-17: a first visit saw the cookie notice beside the architecture bar; the notice shows first and the
   // bar (and everything else at the foot) waits until it is answered
   assert.equal(bottomTurn(['cookie', 'archBar']), 'cookie')

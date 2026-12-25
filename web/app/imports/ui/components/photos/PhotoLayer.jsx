@@ -18,6 +18,7 @@ import { designHere } from '../../../api/common/design/flag.mjs'
 import { altOf, altPackage } from '../../../api/common/photos/photo-note.mjs'
 import { doneLine, filesIn, PHOTO_ACCEPT, PHOTO_RULES, PHOTO_WORDS, photoSpot, photosPlan, pictureNoteAt, placePhotos, progressLine, replacePackages, sortFiles } from '../../../api/common/photos/photos.mjs'
 import { conversationOpen } from '../../jotai/atoms'
+import SizesCard from '../design/SizesCard'
 import { PHOTO_CARD_MOVED, PHOTO_WORDS_LATER, PHOTOS_EVENT } from './photoBus'
 import { createPasteOrder } from './pasteOrder.mjs'
 
@@ -240,6 +241,7 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
   React.useLayoutEffect(() => { window.dispatchEvent(new Event(PHOTO_CARD_MOVED)) }, [up, turn, Boolean(work), said, asking])
   return (
     <>
+      {designHere() && <SizesCard slate={slate} place={place} />}
       <input ref={input} type="file" accept={PHOTO_ACCEPT} hidden onChange={pick} data-photo-input="" aria-hidden="true" tabIndex={-1} />
       {over && (
         <div data-photo-drop={over.width ? 'replace' : 'add'} aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: 5, pointerEvents: 'none' }}>

@@ -13,6 +13,8 @@
  *             popup at the foot, the cookie notice too, waits behind it and comes back when it closes
  *   photos    the photo layer's one small card (PhotoLayer.jsx): how far the person's own photos are, what went wrong with
  *             them, or what they show. They just added them, so a suggestion never lies over it
+ *   sizes     a line of a design changed by hand, and its other sizes still say the old one (SizesCard.jsx): it is about the
+ *             change they just made
  *   proOffer  the note right after this person's own cancelled or refused Pro checkout (ProNudge.jsx): it answers what
  *             they just did, so nothing below talks over it
  *   saveCard  a guest's growth card in the canvas's corner dock (save your work, keep what you made, make it your own,
@@ -29,7 +31,7 @@
  *   madeWith  the "Made with Slatebox · Make your own" mark (MadeWithSlatebox.jsx): the quietest, and the bar says the
  *             same thing
  */
-export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'photos', 'proOffer', 'saveCard', 'cookie', 'archBar', 'madeWith'])
+export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'photos', 'sizes', 'proOffer', 'saveCard', 'cookie', 'archBar', 'madeWith'])
 
 /** The popup whose turn it is among those that want one (any list or Set of names), or null. Unknown names never win. */
 export function bottomTurn(wanting) {

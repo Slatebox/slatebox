@@ -204,7 +204,7 @@ const BAR_VIEW_ONLY = new Set(['onZoom', 'onCanvasMove', 'onFollowMeChanged', 'o
 import NewerSlate from '../components/NewerSlate'
 import AddTools from '../components/stylebar/AddTools'
 import { designHere } from '../../api/common/photos/flag.mjs'
-import { loadPhotoLayer } from '../components/photos/photoBus'
+import { loadPhotoLayer, wordsChanged } from '../components/photos/photoBus'
 import AskAboutNote from '../components/stylebar/AskAboutNote'
 import { outsideSearchTold } from '../components/stylebar/useOutsideSearch'
 import SlateSnapshots from '../components/slate/SlateSnapshots'
@@ -979,6 +979,7 @@ export default function Canvas() {
           return
         }
         solidFeed.current?.heard(pkg)
+        if (pkg.type === 'onNodeTextChanged' && pkg.data?.id && designHere()) wordsChanged(pkg.data)
 
         if (!asEmbed && pkg.type && !viewEvents.has(pkg.type)) editsOf(id).mine(pkg)
         if (pkg.type && !viewEvents.has(pkg.type)) drewChange(slate.current, pkg, true)

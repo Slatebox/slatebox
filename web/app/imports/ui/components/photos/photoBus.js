@@ -5,6 +5,9 @@ export const PHOTOS_EVENT = 'slatebox:photos'
 export const PHOTO_CARD_MOVED = 'slatebox:photo-card'
 /** The question about what a photo shows is put away: they have gone on to something else. */
 export const PHOTO_WORDS_LATER = 'slatebox:photo-words-later'
+/** The words of a note were changed on this page: { id }. The other sizes of a design may still say the old ones (design/SizesCard.jsx). */
+export const WORDS_CHANGED = 'slatebox:words-changed'
+export const wordsChanged = ({ id }) => window.dispatchEvent(new CustomEvent(WORDS_CHANGED, { detail: { id } }))
 export const loadPhotoLayer = () => import('./PhotoLayer')
 export function askForPhotos(detail = {}) {
   window.dispatchEvent(new CustomEvent(PHOTOS_EVENT, { detail }))
