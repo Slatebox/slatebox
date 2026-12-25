@@ -555,13 +555,18 @@ test('who may import: an editor; never a reader, a guest without a slate, or a t
   await assert.rejects(registry.run(person('guest'), 'slates.importMermaid', { mermaid: flow }), (e) => e.code === 'registration_required')
 })
 
-// A guest's page says "Adding it to this slate works as you are": asked as the page asks, through the Meteor method.
-test('a guest adds a diagram to a slate they may edit; a slate of its own still needs an account', async () => {
+// slates.importMermaid as a guest's page calls it: the Meteor method, signed in as the guest.
+function guestImport() {
   const registry = world.build()
   const methods = ddpMethodsFor(registry, registry.list(), {
     makeError: (code, message) => Object.assign(new Error(message), { code }), loadUser: world.deps.loadUser, scopes: API_TOKEN_SCOPES,
   })
-  const asGuest = (input) => methods['slates.importMermaid'].call({ userId: 'guest', connection: { clientAddress: '192.0.2.1' } }, input)
+  return (input) => methods['slates.importMermaid'].call({ userId: 'guest', connection: { clientAddress: '192.0.2.1' } }, input)
+}
+
+// A guest's page says "Adding it to this slate works as you are": asked as the page asks, through the Meteor method.
+test('a guest adds a diagram to a slate they may edit; a slate of its own still needs an account', async () => {
+  const asGuest = guestImport()
   const refused = (input, code) => assert.rejects(asGuest(input), (e) => e.code === code, JSON.stringify(input))
   const drawnOn = (row) => world.byShareId(row).nodes.length
   for (const shareId of ['mine', 'boards']) world.slates.push({ _id: `slate-${shareId}`, shareId, userId: 'guest', revision: 0, lastSaved: 1000, options: { name: 'Mine', isPrivate: true }, nodes: [] })
@@ -595,6 +600,21 @@ test('a guest adds a diagram to a slate they may edit; a slate of its own still 
   await refused({ mermaid: KIND_CASES.kanban }, 'registration_required')
   await refused({ outline: 'Trip\n  Pack' }, 'registration_required')
   assert.equal(world.slates.length, before)
+})
+
+test('a guest reads a diagram back onto a slate they may edit, and takes nothing off any other', async () => {
+  const asGuest = guestImport()
+  const base = 'flowchart LR\n  a["Plan"]\n  b["Go"]', mermaid = 'flowchart LR\n  a["Plan it"]'
+  world.slates.push({ _id: 'slate-mine', shareId: 'mine', userId: 'guest', revision: 0, lastSaved: 1000, options: { name: 'Mine', isPrivate: true },
+    nodes: [note('a', 'Plan', 0, 0), note('b', 'Go', 300, 0), note('own', 'Not in the diagram', 0, 300)] })
+  const synced = await asGuest({ shareId: 'mine', mermaid, base, sync: true })
+  assert.deepEqual([synced.updated, synced.deleted, synced.created], [['a'], ['b'], []])
+  assert.deepEqual(world.byShareId('mine').nodes.map((n) => [n.options.id, n.options.text]), [['a', 'Plan it'], ['own', 'Not in the diagram']])
+
+  const kept = JSON.stringify([world.demo, world.open]), runs = world.runs.length
+  world.grants.docs.push({ slateId: 'slate-1', type: 'private', userId: 'guest', slateAccessPermissionId: 'READ' })
+  for (const shareId of ['demo', 'open']) await assert.rejects(asGuest({ shareId, mermaid, base, sync: true }), (e) => e.code === 'not_found', shareId)
+  assert.deepEqual([JSON.stringify([world.demo, world.open]), world.runs.length], [kept, runs])
 })
 
 test('a workshop slate takes an import beside its lanes; a slate that keeps its own drawing refuses one', async (t) => {
