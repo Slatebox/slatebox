@@ -23,6 +23,7 @@ import SolidViews from './SolidViews'
 import SolidPicture from './SolidPicture'
 import SolidSuggestions from './SolidSuggestions'
 import SolidOffer from './SolidOffer'
+import SolidNothing from './SolidNothing'
 
 const PLAIN_PROBLEM = { slow: '', too_many: 'This is a large slate, so its edges are left out in 3D, and small words show as you come closer.' }
 
@@ -157,7 +158,6 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
   }
   const answer = (what) => session.current?.answer(what, (id) => decide.current(id, what)).catch((error) => setSaid(error?.reason || 'That did not work. Try again.'))
 
-  const empty = settled && known && !known.parts.size
   const cardView = card && settled && <SolidCard card={card} space={space} editable={editable && !card.locked} phone={phone} onPlan={edit}
     onHold={(ids, change) => session.current?.hold(ids, change)} onGroup={group} />
   const Size = phone ? SizeSheet : SolidSize
@@ -183,13 +183,7 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
       {settled && phone && (sizeView || (checkView && <Sheet title="Ready to make?" onClose={() => setOpen(null)}>{checkView}</Sheet>))}
       {settled && phone && !open && cardView && <div className="sb-solid-foot">{cardView}</div>}
       {settled && !failed && offer && !(phone && (open || cardView)) && <SolidOffer offer={offer} editable={editable} onAnswer={answer} onShow={(on) => { setOpen(null); session.current?.showSuggestion(on) }} />}
-      {empty && !offer && !failed && (
-        <div className="sb-solid-empty">
-          <h2>{(v2.nodes?.allNodes ?? []).length ? 'Nothing stands up here yet' : 'This slate is empty'}</h2>
-          <p>{(v2.nodes?.allNodes ?? []).length ? 'Notes with a fill color stand up in 3D. Words, pictures and boards stay flat.' : 'Add a note or draw a shape in 2D. In 3D it stands up as a solid.'}</p>
-          <button type="button" className="sb-primary" onClick={() => close()}>Back to 2D</button>
-        </div>
-      )}
+      {settled && known && !offer && !failed && <SolidNothing v2={v2} known={known} aside={Boolean(said || cardView || open)} over={picture} onLeave={() => close()} />}
       {failed && (
         <div className="sb-solid-empty" role="alert">
           <h2>3D did not open</h2>
