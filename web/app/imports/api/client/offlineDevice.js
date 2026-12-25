@@ -4,7 +4,7 @@
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
 import { allWhoLeft, cameBack, leavesHere, leftHere } from '../common/left-here.mjs'
-import { forgetOwedTo } from '../common/guest-owed.mjs'
+import { forgetGuestsHere, forgetOwedTo } from '../common/guest-owed.mjs'
 import { idIsOf, memoryBackend, offlineSlates, slateOfId } from '../common/offline-slates.mjs'
 import { dropPaintedName, ownSlateNames } from '../common/own-slate-names.mjs'
 import { holdInstallOffer } from '../common/install-app.mjs'
@@ -253,6 +253,8 @@ export function forgetDeviceNext(on) {
 /** Signing out forgets every slate kept here and the worker's copies. */
 export async function forgetDevice() {
   forgetNames()
+  // (also the page after an account was deleted by its person)
+  try { forgetGuestsHere(window.localStorage, deviceUserId()) } catch { /* Storage is blocked. */ }
   try { window.localStorage.setItem(FORGET_KEY, '1') } catch { /* Storage is blocked. */ }
   let timer
   const late = new Promise(resolve => { timer = setTimeout(resolve, CLEAR_LIMIT_MS) })

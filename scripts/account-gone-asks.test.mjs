@@ -95,11 +95,14 @@ test('an account that is gone is owed no guest\'s slates any more; one that is n
   assert.deepEqual([owedTo(localStorage, 'ann', clock).length, owedTo(localStorage, 'ben', clock).length], [0, 1])
 })
 
-test('Sign out forgets the slates kept here, not the guests written down for somebody else or for nobody yet', async () => {
+test('Sign out forgets the guests nobody can say the account of, a session that only ended does not; somebody else\'s stay', async () => {
   fresh()
   owe(localStorage, { from: 'g1', token: 't1', to: 'ben', now: clock }); owe(localStorage, { from: 'g2', token: 't2', now: clock })
+  const written = () => [...store.keys()].filter((key) => key.startsWith('slatebox:guest-owed:')).sort()
+  device.endSession()
+  assert.deepEqual(written(), ['slatebox:guest-owed:g1', 'slatebox:guest-owed:g2'])
   await device.forgetDevice()
-  assert.deepEqual([...store.keys()].filter((key) => key.startsWith('slatebox:guest-owed:')).sort(), ['slatebox:guest-owed:g1', 'slatebox:guest-owed:g2'])
+  assert.deepEqual(written(), ['slatebox:guest-owed:g1'])
 })
 
 test('everyone something is kept for is asked about, not only the last five', async () => {

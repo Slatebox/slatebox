@@ -6,7 +6,7 @@ import { useLocation, useNavigationType } from '../../ui/router'
 import { cameBack, leavesHere, leftHere } from '../common/left-here.mjs'
 import { askIfGone, deviceSlates, deviceUserId, endSession, forgetDevice, forgetNames, getOpenPage, ownNames, stopKeeping, sweepCopies } from './offlineDevice'
 import { bringOwed, owedTokens } from './guest-handover'
-import { forgetOwedTo, forgetUnsaid } from '../common/guest-owed.mjs'
+import { forgetGuestsHere } from '../common/guest-owed.mjs'
 import { forgetPlace } from '../common/signin-place.mjs'
 import { forgetHeard } from '../common/workshop-notice.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
@@ -77,7 +77,7 @@ async function signOutNow() {
   leavesHere(deviceUserId())
   stopKeeping()
   forgetDrafts()
-  forgetOwedTo(storage(), Meteor.userId())
+  forgetGuestsHere(storage(), deviceUserId())
   try { forgetPlace(window.sessionStorage) } catch { /* storage is blocked */ }
   forgetHeard(() => window.sessionStorage)
   // (first, and with no server: the names are gone even when this page is closed before the rest)
@@ -114,7 +114,7 @@ export function logoutQuietly(callback) {
  * stay. Only theirs: what waits here for others is not this person's to clear. */
 export const signOutHere = async ({ forget = false } = {}) => {
   if (forget && !await mayLeave()) return false
-  if (forget) { forgetOwedTo(storage(), deviceUserId()); forgetUnsaid(storage()) }
+  if (forget) forgetGuestsHere(storage(), deviceUserId())
   staying = true
   const id = deviceUserId()
   if (forget) leavesHere(id)

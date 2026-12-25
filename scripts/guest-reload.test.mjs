@@ -1,7 +1,7 @@
 // A guest signs in, and the page is reloaded or closed before their slates came over (2026-12-24, seen on a slow line): the
 // next page knew only the account, and the slates stayed behind for good. What is owed is now kept in this browser until the
 // server says it is done, for the account that took over from that guest and for no one else. Where nobody can say whose it is,
-// nothing moves and nothing is said, and the guest stays written down for 30 days.
+// nothing moves and nothing is said, and the guest stays written down for 30 days or until a Sign out.
 // The real page code (social-signin.js, guest-handover.js, signOut.js) on pages that can be left at any moment, over Meteor's own
 // order of a login (accounts_client.js callLoginMethod): the new session is stored first, the hooks run when the account is here.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/guest-reload.test.mjs
@@ -273,9 +273,7 @@ test('nobody can say whose it is: nothing moves, nothing is said, and the guest 
   assert.deepEqual(only.map(({ from, token, to }) => [from, token, to]), [['g1', 'guest-1', null]])
   const next = await open()
   assert.deepEqual([calls, next.words, next.hand.owedTokens(), owner('s1')], [[], [], [], 'g1'])
-  // their Sign out asks nothing of it and leaves it, and so does the next person's sign-in
-  await next.out.signOut(); await settle()
-  assert.deepEqual([next.asked, next.left, written()], [[], '/login', only])
+  // their session ends without a Sign out, and somebody else signs in: it stays
   browser.local.removeItem('Meteor.userId'); browser.local.removeItem('Meteor.loginToken')
   session('g2', 'guest-2')
   const tab = store(); start(tab, 'guest-2')
@@ -370,6 +368,39 @@ test('Sign out with slates still on their way: brought first, else the person is
   broken = false; session('m1', 'token-m1')
   await open()
   assert.equal(owner('s1'), 'g1')
+})
+
+test('Sign out clears what nobody can say the account of, in every tab, and moves nothing; what another account is owed stays', async () => {
+  fresh(); session('g1', 'guest-1')
+  await open(); await signIn('m2', 'zoomPanel')
+  const other = page // (a tab of theirs that stays open)
+  owe(browser.local, { from: 'g2', token: 'guest-2', to: 'm1' })
+  const here = await open()
+  assert.equal(written().length, 2)
+  await here.out.signOut(); await settle()
+  assert.deepEqual([here.asked, here.left, calls, written().map(({ from }) => from)], [[], '/login', [], ['g2']])
+  browser.local.removeItem('Meteor.userId'); browser.local.removeItem('Meteor.loginToken')
+  page = other; page.user = users.m2; page.id = 'm2'
+  await page.hand.bringOwed(); await settle()
+  assert.deepEqual([written().map(({ from }) => from), owner('s1')], [['g2'], 'g1'])
+})
+
+test('Sign out never hangs on the last try: an answer that never comes is waited for 3 seconds, then the person decides', async () => {
+  fresh(); broken = true
+  await backFromGoogle(); await signIn('m1')
+  broken = false
+  const now = page
+  now.hold = new Promise(() => {}); now.answer = true
+  const began = Date.now()
+  await now.out.signOut(); await settle()
+  assert.ok(Date.now() - began < 9000, `${Date.now() - began} ms`)
+  assert.deepEqual([now.asked.length, now.left, written()], [1, '/login', []])
+  // with no connection it is not tried at all, and cleared all the same
+  fresh(); broken = true
+  await backFromGoogle(); await signIn('m1')
+  page.offline = true; page.answer = true; calls = []
+  await page.out.signOut(); await settle()
+  assert.deepEqual([calls, page.asked.length, page.left, written()], [[], 1, '/login', []])
 })
 
 test('two tabs at once: the second waits for the first and does not ask again; one that sleeps holds nobody up', async () => {
