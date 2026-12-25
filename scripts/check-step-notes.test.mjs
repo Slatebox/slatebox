@@ -417,6 +417,41 @@ test('a learner starts with every chip in the tray, and a half finished answer c
   await db.learnAttempts.deleteMany({})
 })
 
+// A design's check names a part by its words ("The edge of the page cuts ..."), so a page that holds the hidden note would
+// tell it. An editor is told (so silence proves something); a learner and someone else are not, in the page or by the API.
+test('nor does a design\'s check or its download name it: an editor is told, a learner is not', async () => {
+  const kept = await db.slates.findOne({ _id: 'quiz' })
+  const onPage = kept.nodes.map((node) => ({ ...node, options: { ...node.options, pageId: 'pg' } }))
+  // (its edge cuts every note on it: they stand half off its left side)
+  const page = { options: { id: 'pg', text: '', pageName: 'Poster', xPos: 100, yPos: 0, width: 300, height: 150, page: { v: 1, unit: 'px', w: 300, h: 150 } }, relationships: { associations: [] } }
+  await db.slates.updateOne({ _id: 'quiz' }, { $set: { nodes: [page, ...onPage] } })
+  const studio = process.env.SLATEBOX_DESIGN
+  process.env.SLATEBOX_DESIGN = '1' // the design studio on, as on a server that has it (studio-gate.mjs asks at each call)
+  try {
+    const run = async (userId, id, inPage) => {
+      try { return (await registry.run(caller(userId), id, { shareId: 'sharequiz' }, { inPage })).body } catch (error) { return `${error.status} ${error.message} ${JSON.stringify(error.details ?? '')}` }
+    }
+    for (const inPage of [true, false]) {
+      const told = await run('editor', 'designs.check', inPage)
+      assert.ok(says(told), `an editor's check names the hidden note (inPage ${inPage}): ${JSON.stringify(told).slice(0, 300)}`)
+      for (const userId of ['learner', 'other']) {
+        const answer = await run(userId, 'designs.check', inPage)
+        assert.ok(!says(answer), `designs.check, ${userId}, inPage ${inPage}: ${JSON.stringify(answer).slice(0, 300)}`)
+      }
+      // the download is made on the open slate the person sees; its answer names the pages only, for anyone
+      for (const userId of ['editor', 'learner', 'other']) {
+        const answer = await run(userId, 'designs.export', inPage)
+        assert.ok(!says(answer), `designs.export, ${userId}, inPage ${inPage}`)
+        if (userId === 'editor') assert.deepEqual(answer.pages, [{ id: 'pg', name: 'Poster' }])
+      }
+    }
+  } finally {
+    if (studio === undefined) delete process.env.SLATEBOX_DESIGN
+    else process.env.SLATEBOX_DESIGN = studio
+    await db.slates.replaceOne({ _id: 'quiz' }, kept)
+  }
+})
+
 test('nor is it named in the results of a vote', async () => {
   const editor = { kind: 'person', userId: 'editor', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
   const vote = (id, input) => registry.run(editor, id, { shareId: 'sharequiz', ...input }, { inPage: true })
