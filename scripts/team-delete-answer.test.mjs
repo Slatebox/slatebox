@@ -235,9 +235,24 @@ test('not signed in, or no answer about their teams: nothing is said and it wait
   assert.equal(deletingTeam(storage), null, 'a note needs the team and the person')
 })
 
+test('the page\'s own call gives back the server\'s answer, not the nothing Meteor answers at once', async () => {
+  const [, source] = /\n\s+remove: (\(\) => Meteor\..*),\n/.exec(read('imports/ui/pages/TeamSettings.jsx'))
+  const answer = { success: true, reason: 'The team and your slates in it are removed.' }
+  const sent = []
+  // ddp-client livedata_connection.js applyAsync: with no returnServerResultPromise it resolves at once, with undefined
+  const Meteor = { applyAsync: async (name, args, options) => { sent.push([name, args, options.noRetry]); return options.returnServerResultPromise ? answer : undefined } }
+  const remove = new Function('Meteor', 'CONSTANTS', `return ${source}`)(Meteor, { methods: { organizations: { delete: 'organizations.delete' } } })
+  const said = []
+  const out = await deleteTeam({
+    remove, hold: () => () => false, say: (words) => said.push(words), go: () => said.push('go'), signOut: async () => {},
+    mark: () => said.push('mark'), forget: () => {}, show: (words) => said.push(words), reload: () => said.push('reload'), connected: async () => {},
+  })
+  assert.deepEqual([out, said, sent], [answer, [answer.reason, 'go'], [['organizations.delete', [], true]]])
+})
+
 test('the delete window and the app use them: the page\'s hold, the call sent once, the note with the person', () => {
   const page = read('imports/ui/pages/TeamSettings.jsx')
-  assert.match(page, /await deleteTeam\(\{\n.*\n\s+remove: \(\) => Meteor\.applyAsync\(CONSTANTS\.methods\.organizations\.delete, \[\], \{ noRetry: true \}\),\n\s+hold: holdTeamReload,\n\s+say: \(words\) => sayAfterReload\(window\.sessionStorage, words\),/)
+  assert.match(page, /await deleteTeam\(\{\n(?:\s+\/\/.*\n)+\s+remove: \(\) => Meteor\.applyAsync\(CONSTANTS\.methods\.organizations\.delete, \[\], \{ noRetry: true, returnServerResultPromise: true \}\),\n\s+hold: holdTeamReload,\n\s+say: \(words\) => sayAfterReload\(window\.sessionStorage, words\),/)
   assert.match(page, /mark: \(\) => markDeleting\(window\.sessionStorage, \{ orgId: org\?\._id, name: teamName, userId: Meteor\.userId\(\) \}\),/)
   assert.doesNotMatch(page, /Meteor\.callAsync\(CONSTANTS\.methods\.organizations\.delete\)/, 'no second way around the hold')
   assert.match(read('imports/ui/Main.jsx'), /takeDeleteOutcome\(\{\n\s+storage: window\.sessionStorage,\n\s+signedInAs: \(\) => Meteor\.userId\(\),\n\s+mine: \(\) => Meteor\.callAsync\(CONSTANTS\.methods\.teams\.mine\),/)

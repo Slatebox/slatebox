@@ -109,7 +109,7 @@ test('the page keeps the same server paths and checks, and links the pages it do
   // team admin is the admin claim, read as before
   assert.match(page, /AuthManager\.userHasClaim\(userId, \[CONSTANTS\.claims\.admin\._id\]\)/)
   // delete: the organization path, and the page leaves only when the server says it is done
-  assert.match(page, /Meteor\.applyAsync\(CONSTANTS\.methods\.organizations\.delete, \[\], \{ noRetry: true \}\)/)
+  assert.match(page, /Meteor\.applyAsync\(CONSTANTS\.methods\.organizations\.delete, \[\], \{ noRetry: true, returnServerResultPromise: true \}\)/)
   assert.equal(page.split('window.location.href').length, 2, 'one way off the page')
   assert.match(page, /const out = await deleteTeam\(\{[\s\S]*?\n {8}go: \(\) => \{ window\.location\.href = '\/' \},\n/)
   // (what deleteTeam does with each answer: team-delete-answer.test.mjs)

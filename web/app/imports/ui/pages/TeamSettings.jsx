@@ -202,8 +202,9 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
     try {
       // the team goes from this page before the answer is here: its reload waits for it (components/teams/delete-team.mjs)
       const out = await deleteTeam({
-        // sent once: a dropped connection never sends it again by itself
-        remove: () => Meteor.applyAsync(CONSTANTS.methods.organizations.delete, [], { noRetry: true }),
+        // sent once: a dropped connection never sends it again by itself. returnServerResultPromise: without it Meteor's
+        // applyAsync answers nothing, at once, and the page would call a team that is being deleted "not deleted"
+        remove: () => Meteor.applyAsync(CONSTANTS.methods.organizations.delete, [], { noRetry: true, returnServerResultPromise: true }),
         hold: holdTeamReload,
         say: (words) => sayAfterReload(window.sessionStorage, words),
         // signed in with the team's own sign-on: that session ends now, and the next page says how to sign in
