@@ -91,8 +91,8 @@ export function hanLanguage(text) {
  */
 export function languageOf(text, around = null) {
   if (!HAN.test(text)) return null
-  const own = hanLanguage(text)
-  return /^(ja|ko)$/.test(around) && !/^(ja|ko)$/.test(own) ? around : own || around || 'zh-Hans'
+  const own = hanLanguage(text), near = typeof around === 'function' ? around() : around
+  return /^(ja|ko)$/.test(near) && !/^(ja|ko)$/.test(own) ? near : own || near || 'zh-Hans'
 }
 
 /** The families a run of text asks for: the given ones, then any plain face. */

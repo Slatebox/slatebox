@@ -18,7 +18,7 @@ import { exportDeckFile, exportSlateFile } from '../web/app/server/common/slate-
 import { signedOffPicture, slateSvg as signedOffSvg, wrapText } from '../web/app/server/attestations/render.mjs'
 import { labelLacks, lettersNote, noteSvg, slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
 import { wrapWords } from '../web/app/server/common/note-words.mjs'
-import { ogCardMeasure } from '../web/app/server/methods/presentationCard.mjs'
+import { noteFont } from '../web/app/server/common/note-fonts.mjs'
 import { linesToSet, MOST_WORK, textWork, visualPieces } from '../web/app/server/common/set-text.mjs'
 import { courseOgSvg, loadFaces, measure, textPath, wrapTitle } from '../web/app/server/learn/course-og.mjs'
 import { badgeLines } from '../web/app/server/learn/certificate-render.mjs'
@@ -143,7 +143,7 @@ test('a picture with too many words is refused at once, as a turn is everybody\'
   assert.equal(work('Four', size) / work('Four'), 7.5 / 2.5, 'every letter again for each of the six squares')
   assert.ok(work('計画会議') === 3 * work('Four') && work('회의입니') < work('計画会議') && work('회의입니') > work('Four'), 'a Chinese character has the most strokes')
   assert.equal(work('Four €', size, null, { latin: 0 }), 0)
-  assert.equal(work('𠀀'), work('計'), 'one letter of two halves')
+  assert.equal(work('𠀀'), 3 * work('計'), 'one letter of two halves, a rare one: it is looked for in more fonts')
   assert.ok(work('', one, { emoji: 3, different: 2 }) > work('計'.repeat(10)))
   assert.ok(textWork('<'.repeat(1e6), size) >= 0 && textWork('<style'.repeat(1e5), size) >= 0)
   const drawing = (inner, width = 100) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="40">${inner}</svg>`
@@ -158,7 +158,7 @@ test('a picture with too many words is refused at once, as a turn is everybody\'
 })
 
 test('an export refused for its words says what helps, and is not told to try again', async () => {
-  const picture = notesOf(...Array.from({ length: 400 }, () => '計画会議'.repeat(70)))
+  const picture = lacking(notesOf(...Array.from({ length: 400 }, () => '計画会議'.repeat(70))))
   for (const node of picture.nodes) node.h = 400
   await assert.rejects(exportSlateFile(picture, { format: 'png', scale: 4 }), (error) => error.status === 413 && error.code === 'too_large' && /too much Chinese, Japanese.* Try a smaller scale, a PDF or an SVG, or download it/.test(error.message))
   await assert.rejects(exportDeckFile(picture, [{ box: { x: 0, y: 0, width: 300, height: 36_000 } }], {}), (error) => error.status === 413 && /Show fewer notes in each step/.test(error.message))
@@ -237,11 +237,11 @@ test('an export draws a note\'s letters as text where no bundled face holds them
   picture.lines = [{ id: 'l', from: 'n0', to: 'n1', label: '次へ' }]
   const texts = [...slateSvg(picture).matchAll(/<text ([^>]*)>([^<]*)</g)].map((m) => [m[2], m[1]])
   assert.deepEqual(texts.map(([text]) => text), ['次へ', '🚀', '日本語', 'שלום לכולם היום בערב בבית'], 'Polish and Cyrillic are outlines, and so are the words beside an emoji')
-  const launch = ogCardMeasure({ text: 'Launch ', size: 20, family: 'Roboto' })
+  const launch = noteFont().width('Launch ') * 20 // (a note without a font of its own)
   assert.match(texts[1][1], /^x="[\d.]+" y="[\d.]+" text-anchor="middle" font-family/)
-  assert.ok(Math.abs(Number(texts[1][1].match(/x="([\d.]+)"/)[1]) - (8 + launch + 12)) < 0.02, 'the emoji has its place in the line')
+  assert.ok(Math.abs(Number(texts[1][1].match(/x="([\d.]+)"/)[1]) - (5 + launch + 12)) < 0.02, 'the emoji has its place in the line')
   assert.match(texts[2][1], /^x="130" y="[\d.]+" text-anchor="middle" .*xml:lang="ja"/)
-  assert.match(texts[3][1], /^x="252" y="[\d.]+" text-anchor="end" .*data-room="244"/, 'it may run wide: it is kept to its note')
+  assert.match(texts[3][1], /^x="255" y="[\d.]+" text-anchor="end" .*data-room="250"/, 'it may run wide: it is kept to its note')
   // the language of the rest of the slate decides how a Chinese character alone is drawn
   const languages = (...all) => all.map((_, i) => slateSvg(notesOf(...all)).split('data-note=')[i + 1].match(/xml:lang="([^"]*)"/)?.[1] ?? null)
   assert.deepEqual(languages('直す', '東京', 'Tokyo'), ['ja', 'ja', null])
@@ -272,8 +272,8 @@ test('no line of a sign-off in Chinese or Japanese begins with a comma, a colon 
 })
 
 test('the lines of one note are drawn in one weight, whichever font draws them', () => {
-  const weights = (family, bold) => { const picture = notesOf('計画'); Object.assign(picture.nodes[0], { fontFamily: family, bold }); return slateSvg(picture).match(/font-weight="([^"]*)"/)[1] }
-  assert.deepEqual([['Roboto', false], ['Roboto', true], ['Inter', false], ['Abril Fatface', true], ['Caveat', false]].map((one) => weights(...one)), ['400', '700', '900', '400', '700'])
+  const weights = (family, bold) => { const picture = notesOf('計画'); Object.assign(picture.nodes[0], { fontFamily: family, bold }); return slateSvg(picture).match(/<text[^>]* font-weight="([^"]*)"/)?.[1] ?? '400' }
+  assert.deepEqual([['Roboto', false], ['Roboto', true], ['Inter', false], ['Abril Fatface', true], ['Caveat', false]].map((one) => weights(...one)), ['400', '700', '400', '700', '400'])
 })
 
 test('an export says which letters it lacks: in a PNG or PDF those the server lacks too, in an SVG all it leaves as text', async () => {

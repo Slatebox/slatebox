@@ -270,7 +270,7 @@ function writtenIn(picture) {
 /**
  * A run of letters no bundled font holds, as text: set by the side it is aligned to, since only the font that draws it knows
  * its width. room: how wide it may be at most, where that font may draw it wider than it was taken to be (render-svg.mjs
- * keeps to it). around: the language written around it, for Chinese characters that could be of several.
+ * keeps to it). around(): the language written around it, for Chinese characters that could be of several.
  */
 const runOf = (text, { x, y, size, anchor = 'middle', fill, family = null, weight = 400, italic = false, spacing = 0, room = null, around = null }) =>
   `<text${attrs({ x: f(x), y: f(y), 'text-anchor': anchor === 'start' ? null : anchor, 'font-family': familiesOf(family), 'font-size': f(size), 'font-weight': weight === 400 ? null : weight, 'font-style': italic ? 'italic' : null, 'letter-spacing': spacing ? f(spacing * size) : null, 'xml:lang': languageOf(text, around), fill, 'data-room': room && mayRunWide(text) ? f(room) : null })}>${esc(text)}</text>`
@@ -353,7 +353,7 @@ export function noteSvg(node, picture = {}) {
   // (a picture of a page in a conversation says only that a note holds one)
   const inside = typeof node.drawing === 'string'
     ? node.drawing.replace('<svg', () => `<svg${attrs({ x: f(node.x), y: f(node.y), width: f(node.w), height: f(node.h) })}`)
-    : shapeFor(node) + textFor(node, letters, lacks, writtenIn(picture))
+    : shapeFor(node) + textFor(node, letters, lacks, () => writtenIn(picture))
   const svg = atPageEdge(node, `<g${attrs({ transform: turn, 'data-note': node.id })}>${inside}</g>`)
   return keep(drawnNotes, node, { h: node.h, share, svg, letters, lacks }, picture)
 }
@@ -461,7 +461,7 @@ export function lineSvg(line, picture = {}) {
   const had = drawnLines.get(line)
   if (had && had.d === line.path.d && had.share === share) return had
   const letters = share ? new Map() : null
-  return keep(drawnLines, line, { d: line.path.d, share, svg: canvasLineFor(line, letters, writtenIn(picture)), letters }, picture)
+  return keep(drawnLines, line, { d: line.path.d, share, svg: canvasLineFor(line, letters, () => writtenIn(picture)), letters }, picture)
 }
 
 function lineFor(line, byId, background, take, picture) {
@@ -494,7 +494,7 @@ function lineFor(line, byId, background, take, picture) {
     const w = measure(line.label, size, 'Roboto', 'normal')
     // The label sits on the line: a patch of the canvas behind it keeps it readable.
     out += `<rect${attrs({ x: f((start.x + end.x) / 2 - w / 2 - 3), y: f((start.y + end.y) / 2 - 4 - size), width: f(w + 6), height: f(size + 4), rx: 2, fill: background })}/>`
-    out += labelWords(line, (start.x + end.x) / 2, (start.y + end.y) / 2 - 4, size, w, '#374151', null, writtenIn(picture))
+    out += labelWords(line, (start.x + end.x) / 2, (start.y + end.y) / 2 - 4, size, w, '#374151', null, () => writtenIn(picture))
   }
   return `<g${attrs({ opacity: line.opacity ?? null })}>${out}</g>`
 }

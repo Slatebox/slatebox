@@ -212,7 +212,9 @@ const MOST_PAGES_WORK = 40e6
 const ONE_PASS = { width: 1, height: 1 }
 /** Pages whose words alone would outlast the export's minute are refused before the first is drawn. hides: notes left out, by page. */
 function refuseLong(picture, pages, hides = []) {
-  const notes = (picture.nodes || []).filter((node) => node.text && !node.drawing).map((node) => ({ id: node.id, box: { x: node.x, y: node.y, width: node.w, height: node.h }, work: textWork(node.text, ONE_PASS, null, { latin: 0 }) / passesOver(ONE_PASS) })).filter(({ work }) => work > 0)
+  // (a slate whose letters our own fonts all hold, slatePicture says, has none of them)
+  if (!picture.lacking) return
+  const notes = (picture.nodes || []).filter((node) => !node.drawing).map((node) => ({ id: node.id, box: { x: node.x, y: node.y, width: node.w, height: node.h }, work: textWork(node.text || '', ONE_PASS, null, { latin: 0 }) / passesOver(ONE_PASS) })).filter(({ work }) => work > 0)
   if (!notes.length) return
   let sum = 0
   for (const [i, { frame, pixelScale }] of pages.entries()) {

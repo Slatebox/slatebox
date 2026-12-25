@@ -12,8 +12,10 @@ const MOST_APART = 60_000
 
 // What the renderer takes, in µs, for one letter and square (measured with text that does not repeat: a Chinese character has
 // the most strokes), for an emoji and square, and once for each different emoji it makes or piece of words it measures.
-const COST = { latin: 12, han: 36, other: 18, emoji: 150, different: 1200 }
+// A rare Chinese character is looked for in more fonts, and none may hold it.
+const COST = { latin: 12, han: 36, rare: 108, other: 18, emoji: 150, different: 1200 }
 const isHan = (code) => (code >= 0x2e80 && code < 0x3000) || (code >= 0x3400 && code < 0xa000) || (code >= 0xf900 && code < 0xfb00) || (code >= 0xd840 && code < 0xd890)
+const isRare = (code) => (code >= 0x3400 && code < 0x4dc0) || (code >= 0xf900 && code < 0xfb00) || (code >= 0xd840 && code < 0xd890)
 const isLatin = (code) => code < 0x590 || (code >= 0x1e00 && code < 0x2c00)
 
 /** How often a picture's letters are gone through: again for each square of 2000 points; drawing each where it stands takes as long as one and a half times more. */
@@ -34,7 +36,7 @@ export function textWork(svg, { width, height }, set = null, { latin = COST.lati
     for (let i = at; i < open; i++) {
       const code = svg.charCodeAt(i)
       // (the second half of a character is no letter of its own)
-      if (code < 0xdc00 || code > 0xdfff) each += isLatin(code) ? latin : isHan(code) ? COST.han : COST.other
+      if (code < 0xdc00 || code > 0xdfff) each += isLatin(code) ? latin : isRare(code) ? COST.rare : isHan(code) ? COST.han : COST.other
     }
     // (a style sheet is not drawn)
     at = after('>', svg.startsWith('<style', open) ? after('</style', open) : open) + 1

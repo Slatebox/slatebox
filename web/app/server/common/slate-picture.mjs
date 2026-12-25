@@ -292,7 +292,7 @@ export async function slatePicture(slate, limits = PICTURE_LIMITS, { now = () =>
     for (const node of picture.nodes) {
       await pause()
       const missing = noteSvg(node, picture).lacks
-      if (missing.size) lacking.notes.push(missing)
+      if (missing.size) lacking.notes.push([...missing])
     }
     for (const line of picture.lines) {
       await pause()

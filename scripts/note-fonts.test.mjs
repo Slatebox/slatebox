@@ -177,8 +177,8 @@ test('an export says which letters no font of ours holds, kept as text in an SVG
   const words = Buffer.from(svg.bytes).toString()
   assert.match(words, />中文<\/text>/)
   assert.doesNotMatch(words, /\u0007/)
-  const png = await exportSlateFile(picture, { format: 'png', scale: 1, render: async () => ({ png: Buffer.from('x') }) })
-  assert.match(png.warnings.join(' '), /中/)
+  // (which of them a picture lacks depends on the server's own fonts: here, one that has none)
+  assert.match(await lettersNote(picture, { letters: async () => () => false }), /中/)
   // A slate in fonts the server holds says nothing.
   assert.deepEqual((await exportSlateFile(await pictureOf(note('a', 'Привіт, Łódź', 'Great Vibes')), { format: 'svg' })).warnings, [])
 })
