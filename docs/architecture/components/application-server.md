@@ -41,21 +41,21 @@ flowchart LR
   ga_kl7cqwgxwwzy -->|"calls the API [HTTPS]"| ga_543y6tekcjko
   ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_543y6tekcjko
   ga_rhv4wnbz5f5f -->|"uses"| ga_doptn6jgnwlm
-  ga_rik5ekru4xyu -->|"uses"| ga_doptn6jgnwlm
   ga_ui6322idj6vm -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
   ga_ui6322idj6vm -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
   ga_wyv5vl6vh2pi -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
   ga_wyv5vl6vh2pi -->|"uses"| ga_doptn6jgnwlm
+  ga_wyv5vl6vh2pi -->|"uses"| ga_nh7uxjbfl46g
   ga_wyv5vl6vh2pi -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
   ga_wyv5vl6vh2pi -->|"uses [HTTPS]"| ga_sdgyot4mqbhf
   ga_wyv5vl6vh2pi -->|"uses"| ga_ui6322idj6vm
   ga_wyv5vl6vh2pi -->|"uses"| ga_v4crq7cukhpk
 
   ga_2jvwq6zbccun ~~~ ga_55ldjxd4yrpa ~~~ ga_dvfz36r5tju4 ~~~ ga_l5uqkgknuqwk
-  ga_nh7uxjbfl46g ~~~ ga_yd4td62rktag
+  ga_rik5ekru4xyu ~~~ ga_yd4td62rktag
 ```
 
-As of Slatebox/slatebox @ f0dd471.
+As of Slatebox/slatebox @ 398445c.
 
 Application server: Serves the main application, handles its backend methods, and provides its API. A part with modules opens them; the others link to their folder on GitHub.
 
