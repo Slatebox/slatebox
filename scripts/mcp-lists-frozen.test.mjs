@@ -3,7 +3,8 @@
 // registry and on the full Cloud one, with 3D (SLATEBOX_3D, solids/flag.mjs) off and on, and with it the design studio
 // (SLATEBOX_DESIGN, design/flag.mjs). The hashes below were
 // recorded on v2.70.9 (a class's sign-in cards ask whether they printed), which has no line of 3D or of the design studio; those of
-// /mcp?tools=all again on v2.70.16 (list_slate_versions says when a version is kept).
+// /mcp?tools=all again on v2.70.16 (list_slate_versions says when a version is kept) and for the team tabletops
+// (scenario, round and decision inputs and the rules for participation credit). The default and directory lists are unchanged.
 //
 // A red test here means an agent, or a directory's reviewer, would be shown another list. If 3D work caused it, undo
 // that: 3D reaches agents through the plan's own type (which the lists point to describe for) and exec, never
@@ -24,22 +25,22 @@ const { DIRECTORY_INSTRUCTIONS, directoryTools } = await import('../web/app/serv
 const RECORDED = {
   'open source, as shipped': {
     '/mcp': '5d93678b9c1bd247bea6527dbf20b8e57449a57dba664c7b084d08c256b25779',
-    '/mcp?tools=all': '30b4f4c8c20b3ebd73ad2c023b47466d652f28b3e28e5dcf40f7dc88911d8b03',
+    '/mcp?tools=all': 'fa9793feecf1adbd8959428c50ebae3d449e996010954215c4641382e06395ee',
     '/mcp/apps': '946adc13cf140eb1c042b6ef440a41371ae64715e2d4698f16ecf0836f3e49fd',
   },
   'open source, every feature on': {
     '/mcp': '5d93678b9c1bd247bea6527dbf20b8e57449a57dba664c7b084d08c256b25779',
-    '/mcp?tools=all': 'de5a7746f0f0656c2367b69d7bbeaae20d3dae1ccf83c8b2cd1c9c9eec0f6101',
+    '/mcp?tools=all': 'b4ae32f83c175aafc60335e8e10fffe0ff837f20125114761c1a6191bc08c6db',
     '/mcp/apps': '946adc13cf140eb1c042b6ef440a41371ae64715e2d4698f16ecf0836f3e49fd',
   },
   'Cloud, as shipped': {
     '/mcp': 'adf5a4f72d28ba2d5753f1ca0ee45e0a2c3f130e0f944d855ca91664aec27753',
-    '/mcp?tools=all': 'c96411230138d94ac293844006325d3a35e17f467aae60f4007e96862d6dacb6',
+    '/mcp?tools=all': 'a5468a32ec2e5771a33693cde3456a00e83edbabef5c01e37619b2d11f924bc6',
     '/mcp/apps': '946adc13cf140eb1c042b6ef440a41371ae64715e2d4698f16ecf0836f3e49fd',
   },
   'Cloud, every feature on': {
     '/mcp': 'adf5a4f72d28ba2d5753f1ca0ee45e0a2c3f130e0f944d855ca91664aec27753',
-    '/mcp?tools=all': 'dc179d892c2f936fbb5637f80ee1b7eca8f7603325865b675bc99ab603b6bb41',
+    '/mcp?tools=all': '1555c630d8e1fa4d3b0f481718e02a8fc6e742854c97af3fa5f9c6dca4676e31',
     '/mcp/apps': '946adc13cf140eb1c042b6ef440a41371ae64715e2d4698f16ecf0836f3e49fd',
   },
 }
