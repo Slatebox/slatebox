@@ -349,6 +349,9 @@ function notThis(words, page, alone) {
   // ("1 to 4 not 1 to 3", of "1 to 3 pm": afternoon still)
   const hours = /^\d{1,2}(?::\d{2})? ?(?:to|-|–) ?\d{1,2}(?::\d{2})?$/i.test(to) && was.length === 1 ? bareFact(to, page, new Date()) : null
   if (hours) return hours
+  // ("at 6 not 5", of a page that says "5pm" or "5:00 PM" in one piece)
+  const hour = /^\d{1,2}(?::\d{2})?$/, [clock, ...more] = hour.test(to) && hour.test(from) && !was.length ? timesOn(page).filter((time) => !time.to && clockOf(time.from)?.hour === clockOf(from)?.hour && minutesOf(clockOf(time.from)) % 60 === minutesOf(clockOf(from)) % 60) : []
+  if (clock && !more.length && timesOn(page).length === 1) return { as: `it starts at ${to}` }
   const around = aroundIt(page, to, from)
   if (around) return around
   const anew = was.length ? article(page, asOn(page, from), writtenLike(asOn(page, from), to)) : null

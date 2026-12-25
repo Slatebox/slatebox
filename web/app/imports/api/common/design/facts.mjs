@@ -357,8 +357,10 @@ export const isReply = (o) => partIs(o, 'reply|rsvp|contact|phone') || new RegEx
 const PART_OF_IT = /(?<!\p{L})(?:dinner|lunch|brunch|breakfast|supper|drinks|cake|dancing|speeches|doors|show|reception|music|after-?party)(?: (?:open|opens|starts|begins|is|are))?(?: at| from|:)? $/iu
 const worded = (page) => page.parts.filter((o) => kindOf(o) === 'words')
 
+// (a day or a time that a narrow line broke in two is still one: "Saturday January\n30", "at 5\npm")
+const SPLIT = new RegExp(`(?<=(?<!\\p{L})${MONTH})\\n(?=\\d{1,2}(?:st|nd|rd|th)?(?![\\d:.]| ?[ap]\\.?m))|(?<=\\d)\\n(?=[ap]\\.?m(?!\\p{L}))`, 'giu')
 /** A headline is broken where it fits, "this\nFriday": one line to read, each letter where it was. What a day or a time is written under is a line of its own. */
-const lineOf = (o) => (partIs(o, 'title|what|name') ? String(o.text ?? '').replace(/\n/g, ' ') : o.text)
+const lineOf = (o) => (partIs(o, 'title|what|name|words') ? String(o.text ?? '').replace(/\n/g, ' ') : String(o.text ?? '').replace(SPLIT, ' '))
 /** Every time on a page: [{ o, index, text, from, to, sep, part }]. part: it is a part of the day's ("Dinner at 7"). */
 export function timesOn(page) {
   // (a number by itself is a price or a score, unless its part is the time)

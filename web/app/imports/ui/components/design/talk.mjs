@@ -44,6 +44,8 @@ export function wantsEdit(nodes, words, view = null) {
 }
 export const TAP_EDIT = 'You are only looking at the slate, so nothing changed. Tap Edit, then say it again.'
 
+// ("take that out?")
+const OUT_IT_GOES = /^(?:(?:yes|yeah|ok|okay|sure)[,! ]*)?(?:leave|take|cut|drop) (?:it|that|them) (?:out|off)[.! ]*$/i
 const YES = /^(?:(?:yes|yeah|ok|okay|sure|great)[,! ]*)?(?:just do it|do it|keep (?:it|them|that|this)|yes|looks? good|perfect|use (?:it|this one))[.! ]*$/i
 const NO = /^(?:no|none(?: of (?:them|these|those))?|neither|never ?mind|cancel|no thanks|discard(?: it| them)?|drop (?:it|them)|leave it(?: as it is)?)[.! ]*$/i
 // what is told to be done is no line of a page
@@ -114,7 +116,7 @@ export function createDesignTalk(host) {
     if (last?.slider) { last = { ...last, slider: null }; tell() }
     if (choice && choice.phase !== 'finishing') {
       const { source, items } = choice, yes = YES.test(words), marked = source === 'keep' ? null : takesMarked(words)
-      if (yes && (source === 'keep' || items.length === 1)) return pick(items[0]?.key, { turn })
+      if (source === 'keep' ? yes || choice.removes && OUT_IT_GOES.test(words) : yes && items.length === 1) return pick(items[0]?.key, { turn })
       // ("keep it", of a page of theirs in other colors: the one that is marked, or the page as it was?)
       if (source === 'ops' && isKeepIt(words)) return { reply: `Which one do you want to keep? Say ${eitherOf(items.length)}, or press it. “None” leaves your slate as it is.` }
       if (yes || marked) return items.length ? took(markedOf(choice), { turn, then: marked?.then ?? null }) : { reply: 'The first one is on its way. Say it again when you see it.' }
@@ -126,7 +128,9 @@ export function createDesignTalk(host) {
     if (drawn && /^(?:(?:draw )?another(?: one| take)?|try again|three more|more|draw it again)[.! ]*$/i.test(words)) return more(null, { turn })
     // (while the view is on the ones to choose from, the page they were made from is the page meant, not one of its own that shows beside them)
     const from = choice ? at.pages.find(({ id }) => id === (choice.found?.target?.page ?? choice.target)) : null, ours = from && (!at.page || matesOf(at.pages, from).some(({ id }) => id === at.page))
-    const found = matchDesignAction(words, { pages: at.pages, selected: at.selected, page: ours ? from.id : at.page ?? null, given: memory.given ?? null, choosing, chosen: Boolean(last?.others), last: last?.ids ?? [], now: host.now?.() ?? new Date() })
+    const read = (among) => matchDesignAction(words, { pages: at.pages, selected: at.selected, page: ours ? from.id : at.page ?? null, given: memory.given ?? null, choosing: among, chosen: Boolean(last?.others), last: last?.ids ?? [], now: host.now?.() ?? new Date() })
+    // (a line to take out waits for a yes and is no choice among designs: a correction is read as it is with nothing waiting)
+    const found = read(choosing) ?? (choice?.source === 'keep' ? read(null) : null)
     if (ours && found?.input?.chose === 'view') found.input.chose = 'last'
     // another design altogether: the ones that wait are put away once it is on its way (follow), and this says so
     const next = choice && choice.phase !== 'finishing' && ['run', 'ops', 'ready'].includes(choice.source) && !['pick', 'more', 'sizes'].includes(found?.id) ? anotherDesign(words) : null

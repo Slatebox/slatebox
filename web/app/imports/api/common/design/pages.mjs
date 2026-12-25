@@ -175,7 +175,8 @@ export function thingsSaid(page, said) {
   const like = { date: DAY, day: DAY, dates: DAY, time: CLOCK, 'start time': CLOCK, hour: CLOCK, price: PRICE, cost: PRICE, address: ADDRESS, contact: CONTACT, website: CONTACT, phone: PHONE, 'phone number': PHONE, number: PHONE, email: /\S@\S/, 'email address': /\S@\S/ }[name]
   if (like) {
     // "the date" is the one written large, not the "Reply by May 1" at the foot
-    const found = largest.filter((o) => like.test(String(o.text)))
+    // (a design breaks its lines where they fit: "418\nLarch Street" is one address)
+    const found = largest.filter((o) => like.test(wordsOf(o)))
     if (found.length === 1 || (found.length > 1 && sizeOf(found[0]) > sizeOf(found[1]))) return [found[0]]
     // (written as large as each other: the one its design calls so)
     const called = { date: 'day', dates: 'day', address: 'place', contact: 'reply', 'start time': 'time', hour: 'time' }[name] ?? name, own = words.filter((o) => plain(o.partName) === called)
