@@ -6,6 +6,7 @@
 //   thisNotThat(text, page)  → null: no such sentence, or one that begins with X as it is (heard.mjs and say.mjs read it)
 //     { as: 'its 7 not 5' }     the same without what stood before it
 //     { agent: true }           where X begins is not certain
+//   leftOver(text, page, found) → whether a change by rule would leave a word of X out: one value takes the place of one, or it is the agent's
 //   talked(text, printed)    → whether words that are to be printed have some of what stood before X in them
 import { bareOf } from './heard.mjs'
 import { wordAt, wordsOf, kindOf } from './pages.mjs'
@@ -21,7 +22,7 @@ const DAY = '(?:sun|mon|tue|tues|wed|weds|thu|thur|thurs|fri|sat)|(?:sun|mon|tue
 const MONTH = 'jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december'
 const VALUE = new RegExp(`^(?:[$€£]?\\d[\\d.,:/-]*(?:[$€£%]|st|nd|rd|th|am|pm|a\\.m|p\\.m|h|k)?|${COUNTED}|${DAY}|${MONTH})$`, 'i')
 // what stands beside a number and says what it counts, or joins two of them
-const UNIT = set("am pm a.m p.m to till until and - – % off percent dollars bucks euros pounds cents each a an per person head piece pp ticket at the door oclock o'clock sharp in morning afternoon evening night years year old hours hour minutes min people of now apt")
+const UNIT = set("am pm a.m p.m to til till thru through until and - – % off percent dollars bucks euros pounds cents each a an per person head piece pp ticket at the door oclock o'clock sharp in morning afternoon evening night years year old hours hour minutes min people of now apt")
 const isValue = (word) => VALUE.test(word)
 
 const ITS = /^(?:its|it's|that's|thats|this's)$/, BE = /^(?:is|are|was|were|be|being)$/
@@ -71,11 +72,20 @@ function parted(words, page) {
     const number = ({ is }) => isValue(is), digits = (is) => is.replace(/^\D+|(?<=\d)\D+$/g, '')
     // (nothing of the kind on it: there is nothing to change)
     if (!lines.length && !y.filter(number).every(({ is }) => [...all].some((on) => (/\d/.test(is) ? digits(on).split(/[:.]0?0$/)[0] === digits(is).split(/[:.]0?0$/)[0] : on.startsWith(is.slice(0, 3)))))) return null
-    while (start && said.slice(start).some(number) && /^(?:up|to|about|around|over|under|almost|nearly)$/.test(said[start - 1].is) && !(said[start - 1].is === 'to' && said[start - 2]?.is !== 'up')) start -= 1
+    while (start && said.slice(start).some(number) && /^(?:up|to|about|around|over|under|almost|nearly|every|each|both)$/.test(said[start - 1].is) && !(said[start - 1].is === 'to' && said[start - 2]?.is !== 'up')) start -= 1
     // "half past 6"
     if (start > 1 && /^(?:past|to)$/.test(said[start - 1].is) && /^(?:half|quarter)$/.test(said[start - 2].is)) start -= 2
     if (start && said[start - 1].is === 'the' && /^\d+(?:st|nd|rd|th)$/.test(said[start]?.is ?? '')) start -= 1
-    if (said.slice(start).some(number)) return { ...from(start), value: true, said, beside }
+    if (said.slice(start).some(number)) {
+      // "its 90 elm street apt 2", "555-0142 ext 4": another value before other words, or a Y with words of its own, and the last
+      // number is only the end of X. All of it is behind the "its", or nobody can tell
+      const mark = Math.max(...said.map((word, i) => (i < start && (ITS.test(word.is) || (i && BE.test(word.is))) ? i : -1))), gap = said.slice(mark + 1, start)
+      const whole = gap.some(number) || (mark >= 0 && gap.some(({ is }) => !LIGHT.has(is) && !LEANS.has(is)) && y.some(({ is }) => !isValue(is) && !UNIT.has(is) && !LEANS.has(is)))
+      // ("its the show at 7 not 5": a word in between that nobody can place)
+      const odd = !whole && mark >= 0 && ITS.test(said[mark].is) && gap.some(({ is }) => !LIGHT.has(is) && !LEANS.has(is) && !OWN.has(is) && !/^(?:the|an?)$/.test(is) && !BE.test(is) && !beside.has(is))
+      if (!whole && !odd) return { ...from(start), value: true, said, beside }
+      return odd || mark < 0 ? { lead: null, x: null, y, said, lines, all, unsure: true } : { ...from(mark + 1), its: mark, said }
+    }
   }
   for (let i = said.length - 2; i >= 0; i -= 1) {
     // ("the venue changed its name to Grand Hall": its own, and nothing is said to be)
@@ -122,24 +132,57 @@ function begins({ said, y, lines, all, unsure }) {
 }
 
 export function thisNotThat(text, page) {
-  const words = bareOf(text)
+  // ("*glenda not gloria": the star says it is put right, and is no letter of it)
+  const typed = bareOf(text), words = typed.replace(/^\*\s*(?=\S)/, '')
+  return read(words, page) ?? (words !== typed && NOT.test(words) ? { as: words } : null)
+}
+function read(words, page) {
   if (!page || words.length > 160) return null
   const parts = parted(words, page)
   if (!parts) return null
   if (COMPLAINT.test(words.replace(/[’‘]/g, "'"))) return { agent: true }
   const { said, y } = parts, y_ = joined(y)
+  // "its glenda, thats her name, not gloria", "Glenda with a G", "my mums not moms": more is said than what is to be printed
+  // ("its 25 and kids are 10 not 20": the 25 is of X as well)
+  const first = parts.lead?.findIndex(({ is }) => ITS.test(is)) ?? -1
+  if ((first >= 0 && parts.lead.slice(first).some(({ is }) => NUMBER(is))) || said.filter(({ is }) => ITS.test(is)).length > 1 || /(?<!\p{L})with an? \p{L}$/iu.test(joined(said)) || (parts.x?.length > 1 && /^(?:my|our)$/.test(parts.x[0].is) && parts.x.some(({ is }) => /\d/.test(is)) && !y.some(({ is }) => OWN.has(is)))) return { agent: true }
   if (parts.x) {
     if (!parts.x.length) return { agent: true }
     // ("its free not 12": the price, never the number of a house)
     if (parts.x.length === 1 && parts.x[0].is === 'free' && y.length === 1 && /\d/.test(y[0].is)) return { as: 'its free' }
-    const lead = parts.lead.map(({ is }) => is), before = lead.join(' ')
+    const lead = parts.lead.map(({ is }) => is), before = lead.join(' '), x = joined(parts.x), to = x.replace(/(\d(?: ?[ap]\.?m\.?)?) (?:til+|thru|through) (?=\d|noon|midnight)/giu, '$1 to ')
+    // ("5" of "5 pm", and "6 till late" or "6 for dinner, 9 for cake" in its place: "till late pm" is no line)
+    const other = parts.x.some(({ is }) => !isValue(is) && !UNIT.has(is) && !LEANS.has(is) && !/^(?:half|quarter|past)$/.test(is))
+    if (other && y.length === 1 && /^\d[\d:.]*$/.test(y[0].is) && (page.parts ?? []).some((o) => kindOf(o) === 'words' && new RegExp(`(?<![\\d:.])${y[0].is.replace(/\./g, '\\.')} ?[ap]\\.?m(?!\\p{L})`, 'iu').test(wordsOf(o)))) return { agent: true }
     // it begins with X as the rules read it: "its 7", "the time is 7", "her name is Glenda"; or the line of Y has those words: "boots 30% off"
-    if (!parts.dropped && (!before || AS_IT_IS.test(before) || (parts.value && lead.every((is) => parts.beside.has(is))))) return null
-    return { as: `its ${joined(parts.x)} not ${y_}` }
+    // ("thursdays 6 to 9" for the "Tuesdays" of "Tuesdays, 7 to 10": the line would have two times)
+    const timed = (is) => /\d/.test(is) && !/(?:st|nd|rd|th)$/.test(is)
+    if (y.every(({ is }) => isValue(is) && !timed(is)) && parts.x.some(({ is }) => timed(is)) && (page.parts ?? []).some((o) => kindOf(o) === 'words' && wordAt(wordsOf(o), y_) >= 0 && split(wordsOf(o)).some(({ is }) => timed(is)))) return { agent: true }
+    if (to === x && !parts.dropped && (!before || (AS_IT_IS.test(before) && !lead.includes('address')) || (parts.value && lead.every((is) => parts.beside.has(is))))) return null
+    return { as: `its ${to} not ${y_}` }
   }
   const found = begins(parts)
   if (!found) return { agent: true }
   return found.x === said || found.x.length === said.length ? null : { as: `its ${joined(found.x)} not ${y_}` }
+}
+
+// what orders or counts beside a value: "first friday", "next saturday", "every other week", "plus tax"
+const NUMBER = (is) => (/\d/.test(is) || new RegExp(`^(?:${COUNTED})$`).test(is)), WEEKDAY = new RegExp(`^(?:${DAY})$`)
+/** Whether X is more than one value for one value: a second number or day that Y has none for. */
+const several = (x, y) => [({ is }) => NUMBER(is), ({ is }) => WEEKDAY.test(is)].some((kind) => { const many = x.filter(kind).length; return many > 1 && many > y.filter(kind).length }) || (x.some(({ is }) => NUMBER(is)) && !y.some(({ is }) => NUMBER(is)) && y.every(({ is }) => isValue(is)) && !(x.length === 1))
+
+/** Whether the change a rule read ({ input }) leaves a word of X out, or X has more in it than one value for one. The whole sentence is the agent's then. */
+export function leftOver(text, page, { input }) {
+  const parts = parted(bareOf(text).replace(/^\*\s*/, ''), page), x = parts && (parts.x ?? begins(parts)?.x)
+  if (!x) return false
+  if (several(x, parts.y)) return true
+  // ("gifts are ok not no gifts": what they speak of is in what goes)
+  if (parts.be !== undefined && parts.lead.some(({ is }) => parts.y.some((word) => same(word.is, is)) && !/^(?:the|an?)$/.test(is))) return true
+  const on = (page.parts ?? []).filter((o) => kindOf(o) === 'words').flatMap((o) => split(wordsOf(o))), to = [input.to, ...Object.values(input.facts ?? {}).flatMap((fact) => [fact, fact?.text])].flatMap((words) => (typeof words === 'string' ? split(words) : [])), has = (list, is) => list.some((word) => same(bare(word.is), bare(is)) || word.is.split(/[-–/]/).includes(is)), bare = (is) => (/\d/.test(is) ? is.replace(/^[$€£]|[$€£%]$/g, '') : is)
+  const small = (is) => LIGHT.has(is) || LEANS.has(is) || BE.test(is) || SAYS.has(is) || /^(?:the|an?|of|and|&|til+|thru|)$/.test(is)
+  if (/^I do not see /.test(input.told?.say ?? '') && parts.y.every(({ is }) => has(on, is))) return true
+  if (input.told) return /already\.$/.test(input.told.say ?? '') && x.some(({ is }) => !small(is) && !isValue(is) && !has(on, is))
+  return x.some(({ is }) => !small(is) && !has(to, is) && !has(on, is) && !(input.facts && (isValue(is) || UNIT.has(is) || /^(?:half|quarter|past)$/.test(is))))
 }
 
 /** Whether what is to be printed has words in it that stood before X, or the "not" itself, or says again what its line says beside Y. */

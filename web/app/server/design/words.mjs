@@ -46,6 +46,8 @@ const SOUGHT = /\b(?:seeking|looking for|searching for|in search of|needs?|wants
 
 // What only they can say: a price, an offer, who may come, what to do, how good it is.
 const PROMISE = /\b(?:free|sales?|discounts?|deals?|offers?|off|save|win|prizes?|gifts?|guaranteed?|refunds?|tickets?|parking|included?|all ages|everyone|anyone|members?|call|text|email|visit|register|sign up|rsvp|reserve|open|closed|until|every|daily|weekly|award\S*|best|cheapest|largest|biggest|certified|licensed|trusted|since|limited|last chance|gratis|gratuit\w*|kostenlos)\b/i
+// "2 spots open" for "has 2 spots"
+const ROOM = /\d\s+(?:spots?|spaces?|places?|seats?|positions?|openings?)\b/i
 const LINK = /https?:|www\.|[\w-]+\.(?:com|org|net|io|co)\b|@/i
 /** The one short question the model may ask instead of a design, or null when it is not one. */
 export function questionOf(text) {
@@ -59,7 +61,9 @@ const SHAPE = /(?<![\d:])(?:16 ?: ?9|9 ?: ?16|4 ?: ?5|5 ?: ?4|3 ?: ?4|4 ?: ?3|1 
 const spelledOut = (text) => String(text).replace(/(?<![\d./-])(\d{1,2}(?::\d\d)?) ?[-–—] ?(\d{1,2}(?::\d\d)?)(?![\d/-]|\.\d)/g, '$1 to $2')
 // all they wrote: the request, what they said before it and what their slate says
 const saidIn = (design) => `${design.words.replace(SHAPE, ' ')}\n${design.known ?? ''}`
-const turned = (words, design) => turnedRound(words.map((word) => word.text), saidIn(design))
+// (what they ask for, at the front, is beside no number of theirs: "menu 2 eggs any style 7", "flyer 5k fun run")
+const KIND = /^\s*(?:(?:an?|the|my|our)\s+)?(?:flyer|flier|poster|post|sign|card|story|menu|invitation|invite|notice|banner|leaflet)s?(?:\s+(?:for|of))?\s+(?=\d)/i
+const turned = (words, design) => turnedRound(words.map((word) => word.text), saidIn(design).replace(KIND, ''))
 /** Why the words alone can't be shown, or null: facts left out, never given (the old way's own check), or turned round (facts.mjs). */
 export const factProblem = (words, design) => {
   const fine = letBe.get(design)
@@ -113,7 +117,7 @@ export function checkWords(answer, design, { ownLine = true } = {}) {
   toReader(page, design).forEach((text, i) => { if (words[i].by === 'them' && (text || words[i].level !== 'headline')) words[i].text = text })
   words = words.filter(({ text }) => text)
   for (const word of words) {
-    const right = putRight(word.text, design, known), anew = recast(right.text, design, page), may = (token) => Boolean(anew?.(token)) || right.fine.includes(token) || (/^(?:wanted|needed)$/.test(token) && SOUGHT.test(design.words))
+    const right = putRight(word.text, design, known), anew = recast(right.text, design, page), may = (token) => Boolean(anew?.(token)) || right.fine.includes(token) || (/^(?:wanted|needed)$/.test(token) && SOUGHT.test(design.words)) || (token === 'open' && ROOM.test(right.text) && ROOM.test(design.words))
     // a line said to be ours that is only theirs is theirs, and so is one of theirs written for its reader
     if (word.by === 'ours' && !strangers(right.text, design, may).length) word.by = 'them'
     if (word.by !== 'them') continue

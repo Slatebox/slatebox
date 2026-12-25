@@ -16,7 +16,7 @@ import { alone } from './alone.mjs'
 import { ANY_NAME, ageSaid, codeSaid, nameOn, noReason, otherwise, sumSaid } from './plainly.mjs'
 import { isRemark, saysLook } from './remarks.mjs'
 import { heard, mended, slipped } from './heard.mjs'
-import { talked, thisNotThat, twice } from './not-that.mjs'
+import { leftOver, talked, thisNotThat, twice } from './not-that.mjs'
 import { kindOf, setOf, spoken, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { hasStarters } from '../make/kinds.mjs'
 import { MONTHS } from '../make/days.mjs'
@@ -535,6 +535,7 @@ export function readAsk(typed_, given = {}) {
   if (one?.agent) return null
   const found = readWhole(one?.as ?? typed_, given), prints = found && [found.input?.to, found.input?.text, ...(found.input?.told?.choices ?? [])].filter((words) => typeof words === 'string')
   if (prints?.length && page && prints.some((words) => talked(typed_, words, page))) return null
+  if (found && page && /\snot\s|\b(?:instead of|rather than)\s/i.test(typed_) && leftOver(typed_, page, found)) return null
   const { from, to, whole, facts } = found?.input ?? {}
   // ("its 20" is no hour, of a page that says "5 pm")
   if (/^(?:1[3-9]|2\d)$/.test(facts?.time?.from ?? '') && page && !timesOn(page).some((time) => /^(?:1[3-9]|2\d)[:.]|^0/.test(time.from))) return null

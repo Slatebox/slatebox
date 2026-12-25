@@ -170,7 +170,7 @@ export function designFaults(nodes, design) {
   const left = design.quoted.filter((words) => !tight(drawn).includes(tight(words)))
   // "Carte de remerciement pour nos bénévoles": what they called the piece is not what it says
   if (!SAYS_ITS_NAME.has(design.id)) {
-    const printed = drawnNotes.find((text) => designNamed(text) && !design.quoted.some((words) => tight(words).includes(tight(text))))
+    const printed = drawnNotes.find((text) => designNamed(text) && !/\d\s+(?:a|per)\s/i.test(text) && !design.quoted.some((words) => tight(words).includes(tight(text))))
     if (printed) wrong.push(`it prints what they asked for ("${printed.replace(/\s+/g, ' ').slice(0, 60)}") instead of what the ${design.label} says`)
   }
   if (left.length) wrong.push(`these exact words are missing: ${quote(left)}`)
