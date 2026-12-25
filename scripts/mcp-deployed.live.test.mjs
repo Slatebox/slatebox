@@ -110,7 +110,8 @@ test('tools/list: exec, describe and the core tools by default; every typed tool
   // and each written by name in held-tools.mjs. The generated file holds the MIT tools only: a server with the
   // enterprise code lists its tools too, so a count of the generated ones is not the length of the list.
   const listed = all.body.result.tools.map((tool) => tool.name)
-  assert.deepEqual(generated.typed.map((tool) => tool.name).filter((name) => !listed.includes(name)), [], 'generated tools ?tools=all lacks')
+  assert.deepEqual(generated.typed.filter((tool) => !tool.held).map((tool) => tool.name).filter((name) => !listed.includes(name)), [], 'generated tools ?tools=all lacks')
+  assert.deepEqual(generated.typed.filter((tool) => tool.held).map((tool) => tool.name).filter((name) => listed.includes(name)), [], 'held tools that ?tools=all shows')
   const published = await (await fetch(`${origin}/api/v1/client.json`, { signal: AbortSignal.timeout(CALL_BUDGET_MS * 4) })).json()
   const named = (tools) => tools.map((tool) => tool.name)
   assert.deepEqual(named(published.typed.filter((tool) => tool.held)).filter((name) => !HELD_TOOLS.includes(name)), [], 'held back, but not written in held-tools.mjs')
