@@ -226,7 +226,7 @@ test('nor a presentation of it: its plan, its published version, a talk given li
   }
 })
 
-test('nor the slate a talk stands on in 3D, or what is planned for one from the layout a page sends', async () => {
+test('nor the slate a talk stands on in 3D, or what is planned for one from the layout a page sends or for an agent', async () => {
   const quiz = await db.slates.findOne({ _id: 'quiz' }), was = process.env.SLATEBOX_3D
   // the layout as a page sends it that was opened before the board hid them
   await db.slates.updateOne({ _id: 'quiz' }, { $unset: { creative: '' } })
@@ -250,6 +250,11 @@ test('nor the slate a talk stands on in 3D, or what is planned for one from the 
     assert.ok(planned.viewpoints.length > 0)
     const kept = await db.slatePresentations.find({}).toArray()
     assert.ok(!says([planned, kept]), 'the plan says them')
+    // one an agent, the API or the course builder asks for is planned from the slate as it is stored
+    await db.slatePresentations.deleteMany({})
+    const { row } = await createPresentationFor({ userId: 'owner', shareId: 'sharequiz' })
+    assert.ok(row.viewpoints.length > 0); assert.match(JSON.stringify(row.presentationData), /Your turn/)
+    assert.ok(!says([row, await db.slatePresentations.find({}).toArray()]), 'one made for an agent says them')
   } finally {
     if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was
     await db.slatePresentations.deleteMany({})

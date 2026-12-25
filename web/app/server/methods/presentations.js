@@ -1228,9 +1228,10 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
   if (content && !preview) throw new Meteor.Error('invalid-presentation', 'Only a preview plans a slate that is not saved.')
   // A draft has no address yet: '' matches no stored deck or conversation of this person's.
   const stored = content ? { _id: null, shareId: '', options: content.options } : await guardPresentation(shareId, user._id)
+  // (a course's check is planned as every learner starts it, wherever its author's own try left the chips: check-copy.mjs)
   const slate = content
     ? { _id: null, shareId: '', options: content.options, nodes: content.nodes }
-    : await Slates.findOneAsync({ _id: stored._id }, { fields: { _id: 1, shareId: 1, options: 1, nodes: 1, creative: 1, boards: 1 } })
+    : await checkCopies.start(await Slates.findOneAsync({ _id: stored._id }, { fields: { _id: 1, shareId: 1, projectId: 1, options: 1, nodes: 1, creative: 1, boards: 1 } }))
   const { layout, count, tooMany } = sanitizeLayout(storedSlateLayout(slate))
   if (tooMany) return { tooMany: true, reason: TOO_MANY_NOTES }
   if (!count) return { empty: true, reason: EMPTY_SLATE }
