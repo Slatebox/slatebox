@@ -17,7 +17,7 @@ import { ALWAYS_NAMED, bigLine, buildClientManifest, compactLine, execDescriptio
 import { buildOpenApi } from "../web/app/server/actions/openapi.mjs";
 import { slateListSelector, slateListEntry } from "../web/app/server/actions/slate-list.mjs";
 import { createGate } from "../web/app/server/exec/gate.mjs";
-import { isHeld } from "./held-tools.mjs";
+import { isHeld, isTyped } from "./held-tools.mjs";
 
 const note = (id, text) => ({ options: { id, text, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } });
 
@@ -101,7 +101,8 @@ test("every action a token may call is on every surface: an HTTP route in OpenAP
     assert.ok(methods.has(action.id), `${action.id}: exec client`);
     // Restated (AI control S2): the admin toolset (spec 4) is hidden from everyone's MCP tool list;
     // an administrator reaches it through exec (and so MCP's exec tool and the CLI) and describe.
-    if (action.toolset === "admin") assert.ok(!typed.has(action.id), `${action.id}: no typed MCP tool`);
+    // Restated (3D on by default, 2026-12-25): so do 3D's methods, whose typed tools wait for the directories' review (NOT_YET_TYPED).
+    if (!isTyped({ name: action.id, toolset: action.toolset })) assert.ok(!typed.has(action.id), `${action.id}: no typed MCP tool`);
     else assert.ok(typed.has(action.id), `${action.id}: typed MCP tool`);
     assert.equal("cli" in action, false, `${action.id}: no CLI name (the CLI reaches it through slatebox exec)`);
   }

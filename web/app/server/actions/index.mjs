@@ -354,8 +354,8 @@ export const microsoftImportGate = (on) => {
   const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : microsoftImportHere
   return (action) => (action.id.startsWith('microsoft.') && !isOn() ? { status: 501, code: 'not_available', message: MICROSOFT_IMPORT_OFF } : null)
 }
-// solids: whether the schemas describe 3D (note key solid, slate key space3d); by default SLATEBOX_3D or
-// settings.solids.on (imports/api/common/solids/flag.mjs), read once, as the registry is built. Off, a plan that sets
+// solids: whether the schemas describe 3D (note key solid, slate key space3d); on unless the
+// operator said no (imports/api/common/solids/flag.mjs), read once, as the registry is built. Off, a plan that sets
 // either is refused with solids_off (slate-operations.mjs), and solids.check, solids.picture and solids.export are not in
 // the registry at all, so no contract, client or description says a word of them. Nor do the two prompts of 3D.
 // sound: whether a presentation can have music and transition sounds (SLATEBOX_PRESENTATION_SOUND or settings.presentationSound.on), the

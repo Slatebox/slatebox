@@ -36,7 +36,9 @@ test("/llms.txt is plain text naming this server's MCP endpoint, API and OpenAPI
   assert.match(response.headers.get("content-type"), /^text\/plain/);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   const text = await response.text();
-  assert.equal(text, llmsText("https://slatebox.example.org"));
+  // Restated (3D on by default, 2026-12-25): a server nobody has set up says its 3D line too.
+  assert.equal(text, llmsText("https://slatebox.example.org", { solids: true }));
+  assert.match(text, /^- 3D: /m);
   assert.match(text, /^# Slatebox at slatebox\.example\.org\n/);
   for (const address of ["https://slatebox.example.org/mcp", "https://slatebox.example.org/api/v1", "https://slatebox.example.org/api/v1/openapi.json", "--base-url https://slatebox.example.org"])
     assert.ok(text.includes(address), address);

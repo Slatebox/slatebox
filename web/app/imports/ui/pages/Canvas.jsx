@@ -322,7 +322,7 @@ const viewEvents = new Set(['onZoom', 'onCanvasMove', 'onMouseMoved', 'onCursorM
   'onFollowMeChanged', 'onSlateFollowMeChanged', 'onSlateHuddleChanged', 'onCollaborationUserCustomDataChanged',
   'onSlateChanged'])
 
-// 2D | 3D in the zoom control, where 3D is turned on (solids/flag.mjs); 3D itself comes when it is first asked for.
+// 2D | 3D in the zoom control, unless 3D is turned off (solids/flag.mjs); 3D itself comes when it is first asked for.
 const SolidButton = lazy(() => import('../components/solid/SolidButton'))
 SolidButton.what = '3D'
 // Mermaid's dialog (and the Mermaid code with it) loads only when someone opens it.

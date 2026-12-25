@@ -47,7 +47,7 @@ const READS_THE_SLATE = ['drawings.create']
 // picture or a photo belongs in LANDS or BESIDE, never here.
 const OTHERS = `slates.applyOperations slates.issueInvite slates.revokeInvite invites.protect invites.email slates.updateSettings slates.copy
   slates.importMermaid security.set security.draw slates.importDiagram classroom.post presence.plan presence.step slates.undo slates.redo versions.restore
-  presentations.create presentations.createForSlate presentations.setStyle presentations.setSound presentations.coach.keep presentations.notes.set presentations.live.start
+  presentations.create presentations.createForSlate presentations.setStyle presentations.setSound presentations.setLift presentations.coach.keep presentations.notes.set presentations.live.start
   presentations.live.move presentations.live.end slates.delete trash.restore trash.purge comments.add comments.resolve comments.remove agentTasks.create
   agentTasks.update suggestions.decide slates.addMedia library.saveDraft library.submit smartComponents.refine infographics.plan infographics.create
   infographics.update infographics.hero infographics.export infographics.facts.update infographics.relayout projects.moveSlate projects.organize.moveSlates

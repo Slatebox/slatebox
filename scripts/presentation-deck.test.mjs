@@ -102,7 +102,9 @@ test('the style survives the live session: the deck a follower gets carries its 
   assert.equal(kept.direction.title, 'Six ways in.')
   assert.equal(kept.viewpoints.length, record.viewpoints.length)
   assert.deepEqual(liveDeckLook({ style: 'nope' }), {})
-  assert.deepEqual(liveDeckLook({ style: { id: 'calm' }, direction: { steps: [], filler: 'x'.repeat(70_000) } }), {})
+  // Restated (3D on by default, 2026-12-25): with no look of its own it plays on the live canvas, and says no more than that
+  const huge = { style: { id: 'calm' }, direction: { steps: [], filler: 'x'.repeat(70_000) } }
+  assert.deepEqual([liveDeckLook(huge), liveDeckLook(huge, { solids: false })], [{ stage: true }, {}])
 })
 
 test('pictures fit in what is left of the deck\'s time: the presenter still has its plan within 33 s', () => {

@@ -64,11 +64,12 @@ test('a label in bold on the page is on the page of the app', () => {
   for (const label of labels) assert.ok(ui.includes(label), label)
 })
 
-test('the way to turn 3D on is one the self-hosted container takes: it refuses to start with a name it does not know', () => {
+test('3D is on, and the way to turn it off is one the self-hosted container takes: it refuses to start with a name it does not know', () => {
+  assert.equal(solidsOn({}, {}), true)
   assert.ok(SETTINGS.includes('SLATEBOX_SETTINGS') && !SETTINGS.includes('SLATEBOX_3D'))
   for (const page of ['docs/3d-slates.md', 'docs/3d.md', 'CHANGELOG.md']) {
     const [, given] = /SLATEBOX_SETTINGS='(\{"solids"[^']*)'/.exec(read(page)) || []
-    assert.equal(solidsOn({}, JSON.parse(given || '{}')), true, page)
+    assert.equal(solidsOn({}, JSON.parse(given || '{}')), false, page)
   }
 })
 

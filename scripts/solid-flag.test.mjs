@@ -1,4 +1,4 @@
-// 3D, the app's part before anything of it is seen: the switch (off by default), what is left out and refused while it
+// 3D, the app's part before anything of it is seen: the switch (on unless the operator said no), what is left out and refused while it
 // is off, a saved run kept twice for pages opened before 3D, the real size held with an agent's notes, undo of a value
 // that was not there, and the chat's passes leaving measured parts where they are.
 //
@@ -53,8 +53,7 @@ const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url
 /** 3D on (or off) for one test. */
 function with3d(t, on) {
   const was = process.env.SLATEBOX_3D
-  if (on) process.env.SLATEBOX_3D = '1'
-  else delete process.env.SLATEBOX_3D
+  process.env.SLATEBOX_3D = on ? '1' : '0'
   t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was })
 }
 const plan = (...operations) => ({ message: 'Done.', operations })
@@ -63,20 +62,35 @@ const size = (space3d) => ({ kind: 'update_slate', changes: { space3d } })
 
 // ---------- the switch ----------
 
-test('3D is off unless the operator turns it on, and the page and the server read one answer', (t) => {
-  with3d(t, false)
-  assert.equal(solidsOn({}, {}), false)
-  assert.equal(solidsOn({}, undefined), false)
-  for (const word of ['1', 'true', 'ON ']) assert.equal(solidsOn({ SLATEBOX_3D: word }, {}), true, word)
-  for (const word of ['', '0', 'false', 'off', 'yes']) assert.equal(solidsOn({ SLATEBOX_3D: word }, {}), false, word)
-  assert.equal(solidsOn({}, { solids: { on: true } }), true)
-  assert.equal(solidsOn({}, { solids: { on: 'true' } }), false, 'only true')
-  assert.equal(solidsHere(), false)
-  process.env.SLATEBOX_3D = '1'
+test('3D is on unless the operator said no, and the page and the server read one answer', (t) => {
+  with3d(t, true)
+  // every word in the environment beside every setting: a word we know wins, any other says nothing
+  const settings = [undefined, {}, { solids: null }, { solids: {} }, { solids: { on: true } }, { solids: { on: 'false' } }, { solids: { on: 0 } }, { solids: { on: null } }]
+  const no = { solids: { on: false } }
+  const at = (word) => (word === undefined ? {} : { SLATEBOX_3D: word })
+  for (const word of [undefined, '', ' ', 'yes', 'no', 'toString']) {
+    for (const given of settings) assert.equal(solidsOn(at(word), given), true, `${word} beside ${JSON.stringify(given)}`)
+    assert.equal(solidsOn(at(word), no), false, `${word}: exactly false in the settings is a no`)
+  }
+  for (const given of [...settings, no]) {
+    for (const word of ['1', 'true', 'ON ']) assert.equal(solidsOn(at(word), given), true, `${word} beside ${JSON.stringify(given)}`)
+    for (const word of ['0', 'false', ' Off']) assert.equal(solidsOn(at(word), given), false, `${word} beside ${JSON.stringify(given)}`)
+  }
+  assert.equal(solidsOn(undefined, undefined), true)
+  // where there is no Meteor, and before the answer is published
+  delete process.env.SLATEBOX_3D
   assert.equal(solidsHere(), true)
-  // what the server published wins over what this process can see
-  globalThis.Meteor = { settings: { public: { solids: { on: false } } } }
+  globalThis.Meteor = { settings: no }
   t.after(() => { delete globalThis.Meteor })
+  assert.equal(solidsHere(), false)
+  process.env.SLATEBOX_3D = '0'
+  globalThis.Meteor = { settings: {} }
+  assert.equal(solidsHere(), false)
+  // what the server published wins over what this process can see
+  globalThis.Meteor = { settings: { public: { solids: { on: true } } } }
+  assert.equal(solidsHere(), true)
+  process.env.SLATEBOX_3D = '1'
+  globalThis.Meteor = { settings: { public: { solids: { on: false } } } }
   assert.equal(solidsHere(), false)
   // published at start, before the registry is built from it
   assert.match(app('server/solids/meteor.js'), /public\.solids = \{.*on: solidsOn\(process\.env, Meteor\.settings\) \}/)
@@ -157,7 +171,7 @@ engineTest('off: no schema, tool or refusal this server gives names solid or spa
     process.env.SLATEBOX_3D = '1'
     const on = teachPlanError({ message: 'x', details: { errors: engine.validatePlan(wrong).errors } }, wrong, { nodes: [{ options: { id: 'a' } }] }).details.allowed
     assert.ok((on.style || on.changes).includes(kind === 'update_slate' ? 'space3d' : 'solid'), `${kind}, on`)
-    delete process.env.SLATEBOX_3D
+    process.env.SLATEBOX_3D = '0'
   }
 })
 
@@ -536,7 +550,7 @@ engineTest('off again: what was suggested while 3D was on is still kept and undo
   const w = world(t)
   const agent = await w.principalFor(SCOPES)
   const { body } = await w.edit(agent, { ...add('one'), style: { solid: { thickness: 3 } } }, size({ mmPerUnit: 0.1 }))
-  delete process.env.SLATEBOX_3D
+  process.env.SLATEBOX_3D = '0'
   await assert.rejects(w.edit(agent, size({ mmPerUnit: 1 })), { code: 'solids_off' })
   await w.decide({ decision: 'keep', actionId: body.suggestion.actionId })
   assert.deepEqual(w.size(), { mmPerUnit: 0.1 }, 'a value a person kept is stored')

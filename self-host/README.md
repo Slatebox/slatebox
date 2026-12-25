@@ -50,7 +50,9 @@ and its log says so. Give it 2 GB of memory, also for one person: the first
 start needs more than the work after it. Single sign-on adds about 0.5 GB
 while it is on. Drawing a large diagram (more than about 120 notes and lines)
 takes some 200 MB more for a few seconds; with less than that free, it asks
-you to try again later.
+you to try again later. 3D works on a server of any size, because it runs in
+people's browsers; an agent that checks a slate or makes a file in 3D uses the
+server, and needs those 2 GB.
 
 ## The same thing, with the settings most servers want
 
@@ -81,7 +83,7 @@ Every setting is optional and is given with `-e NAME=value`.
 | `SLATEBOX_AI_OWN_PROVIDERS` | `off` keeps everyone on the AI set here. Default `on`: people and teams may connect their own models and keys in Profile, AI. |
 | `SLATEBOX_AI_PRIVATE_ENDPOINTS` | `off` lets people and teams connect only models at public addresses, so they cannot use the server to reach other machines on your network. Default `on`: they may use your LAN or `host.docker.internal`. Your own connections are not affected. |
 | `SLATEBOX_KEY_ENCRYPTION_KEY` | 32 random bytes in base64, made once with `openssl rand -base64 32`. Every AI and call key saved on this server (an administrator's in Admin, AI control, and people's and teams' own), and every integration app's client secret entered in Admin, AI control, Integration apps, is encrypted with it. Unset, the first start makes one and keeps it in the data volume (`/data/secrets/key-encryption.key`), and every later start reads it back; it is never replaced. Either way, keep the same key for the life of the server and store it with your backups, which do not contain it: with a different key, saved keys and client secrets cannot be read and are added again. It is never written to the log. |
-| `SLATEBOX_SETTINGS` | A JSON object of further app settings, for example `{"daily":{"apiKey":"…"}}` to turn on calls, or `{"connectors":{"off":true}}` to turn integrations off (below). |
+| `SLATEBOX_SETTINGS` | A JSON object of further app settings, for example `{"daily":{"apiKey":"…"}}` to turn on calls, `{"connectors":{"off":true}}` to turn integrations off (below), or `{"solids":{"on":false}}` to turn 3D off. |
 | `SLATEBOX_UPDATES` | `auto` (default): Admin › Updates decides whether releases are applied by themselves. `notify`: admins are told about releases, nothing is applied by itself. `off`: no update request ever leaves this server. See [Updates](#updates). |
 | `SLATEBOX_UPDATE_FEED` | Another update feed (a mirror): the address of its `update-feed/channels.json`. What it serves must still be signed by Slatebox. |
 | `SLATEBOX_LIBRARY_SYNC` | `off`: never fetch from the public Slatebox library; Library › Get more lists only the copy in the image. Default `on`, which an administrator can still switch off in Admin › Library. See [The Slatebox library on your server](#the-slatebox-library-on-your-server). |

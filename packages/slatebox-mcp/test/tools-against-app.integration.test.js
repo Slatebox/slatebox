@@ -31,6 +31,11 @@ const { memoryCollection } = await import(new URL("../../scripts/exec-test-world
 const { picturesOn } = await import(new URL("../../scripts/pictures-on.mjs", app));
 const { createSlateViews } = await import(new URL("server/mcp/slate-view.mjs", app));
 const { createExportFiles } = await import(new URL("server/actions/export-files.mjs", app));
+// 3D (on by default since 2026-12-25): the committed worker's own threads, and how a deck's steps are kept in 3D
+const { createSolidRunner } = await import(new URL("server/common/solid-worker.mjs", app));
+const { saveScenes } = await import(new URL("server/methods/presentationScenes.mjs", app));
+const { table } = await import(new URL("../../scripts/lib/scene-table.mjs", app));
+const { WORKER } = await import(new URL("../../scripts/solid-world.mjs", app));
 const { createWorkshopOperations } = await import(new URL("server/workshop-operation-api.mjs", app));
 // Slatebox Classes (2026-12-03): the roster core on in-memory stores, with the sample OneRoster file
 const { createRosterService } = await import(new URL("server/roster/service.mjs", app));
@@ -577,6 +582,8 @@ async function instance(t) {
     ai,
     latestPresentation: async (shareId, userId) => (shareId === "canvas" && userId === "owner" ? deckRow : null),
     savePresentation: async (id, set) => { restyles.push([id, set.style]); Object.assign(deckRow, set); },
+    saveScenes: async (_id, change) => { const kept = table(deckRow); return saveScenes({ find: kept.find, update: kept.update.bind(kept) }, change); },
+    solids: createSolidRunner(WORKER),
     // presentations.create: Present's planner, stood in for (the AI is not reached here).
     createPresentation: async (request) => {
       planned.push(request);
@@ -1025,6 +1032,18 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   const deckPptx = await ok(`return slatebox.exports.presentation({ shareId: "canvas", format: "pptx" })`);
   assert.deepEqual([deckPptx.format, deckPptx.pages], ["pptx", restyled.steps.length]);
   assert.match(deckPptx.fileName, /_presentation_canvas\.pptx$/);
+  // 3D (every server has it unless it is turned off): the slate checked, drawn and made a file of a CAD program, and the
+  // presentation put in 3D and flat again (which steps, and why: scripts/presentation-lift-ask.test.mjs).
+  const inSpace = await ok(`return slatebox.solids.check({ shareId: "canvas", mmPerUnit: 0.1 })`);
+  assert.ok(inSpace.partCount > 0 && inSpace.size.x > 0, JSON.stringify(inSpace).slice(0, 300));
+  assert.match(inSpace.url, /\/canvas\/canvas\?view=3d$/);
+  assert.equal((await ok(`return slatebox.solids.picture({ shareId: "canvas", width: 320 })`)).mimeType, "image/png");
+  const step = await ok(`return slatebox.solids.export({ shareId: "created", format: "step", mmPerUnit: 0.1 })`);
+  assert.match(step.fileName, /\.step$/);
+  assert.match(step.url, /^http:\/\/127\.0\.0\.1\/exports\//);
+  const lifted = await ok(`return slatebox.presentations.setLift({ shareId: "canvas", want: "on", step: 1 })`);
+  assert.deepEqual([lifted.presentationId, lifted.in3d, lifted.changed], ["deck1", [1], true], lifted.words);
+  assert.deepEqual((await ok(`return slatebox.presentations.setLift({ shareId: "canvas", want: "off" })`)).in3d, []);
   // The quality bar's coaching (presentations.coach.keep, 2026-12-10): the probe's deck meets every check, so its
   // checklist coaches nothing, and keeping a suggestion that is not open is refused with the ids that are (none).
   // (Keeping one, each kind of change: scripts/presentation-quality.test.mjs.)

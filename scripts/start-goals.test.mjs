@@ -30,6 +30,7 @@ registerHooks({
 })
 
 const goals = await import('../web/app/imports/api/common/start-goals.mjs')
+const { SOLID_MAKE } = goals
 const { START_GOALS, SHOWN_GOALS, startGoals, startGoal, goalMessage, infographicAsk, makeRequest, MAKES, listedMakes, DOC_QUESTIONS } = goals
 const { MESSAGE_MAX, WORDS_MAX } = await import('../web/app/imports/api/common/words-limit.mjs')
 const { matchChatIntent, intentReply } = await import('../web/app/imports/api/common/chat-intents/index.mjs')
@@ -144,17 +145,19 @@ test('agents: describe lists what Slatebox makes, infographics only where they a
   const { createAppRegistry } = await import('../web/app/server/actions/index.mjs')
   const manifest = buildClientManifest(createAppRegistry())
   const index = describeClient(manifest)
-  assert.deepEqual(index.makes.map((make) => make.id), ['diagram', 'board', 'infographic', 'presentation', 'course'])
+  assert.deepEqual(index.makes.map((make) => make.id), ['diagram', 'board', 'infographic', 'presentation', 'course', 'solid'])
   const names = new Set(manifest.methods.map((method) => method.name))
   for (const make of index.makes) for (const method of make.methods) assert.ok(names.has(method), method)
   assert.ok(index.makes.find((make) => make.id === 'infographic').label.includes('one-pager'))
   const off = describeClient(listedManifest(manifest, (id) => !id.startsWith('infographics.')))
-  assert.deepEqual(off.makes.map((make) => make.id), ['diagram', 'board', 'presentation', 'course'])
+  assert.deepEqual(off.makes.map((make) => make.id), ['diagram', 'board', 'presentation', 'course', 'solid'])
+  // Restated (3D on by default, 2026-12-25): a part or a model in 3D is one of them, and is not where 3D is turned off
+  assert.deepEqual(describeClient(buildClientManifest(createAppRegistry({ solids: false }))).makes.map((make) => make.id), ['diagram', 'board', 'infographic', 'presentation', 'course'])
   assert.equal(describeClient(manifest, { area: 'slates' }).makes, undefined, 'the index only')
   assert.deepEqual(listedMakes(MAKES, []), [])
   // the generated client carries them, so the published package answers the same (packages/slatebox-mcp describe)
   const generated = JSON.parse(read('packages/slatebox-mcp/generated/client.json'))
-  assert.deepEqual(generated.makes.map((make) => make.id), MAKES.map((make) => make.id))
+  assert.deepEqual(generated.makes.map((make) => make.id), [...MAKES, SOLID_MAKE].map((make) => make.id))
   const pkg = await import('../packages/slatebox-mcp/src/describe.js')
   assert.deepEqual(pkg.describeClient(generated, {}).makes, describeClient(generated, {}).makes)
 })

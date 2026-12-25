@@ -12,6 +12,7 @@
 // package's generated/); an agent learns them from the server that runs them. The docs page lists the
 // tools by name and title only. scripts/advertised-surface.test.mjs holds both halves.
 import './enterprise-resolve.mjs'
+import { isTyped } from './held-tools.mjs'
 
 const { createEnterpriseHost, loadEnterprise } = await import('../web/app/server/enterprise-loader.mjs')
 const { createAppRegistry } = await import('../web/app/server/actions/index.mjs')
@@ -150,7 +151,7 @@ export function renderCoreToolsDoc(registry = coreRegistry()) {
     const methods = manifest.methods.filter((method) => groupOf(method.name) === area)
     lines.push(`## ${area}`, '', ...(manifest.areas[area] ? [`${manifest.areas[area]}.`, ''] : []), '| Method | What it does | MCP tool | REST |', '|---|---|---|---|')
     for (const method of methods)
-      lines.push(`| \`${method.name}\` | ${cell(method.title)}${persons.has(method.name) ? " (a person\'s press)" : ''} | ${method.toolset === 'admin' || method.heldTool ? '' : `\`${method.tool.name}\``} | \`${method.http.method} ${method.http.path}\` |`)
+      lines.push(`| \`${method.name}\` | ${cell(method.title)}${persons.has(method.name) ? " (a person\'s press)" : ''} | ${!isTyped(method) || method.heldTool ? '' : `\`${method.tool.name}\``} | \`${method.http.method} ${method.http.path}\` |`)
     lines.push('')
   }
   return lines.join('\n')

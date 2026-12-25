@@ -6,7 +6,8 @@
 //   exec, describe, the typed client, REST, OpenAPI, the npm package and the CLI, and a row in the reference docs
 //     (they come together from one bound action: all of them, or an entry in NOT_BY_AGENTS)
 //   an agent that calls it is not refused outright (refusesAgents)
-//   describe finds it by its own title, and its typed tool is listed or written in scripts/held-tools.mjs
+//   describe finds it by its own title, and its typed tool is listed or written in scripts/held-tools.mjs (3D's three
+//     methods have none yet: NOT_YET_TYPED, web/app/server/actions/client-render.mjs)
 //   Ask Slatebox: an intent, a menu row or a card (or an entry in NOT_IN_CHAT)
 // Its area has a guide page that names one of its methods (or the area is in NO_GUIDE), and every Meteor method outside
 // the registry has an entry too. Entries that stopped being true fail, so the lists only shrink; the gaps are printed.
@@ -20,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { coreMethodNames, coreRegistry, enterpriseActions, fullRegistry, renderCoreToolsDoc, servedClient } from './advertised-surface.mjs'
 import { ALWAYS_FOR_AGENTS, CAPABILITIES, KINDS, MOST_GAPS, NO_GUIDE, NOT_BY_AGENTS, NOT_IN_CHAT, OUTSIDE_THE_REGISTRY } from './agent-coverage.table.mjs'
 import { BUILT_ROUTES, ROWS } from './conversational-parity.table.mjs'
-import { HELD_TOOLS } from './held-tools.mjs'
+import { HELD_TOOLS, isTyped } from './held-tools.mjs'
 import { meteorMethods } from './meteor-methods.mjs'
 
 const { createAppRegistry } = await import('../web/app/server/actions/index.mjs')
@@ -69,7 +70,7 @@ async function agentSurfaces(registry) {
     OpenAPI: has((action) => operations.has(http(action))),
     'the typed client': has(({ id }) => toolOf.get(id)?.dts && declared.includes(toolOf.get(id).dts.split('\n').find((line) => /function /.test(line)).trim())),
     'the npm package and the CLI': has(({ id }) => local.methods.has(id) && describeLocal(local.manifest, { methods: [id] }).methods.length === 1),
-    'a typed tool, listed or held': has(({ id }) => { const tool = toolOf.get(id); return tool.toolset === 'admin' || listed.has(tool.tool.name) || HELD_TOOLS.includes(tool.tool.name) }),
+    'a typed tool, listed or held': has(({ id }) => { const tool = toolOf.get(id); return !isTyped(tool) || listed.has(tool.tool.name) || HELD_TOOLS.includes(tool.tool.name) }),
   }
 }
 

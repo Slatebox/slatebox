@@ -1,7 +1,7 @@
 // The hosted MCP endpoint (POST /mcp) on the in-memory app, driven by the MCP SDK's own client:
 // exec and describe byte-equal to generated/exec-tool.json, then one typed tool per client method
 // (each an exec script of one call, so it meets exec's checks), the prompts and the resources.
-import { isHeld } from "./held-tools.mjs";
+import { isHeld, isTyped } from "./held-tools.mjs";
 import assert from "node:assert/strict";
 import express from "express";
 import { readFile } from "node:fs/promises";
@@ -22,7 +22,8 @@ import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { makeExecWorld } from "./exec-test-world.mjs";
 
 // Restated (2026-12-21): every method but the admin toolset's and the tools that wait by name (scripts/held-tools.mjs).
-const inFullList = (method) => method.toolset !== "admin" && !isHeld(method.tool.name);
+// Restated (3D on by default, 2026-12-25): nor 3D's methods, which are no typed tool yet (NOT_YET_TYPED).
+const inFullList = (method) => isTyped(method) && !isHeld(method.tool.name);
 
 const sdk = {
   Server, StreamableHTTPServerTransport, ListToolsRequestSchema, CallToolRequestSchema, ListPromptsRequestSchema,

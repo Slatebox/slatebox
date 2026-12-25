@@ -50,6 +50,7 @@ export const CAPABILITIES = Object.freeze({
       get live view create applyOperations issueInvite revokeInvite updateSettings copy exportMermaid saveToCanva importMermaid importDiagram checkMove undo
       redo list delete addMedia addPhoto addPicture attest` },
   designs: { guide: 'designs-for-agents.md', actions: 'starters start check export' },
+  solids: { guide: '3d-slates.md', actions: 'check export picture' },
   drawings: { guide: 'designs-for-agents.md', actions: 'create place list update remove recolor' },
   pictures: { guide: 'designs-for-agents.md', actions: 'search cutOut' },
   photoLinks: { guide: 'designs-for-agents.md', actions: 'start get stop place remove' },
@@ -82,7 +83,7 @@ export const CAPABILITIES = Object.freeze({
   classes: { guide: 'classes.md', actions: 'list get create readPhoto addStudents removeStudent ending end rotateCode cards cardsPrinted cardsSafe setGroupWork copyForward' },
   rosters: { guide: 'classes.md', actions: 'status sync disconnect connectOneRoster importCsv setPolicy setCertificateMoves setSchoolBand students deleteStudent export' },
   shapes: { actions: 'generate list searchIcons apply' },
-  presentations: { guide: 'export.md', actions: 'create createForSlate get setStyle getSound setSound soundPart coach.keep notes.set live.start live.move live.end live.get' },
+  presentations: { guide: 'export.md', actions: 'create createForSlate get setStyle getSound setSound soundPart coach.keep notes.set setLift live.start live.move live.end live.get' },
   huddle: { actions: 'link' },
   trash: { guide: 'sharing-safety.md', actions: 'list restore purge purgeAll' },
   comments: { guide: 'zapier.md', actions: 'list add start resolve remove' },
@@ -274,6 +275,7 @@ export const NOT_IN_CHAT = Object.freeze([
   { kind: 'settings', actions: 'accounts.turnedOff accounts.turnOn', why: 'A self-hosted server\'s people, in Admin.' },
   { kind: 'settings', actions: 'recipes.admin.status recipes.admin.pauseAll recipes.admin.setEnabled recipes.team.get recipes.team.set recipes.clouds.connect recipes.clouds.disconnect live.team.get live.team.set live.admin.get live.admin.set learn.teamRules.get learn.teamRules.set learn.publicCourses.today learn.publicCourses.caps.get learn.publicCourses.caps.set connectors.githubApp.get connectors.githubApp.set connectors.githubApp.clear connectors.githubApp.manifest connectors.apps.list connectors.apps.set connectors.apps.slackManifest connectors.apps.clear', why: 'A team\'s and a server\'s switches.' },
   { kind: 'agents', actions: 'designs.starters designs.start designs.export', why: 'How an outside agent makes a design. A person says what they want made and the page makes it, and Download is on the page\'s own bar.' },
+  { kind: 'agents', actions: 'solids.check solids.export solids.picture', why: 'How an outside agent checks a slate in 3D, looks at it and gets its files. A person presses 3D on the slate, sees it turn and gets the files there.' },
   { kind: 'agents', actions: 'exec.run exec.get instance.describe presence.plan presence.step slates.checkMove slates.live', why: 'How an agent looks before it acts and shows what it is doing; the page has its own.' },
   { kind: 'counts', actions: 'audit.recordDownload growth.prompt', why: 'The page\'s own note of a click.' },
 ])

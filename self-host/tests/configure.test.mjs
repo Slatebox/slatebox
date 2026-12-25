@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { solidsOn } from '../../web/app/imports/api/common/solids/flag.mjs'
 import { IMAGE, ok } from './lib.mjs'
 import { FOLDER, PASSED_ON } from '../rootfs/opt/slatebox/lib/settings.mjs'
 
@@ -383,11 +384,14 @@ test('a team address: the phone app on, sign-up by invitation, Keycloak console 
   assert.match(run.log, /Sign-up: +by invitation only/)
 })
 
-test('3D is off, SLATEBOX_SETTINGS turns it on, and SLATEBOX_3D is no setting of the container: the docs name the first', async () => {
-  assert.equal(appSettings(await configure({})).solids, undefined)
-  const on = await configure({ SLATEBOX_SETTINGS: '{"solids":{"on":true}}' })
-  assert.equal(on.code, 0, on.log)
-  assert.deepEqual(appSettings(on).solids, { on: true })
+test('3D is on, SLATEBOX_SETTINGS turns it off, and SLATEBOX_3D is no setting of the container: the docs name the first', async () => {
+  const plain = appSettings(await configure({}))
+  assert.equal(plain.solids, undefined)
+  assert.equal(solidsOn({}, plain), true)
+  const off = await configure({ SLATEBOX_SETTINGS: '{"solids":{"on":false}}' })
+  assert.equal(off.code, 0, off.log)
+  assert.deepEqual(appSettings(off).solids, { on: false })
+  assert.equal(solidsOn({}, appSettings(off)), false)
   const refused = await configure({ SLATEBOX_3D: '1' })
   assert.notEqual(refused.code, 0)
   assert.match(refused.log, /Unknown setting SLATEBOX_3D/)

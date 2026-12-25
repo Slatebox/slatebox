@@ -327,10 +327,10 @@ test("/llms.txt gains the Library section when the library reads, and is the sam
   mountAgentDiscovery(app, { origin: () => APP, library: async (at) => { if (fail) throw new Error('down'); return llmsLibrarySection(entries, { appOrigin: at }) } })
   const base = await listen(t, app)
   const text = await (await fetch(base + '/llms.txt')).text()
-  assert.equal(text, llmsText(APP, { library: section }))
-  assert.ok(text.startsWith(llmsText(APP).trimEnd()))
+  assert.equal(text, llmsText(APP, { library: section, solids: true })) // 3D is on where nobody turned it off
+  assert.ok(text.startsWith(llmsText(APP, { solids: true }).trimEnd()))
   fail = true
-  assert.equal(await (await fetch(base + '/llms.txt')).text(), llmsText(APP))
+  assert.equal(await (await fetch(base + '/llms.txt')).text(), llmsText(APP, { solids: true }))
 })
 
 // ---- IndexNow ------------------------------------------------------------------------------------------------------

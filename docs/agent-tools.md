@@ -480,6 +480,7 @@ Decks, live presenting, speaker notes.
 | `presentations.live.move` | Move a live presentation | `move_live_presentation` | `POST /api/v1/slates/{shareId}/presentation/live/move` |
 | `presentations.live.start` | Present a slate live | `start_live_presentation` | `POST /api/v1/slates/{shareId}/presentation/live` |
 | `presentations.notes.set` | Speaker notes | `set_speaker_notes` | `POST /api/v1/slates/{shareId}/presentation/notes` |
+| `presentations.setLift` | Present in 3D |  | `POST /api/v1/slates/{shareId}/presentation/lift` |
 | `presentations.setSound` | Presentation music and sound |  | `POST /api/v1/slates/{shareId}/presentation/sound` |
 | `presentations.setStyle` | Restyle | `style_presentation` | `POST /api/v1/slates/{shareId}/presentation/style` |
 
@@ -625,6 +626,16 @@ Draft and change smart components in words.
 |---|---|---|---|
 | `smartComponents.draft` | Draft a smart component | `draft_smart_component` | `POST /api/v1/smart-components/drafts` |
 | `smartComponents.refine` | Change a board in words | `refine_smart_component` | `POST /api/v1/slates/{shareId}/boards/refine` |
+
+## solids
+
+Slates in 3D: real size, thickness and holes; check, picture, and STEP, DXF, SVG, 3MF, STL, GLB, OBJ and USDZ files.
+
+| Method | What it does | MCP tool | REST |
+|---|---|---|---|
+| `solids.check` | Check a slate in 3D |  | `GET /api/v1/slates/{shareId}/solids` |
+| `solids.export` | Export a slate as a 3D file (STEP, DXF, SVG, 3MF, STL, GLB, OBJ, USDZ) |  | `GET /api/v1/slates/{shareId}/solids/export` |
+| `solids.picture` | Picture of a slate in 3D |  | `GET /api/v1/slates/{shareId}/solids/picture` |
 
 ## suggestions
 

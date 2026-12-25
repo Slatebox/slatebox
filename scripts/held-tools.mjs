@@ -12,6 +12,8 @@
 //   words: 'poster flyer Instagram post social banner',      // what people call it, for describe
 //   toolset: 'exports',                                       // or another of TOOL_ONLY_TOOLSETS (client-render.mjs)
 //   tool: { name: 'start_design', description: '...' },       // the words the listed tool will have
+import { areaOf, NOT_YET_TYPED } from '../web/app/server/actions/client-render.mjs'
+
 export const HELD_TOOLS = Object.freeze([
   'draw_picture', // drawings.create, since 2026-12-21
   'place_drawing', // drawings.place, since 2026-12-21
@@ -45,3 +47,6 @@ export const HELD_SENTENCES = Object.freeze([
   'classes.removeStudent', // it did not say that a whole class is ended by its teacher alone
 ])
 export const isHeld = (name) => HELD_TOOLS.includes(name)
+// Whether a client method is a typed tool at all: not the admin toolset's, nor an area's that is in no tool list yet
+// (NOT_YET_TYPED, web/app/server/actions/client-render.mjs: 3D's solids.*, which exec, describe and REST have).
+export const isTyped = (method) => method.toolset !== 'admin' && !NOT_YET_TYPED.includes(areaOf(method.name))

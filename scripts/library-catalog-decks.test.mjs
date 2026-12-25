@@ -222,24 +222,27 @@ test('published (owner greenlight 2026-12-06): nothing held, so every server see
 
 test('seeded on production: all thirteen published, share-alike ones under CC BY-SA 4.0, and re-seeding changes nothing', async () => {
   const w = world()
+  // Restated (3D on by default, 2026-12-25): the 3D talks are seeded beside them where nobody turned 3D off
   const report = await seedCatalogDecks({ ...w, env: 'prod' })
-  assert.equal(report.created.length, CATALOG_DECKS.length)
+  assert.deepEqual(report.created.toSorted(), SEEDED('prod'))
   assert.deepEqual(report.unpublished, [])
   for (const e of CATALOG_DECKS) {
     const item = await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })
     assert.equal(item.status, 'published', e.slug)
     assert.equal(item.license, e.license || 'CC-BY-4.0', e.slug)
   }
-  assert.equal((await seedCatalogDecks({ ...w, env: 'prod' })).unchanged.length, CATALOG_DECKS.length)
+  assert.equal((await seedCatalogDecks({ ...w, env: 'prod' })).unchanged.length, SEEDED('prod').length)
 })
 
+// what a server with nothing set seeds: the decks, and the 3D talks
+const SEEDED = (env) => [...CATALOG_DECKS, ...seededTalks(env, true)].map(({ slug }) => CATALOG_DECK_PREFIX + slug).sort()
 let n = 0
 const world = () => ({ items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), newId: () => 'e' + ++n, apply: applyPlanToJSON, now: () => Date.parse('2026-12-05T00:00:00Z') })
 
 test('seeded on TEST: thirteen published presentations, each with its slate, deck, license and attribution record', async () => {
   const w = world()
   const report = await seedCatalogDecks({ ...w, env: 'test' })
-  assert.equal(report.created.length, CATALOG_DECKS.length)
+  assert.deepEqual(report.created.toSorted(), SEEDED('test'))
   for (const e of CATALOG_DECKS) {
     const item = await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })
     assert.equal(item.kind, 'presentation')
@@ -254,7 +257,7 @@ test('seeded on TEST: thirteen published presentations, each with its slate, dec
     assert.ok(version.content.slate.nodes.some((node) => node.options.text === ATTRIBUTION[e.slug]))
   }
   const again = await seedCatalogDecks({ ...w, env: 'test' })
-  assert.equal(again.unchanged.length, CATALOG_DECKS.length, 're-seeding changes nothing')
+  assert.equal(again.unchanged.length, SEEDED('test').length, 're-seeding changes nothing')
 })
 
 test('a deck a server does not seed (held there): none is seeded, and one published before is unpublished (never deleted)', async () => {
@@ -262,7 +265,7 @@ test('a deck a server does not seed (held there): none is seeded, and one publis
   await seedCatalogDecks({ ...w, env: 'test' })
   const report = await seedCatalogDecks({ ...w, env: 'prod', decks: [] })
   assert.equal(report.created.length, 0)
-  assert.equal(report.unpublished.length, CATALOG_DECKS.length)
+  assert.deepEqual(report.unpublished.toSorted(), SEEDED('test'))
   for (const e of CATALOG_DECKS) assert.equal((await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })).status, 'unpublished')
   const fresh = world()
   const none = await seedCatalogDecks({ ...fresh, env: 'prod', decks: [] })
@@ -271,7 +274,7 @@ test('a deck a server does not seed (held there): none is seeded, and one publis
 })
 
 test('3D goes on, and off again, on a server whose library is in use: the talks come and go, and nothing people made is touched', async () => {
-  const w = world(), was = process.env.SLATEBOX_3D, turn = (on) => { if (on) process.env.SLATEBOX_3D = '1'; else delete process.env.SLATEBOX_3D }
+  const w = world(), was = process.env.SLATEBOX_3D, turn = (on) => { process.env.SLATEBOX_3D = on ? '1' : '0' }
   const talks = seededTalks('prod', true).map(({ slug }) => CATALOG_DECK_PREFIX + slug), people = () => JSON.stringify([w.items.docs, w.versions.docs, w.events.docs].map((docs) => docs.filter((doc) => !String(doc.itemId ?? doc._id).startsWith(CATALOG_DECK_PREFIX))))
   assert.ok(talks.length > 0)
   try {

@@ -14,10 +14,12 @@ import { agentInviteKilled, agentInviteOn, editionOf, enterpriseState, isCloudEd
 import { createEnterpriseHost, EnterpriseLocked, loadEnterprise } from '../web/app/server/enterprise-loader.mjs'
 import { enterpriseAccess, signLicense } from '../web/app/server/enterprise-license.mjs'
 import { createSlots, loadEnterpriseClient } from '../web/app/imports/api/client/enterprise-slots.mjs'
-import { actions as baseActions, createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { defineAction } from '../web/app/server/actions/registry.mjs'
 import { checkAbsent, checkPresent, copy, ENTERPRISE_MARKER, enterpriseFilesUnder, stub } from './enterprise-stage.mjs'
 
+// The app's own actions, as a server has them (3D's included, on by default since 2026-12-25), before the module adds any.
+const CORE = createAppRegistry().list().length
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (path) => readFileSync(join(root, path), 'utf8')
 const selfHost = { public: { env: 'selfhost', edition: 'self-host' } }
@@ -113,7 +115,7 @@ test('every self-hosted install loads the enterprise module with no key (free, o
       assert.equal(fake.calls.context.via, 'self-host')
       assert.equal(fake.calls.context.edition, 'self-host')
       const registry = createAppRegistry({ extraActions: host.actions })
-      assert.equal(registry.list().length, baseActions.length + 1)
+      assert.equal(registry.list().length, CORE + 1)
       assert.equal(host.methods['connectors.ping'](), 'pong')
     }
   }
@@ -153,7 +155,7 @@ test('Cloud loads the enterprise module once and its actions join the one regist
   assert.deepEqual(Object.keys(host.methods), ['connectors.ping'])
   assert.deepEqual(host.routes.map((r) => `${r.method} ${r.path}`), ['GET /connectors/oauth/callback'])
   const registry = createAppRegistry({ extraActions: host.actions })
-  assert.equal(registry.list().length, baseActions.length + 1)
+  assert.equal(registry.list().length, CORE + 1)
   // The same action, its handler wrapped in the key check (Cloud's key is checked on each call too).
   const joined = registry.get('connectors.probe')
   assert.deepEqual({ ...joined, handler: null }, { ...fake.action, handler: null })

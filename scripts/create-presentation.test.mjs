@@ -281,7 +281,16 @@ function drawingWorld({ createPresentation, planDeckPoints, deckRequest } = {}) 
 
 const texts = (slate) => slate.nodes.map((n) => n.options.text).sort()
 
-test('an outline is drawn as a mind map on a new private slate of the caller\'s and presented, in one call', async () => {
+// Restated (3D on by default, 2026-12-25): the points of a new presentation are places with shapes of their own now, on every
+// server (the test 'where 3D is on ...' below). These are about the mind map they are on a server whose 3D is turned off.
+const without3D = (t) => {
+  const was = process.env.SLATEBOX_3D
+  process.env.SLATEBOX_3D = '0'
+  t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was })
+}
+
+test('an outline is drawn as a mind map on a new private slate of the caller\'s and presented, in one call', async (t) => {
+  without3D(t)
   const { registry, agent, asked, byShareId } = drawingWorld()
   const outline = '- Why now\n  - Costs fell\n- What we build\n- Risks [vendor]'
   const made = await registry.run(agent('ana'), 'presentations.create', { topic: 'Q3 launch', outline, style: 'calm', brief: 'for the board' })
@@ -301,7 +310,8 @@ test('an outline is drawn as a mind map on a new private slate of the caller\'s 
   assert.equal(asked[0].stored.nodes.length, 5)
 })
 
-test('a topic alone: its lines are the points (its first line the title); a topic with nothing to show is refused before anything is drawn', async () => {
+test('a topic alone: its lines are the points (its first line the title); a topic with nothing to show is refused before anything is drawn', async (t) => {
+  without3D(t)
   const { registry, agent, asked, slates } = drawingWorld()
   const made = await registry.run(agent('ana'), 'presentations.create', { topic: 'Remote work\n  - Focus time\n  - Fewer meetings' })
   assert.equal(made.status, 201, JSON.stringify(made.body))
@@ -317,9 +327,9 @@ test('a topic alone: its lines are the points (its first line the title); a topi
   assert.equal(asked.length, 2, 'nothing more planned')
 })
 
-test('where 3D is on, the same call draws its points as places on a background of their own, for an agent and in a preview', async (t) => {
+test('where 3D is on, as it is where nothing is set, the same call draws its points as places on a background of their own, for an agent and in a preview', async (t) => {
   const before = process.env.SLATEBOX_3D
-  process.env.SLATEBOX_3D = '1'
+  delete process.env.SLATEBOX_3D
   t.after(() => { if (before === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = before })
   const { registry, agent, asked, slates } = drawingWorld()
   const input = { topic: 'Q3 launch', outline: 'Why now\n  Costs fell\nWhat we build\n  One canvas\nRisks\n  One vendor' }
@@ -355,7 +365,8 @@ function plannerWorld({ answer = 'Why it matters\n  Teams pull one way\n  Goals 
   return { ...world, planned, requests }
 }
 
-test('a one-line topic: the agent plans its points, drawn under the person\'s words, then presented, all in one metered request', async () => {
+test('a one-line topic: the agent plans its points, drawn under the person\'s words, then presented, all in one metered request', async (t) => {
+  without3D(t)
   const { registry, agent, asked, slates, planned, requests } = plannerWorld()
   const made = await registry.run(agent('ana'), 'presentations.create', { topic: 'Why our team should adopt OKRs', brief: 'for the leads', style: 'calm' })
   assert.equal(made.status, 201, JSON.stringify(made.body))
@@ -372,7 +383,8 @@ test('a one-line topic: the agent plans its points, drawn under the person\'s wo
   assert.equal(asked[0].stored.nodes.length, 9)
 })
 
-test('a title and one point: the point the person gave stays, first, beside the agent\'s', async () => {
+test('a title and one point: the point the person gave stays, first, beside the agent\'s', async (t) => {
+  without3D(t)
   const { registry, agent, slates, planned } = plannerWorld({ answer: 'Costs\n  Licences\nPeople\n  Training' })
   const made = await registry.run(agent('ana'), 'presentations.create', { topic: 'Moving to Linux\n- Our servers already run it' })
   assert.equal(made.status, 201, JSON.stringify(made.body))
@@ -443,7 +455,8 @@ test('exec and the typed tool are the same action: create_presentation says a on
   }
 })
 
-test('a preview of a topic or outline plans the draft as it would be drawn and saves nothing: no slate, no deck, no link', async () => {
+test('a preview of a topic or outline plans the draft as it would be drawn and saves nothing: no slate, no deck, no link', async (t) => {
+  without3D(t)
   const { registry, agent, asked, slates } = drawingWorld()
   const before = slates.length
   const tried = await registry.run(agent('ana'), 'presentations.create', { outline: 'Plan\n  - Build\n  - Ship', mode: 'preview' })

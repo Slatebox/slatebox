@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { createAppRegistry, actions as appActions, components as appComponents } from "../web/app/server/actions/index.mjs";
+import { createAppRegistry, actions as baseActions, components as appComponents } from "../web/app/server/actions/index.mjs";
 import { createRegistry, defineAction } from "../web/app/server/actions/registry.mjs";
 import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { boundActions, NEVER_BOUND } from "../web/app/server/actions/exec-binding.mjs";
@@ -14,9 +14,12 @@ import {
   renderDeclarations, renderExecTool, renderPrelude, RESERVED_WORDS, TOOL_ONLY_TOOLSETS, wrapScript,
 } from "../web/app/server/actions/client-render.mjs";
 import { AREA_PURPOSES } from "../web/app/server/actions/agent-surface.mjs";
-import { isHeld } from "./held-tools.mjs";
+import { isHeld, isTyped } from "./held-tools.mjs";
 
 const registry = createAppRegistry();
+// Restated (3D on by default, 2026-12-25): a server's actions are the registry's, 3D's included, not the base list alone.
+const appActions = registry.list();
+assert.deepEqual(appActions.map((a) => a.id).filter((id) => !baseActions.some((a) => a.id === id)).sort(), ["presentations.setLift", "solids.check", "solids.export", "solids.picture"]);
 const manifest = buildClientManifest(registry);
 const AsyncFunction = (async () => {}).constructor;
 
@@ -199,7 +202,7 @@ test("the exec description stays within 3,500 characters and sends the rest to d
   for (const method of manifest.methods) {
     const namespace = namespaceOf(method.name);
     const names = listed.filter((m) => namespaceOf(m.name) === namespace).map((m) => m.name);
-    if (TOOL_ONLY_TOOLSETS.includes(method.toolset)) assert.ok(tool.typed.some((typed) => typed.method === method.name), `${method.name} is a typed tool`);
+    if (TOOL_ONLY_TOOLSETS.includes(method.toolset)) assert.equal(tool.typed.some((typed) => typed.method === method.name), isTyped(method), `${method.name} is a typed tool (3D's solids.* wait for theirs)`);
     if (offDescription(method)) assert.ok(!tool.exec.description.includes(method.index) && !names.includes(method.name) && (isHeld(method.tool.name) || !names.length), method.name);
     else if (alwaysNamed(method)) assert.ok(lines.includes(compactLine(namespace, names)), method.name);
     else assert.ok(tool.exec.description.includes(method.index) || lines.includes(compactLine(namespace, names)) || lines.includes(bigLine(namespace, names.length)), method.name);

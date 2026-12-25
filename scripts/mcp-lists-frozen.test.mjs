@@ -54,7 +54,7 @@ const FEATURES = { 'as shipped': {}, 'every feature on': { infographics: true, r
 function listsOf(extraActions, features, on) {
   // the design studio's setting and the museums' pictures' move no list either (their new inputs are heldInputs, their new tools heldTool)
   const flags = ['SLATEBOX_3D', 'SLATEBOX_DESIGN'], before = flags.map((name) => process.env[name])
-  for (const name of flags) if (on) process.env[name] = '1'; else delete process.env[name]
+  for (const name of flags) process.env[name] = on ? '1' : '0' // (3D is on where nothing is said)
   const pictures = on ? picturesOn() : () => {}
   try {
     const registry = createAppRegistry({ extraActions, ...features })

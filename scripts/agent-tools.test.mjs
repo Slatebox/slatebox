@@ -3,7 +3,7 @@
 // of the promotional words the Claude and ChatGPT directories refuse, and the prompts and
 // resources. exec and the typed tools meeting the same checks at run time is proved in
 // mcp-endpoint.test.mjs (hosted) and packages/slatebox-mcp/test/typed-tools.test.js (local).
-import { isHeld } from "./held-tools.mjs";
+import { isHeld, isTyped } from "./held-tools.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
@@ -11,7 +11,7 @@ import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { boundActions } from "../web/app/server/actions/exec-binding.mjs";
 import { buildContract } from "../web/app/server/actions/contract.mjs";
 import { defineAction } from "../web/app/server/actions/registry.mjs";
-import { buildClientManifest, listedTools, renderExecTool } from "../web/app/server/actions/client-render.mjs";
+import { areaOf, buildClientManifest, listedTools, NOT_YET_TYPED, renderExecTool } from "../web/app/server/actions/client-render.mjs";
 import {
   CLIENT_DOCS_URL, INSTALLER_PUBLISHED, INSTALL_PROMPT, PROMOTIONAL_WORDS, PROMPTS, RESOURCES, RESOURCE_TEMPLATES, TYPED_INPUT_BUDGET,
   clientGuide, matchSlateResource, promotionalWords, promptMessages, resourceExecArgs, typedExecArgs,
@@ -26,10 +26,14 @@ const ANNOTATIONS = ["readOnlyHint", "destructiveHint", "idempotentHint", "openW
 // Restated (AI control S2): the admin toolset's methods (spec 4: hidden from everyone's MCP tool
 // list) are client methods with no typed tool; every other client method has exactly one.
 const ADMIN = (method) => method.toolset === "admin";
+// Restated (3D on by default, 2026-12-25): 3D's methods (solids.*) are client methods on every server now, and wait for their
+// typed tools with the directories' review (NOT_YET_TYPED): the one area that does, named here.
 test("one typed tool per client method, generated from the contract", () => {
-  const bound = boundActions(registry).filter((action) => action.toolset !== "admin");
+  const waiting = (id) => NOT_YET_TYPED.includes(areaOf(id));
+  assert.deepEqual(boundActions(registry).map((action) => action.id).filter(waiting).sort(), ["solids.check", "solids.export", "solids.picture"]);
+  const bound = boundActions(registry).filter((action) => action.toolset !== "admin" && !waiting(action.id));
   assert.ok(manifest.methods.some(ADMIN));
-  assert.equal(tools.typed.length, manifest.methods.filter((method) => !ADMIN(method)).length);
+  assert.equal(tools.typed.length, manifest.methods.filter(isTyped).length);
   assert.equal(tools.typed.length, bound.length);
   assert.deepEqual(tools.typed.map((tool) => tool.method).sort(), bound.map((action) => action.id).sort());
   const contract = buildContract(registry);
@@ -256,7 +260,7 @@ test("the one option: SLATEBOX_MCP_TYPED_TOOLS is core (the default), all or off
   assert.deepEqual(listedTools(tools, { typed: false }).map((t) => t.name), ["exec", "describe"]);
   assert.deepEqual(listedTools(tools, { typed: "off" }).map((t) => t.name), ["exec", "describe"]);
   // Restated (2026-12-21): every method but the admin toolset's and the tools that wait by name (scripts/held-tools.mjs).
-  assert.deepEqual(listedTools(tools, { typed: "all" }).slice(2).map((t) => t.name), manifest.methods.filter((method) => !ADMIN(method) && !isHeld(method.tool.name)).map((method) => method.tool.name));
+  assert.deepEqual(listedTools(tools, { typed: "all" }).slice(2).map((t) => t.name), manifest.methods.filter((method) => isTyped(method) && !isHeld(method.tool.name)).map((method) => method.tool.name));
   assert.deepEqual(listedTools(tools, { typed: true }), listedTools(tools, { typed: "all" }));
   // core: the tools whose action says core: true, about ten, every one of them also in the full list
   const core = listedTools(tools).slice(2);
@@ -385,6 +389,7 @@ test("an action's tool is checked when it is defined", () => {
   assert.throws(() => defineAction({ ...base, tool: { name: "x", extra: 1 } }), /not extra/);
   // Every app action an agent can call declares its tool's name and words itself.
   for (const action of boundActions(registry)) {
+    if (NOT_YET_TYPED.includes(areaOf(action.id))) { assert.equal(action.tool ?? null, null, action.id); continue; } // its tool comes with its place in the lists
     assert.match(action.tool?.name ?? "", /^[a-z][a-z0-9_]{0,63}$/, action.id);
     assert.ok(action.tool.description?.length > 20, `${action.id}: tool.description in the words a person would use`);
   }

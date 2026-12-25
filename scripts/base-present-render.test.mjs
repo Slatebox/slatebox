@@ -174,9 +174,10 @@ test('every button and link of the bar shows where the keyboard is, in the color
 })
 
 test('with 3D turned on the bar has a color of its own on a published page, and its words, arrows and Play can be read on it; off, it is as it was', async () => {
+  const was = process.env.SLATEBOX_3D
+  process.env.SLATEBOX_3D = '0'
   const flat = await mount(0)
   try { assert.doesNotMatch(window.getComputedStyle(flat.host.querySelector('.sb-presentation-controls')).backgroundColor, /17, 21, 26/) } finally { await flat.unmount() }
-  const was = process.env.SLATEBOX_3D
   process.env.SLATEBOX_3D = '1'
   const deck = await mount(0)
   try {

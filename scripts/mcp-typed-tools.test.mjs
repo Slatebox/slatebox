@@ -27,6 +27,7 @@ import { mountHttp } from '../web/app/server/actions/http.mjs'
 import { mountMcp } from '../web/app/server/mcp/endpoint.mjs'
 import { EXEC_LIMITS } from '../web/app/server/exec/limits.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
+import { isTyped } from './held-tools.mjs'
 
 const { recipeActions } = await import('../enterprise/server/recipes/actions.mjs')
 const { linearActions } = await import('../enterprise/server/linear/actions.mjs')
@@ -96,7 +97,8 @@ test('every typed tool reaches the action that declares it, and answers as that 
   const declares = new Map(world.registry.list().filter((a) => a.tool?.name).map((a) => [a.tool.name, a.id]))
   const typed = tools.typed
   // one typed tool per method but the administrators' (their own toolset), and the pinned contract agrees
-  const everyone = world.exec.manifest.methods.filter((m) => m.toolset !== ADMIN_TOOLSET)
+  // Restated (3D on by default, 2026-12-25): and but 3D's, which are no typed tool yet (NOT_YET_TYPED)
+  const everyone = world.exec.manifest.methods.filter(isTyped)
   assert.deepEqual(typed.map((tool) => tool.name).sort(), everyone.map((m) => m.tool.name).sort())
   assert.ok(typed.length >= 280, `${typed.length} typed tools`)
   const pinned = new Map(contract.actions.filter((a) => a.tool).map((a) => [a.tool.name, a.id]))

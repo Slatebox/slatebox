@@ -1,20 +1,23 @@
-// Whether 3D (a slate's notes as solids, its real size, files for printers and machine shops) is turned on on this
-// server. SLATEBOX_3D=1 (or true/on) in the environment, or settings.solids.on: true. Off by default. The server
-// publishes its answer as Meteor.settings.public.solids.on at start (server/solids/meteor.js), so the page and the
-// server read the same flag; where there is no Meteor (a plain Node script or test) the environment decides.
+// Whether 3D (a slate's notes as solids, its real size, files for printers and machine shops) is on on this server. It is
+// on unless somebody who runs the server said no: settings.solids.on: false, or SLATEBOX_3D=0 (or false/off) in the
+// environment. Where the two disagree, a word we know in the environment wins; an empty or unknown one says nothing. The
+// server publishes its answer as Meteor.settings.public.solids.on at start (server/solids/meteor.js), so the page and the
+// server read the same flag; where there is no Meteor (a plain Node script or test) the same rule holds.
 //
 // Off: the published plan (server/actions/slate-schemas.mjs) and every read and description leave note key solid and
 // slate key space3d out, and a plan that names either is refused with solids_off. What a slate already stores stays
 // stored, and an undo or a person's Keep still writes it. Notes go down to 20 units, as before 3D (noteLeast). Pure.
 
-export const SOLIDS_OFF = '3D is not turned on on this server, so solid (on a note) and space3d (on a slate) cannot be set. Leave them out.'
+export const SOLIDS_OFF = '3D is turned off on this server, so solid (on a note) and space3d (on a slate) cannot be set. Leave them out.'
 
-/** env: process.env; settings: Meteor.settings (server side). → whether the operator turned 3D on. */
+/** env: process.env; settings: Meteor.settings (server side). → whether 3D is on: yes, unless the operator said no. */
 export function solidsOn(env, settings) {
-  return ['1', 'true', 'on'].includes(String(env?.SLATEBOX_3D ?? '').trim().toLowerCase()) || settings?.solids?.on === true
+  const word = String(env?.SLATEBOX_3D ?? '').trim().toLowerCase()
+  if (['0', 'false', 'off'].includes(word)) return false
+  return ['1', 'true', 'on'].includes(word) || settings?.solids?.on !== false
 }
 
-/** The flag as this process sees it: the published public flag where there is one, else the environment. */
+/** The flag as this process sees it: the published public flag where there is one, else the rule above. */
 export function solidsHere() {
   const published = globalThis.Meteor?.settings?.public?.solids
   if (published && typeof published.on === 'boolean') return published.on

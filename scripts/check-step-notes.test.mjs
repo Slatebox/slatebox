@@ -139,8 +139,8 @@ const SAY_NOTHING = `
   agentTasks.list agents.control attestations.list brand.apply comments.add courses.fromSlate designs.check designs.export
   exports.presentation huddle.link ideas.add ideas.cluster ideas.get ideas.reveal infographics.create infographics.hero infographics.plan
   infographics.relayout infographics.update invites.pendingEmail invites.protect learn.attempts learn.getKey learn.startAttempt library.mine
-  library.saveDraft pendingCards.list photoLinks.get photoLinks.start photoLinks.stop presentations.getSound presentations.setSound rooms.asks rooms.open security.set slates.addPhoto
-  slates.copy slates.importDiagram slates.importMermaid slates.updateSettings team.fromSlate team.togetherCard trail.get trash.restore
+  library.saveDraft pendingCards.list photoLinks.get photoLinks.start photoLinks.stop presentations.getSound presentations.setLift presentations.setSound rooms.asks rooms.open security.set slates.addPhoto
+  slates.copy slates.importDiagram slates.importMermaid slates.updateSettings solids.picture team.fromSlate team.togetherCard trail.get trash.restore
   versions.list votes.summarize walkthroughs.list`.trim().split(/\s+/)
 // an answer as text: a file as its text, and a PowerPoint or another zip as the text of what is in it
 const inside = (answer) => JSON.stringify(answer, function show(key, value) {
@@ -151,7 +151,7 @@ const inside = (answer) => JSON.stringify(answer, function show(key, value) {
 // the files an answer gave the address of, as text; then they are gone
 const files = async () => { const rows = await db.exportFiles.find({}).toArray(); await db.exportFiles.deleteMany({}); return rows.map((row) => inside({ bytes: Buffer.from(row.bytes) })).join(' ') }
 test('nor does anything a learner\'s page can ask for answer with a word of it', async () => {
-  const more = { 'slates.get': [{}, { include: 'full' }, { q: 'quokka', match: 'contains' }, { ids: 'answer' }], 'comments.list': [{}, { noteId: 'answer' }], 'slates.exportMermaid': [{}, { canonical: true }, { styles: true }],
+  const more = { 'presentations.setLift': [{ want: 'on' }], 'solids.export': [{ format: 'step', mmPerUnit: 0.1 }, { format: 'glb' }], 'slates.get': [{}, { include: 'full' }, { q: 'quokka', match: 'contains' }, { ids: 'answer' }], 'comments.list': [{}, { noteId: 'answer' }], 'slates.exportMermaid': [{}, { canonical: true }, { styles: true }],
     'exports.slate': ['svg', 'mermaid', 'drawio', 'excalidraw'].map((format) => ({ format })), 'comments.add': [{ noteId: 'answer', text: 'hi' }], 'slates.addPhoto': [{ photo: 'data:image/png;base64,iVBORw0KGgo=' }], 'slates.checkMove': [{ card: 'chip', lane: 'yes' }], 'components.get': [{ id: 'main' }], 'infographics.export': [{ format: 'svg' }, { format: 'pptx' }] }
   // what only a slate with a history gives away: an agent's suggestion for the note, a vote that chose it, its security properties
   const said = 'Quokka sales tripled after the merger', editor = { kind: 'person', userId: 'editor', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
@@ -161,6 +161,9 @@ test('nor does anything a learner\'s page can ask for answer with a word of it',
   const fact = (id, text) => ({ id, text, display: '3x', source: { kind: 'none' }, status: 'unsourced' })
   await db.slates.updateOne({ _id: 'quiz' }, { $set: { 'options.infographic': { v: 2, provenance: { contentHash: 'h', look: { styleId: 'plain', layout: 'grid', frame: 'portrait' }, content: { title: 'Our year', keyMessage: 'So quokka sales tripled after all', sections: [], facts: [fact('f1', 'Quokka sales'), fact('f2', 'People')] } } } } })
   await db.slates.updateOne({ _id: 'quiz' }, { $set: { security: { v: 1, notes: { answer: { element: 'boundary' }, two: { element: 'process' } }, lines: {} } } })
+  // side by side, as people place them: on top of one another they are one part in 3D, named after the first
+  const lay = (await db.slates.findOne({ _id: 'quiz' })).nodes
+  await db.slates.updateOne({ _id: 'quiz' }, { $set: { nodes: lay.map((one, i) => ({ ...one, options: { ...one.options, xPos: i * 300 } })) } })
   const kept = await db.slates.findOne({ _id: 'quiz' }), words = await db.comments.find({}).toArray()
   const gave = [], read = new Set(), left = [], asked = new Set()
   for (const action of registry.list()) {
@@ -182,9 +185,9 @@ test('nor does anything a learner\'s page can ask for answer with a word of it',
     }
   }
   assert.deepEqual(left.sort(), NOT_ASKED)
-  await registry.run(editor, 'votes.clear', { shareId: 'sharequiz' }, { inPage: true }); await db.agentSuggestions.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $unset: { security: '', 'options.infographic': '' } })
+  await registry.run(editor, 'votes.clear', { shareId: 'sharequiz' }, { inPage: true }); await db.agentSuggestions.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $set: { nodes: lay }, $unset: { security: '', 'options.infographic': '' } })
   // these make a file drawn as its board shows it, for an editor too: with the words once a chip lies on every question
-  const drawn = ['infographics.export', 'infographics.sendToCanva', 'slates.saveToCanva']
+  const drawn = ['infographics.export', 'infographics.sendToCanva', 'slates.saveToCanva', 'solids.check', 'solids.export']
   for (const id of drawn) assert.equal(read.has(id), LIE === 'yes', id)
   assert.deepEqual([...asked].filter((id) => !read.has(id) && !drawn.includes(id)).sort(), SAY_NOTHING)
   assert.deepEqual(gave, [])

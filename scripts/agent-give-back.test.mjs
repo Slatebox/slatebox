@@ -185,6 +185,7 @@ test('presentations: points and a plan the agent could not make are given back',
   assert.equal(made.automatic, true, 'Slatebox\'s own plan, not the agent\'s')
   assert.equal(plans(), 0)
   answers = [{ json: { sections: [{ heading: 'Why bees', points: ['They pollinate'] }, { heading: 'How to help', points: ['Plant flowers'] }] } }]
-  assert.match(await planDeckPointsFor({ userId: 'u1', topic: 'Bees' }), /Why bees/)
+  // Restated (3D on by default, 2026-12-25): with 3D a plan is the points and how each is drawn (looks)
+  assert.match((await planDeckPointsFor({ userId: 'u1', topic: 'Bees' })).outline, /Why bees/)
   assert.equal(plans(), 1, 'points that were made are counted')
 })

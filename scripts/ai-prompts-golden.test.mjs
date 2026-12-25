@@ -1,10 +1,15 @@
+// 3D on by default (feat/3d-on-by-default-1225, 2026-12-25): the sites are asked as a server nobody has set up asks them, which
+// has 3D now. Captured again: exec:first, exec:fix and exec:noChange (a note's solid, the slate's space3d and a least size of 2,
+// in the exec client's typings), the seven presentation plan and refine sites (presentation.depth, and a step's lift), and
+// presentation:points and :pointsBrief (each point's looks). The prompts are those of a server with 3D since 2026-12-22; no
+// other site, and no call site, changed a byte.
 // An empty slate while the agent asks (feat/chat-flow-1226, 2026-12-26): the start talk is told the person's words are its first
 // message and the slate is empty (they are no note on it any more); that one sentence changed in start:talkFirst, :talkSite and
 // :talkPlan, here and in start-talk-designs.golden.json. Every other site kept its bytes.
 // The engine that has 3D (feat/solid-1221): a glow's place has its limits and a text line's color its kind (a note's least
 // size is still 20 while 3D is off), so exec:first, exec:fix and exec:noChange were captured again with
 // `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`; the diff in each is those comments of
-// the exec client's typings, nothing in it names 3D (off here), and every other site kept its bytes.
+// the exec client's typings, nothing in it named 3D (off then), and every other site kept its bytes.
 // Designs made in steps (feat/beautiful-designs-1221, 2026-12-21): eleven sites born in the registry (prompts/design.mjs) and
 // recorded new (design:idea, :ideaRetry, :ideaAgain, :rough, :roughRetry, :main, :rest, :redraw, :stranger, :pick, :repair);
 // every site before them kept its bytes.
@@ -384,5 +389,5 @@ test('the call sites render through the registry with the values they used to sp
   const planned = presentationPrompts({ layout: { nodes: [{ nodeId: 'a', description: 'A', metrics: { bbox: { x: 0, y: 0, width: 1, height: 1 } }, childrenNodes: [] }] }, scenes: [{ nodeIds: ['a'] }], isTemplate: true })
   assert.match(planned.user, /This slate is based on a template/)
   assert.match(planned.user, /presents in this order, each lane with the notes on it: a\. Present one segment per lane/)
-  assert.deepEqual(planned.systemRefFor({ intentionId: 'dynamic' }), { system: 'presentation.system.dynamic@v0', segments: 'presentation.segments@v0', art: 'presentation.art@v0' })
+  assert.deepEqual(planned.systemRefFor({ intentionId: 'dynamic' }), { system: 'presentation.system.dynamic@v0', segments: 'presentation.segments@v0', art: 'presentation.art@v0', depth: 'presentation.depth@v0' })
 })
