@@ -58,6 +58,7 @@ const RIGHT = [
   ['lets dance, friday 8pm', "lets > let's", 'friday > Friday'],
   ['well be closed friday', "well > we'll", 'friday > Friday'],
   ['card for my wife. i love you', 'i > I'],
+  ['learn english with us, thursdays', 'english > English', 'thursdays > Thursdays'],
   ['everything youll need for camp, theres parking', "youll > you'll", "theres > there's"],
 ]
 // what they typed, and nothing in it is changed: two readings, a name, another word, another language
@@ -108,6 +109,8 @@ const LEFT = [
   'story: grandma and grandpas 50 years, 1977 to 2027',
   'part i of the talk',
   'dm @saturday.club',
+  'nail polish party',
+  'turkey sandwich 8',
   'menu for joes diner: moms pie 5',
 ]
 test(`certain slips are put right, and only those (${RIGHT.length} put right, ${LEFT.length} left alone)`, () => {
