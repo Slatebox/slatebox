@@ -547,9 +547,9 @@ export function createRosterService({ stores: allStores, io: server }) {
       if (Date.now() - start >= waitMs) refuse(409, 'syncing', SYNCING_NOW)
       await new Promise((resolve) => { setTimeout(resolve, 200) })
     }
-    // per-pod: only the server that holds the claim renews it, while its own work runs
     const hold = holds.begin(until)
     const last = Date.now() + SYNC_HOLD_MS
+    // per-pod: only the server that holds the claim renews it, while its own work runs
     const renew = setInterval(() => {
       if (Date.now() >= last) {
         clearInterval(renew)
