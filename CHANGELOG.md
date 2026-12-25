@@ -88,6 +88,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Opening a slate loads less.** The Ask Slatebox panel for somebody who has yet to sign in, with its voice and mentions, now comes after
   the slate, or at once when it is opened. Since 2.72.0 it was part of every slate's first load.
+- **A published presentation shows your notes as you made them.** Gradients, shadows, glows and lines in a size or color of their own reach the people who open the link. Publish a presentation again to give an older one these looks.
 
 ### Changed
 

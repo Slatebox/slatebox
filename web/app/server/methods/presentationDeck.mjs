@@ -194,14 +194,21 @@ export async function pictureChange(row, { slot, action }, { search = null, copy
  * A worn style's art is real notes, so it is published with the slate: the player draws only this.
  * Nothing else of the slate (its settings, comments, rules) is published. → a JSON string, or null.
  * `solids`: whether 3D is on here (solids/flag.mjs). While it is off the copy is what it was before there was any: the
- * drawings, the setting of words and the bodies are left out, so no published talk changes and none is published anew.
+ * drawings, the gradients, shadows and glows, the setting of words and the bodies are left out, so no published talk changes and none is published anew.
  */
 const PLAYER_NODE_KEYS = ['id', 'text', 'xPos', 'yPos', 'width', 'height', 'rotate', 'shape', 'shapeHint', 'vectorPath', 'fillRule', 'textBox', 'shapeRef',
   'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'foregroundColor', 'fontColor', 'textXAlign', 'textYAlign', 'textOffset', 'textInset', 'textOpacity',
   'backgroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'borderOpacity', 'opacity', 'filters', 'imageFit', 'imageOrigWidth', 'imageOrigHeight',
   'isLocked', 'styleRole', 'solidKind', 'solidThickness', 'solidDepth', 'solidBase']
-/** What a copy has besides where 3D is on: how words are set, what a note is for, its body. */
-const PLAYER_NODE_KEYS_3D = [...new Set([...PLAYER_NODE_KEYS, 'letterSpacing', 'lineHeight', 'textTransform', 'sbRole', ...SOLID_NOTE_OPTIONS])]
+/** What a copy has besides where 3D is on: how words are set, a note's shadow, what it is for, its body. */
+const PLAYER_NODE_KEYS_3D = [...new Set([...PLAYER_NODE_KEYS, 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'elevation', 'shadowColor', 'sbRole', ...SOLID_NOTE_OPTIONS])]
+/** And the looks made of parts, each with the parts the engine draws and nothing else (slateboxjs operations/keys: paint.ts, textLines). */
+const PLAYER_LOOKS_3D = {
+  fillGradient: ({ stops, center, ...fill }) => (Array.isArray(stops) && stops.length ? { ...pick(fill, ['type', 'angle', 'radius']), ...(center && { center: pick(center, ['x', 'y']) }), stops: stops.slice(0, 8).map((stop) => pick(stop, ['offset', 'color', 'opacity'])) } : null),
+  glow: (glow) => pick(glow, ['color', 'radius', 'opacity']),
+  textLines: (lines) => (Array.isArray(lines) && lines.length ? lines.slice(0, 50).map((line) => (line ? pick(line, ['fontSize', 'color', 'weight']) : null)) : null),
+}
+const looksOf = (options) => Object.fromEntries(Object.entries(PLAYER_LOOKS_3D).flatMap(([key, partsOf]) => { const look = options[key] && typeof options[key] === 'object' ? partsOf(options[key]) : null; return look ? [[key, look]] : [] }))
 /** The most drawings' markup a published deck carries, in characters; past it a note keeps its fill alone. */
 const DRAWINGS_MOST = 1_500_000
 const PLAYER_LINE_KEYS = ['parentId', 'childId', 'lineColor', 'lineWidth', 'lineType', 'lineCurviness', 'lineCurveType', 'lineDash', 'lineEffect', 'lineOpacity', 'isStraightLine', 'showChildArrow', 'showParentArrow']
@@ -255,7 +262,7 @@ export function playerSlate(slate, { solids = solidsHere() } = {}) {
       ...(slateDoc.options?.space3d && typeof slateDoc.options.space3d === 'object' ? { space3d: pick(slateDoc.options.space3d, ['v', ...SPACE3D_FIELDS]) } : {}),
     },
     nodes: nodes.filter((node) => node?.options?.id != null).slice(0, 2000).map((node) => {
-      const options = { ...pick(node.options, keys), text: wordsOf(node.options.text, 'notes', PLAYER_WORDS.note, PLAYER_WORDS.always) }
+      const options = { ...pick(node.options, keys), ...(solids && looksOf(node.options)), text: wordsOf(node.options.text, 'notes', PLAYER_WORDS.note, PLAYER_WORDS.always) }
       // A person's own pictures stay unpublished; a worn style's pictures (its art, or one found for a step with
       // a reason and a credit) are part of the presentation, from a safe link only.
       const image = node.options.styleRole ? safeImageUrl(node.options.image) : null
