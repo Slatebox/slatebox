@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.76.0] - 2026-12-25
 
 ### Highlights
