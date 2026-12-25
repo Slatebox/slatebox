@@ -13,7 +13,8 @@
 // 5. scripts/one-engine.mjs never names registerHooks in a static import (Node 22.13, the floor the
 //    published packages promise and their CI jobs run, lacks it: a named import is a SyntaxError
 //    that fails every root suite before one test runs, as GitHub CI did 34 of 40 runs to 2026-12-12);
-// 6. every package or integration with a test/ directory is run by a root test:* suite.
+// 6. every package or integration with a test/ directory is run by a root test:* suite;
+// 7. every node test line imports only the known starters, names its test files after --test, and no file twice.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync, globSync, readFileSync } from 'node:fs'
@@ -91,6 +92,35 @@ test('every test:* suite puts --test before its test files and names none twice'
   assert.deepEqual(broken, [], 'a test:* script dropped --test into its file list or named a file twice (a bad merge)')
 })
 
+// What may follow --import: the starters, never a test file. Node runs a file there before the tests, and a test file put
+// there by a merge also moves the real starter into the program's place, so the line runs nothing and exits 0
+// (2026-12-24: test:presentation read `--import ./scripts/present-link.test.mjs scripts/one-engine.mjs --test …`).
+export const STARTERS = ['one-engine.mjs', 'enterprise-resolve.mjs', 'recipes-in-reader.mjs']
+/** What is wrong with one `node … --test …` step, by its words in order: [] when nothing. */
+export function lineProblems(text) {
+  const words = text.replace(/\$\(|\)/g, ' ').split(/\s+/).filter(Boolean), out = []
+  const testAt = words.findIndex((word) => word === '--test')
+  words.forEach((word, at) => {
+    const imported = word === '--import' ? words[at + 1] : word.startsWith('--import=') ? word.slice('--import='.length) : null
+    if (imported != null && !STARTERS.includes(String(imported).split('/').at(-1))) out.push(`--import ${imported} is not a starter (${STARTERS.join(', ')})`)
+    if (/\.test\.(c|m)?js$/.test(word) && (testAt < 0 || at < testAt)) out.push(`${word} stands before --test`)
+  })
+  const seen = new Set()
+  for (const word of words.filter((one) => /\.(c|m)?js$/.test(one) && !one.startsWith('-'))) {
+    if (seen.has(word)) out.push(`${word} is named twice`)
+    seen.add(word)
+  }
+  return out
+}
+
+test('every test:* line imports only starters, names its test files after --test, and none twice', () => {
+  const broken = []
+  for (const suite of suites)
+    for (const step of suite.steps)
+      if (/^node\s/.test(step.text) && /\s--(test|import)(\s|=|$)/.test(step.text)) broken.push(...lineProblems(step.text).map((problem) => `${suite.name}: ${problem}`))
+  assert.deepEqual(broken, [], 'a test:* line would run nothing, or something twice (a bad merge of these long lines?)')
+})
+
 test('every root node --test run loads one engine', () => {
   const lacking = []
   for (const suite of suites.filter(s => !s.name.startsWith('web/app ')))
@@ -156,6 +186,15 @@ test('the suites that load board rules run the one-engine guard first', () => {
 })
 
 test('the checks catch what they claim to', () => {
+  // the --import line: a test file in a starter's place (701622135d's line), a test file before --test, a file twice
+  assert.deepEqual(lineProblems('node --import ./scripts/present-link.test.mjs scripts/one-engine.mjs --test scripts/a.test.mjs scripts/b.test.mjs'), [
+    '--import ./scripts/present-link.test.mjs is not a starter (one-engine.mjs, enterprise-resolve.mjs, recipes-in-reader.mjs)',
+    './scripts/present-link.test.mjs stands before --test',
+  ])
+  assert.deepEqual(lineProblems('node --import ./scripts/one-engine.mjs scripts/a.test.mjs --test scripts/b.test.mjs'), ['scripts/a.test.mjs stands before --test'])
+  assert.deepEqual(lineProblems('node --import ./scripts/one-engine.mjs --test scripts/a.test.mjs scripts/a.test.mjs'), ['scripts/a.test.mjs is named twice'])
+  assert.deepEqual(lineProblems('node --import=./scripts/x.mjs --test scripts/a.test.mjs'), ['--import ./scripts/x.mjs is not a starter (one-engine.mjs, enterprise-resolve.mjs, recipes-in-reader.mjs)'])
+  assert.deepEqual(lineProblems('node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test --test-concurrency=1 scripts/a.test.mjs $(ls test/*.test.js)'), [])
   // 3: a package test loading the app server through a bare slateboxjs import is a split risk.
   const appTest = 'const app = new URL("../../../web/app/", import.meta.url)\nconst x = await import(new URL("server/a.mjs", app))\n'
   assert.deepEqual(engineSplitRisk(appTest + 'const { c } = await import("slateboxjs/catalog")'), ['import("slateboxjs/catalog"'])
