@@ -2,7 +2,7 @@
 //   the owner removes Sam at 1440 (the window says "go to you"), Mia, an admin, removes Kim on a phone (it names Dana Reed)
 //   a window that is out of date removes nothing and is read again; Sam's own page, open on a team slate, closes
 //   what they made outside the team stays theirs, and they stay signed in
-// Needs SLATEBOX_MULTI_TEAM=1 on a local app of its own (it makes accounts and deletes none):
+// Needs SLATEBOX_MULTI_TEAM=1 on a local app of its own (it deletes the accounts and teams it made at the end, the owner last):
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 SLATEBOX_MONGO=mongodb://127.0.0.1:3913/meteor npx playwright test removed-slates.spec.mjs
 // SLATEBOX_MONGO: that app's database (without it, the port two above the app's): it only confirms the owner's address there,
 // as the link in the mail does. SLATEBOX_SHOTS: a folder for its pictures.
@@ -11,6 +11,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { findDriver } from './rooms-mongo.mjs'
+import { deleteAccountOn } from './spec-cleanup.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 test.skip(!['localhost', '127.0.0.1'].includes(new URL(ORIGIN).hostname), 'It makes accounts: a local app only.')
@@ -180,4 +181,11 @@ test('Mia, an admin on a phone, removes Kim: the window names Dana Reed', async 
   for (const { page, firstName } of Object.values(people)) expect(page.errors, `${firstName}: page errors`).toEqual([])
 })
 
-test.afterAll(async () => { for (const { context } of Object.values(people)) await context.close().catch(() => null) })
+// one after another, as each test goes on where the one before ended; Dana last: her team goes once nobody else is in it
+test.afterAll(async () => {
+  for (const { page, context, firstName } of Object.values(people).sort((a, b) => (a.firstName === 'Dana') - (b.firstName === 'Dana'))) {
+    const gone = await deleteAccountOn(page)
+    if (!gone?.deleted) console.warn(`${firstName}'s account stayed: ${gone?.kept || 'the page was closed'}`)
+    await context.close().catch(() => null)
+  }
+})
