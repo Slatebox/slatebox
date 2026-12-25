@@ -174,8 +174,11 @@ is a student account.
   then asks.
 - When it is not certain that the guest and the person signing in are the same (a sign-in that did not start from the
   guest's own page), nothing is moved and nothing is said. The guest's session stays in this browser for 30 days at most: Sign out
-  removes it, in any tab, and so does a class's sign-in card. A session that ended without a Sign out leaves it, also one the
-  server ended: the page cannot tell why. A sign-in from a school's LMS keeps nothing of a guest.
+  removes it, in any tab, and so does a class's sign-in card. It is only removed then: no slate is moved, and nothing says
+  that one was. A session that ended without a Sign out leaves it, also one the server ended: the page cannot tell why. A
+  sign-in from a school's LMS keeps nothing of a guest.
+- A guest's session that waits for another account stays when this person signs out: that other person did not sign
+  out here, and the slates can only ever go to their account. It goes after 30 days, or when they sign out here.
 - The server never puts a private slate's name in a page. A private, a missing, a deleted, a password-protected and an
   ended slate get the same page, and a script in it reads this browser's own list.
 - Inside another site's page (an embed), nothing is installed.
