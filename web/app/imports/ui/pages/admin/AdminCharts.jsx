@@ -8,7 +8,8 @@ import { partsOf, periodScale, pointAt, rankBars } from './admin-charts.mjs'
 
 const numerals = { fontVariantNumeric:'tabular-nums' }
 const ink = theme => ({ bgcolor:'#397660', ...theme.applyStyles('dark',{bgcolor:'#8dc7ab'}) })
-const fill = (i) => theme => ({
+const fill = (i, marker = false) => theme => ({
+  ...(marker ? { width:9, height:9, borderRadius:'2px', flexShrink:0 } : {}),
   bgcolor:['#306751','#dc9342','#537ba2','#93678c','#69a698','#9d6148','#818843'][i % 7],
   ...theme.applyStyles('dark', { bgcolor:['#92cfad','#f2bd74','#9ebfe5','#d8a6cd','#69bcb1','#e9aa90','#cdd680'][i % 7] }),
 })
@@ -75,7 +76,7 @@ export function Breakdown({ title, note, rows, empty = 'No activity to show.' })
       </Box>
       <Box component="ul" sx={{ display:'flex', flexWrap:'wrap', columnGap:2.5, rowGap:0.75, p:0, m:0, listStyle:'none' }}>
         {parts.map(({label,value},i)=><Box component="li" key={label} sx={{display:'inline-flex',gap:0.85,alignItems:'center'}}>
-          <Box aria-hidden sx={theme=>({...fill(i)(theme), width:9, height:9, borderRadius:'2px', flexShrink:0})} />
+          <Box aria-hidden sx={fill(i,true)} />
           <Typography variant="body2" color="text.secondary" sx={{ overflowWrap:'anywhere' }}>{label}</Typography>
           <Typography variant="body2" sx={{ ...numerals, fontWeight:700 }}>{count(value)}</Typography>
         </Box>)}

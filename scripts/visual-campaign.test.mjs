@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { studioPreviewDocument } from '../web/app/imports/ui/pages/admin/studio-preview.mjs'
 import { mongoUnavailable, openDatabase } from './rooms-mongo.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
@@ -475,4 +476,16 @@ test('an agent handoff keeps the original board first and brings in a related de
   switches(false,false)
   assert(!select('studio').ids.some(visualFamily))
   assert(!select('depth').ids.some(visualFamily))
+})
+
+test('only the explicit unreleased Studio preview can inline verified pictures, no archive can',()=>{
+  const sample={privateStudio:true,html:'<img src="data:image/gif;base64,R0lGODlh">'}
+  for(const key of [undefined,null,'depth','resumeCourse',{type:'sample',goal:'studio'}])
+    assert.equal(studioPreviewDocument(key,sample),null)
+  for(const id of ['archived','',0]) assert.equal(studioPreviewDocument('studio',{...sample,id}),null)
+  assert.equal(studioPreviewDocument('studio',{...sample,privateStudio:false}),null)
+  const source=studioPreviewDocument('studio',sample)
+  assert.equal(source,'<!doctype html><meta http-equiv="Content-Security-Policy" content="' +
+    "default-src 'none'; style-src 'unsafe-inline'; img-src data: https://app.slatebox.com/brand/; base-uri 'none'; form-action 'none'" +
+    '">' + sample.html)
 })

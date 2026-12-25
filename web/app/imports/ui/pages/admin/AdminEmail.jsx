@@ -1,3 +1,4 @@
+import { studioPreviewDocument } from './studio-preview.mjs'
 import React, { useEffect, useRef, useState } from 'react'
 import { Breakdown, ChartPanel } from './AdminCharts'
 import { groupCounts } from './admin-charts.mjs'
@@ -48,14 +49,20 @@ function Engagement({ message }) {
   return <Typography variant="body2" sx={{ mt: 0.5 }}>{events.filter(Boolean).join(' · ')}</Typography>
 }
 
-function Message({ message, close, filter }) {
-  const [plain, setPlain] = useState(false)
-  const [phone, setPhone] = useState(false)
+function frameSource(message) {
+  const studio = studioPreviewDocument(message.previewKey, message)
+  if (studio) return studio
   // No network access except to the two Slatebox static image directories. No same-origin,
   // forms, scripts, popups or navigation permissions, even for a future template.
   const policy = "default-src 'none'; style-src 'unsafe-inline'; img-src https://app.slatebox.com/tips/ https://app.slatebox.com/brand/; base-uri 'none'; form-action 'none'"
-  const previewPolicy = !message.id && message.privateStudio === true ? policy.replace('img-src ', 'img-src data: ') : policy
-  const source = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + previewPolicy + '">' + (message.html || '')
+  const source = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + (message.html || '')
+  return source
+}
+
+function Message({ message, close, filter }) {
+  const [plain, setPlain] = useState(false)
+  const [phone, setPhone] = useState(false)
+  const source = frameSource(message)
   return <Dialog open onClose={close} fullWidth maxWidth="md" aria-labelledby="outbound-subject">
     <DialogTitle id="outbound-subject" sx={{ overflowWrap: 'anywhere' }}>{message.subject || 'No subject'}</DialogTitle>
     <DialogContent>
@@ -230,7 +237,8 @@ export default function AdminEmail() {
     try {
       const found = await Meteor.callAsync(preview ? 'admin.mail.preview' : 'admin.mail.detail', id)
       if (!found) setError('This message is no longer available.')
-      setMessage(found)
+      // The selected preview, never an archive record, supplies the preview key.
+      setMessage(found && { ...found, previewKey: preview ? id : null })
     } catch (e) { setError(describe(e)) }
   }
   function account(m) {
