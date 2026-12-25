@@ -15,7 +15,7 @@ import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
-import { signOutHere } from '/imports/api/client/signOut'
+import { mayLeave, signOutHere } from '/imports/api/client/signOut'
 import { useNavigate } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -84,9 +84,12 @@ export default function ZoomPanel() {
   }
   async function notMe() {
     setCodeState({ busy: true, message: null })
-    await zoomClient()
-      .then(({ sdk }) => forgetThisZoom({ sdk, call: (method, input) => Meteor.callAsync(method, input), logout: signOutHere }))
-      .catch(signOutHere)
+    // somebody else is at this Zoom: the account goes as with a class card, what this browser keeps of it too, asked first
+    const leave = () => signOutHere({ forget: true, asked: true })
+    const out = await zoomClient()
+      .then(({ sdk }) => forgetThisZoom({ sdk, call: (method, input) => Meteor.callAsync(method, input), logout: leave, mayGo: mayLeave }))
+      .catch(async () => ((await mayLeave()) ? leave() : { stayed: true }))
+    if (out?.stayed) { setCodeState({ busy: false, message: null }); return }
     // forgotten: never signed straight back in by Zoom
     setSilent('failed')
     setFlags(null)

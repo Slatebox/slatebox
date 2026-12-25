@@ -148,8 +148,12 @@ test('the sign-out wiring: own Sign out and a class card clear the words; a sess
   assert.match(leave, /const why = \[owedTokens\(\)\.length && OWED, unsaved && ASK\]\.filter\(Boolean\)\n/)
   assert.match(leave, /if \(why\.length && hasConversations\(storage\(\), deviceUserId\(\)\)\) why\.push\(CONVERSATIONS_GO\)\n/, 'said only when the window opens anyway')
   assert.match(leave, /return !why\.length \|\| askToLeave\(why\.join\(' '\)\)/, 'nothing to lose: no window, conversations or not')
-  // the class card's window is the same one (signOutHere forget → mayLeave)
-  assert.match(here, /if \(forget && !await mayLeave\(\)\) return false/)
+  // the class card's window is the same one (signOutHere forget → mayLeave); a page that asked it itself just before says so
+  // (asked), and only the Zoom panel's "Not me" does, after its own mayLeave
+  assert.match(here, /if \(forget && !asked && !await mayLeave\(\)\) return false/)
+  const callers = ['web/app/imports/ui/pages/ClassJoin.jsx', 'web/app/imports/ui/lti/lti.jsx', 'web/app/imports/ui/pages/ConfirmAddress.jsx', 'enterprise/client/live/ZoomPanel.jsx']
+  assert.deepEqual(callers.filter((file) => /signOutHere\(\{[^}]*asked: true/.test(read(file))), ['enterprise/client/live/ZoomPanel.jsx'])
+  assert.match(read('enterprise/client/live/ZoomPanel.jsx'), /mayGo: mayLeave/)
 })
 
 test('Ask Slatebox says beforehand, quietly, where its history is kept: both panels, only when there is a history', () => {

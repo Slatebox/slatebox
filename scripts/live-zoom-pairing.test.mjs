@@ -117,6 +117,21 @@ test('Not you? forgets this Zoom user\'s pairing (whichever account) and signs o
   steps.length = 0
   assert.deepEqual(await forgetThisZoom({ sdk, call: async () => { throw new Error('down') }, logout: async () => { steps.push('logout') } }), { ok: false })
   assert.deepEqual(steps, ['logout'])
+  // someone else goes on: unsaved changes are asked about first, and a no keeps everything as it was
+  steps.length = 0
+  assert.deepEqual(await forgetThisZoom({ sdk, call: async (m) => { steps.push(m) }, logout: async () => { steps.push('logout') }, mayGo: async () => { steps.push('asked'); return false } }), { stayed: true })
+  assert.deepEqual(steps, ['asked'])
+  steps.length = 0
+  assert.deepEqual(await forgetThisZoom({ sdk, call: async (m) => { steps.push(m) }, logout: async () => { steps.push('logout') }, mayGo: async () => { steps.push('asked'); return true } }), { ok: true })
+  assert.deepEqual(steps, ['asked', 'live.zoom.forget', 'logout'])
+  // the panel: a hand-on (forget), asked once, and on a no it stays
+  const panel = await readFile(new URL('../enterprise/client/live/ZoomPanel.jsx', import.meta.url), 'utf8')
+  const notMe = panel.split('async function notMe()')[1].split('\n  }\n')[0]
+  assert.match(notMe, /const leave = \(\) => signOutHere\(\{ forget: true, asked: true \}\)/)
+  assert.match(notMe, /forgetThisZoom\(\{[^}]*logout: leave, mayGo: mayLeave \}\)/)
+  assert.match(notMe, /\.catch\(async \(\) => \(\(await mayLeave\(\)\) \? leave\(\) : \{ stayed: true \}\)\)/)
+  assert.match(notMe, /if \(out\?\.stayed\)/)
+  assert.doesNotMatch(notMe, /signOutHere\)/)
 })
 
 // ---------- 2. Ending a pairing ----------

@@ -55,7 +55,7 @@ async function askToLeave(message) {
 // The conversations with Slatebox are kept only in this browser (no copy on the server): signing out removes them.
 // Ask Slatebox says so beforehand (HISTORY_KEPT_HERE); the window adds it only when it opens anyway, never a click of
 // its own (browser-storage.mjs).
-async function mayLeave() {
+export async function mayLeave() {
   const online = Meteor.status().connected && navigator.onLine !== false
   if (online && owedTokens().length) await within(SAVE_LIMIT_MS, bringOwed)
   let unsaved = await unsavedHere()
@@ -120,9 +120,10 @@ export function logoutQuietly(callback) {
  * A page that signs this browser out of an account and goes on itself: what was kept of that account goes too,
  * except changes that wait to be saved, which stay for that same person (endSession). `forget`: someone else goes on at
  * this computer (a class's sign-in card): those go too, saved first or asked about as with Sign out; answers false when they
- * stay. Only theirs: what waits here for others is not this person's to clear. */
-export const signOutHere = async ({ forget = false } = {}) => {
-  if (forget && !await mayLeave()) return false
+ * stay. Only theirs: what waits here for others is not this person's to clear. `asked`: the page asked mayLeave itself
+ * just before (one question, not two). */
+export const signOutHere = async ({ forget = false, asked = false } = {}) => {
+  if (forget && !asked && !await mayLeave()) return false
   if (forget) forgetGuestsHere(storage(), deviceUserId())
   staying = true
   const id = deviceUserId()

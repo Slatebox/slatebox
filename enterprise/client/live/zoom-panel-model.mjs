@@ -193,8 +193,13 @@ export async function zoomSignIn({ sdk, login, code = null, confirm = false }) {
   }
 }
 
-/** "Not you? Sign out and forget this Zoom": live.zoom.forget by Zoom's app context, then sign out. → { ok } */
-export async function forgetThisZoom({ sdk, call, logout }) {
+/**
+ * "Not you? Sign out and forget this Zoom": live.zoom.forget by Zoom's app context, then sign out. Someone else goes on here,
+ * so the account's unsaved changes are asked about first (mayGo): on a no, nothing is forgotten and nobody is signed out.
+ * → { ok } or { stayed: true }
+ */
+export async function forgetThisZoom({ sdk, call, logout, mayGo = async () => true }) {
+  if (!await mayGo()) return { stayed: true }
   let ok = true
   try {
     const appContext = (await sdk.getAppContext())?.context
