@@ -221,9 +221,9 @@ body:has(.sb-cookie) .sb-canvas-page{box-sizing:border-box;padding-bottom:calc(m
 @media (max-width:768px){#slateCanvas .slateboxjs-birdseye{width:200px!important;height:150px!important}}
 
 /* A picture's empty place in a design shows its words when it has some ("Your picture"), else the canvas's small mark of a
-   picture: never the mark over the words. (Asked of the mark, the words before it or after it: asked of the note, a browser
-   looks at every note of every slate again whenever one is drawn, and opening a slate took twice the time for styles.) */
-text:has(> tspan:not(:empty)) ~ [data-empty-slot], [data-empty-slot]:has(~ text > tspan:not(:empty)) { display: none; }
+   picture: never the mark over the words. (canvasTheme.mjs markPages says which has words: asked here,
+   a browser looks at the words of every slate again whenever a note is drawn, which opening a slate paid for.) */
+[data-empty-slot][data-has-words] { display: none; }
 
 /* A line a workshop draws between its stations is part of the workshop. It has no ends to drag. */
 #slateCanvas [data-governed="line"] ~ .connector-handle { display: none; }

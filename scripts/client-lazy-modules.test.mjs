@@ -235,6 +235,13 @@ test("the canvas's chunk leaves the comments drawer and the presence corner to t
 
 // 3D (solids/flag.mjs, off by default): the canvas page holds the import of its switch and no more. The switch fetches the
 // view (three), the engine's worker and the cards when a person first asks for 3D.
+test("the canvas's chunk leaves Ask Slatebox's panel, its voice and its mentions to the conversation's own chunk", () => {
+  const canvas = reachable(join(app, "imports/ui/pages/Canvas.jsx"));
+  for (const late of ["ConversationPanel.jsx", "AskAfterSignIn.jsx", "NativeCanvasConversation.jsx", "MentionList.jsx"])
+    assert.deepEqual([...canvas.files].filter((path) => path.endsWith("/" + late)), [], `${late} is reached by a static import from Canvas.jsx`);
+  assert.ok(reachable(join(app, "imports/ui/components/AskAfterSignIn.jsx")).files.has(join(app, "imports/ui/components/ConversationPanel.jsx")), "the check follows it");
+});
+
 test("the canvas's chunk leaves 3D to its own chunks, and its switch leaves the view until it is opened", () => {
   const canvas = reachable(join(app, "imports/ui/pages/Canvas.jsx")), button = reachable(join(app, "imports/ui/components/solid/SolidButton.jsx"));
   for (const later of ["SolidStage.jsx", "SolidCard.jsx", "SolidCheck.jsx", "SolidSize.jsx", "SolidExport.jsx", "SolidPicture.jsx", "SolidNotePanel.jsx", "solidSession.mjs", "here.mjs"]) {

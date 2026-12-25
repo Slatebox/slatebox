@@ -226,7 +226,9 @@ const loadPresence = loadOnce(() => slicedImport(module, '../components/presence
 const loadComments = loadOnce(() => import('../components/CommentDrawer'))
 import CanvasCornerDock from '../components/CanvasCornerDock'
 import { hasAskDraft } from '../../api/client/ask-draft.mjs'
-import AskAfterSignIn from '../components/AskAfterSignIn'
+// Only somebody not signed in, on an edit link, who opens Ask Slatebox sees it: it brings the whole conversation panel.
+const AskAfterSignIn = lazy(() => import('../components/AskAfterSignIn'))
+AskAfterSignIn.what = 'Ask Slatebox'
 import { designsOnScreen } from '../common/designsOnScreen.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { CreativeStates, livePresentationTicket, NativePresentationStates } from '../../api/client/creativeSlateStates'
@@ -2937,7 +2939,7 @@ export default function Canvas() {
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />
         </div>
-        {askAfterSignIn && nativeChatOpen && !minimised && <Beside again={id}><AskAfterSignIn shareId={id} onClose={() => setNativeChatOpen(false)} /></Beside>}
+        {askAfterSignIn && nativeChatOpen && !minimised && <Beside again={id}><React.Suspense fallback={<ConversationRoom />}><AskAfterSignIn again={id} shareId={id} onClose={() => setNativeChatOpen(false)} /></React.Suspense></Beside>}
         {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}><Beside again={`${id} ${nativeChatOpen}`} onBreak={() => { for (const part of [workshopTalk, nativeTalk, startTalk]) part.again() }}
           instead={({ error, tryAgain }) => <AskStopped error={error} onTryAgain={tryAgain} onClose={() => setNativeChatOpen(false)} />}>{startTalking
           ? <React.Suspense fallback={null}><StartTalkPanel key={'talk-' + id} shareId={id} startTalk={nativeBoard.options.startTalk}

@@ -277,10 +277,15 @@ const onPage = (pages, group) => {
 
 /**
  * Marks a canvas that has a page of a design on it, and for the slate that is open the document's body: data-has-page. The style
- * sheet's rules for such slates hang on it (main.css), so a slate without a page costs the browser nothing for them.
+ * sheet's rules for such slates hang on it (main.css), so a slate without a page costs the browser nothing for them. The mark of a
+ * picture's empty place is told whether its note has words: data-has-words. (The mark is in no file: the engine's data-export-never.)
  */
 export function markPages(el, has = Boolean(el.querySelector('[data-sb-page-label]'))) {
   for (const one of el.id === 'slateCanvas' ? [el, el.ownerDocument.body] : [el]) if (one.hasAttribute('data-has-page') !== has) one.toggleAttribute('data-has-page', has)
+  for (const mark of el.querySelectorAll('[data-empty-slot]')) {
+    const words = [...mark.parentNode.querySelectorAll(':scope > text > tspan')].some((line) => line.textContent)
+    if (mark.hasAttribute('data-has-words') !== words) mark.toggleAttribute('data-has-words', words)
+  }
 }
 
 /**

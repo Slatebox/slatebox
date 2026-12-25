@@ -54,11 +54,25 @@ test('a small picture of a slate marks itself, never the page it stands on', () 
   stop()
 })
 
-test('a place for a picture hides its mark when it has words, whichever was drawn first', () => {
-  const rule = selectors.find((s) => s.includes('[data-empty-slot]')), mark = '<path data-empty-slot=""/>'
+test('a place for a picture hides its mark when it has words, whichever was drawn first, and shows it again without', async () => {
+  const rules = selectors.filter((s) => s.includes('[data-empty-slot]')), [rule] = rules
+  assert.ok(rules.length === 1 && !rule.includes(':has('), 'asked of the mark alone')
+  const mark = '<path data-empty-slot=""/>'
   const words = '<text><tspan>Your picture</tspan></text>', none = '<text><tspan></tspan></text>'
   for (const [inner, hidden] of [[words + mark, true], [mark + words, true], [none + mark, false], [mark + none, false], [mark, false], [words + none + mark, true]]) {
     const { document } = drawn(`<g data-node-id="slot">${inner}</g><g data-node-id="other">${words}</g>`)
+    const stop = themeCanvas(document.getElementById('slateCanvas'), { mode: 'light' })
     assert.equal(document.querySelector('[data-empty-slot]').matches(rule), hidden, inner)
+    stop()
   }
+  const window = drawn(`<g data-node-id="slot">${words}${mark}</g>`), { document } = window, line = document.querySelector('tspan')
+  const stop = themeCanvas(document.getElementById('slateCanvas'), { mode: 'light' }), hidden = () => document.querySelector('[data-empty-slot]').matches(rule)
+  assert.equal(hidden(), true)
+  line.textContent = ''
+  await frames(window)
+  assert.equal(hidden(), false, 'the words taken away')
+  line.textContent = 'Add a photo'
+  await frames(window)
+  assert.equal(hidden(), true, 'and written again')
+  stop()
 })

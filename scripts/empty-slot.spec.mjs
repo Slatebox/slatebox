@@ -23,6 +23,7 @@ test.beforeAll(async () => {
   server = createServer((req, res) => {
     const { pathname } = new URL(req.url, 'http://x')
     if (pathname === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE)
+    if (pathname === '/canvasTheme.mjs') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(readFileSync(join(app, 'imports/ui/common/canvasTheme.mjs')))
     if (pathname === '/main.css') return res.writeHead(200, { 'content-type': 'text/css' }).end(readFileSync(join(app, 'imports/ui/common/main.css')))
     try {
       const file = normalize(join(DIST, pathname.replace(/^\/dist\//, '')))
@@ -41,6 +42,9 @@ test('a picture slot shows its words or the mark of a picture, never one over th
   await page.goto(`${origin}/`)
   await page.evaluate(async () => {
     const { Slate } = await import('/dist/canvas.mjs')
+    // the canvas page's own hold on what is drawn: it tells the mark whether its place has words
+    const { themeCanvas } = await import('/canvasTheme.mjs')
+    themeCanvas(document.getElementById('c'), { mode: 'light' })
     const slot = (id, xPos, more) => ({ options: { id, xPos, yPos: 100, width: 200, height: 160, shape: 'rectangle', vectorPath: 'rectangle', backgroundColor: '#ffffff', foregroundColor: '#222222', fontSize: 20, text: '', pageId: 'page', slot: 'picture', ...more } })
     const slate = new Slate(document.getElementById('c'), { viewPort: {} })
     window.slate = slate
