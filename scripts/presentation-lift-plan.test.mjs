@@ -171,6 +171,20 @@ test('the 3D button: a press raises the step on screen, the first one chooses th
   assert.deepEqual(applyLiftHere({ ask: { want: 'on' }, here: 1, ...words }).lifts, [{ step: 1, lift: {} }], 'a presenter may lift words')
 })
 
+test('the 3D button: once steps are in 3D, a press raises whichever step is on screen, the ending and the opening too', () => {
+  const start = flat(FIXTURES.system()), last = start.deck.steps.length - 1
+  const ending = (one) => ({ ...one, deck: { ...one.deck, steps: one.deck.steps.map((step, index) => (index === last ? { ...step, layout: 'finale' } : index === 0 ? { ...step, layout: 'title' } : step)) } })
+  const now = ending(after(start, applyLift({ ask: { want: 'on' }, ...start })))
+  for (const here of [last, 0]) {
+    const done = applyLiftHere({ ask: { want: 'on' }, here, ...now })
+    assert.deepEqual([done.lifts.map(({ step }) => step), done.refused], [[here], false], `step ${here + 1} rises`)
+    assert.equal(liftToSay({ ask: { want: 'on' }, here, done }), false, 'it is seen to move')
+    const down = applyLiftHere({ ask: { want: 'off' }, here, ...after(now, done) })
+    assert.deepEqual(down.steps, [1, 2], 'and another press settles it')
+  }
+  assert.deepEqual(applyLiftHere({ ask: { want: 'on' }, here: last, ...ending(start) }).steps, [1, 2, last], 'the first press of all, on the ending, raises it with the others')
+})
+
 test('3D starts from what the page draws: half a border where the fill covers it, a broken line as a paler plain one, a board as its notes, the rest untouched', () => {
   const node = (id, options, associations = []) => ({ options: { id, ...options }, relationships: { associations } })
   const slate = { options: { id: 's' }, creative: { model: {} }, boards: { b2: {} }, nodes: [

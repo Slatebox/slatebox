@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+#### Fixed
+
+- **The 3D button answers on every step.** While presenting, pressing 3D on the last step did nothing once other
+  steps were in 3D. Now the step on screen rises, the first and the last too, and another press settles it.
+
 ## [2.76.1] - 2026-12-26
 
 ### Highlights

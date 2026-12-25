@@ -49,15 +49,16 @@ export function applyLift({ ask, deck, slate, boards = [] }) {
 const meets = (a, b) => Boolean(a && b) && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 /**
  * The same for a press on the step on screen (`here`, its index): it settles, or it rises. The first press chooses the
- * talk's other steps too. A title, or the first step, never rises by itself: the talk opens flat.
+ * presentation's other steps too, and on a title or the first step only those: it opens flat. Once steps are in 3D, a
+ * press is about the step on screen, whichever it is.
  */
 export function applyLiftHere({ ask, here = null, deck, slate, boards = [] }) {
   if (here === null || ask.want === 'calm') return applyLift({ ask, deck, slate, boards })
   if (ask.want === 'off') return applyLift({ ask: { ...ask, step: here }, deck, slate, boards })
-  const one = here === 0 || ['title', 'cover', 'finale'].includes(deck.steps[here]?.layout) ? null : applyLift({ ask: { ...ask, step: here }, deck, slate, boards })
-  if (liftedSteps(deck.steps).length) return one || applyLift({ ask, deck, slate, boards })
+  const one = applyLift({ ask: { ...ask, step: here }, deck, slate, boards })
+  if (liftedSteps(deck.steps).length) return one
   const all = applyLift({ ask, deck, slate, boards })
-  if (!one || one.refused) return all
+  if (one.refused || here === 0 || ['title', 'cover'].includes(deck.steps[here]?.layout)) return all
   const lifts = [...all.lifts.filter(({ step }) => step !== here), ...one.lifts]
   return { ...one, lifts, steps: lifts.map(({ step }) => step).sort((a, b) => a - b), say: liftWords(lifts.map(({ step }) => step), deck.steps.length) }
 }
