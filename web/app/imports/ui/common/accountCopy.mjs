@@ -67,14 +67,14 @@ function passwordCopy({ guest, intent, emailSent }) {
 }
 
 // Opening Mermaid as a new slate makes a slate in an account (slates.importMermaid refuses a
-// guest). 'open' offers it; 'save' asks a guest to save their work; 'sign-in' asks a visitor to sign in.
+// guest without a slate). 'open' offers it; 'save' asks a guest to save their work; 'sign-in' asks a visitor to sign in.
 export function mermaidNewSlateRoom(user) {
   if (!user) return 'sign-in'
   return user.isAnonymous ? 'save' : 'open'
 }
 
 // The note in the Mermaid dialog when a new slate needs an account. It speaks of Add to this slate
-// only when that button is there (the person can edit this slate); a guest reading someone else's
+// only when that button is there and was not just refused (the person can edit this slate); a guest reading someone else's
 // slate hears only the way on.
 export function mermaidNewSlateNote(room, canEdit) {
   if (room === 'open') return null

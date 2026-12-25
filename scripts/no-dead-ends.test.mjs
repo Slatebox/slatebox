@@ -177,7 +177,8 @@ test('#18 a guest opens Mermaid itself: export is free to read, and a new slate 
   const dialog = ui('components/slate/MermaidDialog.jsx')
   assert.match(dialog, /mermaidNewSlateRoom\(/)
   assert.match(dialog, /newSlateRoom === 'open' &&[\s\S]{0,200}Open as a new slate/)
-  assert.match(dialog, /mermaidNewSlateNote\(newSlateRoom, canEdit\)/)
+  // (the window drawn, refused and not: scripts/mermaid-window-render.test.mjs)
+  assert.match(dialog, /mermaidNewSlateNote\(newSlateRoom, canEdit && !failure\)/)
   // The note names Add to this slate only when that button is shown (canEdit); a guest reader hears only the way on.
   assert.equal(mermaidNewSlateNote('save', true), 'Save your work to open a diagram as a slate of its own. Adding it to this slate works as you are.')
   assert.equal(mermaidNewSlateNote('save', false), 'Save your work to open this diagram as a slate of its own.')

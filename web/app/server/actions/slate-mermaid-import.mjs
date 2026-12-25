@@ -158,7 +158,8 @@ export default defineAction({
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
-  principals: ['person', 'agent'],
+  // A guest (from their page only: a token is never a guest's) adds to a slate they may edit; importNew refuses them a new one.
+  principals: ['person', 'guest', 'agent'],
   mounts: { ddp: true, http: { method: 'POST', path: '/slates/mermaid', operationId: 'importMermaid' } },
   modes: ['save', 'preview'],
   idempotency: 'optional',

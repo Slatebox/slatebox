@@ -239,7 +239,7 @@ export default function MermaidDialog({ open, onClose, slate, row, canEdit, init
             {newSlateRoom !== 'open' && (
               <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, p: 1.5, borderRadius: 2, border: 1, borderColor: 'divider' }}>
                 <Typography variant="body2" sx={{ flex: '1 1 240px', color: 'text.secondary' }}>
-                  {mermaidNewSlateNote(newSlateRoom, canEdit)}
+                  {mermaidNewSlateNote(newSlateRoom, canEdit && !failure)}
                 </Typography>
                 {newSlateRoom === 'save'
                   ? <Button size="small" onClick={() => { onClose(); saveYourWork() }}>Save your work</Button>

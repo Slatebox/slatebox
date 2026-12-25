@@ -13,6 +13,7 @@ import { actions, createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { buildContract } from '../web/app/server/actions/contract.mjs'
 import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
 import { principalFromToken, principalFromUser } from '../web/app/server/actions/principal.mjs'
+import { ddpMethodsFor } from '../web/app/server/actions/ddp.mjs'
 import { mountMermaidFiles } from '../web/app/server/actions/mermaid-file.mjs'
 import { diagramFile } from '../web/app/server/actions/slate-export.mjs'
 import { guardedMermaid, KEEP, keptMermaid, mermaidSize, rememberedMermaid, slateVersion, TOO_MANY_FOR_MERMAID } from '../web/app/server/common/mermaid-guard.mjs'
@@ -132,7 +133,7 @@ function makeWorld() {
   const build = () => createAppRegistry({ deps, now: () => 3000, idempotency: createIdempotencyStore({ collection: idempotencyRows, now: () => 3000 }) })
   const authenticate = async (req) => principalFromToken(await service.authenticateApiRequest(req))
   const mint = (scopes = ['slates:read', 'slates:write'], userId = 'owner') => service.createApiToken({ userId, name: 'Agent', scopes })
-  return { deps, slates, demo, open, runs, events, build, authenticate, mint, byShareId, users }
+  return { deps, slates, demo, open, runs, events, build, authenticate, mint, byShareId, users, grants }
 }
 
 beforeEach(() => {
@@ -538,7 +539,7 @@ test('an import too large for a slate is refused early with a plain reason (422)
   assert.equal(world.demo.nodes.length, 2)
 })
 
-test('who may import: an editor; never a reader, a guest, or a token without write', async (t) => {
+test('who may import: an editor; never a reader, a guest without a slate, or a token without write', async (t) => {
   const registry = world.build()
   const call = await serve(t, registry, world.authenticate)
   const readerToken = await world.mint(['slates:read', 'slates:write'], 'reader')
@@ -552,6 +553,48 @@ test('who may import: an editor; never a reader, a guest, or a token without wri
   assert.equal(world.runs.at(-1).tokenId, null)
   await assert.rejects(registry.run(person('reader'), 'slates.importMermaid', { shareId: 'demo', mermaid: flow }), (e) => e.status === 404)
   await assert.rejects(registry.run(person('guest'), 'slates.importMermaid', { mermaid: flow }), (e) => e.code === 'registration_required')
+})
+
+// A guest's page says "Adding it to this slate works as you are": asked as the page asks, through the Meteor method.
+test('a guest adds a diagram to a slate they may edit; a slate of its own still needs an account', async () => {
+  const registry = world.build()
+  const methods = ddpMethodsFor(registry, registry.list(), {
+    makeError: (code, message) => Object.assign(new Error(message), { code }), loadUser: world.deps.loadUser, scopes: API_TOKEN_SCOPES,
+  })
+  const asGuest = (input) => methods['slates.importMermaid'].call({ userId: 'guest', connection: { clientAddress: '192.0.2.1' } }, input)
+  const refused = (input, code) => assert.rejects(asGuest(input), (e) => e.code === code, JSON.stringify(input))
+  const drawnOn = (row) => world.byShareId(row).nodes.length
+  for (const shareId of ['mine', 'boards']) world.slates.push({ _id: `slate-${shareId}`, shareId, userId: 'guest', revision: 0, lastSaved: 1000, options: { name: 'Mine', isPrivate: true }, nodes: [] })
+
+  const made = await asGuest({ shareId: 'mine', mermaid: flow })
+  assert.equal(made.shareId, 'mine')
+  assert.ok(made.notes > 0)
+  assert.equal(drawnOn('mine'), made.notes + made.frames)
+  assert.deepEqual([world.runs.at(-1).userId, world.runs.at(-1).tokenId], ['guest', null])
+  assert.equal((await asGuest({ shareId: 'boards', mermaid: KIND_CASES.kanban })).board.component, 'team-board')
+
+  // Someone else's slate: only once they were let in to edit it.
+  await refused({ shareId: 'demo', mermaid: flow }, 'not_found')
+  await refused({ shareId: 'open', mermaid: flow }, 'not_found')
+  assert.equal(drawnOn('demo'), 2)
+  world.grants.docs.push({ slateId: 'slate-1', type: 'private', userId: 'guest', slateAccessPermissionId: 'EDIT' })
+  await asGuest({ shareId: 'demo', mermaid: flow })
+  assert.ok(drawnOn('demo') > 2)
+
+  // A failed import leaves nothing on the slate, and nothing for an open canvas to replay.
+  const kept = JSON.stringify(world.byShareId('mine')), runs = world.runs.length
+  await assert.rejects(asGuest({ shareId: 'mine', mermaid: 'flowchart LR\n  a[[[' }))
+  const { save } = world.deps.saveCore
+  world.deps.saveCore.save = async () => { throw Object.assign(new Error('changed'), { code: 'slate_changed' }) }
+  for (const mermaid of [flow, KIND_CASES.kanban]) await refused({ shareId: 'mine', mermaid }, 'slate_changed')
+  world.deps.saveCore.save = save
+  assert.deepEqual([JSON.stringify(world.byShareId('mine')), world.runs.length], [kept, runs])
+
+  const before = world.slates.length
+  for (const more of [{}, { mode: 'preview' }, { projectId: 'p1' }]) await refused({ mermaid: flow, ...more }, 'registration_required')
+  await refused({ mermaid: KIND_CASES.kanban }, 'registration_required')
+  await refused({ outline: 'Trip\n  Pack' }, 'registration_required')
+  assert.equal(world.slates.length, before)
 })
 
 test('a workshop slate takes an import beside its lanes; a slate that keeps its own drawing refuses one', async (t) => {
