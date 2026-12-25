@@ -53,6 +53,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **The 3D button answers on every step.** While presenting, pressing 3D on the last step did nothing once other
   steps were in 3D. Now the step on screen rises, the first and the last too, and another press settles it.
+- **A published design keeps its page.** What runs past the edge of a flyer, card or post is cut there for the people who open the link
+  too, and its words break where yours do. The page's name and size are not shown while you present. Publish a design again to give an
+  older one its page.
+- **Publish tells you which photos stay with you.** Where a presentation goes out without the photos on its slate, Publish says how many
+  before you press it. A place in a design that still waits for a photo is a plain area for visitors, without its words.
 
 ### Fixed
 
@@ -152,11 +157,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   background comes along too, with its color and gradient. Publish a presentation again to give an older one these looks.
 - **A slate of one or two notes presents in 3D too.** Press **3D** while you present it, as on any other slate. The people who follow
   along and everyone with the published link see it as well.
-- **A published design keeps its page.** What runs past the edge of a flyer, card or post is cut there for the people who open the link
-  too, and its words break where yours do. The page's name and size are not shown while you present. Publish a design again to give an
-  older one its page.
-- **Publish tells you which photos stay with you.** Where a presentation goes out without the photos on its slate, Publish says how many
-  before you press it. A place in a design that still waits for a photo is a plain area for visitors, without its words.
 - **Publish waits for your last change.** A change that is still being saved when you press Publish is in what you publish.
 - **Copies of a group are a group of their own.** A copied group stayed one with the notes it came from, so moving one moved both. That is
   so whether you copy it, duplicate it or ask for it by chat. A copy of one note of a group is in no group.
