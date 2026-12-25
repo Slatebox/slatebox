@@ -344,7 +344,7 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
   if (!drawn?.notes.length) return null
   const { minX, minY, maxX, maxY } = drawn.box
   const pad = limits.padding
-  const phone = kind === 'workshop' ? phoneBoardOf(input, limits) : phonePageOf(slate, limits, waitingNotes(input))
+  const phone = kind === 'workshop' ? phoneBoardOf(input, limits) : phonePageOf(slate, limits, waitingIn(input))
   const ox = minX - pad
   const oy = minY - pad
   return {

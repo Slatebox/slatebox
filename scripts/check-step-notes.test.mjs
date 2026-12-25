@@ -118,9 +118,10 @@ test('a comment on such a note waits too', async () => {
 // What a page can ask of a slate that this test does not ask: it changes or deletes something, or needs an id made before. A new
 // one belongs above (more), or here once it is known to give a learner no words of a note.
 const NOT_ASKED = `
-  agentTasks.create agentTasks.update audit.recordDownload classroom.post comments.remove comments.resolve comments.start ideas.clear ideas.start
-  infographics.facts.update infographics.fonts invites.email learn.answer learn.setKey learn.submit library.submit presentations.notes.set
-  projects.moveSlate rooms.ask rooms.removeAsk security.draw slates.addMedia slates.addPhoto slates.attest slates.delete suggestions.decide timer.set
+  agentTasks.create agentTasks.update audit.recordDownload classroom.post comments.remove comments.resolve comments.start designs.start ideas.clear ideas.start
+  infographics.facts.update infographics.fonts invites.email learn.answer learn.setKey learn.submit library.submit photoLinks.place photoLinks.remove
+  presentations.notes.set projects.moveSlate rooms.ask rooms.removeAsk security.draw slates.addMedia slates.addPicture slates.attest slates.delete
+  suggestions.decide timer.set
   trail.setParent trash.purge versions.restore votes.cast votes.clear votes.start walkthroughs.addAudio walkthroughs.audio walkthroughs.delete
   walkthroughs.finish walkthroughs.get walkthroughs.start`.trim().split(/\s+/)
 // What this test asks and an editor's page gets no word from either, so a learner's silence proves nothing: it is refused without
@@ -128,11 +129,12 @@ const NOT_ASKED = `
 // (attestations.list, exports.presentation, walkthroughs.list). Every other one gives an editor the words, so a leak would be
 // seen. A new action belongs here only once it is known why it has none.
 const SAY_NOTHING = `
-  agentTasks.list agents.control attestations.list brand.apply comments.add courses.fromSlate exports.presentation huddle.link ideas.add
-  ideas.cluster ideas.get ideas.reveal infographics.create infographics.hero infographics.plan infographics.relayout infographics.update
-  invites.pendingEmail invites.protect learn.attempts learn.getKey learn.startAttempt library.mine library.saveDraft pendingCards.list rooms.asks
-  rooms.open security.set slates.copy slates.importDiagram slates.importMermaid slates.updateSettings team.fromSlate team.togetherCard trail.get
-  trash.restore versions.list votes.summarize walkthroughs.list`.trim().split(/\s+/)
+  agentTasks.list agents.control attestations.list brand.apply comments.add courses.fromSlate designs.check designs.export
+  exports.presentation huddle.link ideas.add ideas.cluster ideas.get ideas.reveal infographics.create infographics.hero infographics.plan
+  infographics.relayout infographics.update invites.pendingEmail invites.protect learn.attempts learn.getKey learn.startAttempt library.mine
+  library.saveDraft pendingCards.list photoLinks.get photoLinks.start photoLinks.stop rooms.asks rooms.open security.set slates.addPhoto
+  slates.copy slates.importDiagram slates.importMermaid slates.updateSettings team.fromSlate team.togetherCard trail.get trash.restore
+  versions.list votes.summarize walkthroughs.list`.trim().split(/\s+/)
 // an answer as text: a file as its text, and a PowerPoint or another zip as the text of what is in it
 const inside = (answer) => JSON.stringify(answer, function show(key, value) {
   const bytes = Buffer.isBuffer(this?.[key]) ? this[key] : typeof value === 'string' && value.startsWith('UEsDB') ? Buffer.from(value, 'base64') : null
@@ -143,7 +145,7 @@ const inside = (answer) => JSON.stringify(answer, function show(key, value) {
 const files = async () => { const rows = await db.exportFiles.find({}).toArray(); await db.exportFiles.deleteMany({}); return rows.map((row) => inside({ bytes: Buffer.from(row.bytes) })).join(' ') }
 test('nor does anything a learner\'s page can ask for answer with a word of it', async () => {
   const more = { 'slates.get': [{}, { include: 'full' }, { q: 'quokka', match: 'contains' }, { ids: 'answer' }], 'comments.list': [{}, { noteId: 'answer' }], 'slates.exportMermaid': [{}, { canonical: true }, { styles: true }],
-    'exports.slate': ['svg', 'mermaid', 'drawio', 'excalidraw'].map((format) => ({ format })), 'comments.add': [{ noteId: 'answer', text: 'hi' }], 'slates.checkMove': [{ card: 'chip', lane: 'yes' }], 'components.get': [{ id: 'main' }], 'infographics.export': [{ format: 'svg' }, { format: 'pptx' }] }
+    'exports.slate': ['svg', 'mermaid', 'drawio', 'excalidraw'].map((format) => ({ format })), 'comments.add': [{ noteId: 'answer', text: 'hi' }], 'slates.addPhoto': [{ photo: 'data:image/png;base64,iVBORw0KGgo=' }], 'slates.checkMove': [{ card: 'chip', lane: 'yes' }], 'components.get': [{ id: 'main' }], 'infographics.export': [{ format: 'svg' }, { format: 'pptx' }] }
   // what only a slate with a history gives away: an agent's suggestion for the note, a vote that chose it, its security properties
   const said = 'Quokka sales tripled after the merger', editor = { kind: 'person', userId: 'editor', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
   await db.agentSuggestions.insertOne({ _id: 's1', slateId: 'quiz', agentId: 'ag', label: 'Helper', initial: 'H', colorIndex: 1, mode: 'suggest', message: null, summary: 'One change', createdAt: new Date(),
@@ -296,7 +298,8 @@ const WITH_IDS = {
   'infographics.facts.update': { factId: 'f1', display: '4x', expectedRevision: 1 }, 'infographics.fonts': { fonts: [{ family: 'Inter', weight: 400, style: 'normal', characters: 'abc' }] }, 'invites.email': { email: 'new@x.example', role: 'read' },
   'learn.answer': { attemptId: 'mine', rev: 1, placements: [{ cardId: 'chip', laneId: 'yes', index: 0 }] }, 'learn.setKey': { keys: {} }, 'learn.submit': { attemptId: 'mine' }, 'library.submit': { kind: 'slate' },
   'presentations.notes.set': { notes: [{ step: 0, text: 'hi' }] }, 'projects.moveSlate': { projectId: null }, 'rooms.ask': { kind: 'pulse' }, 'rooms.removeAsk': { askId: 'ask1' }, 'security.draw': { what: 'threat-model' },
-  'slates.addMedia': { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, 'slates.addPhoto': { photo: 'data:image/png;base64,iVBORw0KGgo=' }, 'slates.attest': { note: 'Checked against the plan' }, 'slates.delete': {},
+  'designs.start': { kind: 'flyer' }, 'photoLinks.place': { photoIds: ['photo-1'] }, 'photoLinks.remove': { photoIds: ['photo-1'] },
+  'slates.addMedia': { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, 'slates.addPicture': { pictureId: 'picture-1' }, 'slates.attest': { note: 'Checked against the plan' }, 'slates.delete': {},
   'suggestions.decide': { decision: 'discard', actionId: 's1' }, 'timer.set': { action: 'start', seconds: 60 }, 'trail.setParent': { parent: null }, 'trash.purge': {}, 'versions.restore': { versionId: 'v1' }, 'votes.cast': { noteId: 'answer' },
   'votes.clear': {}, 'votes.start': {}, 'walkthroughs.addAudio': { id: 'w1', index: 0, data: 'c291bmQ=' }, 'walkthroughs.audio': { id: 'w1', index: 0 }, 'walkthroughs.delete': { id: 'w1' },
   'walkthroughs.finish': { id: 'w1', durationMs: 1, marks: [{ step: 0, at: 0 }] }, 'walkthroughs.get': { id: 'w1' }, 'walkthroughs.start': { deck: { viewpoints: [{ nodeIds: ['answer'], narrative: 'x' }] }, type: 'audio/webm' },
@@ -348,6 +351,9 @@ test('nor does an agent, a list card, a search, a public slate\'s picture and fi
   const open = await checkCopies.start({ ...slate, options: { ...slate.options, isPrivate: false, isPublic: true, staticImage: 'https://files.x.example/quiz_1.png' } })
   assert.equal(slateShareImage(open, 'https://files.x.example'), null)
   assert.ok(!says(canvasShellBoard(open) ?? {}))
+  // and a page slate's first view on a phone, the page it opens on: the board stored beside it, a caption that quotes the answer
+  const paged = canvasShellBoard({ ...open, creative: undefined, boards: { b1: open.creative }, options: { ...open.options, openOn: 'intro' } })
+  assert.ok(paged?.phone?.notes.length && !says(paged), 'the phone page is drawn, without the answer or what quotes it')
   // a sign-off's files are the slate whole: its record is told, its files are not given, from a page or to an agent
   const { attestationId } = (await registry.run(page('editor'), 'slates.attest', { shareId: 'sharequiz', note: 'Checked against the plan' }, { inPage: true })).body.attestation
   for (const [caller, inPage] of [[page('learner'), true], [page('other'), true], [agent, false]]) {
