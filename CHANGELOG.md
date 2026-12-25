@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.76.0] - 2026-12-25
+
+### Highlights
+
+#### Changed
 
 - **See signups while billing loads.** Admin opens with daily signups, accounts, plans and the library. Payment
   reports and usage can arrive separately. Choose a week or a month, then tap a bar or use the arrow keys to see
@@ -29,6 +33,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
   or try a stage layout, a presentation step and a printable tag with an agent. At signup, see an example before
   deciding about email. In Admin → Email → Campaign, preview a sample member’s mix by role, goal and activity.
   In Growth, compare saved work over seven days for members offered a tip and those in the comparison group.
+
+### Added
+
+- tailor email tips to 3D work and stage Design Studio behind its release switch ([db90c1cc](https://github.com/Slatebox/slatebox/commit/db90c1cc541da5d4eb4aebedbb42f887fa53e88c))
+- preview a personalized mix in Admin with sample goals and activity ([c1909f7d](https://github.com/Slatebox/slatebox/commit/c1909f7d2b7fb566e80becb3cc0604ee9dacce73))
+
+### Fixed
+
+- **slatebox:** install the signed 2.75.0 image ([c0691994](https://github.com/Slatebox/slatebox/commit/c0691994bd79aba01f2667a929341cd28c8c3bc9))
+- isolate private Studio rendering, keep chart styles static and register the regression tests ([4a2037c1](https://github.com/Slatebox/slatebox/commit/4a2037c1e790e96e4c3dfbf684212f01d5d5b9e1))
+- give the admin email preview the full phone width and announce the active format ([235c1682](https://github.com/Slatebox/slatebox/commit/235c16826340ffad82740c5d60c4e62a6a63323d))
+- fit every filter on the narrow Studio pages linked from personalized tips ([80d507da](https://github.com/Slatebox/slatebox/commit/80d507da477e03da8c4d62d88e3447c9afa5be1d))
 
 ## [2.75.0] - 2026-12-25
 
@@ -6475,7 +6491,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.75.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.76.0...HEAD
+[2.76.0]: https://github.com/Slatebox/slatebox/compare/v2.75.0...v2.76.0
 [2.75.0]: https://github.com/Slatebox/slatebox/compare/v2.74.1...v2.75.0
 [2.74.1]: https://github.com/Slatebox/slatebox/compare/v2.74.0...v2.74.1
 [2.74.0]: https://github.com/Slatebox/slatebox/compare/v2.73.2...v2.74.0
