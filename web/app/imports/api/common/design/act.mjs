@@ -14,7 +14,7 @@ import { designDrawingOf } from '../design-art/brief.mjs'
 import { findFonts, fontNamed, goesWith } from './fonts/find.mjs'
 import { asLight, colorsOf, lightOf, lighter, paletteNamed, readableStill, repaint, threePalettes } from './palettes.mjs'
 import { cutTo } from './behind.mjs'
-import { boxOf, kindOf, optionsOf, readPages, setOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
+import { boxOf, isLogo, kindOf, optionsOf, readPages, setOf, sizesOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { refit } from './refit.mjs'
 import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeInside, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
@@ -72,7 +72,7 @@ function panelOps(page, panel, at, newId, on, group) {
 function partOf(o, page) {
   const box = boxOf(o), kind = kindOf(o), art = kind === 'drawing', words = wordsOf(o) && !filled(o), grid = art && !o.rotate?.rotationAngle ? gridOf({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align, tokens: o.artwork?.tokens }, box) : null
   return {
-    id: o.id, box, art, said: Boolean(wordsOf(o)), stretch: kind === 'photo' || (kind === 'note' && !o.svgContent), words: words ? (['left', 'right'].includes(o.textXAlign) ? o.textXAlign : 'middle') : null,
+    id: o.id, box, art, said: Boolean(wordsOf(o)), keeps: isLogo(o), stretch: (kind === 'photo' && !isLogo(o)) || (kind === 'note' && !o.svgContent), words: words ? (['left', 'right'].includes(o.textXAlign) ? o.textXAlign : 'middle') : null,
     ...(words && { ink: lettersOf(o), set: setterOf(o), trims: !o.textBox, size: Number(o.fontSize) || 14, color: o.fontColor || o.foregroundColor }), ...(kind === 'note' && { fill: o.fillGradient ? null : o.backgroundColor }),
     ...(grid && { grid, runsOff: grid.ends, ink: { x: box.x + box.width * grid.ink.x, y: box.y + box.height * grid.ink.y, width: box.width * grid.ink.width, height: box.height * grid.ink.height }, elastic: box.width > page.box.width * 0.95 && box.height > page.box.height * 0.95 && isPlain(o.svgContent) }),
   }
@@ -113,7 +113,7 @@ function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options
           if (svg) changes.artwork = { svg, fit: o.artwork?.fit ?? 'meet', align: o.artwork?.align ?? 'xMidYMid', ...(o.artwork?.tokens && { tokens: o.artwork.tokens }) }
           else [changes.x, changes.y, changes.width, changes.height] = [changes.x - (box.width / box.crop[2]) * box.crop[0], changes.y - (box.height / box.crop[3]) * box.crop[1], box.width / box.crop[2], box.height / box.crop[3]].map((n) => round(n))
         }
-        if (kindOf(o) === 'photo') { const crop = coverCrop(o, box); if (crop) changes.design = { crop } }
+        if (kindOf(o) === 'photo' && !isLogo(o)) { const crop = coverCrop(o, box); if (crop) changes.design = { crop } }
         return update([ids(box.id)], changes)
       }),
       ...(anew && old.length ? [{ kind: 'delete_nodes', target: { ids: old.map((o) => ids(o.id)) } }] : []),
@@ -414,9 +414,7 @@ function linesFor(missing, { ops, told, first, page, pages, mates, texts, newId 
  * things in another size. → { ops, notes, say } or null when this page has no room.
  */
 function addedLine(text, { page, pages, newId, by = null, side = 'under', only = false }) {
-  const says = (one) => new Set(one.parts.filter((o) => kindOf(o) === 'words').map((o) => same(o.text))), mine = says(page)
-  // (a back, or the page with the map, says other things: the line is not for it)
-  const mates = only ? [] : setOf(pages, page).filter((mate) => mate.id !== page.id && mate.parts.some((o) => kindOf(o) === 'words') && [...says(mate)].filter((words) => mine.has(words)).length >= Math.min(2, mine.size))
+  const mates = only ? [] : sizesOf(pages, page)
   const ops = [], notes = [], on = [], full = [], moved = []
   for (const one of [page, ...mates]) {
     const beside = by && one !== page ? one.parts.find((o) => kindOf(o) === 'words' && same(o.text) === same(by.text)) : by

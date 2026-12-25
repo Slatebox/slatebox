@@ -22,7 +22,7 @@ import { designEndWords } from '../../../api/common/chat-words.mjs'
 import { pageInView } from '../../../api/common/design-art/brief.mjs'
 import { NO_AGENT, readyFor, readyWhy } from '../../../api/common/design/ready-for.mjs'
 import { daysOn, placeOn, timesOn } from '../../../api/common/design/facts.mjs'
-import { overlaps, roomSaid } from '../../../api/common/design/room.mjs'
+import { logoAlso, overlaps, roomSaid } from '../../../api/common/design/room.mjs'
 import { slidesOf } from '../presentations/presentationPages.mjs'
 
 export { boxOf, pageInView, readPages, readSelected, sentencesFor }
@@ -692,7 +692,7 @@ export function createDesignTalk(host) {
       if (place && !place.isLocked) props.note = place.id
     }
     const args = Object.fromEntries(Object.entries(props).filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value)))
-    const reply = ['check', 'download'].includes(name) ? handOver(name, args, pages, chose) : props.behind ? 'Choose the photo, then say “put it behind the words”.' : props.logo ? `Choose the picture file of your logo.${props.note ? '' : ' It lands where the page has room, and you can drag it anywhere.'}` : CARD_SAYS[name] ?? 'Here it is.'
+    const reply = ['check', 'download'].includes(name) ? handOver(name, args, pages, chose) : props.behind ? 'Choose the photo, then say “put it behind the words”.' : props.logo ? `Choose the picture file of your logo.${props.note ? '' : ` It lands where the page has room${logoAlso(pages, pages.find(({ id }) => id === props.page))}, and you can drag it anywhere.`}` : CARD_SAYS[name] ?? 'Here it is.'
     return { reply, attach: { type: 'intent', intent: { intent: `design.${name}`, card: CARD[name] ?? name, args } }, turn }
   }
 

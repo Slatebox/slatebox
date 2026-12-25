@@ -19,8 +19,9 @@ const holds = (a, b, share = 0.9) => shared(a, b) > b.width * b.height * share
 const SIDE = { x: { at: 'x', long: 'width', near: 'left', far: 'right' }, y: { at: 'y', long: 'height', near: 'top', far: 'bottom' } }
 
 /**
- * page: { x, y, width, height } as it is; to: { width, height }; parts: [{ id, box, stretch, words, art, runsOff, ink, size, set, grid, fill, color, elastic }], the last on top.
+ * page: { x, y, width, height } as it is; to: { width, height }; parts: [{ id, box, stretch, keeps, words, art, runsOff, ink, size, set, grid, fill, color, elastic }], the last on top.
  *   stretch: a plain shape or a photo, which may take another shape; a drawing keeps its own. fill: its color
+ *   keeps: a logo, which keeps its shape as a drawing does
  *   words: the side its lines stand on, 'left', 'right' or 'middle'; null for what is not words alone. size, color: of its letters
  *   ink: where the letters are, or what a drawing paints; its box when it is not said
  *   set(scale, width, least): the same words, larger or smaller, in lines no wider than width → { scale, width, height, at(x, y) → box }
@@ -69,7 +70,7 @@ function modelOf(page, all) {
   for (const one of shapes) one.ground = one.elastic || Object.values(one.reach).some(Boolean) || shapes.some((other) => other !== one && !other.elastic && meets(one.box, other.box, -0.5))
   const cover = parts.filter((one) => one.art && !one.elastic && one.longX && one.longY)
   // a drawing on a piece of ground of its own: it stays in the middle of it
-  for (const one of parts) if (one.art && !one.elastic && !cover.includes(one)) one.on = shapes.find((shape) => shape.ground && !shape.elastic && !(shape.longX && shape.longY) && holds(shape.box, one.box, 0.97) && shape.box.width * shape.box.height < one.box.width * one.box.height * 3)
+  for (const one of parts) if ((one.art || one.keeps) && !one.elastic && !cover.includes(one)) one.on = shapes.find((shape) => shape.ground && !shape.elastic && !(shape.longX && shape.longY) && holds(shape.box, one.box, 0.97) && shape.box.width * shape.box.height < one.box.width * one.box.height * 3)
   const loose = parts.filter((one) => !one.letters && !one.ground && !cover.includes(one) && !one.on), pictures = []
   for (const one of loose) {
     const near = pictures.filter(({ of }) => of.some((other) => (one.art && other.art ? meets(one.box, other.box) : meets(one.ink, other.ink))))

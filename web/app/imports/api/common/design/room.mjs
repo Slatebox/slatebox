@@ -5,7 +5,7 @@
 //   overlaps(page)                    → how many of its words stand on other words or off the page
 import { contrast } from '../note-style.mjs'
 import { UNKNOWN, linesThrough, paintsAt } from './behind.mjs'
-import { boxOf, kindOf, wordsOf } from './pages.mjs'
+import { boxOf, isLogo, kindOf, sizesOf, spoken, wordsOf } from './pages.mjs'
 
 const round = (n, places = 1) => Math.round(n * 10 ** places) / 10 ** places
 // a letter's width by its kind, as a share of the size, and how much wider or narrower a face is than most
@@ -130,10 +130,31 @@ export function logoBox(page, shape = 1) {
   }
   return null
 }
+const named = (pages) => { const names = [...new Set(pages.map(({ name }) => spoken(name)))]; return names.length > 1 ? `${names.slice(0, -1).join(', the ')} and the ${names.at(-1)}` : names[0] }
+// (the back of a card is as large as its front, and no other size of it)
+const without = (pages, page) => sizesOf(pages, page).filter((mate) => !mate.parts.some(isLogo) && !(Math.abs(mate.box.width - page.box.width) < 1 && Math.abs(mate.box.height - page.box.height) < 1))
+/** " and on the story and the A4 too": the other sizes a logo goes on with this page, or nothing. */
+export const logoAlso = (pages, page) => { const more = page ? without(pages, page) : []; return more.length ? `, and on the ${named(more)} too` : '' }
+/**
+ * A chosen logo on a page of a design and on its other sizes, each where that one has room: { places, bad, say }. places: one photosPlan's
+ * for each, this page's first; beside(box) → where it stands when this page has no room at all. bad: a page is without it, which say names.
+ */
+export function logosOn(pages, id, photo, beside) {
+  const page = pages.find((one) => one.id === id)
+  if (!page) return null
+  const all = [page, ...without(pages, page)].map((one) => [one, logoPlaces(one, photo)]), full = all.filter(([, place]) => !place).map(([one]) => one), on = all.filter(([, place]) => place)
+  const shape = photo.width / photo.height || 1, width = round(Math.min(page.box.width * 0.3, page.box.height * 0.2 * shape)), height = round(width / shape), stands = !full.includes(page)
+  const lacks = full.filter((one) => one !== page), told = [
+    on.length ? `Your logo is on the ${named(on.map(([one]) => one))}.` : '',
+    stands ? '' : `There is no room for your logo on the ${named([page])}, so it stands beside it. Take something out or make some words smaller, then drag it on.`,
+    lacks.length ? `There is no room for it on the ${named(lacks)}, so ${lacks.length > 1 ? 'they are' : 'that one is'} without it.` : '',
+  ]
+  return { places: [...(stands ? [] : [{ boxes: [{ ...beside({ width, height }, page), width, height }], into: [], page: null, words: [] }]), ...on.map(([, place]) => place)], bad: full.length > 0, say: told.filter(Boolean).join(' ') }
+}
 /** The same as places for a chosen file (photos/photos.mjs photosPlan): on that page, over no words. */
 export function logoPlaces(page, { width, height }) {
   const box = logoBox(page, width / height || 1)
-  return box && { boxes: [box], into: [], page: page.id, words: [] }
+  return box && { boxes: [box], into: [], page: page.id, words: [], part: 'Logo' }
 }
 /** How many pieces of words stand on others, or off the page. */
 export function overlaps(page) {

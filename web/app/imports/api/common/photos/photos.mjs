@@ -176,15 +176,15 @@ export function placePhotos(photos, centre, notes, { pointed = false } = {}) {
   return { boxes, into, page: page.id, words }
 }
 
-/** The one edit that puts them there (placePhotos): a note each, or the picture of a place that was empty. One Undo takes all of it back. */
-export function photosPlan(photos, { boxes, into = [], page = null, words = [] }) {
+/** The one edit that puts them there (placePhotos): a note each, or the picture of a place that was empty. One Undo takes all of it back. part: what it is to the design (a logo). */
+export function photosPlan(photos, { boxes, into = [], page = null, words = [], part = null }) {
   return {
     message: doneLine(photos.length),
     operations: [...photos.map(({ url, width, height, alt }, i) => {
       const photo = { url, width, height, ...(alt ? { alt } : {}) }
       return i < into.length
         ? { kind: 'update_nodes', target: { ids: [into[i]] }, changes: { photo } }
-        : { kind: 'add_nodes', count: 1, photo, ...boxes[i - into.length], ...(page && { style: { borderWidth: 0, design: { page } } }) }
+        : { kind: 'add_nodes', count: 1, photo, ...boxes[i - into.length], ...(page && { style: { borderWidth: 0, design: { page, ...(part && { part }) } } }) }
     }), ...(words.length ? [{ kind: 'update_nodes', target: { ids: words }, changes: { order: 'front' } }] : [])],
   }
 }

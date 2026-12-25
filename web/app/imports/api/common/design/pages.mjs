@@ -59,6 +59,13 @@ export function readPages(nodes) {
 /** The pages that belong together with this one, itself first when it is alone: its set, in order. */
 export const setOf = (pages, page) => (page?.set ? pages.filter((other) => other.set === page.set) : page ? [page] : [])
 
+const wordsIn = (page) => new Set(page.parts.filter((o) => kindOf(o) === 'words').map((o) => String(o.text).toLowerCase().replace(/\s+/g, ' ').trim()))
+/** The other sizes of a page: the pages of its design that say the same things. A back, or the page with the map, says others. */
+export function sizesOf(pages, page) {
+  const mine = wordsIn(page)
+  return setOf(pages, page).filter((mate) => mate.id !== page.id && mate.parts.some((o) => kindOf(o) === 'words') && [...wordsIn(mate)].filter((words) => mine.has(words)).length >= Math.min(2, mine.size))
+}
+
 /** Where these words stand in a text as whole words, from its start: "it" is not in "invited". -1 when they do not. */
 export function wordAt(text, said) {
   // (never inside an e-mail or web address: a new name leaves those as they are)
@@ -75,6 +82,9 @@ export function kindOf(o) {
   if (o.slot === 'picture' || o.slot === 'logo') return 'photo'
   return wordsOf(o) ? 'words' : 'note'
 }
+
+/** A logo keeps its shape wherever it goes: it is never cut or stretched to fill a place, as a photo may be. */
+export const isLogo = (o) => o?.slot === 'logo' || /(?<!\p{L})logo(?!\p{L})/iu.test(o?.partName ?? '') || Boolean(o?.image) && /(?<!\p{L})logo(?!\p{L})/iu.test(o.photo?.alt ?? '')
 
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
 /** The page a note is on, by its own word, its group, or where its middle lies. */
@@ -172,7 +182,7 @@ export function thingsSaid(page, said) {
   }
   if (/^(?:photos?|pictures?|images?)$/.test(name)) return /s$/.test(name) ? pictures : pictures.length === 1 ? pictures : []
   if (/^(?:drawings?|illustrations?|art|artwork)$/.test(name)) return /^(?:drawing|illustration)$/.test(name) && drawings.length !== 1 ? [] : drawings
-  if (/^logo$/.test(name)) return page.parts.filter((o) => o.slot === 'logo' || /logo/i.test(o.partName ?? ''))
+  if (/^logo$/.test(name)) return page.parts.filter(isLogo)
   const named = page.parts.filter((o) => plain(o.partName) === (/^(?:reply|rsvp)(?: line)?$/.test(name) ? 'reply' : /^(?:location|venue)$/.test(name) ? 'place' : name))
   if (named.length === 1) return named
   const one = name.replace(/s$/, '')

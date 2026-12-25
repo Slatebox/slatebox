@@ -34,7 +34,7 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
   const [over, setOver] = React.useState(null)
   const [work, setWork] = React.useState(null)
   const [said, setSaid] = React.useState(null) // { words: [], bad }
-  const [asking, setAsking] = React.useState(null) // { ids: [], at }
+  const [asking, setAsking] = React.useState(null) // { ids: [], at, alike? }
 
   // Where new photos go when nobody pointed: the middle of what is on screen.
   const middle = () => {
@@ -42,11 +42,10 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
     const from = engine.clientToWorld({ x: box.left, y: box.top }), to = engine.clientToWorld({ x: box.left + box.width, y: box.top + box.height })
     return photoSpot(engine.nodes.allNodes.map((node) => node.options), { ...from, width: to.x - from.x, height: to.y - from.y }, (engine.getSelectedNodes?.() ?? []).map((node) => node.options))
   }
-  // A logo goes where the page has room for it, never over its words; null where there is none.
-  const logoSpot = async (id, photo) => {
-    const [{ logoPlaces }, { readPages }] = await Promise.all([import('../../../api/common/design/room.mjs'), import('../../../api/common/design/pages.mjs')])
-    const page = readPages(engine.nodes.allNodes).find((one) => one.id === id)
-    return page ? logoPlaces(page, photo) : null
+  // A logo goes on its page and on the other sizes of it, where each has room and never over words (room.mjs logosOn).
+  const logoSpots = async (id, photo) => {
+    const [{ logosOn }, { readPages }, { besidePage }] = await Promise.all([import('../../../api/common/design/room.mjs'), import('../../../api/common/design/pages.mjs'), import('../../../api/common/design/act.mjs')])
+    return logosOn(readPages(engine.nodes.allNodes), id, photo, (box, page) => besidePage(engine.nodes.allNodes, page, box))
   }
   const byId = (id) => engine.nodes.allNodes.find((node) => (node.id ?? node.options?.id) === id)
 
@@ -69,24 +68,27 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
     if (control.signal.aborted) return
     const problems = [...new Set([...words, ...failed])]
     if (!sent.length) { setSaid({ words: problems, bad: true }); return }
-    let landed
+    let landed, logo = null
     // The note may have been deleted while the photo was on its way; the photo then lands as a new note.
     const still = noteId ? byId(noteId) : null
     if (still) {
       updateNode((node) => replacePackages(sent[0], node.options), [still])
       landed = [noteId]
     } else {
-      const places = (logoOn && await logoSpot(logoOn, sent[0])) || placePhotos(sent, at ?? middle(), engine.nodes.allNodes.map((node) => node.options), { pointed: Boolean(at) })
-      const result = await executeSlateOperations({ slate, plan: photosPlan(sent, places), userMessage: '', as: 'own' })
+      logo = logoOn ? await logoSpots(logoOn, sent[0]) : null
+      const places = logo?.places[0] ?? placePhotos(sent, at ?? middle(), engine.nodes.allNodes.map((node) => node.options), { pointed: Boolean(at) }), plan = photosPlan(sent, places)
+      if (logo) for (const more of logo.places.slice(1)) plan.operations.push(...photosPlan(sent, more).operations)
+      const result = await executeSlateOperations({ slate, plan, userMessage: '', as: 'own' })
       landed = [...places.into, ...(result?.report?.created ?? [])]
-      const nodes = landed.map(byId).filter(Boolean)
+      const nodes = (logo ? landed.slice(0, 1) : landed).map(byId).filter(Boolean)
       try { engine.selectNodes?.(nodes, false) } catch { /* selection is a nicety */ }
       bringIntoView(places.boxes)
       onAdded?.(landed)
     }
-    setSaid({ words: problems.length ? [doneLine(sent.length), ...problems] : [still ? 'Picture replaced.' : doneLine(sent.length)], bad: problems.length > 0 })
+    const done = still ? 'Picture replaced.' : logo?.say ?? doneLine(sent.length)
+    setSaid({ words: [done, ...problems], bad: problems.length > 0 || Boolean(logo?.bad) })
     // an engine that keeps a photo's words says them to a screen reader too (Node.label)
-    if (typeof byId(landed[0])?.label === 'function' && !askedNotTo()) setAsking({ ids: landed, at: 0 })
+    if (typeof byId(landed[0])?.label === 'function' && !askedNotTo()) setAsking(logo ? { ids: landed.slice(0, 1), at: 0, alike: landed } : { ids: landed, at: 0 })
   }
   // One after another: a second drop waits for the first, so two groups never take the same place.
   const run = (files, options) => {
@@ -215,8 +217,9 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
   }
   const next = () => setAsking((held) => (held && held.at + 1 < held.ids.length ? { ...held, at: held.at + 1 } : null))
   const describe = (id, words) => {
-    const note = byId(id)
-    if (note && words.trim() && !note.options.isLocked) updateNode((node) => [altPackage(node.options, words)], [note])
+    // (one logo on every size of a design is described once)
+    const notes = (asking.alike ?? [id]).map(byId).filter((note) => note && !note.options.isLocked)
+    if (notes.length && words.trim()) updateNode((node) => [altPackage(node.options, words)], notes)
     next()
   }
   const later = () => {
