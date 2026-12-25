@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { SOLID_FORMATS } from 'slateboxjs/solid'
 import { normalizePlan, validatePlan } from 'slateboxjs/operations'
-import { MAKE, NEEDS_SIZE, ROWS, address3d, asks3d, boxPlan, cannotLines, cardOf, changedIds, checkTitle, fieldPlan, filesFor, keptThickness, kindOf, kindPlan, learn, lengthWords, madeOf, measured, peersOf, plain, realWords, refusalIssues, layersApart, sizeOf, sizeWords, sortIssues, touching, viewKey } from '../web/app/imports/api/common/solids/page.mjs'
+import { MAKE, NEEDS_SIZE, ROWS, address3d, asks3d, boxPlan, cannotLines, cardOf, changedIds, checkTitle, fieldPlan, filesFor, formPlan, keepsWords, keptThickness, kindOf, kindPlan, layersApart, learn, lengthWords, madeOf, measured, offered, peersOf, plain, realWords, refusalIssues, sizeOf, sizeWords, sortIssues, touching, viewKey } from '../web/app/imports/api/common/solids/page.mjs'
 import { sizePlans } from '../web/app/imports/ui/components/solid/sizePlans.mjs'
 import { suggestsWords } from '../web/app/imports/api/common/solids/suggested.mjs'
 import { moreRows } from '../web/app/imports/api/common/note-style.mjs'
@@ -89,20 +89,29 @@ test('a drawn cylinder has a height and a diameter, keeps standing when its heig
   const { SHAPE_PACKS } = await import('../web/app/imports/api/common/shape-packs.mjs'), d = SHAPE_PACKS[0].shapes.find(({ name }) => name === 'Database').d
   const db = (id, more) => note(id, id === 'a' ? 0 : 400, 0, 100, 130, { shape: d, vectorPath: d, ...more }), slate = stored(db('a', { solidForm: 'metal' }), db('b'), note('c', 800, 0, 100, 100))
   const engine = solidEngine({}), known = learn(null, await engine.build({ slate })), of = (...ids) => cardOf(slate.nodes.map(({ options }) => options).filter(({ id }) => ids.includes(id)), known)
-  assert.deepEqual([of('a').stands, of('a').across, of('a').held], ['drum', 100, { a: 'drum metal' }])
+  assert.deepEqual([of('a').stands, of('a').across, of('a').held], ['cylinder', 100, { a: 'cylinder metal' }])
   assert.deepEqual([of('c').stands, of('c').across, of('a', 'c').stands], [null, null, null])
   const all = ['a', 'b', 'c'], plan = fieldPlan(all, 'thickness', 60, of(...all))
   assert.equal(fieldPlan(['a'], 'thickness', 60, of('a')).message, 'Set the height')
-  assert.deepEqual(plan.operations, [['a', 'drum metal'], ['b', 'drum'], ['c']].map(([id, form]) => ({ kind: 'update_nodes', target: { ids: [id] }, changes: { solid: { thickness: 60, ...(form && { form }) } } })))
+  assert.deepEqual(plan.operations, [['a', 'cylinder metal'], ['b', 'cylinder'], ['c']].map(([id, form]) => ({ kind: 'update_nodes', target: { ids: [id] }, changes: { solid: { thickness: 60, ...(form && { form }) } } })))
   assert.ok(validatePlan(normalizePlan(plan).plan, { userMessage: plan.message }).valid)
   assert.deepEqual(fieldPlan(['a'], 'base', 20, of('a')).operations[0].changes, { solid: { base: 20 } })
   // A bare note over it becomes a hole through it, and it goes on standing.
   const over = note('d', 30, 50, 40, 30, { text: '' }), beside = note('e', 200, 0, 40, 30, { text: '' })
-  assert.deepEqual(kindPlan(['d'], 'cut', cardOf([over], known)).operations.slice(1), [{ kind: 'update_nodes', target: { ids: ['a'] }, changes: { solid: { form: 'drum metal' } } }])
+  assert.deepEqual(kindPlan(['d'], 'cut', cardOf([over], known)).operations.slice(1), [{ kind: 'update_nodes', target: { ids: ['a'] }, changes: { solid: { form: 'cylinder metal' } } }])
   assert.deepEqual([kindPlan(['e'], 'cut', cardOf([beside], known)).operations.length, kindPlan(['d'], 'flat', cardOf([over], known)).operations.length], [1, 1])
   slate.nodes[0].options.solidForm = 'slab'
   const flat = learn(known, await engine.build({ slate, changed: ['a'] }))
   assert.equal(cardOf([slate.nodes[0].options], flat).stands, null, 'nothing of the cylinder is left')
+  // The older word is a talk's: with a real size the note is flat, and the card says why. What it offers instead is a cylinder.
+  slate.nodes[0].options.solidForm = 'drum metal'; slate.options.space3d = { v: 1, mmPerUnit: 0.5, unit: 'mm' }
+  const sized = learn(null, await engine.build({ slate })), card = cardOf([slate.nodes[0].options], sized)
+  assert.deepEqual([card.stands, card.keeps, card.thickness.value], [null, { kind: 'cylinder', why: 'size' }, 40])
+  assert.equal(keepsWords(card.keeps), 'Drawn as a cylinder, but flat because the slate has a real size. Choose Cylinder to stand it up.')
+  assert.deepEqual([offered('body', 'drum').some(([word]) => word === 'drum'), offered('body', null).some(([word]) => word === 'drum')], [true, false])
+  assert.deepEqual(formPlan(card.form, 'body', 'cylinder').operations[0].changes, { solid: { form: 'cylinder metal' } })
+  for (const why of ['size', 'thickness', 'hole', 'card']) assert.doesNotMatch(keepsWords({ kind: 'box', why }), /undefined/)
+  assert.equal(cardOf(slate.nodes.slice(0, 1).concat(slate.nodes[2]).map(({ options }) => options), sized).keeps, null, 'not one reason for all')
   engine.destroy()
 })
 
@@ -114,7 +123,7 @@ test('of all the shapes in the menu, those that are drawn as a cylinder or a box
     const { solids } = resolveSolids(stored(note(id, 0, 0, 120, 100, { shape: d, vectorPath: d, fillRule })))
     for (const { body } of solids) if (body) stands[name] = body.kind
   }
-  assert.deepEqual(stands, { Database: 'drum', 'Search index': 'drum', Cache: 'drum', 'Persistent volume': 'drum', 'Data store': 'drum', 'Deployment node': 'box' })
+  assert.deepEqual(stands, { Database: 'cylinder', 'Search index': 'cylinder', Cache: 'cylinder', 'Persistent volume': 'cylinder', 'Data store': 'cylinder', 'Deployment node': 'box' })
 })
 
 test('the size question is about the chosen note, else the largest that stands up', () => {
@@ -140,6 +149,10 @@ test('the check says how it stands first, and good-to-know facts are not listed 
   assert.equal(checkTitle(sortIssues([issue('words_left_out'), issue('several_bodies')]), 3), 'Ready. 3 separate pieces.')
   assert.equal(checkTitle(sortIssues([issue('thin_part')]), 1), 'Ready, with one thing to look at')
   assert.equal(checkTitle(sortIssues([issue('outline_crosses', 'stop'), issue('thin_part')]), 1), 'One thing to fix first')
+  // A body somebody chose is in the file in place of the flat outline: that is not ready, and said before the rest.
+  const chosen = sortIssues([issue('thin_part'), issue('shape_chosen')])
+  assert.deepEqual(chosen.warns.map(({ code }) => code), ['shape_chosen', 'thin_part'])
+  assert.deepEqual([checkTitle(chosen, 1), checkTitle(sortIssues([issue('shape_chosen')]), 1), checkTitle(sortIssues([issue('shape_chosen')]), 1, ['step'])], ['Look at these first', 'Look at this first', 'Look at these first'])
 })
 
 test('every file the engine writes is offered once, and the ones that need a real size ask for it', () => {

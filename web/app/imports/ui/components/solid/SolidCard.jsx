@@ -3,7 +3,7 @@
 // and in a phone's foot, where a slider takes the place of small handles.
 import React, { useId, useState } from 'react'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import { FORM_LISTS, boxPlan, fieldPlan, formPlan, kindPlan, lengthWords, real } from '../../../api/common/solids/page.mjs'
+import { boxPlan, fieldPlan, formPlan, keepsWords, kindPlan, lengthWords, offered, real } from '../../../api/common/solids/page.mjs'
 import { plainBackground } from '../../../api/common/svg-values.mjs'
 import LengthBox, { slideOf } from './LengthBox'
 
@@ -19,6 +19,9 @@ export function saysOf(card, space) {
   if (card.across !== null) return `A cylinder, ${lengthWords(card.across, space)} wide and ${lengthWords(card.thickness.value, space)} high${raised}.`
   return `${card.stands === 'box' ? 'A box' : 'Solid'}, ${lengthWords(card.thickness.value, space)} ${card.stands ? 'high' : 'thick'}${raised}${card.width === null ? '' : `, ${sizeOnly(card.width, space)} × ${lengthWords(card.height, space)} across`}.`
 }
+/** How large it is at a glance: a cylinder or a box as it stands, any other note as it is drawn. */
+export const trueSize = (card, space) => (card.stands && card.thickness.value !== null
+  ? `${sizeOnly(card.across ?? card.width, space)} × ${sizeOnly(card.across ?? card.height, space)} × ${lengthWords(card.thickness.value, space)}` : `${sizeOnly(card.width, space)} × ${lengthWords(card.height, space)}`)
 const sizeOnly = (value, space) => lengthWords(value, space).replace(/ [a-z]+$/, '')
 
 /** The slider's far end: enough to go well past what it is, on a round number. */
@@ -37,8 +40,8 @@ function Field({ label, children, about, onAutomatic }) {
   )
 }
 
-/** Its body and surface: two lists of one size, side by side. stands: its body is one that files have too. */
-function FormChoice({ form, stands, onPlan }) {
+/** Its body and surface: two lists of one size, side by side. stands: its body is one that files have too; keeps: why it has none. */
+function FormChoice({ form, stands, keeps, onPlan }) {
   return (
     <div className="sb-solid-form" role="group" aria-label="Shape and surface">
       {[['body', 'Shape'], ['surface', 'Surface']].map(([part, label]) => (
@@ -46,11 +49,11 @@ function FormChoice({ form, stands, onPlan }) {
           <select value={form[part] === undefined ? 'mixed' : form[part] ?? ''} onChange={(event) => onPlan(formPlan(form, part, event.target.value || null))}>
             {form[part] === undefined && <option value="mixed" disabled>Mixed</option>}
             <option value="">Automatic</option>
-            {Object.entries(FORM_LISTS[part]).map(([word, said]) => <option key={word} value={word}>{said}</option>)}
+            {offered(part, form[part]).map(([word, said]) => <option key={word} value={word}>{said}</option>)}
           </select>
         </label>
       ))}
-      <p className="sb-solid-line">{stands ? 'Files hold this shape. Its surface shows when you present in 3D.' : 'Shown when you present in 3D. Files keep the flat outline.'}</p>
+      <p className="sb-solid-line">{keeps ? keepsWords(keeps) : stands ? 'Files hold this shape. Its surface shows when you present in 3D.' : 'Shown when you present in 3D. Files keep the flat outline.'}</p>
     </div>
   )
 }
@@ -117,12 +120,12 @@ export default function SolidCard({ card, space, editable, phone = false, title 
           {!card.depth.through && <button type="button" className="sb-solid-auto" onClick={() => set('depth')(null)}>All the way through</button>}
         </Field>
       )}
-      {kind === 'add' && <FormChoice form={card.form} stands={card.stands} onPlan={onPlan} />}
+      {kind === 'add' && <FormChoice form={card.form} stands={card.stands} keeps={card.keeps} onPlan={onPlan} />}
       {kind === 'flat' && <p className="sb-solid-line">It stays drawn on top, and is left out of files.</p>}
 
       {place && !phone && ids.length === 1 && card.width !== null && kind !== 'mixed' && <>
         <button type="button" className="sb-solid-more" aria-expanded={more} onClick={() => setMore(!more)}><span>Size and place</span>
-          {!more && <b>{sizeOnly(card.width, space)} × {lengthWords(card.height, space)}</b>}<ExpandMoreIcon aria-hidden /></button>
+          {!more && <b>{trueSize(card, space)}</b>}<ExpandMoreIcon aria-hidden /></button>
         {more && card.across !== null && <p className="sb-solid-line">The cylinder is {lengthWords(card.across, space)} wide: the short side of its drawing.</p>}
         {more && <div className="sb-solid-pairs">
           {[['width', 'Width'], ['height', 'Depth across'], ['x', 'X'], ['y', 'Y']].map(([key, label]) => (

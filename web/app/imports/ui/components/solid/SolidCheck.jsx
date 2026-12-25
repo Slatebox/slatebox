@@ -6,7 +6,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'
 import { accountKind } from '../../../api/common/account-kind.mjs'
-import { cannotLines, checkTitle, filesFor, madeOf, real, realWords, sortIssues } from '../../../api/common/solids/page.mjs'
+import { cannotLines, checkTitle, filesFor, madeOf, real, realWords, reshapes, sortIssues } from '../../../api/common/solids/page.mjs'
 import { registrationDetails } from '../../jotai/atoms'
 import IssueList from './IssueList'
 
@@ -28,13 +28,13 @@ export default function SolidCheck({ engine, slate, known, editable, canExport, 
   const sorted = sortIssues(result.issues)
   // A file that would be refused later is said now, with what stops it (absent from an engine that does not say).
   const cannot = cannotLines(result.cannot, sorted.stops), said = new Set(cannot.map((line) => line.message))
-  const list = [...sorted.stops, ...cannot.map((line) => ({ ...line, title: `No ${line.words} file` })), ...sorted.warns.filter((issue) => !said.has(issue.message))]
+  const list = [...sorted.stops, ...sorted.warns.filter(reshapes), ...cannot.map((line) => ({ ...line, title: `No ${line.words} file` })), ...sorted.warns.filter((issue) => !reshapes(issue) && !said.has(issue.message))]
   const asksSize = !real(known?.space)
   const notes = madeOf(known)
   const files = filesFor({ canExport, account, editable, copyable })
   return (
     <div className="sb-solid-check">
-      <h2 data-state={sorted.stops.length ? 'stop' : list.length ? 'warn' : 'ok'}>{!sorted.stops.length && <CheckCircleOutlinedIcon aria-hidden />}{checkTitle(sorted, result.bodies, cannot.flatMap((line) => line.formats))}</h2>
+      <h2 data-state={sorted.stops.length ? 'stop' : list.length ? 'warn' : 'ok'}>{!sorted.stops.length && !sorted.warns.some(reshapes) && <CheckCircleOutlinedIcon aria-hidden />}{checkTitle(sorted, result.bodies, cannot.flatMap((line) => line.formats))}</h2>
       <IssueList issues={list} editable={editable} onShow={onShow} onPlan={onPlan} onSize={onSize} />
       <p className="sb-solid-line">{notes === 1 ? 'Made of one note' : `Made of ${notes} notes`}{result.size ? `, ${realWords(result.size)} in all` : ''}. Words are not in the files, and only the web and game file has the lines.</p>
       {files && <p>{files.words}</p>}

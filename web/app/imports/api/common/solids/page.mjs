@@ -126,17 +126,19 @@ export function cardOf(notes, known) {
     name: one ? plain(one.text).slice(0, 60) || (kinds[0] === 'cut' ? 'Hole' : 'Note') : `${notes.length} notes`,
     color: one?.backgroundColor ?? null,
     thickness, base, depth, form: formOf(notes),
-    // stands: the body every one of them has in the slate and in files (drum: a cylinder, box); held: by note, the
+    // stands: the body every one of them has in the slate and in files (cylinder, box); held: by note, the
     // word that chooses a body only its drawing gives it; across: a cylinder's diameter
     stands: shared(notes.map((note) => bodyOf(note)?.kind ?? null)) ?? null,
     held: Object.fromEntries(notes.flatMap((note) => { const body = bodyOf(note); return body && !body.chosen ? [[note.id, body.form]] : [] })),
+    // keeps: the body all of them are drawn as and do not have, and why ({ kind, why })
+    keeps: keptBy(notes.map((note) => (kindOf(note, known) === 'add' ? partOf(note.id)?.keeps ?? null : null))),
     // under: the same for the bodies these notes lie over, which a hole would lay flat
     under: Object.fromEntries([...parts.values()].flatMap(({ id, body, origin: [x, y] = [] }) => {
       if (!body || body.chosen || notes.some((note) => note.id === id)) return []
       const all = body.outline.flat(), left = x + Math.min(...all.map((p) => p[0])), right = x + Math.max(...all.map((p) => p[0])), upper = -y - Math.max(...all.map((p) => p[1])), lower = -y - Math.min(...all.map((p) => p[1]))
       return notes.map(box).some((b) => b.x < right && b.x + b.w > left && b.y < lower && b.y + b.h > upper) ? [[id, body.form]] : []
     })),
-    across: one && bodyOf(one)?.kind === 'drum' ? round(Math.min(one.width, one.height)) : null,
+    across: one && bodyOf(one)?.kind === 'cylinder' ? round(Math.min(one.width, one.height)) : null,
     rests: base.auto && one && kinds[0] === 'add' ? (rests ? `on top of ${rests.name}` : 'on the floor') : '',
     cutsNothing: Boolean(cut && !cut.solidIds.length),
     width: one ? round(one.width) : null, height: one ? round(one.height) : null, x: at ? round(at.x) : null, y: at ? round(at.y) : null,
@@ -145,6 +147,7 @@ export function cardOf(notes, known) {
     grouped, joinable: meet && level, uneven: meet && !level,
   }
 }
+const keptBy = (all) => (all[0] && all.every((one) => one?.kind === all[0].kind && one.why === all[0].why) ? { kind: all[0].kind, why: all[0].why } : null)
 const box = (note) => ({ ...notePos(note, 0), w: note.width ?? 0, h: note.height ?? 0 })
 /** Whether each of these notes meets another, so that together they are one piece. */
 export function touching(notes) {
@@ -161,12 +164,18 @@ export function touching(notes) {
 /**
  * By part: the engine's words, and what the page calls each. The last part (whether it gets up) is chat's to choose. A
  * flat outline, a cylinder and a box are so on the slate and in files; the other bodies, and every surface, in a talk.
+ * drum is a talk's too: the older word for a cylinder, offered no more. Files of the notes that have it stay as they were.
  */
 export const FORM_LISTS = Object.freeze({
-  body: Object.freeze({ slab: 'Flat outline', drum: 'Cylinder', box: 'Box', dome: 'Rounded', ball: 'Ball', gem: 'Gem', puff: 'Pillow', paper: 'Paper', panel: 'Panel', relief: 'Relief' }),
+  body: Object.freeze({ slab: 'Flat outline', cylinder: 'Cylinder', box: 'Box', dome: 'Rounded', ball: 'Ball', gem: 'Gem', puff: 'Pillow', paper: 'Paper', panel: 'Panel', relief: 'Relief', drum: 'Drum' }),
   surface: Object.freeze({ matte: 'Matte', glossy: 'Glossy', glass: 'Glass', metal: 'Metal', glow: 'Glowing' }),
   pose: Object.freeze({ stands: 'Stands up', lies: 'Lies flat' }),
 })
+/** The words a list offers: the older one only where a note has it. */
+export const offered = (part, now) => Object.entries(FORM_LISTS[part]).filter(([word]) => word !== 'drum' || now === 'drum')
+const KEEPS_SAYS = { size: 'the slate has a real size', thickness: 'its thickness is set', hole: 'a hole is over it', card: 'other notes lie on it, or it lies on its own group' }
+/** Why a drawn cylinder or box lies flat, and what stands it up. */
+export const keepsWords = ({ kind, why }) => `Drawn as a ${kind}, but flat because ${KEEPS_SAYS[why]}. Choose ${FORM_LISTS.body[kind]} to stand it up.`
 const FORM_SAYS = { body: 'Choose its shape in 3D', surface: 'Choose what it is made of in 3D' }
 /** What notes have of each part: { each: [{ id, words }], body, surface, pose }, a part null when automatic and undefined when they differ. */
 export function formOf(notes) {
@@ -232,15 +241,19 @@ export function keptThickness(slate, space) {
 
 /** Notes a check says that are how a slate is, not something to put right: said once, in one quiet line. */
 const QUIET = new Set(['words_left_out', 'lines_left_out', 'picture_left_out', 'board_left_out', 'several_bodies', 'includes_waiting', 'thickness_automatic'])
+/** Whether a file holds another body than the note's flat outline, because somebody chose it. */
+export const reshapes = (issue) => issue.code === 'shape_chosen'
 /** → { stops, warns, quiet }: what keeps a file from being made, what to look at, and what is only good to know. */
 export function sortIssues(issues = []) {
   const stops = issues.filter((issue) => issue.level === 'stop')
-  const warns = issues.filter((issue) => issue.level !== 'stop' && !QUIET.has(issue.code))
+  // A body somebody chose changes what a file holds: before all else that does.
+  const all = issues.filter((issue) => issue.level !== 'stop' && !QUIET.has(issue.code)), warns = [...all.filter(reshapes), ...all.filter((issue) => !reshapes(issue))]
   return { stops, warns, quiet: issues.filter((issue) => issue.level !== 'stop' && QUIET.has(issue.code)) }
 }
 /** cannot: the formats no file can be made in as the slate is (CheckResult.cannot; [] with nothing in the way of any). */
 export function checkTitle({ stops, warns }, pieces, cannot = []) {
   if (stops.length) return stops.length === 1 ? 'One thing to fix first' : `${stops.length} things to fix first`
+  if (warns.some(reshapes)) return warns.length + cannot.length > 1 ? 'Look at these first' : 'Look at this first'
   if (cannot.length) return `Ready, but not as ${formatsWords(cannot)}`
   if (warns.length) return warns.length === 1 ? 'Ready, with one thing to look at' : `Ready, with ${warns.length} things to look at`
   return pieces === 1 ? 'Ready. One solid piece.' : `Ready. ${pieces} separate pieces.`

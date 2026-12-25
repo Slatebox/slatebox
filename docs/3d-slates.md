@@ -49,7 +49,7 @@ Not in any file: words, and the lines between notes (GLB has the lines, as thin 
 - 240 checks an hour for each person. Files and pictures share the 60 exports an hour.
 - A question may take 20 seconds of the server's 3D worker. A file may be 12 MB. Its address works for 15 minutes.
 - An agent's own waiting suggestions count (`includesWaiting`), and such a file's name ends in `-draft`. `saved: true` leaves them out.
-- `solids.check` says of each part what it is (`shape`: `outline`, `cylinder` or `box`), and of a drawn cylinder that is flat why, with the operations that stand it up (`stands`). `solid: { form: 'drum' }`, `'box'` and `'slab'` choose.
+- `solids.check` says of each part what it is (`shape`: `outline`, `cylinder` or `box`), and of a drawn cylinder that is flat why, with the operations that stand it up (`stands`). `solid: { form: 'cylinder' }`, `'box'` and `'slab'` choose, and an issue `shape_chosen` says first what a file holds in place of a note's flat outline. `'drum'`, the older word, is a look for presenting: files keep the outline under it.
 - Words are not in the picture an agent gets.
 
 ## Limits of the view

@@ -202,6 +202,22 @@ test('Ready to make? counts the notes, says which files will not be made and why
   await guest.end()
 })
 
+test('Ready to make? says first that a chosen body takes the place of the flat outline, and one press gives the outline back', async () => {
+  const plans = [], plate = (solidForm) => stored([note('Plate', 0, 0, 600, 240, { solidThickness: 20, solidForm }), note('bore', 40, 40, 40, 40, { text: '', shape: 'ellipse', vectorPath: 'ellipse', solidKind: 'cut' })], { mmPerUnit: 0.5 })
+  const page = await check(plate('cylinder metal'), { props: { editable: true, canExport: true, onPlan: (plan) => plans.push(plan) } })
+  assert.equal(page.at.querySelector('h2').textContent, 'Look at this first')
+  assert.ok(!page.at.querySelector('h2 svg'), 'no check mark')
+  assert.match(page.at.querySelector('.sb-solid-issues li').textContent, /This file does not keep the flat outline of “Plate” \(a cylinder, 120 mm × 120 mm × 10 mm\)\./)
+  assert.match(page.text(), /The hole bore cuts nothing/)
+  await page.press('Flat outline')
+  assert.deepEqual(plans, [{ message: 'Flat outline', operations: [{ kind: 'update_nodes', target: { ids: ['Plate'] }, changes: { solid: { form: 'slab metal' } } }] }])
+  await page.end()
+  // The older word is a talk's: the file is the plate with its hole, as it always was.
+  const old = await check(plate('drum metal'), { props: { editable: true } })
+  assert.match(old.text(), /Ready\. One solid piece\..*300 × 120 × 10 mm in all/)
+  await old.end()
+})
+
 test('on a phone a thickness is typed as people write it, in decimals and in inches, and the slider steps finely', async () => {
   const slate = stored([note('Plate', 0, 0, 600, 400, { solidThickness: 30 })], { mmPerUnit: 0.1 }), known = learn(null, await solidEngine().build({ slate })), plans = [], held = []
   const card = cardOf([slate.nodes[0].options], known), of = (space) => h(SolidCard, { card, space, editable: true, phone: true, onPlan: (plan) => plans.push(plan.operations[0].changes.solid), onHold: (...now) => held.push(now) })
@@ -232,11 +248,18 @@ test('the card of a cylinder: its height, its shape by name, and what files hold
   const [shape] = page.at.querySelectorAll('select')
   assert.deepEqual([...shape.options].slice(0, 4).map(({ textContent }) => textContent), ['Automatic', 'Flat outline', 'Cylinder', 'Box'])
   await page.type('80', page.at.querySelector('.sb-length input'))
-  assert.deepEqual(plans.at(-1), { message: 'Set the height', operations: [{ kind: 'update_nodes', target: { ids: ['Orders'] }, changes: { solid: { thickness: 80, form: 'drum' } } }] })
-  await page.press('Size and place100 × 130 units')
+  assert.deepEqual(plans.at(-1), { message: 'Set the height', operations: [{ kind: 'update_nodes', target: { ids: ['Orders'] }, changes: { solid: { thickness: 80, form: 'cylinder' } } }] })
+  const { thickness } = known.parts.get('Orders')
+  await page.press(`Size and place100 × 100 × ${Math.round(thickness * 100) / 100} units`)
   assert.match(page.text(), /The cylinder is 100 units wide: the short side of its drawing\./)
   await page.draw(of(1))
   assert.match(page.text(), /Thickness.*Shown when you present in 3D\. Files keep the flat outline\./)
+  assert.match(page.text(), /Size and place100 × 60 units/)
+  // With a real size it lies flat, and the card says why and what to choose.
+  const sized = { ...slate, options: { ...slate.options, space3d: { v: 1, mmPerUnit: 0.5, unit: 'mm' } } }, flat = learn(null, await solidEngine().build({ slate: sized }))
+  await page.draw(h(SolidCard, { card: cardOf([slate.nodes[0].options], flat), space: { mmPerUnit: 0.5, unit: 'mm' }, editable: true, onPlan: (plan) => plans.push(plan) }))
+  assert.match(page.text(), /Drawn as a cylinder, but flat because the slate has a real size\. Choose Cylinder to stand it up\./)
+  assert.match(page.text(), /Size and place50 × 65 mm/)
   await page.draw(h(SolidCard, { card: cardOf([slate.nodes[0].options], known), space: { mmPerUnit: null, unit: 'mm' }, editable: false }))
   assert.match(page.text(), /A cylinder, 100 units wide and [\d.]+ units high\./)
   await page.end()
