@@ -74,7 +74,9 @@ export function LtiRejoin() {
       })
     } catch (error) { setProblem(failure(error, 'That did not work. Try again.')) } finally { setBusy(false) }
   }
-  const signIn = () => { const go = () => navigate('/login?to=school'); if (Meteor.userId()) signOutHere().then(go); else go() }
+  // someone else may go on at this computer: whoever is signed in goes as with a class card (their unsaved changes saved or
+  // asked about first, and what this browser keeps of them goes too); a no keeps them here
+  const signIn = () => { const go = () => navigate('/login?to=school'); if (Meteor.userId()) signOutHere({ forget: true }).then((out) => { if (out) go() }); else go() }
   const choice = { minHeight: 48, flex: 1 }
   return (
     <Box {...page} data-lti-rejoin={!data ? 'loading' : data.gone ? 'gone' : data.signedIn ? 'join' : 'sign-in'}>

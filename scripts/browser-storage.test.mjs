@@ -180,6 +180,14 @@ test('any end of a session, the server\'s too: a sign-in\'s answer goes; a perso
   assert.match(client.split('Accounts.onLogout(')[1].split('\n  })\n')[0], /forgetAtSessionEnd\(\{ local: storage\(\), session: tabStorage\(\) \}\)/)
 })
 
+test('the school sign-in on a launch page hands the computer on as a class card does', () => {
+  const lti = read('web/app/imports/ui/lti/lti.jsx')
+  const signIn = lti.split('const signIn = () =>')[1]?.split('\n')[0]
+  assert.ok(signIn, 'the school sign-in')
+  // whoever is signed in goes with what this browser keeps of them, asked about unsaved changes first; on a no, nothing goes on
+  assert.match(signIn, /if \(Meteor\.userId\(\)\) signOutHere\(\{ forget: true \}\)\.then\(\(out\) => \{ if \(out\) go\(\) \}\)/)
+})
+
 test('a student who signs in where nobody is signed in any more: the words this device keeps with no name go first', () => {
   const join = read('web/app/imports/ui/pages/ClassJoin.jsx')
   const signIn = join.split('function signInAs(')[1].split('\n}\n')[0]
