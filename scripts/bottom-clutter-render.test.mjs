@@ -275,6 +275,39 @@ test('a first visit: the cookie notice first, the bar once it is answered, then 
   }
 })
 
+// An ad blocker hides the notice (2026-12-24): it holds no turn then, so the bar shows, and still one thing at a time.
+test('a notice hidden by the browser holds no turn: the bar shows, then the mark, and the notice is first again once it can be seen', async () => {
+  user = null
+  madeWithEnabled.forget()
+  document.cookie = 'CookieConsent=; max-age=0; path=/'
+  localStorage.removeItem('sb-cookie-notice')
+  answers = { 'architecturePublic.view': { repo: 'Slatebox/slatebox', team: null, join: 'sign-in', member: false }, 'architecturePublic.event': true, 'madeWith.status': { enabled: true } }
+  const looks = new Set(), real = win.HTMLElement.prototype.getBoundingClientRect, had = globalThis.IntersectionObserver
+  let box = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }
+  win.HTMLElement.prototype.getBoundingClientRect = function () { return this.matches('[data-cookie-notice]') ? box : real.call(this) }
+  globalThis.IntersectionObserver = class { constructor(look) { this.look = look } observe() { looks.add(this.look); queueMicrotask(this.look) } disconnect() { looks.delete(this.look) } }
+  const look = async () => { await act(async () => { for (const one of [...looks]) one() }); await settle() }
+  try {
+    const { host, done } = await mount(h(React.Fragment, null, h(CookieNotice, {}), h(MadeWithSlatebox, { surface: 'canvas' }), h(ArchitectureViewerBar, { shareId: '4a3f28d306' })))
+    const seen = () => ['[data-arch-viewer-bar]', '[data-made-with-chip]'].filter((one) => host.querySelector(one))
+    await look()
+    assert.deepEqual(seen(), ['[data-arch-viewer-bar]'], 'the bar, and it alone')
+    box = { left: 700, top: 700, right: 1000, bottom: 748, width: 300, height: 48 }
+    await look()
+    assert.deepEqual(seen(), [], 'the notice can be seen again: it goes first')
+    box = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }
+    await look()
+    await click(host.querySelector('[data-arch-viewer-bar] [data-sb-card-close]'))
+    assert.deepEqual(seen(), ['[data-made-with-chip]'], 'the bar closed, the mark')
+    assert.equal(document.cookie.includes('CookieConsent'), false, 'hidden is no answer')
+    assert.equal(localStorage.getItem('sb-cookie-notice'), null)
+    await done()
+  } finally {
+    win.HTMLElement.prototype.getBoundingClientRect = real
+    if (had) globalThis.IntersectionObserver = had; else delete globalThis.IntersectionObserver
+  }
+})
+
 test('a signed-in viewer\'s own bar waits for the cookie notice too', async () => {
   user = { _id: 'm1', isAnonymous: false, orgId: 'otherTeam' }
   document.cookie = 'CookieConsent=; max-age=0; path=/'

@@ -21,7 +21,8 @@
  *             to keep their work
  *   cookie    the cookie notice (CookieNotice.jsx): what a first-time visitor sees first (owner 2026-12-17: the architecture
  *             bar waits until it is answered). It says something, it asks nothing, so it waits for an answer to what the
- *             person just did. Its words stay as they are. Answered, it is gone for good.
+ *             person just did. Its words stay as they are. Answered, it is gone for good. Hidden by the browser (an ad
+ *             blocker), it wants no turn: what comes after it shows.
  *   archBar   the bar on a Living architecture slate anyone with its link opens (ArchitectureViewerBar.jsx), with its
  *             own "Make one for your repo". The server paints it unseen while the cookie notice is unanswered
  *             (arch-bar-shell.mjs), so a first visit never sees both, not even before the app has started.

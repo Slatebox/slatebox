@@ -4,7 +4,7 @@
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { boxOnScreen, cookieNoticeBox, shownBox } from '../web/app/imports/api/client/shown-box.mjs'
@@ -89,34 +89,61 @@ test('the board, the call tiles and the phone banner measure through the one hel
   assert.match(read('ui/components/PhoneAppBanner.jsx'), /if \(box\) root\.setProperty\('--sb-phone-banner'[^\n]*\n\s*else root\.removeProperty\('--sb-phone-banner'\)/)
 })
 
-test('the notice says when it is hidden by someone else, and the pages then keep no room for it', async () => {
+test('the notice says when it is hidden by someone else, and the pages then keep no room for it', async (t) => {
   const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
   const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
   const page = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>', { url: 'http://localhost/', pretendToBeVisual: true }).window
   let box = rect(700, 700, 300, 48), told = null
   page.HTMLElement.prototype.getBoundingClientRect = () => box
   for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'localStorage']) Object.defineProperty(globalThis, k, { value: page[k], configurable: true, writable: true })
-  globalThis.IntersectionObserver = class { constructor(tell) { told = tell } observe() { told() } disconnect() {} }
+  globalThis.IntersectionObserver = class { constructor(look) { told = () => act(async () => look()) } observe() {} disconnect() {} }
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const React = (await import('app:react')).default, { act } = await import('app:react'), { createRoot } = await import('app:react-dom/client')
   const { default: CookieNotice } = await import('../web/app/imports/ui/components/CookieNotice.jsx')
-  const { wantBottomTurn } = await import('../web/app/imports/api/client/bottom-popups.mjs')
+  const { bottomWanting, wantBottomTurn } = await import('../web/app/imports/api/client/bottom-popups.mjs')
   const root = createRoot(page.document.getElementById('host'))
+  t.after(() => act(async () => root.unmount())) // its timer would keep the run alive after a failure
   await act(async () => root.render(React.createElement(CookieNotice)))
   const notice = page.document.querySelector('[data-cookie-notice]'), unseen = () => notice.hasAttribute('data-cookie-unseen')
+  const kept = () => [page.document.cookie, page.localStorage.getItem('sb-cookie-notice')]
+  await told()
   assert.equal(unseen(), false, 'shown')
+  assert.deepEqual(bottomWanting(), ['cookie'], 'and it holds the foot of the screen')
   assert.equal(cookieNoticeBox(page.document), box)
-  box = NONE; told()
-  assert.equal(unseen(), true, 'display:none')
-  assert.equal(cookieNoticeBox(page.document), null)
-  box = rect(700, 700, 300, 48); told()
-  assert.equal(unseen(), false, 'shown again')
+  const shown = box, hide = (css) => { notice.style.cssText = css }
+  for (const [how, off] of Object.entries({
+    'display:none': () => { box = NONE }, 'height 0, its border left': () => { box = rect(700, 700, 300, 2) },
+    'visibility:hidden': () => hide('visibility:hidden'), 'opacity:0': () => hide('opacity:0'),
+  })) {
+    off(); await told()
+    assert.equal(unseen(), true, how)
+    assert.equal(cookieNoticeBox(page.document), null, how)
+    assert.deepEqual(bottomWanting(), [], how + ': it holds no turn')
+    assert.deepEqual(kept(), ['', null], how + ' is no answer: nothing is kept')
+    box = shown; hide(''); await told()
+    assert.equal(unseen(), false, 'shown again after ' + how)
+    assert.deepEqual(bottomWanting(), ['cookie'], 'and first in line again')
+  }
   let release
   await act(async () => { release = wantBottomTurn('saveCard') })
   assert.equal(notice.hasAttribute('data-cookie-waiting'), true)
-  told()
+  await told()
   assert.equal(unseen(), false, 'waiting for its turn, it keeps its place')
   assert.equal(cookieNoticeBox(page.document), box)
-  await act(async () => { release(); root.unmount() })
+  await act(async () => { release() })
   assert.match(read('ui/common/main.css'), /body:has\(\.sb-cookie\[data-cookie-unseen\]\)\{--sb-cookie-strip:0px;--sb-cookie-room:0px\}\nbody:has\(\.sb-cookie\[data-cookie-unseen\]\) \.sb-canvas-page\{padding-bottom:0\}/)
+})
+
+test('the notice is only read to lay the page out: nothing starts because it is answered, or because it is hidden', () => {
+  const app = new URL('../web/app/', import.meta.url)
+  const readers = globSync('{imports,client,server}/**/*.{js,jsx,mjs}', { cwd: app })
+    .filter((file) => /cookieNoticeAnswered|answerCookieNotice|COOKIE_NOTICE_(?:COOKIE|KEY)|CookieConsent=|sb-cookie-notice|data-cookie-unseen/.test(readFileSync(new URL(file, app), 'utf8'))).sort()
+  // Someone who adds a reader here: what needs a yes starts on cookieNoticeAnswered() alone, never on the notice being
+  // out of sight (cookieNoticeBox, data-cookie-unseen).
+  assert.deepEqual(readers, [
+    'imports/api/common/cookie-notice.mjs', 'imports/ui/components/CookieNotice.jsx',
+    'server/first-load/arch-bar-shell.mjs', 'server/first-load/canvas-shell.mjs',
+  ])
+  assert.equal(read('ui/components/CookieNotice.jsx').match(/answerCookieNotice\(\)/g).length, 1, 'only Got it answers')
+  assert.match(read('ui/components/CookieNotice.jsx'), /const answer = useCallback\(\(\) => \{\n\s*answerCookieNotice\(\)/)
 })

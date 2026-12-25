@@ -27,8 +27,13 @@ export function shownBox(element, { waiting = false, win = globalThis.window } =
   return box
 }
 
+// Squeezed to its border (height:0), or drawn with no ink at all (opacity:0), nobody can read or press it.
+const LEAST = 8
+
 /** The cookie notice's box while it is shown or waits for its turn; null once answered, or hidden by anything else. */
-export function cookieNoticeBox(doc = globalThis.document) {
+export function cookieNoticeBox(doc = globalThis.document, win = globalThis.window) {
   const notice = doc?.querySelector?.('.sb-cookie')
-  return shownBox(notice, { waiting: Boolean(notice?.hasAttribute?.('data-cookie-waiting')) })
+  const box = shownBox(notice, { waiting: Boolean(notice?.hasAttribute?.('data-cookie-waiting')), win })
+  if (!box || box.width < LEAST || box.height < LEAST) return null
+  return win?.getComputedStyle?.(notice)?.opacity === '0' ? null : box
 }

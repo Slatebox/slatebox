@@ -11,13 +11,16 @@ import Box from '@mui/material/Box'
 // - gone, it is out of the page, so the room the canvas pages keep for it at their foot (main.css
 //   body:has(.sb-cookie)) is given back at once.
 // Hidden by someone else's style sheet (an ad blocker, a "hide cookie notices" extension) it is marked
-// data-cookie-unseen, and the pages keep no room for it (main.css).
+// data-cookie-unseen: the pages keep no room for it (main.css) and it holds no turn at the foot of the screen, so what
+// waits behind it shows. Hidden is not an answer: nothing is kept, and it asks again wherever it can be seen.
 // It lies above the canvas and its bar, under every sheet, menu and dialog (they come from the foot of a phone too),
 // so it never covers a control.
 
 import { answerCookieNotice, cookieNoticeAnswered, COOKIE_NOTICE_KEY as KEY } from '../../api/common/cookie-notice.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 import { cookieNoticeBox } from '../../api/client/shown-box.mjs'
+
+const LOOK_EVERY_MS = 2000
 
 export default function CookieNotice({ sx }) {
   const [answered, setAnswered] = useState(() => typeof document === 'undefined' || cookieNoticeAnswered())
@@ -35,23 +38,34 @@ export default function CookieNotice({ sx }) {
   // One popup at the foot at a time (bottom-popups.mjs): the architecture bar and Made with wait until the notice is
   // answered; it waits itself for what answers something the person just did (a guest's save card, a Pro offer). Then it
   // is out of the page and the room kept for it goes back to the canvas: kept, it was an empty strip under the slate for as
-  // long as the card stood there (2026-12-24, 1440 and 390).
-  const turn = useBottomTurn('cookie', !answered)
+  // long as the card stood there (2026-12-24, 1440 and 390). Found hidden by something else, it stays in the page, hidden
+  // in its place, so that its coming back can be seen.
+  const [unseen, setUnseen] = useState(false)
+  const turn = useBottomTurn('cookie', !answered && !unseen)
   const box = useRef(null)
   useLayoutEffect(() => {
     const node = box.current
-    if (!node || typeof IntersectionObserver !== 'function') return undefined
-    // told once at first, and again whenever it is hidden, shown or moved out of the window
-    const watch = new IntersectionObserver(() => node.toggleAttribute('data-cookie-unseen', !cookieNoticeBox()))
+    if (answered || !node || typeof IntersectionObserver !== 'function') return undefined
+    const look = () => {
+      // out of the page by us while another popup has the foot of the screen: nothing can be told, nothing changes
+      if (!node.classList.contains('sb-cookie')) return
+      const seen = Boolean(cookieNoticeBox())
+      // While it waits, hidden by us, only its being in the page can be told: what was found before stands.
+      if (!seen || !node.hasAttribute('data-cookie-waiting')) setUnseen(!seen)
+    }
+    // told once at first, and again whenever it goes, comes back or leaves the window; a sheet that only makes it
+    // invisible tells nobody, so it is looked at now and then too, until it is answered
+    const watch = new IntersectionObserver(look)
     watch.observe(node)
-    return () => watch.disconnect()
+    const again = setInterval(look, LOOK_EVERY_MS)
+    return () => { watch.disconnect(); clearInterval(again) }
   }, [answered, turn])
   if (answered) return null
   // A press on the notice is the notice's own: the canvas under it never starts a pan or a selection from it.
   const own = event => event.stopPropagation()
   return (
-    <Box ref={box} className={turn ? 'CookieConsent sb-cookie' : 'CookieConsent'} role="region" aria-label="Cookie notice" data-cookie-notice="" data-cookie-waiting={turn ? undefined : ''}
-      sx={[...(Array.isArray(sx) ? sx : [sx]), !turn && { display: 'none' }]}
+    <Box ref={box} className={turn || unseen ? 'CookieConsent sb-cookie' : 'CookieConsent'} role="region" aria-label="Cookie notice" data-cookie-notice="" data-cookie-waiting={turn ? undefined : ''} data-cookie-unseen={unseen ? '' : undefined}
+      sx={[...(Array.isArray(sx) ? sx : [sx]), !turn && (unseen ? { visibility: 'hidden' } : { display: 'none' })]}
       onPointerDown={own} onTouchStart={own} onMouseDown={own}>
       <p className="sb-cookie-text">Cookies keep you signed in.</p>
       <button id="rcc-confirm-button" type="button"
