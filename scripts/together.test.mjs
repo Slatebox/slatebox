@@ -40,12 +40,14 @@ test('a comment typed in the other account and not posted yet comes along, after
   keepDraft(key('second', 'b'), 'more', tab)
   keepDraft(key('first', 'b'), 'before', tab)
   keepDraft(key('else', 'a'), 'somebody else', tab)
+  keepDraft(key('second2', 'a'), 'an id that starts alike', tab)
   const all = () => ['first', 'second', 'else'].flatMap((id) => ['a', 'b'].map((node) => readDraft(key(id, node), tab)))
   for (let i = 0; i < 2; i += 1) {
     bringDrafts('second', 'first', tab)
     assert.deepEqual(all(), ['half a sentence', 'before\nmore', '', '', 'somebody else', ''])
   }
   assert.deepEqual([...kept.keys()].filter((one) => one.includes(':second:')), [])
+  assert.equal(readDraft(key('second2', 'a'), tab), 'an id that starts alike')
   forgetDrafts(tab)
 })
 

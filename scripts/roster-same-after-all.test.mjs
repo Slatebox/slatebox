@@ -2,6 +2,7 @@
 // the account from before again, with what they made in the new one, which closes. Until then nobody signs in to either.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/roster-same-after-all.test.mjs
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { describeEntry } from '../web/app/server/audit/events.mjs'
 import { signInProblem } from '../web/app/imports/ui/classes/school-signin.mjs'
@@ -153,6 +154,147 @@ test('stopped at any write: nobody signs in between, and it ends the same', asyn
     await w.sync(named('Ben', 'Ito'))
     await together(w, `write ${stop}`)
   }
+})
+
+/** Counts the writes of an answer; at the given one it calls then() and goes on, or stops there. → put everything back */
+function atWrite(w, at, then) {
+  let writes = 0
+  const real = []
+  for (const name of ['identities', 'classes', 'projectAccess', 'users', 'slates']) {
+    for (const how of ['insertOne', 'updateOne', 'updateMany', 'deleteOne']) {
+      const own = w.stores[name][how]
+      real.push([name, how, own])
+      w.stores[name][how] = async (...args) => { writes += 1; if (writes === at) then(); return own.apply(w.stores[name], args) }
+    }
+  }
+  return () => { for (const [name, how, own] of real) w.stores[name][how] = own }
+}
+const remove = (w) => w.service.deleteStudent(ADMIN, w.connectionId, 'u2')
+/** Nothing of the student is left: no account of theirs, and no roster row but the mark that they were deleted. */
+async function gone(w, more = '') {
+  for (const [name, id] of [['before', w.before], ['now', w.now]]) assert.equal(await w.account(id), null, `${more}: the account ${name}`)
+  assert.equal(await w.stores.identities.countDocuments({ userId: { $in: [w.before, w.now] } }), 0, more)
+  const row = await w.row()
+  assert.deepEqual([row.tombstone, row.userId, row.joining], [true, null, undefined], more)
+}
+
+test('the student deleted after an answer stopped, at any write: every account of theirs goes, at once', async () => {
+  let done = false
+  let stopped = 0
+  for (let stop = 1; !done; stop += 1) {
+    const w = await world()
+    const restore = atWrite(w, stop, () => { throw new Error('stopped') })
+    done = await w.back().then(() => true, () => false)
+    restore()
+    await w.stores.connections.updateOne({ _id: w.connectionId }, { $unset: { syncing: '' } })
+    // (before the first write they are two students still, and the other one's 30 days are their own)
+    if (!done && !(await w.row()).joining) continue
+    stopped += 1
+    assert.deepEqual(await remove(w), { deleted: true }, `write ${stop}`)
+    await gone(w, `write ${stop}`)
+  }
+  assert.ok(stopped > 20, `${stopped} writes`)
+})
+
+test('the student deleted while an answer is under way: the delete waits for it, and takes both accounts', async () => {
+  for (const at of [2, 6, 13, 20, 31]) {
+    const w = await world()
+    let removed = null
+    let answered = false
+    const { deleteAccount } = w.io
+    w.io.deleteAccount = async (userId) => { assert.ok(answered, `write ${at}: an account went before the answer was done`); return deleteAccount(userId) }
+    const restore = atWrite(w, at, () => { removed = remove(w) })
+    await w.back()
+    answered = true
+    restore()
+    assert.deepEqual(await removed, { deleted: true }, `write ${at}`)
+    await gone(w, `write ${at}`)
+  }
+})
+
+test('an answer that can never be finished does not keep a student from being deleted, and a delete that stops is finished by the next', async () => {
+  const w = await world()
+  const moved = w.stores.collection('aiContent')
+  const { updateMany } = moved
+  moved.updateMany = async () => { throw new Error('database away') }
+  await assert.rejects(w.back())
+  assert.ok((await w.row()).joining)
+  const { deleteAccount } = w.io
+  for (const failing of [w.before, w.now]) {
+    w.io.deleteAccount = async (userId) => { if (userId === failing) throw new Error('database away'); return deleteAccount(userId) }
+    await assert.rejects(remove(w), { code: 'try_again' })
+    // neither opens (roster/meteor.js asks for this mark at every door), and a sync in between puts nothing together any more
+    for (const userId of [w.before, w.now]) {
+      const account = await w.account(userId)
+      if (account || userId === failing) assert.deepEqual([Boolean(account.classroom.deletingAt), account.classroom.joining], [true, undefined])
+    }
+    moved.updateMany = updateMany
+    await w.sync(named('Ben', 'Ito'))
+    assert.deepEqual([(await w.row()).userId, (await w.row()).joining], [w.now, undefined])
+  }
+  w.io.deleteAccount = deleteAccount
+  assert.deepEqual(await remove(w), { deleted: true })
+  await gone(w)
+})
+
+test('a delete that stopped before it took an account: a sync puts nothing together, and the next delete finishes', async () => {
+  const w = await world()
+  const moved = w.stores.collection('aiContent')
+  const { updateMany } = moved
+  // (neither the answer nor the delete's own try can finish it)
+  moved.updateMany = async () => { throw new Error('database away') }
+  await assert.rejects(w.back())
+  const { updateOne } = w.stores.identities
+  // the two are marked as being deleted, and the row still says that they are being put together
+  const accounts = w.stores.users
+  const first = accounts.updateOne
+  let failing = false
+  accounts.updateOne = async (query, change, ...rest) => { if (change.$set?.['classroom.deletingAt']) failing = true; return first.call(accounts, query, change, ...rest) }
+  w.stores.identities.updateOne = async (query, change, ...rest) => { if (failing && change.$unset && 'joining' in change.$unset) throw new Error('database away'); return updateOne.call(w.stores.identities, query, change, ...rest) }
+  await assert.rejects(remove(w), { code: 'try_again' })
+  accounts.updateOne = first
+  w.stores.identities.updateOne = updateOne
+  moved.updateMany = updateMany
+  assert.ok((await w.row()).joining)
+  await w.service.sweep()
+  assert.equal((await w.row()).userId, w.now)
+  assert.ok((await w.account(w.before)).classroom.deletingAt)
+  assert.deepEqual(await remove(w), { deleted: true })
+  await gone(w)
+})
+
+test('deleted later: the closed account goes with the student, somebody else\'s from before does not', async () => {
+  const w = await world()
+  await w.back()
+  assert.deepEqual(await remove(w), { deleted: true })
+  await gone(w)
+  // never said to be the same: the account from before is another student's, and keeps its days
+  const other = await world()
+  assert.deepEqual(await remove(other), { deleted: true })
+  assert.ok(await other.account(other.before))
+  assert.equal(await other.account(other.now), null)
+})
+
+test('not offered for an account its person linked, nor while the new one is being deleted', async () => {
+  const w = await world()
+  assert.ok((await w.line()).saidNew)
+  const row = await w.row()
+  for (const [store, _id, set, off] of [['identities', row._id, { linkedAt: new Date(w.at()) }, { linkedAt: '' }], ['users', w.now, { 'classroom.deletingAt': new Date(w.at()) }, { 'classroom.deletingAt': '' }]]) {
+    await w.stores[store].updateOne({ _id }, { $set: set })
+    assert.equal((await w.line()).saidNew, undefined)
+    await w.back()
+    assert.equal((await w.row()).userId, w.now)
+    await w.stores[store].updateOne({ _id }, { $unset: off })
+  }
+  assert.ok((await w.line()).saidNew)
+})
+
+test('every door asks: a sign-in of any kind, and every session made for the account', () => {
+  const wiring = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
+  const between = (from, to) => wiring.slice(wiring.indexOf(from), wiring.indexOf(to, wiring.indexOf(from)))
+  assert.match(between('Accounts.validateLoginAttempt(', 'return attempt.allowed'), /\n {2}if \(attempt\.user\?\.classroom\?\.joining\) throw new Meteor\.Error\(JOINING, JOINING_WORDS\)\n/)
+  assert.match(between('Accounts._insertLoginToken = async', 'return insertLoginToken('), /\n {2}if \(await areJoining\(userId\)\) throw new Meteor\.Error\(JOINING, JOINING_WORDS\)\n/)
+  assert.match(wiring, /const areJoining = .*findOne\(\{ _id: userId, 'classroom\.joining': \{ \$exists: true \} \}/)
 })
 
 test('a course answered in both: the teacher reads which one stayed, until the other is deleted', async () => {

@@ -37,7 +37,7 @@ export function createSameAfterAll({ identities, classes, users, joinAccounts, i
     for (const { row, left } of found) {
       const [before, current] = [accounts.get(left.userId), accounts.get(row.userId)]
       // an account being deleted does not come back, and a person's own is never closed with the class
-      if (!before?.classroom?.student || before.classroom.deletingAt || (row.userId && !current?.classroom?.student)) continue
+      if (!before?.classroom?.student || before.classroom.deletingAt || (row.userId && (!current?.classroom?.student || current.classroom.deletingAt))) continue
       // (put back by itself, on the roster's card: nothing deletes it)
       const on = left.archivedAt ? deletesAt(left, connection) : null
       if (on && on <= now()) continue
@@ -96,7 +96,7 @@ export function createSameAfterAll({ identities, classes, users, joinAccounts, i
       })
       await users.updateOne(student(to), {
         $set: { 'profile.firstName': row.first, 'profile.lastName': row.last, 'classroom.ageBand': row.ageBand },
-        $unset: { 'classroom.archivedAt': '', 'classroom.deletingAt': '' }, ...(from && { $addToSet: { 'classroom.had': from } }),
+        ...(connection.status !== 'disconnected' && { $unset: { 'classroom.archivedAt': '' } }), ...(from && { $addToSet: { 'classroom.had': from } }),
       })
       return { modifiedCount: (await identities.findOne({ _id: row._id }, { projection: { userId: 1 } }))?.userId === to ? 1 : 0 }
     })
@@ -112,10 +112,11 @@ export function createSameAfterAll({ identities, classes, users, joinAccounts, i
     await identities.updateOne({ _id: row._id }, { $unset: { joining: '' } })
   }
 
-  /** Whatever a stopped server left under way here. One that cannot be finished now is logged, and nobody else waits for it. */
+  /** Whatever a stopped server left under way here. One that cannot be finished now is logged, and nobody else waits for it; one whose accounts are being deleted is not finished. */
   async function finishAll(connection) {
     for (const row of await identities.find({ 'joining.at': { $exists: true }, connectionId: connection._id }).toArray()) {
       try {
+        if (await users.findOne({ _id: { $in: [row.joining.from, row.joining.to].filter(Boolean) }, 'classroom.deletingAt': { $exists: true } }, { projection: { _id: 1 } })) continue
         await finish(connection, row)
       } catch (error) {
         io.log?.(`could not put the accounts of ${row._id} together: ${error?.message || error}`)
@@ -126,6 +127,21 @@ export function createSameAfterAll({ identities, classes, users, joinAccounts, i
   /** Whether this row's account is part of an answer under way: it is not deleted then, however long that waits. */
   const underWay = async (row) => Boolean(row.userId && await users.findOne({ _id: row.userId, 'classroom.joining': { $exists: true } }, { projection: { _id: 1 } }))
 
+  /**
+   * The student is being deleted (service.mjs deleteStudent, under the roster's claim): the rows of every other account of
+   * theirs, which go with them. Two accounts that could not be put together are not any more: each only waits to go.
+   */
+  async function alsoTheirs(connection, row) {
+    if (row.joining) {
+      const { from, to, left } = row.joining
+      // whose they are first, so a delete that stops here finds them again
+      await identities.updateMany({ _id: { $in: [left, from && leftRowId({ _id: row._id, userId: from })].filter(Boolean) }, connectionId: connection._id }, { $set: { joined: { to: row.userId || to, row: row._id, courses: [] } } })
+      for (const userId of [from, to].filter(Boolean)) await users.updateOne(student(userId), { $set: { 'classroom.deletingAt': at() }, $unset: { 'classroom.joining': '' } })
+      await identities.updateOne({ _id: row._id }, { $unset: { joining: '' } })
+    }
+    return (await identities.find({ connectionId: connection._id, externalId: { $gte: LEFT, $lt: 'left;' }, role: 'student' }).toArray()).filter((one) => one.joined?.row === row._id && one.userId)
+  }
+
   /** Before the closed one is deleted: what was saved in it after it closed goes along too. */
   async function lastLook(left) {
     if (!left.joined || !left.userId || !(await users.findOne({ _id: left.joined.to, 'classroom.deletingAt': { $exists: false } }, { projection: { _id: 1 } }))) return
@@ -135,5 +151,5 @@ export function createSameAfterAll({ identities, classes, users, joinAccounts, i
   /** For many at once: what is there to move, read once for them all (join-accounts.mjs). */
   const lookOnce = (list) => joinAccounts.lookOnce(list.map(({ row }) => row.userId).filter(Boolean))
 
-  return { open, kept, take, finishAll, underWay, lastLook, lookOnce }
+  return { open, kept, take, finishAll, underWay, alsoTheirs, lastLook, lookOnce }
 }

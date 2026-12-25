@@ -1963,9 +1963,14 @@ export function createRosterService({ stores, io }) {
     }
   }
 
-  /** A district admin deletes one student now; a tombstone stops the next sync from making them again. A person's own account is refused, and nothing changes. */
+  /**
+   * A district admin deletes one student now; a tombstone stops the next sync from making them again. A person's own account
+   * is refused, and nothing changes. Under the roster's claim: two accounts of theirs being put together are one first.
+   */
   async function deleteStudent(principal, connectionId, externalId) {
-    const connection = await connectionFor(principal, connectionId)
+    return oneAtATime(await connectionFor(principal, connectionId), (connection) => deleteStudentNow(principal, connection, externalId), { waitMs: SIGN_IN_WAIT_MS })
+  }
+  async function deleteStudentNow(principal, connection, externalId) {
     const row = await identities.findOne({ connectionId: connection._id, externalId })
     if (!row || row.role !== 'student') refuse(404, 'not_found', 'There is no such student.')
     // pressed twice, or a list read before: nothing is left to do, and the activity log already says it
@@ -1981,7 +1986,13 @@ export function createRosterService({ stores, io }) {
     await forgetRoles(connection, externalId)
     let account
     try {
-      account = row.userId ? await io.deleteAccount?.(row.userId) : undefined
+      // the other account of a student who had two goes first (same-after-all.mjs): it is theirs, and never waits out its 30 days
+      for (const one of [...(await afterAll.alsoTheirs(connection, row)), row]) {
+        account = one.userId ? await io.deleteAccount?.(one.userId) : undefined
+        if (one === row || account === 'kept') continue
+        await identities.deleteOne({ _id: one._id })
+        await forgetRoles(connection, one.externalId)
+      }
     } catch (error) {
       // the account could not all go just now, whichever step stopped it: it is kept (and signs in no more), and pressing
       // Delete again finishes it
