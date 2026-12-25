@@ -2,7 +2,6 @@
 /* eslint-disable no-await-in-loop */
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from './constants'
-import utils from './utils'
 import { Permissions } from './models'
 import { decideClaims, serverAdminSelector, splitClaims } from './server-admin-rules.mjs'
 
@@ -18,7 +17,7 @@ export default class AuthManager {
   static async ensurePermissions() {
     const permissions = await Permissions.find().countAsync()
     if (permissions === 0) {
-      await utils.pause(500)
+      await new Promise((resolve) => { setTimeout(resolve, 500) })
       return AuthManager.ensurePermissions()
     }
     return true

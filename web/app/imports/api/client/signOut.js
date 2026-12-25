@@ -8,7 +8,7 @@ import { askIfGone, deviceSlates, deviceUserId, endSession, forgetDevice, forget
 import { bringOwed, owedTokens } from './guest-handover'
 import { forgetGuestsHere } from '../common/guest-owed.mjs'
 import { forgetPlace } from '../common/signin-place.mjs'
-import { forgetHeard } from '../common/workshop-notice.mjs'
+import { forgetHeard } from '../common/heard-marks.mjs'
 import { CONVERSATIONS_GO, forgetAtSessionEnd, forgetWordsHere, hasConversations } from '../common/clear-browser-storage.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
 import {

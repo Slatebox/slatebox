@@ -1,6 +1,9 @@
 // What a workshop says as it stands, line by line, and which of it to show for a moment after a
 // change. Every line is read aloud (a live region the canvas keeps out of sight); on screen only a
 // line that tells more than the board already shows appears, briefly, beside the board.
+import { HEARD_KEY, heardHere, readStorage } from './heard-marks.mjs'
+
+export { HEARD_KEY, forgetHeard } from './heard-marks.mjs'
 
 /**
  * @param {{lanes: object[], cards: object[]}} workshop the workshop as it is drawn
@@ -82,8 +85,7 @@ export function heldNotice(kept, { saving, notice }) {
 
 // What the tab keeps of the notices it wrote into Ask Slatebox: marks only, never a sentence (a notice can carry a board's
 // words or a person's name), and no id either: a short fingerprint of whose and which slate's conversation, and when
-// the notice happened. One note for the tab; it belongs to one person, and goes at sign-out (signOut.js forgetHeard).
-export const HEARD_KEY = 'slatebox:heard'
+// the notice happened. One note for the tab; it belongs to one person, and goes at sign-out (signOut.js forgetHeard, heard-marks.mjs).
 const HEARD_MAX = 50
 
 /** A short fingerprint of a string (FNV-1a, 32 bits, base 36): tells two apart, says nothing of what they were. */
@@ -94,13 +96,6 @@ export function fingerprint(text) {
     hash = Math.imul(hash, 0x01000193) >>> 0
   }
   return hash.toString(36)
-}
-
-// What this page heard, as well: where the browser refuses storage (a private window, a blocked site), each is still said
-// once while the page is open. Marks only, as in storage.
-const heardHere = new Map()
-const readStorage = (storage) => {
-  try { return typeof storage === 'function' ? storage() : storage } catch { return null } // (a blocked getter throws)
 }
 
 /**
@@ -127,10 +122,4 @@ export function firstHearing(storage, { person, place }, at) {
     kept?.setItem(HEARD_KEY, JSON.stringify({ p: who, m: Object.fromEntries(marks) }))
   } catch { /* storage refused: this page's own marks still hold it */ }
   return true
-}
-
-/** Signed out, or someone else goes on here: the marks go too (storage: as for firstHearing). */
-export function forgetHeard(storage) {
-  heardHere.clear()
-  try { readStorage(storage)?.removeItem(HEARD_KEY) } catch { /* storage is blocked */ }
 }

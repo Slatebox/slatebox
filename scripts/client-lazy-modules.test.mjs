@@ -211,6 +211,8 @@ test("the first load reads the small modules, not the pages' words beside them",
     ["imports/api/education/methods.mjs", "imports/api/education/method-names.mjs"],
     ["imports/api/common/classroom.mjs", "imports/api/common/student-account.mjs"],
     ["imports/ui/common/phoneView.mjs", "imports/ui/common/phone-view-shell.mjs"],
+    ["imports/api/common/workshop-notice.mjs", "imports/api/common/heard-marks.mjs"], // sign-out clears the marks, no more
+    ["imports/api/common/utils.js", null], // one pause of AuthManager's
   ]) {
     assert.ok(existsSync(join(app, words)), words + " exists");
     assert.ok(!shell.files.has(join(app, words)), words + " is in the first load");
