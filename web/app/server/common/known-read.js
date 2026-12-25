@@ -20,6 +20,11 @@ export const readOne = (collection, query, fields) =>
 /** The rows, none when there are none. */
 export const readAll = (collection, query, fields) => known(() => collection.rawCollection().find(query, { projection: fields }).toArray(), [])
 
+/** What ask answers, or null when a read in it failed: for a door that must tell "nothing there" from "not known". Within onlyKnown a failure stays one. */
+export async function knownOrNull(ask) {
+  try { return await onlyKnown(ask) } catch (error) { return notKnown(error, null) }
+}
+
 /**
  * The account a publication is asked for (its team, unless other fields are named), or undefined when there is none. When
  * it cannot be read the publication fails, and the page asks again (imports/ui/common/kept-feed.mjs): it is never sent the

@@ -253,7 +253,7 @@ test('every door of the slate rule reads protected links through openGuardedRows
   // canReadSlate no longer opens every unlisted slate: only one whose link is unprotected.
   assert.match(access, /if \(!links\.some\(isGuarded\)\) return true/)
   const slates = await read('methods/slates.js')
-  assert.match(slates, /fields: \{ \.\.\.GRANT_FIELDS, guard: 1 \}/)
+  assert.match(slates, /listGrants: query => onlyKnown\(\(\) => readAll\(SlateAccess, query, \{ \.\.\.GRANT_FIELDS, guard: 1 \}\)\)/)
   assert.match(slates, /isLinkUnlocked,/)
   // The guest admission and the team-names publication follow canReadSlate for unlisted slates.
   assert.match(await read('methods/organizations.js'), /slate\.options\.isUnlisted && !slate\.options\.isPublic && !await canReadSlate\(/)

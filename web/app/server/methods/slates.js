@@ -21,6 +21,8 @@ import {
 } from '../../imports/api/common/models'
 import { readCreativeState } from '../../imports/api/common/creativeSlates.mjs'
 import { openSlateRole } from '../common/slate-open-role.mjs'
+import { onlyKnown } from '../common/known-answer.mjs'
+import { readAll, readOne } from '../common/known-read'
 import { rememberInvitedEdit } from './joined-slates'
 import { guestIdOf } from '../common/guest-id.mjs'
 import { recordNativeGuestEdit } from './kept-native-slate'
@@ -68,13 +70,12 @@ const attempt = createShareIdGenerator({
 
 export const generateSlateShareId = () => attempt()
 
-// The collections the open rule reads (slate-open-role.mjs), shared with collaborators.init.
+// The collections the open rule reads (slate-open-role.mjs), shared with collaborators.init. The rows of who it is shared
+// with are known or the read fails: the slate is not opened, and its address is not taken for one with nothing at it.
 export const slateOpenStores = {
   findSlate: query => Slates.findOneAsync(query),
-  findGrant: query => SlateAccess.findOneAsync(query),
-  listGrants: query => SlateAccess.find(query, {
-    fields: { ...GRANT_FIELDS, guard: 1 },
-  }).fetchAsync(),
+  findGrant: query => onlyKnown(() => readOne(SlateAccess, query)),
+  listGrants: query => onlyKnown(() => readAll(SlateAccess, query, { ...GRANT_FIELDS, guard: 1 })),
   // A link with a password opens for whoever entered it (server/link-protection).
   isLinkUnlocked,
   // a team admin's right on the slate, the one way every door works it out (roster/staff-reach.mjs)

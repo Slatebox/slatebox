@@ -2,7 +2,7 @@
 // (slate-role.mjs, native-slate-save.mjs). Every method and publication that takes a slate id
 // from a caller asks here before it reads or writes anything of that slate.
 import { Meteor } from 'meteor/meteor'
-import { readAll, readOne } from './known-read'
+import { knownOrNull, readAll, readOne } from './known-read'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { GuestViews, SlateAccess, Slates } from '../../imports/api/common/models'
@@ -53,13 +53,13 @@ async function viewer(userId) {
 // An unlisted slate whose link has a password or an end date (server/link-protection) is read only
 // by whoever that link is open to now, and by whoever the sharing names: the same rule as the canvas.
 const grantFields = { ...GRANT_FIELDS, guard: 1 }
-// On a public slate, the person's own name too (methods/slate-role.mjs ownNameQuery).
-const grantsFor = async (slate, user) => {
+// On a public slate, the person's own name too (methods/slate-role.mjs ownNameQuery). null: they could not be read.
+const grantsFor = (slate, user) => knownOrNull(async () => {
   const read = (query) => readAll(SlateAccess, query, grantFields)
   const own = ownNameQuery(slate, user)
   return openGuardedRows([...await read({ slateId: slate._id, type: slateVisibility(slate) }), ...ownName(own, own ? await read(own) : [])],
     { user, isUnlocked: isLinkUnlocked })
-}
+})
 
 // architectureLink: true only at the doors that serve the drawing itself (the canvas's live edits and
 // agent runs, a guest's admission): a Living architecture slate anyone with the link opens
@@ -72,7 +72,8 @@ export async function canReadSlate(userId, given, { architectureLink = false, pr
   if (slate.options?.isPublic) return true
   const user = await viewer(userId)
   if (slate.options?.isUnlisted) {
-    const links = await readAll(SlateAccess, { slateId: slate._id, type: 'unlisted', userId: null }, { _id: 1, guard: 1 })
+    const links = await knownOrNull(() => readAll(SlateAccess, { slateId: slate._id, type: 'unlisted', userId: null }, { _id: 1, guard: 1 }))
+    if (!links) return false
     if (!links.some(isGuarded)) return true
   // Someone with no account reads a private slate only through its project: a slate its recipe opens to
   // anyone with the link (projects/project-access.mjs slateProjectRole, Living architecture), or with a project link's key.
@@ -83,6 +84,7 @@ export async function canReadSlate(userId, given, { architectureLink = false, pr
   }
   const isAdmin = user ? await slateAdmin(user, slate) : false
   const grants = await grantsFor(slate, user)
+  if (!grants) return false
   return Boolean(resolveSlateRole(slate, user, isAdmin, grants, undefined, await projectRoleFor(slate, user, { publicView: architectureLink, projectKey, inPage })))
 }
 
@@ -109,6 +111,7 @@ export async function canCommentSlate(userId, slate, { projectKey = null, inPage
   if (await canEditSlate(userId, slate, { projectKey, inPage })) return true
   const isAdmin = await slateAdmin(user, slate)
   const grants = await grantsFor(slate, user)
+  if (!grants) return false
   return ['COMMENT', 'EDIT'].includes(resolveSlateRole(slate, user, isAdmin, grants, undefined, await projectRoleFor(slate, user, { projectKey, inPage })))
 }
 
