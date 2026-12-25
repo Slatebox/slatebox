@@ -173,7 +173,7 @@ export const FORM_LISTS = Object.freeze({
 })
 /** The words a list offers: the older one only where a note has it. */
 export const offered = (part, now) => Object.entries(FORM_LISTS[part]).filter(([word]) => word !== 'drum' || now === 'drum')
-const KEEPS_SAYS = { size: 'the slate has a real size', thickness: 'its thickness is set', hole: 'a hole is over it', card: 'other notes lie on it, or it lies on its own group' }
+const KEEPS_SAYS = { size: 'the slate has a real size', hole: 'a hole goes past its round foot', card: 'other notes lie on it, or it lies on its own group' }
 /** Why a drawn cylinder or box lies flat, and what stands it up. */
 export const keepsWords = ({ kind, why }) => `Drawn as a ${kind}, but flat because ${KEEPS_SAYS[why]}. Choose ${FORM_LISTS.body[kind]} to stand it up.`
 const FORM_SAYS = { body: 'Choose its shape in 3D', surface: 'Choose what it is made of in 3D' }
@@ -198,8 +198,8 @@ export const kindPlan = (ids, kind, card = null) => {
 }
 const FIELD_SAYS = { thickness: 'Set the thickness', height: 'Set the height', depth: 'Set the depth of the hole', base: 'Raise it' }
 /**
- * field: thickness, depth or base; null: back to automatic (a hole: all the way through). card: a thickness of its own
- * would lay a cylinder flat that only its drawing made one, so it is chosen as one in the same change.
+ * field: thickness, depth or base; null: back to automatic (a hole: all the way through). card: a cylinder that
+ * only its drawing made one is chosen as one in the same change, so a real size set later leaves it standing.
  */
 export function fieldPlan(ids, field, value, card = null) {
   const says = FIELD_SAYS[field === 'thickness' && card?.stands ? 'height' : field], message = value === null ? `${says} automatically` : says

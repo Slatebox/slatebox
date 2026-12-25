@@ -110,7 +110,7 @@ test('a drawn cylinder has a height and a diameter, keeps standing when its heig
   assert.equal(keepsWords(card.keeps), 'Drawn as a cylinder, but flat because the slate has a real size. Choose Cylinder to stand it up.')
   assert.deepEqual([offered('body', 'drum').some(([word]) => word === 'drum'), offered('body', null).some(([word]) => word === 'drum')], [true, false])
   assert.deepEqual(formPlan(card.form, 'body', 'cylinder').operations[0].changes, { solid: { form: 'cylinder metal' } })
-  for (const why of ['size', 'thickness', 'hole', 'card']) assert.doesNotMatch(keepsWords({ kind: 'box', why }), /undefined/)
+  for (const why of ['size', 'hole', 'card']) assert.doesNotMatch(keepsWords({ kind: 'box', why }), /undefined/)
   assert.equal(cardOf(slate.nodes.slice(0, 1).concat(slate.nodes[2]).map(({ options }) => options), sized).keeps, null, 'not one reason for all')
   engine.destroy()
 })
