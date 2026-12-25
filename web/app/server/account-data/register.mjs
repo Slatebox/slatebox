@@ -211,6 +211,7 @@ export const ACCOUNT_DATA = Object.freeze({
   rosterIdentities: row('a person on a school\'s roster', ['userId', 'newAccountId'], stays('the school\'s list of its people; the roster removes it (30 days after they leave)')),
   rosterKeptCourses: row('course answers of a closed account that were not mixed with those of the one before', ['userId', 'to'], ownRows()),
   rosterClasses: row('a class and its teacher', ['teacherUserId', 'movedFrom.userId'], stays('the school\'s')),
+  rosterDeletedAccounts: row('that a student\'s account was deleted: its id and when, nothing else', ['_id'], expires('at the roster\'s hourly job half an hour later, once it has looked for what came after (roster/late-writes.mjs)')),
   rosterRuns: row('what a roster sync did', ['by'], stays('the school\'s')),
   rosterTickets: row('a class sign-in on its way', ['userId'], expires('minutes after (expiresAt)')),
   rosterLeases: row('which server does the daily roster job', [], nobody()),

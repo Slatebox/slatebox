@@ -2,12 +2,14 @@
 // the account from before again, with what they made in the new one, which closes. Until then nobody signs in to either.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/roster-same-after-all.test.mjs
 import assert from 'node:assert/strict'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { describeEntry } from '../web/app/server/audit/events.mjs'
 import { deleteBothNote, signInProblem } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { createHold } from '../web/app/server/roster/hold.mjs'
 import { JOINING_WORDS } from '../web/app/server/roster/same-after-all.mjs'
+import { createStudentRemoval } from '../web/app/server/roster/student-removal.mjs'
 import { ADMIN, DAY, HOUR, big, feedWorld, has, rosterOf, twelve } from './fixtures/roster/school.mjs'
 
 const as = (userId) => ({ kind: 'person', userId })
@@ -158,17 +160,17 @@ test('stopped at any write: nobody signs in between, and it ends the same', asyn
 })
 
 /** Counts the writes of an answer; at the given one it calls then() and goes on, or stops there. → put everything back */
-function atWrite(w, at, then) {
+function atWrite(w, at, then, more = []) {
   let writes = 0
   const real = []
-  for (const name of ['identities', 'classes', 'projectAccess', 'users', 'slates']) {
+  for (const [name, rows] of [...['identities', 'classes', 'projectAccess', 'users', 'slates'].map((one) => [one, w.stores[one]]), ...more.map((one) => [one, w.stores.collection(one)])]) {
     for (const how of ['insertOne', 'updateOne', 'updateMany', 'deleteOne']) {
-      const own = w.stores[name][how]
-      real.push([name, how, own])
-      w.stores[name][how] = async (...args) => { writes += 1; if (writes === at) await then(); return own.apply(w.stores[name], args) }
+      const own = rows[how]
+      real.push([rows, how, own])
+      rows[how] = async (...args) => { writes += 1; if (writes === at) await then(name, how); return own.apply(rows, args) }
     }
   }
-  return () => { for (const [name, how, own] of real) w.stores[name][how] = own }
+  return () => { for (const [rows, how, own] of real) rows[how] = own }
 }
 const remove = (w) => w.service.deleteStudent(ADMIN, w.connectionId, 'u2')
 /** Nothing of the student is left: no account of theirs, and no roster row but the mark that they were deleted. */
@@ -401,6 +403,140 @@ test('work whose hold is gone: no write, and nothing asked of the server that ch
   assert.equal(await after(), every)
   // it ran out, by the clock
   assert.match(await holds.begin(Date.now() + 1000).run(all), /^findOne - /)
+})
+
+const COURSES = ['learnEnrollments', 'learnResponses', 'learnProgress', 'learnAttempts', 'rosterKeptCourses']
+/** A deleted account takes along what the app's own removal does (student-removal.mjs), as far as this world has it. */
+function takesAll(w) {
+  const db = (name) => w.stores.collection(name)
+  const rows = async (owner) => { for (const name of COURSES) await db(name).deleteMany(owner) }
+  const nothing = async () => {}
+  const removal = createStudentRemoval({
+    findUser: w.account, removeUser: (_id) => w.stores.users.deleteOne({ _id }), deleteSlatesForGood: (owner) => w.stores.slates.deleteMany(owner),
+    removeAccountRows: async (userId) => { await rows({ userId }); await w.stores.projectAccess.deleteMany({ userId }) }, removeAttempts: nothing,
+    ...Object.fromEntries(['removeIntegrationsOfAccount', 'releaseUploadsOfSlates', 'removeSuggestionsOfSlates', 'removeSnapshots', 'personGone', 'purgeTrashOf', 'removeMessages', 'removePersonalData', 'forgetGrowthOf', 'removeUploadsOfAccount', 'markTouchedBy'].map((name) => [name, nothing])),
+  })
+  w.io.deleteAccount = (userId, how) => removal(userId, how)
+  w.io.removeAgain = (userId) => removal(userId, { again: true })
+}
+/** Where any of these words still stands, in every collection of this world. */
+const where = (w, words) => [...Object.entries(w.stores), ...[...COURSES, 'rosterDeletedAccounts'].map((name) => [name, w.stores.collection(name)])]
+  .filter(([, rows]) => rows?.all && words.some((word) => JSON.stringify(rows.all()).includes(word))).map(([name]) => name)
+
+for (const [what, lose] of [
+  ['the hold ran out', async (t) => { t.mock.timers.tick(2 * MINUTE) }],
+  ['somebody else took the hold', async (t, w) => { await w.stores.connections.updateOne({ _id: w.connectionId }, { $unset: { syncing: '' } }) }],
+]) test(`a write that was on its way when ${what}, and the student deleted before it lands: nothing of it is left after the next hourly job but one`, async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  // (the one who deletes has no part in the other's hold)
+  const outside = AsyncLocalStorage.snapshot()
+  let overtaken = 0
+  let landed = 0
+  for (let at = 1, more = true; more; at += 1) {
+    const w = await world()
+    takesAll(w)
+    const course = (key, userId, n) => w.stores.collection('learnProgress').insertOne({ _id: `lib:${key}:${userId}`, projectId: `lib:${key}`, userId, learner: `user:${userId}`, steps: Object.fromEntries(Array.from({ length: n }, (_, i) => [`s${i}`, { doneAt: new Date() }])) })
+    for (const [key, userId, n] of [['tides', w.now, 3], ['moon', w.now, 1], ['moon', w.before, 2], ['sun', w.now, 3], ['sun', w.before, 1]]) await course(key, userId, n)
+    let said = null
+    const restore = atWrite(w, at, async () => {
+      if (!(await w.row()).joining) return
+      await outside(() => lose(t, w))
+      said = await outside(() => settled(remove(w)))
+    }, COURSES)
+    let past = false
+    await w.back().then(() => { past = true }, () => {})
+    restore()
+    if (said) {
+      overtaken += 1
+      assert.deepEqual(said, { value: { deleted: true } }, `write ${at}`)
+      const words = [w.before, w.now, 'Ben', 'Ito']
+      if (where(w, words).some((name) => name !== 'rosterDeletedAccounts')) landed += 1
+      // half an hour, so that nothing more can come; then the hourly job
+      w.tick(29 * MINUTE)
+      await w.service.sweep()
+      assert.ok(where(w, [w.before]).includes('rosterDeletedAccounts'), `write ${at}: too early`)
+      w.tick(MINUTE)
+      assert.equal((await w.service.sweep()).failed, 0)
+      assert.deepEqual(where(w, words), [], `write ${at}`)
+      await gone(w, `write ${at}`)
+    }
+    more = at < 2 || Boolean(said) || !past
+  }
+  assert.ok(overtaken > 30 && landed > 2, `${overtaken} writes, ${landed} of them landed`)
+  t.diagnostic(`${overtaken} writes overtaken, ${landed} left something until the job`)
+})
+
+test('a deleted student is nobody in the roster: not by a name that waited to be confirmed, nor by one a late write brings', async () => {
+  const w = await feedWorld()
+  takesAll(Object.assign(w, { account: (userId) => w.stores.users.findOne({ _id: userId }) }))
+  const row = () => w.stores.identities.findOne({ externalId: 'u2' })
+  const { _id, first, last, userId } = await row()
+  await w.stores.identities.updateOne({ _id }, { $set: { renamed: { first: 'Zoltan', last: 'Quux', at: new Date() }, wasNamed: { first, last }, newAccountId: 'being-made' } })
+  assert.deepEqual(await remove(w), { deleted: true })
+  const nobody = async (when) => {
+    const { tombstone, ...said } = await row()
+    assert.deepEqual([tombstone, said.first, said.last, said.userId, said.email, said.renamed, said.wasNamed, said.newAccountId], [true, '', '', null, null, undefined, undefined, undefined], when)
+  }
+  await nobody('at once')
+  // a sync's write that was on its way: the name; and the account that was being made
+  await w.stores.identities.updateOne({ _id }, { $set: { first: 'Zoltan', last: 'Quux', email: 'z@example.test', wasNamed: { first, last } } })
+  await w.stores.users.insertOne({ _id: 'being-made', profile: { firstName: 'Zoltan', lastName: 'Quux' }, createdByRoster: true, classroom: { student: true } })
+  await w.service.sweep()
+  await nobody('after the hourly job')
+  w.tick(31 * MINUTE)
+  await w.service.sweep()
+  assert.deepEqual(where(w, ['Zoltan', 'being-made', userId]), [])
+})
+
+test('the look after a deleted account passes over one that is there: its delete stopped, or it was let back; one that fails is tried again', async () => {
+  const w = await world()
+  takesAll(w)
+  const waiting = () => w.stores.collection('rosterDeletedAccounts').all().map((one) => one._id).sort()
+  const { deleteAccount, removeAgain } = w.io
+  // the delete stops with the account marked
+  w.io.deleteAccount = async (userId) => { await w.stores.users.updateOne({ _id: userId }, { $set: { 'classroom.deletingAt': new Date() } }); throw new Error('database away') }
+  await assert.rejects(remove(w), { code: 'try_again' })
+  assert.deepEqual(waiting(), [w.now])
+  w.tick(HOUR)
+  await w.service.sweep()
+  assert.ok(await w.account(w.now), 'pressing Delete again finishes it, not this')
+  assert.deepEqual(waiting(), [w.now])
+  // a sync lets them back
+  await w.sync(named('Ben', 'Ito'))
+  await w.stores.users.updateOne({ _id: w.now }, { $unset: { 'classroom.deletingAt': '' } })
+  w.tick(HOUR)
+  await w.service.sweep()
+  assert.ok(await w.account(w.now))
+  assert.deepEqual([waiting(), (await w.stores.slates.findOne({ _id: 'second' })).userId], [[], w.now])
+  // deleted for good; the look fails once
+  w.io.deleteAccount = deleteAccount
+  await remove(w)
+  await w.stores.collection('learnProgress').insertOne({ _id: `lib:tides:${w.now}`, userId: w.now })
+  w.io.removeAgain = async () => { throw new Error('database away') }
+  w.tick(HOUR)
+  assert.equal((await w.service.sweep()).failed, 1)
+  assert.deepEqual(waiting(), [w.now])
+  w.io.removeAgain = removeAgain
+  w.tick(HOUR)
+  assert.equal((await w.service.sweep()).failed, 0)
+  assert.deepEqual([waiting(), where(w, [w.now])], [[], []])
+})
+
+test('the 30-day delete is looked after as the Delete button is; an account that is kept is not', async () => {
+  const w = await world()
+  takesAll(w)
+  const waiting = () => w.stores.collection('rosterDeletedAccounts').all().map((one) => one._id).sort()
+  w.tick(31 * DAY)
+  await w.service.sweep()
+  assert.equal(await w.account(w.before), null)
+  assert.deepEqual(waiting(), [w.before])
+  await w.stores.collection('learnProgress').insertOne({ _id: `lib:tides:${w.before}`, userId: w.before })
+  w.tick(HOUR)
+  await w.service.sweep()
+  assert.deepEqual([waiting(), where(w, [w.before])], [[], []])
+  w.io.deleteAccount = async () => 'kept'
+  await assert.rejects(remove(w), { code: 'account_kept' })
+  assert.deepEqual(waiting(), [])
 })
 
 test('whoever deletes reads what goes: one student in the list, both accounts, and the slates in them', async () => {

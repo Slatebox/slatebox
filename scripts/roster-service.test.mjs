@@ -14,7 +14,7 @@ import { classesAddStudents, rostersConnectOneRoster, rostersImportCsv } from '.
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
-import { memoryCollection } from './fixtures/roster/memory-store.mjs'
+import { byName, memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { sampleZip, csv, USERS_11, ENROLLMENTS, CLASSES } from './fixtures/roster/oneroster-sample.mjs'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -76,7 +76,7 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
       return { slateId: _id }
     },
   }
-  const service = createRosterService({ stores, io })
+  const service = createRosterService({ stores: { collection: byName(), ...stores }, io })
   const access = createProjectAccess({ projects: stores.projects, projectAccess: stores.projectAccess, users: stores.users, isTeamAdmin: async (userId) => Boolean(await stores.permissions.findOne({ userId, claimId: 'admin-claim' })) })
   return { stores, io, service, access, audit, ended, named, left, asked, deleted, feed, serverAdmins, tick: (ms) => { clock += ms }, at: () => clock }
 }

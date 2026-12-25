@@ -30,6 +30,7 @@
 //              classlink(connection) → { read({ since }) }, csv(bytes) → { roster } }
 //   readPhoto(principal, bytes) → { className, period, people }   (photo.mjs through the meter)
 //   deleteAccount(userId, { marked }) → 'deleted' | 'kept' | 'gone' (student-removal.mjs), deleteProject(projectId)    the app's own deletes
+//   removeAgain(userId)           once more for a deleted account: what came to stand under its id since (late-writes.mjs)
 //   markTouchedBy([userId, …])    marks what the day's students touched, once for them all (student-marks.mjs)
 //   handOverProject(projectId, { to, orgId, keepOwn })    a class's project given to its new teacher (projects/core.mjs handOver)
 //   sendsMail()  whether this server sends mail, so a staff member can confirm their address by an emailed link
@@ -44,6 +45,7 @@ import { NOT_WAITING, nameBefore, reconcile, usedByStaff, usedByStudent, waitsFo
 import { heldPlan, stopOf, tooMany, withHeld } from './stop.mjs'
 import { JOINING, JOINING_WORDS, createSameAfterAll } from './same-after-all.mjs'
 import { createHold } from './hold.mjs'
+import { createLateWrites } from './late-writes.mjs'
 import { deletesAt, keepsDays, pastDue, rolloverDue, sweepDue, termCurrent, unsaid } from './retention.mjs'
 import { CLASS_ACCOUNT_FIELDS, CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from './class-account.mjs'
 import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sameHash, showCode, validSecret } from './class-codes.mjs'
@@ -57,6 +59,9 @@ const CARDS_DROPPED_MAX = 20
 /** A row nobody has signed in with (reconcile.mjs usedByStudent), for a write. */
 const NEVER_USED = { claimedAt: null, linkedAt: null }
 const CARDS_GONE = { cardHash: '', cardNext: '', cardsWaiting: '', cardsDropped: '' }
+/** The row of a deleted student (tombstone) says nothing of who they were: these are empty, and those are gone. */
+const NOBODY = { userId: null, first: '', last: '', email: null }
+const NAMES_GONE = { ...CARDS_GONE, wasNamed: '', renamed: '', newAccountId: '' }
 /** Sign-in cards made for a student and not yet said printed, oldest first (a row from before prints had ids keeps one, cardNext). */
 export function waitingCards(identity) {
   const list = [...(identity?.cardsWaiting || [])]
@@ -163,6 +168,8 @@ export function createRosterService({ stores: allStores, io: server }) {
   })
   const heldSlatesNow = () => createHeldSlates({ slates, slateTrash: stores.slateTrash || null, slateAccess: stores.slateAccess || null, presentations: stores.presentations || null, projects, events: stores.slateEvents || null, comments: stores.comments || null, users, now: () => at() })
   const now = () => (io.now ? io.now() : Date.now())
+  // what may still come to stand under a deleted account's id (late-writes.mjs)
+  const late = createLateWrites({ collection: () => stores.collection('rosterDeletedAccounts'), users, identities, removeAgain: async (userId) => io.removeAgain?.(userId), now, log: (line) => io.log?.(line) })
   const at = () => new Date(now())
   // what somebody answered about a person who came with another name, as the log keeps it (server/audit/events.mjs)
   const answerMode = (same) => (same ? 'same' : 'new')
@@ -2023,7 +2030,9 @@ export function createRosterService({ stores: allStores, io: server }) {
     try {
       // the other account of a student who had two goes first (same-after-all.mjs): it is theirs, and never waits out its 30 days
       for (const one of [...(await afterAll.alsoTheirs(connection, row)), row]) {
+        await late.note(connection, [one.userId, one.newAccountId])
         account = one.userId ? await io.deleteAccount?.(one.userId) : undefined
+        if (account === 'kept') await late.forget(one.userId)
         if (one === row || account === 'kept') continue
         await identities.deleteOne({ _id: one._id })
         await forgetRoles(connection, one.externalId)
@@ -2037,7 +2046,7 @@ export function createRosterService({ stores: allStores, io: server }) {
     if (account === 'kept') refuse(409, 'account_kept', ACCOUNT_KEPT)
     // two at once: the one that marks the row records it, the other found it already deleted. Marked first, then
     // recorded, so there is never a second entry for one student; the marked row itself keeps when it was done
-    const marked = await identities.updateOne({ _id: row._id, tombstone: { $ne: true } }, { $set: { tombstone: true, archivedAt: at(), userId: null, first: '', last: '', email: null }, $unset: { ...CARDS_GONE, wasNamed: '' } })
+    const marked = await identities.updateOne({ _id: row._id, tombstone: { $ne: true } }, { $set: { tombstone: true, archivedAt: at(), ...NOBODY }, $unset: NAMES_GONE })
     if (!marked.matchedCount) return { deleted: false, alreadyDeleted: true }
     await record({ action: 'roster.studentDeleted', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name }, details: { count: 1 } })
     return { deleted: true }
@@ -3230,7 +3239,10 @@ export function createRosterService({ stores: allStores, io: server }) {
     if (!due.deleteIdentities.length) return null
     if (await afterAll.underWay(row)) return null
     await afterAll.lastLook(row)
-    const kept = !due.deleteAccounts.length || (await keepsAccount(row)) || (await io.deleteAccount?.(row.userId, { marked: marked.has(row.userId) })) === 'kept'
+    const goes = due.deleteAccounts.length > 0 && !(await keepsAccount(row))
+    if (goes) await late.note(connection, [row.userId, row.newAccountId])
+    const kept = !goes || (await io.deleteAccount?.(row.userId, { marked: marked.has(row.userId) })) === 'kept'
+    if (kept && goes) await late.forget(row.userId)
     // staff the roster dropped oversee it no more: written before their row goes, so a deleted row never gives it back
     if (row.role !== 'student' && row.userId) {
       if ((connection.adminUserIds || []).includes(row.userId)) await connections.updateOne({ _id: connection._id }, { $pull: { adminUserIds: row.userId } })
@@ -3266,6 +3278,12 @@ export function createRosterService({ stores: allStores, io: server }) {
         io.log?.(`could not sweep roster ${connection._id}: ${error?.message || error}`)
       }
     }
+    try {
+      out.failed += await late.finish()
+    } catch (error) {
+      out.failed += 1
+      io.log?.(`could not look once more after deleted accounts: ${error?.message || error}`)
+    }
     return out
   }
 
@@ -3274,6 +3292,10 @@ export function createRosterService({ stores: allStores, io: server }) {
   }
   async function sweepRows(current, out) {
     let connection = current
+    // a name written to a deleted student's row after they went (late-writes.mjs)
+    await identities.updateMany({ connectionId: connection._id, tombstone: true, $or: [
+      ...Object.keys(NOBODY).map((field) => ({ [field]: { $nin: ['', null] } })), ...Object.keys(NAMES_GONE).map((field) => ({ [field]: { $exists: true } })),
+    ] }, { $set: NOBODY, $unset: NAMES_GONE })
     // whatever stopped half way is finished here too: a sync may be a day away, and an uploaded file has none
     if (connection.status !== 'disconnected') {
       if (connection.stopped?.confirmed) connection = await finishRemoval(connection)

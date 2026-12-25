@@ -12,7 +12,7 @@ import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { classroomRefusal } from '../web/app/imports/api/common/classroom.mjs'
 import { linkQuestion, ownAccountNote } from '../web/app/imports/ui/classes/school-signin.mjs'
-import { memoryCollection } from './fixtures/roster/memory-store.mjs'
+import { byName, memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { sampleZip, USERS_11, ENROLLMENTS } from './fixtures/roster/oneroster-sample.mjs'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -27,7 +27,7 @@ function world() {
   const ended = []
   const logged = []
   const service = createRosterService({
-    stores,
+    stores: { collection: byName(), ...stores },
     io: {
       newId: () => `id${(ids += 1)}`,
       now: () => clock,

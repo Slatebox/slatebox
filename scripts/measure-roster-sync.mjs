@@ -50,7 +50,7 @@ try {
   const newId = () => randomUUID().replaceAll('-', '').slice(0, 17)
   const access = createProjectAccess({ projects: stores.projects, projectAccess: stores.projectAccess, users: stores.users })
   const core = createProjectsCore({ stores, access, newId, withTransaction: (fn) => mongo.client.withSession((session) => session.withTransaction(() => fn(session))) })
-  const service = createRosterService({ stores, io: {
+  const service = createRosterService({ stores: { collection: (name) => db.collection(name), ...stores }, io: {
     newId, now: () => Date.now(), audit: async () => {}, log, codeKey: 'k', adminClaim: 'admin-claim', origin: () => 'https://app.example.test',
     isServerAdmin: async (userId) => userId === admin.userId, endSessions: async () => {}, endNamedAccess: async () => {}, membershipStarting: async () => {}, sendsMail: () => true,
     async createAccount({ first, last, email, classroom }) {

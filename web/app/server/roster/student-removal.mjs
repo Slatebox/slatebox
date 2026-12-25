@@ -30,20 +30,21 @@ export function createStudentRemoval({
   removeUploadsOfAccount, markTouchedBy, partsLeft = async () => [], stopSignIn = async () => {},
 }) {
   // marked: the roster's daily run marked them already, with the others due that day (service.mjs sweepRows)
-  return async function deleteAccount(userId, { marked = false } = {}) {
+  // again: once more for an account deleted before (late-writes.mjs): what came to stand under its id since, and the account if it is there
+  return async function deleteAccount(userId, { marked = false, again = false } = {}) {
     // every step below selects by this id, so it is one account's id or nothing runs
     if (typeof userId !== 'string' || !userId) throw new TypeError('deleteAccount needs the id of one account.')
     const user = await findUser(userId)
     // the account goes last (below), so with no account every other step is already done
-    if (!user) return 'gone'
-    if (!isStudentAccount(user)) return 'kept'
+    if (!user && !again) return 'gone'
+    if (user && !isStudentAccount(user)) return 'kept'
     const owner = { userId }
     // first: what they touched of others' says so, with no name (student-marks.mjs); a failure stops the delete here,
     // with nothing of theirs gone and their sign-in as it was
-    if (!marked) await markTouchedBy(userId)
+    if (user && !marked) await markTouchedBy(userId)
     // then, before anything goes: the account signs in no more and its sessions end, however the delete started and
     // wherever it stops after this (the next try finishes it; a sync that lists them again lets them back, service.mjs)
-    await stopSignIn(userId)
+    if (user) await stopSignIn(userId)
     // while their slates still exist, so their agents' suggestions are withdrawn
     await removeIntegrationsOfAccount(userId)
     await releaseUploadsOfSlates(owner)
@@ -59,6 +60,7 @@ export function createStudentRemoval({
     await removeAttempts(owner)
     // a part a failed write left (account-data/leftovers.mjs): the account stays, so the next run finishes it
     if ((await partsLeft(userId)).length) throw Object.assign(new Error('Part of the account is left; the next run finishes it.'), { code: PARTS_LEFT })
+    if (!user) return 'gone'
     // queued while the account can still be read (the removal looks from the day it was made); a failure here keeps the
     // account, so the next try queues them
     await removeUploadsOfAccount(user)

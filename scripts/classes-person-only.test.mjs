@@ -29,7 +29,7 @@ import { tokenPermissions } from '../web/app/imports/api/common/token-permission
 import { createRosterService } from '../web/app/server/roster/service.mjs'
 import { readClassLink, rosterStudentLine } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
-import { memoryCollection } from './fixtures/roster/memory-store.mjs'
+import { byName, memoryCollection } from './fixtures/roster/memory-store.mjs'
 
 const sdk = {
   Server, StreamableHTTPServerTransport, ListToolsRequestSchema, CallToolRequestSchema, ListPromptsRequestSchema,
@@ -53,7 +53,7 @@ function rosterWorld() {
     readers: {}, isServerAdmin: async () => false, readPhoto: async () => ({ people: [] }), deleteProject: async () => {}, copySlate: async () => {},
     async deleteAccount(userId) { deleted.push(userId); await stores.users.deleteOne({ _id: userId }) },
   }
-  return { stores, deleted, service: createRosterService({ stores, io }) }
+  return { stores, deleted, service: createRosterService({ stores: { collection: byName(), ...stores }, io }) }
 }
 
 async function setup(t) {

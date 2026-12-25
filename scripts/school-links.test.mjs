@@ -13,7 +13,7 @@ import { createProjectsCore } from '../web/app/server/projects/core.mjs'
 import { mayUseCode, NO_CODE_NOTE, noCodeNote, schoolLink, movedNote, SCHOOL_AGES, schoolAgesNote, teachersFullNote } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { schoolsBand } from '../web/app/server/roster/age-band.mjs'
 import { describeEntry } from '../web/app/server/audit/events.mjs'
-import { memoryCollection } from './fixtures/roster/memory-store.mjs'
+import { byName, memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { CLASSES, csv, sampleZip } from './fixtures/roster/oneroster-sample.mjs'
 
 const admin = { kind: 'person', userId: 'district-admin' }
@@ -54,7 +54,7 @@ async function district(first, { mail = true } = {}) {
     handOverProject: async (projectId, to) => core.handOver(projectId, to),
     readers: { csv: (bytes) => readOneRosterZip(bytes) },
   }
-  const service = createRosterService({ stores, io })
+  const service = createRosterService({ stores: { collection: byName(), ...stores }, io })
   await stores.users.insertOne({ _id: admin.userId, profile: {}, emails: [] })
   const w = { stores, io, service, access, core, lost, logged, audit }
   w.row = (externalId) => stores.identities.findOne({ externalId })

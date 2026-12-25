@@ -171,7 +171,7 @@ export async function openSchool({ client, db, from }) {
   const nothing = async () => {}
   const marks = createStudentMarks({ slates, slateTrash, events: stores.slateEvents, comments: stores.comments, slateAccess })
   const service = createRosterService({
-    stores,
+    stores: { collection: (name) => db.collection(name), ...stores },
     io: {
       newId, now, audit: nothing, log: () => {}, adminClaim: 'admin-claim', codeKey: 'k', origin: () => 'https://app.example.test',
       isServerAdmin: async (userId) => userId === ADMIN.userId, endSessions: nothing, membersChanged: nothing, sendsMail: () => true,

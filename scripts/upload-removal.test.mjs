@@ -38,7 +38,7 @@ import { createSlateSaveCore } from "../web/app/server/slate-save-core.mjs";
 import { memoryMongo } from "./memory-mongo.mjs";
 import { createRosterService } from "../web/app/server/roster/service.mjs";
 import { createStudentRemoval } from "../web/app/server/roster/student-removal.mjs";
-import { memoryCollection as rosterCollection } from "./fixtures/roster/memory-store.mjs";
+import { byName as rosterByName, memoryCollection as rosterCollection } from "./fixtures/roster/memory-store.mjs";
 
 const ALICE = "A1111111111111111";
 const BOB = "B2222222222222222";
@@ -1227,7 +1227,7 @@ async function rosterWorld() {
     removeUser: async (userId) => { steps.push("account"); await stores.users.deleteOne({ _id: userId }); },
     removeUploadsOfAccount: async (user) => { steps.push("uploads"); await w.removal.accountRemoved({ userId: user._id, createdAt: user.createdAt }); },
   });
-  const service = createRosterService({ stores, io: { newId: () => "new", now: () => w.clock.t, audit: async () => {}, deleteAccount } });
+  const service = createRosterService({ stores: { collection: rosterByName(), ...stores }, io: { newId: () => "new", now: () => w.clock.t, audit: async () => {}, deleteAccount } });
   return { ...w, stores, service, steps, own, shared, classmates };
 }
 

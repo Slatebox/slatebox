@@ -35,7 +35,7 @@ export const NOT_A_STUDENTS = Object.freeze([
   'passkeys', 'slateApiTokens', 'ssoDomainClaims', 'ssoConnections', 'scimTokens', 'scimGroups', 'providerKeys', 'aiChoices', 'personalizedTips', 'tipCampaignSettings', 'teamImports', 'teamAddresses', 'teamAddressFlags', 'teamAddressBlocklist',
   'selfhostFlows', 'enterpriseLicenses', 'unlinkedSubscriptions', 'educationReviews', 'educationDomains', 'installRegistrations', 'selfHostUpdateEvents', 'systemSettings',
   'agentSuggestions', 'agentSlateControls', 'roomAsks', 'aiProviders', 'aiModels', 'aiBindings', 'aiBindingVersions', 'aiAgents', 'aiPrompts', 'aiPromptVersions', 'aiControlState',
-  'learnKeys', 'learnCoursePacks', 'learnTeamRules', 'learnEvidenceReports', 'learnEvidenceSchedules', 'classroomLinks', 'classroomImports', 'classroomPosts', 'rosterConnections', 'rosterClasses', 'rosterRuns', 'ltiPlatforms',
+  'learnKeys', 'learnCoursePacks', 'learnTeamRules', 'learnEvidenceReports', 'learnEvidenceSchedules', 'classroomLinks', 'classroomImports', 'classroomPosts', 'rosterConnections', 'rosterClasses', 'rosterRuns', 'rosterDeletedAccounts', 'ltiPlatforms',
   'integrations', 'mcpCredentials', 'mcpConnections', 'mcpOutsideActions', 'mcpSignins', 'googleDocLinks', 'googleSlateFiles', 'slackWorkspaces', 'linearAccounts', 'miroAccounts', 'canvaAccounts', 'microsoftAccounts',
   'vantaAccounts', 'vantaDeliveries', 'evidenceAccounts', 'evidenceDeliveries', 'placeHidden', 'placeResumes', 'placeHandoffs', 'connectInstalls', 'connectGrants', 'syncedCards', 'infraK8sConnections', 'infraK8sInstallCodes', 'infraK8sSnapshots',
   'recipeInstances', 'recipeRuns', 'recipeGrants', 'recipeHooks', 'recipeCards', 'recipeInstalls', 'recipeSettings', 'recipeMigrationBackups',

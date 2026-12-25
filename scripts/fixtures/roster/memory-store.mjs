@@ -156,3 +156,12 @@ export function memoryCollection(seed = []) {
     },
   }
 }
+
+/** collection(name) → the same store for the same name, as a database gives it. */
+export function byName(make = () => memoryCollection()) {
+  const all = new Map()
+  return (name) => {
+    if (!all.has(name)) all.set(name, make())
+    return all.get(name)
+  }
+}

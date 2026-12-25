@@ -56,7 +56,7 @@ async function district() {
     if (!all.has(name)) all.set(name, memoryCollection())
     return all.get(name)
   }
-  const stores = Object.fromEntries(STORES.map((name) => [name, collection(name)]))
+  const stores = { collection, ...Object.fromEntries(STORES.map((name) => [name, collection(name)])) }
   const w = { stores, collection, audit: [], logged: [], steps: [], queued: [], fail: () => {}, left: [], tick: (ms) => { clock += ms }, at: () => clock }
   const io = {
     newId: () => `id${(ids += 1)}`,
@@ -327,4 +327,30 @@ test('on MongoDB: without one account\'s id nothing is removed; a student\'s id 
   assert.deepEqual(steps, [])
   assert.equal(await remove('student'), 'deleted')
   assert.deepEqual(await snapshot(), { users: ['other', 'teacher'], ...Object.fromEntries(OWNED.map((name) => [name, ['b', 'c', 'd']])) })
+})
+
+test('once more for a deleted account: every part under its id, in the same order, and the account too if it is there', async () => {
+  const all = new Map()
+  const collection = (name) => { if (!all.has(name)) all.set(name, memoryCollection()); return all.get(name) }
+  const steps = []
+  let left = []
+  const removal = removalOver(collection, { steps, partsLeft: async () => left })
+  const student = { _id: 's1', profile: {}, createdByRoster: true, classroom: { student: true } }
+  await collection('users').insertOne(student)
+  assert.equal(await removal('s1'), 'deleted')
+  const once = steps.splice(0).map(([name]) => name)
+  await collection('slates').insertOne({ _id: 'late', userId: 's1' })
+  await collection('slates').insertOne({ _id: 'other', userId: 's2' })
+  assert.equal(await removal('s1', { again: true }), 'gone')
+  assert.deepEqual(steps.splice(0).map(([name]) => name), once.filter((name) => !['marked', 'signin', 'uploads', 'account'].includes(name)))
+  assert.deepEqual(collection('slates').all().map((one) => one._id), ['other'])
+  left = ['shapes']
+  await assert.rejects(removal('s1', { again: true }), { code: 'parts_left' })
+  left = []
+  await collection('users').insertOne(student)
+  assert.equal(await removal('s1', { again: true }), 'deleted')
+  assert.equal(await collection('users').findOne({ _id: 's1' }), null)
+  await collection('users').insertOne({ ...student, classroom: {} })
+  assert.equal(await removal('s1', { again: true }), 'kept')
+  await assert.rejects(removal('', { again: true }), TypeError)
 })
