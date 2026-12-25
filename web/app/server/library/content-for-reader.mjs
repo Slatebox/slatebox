@@ -13,8 +13,26 @@ export const READER_FIELDS = Object.freeze({
   'content.slate.nodes.options.sbCite': 1, 'content.slate.nodes.relationships.associations': 1, 'content.slate.creative.model': 1, 'content.slate.boards': 1,
 })
 
-/** The content without them, or the same object when nothing waits. */
-export function contentForReader(content) {
+// A course is taken, and its checks are judged by the server from the stored version: what is said once an answer is in (the
+// explanation a check's board carries beside each question) is not handed out with the course either.
+const quiet = (record) => {
+  const workshop = record?.model?.workshop, rules = workshop?.behaviour?.rules
+  if (!Array.isArray(rules) || !rules.some((rule) => rule?.questions?.some?.((question) => question?.explain !== undefined))) return record
+  const without = ({ explain: _explain, ...question }) => question
+  return { ...record, model: { ...record.model, workshop: { ...workshop, behaviour: { ...workshop.behaviour, rules: rules.map((rule) => (Array.isArray(rule?.questions) ? { ...rule, questions: rule.questions.map(without) } : rule)) } } } }
+}
+const quietSlate = (slate) => (slate && typeof slate === 'object' ? {
+  ...slate, ...(slate.creative && { creative: quiet(slate.creative) }), ...(slate.boards && !Array.isArray(slate.boards) && { boards: Object.fromEntries(Object.entries(slate.boards).map(([id, record]) => [id, quiet(record)])) }),
+} : slate)
+function courseForReader({ steps, ...content }) {
+  const own = (part) => { const shown = slateContent(part); return shown?.slate ? { ...shown, slate: quietSlate(shown.slate) } : shown }
+  return { ...own(content), ...(steps && { steps: Object.fromEntries(Object.entries(steps).map(([id, step]) => [id, own(step)])) }) }
+}
+
+/** The content without them, or the same object when nothing waits (a course is always a copy). */
+export const contentForReader = (content) => (content?.kind === 'course' ? courseForReader(content) : slateContent(content))
+
+function slateContent(content) {
   if (!content?.slate || typeof content.slate !== 'object') return content
   const slate = asUnanswered(content.slate)
   if (!waitingNotes(slate).size) return content
