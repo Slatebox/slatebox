@@ -10,11 +10,11 @@ export const CONVERSATION_PREFIXES = Object.freeze(['slatebox:native-chat:', 'sl
 export const DRAFT_PREFIXES = Object.freeze(['slatebox.workshop.v1.', 'slatebox.map.v1.', 'slatebox.map.import.v1.', 'slatebox.release.v1.'])
 // Words with no person in their name, which go at every Sign out (forgetWordsHere): this browser's own.
 export const DEVICE_WORDS = Object.freeze([
-  name('slatebox-agent-sign-in', 'local'), name('slatebox:ask-draft', 'local'), name('slatebox.startTalk.', 'local'),
+  name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local'), name('slatebox:ask-draft', 'local'), name('slatebox.startTalk.', 'local'),
   name('slatebox.keptAnswers', 'session'), name('sb-slate-trail', 'session'), name('sb-slate-trail-links', 'session'),
 ])
 // What goes at any end of a session, the server's too, and no function of its own clears.
-export const SESSION_END = Object.freeze([name('slatebox-agent-sign-in', 'local')])
+export const SESSION_END = Object.freeze([name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local')])
 
 const keysOf = (storage) => {
   const keys = []

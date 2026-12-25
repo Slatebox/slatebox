@@ -138,6 +138,15 @@ export const signOutHere = async ({ forget = false, asked = false } = {}) => {
   await loggedOut()
   return true
 }
+/**
+ * "No, sign out" on a student's page (components/StillYou.jsx): whoever is here now is somebody else. What waits to be saved is
+ * saved first when that works within a few seconds; they are not asked about it, and nothing of that person stays here.
+ */
+export async function handOn() {
+  if (Meteor.status().connected && await unsavedHere()) await within(SAVE_LIMIT_MS, async () => (await import('./offlineCanvas')).sendAllKept())
+  await signOutHere({ forget: true, asked: true })
+  leave(SIGN_IN_PATH)
+}
 const loggedOut = () => new Promise((resolve) => {
   // (when the server does not answer for it, this browser still lets go of the session, as Sign out does)
   Meteor.logout(async (error) => {

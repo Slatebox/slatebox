@@ -34,6 +34,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox:ask-gone', 'local', 'person', false, ['gone']),
   e('slatebox.workshopLogin', 'local', 'person', false, ['taken']),
   e('slatebox.signedInBefore', 'local', 'device', false, ['never']),
+  // the student signed in here, their first name, and whether a page asks if it is still them (still-you.mjs)
+  e('slatebox:class-account', 'local', 'person', true, ['sign-out', 'session-end']),
   e('slatebox.accountReview', 'local', 'person', false, ['never']),
   e('slatebox.socialSignIn', 'session', 'person', false, ['taken']),
   e('slatebox.connectSignIn', 'session', 'person', false, ['taken']),

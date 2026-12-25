@@ -604,6 +604,7 @@ export function createRosterService({ stores, io }) {
     // (last: one that stops before this still says whose names waited)
     for (const row of (await userIdsOf(connection, plan.people.asNamed)).values()) await identities.updateOne({ _id: row._id }, { ...(!row.archivedAt && { $set: { moving: true } }), $unset: { renamed: '' } })
     if (plan.people.asNamed?.length) await settleAccounts(connection)
+    await settleAsked(connection)
     // admins oversee the connection once they have an account here
     const adminIds = []
     for (const row of await identityRows(connection._id)) {
@@ -663,6 +664,21 @@ export function createRosterService({ stores, io }) {
       // leavers lose access at once; their work is kept 30 days
       else if (row.role === 'student' && (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': row.archivedAt } }))) await io.endSessions?.(row.userId)
       await identities.updateOne({ _id: row._id }, { $unset: { moving: '', ...(!row.archivedAt && { placesWait: '' }) } })
+    })
+  }
+
+  /**
+   * While a student's row waits for somebody to say whose it is, their account says since when (classroom.askSince): a page
+   * open in it asks who is there after a pause (still-you.mjs). The row keeps which account it said so on (asked), written
+   * first, so whatever stops half way is put right by the next sync.
+   */
+  async function settleAsked(connection) {
+    const rows = await identities.find({ connectionId: connection._id, role: 'student', $or: [{ wasNamed: { $exists: true } }, { renamed: { $exists: true } }, { asked: { $exists: true } }] }).toArray()
+    await inGroups(rows, async (row) => {
+      const waits = waitsForAnswer(row) && !row.archivedAt && !row.tombstone ? row.userId || null : null
+      if (row.asked && row.asked !== waits) await users.updateOne({ _id: row.asked, createdByRoster: true, 'classroom.student': true }, { $unset: { 'classroom.askSince': '' } })
+      if ((row.asked || null) !== waits) await identities.updateOne({ _id: row._id }, waits ? { $set: { asked: waits } } : { $unset: { asked: '' } })
+      if (waits) await updateStudentAccount(row, { $set: { 'classroom.askSince': at() } }, { 'classroom.askSince': { $exists: false } })
     })
   }
 
@@ -2577,6 +2593,7 @@ export function createRosterService({ stores, io }) {
         await (staff ? newStaff : newStudent)(connection, await identities.findOne({ _id: row._id }))
       }
       await settleAccounts(connection)
+      if (!staff) await settleAsked(connection)
       await record({ action: staff ? 'roster.staffConfirmed' : 'roster.studentsConfirmed', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count: rows.length, mode: answerMode(same) } })
       const now = await connections.findOne({ _id: connection._id })
       return { ...connectionView(now, null), ...(await namesView(now, principal.userId)) }
@@ -2596,6 +2613,7 @@ export function createRosterService({ stores, io }) {
       // answered already, by a co-teacher or in another tab
       if (!identity?.wasNamed || identity.archivedAt || identity.tombstone) return
       await (same ? keepStudent(current, identity) : newStudent(current, identity))
+      await settleAsked(current)
       await record({ action: 'class.studentConfirmed', orgId: row.orgId, actor: { kind: 'person', userId: principal.userId }, target: { type: 'project', id: row.projectId, name: row.name }, details: { count: 1, mode: answerMode(same) } })
     }, { waitMs: SIGN_IN_WAIT_MS })
     // the class itself only for who teaches it

@@ -36,6 +36,7 @@ import GuestStartGate from '../imports/ui/components/GuestStartGate'
 import PhoneViewGate from '../imports/ui/components/PhoneViewGate'
 import { readBuildHash } from '../imports/ui/components/library/build/build-hash.mjs'
 import PhoneAppBanner from '../imports/ui/components/PhoneAppBanner'
+import StillYou from '../imports/ui/components/StillYou'
 import Beside from '../imports/ui/common/Beside'
 import { lazyQuiet } from '../imports/ui/common/guarded'
 import { unreached } from '../imports/api/common/unreached.mjs'
@@ -278,6 +279,8 @@ function AppWrapper() {
         <Beside><PhoneAppBanner /></Beside>
         <Suspense fallback={null}><GrowthBeacon /></Suspense>
         <SocialSignInReturn />
+        {/* a student's page asks who is here, after a pause, while the school says whose account it is */}
+        <StillYou>
         <HomeStart>
         <Suspense fallback={<RouteLoading />}>
         <Routes>
@@ -310,6 +313,7 @@ function AppWrapper() {
         </Routes>
         </Suspense>
         </HomeStart>
+        </StillYou>
       </Router>
     </>
   )

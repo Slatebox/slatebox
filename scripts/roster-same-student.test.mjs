@@ -226,6 +226,62 @@ test('"a new student" that stopped half way, then "the same student": their acco
   assert.deepEqual(w.deleted.accounts, [])
 })
 
+test('while somebody is asked whose the account is, the account says since when; the answer takes it off', async () => {
+  for (const same of [true, false]) {
+    const w = await world()
+    const since = async () => (await w.account(w.before)).classroom.askSince
+    assert.equal(await since(), undefined)
+    await w.sync(named('Ben', 'Ito'))
+    const first = await since()
+    assert.ok(first, 'asked about')
+    w.tick(HOUR)
+    await w.sync(named('Ben', 'Ito'))
+    assert.deepEqual(await since(), first, 'another sync leaves it')
+    await w.answer(same)
+    assert.equal(await since(), undefined, same ? 'the same student' : 'a new student')
+    assert.equal((await w.row()).asked, undefined)
+    assert.equal(await w.stores.users.countDocuments({ 'classroom.askSince': { $exists: true } }), 0)
+  }
+  // the school corrects the name, and a student who leaves meanwhile
+  for (const after of [(w) => w.sync(named(...w.name.split(' '))), (w) => w.leave(without())]) {
+    const w = await world()
+    await w.sync(named('Ben', 'Ito'))
+    await after(w)
+    assert.equal((await w.account(w.before)).classroom.askSince, undefined)
+  }
+})
+
+test('the mark on the account: a sync or an answer that stops at any write is put right by the next sync', async () => {
+  for (const step of ['sync', 'same', 'new']) {
+    for (let stop = 1, done = false; !done; stop += 1) {
+      const w = await world()
+      if (step !== 'sync') await w.sync(named('Ben', 'Ito'))
+      let writes = 0
+      const real = []
+      for (const name of ['identities', 'users']) {
+        for (const how of ['insertOne', 'updateOne', 'deleteOne']) {
+          const own = w.stores[name][how]
+          real.push(() => { w.stores[name][how] = own })
+          w.stores[name][how] = async (...args) => {
+            writes += 1
+            if (writes === stop) throw new Error('stopped')
+            return own.apply(w.stores[name], args)
+          }
+        }
+      }
+      done = await (step === 'sync' ? w.sync(named('Ben', 'Ito')) : w.answer(step === 'same')).then(() => writes < stop, () => false)
+      for (const back of real) back()
+      w.tick(HOUR)
+      await w.stores.connections.updateOne({ _id: w.connectionId }, { $unset: { syncing: '' } })
+      await w.sync(named('Ben', 'Ito'))
+      const { wasNamed } = await w.row()
+      assert.equal(Boolean((await w.account(w.before)).classroom.askSince), Boolean(wasNamed), `${step}, stopped at write ${stop}`)
+      assert.equal(await w.stores.users.countDocuments({ 'classroom.askSince': { $exists: true } }), wasNamed ? 1 : 0, `${step}, stopped at write ${stop}`)
+      assert.ok(stop < 400)
+    }
+  }
+})
+
 test('the question names both, and says what each answer does', () => {
   const { text, same, fresh, sure } = sameStudentNote({ now: 'Ben I.', was: 'Ana L.' })
   assert.equal(text, 'Ben I. now has the school ID that Ana L. had. Are they the same student? Nobody can sign in with this ID until you answer.')
@@ -491,6 +547,18 @@ test('the same students, with new names', async () => {
   const { renumbered, asks } = await w.view()
   assert.deepEqual([renumbered, asks], [undefined, undefined])
   await assert.rejects(w.service.confirmRenamed(ADMIN, w.connectionId, key, true), { code: 'nothing_waits' })
+})
+
+test('while much of a class waits, each account that is open for them says so, and none after the answer', async () => {
+  for (const same of [true, false]) {
+    const w = await renumbering()
+    const marked = () => w.stores.users.countDocuments({ 'classroom.askSince': { $exists: true } })
+    await w.sync(twelve(12))
+    assert.equal(await marked(), await w.stores.identities.countDocuments({ renamed: { $exists: true }, userId: { $ne: null } }))
+    assert.ok(await marked() > 0)
+    await w.service.confirmRenamed(ADMIN, w.connectionId, (await w.view()).renumbered.key, same)
+    assert.equal(await marked(), 0)
+  }
 })
 
 test('new students: accounts of their own, and what was there before goes after 30 days', async () => {
