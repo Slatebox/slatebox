@@ -276,6 +276,14 @@ const onPage = (pages, group) => {
 }
 
 /**
+ * Marks a canvas that has a page of a design on it, and for the slate that is open the document's body: data-has-page. The style
+ * sheet's rules for such slates hang on it (main.css), so a slate without a page costs the browser nothing for them.
+ */
+export function markPages(el, has = Boolean(el.querySelector('[data-sb-page-label]'))) {
+  for (const one of el.id === 'slateCanvas' ? [el, el.ownerDocument.body] : [el]) if (one.hasAttribute('data-has-page') !== has) one.toggleAttribute('data-has-page', has)
+}
+
+/**
  * Show the ink of every note, line and arrow under `root` as it reads on `scheme`'s canvas.
  * `scheme` 'dark' lifts ink that would vanish; any scheme shows the old default note as the new one.
  */
@@ -416,6 +424,7 @@ export function themeCanvas(el, { mode, getContainerStyle }) {
       setCanvasTokens(el, false)
     }
     inkCanvas(el, scheme)
+    markPages(el)
   }
   const schedule = () => { if (!frame) frame = view.requestAnimationFrame(flush) }
   const observer = new view.MutationObserver((records) => {
@@ -431,6 +440,7 @@ export function themeCanvas(el, { mode, getContainerStyle }) {
     if (frame) view.cancelAnimationFrame(frame)
     el.removeAttribute('data-sb-canvas')
     el.removeAttribute('data-sb-mode')
+    markPages(el, false)
     setCanvasTokens(el, false)
     setMinimapTokens(el, null)
     unpaintStale(el, new Map())

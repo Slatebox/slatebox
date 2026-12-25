@@ -25,9 +25,9 @@ test('the bar of words low on a page does not lie under the zoom buttons and Und
 })
 
 test('on a phone the zoom buttons and Undo lie along the foot of a slate that has a page, a finger high, and nowhere else', () => {
-  const css = ui('common/main.css'), rules = css.split('\n').filter((line) => line.startsWith('  #slateCanvas:has([data-sb-page-label]) .s'))
+  const css = ui('common/main.css'), rules = css.split('\n').filter((line) => line.startsWith('  #slateCanvas[data-has-page] .s'))
   assert.equal(rules.length, 6, rules.join('\n'))
-  assert.ok(rules.every((line) => /^\s*#slateCanvas:has\(\[data-sb-page-label\]\) \.(slatebox-zoom|sb-undo-redo)/.test(line)), 'each only on a slate with a page')
+  assert.ok(rules.every((line) => /^\s*#slateCanvas\[data-has-page\] \.(slatebox-zoom|sb-undo-redo)/.test(line)), 'each only on a slate with a page')
   assert.equal(rules.filter((line) => /button\{width:44px(!important)?;height:44px(!important)?\}/.test(line)).length, 2)
   const at = css.indexOf(rules[0]); assert.match(css.slice(0, at).match(/@media[^{]*\{(?![\s\S]*@media)/)[0], /max-width:599\.95px/)
 })

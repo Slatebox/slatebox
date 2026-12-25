@@ -221,8 +221,9 @@ body:has(.sb-cookie) .sb-canvas-page{box-sizing:border-box;padding-bottom:calc(m
 @media (max-width:768px){#slateCanvas .slateboxjs-birdseye{width:200px!important;height:150px!important}}
 
 /* A picture's empty place in a design shows its words when it has some ("Your picture"), else the canvas's small mark of a
-   picture: never the mark over the words. */
-g[data-node-id]:has(> text > tspan:not(:empty)) > [data-empty-slot] { display: none; }
+   picture: never the mark over the words. (Asked of the mark, the words before it or after it: asked of the note, a browser
+   looks at every note of every slate again whenever one is drawn, and opening a slate took twice the time for styles.) */
+text:has(> tspan:not(:empty)) ~ [data-empty-slot], [data-empty-slot]:has(~ text > tspan:not(:empty)) { display: none; }
 
 /* A line a workshop draws between its stations is part of the workshop. It has no ends to drag. */
 #slateCanvas [data-governed="line"] ~ .connector-handle { display: none; }
@@ -244,29 +245,29 @@ g[data-node-id]:has(> text > tspan:not(:empty)) > [data-empty-slot] { display: n
 /* A page that is only shown has the name it goes by over it, not its own label too. */
 #slateCanvas [data-node-id^="preview-"]>[data-sb-page-label]{display:none}
 #slateCanvas[data-choosing] .slateboxjs-birdseye,#slateCanvas[data-narrow-part] .slateboxjs-birdseye{display:none}
-/* While there is something to choose from, a page's own bar waits: it would lie over what is shown. */
-body:has(#slateCanvas[data-choosing]) .sb-style-anchor{display:none}
+/* While there is something to choose from, a page's own bar waits: it would lie over what is shown (TakesCard marks both). */
+body[data-choosing] .sb-style-anchor{display:none}
 @media(max-width:599.95px){
   /* and beside a page in the short strip over the conversation there is no room for the zoom buttons: two fingers zoom */
-  body:has(aside [data-design-about]) .slatebox-zoom-slider,body:has(aside [data-conversation-composer]) #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider{visibility:hidden}
-  /* On a slate with a page, Undo and the zoom buttons lie in one row along the foot, a finger high: standing up, they
+  body[data-has-page]:has(aside [data-design-about]) .slatebox-zoom-slider,body[data-has-page]:has(aside [data-conversation-composer]) #slateCanvas .slatebox-zoom-slider{visibility:hidden}
+  /* On a slate with a page (data-has-page: canvasTheme.mjs markPages), Undo and the zoom buttons lie in one row along the foot, a finger high: standing up, they
      covered the page's lower corners (the place and the date of an invitation), for its maker and its guests. */
   /* (a phone's canvas ends over the cookie notice already: its room counted twice lifted the zoom row onto the page) */
-  #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider{--slatebox-zoom-offset:0px;flex-direction:row-reverse!important;padding:0 4px!important}
-  #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider button{width:44px!important;height:44px!important}
-  #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider>[aria-hidden]{width:1px!important;height:20px!important;margin:0 2px!important}
-  #slateCanvas:has([data-sb-page-label]) .slatebox-zoom-label{display:none!important}
-  #slateCanvas:has([data-sb-page-label]) .sb-undo-redo{flex-direction:row!important;padding:0 4px!important}
-  #slateCanvas:has([data-sb-page-label]) .sb-undo-redo button{width:44px;height:44px}
+  #slateCanvas[data-has-page] .slatebox-zoom-slider{--slatebox-zoom-offset:0px;flex-direction:row-reverse!important;padding:0 4px!important}
+  #slateCanvas[data-has-page] .slatebox-zoom-slider button{width:44px!important;height:44px!important}
+  #slateCanvas[data-has-page] .slatebox-zoom-slider>[aria-hidden]{width:1px!important;height:20px!important;margin:0 2px!important}
+  #slateCanvas[data-has-page] .slatebox-zoom-label{display:none!important}
+  #slateCanvas[data-has-page] .sb-undo-redo{flex-direction:row!important;padding:0 4px!important}
+  #slateCanvas[data-has-page] .sb-undo-redo button{width:44px;height:44px}
   /* Who is here stands between the two in what room is left: without the word beside its +, under 390px without the zoom row's Fit
      (two fingers do it), on the smallest phones with buttons a little smaller. */
-  body:has(#slateCanvas [data-sb-page-label]) [data-agents-empty]+span{display:none}
+  body[data-has-page] [data-agents-empty]+span{display:none}
   /* The photo card stands where what the agent added is told: that comes back when the photo is done with. */
   body:has([data-photo-card=top]) [data-made-told]{display:none}}
-@media(max-width:389.95px){#slateCanvas:has([data-sb-page-label]) .slatebox-zoom-slider>:is(button:last-child,[aria-hidden]){display:none!important}}
-@media(max-width:340px){#slateCanvas:has([data-sb-page-label]) :is(.slatebox-zoom-slider,.sb-undo-redo) button{width:40px!important;min-width:40px!important;height:40px!important}body:has(#slateCanvas [data-sb-page-label]) [data-corner-presence]>span[aria-hidden]{display:none}}
+@media(max-width:389.95px){#slateCanvas[data-has-page] .slatebox-zoom-slider>:is(button:last-child,[aria-hidden]){display:none!important}}
+@media(max-width:340px){#slateCanvas[data-has-page] :is(.slatebox-zoom-slider,.sb-undo-redo) button{width:40px!important;min-width:40px!important;height:40px!important}body[data-has-page] [data-corner-presence]>span[aria-hidden]{display:none}}
 /* A page has an edge on the screen, so a white one is seen on a white slate. In no file: only the slate has this rule. */
-#slateCanvas [data-node-id]:has(>[data-sb-page-label]) [data-node-background-path]:is([stroke=none],[stroke=transparent],[stroke-width="0"]){stroke:rgb(25 53 41 / 22%);stroke-width:1px;vector-effect:non-scaling-stroke}
+:is(#slateCanvas[data-has-page] [data-node-id]):has(>[data-sb-page-label]) [data-node-background-path]:is([stroke=none],[stroke=transparent],[stroke-width="0"]){stroke:rgb(25 53 41 / 22%);stroke-width:1px;vector-effect:non-scaling-stroke}
 /* The minimap and the zoom controls, in the app's own surface, border and ink (light and dark). */
 #slateCanvas .slateboxjs-birdseye{background-color:var(--sb-surface,#fffef8)!important;border:1px solid var(--sb-border,#c6d1bf)!important;
   border-radius:10px!important;box-shadow:0 4px 16px rgb(25 53 41 / 14%)!important}

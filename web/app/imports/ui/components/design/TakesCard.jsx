@@ -31,9 +31,9 @@ function Choice({ choice, busy, phone, onPick, onMore, onDrop, onLook }) {
   useEffect(() => { if (on) onLook(on) }, [on?.key, phase]) // eslint-disable-line react-hooks/exhaustive-deps
   // the small map would lie over the last of them: it is put away while there is something to choose
   useEffect(() => {
-    const canvas = document.querySelector('#slateCanvas')
-    canvas?.setAttribute('data-choosing', '')
-    return () => canvas?.removeAttribute('data-choosing')
+    const marked = [document.querySelector('#slateCanvas'), document.body]
+    for (const one of marked) one?.setAttribute('data-choosing', '')
+    return () => { for (const one of marked) one?.removeAttribute('data-choosing') }
   }, [])
   if (phase === 'finishing') return null
   const many = source !== 'keep' && items.length > 1

@@ -22,6 +22,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **Opening a slate takes the browser less work.** Since 2.72.0 it spent twice the time on styles while a slate was drawn, for rules only
+  a page of a design needs. A slate without one no longer pays for them.
 - **Agents paused on a slate stay paused for imports and settings too.** A Mermaid or draw.io diagram, a background or a line color from an
   agent now waits as its other edits do. On a slate where agents suggest, an import is a suggestion you keep or discard. A diagram your
   repository keeps up to date on your own slate still updates by itself.
