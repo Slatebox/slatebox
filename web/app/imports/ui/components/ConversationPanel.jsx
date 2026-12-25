@@ -9,7 +9,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import CloseIcon from '@mui/icons-material/Close'
-import { newestTop } from '../common/newestTurn.mjs'
+import { newestTop, paysHere } from '../common/newestTurn.mjs'
 import { BeforeChange, glide, glideOn, letGo, placesOf } from '../common/glide.mjs'
 import { useSetAtom } from 'jotai'
 import { conversationArrival, conversationIntroSlot } from '../jotai/atoms'
@@ -154,6 +154,14 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
   // A builder slate's first words (BuildBar) are drawn here, under the heading, rather than over the canvas.
   const setIntroSlot = useSetAtom(conversationIntroSlot)
   useLayoutEffect(() => { setArrival(arrival => arrivalShown(arrival, performance.now())) }, [])
+  // A refusal's second way on comes a moment later, once this person's meter is read: the buttons stay in sight as they come.
+  useEffect(() => {
+    const el = history.current
+    if (anchor !== 'bottom' || !el || typeof ResizeObserver === 'undefined') return undefined
+    const watch = new ResizeObserver(() => { if (paysHere(el)) el.scrollTop = el.scrollHeight })
+    for (const one of [el, el.firstElementChild]) watch.observe(one)
+    return () => watch.disconnect()
+  }, [anchor])
   // The newest of the conversation is at its foot, just above the message box: keep it in sight
   // as the conversation grows (and leave alone someone reading further up while nothing is added).
   const follow = () => {
@@ -205,14 +213,19 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
       <Typography component={headingLevel} variant="h6" tabIndex={inline ? -1 : undefined} data-conversation-title={inline ? '' : undefined} sx={inline ? {outline:'none'} : undefined}>{title}</Typography>
       <Tooltip title="Close"><IconButton aria-label="Close conversation" onClick={close} sx={{mr:-1}}><CloseIcon /></IconButton></Tooltip>
     </Box>
-    <Box ref={setIntroSlot} data-conversation-intro="" sx={{flex:'none',px:2.5,'&:empty':{display:'none'}}} />
+    {/* Under the canvas the first words give their room to the talk once the person has said something (2026-12-24: on a
+        phone they left it 117px). They stay in the Builder sheet. */}
+    <Box ref={setIntroSlot} data-conversation-intro="" sx={{flex:'none',px:2.5,'&:empty':{display:'none'},
+      [under]:{'&:has(~ [data-conversation-history] [data-chat-turn="you"])':{display:'none'}}}} />
     {/* On a short screen the message box and its Keep and Discard come first; the conversation has what is left. */}
     {/* A column, so a short conversation can sit at its foot (an auto top margin, which never hides what overflows). */}
     {/* Under the canvas it grows from nothing (flexBasis 0) down to its floor: with a long preview listed, a content-sized
         history out-shrank the message box, which kept 55px and hid Keep changes behind the bar (PROD launch walk
         2026-12-07, 390x844, the welcome's mind map). Now the box keeps its reason and Keep and Discard in sight. */}
+    {/* A refusal that asks for Pro or a balance is as tall as it needs to be there, up to the panel's own height. */}
     <Box ref={history} data-conversation-history={anchor} sx={{flex:'1 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',px:2.5,
-      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:steady ? 0 : UNDER_CANVAS_HISTORY_MIN,flexBasis:0},...(checking && !inline && {[under]:{minHeight:UNDER_CANVAS_CHECK_HISTORY_MIN,flexBasis:0}}),[short]:{flexBasis:0,minHeight:0}}}>
+      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:steady ? 0 : UNDER_CANVAS_HISTORY_MIN,flexBasis:0},...(checking && !inline && {[under]:{minHeight:UNDER_CANVAS_CHECK_HISTORY_MIN,flexBasis:0}}),[short]:{flexBasis:0,minHeight:0},
+      '&:has([data-inline-pay])':inline ? {} : {[under]:{flexBasis:'auto',flexShrink:1000}}}}>
       <Box ref={turns} sx={{ mt: anchor === 'bottom' ? 'auto' : 0, flex: 'none', minWidth: 0 }}>{designHere() ? <BeforeChange read={() => placesOf(turns.current)} keep={(places) => { stood.current = places }}>{children}</BeforeChange> : children}</Box>
     </Box>
     {composer && <Box data-conversation-composer="" data-steady={steady ? '' : undefined} sx={{flex:'none',borderTop:1,borderColor:'divider',px:2.5,pt:1.5,pb:'max(12px, env(safe-area-inset-bottom))',[wide]:{pb:2},

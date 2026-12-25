@@ -167,7 +167,8 @@ test('a reply with something to choose from opens at the choices, and at its que
   const withChoices = (clientHeight, top, height) => {
     const el = history(clientHeight, [['slatebox', 0, 280], ['you', 300, 40], ['slatebox', 350, 500]])
     const last = el.querySelectorAll()[2]
-    last.querySelector = () => ({ getBoundingClientRect: () => ({ top, height }) })
+    // (the choices alone: buttons for Pro or a balance are asked for by another name)
+    last.querySelector = (selector) => (selector.includes('data-turn-choices') ? { getBoundingClientRect: () => ({ top, height }) } : null)
     return newestTop(el)
   }
   // a phone: two rows of pictures at 460, 180px high, end at the foot of the 190px in sight
