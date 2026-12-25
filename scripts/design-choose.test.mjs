@@ -61,7 +61,7 @@ test('each design is shown as it lands, side by side; a stranger says what each 
   assert.equal(now.takes.length, 3)
   assert.deepEqual(now.takes.map(({ n }) => n), [1, 2, 3])
   assert.equal(new Set(now.takes.map(({ name }) => name)).size, 3)
-  assert.equal(now.takes[0].name, 'Letters', 'the one of type alone needs no drawing, so it is there first')
+  assert.equal(now.takes[0].name, 'Big letters', 'the one of type alone needs no drawing, so it is there first')
   const boxes = now.takes.map(({ canvas }) => canvas.design)
   assert.ok(boxes[1].x > boxes[0].x + boxes[0].width && boxes[2].x > boxes[1].x + boxes[1].width && boxes[0].y === boxes[1].y)
   assert.equal(new Set(now.takes.flatMap(({ canvas }) => canvas.nodes.map((node) => node.options.id))).size, now.takes.flatMap(({ canvas }) => canvas.nodes).length, 'no two share a note')
@@ -167,7 +167,7 @@ test('three more start from the same request, away from the ideas they had', asy
 
 test('names a person can say', () => {
   assert.deepEqual(['A crescent croissant over dark roofs', 'Three loaves behind an oven window', 'A record, very large', 'The top of a pumpkin', 'Nine records', 'A sprig of apple blossom'].map(drawnThing), ['Croissant', 'Loaves', 'Record', 'Pumpkin', 'Records', 'Blossom'])
-  assert.deepEqual(takeName({ move: 'type', page: '#c8372d' }), { name: 'Letters', also: ['red'] })
+  assert.deepEqual(takeName({ move: 'type', page: '#c8372d' }), { name: 'Big letters', also: ['letters', 'big letter', 'red'] })
   assert.equal(takeName({ move: 'swap', says: 'A bird', page: '#1f3d2b' }, ['Bird']).name, 'Dark green bird')
 })
 

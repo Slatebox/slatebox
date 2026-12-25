@@ -65,8 +65,20 @@ it should read; when there is nothing else to put on the page, their whole sente
 ### What comes out
 
 `checkWords` answers `{ words, wrong, soft, left, say }`. Each word has a `kind` (`headline`, `about`, `fact`, `item`, `heading`, `from`,
-`ours`; `kinds.mjs`): lines of one kind belong together and get one size. `say` is what the reply adds about the words, or empty:
+`ours`; `kinds.mjs`): lines of one kind belong together and get one size. On a page that is there to be answered (lost, for sale, a job, a list
+to sign) the line that says how is marked `answer`. `say` is what the reply adds about the words, or empty:
 "I wrote mom's and January."
+
+### How large a line is
+
+`layout.mjs` sets sizes by what a line is for, whatever level the model gave it:
+
+- when, where, for how much and how to reach somebody is never smaller than a line that says who or what
+- the way to answer is the largest line but the headline. An invitation is about its day: there the reply is as large as the other facts
+- on a sheet of Letter or larger nothing is under 14 points. A list of more than eleven lines is read up close and may be smaller
+
+Where it does not fit, the headline gives way first, then the lines that say who or what. No line is dropped. `scripts/design-line-sizes.test.mjs`
+holds this on over 270 whole requests.
 
 ### Three to choose from, whatever happens
 
@@ -87,7 +99,9 @@ answer together. After 30 seconds nothing is asked for again; ours takes the pla
 A design about one real thing or being (a lost cat, a house for sale, a memorial, a missing bike) begins with a large empty place for its
 photo, and nothing is drawn: a drawing would be of some other cat. The second is type alone, the third has the place elsewhere. When
 they ask for the place, all three have it. `photo-place.mjs` finds both kinds by their words and lays them out. On the slate the
-place is a note of the page (slot `picture`) that says "Put your photo here"; a photo put there takes the words away.
+place is a note of the page (slot `picture`) that says "Put your photo here"; a photo put there takes the words away. The words are for whoever
+edits the page: they are in no file, print or published copy (`empty-place.mjs`), and the bar over the place has **Add photo**. The three are called by
+what differs: Photo on top, Big letters, Photo below.
 
 `measure.mjs` checks every version: numbers and exact words are there and none was added, words are inside the page, large enough, clear of
 each other and readable on what is really behind them. A version that fails is never shown. `hardToSee` measures how much of the drawing can't be told from what is behind it (black on

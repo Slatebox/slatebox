@@ -1,13 +1,27 @@
 // Which lines of a design belong together, so that the layout can give them one size: a cat's name, its coat and its paws; the
 // day, the place and the number to call; the dishes of a menu, and the headings over them. Every word gets a `kind`: headline,
-// about, fact (when, where, how to reply), item, heading, from (who it is from) or ours. Read from the lines and the request,
-// never from the model. Pure.
+// about, fact (when, where, how to reply), item, heading, from (who it is from) or ours. On a page that is there to be answered
+// (lost, for sale, sign up) the line that says how is marked `answer`. Read from the lines and the request, never from the model. Pure.
+import { CONTACT } from '../../imports/api/common/design/facts.mjs'
 import { monthsIn, weekdaysIn } from './given.mjs'
+import { aboutOne } from './photo-place.mjs'
 import { fold, isNamed } from './spelling.mjs'
 
 const PRICE = /(?:[$€£¥]\s?\d|(?:^|\s)\d{1,3}(?:[.,]\d\d)?\s?(?:[$€£¥円]|$))/mu
 const FACT = /\d|@|\b(?:noon|midnight|weekends?|weekdays?|daily|today|tonight|tomorrow|call|text|email|rsvp|reply|book|our (?:house|place|home)|online)\b|\.[a-z]{2,}\b/iu
 const PLACE = /\b(?:street|st|road|rd|avenue|ave|lane|ln|drive|boulevard|blvd|square|plaza|park|hall|library|church|school|gym|cafeteria|room|center|centre|house|theater|theatre|museum|lighthouse|farm|barn|beach|club|hotel|market)\b\.?/iu
+// A page that is there to be answered: something lost, for sale or to let, a job, a list to sign. An invitation asks for a reply too, but it is
+// about its day: there the reply is as large as the other facts, and no larger.
+const ASKS_ANSWER = /\b(?:sign(?:ing)?[ -]?ups?|register|registration|enroll|hiring|help wanted|wanted|apply (?:now|by|at|to|online)|looking for (?:an?|two|three|new|some)\b|volunteers? (?:needed|wanted)|for (?:sale|rent|lease)|adopt|adoption)\b/iu
+const REMEMBERS = /\b(?:in (?:loving )?memory|memorial|funeral|obituary|rest in peace|in memoriam|celebration of life|en memoria)\b/iu
+const ANSWER_LINE = /^(?:please )?(?:sign[ -]?up|register|enroll|apply|rsvp|reply|call|text|phone|ring|e-?mail|write|contact)\b(?! (?:at|from|by) \d)/iu
+const isAnswered = (design) => !REMEMBERS.test(design.words ?? '') && (ASKS_ANSWER.test(design.words ?? '') || aboutOne(design))
+/** The lines that say how to answer: with a number or an address when there is one, else the ones that ask for it. */
+function answersOf(words, design) {
+  if (!isAnswered(design)) return new Set()
+  const rest = words.filter(({ kind }) => kind === 'fact'), reached = rest.filter(({ text }) => CONTACT.test(text))
+  return new Set((reached.length ? reached : rest.filter(({ text }) => ANSWER_LINE.test(text))).map(({ n }) => n))
+}
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const spaced = (text) => fold(text).replace(/\s+/g, ' ').trim()
 
@@ -37,5 +51,6 @@ export function withKinds(words, design) {
     if (last && spaced(last) === said && (isNamed(text, design) || last.split(/\s+/).every((word) => /^(?:[\p{Lu}&]|(?:and|of|the)$)/u.test(word)))) return 'from'
     return 'about'
   }
-  return words.map((word) => ({ ...word, kind: word.level === 'headline' ? 'headline' : kindOf(word) }))
+  const known = words.map(({ answer: _was, ...word }) => ({ ...word, kind: word.level === 'headline' ? 'headline' : kindOf(word) })), answers = answersOf(known, design)
+  return known.map((word) => (answers.has(word.n) ? { ...word, answer: true } : word))
 }

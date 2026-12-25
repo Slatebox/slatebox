@@ -40,16 +40,16 @@ const SAID = [
 /** What stands in the place until a photo does. */
 export const placeWords = (design) => SAID.find(([is]) => is.test(design.words))?.[1] ?? 'Put your photo here'
 
-/** Where the place stands, the n-th way: { box: hundredths of the page, zone: what is left for the words, as margins }. */
+/** Where the place stands, the n-th way: { name: what the design is called by, box: hundredths of the page, zone: what is left for the words, as margins }. */
 function room(design, n, many) {
-  const safe = safeOf(design), wide = design.page.width / design.page.height, share = many ? 44 : 54
-  const beside = (left) => { const w = wide > 2.2 ? 30 : many ? 40 : 46; return { box: { left: left ? 0 : 100 - w, top: 0, width: w, height: 100 }, zone: { ...safe, [left ? 'left' : 'right']: w + 3 } } }
+  const safe = safeOf(design), wide = design.page.width / design.page.height, share = many ? 38 : 54
+  const beside = (left) => { const w = wide > 2.2 ? 30 : many ? 40 : 46; return { name: `Photo on the ${left ? 'left' : 'right'}`, box: { left: left ? 0 : 100 - w, top: 0, width: w, height: 100 }, zone: { ...safe, [left ? 'left' : 'right']: w + 3 } } }
   if (wide > 1.15) return beside(n % 2 === 1)
   // a story's foot is under the phone's own buttons: a photo may be there, words may not
-  const foot = design.id === 'story' ? 22 : safe.bottom, on = { box: { left: 0, top: 0, width: 100, height: design.id === 'story' ? 46 : share }, zone: { ...safe, top: (design.id === 'story' ? 46 : share) + 4, bottom: foot } }
-  const under = { box: { left: 0, top: 100 - share, width: 100, height: share }, zone: { ...safe, bottom: share + 4 } }
+  const foot = design.id === 'story' ? 22 : safe.bottom, on = { name: 'Photo on top', box: { left: 0, top: 0, width: 100, height: design.id === 'story' ? 46 : share }, zone: { ...safe, top: (design.id === 'story' ? 46 : share) + 4, bottom: foot } }
+  const under = { name: 'Photo below', box: { left: 0, top: 100 - share, width: 100, height: share }, zone: { ...safe, bottom: share + 4 } }
   // the third: within the page's margins, the words above it
-  const within = { box: { left: safe.left, top: 100 - share - safe.top, width: 100 - safe.left - safe.right, height: share }, zone: { ...safe, bottom: share + safe.top + 4 } }
+  const high = many ? 34 : 46, within = { name: 'Photo in a frame', box: { left: safe.left, top: 100 - high - safe.top, width: 100 - safe.left - safe.right, height: high }, zone: { ...safe, bottom: high + safe.top + 4 } }
   return [on, under, design.id === 'story' ? on : within][n % 3]
 }
 
@@ -58,12 +58,12 @@ function room(design, n, many) {
  * thing: the place, then type alone, then the place another way; when they asked for the place, it is on all of them.
  */
 export function photoIdeas(ideas, design, words, { count = 3, asked = false } = {}) {
-  const many = words.length > 5 || words.reduce((sum, { text }) => sum + text.length, 0) > 170
+  const many = words.length > 5 || words.some(({ text }) => text.length > 60) || words.reduce((sum, { text }) => sum + text.length, 0) > 170
   const type = ideas.find((idea) => idea.move === 'type') ?? ideas[0], others = ideas.filter((idea) => idea !== type), pages = []
   const place = (from, n) => {
     const at = room(design, n, many), colors = otherColors(from.colors, pages)
     pages.push(colors.page)
-    return { ...from, move: 'type', idea: 'A large place for their own photo, and the words beside it.', picture: '', touch: '', empty: '', places: new Map(), colors, zone: at.zone, photo: { ...at.box, says: placeWords(design) } }
+    return { ...from, move: 'type', idea: 'A large place for their own photo, and the words beside it.', picture: '', touch: '', empty: '', places: new Map(), colors, zone: at.zone, photo: { ...at.box, name: at.name, says: placeWords(design) } }
   }
   if (count === 1) return [place(type, 0)]
   const first = place(others[0] ?? type, 0)

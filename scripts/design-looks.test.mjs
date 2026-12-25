@@ -70,7 +70,7 @@ test('whatever happens to the drawings there are three to choose from, and the f
   for (const [name, draw] of [['always cut', () => CUT], ['letters in both', () => letters], ['no connection', () => ({ abort: true, failure: 'busy' })], ['one of the two', (info) => (/oven/.test(info.known.picture) ? CUT : undefined)]]) {
     const made = await choose('bakery', { draw })
     three(made, name)
-    assert.equal(made.takes[0].take.name, 'Letters', name)
+    assert.equal(made.takes[0].take.name, 'Big letters', name)
   }
 })
 
@@ -163,7 +163,7 @@ test('its first design is a large empty place for their photo, no drawing stands
     const at = design(CAT.ask, page)
     const made = await choose('bakery', { idea: () => tool('design_ideas', { question: '', words: CAT.words, ideas: answers.IDEAS.bakery }) }, { at })
     three(made, JSON.stringify(page))
-    assert.equal(made.takes[0].take.name, 'Photo')
+    assert.equal(made.takes[0].take.name, page?.width > page?.height ? 'Photo on the right' : 'Photo on top')
     assert.ok(!made.model.count.draw && !made.model.count.seen)
     assert.equal(made.model.sent[0].info.known.photoPlace, true, 'the model is told')
     const { notes } = made.takes[0], [paper, place] = notes, words = notes.slice(2)

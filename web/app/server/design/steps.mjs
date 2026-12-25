@@ -77,7 +77,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
     shown += 1
     const n = shown
     version.n = n
-    if (stage === 'take') { version.name = takeName({ move: version.idea.photo ? 'photo' : version.idea.move, says: version.idea.photo ? 'Photo' : version.drawing?.says, page: version.made.colors.page }, names); names.push(version.name.name) }
+    if (stage === 'take') { version.name = takeName({ move: version.idea.photo ? 'photo' : version.idea.move, photo: version.idea.photo?.name, says: version.drawing?.says, page: version.made.colors.page }, names); names.push(version.name.name) }
     await deps.publish?.({ n, stage, ...(stage === 'take' && { take: version.name }), notes: version.made.notes, words: version.words, idea: version.idea, left: missing, ...(saying && { say: saying }) })
   }
 

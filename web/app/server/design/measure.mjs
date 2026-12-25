@@ -90,7 +90,7 @@ export function faultsOf(made, { idea, words, design, bare = null, covered = nul
   const inside = { x: safe.x, y: safe.y, w: safe.r - safe.x, h: safe.b - safe.y }
   for (const item of items) {
     if (!holds(inside, item.ink, 2)) add('fit', item.n, 'these words are too near the edge of the page', true)
-    if (item.size < smallest(design).least - 0.1) add('small', item.n, 'these words are too small to read', true)
+    if (item.size < (made.set.least ?? smallest(design).least) - 0.1) add('small', item.n, 'these words are too small to read', true)
   }
   items.forEach((a, i) => items.slice(0, i).forEach((b) => {
     if (a.ink.x < b.ink.x + b.ink.w && b.ink.x < a.ink.x + a.ink.w && a.ink.y < b.ink.y + b.ink.h && b.ink.y < a.ink.y + a.ink.h) add('meet', a.n, 'two pieces of words run into each other', true)
