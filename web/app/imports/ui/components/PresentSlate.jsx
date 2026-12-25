@@ -478,8 +478,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           const savedStyled = !saved?.presentation?.automatic ? styledDeckOf(saved?.presentation) : null
           let deck = savedStyled ? savedStyled.viewpoints : saved?.presentation?.viewpoints && !saved.presentation.automatic
             ? playDeck(saved.presentation.viewpoints, preziData, scenes) : []
-          // Steps kept without a look: with 3D on their words stand over the live canvas (liveDeckLook), so they go without one.
-          const lookOf = (steps) => (localLook && steps.length && solidsHere() ? stageLook(slate, steps)?.look ?? null : lookOn(slate, localLook, steps))
+          // Steps kept without a look (a talk of a note or two keeps its own): with 3D on their words stand over the live canvas (liveDeckLook), so they go without one.
+          const lookOf = (steps) => (localLook && !smallStage && steps.length && solidsHere() ? stageLook(slate, steps)?.look ?? null : lookOn(slate, localLook, steps))
           let look = savedStyled?.look ?? lookOf(deck)
           let name = deck.length ? saved.presentation.name || fallback.name : fallback.name
           let unplanned = null // the kept deck of a person whose slate no agent planned
