@@ -39,7 +39,7 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
 import { ArchiveError } from './archive.mjs'
-import { addressQuery } from './invite.mjs'
+import { addressQuery, isOwnAccount } from './invite.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
 import { leftOut, listedFields, listedSlate } from './fields.mjs'
@@ -52,6 +52,9 @@ import { contentHash as libraryContentHash } from '../library/snapshot.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const PENDING_DAYS = 14
+
+// How long an accept that stopped halfway keeps others from taking the same seat.
+const SEAT_HELD_MS = 60_000
 
 export class ImportError extends Error {
   constructor(status, code, message) {
@@ -923,10 +926,39 @@ export function createTeamImporter({
     return { importId, state: 'confirmed', teamId: orgId, invited, library }
   }
 
+  // A seat is handed over only while nobody else can miss it: its row is no account of its own (isOwnAccount) and owns no
+  // slate the import did not write. In any doubt nothing changes. Throws; asked before anything of the hand-over is written.
+  const seatKept = () => new ImportError(409, 'seat_in_use', "Nothing was changed: the place this invitation is for is in use by someone's account here. Ask the person who invited you.")
+  async function refuseSeatInUse(importId, from) {
+    const seat = await db.users.findOne({ _id: from, teamImportId: importId })
+    if (!seat) throw new ImportError(404, 'invitation_invalid', 'This invitation is used, expired or not valid.')
+    if (isOwnAccount(seat)) throw seatKept()
+    if (await db.slates.findOne({ userId: from, teamImportId: { $ne: importId } }, { projection: { _id: 1 } })) throw seatKept()
+    return seat
+  }
+
+  // Takes the seat for one hand-over: only while its addresses and ways to sign in are still the ones just looked at, and
+  // nobody else is taking it. From here on nobody can claim it: its address and the link of its enrollment email go.
+  // One that stopped halfway can be taken again after SEAT_HELD_MS.
+  async function holdSeat(importId, from) {
+    const seat = await refuseSeatInUse(importId, from)
+    const same = (field) => (seat[field] === undefined ? { $exists: false } : { $eq: seat[field] })
+    const held = await db.users.updateOne(
+      { _id: from, teamImportId: importId, emails: same('emails'), services: same('services'), $or: [{ 'importPlaceholder.takenAt': { $exists: false } }, { 'importPlaceholder.takenAt': { $lt: new Date(now() - SEAT_HELD_MS) } }] },
+      { $set: { emails: [], 'importPlaceholder.takenAt': new Date(now()) }, $unset: { 'services.password.enroll': '' } }
+    )
+    if (held.matchedCount) return
+    if (isOwnAccount(await db.users.findOne({ _id: from }))) throw seatKept()
+    throw new ImportError(409, 'seat_being_taken', 'This invitation is being accepted right now. Reload the page; if you are not in the team then, accept again in a minute.')
+  }
+
   // Everything the import wrote that names placeholder `from` names `to` instead, and the
   // placeholder goes. Its roles go to `to` only when keepRoles (the mover of a new team);
-  // someone already in the team keeps their own.
-  async function takeSeat(importId, from, to, { keepRoles }) {
+  // someone already in the team keeps their own. before(): run once the seat is held, before anything is handed over.
+  async function takeSeat(importId, from, to, { keepRoles, before = async () => {} }) {
+    await holdSeat(importId, from)
+    // before the seat is theirs, so the names that come with the seat stay
+    await before()
     for (const name of ['slates', 'snapshots', 'presentations', 'presentationChats', 'slateAccess'])
       await db[name].updateMany({ teamImportId: importId, userId: from }, { $set: { userId: to } })
     // a slate's link rows are its owner's: they follow the slate
@@ -1054,9 +1086,8 @@ export function createTeamImporter({
     const user = await db.users.findOne({ _id: userId })
     if (!user || user.isAnonymous) throw new ImportError(403, 'forbidden', 'Sign in to accept.')
     if (user.orgId && user.orgId !== team) throw new ImportError(409, 'in_another_team', 'You are in another team on this server. Leave it first, then open the invitation again.')
-    // before the seat is theirs, so the names that come with the seat stay
-    if (!user.orgId) await joining(userId, team)
-    await takeSeat(importId, placeholder._id, userId, { keepRoles: !user.orgId })
+    await refuseSeatInUse(importId, placeholder._id)
+    await takeSeat(importId, placeholder._id, userId, { keepRoles: !user.orgId, before: async () => { if (!user.orgId) await joining(userId, team) } })
     if (!user.orgId) await db.users.updateOne({ _id: userId }, { $set: { orgId: team } })
     const email = placeholder.importPlaceholder.email
     await db.imports.updateOne({ _id: importId }, { $set: { updatedAt: new Date(now()), 'invited.asked': (record.invited?.asked || []).filter((other) => other !== email), 'invited.joined': [...new Set([...(record.invited?.joined || []), email])] } })

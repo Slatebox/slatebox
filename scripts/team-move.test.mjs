@@ -641,6 +641,140 @@ test('invitations later: the mover invites everyone not invited yet; an existing
   assert.deepEqual(sent.enrollments, ['carol@acme.test'])
 })
 
+// Someone who claimed the account a move made for them owns it, whatever address they have later.
+async function movedBob({ joining } = {}) {
+  const self = selfHosted()
+  const { sky, sent, transfer: usual } = cloudWithMail()
+  let transfer = usual
+  if (joining) {
+    const invite = createPlaceholderInvite({
+      users: sky.db.users,
+      mailAvailable: () => true,
+      sendEnrollment: async (userId, email) => sent.enrollments.push(email),
+      askToJoin: async ({ email, token, account }) => sent.asked.push({ email, token, account: account._id }),
+    })
+    transfer = sky.transfer({ importer: sky.importer({ invite, hashToken: hashJoinToken, joining: (...args) => joining(sky, ...args) }) })
+  }
+  sky.db.users.rows.delete(sky.bob)
+  const { result } = await move(sky, sky.alice, await exportTeam(self, self.alice), { transfer })
+  await transfer.confirmMove(sky.alice, result.importId)
+  const seat = sky.db.users.docs().find((user) => user.importPlaceholder?.email === 'bob@acme.test')
+  // another account here that has bob's old address
+  const other = id17('w', 1)
+  const newAccount = () => sky.put({ users: [{ _id: other, emails: [{ address: 'bob@acme.test', verified: true }], profile: { firstName: 'Someone', lastName: 'Else' } }] })
+  const everything = () => JSON.stringify(['users', 'slates', 'snapshots', 'presentations', 'slateAccess', 'comments', 'permissions', 'libraryItems'].map((name) => sky.db[name].docs()))
+  return { sky, sent, transfer, importId: result.importId, seat, other, newAccount, everything }
+}
+
+test('someone who claimed their account keeps it and their slates when their old address becomes someone else\'s and the mover invites the rest', async () => {
+  const { sky, sent, transfer, importId, seat, newAccount, everything } = await movedBob()
+  await transfer.inviteMoved(sky.alice, importId)
+  assert.deepEqual(sent.enrollments, ['bob@acme.test'])
+  await sky.db.users.updateOne({ _id: seat._id }, { $set: { emails: [{ address: 'bob@new.test', verified: true }], 'services.password': { bcrypt: 'his own' } } })
+  newAccount()
+  const before = everything()
+  const again = await transfer.inviteMoved(sky.alice, importId)
+  assert.deepEqual(again.now, { sent: 0, needsConsent: [], mailDisabled: 0, unverified: [] })
+  assert.equal((await transfer.inviteMoved(sky.alice, importId, { email: 'bob@acme.test' })).outcome, 'already_invited')
+  assert.deepEqual(sent.asked, [], 'nobody is asked to take their place')
+  assert.equal(everything(), before)
+})
+
+test('an invitation to join never takes a place that is an account of its own by now, and nothing changes', async () => {
+  const ways = {
+    'an address confirmed': { emails: [{ address: 'bob@new.test', verified: true }] },
+    'a password, the new address not confirmed yet': { emails: [{ address: 'bob@new.test', verified: false }], 'services.password': { bcrypt: 'his own' } },
+    'a newer password': { 'services.password': { argon2: 'his own' } },
+    'Google': { 'services.google': { id: 'g1' } },
+    'a company sign-in': { 'services.sso': { sub: 's1' } },
+    'an open session': { 'services.resume': { loginTokens: [{ hashedToken: 't1' }] } },
+  }
+  for (const [way, own] of Object.entries(ways)) {
+    const { sky, sent, transfer, importId, seat, other, newAccount, everything } = await movedBob()
+    newAccount()
+    await transfer.inviteMoved(sky.alice, importId)
+    await sky.db.users.updateOne({ _id: seat._id }, { $set: own })
+    const before = everything()
+    await assert.rejects(transfer.joinMoved(other, sent.asked[0].token), { status: 409, code: 'seat_in_use', message: /^Nothing was changed/ }, way)
+    assert.equal(everything(), before, way)
+    assert.deepEqual(sky.joined, [], `${way}: refused before the other person starts to join`)
+  }
+})
+
+test('handing over a place looks once more itself: one claimed in the meantime stays, however it was claimed', async () => {
+  const claims = {
+    'an address and a password': { emails: [{ address: 'bob@new.test', verified: true }], 'services.password': { bcrypt: 'his own' } },
+    'Google': { 'services.google': { id: 'g1' } },
+    'an open session': { 'services.resume': { loginTokens: [{ hashedToken: 't1' }] } },
+    'an address alone': { emails: [{ address: 'bob@new.test', verified: true }] },
+  }
+  // the accept looks for a slate of its own twice, each time right after it read the account: when it starts, and when it takes the place
+  for (const look of [1, 2]) for (const [way, own] of Object.entries(claims)) {
+    const { sky, sent, transfer, importId, seat, other, newAccount, everything } = await movedBob()
+    newAccount()
+    await transfer.inviteMoved(sky.alice, importId)
+    const { findOne } = sky.db.slates
+    let looks = 0
+    let before
+    sky.db.slates.findOne = async (...args) => {
+      if (++looks === look) { await sky.db.users.updateOne({ _id: seat._id }, { $set: own }); before = everything() }
+      return findOne(...args)
+    }
+    await assert.rejects(transfer.joinMoved(other, sent.asked[0].token), { status: 409, code: 'seat_in_use' }, `${way}, look ${look}`)
+    assert.ok(before, `${way}, look ${look}: claimed in between`)
+    assert.equal(everything(), before, `${way}, look ${look}`)
+    assert.deepEqual(sky.joined, [], 'the other person never starts to join')
+  }
+})
+
+test('one invitation accepted twice at once: the second is told to reload, and the person has the place with its role; one that stopped halfway can be accepted again', async () => {
+  let second
+  const { sky, sent, transfer, importId, seat, other, newAccount } = await movedBob({
+    joining: async () => { if (!second) { second = 'asked'; second = await transfer.joinMoved(other, sent.asked[0].token).then(() => 'done', (error) => error.code) } },
+  })
+  newAccount()
+  await transfer.inviteMoved(sky.alice, importId)
+  const { token } = sent.asked[0]
+  await transfer.joinMoved(other, token)
+  assert.equal(second, 'seat_being_taken')
+  const theirs = () => [sky.db.slates.docs().find((slate) => slate.options.name === 'Notes').userId, sky.db.permissions.docs().filter((row) => row.userId === other).map((row) => row.claimId)]
+  assert.deepEqual(theirs(), [other, ['canViewUsers']])
+  assert.equal(await sky.db.users.findOne({ _id: seat._id }), null)
+  await assert.rejects(transfer.joinMoved(other, token), { status: 404, code: 'invitation_invalid' })
+
+  const half = await movedBob({ joining: async () => { if (!half.stopped) { half.stopped = true; throw new Error('stopped') } } })
+  half.newAccount()
+  await half.transfer.inviteMoved(half.sky.alice, half.importId)
+  const again = () => half.transfer.joinMoved(half.other, half.sent.asked[0].token)
+  await assert.rejects(again(), /stopped/)
+  await assert.rejects(again(), { code: 'seat_being_taken' })
+  await half.sky.db.users.updateOne({ _id: half.seat._id }, { $set: { 'importPlaceholder.takenAt': new Date(Date.now() - 61_000) } })
+  await again()
+  assert.equal(half.sky.db.slates.docs().find((slate) => slate.options.name === 'Notes').userId, half.other)
+})
+
+test('a place that owns a slate the move did not bring is not handed over', async () => {
+  const { sky, sent, transfer, importId, seat, other, newAccount, everything } = await movedBob()
+  newAccount()
+  await transfer.inviteMoved(sky.alice, importId)
+  await sky.db.slates.insertOne({ _id: 'laterSlate', shareId: 'later00001', userId: seat._id, orgId: seat.orgId, options: { name: 'Made later' }, nodes: [] })
+  const before = everything()
+  await assert.rejects(transfer.joinMoved(other, sent.asked[0].token), { status: 409, code: 'seat_in_use' })
+  assert.equal(everything(), before)
+})
+
+test('a place nobody claimed is handed over as before, also when an enrollment email went out for it', async () => {
+  for (const enrolled of [false, true]) {
+    const { sky, sent, transfer, importId, seat, other, newAccount } = await movedBob()
+    newAccount()
+    await transfer.inviteMoved(sky.alice, importId)
+    if (enrolled) await sky.db.users.updateOne({ _id: seat._id }, { $set: { emails: [{ address: 'bob@acme.test', verified: false }], 'services.password': { enroll: { token: 'e1' } } } })
+    await transfer.joinMoved(other, sent.asked[0].token)
+    assert.equal(await sky.db.users.findOne({ _id: seat._id }), null)
+    assert.equal(sky.db.slates.docs().find((slate) => slate.options.name === 'Notes').userId, other)
+  }
+})
+
 test('an existing account in another team is asked, but cannot join until it leaves that team', async () => {
   const self = selfHosted()
   const { sky, sent, transfer } = cloudWithMail()

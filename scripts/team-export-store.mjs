@@ -26,6 +26,7 @@ const clone = (value) => structuredClone(value)
 function test(have, want) {
   if (want && typeof want === 'object' && !Array.isArray(want) && !(want instanceof Date) && Object.keys(want).some((key) => key.startsWith('$'))) {
     return Object.entries(want).every(([op, arg]) => {
+      if (op === '$eq') return Array.isArray(have) && !Array.isArray(arg) ? have.some((item) => same(item, arg)) : same(have, arg)
       if (op === '$ne') return Array.isArray(have) ? !have.some((item) => same(item, arg)) : !(same(have, arg) || (arg === null && have === undefined))
       if (op === '$in') return arg.some((item) => (Array.isArray(have) ? have.some((h) => same(h, item)) : same(have, item) || (item === null && have === undefined)))
       if (op === '$exists') return (have !== undefined) === Boolean(arg)

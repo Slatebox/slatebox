@@ -20,12 +20,23 @@ export const hashJoinToken = (token) => createHash('sha256').update(String(token
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const addressQuery = (email) => ({ 'emails.address': { $regex: '^' + escapeRegex(email) + '$', $options: 'i' } })
 
+// Whether an imported person's row is an account of its own by now: an address was confirmed on it, or it can sign in (a
+// password, a passkey, Google, a company's sign-in, an open session). The enrollment email alone does not make it one.
+// user: the whole row, services included.
+const signsIn = (services) => Object.entries(services || {}).some(([name, kept]) => {
+  if (name === 'email') return false
+  if (name === 'password') return Boolean(kept?.bcrypt || kept?.argon2 || kept?.srp)
+  if (name === 'resume') return Boolean(kept?.loginTokens?.length)
+  return Boolean(kept)
+})
+export const isOwnAccount = (user) => (user?.emails || []).some((own) => own?.verified === true) || signsIn(user?.services)
+
 /**
  * users: the driver's users collection. mailAvailable() → boolean. sendEnrollment(userId, email).
  * askToJoin({ placeholder, account, email, token }) (optional): emails the account that already has
  * the address an invitation to join, with the link that carries token.
  * Returns invite(user, { confirmed }) → 'sent' | 'asked' | 'needs_consent' | 'unverified' |
- * 'mail_disabled' | 'already_invited'.
+ * 'mail_disabled' | 'already_invited' (also someone whose account is their own by now: isOwnAccount).
  */
 export function createPlaceholderInvite({ users, mailAvailable, sendEnrollment, askToJoin = null, now = Date.now, random = randomBytes }) {
   async function ask(user, account, email) {
@@ -40,6 +51,8 @@ export function createPlaceholderInvite({ users, mailAvailable, sendEnrollment, 
     return 'asked'
   }
   return async function invite(user, { confirmed = false } = {}) {
+    // an account of its own is nobody's seat any more, whatever its address is now
+    if (isOwnAccount(user)) return 'already_invited'
     const email = user?.importPlaceholder?.email
     if (!email) return 'needs_consent'
     if (user.importPlaceholder.emailVerified !== true && !confirmed) return 'unverified'
