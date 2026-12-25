@@ -113,6 +113,22 @@ test('words somebody gave a note the run changed stay', async () => {
   assert.equal(r.note('cache'), undefined)
 })
 
+// A note somebody locked and another somebody changed: both stay, and what the window counted before the press is what the
+// press takes back (the window asks the same undo, dry).
+test('a note somebody locked and another somebody changed both stay, and the window counted what the press takes back', async () => {
+  const r = await autoRun()
+  const plain = await r.w.service.undoPlan(r.ana, r.last._id)
+  r.w.slates.personEdit(r.mapId, [{ kind: 'update_nodes', target: { ids: [id('cache')] }, changes: { locked: true } }])
+  r.w.slates.personEdit(r.mapId, [{ kind: 'update_nodes', target: { ids: [id('api')] }, changes: { text: 'Payments API' } }])
+  assert.equal(r.nodes().find((n) => n.options.id === id('cache')).options.isLocked, true, 'locked')
+  const plan = await r.w.service.undoPlan(r.ana, r.last._id)
+  assert.deepEqual(plan.stays, [{ kind: 'changed', count: 2 }])
+  assert.deepEqual([plain.slates[0].added - plan.slates[0].added, plain.slates[0].changed - plan.slates[0].changed, plan.slates[0].removed], [1, 1, plain.slates[0].removed])
+  const done = await r.w.service.undoRun(r.ana, r.last._id)
+  assert.equal(done.left, 2, 'the press leaves the same two')
+  assert.deepEqual([Boolean(r.note('cache')), r.note('api').text, Boolean(r.note('web'))], [true, 'Payments API', true], 'they stay, the rest goes back')
+})
+
 // "Stop updating" makes a note a person's: from then on the undo of a run leaves it as it is, whether the run made it
 // (cache) or changed it (api), though nobody changed anything on it.
 for (const [what, key] of [['made', 'cache'], ['changed', 'api']]) {
