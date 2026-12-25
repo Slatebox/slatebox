@@ -50,6 +50,8 @@ export class FakeDocker {
     // Free KB on Docker's storage, as df in a one-off container reads it; null: the probe fails.
     this.dockerFreeKb = null
     this.platformName = 'Docker Engine - Community'
+    // The memory Docker has, in bytes (docker info); null: an answer without it.
+    this.memoryBytes = null
   }
 
   /** The `docker run --detach` calls that made the install's container (not the image probes). */
@@ -104,6 +106,7 @@ export class FakeDocker {
     if (verb === 'version') return ok(rest.includes('{{.Server.Arch}}') ? `${this.serverArch}\n` : '29.4.0\n')
     if (verb === 'compose') return fail("docker: 'compose' is not a docker command.")
     if (verb === 'info' && rest.includes('{{.DockerRootDir}}')) return ok('/var/lib/docker\n')
+    if (verb === 'info' && this.memoryBytes) return ok(`Ubuntu 24.04\tbuildbox\t${this.memoryBytes}\n`)
     if (verb === 'info') return ok({ colima: 'Ubuntu 24.04.1 LTS\tcolima\n', orbstack: 'OrbStack\torbstack\n', desktop: 'Docker Desktop\tdocker-desktop\n' }[this.provider] || 'Ubuntu 24.04\tbuildbox\n')
     if (verb === 'context' && rest[0] === 'inspect' && this.endpoint) return ok(`${this.endpoint}\n`)
     if (verb === 'context' && rest[0] === 'inspect') return ok(this.provider === 'colima' ? 'unix:///Users/me/.colima/default/docker.sock\n' : 'unix:///var/run/docker.sock\n')

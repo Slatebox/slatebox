@@ -100,6 +100,14 @@ export function dockerProvider({ os = '', name = '', endpoint = '' } = {}) {
 // Slatebox images exist for these processors (Docker's names).
 const ARCHES = ['amd64', 'arm64']
 export const MIN_DISK_GB = 5
+// Slatebox needs 2 GB of memory. A machine sold with 2 GB reports a little less, so the line is drawn below it.
+const LOW_MEMORY_GB = 1.75
+
+/** One sentence when the machine (or Docker's own, on a Mac) has too little memory; null when it has enough or cannot tell. */
+export function memoryWarning(host, gb) {
+  if (!(gb > 0) || gb >= LOW_MEMORY_GB) return null
+  return `${host.kind === 'local' ? `Docker on ${host.where}` : host.where} has ${Number(gb.toFixed(1))} GB of memory; Slatebox needs 2 GB, and with less it can be stopped while it starts.`
+}
 
 /** Free space, in GB, on the disk that holds path (or its nearest existing parent); null if it cannot be told. */
 export function freeGb(ctx, path) {
@@ -123,13 +131,13 @@ async function preflightLocal(ctx, host, probe = (_label, fn) => fn()) {
     if (version.code !== 0) {
       throw new InstallError(EXIT.PRECONDITION, `Docker is not running on this computer (${lastLine(version.stderr) || 'docker version failed'}). Start Docker Desktop, OrbStack, Colima (colima start), Podman or the Docker service, then run this again.`, { docker: 'stopped' })
     }
-    const info = await host.docker(['info', '--format', '{{.OperatingSystem}}\t{{.Name}}'])
-    const [os = '', name = ''] = info.code === 0 ? info.stdout.trim().split('\t') : []
+    const info = await host.docker(['info', '--format', '{{.OperatingSystem}}\t{{.Name}}\t{{.MemTotal}}'])
+    const [os = '', name = '', memory = ''] = info.code === 0 ? info.stdout.trim().split('\t') : []
     const context = await host.docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'])
     const runtime = dockerProvider({ os, name, endpoint: context.code === 0 ? context.stdout.trim() : String(ctx.env.DOCKER_HOST || '') })
     // What the install count's failure ping may say: the version (as major.minor, failure.mjs).
     ctx.installFacts = { ...ctx.installFacts, docker: version.stdout.trim() }
-    return { docker: version.stdout.trim(), runtime }
+    return { docker: version.stdout.trim(), runtime, memoryGb: Number(memory) / 1024 ** 3 || null }
   }, {
     done: found => `${found.docker}${found.runtime ? ` (${found.runtime})` : ''}`,
     failed: error => error.details?.docker === 'missing'
@@ -153,7 +161,7 @@ async function preflightLocal(ctx, host, probe = (_label, fn) => fn()) {
     return gb
   }, { done: gb => (gb === null ? 'free space unknown' : `${Math.floor(gb)} GB free in ~/.slatebox`), failed: error => ({ short: `${error.details.diskGb} GB free; needs ${MIN_DISK_GB} GB`, hint: 'Free some space, then press r to check again.' }) })
   // cron runs with PATH=/usr/bin:/bin; Docker Desktop and OrbStack live elsewhere.
-  return { docker: engine.docker, runtime: engine.runtime, arch: serverArch, docker_path: which('docker', ctx.env.PATH), aws_path: which('aws', ctx.env.PATH) }
+  return { docker: engine.docker, runtime: engine.runtime, memoryGb: engine.memoryGb, arch: serverArch, docker_path: which('docker', ctx.env.PATH), aws_path: which('aws', ctx.env.PATH) }
 }
 
 /**
@@ -282,6 +290,7 @@ async function preflightSsh(ctx, host, answers, publish = ports(answers).map(hos
       { needs: 'install-docker' })
   }
   const diskGb = Number(facts.disk_kb || 0) / 1024 / 1024
+  facts.memoryGb = Number(facts.mem_kb) / 1024 ** 2 || null
   if (facts.disk_kb && diskGb < MIN_DISK_GB) throw new InstallError(EXIT.PRECONDITION, `${host.where} has ${diskGb.toFixed(1)} GB free; Slatebox needs at least ${MIN_DISK_GB} GB.`)
   return facts
 }
@@ -768,6 +777,8 @@ async function applyOn(ctx, host, answers, { record, planOnly = false, imageRef,
     if (settings.unchecked.length) plan.notes.push(`Checked once the image is here: that it supports ${settings.unchecked.join(', ')}.`)
   }
   if (!nothing) {
+    const lowMemory = memoryWarning(host, facts.memoryGb)
+    if (lowMemory) plan.warnings.push(lowMemory)
     plan.files.push(
       { path: secretsPath, note: existing.files[SECRETS_FILE] ? 'kept; only changed keys are rewritten' : `new: SLATEBOX_KEY_ENCRYPTION_KEY${ctx.flags['new-encryption-key'] && existing.volume ? ' (a NEW key: keys saved with the old one become unreadable)' : ''} and any keys you referenced` },
       { path: join(host.dir, SETTINGS_FILE) },

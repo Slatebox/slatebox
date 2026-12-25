@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { QUESTIONS } from '../src/answers.mjs'
 import { EXIT } from '../src/errors.mjs'
 import { parseEnvFile } from '../src/secrets.mjs'
-import { dockerProvider } from '../src/targets/docker.mjs'
+import { dockerProvider, memoryWarning } from '../src/targets/docker.mjs'
 import { parse } from '../src/yaml.mjs'
 import { cli, FakeDocker, ID, sandbox } from './fakes.mjs'
 
@@ -300,6 +300,27 @@ test('the SSH target runs the same docker run on the server (under sudo when nee
   assert.ok(!commands.some(command => /docker compose/.test(command)), 'Compose is never run or asked about on the server')
   const record = parse(readFileSync(join(home, 'installs', 'slatebox', 'install.yaml'), 'utf8'))
   assert.equal(record.dockerRuntime.runs, 'docker run')
+})
+
+test('too little memory is one warning in the plan, never a refusal; 2 GB, and a size nobody can tell, say nothing', async () => {
+  const GB = 1024 ** 3
+  const planned = async memoryBytes => {
+    const { docker, home } = setup()
+    docker.memoryBytes = memoryBytes
+    const result = await cli(['install', ...BASE, '--yes', '--json'], { run: docker.run, home, io: { statfs: () => lots } })
+    assert.equal(result.code, 0, result.stderr)
+    assert.ok(docker.containers.get('slatebox').running, 'installed all the same')
+    return result.stdout.split('\n').filter(line => /"event":"plan"/.test(line)).flatMap(line => line.match(/[^"]* of memory; [^"]*/g) ?? [])
+  }
+  assert.deepEqual(await planned(1 * GB), ['Docker on this computer has 1 GB of memory; Slatebox needs 2 GB, and with less it can be stopped while it starts.'])
+  assert.equal((await planned(1.5 * GB)).length, 1)
+  // a machine sold with 2 GB, as Linux reports it
+  assert.deepEqual(await planned(1.9 * GB), [])
+  assert.deepEqual(await planned(undefined), [])
+  const server = { kind: 'ssh', where: 'root@203.0.113.5' }
+  assert.equal(memoryWarning(server, 0.97), 'root@203.0.113.5 has 1 GB of memory; Slatebox needs 2 GB, and with less it can be stopped while it starts.')
+  assert.equal(memoryWarning(server, null), null)
+  assert.equal(memoryWarning(server, NaN), null)
 })
 
 test('the files-only target still writes a Compose file (export only), in Compose env-file format', async () => {
