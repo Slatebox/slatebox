@@ -11,7 +11,6 @@ import { infographicsPath } from './components/library/gallery/infographics-path
 import { infographicsHiddenHere } from '../api/common/infographics/flag.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { businessLoginPath, businessSheetPath, oldProLink, opensForVisitors } from './components/billing/pay/pay-url.mjs'
-import NotFound from './pages/NotFound'
 import { adminRouteState, installStatsOn, selfHostedServer } from '../api/common/server-admin.mjs'
 import { growthOn } from '../api/common/growth-on.mjs'
 import useServerAdmin from './common/useServerAdmin'
@@ -108,6 +107,8 @@ const LibraryIntegrationReview = lazy(() => import('./pages/LibraryIntegrationRe
 // "Edit a copy" on a map of a GitHub repository (/map/<owner>/<repo>, server/repo-map: the map itself is the server's page)
 const MapCopy = lazy(() => import('./pages/MapCopy'))
 const Credits = lazy(() => import('./pages/Credits'))
+// An address the app has no page for
+const NotFound = lazy(() => import('./pages/NotFound'))
 
 // /i/<slug>: an infographic's short share link. The server answers it with a 301 to /library/<slug>; inside the app, the
 // same. (/c/<slug>, a course's, is answered by the server alone: inside the app /c/* is the class link, ClassJoin.)

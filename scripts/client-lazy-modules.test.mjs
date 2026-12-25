@@ -175,6 +175,17 @@ test("the shell reaches no payment code, no account menu and no registration she
   assert.match(readFileSync(join(app, "imports/ui/components/AccountMenu.jsx"), "utf8"), /^export \{ useSaveYourWork \}$/m);
 });
 
+// "This page isn't here" is for an unknown address, yet it and the page frame it stands in were in every first load
+// (2026-12-25). It loads as every page does (React's lazy inside the routes' Suspense): the splash or the page before it
+// stays until it draws, and when it can't be fetched the page says so with Reload (scripts/page-stopped.test.mjs).
+test("the page for an unknown address loads when it is shown", () => {
+  for (const path of ["imports/ui/pages/NotFound.jsx", "imports/ui/common/AppPage.jsx"]) {
+    assert.ok(existsSync(join(app, path)), path + " exists");
+    assert.ok(!shell.files.has(join(app, path)), path + " is in the first load");
+  }
+  assert.match(readFileSync(join(app, "imports/ui/SBRoutes.jsx"), "utf8"), /^const NotFound = lazy\(\(\) => import\('\.\/pages\/NotFound'\)\)$/m);
+});
+
 // Each public page's own chunk, as its route loads it: none reaches the whole engine, the canvas or Mermaid. (A
 // library card's still picture uses the engine's small parts, slateboxjs/boards/still and slateboxjs/workshops/model.)
 test("the library, an item's page, the course catalog and Sign in reach no engine, canvas or Mermaid", () => {
