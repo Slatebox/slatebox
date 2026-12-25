@@ -221,6 +221,8 @@ export const ideasReveal = defineAction({
     const round = claim.round
     let doc
     try {
+      // A course can count the exact responses being drawn before their authors are discarded.
+      await ctx.onIdeaClaim?.(claim.doc)
       const names = new Map()
       if (round.anonymous === false) for (const idea of round.ideas || []) if (!names.has(idea.by)) names.set(idea.by, await nameOf(idea.by, deps))
       const { operations, noteIds } = revealPlan(round, { nodes: slate.nodes, names: (userId) => names.get(userId) || '' })

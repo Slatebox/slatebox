@@ -43,14 +43,20 @@ export const voteCounts = (round) => {
 
 // Record a facilitator's actual decision separately from an anonymous preference.
 // Bind it to the update and run the facilitator was viewing, including on a retry.
-function recordDecision(doc, resolution, by, at) {
-  if (!resolution) return {}
+export function validateResolution(doc, resolution, by) {
+  if (!resolution) return
   const key = decisionKey(doc)
   if (!doc.teamDrill || doc.phase !== 'vote' || !by || key === 'round' ||
       resolution.sessionId !== doc._id || resolution.injectId !== key)
     throw fail(409, 'wrong_update', 'The exercise has moved on. Review the current update before saving your decision.')
   const text = typeof resolution.text === 'string' ? resolution.text.trim() : ''
   if (!text || text.length > 500) throw fail(400, 'invalid_request', 'Use 1 to 500 characters for the decision.')
+  return { key, text }
+}
+
+function recordDecision(doc, resolution, by, at) {
+  if (!resolution) return {}
+  const { key, text } = validateResolution(doc, resolution, by)
   return { resolutions: { ...doc.resolutions, [key]: { text, by, at: new Date(at), ...(resolution.agent && { agent: true }) } } }
 }
 
@@ -151,31 +157,55 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
       return { session, inject: revealed }
     },
 
-    setPhase: (sessionId, phase) => change(sessionId, (doc) => (doc.state === 'closed' || doc.phase === phase ? null : { phase })),
-
-    /** A round (a private round or a vote) this run started: only its own rounds count toward credit. */
-    own: (sessionId, roundId) => change(sessionId, (doc) => (doc.state === 'closed' || !roundId || (doc.ownRounds || []).includes(roundId) ? null : { ownRounds: [...(doc.ownRounds || []), roundId].slice(-40) })),
+    /** Bind the vote and its revealed note ids in the same revision. A later brainstorm
+     * on this slate can replace the idea store without changing what this vote is about. */
+    own: (sessionId, roundId, { voteOn } = {}) => change(sessionId, (doc) => {
+      if (doc.state === 'closed' || !roundId || doc.ownRounds?.includes(roundId)) return null
+      return {
+        ownRounds: [...(doc.ownRounds || []), roundId].slice(-40),
+        ...(voteOn && { phase: 'vote', ...(doc.teamDrill && { voteNoteIds: [...voteOn] }) }),
+      }
+    }),
 
     /**
-     * Keep a round's counts (ideas or votes) under its id: read again, they replace the round's earlier counts. A round
-     * this run did not start (one left on the slate from before) is never counted.
+     * Keep counts and anonymous choices from the same snapshot in one write. The round's
+     * source revision prevents a slow earlier cast or undo overwriting the final tally.
+     * A vote stays with the update it was first recorded under, even on a later read.
      */
-    tally: (sessionId, kind, roundId, counts) => change(sessionId, (doc) => {
-      if (doc.state === 'closed' || !roundId || !(doc.ownRounds || []).includes(roundId)) return null
-      const field = kind === 'votes' ? 'voteRounds' : 'ideaRounds'
-      if (JSON.stringify(doc[field]?.[roundId] || {}) === JSON.stringify(counts || {})) return null
-      return { [field]: { ...(doc[field] || {}), [roundId]: { ...(counts || {}) } } }
+    tally: (sessionId, kind, roundId, counts, { rev, key, choices } = {}) => change(sessionId, (doc) => {
+      if (doc.state === 'closed' || !roundId || !doc.ownRounds?.includes(roundId)) return null
+      const voting = kind === 'votes'
+      if (doc.teamDrill && (roundId !== doc.ownRounds.at(-1) ||
+          (voting ? doc.phase !== 'vote' || key !== decisionKey(doc) : doc.phase !== 'round'))) return null
+      if (rev != null && doc.roundRevisions?.[roundId] >= rev) return null
+      const field = voting ? 'voteRounds' : 'ideaRounds'
+      const fields = {}
+      if (rev != null) fields.roundRevisions = { ...doc.roundRevisions, [roundId]: rev }
+      if (JSON.stringify(doc[field]?.[roundId] || {}) !== JSON.stringify(counts || {}))
+        fields[field] = { ...doc[field], [roundId]: { ...counts } }
+      if (voting && key && choices) {
+        const at = doc.voteKeys?.[roundId] || key
+        fields.voteKeys = { ...doc.voteKeys, [roundId]: at }
+        fields.decisions = { ...doc.decisions, [at]: choices.slice(0, 5).map(c => ({
+          text: String(c.text || '').slice(0, 160), dots: Number(c.dots) || 0,
+        })) }
+      }
+      return Object.keys(fields).length ? fields : null
     }),
 
     /**
      * End the run: each participant who joined and took part is credited (creditOf). → the closed session and who was
      * credited ([{ userId, guest }]). Closing again changes nothing.
      */
-    async close(sessionId, { moves = {}, by = null, resolution } = {}) {
+    async close(sessionId, { moves = {}, by = null, resolution, expected } = {}) {
       const credited = []
+      let closedNow = false
       const session = await change(sessionId, (doc, at) => {
         credited.length = 0
-        if (doc.state === 'closed') return null
+        closedNow = doc.state !== 'closed'
+        if (!closedNow) return null
+        if (doc.teamDrill && expected && (expected.phase !== doc.phase || expected.key !== decisionKey(doc)))
+          throw fail(409, 'wrong_update', 'The exercise has moved on. Review the current update before ending it.')
         const participants = {}
         const merged = { ...doc, moves: { ...(doc.moves || {}), ...moves } }
         const ready = !doc.teamDrill || rehearsalProgress(doc).ready
@@ -189,24 +219,8 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
         }
         return { ...recordDecision(doc, resolution, by, at), state: 'closed', live: false, phase: 'closed', closedAt: new Date(at), closedBy: by, participants, moves: { ...(doc.moves || {}), ...moves } }
       })
-      return { session, credited }
+      return { session, credited, closedNow }
     },
-
-    /**
-     * What a vote in this run chose, kept under the inject it was about (decisionKey) for the after-action report: the
-     * notes with dots, most first (voteChoices). Read again, it replaces that inject's choices. A vote stays with the
-     * inject it was first kept under (read again after the next inject is out, it is still the earlier one's). A vote
-     * this run did not start is never kept.
-     */
-    decide: (sessionId, key, roundId, choices) => change(sessionId, (doc) => {
-      if (doc.state === 'closed' || !key || !roundId || !(doc.ownRounds || []).includes(roundId)) return null
-      if (doc.teamDrill && (doc.phase !== 'vote' || key !== decisionKey(doc))) return null
-      const voteKeys = doc.voteKeys || {}
-      const at = voteKeys[roundId] || key
-      const list = (Array.isArray(choices) ? choices : []).slice(0, 5).map((c) => ({ text: String(c.text || '').slice(0, 160), dots: Number(c.dots) || 0 }))
-      if (voteKeys[roundId] && JSON.stringify(doc.decisions?.[at] || null) === JSON.stringify(list)) return null
-      return { decisions: { ...(doc.decisions || {}), [at]: list }, voteKeys: { ...voteKeys, [roundId]: at } }
-    }),
 
     setDebrief: (sessionId, noteId) => change(sessionId, () => ({ debriefNoteId: noteId })),
 

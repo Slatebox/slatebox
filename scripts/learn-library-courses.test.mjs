@@ -499,6 +499,155 @@ test('every library course teaches each fact, date and number a graded question 
   }
 })
 
+async function rehearsalRoom() {
+  const { TABLETOP_BASE: itemId } = await import('../web/app/imports/api/common/learn/team-tabletops.mjs')
+  const { t, lib } = await courseWorld()
+  const host = t.person('ana'), peer = t.person('ben')
+  const { projectId } = await lib.library.fork(host, { itemId, tabletop: 'supplier' }, { mode: 'save' })
+  const drive = await t.w.projects.findOne({ _id: projectId })
+  const stepId = drive.course.path.find(step => step.kind === 'exercise').stepId
+  await t.run(host, 'projects.share', { projectId, userId: 'ben', role: 'viewer' })
+  const run = async (what, extra = {}, person = host) =>
+    (await t.run(person, 'learn.exercise.' + what, { projectId, stepId, ...extra })).session
+  const { sessionId, shareId } = await run('start')
+  await run('join')
+  await run('join', {}, peer)
+  const openVote = async () => {
+    await run('next')
+    await run('idea', { text: 'Check the supplier access log' })
+    const { choices: [{ noteId }] } = await run('reveal')
+    await run('vote', { noteId })
+    return noteId
+  }
+  return { t, run, openVote, sessionId, peer, slate: () => t.w.slates.findOne({ shareId }) }
+}
+
+test('a stale decision or a withdrawn last dot leaves the current rehearsal vote open', async () => {
+  const { t, run, sessionId, openVote } = await rehearsalRoom()
+  const noteId = await openVote()
+  const resolution = { sessionId, injectId: 'i2', text: 'A decision for another update' }
+  for (const action of ['next', 'close']) {
+    await assert.rejects(run(action, { resolution }), { code: 'wrong_update' })
+    await assert.rejects(run(action, { resolution: { ...resolution, injectId: 'i1', text: '   ' } }), { code: 'invalid_request' })
+    assert.equal((await run('get')).rehearsal.ballot.open, true)
+  }
+  const voting = t.deps.voting
+  const reveal = voting.reveal
+  voting.reveal = async (slate, options) => {
+    voting.reveal = reveal
+    await voting.cast(slate, { userId: 'ana' }, noteId, { remove: true })
+    return reveal(slate, options)
+  }
+  await assert.rejects(run('next'), { code: 'missing_vote' })
+  const current = await run('get')
+  assert.equal(current.injectsLeft, 3)
+  assert.equal(current.rehearsal.ballot.open, true)
+  assert.equal(current.rehearsal.ballot.voters, 0)
+  assert.equal(current.rehearsal.voted, 0)
+  await run('vote', { noteId })
+  assert.equal((await run('next')).injectsLeft, 2)
+})
+
+test('a last ballot accepted as a rehearsal advances or ends counts for both credit and the report', async () => {
+  const { t, run, sessionId, openVote } = await rehearsalRoom()
+  const voting = t.deps.voting
+  const reveal = voting.reveal
+  let noteId
+  voting.reveal = async (slate, options) => {
+    await voting.cast(slate, { userId: 'ben' }, noteId, { roundId: options.roundId })
+    return reveal(slate, options)
+  }
+  for (let i = 0; i < 4; i++) noteId = await openVote()
+  const ended = await run('close')
+  const kept = await t.learn.sessions.get(sessionId)
+  assert.deepEqual(kept.participants.ben.contributions, { ideas: 0, votes: 4, moves: 0 })
+  assert.deepEqual(Object.values(kept.decisions).map(list => list[0].dots), [2, 2, 2, 2])
+  assert.equal(ended.creditedCount, 2)
+})
+
+test('two concurrent closes leave one correct rehearsal debrief and credit each learner once', async () => {
+  const { t, run, peer, openVote, slate } = await rehearsalRoom()
+  for (let i = 0; i < 4; i++) await run('vote', { noteId: await openVote() }, peer)
+  const credit = t.learn.courses.creditExercise
+  const credited = []
+  t.learn.courses.creditExercise = async (...args) => {
+    credited.push(args[2].userId)
+    return credit(...args)
+  }
+  const close = () => run('close', { debrief: true })
+  const ended = await Promise.all([close(), close()])
+  assert.deepEqual(ended.map(x => x.creditedCount), [2, 2])
+  assert.deepEqual(credited.sort(), ['ana', 'ben'])
+  const notes = (await slate()).nodes.map(n => n.options.text).filter(text => /^Debrief:/.test(text))
+  assert.equal(notes.length, 1)
+  assert.match(notes[0], /Rehearsal complete/)
+})
+
+test('a response submitted at reveal counts without exposing its author, even if a separate brainstorm starts', async () => {
+  const { t, run, slate, sessionId } = await rehearsalRoom()
+  await run('next')
+  await run('idea', { text: 'Collect the logs' })
+  const ideas = t.deps.ideas
+  const claim = ideas.claimReveal
+  ideas.claimReveal = async (board, options) => {
+    await ideas.add(board, { userId: 'ben' }, { text: 'Check the invoice', roundId: options.roundId })
+    return claim(board, options)
+  }
+  const revealed = await run('reveal')
+  assert.equal(revealed.choices.length, 2)
+  assert.equal(revealed.rehearsal.contributors, 2)
+  assert.ok(revealed.choices.every(c => !('by' in c) && !('userId' in c)))
+  const board = await slate()
+  assert.equal((await ideas.read(board._id)).round.ideas, undefined)
+  const separate = await ideas.start(board, { userId: 'ana' }, { prompt: 'Another topic', replace: true })
+  const { noteId } = revealed.choices[0]
+  await run('vote', { noteId })
+  assert.equal((await run('get')).choices.length, 2)
+  await run('close')
+  assert.equal((await ideas.read(board._id)).round.id, separate.round.id)
+  const doc = await t.learn.sessions.get(sessionId)
+  assert.equal(doc.participants.ben.contributions.ideas, 1)
+  assert.equal(doc.decisions.i1[0].dots, 1)
+})
+
+test('withdrawing the only private response at reveal keeps the rehearsal open for a replacement', async () => {
+  const { t, run, slate } = await rehearsalRoom()
+  await run('next')
+  await run('idea', { text: 'Check the logs' })
+  const ideas = t.deps.ideas
+  const claim = ideas.claimReveal
+  ideas.claimReveal = async (board, options) => {
+    ideas.claimReveal = claim
+    const { round } = await ideas.read(board._id)
+    await ideas.add(board, { userId: 'ana' }, { remove: round.ideas[0].id, roundId: options.roundId })
+    return claim(board, options)
+  }
+  await assert.rejects(run('reveal'), { code: 'missing_idea' })
+  assert.equal((await run('get')).phase, 'round')
+  assert.equal((await ideas.read((await slate())._id)).round.status, 'open')
+  await run('idea', { text: 'Rotate the exposed keys' })
+  assert.equal((await run('reveal')).choices.length, 1)
+})
+
+test('an old ballot snapshot cannot undo a newer rehearsal vote or replace an unrelated vote', async () => {
+  const { t, run, openVote, peer, slate, sessionId } = await rehearsalRoom()
+  const noteId = await openVote()
+  const board = await slate()
+  const voting = t.deps.voting
+  const first = await voting.read(board._id)
+  await run('vote', { noteId }, peer)
+  await t.learn.sessions.tally(sessionId, 'votes', first.round.id, { ana: 1 }, {
+    rev: first.rev, key: 'i1', choices: [{ text: 'Old result', dots: 1 }],
+  })
+  const kept = await t.learn.sessions.get(sessionId)
+  assert.equal(kept.decisions.i1[0].dots, 2)
+  assert.deepEqual(kept.voteRounds[first.round.id], { ana: 1, ben: 1 })
+  const unrelated = await voting.start(board, { userId: 'ana' }, { replace: true })
+  await assert.rejects(run('next'), { code: 'wrong_update' })
+  await run('close')
+  assert.deepEqual((await voting.read(board._id)).round, unrelated.round)
+})
+
 test('ten SOC 2 rehearsal projects keep updates private and require joint decisions for credit', async () => {
   const { TABLETOPS, TABLETOP_BASE: itemId } = await import('../web/app/imports/api/common/learn/team-tabletops.mjs')
   const { t, lib } = await courseWorld()

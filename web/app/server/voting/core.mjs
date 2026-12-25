@@ -114,11 +114,13 @@ export function createVoting({ collection, now = () => Date.now(), newId, castLi
     },
 
     /** Close the round and show the tallies. Revealing twice is the same reveal. */
-    reveal(slate, { roundId } = {}) {
+    reveal(slate, { roundId, beforeReveal } = {}) {
       return change(slate, (state, at) => {
         if (roundId && roundId !== state.round?.id) throw new VoteError(409, 'wrong_update', 'The vote has changed. Check the current update.')
         if (!state.round) refuse({ status: 409, code: 'no_vote', message: 'There is no vote on this slate to reveal.' })
         if (state.round.status === 'revealed') return null
+        // A rehearsal checks turnout on the exact revision we are closing, including on retries.
+        beforeReveal?.(state.round)
         return { ...state, round: { ...state.round, status: 'revealed', revealedAt: at } }
       })
     },
