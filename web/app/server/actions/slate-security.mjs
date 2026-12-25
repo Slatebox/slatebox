@@ -6,6 +6,7 @@
 // open canvases as an agent's edit (SlateOperationListener), as an import is.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
+import { refuseWhilePaused } from './slate-operations.mjs'
 import { splitRun } from '../common/run-plan.mjs'
 import { tokenLike } from './principal.mjs'
 import { slateForPage, slateForRead } from './slate-access.mjs'
@@ -165,6 +166,7 @@ export const securitySet = defineAction({
   tool: { name: 'set_slate_security', title: 'Set security properties on a slate', description: 'Say what notes and lines are in security terms: a service, data store or trust boundary; what data a line carries, its protocol, encryption and sign-in. Answers the checks and STRIDE prompts that follow.', annotations: { destructiveHint: true } },
   async handler(principal, input, { deps, mode, now, idempotencyKey, inPage }) {
     const slate = await securitySlate(principal, input.shareId, { deps, inPage }, true)
+    await refuseWhilePaused(principal, { deps, mode, resource: slate })
     plainSlate(slate)
     const patch = { notes: input.notes || {}, lines: input.lines || {} }
     let model
@@ -325,6 +327,7 @@ export const securityDraw = defineAction({
     const drawsOn = async () => {
       if (input.shareId !== undefined) {
         const slate = await securitySlate(principal, input.shareId, { deps, inPage }, true)
+        await refuseWhilePaused(principal, { deps, mode, resource: slate })
         plainSlate(slate)
         return { slate }
       }

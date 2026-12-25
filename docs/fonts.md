@@ -65,7 +65,9 @@ writes. A letter the font lacks is drawn in Roboto, Noto Sans or Open Sans. A le
 emoji) stays as text in an SVG and is left out of a PNG or PDF, and the answer's `warnings` name it. Only the files a
 slate's letters are in are opened, at most 40 for one picture.
 
-With the studio off, words are drawn in a few faces of the export's own (`web/app/server/methods/presentationCard.mjs`)
-and every other font in Roboto, and `warnings` name the studio's fonts that happened to.
+With the studio off, a slate's export still draws every font the canvas itself hosts from that same file, at the note's own
+weight (`web/app/server/common/note-fonts.mjs`). Arial, Helvetica and the like are Roboto's letters at Arial's widths, so lines
+break where the canvas's do; Times and Georgia are PT Serif, and Courier is Courier Prime. Only the studio's own fonts, which the
+canvas does not draw then either, become Roboto, and `warnings` name them.
 
 The web files are 15.5 MB. The uncompressed copies add 35.6 MB to an image (less when it is compressed for download).

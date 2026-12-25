@@ -130,11 +130,60 @@ for (const [id, input] of Object.entries(LANDS)) {
   })
 }
 
+// Everything else that draws on a slate or sets what everyone there sees, whichever part of the app it is.
+const DRAWS = {
+  'slates.applyOperations': (w) => ({ plan: { operations: [{ kind: 'add_nodes', count: 1, text: 'More' }] }, expectedRevision: w.slate('demo').revision ?? 0 }),
+  'slates.importMermaid': () => ({ mermaid: 'flowchart LR\n  a[Plan] --> b[Do]' }),
+  'slates.importDiagram': () => ({ text: 'digraph { plan -> do }', fileName: 'plan.dot' }),
+}
+const SETS = {
+  'slates.updateSettings': () => ({ showGrid: true }),
+  'security.set': () => ({ notes: { second: {} } }),
+  'security.draw': () => ({ what: 'threat-model' }),
+  'slates.addMedia': () => ({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }),
+}
+test('an import onto a slate lands as any edit of that agent\'s does: a suggestion, or saved where a person lets it edit', async (t) => {
+  for (const [id, input] of Object.entries(DRAWS)) {
+    const w = await world(t), before = w.notes()
+    const asked = await w.run(id, input(w))
+    assert.deepEqual([asked.status, asked.body.outcome, w.notes() === before], [202, 'suggested', true], id)
+    const [action] = await w.deps.suggestions.list('slate-1')
+    assert.equal(action.agentId, await w.who())
+    // (a second one is laid out beside what it already suggested, with ids of its own)
+    if (id !== 'slates.applyOperations') assert.equal((await w.run(id, input(w))).status, 202)
+    const free = await world(t), was = free.notes()
+    await free.control({ agentId: await free.who(), editing: 'direct' })
+    assert.equal((await free.run(id, input(free))).status, 201)
+    assert.notEqual(free.notes(), was, id)
+    if (id === 'slates.applyOperations') continue // (an agent's only)
+    // a person's own is saved, as before
+    const own = await world(t), mine = own.notes()
+    assert.equal((await own.run(id, input(own), PERSON)).status, 201)
+    assert.notEqual(own.notes(), mine, id)
+  }
+})
+test('a repository\'s diagram is still brought up to date on its person\'s own slate, and suggested on somebody else\'s', async (t) => {
+  for (const theirs of [false, true]) {
+    const w = await world(t), before = w.notes()
+    if (theirs) { w.slate('demo').userId = 'somebody'; w.deps.authorizeTokenForSlate = async (token, shareId) => ({ slate: w.slate(shareId), authorized: true, access: 'edit' }) }
+    const { status, body } = await w.run('slates.importMermaid', { mermaid: 'flowchart LR\n  a[Plan] --> b[Do]', sync: true })
+    assert.deepEqual([status, body.outcome ?? null, w.notes() === before], theirs ? [202, 'suggested', true] : [201, null, false])
+  }
+})
+test('what everyone sees drawn is a person\'s to set, or an agent\'s they let edit; the switches are any editor\'s agent\'s', async (t) => {
+  const w = await world(t)
+  for (const look of [{ background: { color: '#1f2430' } }, { defaultLineColor: '#ff0000' }]) await assert.rejects(w.run('slates.updateSettings', look), { status: 409, code: 'needs_direct_edit' })
+  assert.equal((await w.run('slates.updateSettings', { showGrid: true })).status, 201)
+  assert.equal((await w.run('slates.updateSettings', { background: { color: '#1f2430' } }, PERSON)).status, 201)
+  await w.control({ agentId: await w.who(), editing: 'direct' })
+  assert.equal((await w.run('slates.updateSettings', { background: { color: '#ffffff' } })).status, 201)
+})
+
 test('paused agents change nothing, and nothing is fetched, stored, drawn or counted for them', async (t) => {
   const w = await world(t)
   await w.control({ paused: true })
   const before = w.notes()
-  for (const [id, input] of Object.entries({ ...LANDS, ...BESIDE })) {
+  for (const [id, input] of Object.entries({ ...LANDS, ...BESIDE, ...DRAWS, ...SETS })) {
     await assert.rejects(w.run(id, input(w)), { status: 423, code: 'agents_paused' }, id)
     assert.deepEqual([w.touched.splice(0), w.notes() === before, w.waiting().length], [[], true, 2], id)
   }

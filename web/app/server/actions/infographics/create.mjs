@@ -6,7 +6,7 @@
 import { defineAction } from '../registry.mjs'
 import { problem } from '../errors.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
-import { editableSlate, placementOn, refuseOwnDrawing } from '../slate-import-core.mjs'
+import { placementOn, refuseOwnDrawing, unpausedSlate } from '../slate-import-core.mjs'
 import { DEFAULT_FRAME, RECORD_MAX_CHARS } from '../../../imports/api/common/infographics/contract.mjs'
 import { contentProblems } from '../../infographics/content.mjs'
 import { agentFacts, needsApproval, speaksForPerson, withApprovals, withoutApprovals } from '../../infographics/facts.mjs'
@@ -100,7 +100,7 @@ export default defineAction({
     if (given !== 1) throw problem(400, 'invalid_request', 'Give planId, content, or what to make it from (brief, text, urls, noteIds): one of them.')
     if (input.shareId !== undefined && input.projectId !== undefined) throw problem(400, 'invalid_request', 'projectId is for a new slate: leave out shareId.')
     if ((input.noteIds?.length || input.fromSlate) && input.shareId === undefined) throw problem(400, 'invalid_request', 'noteIds and fromSlate name notes on the slate given as shareId.')
-    const slate = input.shareId !== undefined ? await editableSlate(principal, input.shareId, ctx.deps) : null
+    const slate = input.shareId !== undefined ? await unpausedSlate(principal, input.shareId, ctx) : null
     if (slate) refuseOwnDrawing(slate, 'an infographic')
     const user = slate ? null : await ctx.deps.loadUser(principal.userId)
     if (!slate && (!user || user.isAnonymous)) throw problem(403, 'registration_required', 'Create an account to do this.')

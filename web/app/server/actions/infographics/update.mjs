@@ -7,7 +7,7 @@
 import { defineAction } from '../registry.mjs'
 import { problem } from '../errors.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
-import { editableSlate, refuseOwnDrawing } from '../slate-import-core.mjs'
+import { refuseOwnDrawing, unpausedSlate } from '../slate-import-core.mjs'
 import { contentProblems } from '../../infographics/content.mjs'
 import { applyPatch, PATCH_PROPERTIES } from '../../infographics/edit.mjs'
 import { agentFacts, needsApproval, speaksForPerson, withApprovals } from '../../infographics/facts.mjs'
@@ -89,7 +89,7 @@ export default defineAction({
   async handler(principal, input, ctx) {
     const service = serviceOf(ctx.deps)
     const config = configOf(service)
-    const slate = await editableSlate(principal, input.shareId, ctx.deps)
+    const slate = await unpausedSlate(principal, input.shareId, ctx)
     refuseOwnDrawing(slate, 'an infographic')
     const record = recordOf(slate)
     if (!record) throw problem(404, 'no_infographic', 'This slate has no infographic. Make one with infographics.create.')

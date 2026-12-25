@@ -56,7 +56,7 @@ function applier(slate, plan) {
 // strict: the stores as the server keeps them (a save names the revision it was made on and is refused on any other;
 // a run receipt is unique per token and key), and the registry's own idempotency record.
 // apply: the engine's applier to use (default the stand-in above); relayout: the compiler's re-layout to use.
-function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [], priced = null, strict = false, direct = false, apply = applier, relayout = null } = {}) {
+function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [], priced = null, strict = false, direct = false, paused = false, apply = applier, relayout = null } = {}) {
   const slate = { _id: 'slate-1', shareId: 'board', userId: ANA, revision: 3, options: { name: 'Board', ...slateOptions }, nodes }
   const saves = []
   const runs = []
@@ -115,6 +115,7 @@ function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [
     ...(suggestions && {
       suggestions: {
         list: async () => [],
+        controlsOf: async () => ({ paused }),
         modeOf: async () => (direct ? 'direct' : 'suggest'),
         applied: async (principal, _slate, { revision, message }) => { applied.push({ principal, revision, message }) },
         suggest: async (principal, _slate, { message, after, settings }) => { suggested.push({ principal, message, after, settings }); return { action: { id: `a${suggested.length}`, summary: message, items: [] } } },
@@ -194,6 +195,12 @@ test('create as an agent: the notes are its suggestion, the record waits with it
   assert.equal(p.suggested[0].principal.tokenName, 'Slatebox agent')
   assert.equal(p.saves.length, 0, 'no setting is saved before Keep')
   assert.ok(p.suggested[0].settings.some((op) => op.changes.infographic))
+})
+
+test('create on a slate whose agents are paused: refused before the agent is asked anything', async () => {
+  const w = world({ answers: [sheetAnswer, planAnswer(false)], suggestions: true, paused: true })
+  for (const mode of ['save', 'propose']) await assert.rejects(w.registry.run(agent, 'infographics.create', { shareId: 'board', brief: 'Remote work', text: SURVEY, mode }), { status: 423, code: 'agents_paused' })
+  assert.deepEqual([w.metered, w.suggested, w.saves], [[], [], []])
 })
 
 test('create: preview places nothing; the same sources again (Keep) land the plan Preview showed, asked once', async () => {

@@ -418,7 +418,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
 // Slate settings are not suggested (there is no ghost of a background): a person changes them, or
 // an agent a person lets edit directly. One is held with the agent's notes: the slate's real size and 3D
 // (space3d), which its measured parts mean nothing without. The waiting card says so.
-const SETTINGS_NEED_DIRECT =
+export const SETTINGS_NEED_DIRECT =
   'Slate settings (update_slate) are changed by a person, or by an agent a person lets edit directly. Suggest notes and lines instead.'
 
 /**
@@ -679,6 +679,7 @@ export async function canvasEditRoute(principal, { deps, mode, resource: slate }
 // the recipes runtime) saves directly only when it says so (principal.direct): on a slate the recipe
 // made, once its owner chose "Apply future updates automatically"; otherwise it suggests too.
 export async function canvasEdit(principal, input, ctx, route = null) {
+  await refuseWhilePaused(principal, ctx) // (its caller asked before it fetched or stored anything; none is let by here)
   const { kind, who } = route ?? (await canvasEditRoute(principal, ctx))
   if (kind === 'save') return applyToCanvas(principal, input, ctx)
   if (kind === 'suggest') return suggestToCanvas(principal, input, ctx, who)

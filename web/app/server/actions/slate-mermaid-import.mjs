@@ -2,7 +2,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { mermaidProblem } from './slate-mermaid-export.mjs'
-import { applyAllInTurns, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
+import { applyAllInTurns, createImportedSlate, editableSlate, importRoute, placementOn, refuseOwnDrawing, saveIntoSlate, suggestInto } from './slate-import-core.mjs'
 import { canonicalFromModel, diagramPlans, importOrigin, parseMermaid, KIND_NAME, MERMAID_MAX_LENGTH } from '../../imports/api/common/mermaid/index.mjs'
 import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
 import { boardSlateContent, checkedBoard, saveBoardInto } from './mermaid-board.mjs'
@@ -108,10 +108,16 @@ async function syncDrawn(deps, principal, slate, model, input) {
   }
 }
 
-async function importInto(principal, input, model, { deps, mode, now, idempotencyKey, inPage }) {
+async function importInto(principal, input, model, ctx) {
+  const { deps, mode, now, idempotencyKey, inPage } = ctx
   const slate = await editableSlate(principal, input.shareId, deps, { inPage })
   refuseOwnDrawing(slate, 'Mermaid')
-  const drawn = input.sync ? await syncDrawn(deps, principal, slate, model, input) : await planned(deps, principal, input, model, placementOn(slate, { preset: await teamLook(deps, slate.orgId) }))
+  // A repository or a coding agent keeping its own diagram up to date (sync) on its person's own slate saves, as it says
+  // it does; everything else an agent draws here lands as its edits do.
+  const route = await importRoute(principal, slate, ctx)
+  const asked = input.sync && slate.userId === principal.userId ? null : route
+  const on = asked?.slate ?? slate
+  const drawn = input.sync ? await syncDrawn(deps, principal, on, model, input) : await planned(deps, principal, input, model, placementOn(on, { preset: await teamLook(deps, slate.orgId) }))
   const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
   if (drawn.board) {
     const workshop = checkedBoard(drawn.board)
@@ -122,8 +128,13 @@ async function importInto(principal, input, model, { deps, mode, now, idempotenc
   }
   const told = input.sync ? syncSummary : (made) => summary(made, { outline: input.outline !== undefined })
   if (mode === 'preview' || (input.sync && !drawn.plans.length)) {
-    await applyAll(deps, slate, drawn.plans)
+    await applyAll(deps, on, drawn.plans)
     return { status: 200, body: { ...told(drawn), shareId: slate.shareId, url, revision: slate.revision ?? 0 } }
+  }
+  if (asked) {
+    const suggestions = await suggestInto(principal, slate, drawn.plans, ctx, { who: asked.who, userMessage: USER_MESSAGE })
+    const body = told(drawn)
+    return { status: 202, body: { ...body, shareId: slate.shareId, url, revision: slate.revision ?? 0, outcome: 'suggested', suggestions, message: `${body.message} Suggested on the slate for a person to keep or discard: nothing is saved until then.` } }
   }
   const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'mermaid', userMessage: USER_MESSAGE, warnings: drawn.warnings })
   return { status: 201, body: { ...told(drawn), shareId: slate.shareId, url, revision: saved.revision } }

@@ -11,7 +11,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { canvasEdit, showAgent } from './slate-operations.mjs'
+import { canvasEdit, refuseWhilePaused, showAgent } from './slate-operations.mjs'
 
 const urlInput = { type: 'string', minLength: 1, maxLength: 2000, description: 'The video\'s address: a YouTube, Vimeo or Loom link.' }
 
@@ -138,6 +138,7 @@ export const slatesAddMedia = defineAction({
   async handler(principal, input, ctx) {
     if ((input.x === undefined) !== (input.y === undefined)) throw problem(400, 'invalid_request', 'Send x and y together, or neither.')
     const { deps, resource: slate } = ctx
+    await refuseWhilePaused(principal, ctx)
     const found = await lookup(principal, input.url, deps, { store: ctx.mode !== 'preview' })
     const { media } = found
     const name = media.title ? `"${media.title.slice(0, 80)}"` : 'a video'

@@ -21,6 +21,10 @@ exec. It is plain text work: no Mermaid renderer is loaded anywhere. The code is
 - **Files:** a `.mmd` file or Markdown with a ` ```mermaid ` block also goes through
   `slates.importDiagram` (the diagram import).
 
+An agent's import onto a slate lands as its edits there do: a suggestion people keep or discard (`202`, `outcome: "suggested"`),
+unless a person lets it edit, and `423 agents_paused` while they have the slate's agents paused. An update in place (`sync: true`)
+on a slate its own person owns is saved, so a repository's diagram stays up to date.
+
 Importing needs edit access to the slate, or an account for a new slate. Exporting needs read
 access. A public slate's Mermaid is also served as plain text at `/slates/<shareId>.mmd`.
 

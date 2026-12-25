@@ -4,7 +4,7 @@
 import { defineAction } from '../registry.mjs'
 import { problem } from '../errors.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
-import { editableSlate, refuseOwnDrawing } from '../slate-import-core.mjs'
+import { refuseOwnDrawing, unpausedSlate } from '../slate-import-core.mjs'
 import { citesOf } from '../../../imports/api/common/infographics/model.mjs'
 import { notesIn, suggestOnSlate } from '../../infographics/land.mjs'
 import { TOOLSET, recordOf, run, serviceOf } from './shared.mjs'
@@ -43,7 +43,7 @@ export default defineAction({
   tool: { name: 'relayout_infographic', title: 'Re-lay out an infographic slate from its facts', description: 'Lay an infographic slate (or some sections) out again from its cited facts, as one suggestion people keep or discard.' },
   async handler(principal, input, ctx) {
     const service = serviceOf(ctx.deps)
-    const slate = await editableSlate(principal, input.shareId, ctx.deps)
+    const slate = await unpausedSlate(principal, input.shareId, ctx)
     refuseOwnDrawing(slate, 'an infographic')
     const record = recordOf(slate)
     if (!record) throw problem(404, 'no_infographic', 'This slate was not made as an infographic, so it has no facts to lay out again from.')

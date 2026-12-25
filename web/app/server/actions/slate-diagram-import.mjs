@@ -16,12 +16,12 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { ownRightRequired } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { applyAllInTurns, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
+import { applyAllInTurns, createImportedSlate, editableSlate, importRoute, placementOn, refuseOwnDrawing, saveIntoSlate, suggestInto } from './slate-import-core.mjs'
 import { DiagramImportError, FORMAT_IDS, IMPORT_FORMATS, IMPORT_LIMITS, IMPORT_ORIGIN, formatOf, importPlansBy, readDiagram, UNSUPPORTED } from '../diagram-import/index.mjs'
 import { hasPictures, settlePictures } from '../diagram-import/pictures.mjs'
 import { PICTURE_SOURCES } from '../diagram-import/sticky.mjs'
 import { AGENT_FORMATS, VISION_LIMITS, agentFormatOf, draftOf, modelOf, planOf, readAnswer, readRequest, sourceOf } from '../diagram-import/vision.mjs'
-import { suggestToCanvas } from './slate-operations.mjs'
+import { refuseWhilePaused } from './slate-operations.mjs'
 import { isLarge } from '../apart/diagrams.mjs'
 import { ReadingError } from '../apart/readings.mjs'
 import { diagramPlans } from '../../imports/api/common/mermaid/plan.mjs'
@@ -105,14 +105,16 @@ export async function drawImport(principal, input, model, source, ctx, checked =
   // Who may draw where is settled before a picture is fetched or stored.
   const slate = input.shareId !== undefined ? checked.slate || (await editableSlate(principal, input.shareId, deps, { inPage: ctx.inPage })) : null
   if (slate) refuseOwnDrawing(slate, 'a diagram')
+  const asked = slate ? await importRoute(principal, slate, ctx) : null
   const user = slate ? null : checked.user || (await deps.loadUser(principal.userId))
   if (!slate && (!user || user.isAnonymous)) throw problem(403, 'registration_required', 'Create an account to do this.')
   const pictures = await storePictures(principal, model, { deps, mode }, fetchVia)
   try {
     // suggest (Ask Slatebox's import cards, or an agent that wants a person's yes): drawn on the slate as
     // suggestions people keep or discard, nothing saved yet. Where suggestions are not available, saved as before.
-    if (slate && input.suggest === true) {
-      const suggested = await suggestOnto(principal, input, slate, pictures.model, source, ctx, `${source.label}: {drawn}, suggested on the slate to keep or discard.`)
+    // An agent whose edits are suggestions there suggests its import too.
+    if (slate && (asked || input.suggest === true)) {
+      const suggested = await suggestOnto(principal, input, asked?.slate ?? slate, pictures.model, source, ctx, `${source.label}: {drawn}, suggested on the slate to keep or discard.`)
       if (suggested) return { ...suggested, body: { ...suggested.body, ...(source.sha256 && { fileSha256: source.sha256 }) } }
     }
     return await drawOnto(principal, input, pictures.model, source, { deps, mode, now, idempotencyKey }, { slate, user, plansFor, told })
@@ -202,11 +204,7 @@ async function suggestOnto(principal, input, slate, model, source, ctx, said = n
   }
   const agent = principal.kind === 'agent' ? principal : readerAgent(principal)
   const who = await deps.presence.identify(agent, slate)
-  const suggestions = []
-  for (const plan of drawn.plans) {
-    const answer = await suggestToCanvas(agent, { plan, userMessage: USER_MESSAGE, expectedRevision: slate.revision ?? 0 }, { ...ctx, resource: slate }, who)
-    if (answer.body.suggestion) suggestions.push(answer.body.suggestion)
-  }
+  const suggestions = await suggestInto(agent, slate, drawn.plans, ctx, { who, userMessage: USER_MESSAGE })
   const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
   return {
     status: 202,
@@ -369,6 +367,7 @@ export default defineAction({
     if (input.shareId !== undefined) {
       checked.slate = await editableSlate(principal, input.shareId, ctx.deps, { inPage: ctx.inPage })
       refuseOwnDrawing(checked.slate, 'a diagram')
+      await refuseWhilePaused(principal, { ...ctx, resource: checked.slate })
       // Someone here by the project's link alone brings in diagram files; what the agent reads (every url is that) asks for a right of their own.
       checked.byLink = ctx.inPage === true && !(await ctx.deps.resolveSlateForUser(input.shareId, principal.userId))?.canEdit
       if (checked.byLink && input.url !== undefined) throw ownRightRequired()

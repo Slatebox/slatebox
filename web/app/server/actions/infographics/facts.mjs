@@ -6,7 +6,7 @@ import { defineAction } from '../registry.mjs'
 import { problem } from '../errors.mjs'
 import { loadSlate } from '../slate-access.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
-import { editableSlate, refuseOwnDrawing } from '../slate-import-core.mjs'
+import { refuseOwnDrawing, unpausedSlate } from '../slate-import-core.mjs'
 import { CITE_KEY, CITE_MAX_FACTS, CITE_SOURCE_KINDS, CITE_STATUS, SLATE_KEY } from '../../../imports/api/common/infographics/contract.mjs'
 import { citeOfNode, citeSource, citesOf, parseNumber, readRecord, replaceDisplay, showsDisplay } from '../../../imports/api/common/infographics/model.mjs'
 import { installedSupport } from '../../../imports/api/common/infographics/compile.mjs'
@@ -145,7 +145,7 @@ const update = defineAction({
   async handler(principal, input, ctx) {
     if (input.display === undefined && input.source === undefined) throw problem(400, 'invalid_request', 'Give display, source or both.')
     if (input.source?.kind === 'url' && !/^https?:\/\/\S+$/.test(String(input.source.ref || ''))) throw problem(400, 'invalid_request', 'A url source gives its http or https address as ref.', { details: { field: 'source.ref' } })
-    const slate = await editableSlate(principal, input.shareId, ctx.deps)
+    const slate = await unpausedSlate(principal, input.shareId, ctx)
     refuseOwnDrawing(slate, 'a fact')
     if ((slate.revision ?? 0) !== input.expectedRevision) throw problem(409, 'slate_changed', 'The slate changed since you read it. Read it again and retry.', { details: { revision: slate.revision ?? 0 } })
     const edit = factEdit(slate, input.factId, input)

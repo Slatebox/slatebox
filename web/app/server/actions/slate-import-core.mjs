@@ -11,6 +11,8 @@ import { importOrigin, lastNoteLook } from '../../imports/api/common/mermaid/ind
 import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
+import { withOwnGhosts } from '../agents/suggestions.mjs'
+import { canvasEditRoute, refuseWhilePaused, suggestToCanvas } from './slate-operations.mjs'
 
 // The slate the caller may add to. A token is checked as every token write is (slate-access.mjs);
 // a person in the app as the canvas checks them (resolveSlateForUser).
@@ -75,6 +77,37 @@ export function placementOn(slate, { preset } = {}) {
     noteStyle: lastNoteLook(slate.nodes),
     ...(preset && { preset }),
   }
+}
+
+/** editableSlate, for what an agent asks to write there: refused while people have its agents paused, before anything is read or made. */
+export async function unpausedSlate(principal, shareId, ctx) {
+  const slate = await editableSlate(principal, shareId, ctx.deps)
+  await refuseWhilePaused(principal, { ...ctx, mode: ctx.mode === 'preview' ? 'preview' : 'save', resource: slate })
+  return slate
+}
+
+/**
+ * How an import onto a slate lands for this caller, by the rules its edits meet (slates.applyOperations): not at all while
+ * people have the slate's agents paused, and as a suggestion where they see this agent's edits as suggestions.
+ * → { who, slate } where it is suggested (the slate with what this agent already suggested there), else null.
+ */
+export async function importRoute(principal, slate, ctx) {
+  const on = { ...ctx, resource: slate }
+  await refuseWhilePaused(principal, on)
+  const { kind, who } = await canvasEditRoute(principal, on)
+  if (kind !== 'suggest') return null
+  const own = (await ctx.deps.suggestions.list(slate._id)).filter((action) => action.agentId === who.agentId)
+  return { who, slate: withOwnGhosts(slate, own) }
+}
+
+/** The plans of an import as suggestions, each built on the ones before it. → the suggestions */
+export async function suggestInto(agent, slate, plans, ctx, { who, userMessage }) {
+  const suggestions = []
+  for (const plan of plans) {
+    const answer = await suggestToCanvas(agent, { plan, userMessage, expectedRevision: slate.revision ?? 0 }, { ...ctx, resource: slate }, who)
+    if (answer.body.suggestion) suggestions.push(answer.body.suggestion)
+  }
+  return suggestions
 }
 
 /** A workshop's lanes and cards are drawn beside the slate's own notes; other kinds keep their own drawing. */

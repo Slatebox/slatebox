@@ -9,7 +9,7 @@ import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
-import { SLATE_OPTION_PATHS } from './slate-operations.mjs'
+import { canvasEditRoute, refuseWhilePaused, SETTINGS_NEED_DIRECT, SLATE_OPTION_PATHS } from './slate-operations.mjs'
 
 const HEX = '^#[0-9A-Fa-f]{6}$'
 // The view and style settings (the Slate settings and Slate style panels): changed through the engine's own
@@ -17,6 +17,7 @@ const HEX = '^#[0-9A-Fa-f]{6}$'
 // would (a new line color recolors the connectors too). Follow me is not an engine key: it is stored as the
 // canvas's own switch stores it (options.followMe), and every screen reads it from there.
 const VIEW_KEYS = { showGrid: 'showGrid', snapToObjects: 'snapToObjects', mindMapMode: 'mindMapMode', autoResize: 'autoResizeNodesBasedOnText', background: 'background', defaultLineColor: 'defaultLineColor' }
+const LOOKS = ['background', 'defaultLineColor']
 
 const uploadedFile = {
   type: 'object',
@@ -78,7 +79,9 @@ export default defineAction({
     if (!found?.canEdit) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     return found.slate
   },
-  async handler(principal, input, { deps, resource: slate }) {
+  async handler(principal, input, ctx) {
+    const { deps, resource: slate } = ctx
+    await refuseWhilePaused(principal, ctx)
     const set = {}
     for (const key of ['active', 'dormant'])
       if (input.aiConversation?.[key] !== undefined) set[`options.ai.isConversation.${key}`] = input.aiConversation[key]
@@ -88,6 +91,9 @@ export default defineAction({
     const changes = Object.fromEntries(Object.entries(VIEW_KEYS).filter(([key]) => input[key] !== undefined).map(([key, engineKey]) => [engineKey, input[key]]))
     const viewChanges = Object.keys(changes).length > 0
     if (!Object.keys(set).length && !viewChanges) throw problem(400, 'invalid_request', 'Name a setting to change.')
+    // What everyone sees drawn (the background, the color of the lines) has no suggestion to keep, so it is a person's to
+    // change, or an agent's a person lets edit: as edit_slate answers. The switches are any editor's agent's.
+    if (LOOKS.some((key) => input[key] !== undefined) && (await canvasEditRoute(principal, ctx)).kind === 'suggest') throw problem(409, 'needs_direct_edit', SETTINGS_NEED_DIRECT)
     try {
       const saved = await deps.saveCore.save({
         slateId: slate._id,
