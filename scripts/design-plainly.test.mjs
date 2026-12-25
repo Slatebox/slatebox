@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { readPages, wordsOf } from '../web/app/imports/api/common/design/pages.mjs'
+import { CONTACT } from '../web/app/imports/api/common/design/facts.mjs'
 import { otherwise } from '../web/app/imports/api/common/design/plainly.mjs'
 import { calledFrom, loadStarter, pagedPlans, startersFit, toldOf, wordStarter } from '../web/app/imports/api/common/make/starters.mjs'
 import { TAP_EDIT, wantsEdit } from '../web/app/imports/ui/components/design/talk.mjs'
@@ -23,6 +24,19 @@ const MADE = {
   leeds: ['invitation', 'paper-shapes', "Come to Olivia's 30th at The Dog and Duck, 14 High Street, Leeds LS1 4AP, 14 March 7.30pm"],
   hochzeit: ['invitation', 'reef-knot', 'Einladung zur Hochzeit von Anna und Lukas am Samstag, 14. Juni 2027 um 14 Uhr, Schloss Benrath, Düsseldorf'],
   lucia: ['invitation', 'paper-shapes', 'Cumpleaños de Lucía, cumple 8 años, sábado 5 de junio a las 17:00, Calle Mayor 12, Madrid'],
+  thanks: ['card', 'wont-forget', 'Thank you card for Mrs Okafor from class 3B'],
+  dan: ['card', 'paper-shapes', 'Happy birthday card for my brother Dan, turning 40, love from Jo'],
+  both: ['card', 'paper-shapes', 'Congratulations Ana and Bo on your wedding'],
+  leo: ['invitation', 'paper-shapes', 'Birthday party for Leo, turning 5, Saturday January 16 at 2 pm, 14 Elm Street'],
+  lina: ['invitation', 'paper-shapes', 'Lina wird 6! Samstag 16. Januar, 15 Uhr, Gartenweg 3, Köln'],
+  cat: ['flyer', 'big-words', 'Lost cat, black and white, answers to Milo, last seen Oak Road, call 07700 900123'],
+  dog: ['flyer', 'big-words', 'Lost dog, brown terrier, call 07700 900123'],
+  boot: ['poster', 'big-words', 'car boot sale sunday 14 march 9am till 1pm st marys school field york YO1 7HH cars 8 pounds'],
+  yoga: ['flyer', 'big-words', 'Yoga for beginners with Priya, Tuesdays 6.30pm, Community Hall, Bath, call Priya on 07700 900123'],
+  nair: ['business-card', 'paper-shapes', 'Priya Nair, Architect, Nair Studio, priya@nair.example, 020 7946 0958, nair.example'],
+  closed: ['story', 'big-words', "We're closed Monday 28 December, back Tuesday 5 January, Moss Bakery"],
+  guitar: ['flyer', 'big-words', 'Guitar lessons, all ages, £25 an hour, Leeds, call Ben 0113 496 0123'],
+  casa: ['menu', 'one-skewer', 'Lunch menu for Casa Lola, tortilla 6 €, croquetas 7,50 €, paella 14 €'],
   fair: ['poster', 'big-words', 'Science fair, Thursday February 11, 6 to 8 pm, Maple Hill School gym, all families welcome'],
 }
 const lines = (page) => page.parts.filter(wordsOf).map((o) => wordsOf(o).replace(/\s+/g, ' '))
@@ -71,6 +85,40 @@ test('what it says already is said to be there, and what stands nowhere is added
   const { reply } = await ageless.talk.refused(OFF, 'he is turning 6', { turn: 't' })
   assert.match(reply, /You can say add “turning 6”/)
   assert.match((await ageless.ask('add “turning 6”')).reply, /^Added “turning 6”/i)
+})
+test('a new name takes the place of the old one wherever it stands, and never of the words around it', async () => {
+  for (const [which, ask, from, to] of [
+    ['thanks', 'change the name to Mrs Okoro', 'Dear Mrs Okafor,', 'Dear Mrs Okoro,'], ['dan', 'his name is Sam', 'Happy birthday, Dan', 'Happy birthday, Sam'], ['dan', 'change the name to sam', 'Happy birthday, Dan', 'Happy birthday, Sam'],
+    ['both', 'change the names to Ana and Ben', 'Congratulations Ana and Bo on your wedding', 'Congratulations Ana and Ben on your wedding'], ['leo', 'change the name to Sam', 'Birthday party for Leo', 'Birthday party for Sam'],
+    ['lina', 'change the name to Lena', 'Lina wird 6!', 'Lena wird 6!'], ['lucia', 'change the name to Sofía', 'Cumpleaños de Lucía', 'Cumpleaños de Sofía'], ['cat', 'change the name to Otto', 'Answers to Milo. Last seen Oak Road.', 'Answers to Otto. Last seen Oak Road.'],
+    ['wedding', 'change the name to Priya and David', '& Daniel', '& David'], ['casa', 'change the name to Casa Pepe', 'Casa Lola', 'Casa Pepe'], ['party', 'my son\'s name is Leon', 'Leo', 'Leon'], ['nair', 'change my name to Priya Shah', 'Priya Nair', 'Priya Shah'],
+  ]) {
+    const w = await opened(which), was = w.all(), out = await w.ask(ask), [gone, there] = changed(was, w.all())
+    assert.deepEqual([gone, there], [[from], [to]], `${ask} → ${out?.reply}`)
+  }
+  // (nobody's name is on it, one name for two, or somebody else's: nothing changes)
+  for (const [which, ask] of [['dog', 'change the name to Otto'], ['both', 'change the name to Cleo'], ['party', "mum's name is Kate"], ['party', "the host's name is Kate"], ['thanks', 'the name is wrong'], ['closed', 'change the name to Moss & Co'], ['yoga', 'text Sam instead']]) { const w = await opened(which), was = w.all(); await w.ask(ask); assert.deepEqual(w.all(), was, ask) }
+})
+test('a new headline leaves the day, the place and the price that stand in the same words', async () => {
+  const w = await opened('boot'), [[line]] = w.all()
+  const out = await w.ask('the headline should say big car boot sale')
+  assert.equal(w.all()[0][0], line.replace('Car boot sale', 'Big car boot sale'), out.reply)
+  assert.match(out.reply, /^“Car boot sale” is “Big car boot sale” now/)
+  const other = await opened('boot'), was = other.all()
+  assert.match((await other.ask('change the title to Jumble sale 20 march')).reply, /^Those words also say when it is and where/)
+  assert.deepEqual(other.all(), was)
+})
+test('a weekday, a day of the month, a price and a phone number as they are said in Britain and on the Continent', async () => {
+  for (const [which, ask, from, to] of [
+    ['yoga', 'its wednesdays now', 'Tuesdays', 'Wednesdays'], ['yoga', "it's on Thursdays", 'Tuesdays', 'Thursdays'], ['leo', 'actually sunday 17th', 'Saturday January 16', 'Sunday, January 17'],
+    ['boot', 'actually sunday 21st', /sunday 14 march/, /Sunday, 21 March 9am till 1pm st marys/], ['casa', 'paella is 15 now', '14 €', '15 €'], ['casa', 'the tortilla is 6,50', '6 €', '6,50 €'],
+    ['yoga', 'change the number to 07700 900456', 'Call Priya on 07700 900123', 'Call Priya on 07700 900456'], ['guitar', 'its £30 an hour', 'All ages. £25 an hour. Leeds.', 'All ages. £30 an hour. Leeds.'], ['yoga', 'the number is 020 7946 0958', 'Call Priya on 07700 900123', 'Call Priya on 020 7946 0958'],
+  ]) {
+    const w = await opened(which), was = w.all(), out = await w.ask(ask), [gone, there] = changed(was, w.all()), at = `${ask} → ${out?.reply}`
+    assert.equal(gone.length, 1, at)
+    if (from instanceof RegExp) { assert.match(gone[0], from, at); assert.match(there[0], to, at) } else assert.deepEqual([gone[0], there[0]], [from, to], at)
+  }
+  for (const [text, contact] of [['+44 7700 900123', '+44 7700 900123'], ['06 12 34 56 78', '06 12 34 56 78'], ['0221 123456', '0221 123456'], ['(020) 7946 0958', '(020) 7946 0958'], ['555 0142', '555 0142'], ['01.06.2027 15 Uhr', undefined], ['07.30-09.30', undefined], ['March 6 2027 at 10 30', undefined]]) assert.equal(CONTACT.exec(text)?.[0], contact, text)
 })
 test('larger and smaller, as people say it: the words they mean, and none change', async () => {
   for (const [which, ask, words, way] of [

@@ -148,7 +148,8 @@ export const daysIn = (text) => [...String(text ?? '').matchAll(DAYS)].map(unwed
 
 // ---- how to reply -----------------------------------------------------------------------------------------------------------
 const EMAIL = /[^\s,;:<>()]+@[^\s,;<>()]+\.[a-z]{2,}/i
-const PHONE = /(?<![\d/])(?:\+?\d{1,2}[ .-]?)?(?:\(?\d{3}\)?[ .-]?)?\d{3}[ .-]\d{4}(?!\d)/
+const PHONE = /(?<![\d/.:,$€£+-])(?!\d{1,2}[.-]\d{1,2}[.-](?:\d{4}|\d{2}(?![.-]\d)))(?=\(?\+?\d(?:[^\d\n]{0,2}\d){8})(?:\+\d{1,3}(?:[ .-]?\(?\d{1,5}\)?){2,6}|\(?0\d{1,4}\)?(?:[ .-]\d{2,8}){1,4}|0\d{8,11}|\d{3} \d{3} \d{3})(?![\d:/%])|(?<![\d/])(?:\+?\d{1,2}[ .-]?)?(?:\(?\d{3}\)?[ .-]?)?\d{3}[ .-]\d{4}(?!\d)/
+// (07700 900123, 020 7946 0958, +44 7700 900123, 06 12 34 56 78, 0221 123456; then 555 0142 and its like)
 const SITE = /(?<![\p{L}\d@.-])(?:https?:\/\/)?(?:[a-z\d-]+\.)+(?:com|org|net|shop|co|io|studio|art|cafe|example|de|es|fr|uk|us|edu)(?:\/[^\s,;]*)?(?![\p{L}\d-])/iu
 export const CONTACT = new RegExp(`${EMAIL.source}|${PHONE.source}|${SITE.source}`, 'iu')
 const ASKS_REPLY = /(?<!\p{L})(?:rsvp|repl(?:y|ies)|respond|let (?:me|us) know|tell (?:me|us)|answer|apply|sign up|book|call|text|ring|phone|e-?mail|write to|contact)(?!\p{L})/iu
@@ -241,6 +242,8 @@ export function readFacts(said, now = new Date()) {
   words = words.replace(/^(?:(?:ok|okay|sure|yes|yeah|yep|and|also|well|actually|sorry|oh|hi|hello|please|so|no|then|now)(?:[, ]+)(?=\S))+/iu, '').replace(/(?:,? (?:please|thanks|thank you|instead|now))+$/iu, '').replace(/^(?:(?:can|could) you |you can )/iu, '')
   if (QUIET.test(words)) return { quiet: true }
   words = words.replace(new RegExp(`(${MONTH}) the (?=\\d)`, 'iu'), '$1 ')
+  // ("actually sunday 21st")
+  words = words.replace(new RegExp(`${L}(${WEEKDAY}),? (\\d{1,2}(?:st|nd|rd|th))${R}(?!,? (?:of )?${MONTH})`, 'iu'), '$1 the $2')
   // "it starts at 3 and ends at 5" is from 3 to 5
   words = words.replace(new RegExp(`(?<=${CLOCK}),? (?:and|but) (?:it )?(?:${END}|goes(?: on)?)(?: (?:at|by|until|till))? (?=${CLOCK})`, 'iu'), ' to ')
   words = words.replace(/^(?:(?:the|our|my) )?(?:web ?site|web address|site) (?=\S+\.\p{L}{2,}\S*$)/iu, 'add website ')
@@ -291,6 +294,8 @@ export function readFacts(said, now = new Date()) {
   if (expect !== 'place') {
     const none = noDay(words)
     if (none) return { day: { none } }
+    // ("it's on Wednesdays now")
+    if (new RegExp(`^(?:on )?${WEEKDAY}s$`, 'iu').test(words)) { const line = capital(words.replace(/^on /iu, '').toLowerCase()); return { ...out, day: { line, bare: line, full: false, year: null } } }
     const day = dayIn(words, now)
     // ("the sale ends March 13": the day it starts is another one)
     if (day && /^(?:end|finish|clos|wrap|is over|are over)/.test(way ?? '')) return null
@@ -427,7 +432,8 @@ export function replyAnew(was, said) {
 export function pairOn(page) {
   const all = worded(page), most = Math.max(0, ...all.map(sizeOf)), large = all.filter((o) => sizeOf(o) >= most * 0.7).sort((a, b) => Number(a.y ?? a.yPos) - Number(b.y ?? b.yPos) || Number(a.x ?? a.xPos) - Number(b.x ?? b.xPos))
   const text = large.map(wordsOf).join(' '), match = new RegExp(`(${NAME}) (?:and|&|\\+|y|und|et) (${NAME})`, 'u').exec(text)
-  return match ? { names: [match[1], match[2]], notes: large } : null
+  // ("Congratulations Ana and Bo": the names, and not what is said to them)
+  return match ? { names: [match[1].replace(/^(?:Congratulations|Congrats|Welcome|Dear|Thank You|Happy \p{L}+|Merry \p{L}+),? (?=\p{Lu})/iu, ''), match[2]], notes: large } : null
 }
 /** Whether a page has a line of the kind of any of these facts. */
 export const saysSuch = (page, facts) => Boolean((facts.day && daysOn(page).length) || (facts.time && timesOn(page).length) || (facts.place && placeOn(page)) || (facts.reply && replyOn(page)) || (facts.names && pairOn(page)))

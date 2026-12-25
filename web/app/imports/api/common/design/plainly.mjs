@@ -17,6 +17,7 @@ const LEAD = /^(?:(?:i|we) (?:think|guess|feel) (?:that )?(?:(?:you|we|it) shoul
 const REASON = /,? (?:so (?:that )?(?:i|we|you|they|he|she|it|people|everyone|everybody|guests|parents|kids|(?:the|our|my) \p{L}+)(?= )|because |since (?=i |we |it )|for (?:printing|the printer)(?!\p{L})|to (?:print|hang|hand|post|mail|frame)(?!\p{L})).*$/iu
 // what a sentence says of somebody's name or of words that stand on the page ("make Leo bigger", "make his name bolder")
 const THEIR_NAME = /(?<!\p{L})(?:his|her|their|(?:the|our|my) \p{L}+['’]s|(?!it['’]s|that['’]s)\p{L}+['’]s|(?!(?:this|its|has|is|was|as)(?!\p{L}))\p{L}{2,}s) (?=names?(?!\p{L}))/giu
+const THE_ONE = /^(?:birthday (?:boy|girl|child|kid)|boy|girl|kid|child|baby|son|daughter|nephew|niece|grandson|granddaughter|bride|groom|couple)$/iu
 const BARE = /^(make|set|put|move|turn|change|let) (?!(?:the|our|my|his|her|their|it|its|this|that|these|those|them|all|a|an|every|everything|me|us) )(?=(.{2,40}?) (?:(?:a (?:little|bit|lot)|much|way|slightly|even) )*(?:more )?(?:bigger|larger|smaller|bold(?:er)?|italic|underlined|darker|lighter|stand|pop|up|down|left|right|higher|lower|twice|to the (?:left|right|top|bottom|middle))(?!\p{L}))/iu
 // "the name should be bigger", "we need the address bigger", "the date is too small", "put his name in red": what "make the … …" says
 const LOOKS = '(?:bigger|larger|smaller|bold(?:er)?|darker|lighter|higher|lower)'
@@ -32,11 +33,32 @@ const asMake = (words) => {
 }
 /** The same sentence without what people say around it, to be read once more when nobody read it whole. [] when there is nothing to take away. */
 export function otherwise(clean, page) {
-  const names = (words) => words.replace(THEIR_NAME, 'the ')
+  // ("mom's name is Kate" is not the name of the child on the page)
+  const names = (words) => words.replace(THEIR_NAME, (whose) => { const person = whose.trim().replace(/^(?:the|our|my) /iu, '').replace(/(?:['’]s|s)$/iu, ''); return /^(?:his|her|their) $/i.test(whose) || THE_ONE.test(person) || page && texts(page).some(({ text }) => wordAt(text, person) >= 0) ? 'the ' : whose })
   const bare = (words) => { const [, , thing] = BARE.exec(words) ?? []; return thing && page && thingsSaid(page, `the ${thing}`).length === 1 ? words.replace(BARE, '$1 the ') : words }
   const short = clean.replace(LEAD, ''), out = [short, clean.replace(REASON, ''), short.replace(REASON, '')].map((words) => asMake(bare(names(words.trim()))))
   // (a wish may be said with a verb already: both are read)
   return [...new Set(out)].filter((words) => words && words !== clean)
+}
+
+// ---- whose it is -----------------------------------------------------------------------------------------------------------
+const ONE_NAME = "(?:(?:Mrs?|Ms|Dr)\\.|\\p{Lu}(?:(?!['’]s(?!\\p{L}))[\\p{L}'’-])*)", CALLED = `${ONE_NAME}(?: (?:(?:and|&|y|und|et|e) )?${ONE_NAME}){0,4}`, BOTH = / (?:and|&|y|und|et|e) /u
+const ANY_NAME = new RegExp(`^${ONE_NAME}(?: (?:(?:and|&|y|und|et|e|de|la|the|of) )?${ONE_NAME}){1,3}$`, 'u')
+const FEAST = /(?<!\p{L})(?:birthday|party|dinner|lunch|brunch|supper|drinks|sleepover|barbecue|bbq|shower|thank(?:s| you)|congrat\p{L}*|welcome|happy|merry|wedding|anniversary|christening|baptism|farewell|goodbye|leaving|retire\p{L}*|graduat\p{L}*|get well|good luck|save the date|you['’]re invited|sorry|miss you|love|lost|missing|found|we(?:['’]re| are)|closed|closing|hiring|wanted|please|cumplea[ñn]os|fiesta|boda|bautizo|gracias|anniversaire|f[êe]te|mariage|bapt[êe]me|merci|geburtstag|hochzeit|feier|taufe|danke|compleanno|festa|matrimonio|battesimo|grazie|(?:is|turns|turning|wird|cumple|f[êe]te ses|a|compie) \d{1,3})(?!\p{L})/iu
+const WHOSE = [new RegExp(`(?:^| )at (?<name>${CALLED})(?=['’]s$)`, 'u'), new RegExp(`(?:^|[ ,])(?:[Cc]ongrat(?:ulation)?s|[Ww]elcome(?: to)?|[Tt]hank you|[Hh]appy \\p{L}+|[Gg]et well(?: soon)?|[Gg]ood luck|[Gg]oodbye|[Ff]arewell|[Ss]orry|[Mm]iss you|[Mm]erci|[Gg]racias|[Dd]anke|[Gg]razie),? (?!You(?!\\p{L}))(?<name>${CALLED})(?![\\p{L}\\p{N}])`, 'u'), new RegExp(`(?:^|[ ,])(?:[Ff]or|[Tt]o|[Dd]ear|[Hh]i|[Hh]ello|de|para|pour|di|per|f[üu]r|von) (?<name>${CALLED})[,.!]*$`, 'u'), new RegExp(`(?:[Aa]nswers to|[Cc]alled|[Nn]amed|[Nn]ame is) (?<name>${CALLED})`, 'u'), new RegExp(`(?:[ ])d['’](?<name>${CALLED})[,.!]*$`, 'u'), new RegExp(`, (?<name>${CALLED})[.!]*$`, 'u'), new RegExp(`^(?<name>${CALLED})(?=['’]s (?:\\d|\\p{L}+ )?.*(?:birthday|party|shower|wedding|christening|graduation)| (?:is|are|turns?|turning|wird|werden|cumple|cumplen|f[êe]te|a|compie) )`, 'u')]
+/**
+ * "Change the name to Sam", of a card or an invitation whose name stands in a line with other words ("Birthday party for Leo", "Dear Mrs Okafor,"):
+ * { from } that name, on this page or on another side of it. { none } when it says an occasion and nobody's name. Null when the design has a place for the name.
+ */
+export function nameOn(pages, to) {
+  const [page] = pages, words = (one) => one.parts.filter((o) => kindOf(o) === 'words' && wordsOf(o)), own = (o) => /^(?:name|first|second)$/i.test(o.partName ?? '')
+  if (!page || words(page).some(own)) return null
+  for (const one of pages) for (const o of words(one)) {
+    const text = wordsOf(o).replace(/\s+/g, ' ').trim(), whole = own(o) || !FEAST.test(text) && ANY_NAME.test(text) && one === page && thingsSaid(page, 'the name').includes(o) ? text : null, name = whole ?? (FEAST.test(text) || /^to$/i.test(o.partName ?? '') || /(?<!\p{L})(?:[Aa]nswers to|[Cc]alled|[Nn]amed|[Nn]ame is) \p{Lu}/u.test(text) ? WHOSE.map((how) => how.exec(text)?.groups.name).find(Boolean) : null)
+    // (one name for two is not what anybody meant)
+    if (name) return BOTH.test(name) && !BOTH.test(to) ? { none: true } : { from: name.replace(/[.,!]+$/, '') }
+  }
+  return thingsSaid(page, 'the name').some((o) => FEAST.test(wordsOf(o))) ? { none: true } : null
 }
 
 // ---- how old somebody is ---------------------------------------------------------------------------------------------------
@@ -68,10 +90,10 @@ export function ageSaid(clean, page) {
 }
 
 // ---- a price, or how much is off ---------------------------------------------------------------------------------------------
-const MONEY = '(?:[$€£] ?\\d[\\d,]*(?:\\.\\d{1,2})?|\\d[\\d,]*(?:[.,]\\d{1,2})? ?€|\\d{1,3} ?(?:%|percent))'
+const MONEY = '(?:[$€£] ?\\d[\\d,]*(?:\\.\\d{1,2})?|\\d[\\d,]*(?:[.,]\\d{1,2})? ?€|\\d[\\d,]*(?:\\.\\d{1,2})? (?:pounds|euros?|dollars|quid)(?!\\p{L})|\\d{1,3}p(?!\\p{L})|\\d{1,3} ?(?:%|percent))'
 const kindOfSum = (sum) => (/%|percent/i.test(sum) ? '%' : 'money')
 const sumsOf = (text) => [...String(text).matchAll(new RegExp(`(?<![\\p{L}\\p{N}.,])${MONEY}(?![\\p{L}\\p{N}])`, 'giu'))].map(({ 0: sum, index }) => ({ text: sum, index }))
-const SUM = new RegExp(`^(?:(?:make|change|set|put|raise|lower|drop) )?(?:(?<what>.+?)(?:['’]s)?(?: price)?(?: (?:is|are|costs?|to|at|for|now|should be|will be))* )?(?<sum>${MONEY})(?<off> off)?(?: (?:now|instead|each|a piece))*$`, 'iu')
+const SUM = new RegExp(`^(?:(?:make|change|set|put|raise|lower|drop) )?(?:(?<what>.+?)(?:['’]s)?(?: price)?(?: (?:is|are|costs?|to|at|for|now|should be|will be))* )?(?<sum>${MONEY})(?<off> off)?(?: (?:now|instead|each|a piece|an? (?:hour|class|lesson|session|person|head|car|team|ticket|child|kid|adult|day|night|week|month|slice|cup|bag|jar|box|dozen)|per \\p{L}+|pp))*$`, 'iu')
 /** "Make it 30% off", "cookies are $3 now": { from, to } where the page says one such sum, or one behind the words they name; { add } what stands nowhere on it yet. */
 export function sumSaid(clean, page) {
   const match = page && SUM.exec(clean)

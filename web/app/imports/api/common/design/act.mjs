@@ -543,6 +543,15 @@ const ACTS = {
     if (on.isLocked) return LOCKED
     if (input.whole) {
       if (notes.length > 1) return { ask: `Those are ${notes.length} pieces: ${listed(notes.slice(0, 3).map((o) => quoted(wordsOf(o))), 'and')}. Say it of one of them.`, choices: [`change “${wordsOf(on).slice(0, 40)}” to “${input.to.slice(0, 40)}”`] }
+      // ("the headline should say Big car boot sale", of words that also say when it is: only what stands before that is the headline)
+      const facts = input.head ? [...daysIn(on.text), ...timesIn(on.text)] : [], more = [...daysIn(input.to), ...timesIn(input.to)].length > 0, last = Math.max(0, ...facts.map(({ index, text }) => index + text.length))
+      if (facts.length && more && /\p{L}{2}/u.test(String(on.text).slice(last))) return { ask: 'Those words also say when it is and where. Say one thing at a time.', choices: [`change “${oneLine(String(on.text).slice(last)).slice(0, 40)}” to “…”`] }
+      if (facts.length && !more) {
+        const head = String(on.text).slice(0, Math.min(...facts.map(({ index }) => index))).replace(/[\s,;:.–-]+$/u, '').replace(/(?: (?:on|at|from|this|every|next|the|am|le|el|il|um|à|a las))+$/iu, '')
+        if (!/\p{L}{2}/u.test(head)) return { ask: `Those words also say when it is. Say which of them to change: change “…” to “${input.to.slice(0, 40)}”.` }
+        const text = input.to + String(on.text).slice(head.length), also = alsoOn(pages, page, { was: on.text, text, from: head, to: input.to })
+        return { ops: [saying(on, text, page), ...also.ops], notes: [on.id], say: `${quoted(oneLine(head))} is ${quoted(input.to)} now.${also.say}` }
+      }
       const too = alsoOn(pages, page, { was: on.text, text: input.to, ...(input.of && { part: on.partName }) })
       return { ops: [saying(on, input.to, page), ...too.ops], notes: [on.id], say: input.of ? `${quoted(input.of)} is ${input.to} now.${too.say}` : `It says ${quoted(input.to)} now.${too.say}` }
     }
