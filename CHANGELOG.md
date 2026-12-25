@@ -22,8 +22,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
-- **Opening a slate loads less.** The Ask Slatebox panel for somebody who has yet to sign in, with its voice and mentions, now comes when
-  it is opened. Since 2.72.0 it came with every slate.
+- **Opening a slate loads less.** The Ask Slatebox panel for somebody who has yet to sign in, with its voice and mentions, now comes after
+  the slate, or at once when it is opened. Since 2.72.0 it was part of every slate's first load.
 
 ## [2.73.1] - 2026-12-25
 
