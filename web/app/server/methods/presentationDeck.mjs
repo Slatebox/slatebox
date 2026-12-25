@@ -208,7 +208,7 @@ const PLAYER_LOOKS_3D = {
   glow: (glow) => pick(glow, ['color', 'radius', 'opacity']),
   textLines: (lines) => (Array.isArray(lines) && lines.length ? lines.slice(0, 50).map((line) => (line ? pick(line, ['fontSize', 'color', 'weight']) : null)) : null),
 }
-const looksOf = (options) => Object.fromEntries(Object.entries(PLAYER_LOOKS_3D).flatMap(([key, partsOf]) => { const look = options[key] && typeof options[key] === 'object' ? partsOf(options[key]) : null; return look ? [[key, look]] : [] }))
+const looksOf = (options, looks = PLAYER_LOOKS_3D) => Object.fromEntries(Object.entries(looks).flatMap(([key, partsOf]) => { const look = options[key] && typeof options[key] === 'object' ? partsOf(options[key]) : null; return look ? [[key, look]] : [] }))
 /** The most drawings' markup a published deck carries, in characters; past it a note keeps its fill alone. */
 const DRAWINGS_MOST = 1_500_000
 const PLAYER_LINE_KEYS = ['parentId', 'childId', 'lineColor', 'lineWidth', 'lineType', 'lineCurviness', 'lineCurveType', 'lineDash', 'lineEffect', 'lineOpacity', 'isStraightLine', 'showChildArrow', 'showParentArrow']
@@ -232,6 +232,15 @@ const pinnedEnds = (line) => Object.fromEntries(['sourceAnchor', 'targetAnchor']
 // shows the color laid over it. A gradient is published at its angle.
 const PLAYER_BACKGROUND_KEYS = ['backgroundColor', 'backgroundColorAsGradient', 'backgroundGradientType', 'backgroundGradientColors', 'backgroundGradientStrategy', 'backgroundGradientAngle']
 const pick = (source, keys) => Object.fromEntries(keys.filter((key) => source?.[key] !== undefined && typeof source[key] !== 'function').map((key) => [key, source[key]]))
+// A color as the engine draws one there (containerBackground.ts): #hex, a name, rgb() or hsl(). Anything else is not published.
+const HUE_MOST = 64, HUE = /^(#[0-9a-f]{3,8}|[a-z]{3,20}|(rgb|hsl)a?\([\d\s.,%/]+\))$/i
+const tinted = (part, sizes) => (typeof part?.color === 'string' && part.color.length <= HUE_MOST && HUE.test(part.color.trim()) ? [{ color: part.color, ...numbers(part, sizes) }] : [])
+/** What a background has besides where 3D is on, as the engine draws it (slateboxjs containerBackground.ts, Paint.ts): stops at their own places, soft glows, paper grain. */
+const PLAYER_BACKGROUND_LOOKS_3D = {
+  backgroundGradientStops: (stops) => { const drawn = Array.isArray(stops) ? stops.slice(0, 8).flatMap((stop) => (Number.isFinite(stop?.offset) ? tinted(stop, ['offset', 'opacity']) : [])) : []; return drawn.length ? drawn : null },
+  backgroundGlows: (glows) => { const drawn = Array.isArray(glows) ? glows.slice(0, 4).flatMap((glow) => (['x', 'y', 'radius', 'opacity'].every((key) => Number.isFinite(glow?.[key])) ? tinted(glow, ['x', 'y', 'radius', 'opacity']) : [])) : []; return drawn.length ? drawn : null },
+  backgroundGrain: (grain) => (Number.isFinite(grain.opacity) ? numbers(grain, ['opacity', 'frequency', 'seed']) : null),
+}
 // Notes a board still hides are left out, and the lines that end on them: nothing on the page would hide them.
 export const playerSlateCopy = (slate, options) => playerSlate(slate, options)?.slateJSON ?? null
 /** The copy, and how many notes and lines have only the beginning of their words in it. → { slateJSON, shortened: { notes, lines } } or null */
@@ -257,7 +266,7 @@ export function playerSlate(slate, { solids = solidsHere() } = {}) {
     options: {
       name: String(slateDoc.options?.name || '').slice(0, 200),
       viewPort: pick(slateDoc.options?.viewPort, ['width', 'height']),
-      ...(slateDoc.options?.containerStyle?.backgroundColor ? { containerStyle: pick(slateDoc.options.containerStyle, PLAYER_BACKGROUND_KEYS) } : {}),
+      ...(slateDoc.options?.containerStyle?.backgroundColor ? { containerStyle: { ...pick(slateDoc.options.containerStyle, PLAYER_BACKGROUND_KEYS), ...(solids && looksOf(slateDoc.options.containerStyle, PLAYER_BACKGROUND_LOOKS_3D)) } } : {}),
       ...(style && typeof style === 'object' && typeof style.id === 'string' ? { style: cleanStyleRecord(style) } : {}),
       ...(slateDoc.options?.space3d && typeof slateDoc.options.space3d === 'object' ? { space3d: pick(slateDoc.options.space3d, ['v', ...SPACE3D_FIELDS]) } : {}),
     },
