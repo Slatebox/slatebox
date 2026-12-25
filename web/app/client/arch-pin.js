@@ -23,5 +23,7 @@ if (typeof window !== 'undefined') {
   // cache (this open and its clear are queued ahead of Meteor's first open of the same database).
   let storage = null
   try { storage = window.localStorage } catch { /* private mode: nothing kept either */ }
-  purgeModuleCacheOnce({ indexedDB: window.indexedDB, storage, online: window.navigator?.onLine !== false })
+  try {
+    purgeModuleCacheOnce({ indexedDB: window.indexedDB, storage, online: window.navigator?.onLine !== false })
+  } catch { /* the browser refuses its database too: no modules were kept */ }
 }

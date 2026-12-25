@@ -11,7 +11,7 @@ export default function MovedBanner() {
   const [closed, setClosed] = React.useState(() => window.sessionStorage?.getItem('slatebox:moved-banner') === 'closed')
   if (!status?.moved || closed) return null
   const close = () => {
-    window.sessionStorage?.setItem('slatebox:moved-banner', 'closed')
+    try { window.sessionStorage.setItem('slatebox:moved-banner', 'closed') } catch { /* storage full: closed on this page */ }
     setClosed(true)
   }
   return (

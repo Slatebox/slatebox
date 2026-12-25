@@ -18,7 +18,7 @@ export default function SchoolSignInButtons({ next = '/classes' }) {
   if (!providers.length) return null
   const go = (provider) => {
     const verifier = newVerifier()
-    window.sessionStorage.setItem(VERIFIER_KEY, verifier)
+    try { window.sessionStorage.setItem(VERIFIER_KEY, verifier) } catch { /* storage full: the sign-in then says it did not finish */ }
     window.location.assign(startUrl(provider, verifier, next))
   }
   return (

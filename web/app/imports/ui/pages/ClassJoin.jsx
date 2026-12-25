@@ -165,7 +165,11 @@ export function ClassesSignedIn() {
     const verifier = launched || window.sessionStorage.getItem(VERIFIER_KEY) || ''
     window.sessionStorage.removeItem(VERIFIER_KEY)
     // not linked yet: Classes links the school once the person is signed in with their school address
-    if (link) { window.localStorage.setItem(LINK_KEY, '1'); setLinking(true); return }
+    if (link) {
+      try { window.localStorage.setItem(LINK_KEY, '1') } catch { /* storage full: Classes does not ask by itself */ }
+      setLinking(true)
+      return
+    }
     if (!ticket || !verifier) { setFailed('The sign-in did not finish. Open Slatebox from your school portal again.'); return }
     signInAs({ kind: 'ticket', ticket, verifier }, (error) => (error ? setFailed(reasonOf(error, 'The sign-in did not finish.')) : navigate(next, { replace: true })))
   }, [navigate])
