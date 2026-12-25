@@ -652,9 +652,10 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     // presenter's own focusable frame keeps it.
     event?.currentTarget?.parentElement?.closest?.('[tabindex="-1"]')?.focus?.({ preventScroll: true })
     // A refusal (a student account, a slate in last term's class) is shown, never swallowed.
-    const presentationUrl = await Meteor.callAsync(
+    const published = await Meteor.callAsync(
       CONSTANTS.methods.presentations.publish,
       {
+        tellShortened: true,
         slateShareId: slate.shareId,
         version: currentVersion,
         svg: curPresentation.slateSVG,
@@ -691,19 +692,22 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       setTimeout(() => setPublishMessage(null), 8000)
       return null
     })
-    if (!presentationUrl) return
+    if (!published) return
+    // (shortened: what visitors do not get of words too long for a published presentation; a server from before says its address alone)
+    const { url: presentationUrl, shortened } = typeof published === 'string' ? { url: published } : published
     setLeftOutLines(null)
     // (what was written in the dialog is in the presentation now: this page has it too, or its next save would put the old line back)
     if (leftOut?.some(({ text }) => text)) await openAgain()
+    const more = shortened ? `. ${shortened}` : ''
     // Show temporary message and copy URL
     try {
       await navigator.clipboard.writeText(presentationUrl)
-      setPublishMessage(`Published! URL copied to clipboard: ${presentationUrl}`)
+      setPublishMessage(`Published! URL copied to clipboard: ${presentationUrl}${more}`)
     } catch {
-      setPublishMessage(`Published! Anyone with this link can view: ${presentationUrl}`)
+      setPublishMessage(`Published! Anyone with this link can view: ${presentationUrl}${more}`)
     }
-    // Hide message after 5 seconds
-    setTimeout(() => setPublishMessage(null), 5000)
+    // Hide message after 5 seconds, later when there is more to read
+    setTimeout(() => setPublishMessage(null), shortened ? 14000 : 5000)
   }
 
   const handleRefinementClose = async ({ addMore, addLess, customPrompt, presentationData = null, slateChanged = false }) => {

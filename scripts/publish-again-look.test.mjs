@@ -73,3 +73,23 @@ test('a talk published over the slate\'s drawing, with a step that shows the boa
     assert.equal(Boolean(now.slateJSON), look, shows); assert.equal(tells(now), false); assert.ok(now.svg)
   }
 })
+
+test('a page that asks is told what visitors get only the beginning of, when it is published and when it is published again; any other gets the address as before', async () => {
+  for (const [length, said] of [[10_000, ''], [10_001, 'Visitors see only the beginning of the words on 1 note: they are too long for a published presentation.']]) {
+    meteor.resetDb()
+    await db.users.insertOne({ _id: 'own', orgId: 'A', isOrgOwner: true, teams: [{ orgId: 'A', owner: true, via: 'invite' }], profile: { firstName: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
+    await db.organizations.insertOne({ _id: 'A', name: 'A' })
+    const nodes = [note('intro', 'w'.repeat(length), 0, 0), note('two', 'Second', 300, 0)]
+    nodes[0].relationships.associations = [{ parentId: 'intro', childId: 'two', label: 'cold' }]
+    await db.slates.insertOne({ _id: 'plan', shareId: 'planShare', userId: 'own', orgId: 'A', revision: 1, options: { name: 'Plan', isPrivate: true }, nodes })
+    await createPresentationFor({ userId: 'own', shareId: 'planShare' })
+    const layout = JSON.parse(JSON.stringify(slateLayout({ options: {}, nodes }).layout)), viewpoints = [{ nodeIds: ['intro'], narrative: 'Start', duration: 3000 }], direction = { title: 'Plan', style: { id: 'editorial' }, steps: [{ nodeIds: ['intro'], layout: 'focus', caption: 'Start' }] }
+    const publish = (more) => page('publish', { slateShareId: 'planShare', version: 1, svg: SVG, rawSVG: '', presentationData: layout, viewpoints, direction, style: { id: 'editorial' }, marks: true, ...more })
+    const url = await publish(); assert.match(url, /\/present\/planShare$/)
+    assert.deepEqual(await publish({ tellShortened: true }), { url, shortened: said })
+    assert.equal(await page('publishAgain', { slateShareId: 'planShare' }), url)
+    assert.deepEqual(await page('publishAgain', { slateShareId: 'planShare', tellShortened: true }), { url, shortened: said })
+    const { nodes: [first] } = JSON.parse((await visitor()).slateJSON)
+    assert.deepEqual([first.options.text.length, first.relationships.associations[0].label], [10_000, 'cold'])
+  }
+})

@@ -29,9 +29,9 @@ export default function StillShownNotice({ shareId, times, phone = false }) {
   const press = async (method, args, done) => {
     setBusy(true)
     try {
-      await Meteor.callAsync(method, { slateShareId: shareId, ...args })
+      const answer = await Meteor.callAsync(method, { slateShareId: shareId, ...args })
       if (!alive.current) return
-      setLines(null); setSaid(done); await look()
+      setLines(null); setSaid([done, answer?.shortened].filter(Boolean).join(' ')); await look()
     } catch (error) {
       if (!alive.current) return
       if (error?.error === 'lines-left-out' && Array.isArray(error.details?.lines)) {
@@ -39,7 +39,7 @@ export default function StillShownNotice({ shareId, times, phone = false }) {
       } else { setLines(null); setSaid(error?.reason || 'That did not work. Try again in a moment.') }
     } finally { if (alive.current) setBusy(false) }
   }
-  const again = (leftOut) => press(publishAgain, leftOut ? { leftOut } : {}, 'The published talk no longer shows these answers.')
+  const again = (leftOut) => press(publishAgain, { tellShortened: true, ...(leftOut && { leftOut }) }, 'The published talk no longer shows these answers.')
   const close = () => { setShown(null); setSaid('') }
 
   const words = said || stillShownWords(shown ?? {})

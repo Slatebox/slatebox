@@ -189,7 +189,7 @@ export async function pictureChange(row, { slot, action }, { search = null, copy
  * place, size, words and everything that draws it (shape and custom outline, fills, fonts, effects;
  * pictures only of a worn style's art), its drawing where the product drew it (note key `artwork`: vector
  * markup, cleaned again here), its thickness, holes and body and the slate's real size (what a step
- * shown in 3D is built from), the connections between them, the canvas background and the style the
+ * shown in 3D is built from), the connections between them with their words, the canvas background and the style the
  * slate wears.
  * A worn style's art is real notes, so it is published with the slate: the player draws only this.
  * Nothing else of the slate (its settings, comments, rules) is published. → a JSON string, or null.
@@ -205,18 +205,47 @@ const PLAYER_NODE_KEYS_3D = [...new Set([...PLAYER_NODE_KEYS, 'letterSpacing', '
 /** The most drawings' markup a published deck carries, in characters; past it a note keeps its fill alone. */
 const DRAWINGS_MOST = 1_500_000
 const PLAYER_LINE_KEYS = ['parentId', 'childId', 'lineColor', 'lineWidth', 'lineType', 'lineCurviness', 'lineCurveType', 'lineDash', 'lineEffect', 'lineOpacity', 'isStraightLine', 'showChildArrow', 'showParentArrow']
+/**
+ * The words a copy carries. A note and a line have what a slate's own plan may give them (slateboxjs operations: a note's text,
+ * a connector's label). Past what every note always has, the notes share one amount and the lines another, so no slate of many
+ * long notes makes a deck without end. What is shortened is counted (playerSlate): who publishes hears of it.
+ */
+export const PLAYER_WORDS = Object.freeze({ note: 10_000, line: 500, always: 2000, notes: 1_000_000, lines: 200_000 })
+/** The first `most` characters, never half of one. */
+const beginning = (text, most) => (text.length <= most ? text : text.slice(0, most).replace(/[\uD800-\uDBFF]$/, ''))
+/** What whoever publishes is told when the copy has only the beginning of some words; '' when it has them all. */
+export function shortenedWords({ notes = 0, lines = 0 } = {}) {
+  const where = [[notes, 'note'], [lines, 'line']].filter(([n]) => n).map(([n, one]) => `${n} ${one}${n === 1 ? '' : 's'}`).join(' and ')
+  return where && `Visitors see only the beginning of the words on ${where}: they are too long for a published presentation.`
+}
+const numbers = (line, keys) => Object.fromEntries(keys.filter((key) => Number.isFinite(line?.[key])).map((key) => [key, line[key]]))
+/** A line's ends pinned to a spot of their note, where it has them. */
+const pinnedEnds = (line) => Object.fromEntries(['sourceAnchor', 'targetAnchor'].filter((key) => Number.isFinite(line?.[key]?.x) && Number.isFinite(line[key].y)).map((key) => [key, { x: line[key].x, y: line[key].y }]))
 // A background picture is a person's own picture, so it stays unpublished like a note's: the player
 // shows the color laid over it. A gradient is published at its angle.
 const PLAYER_BACKGROUND_KEYS = ['backgroundColor', 'backgroundColorAsGradient', 'backgroundGradientType', 'backgroundGradientColors', 'backgroundGradientStrategy', 'backgroundGradientAngle']
 const pick = (source, keys) => Object.fromEntries(keys.filter((key) => source?.[key] !== undefined && typeof source[key] !== 'function').map((key) => [key, source[key]]))
 // Notes a board still hides are left out, and the lines that end on them: nothing on the page would hide them.
-export function playerSlateCopy(slate, { solids = solidsHere() } = {}) {
+export const playerSlateCopy = (slate, options) => playerSlate(slate, options)?.slateJSON ?? null
+/** The copy, and how many notes and lines have only the beginning of their words in it. → { slateJSON, shortened: { notes, lines } } or null */
+export function playerSlate(slate, { solids = solidsHere() } = {}) {
   if (!Array.isArray(slate?.nodes)) return null
   const slateDoc = withoutWaitingNotes(slate, slate), { nodes } = slateDoc
   const there = slateDoc.waiting ? new Set(nodes.map((node) => node?.options?.id)) : null
   const style = slateDoc.options?.style
   const keys = solids ? PLAYER_NODE_KEYS_3D : PLAYER_NODE_KEYS
   let drawn = 0
+  const shortened = { notes: 0, lines: 0 }, left = { notes: PLAYER_WORDS.notes, lines: PLAYER_WORDS.lines }
+  const wordsOf = (value, kind, most, always) => {
+    const whole = String(value ?? ''), kept = beginning(whole, Math.min(most, always + left[kind]))
+    left[kind] -= Math.max(0, kept.length - always)
+    if (kept.length < whole.length) shortened[kind] += 1
+    return kept
+  }
+  const lineOf = (line) => {
+    const label = typeof line?.label === 'string' && line.label ? wordsOf(line.label, 'lines', PLAYER_WORDS.line, 0) : ''
+    return { ...pick(line, PLAYER_LINE_KEYS), ...pinnedEnds(line), ...(label && { label, ...numbers(line, ['labelPosition', 'labelFontSize']) }) }
+  }
   const copy = {
     options: {
       name: String(slateDoc.options?.name || '').slice(0, 200),
@@ -226,7 +255,7 @@ export function playerSlateCopy(slate, { solids = solidsHere() } = {}) {
       ...(slateDoc.options?.space3d && typeof slateDoc.options.space3d === 'object' ? { space3d: pick(slateDoc.options.space3d, ['v', ...SPACE3D_FIELDS]) } : {}),
     },
     nodes: nodes.filter((node) => node?.options?.id != null).slice(0, 2000).map((node) => {
-      const options = { ...pick(node.options, keys), text: String(node.options.text ?? '').slice(0, 2000) }
+      const options = { ...pick(node.options, keys), text: wordsOf(node.options.text, 'notes', PLAYER_WORDS.note, PLAYER_WORDS.always) }
       // A person's own pictures stay unpublished; a worn style's pictures (its art, or one found for a step with
       // a reason and a credit) are part of the presentation, from a safe link only.
       const image = node.options.styleRole ? safeImageUrl(node.options.image) : null
@@ -239,11 +268,11 @@ export function playerSlateCopy(slate, { solids = solidsHere() } = {}) {
       }
       return {
         options,
-        relationships: { associations: (node.relationships?.associations || []).filter((line) => !there || (there.has(line?.childId) && there.has(line?.parentId ?? node.options.id))).slice(0, 200).map((assoc) => pick(assoc, PLAYER_LINE_KEYS)) },
+        relationships: { associations: (node.relationships?.associations || []).filter((line) => !there || (there.has(line?.childId) && there.has(line?.parentId ?? node.options.id))).slice(0, 200).map(lineOf) },
       }
     }),
   }
-  return JSON.stringify(copy)
+  return { slateJSON: JSON.stringify(copy), shortened }
 }
 
 /** A style record made safe to publish: { id, overrides?, v }. A background picture is a person's own: left out. */

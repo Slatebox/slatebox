@@ -4,8 +4,9 @@
 // a live session carries the look to followers.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { CONNECTOR_KEYS, NODE_KEYS } from 'slateboxjs/operations'
 import {
-  DECK_TIME_LIMIT_MS, MAX_DECK_GENERATIONS, deckRecord, imageEstimateMicros, liveDeckLook, ogCardSvg, pictureTime, playerSlateCopy,
+  DECK_TIME_LIMIT_MS, MAX_DECK_GENERATIONS, deckRecord, imageEstimateMicros, liveDeckLook, ogCardSvg, pictureTime, playerSlate, playerSlateCopy, PLAYER_WORDS, shortenedWords,
   resolveDirectionImages, sanitizeDirectionShape, styleChange, withLanes,
 } from '../web/app/server/methods/presentationDeck.mjs'
 import { carryImages, deckFor, normalizeDirection, composeDeck, pendingImages, showsOn } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
@@ -314,6 +315,55 @@ test('publishing keeps only what the player needs: the slate copy is built on th
   assert.equal(cleaned.steps[0].roll, 15)
   assert.equal(cleaned.extra, undefined)
   assert.equal(sanitizeDirectionShape({ steps: null }), null)
+})
+
+test('a published copy has the words on its lines, how they are set and where the ends are pinned, with 3D on and off, and nothing else new of a line', () => {
+  const line = { id: 'l', parentId: 'a', childId: 'b', lineColor: '#111', label: 'cold', labelPosition: 0.2, labelFontSize: 24, sourceAnchor: { x: 1, y: 0.5, by: 'Ana' }, targetAnchor: null, comments: ['c'] }
+  const slate = (lines) => ({ options: { name: 'Plan' }, nodes: [{ options: { id: 'a', text: 'A' }, relationships: { associations: lines } }, { options: { id: 'b', text: 'B' } }] })
+  const linesOf = (lines, solids) => JSON.parse(playerSlateCopy(slate(lines), { solids })).nodes[0].relationships.associations
+  for (const solids of [true, false]) {
+    assert.deepEqual(linesOf([line], solids), [{ parentId: 'a', childId: 'b', lineColor: '#111', sourceAnchor: { x: 1, y: 0.5 }, label: 'cold', labelPosition: 0.2, labelFontSize: 24 }])
+    // a line without words is published as before, whatever its record says beside them
+    assert.deepEqual(linesOf([{ parentId: 'a', childId: 'b' }, { parentId: 'a', childId: 'b', label: '', labelFontSize: 24 }, { parentId: 'a', childId: 'b', label: { $gt: '' }, sourceAnchor: { x: 'left', y: 0 } }], solids), Array(3).fill({ parentId: 'a', childId: 'b' }))
+    assert.deepEqual(linesOf([{ ...line, labelPosition: '0.2', labelFontSize: null }], solids)[0].labelPosition, undefined)
+  }
+  // the words of a line that ends on a note a board still hides stay with it
+  const workshop = (laneId) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'Chip', laneId }],
+    quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['b'] }] } })
+  for (const [laneId, there] of [['tray', false], ['yes', true]]) for (const [from, to] of [['a', 'b'], ['b', 'a']]) {
+    const asked = { ...slate([{ parentId: from, childId: to, label: 'the quokka did it' }]), creative: { revision: 1, model: { version: 1, kind: 'workshop', workshop: workshop(laneId) } } }
+    assert.equal(playerSlateCopy(asked, { solids: true }).includes('quokka'), there, `${laneId}, ${from} to ${to}`)
+  }
+})
+
+test('a published copy has a note\'s words as far as a slate\'s own plan lets them go; the whole copy stays bounded, and what is shortened is counted and said', () => {
+  const of = (texts, labels = []) => ({ options: {}, nodes: texts.map((text, i) => ({ options: { id: `n${i}`, text }, relationships: { associations: i ? [] : labels.map((label) => ({ parentId: 'n0', childId: 'n1', label })) } })) })
+  const read = (slate) => { const { slateJSON, shortened } = playerSlate(slate, { solids: true }); return { size: slateJSON.length, nodes: JSON.parse(slateJSON).nodes, shortened } }
+  // a slate's own limits (slateboxjs operations): a note's text, the words on a connector
+  assert.deepEqual([NODE_KEYS.text.spec().maxLength, CONNECTOR_KEYS.label.spec.maxLength], [PLAYER_WORDS.note, PLAYER_WORDS.line])
+  const whole = `${'word '.repeat(1999)}end.`, one = read(of([whole], ['l'.repeat(500)]))
+  assert.equal(one.nodes[0].options.text, whole)
+  assert.equal(one.nodes[0].relationships.associations[0].label.length, 500)
+  assert.deepEqual(one.shortened, { notes: 0, lines: 0 })
+  assert.equal(shortenedWords(one.shortened), '')
+  // one more than that: the beginning, never half a character
+  const over = read(of([`${'a'.repeat(9999)}\u{1F600}`, 'b'], ['l'.repeat(501)]))
+  assert.equal(over.nodes[0].options.text, 'a'.repeat(9999))
+  assert.deepEqual(over.shortened, { notes: 1, lines: 1 })
+  assert.equal(shortenedWords(over.shortened), 'Visitors see only the beginning of the words on 1 note and 1 line: they are too long for a published presentation.')
+  // 2,000 notes of 10,000: every one has what it always had, all of them together no more than the shared amount above it
+  const many = read(of(Array(2000).fill('m'.repeat(10_000)), Array(200).fill('q'.repeat(400))))
+  const lengths = many.nodes.map(({ options }) => options.text.length)
+  assert.equal(Math.min(...lengths), PLAYER_WORDS.always)
+  assert.equal(lengths.reduce((sum, n) => sum + n, 0), 2000 * PLAYER_WORDS.always + PLAYER_WORDS.notes)
+  assert.deepEqual(many.shortened, { notes: 2000 - lengths.filter((n) => n === 10_000).length, lines: 0 })
+  assert.match(shortenedWords(many.shortened), /^Visitors see only the beginning of the words on 1875 notes:/)
+  // lines have an amount of their own: long notes take none of it, and it ends too
+  const lines = Array.from({ length: 10 }, (_, i) => ({ options: { id: `n${i}`, text: 'x' }, relationships: { associations: Array(200).fill({ parentId: `n${i}`, childId: 'n0', label: 'w'.repeat(500) }) } }))
+  const told = read({ options: {}, nodes: lines }), words = told.nodes.flatMap(({ relationships }) => relationships.associations).reduce((sum, { label = '' }) => sum + label.length, 0)
+  assert.equal(words, PLAYER_WORDS.lines)
+  assert.deepEqual(told.shortened, { notes: 0, lines: 1600 })
 })
 
 test('a person swaps a picture before publishing: drawn art for good, or another picture (never the same one)', async () => {

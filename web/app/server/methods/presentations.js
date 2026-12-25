@@ -40,7 +40,7 @@ import { keepActionOpen, runAIAction } from '../metering/context.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
 import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
 import {
-  LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlateCopy,
+  LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlate, shortenedWords,
   presentationName, resolveDirectionImages, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
 } from './presentationDeck.mjs'
 import { carryImages, composeDeck, deckQuality, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
@@ -123,7 +123,12 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
     return wanted.every((id) => ids.has(id) || hidden.has(id) || art.has(id) || notMissed(id))
   }
   // (its colors, fonts and drawings as plain values, as a save stores them: common/plain-stored.mjs)
-  const copyOf = async (slate) => playerSlateCopy({ ...(await plainSetInTurns(slate)), creative: saved?.creative, boards: saved?.boards })
+  let shortened = null
+  const copyOf = async (slate) => {
+    const copy = playerSlate({ ...(await plainSetInTurns(slate)), creative: saved?.creative, boards: saved?.boards })
+    shortened = copy?.shortened
+    return copy?.slateJSON ?? null
+  }
   let slateJSON = saved ? await copyOf(saved) : null
   if (!covers(slateJSON) && typeof sent === 'string' && sent.length <= MAX_SLATE_JSON) {
     try { slateJSON = await copyOf(JSON.parse(sent)) } catch { slateJSON = null }
@@ -131,7 +136,7 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
   if (!covers(slateJSON) || slateJSON.length > MAX_SLATE_JSON) return null
   const ref = cleanStyleRef(style || direction.style)
   const checked = normalizeDirection(direction, layout, { name: saved?.options?.name || '' })
-  return { direction: { ...checked, style: ref }, style: ref, slateJSON }
+  return { direction: { ...checked, style: ref }, style: ref, slateJSON, shortened }
 }
 
 // A searched picture, copied into Slatebox's own storage: a published deck never hotlinks a stranger's server (their link may
@@ -478,14 +483,16 @@ method[CONSTANTS.methods.presentations.unpublish] = async ({ presentationId }) =
 
 method[CONSTANTS.methods.presentations.publish] = async (args) => {
   const user = await Meteor.userAsync()
-  return user ? publishDeck(user, args) : null
+  return user ? asAsked(await publishDeck(user, args), args) : null
 }
+// Its address; for a page that asks (tellShortened) also what to tell whoever published it: { url, shortened }.
+const asAsked = ({ url, shortened }, { tellShortened }) => (tellShortened ? { url, shortened: shortenedWords(shortened) } : url)
 // author: whose version it is, when not the user's own (publishAgain, which has asked first). Something else of it saved in the
 // meantime is not lost: it is made ready again from what is stored then.
 async function publishDeck(user, args, author = user._id) {
   for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
-    const url = await publishOnce(user, args, author)
-    if (url) return url
+    const done = await publishOnce(user, args, author)
+    if (done) return done
     await savePause(tries)
   }
   throw stillSaving()
@@ -515,7 +522,7 @@ const savePause = (tries) => new Promise((resolve) => { setTimeout(resolve, Math
 // (a hidden line whose words are nowhere any more, or one a page from before the marks would lose: nothing is written)
 const changedSince = () => new Meteor.Error('presentation-changed', 'This presentation was changed in the meantime. Open it again to go on.')
 const stillSaving = () => new Meteor.Error('presentation-busy', 'This presentation is being changed right now. Try again in a moment.')
-// → its address, or null when another save came between
+// → { url, shortened (playerSlate) }, or null when another save came between
 async function publishOnce(user, {
   slateShareId,
   version,
@@ -689,7 +696,7 @@ async function publishOnce(user, {
   setTimeout(() => renderShareCard(presentation._id, snapshotGeneration, { look, rawSVG }), 100)
 
   await audit.record({ action: 'presentation.published', target: { type: 'slate', id: slateShareId }, slateId: slateShareId })
-  return presentationUrl
+  return { url: presentationUrl, shortened: look?.shortened }
 }
 
 // A board hides its answers again: a talk published before stays as it was until somebody who may edit the slate says
@@ -709,12 +716,12 @@ method[CONSTANTS.methods.presentations.stillShown] = async ({ slateShareId }) =>
   const [row, saved] = [await publishedDeckOf(found.slate), await hidingSlate(slateShareId)]
   return { talk: Boolean(row && stillShows(row, saved)), links: await sharedLinks.count(found.slate, found.user) }
 }
-method[CONSTANTS.methods.presentations.publishAgain] = async ({ slateShareId, leftOut }) => {
+method[CONSTANTS.methods.presentations.publishAgain] = async ({ slateShareId, leftOut, tellShortened = false }) => {
   const found = await editedSlate(slateShareId), row = found && await asStored(await publishedDeckOf(found.slate))
   if (!row) throw new Meteor.Error('presentation-not-found', 'This talk is not published any more, or you cannot edit its slate.')
   // (as it is, from what is stored: its steps, its drawing and its style)
-  return publishDeck(found.user, { slateShareId, version: row.version, svg: row.svg, rawSVG: row.svg, background: row.background, orientData: row.orientData, presentationData: row.presentationData, viewpoints: row.viewpoints,
-    manualViewpointChanges: row.viewpointsManuallyChanged, intentionId: row.intentionId, direction: row.direction, style: row.style, slateJSON: row.slateJSON, boardStyle: row.boardStyle, leftOut }, row.userId)
+  return asAsked(await publishDeck(found.user, { slateShareId, version: row.version, svg: row.svg, rawSVG: row.svg, background: row.background, orientData: row.orientData, presentationData: row.presentationData, viewpoints: row.viewpoints,
+    manualViewpointChanges: row.viewpointsManuallyChanged, intentionId: row.intentionId, direction: row.direction, style: row.style, slateJSON: row.slateJSON, boardStyle: row.boardStyle, leftOut }, row.userId), { tellShortened })
 }
 method[CONSTANTS.methods.presentations.updateLinks] = async ({ slateShareId }) => {
   const found = await editedSlate(slateShareId)
