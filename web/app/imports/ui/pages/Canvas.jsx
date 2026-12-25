@@ -267,7 +267,7 @@ import ViewerCopyCard from '../components/ViewerCopyCard'
 import { huddleShownTo } from '../../api/common/huddle-visitor.mjs'
 import { copyAllowed, viewerCanCopy } from '../../api/common/viewer-copy.mjs'
 import { premadeBoard } from '../../api/common/own-slate-step.mjs'
-import { markOwnChange } from '../common/ownChange.mjs'
+import { markOwnChange, onOwnChange } from '../common/ownChange.mjs'
 import ViewerDwell from '../components/ViewerDwell'
 import OwnSlateCard from '../components/OwnSlateCard'
 import { accountKind } from '../../api/common/account-kind.mjs'
@@ -962,6 +962,8 @@ export default function Canvas() {
       canWrite: () => !offline && maySettle({ access: accessLevel.current, engine: slate.current?.v2, embed: Boolean(asEmbed || slateBase.options?.isEmbedded) }),
       // Notes drawn before their web font loaded are fitted again once it has (the engine tells them too): one save.
       ready: () => fontsSettled(),
+      // Nothing is written until this person changes something here (an open, a zoom, Present or 3D alone never writes).
+      ownChanges: (heard) => onOwnChange(id, heard),
       // The page's own save, not the person's edit: no save nudge, no Keep offer, nothing sent to the room.
       save: async () => {
         await saveSlateLite({ projectKey: projectKeyRef.current, routeKey: id, type: null, slate: slate.current,

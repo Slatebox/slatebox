@@ -6,7 +6,8 @@
 // notes, seven lines), stored as they are, and made public, so /canvas serves its first view
 // (server/first-load/canvas-shell-board.mjs). Then, in a real browser at 1440 x 900:
 //   - a visitor who may only view it opens it: nothing is saved, the stored sizes stay as they were;
-//   - its owner opens it: the canvas grows the notes, and the page saves once; the stored sizes are the canvas's;
+//   - its owner opens it: the canvas grows the notes, and an open alone saves nothing;
+//   - the owner changes something (two notes lined up): the page saves the settled sizes too; they are the canvas's;
 //   - the server's first view, before and after: before, its line ends are off the canvas's (the fixture holds the
 //     case); after, every line end is within 1 px of the canvas's, both ways;
 //   - opened again: nothing is left to save (no second save);
@@ -124,8 +125,8 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   expect(storedSizes(shareId)).toEqual(fixtureSizes)
   await visitor.close()
 
-  // Its owner opens it: the canvas grows the notes and the page saves once.
-  const owned = countSaves(page)
+  // Its owner opens it: the canvas grows the notes; an open alone saves nothing.
+  const opened = countSaves(page)
   await page.goto(`${ORIGIN}/canvas/${shareId}?probe=1`)
   await canvasReady(page)
   await dismiss(page)
@@ -134,9 +135,16 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   const live = await canvasSizes(page)
   const grown = Object.keys(fixtureSizes).filter((id) => live[id][1] > fixtureSizes[id][1])
   expect(grown.length, 'the canvas grows the short notes').toBeGreaterThan(0)
-  await expect.poll(() => storedSizes(shareId), { timeout: 30000 }).toEqual(live)
   await page.waitForTimeout(3000)
-  expect(owned.saves, `one save for the load: ${owned.sent.join(' | ')}`).toBe(1)
+  expect(opened.saves, `an open alone saves nothing: ${opened.sent.join(' | ')}`).toBe(0)
+  expect(storedSizes(shareId)).toEqual(fixtureSizes)
+
+  // The owner changes something: their edit is saved, and the settled sizes with it.
+  const owned = countSaves(page)
+  await page.evaluate(() => { const v2 = window.slate.v2, [a, b] = v2.nodes.allNodes; v2.alignNodes('left', [a, b]) })
+  await expect.poll(() => storedSizes(shareId), { timeout: 30000 }).toEqual(await canvasSizes(page))
+  await page.waitForTimeout(3000)
+  expect(owned.saves, `the edit's save and one for the settled sizes: ${owned.sent.join(' | ')}`).toBeLessThanOrEqual(2)
   await shot(page, 'canvas')
 
   // The server's first view now meets the canvas: every line end within 1 px, both ways. Before, it did not.

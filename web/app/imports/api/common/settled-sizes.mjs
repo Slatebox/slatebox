@@ -9,6 +9,11 @@
 // size it was drawn from). This writes the settled sizes back, once, for a person who may edit the slate:
 //   - who: only a page whose person may edit it here and now (not view-only, not comment-only, not a phone in view
 //     mode, not an embed, not a guest without edit rights). Any other page drops what it is told.
+//   - when: only once this page's person has changed something on the slate in this visit (ownChanges: their saved
+//     edit, an undo of theirs, a board change or an agent's change they kept). A page that only opened, zoomed,
+//     presented or looked in 3D writes nothing; what it was told waits for that first change. Meanwhile the save base
+//     is told the grown size (heldInBase), so no save of the page (the leave save as it closes, a retry of an unsaved
+//     change) sends it either; the first change points the base back (settleIntoBase) and the writer saves it.
 //   - how often: the notes told within a quiet spell (SETTLE_QUIET_MS) are kept in one save, so a slate's load (drawn
 //     in slices) saves once. The save waits for the page's fonts (ready(): notes drawn before their web font loaded
 //     are fitted again once it has, and join the same save). A batch with nothing the server lacks saves nothing.
@@ -90,14 +95,41 @@ export function settleIntoBase(base, notes, live) {
 }
 
 /**
+ * Point the save base at the size the canvas grew each note to, so that no save sends it while it is held (before
+ * the person's first change). settleIntoBase points it back at the size it was drawn from.
+ */
+export function heldInBase(base, notes, live) {
+  for (const { id, before } of notes) {
+    const now = live(id)
+    const held = base?.notes?.get?.(id)
+    if (!now || !held) continue
+    for (const key of ['height', 'width']) {
+      if (Number.isFinite(before?.[key]) && held[`options.${key}`] === text(before[key])) held[`options.${key}`] = text(now[key])
+    }
+  }
+}
+
+/**
  * The page's writer. slate(): the page's slate (its engine is slate.v2 ?? slate, its save base slate.saveBase);
  * canWrite(): maySettle for the page now; save(): the page's own save (saveSlateLite, not as the person's edit);
  * ready(): resolves once the page's fonts have loaded (document.fonts.ready, capped).
+ * ownChanges(heard): calls heard() at each change this page's person makes here, → a function that stops it.
  * → { onNotesSettled(notes), dispose(), saves() }.
  */
-export function createSettledWriter({ slate, canWrite, save, ready = null, quietMs = SETTLE_QUIET_MS, retries = SETTLE_RETRIES,
-  setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+export function createSettledWriter({ slate, canWrite, save, ready = null, ownChanges = null, quietMs = SETTLE_QUIET_MS,
+  retries = SETTLE_RETRIES, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   const pending = new Map()
+  const live = (id) => {
+    const options = (slate?.()?.v2 ?? slate?.())?.nodes?.one?.(id)?.options
+    return options && Number.isFinite(options.width) && Number.isFinite(options.height) ? options : null
+  }
+  // Without ownChanges every told note is written; with it, only after the person's first change here.
+  let changed = !ownChanges
+  const stopOwn = ownChanges?.(() => {
+    if (disposed || changed) return
+    changed = true
+    if (pending.size && !flushing) schedule()
+  })
   let timer = null
   let saving = null
   let saved = 0
@@ -137,13 +169,8 @@ export function createSettledWriter({ slate, canWrite, save, ready = null, quiet
       pending.clear()
       return
     }
-    const engine = current.v2 ?? current
     const batch = [...pending.values()]
     pending.clear()
-    const live = (id) => {
-      const options = engine?.nodes?.one?.(id)?.options
-      return options && Number.isFinite(options.width) && Number.isFinite(options.height) ? options : null
-    }
     const { ready: toSave, waiting } = settleIntoBase(current.saveBase, batch, live)
     const again = batch.filter((note) => waiting.includes(note.id) && note.tries < retries)
     for (const note of again) pending.set(note.id, { ...note, tries: note.tries + 1 })
@@ -172,10 +199,12 @@ export function createSettledWriter({ slate, canWrite, save, ready = null, quiet
         // The size it was first drawn from is the one the server holds.
         pending.set(note.id, { id: note.id, before: was?.before ?? note.before, tries: was?.tries ?? 0 })
       }
-      if (pending.size && !flushing) schedule()
+      if (!changed) heldInBase(slate?.()?.saveBase, notes.filter((note) => note && typeof note.id === 'string'), live)
+      if (changed && pending.size && !flushing) schedule()
     },
     dispose() {
       disposed = true
+      stopOwn?.()
       pending.clear()
       if (timer !== null) clearTimer(timer)
       timer = null

@@ -107,6 +107,103 @@ for (const grownBeforeBase of [false, true]) {
   })
 }
 
+// The person's own changes on this slate (ownChange.mjs onOwnChange), as the canvas hands them to the writer.
+function ownChanges() {
+  const heard = new Set()
+  return { listen: (fn) => { heard.add(fn); return () => heard.delete(fn) }, change: () => { for (const fn of heard) fn() }, count: () => heard.size }
+}
+
+for (const who of ['its owner', 'a guest with an edit link']) {
+  test(`only after a change of their own: ${who} who only opens the slate writes nothing; their first change writes the settled sizes once`, async () => {
+    const { slate, exported } = page()
+    const t = clock()
+    const own = ownChanges()
+    const patches = []
+    // both may edit here (maySettle): the page's canWrite is true for either
+    const writer = createSettledWriter({ slate: () => slate, canWrite: () => true, ownChanges: own.listen, setTimer: t.setTimer, clearTimer: t.clearTimer,
+      save: async () => { patches.push(savePatch(slate.saveBase, exported)); slate.saveBase = saveBaseOf(JSON.parse(JSON.stringify(exported))) } })
+    // opened, drawn, looked at (zoom, Present and 3D are not changes): told, nothing written
+    writer.onNotesSettled(told)
+    await t.advance(SETTLE_QUIET_MS * 10)
+    assert.equal(writer.saves(), 0, 'an open alone writes nothing')
+    assert.equal(patches.length, 0)
+    assert.equal(t.pending(), 0, 'nothing waits on a timer')
+    // their first change here: what was told is written, once
+    own.change()
+    await t.advance(SETTLE_QUIET_MS + 10)
+    assert.equal(writer.saves(), 1)
+    assert.deepEqual(patches[0].changed.map(({ id, note }) => [id, note.options.height]), [['a', 74], ['c', 90]])
+    // later changes and notes told after the first are written as before
+    own.change()
+    await t.advance(SETTLE_QUIET_MS * 5)
+    assert.equal(writer.saves(), 1, 'a second change with nothing told writes nothing more')
+    exported.nodes[1].options.height = 80
+    writer.onNotesSettled([{ id: 'b', width: 90, height: 80, before: { width: 90, height: 60 } }])
+    await t.advance(SETTLE_QUIET_MS + 10)
+    assert.equal(writer.saves(), 2)
+    writer.dispose()
+    assert.equal(own.count(), 0, 'dispose stops listening')
+  })
+}
+
+test('only after a change of their own: no save of the page sends a held size (the leave save as it closes reads the same base)', async () => {
+  const { slate, exported } = page()
+  const t = clock()
+  const own = ownChanges()
+  const patches = []
+  const writer = createSettledWriter({ slate: () => slate, canWrite: () => true, ownChanges: own.listen, setTimer: t.setTimer, clearTimer: t.clearTimer,
+    save: async () => { patches.push(savePatch(slate.saveBase, exported)); slate.saveBase = saveBaseOf(JSON.parse(JSON.stringify(exported))) } })
+  writer.onNotesSettled(told)
+  await t.advance(SETTLE_QUIET_MS * 3)
+  // what any save would send now (the leave save, a retry of an unsaved change): nothing
+  const leaving = savePatch(slate.saveBase, exported)
+  assert.deepEqual([leaving.changed, leaving.added, leaving.removed], [[], [], []], 'a page that only opened sends nothing as it closes')
+  // the page closes: nothing waits, nothing is saved
+  writer.dispose()
+  assert.equal(t.pending(), 0)
+  assert.equal(patches.length, 0)
+  // the same page, had its person changed something first: the held sizes are sent then
+  const again = page()
+  const own2 = ownChanges()
+  const sent = []
+  const w2 = createSettledWriter({ slate: () => again.slate, canWrite: () => true, ownChanges: own2.listen, setTimer: t.setTimer, clearTimer: t.clearTimer,
+    save: async () => { sent.push(savePatch(again.slate.saveBase, again.exported)) } })
+  w2.onNotesSettled(told)
+  own2.change()
+  await t.advance(SETTLE_QUIET_MS + 10)
+  assert.deepEqual(sent[0].changed.map(({ id, note }) => [id, note.options.height]), [['a', 74], ['c', 90]])
+})
+
+test('onOwnChange: hears the changes of this slate only, and stops when told', async () => {
+  const had = globalThis.window
+  globalThis.window = new EventTarget()
+  try {
+    const { markOwnChange, onOwnChange } = await import('../web/app/imports/ui/common/ownChange.mjs')
+    let heard = 0
+    const stop = onOwnChange('s1', () => { heard++ })
+    markOwnChange('s2')
+    markOwnChange('s1')
+    assert.equal(heard, 1)
+    stop()
+    markOwnChange('s1')
+    assert.equal(heard, 1)
+  } finally {
+    globalThis.window = had
+  }
+})
+
+test('only after a change of their own: a page that may not write drops what it was told, a change later writes nothing', async () => {
+  const { slate } = page()
+  const t = clock()
+  const own = ownChanges()
+  let saves = 0
+  const writer = createSettledWriter({ slate: () => slate, canWrite: () => false, ownChanges: own.listen, setTimer: t.setTimer, clearTimer: t.clearTimer, save: async () => { saves++ } })
+  writer.onNotesSettled(told)
+  own.change()
+  await t.advance(SETTLE_QUIET_MS * 5)
+  assert.equal(saves, 0)
+})
+
 test('who writes, on the page: a page that may not edit keeps nothing and saves nothing, and one that loses edit rights before the quiet spell ends saves nothing', async () => {
   const { slate } = page()
   const t = clock()
@@ -249,6 +346,7 @@ test('the canvas wires it: the engine tells the writer, the save is the page\'s 
   const save = canvas.slice(canvas.indexOf('const settled = createSettledWriter('), canvas.indexOf('settledWriter.current = settled'))
   assert.match(save, /saveSlateLite\(\{ projectKey: projectKeyRef\.current, routeKey: id, type: null, slate: slate\.current,/)
   assert.match(save, /ready: \(\) => fontsSettled\(\),/)
+  assert.match(save, /ownChanges: \(heard\) => onOwnChange\(id, heard\),/)
   assert.doesNotMatch(save, /hasLocalEdit|keepProof|broadcast|collab\.|\.send\(|markGuestEdit|markJoinerEdit|markOwnChange/)
   assert.match(canvas, /settledWriter\.current\?\.dispose\(\)\n\s+settledWriter\.current = null\n\s+\/\/ always nullify and destroy collab/)
 })
