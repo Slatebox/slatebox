@@ -148,7 +148,7 @@ with nothing to say, and letters the design fonts don't hold.
 What a sentence asks of a page is read by rule first, in the browser, and costs nothing (`api/common/design/say.mjs`). What people
 type when something is wrong is read there too (`heard.mjs`: "a week later", "it's at 1:30 actually", "spelled Norah"). A sentence
 that may mean two things is asked about in one short question, and what no rule reads goes to the agent. Every reply that changes
-something names it, and one Undo takes it back. `scripts/fixtures/design-typed.mjs` holds over 400 sentences with what each one
+something names it, and one Undo takes it back. `scripts/fixtures/design-typed.mjs` holds over 900 sentences with what each one
 changes; about 190 of them change nothing or ask.
 
 While designs wait to be chosen (`ui/components/design/waiting.mjs`), "you choose" and "looks good" take the marked one. A fact is put
