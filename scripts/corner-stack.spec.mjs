@@ -382,6 +382,10 @@ test('the board\'s line in the stack: a slow save, a refusal, no connection, a v
   if (SHOTS) await guest.screenshot({ path: `${SHOTS}/visitor-someone-arrives.png` })
   const under = [arrived.pill, arrived.mark].filter((one) => one && arrived.line && crossing(one, arrived.line) > 1)
   const lands = []
+  // a pass must have seen the case: the line there, and who's here standing under it
+  if (!arrived.line) lands.push('no line')
+  if (!arrived.pill) lands.push("no who's here")
+  else if (arrived.line && !under.includes(arrived.pill)) lands.push("who's here is not under the line")
   for (const one of under) if (over(one, arrived.line)) lands.push(`the line over ${one === arrived.pill ? "who's here" : 'the mark'}`)
   if (under.length && Math.abs(Math.min(...under.map((one) => one.top)) - arrived.line.bottom - GAP) > 1.5) lands.push(`${(Math.min(...under.map((one) => one.top)) - arrived.line.bottom).toFixed(1)} px between the line and what is under it`)
   say('visitor-someone-arrives', lands.length ? `FAULTS ${JSON.stringify(lands)}` : 'ok', JSON.stringify(arrived))
