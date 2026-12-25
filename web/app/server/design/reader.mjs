@@ -117,7 +117,7 @@ export function unsaid(page, design) {
 
 const NAMED = /(^|[.!?,;\n]\s*)(?:(?:her|his|its|my|our|their)(?:\s+(?!name)\p{L}+(?:'s)?)?\s+names?\s+(?:is|are)|(?:the|our|my)\s+\p{L}+\s+is\s+called|(?:it|she|he)(?:'s|\s+is)\s+called)\s+(?=\p{L})/giu
 // ... and who it is about is on the page: "There's a dog. His name is Monday" is said to the reader
-const ABOUT = /(?<!\p{L})(?:he|she|him|they|them|dogs?|cats?|pupp(?:y|ies)|pups?|kittens?|bird|parrot|horse|pony|rabbit|bunny|pet)(?!\p{L})/iu
+const ABOUT = /(?<!\p{L})(?:dogs?|cats?|pupp(?:y|ies)|pups?|kittens?|bird|parrot|horse|pony|rabbit|bunny|pet)(?!\p{L})/iu
 /** What tells us a name is only that name for a reader. A name that is on another piece already is not said twice. */
 export function toReader(texts, design) {
   const exact = (text) => design.quoted?.some((words) => fold(text).includes(fold(words)))
