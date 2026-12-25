@@ -20,13 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.73.0] - 2026-12-25
+
+### Highlights
+
+#### Added
 
 - **The original sticky note is back.** Its lower left corner curls up, and the curl keeps its size however wide or tall you make the note. A new slate's notes are this one, with its shadow and no border, and a note grows as you type.
 - **A note can have no border.** Thickness starts with None, and one press on a thickness, a line or a color brings a border back. The note's shadow is chosen in the same place, None included.
 - **Say it in the chat.** "No border", "can you remove the border?", "make it borderless" and "take the shadow off" change the notes you selected, or all of them. A line you drew as a shape keeps its own.
 
-### Changed
+#### Changed
 
 - **The slate menu is shorter.** At most nine lines for almost everyone, the rest one step in: Run a session, Versions and
   sign-off, Import and export, Connect, and Make a copy or course. Vote and timer, Private ideas and Present to everyone here
@@ -43,7 +47,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Listen to a call steps aside until the call ends.
 - **Huddle settings are tidier,** and open even where no microphone or camera is found.
 
-### Fixed
+#### Fixed
 
 - **A presentation leaves out the lines to a note its board still hides, with their words.** The note was left out before, the line to it
   could stay. A published presentation of a course's check never shows more than the check itself, also when it was published earlier.
@@ -143,9 +147,133 @@ shipped early. The next release is 2.0.0, which is above both lines.
   with "Create an account to do this."
 - Signing in from an open slate in a window of its own no longer leaves its board empty until the page is reloaded.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **canvas:** a new slate's note is the original sticky note ([c378c9bc](https://github.com/Slatebox/slatebox/commit/c378c9bcd1a52cee424b109a92d8c4dccfe85111))
+- **style bar:** a border can be None, and the shadow is beside it ([23ed65aa](https://github.com/Slatebox/slatebox/commit/23ed65aa136557d3c319b6b9c4dc8e8624cc7d7b))
+- **pictures:** the sticky note in server pictures, SVG, PDF, PowerPoint, covers and the first view ([81888098](https://github.com/Slatebox/slatebox/commit/818880983edb7c4d0abc30b5c999391778394ae2))
+- **agents:** a sticky note an agent, a list, a mind map or an import makes is the same note ([2b61aa3f](https://github.com/Slatebox/slatebox/commit/2b61aa3feddb736f675f77ee0f8b9ceaba2f6713))
+- **chat:** take the border or the shadow off in plain words ([143d38f4](https://github.com/Slatebox/slatebox/commit/143d38f4164ba0bc9aaa4c7210807ada2beeb9fb))
+- **agents:** sticky notes an agent sets close together keep clear of each other; an exercise's notes are stickies ([f8ddba40](https://github.com/Slatebox/slatebox/commit/f8ddba40307196bb921805f3f33883f415b8791c))
+- **canvas:** words sent to a sticky note's lower left stand clear of the curl; one hint less in the Border tab ([aea7837b](https://github.com/Slatebox/slatebox/commit/aea7837b3b3e7d8549c0f7d18e210663c318e4e0))
+- **style bar:** the border button is faint when there is no border ([1fa7ad06](https://github.com/Slatebox/slatebox/commit/1fa7ad06d89a927d9751bc1072698056f734539c))
+- **canvas:** a sticky note grows while its words are typed ([7da4a609](https://github.com/Slatebox/slatebox/commit/7da4a609f12d88ece9c3593614e4249e9a02d599))
+- **calls:** the rules of the call's corner: circle sizes, who is in sight, the microphone line ([60b7b9b6](https://github.com/Slatebox/slatebox/commit/60b7b9b6739e2e2f94fcc4630cc755085c16222c))
+- **presence:** people in the slate's call carry their id in the room, so the call shows their color ([71ac5473](https://github.com/Slatebox/slatebox/commit/71ac5473329a8f01c007ebc053a07d307bb67f41))
+- **calls:** people in a slate's call are circles, over one bar of round buttons that never move ([9d93d6de](https://github.com/Slatebox/slatebox/commit/9d93d6de53d66d19e4aa98929691c2a8ef3ff3ba))
+- **live:** one listen button at a time during a slate's own call ([a42709be](https://github.com/Slatebox/slatebox/commit/a42709bec2586681bd095a9e6f75cea0006d3b6d))
+- **calls:** tidier Huddle settings, open without devices too; the agent, in the header's words ([b7dba566](https://github.com/Slatebox/slatebox/commit/b7dba56603a35e710b4c0c5f996e03b99d41dd3b))
+- **calls:** where little canvas is left the circles are the smallest, then only the buttons ([f65e78d1](https://github.com/Slatebox/slatebox/commit/f65e78d1c0a802f229e857f6b74fbf6c91561caa))
+- **recipes:** an agent can undo a recipe's run for its person ([c6d09ac2](https://github.com/Slatebox/slatebox/commit/c6d09ac272a754839f54414b086aa183e6a5c302))
+- **slate-menu:** nine short lines with submenus; tools for a group wait for someone else ([346efcdb](https://github.com/Slatebox/slatebox/commit/346efcdb7367e4e622936033586e557ab6501294))
+
+### Changed
+
+- **teams:** one way someone's work in a team goes to who takes over ([20cd338c](https://github.com/Slatebox/slatebox/commit/20cd338cbaa4ae1904029c25a3db3cb55c9546dc))
+- **present:** Next on a phone waits for the everyday release ([38a2b646](https://github.com/Slatebox/slatebox/commit/38a2b646cda8e6f27d2757abd8980a79fc20ca2d))
+
+### Fixed
+
+- **present:** a slate opened by its project's link follows a live talk by the rule that opens it ([7e097ea5](https://github.com/Slatebox/slatebox/commit/7e097ea5ac6fc31ed0f2b539f686d168c8733d12))
+- **present:** the slate's live state follows its sharing by a field the slate feed knows, and says why it stopped ([2373ef98](https://github.com/Slatebox/slatebox/commit/2373ef98e936068ab9a1ebac883e38907db0b9f6))
+- **present:** the live state's comment says what it notices at once, and its log helper has a name of its own ([69878f7c](https://github.com/Slatebox/slatebox/commit/69878f7c33eb0fbca91b2526223b484fe7d765c5))
+- **chat:** the plain ways people ask for no border; the outline test measures the curve itself ([60e97b9c](https://github.com/Slatebox/slatebox/commit/60e97b9cb844510781178cf8cac7ec8932436a2f))
+- **pictures:** /draw's picture and the PowerPoint builder get the sticky note's outline ([d57f242e](https://github.com/Slatebox/slatebox/commit/d57f242e79f4a00866a335e2925111fbc1c8b330))
+- **style bar:** a line shape keeps its border: no None offered, and None leaves it alone among notes ([8531d2e6](https://github.com/Slatebox/slatebox/commit/8531d2e6558d945203dfc5508717e6a19bf041f8))
+- **chat:** border requests asked as a question, borderless, border none, the black border; edges and frames are not borders; line shapes keep theirs ([5cdb9552](https://github.com/Slatebox/slatebox/commit/5cdb955297edc4201e76c0ea2bb94a1536703b37))
+- **canvas:** a long word at a sticky note's lower left ends inside its right edge ([9661e807](https://github.com/Slatebox/slatebox/commit/9661e807e66edbdacea9df9d9c0c6c4d17d72d97))
+- **export:** a note without a border has none in draw.io and Excalidraw files, and comes back without one ([ce13029d](https://github.com/Slatebox/slatebox/commit/ce13029ddac193861554de2d9905b4cb29c74606))
+- **canvas:** a line from the + menu is visible ([883a27fd](https://github.com/Slatebox/slatebox/commit/883a27fda211896adcc2eb2e7dea7f6e3a5dbf7e))
+- **live:** the huddle's listen button is named by what it says ([4b32b102](https://github.com/Slatebox/slatebox/commit/4b32b102db4131d6b71bc3cb4c55d8470003926a))
+- **canvas:** a narrow window's bar keeps its buttons apart while a huddle is on ([085202f1](https://github.com/Slatebox/slatebox/commit/085202f1aa7e339577db94df81865bfea195818a))
+- **calls:** the camera goes off with the call, and leaving on the way to the video room is leaving ([ba5c88ae](https://github.com/Slatebox/slatebox/commit/ba5c88ae2ef304101309c3dbacc5311ec665aff1))
+- **calls:** a yes to the camera is for one answer, and the call never covers a new slate's buttons ([96ac0a90](https://github.com/Slatebox/slatebox/commit/96ac0a909dad99a6b1eddac4c0b82f433d4ac271))
+- **canvas:** "2 people worked on this together" waits for the first note ([33658900](https://github.com/Slatebox/slatebox/commit/33658900d0f25ce5dea98e055f7aca3fe80e4ca3))
+- **calls:** leaving as the call turns to video no longer ends it for everybody ([7461af7b](https://github.com/Slatebox/slatebox/commit/7461af7bb914d5d0ac8ad5db88e7b8ebf89036ac))
+- **calls:** the page turns the camera off itself when the call goes back to voice ([9959a006](https://github.com/Slatebox/slatebox/commit/9959a006415b497c5dae266c3047c02acba1b713))
+- **calls:** a call that can't turn to video says why in the server's log, once ([863871fb](https://github.com/Slatebox/slatebox/commit/863871fb3ddef59751f6a4ea360b5e260ce7c7d8))
+- **canvas:** on the narrowest phones Add and Ask Slatebox stay apart while a huddle is on ([a4c28275](https://github.com/Slatebox/slatebox/commit/a4c282753855cd9bf153821bc347ab3680730d9d))
+- **canvas:** up to 520 px a huddle that is on shows its icon and switch, so the bar never runs together ([929fdde5](https://github.com/Slatebox/slatebox/commit/929fdde5db033f7c5893562889d52af2e195e8b0))
+- **canvas:** Note after a line is still the sticky note it was before the line ([bc2cd885](https://github.com/Slatebox/slatebox/commit/bc2cd885048c1e13b9ffea2ac3eb24ca6c6c7388))
+- **huddle:** a note written during a call is never under it ([e279b85e](https://github.com/Slatebox/slatebox/commit/e279b85e5818ceb56e8f0d5aa1480a927c2b6ad5))
+- **huddle:** Listen to this huddle is a round icon at every width ([71456367](https://github.com/Slatebox/slatebox/commit/7145636789f3f1ca5b36f87a0ed82b5a945b144a))
+- **huddle:** a camera press while the call turns to video is not lost ([c62f9551](https://github.com/Slatebox/slatebox/commit/c62f955165ed266ab727850850a190261b3e6570))
+- **chat:** "drop shadow" alone never takes the shadow off ([5ebe5fa7](https://github.com/Slatebox/slatebox/commit/5ebe5fa7f0b747f88da5c92d18be85f8fad084e6))
+- **notes:** a line shape keeps a border that shows ([8f4839bc](https://github.com/Slatebox/slatebox/commit/8f4839bce2e7213ce0a463691a8ac1789f17aee2))
+- **canvas:** the narrowest phones' bar keeps its three apart without a huddle too ([1e5a72f7](https://github.com/Slatebox/slatebox/commit/1e5a72f752aee5e6aaa349506f1020440fb42a3f))
+- **huddle:** a call isn't ended for somebody who has just joined it ([ec0b0f63](https://github.com/Slatebox/slatebox/commit/ec0b0f634528b3b63e284d0fe0ec44dbfc77ed50))
+- **huddle:** the call lies under what a person opens, and is slim on a small canvas ([ab8cd634](https://github.com/Slatebox/slatebox/commit/ab8cd63442dca53a1279585fd7b67bc5e27ff6bd))
+- **note bar:** it never lies over the words being typed ([b897cc45](https://github.com/Slatebox/slatebox/commit/b897cc45bbaaa9b9cf7bb02c7b3257e610905d25))
+- **note bar:** a phone's bar takes a place clear of the call's buttons and the canvas's tools too; no tooltip over a note being written ([d5718ba5](https://github.com/Slatebox/slatebox/commit/d5718ba55b45c51afe2e1b2a9900c1bd3dbd1196))
+- **huddle:** Listen's size is a number wherever it comes from ([eb889358](https://github.com/Slatebox/slatebox/commit/eb88935842bbc567ea5f3f155d91df191e376c02))
+- **huddle:** who joins as the call ends gets the next one, not an ended call ([499f8c3f](https://github.com/Slatebox/slatebox/commit/499f8c3fd078848970864c1d56e42fd5b940cf26))
+- **present:** the bar of a talk in a light style can be read ([0bca6975](https://github.com/Slatebox/slatebox/commit/0bca6975bf54e66f7b1ee1edde1d36cccf1a0c5e))
+- **export:** PNG, PowerPoint and presentation PDF files small enough to email ([1caccfef](https://github.com/Slatebox/slatebox/commit/1caccfef075d1794e7c87a54af9aa4b794a3ba80))
+- **uploads:** a pause of the server itself does not count against an honest upload ([9a595bf4](https://github.com/Slatebox/slatebox/commit/9a595bf4bc8c78e1467570b8c8a40714a93fbbc9))
+- **export:** a large slide is one JPEG, so no lines show around its words ([d85dc895](https://github.com/Slatebox/slatebox/commit/d85dc895c77aee62018597f35fd059e0900ca9c0))
+- **export:** a talk with paper grain that comes close to a small note exports as fast in Firefox as before ([b927e3cd](https://github.com/Slatebox/slatebox/commit/b927e3cdb53c604c2c8632cf9b2143bbf2181b6d))
+- **recipes:** a run is undone only where it shows what it saved ([8ff2cab7](https://github.com/Slatebox/slatebox/commit/8ff2cab75aa280bf567a0123d412269981015438))
+- **recipes:** Undo this run takes back what that run saved, and says what stays ([f9ccb1c8](https://github.com/Slatebox/slatebox/commit/f9ccb1c89ab6c2ff515d87531f6c627b6125bbc1))
+- **agents:** ask before an undo or redo whose effect can't be read ([61af781e](https://github.com/Slatebox/slatebox/commit/61af781e6dfc3cd3da8f388eefd008653a7365a5))
+- **recipes:** Undo this run leaves a note somebody stopped the updates of ([76e1166d](https://github.com/Slatebox/slatebox/commit/76e1166d97e65b01c6a87e5868687eec13afa014))
+- **recipes:** an agent's agreement to undo a run holds for exactly the notes it named ([7f88df79](https://github.com/Slatebox/slatebox/commit/7f88df79758ca8129434fcecfaa95f8f99c05457))
+- **boards:** a card moved anyway and a rule's line say the person's first name ([e2341db8](https://github.com/Slatebox/slatebox/commit/e2341db84449a0bccf59e71df2292efa7c783188))
+- **boards:** an account a school made is "a student" on a board ([7fb79253](https://github.com/Slatebox/slatebox/commit/7fb79253f5a0e0efe4d833bac57f792338fc9222))
+- **boards:** a first name is on a board only when it is known to be fine ([dc83806c](https://github.com/Slatebox/slatebox/commit/dc83806c50139ce616e25873b29d6760690f58e0))
+- **present:** a step keeps its frame when the window changes its size ([eacd2efe](https://github.com/Slatebox/slatebox/commit/eacd2efef15dfda88f8eaad80d8310c09952c328))
+- **present:** on a phone, Next shows a note the talk has not shown yet ([3e4dd6b5](https://github.com/Slatebox/slatebox/commit/3e4dd6b5d9d071776046340c8f35315233e61a16))
+- **present:** a presenter who reloads during a live talk goes on at the step everyone is on ([fd32decc](https://github.com/Slatebox/slatebox/commit/fd32decce22eb8230797764a325e2cfee91405f4))
+- **present:** a live talk keeps the steps it was started with, for its presenter and for who follows ([05b5de6a](https://github.com/Slatebox/slatebox/commit/05b5de6a4da90303631938bed1679157cddf54d0))
+- **present:** Next stops at every step with words to say, also when two say the same ([89cb8c54](https://github.com/Slatebox/slatebox/commit/89cb8c54644369fbbc91be27440ea047b362c851))
+- **recipes:** someone's recipes wait while their account is turned off ([8b28c2ea](https://github.com/Slatebox/slatebox/commit/8b28c2ea1a289d48c102373b82e0cc2a3038175d))
+- **recipes:** what a recipe had queued to send waits while its person's account is turned off ([e31138f7](https://github.com/Slatebox/slatebox/commit/e31138f70f5e74d6c69d83ce98c53f6f13907ef5))
+- **recipes:** a run its approving webhook holds up says why ([7a48b0e0](https://github.com/Slatebox/slatebox/commit/7a48b0e0709a4779158b61ac9c6805a49420e1ed))
+- **present:** 3D pressed while the plan waits to be used is kept in the plan ([1f16b04e](https://github.com/Slatebox/slatebox/commit/1f16b04e67ce5e84f1f24adb97b456af6806274d))
+- **present:** a scene the plan has already keeps what was chosen for it ([1988a0bf](https://github.com/Slatebox/slatebox/commit/1988a0bf64d02aac35c85fe9821ae08a8f8745d6))
+- **sign-in:** a guest back from Google finds their own slate open, not "This slate is private" ([94e8cfdd](https://github.com/Slatebox/slatebox/commit/94e8cfddaf52f386f153d5a2de05f3f2ca090b9c))
+- **growth:** the save card comes each time a guest keeps a change ([69f6a806](https://github.com/Slatebox/slatebox/commit/69f6a806aac75a1b58e182402fc62b7fa53a9ee6))
+- **present:** a talk in the Stage style fits a phone held upright ([1b582f2c](https://github.com/Slatebox/slatebox/commit/1b582f2c5c7901a7776e71568c022b5cad8335c6))
+- **slate-menu:** the submenu's layer is no tooltip to a screen reader; the walk knows a library copy's credit ([6b9948c5](https://github.com/Slatebox/slatebox/commit/6b9948c5791e63ebdb692deef083704b993a3f44))
+- **slate-menu:** opened again before it has faded, the menu starts on its first level ([2201b728](https://github.com/Slatebox/slatebox/commit/2201b728bfecf5fe8d91937c5f5a04693c48d28d))
+- **slate-menu:** a submenu opened by quick keys stands beside the menu ([fc73aa37](https://github.com/Slatebox/slatebox/commit/fc73aa3774fdcf24326bf24f8bcaecfb1bdc3ccb))
+- **slate-menu:** no line for 3D where its switch is in sight; the private ideas' words; a reason stands beside its line ([c7ac266c](https://github.com/Slatebox/slatebox/commit/c7ac266c9304973cc951a11564686c98e554643b))
+- **present:** a step keeps one frame on a phone, flat and in 3D ([43e592ef](https://github.com/Slatebox/slatebox/commit/43e592ef810bb05c49e29c16643b8f73eecd21d1))
+- **teams:** what someone published is marked before a directory's deletion ends their names ([be525269](https://github.com/Slatebox/slatebox/commit/be525269871eb10e34df1788933f273073e9099b))
+- **canvas:** a board opens in view when the cookie notice is hidden by the browser ([c5c44e8d](https://github.com/Slatebox/slatebox/commit/c5c44e8d29c0a5df7e8d9546f5d1b9ad5adbe002))
+- **canvas:** a cookie notice hidden by the browser holds no turn at the foot of the screen ([ac085a5c](https://github.com/Slatebox/slatebox/commit/ac085a5cc51516d5171b09e35e86d07c68f6980b))
+- **canvas:** a board's status joins the lower left corner's one stack ([8224d19a](https://github.com/Slatebox/slatebox/commit/8224d19a29e7a28af9be628a7b450703dd35721d))
+- **corner:** board line item fits its strip, one left edge over the mark, plain text color, said once ([4f78c9a3](https://github.com/Slatebox/slatebox/commit/4f78c9a363bb3594c4ab408c87707fa92e1bbc24))
+- **corner:** the tab keeps only marks of what Ask Slatebox said, and they go at sign-out ([e60f6a8f](https://github.com/Slatebox/slatebox/commit/e60f6a8fc17245816f30a936dd386171ca5ae525))
+- **corner:** who's here moves the stack, the dock moves before it measures, storage blocked is no error ([7f5638c8](https://github.com/Slatebox/slatebox/commit/7f5638c834642fb84089ba16253c112a5a595aad))
+- **learn:** a check shows its whole question ([1f146511](https://github.com/Slatebox/slatebox/commit/1f14651192fd0973972a886c5fc09fd32ee03f26))
+- **sign-in:** a guest's slates come over even when the page is reloaded or closed right after the sign-in ([180e2fcb](https://github.com/Slatebox/slatebox/commit/180e2fcbd5c54865e4b05e7bc62d5dc105bbf179))
+- **sign-out:** a guest nobody can say the account of is not kept in this browser past a Sign out ([d1683bf7](https://github.com/Slatebox/slatebox/commit/d1683bf79cbc649420a1e0a2e0e60b5cb0ba73f1))
+- **courses:** a guest's course time and answers are added to the account once, also when the hand-over broke off ([55dedcf5](https://github.com/Slatebox/slatebox/commit/55dedcf5c2ba66d392b5ce883e2ff40034b082a2))
+- **corner:** the dock names its layer beside its position ([672b9795](https://github.com/Slatebox/slatebox/commit/672b9795557c63173043fcde4c3fbcfce20c6bcc))
+- **3d:** a slate of boards, words or pictures stays in sight, with one quiet line instead of a card ([15aac424](https://github.com/Slatebox/slatebox/commit/15aac4247feeaa00384b96c648c5816416bd776c))
+- **3d:** nothing is said while a board loads, and the quiet line stands clear of the corner's cards ([35474242](https://github.com/Slatebox/slatebox/commit/354742429722eef2e0a6ca6ded34a45c798b6779))
+- **presentations:** pressing Present again keeps your speaker notes ([4606889f](https://github.com/Slatebox/slatebox/commit/4606889f8a38c3c142c4cb8c2948addbd07c3a2b))
+- **presentations:** the same words changed in two tabs are refused, not overwritten ([ed710e7e](https://github.com/Slatebox/slatebox/commit/ed710e7e8e0957dc46d742d134353476cb8588ac))
+- **presentations:** words typed in the notes box stay with their step until they are saved ([0154daf8](https://github.com/Slatebox/slatebox/commit/0154daf851943fecabb8e1801d3169d5f80f1ab1))
+- **presentations:** unsaved notes stay with their presentation and step, also when the presentation changes ([d6612fb4](https://github.com/Slatebox/slatebox/commit/d6612fb4b95f032f3275bfb8b49db4e7aa35c5f9))
+- **present:** a presentation's link waits for the boards on the slate ([511899b2](https://github.com/Slatebox/slatebox/commit/511899b2a48f43b3d4552b6092d771ea53b11134))
+- **present:** a presentation's link waits until each board has said which notes it hides ([7a2775cc](https://github.com/Slatebox/slatebox/commit/7a2775cc18c09f4977f93611194f89cbcc8b25e7))
+- **test:** test:presentation runs its files again ([ec4124a3](https://github.com/Slatebox/slatebox/commit/ec4124a3a09be514c4085e7113d5eae6d27d5bdc))
+- **present:** 3D that is too slow for the computer just then says so, and a new press tries again ([72433d03](https://github.com/Slatebox/slatebox/commit/72433d0395ddf1484ad47e473c99c7fe96001e61))
+- **present:** 3D pressed while another plan takes the deck's place is kept in that plan ([b22e42f5](https://github.com/Slatebox/slatebox/commit/b22e42f570739472d95d4832ef08fc66596c7323))
+- **present:** a step whose notes were all replaced since is never taken for the one that was pressed ([08a200c5](https://github.com/Slatebox/slatebox/commit/08a200c51ee82359a4b0cede1c36555657467a8b))
+- **team-move:** a moved person's account stays theirs ([362c558b](https://github.com/Slatebox/slatebox/commit/362c558b0328dbe4cc34f8b352b87585d85c98b8))
+- **mermaid:** a guest adds a diagram to a slate they may edit ([5f070338](https://github.com/Slatebox/slatebox/commit/5f07033800af86f105f7bc18a5b4c16604d778f8))
+- **presentations:** the plan reads a deck's steps beside its scenes, and its layout after them ([d647e00d](https://github.com/Slatebox/slatebox/commit/d647e00d3a437f522fbfcf076f74bede400fac95))
+- **presentations:** what the notes box read is the page's own to send, not part of the public action ([1a48af7f](https://github.com/Slatebox/slatebox/commit/1a48af7f739339ecffbbcdb990a9f61bcb6c0618))
+- **sign-in:** the board on an open slate is back right after a guest signs in, with no reload ([89468240](https://github.com/Slatebox/slatebox/commit/89468240166c213d2e42555ee093f4d9f832abb4))
+- **first view:** a page slate's phone view leaves out what a board still hides and what quotes it, as the wide one does ([bed58815](https://github.com/Slatebox/slatebox/commit/bed58815a7b47c061cf490ab068ed56264f82d46))
+- **slate-menu:** Photos by link stands under Import and export, so the first level stays nine lines ([8d1a5a3e](https://github.com/Slatebox/slatebox/commit/8d1a5a3e5e55411c71721855fd250cd7fe1ad0b1))
+- **mermaid:** large mind maps get the same sticky notes as small ones ([6f761cd8](https://github.com/Slatebox/slatebox/commit/6f761cd81b387010956bfe4df31d0166895db866))
 
 ## [2.72.0] - 2026-12-25
 
@@ -6178,7 +6306,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.72.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.73.0...HEAD
+[2.73.0]: https://github.com/Slatebox/slatebox/compare/v2.72.0...v2.73.0
 [2.72.0]: https://github.com/Slatebox/slatebox/compare/v2.71.1...v2.72.0
 [2.71.1]: https://github.com/Slatebox/slatebox/compare/v2.71.0...v2.71.1
 [2.71.0]: https://github.com/Slatebox/slatebox/compare/v2.70.20...v2.71.0
