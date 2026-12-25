@@ -247,6 +247,31 @@ function recordedResolution(resolution, principal) {
   return resolution && { ...resolution, agent: principal?.kind === 'agent' }
 }
 
+async function saveCredits(session, credited, learn) {
+  const saved = new Set()
+  for (const { userId, guest } of credited) {
+    const learner = guest ? { userId: null, guestId: userId, key: 'guest:' + userId } : { userId, guestId: null, key: 'user:' + userId }
+    const progress = await learn.courses.creditExercise(session.projectId, session.stepId, learner)
+    if (progress?.steps?.[session.stepId]?.credited) saved.add(userId)
+  }
+  if (!session.creditSync || !saved.size) return session
+  return learn.sessions.confirmCredits(session._id, saved)
+}
+
+// A closed rehearsal can outlive a progress database outage. A participant's
+// normal refresh or the facilitator repeating End can settle the missing entries.
+// No request supplies learner ids, and no new decision or debrief is written here.
+async function recoverCredits(session, principal, ctx) {
+  if (!session?.creditSync || session.creditSync.retryAt > ctx.now() || principal.kind !== 'person' ||
+      (principal.userId !== session.facilitatorId && !session.participants?.[principal.userId]?.joinedAt)) return session
+  const learn = ctx.deps.learn
+  const { session: current, claimed } = await learn.sessions.claimCredits(session._id)
+  if (!claimed) return current
+  const missing = current.creditSync.pending.filter(id => current.participants[id]?.credited)
+    .map(userId => ({ userId, guest: current.participants[userId].guest }))
+  return saveCredits(current, missing, learn)
+}
+
 async function closeRun(session, found, ctx, { by, principal = null, debrief = false, resolution }) {
   const { deps } = ctx
   const learn = deps.learn
@@ -260,10 +285,7 @@ async function closeRun(session, found, ctx, { by, principal = null, debrief = f
     expected: { phase: session.phase, key: decisionKey(session) },
   })
   if (!closedNow) return closed
-  for (const person of credited) {
-    const learner = person.guest ? { userId: null, guestId: person.userId, key: 'guest:' + person.userId } : { userId: person.userId, guestId: null, key: 'user:' + person.userId }
-    await learn.courses.creditExercise(found.drive._id, found.step.stepId, learner)
-  }
+  const saved = await saveCredits(closed, credited, learn)
   if (debrief && principal) {
     const people = Object.values(closed.participants || {}).filter((p) => p.joinedAt).length
     // the vote ends with the exercise: its tallies (dots per note, never who) name what was chosen most
@@ -277,7 +299,7 @@ async function closeRun(session, found, ctx, { by, principal = null, debrief = f
     const text = [`Debrief: ${closed.title || 'the exercise'}`, ...outcome, `${people} ${people === 1 ? 'person' : 'people'} took part; ${credited.length} earned credit.`, ...(top.length ? [`Chosen most: ${top.join('; ')}.`] : [])].join('\n')
     await note(principal, found.slate, ctx, text, 'Added the exercise debrief.')
   }
-  return closed
+  return saved
 }
 
 export const learnExerciseStart = defineAction({
@@ -374,7 +396,8 @@ export const learnExerciseGet = defineAction({
   async handler(principal, input, ctx) {
     const found = await stepOf(principal, input, ctx)
     const session = (await settle(found, ctx)) || (await ctx.deps.learn.sessions.latest(found.slate._id, found.step.stepId))
-    return session ? withChoices(session, principal, found, ctx) : { session: null }
+    if (!session) return { session: null }
+    return withChoices(await recoverCredits(session, principal, ctx), principal, found, ctx)
   },
 })
 
@@ -494,7 +517,7 @@ export const learnExerciseClose = defineAction({
     const session = (await settle(found, ctx)) || (await ctx.deps.learn.sessions.latest(found.slate._id, found.step.stepId))
     if (!session) throw problem(404, 'no_session', 'This exercise has not started. The facilitator starts it.')
     needFacilitator(principal, session, found.role)
-    if (session.state === 'closed') return view(session, principal, ctx)
+    if (session.state === 'closed') return view(await recoverCredits(session, principal, ctx), principal, ctx)
     return guarded(async () => view(await closeRun(session, found, ctx, { by: principal.userId, principal, debrief: input.debrief === true, resolution: input.resolution }), principal, ctx))
   },
 })

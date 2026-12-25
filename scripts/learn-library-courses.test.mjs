@@ -648,6 +648,42 @@ test('an old ballot snapshot cannot undo a newer rehearsal vote or replace an un
   assert.deepEqual((await voting.read(board._id)).round, unrelated.round)
 })
 
+test('a temporary progress outage after closing a rehearsal recovers the missing credit once', async () => {
+  const { t, run, peer, openVote, slate } = await rehearsalRoom()
+  for (let i = 0; i < 4; i++) await run('vote', { noteId: await openVote() }, peer)
+  const credit = t.learn.courses.creditExercise
+  let unavailable = true
+  const writes = []
+  t.learn.courses.creditExercise = async (...args) => {
+    if (unavailable && args[2].userId === 'ben') return null
+    const saved = await credit(...args)
+    writes.push(args[2].userId)
+    return saved
+  }
+  const closed = await run('close', { debrief: true })
+  const recorded = () => t.progressStore.docs().filter(d => d.projectId === closed.projectId && d.steps[closed.stepId]?.credited)
+  assert.equal(closed.creditedCount, 2)
+  assert.equal(recorded().length, 1)
+  const pending = await run('get', {}, peer)
+  assert.equal(pending.credited, false)
+  assert.equal('creditSync' in pending, false)
+  assert.deepEqual(writes, ['ana'])
+  unavailable = false
+  t.clock.add(59_999)
+  await run('get', {}, peer)
+  t.clock.add(1)
+  await run('get', {}, t.token('ben'))
+  assert.deepEqual(writes, ['ana'], 'neither an early poll nor an agent reading the run retries credit')
+  await Promise.all([run('get', {}, peer), run('get'), run('close', { debrief: true })])
+  assert.equal(recorded().length, 2)
+  assert.equal((await run('get', {}, peer)).credited, true)
+  t.clock.add(60_000)
+  await run('get')
+  assert.equal((await t.learn.sessions.get(closed.sessionId)).creditSync, null)
+  assert.deepEqual(writes.sort(), ['ana', 'ben'])
+  assert.equal((await slate()).nodes.filter(n => /^Debrief:/.test(n.options.text)).length, 1)
+})
+
 test('ten SOC 2 rehearsal projects keep updates private and require joint decisions for credit', async () => {
   const { TABLETOPS, TABLETOP_BASE: itemId } = await import('../web/app/imports/api/common/learn/team-tabletops.mjs')
   const { t, lib } = await courseWorld()

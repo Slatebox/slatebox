@@ -15,6 +15,7 @@ import { LearnError } from './keys.mjs'
 import { SESSION_LIMITS, creditOf, decisionKey, rehearsalProgress } from '../../imports/api/common/learn/exercises.mjs'
 
 const TRIES = 8
+const CREDIT_RETRY_MS = 60_000
 const DAY = 24 * 60 * 60 * 1000
 const fail = (status, code, message, details) => new LearnError(status, code, message, details)
 
@@ -217,10 +218,37 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
           participants[userId] = { ...p, contributions, credited: done }
           if (done) credited.push({ userId, guest: Boolean(p.guest) })
         }
-        return { ...recordDecision(doc, resolution, by, at), state: 'closed', live: false, phase: 'closed', closedAt: new Date(at), closedBy: by, participants, moves: { ...(doc.moves || {}), ...moves } }
+        // Progress is stored separately. Save the obligation with the closed run so
+        // a failed write or interrupted request cannot lose earned participation.
+        const creditSync = doc.teamDrill && credited.length
+          ? { pending: credited.map(p => p.userId), retryAt: at + CREDIT_RETRY_MS } : null
+        return {
+          ...recordDecision(doc, resolution, by, at), state: 'closed', live: false, phase: 'closed',
+          closedAt: new Date(at), closedBy: by, participants, moves: merged.moves,
+          ...(creditSync && { creditSync }),
+        }
       })
       return { session, credited, closedNow }
     },
+
+    // Many participants may refresh the same run. Only one request retries each
+    // minute, and only unconfirmed writes. Course progress is itself idempotent.
+    async claimCredits(sessionId) {
+      let claimed = false
+      const session = await change(sessionId, (doc, at) => {
+        claimed = doc.state === 'closed' && !!doc.creditSync?.pending.length && doc.creditSync.retryAt <= at
+        if (!claimed) return null
+        return { creditSync: { ...doc.creditSync, retryAt: at + CREDIT_RETRY_MS } }
+      })
+      return { session, claimed }
+    },
+
+    confirmCredits: (sessionId, saved) => change(sessionId, doc => {
+      if (!doc.creditSync) return null
+      const pending = doc.creditSync.pending.filter(id => !saved.has(id))
+      if (pending.length === doc.creditSync.pending.length) return null
+      return { creditSync: pending.length ? { ...doc.creditSync, pending } : null }
+    }),
 
     setDebrief: (sessionId, noteId) => change(sessionId, () => ({ debriefNoteId: noteId })),
 

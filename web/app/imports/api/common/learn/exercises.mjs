@@ -143,7 +143,9 @@ export function sessionView(session, { userId = null, now = Date.now() } = {}) {
     joined: Boolean(mine?.joinedAt),
     myRole: userId ? session.roles?.[userId] ?? null : null,
     myContributions: mine?.contributions ? { ...mine.contributions } : null,
-    credited: mine ? mine.credited === true : false,
+    // The course bar reloads progress on the first true value. Wait until
+    // this learner's write is visible, even if their team has already finished.
+    credited: mine?.credited === true && !session.creditSync?.pending.includes(userId),
     ...(session.state === 'closed' && { closedAt: iso(session.closedAt), creditedCount: people.filter((p) => p.credited).length }),
   }
 }
