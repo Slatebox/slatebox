@@ -107,14 +107,13 @@ test('a drawn cylinder has a height and a diameter, keeps standing when its heig
 })
 
 test('of all the shapes in the menu, those that are drawn as a cylinder or a box stand as one, and no other', async () => {
-  const { solidEngine } = await import('slateboxjs/solid')
-  const { SHAPE_PACKS } = await import('../web/app/imports/api/common/shape-packs.mjs'), engine = solidEngine({}), stands = {}
+  const { resolveSolids } = await (await import('slateboxjs/solid')).loadSolids()
+  const { SHAPE_PACKS } = await import('../web/app/imports/api/common/shape-packs.mjs'), stands = {}
   for (const { id, name, d, fillRule, kind } of SHAPE_PACKS.flatMap(({ shapes }) => shapes)) {
     if (kind !== 'shape') continue
-    const { parts } = await engine.build({ slate: stored(note(id, 0, 0, 120, 100, { shape: d, vectorPath: d, fillRule })) })
-    for (const { body } of parts) if (body) stands[name] = body.kind
+    const { solids } = resolveSolids(stored(note(id, 0, 0, 120, 100, { shape: d, vectorPath: d, fillRule })))
+    for (const { body } of solids) if (body) stands[name] = body.kind
   }
-  engine.destroy()
   assert.deepEqual(stands, { Database: 'drum', 'Search index': 'drum', Cache: 'drum', 'Persistent volume': 'drum', 'Data store': 'drum', 'Deployment node': 'box' })
 })
 
