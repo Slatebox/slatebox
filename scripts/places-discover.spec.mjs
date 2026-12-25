@@ -1,5 +1,5 @@
 // Agent places, slice 2 (U6) on a deployed app: the Present menu's Connect rows for a person with nothing
-// connected (scratchpad/agent-slots/SPEC.md section 7):
+// connected:
 //   1. a Connect row shows ("Connect Gamma"), at most the place's count
 //   2. Hide takes it out of the person's menus on the server (gone after a reload, hidden counted), with Undo
 //      right away and "Show 1 hidden" later

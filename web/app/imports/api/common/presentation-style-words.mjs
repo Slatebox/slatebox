@@ -159,7 +159,7 @@ const AFTER_IT = `(?:\\s*,?\\s*please\\b)?${LOOK}{0,2}(?:`
   + `|\\s+for\\s+(?!${TIME_END})(?!(?:the\\s+)?\\d{1,2}\\s*(?:am|pm|:))(?!(?:each|every|per)\\s+(?:lane|column|card|note|sticky|row|step|slide|slot|track|room|person|speaker)\\b)(?!my\\s+calendar\\b)(?!(?:step|section|slot|track|room)\\s*\\d)\\S` // for an audience or a purpose, not a time or several
   + `)`
 // "talk" is looser in English (a talk for room B, a talk schedule), so it starts one only with a topic right after it —
-// "a talk about bees", "a talk on climate change" — never "for …" logistics or a thing of its own (arrow-reviewer's rule).
+// "a talk about bees", "a talk on climate change" — never "for …" logistics or a thing of its own.
 const TOPIC_JOIN = '(?:about|covering|explaining|introducing|comparing|showing|describing|outlining|highlighting|regarding|titled|called|that|which|who)'
 const TALK_AFTER = `(?:\\s*,?\\s*please\\b)?${LOOK}{0,2}(?:`
   + `(?:\\s+(?:now|right now|please))?[\\s,.!?…]*$`

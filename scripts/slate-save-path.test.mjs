@@ -180,9 +180,8 @@ test("expectedRevision is scoped: refused only when a note the plan changes chan
   assert.equal(removed.status, 409);
   // A pure addition saves with the old revision.
   assert.equal((await edit(env.call, [{ kind: "add_nodes", count: 1, shape: "rectangle", text: "New", ids: ["n1"], x: 700, y: 100 }], { expectedRevision: 1 })).status, 201);
-  // Restated (release/agentic, the lead's decision): every edit names its revision. Without one
-  // the edit is refused with 400 naming expectedRevision, where it was made on the slate as it
-  // stood; with the current revision it saves.
+  // Every edit names its revision. Without one the edit is refused with 400 naming expectedRevision,
+  // where it was made on the slate as it stood; with the current revision it saves.
   const unnamed = await edit(env.call, [{ kind: "add_nodes", count: 1, shape: "rectangle", text: "New 2", ids: ["n2"], x: 900, y: 100 }]);
   assert.deepEqual([unnamed.status, unnamed.body.error.code, unnamed.body.error.details.field], [400, "invalid_request", "expectedRevision"]);
   const latest = (await env.slates.findOne({ _id: "s1" })).revision;

@@ -526,7 +526,7 @@ test('speaker notes read and sent back by an agent: a hidden one is not cleared 
   }
 })
 
-// arrow-reviewer: ways to lose a word. Each is made with the board answered all along (control) and with it cleared meanwhile.
+// Ways to lose a word. Each is made with the board answered all along (control) and with it cleared meanwhile.
 test('every way to lose a word: a deck changed while its board was cleared is stored as one whose board stayed answered', async () => {
   const say = (row) => ({ captions: row.viewpoints.map((one) => one.narrative), notes: (row.speakerNotes || []).map((one) => one.text), manual: (row.viewpointsManuallyChanged?.updated || []).map((one) => one.narrative), name: row.name })
   const both = async (what, begin, make) => {

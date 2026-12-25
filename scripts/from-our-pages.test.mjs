@@ -1,7 +1,7 @@
 // A /new#brief link's words run at once only when the load came from one of our own MARKETING pages (never an app
 // address, which serves other people's slates), or the app itself asked for them with a one-time mark; from anywhere
 // else, or with no referrer, they wait in the box — and a waiting slate, once its talk has begun, does not refill the
-// box on a reload. Pure rules (from-our-pages.mjs, start-interview.mjs). (crash-reviewer FIX FIRST, 2026-12-24.)
+// box on a reload. Pure rules (from-our-pages.mjs, start-interview.mjs).
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -32,7 +32,7 @@ test('a self-hosted server trusts its own MARKETING address, never any of its ap
   const own = ['https://app.acme.test'] // window.location.origin
   assert.equal(fromOurPages('https://wiki.acme.test/handbook', { sites, own }), true)
   assert.equal(fromOurPages('https://acme.test/start', { sites, own }), true)
-  // the key crash-reviewer case: an install reached by TWO names — its app address (baseUrl) and a slatebox.team tunnel.
+  // the case that matters most: an install reached by TWO names — its app address (baseUrl) and a slatebox.team tunnel.
   // The page is open at the tunnel, so `own` (window.location.origin) is the tunnel; baseUrl is the app's OTHER address.
   // baseUrl rides in `own`, never in `sites`, so the app's own slates page is not trusted even from the tunnel session.
   assert.equal(

@@ -342,7 +342,7 @@ test("the generated client files are pinned in the app and in the MCP package", 
   assert.equal(guest.wrap("return 1"), wrapScript(renderPrelude(manifest), "return 1"));
 });
 
-// Release/agentic, the lead's decision: every edit names its revision, and describe says so:
+// Every edit names its revision, and describe says so:
 // in the rules, in applyOperations' declaration, and in every recipe that edits a canvas.
 test("describe shows that a canvas edit needs expectedRevision", () => {
   const all = describeClient(manifest, {});

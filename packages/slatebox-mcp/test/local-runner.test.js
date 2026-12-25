@@ -281,7 +281,7 @@ test("an intent with a lone surrogate is refused as invalid_request", async () =
   assert.equal(server.requests.length, 0);
 });
 
-// Release/agentic, the lead's decision: a preview run never saves. Each write goes out as a
+// A preview run never saves. Each write goes out as a
 // preview even when the script asks to save, and a write that cannot be previewed is refused
 // here without a request.
 test("a preview run sends every write as a preview and refuses one that cannot preview, sending nothing", async () => {

@@ -82,8 +82,7 @@ export default function ClassJoin() {
         })
         .catch((error) => {
           setChecking(false)
-          // the card could not be checked: say so and leave the person signed in. Never offer to switch here — pressing
-          // it would sign them out first and only then find the card does not work (crash-reviewer).
+          // the card could not be checked: say so and leave the person signed in, with no offer to switch
           setProblem(error?.error === 'too-many'
             ? 'Too many tries. Wait a minute and scan the card again.'
             : reasonOf(error, 'That sign-in card does not work. Ask your teacher for a new one.'))

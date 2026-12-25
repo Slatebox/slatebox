@@ -164,7 +164,7 @@ async function run(plan) {
   return did.filter(([got]) => got === 'refused').length
 }
 
-// (by name, each as it was found: arrow-reviewer, 2026-12-24; [what, page, place, other place, words] over the seven steps above)
+// (by name, each as it was found; [what, page, place, other place, words] over the seven steps above)
 const at = (i, of = STEPS.length) => (i + 0.5) / of
 const NAMED = {
   'a lane\'s step, its card put back when the board was cleared: another caption changed': [['clear', 0, false], ['open', 0], ['caption', 0, at(3), 0, 'Now you']],

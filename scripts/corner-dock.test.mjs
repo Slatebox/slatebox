@@ -333,7 +333,7 @@ test('the dock measures what it stands on and its left edge; an item is never wi
   assert.match(dock, /dockLeft\(\{ undo: cornerBox\('\.sb-undo-redo'\), mark: cornerMark\(\) \}\)/)
   assert.match(dock, /const below = \[cornerBox\('\.sb-undo-redo'\), cornerBox\('\[data-corner-presence\]'\), cornerMark\(\)\]/)
   assert.match(dock, /dockFoot\(\{ dock: node\.getBoundingClientRect\(\), below, innerHeight: window\.innerHeight, floor \}\)/)
-  // menu-joiner, 2026-12-24: it moves first and measures afterwards; the reserve and the room are read where it now is
+  // it moves first and measures afterwards; the reserve and the room are read where it now is
   const place = dock.split('const place = () => {')[1].split('window.dispatchEvent(new Event(DOCK_RESIZED))')[0]
   const order = ['setProperty(DOCK_LEFT_VAR', 'setProperty(DOCK_FOOT_VAR', 'const box = node.getBoundingClientRect()', "'--sb-corner-reserve'", 'setProperty(DOCK_RIGHT_VAR'].map((mark) => place.indexOf(mark))
   assert.ok(order.every((at) => at > 0), JSON.stringify(order))

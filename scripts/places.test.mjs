@@ -1,4 +1,4 @@
-// Agent places, slice 1 server (scratchpad/agent-slots/SPEC.md U1 + U2): a fixed list of places in
+// Agent places, slice 1 server: a fixed list of places in
 // Slatebox (enterprise/common/places.mjs), gallery cards that declare where they show (card.places,
 // checked by agent-plans.mjs checkPlaces for built-in cards and administrators' edits alike), and
 // places.list / places.run on every surface (Meteor method, /api/v1, exec, MCP). A run never sends

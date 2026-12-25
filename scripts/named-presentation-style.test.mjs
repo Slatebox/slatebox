@@ -205,7 +205,7 @@ test('an order for a new presentation starts one; everything else goes to the mo
     const empty = makeRequest(styled, { empty: true })
     assert.deepEqual([empty?.kind, empty?.brief, empty?.style], ['presentation', 'our Q3 plan', 'neon'], `${styled}, on an empty slate`)
   }
-  // also start one (intent): more verbs, a topic, a source, a style (draw-reviewer's list, which this merges)
+  // also start one (intent): more verbs, a topic, a source, a style
   const START_ALSO = ['could you put together a presentation', 'generate a slideshow', 'write a presentation about tides', 'draft a deck about pricing for the sales team',
     'make slides', 'make me slides', 'can you make me a presentation?', 'make me a talk', 'create another deck',
     'make a presentation from this slate', 'make a presentation out of this', 'create slides for this', 'make a deck from my notes', 'build a deck for the board',
@@ -213,24 +213,24 @@ test('an order for a new presentation starts one; everything else goes to the mo
     'make a presentation on bees', 'Create a deck on our hiring plan', 'make a presentation on the French Revolution', 'make me a talk on my first year here',
     'make a presentation on climate change', 'make a presentation: about bees', 'make a presentation covering the launch', 'create another presentation about the budget',
     'make me another deck about hiring', 'make a new talk about whales', 'make a presentation explaining photosynthesis', 'make a hand-drawn presentation', 'make a glowing neon deck',
-    // "turn/make this (slate) into a presentation/deck/talk" starts one, as on main today (owner, 05:23Z)
+    // "turn/make this (slate) into a presentation/deck/talk" starts one, as on main today
     'turn this into a presentation', 'turn this slate into a deck', 'make this into a presentation', 'make it into a deck',
     'turn this into a short presentation', 'turn this slate into a deck for investors', 'make this into a presentation I can share',
     'turn this into a presentation about our plan', 'turn this into slides for my class',
     // "talk" starts one with a topic right after it ("about …", "on …"), never "talk for room B" logistics
     'create a talk about bees', 'write a talk on climate change', 'make a talk about onboarding',
-    // real orders that start on main and must keep starting (arrow-reviewer's fresh list): a topic whose words happen to
+    // real orders that start on main and must keep starting: a topic whose words happen to
     // name a place, an audience, a gerund, a describing word — none of these is a place, a change or several
     'create a presentation on board games', 'create a presentation on card games', 'create a presentation on wall art',
     'make a presentation about larger cities', 'make a presentation about the board of directors', 'create a presentation for all staff',
     'create a presentation for both teams', 'create a presentation for 5th graders', 'create a presentation teaching fractions',
     'create a presentation covering the war', 'create a presentation focused on safety', 'create a presentation without animations',
-    // draw-runner's cases: a topic word that also names a place is a topic unless the thought ends on the bare place
+    // a topic word that also names a place is a topic unless the thought ends on the bare place
     // ("on stage fright", "on roadmaps" start; "on stage" alone does not — it is below in MODEL), and "for all/both/every …"
     // is an audience, not several ("for each/per …" is several — in MODEL)
     'make a presentation on stage fright', 'make a presentation on roadmaps', 'make a presentation on kanban methods',
     'make a presentation for all hands', 'make a presentation for every new hire', 'make a presentation for both teams',
-    // more of arrow-reviewer's fresh list: a size word that opens a topic, more joining words, punctuation and a quoted title
+    // a size word that opens a topic, more joining words, punctuation and a quoted title
     'make a presentation about half-life', 'make a presentation about 20% growth', 'create a presentation on page speed',
     'create a presentation on the right to vote', 'create a presentation discussing climate change', 'create a presentation featuring our team',
     'create a presentation under 5 minutes', 'create a presentation like a TED talk about bees', 'create a presentation. It should be about bees']
@@ -250,11 +250,11 @@ test('an order for a new presentation starts one; everything else goes to the mo
     'make a flowchart', 'make another board', 'make a mind map', 'draw a presentation flow', 'map our presentation process',
     'make me a Google Slides presentation', 'make a Gamma deck',
     'make a presentaton', 'mkae a presentation', 'a presentation make me', 'presentation, make one please']
-  // draw-reviewer's negatives (a thing of one, a change, a place, a time), merged:
+  // a thing of one, a change, a place, a time:
   const DR_MODEL = ["I want a presentation title at the top", "I need a deck name", "I need a deck outline", "I need a presentation outline as a mind map", "I want a presentation checklist", "I need a presentation plan with dates", "I want a presentation schedule for next week", "I need a presentation room by the entrance", "We need a presentation clicker on the shopping list", "I need a presentation date on this note", "I need a deck review next to QA", "We want a deck review step between draft and send", "I want a presentation box after the design box", "I'd like a presentation card in the Done column", "I need a presentation note", "We need a presentation layer above the API", "We need a presentation layer in the architecture diagram", "I want a presentation tier, a logic tier and a data tier", "I want a slides column", "I need some slides feedback notes", "Give me a presentation tip", "Give me a presentation idea", "Give me a deck chair icon", "I want a deck and a patio on the floor plan", "I need a deck on the back of the house drawing", "We want a deck around the pool", "I want a deck of 52 cards", "Give me a deck of cards", "I need a presentation, but first a mind map", "I need a presentation tomorrow, what should I prepare?", "We need a presentation by Friday, who does what?", "I want a presentation to have speaker notes", "I want some slides removed", "I need some slides deleted", "I want some slides to be darker", "I need some slides shorter", "I'd like some slides changed", "I want another slide show speed", "I want a presentation remote", "I need a presentation skills workshop board", "We need a presentation skills course", "I want a slideshow of my photos", "I need a presentation timer", "I want a presentation theme like the logo", "I want a presentation background in blue", "Give me a deck summary", "Give me a presentation script", "Give us a presentation rubric for grade 5", "I need a presentation rubric", "I need a presentation grading table", "make this presentation shorter", "make this presentation public", "make this presentation darker", "make this deck shorter", "make this deck blue", "make it presentation ready", "make it presentation-ready", "make it slides", "make this slides wider", "make the slides shorter", "make the presentation shorter", "make the deck darker", "make the deck bigger", "make the presentation box bigger", "make the slides blue", "make me the presentation owner", "make us the presentation team", "make another deck box", "make another slides column", "make a presentation box", "make a presentation layer", "make a presentation rubric", "make a presentation checklist", "make a deck of cards", "make me a deck of cards", "make a pitch deck checklist", "make a pitch deck outline", "make a slide deck outline as a mind map", "make a short presentation checklist", "put together a presentation checklist", "put together a presentation outline", "put together a deck of cards", "put together a presentation team chart", "turn this into a presentation checklist", "turn this slate presentation mode on", "turn it presentation mode", "turn this slides on", "turn this presentation off", "turn this presentation into a flowchart", "turn this deck into a mind map", "turn this presentation into a PDF", "turn this deck into a video", "make this presentation into a video", "make this deck into a PDF", "make this slides into a mind map", "make this presentation a flowchart", "make this deck look like our brand", "make this presentation more fun", "make it a deck", "make it a presentation", "turn this slate into a presentation box", "create another presentation step after review", "create another deck lane", "create a quick presentation agenda", "build another presentation stage in the pipeline", "I would like a presentation of the results in a table", "I want a presentation and a handout", "I want a presentation about the slate to stay private", "I need a presentation about bees by Friday on the calendar", "We need a presentation from Mia on Tuesday", "I want a presentation when all cards are done", "I want another presentation deleted", "I really need a presentation coach", "I'd love some slides back", "We need a deck lead, a writer and a designer", "I need a slides owner for each step",
     "make the presentation public", "make my presentation shorter", "make my deck blue", "make our slides look nicer", "make some slides darker", "make the talk shorter", "make this talk public", "turn this deck into a PDF", "turn my presentation into a video", "create a presentation timer", "create a deck lane after review", "build a talk schedule", "make a presentation box on the left", "create a deck on the shopping list", "make a presentation on this note", "make a talk on Friday at 10", "make a presentation for Monday", "make a deck of 52 cards", "make a presentation and a handout", "create a talk title at the top", "make a presentation shorter", "make a deck blue", "make me a presentation owner", "make another presentation public", "create another deck like the last one, but blue", "make a presentation, but first a mind map", "make a presentation ready slate", "make a deck chair icon", "build a slide show remote",
     'I want the presentation to start on slide 2', 'give me the presentation', 'make this a decision',
-    // a bare place word with nothing after it is a place, not a topic (draw-runner): "on stage" alone, "on the left", several
+    // a bare place word with nothing after it is a place, not a topic: "on stage" alone, "on the left", several
     'make a presentation on stage', 'make a presentation on the left', 'make a presentation on this slide', 'make a presentation for each room', 'make a talk for every speaker', 'make a presentation per team']
   const MODEL = [...MINE_MODEL, ...DR_MODEL]
   for (const said of MODEL) {
@@ -324,7 +324,7 @@ test('generated orders after about/on/for keep starting, as on main', () => {
   }
 })
 
-// A stored comparison with main (eb2c8d8b8), from arrow-reviewer's + draw-runner's fresh sentences: main's own answer for
+// A stored comparison with main (eb2c8d8b8), over sentences people might say: main's own answer for
 // each is kept here, so the test goes red the moment an order that starts a presentation on main stops starting here.
 // MAIN_STARTS holds every one of those 144 sentences main starts. DELIBERATELY_MODELLED names the 31 we send to the model
 // on purpose though main starts them — three are real topics we still miss and accept (on Roman columns, like the one we

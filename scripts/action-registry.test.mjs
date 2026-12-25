@@ -355,7 +355,7 @@ test("a saved canvas plan's run receipt expires 90 days after it is saved", asyn
   assert.equal(run.expiresAt.getTime(), new Date(run.createdAt).getTime() + OPERATION_RUN_TTL_MS);
 });
 
-// Release/agentic, the lead's decision: every edit through the API names the revision it was
+// Every edit through the API names the revision it was
 // made on. A canvas plan without expectedRevision is refused with a 400 that names it, preview
 // and save alike, and nothing is saved.
 test("a canvas edit without expectedRevision is refused with 400 invalid_request naming it", async (t) => {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// Agent places, slice 2 (scratchpad/agent-slots/SPEC.md U6, Discoverability): what each person keeps about
+// Agent places, slice 2 (discoverability): what each person keeps about
 // the "Connect X" rows a place shows.
 //   hidden   the Connect rows a person hid ("Hide"), per person, on the server: hidden on every device and for
 //            the agents acting for them (agents see the entries their person sees); shown again with Show

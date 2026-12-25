@@ -172,7 +172,7 @@ test('the tab keeps only marks of the notices: no words, no ids; one person\'s, 
   assert.match(out.split('Accounts.onLogout(')[1], /^\(\) => \{[\s\S]{0,400}forgetHeard\(\(\) => window\.sessionStorage\)/)
 })
 
-// menu-joiner, 2026-12-24: where the browser blocks storage, even reading window.sessionStorage throws (a SecurityError);
+// Where the browser blocks storage, even reading window.sessionStorage throws (a SecurityError);
 // outside a try, the first warning took the chat panel down.
 test('blocked storage: no read or write of the marks throws, and each notice is still said once on the page', () => {
   const getter = () => { throw Object.assign(new Error('The operation is insecure.'), { name: 'SecurityError' }) }

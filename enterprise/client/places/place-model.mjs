@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// Agent places in the browser (scratchpad spec "Agent places", slice 1): what the server's places.list
-// entries look like once read, the words a row and a card say, and the steps of an entry's card.
+// Agent places in the browser (slice 1): what the server's places.list entries look like once read,
+// the words a row and a card say, and the steps of an entry's card.
 // Pure (no Meteor, no React), so the tests drive it directly.
 //
 // An entry, as this file hands it on:

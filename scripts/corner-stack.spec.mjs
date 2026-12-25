@@ -368,7 +368,7 @@ test('the board\'s line in the stack: a slow save, a refusal, no connection, a v
     say(at, faults.length ? `FAULTS ${JSON.stringify(faults)}` : 'ok', JSON.stringify(seen))
     if (faults.length) problems.push(`${at}: ${faults.join('; ')}`)
   }
-  // then a second person arrives: who's here shows under the line, and the line moves up off it (menu-joiner, 2026-12-24)
+  // then a second person arrives: who's here shows under the line, and the line moves up off it
   await guest.setViewportSize({ width: 1440, height: 900 })
   await guest.waitForTimeout(800)
   await page.goto(`${ORIGIN}/canvas/${shareId}?probe=1`)

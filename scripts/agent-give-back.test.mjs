@@ -1,5 +1,5 @@
-// A free agent request that failed with nothing made goes back (team lead, 2026-12-21): a board draft, a board chat's turn, an
-// infographic's plan, its hero picture and a presentation's points used up one of the day's free requests when the model
+// A free agent request that failed with nothing made goes back: a board draft, a board chat's turn, an infographic's
+// plan, its hero picture and a presentation's points used up one of the day's free requests when the model
 // had answered something unusable, though the person got nothing. What it cost still counts toward the day's spend cap. Each
 // kind runs the server's own code (its method or its adapter) with the real meter; only the model's answer is a stand-in.
 import { meteor } from './meteor-stubs.mjs'
@@ -98,8 +98,8 @@ for (const [kind, run] of Object.entries(KINDS)) {
   })
 }
 
-// A refusal that says the agent's own words is an answer (delete-reviewer, 2026-12-21: 100 free answers in a day, each the
-// name of a card that is not there). req.js: the reason of the check that refused it comes back with the abort.
+// A refusal that says the agent's own words is an answer, and it counts. req.js: the reason of the check that refused it
+// comes back with the abort.
 const SECRET = 'The capital of Australia is Canberra'
 const checked = (calls) => async (request) => {
   let refused = null

@@ -1,7 +1,7 @@
 // Two tabs, or two people, on the same presentation (2026-12-24): the same line changed in both places is refused for the
 // second ("This presentation was changed in the meantime. Open it again to go on.") and never saved over the first; two
 // different lines both stand. The caption box, the publish window and speaker notes, on hidden and ordinary lines.
-// Built on draw-reviewer's trial (notes/zz-two-tabs.test.mjs), which showed the last save winning without a word.
+// Before that the last save won without a word.
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/two-tabs.test.mjs
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'

@@ -2444,11 +2444,10 @@ export function createRosterService({ stores, io }) {
     return { userId, projectId: row.projectId }
   }
 
-  // The checks a sign-in card must pass, SHARED by signInWithCard and cardName so a name is revealed for exactly the
-  // cards that would sign in — nothing less (crash-reviewer/roster-reviewer FIX FIRST): the 192-bit secret, a live
-  // student identity, a connection that is there and not disconnected, and — when the card already has an account —
-  // an account that is still there and still a student account the roster made (account_gone / own_account, the same
-  // refusals signInWithCard gives). Read-only: no account is ever created, so a card never used still passes and gives
+  // The checks a sign-in card must pass, shared by signInWithCard and cardName, so that both answer the same for every
+  // card: the 192-bit secret, a live student identity, a connection that is there and not disconnected, and — when the
+  // card already has an account — an account that is still there and still a student account the roster made
+  // (account_gone / own_account, the same refusals signInWithCard gives). Read-only: no account is ever created, so a card never used still passes and gives
   // its name. → { identity, connection }, or a refusal.
   const CARD_BAD = 'That sign-in card does not work. Ask your teacher for a new one.'
   async function openCard({ cardId, secret }) {

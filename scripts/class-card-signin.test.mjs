@@ -1,7 +1,7 @@
 // A sign-in card replaces whoever is signed in on a shared device. Before it does, the page can show whose card it is
 // (classes.lookupCard → service cardName): the first name only, no session opened, nothing claimed, and a bad card
 // refused exactly as signing in would. ClassJoin asks first when someone is already signed in — and never signs anyone
-// out for a card that turns out not to work, nor for their own card (crash-reviewer FIX FIRST, 2026-12-24).
+// out for a card that turns out not to work, nor for their own card.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -59,8 +59,7 @@ test('cardName tells the caller when the card is their own account, without ever
 
 test('the card name lookup goes direct, never through the class-code limiter', () => {
   // A card's 192-bit secret is not guessed, so class-login.mjs signs a card in without the limiter; the name lookup does
-  // the same. Through joinLimiter.typed, a school address that had used up its wrong class-code tries would be refused
-  // BEFORE the lookup ran — locking its own signed-in students out of the card question (crash-reviewer FIX FIRST).
+  // the same.
   const src = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
   const i = src.indexOf("'classes.lookupCard'")
   const body = src.slice(i, src.indexOf('\n  },', i)) // the whole method, to its closing brace
@@ -70,9 +69,8 @@ test('the card name lookup goes direct, never through the class-code limiter', (
 })
 
 test('a card cardName refuses is a card signInWithCard refuses — no name leaks, so ClassJoin never signs anyone out for it', async () => {
-  // roster-reviewer FIX FIRST: cardName must validate no less than signInWithCard, or the page shows "Sign in as
-  // <name>?", one press signs out whoever is there, and only THEN is the card refused (and a disconnected school's
-  // card leaks the student's name). Each row below: both calls must refuse, with the same code.
+  // cardName and signInWithCard check a card the same way, so the page asks "Sign in as <name>?" only for a card that
+  // signs in. Each row below: both calls must refuse, with the same code.
   const codeOf = async (p) => { try { await p; return null } catch (e) { return e.code } }
   // 1. the school's connection is disconnected
   {

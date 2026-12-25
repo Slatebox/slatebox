@@ -100,7 +100,7 @@ test('nine lines at most for everyone; ten only with a library copy\'s credit in
 })
 
 // 3D is no line of this menu: its switch stands beside the zoom control wherever 3D can be opened at all, on a phone, in a
-// narrow window and in view mode too (lead, 2026-12-24: a line only where that switch isn't on the screen). If a screen ever
+// narrow window and in view mode too (a line only where that switch isn't on the screen). If a screen ever
 // goes without the switch, its line belongs there, right after Slate settings.
 test('See it in 3D is no line of the menu: the switch beside the zoom is there for everyone, on every screen', () => {
   assert.doesNotMatch(toolbar, /solidsHere|solid-view|key: 'solid'|in 3D/)

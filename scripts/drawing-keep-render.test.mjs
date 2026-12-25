@@ -201,7 +201,7 @@ for (const [where, boards, ask = 'draw a fox'] of [['one decision path', [map]],
 }
 
 // A decision path whose own step the words name reads them first; with nothing to do there they are still a picture, on the
-// path shown and on another one, whether or not the agent may be asked (draw-reviewer's test).
+// path shown and on another one, whether or not the agent may be asked.
 const { pickBoard } = await import('../web/app/imports/api/common/board-pick.mjs')
 const path = (label, boardId, title) => { const model = structuredClone(createWorkshopMap()); model.title = title; model.cards[0].label = label; return { ...map, boardId, model } }
 const foxPath = path('Fox', 'p1', 'Route')

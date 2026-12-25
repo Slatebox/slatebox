@@ -1,7 +1,7 @@
 // Where the canvas looks while a preview from Ask Slatebox is on show, and once it is kept: the page's own hook
 // (useConversationPreview.js) and kept-view.mjs, over a canvas that keeps its center and zoom when its size changes, as
-// the engine does. At 390, 820 and 1440, chat open and closed, on empty and full slates. Found by the draw-runner walk
-// (2026-12-21): Keep gave back the view from before the preview, so the kept fox was mostly off the screen.
+// the engine does. At 390, 820 and 1440, chat open and closed, on empty and full slates. Keep used
+// to give back the view from before the preview, which left the kept drawing mostly off the screen.
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
