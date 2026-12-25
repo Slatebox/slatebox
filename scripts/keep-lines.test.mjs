@@ -1,12 +1,15 @@
 // Saves keep a slate's lines (web/app/imports/api/common/keep-lines.mjs): a page whose engine has no load guard opens a
 // slate it can't draw a note of without its lines, and its next save would remove them for everyone.
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 import { LOAD_GUARD, hasLoadGuard, keepLines } from '../web/app/imports/api/common/keep-lines.mjs'
-import { memoryBackend, offlineSlates, withKeptLines } from '../web/app/imports/api/common/offline-slates.mjs'
+import { linesKeptBy, memoryBackend, offlineSlates, withKeptLines } from '../web/app/imports/api/common/offline-slates.mjs'
+
+linesKeptBy(keepLines) // (as the canvas does, offlineCanvas.js)
 
 const clone = value => structuredClone(value)
 const line = (parentId, childId, extra = {}) => ({ id: `${parentId}-${childId}`, parentId, childId, ...extra })
@@ -225,6 +228,42 @@ test('ordinary saves of slates it can draw are stored and answered exactly as wi
     assert.deepEqual(b.lines, [])
     assert.deepEqual(now.board.nodes, old.board.nodes)
   }
+})
+
+test('changes an old page kept are neither sent nor drawn before the canvas has handed the rule in, and stay as they were', async () => {
+  const backend = memoryBackend()
+  const device = offlineSlates({ backend })
+  const stored = chain()
+  const base = saveBaseOf(exported(stored))
+  await device.remember({ key: 'share1', userId: 'u1', slate: exported(stored), access: 'edit' })
+  await device.keepPending({ key: 'share1', userId: 'u1', slate: exported(withoutLines(stored)), saveBase: base, access: 'edit' })
+  const before = JSON.stringify(await backend.all('pending'))
+  linesKeptBy(null)
+  try {
+    const sent = []
+    for (const look of [() => device.flush('share1', 'u1', async (args) => { sent.push(args) }), () => device.open('share1', 'u1'), () => device.pending('share1', 'u1'),
+      () => device.waits('share1', 'u1'), () => device.refuse('share1', 'u1', 'gone')]) await assert.rejects(look, /wait for the canvas/)
+    assert.deepEqual(sent, [], 'nothing went out without its lines')
+    assert.equal(JSON.stringify(await backend.all('pending')), before, 'what waits is untouched')
+    // sign-out still finds that something waits, and My slates lists it
+    assert.deepEqual(await device.waitingFor('u1'), ['share1'])
+    assert.equal((await device.recent('u1'))[0].unsent, true)
+    // changes to a slate that had no line have none to lose
+    const plain = saveBaseOf(exported(withoutLines(stored)))
+    const entry = { slate: exported(withoutLines(stored)), saveBase: plain }
+    assert.equal(withKeptLines(entry), entry)
+  } finally { linesKeptBy(keepLines) }
+  const sent = []
+  await device.flush('share1', 'u1', async (args) => { sent.push(args) })
+  assert.deepEqual(Object.fromEntries(sent[0].slate.nodes.map(one => [one.options.id, one.relationships.associations.length])), { a: 2, b: 1, c: 0 })
+})
+
+test('the canvas hands the rule in as it loads, and only it opens or sends what waits', () => {
+  const read = (path) => readFileSync(new URL(`../web/app/imports/${path}`, import.meta.url), 'utf8')
+  assert.match(read('api/client/offlineCanvas.js'), /^linesKeptBy\(keepLines\)$/m)
+  const app = new URL('../web/app/imports/', import.meta.url)
+  const callers = readdirSync(app, { recursive: true }).filter((path) => /\.(m?js|jsx)$/.test(path)).filter((path) => /deviceSlates\s*\??\.(open|pending|flush|refuse|waits)\(/.test(read(path)))
+  assert.deepEqual(callers, ['api/client/offlineCanvas.js'])
 })
 
 test('changes an old page kept offline go on with their lines; a new page sends its own marker', async () => {

@@ -28,15 +28,13 @@
 // entries of such pages are gone. Remove this file and its three callers then.
 //
 // MIT, runs without Meteor, on the server and in the browser (scripts/keep-lines.test.mjs).
+import { hasLoadGuard } from './load-guard.mjs'
 import { undrawable } from './readable-slate.mjs'
 
-export const LOAD_GUARD = 1
+export { LOAD_GUARD, hasLoadGuard } from './load-guard.mjs'
 
 /** The notes whose lines a save of changes (slate-save-patch.mjs) changes. */
 export const linesDecided = (patch) => new Set((patch?.changed ?? []).filter((change) => change.paths?.includes('relationships')).map((change) => change.id))
-
-/** Whether a page says its engine has the load guard. */
-export const hasLoadGuard = (value) => typeof value === 'number' && Number.isFinite(value) && value >= LOAD_GUARD
 
 const idOf = (note) => (typeof note?.options?.id === 'string' && note.options.id ? note.options.id : null)
 const linesOf = (note) => (Array.isArray(note?.relationships?.associations) ? note.relationships.associations : [])

@@ -26,7 +26,7 @@
 // leaves them waiting.
 import { isStudentAccount } from './student-account.mjs'
 import { applySavePatch, newSaveName, propertiesOf, readPath, saveBaseOf, savePatch, writePath } from './slate-save-patch.mjs'
-import { hasLoadGuard, keepLines } from './keep-lines.mjs'
+import { hasLoadGuard } from './load-guard.mjs'
 
 export const RECENT_LIMIT = 12
 export const ACCESS = Object.freeze(['edit', 'comment', 'read'])
@@ -407,12 +407,20 @@ function notesOfBase(base) {
   })
 }
 
+// The rule for those lines (keep-lines.mjs keepLines) comes with the canvas, which alone opens and sends what waits
+// (offlineCanvas.js): every page's first load has this file, and none needs that one.
+let keepLines = null
+export const linesKeptBy = (rule) => { keepLines = rule }
+const hadLines = (base) => [...base.notes.values()].some(note => /"associations":\[[^\]]/.test(note.relationships ?? ''))
+
 /**
  * Changes kept by a page whose engine had no load guard (no `loadGuard` with them) may have lost every line of a slate it
  * could not draw: they go on, sent or drawn, with the lines the page last knew the server held (keep-lines.mjs).
+ * Without the rule here they can be neither: this throws, and the changes stay kept as they are.
  */
 export function withKeptLines(entry) {
-  if (!entry?.slate || !entry.saveBase || hasLoadGuard(entry.loadGuard) || !Array.isArray(entry.slate.nodes)) return entry
+  if (!entry?.slate || !entry.saveBase || hasLoadGuard(entry.loadGuard) || !Array.isArray(entry.slate.nodes) || (!keepLines && !hadLines(entry.saveBase))) return entry
+  if (!keepLines) throw new Error('These changes wait for the canvas: their lines are kept there (keep-lines.mjs).')
   const nodes = keepLines(notesOfBase(entry.saveBase), entry.slate.nodes, entry.loadGuard)
   return nodes ? { ...entry, slate: { ...entry.slate, nodes } } : entry
 }

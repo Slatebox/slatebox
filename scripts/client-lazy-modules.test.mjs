@@ -213,6 +213,8 @@ test("the first load reads the small modules, not the pages' words beside them",
     ["imports/ui/common/phoneView.mjs", "imports/ui/common/phone-view-shell.mjs"],
     ["imports/api/common/workshop-notice.mjs", "imports/api/common/heard-marks.mjs"], // sign-out clears the marks, no more
     ["imports/api/common/utils.js", null], // one pause of AuthManager's
+    ["imports/api/common/keep-lines.mjs", "imports/api/common/load-guard.mjs"], // the canvas hands the rule in (scripts/keep-lines.test.mjs)
+    ["imports/api/common/readable-slate.mjs", null], ["imports/api/common/readable-color.mjs", null], ["imports/api/common/svg-values.mjs", null],
   ]) {
     assert.ok(existsSync(join(app, words)), words + " exists");
     assert.ok(!shell.files.has(join(app, words)), words + " is in the first load");

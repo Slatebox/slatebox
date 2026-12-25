@@ -15,7 +15,9 @@ import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import {
   baseBefore, changedSince, changesContent, goneFrom, hadWords, keepsOffline, teamlessGuest, putBackOf, refusalOf, retryWait, stillMine, stillOld, takenBy, waitingAsText, withWaiting,
+  linesKeptBy,
 } from '../common/offline-slates.mjs'
+import { keepLines } from '../common/keep-lines.mjs'
 import { leftHere } from '../common/left-here.mjs'
 import { SLATE_CLOSED, stillOpen, takenDown } from '../common/slate-closed.mjs'
 import { PAGE_FIELDS, newSaveName, saveBaseOf, savePatch } from '../common/slate-save-patch.mjs'
@@ -30,6 +32,9 @@ import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, s
 import { replaceInOwnStep } from './replaceSlate.mjs'
 import { drewSaves, exportForSave, nameSave, unansweredFor } from './saveSlateLite'
 import { engineLoadGuard } from './engineMarks'
+
+// Before anything kept on this device is opened or sent, all of which this file does.
+linesKeptBy(keepLines)
 
 const KEEP_EVERY_MS = 2000
 // A save not answered by then: the connection may be gone though it still looks open (Meteor can take half a minute to see it).
