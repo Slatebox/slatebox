@@ -384,6 +384,34 @@ for (const [key, value] of [
 })
 test('a look the copy could not take plays the drawing', async () => { assert.equal((await seenBy(with0({ fillGradient: { type: 'linear' } }))).look, null) })
 
+test('Publish waits for a save that is on its way, a little while, and says so', async () => {
+  const { trackSave } = await import('../web/app/imports/api/client/connectionWatch.js')
+  const page = await present(slateOf(2)), published = () => page.calls.some(([name]) => name === 'presentations.publish')
+  try {
+    let answer
+    trackSave(new Promise((done) => { answer = done }))
+    const more = page.host.querySelector('[data-present-more]')
+    if (more) await page.press(more) // (a narrow bar keeps it there)
+    const button = document.querySelector('[aria-label="Publish presentation"]')
+    assert.ok(button, 'there is a Publish button')
+    await page.press(button)
+    assert.equal(published(), false, 'not before the save is answered')
+    assert.match(document.body.textContent, /Saving your last change first/)
+    answer()
+    await settle(8)
+    assert.equal(published(), true)
+    // one that is never answered holds it back 3 seconds and no more
+    page.calls.length = 0
+    trackSave(new Promise((done) => { answer = done }))
+    await page.press(button)
+    await settle(100)
+    assert.equal(published(), false)
+    await settle(130)
+    assert.equal(published(), true)
+    answer()
+  } finally { await page.close() }
+})
+
 test('a talk of three notes without a style is played as before, whatever its row holds', () => {
   turn3d(true)
   const slate = slateOf(3), viewpoints = [{ nodeIds: ['sun', 'moon', 'star'], narrative: 'All', duration: 3000 }]

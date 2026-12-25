@@ -74,6 +74,7 @@ import { ledAgain, lookOn, missingNotes, sameOrient, stageCopy, stageLook, whenD
 import { useCleanStage } from './presentations/useCleanStage.js'
 import { showReverted } from './presentations/revertedStage.mjs'
 import { SMALL_LOOK, smallLayout } from './presentations/smallTalk.mjs'
+import { savesAnswered, savesWaiting } from '../../api/client/connectionWatch'
 import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
 import { slateCarriesFacts } from './infographics/factsModel.mjs'
 import StyleSheet from './presentations/StyleSheet'
@@ -86,6 +87,8 @@ import { drawsSolids, flatWords } from './presentations/liftLoader.mjs'
 import { liftAsk } from '../../api/common/lift-ask.mjs'
 import { keepIn3D, keyed, liftScenes, liftedSteps, stepFields, withLifts, withScenes } from '../../api/common/presentation-lift.mjs'
 
+// How long Publish waits for a change of the slate that is still being saved.
+const SAVE_WAIT_MS = 3000
 // How long the presenter waits for the AI's plan before it keeps the automatic one.
 // The server stops at 30 s (PLAN_TIME_LIMIT_MS: the model's slowest answers in a day took 24.5 s), and finds the
 // deck's pictures in what is left of 32 s (DECK_TIME_LIMIT_MS). Only while a second model races the first (the
@@ -654,6 +657,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     // keyboard to the page: Escape, the arrows and Space would no longer reach the presenter. The
     // presenter's own focusable frame keeps it.
     event?.currentTarget?.parentElement?.closest?.('[tabindex="-1"]')?.focus?.({ preventScroll: true })
+    // What is published is the slate as it is saved: a change still on its way is waited for, a little while.
+    if (savesWaiting()) {
+      setPublishMessage('Saving your last change first…')
+      await savesAnswered(SAVE_WAIT_MS)
+      setPublishMessage(null)
+    }
     // A refusal (a student account, a slate in last term's class) is shown, never swallowed.
     const published = await Meteor.callAsync(
       CONSTANTS.methods.presentations.publish,

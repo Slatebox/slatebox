@@ -301,6 +301,11 @@ export function trackSave(promise, retry) {
 
 /** Whether a save of the page's slate is still unanswered. */
 export const savesWaiting = () => state.pendingSaves > 0
+/** Once no save is unanswered, or after `most` ms: whether all of them were answered. */
+export async function savesAnswered(most) {
+  for (const until = now() + most; savesWaiting() && now() < until;) await new Promise((done) => { setTimeout(done, 50) }) // eslint-disable-line no-await-in-loop -- one look at a time
+  return !savesWaiting()
+}
 
 /** Retry what was not saved. */
 export function retryFailed() {

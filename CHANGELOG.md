@@ -91,6 +91,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A published presentation shows your notes as you made them.** Gradients, shadows, glows and lines in a size or color of their own reach the people who open the link. Publish a presentation again to give an older one these looks.
 - **A slate of one or two notes presents in 3D too.** Press **3D** while you present it, as on any other slate. The people who follow
   along and everyone with the published link see it as well.
+- **Publish waits for your last change.** A change that is still being saved when you press Publish is in what you publish.
 
 ### Changed
 
