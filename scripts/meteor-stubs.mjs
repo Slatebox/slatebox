@@ -481,10 +481,11 @@ export const meteor = {
   observing: (name) => (name === undefined ? observers.size : [...observers].filter((one) => one.cursor.collection._name === name)),
   /** How many of them the server keeps for itself (not a page's own cursors). */
   watches: () => [...observers].filter((one) => !one.page).length,
-  /** Runs a publication as a person. Answers { docs, page, sent, ready, handled, stop, stopped, now }: docs from the cursor(s) it
+  /** Runs a publication as a person. Answers { docs, page, sent, ready, answered, handled, stop, stopped, now }: docs from the cursor(s) it
    * returned and from this.added, which follow this.changed; page: _id → what the page has now; stop() ends it as leaving the
    * page does; stopped() is whether the publication ended it; now() what it sends at this moment: this.added's rows and its
-   * cursor(s)' (none once it is over); sent: every row this.added ever sent. */
+   * cursor(s)' (none once it is over); sent: every row this.added ever sent; answered: whether the page hears it is ready (it said
+   * so, or handed back a cursor: Meteor says it then; rows alone, or nothing at all, never do). */
   async subscribe(name, ctx = {}, ...args) {
     const handler = publications.get(name)
     if (!handler) throw new Error(`meteor-stubs: no publication named ${name}`)
@@ -520,7 +521,7 @@ export const meteor = {
       self.onStop(() => handle.stop())
     }
     const now = async () => (over ? [] : [...added, ...(await Promise.all(cursors.map((cursor) => cursor.fetchAsync()))).flat()])
-    return { docs, page, sent, ready, handled: cursors.length > 0 || ready || added.length > 0, stop: end, stopped: () => byItself, now }
+    return { docs, page, sent, ready, answered: ready || cursors.length > 0, handled: cursors.length > 0 || ready || added.length > 0, stop: end, stopped: () => byItself, now }
   },
   /** Runs what Meteor.startup collected so far. */
   async startup() { while (startups.length) await startups.shift()() },

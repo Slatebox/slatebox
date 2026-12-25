@@ -121,6 +121,7 @@ const MUTATIONS = [
   ['meteor-publications', 'server/publications.js', 'return Slates.find({ _id: slateId, userId: Meteor.userId() })', 'return Slates.find({ _id: slateId })'],
   // aiContent (edges A3): an aid alone is not a key
   ['meteor-publications', 'server/publications.js', 'if (slate && await canReadComments(this.userId, slate, { inPage: true })) await showWhileReadable', 'await showWhileReadable'],
+  ['meteor-publications', 'server/publications.js', "{ fields: hiddenTeamFields })\n  this.ready()\n", "{ fields: hiddenTeamFields })\n"],
   // social-signin/connect.js and meteor.js
   ['meteor-social-signin', 'server/social-signin/connect.js', 'findOneAndUpdate({ _id: id, usedAt: { $exists: false } }', 'findOneAndUpdate({ _id: id }'],
   ['meteor-social-signin', 'server/social-signin/meteor.js', '    keepIdentityOnly(credential.serviceName, credential.serviceData)\n', '\n'],

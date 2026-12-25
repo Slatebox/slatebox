@@ -113,6 +113,7 @@ const MUTATIONS = [
   ['live-recheck-publications', 'server/methods/creative-slates.js', "'projectId', 'sharingRevision', ", ''],
   // aiContent (edges A3): an aid alone is not a key
   ['meteor-publications', 'server/publications.js', 'userId: { $ne: this.userId } })\n      }\n      return', '})\n      }\n      return'],
+  ['meteor-publications', 'server/publications.js', "then others by _id up to 500 in all\n  }\n  this.ready()\n", "then others by _id up to 500 in all\n  }\n"],
   // social-signin/connect.js and meteor.js
   ['meteor-social-signin', 'server/social-signin/connect.js', 'const tokenHash = connectionId ? Accounts._getLoginToken(connectionId) : null', "const tokenHash = 'one-session-for-all'"],
   ['meteor-social-signin', 'server/social-signin/meteor.js', 'if (await captureConnect(key, credential, rest[0])) return undefined', 'await captureConnect(key, credential, rest[0])'],

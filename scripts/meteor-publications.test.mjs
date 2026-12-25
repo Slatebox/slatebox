@@ -922,3 +922,24 @@ test('aiContent: other people\'s rows leave the page of someone who may no longe
   open.stop()
   assert.equal(meteor.watches(), 0)
 })
+
+// A page that starts a new session asks for all it was subscribed to again, and shows nothing new until each has answered.
+// One that never does (it returned null, without ready) keeps the page as it was for good: on 2026-12-25 the team's own
+// row, for whoever was out of the team when they were back. Meteor goes on with a dropped session for 15 seconds, so a
+// page that is back sooner never shows it: the walk away-and-back.spec.mjs stays away for longer.
+test('every publication answers whoever is in no team, and whoever is signed out', async () => {
+  await db.users.insertOne({ _id: 'loner' })
+  const asked = [[], [{}], ['share-p'], ['share-o', 0], ['slate-p'], ['slate-o'], [{ slateId: 'slate-p' }], [{ slateId: 'slate-o' }],
+    [{ types: ['chat'], slateShareId: 'share-p' }], [{ types: ['system', 'ai'] }], [{ slateShareId: 'share-p' }], [{ types: ['template'] }], ['request', false], ['request', true], ['template', 'slate-p']]
+  const names = [...meteor.publications.keys()]
+  assert.ok(names.length >= 20, `${names.length} publications are loaded`)
+  const silent = new Set(), thrown = new Set()
+  for (const name of names) for (const who of ['loner', null, 'gone']) for (const args of asked) {
+    // (one that throws ends the subscription: the page hears that too)
+    const result = await sub(name, who, ...args).catch((error) => { thrown.add(`${name}: ${error.message}`.slice(0, 120)); return null })
+    if (result && !result.answered) silent.add(`${name} for ${who ? 'someone in no team' : 'someone signed out'}`)
+    result?.stop()
+  }
+  assert.deepEqual([...silent].sort(), [])
+  assert.deepEqual([...thrown].sort(), [])
+})

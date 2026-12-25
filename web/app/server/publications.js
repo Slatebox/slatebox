@@ -44,6 +44,10 @@ import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS } from './common
 import { cleanProjectKey } from '../imports/api/common/project-link-key.mjs'
 import { checkCopies } from './learn/check-copy-meteor.js'
 
+// Every one answers whoever asks: rows to follow, or this.ready(). A page that is back in a new session shows nothing new
+// until each of its subscriptions has answered, so one that returns null alone keeps it as it was for good
+// (scripts/meteor-publications.test.mjs asks them all).
+
 // Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
 // every selector has an index (server/indexes): scripts/publication-bounds.test.mjs and
 // scripts/publication-indexes.test.mjs keep both true.
@@ -234,6 +238,7 @@ Meteor.publish(CONSTANTS.publications.iconPacks, async function () {
     const selector = await iconPacksSelector((query, options) => IconPacks.find(query, options).fetchAsync(), { userId: this.userId, orgId: user?.orgId })
     return IconPacks.find(selector, { fields: { icons: 0 }, sort: { name: 1 } }) // bounded: the person's own packs (live, a person's few), then others by _id up to 500 in all
   }
+  this.ready()
   return null
 })
 
@@ -274,11 +279,12 @@ Meteor.publish(CONSTANTS.publications.users.me, function () {
   )
 })
 
-Meteor.publish(CONSTANTS.publications.shareableSlate, async (slateId) => {
+Meteor.publish(CONSTANTS.publications.shareableSlate, async function (slateId) {
   const user = await Meteor.userAsync()
   if (user) {
     return Slates.find({ _id: slateId, userId: Meteor.userId() })
   }
+  this.ready()
   return null
 })
 
@@ -378,6 +384,7 @@ Meteor.publish(CONSTANTS.publications.organizations, async function () {
   if (user?.orgId) await keepTeamOpen(this, user.orgId)
   // A team import waiting for confirmation (hidden: true) is shown to no one (server/team-export).
   if (user?.orgId) return Organizations.find({ _id: user.orgId, hidden: { $ne: true } }, { fields: hiddenTeamFields })
+  this.ready()
   return null
 })
 

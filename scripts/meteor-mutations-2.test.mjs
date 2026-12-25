@@ -115,6 +115,7 @@ const MUTATIONS = [
   ['meteor-publications', 'server/publications.js', '  ) {\n    msearch.userId = this.userId\n  } else if', '  ) {\n  } else if'],
   // aiContent (edges A3): an aid alone is not a key
   ['meteor-publications', 'server/publications.js', "      for (const id of sent) sub.removed('aiContent', id)\n", ''],
+  ['meteor-publications', 'server/publications.js', "userId: Meteor.userId() })\n  }\n  this.ready()\n", "userId: Meteor.userId() })\n  }\n"],
   // social-signin/connect.js and meteor.js
   ['meteor-social-signin', 'server/social-signin/connect.js', 'findOneAndUpdate({ _id: id, returnedAt: { $exists: false } }', 'findOneAndUpdate({ _id: id }'],
   ['meteor-social-signin', 'server/social-signin/meteor.js', 'if (!userId || !(await isInstanceAdmin(userId))) throw', 'if (false) throw'],
