@@ -125,6 +125,24 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   expect(storedSizes(shareId)).toEqual(fixtureSizes)
   await visitor.close()
 
+  // Its owner opens it, pans and closes the page: nothing is stored (not the pan's save, not the save as it closes).
+  const glance = await owner.newPage()
+  const glanced = countSaves(glance)
+  await glance.goto(`${ORIGIN}/canvas/${shareId}?probe=1`)
+  await canvasReady(glance)
+  await dismiss(glance)
+  await glance.waitForTimeout(6000)
+  await glance.mouse.move(900, 500)
+  await glance.mouse.down()
+  await glance.mouse.move(700, 400, { steps: 8 })
+  await glance.mouse.up()
+  await glance.mouse.wheel(0, -300)
+  await glance.waitForTimeout(3000)
+  await glance.close({ runBeforeUnload: true })
+  await page.waitForTimeout(3000)
+  expect(glanced.saves, `opened, panned, zoomed and closed: ${glanced.sent.join(' | ')}`).toBe(0)
+  expect(storedSizes(shareId)).toEqual(fixtureSizes)
+
   // Its owner opens it: the canvas grows the notes; an open alone saves nothing.
   const opened = countSaves(page)
   await page.goto(`${ORIGIN}/canvas/${shareId}?probe=1`)
@@ -175,5 +193,37 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   const added = await page.evaluate(() => { const o = window.slate.v2.nodes.one('settled_new').options; return [o.width, o.height] })
   expect(added[1]).toBeGreaterThan(30)
   await expect.poll(() => storedSizes(shareId).settled_new, { timeout: 30000 }).toEqual(added)
+
+  // Two pages. The slate is short again; A opens it (sizes held) and loses its line; B sets a note to 200 high;
+  // A comes back and moves ANOTHER note. B's size stands on both pages and in the database.
+  expect(mongo(`print(db.slates.updateOne({ shareId: '${shareId}' }, { $set: { nodes: ${JSON.stringify(FIXTURE.nodes)} } }).matchedCount)`)).toBe('1')
+  const state = await owner.storageState()
+  const ctxA = await browser.newContext({ storageState: state })
+  const ctxB = await browser.newContext({ storageState: state })
+  const [A, B] = [await ctxA.newPage(), await ctxB.newPage()]
+  for (const p of [A, B]) {
+    await p.goto(`${ORIGIN}/canvas/${shareId}?probe=1`)
+    await canvasReady(p)
+    await dismiss(p)
+  }
+  await A.waitForTimeout(6000)
+  const [theirs, other] = Object.keys(fixtureSizes)
+  await ctxA.setOffline(true)
+  await A.waitForTimeout(2000)
+  await B.evaluate((id) => {
+    const v2 = window.slate.v2, n = v2.nodes.one(id)
+    n.setSize(n.options.width, 200)
+    v2.broadcast('onNodeResized', { id, width: n.options.width, height: 200 })
+  }, theirs)
+  await expect.poll(() => storedSizes(shareId)[theirs]?.[1], { timeout: 30000 }).toBe(200)
+  await ctxA.setOffline(false)
+  await expect.poll(() => A.evaluate((id) => window.slate.v2.nodes.one(id).options.height, theirs), { timeout: 60000 }).toBe(200)
+  await A.evaluate((id) => { const v2 = window.slate.v2, n = v2.nodes.one(id); n.options.x += 30; n.applyPositionAndRotation?.(); v2.broadcast('onNodePositioned', { id, x: n.options.x, y: n.options.y }) }, other)
+  await A.waitForTimeout(8000)
+  expect(storedSizes(shareId)[theirs][1], 'B\'s size stands in the database').toBe(200)
+  expect(await A.evaluate((id) => window.slate.v2.nodes.one(id).options.height, theirs), 'on A').toBe(200)
+  expect(await B.evaluate((id) => window.slate.v2.nodes.one(id).options.height, theirs), 'on B').toBe(200)
+  await ctxA.close()
+  await ctxB.close()
   await owner.close()
 })

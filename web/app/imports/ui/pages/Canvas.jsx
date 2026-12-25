@@ -268,6 +268,7 @@ import { huddleShownTo } from '../../api/common/huddle-visitor.mjs'
 import { copyAllowed, viewerCanCopy } from '../../api/common/viewer-copy.mjs'
 import { premadeBoard } from '../../api/common/own-slate-step.mjs'
 import { markOwnChange, onOwnChange } from '../common/ownChange.mjs'
+import { roomJoined } from '../../api/client/roomCheck.mjs'
 import ViewerDwell from '../components/ViewerDwell'
 import OwnSlateCard from '../components/OwnSlateCard'
 import { accountKind } from '../../api/common/account-kind.mjs'
@@ -964,6 +965,8 @@ export default function Canvas() {
       ready: () => fontsSettled(),
       // Nothing is written until this person changes something here (an open, a zoom, Present or 3D alone never writes).
       ownChanges: (heard) => onOwnChange(id, heard),
+      // Only while the page is in its live room, with all it holds drawn: a teammate's size heard there is theirs to keep.
+      inRoom: () => roomJoined(slate.current?.collab ?? slate.current?.v2?.collab),
       // The page's own save, not the person's edit: no save nudge, no Keep offer, nothing sent to the room.
       save: async () => {
         await saveSlateLite({ projectKey: projectKeyRef.current, routeKey: id, type: null, slate: slate.current,

@@ -174,6 +174,55 @@ test('only after a change of their own: no save of the page sends a held size (t
   assert.deepEqual(sent[0].changed.map(({ id, note }) => [id, note.options.height]), [['a', 74], ['c', 90]])
 })
 
+const AWAY = 5000
+test('only in the room: a page out of its live room writes nothing, even after a change of its own; back in it, the held sizes go', async () => {
+  const { slate, exported } = page()
+  const t = clock()
+  const own = ownChanges()
+  let joined = false
+  const patches = []
+  const writer = createSettledWriter({ slate: () => slate, canWrite: () => true, ownChanges: own.listen, inRoom: async () => joined, awayMs: AWAY,
+    setTimer: t.setTimer, clearTimer: t.clearTimer,
+    save: async () => { patches.push(savePatch(slate.saveBase, exported)); slate.saveBase = saveBaseOf(JSON.parse(JSON.stringify(exported))) } })
+  writer.onNotesSettled(told)
+  own.change()
+  await t.advance(SETTLE_QUIET_MS + AWAY * 4)
+  assert.equal(patches.length, 0, 'out of the room: nothing is written')
+  assert.ok(t.pending() > 0, 'it looks again later')
+  joined = true
+  await t.advance(AWAY + 10)
+  assert.equal(patches.length, 1)
+  assert.deepEqual(patches[0].changed.map(({ id, note }) => [id, note.options.height]), [['a', 74], ['c', 90]])
+  writer.dispose()
+})
+
+test('only in the room: a size a teammate stored while this page was away wins; the page\'s next save of another note leaves it alone', async () => {
+  const { slate, exported } = page()
+  const t = clock()
+  const own = ownChanges()
+  let joined = false
+  const patches = []
+  const writer = createSettledWriter({ slate: () => slate, canWrite: () => true, ownChanges: own.listen, inRoom: async () => joined, awayMs: AWAY,
+    setTimer: t.setTimer, clearTimer: t.clearTimer,
+    save: async () => { patches.push(savePatch(slate.saveBase, exported)); slate.saveBase = saveBaseOf(JSON.parse(JSON.stringify(exported))) } })
+  writer.onNotesSettled(told)
+  await t.advance(SETTLE_QUIET_MS * 2)
+  // away; a teammate sets note a to 200 (stored); back in the room, the page draws it
+  exported.nodes[0].options.height = 200
+  joined = true
+  // this person moves ANOTHER note: their save sends the move and nothing of note a
+  exported.nodes[1].options.x = 40
+  const own_save = savePatch(slate.saveBase, exported)
+  assert.deepEqual(own_save.changed.filter(({ id }) => id === 'a').map(({ note }) => note.options.height), [200], '(the page shows the teammate\'s 200; any save of it says 200)')
+  own.change()
+  await t.advance(SETTLE_QUIET_MS + 10)
+  assert.equal(patches.length, 1)
+  const sent = Object.fromEntries(patches[0].changed.map(({ id, note }) => [id, note.options.height]))
+  assert.notEqual(sent.a, 74, 'the held 74 never goes over the teammate\'s 200')
+  assert.equal(sent.c, 90, 'the other held size goes')
+  writer.dispose()
+})
+
 test('onOwnChange: hears the changes of this slate only, and stops when told', async () => {
   const had = globalThis.window
   globalThis.window = new EventTarget()
@@ -347,6 +396,7 @@ test('the canvas wires it: the engine tells the writer, the save is the page\'s 
   assert.match(save, /saveSlateLite\(\{ projectKey: projectKeyRef\.current, routeKey: id, type: null, slate: slate\.current,/)
   assert.match(save, /ready: \(\) => fontsSettled\(\),/)
   assert.match(save, /ownChanges: \(heard\) => onOwnChange\(id, heard\),/)
+  assert.match(save, /inRoom: \(\) => roomJoined\(slate\.current\?\.collab \?\? slate\.current\?\.v2\?\.collab\),/)
   assert.doesNotMatch(save, /hasLocalEdit|keepProof|broadcast|collab\.|\.send\(|markGuestEdit|markJoinerEdit|markOwnChange/)
   assert.match(canvas, /settledWriter\.current\?\.dispose\(\)\n\s+settledWriter\.current = null\n\s+\/\/ always nullify and destroy collab/)
 })
