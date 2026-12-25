@@ -18,7 +18,7 @@ checked to the letter.
 | Idea | `design.idea` | The words, from the request alone, and up to three ideas made with different moves. One is always type alone |
 | Words | code | Each fact is checked (`words.mjs`, `facts.mjs`), then set by size, place and contrast (`layout.mjs`). The first whole design is shown here |
 | Roughs | `design.draw`, one call for each drawn idea | An SVG in the page's own coordinates, drawn around words that are already in place |
-| Look | `design.look` | A stranger sees only the picture and says what it is. Then two designs are compared, both ways round. A pick that changes with the order counts for neither |
+| Look | `design.look` | A stranger sees only the picture and says what is drawn, who would know it and what is wrong with it. Then, where nobody chooses, two designs are compared, both ways round. A pick that changes with the order counts for neither |
 | Finish | `design.draw`, two calls | The main drawing, then what is behind and around it |
 | Repairs | `design.look`, up to two rounds | At most four changes from a fixed list (larger, move, color, remove, draw again). A round is kept only if it wins both ways round |
 
@@ -59,8 +59,30 @@ it should read; when there is nothing else to put on the page, their whole sente
 `ours`; `kinds.mjs`): lines of one kind belong together and get one size. `say` is what the reply adds about the words, or empty:
 "I wrote mom's and January."
 
+### Three to choose from, whatever happens
+
+Where a person chooses, each drawing is looked at by the stranger before it is offered (at most 10 seconds; no answer is no
+complaint). One goes when nobody would know what it is, when it was taken for another thing than was meant (by its name, or by one
+short question, `design.same`), or when a part is wrong: no figure is better than a wrong one. It also goes when it was cut
+off or refused twice, when a measured fault can't be repaired, or when words on it stay hard to read.
+
+`shapes.mjs` fills its place at once and without a call: the same words in the same colors and type, with a drawing of ours (cut paper, an
+awning, rings, hills, a frame with sprigs, a stem) that fits the occasion. When no pictures are wanted it is type set
+another way. The run's log names why each one fell out.
+
+An answer that stops at its cap is asked for once more with one step less thinking (`thinkLess`): the cap holds the thinking and the
+answer together. After 30 seconds nothing is asked for again; ours takes the place.
+
+### A place for their photo
+
+A design about one real thing or being (a lost cat, a house for sale, a memorial, a missing bike) begins with a large empty place for its
+photo, and nothing is drawn: a drawing would be of some other cat. The second is type alone, the third has the place elsewhere. When
+they ask for the place, all three have it. `photo-place.mjs` finds both kinds by their words and lays them out. On the slate the
+place is a note of the page (slot `picture`) that says "Put your photo here"; a photo put there takes the words away.
+
 `measure.mjs` checks every version: numbers and exact words are there and none was added, words are inside the page, large enough, clear of
-each other and readable on what is really behind them. A version that fails is never shown. These checks are a gate, not a
+each other and readable on what is really behind them. A version that fails is never shown. `hardToSee` measures how much of the drawing can't be told from what is behind it (black on
+dark green); more than half is a fault, repaired with a color of the design's, then lighter or darker, then a plain ground behind it. These checks are a gate, not a
 score of beauty.
 
 `steps.mjs` is the whole of it with everything outside passed in, so the tests run it with a stand-in model. `runs.mjs` adds
@@ -81,6 +103,8 @@ and its bounds; a wrong one is ignored, with a line in the log.
 | `seconds` | 170 | The longest a run goes on. What it has by then is what they get |
 | `calls`, `tokens` | 40, 400000 | The same limits where nothing is metered: an own key, a self-hosted server |
 | `freeMisses` | 5 | How many designs a day that came to nothing cost a person nothing |
+| `ideaTokens`, `roughTokens`, `mainTokens`, `restTokens` | 7000, 9000, 16000, 8000 | The most one answer may hold, thinking included |
+| `lookTokens`, `repairTokens` | 1600, 2500 | The same for the looks |
 
 **To turn it off** set `on` to `off`; runs under way finish. Turning `design.idea` or `design.draw` off in AI control does the
 same, and turning `design.look` off leaves the choosing to code.
@@ -93,8 +117,8 @@ the drafting model, `design.draw` follows `design.idea`, and `design.look` follo
 A good start is Muse Ember 1.1 (`muse-ember-1.1`; $0.07 and $0.35 a million tokens in and out; it reads pictures) on all
 three. Its price is in the list (`metering/prices.mjs`); any other model needs one there or on its row in AI control, or it is
 counted as the dearest model we know. When the idea, one drawing and that drawing finished don't fit under `ceilingMicros` at
-those prices, designs are drafted the older way and the log says why. Set the reasoning effort on each row, because this model's own default is its highest: medium for `design.idea`
-and `design.draw`, low or minimal for `design.look`. Every answer schema is strict, as that model requires.
+those prices, designs are drafted the older way and the log says why. Set the reasoning effort on each row, because this model's own default is its highest: medium for `design.idea`,
+low for `design.draw`, minimal for `design.look`. Every answer schema is strict, as that model requires.
 
 ## Money
 
@@ -116,7 +140,7 @@ and `design.draw`, low or minimal for `design.look`. Every answer schema is stri
 `canvasConversation.designProgress` once a second until there is one to see, then every two, and waits when told too many ask. Each better version replaces the last. `designStop` leaves the best
 so far. Keep sends the number of the version on their screen, and that one is saved, as one save and so one Undo.
 
-These still go the old way (`route.mjs`): sheets of several pieces, tear-off tabs, pages with a place for a photo of theirs, requests
+These still go the old way (`route.mjs`): sheets of several pieces, tear-off tabs, pages with places for several photos of theirs, requests
 with nothing to say, and letters the design fonts don't hold.
 
 ## Examples
@@ -129,6 +153,6 @@ model this server is itself the customer of is ever shown an example.
 `designs.lab` (`lab.js`) makes a design whatever the switch says, and answers its cost, time and steps. It is for
 administrators, and only where `public.env` is `dev` or `test` and `design.lab` is true.
 
-Tests: `scripts/design-parts.test.mjs`, `design-facts.test.mjs`, `design-spelling.test.mjs`, `design-reader.test.mjs`, `design-answers.test.mjs` (whole requests, with answers cut as the trials' model cut them), `design-steps.test.mjs`, `design-runs.test.mjs`, `design-methods.test.mjs`, and
+Tests: `scripts/design-parts.test.mjs`, `design-facts.test.mjs`, `design-spelling.test.mjs`, `design-reader.test.mjs`, `design-answers.test.mjs` (whole requests, with answers cut as the trials' model cut them), `design-steps.test.mjs`, `design-runs.test.mjs`, `design-methods.test.mjs`, `design-looks.test.mjs`, and
 `design-steps.spec.mjs` for the real canvas in Chromium and WebKit. They use a stand-in model. How well a real model draws
 is for a trial to say.

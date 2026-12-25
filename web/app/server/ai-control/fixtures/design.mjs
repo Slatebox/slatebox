@@ -47,7 +47,7 @@ const THINKING = {
     'design.idea.again': { seen: JSON.stringify(SEEN) },
     'design.idea.retry': { problems: 'it leaves out 50, which they gave (a price, a time, a date or a phone number)' },
   } })),
-  request: (item, render) => build((texts) => askIdeas({ design: ASKED[item?.id] ?? BAKERY, ...askedFor, again: item?.id === 'again' ? SEEN : null, maxTokens: 6000 }, texts), ['design.idea', 'design.idea.request', 'tool.design_ideas', ...(item?.id === 'again' ? ['design.idea.again'] : [])], render),
+  request: (item, render) => build((texts) => askIdeas({ design: ASKED[item?.id] ?? BAKERY, ...askedFor, again: item?.id === 'again' ? SEEN : null, maxTokens: 7000 }, texts), ['design.idea', 'design.idea.request', 'tool.design_ideas', ...(item?.id === 'again' ? ['design.idea.again'] : [])], render),
   parses: (response, item) => verdict(() => {
     const design = ASKED[item?.id] ?? BAKERY
     const args = readIdeas(response)
@@ -70,7 +70,7 @@ const DRAWING = {
     ...sample.values, 'design.draw.request': { page: JSON.stringify(PAGE) },
     'design.draw.redraw': { group: 'main', repair: JSON.stringify('the tips of the croissant are too blunt') }, 'design.draw.retry': { problem: 'it is not one whole svg element' },
   } })),
-  request: (item, render) => build((texts) => askDrawing({ known: PAGE, task: item?.id === 'main' ? 'main' : 'rough', rough: item?.id === 'main' || item?.id === 'redraw' ? ROUGH : null, redraw: item?.id === 'redraw' ? { group: 'main', repair: 'the tips are too blunt' } : null, maxTokens: item?.id === 'rough' ? 5000 : 16_000 }, texts), ['design.draw', 'design.draw.request', ...(item?.id === 'redraw' ? ['design.draw.redraw'] : [])], render),
+  request: (item, render) => build((texts) => askDrawing({ known: PAGE, task: item?.id === 'main' ? 'main' : 'rough', rough: item?.id === 'main' || item?.id === 'redraw' ? ROUGH : null, redraw: item?.id === 'redraw' ? { group: 'main', repair: 'the tips are too blunt' } : null, maxTokens: item?.id === 'rough' ? 9000 : 16_000 }, texts), ['design.draw', 'design.draw.request', ...(item?.id === 'redraw' ? ['design.draw.redraw'] : [])], render),
   parses: (response) => verdict(() => {
     try {
       const { groups } = readDrawing(svgIn(said(response)), page)
@@ -93,9 +93,9 @@ const LOOKING = {
     { id: 'repairs', tool: 'repairs', title: 'What one change would improve most', values: looks },
   ],
   request: (item, render) => {
-    if (item?.id === 'pick') return build((texts) => askPick({ a: png, b: png, design: BAKERY, maxTokens: 700 }, texts), ['design.pick', 'design.look.request', 'tool.design_pick'], render)
-    if (item?.id === 'repairs') return build((texts) => askRepairs({ png, design: BAKERY, known: {}, maxTokens: 1500 }, texts), ['design.repair', 'design.look.request', 'tool.design_repairs'], render)
-    return build((texts) => askStranger({ png, maxTokens: 700 }, texts), ['design.stranger', 'tool.design_seen'], render)
+    if (item?.id === 'pick') return build((texts) => askPick({ a: png, b: png, design: BAKERY, maxTokens: 1600 }, texts), ['design.pick', 'design.look.request', 'tool.design_pick'], render)
+    if (item?.id === 'repairs') return build((texts) => askRepairs({ png, design: BAKERY, known: {}, maxTokens: 2500 }, texts), ['design.repair', 'design.look.request', 'tool.design_repairs'], render)
+    return build((texts) => askStranger({ png, maxTokens: 1600 }, texts), ['design.stranger', 'tool.design_seen'], render)
   },
   parses: (response, item) => verdict(() => {
     if (item?.id === 'pick') return readPick(response) ? null : 'The answer does not choose between the two.'

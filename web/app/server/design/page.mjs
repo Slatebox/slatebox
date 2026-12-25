@@ -4,6 +4,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { artNote, drawingParts } from './drawing.mjs'
 import { paint, setWords, wordNote } from './layout.mjs'
 import { withTheirColors } from './idea.mjs'
+import { photoNote } from './photo-place.mjs'
 
 export const PAGE = 'page'
 const holds = (a, b) => a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h
@@ -57,7 +58,8 @@ export function composeDesign({ idea, words, design, drawing = null, change = {}
   const parts = ordered(made.parts, wordNotes.map(boxOf), design.page)
   const page = { kind: 'add_nodes', count: 1, ids: [id], shape: 'rectangle', text: '', x: 0, y: 0, width: design.page.width, height: design.page.height, style: { backgroundColor: colors.page, borderWidth: 0, role: 'background', ...more } }
   const art = (group) => parts.filter((part) => part.group === group).map((part) => artNote(part, named(group), more))
-  const notes = [page, ...art('back'), ...art('main'), ...art('small'), ...art('small-front'), ...wordNotes, ...art('front')]
+  const photo = idea.photo ? [photoNote(idea.photo, colors, design, named('photo'), more)] : []
+  const notes = [page, ...photo, ...art('back'), ...art('main'), ...art('small'), ...art('small-front'), ...wordNotes, ...art('front')]
   return { notes, set: { ...set, items }, colors, parts, extra: made.extra, plain }
 }
 

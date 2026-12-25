@@ -199,6 +199,8 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   // how hard it thinks: what AI control says, else the part's own default (effort.mjs)
   const saidEffort = chosenConnection?.reasoningEffort ?? null
   let effort = chosenConnection ? effortFor({ said: saidEffort, model: chosenConnection.model, surface: aiOpts.surface, feature: aiOpts.feature }) : null
+  // a caller that asks again itself after an answer was cut off at its cap (designs in steps): one step less thinking
+  if (aiOpts.thinkLess && chosenConnection) effort = lessEffort(effort, chosenConnection.model) ?? effort
   // A feature may work its cap out from the model that answers (maxTokensFor: a drawing's length by the model's price),
   // so a fallback at another price has a cap of its own. Such a cap always holds on a connection (capAnswer).
   if (typeof aiOpts.maxTokensFor === 'function') {

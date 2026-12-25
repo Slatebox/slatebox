@@ -1,7 +1,7 @@
 // What code can tell about a design from its notes and its true picture. A gate, never a score: a design passes or it
 // has a named fault, and among those that pass the look decides (measures of tidiness would reward the forgettable page).
 // `boldness` only breaks ties, and chooses when nothing can look. Pure: pixels come in, words come out.
-import { contrast, rgbOf } from './color.mjs'
+import { contrast, rgbOf, standsOut, toHex } from './color.mjs'
 import { LEAST_RATIO, smallest } from './layout.mjs'
 import { factProblem } from './words.mjs'
 
@@ -42,6 +42,31 @@ export function drawnShare(pixels, pageColor, scale, box = null) {
   return other.reduce((sum, group) => sum + group.share, 0)
 }
 
+/** How large a part of a drawing (or a logo) may be lost on what is behind it before the whole counts as hard to see. */
+const MOST_LOST = 0.5
+/**
+ * How much of something on a page can hardly be seen against what is behind it. on, off: the picture with it and without it.
+ * → { drawn: its share of the box (or the page), lost: the share of it that does not stand out, colors: [{ rgb, back, share }]
+ * the lost ones, the largest first, hard: whether it is a fault }
+ */
+export function hardToSee(on, off, scale = 1, box = null) {
+  const at = box ?? { x: 0, y: 0, w: on.width / scale, h: on.height / scale }
+  const [x1, y1] = [Math.max(0, Math.floor(at.x * scale)), Math.max(0, Math.floor(at.y * scale))], [x2, y2] = [Math.min(on.width, Math.ceil((at.x + at.w) * scale)), Math.min(on.height, Math.ceil((at.y + at.h) * scale))]
+  const pairs = new Map()
+  let drawn = 0
+  for (let y = y1; y < y2; y += 1) for (let x = x1; x < x2; x += 1) {
+    const i = (y * on.width + x) * 3, a = [on.data[i], on.data[i + 1], on.data[i + 2]], b = [off.data[i], off.data[i + 1], off.data[i + 2]]
+    if (!a.some((v, k) => Math.abs(v - b[k]) > 5)) continue
+    drawn += 1
+    const key = [...a, ...b].map((v) => v >> 4).join()
+    const pair = pairs.get(key) ?? { n: 0, a, b }
+    pair.n += 1
+    pairs.set(key, pair)
+  }
+  const lost = [...pairs.values()].filter(({ a, b }) => !standsOut(a, b)).sort((p, q) => q.n - p.n), n = lost.reduce((sum, pair) => sum + pair.n, 0), share = n / Math.max(1, drawn)
+  return { drawn: drawn / Math.max(1, (x2 - x1) * (y2 - y1)), lost: share, colors: lost.slice(0, 6).map(({ n: many, a, b }) => ({ rgb: toHex(a), back: toHex(b), share: many / Math.max(1, drawn) })), hard: drawn > 0 && share > MOST_LOST }
+}
+
 export const least = (item, design) => (item.size >= smallest(design).made * 1.5 ? 3 : 4.5)
 const lineBoxes = (item) => {
   const step = item.size * item.face.tall
@@ -50,10 +75,10 @@ const lineBoxes = (item) => {
 
 /**
  * The faults of one design. made: composeDesign's. bare: its picture without words or a front part ({ data, width,
- * height }); covered: { [n]: share of a piece's letters a front part hides }. Without a picture only the notes are read.
+ * height }); covered: { [n]: share of a piece's letters a front part hides }; seen: hardToSee's, of the main drawing. Without a picture only the notes are read.
  * → [{ id, part, say, fatal? }]
  */
-export function faultsOf(made, { idea, words, design, bare = null, covered = null }) {
+export function faultsOf(made, { idea, words, design, bare = null, covered = null, seen = null }) {
   const faults = []
   const add = (id, part, say, fatal = false) => faults.push({ id, part: String(part), say, ...(fatal && { fatal }) })
   const { items, safe } = made.set
@@ -99,12 +124,15 @@ export function faultsOf(made, { idea, words, design, bare = null, covered = nul
       }
       if (worst < least(item, design)) add('contrast', item.n, 'these words are hard to read on what is behind them', worst < 1.8)
       if (calm < 0.8) add('busy', item.n, 'there is more than one color behind these words')
+      // an edge or a line of the drawing through small words: each can be read, and it looks crossed out
+      if (item.level !== 'headline' && lineBoxes(item).some((box) => { const [first, ...rest] = behind(bare, box, scale); return rest.some(({ rgb, share }) => share > 0.04 && share < 0.6 && contrast(rgb, first.rgb) > 1.6) })) add('struck', item.n, 'an edge of the drawing runs through these words')
     }
     if (idea.move !== 'type') {
       const loud = behind(bare, page, scale).filter(({ rgb }) => rgb.every((v, i) => Math.abs(v - rgbOf(made.colors.loud)[i]) < 18)).reduce((sum, { share }) => sum + share, 0)
       if (loud > 0.12 && made.colors.loud !== made.colors.main && made.colors.loud !== made.colors.page) add('loud', 'main', 'the loud color is in too many places to be the one that calls')
     }
   }
+  if (seen?.hard) add('lost', 'main', 'the drawing can hardly be seen against what is behind it', true)
   for (const [n, share] of Object.entries(covered ?? {})) if (share > 0.12) add('hidden', 'front', `the piece in front hides letters of words ${n}`, true)
   return faults
 }

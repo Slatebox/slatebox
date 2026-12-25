@@ -13,7 +13,8 @@ const side = { type: 'string', enum: ['A', 'B'] }
 
 export const TOOLS = Object.freeze({
   idea: { name: 'design_ideas', parameters: IDEA_SCHEMA },
-  seen: { name: 'design_seen', parameters: object({ first: string, next: string, drawn: string, purpose: string, hard: string, broken: string }) },
+  seen: { name: 'design_seen', parameters: object({ first: string, next: string, drawn: string, known: { type: 'string', enum: ['anyone', 'some', 'nobody', 'nothing'] }, wrong: string, purpose: string, hard: string, broken: string }) },
+  same: { name: 'design_same', parameters: object({ same: { type: 'string', enum: ['yes', 'no'] } }) },
   pick: { name: 'design_pick', parameters: object({ a_notice: string, a_weakest: string, b_notice: string, b_weakest: string, stops: side, made: side, better: side, ready: { type: 'boolean' } }) },
   repairs: {
     name: 'design_repairs',
@@ -65,6 +66,8 @@ export function askDrawing({ made, idea, design, known = pageKnown(made, idea, d
 
 /** One picture, and nothing said about it. */
 export const askStranger = ({ png, maxTokens }, render = promptText) => ({ system: render('design.stranger'), prompts: [user(image(png))], ...strict(TOOLS.seen, render), maxTokens })
+/** Whether what a stranger saw is what was to be drawn: two short descriptions, no picture. */
+export const askSame = ({ meant, seen, maxTokens }, render = promptText) => ({ system: render('design.same'), prompts: [user(text(render('design.look.request', { known: json({ meant, seen }) })))], ...strict(TOOLS.same, render), maxTokens })
 /** Two pictures and the request. */
 export const askPick = ({ a, b, design, maxTokens }, render = promptText) => ({
   system: render('design.pick'), prompts: [user(text(render('design.look.request', { known: json({ request: design.words, kind: design.label }) })), image(a), image(b))], ...strict(TOOLS.pick, render), maxTokens,
@@ -88,7 +91,12 @@ export const readIdeas = (response) => toolArgs(response, 'words') ?? toolArgs(r
 const short = (value, most = 200) => String(value ?? '').replace(/[\s<>{}]+/g, ' ').trim().slice(0, most)
 export function readSeen(response) {
   const args = toolArgs(response, 'first')
-  return args && Object.fromEntries(['first', 'next', 'drawn', 'purpose', 'hard', 'broken'].map((key) => [key, short(args[key])]))
+  return args && Object.fromEntries(['first', 'next', 'drawn', 'known', 'wrong', 'purpose', 'hard', 'broken'].map((key) => [key, short(args[key])]))
+}
+/** true, false, or null when there is no answer to read. */
+export function readSame(response) {
+  const same = toolArgs(response, 'same')?.same
+  return same === 'yes' ? true : same === 'no' ? false : null
 }
 export function readPick(response) {
   const args = toolArgs(response, 'better')

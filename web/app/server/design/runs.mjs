@@ -47,7 +47,10 @@ function asPages([page, ...parts], label, said = '') {
   const names = { back: 'Behind', main: 'Drawing', small: 'Small drawing', front: 'In front' }
   return [
     { ...page, style: { ...alone(page.style), page: pageFields({ width: page.width, height: page.height, said }, name) } },
-    ...parts.map((note) => ({ ...note, style: { ...alone(note.style), design: { page: id, part: names[note.ids[0].split('-').at(-1)] ?? 'Words' } } })),
+    ...parts.map((note) => {
+      const part = note.ids[0].split('-').at(-1)
+      return { ...note, style: { ...alone(note.style), design: { page: id, ...(part === 'photo' ? { slot: 'picture' } : { part: names[part] ?? 'Words' }) } } }
+    }),
   ]
 }
 

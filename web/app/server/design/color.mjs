@@ -39,6 +39,18 @@ export function distance(a, b) {
   return Math.sqrt((2 + mean / 256) * r * r + 4 * g * g + (2 + (255 - mean) / 256) * u * u)
 }
 
+/**
+ * Whether a thing in one color is seen on another at a glance. Two dark colors need to be further apart than two light ones: black
+ * on dark green is nearly nothing on a phone and on paper, tan on cream is plain. Not the rule for words (contrast).
+ */
+export function standsOut(a, b) {
+  const [x, y] = [a, b].map((c) => (typeof c === 'string' ? rgbOf(c) : c)), far = distance(x, y), light = contrast(x, y)
+  const dark = Math.max(luminanceOf(x), luminanceOf(y)) < 0.16
+  return dark ? light >= 2.2 || far >= 190 : light >= 1.5 || far >= 110
+}
+/** A color this much lighter (or darker), its hue kept: a whole drawing moved together keeps its light and dark sides. */
+export const lifted = (hex, by) => { const { h, s, l } = hslOf(hex); return fromHsl({ h, s, l: Math.min(0.97, Math.max(0.03, l + by)) }) }
+
 /** The same hue, lighter or darker, a named step: what "main-dark" and "main-light" are. */
 export function shade(hex, how) {
   const { h, s, l } = hslOf(hex)

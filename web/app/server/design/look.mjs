@@ -1,7 +1,7 @@
 // What is done with what the model saw: a stranger's two seconds held against the design, a choice between two made both
 // ways round, and repairs carried out by code. The model's words never reach the page or the person: they become a named
 // fault, a letter A or B, or a change from a fixed list with its size decided here. Pure.
-import { contrast, readable, toHex } from './color.mjs'
+import { contrast, distance, hslOf, lifted, readable, standsOut, toHex } from './color.mjs'
 import { GROUPS } from './drawing.mjs'
 import { SLOTS } from './idea.mjs'
 import { smallest } from './layout.mjs'
@@ -9,6 +9,26 @@ import { behind, least } from './measure.mjs'
 import { tokensOf } from './words.mjs'
 
 const NOTHING = /^(?:|no|none|nothing|n\/?a|empty|not? .{0,30}|nothing .{0,30})[.!]?$/i
+
+const stem = (word) => word.toLowerCase().replace(/(?:es|s)$/, '')
+/**
+ * Whether the stranger named the thing that was to be drawn, by its name alone: true, or null when only a reader can say
+ * (a "pastry" may be a croissant; steps.mjs asks design_same). thing: the drawing's own name for it (take-names.mjs).
+ */
+export function namedIt(drawn, thing) {
+  const said = (drawn.match(/[\p{L}'’-]+/gu) ?? []).map(stem)
+  return Boolean(thing) && said.includes(stem(thing)) ? true : null
+}
+/**
+ * Why a drawing goes, in words for the log, or null when it stays: nobody knows it, it was taken for another thing, or a part of
+ * it is wrong. No figure is better than a wrong one. seen: the stranger's; same: whether it is what was meant (null: nobody said).
+ */
+export function drawingWrong(seen, same = null) {
+  if (!seen) return null
+  if (seen.known === 'nobody' || (seen.known !== 'nothing' && /^(?:unclear|unsure|not sure)\b/i.test(seen.drawn ?? ''))) return 'nobody would know what it is'
+  if (same === false) return `it looks like ${String(seen.drawn).slice(0, 60)}`
+  return seen.wrong && !NOTHING.test(seen.wrong) ? `it is drawn wrong: ${seen.wrong.slice(0, 80)}` : null
+}
 
 /** A stranger's answer against the design: { misses: [sentences], failed }. No answer is no miss. */
 export function strangerSays(seen, { words, idea }) {
@@ -126,6 +146,27 @@ export function readOn(made, faults, bare, design) {
     else if (backs.length) { const best = ['#ffffff', '#111111'].sort((a, b) => Math.min(...backs.map((back) => contrast(b, back))) - Math.min(...backs.map((back) => contrast(a, back))))[0]; if (Math.min(...backs.map((back) => contrast(best, back))) > Math.min(...backs.map((back) => contrast(item.color, back))) + 0.5) out[item.n] = best }
   }
   return Object.keys(out).length ? out : null
+}
+
+/**
+ * What would make a drawing seen that can hardly be: [{ tint }, { lift } or { ground }], what is tried first at the front. The color
+ * that is lost becomes one of the design's own; or all its colors go lighter or darker, as little as does it; then a plain round ground behind it, in a color of the design's that it
+ * stands out on. seen: hardToSee's (measure.mjs).
+ */
+export function seeIt(seen, made, design) {
+  const lost = seen.colors.filter(({ share }) => share > 0.06)
+  if (!lost.length) return []
+  const steps = [0.14, 0.2, 0.27, 0.35, 0.44, 0.55]
+  const lifts = steps.flatMap((step) => [step, -step]).filter((by) => lost.every(({ rgb, back }) => standsOut(lifted(rgb, by), back)))
+  const from = lost[0].rgb, slots = ['main', 'second', 'loud', 'words'].filter((slot) => distance(made.colors[slot], from) > 60 && lost.every(({ rgb, back }) => standsOut(lifted(made.colors[slot], hslOf(rgb).l - hslOf(from).l), back)))
+  const out = [...slots.slice(0, 2).map((slot) => ({ tint: { from, slot } })), ...lifts.slice(0, 2).map((lift) => ({ lift }))]
+  const main = made.parts.find(({ group }) => group === 'main')
+  const fill = ['words', 'loud', 'second', 'main'].find((slot) => lost.every(({ rgb, back }) => standsOut(rgb, made.colors[slot]) && standsOut(made.colors[slot], back)))
+  if (main && fill) {
+    const { width: W, height: H } = design.page, [x1, y1, x2, y2] = [Math.max(0, main.full[0]), Math.max(0, main.full[1]), Math.min(W, main.full[2]), Math.min(H, main.full[3])]
+    out.push({ ground: { x: (x1 + x2) / 2, y: (y1 + y2) / 2, r: Math.max(x2 - x1, y2 - y1) * 0.56, fill } })
+  }
+  return out
 }
 
 /** How many pieces of words have some of the drawing behind them. bare: the picture without words. */

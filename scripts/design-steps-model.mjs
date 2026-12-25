@@ -2,6 +2,8 @@
 // the ways a real model does and in the ways one shouldn't. Used by design-steps.test.mjs and design-steps.spec.mjs.
 // Its designs were written for these tests; none is an example of what the model bound in AI control makes.
 
+import { pixelsOf } from '../web/app/server/design/picture.mjs'
+
 export const REQUESTS = Object.freeze({
   bakery: "Make an Instagram post for our bakery grand opening, Saturday May 3 at 9am, 12 Oak Street. Free croissants for the first 50 people! Rosie's Bakery",
   swap: 'A flyer for the record swap: Sunday March 14, 11am to 4pm, Union Hall, 40 Mill Lane. Bring your old vinyl. Free entry',
@@ -65,8 +67,16 @@ const usage = (inputTokens, outputTokens) => ({ inputTokens, outputTokens, total
 const call = (name, args, tokens = 200) => ({ toolCall: { name, arguments: args }, message: { content: '' }, usage: usage(3000, tokens) })
 const words = (text, tokens = 1500) => ({ message: { content: text }, usage: usage(3500, tokens) })
 
-// Of two pictures, the one with more on it: the same choice whichever comes first.
-const fuller = (request) => { const [a, b] = request.prompts.flatMap((p) => p.content).filter((p) => p.type === 'image').map((p) => p.source.data.length); return b > a ? 'B' : 'A' }
+// Of two pictures, the one with more on it: a drawing before type alone (it has more colors), then the larger file. The same choice whichever comes first.
+async function fuller(request) {
+  const [a, b] = await Promise.all(request.prompts.flatMap((p) => p.content).filter((p) => p.type === 'image').map(async ({ source }) => {
+    const { data } = await pixelsOf(Buffer.from(source.data, 'base64')), many = new Map()
+    for (let i = 0; i < data.length; i += 3) { const key = (data[i] >> 4) * 256 + (data[i + 1] >> 4) * 16 + (data[i + 2] >> 4); many.set(key, (many.get(key) ?? 0) + 1) }
+    const colors = [...many.values()].filter((n) => n > data.length / 600).length
+    return (colors > 3 ? 1e8 : 0) + source.data.length
+  }))
+  return b > a ? 'B' : 'A'
+}
 /** What a request asks, as the steps built it. */
 export function readRequest(request) {
   const tool = request.function_call?.name ?? null
@@ -84,14 +94,15 @@ export function standIn(which, overrides = {}) {
   const count = {}
   const ask = async (step, request, options = {}) => {
     const info = { step, options, ...readRequest(request) }
-    const kind = { design_ideas: 'idea', design_seen: 'seen', design_pick: 'pick', design_repairs: 'repairs' }[info.tool] ?? 'draw'
+    const kind = { design_ideas: 'idea', design_seen: 'seen', design_pick: 'pick', design_repairs: 'repairs', design_same: 'same' }[info.tool] ?? 'draw'
     count[kind] = (count[kind] ?? 0) + 1
     sent.push({ kind, step, request, options, info })
     const own = await overrides[kind]?.(info, count[kind], request, options)
     if (own !== undefined) return own
     if (kind === 'idea') return call('design_ideas', { question: '', words: WORDS[which], ideas: IDEAS[which] }, 2600)
-    if (kind === 'seen') return call('design_seen', { first: WORDS[which][0].text, next: WORDS[which][1]?.text ?? '', drawn: 'a clear thing', purpose: 'an event', hard: '', broken: '' }, 90)
-    if (kind === 'pick') return call('design_pick', { a_notice: 'x', a_weakest: 'the small words', b_notice: 'y', b_weakest: 'the gap', stops: 'B', made: 'B', better: fuller(request), ready: false }, 120)
+    if (kind === 'seen') return call('design_seen', { first: WORDS[which][0].text, next: WORDS[which][1]?.text ?? '', drawn: 'a clear thing', known: 'anyone', wrong: '', purpose: 'an event', hard: '', broken: '' }, 90)
+    if (kind === 'same') return call('design_same', { same: 'yes' }, 20)
+    if (kind === 'pick') return call('design_pick', { a_notice: 'x', a_weakest: 'the small words', b_notice: 'y', b_weakest: 'the gap', stops: 'B', made: 'B', better: await fuller(request), ready: false }, 120)
     if (kind === 'repairs') return call('design_repairs', { seen: 'The drawing could be larger.', repairs: [{ part: 'main', do: 'larger', how: 'a fifth larger', why: 'it is timid' }] }, 150)
     const [, , w, h] = info.known.viewBox.split(' ').map(Number)
     const move = IDEAS[which].find((each) => each.picture && each.picture === info.known.picture)?.move ?? 'swap'

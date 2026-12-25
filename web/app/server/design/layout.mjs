@@ -136,18 +136,23 @@ function largest(face, text, width, height, most, { long = false } = {}) {
 const meet = (a, b, gapX = 0, gapY = 0) => a.x < b.x + b.w + gapX && b.x < a.x + a.w + gapX && a.y < b.y + b.h + gapY && b.y < a.y + a.h + gapY
 
 /** Where words with no place go: the headline at the top, the rest together at the foot. A long list (a menu) goes in two columns, cut where a part begins. */
-function defaultPlace(word, words, safe, design) {
-  const width = 100 - safe.left - safe.right, rest = words.filter((w) => w.level !== 'headline')
+function defaultPlace(word, words, safe, design, align = 'left') {
+  // (a part of the page has less room for the headline: a design with a drawing of ours or a photo's place, shapes.mjs)
+  const width = 100 - safe.left - safe.right, part = Math.min(1, (100 - safe.top - safe.bottom) / 80), rest = words.filter((w) => w.level !== 'headline')
   const list = rest.length > 10, two = list && design.page.width > design.page.height * 0.6
-  if (word.level === 'headline') return { left: safe.left, top: safe.top, width, height: list ? 24 : 45, align: 'left', on: 'page' }
+  // a low, wide page (a banner, a ticket): the headline on the left, everything else beside it, both from the middle of the height
+  if (sideBySide(safe, design, words)) return word.level === 'headline' ? { left: safe.left, top: safe.top, width: width * 0.56, height: 100 - safe.top - safe.bottom, align: 'left', on: 'page', beside: 1 } : { left: safe.left + width * 0.62, top: safe.top + rest.indexOf(word) * 8, width: width * 0.38, height: word.level === 'second' ? 16 : 10, align: 'left', on: 'page', beside: 2 }
+  if (word.level === 'headline') return { left: safe.left, top: safe.top, width, height: (list ? 24 : 45) * part, align, on: 'page' }
   const cut = two ? columnCut(rest) : rest.length, at = rest.indexOf(word)
   const column = at < cut ? rest.slice(0, cut) : rest.slice(cut)
   const tall = (some) => some.reduce((sum, { level }) => sum + (level === 'second' ? 9 : 5), 0)
-  const foot = 100 - safe.bottom, from = Math.max(safe.top + (list ? 26 : 48), foot - Math.max(tall(rest.slice(0, cut)), tall(rest.slice(cut))))
+  const foot = 100 - safe.bottom, from = Math.max(safe.top + (list ? 26 : 48) * part, foot - Math.max(tall(rest.slice(0, cut)), tall(rest.slice(cut))))
   const top = from + (tall(column.slice(0, column.indexOf(word))) + (word.level === 'second' && word !== column[0] ? 3 : 0)) * Math.min(1, (foot - from) / Math.max(tall(rest.slice(0, cut)), tall(rest.slice(cut))))
   const wide = two ? width / 2 - 2 : width
-  return { left: safe.left + (at < cut ? 0 : width - wide), top, width: wide, height: word.level === 'second' ? 8 : 4, align: 'left', on: 'page', ...(two && { column: true }) }
+  return { left: safe.left + (at < cut ? 0 : width - wide), top, width: wide, height: word.level === 'second' ? 8 : 4, align, on: 'page', ...(two && { column: true }) }
 }
+/** Whether the room for the words is so low and wide that they stand side by side. */
+const sideBySide = (safe, design, words) => words.length > 1 && words.length < 8 && ((100 - safe.left - safe.right) * design.page.width) / ((100 - safe.top - safe.bottom) * design.page.height) > 2.3
 /** Where a list is cut in two: nearest its middle, before a heading when there is one near. */
 function columnCut(rest) {
   const middle = rest.length / 2, off = (i) => Math.abs(i - middle)
@@ -161,7 +166,17 @@ function columnCut(rest) {
  * or null when the words cannot fit the page at a size that can be read.
  */
 export function setWords(idea, words, design, change = {}) {
-  const own = attempt(idea, words, design, change)
+  words = alike(words)
+  let own = attempt(idea, words, design, change)
+  // type alone, or beside a drawing of ours or a photo's place, with room to spare: the small words are larger. The headline keeps
+  // its size, or most of it where the words have only a part of the page
+  if (own && (idea.zone || idea.move === 'type') && change.sizes?.small === undefined) {
+    const head = own.items.find((item) => item.level === 'headline'), small = (set) => Math.min(...set.items.map((item) => item.size))
+    for (const grow of [1.45, 1.3, 1.15]) {
+      const more = words.length > 1 && attempt(idea, words, design, { ...change, sizes: { ...change.sizes, small: grow } }), now = more && more.items.find((item) => item.level === 'headline').size
+      if (more && small(more) > small(own) * 1.08 && small(more) * (idea.zone ? 3.1 : 3.8) < now && now > head.size * (idea.zone ? 0.8 : 0.94)) { own = more; break }
+    }
+  }
   if (own) {
     // a list that had to be set small in one column is set in two, when that makes it clearly larger
     const size = (set) => Math.min(...set.items.map((item) => item.size))
@@ -177,6 +192,16 @@ export function setWords(idea, words, design, change = {}) {
   return null
 }
 
+/**
+ * Lines of one kind are one size (`kind`, words.mjs: "Biscuit", "orange tabby" and "white front paws" say what the cat is): all of
+ * a kind take the level most of them have, the larger one when it is even. The headline is a kind of its own.
+ */
+function alike(words) {
+  const kinds = new Map()
+  for (const { kind, level } of words) if (kind && level !== 'headline') kinds.set(kind, [...(kinds.get(kind) ?? []), level])
+  return words.map((word) => { const all = word.level !== 'headline' && word.kind ? kinds.get(word.kind) : null; return all?.length > 1 ? { ...word, level: all.filter((level) => level === 'second').length * 2 >= all.length ? 'second' : 'small' } : word })
+}
+
 /** A web or mail address wider than the page, broken where one is read: before its @, a dot or a slash. */
 const broken = (face, text, most) => text.split(/([^\S\n]+|\n)/).map((part) => {
   if (!part.trim() || widthOf(face, part) <= most) return part
@@ -190,32 +215,32 @@ const broken = (face, text, most) => text.split(/([^\S\n]+|\n)/).map((part) => {
 
 function attempt(idea, words, design, { sizes = {}, moves = {} } = {}, { ratio = LEAST_RATIO, hard = false } = {}) {
   const { width: W, height: H } = design.page
-  const part = safeOf(design)
+  const part = idea.zone ?? safeOf(design)
   const safe = { x: (part.left / 100) * W, y: (part.top / 100) * H, r: W - (part.right / 100) * W, b: H - (part.bottom / 100) * H }
   const pair = pairOf(idea.pair)
   const { least, made } = smallest(design)
   const room = safe.r - safe.x
   const one = words.length === 1
   const items = words.map((word) => {
-    const place = idea.places.get(word.n) ?? defaultPlace(word, words, part, design)
+    const place = idea.places.get(word.n) ?? defaultPlace(word, words, part, design, idea.align)
     const w = clamp((place.width / 100) * W, W * 0.12, room)
     const x = clamp((place.left / 100) * W, safe.x, safe.r - w)
     const face = word.level === 'headline' ? pair.head : pair.body
-    return { ...word, ...(hard && { text: broken(face, word.text, room / (least * 1.05)) }), face, align: place.align, on: place.on, column: place.column, box: { x, y: clamp((place.top / 100) * H, safe.y, safe.b), w, h: (place.height / 100) * H } }
+    return { ...word, ...(hard && { text: broken(face, word.text, room / (least * 1.05)) }), face, align: place.align, on: place.on, column: place.column, beside: place.beside, box: { x, y: clamp((place.top / 100) * H, safe.y, safe.b), w, h: (place.height / 100) * H } }
   })
   const head = items.find((item) => item.level === 'headline')
   const others = items.filter((item) => item !== head)
   // type alone: the headline is the picture, so it has the page's whole width and about half its height
   const alone = idea.move === 'type'
-  if (alone) head.box = { ...head.box, x: safe.x, w: room, h: Math.max(head.box.h, (safe.b - safe.y) * (one ? 0.9 : 0.55)) }
+  if (alone && !head.beside) head.box = { ...head.box, x: safe.x, w: room, h: Math.max(head.box.h, (safe.b - safe.y) * (one ? 0.9 : 0.55)) }
   for (let squeeze = 0; squeeze < 34; squeeze += 1) {
     const small = Math.max(least, made * clamp(sizes.small ?? 1, 0.7, 1.8) * 0.97 ** squeeze)
     // the headline: at least 55 hundredths wide unless it is on a thing; wider when that is what makes it large
     const wants = Math.max(small * ratio * 1.05, W * 0.07)
-    const most = Math.min(H, W * 1.4) * (one || alone ? 0.6 : 0.42) * clamp(sizes.headline ?? 1, 0.6, 1.6) * 0.96 ** squeeze
+    const most = head.beside ? H * 0.5 * clamp(sizes.headline ?? 1, 0.6, 1.6) * 0.96 ** squeeze : Math.min(H, W * 1.4) * (one || alone ? 0.6 : 0.42) * clamp(sizes.headline ?? 1, 0.6, 1.6) * 0.96 ** squeeze
     const boxes = [
-      head.on === 'main' ? head.box : { ...head.box, w: Math.max(head.box.w, 0.55 * W) },
-      { ...head.box, x: safe.x, w: room, h: Math.max(head.box.h, H * 0.34) },
+      head.on === 'main' || head.beside ? head.box : { ...head.box, w: Math.max(head.box.w, 0.55 * W) },
+      ...(head.beside ? [] : [{ ...head.box, x: safe.x, w: room, h: Math.max(head.box.h, H * 0.34) }]),
     ]
     let big = null
     for (const at of boxes) {
@@ -229,7 +254,10 @@ function attempt(idea, words, design, { sizes = {}, moves = {} } = {}, { ratio =
     // the second level: one size, large enough to be told from the small words, never near the headline
     const second = others.filter((item) => item.level === 'second')
     const ask = (item) => { const fit = largest(item.face, item.text, item.box.w, Math.max(item.box.h, small * 2.6), big.size / 1.7); return fit.size }
-    const middle = second.length ? clamp(Math.min(...second.map(ask)), small * 1.25, Math.max(small * 1.25, Math.min(small * 2.6 * 0.97 ** squeeze, big.size / 1.7))) * clamp(sizes.second ?? 1, 0.75, 1.5) : 0
+    // a short line stays one line when a little smaller is all it takes ("Back / Wednesday at 9")
+    const lines = second.filter((item) => item.on !== 'main' && !item.text.includes('\n') && item.text.length <= 26).map((item) => (item.column || item.beside ? item.box.w : room) / widthOf(item.face, item.text) / 1.01)
+    const free = second.length ? clamp(Math.min(...second.map(ask)), small * 1.25, Math.max(small * 1.25, Math.min(small * 2.6 * 0.97 ** squeeze, big.size / 1.7))) * clamp(sizes.second ?? 1, 0.75, 1.5) : 0
+    const middle = lines.filter((size) => size >= free * 0.84 && size >= small * 1.15).reduce((all, size) => Math.min(all, size), free)
     for (const item of others) {
       item.size = item.level === 'second' ? Math.max(least * 1.1, middle) : small
       const longest = Math.max(...item.text.split(/\s+/).map((word) => widthOf(item.face, word))) * item.size
@@ -250,9 +278,19 @@ function attempt(idea, words, design, { sizes = {}, moves = {} } = {}, { ratio =
       item.ink = { x: clamp(x + move.x, safe.x, safe.r - w), y: item.box.y + move.y, w, h: tallOf(item) }
     }
     snap(items, W)
-    if (spread(items, safe, small)) return { items: items.map(({ box: _box, at: _at, wide: _wide, column: _column, ...item }) => ({ ...item, size: round(item.size), rise: riseOf(item.face, item.lines[0]), color: null })), safe, plain: false }
+    if (spread(items, safe, small)) { middled(items, safe); return { items: items.map(({ box: _box, at: _at, wide: _wide, column: _column, beside: _beside, ...item }) => ({ ...item, size: round(item.size), rise: riseOf(item.face, item.lines[0]), color: null })), safe, plain: false } }
   }
   return null
+}
+
+/** Words side by side stand each at the middle of the height, the facts in one block. */
+function middled(items, safe) {
+  for (const side of [1, 2]) {
+    const some = items.filter((item) => item.beside === side)
+    if (!some.length) continue
+    const top = Math.min(...some.map(({ ink }) => ink.y)), foot = Math.max(...some.map(({ ink }) => ink.y + ink.h)), by = safe.y + (safe.b - safe.y - (foot - top)) / 2 - top
+    for (const { ink } of some) ink.y += by
+  }
 }
 
 /** A piece's place made wider from the side it is set from: words on the right stay on the right. */

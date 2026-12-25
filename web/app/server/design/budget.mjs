@@ -82,15 +82,17 @@ export function createBudget({ prices = {}, ceilingMicros, calls, tokens }) {
  */
 export function runMost(config, prices) {
   const idea = { step: 'idea', input: 4200, output: config.ideaTokens, usual: 2600 }
-  const rough = { step: 'draw', input: 3600, output: config.roughTokens, usual: 2200 }
+  const rough = { step: 'draw', input: 3600, output: config.roughTokens, usual: 3000 }
   const main = { step: 'draw', input: 5600, output: config.mainTokens, usual: 7000 }
   const rest = { step: 'draw', input: 5600, output: config.restTokens, usual: 2200 }
   const look = { step: 'look', input: 4600, output: config.lookTokens, usual: 180 }
+  // whether what a stranger saw is what was meant: two short lines, no picture
+  const same = { step: 'look', input: 500, output: config.lookTokens, usual: 60 }
   const repair = { step: 'look', input: 5200, output: config.repairTokens, usual: 400 }
   const roughs = Math.max(0, config.ideas - 1)
   const pairs = (config.ideas * (config.ideas - 1)) / 2
-  const looks = config.looks ? [...Array(config.ideas + pairs * 2).fill(look)] : []
-  const finish = roughs ? [main, rest, ...(config.looks ? [look, look] : [])] : []
+  const looks = config.looks ? [...Array(config.ideas + pairs * 2).fill(look), ...Array(roughs).fill(same)] : []
+  const finish = roughs ? [main, rest, ...(config.looks ? [look, look, look, same] : [])] : []
   const round = config.looks ? [repair, look, look] : []
   const cost = (call, output) => micros(prices[call.step], call.input, output)
   const sum = (list, key) => list.reduce((total, call) => total + cost(call, call[key]), 0)

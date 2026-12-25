@@ -60,6 +60,7 @@ export function ideaRequest(design, { count, ownLine, recent = [], examples = []
     ...(design.avoid.length && { colorsTheyDoNotWant: design.avoid.map(({ said }) => said) }),
     ...(design.dates.length && { calendar: design.dates.map(dateLine) }),
     ...(design.noPictures && { noPictures: true }),
+    ...(design.photoPlace && { photoPlace: true }),
     ...((design.only || !ownLine) && { onlyTheirWords: true }),
     typePairs: pairList(),
     ...(design.like && { moreLikeThis: `${design.like} Keep what it is about; each idea says it in its own way.` }),

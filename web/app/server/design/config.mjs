@@ -19,13 +19,18 @@ export const DEFAULTS = Object.freeze({
   calls: 40, // the most calls one design may make, whoever pays
   tokens: 400_000, // the most tokens one design may use, whoever pays (an own key and a self-hosted server have no meter)
   freeMisses: 5, // how many runs a day that made nothing cost a person nothing
-  ideaTokens: 6000,
-  roughTokens: 5000,
+  // The most each answer may take. A thinking model's cap holds its thinking and its answer together, so each is the answer's
+  // own length (ANSWERS) and room to think: at 5,000 a rough was cut off with nothing written, at 700 a look (TEST, 2026-12-25)
+  ideaTokens: 7000,
+  roughTokens: 9000,
   mainTokens: 16_000,
-  restTokens: 6000,
-  lookTokens: 700,
-  repairTokens: 1500,
+  restTokens: 8000,
+  lookTokens: 1600,
+  repairTokens: 2500,
 })
+
+/** How long an answer of each step is at the most, in tokens, thinking left out. */
+export const ANSWERS = Object.freeze({ ideaTokens: 3000, roughTokens: 3500, mainTokens: 9000, restTokens: 3500, lookTokens: 300, repairTokens: 500 })
 
 const BOUNDS = Object.freeze({
   ideas: [1, 3], rounds: [0, 3], seconds: [30, 300], callSeconds: [10, 170], ceilingMicros: [1000, 500_000], calls: [3, 80], tokens: [10_000, 2_000_000], freeMisses: [0, 100],

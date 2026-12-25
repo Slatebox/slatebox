@@ -158,6 +158,9 @@ function layOutOnPage(photos, centre, page) {
   return boxes.map((box) => ({ x: Math.round(x + (box.x - left) * scale), y: Math.round(y + (box.y - top) * scale), width: Math.round(box.width * scale), height: Math.round(box.height * scale) }))
 }
 
+/** Whether a note's words are only what an empty place says until its photo comes ("Put your photo here"): they go with it. */
+export const waitingWords = (o) => Boolean(o?.slot === 'picture' && !o.image && !o.media && String(o.text ?? '').trim())
+
 /**
  * Where photos go around a point: → { boxes, into, page }. Beside the notes; or, over a page of a design, on that page
  * (page: its id): its empty places for a picture take the first ones (into: their ids, in reading order) and the rest are
@@ -169,21 +172,21 @@ export function placePhotos(photos, centre, notes, { pointed = false } = {}) {
   if (!page) return { boxes: layOutPhotos(photos, centre, noteBoxes({ nodes: { allNodes: notes } })), into: [], page: null }
   const empty = pointed && photos.length === 1 ? [] : notes.filter((o) => o?.pageId === page.id && o.slot === 'picture' && !o.image && !o.media && !o.isLocked)
     .sort((a, b) => placeOf(a).y - placeOf(b).y || placeOf(a).x - placeOf(b).x)
-  const into = empty.slice(0, photos.length).map((o) => o.id)
+  const into = empty.slice(0, photos.length).map((o) => o.id), said = empty.slice(0, photos.length).filter(waitingWords).map((o) => o.id)
   const boxes = layOutOnPage(photos.slice(into.length), centre, page)
   const covered = ({ x, y }, { width, height }) => boxes.some((b) => x < b.x + b.width && b.x < x + width && y < b.y + b.height && b.y < y + height)
   const words = notes.filter((o) => o?.pageId === page.id && String(o.text ?? '').trim() && !o.image && !o.svgContent && !o.isLocked && covered(placeOf(o), { width: Number(o.width) || 0, height: Number(o.height) || 0 })).map((o) => o.id)
-  return { boxes, into, page: page.id, words }
+  return { boxes, into, page: page.id, words, ...(said.length && { said }) }
 }
 
-/** The one edit that puts them there (placePhotos): a note each, or the picture of a place that was empty. One Undo takes all of it back. part: what it is to the design (a logo). */
-export function photosPlan(photos, { boxes, into = [], page = null, words = [], part = null }) {
+/** The one edit that puts them there (placePhotos): a note each, or the picture of a place that was empty (said: the ones with waiting words, which go). One Undo takes all of it back. part: what it is to the design (a logo). */
+export function photosPlan(photos, { boxes, into = [], said = [], page = null, words = [], part = null }) {
   return {
     message: doneLine(photos.length),
     operations: [...photos.map(({ url, width, height, alt }, i) => {
       const photo = { url, width, height, ...(alt ? { alt } : {}) }
       return i < into.length
-        ? { kind: 'update_nodes', target: { ids: [into[i]] }, changes: { photo } }
+        ? { kind: 'update_nodes', target: { ids: [into[i]] }, changes: { photo, ...(said.includes(into[i]) && { text: '' }) } }
         : { kind: 'add_nodes', count: 1, photo, ...boxes[i - into.length], ...(page && { style: { borderWidth: 0, design: { page, ...(part && { part }) } } }) }
     }), ...(words.length ? [{ kind: 'update_nodes', target: { ids: words }, changes: { order: 'front' } }] : [])],
   }
@@ -195,6 +198,7 @@ export function photosPlan(photos, { boxes, into = [], page = null, words = [], 
  */
 export function replacePackages(photo, options = {}) {
   const packages = [{ type: 'onNodeImageChanged', data: { img: photo.url, w: photo.width, h: photo.height, alt: photo.alt ?? '' } }]
+  if (waitingWords(options)) packages.push({ type: 'onNodeTextChanged', data: { text: '' } })
   if (hasPictureCredit(options)) packages.push({ type: 'onNodeOptionsChanged', data: { options: { cite: citeWithPicture(options.cite, photo.url, null) } } })
   return options.artwork ? [{ type: 'onNodeArtworkChanged', data: { svgContent: null, artwork: null } }, ...packages] : packages
 }

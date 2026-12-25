@@ -6,7 +6,7 @@
 // the whole drawing; nothing is taken out quietly and used. What is left goes through the engine's own sanitizeArtwork,
 // which every drawing on a slate goes through, and becomes one note a group, cut at the page's edge. Pure.
 import { sanitizeArtwork } from 'slateboxjs/operations'
-import { distance, hexOf, shade } from './color.mjs'
+import { distance, hexOf, hslOf, lifted, rgbOf, shade, toHex } from './color.mjs'
 import { SLOTS } from './idea.mjs'
 import { IDENTITY, matrixOf, numbers, pathRings, times } from '../../imports/api/common/design/svg-points.mjs'
 
@@ -141,9 +141,16 @@ const NAMED = new RegExp(`^(${SLOTS.join('|')})(-dark|-light)?$`)
 export function painter(colors, more = {}) {
   const tokens = {}
   const extra = new Set()
-  const table = Object.fromEntries(SLOTS.flatMap((slot) => [[slot, colors[slot]], [`${slot}-dark`, shade(colors[slot], 'dark')], [`${slot}-light`, shade(colors[slot], 'light')]]))
+  // (lift: the whole drawing lighter or darker, where it could hardly be seen, measure.mjs hardToSee)
+  const lift = (hex) => tint(more.lift ? lifted(hex, more.lift) : hex)
+  // (tint: what was one color of its own is one of the design's, its light and dark sides kept)
+  const tint = (hex) => { const { from, slot } = more.tint ?? {}, [a, b] = from ? [hslOf(hex), hslOf(from)] : []; return from && (Math.min(a.c, b.c) < 0.08 ? Math.abs(a.c - b.c) < 0.12 : Math.abs(((a.h - b.h + 540) % 360) - 180) < 40) ? lifted(colors[slot], a.l - b.l) : hex }
+  // (faint: only so much of a color of its own is left in the page's; the design's five are faded before they come here)
+  const fade = (hex) => (more.faint ? toHex(rgbOf(hex).map((v, i) => v * more.faint + rgbOf(colors.page)[i] * (1 - more.faint))) : hex)
+  const plain = Object.fromEntries(SLOTS.flatMap((slot) => [[slot, colors[slot]], [`${slot}-dark`, shade(colors[slot], 'dark')], [`${slot}-light`, shade(colors[slot], 'light')]]))
+  const table = Object.fromEntries(Object.entries(plain).map(([name, hex]) => [name, lift(hex)]))
   const swap = (name) => { const found = NAMED.exec(name); return more.swap?.[found[1]] ? `${more.swap[found[1]]}${found[2] ?? ''}` : name }
-  const nearest = (hex) => Object.keys(table).reduce((best, name) => (distance(table[name], hex) < distance(table[best], hex) ? name : best), 'main')
+  const nearest = (hex) => Object.keys(plain).reduce((best, name) => (distance(plain[name], hex) < distance(plain[best], hex) ? name : best), 'main')
   return {
     tokens, extra,
     /** → { value, token } */
@@ -151,13 +158,13 @@ export function painter(colors, more = {}) {
       const word = String(said).trim().toLowerCase()
       if (word === 'none' || word === 'transparent') return { value: 'none' }
       if (/^url\(/.test(word)) return { value: 'none' } // no gradients: a flat color is asked for
-      const plain = word.replace(/^var\(--|\)$/g, '')
-      if (NAMED.test(plain)) { const name = swap(plain); tokens[name] = table[name]; return { value: table[name], token: name } }
+      const named = word.replace(/^var\(--|\)$/g, '')
+      if (NAMED.test(named)) { const name = swap(named); tokens[name] = table[name]; return { value: table[name], token: name } }
       const hex = hexOf(word) ?? { white: '#ffffff', black: '#111111' }[word]
       if (hex) {
         const name = nearest(hex)
-        if (distance(table[name], hex) < 24) { tokens[name] = table[name]; return { value: table[name], token: name } }
-        if (extra.has(hex) || extra.size < DRAW_LIMITS.extraColors) { extra.add(hex); return { value: hex } }
+        if (distance(plain[name], hex) < 24) { tokens[name] = table[name]; return { value: table[name], token: name } }
+        if (extra.has(hex) || extra.size < DRAW_LIMITS.extraColors) { extra.add(hex); return { value: fade(lift(hex)) } }
         tokens[name] = table[name]
         return { value: table[name], token: name }
       }
@@ -268,17 +275,19 @@ function readTree(answer, page) {
 }
 
 /**
- * A drawing's groups as notes of the page, each cut at the page's edge. change: { [group]: { scale, dx, dy, swap, gone } }.
+ * A drawing's groups as notes of the page, each cut at the page's edge. change: { [group]: { scale, dx, dy, swap, lift, tint: { from, slot }, gone }, ground: { x, y, r, fill } }.
  * → { parts: [{ group, box: { x, y, w, h }, full: [x1, y1, x2, y2] (before the cut), svg, tokens }], extra: how many colors of its own }
  */
 export function drawingParts(drawing, colors, page, change = {}) {
+  const { ground } = change
+  if (ground && !drawing.over) drawing = { ...drawing, groups: { ...drawing.groups, back: [...drawing.groups.back, { name: 'circle', attrs: { cx: f(ground.x), cy: f(ground.y), r: f(ground.r), fill: ground.fill }, children: [] }] } }
   const parts = []
   const extra = new Set()
   const whole = [0, 0, page.width, page.height]
   for (const group of GROUPS) {
     const how = change[group] ?? {}
     if (!drawing.groups[group].length || how.gone) continue
-    const brush = painter(colors, { swap: how.swap })
+    const brush = painter(colors, { swap: how.swap, lift: how.lift, tint: how.tint, faint: change.faint })
     // every part has a color of its own: what names none is the main color, never the browser's black
     let body = { name: 'g', attrs: { fill: 'main', ...drawing.inherit, ...(drawing.over && { transform: drawing.over }) }, children: drawing.groups[group] }
     let full = boundsOf(body, drawing.clips)

@@ -53,7 +53,7 @@ async function world({ overrides, config = {}, pages = true, chooseMs } = {}) {
 const until = async (test, ms = 20_000) => { const end = Date.now() + ms; while (!test()) { if (Date.now() > end) throw new Error('waited too long'); await new Promise((r) => { setTimeout(r, 5) }) } }
 const requests = (w) => w.stores.counters.get(`user:u1:${dayKey(NOW)}`)?.allowance_agent ?? 0
 
-test('each design is shown as it lands, side by side, and nothing looks at them before the person does', async () => {
+test('each design is shown as it lands, side by side; a stranger says what each drawing is, and nothing chooses before the person does', async () => {
   const { runs, model, start } = await world()
   const { id, done, watched, states } = await start()
   await until(() => states.at(-1)?.state === 'choose')
@@ -65,7 +65,8 @@ test('each design is shown as it lands, side by side, and nothing looks at them 
   const boxes = now.takes.map(({ canvas }) => canvas.design)
   assert.ok(boxes[1].x > boxes[0].x + boxes[0].width && boxes[2].x > boxes[1].x + boxes[1].width && boxes[0].y === boxes[1].y)
   assert.equal(new Set(now.takes.flatMap(({ canvas }) => canvas.nodes.map((node) => node.options.id))).size, now.takes.flatMap(({ canvas }) => canvas.nodes).length, 'no two share a note')
-  assert.ok(!model.count.seen && !model.count.pick)
+  assert.equal(model.count.seen, 2, 'the two that are drawn')
+  assert.ok(!model.count.pick)
   await runs.stop({ id, userId: 'u1' })
   await done; await watched.done
 })
@@ -123,13 +124,19 @@ test('none shown is none counted', async () => {
   assert.equal(requests(w), 0)
 })
 
-test('one whole design is no choice: it goes on as it does with nobody asked', async () => {
-  const { start } = await world({ overrides: { draw: () => ({ message: { content: 'no drawing' }, usage: { inputTokens: 10, outputTokens: 5 } }) } })
-  const { done, watched, states } = await start()
+test('drawings that come to nothing leave three to choose from all the same: type and shapes of our own take their places', async () => {
+  const { runs, model, start } = await world({ overrides: { draw: () => ({ message: { content: 'no drawing' }, usage: { inputTokens: 10, outputTokens: 5 } }) } })
+  const { id, done, watched, states } = await start()
+  await until(() => states.at(-1)?.state === 'choose')
+  const { takes } = states.at(-1)
+  assert.equal(takes.length, 3)
+  assert.equal(new Set(takes.map(({ name }) => name)).size, 3)
+  // ours is whole as it is: taking it asks for no drawing
+  const drew = model.count.draw
+  await runs.pick({ id, userId: 'u1', n: 2 })
   await done
-  const end = await watched.done
-  assert.equal(end.state, 'made')
-  assert.ok(!states.some(({ state }) => state === 'choose'))
+  assert.equal((await watched.done).state, 'made')
+  assert.equal(model.count.draw, drew)
 })
 
 test('a run with nobody to ask chooses by itself, and looks before it does', async () => {
