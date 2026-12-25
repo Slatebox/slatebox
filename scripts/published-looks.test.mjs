@@ -3,6 +3,7 @@
 // engine has and this file does not is a failure: decide what a visitor sees of it, then add it to one of the two lists.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { DESIGN_FIELDS, freshTextSet, wordsKey } from 'slateboxjs/design'
 import { CONNECTOR_KEYS, NODE_KEYS, SLATE_KEYS, applyPlanToJSON, contractLists } from 'slateboxjs/operations'
 import { playerSlateCopy } from '../web/app/server/methods/presentationDeck.mjs'
 import { plainSetInTurns } from '../web/app/server/common/plain-stored.mjs'
@@ -11,6 +12,7 @@ import { infographicShowcaseContent } from '../web/app/server/library/infographi
 import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
 import { LIBRARY_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
+import { back, invitation, story } from './fixtures/design-page.mjs'
 import { LIBRARY_TALKS } from '../web/app/imports/api/common/library-talks/index.mjs'
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z" fill="#123456"/></svg>'
@@ -29,15 +31,16 @@ const NOT_LOOKS = {
   link: 'an address is not published with a talk',
   templateCategory: 'editing only', hiddenControls: 'editing only', locked: 'editing only',
   part: 'editing only', cite: 'a source is read on the slate itself',
-  page: 'a design is not presented yet (its studio is off): decide it there', design: 'the same; its crop is of a person\'s own picture, which is not published',
 }
+/** What makes a note a page of a design or a part of one: stored as options of their own, each decided under "a design" below. */
+const DESIGN_KEYS = ['page', 'design']
 const lists = typeof contractLists === 'function' ? contractLists({}) : {}
 const font = lists.fonts?.[0] ?? 'Roboto'
 const slateWith = (options) => ({ options: { name: 'Plan' }, nodes: [{ options: { id: 'a', text: 'A', xPos: 0, yPos: 0, width: 100, height: 60, ...options } }] })
 const shown = async (options, solids = true) => JSON.parse(playerSlateCopy(await plainSetInTurns(slateWith(options)), { solids })).nodes[0].options
 
 test('every look a plan can give a note is in the published copy, and every key of a note is decided here', async () => {
-  const undecided = Object.keys(NODE_KEYS).filter((key) => !(key in LOOKS) && !(key in NOT_LOOKS))
+  const undecided = Object.keys(NODE_KEYS).filter((key) => !(key in LOOKS) && !(key in NOT_LOOKS) && !DESIGN_KEYS.includes(key))
   assert.deepEqual(undecided, [], 'new note keys: does a visitor see them? Add each to LOOKS (and to the copy, presentationDeck.mjs) or to NOT_LOOKS')
   for (const [key, given] of Object.entries(LOOKS)) {
     if (!NODE_KEYS[key]) continue // (an engine without 3D has no `solid`)
@@ -66,6 +69,87 @@ test('where 3D is off, and for a note without these looks, the copy is what it w
   const looks = { fillGradient: LOOKS.fillGradient, elevation: 'e2', shadowColor: '#111111', glow: LOOKS.glow, textLines: LOOKS.textLines, numeric: 'tabular', groupId: 'g1' }
   assert.deepEqual(await shown(looks, false), await shown({}, false))
   assert.deepEqual(Object.keys(await shown({ backgroundColor: '#ffffff' })), ['id', 'text', 'xPos', 'yPos', 'width', 'height', 'backgroundColor'])
+})
+
+// A design made in the studio. Every option the engine stores for one (slateboxjs/design DESIGN_FIELDS), and every part of a page.
+const DESIGN_LOOKS = {
+  page: 'its edge cuts what is on it', pageId: 'the page whose edge that is', textFit: 'how the words fit their box', textSet: 'where the words break, and their size',
+  imageCrop: 'the part of a published picture that shows',
+}
+const DESIGN_NOT_LOOKS = {
+  pageName: 'a label for whoever edits', pageIndex: 'the order in the studio', pageSet: 'which pages go together: for whoever edits', set: 'the same, and what it is for in the maker\'s words',
+  look: 'the colors and fonts to choose from: each note has its own', styleRefs: 'which of them a note follows', partName: 'what a person calls the part', slot: 'a place still to be filled: marked for whoever edits',
+}
+const PAGE_LOOKS = ['unit', 'w', 'h']
+const PAGE_NOT_LOOKS = { dpi: 'for print', bleed: 'for print', margin: 'a guide while a note is moved', safe: 'a guide while a note is moved', name: DESIGN_NOT_LOOKS.pageName, index: DESIGN_NOT_LOOKS.pageIndex, set: DESIGN_NOT_LOOKS.pageSet, look: DESIGN_NOT_LOOKS.look }
+const PAGE = { v: 1, unit: 'px', w: 400, h: 300 }
+const design = (...nodes) => ({ options: { name: 'Flyer', startTalk: { drawBrief: 'quokka' } }, nodes: nodes.map((options) => ({ options: { text: '', xPos: 0, yPos: 0, width: 100, height: 60, ...options } })) })
+const designCopy = async (slate, on = { solids: true, designs: true }) => JSON.parse(playerSlateCopy(await plainSetInTurns(slate), on)).nodes.map((node) => node.options)
+const laid = (options, lines) => ({ ...options, textSet: { k: wordsKey(options), size: 31.5, lines } })
+
+test('every option of a design, and every part of a page, is decided here', () => {
+  assert.deepEqual(DESIGN_FIELDS.filter((key) => !(key in DESIGN_LOOKS) && !(key in DESIGN_NOT_LOOKS)), [], 'new options of a design: does a visitor see them? Add each to DESIGN_LOOKS (and to the copy, designOf in presentationDeck.mjs) or to DESIGN_NOT_LOOKS')
+  const parts = Object.keys(NODE_KEYS.page.spec({ ...lists, fonts: lists.fonts ?? [font] }).fields).map((key) => key.replace('?', ''))
+  assert.ok(parts.includes('w'))
+  assert.deepEqual(parts.filter((key) => !PAGE_LOOKS.includes(key) && !(key in PAGE_NOT_LOOKS)), [], 'new parts of a page')
+})
+
+test('a design keeps its page, how its words are laid out and the part of a picture that shows', async () => {
+  const words = laid({ id: 'w', text: 'Bake sale on Saturday', xPos: 300, yPos: 20, width: 200, height: 80, fontSize: 40, fontFamily: 'Roboto', pageId: 'p', textFit: 'shrink' }, ['Bake sale ', 'on Saturday'])
+  const crop = { x: 0.1, y: 0, w: 0.5, h: 1, flipX: true }
+  const [page, line, art] = await designCopy(design(
+    { id: 'p', width: 400, height: 300, backgroundColor: '#f7efe2', page: { ...PAGE, dpi: 300, bleed: 3, margin: 20, safe: 'story' }, pageName: 'quokka', pageIndex: 2, pageSet: 'quokka', look: { v: 1, name: 'quokka', tokens: { paper: '#ffffff' } } },
+    { ...words, partName: 'quokka', slot: 'words', styleRefs: { text: 'ink' } },
+    { id: 'a', pageId: 'p', styleRole: 'art', image: 'https://example.com/a.png', imageCrop: { ...crop, by: 'quokka' } },
+  ))
+  assert.deepEqual(page.page, PAGE)
+  assert.equal(page.backgroundColor, '#f7efe2')
+  assert.deepEqual([line.pageId, line.textFit, line.textSet.size, line.textSet.lines], ['p', 'shrink', 31.5, words.textSet.lines])
+  assert.ok(freshTextSet(line), 'the layout is still true of the note in the copy')
+  assert.deepEqual([art.pageId, art.imageCrop], ['p', crop])
+  assert.doesNotMatch(JSON.stringify([page, line, art]), /quokka|styleRefs|slot/)
+})
+
+test('a layout stays true where a visitor is not told of a link, and goes when it is of other words, or of words cut short', async () => {
+  const note = { id: 'w', text: 'Bake sale', width: 200, height: 80, fontSize: 40, textFit: 'fill' }
+  const [linked] = await designCopy(design(laid({ ...note, link: { show: true, type: 'url', data: 'https://example.com/quokka' } }, ['Bake ', 'sale'])))
+  assert.deepEqual(freshTextSet(linked)?.lines, ['Bake ', 'sale'])
+  const before = laid({ ...note, text: 'The quokka is ill' }, ['The quokka ', 'is ill'])
+  for (const stale of [{ ...before, text: 'Bake sale' }, { ...before, text: 'Bake sale', textSet: { ...before.textSet, k: wordsKey(note) } }]) {
+    const [now] = await designCopy(design(stale))
+    assert.deepEqual([now.text, now.textFit, 'textSet' in now], ['Bake sale', 'fill', false], 'what the note said before is not published')
+  }
+  const long = 'word '.repeat(2400), [cut] = await designCopy(design(laid({ ...note, text: long }, [long])))
+  assert.ok(cut.text.length < long.length && !('textSet' in cut))
+})
+
+test('a person\'s own picture, a page a board still hides and a page nobody can read are not in a design\'s copy', async () => {
+  const [own, off, no] = await designCopy(design(
+    { id: 'own', image: 'https://example.com/quokka.jpg', imageCrop: { x: 0, y: 0, w: 0.5, h: 0.5 } },
+    laid({ id: 'off', text: 'Bake sale', pageId: 'quokka', fontSize: 20 }, ['Bake sale']),
+    { id: 'no', page: { v: 1, unit: 'quokka', w: 5, h: 5 }, pageId: { quokka: 1 }, textFit: 'quokka' },
+  ))
+  assert.ok(!('image' in own) && !('imageCrop' in own))
+  assert.deepEqual([off.pageId, off.textFit, freshTextSet(off)?.lines], [undefined, 'grow', ['Bake sale']], 'its words break where they did, and the page is not named')
+  assert.doesNotMatch(JSON.stringify([own, off, no]), /quokka/)
+})
+
+test('where 3D or the design studio is off, and for a slate without a design, the copy is what it was', async () => {
+  const made = { options: { name: 'Two' }, nodes: [...invitation(), ...back(), ...story()] }
+  const bare = structuredClone(made)
+  for (const { options } of bare.nodes) for (const key of DESIGN_FIELDS) delete options[key]
+  const copy = (slate, on) => playerSlateCopy(slate, on)
+  for (const solids of [true, false]) assert.equal(copy(made, { solids, designs: false }), copy(bare, { solids, designs: false }))
+  assert.equal(copy(made, { solids: false, designs: true }), copy(bare, { solids: false, designs: false }), 'without 3D')
+  assert.equal(copy(bare, { solids: true, designs: true }), copy(bare, { solids: true, designs: false }), 'a slate without a design')
+  assert.notEqual(copy(made, { solids: true, designs: true }), copy(bare, { solids: true, designs: true }))
+})
+
+test('the words of a design\'s layouts have a limit of their own', async () => {
+  const text = 'a '.repeat(4500), one = (i) => laid({ id: `n${i}`, text, width: 200, height: 80, textFit: 'fixed' }, [text])
+  const got = await designCopy(design(...Array.from({ length: 130 }, (_, i) => one(i))))
+  const carried = got.filter((options) => options.textSet).length
+  assert.ok(carried > 50 && carried < 130, `${carried}`)
 })
 
 const LINE_LOOKS = {
@@ -119,7 +203,7 @@ test('a background\'s looks have the parts that are drawn and nothing else', () 
 
 // Our own talks and infographics as they are drawn, against the copy a visitor is given: what is not in it is named, with the reason.
 const LEFT_OUT = {
-  ...NOT_LOOKS, ...PICTURE, animate: NOT_LOOKS.animation, animations: NOT_LOOKS.animation, sbPart: NOT_LOOKS.part, name: 'its name in code, never shown',
+  ...NOT_LOOKS, ...PICTURE, ...DESIGN_NOT_LOOKS, animate: NOT_LOOKS.animation, animations: NOT_LOOKS.animation, sbPart: NOT_LOOKS.part, name: 'its name in code, never shown',
   defaultShaped: 'editing only: how it was made', lineColor: 'of the next line drawn from it; each line has its own', lineWidth: 'the same', 'line.id': 'a line is kept as its two notes',
   image: 'a person\'s own picture is not published; a worn style\'s is (styleRole)',
 }

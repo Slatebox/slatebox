@@ -5,6 +5,7 @@
 import { carried } from '../../imports/api/common/hidden-lines.mjs'
 import { upTo } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { sanitizeArtwork } from 'slateboxjs/operations'
+import { field, freshTextSet, wordsKey } from 'slateboxjs/design'
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import {
   SEEN_PICTURES, pictureCreditOfDeck, seenPictures,
@@ -22,6 +23,7 @@ import { waitingNotes, withoutWaitingNotes } from '../../imports/api/common/wait
 import { layoutOfNodes, wordless } from '../../imports/api/common/slate-layout-core.mjs'
 import { liftField } from '../../imports/api/common/presentation-lift.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { SOLID_NOTE_OPTIONS } from '../../imports/api/common/solids/note-options.mjs'
 import { SPACE3D_FIELDS } from '../common/solid-fields.mjs'
 
@@ -195,6 +197,7 @@ export async function pictureChange(row, { slot, action }, { search = null, copy
  * Nothing else of the slate (its settings, comments, rules) is published. → a JSON string, or null.
  * `solids`: whether 3D is on here (solids/flag.mjs). While it is off the copy is what it was before there was any: the
  * drawings, the gradients, shadows and glows, the setting of words and the bodies are left out, so no published talk changes and none is published anew.
+ * `designs`: whether the design studio is on here (design/flag.mjs). While it is off a copy has nothing of a design's pages.
  */
 const PLAYER_NODE_KEYS = ['id', 'text', 'xPos', 'yPos', 'width', 'height', 'rotate', 'shape', 'shapeHint', 'vectorPath', 'fillRule', 'textBox', 'shapeRef',
   'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'foregroundColor', 'fontColor', 'textXAlign', 'textYAlign', 'textOffset', 'textInset', 'textOpacity',
@@ -244,15 +247,34 @@ const PLAYER_BACKGROUND_LOOKS_3D = {
 }
 /** The fields of a stored slate the copy is made of: what a caller reads. One that is not read is missing for every visitor. */
 export const PLAYER_SLATE_FIELDS = Object.freeze({ nodes: 1, 'options.name': 1, 'options.viewPort': 1, 'options.containerStyle': 1, 'options.style': 1, 'options.space3d': 1 })
+/**
+ * What a design's notes have besides where the design studio is on too, as the engine draws them (slateboxjs design): the page
+ * whose edge cuts what is on it, the page a note is on, how its words fit and where they break, and the part of a published
+ * picture that shows. Names, order, looks and empty places are for whoever edits. `pages`: the ids of the pages in the copy.
+ * `room`: how many more characters of laid-out words the copy may carry; past it a visitor's browser lays them out.
+ */
+function designOf(options, copy, pages, room) {
+  const page = field(options, 'page'), crop = copy.image && field(options, 'imageCrop'), on = field(options, 'pageId')
+  // (on a page that is not in the copy: its words are still laid out as they were, and the page is not named)
+  const fit = field(options, 'textFit') ?? (on && !pages.has(on) ? 'grow' : undefined), its = {
+    ...(page && { page: pick(page, ['v', 'unit', 'w', 'h']) }), ...(on && pages.has(on) && { pageId: on }), ...(fit && { textFit: fit }),
+    ...(crop && { imageCrop: pick(crop, ['x', 'y', 'w', 'h', 'rotate', 'flipX', 'flipY']) }),
+  }
+  // Only while it is the layout of these very words: an older one still holds what the note said before.
+  const set = (on || fit) && copy.text === options.text ? freshTextSet(options) : undefined
+  if (set && set.lines.join('').length <= room.left) { room.left -= set.lines.join('').length; its.textSet = { k: wordsKey({ ...copy, ...its }), size: set.size, lines: set.lines } }
+  return its
+}
 // Notes a board still hides are left out, and the lines that end on them: nothing on the page would hide them.
 export const playerSlateCopy = (slate, options) => playerSlate(slate, options)?.slateJSON ?? null
 /** The copy, and how many notes and lines have only the beginning of their words in it. → { slateJSON, shortened: { notes, lines } } or null */
-export function playerSlate(slate, { solids = solidsHere() } = {}) {
+export function playerSlate(slate, { solids = solidsHere(), designs = designHere() } = {}) {
   if (!Array.isArray(slate?.nodes)) return null
   const slateDoc = withoutWaitingNotes(slate, slate), { nodes } = slateDoc
   const there = slateDoc.waiting ? new Set(nodes.map((node) => node?.options?.id)) : null
   const style = slateDoc.options?.style
   const keys = solids ? PLAYER_NODE_KEYS_3D : PLAYER_NODE_KEYS
+  const pages = solids && designs ? new Set(nodes.filter((node) => node?.options?.id != null).slice(0, 2000).filter((node) => field(node.options, 'page')).map((node) => node.options.id)) : null, laid = { left: PLAYER_WORDS.notes }
   let drawn = 0
   const shortened = { notes: 0, lines: 0 }, left = { notes: PLAYER_WORDS.notes, lines: PLAYER_WORDS.lines }
   const wordsOf = (value, kind, most, always) => {
@@ -279,6 +301,7 @@ export function playerSlate(slate, { solids = solidsHere() } = {}) {
       // a reason and a credit) are part of the presentation, from a safe link only.
       const image = node.options.styleRole ? safeImageUrl(node.options.image) : null
       if (image) options.image = image
+      if (pages) Object.assign(options, designOf(node.options, options, pages, laid))
       // a drawing somebody brought in as a file has no `artwork` beside it, and stays unpublished like a picture
       const { artwork, svgContent } = node.options
       if (solids && artwork && typeof artwork === 'object' && typeof svgContent === 'string' && drawn + svgContent.length <= DRAWINGS_MOST) {

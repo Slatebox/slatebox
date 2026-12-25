@@ -173,6 +173,17 @@ async function stage({ w, h, style = null, reduced = false, flown = false, onSte
   return { player, press, slate, turn }
 }
 
+test('a page\'s label and the mark of an empty place, which are for whoever edits, are not on the stage', async () => {
+  const s = await stage({ w: 1440, h: 900 }), svg = s.slate.canvas.node, doc = svg.ownerDocument
+  for (const mark of ['data-sb-page-label', 'data-empty-slot']) {
+    const own = svg.querySelector('g').appendChild(doc.createElementNS(NS, 'g'))
+    own.setAttribute(mark, '')
+    assert.equal(doc.defaultView.getComputedStyle(own).display, 'none', mark)
+  }
+  assert.notEqual(doc.defaultView.getComputedStyle(svg.querySelector('g')).display, 'none')
+  s.player.destroy()
+})
+
 for (const [w, h] of [[1440, 900], [390, 844]]) {
   test(`every step settles within 1.5 s of the press at ${w}: far jumps, the deep zoom with its notes, the homecoming, Back`, async () => {
     for (const style of [null, ...Object.keys(STYLES)]) {
