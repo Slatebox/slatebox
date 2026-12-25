@@ -142,11 +142,11 @@ export default function CanvasCornerDock({ hidden = false, designs = null }) {
     <Box ref={ref} data-corner-dock="" data-canvas-chrome=""
       sx={{
         position: 'fixed',
-        // Undo and Redo's own left edge (12 on a phone), or the Made with mark's where there is no Undo/Redo (measured)
-        left: { xs: `var(${DOCK_LEFT_VAR}, 12px)`, sm: `var(${DOCK_LEFT_VAR}, 16px)` },
         // Above Undo/Redo and who's here, and above a huddle's row of call tiles while one shows.
         bottom: DOCK_BOTTOM,
         zIndex: 1200,
+        // Undo and Redo's own left edge (12 on a phone), or the Made with mark's where there is no Undo/Redo (measured)
+        left: { xs: `var(${DOCK_LEFT_VAR}, 12px)`, sm: `var(${DOCK_LEFT_VAR}, 16px)` },
         display: hidden ? 'none' : 'flex',
         flexDirection: 'column-reverse',
         alignItems: 'flex-start',
