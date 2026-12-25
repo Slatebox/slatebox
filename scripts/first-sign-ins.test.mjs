@@ -66,18 +66,36 @@ packages.webapp.WebApp.handlers = app
 await import('../web/app/server/sso/index.js')
 await import('../web/app/server/social-signin/meteor.js')
 await meteor.startup('server/sso/index.js')
+// the startups include the relay's seat check, which looks every 1.5 s for as long as the server runs: it stops here
+const { relaySeats } = await import('../web/app/server/common/relay-seats-meteor.js')
+after(() => relaySeats.stop())
 const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
-after(() => server.close())
+// the test's own fetches keep their connections open: they go too, or the process never ends
+after(() => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve) }))
 const base = `http://127.0.0.1:${server.address().port}`
 
 beforeEach(() => { meteor.resetDb(); inserts = 0; meanwhile = null })
 
-/** Waits until `count` have come. */
-const gather = (count) => { let open; const all = new Promise((ok) => { open = ok }); let here = 0; return async () => { here += 1; if (here === count) open(); if (here <= count) await all } }
+/** Waits until `count` have come; one that never comes fails the test in 10 seconds instead of holding it. */
+const gather = (count) => {
+  let open
+  const all = new Promise((ok) => { open = ok })
+  let here = 0
+  return async () => {
+    here += 1
+    if (here === count) open()
+    if (here > count) return
+    let timer
+    const late = new Promise((_ok, no) => { timer = setTimeout(() => no(new Error(`${count - here} of ${count} sign-ins never came to the insert`)), 10000) })
+    try { await Promise.race([all, late]) } finally { clearTimeout(timer) }
+  }
+}
+// each test has a time of its own, so a sign-in that waits for ever is a red test, not a run that never ends
+const LIMIT = { timeout: 30000 }
 
 const google = (id, email = `${id}@gmail.com`) => Accounts.updateOrCreateUserFromExternalService('google', { id, email, verified_email: true, given_name: 'Ana', family_name: 'Lee' }, {})
 
-test('a provider: two first sign-ins at the same moment open one account', async () => {
+test('a provider: two first sign-ins at the same moment open one account', LIMIT, async () => {
   meanwhile = gather(2)
   const [a, b] = await Promise.all([google('ana'), google('ana')])
   assert.equal(inserts, 2, 'both were about to make it')
@@ -86,7 +104,7 @@ test('a provider: two first sign-ins at the same moment open one account', async
   assert.equal((await google('ana')).userId, a.userId)
 })
 
-test('a company\'s sign-in: two first sign-ins at the same moment open one account', async () => {
+test('a company\'s sign-in: two first sign-ins at the same moment open one account', LIMIT, async () => {
   meanwhile = gather(2)
   const tab = async () => {
     const start = await realFetch(`${base}/sso/start?${new URLSearchParams({ verifier: 'v'.repeat(43), next: '/' })}`, { redirect: 'manual' })
@@ -102,7 +120,7 @@ test('a company\'s sign-in: two first sign-ins at the same moment open one accou
   assert.deepEqual([...new Set((await db.ssoTickets.find({}).toArray()).map((ticket) => ticket.userId))], [accounts[0]._id])
 })
 
-test('the sign-in runs once more only when an address or an identity was taken, and only once', async () => {
+test('the sign-in runs once more only when an address or an identity was taken, and only once', LIMIT, async () => {
   const duplicate = Object.assign(new Error('E11000 duplicate key error index: services.google.id_1'), { code: 11000 })
   for (const [error, again] of [[taken('Email already exists.'), true], [duplicate, true], [taken('User validation failed'), false], [taken('This account is disabled.'), false], [new Error('no connection'), false]]) {
     assert.equal(accountTaken(error), again, error.reason || error.message)
