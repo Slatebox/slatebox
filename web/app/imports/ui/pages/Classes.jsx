@@ -28,7 +28,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { CARD_STOPPED_LINE, CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -344,6 +344,29 @@ function CopyForwardDialog({ cls, targets, onClose, onDone }) {
   )
 }
 
+/** A student whose school id was another student's before: whether they are the same one. where: the class, off its own card. */
+function SameStudent({ now, was, studentId, where = '', busy = false, onAnswer }) {
+  const note = sameStudentNote({ now, was })
+  const answers = [
+    ['Same student', note.same, 'contained', () => onAnswer(true)],
+    ['New student', note.fresh, 'outlined', () => { if (window.confirm(note.sure)) onAnswer(false) }],
+  ]
+  return (
+    <Alert severity="warning" sx={{ mt: 1, '& .MuiAlert-message': { flex: 1, minWidth: 0 } }} data-same-student={studentId}>
+      {where && <Typography variant="subtitle2" component="p" sx={{ m: 0 }}>{where}</Typography>}
+      <Typography variant="body2">{note.text}</Typography>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, mt: 1.5 }}>
+        {answers.map(([label, says, variant, answer]) => (
+          <Box key={label}>
+            <Button size="small" color={variant === 'contained' ? 'primary' : 'inherit'} variant={variant} disabled={busy} onClick={answer}>{label}</Button>
+            <Typography variant="body2" sx={{ mt: 0.5 }}>{says}</Typography>
+          </Box>
+        ))}
+      </Box>
+    </Alert>
+  )
+}
+
 function ClassCard({ cls, classes = [], onChanged }) {
   const [open, setOpen] = useState(false)
   const [copying, setCopying] = useState(false)
@@ -387,7 +410,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
   const print = async (args = {}) => {
     setAnswered('')
     const { out, win, problem: stopped } = await printRun(() => Meteor.callAsync('classes.cards', { classId: cls.classId, answerFirst: true, ...args }), cls.classId)
-    if (out && !args.studentId) setNote(ownAccountNote(out.skipped))
+    if (out && !args.studentId) setNote([ownAccountNote(out.skipped), namesWaitNote(out.waits)].filter(Boolean).join(' '))
     if (stopped) throw new Error(stopped)
     if (out?.asks) {
       windows.current.set(out.printId, win)
@@ -435,6 +458,10 @@ function ClassCard({ cls, classes = [], onChanged }) {
           </Box>
         </Alert>
       )}
+      {cls.namesWait > 0 && <Alert severity="warning" sx={{ mt: 1 }} data-names-wait="">{namesWaitLine(cls.namesWait)}</Alert>}
+      {(cls.students || []).filter((s) => s.wasNamed).map((s) => (
+        <SameStudent key={s.studentId} now={s.name} was={s.wasNamed} studentId={s.studentId} onAnswer={(same) => run(() => Meteor.callAsync('classes.sameStudent', cls.classId, s.studentId, same))} />
+      ))}
       {(cls.openPrints || []).map((p) => <PrintQuestion key={p.printId} print={p} focus={asked === p.printId} onAnswer={(printed) => answerPrint(p.printId, printed)} />)}
       {answered && <Alert severity="info" sx={{ mt: 1 }} onClose={() => setAnswered('')} data-print-answered="">{answered}</Alert>}
       {cls.role === 'teacher' && (cls.heldSlates > 0 || cls.madePrivate > 0) && (
@@ -470,7 +497,10 @@ function ClassCard({ cls, classes = [], onChanged }) {
           {note && <Alert severity="info" sx={{ mb: 1 }} onClose={() => setNote('')}>{note}</Alert>}
           {detail.students.map((s) => (
             <Box key={s.studentId} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
-              <Typography variant="body2" sx={{ flex: 1 }}>{s.name}</Typography>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="body2">{s.name}</Typography>
+                {s.cardStopped && <Typography variant="caption" component="p" color="text.secondary" sx={{ m: 0 }} data-card-stopped={s.studentId}>{CARD_STOPPED_LINE}</Typography>}
+              </Box>
               <Typography variant="caption" color="text.secondary">{s.ownAccount ? 'Has their own account' : s.joined ? 'Joined' : 'Not joined yet'}</Typography>
               {!s.ownAccount && <Button size="small" disabled={asking} onClick={() => run(() => print({ studentId: s.studentId }))}>Card</Button>}
               {detail.source === 'manual' && <Button size="small" color="error" onClick={() => run(() => Meteor.callAsync('classes.removeStudent', { classId: cls.classId, studentId: s.studentId }))}>Remove</Button>}
@@ -662,6 +692,16 @@ function RosterNotice({ note, lines, more, mark, severity = 'info', children }) 
     </Alert>
   )
 }
+/** A sync that came with other names for much of a class: nothing of those students was changed, and this asks once. */
+function RosterRenumbered({ renumbered, busy, onAnswer }) {
+  const note = renumberedNote(renumbered)
+  return (
+    <RosterNotice note={note} lines={note.classes} more={note.more} mark="renumbered" severity="warning">
+      <Button size="small" variant="contained" disabled={Boolean(busy)} onClick={() => onAnswer(true)}>{busy === 'names same' ? 'Saving…' : 'Same students, new names'}</Button>
+      <Button size="small" color="inherit" variant="outlined" disabled={Boolean(busy)} onClick={() => { if (window.confirm(note.sure)) onAnswer(false) }}>{busy === 'names new' ? 'Saving…' : 'These are new students'}</Button>
+    </RosterNotice>
+  )
+}
 /** A sync that would take many people out waits here for whoever oversees the roster. */
 function RosterStopped({ stopped, busy, onRemove }) {
   const note = stoppedNote(stopped)
@@ -686,6 +726,11 @@ function RosterAnswers({ row, busy, act, onUnplaced }) {
   return (
     <>
       {row.stopped && <RosterStopped stopped={row.stopped} busy={busy === 'remove'} onRemove={() => send('remove', 'rosters.confirmRemoval', row.stopped.key)} />}
+      {row.renumbered && <RosterRenumbered renumbered={row.renumbered} busy={busy} onAnswer={(same) => act(same ? 'names same' : 'names new', () => Meteor.callAsync('rosters.confirmRenamed', row.connectionId, row.renumbered.key, same))} />}
+      {(row.asks || []).map((one) => (
+        <SameStudent key={`${one.classId} ${one.studentId}`} now={one.now} was={one.was} studentId={one.studentId} where={one.name} busy={Boolean(busy)}
+          onAnswer={(same) => act(`same ${one.studentId}`, () => Meteor.callAsync('classes.sameStudent', one.classId, one.studentId, same))} />
+      ))}
       {waiting.map((group) => {
         const note = waitingNote(group, { disconnected: row.status === 'disconnected' })
         return (

@@ -60,6 +60,8 @@ export function confirmedGone(row, connection) {
   const since = goneSince(row, connection)
   if (!since) return false
   if (connection?.status === 'disconnected' || connection?.source === 'manual' || row.source === 'manual') return true
+  // their school's list has them under another name, and nobody has said yet whether it is them (reconcile.mjs renumbered)
+  if (row.renamed) return false
   const person = row.gone?.by === 'person'
   // a feed that never comes whole still brings back whoever it lists: a person's word is enough there
   if (connection?.stopped || (connection?.lastError && !(person && connection.lastError === 'roster_partial'))) return false

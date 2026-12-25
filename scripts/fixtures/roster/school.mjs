@@ -33,6 +33,17 @@ export function big(students, size) {
   return roster
 }
 
+const NAMES = ['Ada', 'Bo', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal', 'Ivy', 'Jan', 'Kai', 'Lou']
+/** Bio aside, one class (bk0) of 12, each under a name of their own; moved: how many of them come under the next one's name. */
+export function twelve(moved = 0) {
+  const roster = big(12, 12)
+  roster.users = roster.users.map((u) => {
+    const i = /^b(\d+)$/.test(u.externalId) ? Number(u.externalId.slice(1)) : -1
+    return i < 0 ? u : { ...u, first: NAMES[(i + (i < moved ? 1 : 0)) % 12], last: 'Zed' }
+  })
+  return roster
+}
+
 /** A connected school on a feed. first: the roster of its first sync; collection(name): other stores to run on. */
 export async function feedWorld({ first = rosterOf(), start = Date.parse('2026-09-01T12:00:00Z'), source = null, collection = () => memoryCollection() } = {}) {
   let clock = start

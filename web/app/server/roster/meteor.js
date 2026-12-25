@@ -376,6 +376,11 @@ Meteor.methods({
     if (typeof connectionId !== 'string' || typeof key !== 'string') throw new Meteor.Error('invalid-request', 'Name a school connection.')
     return rosters.confirmRemoval(await signedIn(this.userId), connectionId, key).catch(notDone)
   },
+  /** Whoever oversees a roster says whether students who came with other names, many at once, are the same ones. The app's page only. */
+  async 'rosters.confirmRenamed'(connectionId, key, same) {
+    if (typeof connectionId !== 'string' || typeof key !== 'string' || typeof same !== 'boolean') throw new Meteor.Error('invalid-request', 'Name a school connection.')
+    return rosters.confirmRenamed(await signedIn(this.userId), connectionId, key, same).catch(notDone)
+  },
   /** For this server's administrator: the districts Clever or ClassLink stopped listing many at once, waiting for them. */
   async 'rosters.missingDistricts'() {
     return rosters.missingDistricts(await signedIn(this.userId)).catch(notDone)
@@ -397,6 +402,11 @@ Meteor.methods({
   /** For this server's administrator: rosters nobody oversees, where something waits for an answer. */
   async 'rosters.unattended'() {
     return rosters.unattendedRosters(await signedIn(this.userId)).catch(notDone)
+  },
+  /** A class's teacher says whether a student whose school id came with another name is the same student. The app's page only. */
+  async 'classes.sameStudent'(classId, studentId, same) {
+    if (typeof classId !== 'string' || typeof studentId !== 'string' || typeof same !== 'boolean') throw new Meteor.Error('invalid-request', 'Name a student.')
+    return rosters.sameStudent(await signedIn(this.userId), classId, studentId, same).catch(notDone)
   },
   /** The person closes the line on the Classes page about a class that went to another teacher. */
   async 'classes.closeMoved'(classId) {

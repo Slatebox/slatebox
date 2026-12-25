@@ -55,6 +55,8 @@ export function readClassLink(pathname, hash) {
 export const SIGNIN_PROBLEMS = Object.freeze({
   district_not_connected: 'Your district has not connected its rosters to Slatebox yet. Send your IT team the note below.',
   not_rostered: 'Your school has not added you to a class in Slatebox yet. Ask your teacher.',
+  // (the words of a card and a class code: server/roster/service.mjs ASK_WHO)
+  ask_teacher: 'Ask your teacher for help. They need to check your name on their Classes page before you can sign in.',
   link_account: 'Sign in with your school address once, with the link we email you. Then open Classes and link your school.',
   code_used: 'This sign-in was already used. Open Slatebox from your school portal again.',
   classlink_no_roster_id: 'Your ClassLink account is not linked to your school roster yet. Ask your school\'s ClassLink admin to sync it, then try again.',
@@ -96,6 +98,16 @@ export function ownAccountNote(skipped = []) {
   const names = skipped.map((s) => s.name).join(', ')
   return skipped.length === 1 ? `No card for ${names}: they have their own Slatebox account and sign in to it themselves.` : `No cards for ${names}: they have their own Slatebox accounts and sign in to them themselves.`
 }
+
+/** Said after a print that made no card for students whose new names wait for the school's admin (classes.cards waits), or ''. */
+export function namesWaitNote(waits = []) {
+  if (!waits.length) return ''
+  return `No new ${waits.length === 1 ? 'card' : 'cards'} yet for ${howMany(waits.length, 'student', 'students')}: their names changed in your school's roster, and your school's admin has to confirm them first. The cards they already have still work.`
+}
+/** In a class's list, under a student whose printed card stopped with the name on it (classView cardStopped). */
+export const CARD_STOPPED_LINE = 'This card no longer works because the name changed. Print it again.'
+/** On a class's card: how many of its students wait for the school's admin (classView namesWait). */
+export const namesWaitLine = (n) => `${howMany(n, 'student', 'students')} here came with ${n === 1 ? 'another name' : 'other names'} in your school's roster. Your school's admin has to say whether ${n === 1 ? 'this is the same student' : 'they are the same students'}. Until then they can sign in only with a card they already have.`
 
 /** A class's line under its name: "Fall 2026 · 24 students". */
 export function classLine(cls) {
@@ -141,6 +153,24 @@ export function unattendedNote(classes) {
 }
 
 const howMany = (n, one, many) => `${n} ${n === 1 ? one : many}`
+/** For a student whose school id was another student's before (now, was: their names): what is asked, and what each answer does. */
+export const sameStudentNote = ({ now, was }) => ({
+  text: `${now} now has the school ID that ${was} had. Are they the same student? Nobody can sign in with this ID until you answer.`,
+  same: 'Keeps the account and all the work, under the new name.',
+  fresh: `Gets a new, empty account. ${was}'s account closes. Its work is deleted after 30 days.`,
+  sure: `Give ${now} a new, empty account? ${was}'s account closes. Its work is deleted after 30 days.`,
+})
+/** For whoever oversees a roster: a sync that came with other names for much of a class. Nothing of those students was changed. */
+export function renumberedNote({ people = 0, classCount = 0, classes = [] }) {
+  const where = classCount === 1 ? ` in ${classes[0].name}` : classCount ? ` in ${classCount} classes` : ''
+  return {
+    title: `${howMany(people, 'student', 'students')}${where} came with other names`,
+    text: 'Did your school give out new IDs? Until you answer, these students can\'t sign in through your school. Cards they already have still work. We changed nothing for them. If it was a mistake, correct your roster and sync again.',
+    classes: classCount > 1 ? classes.map((cls) => `${cls.name}: ${howMany(cls.people, 'student', 'students')}`) : [],
+    more: classCount > 1 ? Math.max(0, classCount - classes.length) : 0,
+    sure: 'Give each of them a new, empty account? The accounts from before close. Their work is deleted after 30 days.',
+  }
+}
 /** On a class's card, for its teacher: sign-in cards printed before the class came to them, which still work. */
 /** Slates in a class from a teacher who left the roster (the teacher before, or a co-teacher): a count, no name. */
 export const heldSlatesNote = (n) => (n === 1

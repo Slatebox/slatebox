@@ -8,10 +8,14 @@
 //   out of a class, clears nothing, and names another teacher only when it says who that is.
 // - An archived person seen again is restored (their work was kept), as Clever requires.
 // - A tombstoned person (a district admin deleted them) is never made again: blocked.
+// - A student's id that comes with another first name, on a row somebody has signed in with, waits for the teacher (ask):
+//   the same student, or a new one the school gave the id to (service.mjs sameStudent). When that is much of a class at
+//   once, nothing is taken of those students and whoever oversees the roster is asked once (renumbered).
 // - A dropped enrollment removes the grant; the class keeps the student's copies in a hidden
 //   "Left the class" folder (service.mjs).
 
 import { classProjectName } from './model.mjs'
+import { tooMany } from './stop.mjs'
 
 const PERSON_FIELDS = ['role', 'first', 'last', 'email', 'grade', 'ageBand', 'schoolIds']
 const CLASS_FIELDS = ['title', 'name', 'period', 'term', 'course', 'schoolId', 'primaryTeacherId']
@@ -27,13 +31,71 @@ const minus = (a = [], b = []) => {
   return a.filter((x) => !other.has(x))
 }
 
+const words = (name) => String(name || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+const within = (a, b) => a.every((word) => b.includes(word)) || b.every((word) => a.includes(word))
+// short forms that are not the start of the name (Rob and Robert are)
+const SHORT_FORMS = [
+  ['robert', 'bob', 'bobby'], ['william', 'bill', 'billy'], ['richard', 'dick', 'rick'], ['james', 'jim', 'jimmy'], ['john', 'jack', 'johnny'], ['edward', 'ted', 'ned'], ['anthony', 'tony'],
+  ['elizabeth', 'betty', 'beth', 'liz', 'lizzie', 'eliza'], ['margaret', 'peggy', 'meg', 'maggie'], ['katherine', 'catherine', 'kate', 'katie', 'kathy', 'cathy'], ['theodore', 'ted'],
+  ['charles', 'chuck', 'charlie'], ['michael', 'mike', 'mikey'], ['francisco', 'paco', 'pancho'], ['jose', 'pepe'], ['joseph', 'joe', 'joey'], ['alexander', 'sasha', 'xander'], ['henry', 'hank', 'harry'],
+]
+const shortForm = (a, b) => (Math.min(a.length, b.length) >= 3 && (a.startsWith(b) || b.startsWith(a))) || SHORT_FORMS.some((names) => names.includes(a) && names.includes(b))
+// often only the last name's initial is kept: it fits any name that starts with it. A missing one says nothing.
+const lastFits = (a, b) => !a.length || !b.length || within(a, b) || (Math.min(a.join('').length, b.join('').length) === 1 && a[0][0] === b[0][0])
+
+/**
+ * Whether a row's name reads as another student's. Case, accents, a middle name and the order of the words never make
+ * another one. For a student who was there all along another first name does, brothers and sisters included, unless it is
+ * a short form beside the same last name; a last name alone does not. For one who comes back (away), any other name does.
+ */
+export function anotherStudent(before, after, { away = false } = {}) {
+  const [first, last, firstNow, lastNow] = [words(before.first), words(before.last), words(after.first), words(after.last)]
+  if (!first.length || !firstNow.length) return false
+  const fits = lastFits(last, lastNow)
+  if (within(first, firstNow)) return away && !fits
+  if (last.join('').length > 1 && lastNow.join('').length > 1 && same([...first, ...last].sort(), [...firstNow, ...lastNow].sort())) return false
+  return away || !(fits && shortForm(first[0], firstNow[0]))
+}
+
+/**
+ * Whether a row waits for somebody to say whose it is: its id came with another name, asked about one by one (wasNamed) or
+ * once for many (renamed). Every way in asks this one question, and opens nothing until it is answered.
+ * One exception (before: true, for what somebody had before the change): while many names wait, a card printed before
+ * the change still opens the account it was printed for, with its places in classes. Whoever holds one is the student from
+ * before, and a new list of ids must not lock a whole class out. Anything new is refused, and the school's sign-in too.
+ * What no name can tell: an id given to another child with the same last name and the same first name, or a short form of it.
+ */
+export const waitsForAnswer = (row, { before = false } = {}) => Boolean(row?.wasNamed || (row?.renamed && !before))
+/** The same, for a write that must not reach such a row. */
+export const NOT_WAITING = Object.freeze({ wasNamed: { $exists: false }, renamed: { $exists: false } })
+
+/** Whether a student has signed in with the row. */
+export const usedByStudent = (row) => Boolean(row.role === 'student' && row.userId && (row.claimedAt || row.linkedAt))
+
+/**
+ * The students whose names a read changes for a large part of a class, or of the roster, at once: the school gave out new
+ * ids, so nothing of what it says of them is taken (service.mjs confirmRenamed). Empty when nobody has signed in as any of them.
+ *   changed  externalId -> the name the read has, for every student who reads as another; lists: each class's students, before and now
+ */
+function renumberedOf(changed, lists, students, known) {
+  const out = new Map()
+  for (const list of [...lists, students]) {
+    const ids = [...new Set(list)].filter((id) => changed.has(id))
+    if (tooMany(ids.length, new Set(list).size)) for (const id of ids) out.set(id, changed.get(id))
+  }
+  return [...out.keys()].some((id) => usedByStudent(known.get(id))) ? out : new Map()
+}
+
 /**
  * mapped      mapRoster(...)
  * identities  the connection's rosterIdentities rows ({ externalId, archivedAt, tombstone, ...fields })
  * classes     the connection's rosterClasses rows ({ externalId, archivedAt, studentIds, coTeacherIds, ...fields })
  * ok          whether the read finished (a failed or partial read archives nothing)
  * hold        what waits for a person (stop.mjs removalsOf): with it, the plan only adds; whatever takes someone out is left out
- * → { people: { create, update, restore, archive, blocked }, classes: { create, update, restore, archive }, changes }
+ * → { people: { create, update, restore, archive, blocked, ask?, same?, unusedCards?, renumbered?, asNamed? }, classes: { create, update, restore, archive }, changes }
+ *   ask: students whose id may be another person's now; same: ones who waited, listed under their name from before again
+ *   unusedCards: students under another name whom nobody signed in as: nothing to ask, but a card printed under the name from before stops
+ *   renumbered: [{ externalId, first, last }], left as they are in everything; asNamed: ones who were, and are not any more
  */
 export function reconcile({ mapped, identities = [], classes = [], ok: whole = true, hold = null }) {
   const ok = whole && !hold
@@ -44,8 +106,22 @@ export function reconcile({ mapped, identities = [], classes = [], ok: whole = t
   const blocked = new Set(identities.filter((row) => row.tombstone).map((row) => row.externalId))
   const people = { create: [], update: [], restore: [], archive: [], blocked: [] }
   const seen = new Set()
+  // who reads as another student now, with those of an earlier read this one says nothing of
+  const changed = new Map(identities.filter((row) => row.renamed && !row.tombstone && (!full || !row.archivedAt)).map((row) => [row.externalId, row.renamed]))
+  for (const person of mapped.people) {
+    const row = known.get(person.externalId)
+    changed.delete(person.externalId)
+    if (row && !row.tombstone && !row.wasNamed && row.role === 'student' && person.role === 'student' && anotherStudent(row, person, { away: Boolean(row.archivedAt) })) changed.set(person.externalId, { first: person.first, last: person.last })
+  }
+  const students = [...new Set([...identities.filter((row) => row.role === 'student' && !row.archivedAt && !row.tombstone).map((row) => row.externalId), ...mapped.people.filter((one) => one.role === 'student').map((one) => one.externalId)])]
+  const renumbered = renumberedOf(changed, [...classes.filter((row) => !row.archivedAt).map((row) => row.studentIds || []), ...mapped.classes.map((cls) => cls.studentIds)], students, known)
+  if (renumbered.size) people.renumbered = [...renumbered].map(([externalId, name]) => ({ externalId, ...name })).sort((a, b) => (a.externalId < b.externalId ? -1 : 1))
+  const readNow = new Set(mapped.people.map((one) => one.externalId))
+  const asNamed = identities.filter((row) => row.renamed && !renumbered.has(row.externalId) && (full || readNow.has(row.externalId))).map((row) => row.externalId)
+  if (asNamed.length) people.asNamed = asNamed
   for (const person of mapped.people) {
     seen.add(person.externalId)
+    if (renumbered.has(person.externalId)) continue
     if (blocked.has(person.externalId)) {
       people.blocked.push(person.externalId)
       continue
@@ -56,6 +132,11 @@ export function reconcile({ mapped, identities = [], classes = [], ok: whole = t
       continue
     }
     if (row.archivedAt) people.restore.push(person.externalId)
+    if (person.role === 'student' && usedByStudent(row)) {
+      if (row.wasNamed) {
+        if (person.first && !anotherStudent(row.wasNamed, person, { away: true })) people.same = [...(people.same || []), person.externalId]
+      } else if (anotherStudent(row, person, { away: Boolean(row.archivedAt) })) people.ask = [...(people.ask || []), person.externalId]
+    } else if (row.role === 'student' && person.role === 'student' && !row.wasNamed && anotherStudent(row, person, { away: Boolean(row.archivedAt) })) people.unusedCards = [...(people.unusedCards || []), person.externalId]
     const set = diff(row, person, PERSON_FIELDS)
     if (!full) {
       for (const field of Object.keys(set)) if (set[field] === null) delete set[field]
@@ -153,6 +234,12 @@ export function reconcile({ mapped, identities = [], classes = [], ok: whole = t
       if (existing) existing.students.remove.push(...gone.filter((id) => !existing.students.remove.includes(id)))
       else out.update.push({ externalId: row.externalId, set: {}, students: { add: [], remove: gone }, coteachers: { add: [], remove: [] } })
     }
+  }
+  if (renumbered.size) {
+    const others = (ids) => ids.filter((id) => !renumbered.has(id))
+    for (const cls of out.create) cls.studentIds = others(cls.studentIds)
+    for (const change of out.update) change.students = { add: others(change.students.add), remove: others(change.students.remove) }
+    out.update = out.update.filter((one) => Object.keys(one.set).length || [one.students, one.coteachers].some((list) => list.add.length || list.remove.length))
   }
   const removedClasses = new Set(removed.classes || [])
   for (const row of classes) {
