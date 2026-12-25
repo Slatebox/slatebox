@@ -218,6 +218,12 @@ function bareFact(said_, page, now) {
     const before = line(days[0].o.text).slice(0, wordAt(line(days[0].o.text), days[0].text)), ending = /(?:ends?|until|till|through|closes?|last day)[: ]*$/iu.test(before.trim()), starting = /(?:starts?|from|begins?|opens?)[: ]*$/iu.test(before.trim()), ends = /^(?:end|close)/i.test(verb)
     if (ending && !ends || starting && ends) { const add = `${verb[0].toUpperCase()}${verb.slice(1).toLowerCase().replace(/s?$/, 's')} ${dateOn({ text: when }, now) ? long(dateOn({ text: when }, now)) : when}`; return told({ ask: `It says ${q(days[0].o.text)}, and I left it. Shall I add ${q(add)}?` }, [`add ${q(add)}`]) }
   }
+  // ("starting january 12", of a page that says "Tuesdays": every week still, from then on)
+  const [, since] = /^(?:starting|starts?|from|beginning|begins)(?: on| from)? (.{3,30})$/iu.exec(words) ?? [], weekly = daysOn(page)
+  if (since && readFacts(since, now)?.day && !readFacts(since, now).time && weekly.length === 1 && /days(?!\p{L})/iu.test(weekly[0].text)) {
+    const add = `Starting ${dateOn({ text: since }, now) ? long(dateOn({ text: since }, now)) : since}`
+    return told({ ask: `It says ${q(weekly[0].text)}. Shall I add ${q(add)}, or is it on that day alone?` }, [`add ${q(add)}`, `change ${q(weekly[0].text)} to ${q(add.slice(9))}`])
+  }
   const [, fresh] = /^(?:do|go with|have it|make it)(?: on)? (.{4,40})$/iu.exec(words) ?? [], facts = fresh && !/later|earlier|before|after/i.test(fresh) ? readFacts(fresh, now) : null
   if (facts?.day && facts.time && daysOn(page).length) return { as: `its ${fresh}` }
   const [, day] = /^(?:it )?(?:ends?|closes?|until|till|runs? (?:to|until|till)|lasts? (?:to|until|till))(?: on)? (.{3,30})$/iu.exec(words) ?? [], [, time] = /^(?:do|go with|try|say|have it at|do it at) (\d{1,2}(?:[:.]\d{2})?(?: ?[ap]\.?m)?)$/iu.exec(words) ?? []
@@ -240,7 +246,7 @@ function anotherWay(words, page) {
   return null
 }
 function elsewhere(words, page) {
-  const [, place] = one(`(?:it|its|it['’]s|it is|it will be|we['’]?re|the party is|the show is)(?: is)? at (?=\\p{L})(?!(?:noon|midnight|night|day|dawn|dusk|sunset|sunrise|lunch|dinner|brunch|breakfast|risk|once|all|least|last|\\p{L}+ (?:o|time|price|the))(?!\\p{L}))(?:the |our )?([\\p{L}\\p{N}'’& ]{3,40})`).exec(words) ? [null, words.replace(/^.*? at (?:our (?=\S))?/iu, '')] : [], where = place && !isRemark(place) && !readFacts(place, new Date())?.time && !readFacts(place, new Date())?.day ? [lineOn(page, 'address')].filter(Boolean).map((o) => ({ o, text: String(o.text) })) : []
+  const [, place] = one(`(?:it|its|it['’]s|it is|it will be|we['’]?re|the party is|the show is|move it|have it|let['’]?s do it|do it)?(?: is)? ?(?:at|to) (?=\\p{L})(?!(?:noon|midnight|night|day|dawn|dusk|sunset|sunrise|lunch|dinner|brunch|breakfast|risk|once|all|least|last|\\p{L}+ (?:o|time|price|the))(?!\\p{L}))(?:the |our )?([\\p{L}\\p{N}'’& ]{3,40})`).exec(words) ? [null, words.replace(/^(?:.*? )?(?:at|to) (?:our (?=\S))?/iu, '')] : [], where = place && !isRemark(place) && !readFacts(place, new Date())?.time && !readFacts(place, new Date())?.day ? [lineOn(page, 'address')].filter(Boolean).map((o) => ({ o, text: String(o.text) })) : []
   if (where.length === 1 && texts(page).every((o) => wordAt(line(o.text), place) < 0) && !/\d/.test(place)) { const now_ = cut(line(where[0].text), 40), as = `${place[0].toUpperCase()}${place.slice(1)}`; return told({ ask: `Instead of ${q(now_)}, or a line of its own?` }, [`change ${q(line(where[0].text))} to ${q(as)}`, `add ${q(as)}`]) }
   return null
 }
@@ -258,6 +264,9 @@ function notThis(words, page, alone) {
   if (!to || /(?<!\p{L})(?:is|are|do|does|did|why|should|must|can)$/iu.test(to) || isRemark(to)) return null
   const has = (said) => texts(page).filter((o) => wordAt(line(o.text), said) >= 0), was = has(from)
   if (was.length) {
+    // ("she plays cello not piano": it is the cello that changes, not the whole clause)
+    const [, bare] = /^(?:i|she|he|they|we|it) (?:is |are |will )?\p{L}+ (?:the |an? )?(\S.*)$/iu.exec(to) ?? []
+    if (bare && !/\d/.test(to)) return { as: `change “${asOn(page, from)}” to “${writtenLike(asOn(page, from), bare)}”` }
     // (a name for a name wherever it stands, never the one inside an e-mail address; the rest say.mjs reads)
     const name = NAMEABLE.test(to) && nearly(page, from).find(({ by }) => by === 0)?.text, street = !name && /^\d+ \p{L}/u.test(from) && /^\d+ \p{L}/u.test(to) && !/\p{Lu}/u.test(to) && !readFacts(from)?.time && !readFacts(from)?.day ? line(was[0].text).slice(wordAt(line(was[0].text), from)).slice(0, from.length) : null
     return name && apart(letters(name), letters(to)) < 4 ? { as: `change “${name}” to “${writtenLike(name, to)}”` } : street ? { as: `change “${street}” to “${writtenLike(street, to)}”` } : null
