@@ -182,16 +182,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
-- **Someone who opens a slate through its project's link can follow a live presentation on it.** Before, the
-  presentation never showed for them. Once the link is switched off, following it ends.
-- **What you are writing as you are signed out, or as your right to edit ends, is kept whole.** The words on a board's card are
-  kept as well, as a note of their own.
-- **Speaker notes stay with their step** when a board's cards move, or when you add a note to the slate or take one off it.
-- Removing someone from a team no longer deletes their account or the slates they made outside it.
-- The Leave team window says that the slates made in the team, private ones too, go to its owner; afterwards it says "You left" and the team's name.
-- Someone who isn't in a team can be invited again, also where people can be in one team only.
-- The link in an invitation mail asks you to sign in first and then shows your invitation, also after "Forgot password?".
-
 - **A recipe's Leave out these paths setting now also covers files such as `package.json`.**
 - **Someone made an editor of a slate they have open can edit it without a reload.**
 - **A plan too tall for one slate is refused with a message that says to split it.**
@@ -208,16 +198,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   suggests that change like any other.
 - **A note saved while it still moves or turns keeps its last place and angle.** Before, with two people on a slate, it could be
   stored half way.
-- **Exports are small enough to email.** On a slate with paper grain, a PNG could be 60 MB and a PowerPoint file 50 MB. They are
-  now a small part of that and look the same. A PNG over 15 MB is saved with fewer pixels at 1x and 2x, and Export says so;
-  4x keeps every pixel.
-- **A photo upload is no longer refused as too slow because the server was busy.** Only the sender's own time counts.
-- **Undo this run** on a recipe takes back what that run saved on its slates, and only that. A window first says what
-  goes back and what stays: what people changed or stopped updating since, suggestions, boards, new slates and what was
-  sent outside Slatebox. It names the day until when you can undo the run. Runs from before this version can't be undone this way.
-- An agent can undo a recipe's run for you, where you could undo it yourself. It asks you first, and says what goes back
-  and what stays. The run and the slate's history say which agent did it, and for whom.
-- If Slatebox can't work out what an agent's undo or redo would remove, it asks before it goes on.
 
 ### Added
 
