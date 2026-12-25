@@ -172,9 +172,11 @@ const base = installed('accounts-base', 'accounts_server.js')
 const password = installed('accounts-password', 'password_server.js')
 const none = existsSync(base) && existsSync(password) ? false : 'Meteor is not installed here'
 
-test("Meteor's two functions are the ones that are replaced", { skip: none }, () => {
+test("Meteor's four functions are the ones that are replaced", { skip: none }, () => {
   const text = readFileSync(base, 'utf8')
   assert.equal(sha256(/^ {2}_clearAllLoginTokens\(.*?^ {2}\};?$/ms.exec(text)?.[0] ?? ''), UPSTREAM.texts.wipe)
+  assert.equal(sha256(/^ {4}methods\.getNewToken = .*?^ {4}\};$/ms.exec(text)?.[0] ?? ''), UPSTREAM.texts.newToken)
+  assert.equal(sha256(/^ {4}methods\.removeOtherTokens = .*?^ {4}\};$/ms.exec(text)?.[0] ?? ''), UPSTREAM.texts.removeOthers)
   assert.equal(sha256(/^ {4}methods\.logoutAllClients = .*?^ {4}\};$/ms.exec(text)?.[0] ?? ''), UPSTREAM.texts.logoutAll)
   assert.match(readFileSync(password, 'utf8'), /await Accounts\._clearAllLoginTokens\(user\._id\);/, 'a reset waits for what it is given')
 })

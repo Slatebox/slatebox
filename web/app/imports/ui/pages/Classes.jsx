@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Link as RouterLink } from '../router'
+import { CLOUD_HOST, CONTACT } from '../common/supportLinks.mjs'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -19,6 +20,7 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import FormControlLabel from '@mui/material/FormControlLabel'
+import Link from '@mui/material/Link'
 import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Switch from '@mui/material/Switch'
@@ -28,7 +30,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { CARD_STOPPED_LINE, CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { CARD_STOPPED_LINE, LINK_RENAMED, renumberedStaffNote, sameStaffNote, CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -346,15 +348,20 @@ function CopyForwardDialog({ cls, targets, onClose, onDone }) {
 
 /** A student whose school id was another student's before: whether they are the same one. where: the class, off its own card. */
 function SameStudent({ now, was, studentId, where = '', busy = false, onAnswer }) {
-  const note = sameStudentNote({ now, was })
+  const mark = { 'data-same-student': studentId }
+  return <SamePerson note={sameStudentNote({ now, was })} labels={['Same student', 'New student']} mark={mark} where={where} busy={busy} onAnswer={onAnswer} />
+}
+/** Who a school id is now, as a question with two answers, each saying what it does. In place of the first: where to ask, when it is about the reader. */
+function SamePerson({ note, labels, mark, where = '', busy = false, onAnswer }) {
   const answers = [
-    ['Same student', note.same, 'contained', () => onAnswer(true)],
-    ['New student', note.fresh, 'outlined', () => { if (window.confirm(note.sure)) onAnswer(false) }],
-  ]
+    note.same && [labels[0], note.same, 'contained', () => onAnswer(true)],
+    [labels[1], note.fresh, 'outlined', () => { if (window.confirm(note.sure)) onAnswer(false) }],
+  ].filter(Boolean)
   return (
-    <Alert severity="warning" sx={{ mt: 1, '& .MuiAlert-message': { flex: 1, minWidth: 0 } }} data-same-student={studentId}>
+    <Alert severity="warning" sx={{ mt: 1, '& .MuiAlert-message': { flex: 1, minWidth: 0 } }} {...mark}>
       {where && <Typography variant="subtitle2" component="p" sx={{ m: 0 }}>{where}</Typography>}
       <Typography variant="body2">{note.text}</Typography>
+      {note.contact && <Link href={CONTACT} target="_blank" rel="noopener noreferrer" variant="body2">{note.contact}</Link>}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, mt: 1.5 }}>
         {answers.map(([label, says, variant, answer]) => (
           <Box key={label}>
@@ -693,12 +700,12 @@ function RosterNotice({ note, lines, more, mark, severity = 'info', children }) 
   )
 }
 /** A sync that came with other names for much of a class: nothing of those students was changed, and this asks once. */
-function RosterRenumbered({ renumbered, busy, onAnswer }) {
-  const note = renumberedNote(renumbered)
+function RosterRenumbered({ renumbered, staff = false, busy, onAnswer }) {
+  const note = staff ? renumberedStaffNote(renumbered) : renumberedNote(renumbered)
   return (
-    <RosterNotice note={note} lines={note.classes} more={note.more} mark="renumbered" severity="warning">
-      <Button size="small" variant="contained" disabled={Boolean(busy)} onClick={() => onAnswer(true)}>{busy === 'names same' ? 'Saving…' : 'Same students, new names'}</Button>
-      <Button size="small" color="inherit" variant="outlined" disabled={Boolean(busy)} onClick={() => { if (window.confirm(note.sure)) onAnswer(false) }}>{busy === 'names new' ? 'Saving…' : 'These are new students'}</Button>
+    <RosterNotice note={note} lines={note.classes} more={note.more} mark={staff ? 'renumbered-staff' : 'renumbered'} severity="warning">
+      <Button size="small" variant="contained" disabled={Boolean(busy)} onClick={() => onAnswer(true)}>{busy === 'names same' ? 'Saving…' : staff ? 'Same people, new names' : 'Same students, new names'}</Button>
+      <Button size="small" color="inherit" variant="outlined" disabled={Boolean(busy)} onClick={() => { if (window.confirm(note.sure)) onAnswer(false) }}>{busy === 'names new' ? 'Saving…' : staff ? 'These are new people' : 'These are new students'}</Button>
     </RosterNotice>
   )
 }
@@ -727,6 +734,11 @@ function RosterAnswers({ row, busy, act, onUnplaced }) {
     <>
       {row.stopped && <RosterStopped stopped={row.stopped} busy={busy === 'remove'} onRemove={() => send('remove', 'rosters.confirmRemoval', row.stopped.key)} />}
       {row.renumbered && <RosterRenumbered renumbered={row.renumbered} busy={busy} onAnswer={(same) => act(same ? 'names same' : 'names new', () => Meteor.callAsync('rosters.confirmRenamed', row.connectionId, row.renumbered.key, same))} />}
+      {row.staffRenumbered && <RosterRenumbered staff renumbered={row.staffRenumbered} busy={busy} onAnswer={(same) => act(same ? 'names same' : 'names new', () => Meteor.callAsync('rosters.confirmRenamed', row.connectionId, row.staffRenumbered.key, same))} />}
+      {(row.staffAsks || []).map((one) => (
+        <SamePerson key={`staff ${one.staffId}`} note={sameStaffNote({ ...one, cloud: window.location.hostname === CLOUD_HOST })} labels={['Same person, new name', 'This is a new person']} mark={{ 'data-same-staff': one.staffId }} busy={Boolean(busy)}
+          onAnswer={(same) => act(`staff ${one.staffId}`, () => Meteor.callAsync('rosters.sameStaff', row.connectionId, one.staffId, same))} />
+      ))}
       {(row.asks || []).map((one) => (
         <SameStudent key={`${one.classId} ${one.studentId}`} now={one.now} was={one.was} studentId={one.studentId} where={one.name} busy={Boolean(busy)}
           onAnswer={(same) => act(`same ${one.studentId}`, () => Meteor.callAsync('classes.sameStudent', one.classId, one.studentId, same))} />
@@ -886,7 +898,7 @@ export default function Classes() {
   const [made, setMade] = useState(null)
   const [copied, setCopied] = useState(false)
   const [linked, setLinked] = useState(null) // { ok } or { problem }: linking a school after a school sign-in
-  const [toLink, setToLink] = useState('') // the school whose link waits for the person's yes
+  const [toLink, setToLink] = useState(null) // the school whose link waits for the person's yes
   const load = useCallback(async () => {
     try {
       setData(await Meteor.callAsync('classes.list', {}))
@@ -911,18 +923,18 @@ export default function Classes() {
   useEffect(() => {
     // a Clever or ClassLink sign-in not linked yet: asked first, by the school's name, then linked
     if (window.localStorage.getItem(LINK_KEY)) {
-      schoolLink('GET', loginToken()).then(({ school }) => (school ? setToLink(school) : window.localStorage.removeItem(LINK_KEY)), () => {})
+      schoolLink('GET', loginToken()).then(({ school, renamed }) => (school ? setToLink({ school, renamed }) : window.localStorage.removeItem(LINK_KEY)), () => {})
     }
     load()
   }, [load])
   const linkSchool = () => {
-    setToLink('')
+    setToLink(null)
     schoolLink('POST', loginToken())
       .then(() => { window.localStorage.removeItem(LINK_KEY); setLinked({ ok: true }) }, (error) => setLinked({ problem: error.message }))
       .finally(load)
   }
   const notNow = () => {
-    setToLink('')
+    setToLink(null)
     window.localStorage.removeItem(LINK_KEY)
     schoolLink('DELETE', loginToken()).catch(() => {})
   }
@@ -941,7 +953,8 @@ export default function Classes() {
       {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
       {toLink && (
         <Alert severity="info" sx={{ mb: 2 }} data-link-school="">
-          {linkQuestion(toLink)}
+          {linkQuestion(toLink.school)}
+          {toLink.renamed && <Typography variant="body2" sx={{ mt: 1 }}>{LINK_RENAMED}</Typography>}
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1.5 }}>
             <Button size="small" variant="contained" onClick={linkSchool}>Link my school</Button>
             <Button size="small" variant="outlined" onClick={notNow}>Not now</Button>

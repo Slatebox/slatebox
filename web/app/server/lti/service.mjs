@@ -209,6 +209,7 @@ export function createLtiService({ stores, io }) {
 
   /** The launched person goes in: their class and grade link kept, and a one-time ticket to sign in with. */
   async function enter(verified, platform, userId) {
+    io.accounts.launched?.(verified, platform, userId)
     const picking = verified.messageType === MESSAGE_TYPES.deepLinking
     const classId = verified.context ? await rememberClass(verified, platform, userId) : null
     if (verified.ags && verified.resourceLink) await rememberGradeLink(verified, platform, userId, classId)

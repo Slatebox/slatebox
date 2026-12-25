@@ -184,6 +184,15 @@ const readers = {
   }),
 }
 
+/** On a login token: its session came through the school's portal. */
+const SCHOOL_SESSION = 'school'
+/** A session from the school's portal: its token says so (via), so it can end without the person's others (endSchoolSessions). */
+async function schoolSession(userId) {
+  const stamped = { ...Accounts._generateStampedLoginToken(), via: SCHOOL_SESSION }
+  await Accounts._insertLoginToken(userId, stamped)
+  return { userId, stampedLoginToken: { token: stamped.token, when: stamped.when } }
+}
+
 export const rosters = createRosterService({
   stores,
   io: {
@@ -216,6 +225,7 @@ export const rosters = createRosterService({
     askedAgain: (orgId) => projectsCore.teamAskedAgain(orgId),
     adminAskedAgain: (orgId) => projectsCore.adminAskedAgain(orgId),
     endSessions: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } }),
+    endSchoolSessions: (userId) => Meteor.users.updateAsync({ _id: userId }, { $pull: { 'services.resume.loginTokens': { via: SCHOOL_SESSION } } }),
     createAccount,
     adminClaim: CONSTANTS.claims.admin._id,
     // a district roster is connected by a verified school admin or this server's administrator (service.mjs schoolAdmin)
@@ -268,7 +278,7 @@ Accounts.registerLoginHandler('slateboxClass', async function slateboxClass(opti
   const ask = options?.slateboxClass
   if (!ask || typeof ask !== 'object') return undefined
   const out = await classLogin(ask, addressOf(this))
-  return out?.refused ? { error: new Meteor.Error(out.refused.code, out.refused.message) } : out
+  return out?.refused ? { error: new Meteor.Error(out.refused.code, out.refused.message) } : out && ask.kind === 'ticket' ? schoolSession(out.userId) : out
 })
 
 // an archived student (left the class, a disconnected district) signs in no way at all
@@ -381,6 +391,11 @@ Meteor.methods({
     if (typeof connectionId !== 'string' || typeof key !== 'string' || typeof same !== 'boolean') throw new Meteor.Error('invalid-request', 'Name a school connection.')
     return rosters.confirmRenamed(await signedIn(this.userId), connectionId, key, same).catch(notDone)
   },
+  /** Whoever oversees a roster says whether a staff member whose school id came with another name is the same person. The app's page only. */
+  async 'rosters.sameStaff'(connectionId, staffId, same) {
+    if (typeof connectionId !== 'string' || typeof staffId !== 'string' || typeof same !== 'boolean') throw new Meteor.Error('invalid-request', 'Name a person.')
+    return rosters.sameStaff(await signedIn(this.userId), connectionId, staffId, same).catch(notDone)
+  },
   /** For this server's administrator: the districts Clever or ClassLink stopped listing many at once, waiting for them. */
   async 'rosters.missingDistricts'() {
     return rosters.missingDistricts(await signedIn(this.userId)).catch(notDone)
@@ -445,7 +460,10 @@ handlers.use(LINK_PATH, async (req, res, next) => {
     if (!userId) return answer(401, { error: 'Sign in first.' })
     if (req.method === 'DELETE') return answer(200, { school: null }, { done: true })
     const who = stateKey ? schoolSignIn.openLink(cookieOf(req, LINK_COOKIE)) : null
-    if (req.method === 'GET') return answer(200, { school: (who && (await rosters.schoolOf(who))?.name) || null })
+    if (req.method === 'GET') {
+      const school = who && (await rosters.schoolOf(who))
+      return answer(200, { school: school?.name || null, ...(school?.renamed && { renamed: true }) })
+    }
     if (!who) return answer(410, { error: 'The school sign-in expired. Open Slatebox from your school portal again.' }, { done: true })
     const out = await rosters.linkAccount({ userId }, who)
     return answer(200, { linked: true, role: out.role }, { done: true })

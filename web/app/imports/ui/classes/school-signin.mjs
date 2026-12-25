@@ -57,6 +57,8 @@ export const SIGNIN_PROBLEMS = Object.freeze({
   not_rostered: 'Your school has not added you to a class in Slatebox yet. Ask your teacher.',
   // (the words of a card and a class code: server/roster/service.mjs ASK_WHO)
   ask_teacher: 'Ask your teacher for help. They need to check your name on their Classes page before you can sign in.',
+  // (staff: service.mjs ASK_ADMIN)
+  ask_admin: 'Ask your school\'s admin for help. They need to check your name on their Classes page in Slatebox before you can sign in.',
   link_account: 'Sign in with your school address once, with the link we email you. Then open Classes and link your school.',
   code_used: 'This sign-in was already used. Open Slatebox from your school portal again.',
   classlink_no_roster_id: 'Your ClassLink account is not linked to your school roster yet. Ask your school\'s ClassLink admin to sync it, then try again.',
@@ -160,6 +162,28 @@ export const sameStudentNote = ({ now, was }) => ({
   fresh: `Gets a new, empty account. ${was}'s account closes. Its work is deleted after 30 days.`,
   sure: `Give ${now} a new, empty account? ${was}'s account closes. Its work is deleted after 30 days.`,
 })
+/** The same for staff, on the roster's card (own: about whoever reads it, so somebody else answers). */
+export const sameStaffNote = ({ now, was, own = false, cloud = true }) => (own
+  ? {
+      text: `${now} now has the school ID that you, ${was}, had. Is that you, under a new name? Then another admin of your school has to confirm it. ${cloud ? 'If there is none, ask Slatebox to confirm it: write to us from your school address.' : 'If there is none, whoever runs this Slatebox server can.'}`,
+      ...(cloud && { contact: 'Write to Slatebox' }),
+      fresh: 'You keep your account and slates. Your school portal no longer opens them, and your classes go to the teachers your roster names.',
+      sure: `Is ${now} a new person? Your account can't be opened with this school ID any more.`,
+    }
+  : {
+      text: `${now} now has the school ID that ${was} had. Are they the same person? Until you answer, ${was}'s account doesn't open from your school portal.`,
+      same: 'Keeps the account, with all its classes and slates.',
+      fresh: `Links or gets an account of their own. ${was} keeps their account and slates, and their classes go to the teachers your roster names.`,
+      sure: `Is ${now} a new person? ${was}'s account can't be opened with this school ID any more.`,
+    })
+/** ... and for a sync that came with other names for many of a school's staff. */
+export const renumberedStaffNote = ({ people = 0 }) => ({
+  title: `${howMany(people, 'staff member', 'staff members')} came with other names`,
+  text: 'Did your school give out new IDs? Until you answer, they can\'t sign in through your school. We changed nothing for them. If it was a mistake, correct your roster and sync again.',
+  sure: 'Are these all new people? Each links or gets an account of their own. The people from before keep their accounts and slates, and their classes go to the teachers your roster names.',
+})
+/** On the link question, when the school's list has this ID under another name than before. */
+export const LINK_RENAMED = 'Did you use Slatebox at this school under another name? Then don\'t link: ask your school\'s admin first, so you keep your account.'
 /** For whoever oversees a roster: a sync that came with other names for much of a class. Nothing of those students was changed. */
 export function renumberedNote({ people = 0, classCount = 0, classes = [] }) {
   const where = classCount === 1 ? ` in ${classes[0].name}` : classCount ? ` in ${classCount} classes` : ''

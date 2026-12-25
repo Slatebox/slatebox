@@ -39,7 +39,7 @@ import { AGE_BANDS, RosterError, RETENTION_DAYS, DAY_MS, ROSTER_LIMITS, SOURCES,
 import { mapRoster } from './mapper.mjs'
 import { createDepartedHolds, holderIdOf, overseesRow } from './departed.mjs'
 import { createHeldSlates } from './held-slates.mjs'
-import { NOT_WAITING, reconcile, usedByStudent, waitsForAnswer } from './reconcile.mjs'
+import { NOT_WAITING, nameBefore, reconcile, usedByStaff, usedByStudent, waitsForAnswer } from './reconcile.mjs'
 import { heldPlan, stopOf, tooMany, withHeld } from './stop.mjs'
 import { deletesAt, keepsDays, pastDue, rolloverDue, sweepDue, termCurrent, unsaid } from './retention.mjs'
 import { CLASS_ACCOUNT_FIELDS, CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from './class-account.mjs'
@@ -134,6 +134,10 @@ export const SAY_WHO = 'Say first whether this is the same student: the question
 /** To a teacher who asks for a card of a student whose new name waits for the school's admin (confirmRenamed). */
 export const CARD_WAITS = 'No new card yet: this student\'s name changed in your school\'s roster, and your school\'s admin has to confirm it first. A card they already have still works.'
 export const ASK_WHO = 'Ask your teacher for help. They need to check your name on their Classes page before you can sign in.'
+/** To staff whose school id was somebody else's before, or whose new name waits, until whoever oversees the roster says who they are (sameStaff, confirmRenamed). */
+export const ASK_ADMIN = 'Ask your school\'s admin for help. They need to check your name on their Classes page in Slatebox before you can sign in.'
+/** To whoever oversees a roster and is asked about on it: only somebody else can say it is still them. */
+export const NOT_YOURS = 'Another admin of your school, or Slatebox, has to confirm this: it is about your own account.'
 export const TEAMS_FULL = `Your school has a class for you, but you are in ${MAX_TEAMS} teams, the most one person can be in. Leave one, then sign in from your school portal again. The class also comes with your school's next sync.`
 const isId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
 
@@ -185,7 +189,7 @@ export function createRosterService({ stores, io }) {
     if (educationActive(user.education, now())) return true
     const mine = await identities.find({ userId: user._id, role: 'admin' }).toArray()
     for (const row of mine) {
-      if (!VENDOR_SOURCES.includes(row.source) || row.archivedAt || row.tombstone) continue
+      if (!VENDOR_SOURCES.includes(row.source) || row.archivedAt || row.tombstone || row.wasNamed) continue
       const connection = await connections.findOne({ _id: row.connectionId })
       if (connection && connection.status !== 'disconnected') return true
     }
@@ -216,7 +220,9 @@ export function createRosterService({ stores, io }) {
   async function unattended(connection) {
     if (connection.source === 'manual') return false
     const ids = [...new Set([connection.ownerUserId, ...(connection.adminUserIds || [])])].filter(Boolean)
-    for (const user of ids.length ? await users.find({ _id: { $in: ids } }, { projection: { _id: 1 } }).toArray() : []) if (!(await departed.leftRoster(user._id, connection))) return false
+    // (whoever is asked about themselves answers nothing)
+    const asked = new Set((ids.length ? await identities.find({ connectionId: connection._id, userId: { $in: ids }, role: { $ne: 'student' }, wasNamed: { $exists: true }, archivedAt: null }).toArray() : []).map((row) => row.userId))
+    for (const user of ids.length ? await users.find({ _id: { $in: ids } }, { projection: { _id: 1 } }).toArray() : []) if (!asked.has(user._id) && !(await departed.leftRoster(user._id, connection))) return false
     return true
   }
 
@@ -532,6 +538,14 @@ export function createRosterService({ stores, io }) {
     return [...there.values()]
   }
 
+  /**
+   * A staff row nobody has used that takes another person's name starts without an account: whoever has the id now links or gets
+   * one of their own at their first sign-in. The one the roster made for the person from before stays theirs.
+   */
+  async function startsNew(rowId) {
+    await identities.updateOne({ _id: rowId, role: { $ne: 'student' }, userId: { $ne: null }, ...NEVER_USED, ...NOT_WAITING }, { $set: { userId: null, createdByRoster: false }, $unset: { newAccountId: '', placed: '' } })
+  }
+
   async function applyPeople(connection, plan, mapped, runAt, { whole = true, gone = null } = {}) {
     const byExternal = new Map(mapped.people.map((p) => [p.externalId, p]))
     await inGroups(plan.people.create, async (person) => {
@@ -542,12 +556,15 @@ export function createRosterService({ stores, io }) {
         userId: null, createdByRoster: false, lastSeenSyncAt: runAt, createdAt: runAt,
       })
     })
-    for (const { externalId, first, last } of plan.people.renumbered || []) {
+    for (const { externalId, ...name } of plan.people.renumbered || []) {
       const row = await identities.findOne({ connectionId: connection._id, externalId })
-      if (row) await identities.updateOne({ _id: row._id }, { $set: { renamed: { first, last, at: row.renamed?.at || runAt } } })
+      if (row) await identities.updateOne({ _id: row._id }, { $set: { renamed: { ...name, at: row.renamed?.at || runAt } } })
     }
     // the name from before goes on the row before the new one does, so a sync that stops here asks all the same
-    for (const row of (await userIdsOf(connection, plan.people.ask)).values()) await identities.updateOne({ _id: row._id, wasNamed: { $exists: false } }, { $set: { wasNamed: { first: row.first, last: row.last, at: runAt } } })
+    for (const row of (await userIdsOf(connection, plan.people.ask)).values()) {
+      const { matchedCount } = await identities.updateOne({ _id: row._id, wasNamed: { $exists: false } }, { $set: { wasNamed: nameBefore(row, runAt) } })
+      if (matchedCount && row.role !== 'student') await io.endSchoolSessions?.(row.userId)
+    }
     const unused = new Set(plan.people.unusedCards || [])
     for (const { externalId, set } of plan.people.update) {
       const who = { connectionId: connection._id, externalId }
@@ -556,9 +573,11 @@ export function createRosterService({ stores, io }) {
       const changed = unused.has(externalId) && await endUnusedCards(who, set)
       if (!changed) {
         const used = unused.has(externalId) && await identities.findOne(who)
-        await identities.updateOne(who, { $set: { ...set, ...(used && !used.wasNamed && { wasNamed: { first: used.first, last: used.last, at: runAt } }) } })
+        await identities.updateOne(who, { $set: { ...set, ...(used && !used.wasNamed && { wasNamed: nameBefore(used, runAt) }) } })
+        if (used && !used.wasNamed && used.role !== 'student') await io.endSchoolSessions?.(used.userId)
       }
       const row = await identities.findOne({ connectionId: connection._id, externalId })
+      if (changed) await startsNew(row._id)
       if (row?.userId && !row.wasNamed && row.role === 'student' && (set.first !== undefined || set.last !== undefined || set.ageBand !== undefined)) {
         await updateStudentAccount(row, { $set: { 'profile.firstName': row.first, 'profile.lastName': row.last, 'classroom.ageBand': row.ageBand } })
       }
@@ -579,7 +598,7 @@ export function createRosterService({ stores, io }) {
     await askAgainOf(connection, plan.people.archive)
     await endKeptShares(connection, plan.people.archive)
     await settleAccounts(connection)
-    for (const row of (await userIdsOf(connection, plan.people.same)).values()) await keepStudent(connection, row)
+    for (const row of (await userIdsOf(connection, plan.people.same)).values()) await (row.role === 'student' ? keepStudent : keepStaff)(connection, row)
     // (last: one that stops before this still says whose names waited)
     for (const row of (await userIdsOf(connection, plan.people.asNamed)).values()) await identities.updateOne({ _id: row._id }, { ...(!row.archivedAt && { $set: { moving: true } }), $unset: { renamed: '' } })
     if (plan.people.asNamed?.length) await settleAccounts(connection)
@@ -647,6 +666,10 @@ export function createRosterService({ stores, io }) {
 
   /** The places in classes a student was not given while their row waited for an answer (placesWait); a place they have, or lost by hand, stays as it is. */
   async function seatWaited(connection, row) {
+    if (row.role !== 'student') {
+      for (const one of await classes.find({ _id: { $in: row.placesWait }, coTeacherIds: row.externalId, archivedAt: null, projectId: { $ne: null } }).toArray()) if (await projectStands(one)) await seatPeople(connection, one, { coteachers: { add: [row.externalId], remove: [] } })
+      return
+    }
     for (const one of await classes.find({ _id: { $in: row.placesWait }, studentIds: row.externalId, archivedAt: null, projectId: { $ne: null } }).toArray()) {
       if (!(await projectStands(one))) continue
       // a class that went to another teacher meanwhile: the place in it stayed as it was, and its new team is still to join
@@ -785,6 +808,7 @@ export function createRosterService({ stores, io }) {
       const identity = people.get(externalId)
       if (!identity || identity.archivedAt) continue
       const userId = await accountOf(connection, identity)
+      if (!userId && waitsForAnswer(identity)) await identities.updateOne({ _id: identity._id }, { $addToSet: { placesWait: row._id } })
       if (!userId || userId === row.teacherUserId) continue
       if (!(await joinTeam(userId, row.orgId, 'coteacher', { byRoster: true }))) {
         if (await teamsAreFull(userId)) await markTeamsFull(connection, externalId)
@@ -1771,7 +1795,7 @@ export function createRosterService({ stores, io }) {
     for (const row of rows) {
       const last = (await runs.find({ connectionId: row._id }).toArray()).sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0]
       const full = await identities.find({ connectionId: row._id, teamsFull: true }).toArray()
-      out.push({ ...connectionView(row, last), ...(full.length && { teachersFull: full.map((p) => [p.first, p.last].filter(Boolean).join(' ')) }), ...(await goneView(row)), ...(await heldView(row)), ...(await namesView(row)) })
+      out.push({ ...connectionView(row, last), ...(full.length && { teachersFull: full.map((p) => [p.first, p.last].filter(Boolean).join(' ')) }), ...(await goneView(row)), ...(await heldView(row)), ...(await namesView(row, principal.userId)) })
     }
     return { connections: out }
   }
@@ -1783,7 +1807,7 @@ export function createRosterService({ stores, io }) {
     for (const row of await connections.find({ source: { $ne: 'manual' }, status: { $ne: 'deleted' } }).toArray()) {
       if ((await oversees(row, principal.userId)) || !(await unattended(row))) continue
       const view = { ...connectionView(row, null), ...(await goneView(row)), ...(await heldView(row)), ...(await namesView(row)) }
-      if (view.stopped || view.waiting || view.unattendedClasses || view.renumbered || view.asks) out.push(view)
+      if (view.stopped || view.waiting || view.unattendedClasses || view.renumbered || view.asks || view.staffRenumbered || view.staffAsks) out.push(view)
     }
     return out
   }
@@ -2097,7 +2121,7 @@ export function createRosterService({ stores, io }) {
       })),
       studentCount: (row.studentIds || []).length,
       // how many wait for whoever oversees the roster to say who they are (confirmRenamed)
-      ...(!row.archivedAt && [...people.values()].some((p) => p.renamed && !p.tombstone) && { namesWait: [...people.values()].filter((p) => p.renamed && !p.tombstone).length }),
+      ...(!row.archivedAt && [...people.values()].some((p) => p.renamed && p.role === 'student' && !p.tombstone) && { namesWait: [...people.values()].filter((p) => p.renamed && p.role === 'student' && !p.tombstone).length }),
       // for whoever printed new cards here that nobody has said printed yet: the question stays until it is answered
       ...openPrintsOf(row, [...people.values()].filter((p) => !p.tombstone && !p.archivedAt), viewerId),
       // for its teacher: the cards still out from before the class came to them
@@ -2425,13 +2449,82 @@ export function createRosterService({ stores, io }) {
     await settleTeams(connection._id, { only: [row.userId], byHand: true })
   }
 
+  /** Staff with this id are who the account was linked by: it opens for them again. */
+  async function keepStaff(connection, row) {
+    await identities.deleteOne({ _id: leftRowId(row) })
+    await identities.updateOne({ _id: row._id, wasNamed: { $exists: true } }, { $set: { moving: true }, $unset: { wasNamed: '' } })
+    await settleAccounts(connection)
+  }
+
+  /**
+   * The school gave a staff id to a new person: they start without an account, or with the one they linked (to). The one from
+   * before moves to a row of its own, as someone who left the roster: their account, and every slate in it, stays theirs, and
+   * their classes wait for the teacher the roster names, as after any leave (handOverClasses). → whether it was done
+   */
+  async function newStaff(connection, row, { to = null } = {}) {
+    if (row.takenFrom) await finishTakeOver(connection, row)
+    for (const one of await classes.find({ connectionId: connection._id, coTeacherIds: row.externalId, archivedAt: null, projectId: { $ne: null } }).toArray()) {
+      await identities.updateOne({ _id: row._id }, { $addToSet: { placesWait: one._id } })
+      if (row.userId !== one.teacherUserId && await projectStands(one)) await seatPeople(connection, one, { coteachers: { add: [], remove: [row.externalId] } })
+    }
+    await forgetRoles(connection, row.externalId)
+    const left = leftRowId(row)
+    if (!(await identities.findOne({ _id: left }))) {
+      await identities.insertOne({
+        _id: left, connectionId: connection._id, ...identityKey(connection, `left:${left}`), role: row.role, first: row.wasNamed.first, last: row.wasNamed.last,
+        email: row.wasNamed.email || null, grade: null, ageBand: row.ageBand, schoolIds: row.schoolIds || [], userId: row.userId, createdByRoster: row.createdByRoster === true,
+        ...(row.linkedAt && { linkedAt: row.linkedAt }), ...(row.sharesIn && { sharesIn: row.sharesIn }), claimedAt: row.claimedAt || null, createdAt: at(), archivedAt: at(), gone: { at: at(), by: 'person' }, moving: true, wasIn: [],
+      })
+    }
+    await endKeptShares(connection, [`left:${left}`])
+    const { matchedCount } = await identities.updateOne({ _id: row._id, userId: row.userId, first: row.first ?? null, last: row.last ?? null, wasNamed: { $exists: true } }, {
+      $set: { userId: to, claimedAt: null, createdByRoster: false, ...(to && { linkedAt: at() }) },
+      $unset: { wasNamed: '', sharesIn: '', moving: '', placesWait: '', placed: '', teamsFull: '', newAccountId: '', ...(!to && { linkedAt: '' }) },
+    })
+    if (!matchedCount) return false
+    await connections.updateOne({ _id: connection._id }, { $pull: { adminUserIds: row.userId } })
+    await askAgainOf(connection, [`left:${left}`])
+    await io.endSchoolSessions?.(row.userId)
+    await settleAccounts(connection)
+    await settleTeams(connection._id, { only: [row.userId], byHand: true })
+    return true
+  }
+
+  /** Whether the account behind a staff row is one that was taken off it: the school gave the id to somebody else (newStaff). */
+  const takenOff = async (row, userId) => Boolean(await identities.findOne({ _id: leftRowId({ _id: row._id, userId }) }, { projection: { _id: 1 } }))
+
+  /** Whoever oversees a roster says whether a staff member whose id came with another name (reconcile.mjs ask) is the same person. */
+  async function sameStaff(principal, connectionId, staffId, same) {
+    await person(principal)
+    const found = await connectionFor(principal, connectionId, { toAnswer: true })
+    if (typeof same !== 'boolean') refuse(400, 'invalid_request', 'Say whether this is the same person.')
+    return oneAtATime(found, async (connection) => {
+      if (connection.status === 'disconnected') refuse(409, 'disconnected', 'This school connection is disconnected.')
+      const identity = await identities.findOne({ connectionId: connection._id, externalId: staffId, role: { $ne: 'student' } })
+      // (answered already, by another admin or by the person who linked their own account)
+      if (identity?.wasNamed && !identity.archivedAt && !identity.tombstone) {
+        // (that it is a new person, whoever it is about may say too: it only closes)
+        if (same && identity.userId === principal.userId) refuse(403, 'not_yours', NOT_YOURS)
+        await (same ? keepStaff(connection, identity) : newStaff(connection, identity))
+        await record({ action: 'roster.staffConfirmed', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count: 1, same } })
+      }
+      const now = await connections.findOne({ _id: connection._id })
+      return { ...connectionView(now, null), ...(await namesView(now, principal.userId)) }
+    }, { waitMs: SIGN_IN_WAIT_MS })
+  }
+
   const renamedRows = async (connection) => (await identities.find({ connectionId: connection._id, renamed: { $exists: true } }).toArray()).filter((row) => !row.tombstone).sort((a, b) => (a.externalId < b.externalId ? -1 : 1))
-  const renamedKey = (rows) => hashOf(io.codeKey, 'renamed', JSON.stringify(rows.map((row) => [row.externalId, row.renamed.first, row.renamed.last])))
-  /** For whoever oversees the roster: the students whose names a sync would have changed many at once, by class, and those it asks about one by one. */
-  async function namesView(connection) {
+  const renamedKey = (rows) => hashOf(io.codeKey, 'renamed', JSON.stringify(rows.map((row) => [row.externalId, row.renamed.first, row.renamed.last, ...(row.renamed.email ? [row.renamed.email] : [])])))
+  const fullName = (one) => [one.first, one.last].filter(Boolean).join(' ')
+  /** For whoever oversees the roster: the people whose names a sync would have changed many at once, students by class, and those it asks about one by one. */
+  async function namesView(connection, viewerId = null) {
     if (connection.status === 'disconnected') return {}
-    const [rows, asked] = [await renamedRows(connection), await identities.find({ connectionId: connection._id, wasNamed: { $exists: true } }).toArray()]
-    if (!rows.length && !asked.length) return {}
+    const [renamed, waitingRows] = [await renamedRows(connection), await identities.find({ connectionId: connection._id, wasNamed: { $exists: true } }).toArray()]
+    if (!renamed.length && !waitingRows.length) return {}
+    const [rows, asked] = [renamed, waitingRows].map((list) => list.filter((row) => row.role === 'student'))
+    const staff = renamed.filter((row) => row.role !== 'student')
+    const staffAsks = waitingRows.filter((row) => row.role !== 'student' && !row.archivedAt && !row.tombstone)
+      .map((row) => ({ staffId: row.externalId, now: fullName(row), was: fullName(row.wasNamed), ...(row.userId === viewerId && { own: true }) }))
     const list = await classes.find({ connectionId: connection._id, archivedAt: null }).toArray()
     const waiting = new Set(rows.map((row) => row.externalId))
     const inClasses = list.map((cls) => ({ name: cls.name, people: (cls.studentIds || []).filter((id) => waiting.has(id)).length })).filter((one) => one.people).sort((a, b) => b.people - a.people)
@@ -2442,12 +2535,14 @@ export function createRosterService({ stores, io }) {
     return {
       ...(rows.length && { renumbered: { key: renamedKey(rows), people: rows.length, classCount: inClasses.length, classes: inClasses.slice(0, STOPPED_SHOWN) } }),
       ...(asks.length && { asks }),
+      ...(staff.length && { staffRenumbered: { key: renamedKey(staff), people: staff.length } }),
+      ...(staffAsks.length && { staffAsks }),
     }
   }
 
   /**
-   * Whoever oversees the roster says whether the students of a sync that changed many names are the same ones (their new
-   * names are taken) or new ones (each gets an account of their own). What the school lists of them comes with the next sync.
+   * Whoever oversees the roster says whether the students, or the staff (key says which), of a sync that changed many names are
+   * the same people (their new names are taken) or new ones (each gets an account of their own). What the school lists of them comes with the next sync.
    * One by one: an answer that stops half way leaves the rest to be asked about again.
    */
   async function confirmRenamed(principal, connectionId, key, same) {
@@ -2456,27 +2551,33 @@ export function createRosterService({ stores, io }) {
     if (typeof same !== 'boolean') refuse(400, 'invalid_request', 'Say whether they are the same students.')
     return oneAtATime(found, async (connection) => {
       if (connection.status === 'disconnected') refuse(409, 'disconnected', 'This school connection is disconnected.')
-      const rows = await renamedRows(connection)
-      if (!rows.length) refuse(409, 'nothing_waits', 'Nothing waits for you here any more.')
-      if (renamedKey(rows) !== key) refuse(409, 'roster_changed', ROSTER_CHANGED)
+      const all = await renamedRows(connection)
+      if (!all.length) refuse(409, 'nothing_waits', 'Nothing waits for you here any more.')
+      const rows = [true, false].map((student) => all.filter((row) => (row.role === 'student') === student)).find((list) => list.length && renamedKey(list) === key)
+      if (!rows) refuse(409, 'roster_changed', ROSTER_CHANGED)
+      const staff = rows[0].role !== 'student'
       for (const row of rows) {
-        const { first, last } = row.renamed
+        const { at: _at, ...name } = row.renamed
+        const { first, last } = name
         // (new students, and nobody signed in as this one: their card goes first, so nobody does from here on)
-        const unusedNow = !same && !usedByStudent(row) && await endUnusedCards({ _id: row._id })
-        if (same || unusedNow) {
+        const unusedNow = !same && !usedByStudent(row) && !usedByStaff(row) && await endUnusedCards({ _id: row._id })
+        // (for themselves nobody says it is still them: that one is asked about apart, NOT_YOURS)
+        const own = same && staff && usedByStaff(row) && row.userId === principal.userId
+        if ((same && !own) || unusedNow) {
           if (row.userId) await updateStudentAccount(row, { $set: { 'profile.firstName': first, 'profile.lastName': last } })
-          await identities.updateOne({ _id: row._id }, { $set: { first, last, ...(!row.archivedAt && { moving: true }) }, $unset: { renamed: '' } })
+          await identities.updateOne({ _id: row._id }, { $set: { ...name, ...(!row.archivedAt && { moving: true }) }, $unset: { renamed: '' } })
+          if (unusedNow) await startsNew(row._id)
           continue
         }
         // stopped after this write, the student is one their teacher is asked about (sameStudent)
-        const wasNamed = { first: row.first, last: row.last, at: at() }
-        await identities.updateOne({ _id: row._id }, { $set: { first, last, wasNamed }, $unset: { renamed: '' } })
-        await newStudent(connection, await identities.findOne({ _id: row._id }))
+        await identities.updateOne({ _id: row._id }, { $set: { ...name, wasNamed: nameBefore(row, at()) }, $unset: { renamed: '' } })
+        if (own) continue
+        await (staff ? newStaff : newStudent)(connection, await identities.findOne({ _id: row._id }))
       }
       await settleAccounts(connection)
-      await record({ action: 'roster.studentsConfirmed', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count: rows.length, same } })
+      await record({ action: staff ? 'roster.staffConfirmed' : 'roster.studentsConfirmed', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count: rows.length, same } })
       const now = await connections.findOne({ _id: connection._id })
-      return { ...connectionView(now, null), ...(await namesView(now)) }
+      return { ...connectionView(now, null), ...(await namesView(now, principal.userId)) }
     })
   }
 
@@ -2737,11 +2838,17 @@ export function createRosterService({ stores, io }) {
     return addresses.length > 0 && (addresses.some((e) => e.verified === true) || (io.sendsMail ? io.sendsMail() : true))
   }
 
+  /** Whether staff who wait for an answer may link an account of their own meanwhile: the school's address is a new one, which only they can confirm. */
+  const linksOwn = (row) => row.role !== 'student' && Boolean(row.wasNamed) && !row.renamed && !row.archivedAt && Boolean(row.email) && row.email.toLowerCase() !== String(row.wasNamed.email || '').toLowerCase()
+
+  /** Whether that address can be confirmed here: by a mail this server sends, or an account that has it confirmed already. */
+  const confirmable = async (address) => !io.sendsMail || Boolean(io.sendsMail()) || Boolean(await users.findOne({ emails: { $elemMatch: { address, verified: true } } }, { projection: { _id: 1 } }))
+
   /** The roster row a school sign-in is for, when there is something to link: never a student account the roster made, nor a student with no account yet. */
   async function linkable(who) {
     const connection = await connections.findOne({ source: who?.source, districtId: who?.districtId, status: { $ne: 'disconnected' } })
     const identity = connection && await identities.findOne({ connectionId: connection._id, externalId: who.externalId })
-    if (!identity || identity.archivedAt || identity.tombstone || waitsForAnswer(identity)) return null
+    if (!identity || identity.archivedAt || identity.tombstone || (waitsForAnswer(identity) && !linksOwn(identity))) return null
     const account = identity.userId ? await portalAccount(identity.userId) : null
     // gone: the account the row was linked to was deleted, so its person may link another
     const gone = Boolean(identity.userId) && !account
@@ -2752,7 +2859,7 @@ export function createRosterService({ stores, io }) {
   /** The name of the school a link hand-off is for, for the question the person answers; null when there is nothing to link. */
   async function schoolOf(who) {
     const found = await linkable(who)
-    return found && { name: titleOf(found.connection.name) || 'Your school' }
+    return found && { name: titleOf(found.connection.name) || 'Your school', ...(found.identity.wasNamed && { renamed: true }) }
   }
 
   /** At a sign-in from the school portal: the person's classes that waited for them are made, and those that go to them come. */
@@ -2775,7 +2882,10 @@ export function createRosterService({ stores, io }) {
       if (who.types.includes('student')) refuse(403, 'not_rostered', 'Your school has not added you to a class in Slatebox yet. Ask your teacher.')
       refuse(403, 'district_not_connected', 'Your district has not connected its rosters to Slatebox yet. Send your IT team the note on this page.')
     }
-    if (waitsForAnswer(identity)) refuse(403, 'ask_teacher', ASK_WHO)
+    const staff = identity.role !== 'student'
+    const [askCode, askWords] = staff ? ['ask_admin', ASK_ADMIN] : ['ask_teacher', ASK_WHO]
+    if (linksOwn(identity) && (await confirmable(identity.email))) refuse(409, 'link_account', CONFIRM_ADDRESS)
+    if (waitsForAnswer(identity)) refuse(403, askCode, askWords)
     let userId = identity.userId
     if (!userId) {
       userId = await accountOf(connection, { ...identity, email: identity.role === 'student' ? null : identity.email })
@@ -2786,16 +2896,15 @@ export function createRosterService({ stores, io }) {
     // a student's account that is gone: nothing to link, and their teacher's new card makes another (cards)
     if (!account && identity.role === 'student' && !identity.linkedAt) refuse(403, 'account_gone', ACCOUNT_GONE)
     if (row?.userId !== userId || !portalOpens(row, account)) refuse(409, 'link_account', CONFIRM_ADDRESS)
-    // a student's first sign-in counts only while the row is as it was read, as with a card (signInWithCard)
+    // a first sign-in counts only while the row is as it was read, as with a card (signInWithCard)
     if (!identity.claimedAt) {
-      const student = identity.role === 'student'
-      const asRead = student ? { first: identity.first ?? null, last: identity.last ?? null, ...NOT_WAITING } : {}
-      const { matchedCount } = await identities.updateOne({ _id: identity._id, ...asRead }, { $set: { claimedAt: at() } })
-      if (student && matchedCount !== 1) {
+      const { matchedCount } = await identities.updateOne({ _id: identity._id, first: identity.first ?? null, last: identity.last ?? null, ...NOT_WAITING }, { $set: { claimedAt: at() } })
+      if (matchedCount !== 1) {
+        if (staff) await startsNew(identity._id)
         // (an account made meanwhile goes by the name the row has now)
         const changed = await identities.findOne({ _id: identity._id })
         if (changed && !waitsForAnswer(changed)) await updateStudentAccount(changed, { $set: { 'profile.firstName': changed.first, 'profile.lastName': changed.last } })
-        refuse(403, 'ask_teacher', ASK_WHO)
+        refuse(403, askCode, askWords)
       }
     }
     // only someone with a class to make or to move waits for a sync that is running: never a student, nor anyone else
@@ -2823,10 +2932,11 @@ export function createRosterService({ stores, io }) {
     const found = await linkable(who)
     if (!found) refuse(404, 'not_found', 'There is no school roster to link.')
     const { connection, identity, account, gone } = found
+    if (await takenOff(identity, user._id) || (identity.wasNamed && identity.userId === user._id)) refuse(403, 'ask_admin', ASK_ADMIN)
     const other = Boolean(identity.userId) && identity.userId !== user._id
     const own = identity.userId === user._id
     // a student's account (the roster now lists them as staff) is never left behind
-    if (other && !gone && (identity.linkedAt || identity.role === 'student' || classAccount(account))) refuse(409, 'linked', 'Another account is already linked to this roster.')
+    if (other && !gone && !identity.wasNamed && (identity.linkedAt || identity.role === 'student' || classAccount(account))) refuse(409, 'linked', 'Another account is already linked to this roster.')
     const emails = (user.emails || []).filter((e) => e?.address)
     // the account the row already has: any confirmed address of it will do, whatever address the roster gives now. Another
     // one must hold the roster's school address: a hand-off opened by anyone else links nothing
@@ -2834,10 +2944,20 @@ export function createRosterService({ stores, io }) {
     const held = own || identity.role === 'student' ? emails.find((e) => e.verified === true) || school || emails[0] : school
     if (!held) refuse(403, 'wrong_account', 'Sign in to the Slatebox account that uses your school address, then try again.')
     if (held.verified !== true) refuse(403, 'confirm_address', 'Confirm your address first: sign out, then sign in with the link we email you.')
+    // somebody else's id before: theirs from here on, and the account from before is nobody's to take over
+    if (identity.wasNamed) {
+      const done = await oneAtATime(connection, async (current) => {
+        const row = await identities.findOne({ _id: identity._id })
+        return Boolean(row?.wasNamed) && linksOwn(row) && row.userId === identity.userId && row.email === identity.email && newStaff(current, row, { to: user._id })
+      }, { waitMs: SIGN_IN_WAIT_MS })
+      if (!done) refuse(403, 'ask_admin', ASK_ADMIN)
+      await record({ action: 'roster.linked', actor: { kind: 'person', userId: user._id }, target: { type: 'connection', id: connection._id, name: connection.name || 'School roster' }, details: { source: connection.source } })
+      return signInRostered(who)
+    }
     const taken = other ? { takenFrom: identity.userId } : null
     const moving = taken ? await classes.countDocuments({ connectionId: connection._id, teacherUserId: identity.userId }) : 0
-    // only while the row is as it was read: two people never link it at once
-    const { matchedCount } = await identities.updateOne({ _id: identity._id, userId: identity.userId || null, linkedAt: identity.linkedAt || null }, { $set: { userId: user._id, linkedAt: at(), createdByRoster: false, ...taken } })
+    // only while the row is as it was read: two people never link it at once, nor one a row that went to another
+    const { matchedCount } = await identities.updateOne({ _id: identity._id, first: identity.first ?? null, last: identity.last ?? null, ...NOT_WAITING, userId: identity.userId || null, linkedAt: identity.linkedAt || null }, { $set: { userId: user._id, linkedAt: at(), createdByRoster: false, ...taken } })
     if (!matchedCount) refuse(409, 'linked', 'Another account is already linked to this roster.')
     await record({ action: 'roster.linked', actor: { kind: 'person', userId: user._id }, target: { type: 'connection', id: connection._id, name: connection.name || 'School roster' }, details: { source: connection.source, ...(taken && { mode: 'replaced', count: moving }) } })
     return signInRostered(who)
@@ -3104,7 +3224,7 @@ export function createRosterService({ stores, io }) {
 
   return Object.freeze({
     run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
-    createClass, readPhoto, listClasses, closeMoved, sameStudent, confirmRenamed, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
+    createClass, readPhoto, listClasses, closeMoved, sameStudent, sameStaff, confirmRenamed, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, cardName, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),

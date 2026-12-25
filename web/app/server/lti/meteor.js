@@ -31,7 +31,7 @@ import { audit } from '../audit/recorder.mjs'
 import { confirmAddress } from '../confirm-address/host.mjs'
 import { MARK_CLASSES_TEAM } from '../teams/classes-team.mjs'
 import { createLtiService } from './service.mjs'
-import { ltiAccountFields, ltiAccountKey } from './accounts.mjs'
+import { ltiAccountFields, ltiAccountKey, ltiNameUpdate } from './accounts.mjs'
 import { createFirstAccounts, isDuplicate } from './first-account.mjs'
 import { LTI_LIMIT, createRoutes } from './routes.mjs'
 import { createClassroomSeam, createContentSeam, createScoreSeam } from './seams.mjs'
@@ -149,6 +149,12 @@ async function startAnew(launch, platform) {
   return found?._id || makeAccount(launch, platform)
 }
 
+/** Keeps the name this launch gave (accounts.mjs ltiNameUpdate). A launch never waits on it, nor fails with it. */
+function launched(launch, platform, userId) {
+  const update = ltiNameUpdate(platform, launch)
+  if (update) Meteor.users.rawCollection().updateOne({ _id: userId, 'services.lti.ids': ltiAccountKey(platform, launch) }, update).catch((error) => log(`the name of a launch was not kept: ${error?.message}`))
+}
+
 const firstAccount = createFirstAccounts({
   rows: LtiFirstLaunches.rawCollection(),
   find: async (key) => (await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { _id: 1 } }))?._id || null,
@@ -215,7 +221,7 @@ export const ltiService = createLtiService({
     origin,
     allowHttp,
     audit: (entry) => audit.record(entry),
-    accounts: { forLaunch, rejoin, startAnew },
+    accounts: { forLaunch, rejoin, startAnew, launched },
     classroom: ltiClassroom,
     scores: ltiScores,
     content: ltiContent,

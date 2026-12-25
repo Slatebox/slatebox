@@ -178,6 +178,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'class.copiedForward': { group: 'classes', text: 'copied {count} slates from {from} into {target}' },
   'roster.connected': { group: 'classes', text: 'connected the school roster {target}' },
   'roster.studentsConfirmed': { group: 'classes', text: 'said who the renamed students of {target} are' },
+  'roster.staffConfirmed': { group: 'classes', text: 'said who the renamed staff of {target} are' },
   'roster.synced': { group: 'classes', text: 'synced the school roster {target}' },
   'roster.disconnected': { group: 'classes', text: 'disconnected the school roster {target}' },
   'roster.policyChanged': { group: 'classes', text: 'changed the classroom policy of {target}' },

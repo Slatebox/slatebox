@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test, { after, before } from 'node:test'
 import { createPrivateRemoval } from '../web/app/server/account-data/private-rows.mjs'
+import { ltiNameUpdate } from '../web/app/server/lti/accounts.mjs'
 import { createFirstAccounts, idTaken, ROW_MS } from '../web/app/server/lti/first-account.mjs'
 import { createAccountMaker } from '../web/app/server/roster/make-account.mjs'
 import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
@@ -142,4 +143,17 @@ test('what the database says of a taken _id, and of another field', { skip }, as
   assert.deepEqual([idTaken(id), idTaken(name), idTaken(new Error('no connection')), idTaken(null)], [true, false, false, false])
   // without the driver's keyPattern, by its words
   assert.deepEqual([idTaken({ code: 11000, message: id.message }), idTaken({ code: 11000, message: name.message })], [true, false])
+})
+
+test('the name of the last launch is kept beside each id of the account, as it was written', { skip }, async (t) => {
+  const { users } = world(t)
+  await users.insertOne({ _id: 'ada', profile: { firstName: 'Mine' }, services: { lti: { ids: ['p1|7', 'p2|9'] }, resume: { loginTokens: [] } } })
+  const launch = (platform, sub, user, at) => { const update = ltiNameUpdate({ _id: platform }, { user: { sub, ...user } }, at); return update && users.updateOne({ _id: 'ada' }, update) }
+  await launch('p1', '7', { givenName: 'Ada', familyName: 'Okafor' }, 1000)
+  await launch('p2', '9', { name: 'Ada B. Okafor' }, 2000)
+  await launch('p1', '7', { givenName: '$profile', familyName: '$$ROOT' }, 3000)
+  assert.equal(await launch('p1', '7', {}, 4000), null, 'no name sent: the one before stays')
+  const ada = await users.findOne({ _id: 'ada' })
+  assert.deepEqual(ada.services.lti.names, [{ id: 'p2|9', first: 'Ada', last: 'B. Okafor', at: new Date(2000) }, { id: 'p1|7', first: '$profile', last: '$$ROOT', at: new Date(3000) }])
+  assert.deepEqual([ada.profile.firstName, ada.services.lti.ids, ada.services.resume.loginTokens], ['Mine', ['p1|7', 'p2|9'], []])
 })

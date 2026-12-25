@@ -17,4 +17,16 @@ export function ltiAccountFields(platform, launch, now = Date.now()) {
   }
 }
 
+/**
+ * The name a launch gave, kept beside the person's id on the account (services.lti.names): the last one of each id, never shown
+ * and gone with the account. An update pipeline, or null when the LMS sent no name.
+ */
+export function ltiNameUpdate(platform, launch, now = Date.now()) {
+  const { firstName: first, lastName: last } = ltiAccountFields(platform, launch).profile
+  if (!first && !last) return null
+  const id = ltiAccountKey(platform, launch)
+  const others = { $filter: { input: { $ifNull: ['$services.lti.names', []] }, cond: { $ne: ['$$this.id', { $literal: id }] } } }
+  return [{ $set: { 'services.lti.names': { $concatArrays: [others, [{ $literal: { id, first, last, at: new Date(now) } }]] } } }]
+}
+
 export const ltiAccountKey = (platform, launch) => `${platform._id}|${launch.user.sub}`

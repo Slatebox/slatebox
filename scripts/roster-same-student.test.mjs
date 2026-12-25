@@ -349,7 +349,7 @@ const ASKS = {
 /** The others: for a class's teacher or whoever oversees the roster, and the roster's own work. They sign no student in. */
 const NO_WAY_IN = [
   'run', 'connectOneRoster', 'importCsv', 'syncNow', 'status', 'disconnect', 'setPolicy', 'setSchoolBand', 'studentsOf', 'deleteStudent', 'exportAll', 'deletionConfirmation',
-  'createClass', 'readPhoto', 'closeMoved', 'sameStudent', 'confirmRenamed', 'cardsPrinted', 'cardsNotPrinted', 'cardsSafe', 'confirmRemoval', 'confirmGone', 'putBack', 'unattendedRosters',
+  'createClass', 'readPhoto', 'closeMoved', 'sameStudent', 'sameStaff', 'confirmRenamed', 'cardsPrinted', 'cardsNotPrinted', 'cardsSafe', 'confirmRemoval', 'confirmGone', 'putBack', 'unattendedRosters',
   'missingDistricts', 'confirmDistricts', 'rotateCode', 'addStudents', 'removeStudent', 'setGroupWork', 'copyForward', 'lookupCode', 'upsertVendorDistrict', 'vendorDropped', 'dueForSync',
   'sweep', 'teacherTeam', 'classView',
 ]

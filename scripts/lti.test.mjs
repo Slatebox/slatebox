@@ -12,7 +12,7 @@ import { createRoutes, stateCookie } from '../web/app/server/lti/routes.mjs'
 import { classRoleOf, CLAIMS, SCOPES } from '../web/app/server/lti/claims.mjs'
 import { createClassroomSeam, createContentSeam, createScoreSeam, STUDENTS_WAIT } from '../web/app/server/lti/seams.mjs'
 import { normalizePlatform } from '../web/app/server/lti/registrations.mjs'
-import { ltiAccountFields } from '../web/app/server/lti/accounts.mjs'
+import { ltiAccountFields, ltiNameUpdate } from '../web/app/server/lti/accounts.mjs'
 import { reconcileClass, memberOf, toCanonicalRoster, applyPlan } from '../web/app/server/lti/roster.mjs'
 import { nextPage, scoresUrl, scorePayload } from '../web/app/server/lti/services.mjs'
 import { contentItems, parseTarget } from '../web/app/server/lti/deep-linking.mjs'
@@ -245,7 +245,10 @@ test('launch: a teacher signs in once, with a one-time ticket bound to its verif
   const ctx = await setup()
   await registerManually(ctx)
   const { idToken, state, cookie } = await startLaunch(ctx)
+  const launched = []
+  ctx.io.accounts.launched = (launch, platform, userId) => { launched.push([userId, ltiNameUpdate(platform, launch) !== null]) }
   const result = await ctx.service.launch({ idToken, state, cookie })
+  assert.deepEqual(launched, [['user-0', true]], 'the name of the launch is told once')
   assert.equal(result.kind, 'signIn')
   assert.match(result.next, /^\/lti\/class\/[A-Za-z0-9]+$/, 'a teacher launch with no target opens the class')
   assert.equal(await ctx.stores.tickets.redeem(result.ticket, 'wrong'), null)
