@@ -181,6 +181,7 @@ const MUTATIONS = [
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('projects'), 'formerOwnerId'),", ""],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('slatePresentations'), 'sourceOwnerId'),", ""],
   ['account-private-rows', 'server/roster/held-slates.mjs', "await closeLinks(ownerId, { slates: await theirs(slates), trash: (await theirs(slateTrash)).map((one) => one._id) })", ""],
+  ['account-private-rows', 'server/account-data/private-rows.mjs', "(await collection('slateAccess').updateMany({ owningUserId: userId }, { $set: { owningUserId: null } })).modifiedCount,", ""],
 ]
 
 mutationSuites(MUTATIONS)

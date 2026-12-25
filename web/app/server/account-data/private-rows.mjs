@@ -166,6 +166,8 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, leftove
       await forget(collection('slates'), 'formerOwnerId'),
       await forget(collection('projects'), 'formerOwnerId'),
       await heldSlates.forgetOwner(userId),
+      // names they put on a slate that has another owner now: whoever is named keeps their place
+      (await collection('slateAccess').updateMany({ owningUserId: userId }, { $set: { owningUserId: null } })).modifiedCount,
       await forget(collection('slatePresentations'), 'sourceOwnerId'),
       await forget(collection('libraryItems'), 'sourceOwnerId'),
     ]

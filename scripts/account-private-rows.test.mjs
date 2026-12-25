@@ -110,7 +110,11 @@ async function seed({ user = {} } = {}) {
   const held = { classId: 'class', projectId: 'drive', connectionId: 'school' }
   await db.slates.insertMany(PEOPLE.map((u) => ({ _id: `held-${u}`, shareId: `heldShare-${u}`, userId: 'author', heldOwnerId: u, held, nodes: [], options: { name: 'Class work', isPrivate: true } })))
   await db.slateTrash.insertMany(PEOPLE.map((u) => ({ _id: `held-trash-${u}`, userId: 'author', heldOwnerId: u, held, slate: { userId: 'author', heldOwnerId: u, held } })))
-  await db.slateAccess.insertMany(PEOPLE.map((u) => ({ _id: `held-link-${u}`, slateId: `held-${u}`, userId: null, owningUserId: u, type: 'unlisted', accessKey: `key-${u}` })))
+  await db.slateAccess.insertMany(PEOPLE.flatMap((u) => [
+    { _id: `held-link-${u}`, slateId: `held-${u}`, userId: null, owningUserId: u, type: 'unlisted', accessKey: `key-${u}` },
+    // a student they named on it
+    { _id: `held-name-${u}`, slateId: `held-${u}`, userId: 'student', owningUserId: u, type: 'private', slateAccessPermissionId: 'EDIT' },
+  ]))
   await db.slatePresentations.insertMany(PEOPLE.map((u) => ({ _id: `made-from-${u}`, slateShareId: 'gone', userId: 'author', sourceOwnerId: u })))
   await db.libraryItems.insertMany(PEOPLE.map((u) => item(`made-from-${u}`, 'author', { status: 'published', publishedVersion: 1, sourceOwnerId: u })))
   await db.projects.insertMany(PEOPLE.flatMap((u) => [
@@ -138,7 +142,7 @@ async function formerOwnerForgotten(way) {
   const heldOf = async (name, of) => (await db[name].find({ _id: /^held-/ }).toArray()).map(of).sort((a, b) => String(a[0]).localeCompare(String(b[0])))
   assert.deepEqual(await heldOf('slates', (row) => [row._id, row.userId, row.heldOwnerId, row.held.classId]), [['held-going', 'author', null, 'class'], ['held-other', 'author', 'other', 'class']], `${way}: held slates`)
   assert.deepEqual(await heldOf('slateTrash', (row) => [row._id, row.heldOwnerId, row.slate.heldOwnerId, row.held.classId]), [['held-trash-going', null, null, 'class'], ['held-trash-other', 'other', 'other', 'class']], `${way}: held slates in the trash`)
-  assert.deepEqual(await heldOf('slateAccess', (row) => [row._id]), [['held-link-other']], `${way}: links on held slates`)
+  assert.deepEqual(await heldOf('slateAccess', (row) => [row._id, row.userId, row.owningUserId, row.slateAccessPermissionId]), [['held-link-other', null, 'other', undefined], ['held-name-going', 'student', null, 'EDIT'], ['held-name-other', 'student', 'other', 'EDIT']], `${way}: links on held slates go, the people named keep their place`)
   for (const name of ['slatePresentations', 'libraryItems']) assert.deepEqual((await db[name].find({ _id: /^made-from-/ }).toArray()).map((row) => [row._id, row.userId ?? row.authorId, row.sourceOwnerId]), [['made-from-going', 'author', undefined], ['made-from-other', 'author', 'other']], `${way}: ${name} made from their slate`)
 }
 
@@ -431,7 +435,7 @@ test('a roster student: the account is kept until every part is gone, so the nex
 
 // ---------- the id of who had it before, on what was handed over ----------
 const FORMER_OWNER_PLACES = [['slates', 'formerOwnerId'], ['slateTrash', 'slate.formerOwnerId'], ['projects', 'formerOwnerId'], ['projects', 'teamGrantsBefore.ownerId'],
-  ['slates', 'heldOwnerId'], ['slateTrash', 'heldOwnerId'], ['slateTrash', 'slate.heldOwnerId'], ['slatePresentations', 'sourceOwnerId'], ['libraryItems', 'sourceOwnerId']]
+  ['slates', 'heldOwnerId'], ['slateTrash', 'heldOwnerId'], ['slateTrash', 'slate.heldOwnerId'], ['slatePresentations', 'sourceOwnerId'], ['libraryItems', 'sourceOwnerId'], ['slateAccess', 'owningUserId']]
 test('the former owner\'s id: wherever its write fails, it is written down, and the daily job finishes it', async () => {
   for (const [name, field] of FORMER_OWNER_PLACES) {
     await seed()

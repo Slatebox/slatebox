@@ -14,6 +14,7 @@ import { createProjectsCore } from '../web/app/server/projects/core.mjs'
 import { createDepartedHolds } from '../web/app/server/roster/departed.mjs'
 import { createStaffReach } from '../web/app/server/roster/staff-reach.mjs'
 import { createTrash } from '../web/app/server/trash/core.mjs'
+import { createPrivateRemoval } from '../web/app/server/account-data/private-rows.mjs'
 import { createHeldSlates } from '../web/app/server/roster/held-slates.mjs'
 import { resolveSlateRole } from '../web/app/server/methods/slate-role.mjs'
 import { holderIdOf } from '../web/app/server/roster/service.mjs'
@@ -569,7 +570,10 @@ it('the teacher who left deletes their account: what is held stays held for the 
     await jordansThings(w)
     const held = createHeldSlates({ slates: S.slates, slateTrash: S.slateTrash, slateAccess: w.slateAccess, presentations: S.presentations, projects: S.projects })
     const rowOf = async (rows, id) => rows.findOne({ _id: id })
-    const ends = async () => { assert.ok(await held.forgetOwner(w.jordan) >= 3); await S.users.deleteOne({ _id: w.jordan }) }
+    // what runs when any account ends (account-data/private-rows.mjs)
+    const warned = []
+    const removeRows = createPrivateRemoval({ collection: (name) => w.db.collection(name), releaseUploadsOfDocs: async () => {}, log: { warn: (...said) => warned.push(said) } })
+    const ends = async () => { assert.ok((await removeRows(w.jordan)).formerOwner >= 3); assert.deepEqual(warned, []); await S.users.deleteOne({ _id: w.jordan }) }
     await w.leave(newTeacher())
     if (when === 'while the class waits') await ends()
     const sam = await w.signsIn()
@@ -583,7 +587,7 @@ it('the teacher who left deletes their account: what is held stays held for the 
       assert.equal(await w.slateRole(w.maya, 'j-group'), 'EDIT')
       await w.sync(newTeacher())
     }
-    for (const rows of [S.slates, S.slateTrash, S.presentations, w.slateAccess]) assert.equal(JSON.stringify((await rows.find({ $or: [{ held: { $exists: true } }, { slateId: 'j-group' }] }).toArray()).map(({ heldOwnerId, slate: kept, owningUserId, userId }) => [heldOwnerId, kept?.heldOwnerId, kept?.userId, userId === w.jordan, owningUserId === w.jordan && !userId])).includes(w.jordan), false)
+    for (const rows of [S.slates, S.slateTrash, S.presentations, w.slateAccess]) assert.equal(JSON.stringify((await rows.find({ $or: [{ held: { $exists: true } }, { slateId: 'j-group' }] }).toArray()).map(({ heldOwnerId, slate: kept, owningUserId, userId }) => [heldOwnerId, kept?.heldOwnerId, kept?.userId, userId === w.jordan, owningUserId === w.jordan])).includes(w.jordan), false)
     const seen = (await w.service.listClasses(as(sam))).classes.find((c) => c.classId === w.bio._id)
     assert.equal(seen.heldSlates, undefined, 'nobody it could go back to: the note about that is not shown')
     // the class goes on to whoever has it next: so do they
