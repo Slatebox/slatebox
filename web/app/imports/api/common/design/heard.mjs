@@ -481,7 +481,7 @@ export function heard(text, { page = null, pages = [], now = new Date(), selecte
 
 // ---- slips of typing --------------------------------------------------------------------------------------------------------
 const KNOWN = 'make change move take remove delete bigger smaller larger darker lighter bolder warmer background headline title address number phone price later earlier hour week month date time first last before after spelled should instead pink yellow orange purple green white black brown color colors font drawing picture everything bottom middle center entry free without'.split(' ')
-const NEAR = new Set('take make name same date data late rate gate game time tune line lime fine mine wine dine more move love live like lake cake bake hate head read lead free tree three there where here hear year week weak meet meat last fast past cast back lack pack track list lost first fist price prince pride white write while title tile table later water letter latter better number member phone phones place plane house horse hours month mouth green greet black block brown crown front font fonts found colour colours should shoulder'.split(' '))
+const NEAR = new Set('take make name same date data late rate gate game time tune line lime fine mine wine dine more move love live like lake cake bake hate head read lead free tree three there where here hear year week weak meet meat last fast past cast back lack pack track list lost first fist price prince pride white write while title tile table later water letter latter better number member phone phones place plane house horse hours month mouth green greet black block brown crown front font fonts found should shoulder'.split(' '))
 // the short ones that are no word of their own, so they are read right at once
 const SLIPS = { teh: 'the', hte: 'the', tke: 'take', taek: 'take', tkae: 'take', mkae: 'make', amke: 'make', maek: 'make', adn: 'and', nad: 'and', tiem: 'time', tmie: 'time', titel: 'title', tilte: 'title', tittle: 'title', adress: 'address', adres: 'address', addres: 'address', fisrt: 'first', frist: 'first', waht: 'what', thsi: 'this', ti: 'it', ot: 'to', dtae: 'date', daet: 'date', biger: 'bigger', smaler: 'smaller', colr: 'color' }
 const DAYS_TYPED = new RegExp(`(?<![\\p{L}\\p{N}@./-])(?:(?:${MONTHS.map((name) => `${name}|${name.slice(0, 3)}|${name.slice(0, 4)}`).join('|')})(?=\\.? \\d)|(?:${WEEKDAYS.join('|')})s?(?![\\p{L}\\p{N}@-]))`, 'giu')
@@ -492,7 +492,7 @@ export function mended(text, page) {
   const says = new Set(page ? texts(page).flatMap((o) => letters(o.text).split(' ')) : []), fixed = []
   const out = String(text).replace(/(?<![\p{L}\p{N}@./'’-])\p{L}{4,}(?![\p{L}\p{N}@/'’-])/gu, (word, at) => {
     const low = word.toLowerCase()
-    if (says.has(low) || KNOWN.includes(low) || NEAR.has(low) || (at && /^\p{Lu}/u.test(word))) return word
+    if (says.has(low) || KNOWN.includes(low) || NEAR.has(low) || /^colou?rs?$/.test(low) || (at && /^\p{Lu}/u.test(word))) return word
     const near = KNOWN.filter((known) => Math.abs(known.length - low.length) < 2 && known.length > 3 && apart(low, known) === 1)
     if (near.length !== 1) return word
     fixed.push(near[0])
