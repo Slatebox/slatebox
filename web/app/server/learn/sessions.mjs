@@ -10,11 +10,10 @@
 //
 // Every change is read, changed and written only if nothing changed since the read (rev). No Meteor here: the store
 // takes a MongoDB driver collection (server/learn/meteor.js gives it the real one).
-import { documentWrites, waitForWriter } from '../common/document-writes.mjs'
+import { documentWrites, waitForWriter, WRITE_ATTEMPTS } from '../common/document-writes.mjs'
 import { LearnError } from './keys.mjs'
 import { SESSION_LIMITS, creditOf, decisionKey, rehearsalProgress } from '../../imports/api/common/learn/exercises.mjs'
 
-const TRIES = 8
 const CREDIT_RETRY_MS = 60_000
 const DAY = 24 * 60 * 60 * 1000
 const fail = (status, code, message, details) => new LearnError(status, code, message, details)
@@ -67,7 +66,7 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
   const enqueue = documentWrites()
   const change = (sessionId, edit) => enqueue(sessionId, () => update(sessionId, edit))
   async function update(sessionId, edit) {
-    for (let attempt = 0; attempt < TRIES; attempt += 1) {
+    for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
       if (attempt > 1) await waitForWriter(attempt)
       const doc = await collection.findOne({ _id: sessionId })
       if (!doc) throw fail(404, 'not_found', 'That exercise is not here any more.')

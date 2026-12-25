@@ -6,7 +6,7 @@
 // Every change is read, checked by the rules (imports/api/common/voting.mjs) and written only if
 // nothing changed since the read (rev), so two dots cast at once can never pass the budget.
 // No Meteor here: the store takes a MongoDB driver collection (server/voting/meteor.js).
-import { documentWrites, waitForWriter } from '../common/document-writes.mjs'
+import { documentWrites, waitForWriter, WRITE_ATTEMPTS } from '../common/document-writes.mjs'
 import { castRefusal, nextTimer, roundSettings, withCast } from '../../imports/api/common/voting.mjs'
 
 export class VoteError extends Error {
@@ -18,8 +18,6 @@ export class VoteError extends Error {
     if (details) this.details = details
   }
 }
-
-const TRIES = 8
 
 // How fast one person (with their agents) may add or take back dots on one slate: enough to vote
 // and change their mind, never a loop that makes every screen on the slate read it again.
@@ -53,7 +51,7 @@ export function createVoting({ collection, now = () => Date.now(), newId, castLi
   const enqueue = documentWrites()
   const change = (slate, edit) => enqueue(slate._id, () => update(slate, edit))
   async function update(slate, edit) {
-    for (let attempt = 0; attempt < TRIES; attempt += 1) {
+    for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
       if (attempt > 1) await waitForWriter(attempt)
       const doc = (await read(slate._id)) || null
       const at = now()

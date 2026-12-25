@@ -48,6 +48,27 @@ test('a room joining, proposing and voting together keeps every response across 
   assert.deepEqual(voteCounts((await votes[1].read(slate._id)).round), expected)
 })
 
+test('a vote racing successive revisions from another server keeps every earlier ballot', async () => {
+  const collection = fakeCollection()
+  const other = createVoting({ collection })
+  const slate = { _id: 'race', shareId: 'same' }
+  await other.start(slate, { userId: 'host' }, { budget: 1, teamDrill: true })
+  let interleaved = 0
+  const voting = createVoting({ collection: {
+    findOne: filter => collection.findOne(filter),
+    async updateOne(filter, change) {
+      // Each intervening vote invalidates the exact revision this writer just read.
+      if (interleaved < 8) await other.cast(slate, { userId: 'other' + interleaved++ }, 'response')
+      return collection.updateOne(filter, change)
+    },
+  } })
+  await voting.cast(slate, { userId: 'last' }, 'response')
+  const persisted = voteCounts((await other.read(slate._id)).round)
+  assert.equal(persisted.last, 1)
+  assert.equal(Object.keys(persisted).length, 9)
+  for (let i = 0; i < 8; i++) assert.equal(persisted['other' + i], 1)
+})
+
 test('a slow vote on one slate leaves another slate free, and a failed vote lets the next one through', async () => {
   const collection = fakeCollection()
   const voting = createVoting({ collection })

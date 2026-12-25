@@ -17,10 +17,11 @@ export function documentWrites() {
   }
 }
 
-// A conflicting revision means a different replica got there first. Retry once
-// immediately, then stagger repeated collisions so replicas stop racing in sync.
-// With eight total attempts this adds up to about one second, only under contention.
+// A replica may need to outlast a whole burst of votes on another server.
+// Retry once immediately. Cap each later wait at 255 ms so no single backoff
+// blocks the room, with less than 2.8 s of added delay across all attempts.
+export const WRITE_ATTEMPTS = 16
 export function waitForWriter(attempt) {
-  const delay = 2 ** (attempt + 1)
+  const delay = Math.min(128, 2 ** (attempt + 1))
   return sleep(delay + Math.floor(Math.random() * delay))
 }

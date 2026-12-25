@@ -9,7 +9,7 @@
 // drops the ideas, authors included; releaseReveal puts the round back when the save fails.
 // Every change is read, checked by the rules (imports/api/common/private-ideas.mjs) and written only if
 // nothing changed since the read (rev). No Meteor here: the store takes a MongoDB driver collection.
-import { documentWrites, waitForWriter } from '../common/document-writes.mjs'
+import { documentWrites, waitForWriter, WRITE_ATTEMPTS } from '../common/document-writes.mjs'
 import { ideaRefusal, ideaRoundSettings, ideaTurnout, withIdea } from '../../imports/api/common/private-ideas.mjs'
 
 export class IdeaError extends Error {
@@ -22,7 +22,6 @@ export class IdeaError extends Error {
   }
 }
 
-const TRIES = 8
 // How fast one person (with their agents) may add or take back ideas on one slate.
 export const IDEA_RATE = Object.freeze({ count: 30, windowMs: 60_000 })
 // A reveal or a grouping asked for and not finished is taken as failed after this long.
@@ -52,7 +51,7 @@ export function createIdeas({ collection, now = () => Date.now(), newId, rate = 
   const enqueue = documentWrites()
   const change = (slate, edit) => enqueue(slate._id, () => update(slate, edit))
   async function update(slate, edit) {
-    for (let attempt = 0; attempt < TRIES; attempt += 1) {
+    for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
       if (attempt > 1) await waitForWriter(attempt)
       const doc = (await read(slate._id)) || null
       const at = now()
