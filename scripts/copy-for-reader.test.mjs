@@ -1,0 +1,239 @@
+// What a copy of a slate holds: everything for whoever may edit it, and for anyone else what a reader of it is given, by
+// every way of copying one (its page, an agent, the API, into a project, from its talk; the library for a student account).
+// Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/copy-for-reader.test.mjs
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { after, beforeEach, test } from 'node:test'
+import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { meteor } from './meteor-stubs.mjs'
+import { makeLibrary } from './library-test-stores.mjs'
+meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
+await import('../web/app/server/attestations/meteor.js')
+await meteor.startup()
+await import('../web/app/server/permissions.js')
+await import('../web/app/server/methods/presentations.js')
+const { relaySeats } = await import('../web/app/server/common/relay-seats-meteor.js')
+after(() => relaySeats.stop())
+const { registry } = await import('../web/app/server/actions/mount.js')
+const { default: tokens } = await import('../web/app/server/api-token-auth.mjs')
+const { projectsCore } = await import('../web/app/server/projects/meteor.js')
+const { default: copySlate } = await import('../web/app/server/actions/slate-copy.mjs')
+const { COPY_LEFT_OUT, contentForCopy, slateForCopy } = await import('../web/app/server/common/copy-for-reader.mjs')
+const { createCheckCopies } = await import('../web/app/server/learn/check-copy.mjs')
+const { waitingNotes } = await import('../web/app/imports/api/common/waiting-notes.mjs')
+const { storedSlateLayout } = await import('../web/app/imports/api/common/slate-layout.mjs')
+const { courseShellView, courseShellHtml } = await import('../web/app/server/first-load/course-shell.mjs')
+const { db } = meteor
+
+const board = (at, rule = {}) => ({
+  version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'chip', laneId: at }],
+  quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+  behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'], ...rule }] },
+})
+const HELD = {
+  first: (at) => ({ creative: { revision: 1, undo: { was: 'quokka' }, model: { kind: 'workshop', version: 1, workshop: board(at) } } }),
+  further: (at) => ({ boards: { b2: { revision: 1, model: { kind: 'workshop', version: 1, workshop: board(at) }, origin: { x: 0, y: 5000 } } } }),
+}
+const ANSWER = 'Quokka sales tripled after the merger'
+const line = (id, childId, text) => ({ id, childId, text, label: text, lineColor: '#333', lineWidth: 2 })
+const note = (id, text, x, y, more = {}, associations = []) => ({ options: { id, text, xPos: x, yPos: y, width: 200, height: 80, ...more }, relationships: { associations: associations.map((one) => ({ parentId: id, ...one })) } })
+const nodes = () => [note('intro', 'Your turn', 0, 0, {}, [line('l1', 'answer', 'zanzibar line'), line('l2', 'two', 'plain line')]), note('two', 'Second', 300, 0),
+  note('answer', ANSWER, 300, 700, {}, [line('l3', 'two', 'zanzibar back')]), note('cap', 'So sales tripled after the merger', 0, 900, { styleRole: 'caption' })]
+const tells = (value) => /quokka|zanzibar|tripled|giraffe/i.test(JSON.stringify(value) ?? '')
+const SECURITY = { v: 1, notes: { answer: { element: 'boundary', notes: 'giraffe house' }, two: { element: 'process' } }, lines: { l1: { notes: 'giraffe files' } } }
+const drawn = (id, text) => `<g data-node-id="${id}"><text>${text}</text></g>`
+const talk = (slateShareId, over = {}) => ({
+  _id: `talk-${slateShareId}`, slateShareId, userId: 'owner', orgId: 'A', version: 1, isPublished: true, isPublic: true, publishedFor: slateShareId, showNarrative: true, name: ANSWER, description: '',
+  viewpoints: [['intro', 'Your turn'], ['answer', ANSWER], ['two', 'Then the second']].map(([id, narrative]) => ({ nodeIds: [id], narrative, duration: 3000 })),
+  svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40">${drawn('intro', 'Your turn')}${drawn('answer', ANSWER)}</svg>`, slateJSON: JSON.stringify({ options: { name: 'Plan' }, nodes: nodes() }),
+  imageUrl: 'https://files.slatebox.test/files/present_1.png', updated: 1, timestamp: 1, ...over,
+})
+const person = (userId, kind = 'person') => ({ kind, userId, tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write', 'projects:read', 'projects:write'] })
+async function token(userId) {
+  const { token: secret } = await tokens.createApiToken({ userId, name: 'agent', scopes: ['slates:read', 'slates:write', 'projects:read', 'projects:write'] })
+  const { token: row } = await tokens.authenticateApiRequest({ headers: { authorization: `Bearer ${secret}` } })
+  return { kind: 'agent', userId, tokenId: row._id, tokenName: row.name, scopes: row.scopes }
+}
+async function seed(held = HELD.first('tray')) {
+  meteor.resetDb()
+  await db.organizations.insertMany([{ _id: 'A', name: 'Team A' }, { _id: 'B', name: 'Team B' }])
+  const member = (_id, orgId, more = {}) => ({ _id, orgId, isAnonymous: false, teams: [{ orgId, via: 'invite' }], emails: [{ address: `${_id}@x.example`, verified: true }], profile: { firstName: _id }, ...more })
+  await db.users.insertMany([member('owner', 'A', { isOrgOwner: true }), member('editor', 'A'), member('student', 'A', { classroom: { student: true } }), member('eve', 'B', { isOrgOwner: true }), { _id: 'gus', isAnonymous: true, profile: {} }])
+  await db.projects.insertMany([{ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Launch' }, { _id: 'eves', rootId: 'eves', parentId: null, ownerId: 'eve', orgId: 'B', name: 'Mine' }])
+  // open: a public slate; told: one that only its link opens, for viewing, whose talk is public (without that nobody else may copy it); drive: in a project shared by an edit link
+  for (const [id, options] of Object.entries({ open: { isPublic: true }, told: { isUnlisted: true }, drive: { isPrivate: true } })) {
+    await db.slates.insertOne({ _id: id, shareId: `share-${id}`, userId: 'owner', orgId: 'A', sharingRevision: 1, revision: 1, nodes: nodes(), options: { id, name: 'Plan', ...options }, nativeCanvasDrawing: true, security: SECURITY, ...structuredClone(held), ...(id === 'drive' && { projectId: 'drive' }) })
+    if (id !== 'drive') await db.slatePresentations.insertOne(talk(`share-${id}`))
+    if (id === 'told') await db.slateAccess.insertOne({ _id: 'link', slateId: id, type: 'unlisted', userId: null, slateAccessPermissionId: 'READ', accessKey: 'told-link' })
+    else await db.slateAccess.insertOne({ _id: `e-${id}`, slateId: id, type: 'private', userId: 'editor', slateAccessPermissionId: 'EDIT', accessKey: `key-${id}` })
+  }
+}
+beforeEach(() => seed())
+const run = async (principal, input, options = {}) => {
+  const { body } = await registry.run(principal, 'slates.copy', input, { inPage: principal.kind !== 'agent', ...options })
+  return { body, slate: await db.slates.findOne({ shareId: body.shareId }), deck: await db.slatePresentations.findOne({ slateShareId: body.shareId }) }
+}
+const READERS = {
+  'a member of another team, from the page': async () => [person('eve'), { shareId: 'share-open' }],
+  'a guest, from the page': async () => [person('gus', 'guest'), { shareId: 'share-open' }],
+  'a student, from the page': async () => [person('student'), { shareId: 'share-open' }],
+  'an agent, by a token (the API, MCP, exec)': async () => [await token('eve'), { shareId: 'share-open' }],
+  'into a project of their own': async () => [person('eve'), { shareId: 'share-open', projectId: 'eves', name: 'Mine' }],
+  'a viewer, for its public talk': async () => [person('eve'), { shareId: 'share-told' }],
+  'a guest who views it, for its public talk': async () => [person('gus', 'guest'), { shareId: 'share-told' }],
+}
+
+test('whoever may only read a slate copies what a reader is given, and is told', async () => {
+  for (const held of Object.values(HELD)) for (const [who, ask] of Object.entries(READERS)) {
+    await seed(held('tray'))
+    const [principal, input] = await ask(), before = await db.slates.findOne({ shareId: input.shareId }), talked = await db.slatePresentations.findOne({ slateShareId: input.shareId })
+    const { body, slate, deck } = await run(principal, input).catch((error) => { throw new Error(`${who}: ${error.message}`, { cause: error }) })
+    assert.equal(tells([slate, deck, body]), false, `${who}: ${JSON.stringify([slate, deck]).match(/.{50}(?:quokka|zanzibar|tripled|giraffe).{20}/i)?.[0]}`)
+    assert.deepEqual(slate.nodes.map((one) => [one.options.id, one.options.text]), [['intro', 'Your turn'], ['two', 'Second']], who)
+    assert.deepEqual(slate.nodes.flatMap((one) => one.relationships.associations.map(({ id }) => id)), ['l2'], who)
+    // the board stays, with nothing left to show, and is one the app can open
+    const { workshop } = (slate.creative ?? slate.boards.b2).model
+    assert.deepEqual([workshop.cards.map(({ id, laneId }) => [id, laneId]), workshop.quiz.questions.length, workshop.behaviour.rules], [[['chip', 'tray']], 1, []], who)
+    assert.equal(waitingNotes(slate).size, 0, who); validateWorkshop(structuredClone(workshop))
+    // the talk plays, without the line and without the picture taken with it
+    assert.deepEqual(deck.viewpoints.map(({ narrative }) => narrative), ['Your turn', '', 'Then the second'], who)
+    assert.equal('imageUrl' in deck, false, who)
+    assert.deepEqual(body.warnings, [COPY_LEFT_OUT], who); assert.equal(COPY_LEFT_OUT, 'This slate keeps some notes hidden. Your copy doesn\'t have them.')
+    // nothing of the slate or its talk changes
+    assert.deepEqual([await db.slates.findOne({ shareId: input.shareId }), await db.slatePresentations.findOne({ slateShareId: input.shareId })], [before, talked], who)
+  }
+})
+
+test('whoever may edit the slate copies all of it, and the notes stay hidden there', async () => {
+  await projectsCore.share({ ...person('owner') }, 'drive', { link: 'editor' })
+  const projectKey = (await db.projectAccess.findOne({ projectId: 'drive', kind: 'link' })).accessKey
+  const { projectAccess } = await import('../web/app/server/projects/access-meteor.js')
+  await projectAccess.arrive({ _id: 'eve', orgId: 'B' }, 'drive', projectKey)
+  for (const [who, principal, shareId] of [['owner', person('owner'), 'share-open'], ['editor', person('editor'), 'share-open'], ['an editor\'s agent', await token('editor'), 'share-open'], ['by the project\'s edit link', person('eve'), 'share-drive']]) {
+    const { body, slate, deck } = await run(principal, { shareId })
+    assert.deepEqual(slate.nodes, nodes(), who); assert.deepEqual([...waitingNotes(slate)], ['answer'], who); assert.deepEqual(slate.security.notes.answer, SECURITY.notes.answer, who)
+    if (shareId !== 'share-drive') assert.deepEqual([deck.viewpoints[1].narrative, deck.imageUrl], [ANSWER, talk('x').imageUrl], who)
+    assert.deepEqual(body.warnings, principal.kind === 'agent' ? ['This copy also holds notes a board still hides: 1 note stays hidden until its board is answered.'] : undefined, who)
+  }
+})
+
+test('once the board shows its notes, everybody\'s copy has them', async () => {
+  for (const held of Object.values(HELD)) {
+    await seed(held('yes'))
+    const { body, slate, deck } = await run(person('eve'), { shareId: 'share-open' })
+    assert.deepEqual([slate.nodes, body.warnings, deck.viewpoints[1].narrative, deck.imageUrl], [nodes(), undefined, ANSWER, talk('x').imageUrl])
+  }
+})
+
+// a check the server grades: it says whose answers it takes
+const graded = (at) => { const own = board(at); own.behaviour.rules.unshift({ id: 'a', kind: 'answer', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, questions: [{ qid: 'q', type: 'match', keyRef: 'k1' }] }); return own }
+// the handler with a slate and a rule of its own
+const deps = (over = {}) => { const made = {}; return { made, resolveSlateForUser: async () => ({ slate: { _id: 'c', shareId: 'sc', userId: 'owner', projectId: 'course', options: { isPublic: true }, nodes: nodes(), creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: graded('yes') } } }, canRead: true, canEdit: false }),
+  publishedPresentation: async () => talk('sc'), loadUser: async () => ({ _id: 'eve' }), generateShareId: async () => 's', newId: () => 'n', placeSlate: async () => null,
+  saveCore: { create: async ({ row }) => { made.row = row; return { revision: 1 } } }, copyPresentation: async (deck) => { made.deck = deck }, ...over } }
+const copyWith = async (all) => { const resource = await copySlate.load(person('eve'), { shareId: 'sc' }, { deps: all, inPage: true }); return copySlate.handler(person('eve'), { shareId: 'sc' }, { deps: all, now: () => 1, resource }) }
+
+test('a course\'s check is copied as every learner starts it, wherever its author\'s own try left the chips', async () => {
+  const course = (path) => createCheckCopies({ driveOf: async () => ({ _id: 'course', course: { path } }), attempts: { mine: async () => [] }, principalOf: (user) => user })
+  const check = deps({ checkCopies: course([{ kind: 'check', slateId: 'c' }]) }), plain = deps({ checkCopies: course([{ kind: 'lesson', slateId: 'c' }]) })
+  assert.deepEqual((await copyWith(check)).warnings, [COPY_LEFT_OUT])
+  assert.equal(tells([check.made.row, check.made.deck]), false); assert.equal(check.made.row.creative.model.workshop.cards[0].laneId, 'tray')
+  assert.equal((await copyWith(plain)).warnings, undefined); assert.equal(tells(plain.made.row), true)
+})
+
+test('when what is hidden can\'t be told, there is no copy', async () => {
+  for (const over of [{ checkCopies: { start: async () => { throw new Error('the database is away') } } }, { checkCopies: { start: async () => ({ ...HELD.first('tray'), get nodes() { throw new Error('unreadable') } }) } }]) {
+    const all = deps(over)
+    await assert.rejects(copyWith(all), (error) => error.status === 503 && /Try again in a moment\.$/.test(error.message) && !tells(error))
+    assert.deepEqual(all.made, {})
+  }
+})
+
+test('a board keeps what it has to show besides the notes left out', () => {
+  const held = (rule) => ({ options: {}, nodes: nodes(), creative: { model: { kind: 'workshop', version: 1, workshop: board('tray', rule) } } })
+  const rules = (slate) => slateForCopy(slate).creative.model.workshop.behaviour.rules
+  assert.deepEqual(rules(held({ truth: true })).map(({ kind, truth, notes }) => [kind, truth, notes]), [['reveal', true, undefined]])
+  // (another board's notes, shown by now, stay with it)
+  const two = { ...held({}), boards: { b2: { model: { kind: 'workshop', version: 1, workshop: board('yes', { notes: ['two', 'answer'] }) } } } }
+  assert.deepEqual(slateForCopy(two).boards.b2.model.workshop.behaviour.rules[0].notes, ['two'])
+  assert.equal(slateForCopy(two).nodes.some(({ options }) => options.id === 'two'), true)
+  const open = { options: {}, nodes: nodes(), ...HELD.first('yes') }; assert.equal(slateForCopy(open), open)
+})
+
+async function library() {
+  const rows = [], slates = { findOne: async ({ shareId }) => rows.find((row) => row.shareId === shareId) ?? null }
+  const users = { tess: { name: 'Tess', orgId: 'A' }, kid: { name: 'Kid', orgId: 'A', classroom: { student: true } } }
+  const lib = makeLibrary({ slates, users, seed: false, saveCore: { create: async ({ row }) => { rows.push(row); return { created: true, revision: 1 } } }, courses: () => ({ preview: async () => ({ shareId: null }), start: async () => ({ shareId: 'course-copy', projectId: 'p', name: 'Course' }) }) })
+  const item = async (id, kind, content) => {
+    await lib.items.insertOne({ _id: id, kind, origin: 'builtin', status: 'published', slug: id, title: id, summary: 'x', authorName: 'Slatebox', license: 'CC-BY-4.0', versionCount: 1, publishedVersion: 1, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, provenance: {} })
+    await lib.versions.insertOne({ _id: `${id}:1`, itemId: id, n: 1, content, contentHash: id })
+  }
+  const slate = { options: { name: 'Quiz' }, nodes: nodes(), ...HELD.first('tray') }, { name, description, viewpoints, slateJSON } = talk('x')
+  await item('quiz', 'presentation', { kind: 'presentation', slate, deck: { name, description, viewpoints, slateJSON } })
+  await item('lesson', 'course', { kind: 'course', course: { title: 'Lesson', path: [] }, steps: {} })
+  lib.add = item
+  return { lib, rows, tess: person('tess'), kid: person('kid') }
+}
+
+test('what is published to be copied is copied whole, and never so by a student account', async () => {
+  const { lib, rows, tess, kid } = await library()
+  await lib.library.fork(tess, { itemId: 'quiz' })
+  assert.deepEqual([rows.at(-1).nodes.length, lib.decks.at(-1).deck.viewpoints[1].narrative], [4, ANSWER])
+  await lib.library.fork(kid, { itemId: 'quiz' })
+  assert.equal(tells([rows.at(-1), lib.decks.at(-1).deck]), false); assert.deepEqual([rows.at(-1).nodes.length, rows.at(-1).userId, lib.decks.length], [2, 'kid', 2])
+  assert.equal((await lib.library.fork(tess, { itemId: 'lesson' })).shareId, 'course-copy')
+  await assert.rejects(lib.library.fork(kid, { itemId: 'lesson' }), { status: 403, code: 'classroom_blocked', message: 'This course keeps its answers for teachers. You can take it here.' })
+  assert.equal((await lib.library.fork(kid, { itemId: 'lesson' }, { mode: 'preview' }).catch((error) => error)).status, 403)
+  // the item as one file holds the same answers
+  assert.equal(tells(await lib.library.package(tess, { itemId: 'quiz' })), true)
+  for (const itemId of ['quiz', 'lesson']) await assert.rejects(lib.library.package(kid, { itemId }), { status: 403, code: 'classroom_blocked' })
+  // (a check its author tried and left answered holds its answer all the same)
+  assert.equal(tells(contentForCopy({ slate: { options: {}, nodes: nodes(), ...HELD.first('yes') } })), false)
+})
+
+test('a student account copies whatever holds no answer exactly as everybody does', async () => {
+  const { lib, rows, tess, kid } = await library()
+  const { name, description, viewpoints, slateJSON } = talk('x'), slate = { options: { name: 'Plan' }, nodes: nodes() }
+  const retro = validateWorkshop({ version: 1, title: 'Retro', lanes: [{ id: 'a', label: 'Went well' }, { id: 'b', label: 'Next' }], cards: [{ id: 'c1', label: 'Ship', laneId: 'a' }] })
+  const PLAIN = {
+    slate: { kind: 'slate', slate }, talk: { kind: 'presentation', slate, deck: { name, description, viewpoints, slateJSON } }, template: { kind: 'slate', slate: { ...slate, creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: retro } } } },
+    board: { kind: 'component', workshop: retro },
+  }
+  // what differs between two copies of one thing: whose it is, its address and when
+  const made = async (who, itemId, way) => {
+    const before = [rows.length, lib.decks.length]
+    await way(who, itemId)
+    assert.equal(rows.length, before[0] + 1, itemId)
+    const { nodes: notes, creative, boards } = rows.at(-1)
+    return JSON.parse(JSON.stringify([notes, creative?.model, boards, lib.decks.slice(before[1]).map(({ deck }) => deck)]).replaceAll(rows.at(-1)._id, 'ID'))
+  }
+  for (const [id, content] of Object.entries(PLAIN)) {
+    await lib.add(`plain-${id}`, content.kind, content)
+    const fork = (who, itemId) => lib.library.fork(who, { itemId })
+    assert.deepEqual(await made(kid, `plain-${id}`, fork), await made(tess, `plain-${id}`, fork), id)
+    const [mine, theirs] = [await lib.library.package(kid, { itemId: `plain-${id}` }), await lib.library.package(tess, { itemId: `plain-${id}` })]
+    assert.deepEqual(mine.content ?? mine, theirs.content ?? theirs, id)
+    if (content.slate) assert.equal(contentForCopy(content), content, id)
+  }
+})
+
+test('no other code copies a slate past these', () => {
+  const files = readdirSync(new URL('../web/app/server', import.meta.url), { recursive: true }).filter((name) => /\.m?js$/.test(name))
+  const found = files.filter((name) => /(?<!function )\bcopyDocument\(/.test(readFileSync(new URL(`../web/app/server/${name}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '')))
+  // (roster: a class's teacher copies the class's own staff's slates, all theirs to edit, into the next term: rosters.copyForward)
+  assert.deepEqual(found.sort(), ['actions/slate-copy.mjs', 'library/core.mjs', 'roster/meteor.js'])
+})
+
+test('a talk is planned without what a style wrote out of a hidden note, and a course\'s first view draws it neither', () => {
+  const words = (list) => list.flatMap((one) => [[one.nodeId, one.description], ...words(one.childrenNodes || [])])
+  for (const held of Object.values(HELD)) {
+    const planned = (at) => Object.fromEntries(words(storedSlateLayout({ options: {}, nodes: nodes(), ...held(at) }).nodes))
+    assert.deepEqual(['intro', 'answer'].map((id) => planned('tray')[id]), ['Your turn', '']); assert.equal(planned('yes').answer, ANSWER)
+    // (what a style wrote is no stop of a talk, and is never in its plan)
+    for (const at of ['tray', 'yes']) assert.equal('cap' in planned(at), false)
+  }
+  const stop = { id: 's1', title: 'One', box: { x: -50, y: -50, width: 900, height: 1200 }, nodes: ['intro'], gate: null }
+  const view = (at) => courseShellView({ title: 'Course', tour: { steps: [stop] }, script: { steps: [] }, slate: { options: {}, nodes: nodes() }, boards: [{ id: 'main', model: board(at) }], search: '?step=s1' })
+  const [hidden, shown] = ['tray', 'yes'].map((at) => ({ view: view(at), html: courseShellHtml({ ...view(at), slug: 'c' }) }))
+  assert.equal(tells([shown.view.wide.notes, shown.html]), true); assert.equal(tells([hidden.view, hidden.html]), false); assert.ok(hidden.view.wide.notes.length >= 2)
+})

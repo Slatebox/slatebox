@@ -24,7 +24,8 @@
 // a workshop board's rules, which drawing its notes needs (server/main.js loads them too)
 import 'slateboxjs/workshops/behaviour'
 import { publicSlate } from '../common/share-image.mjs'
-import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
+import { waitingIn } from '../../imports/api/common/hidden-copy.mjs'
+import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { displayText } from '../common/note-words.mjs'
 import { safeColor, slateViewModel } from '../mcp/slate-view.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
@@ -60,9 +61,6 @@ const NOTE_FIELDS = Object.freeze(['id', 'x', 'y', 'xPos', 'yPos', 'width', 'hei
 // A further board's id is 'b' and its number (slate-boards.mjs nextBoardId; numbers are never given out twice): its model
 // and its place, never its undo history or trades.
 const FURTHER_BOARDS = Array.from({ length: 63 }, (_, i) => `b${i + 2}`)
-
-// The notes a board still hides, and what a style wrote on the slate out of their words (waiting-notes.mjs quotingArt).
-const waitingIn = (slate) => { const hidden = waitingNotes(slate); return new Set([...hidden, ...quotingArt(slate.nodes, hidden)]) }
 
 /**
  * The Slates fields server/startup.js reads for the first view (a find projection): the public-slate rule, the canvas

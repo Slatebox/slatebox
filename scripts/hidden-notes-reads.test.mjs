@@ -110,7 +110,7 @@ test('no action that takes a slate gives a reader the words a board still keeps 
   const gave = [], editorsRead = new Set(), answered = new Set()
   for (const action of registry.list()) {
     const { id } = action
-    // slates.copy: the copy is the copier's own slate, whose board shows its notes once it is answered
+    // slates.copy has a test of its own (copy-for-reader.test.mjs)
     if (!action.input?.properties?.shareId || action.destructive || id === 'slates.copy') continue
     if (!MORE[id] && (action.input.required || []).some((name) => name !== 'shareId')) continue
     for (const who of people) for (const more of MORE[id] || [{}]) {
@@ -202,14 +202,13 @@ test('an infographic\'s stored text leaves out what belongs to a note that waits
   assert.deepEqual(facts.warnings, [HELD])
 })
 
-test('a copy keeps its hidden notes, and an agent is told that it does', async () => {
-  const stranger = reader('public slate, a stranger\'s token')
-  const { body } = await ask(stranger, 'slates.copy')
+test('a copy by whoever may edit keeps its hidden notes, and an agent is told that it does', async () => {
+  const { body } = await ask(reader('EDITOR\'s token'), 'slates.copy')
   const copy = await db.slates.findOne({ shareId: body.shareId })
-  assert.deepEqual([copy.nodes.length, copy.userId], [4, 'eve'])
+  assert.deepEqual([copy.nodes.length, copy.userId], [4, 'editor'])
   assert.deepEqual(body.warnings, ['This copy also holds notes a board still hides: 1 note stays hidden until its board is answered.'])
   assert.deepEqual(told(body), [])
-  const page = await registry.run(person('eve'), 'slates.copy', { shareId: 'share-open' }, { inPage: true })
+  const page = await registry.run(person('editor'), 'slates.copy', { shareId: 'share-named' }, { inPage: true })
   assert.equal(page.body.warnings, undefined)
 })
 

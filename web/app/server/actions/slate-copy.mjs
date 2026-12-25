@@ -5,6 +5,8 @@ import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { copyAllowed } from '../../imports/api/common/viewer-copy.mjs'
 import { holdsWaiting } from '../common/slate-for-reader.mjs'
+import { COPY_LEFT_OUT, slateForCopy } from '../common/copy-for-reader.mjs'
+import { deckForReader } from '../methods/hidden-decks.mjs'
 import { MAKERS_WORDS } from '../../imports/api/common/makers-words.mjs'
 
 // What belongs to the source, not to a copy: its identity, sharing, links, counters and history.
@@ -127,9 +129,15 @@ export default defineAction({
       throw problem(404, 'not_found', 'Slate not found or unavailable.')
     if (!found.canEdit && !owner && !copyAllowed(found.slate.options))
       throw problem(403, 'copy_off', 'The owner of this slate turned off copying.')
-    return { source: found.slate, presentation }
+    if (found.canEdit || owner) return { source: found.slate, presentation, whole: true }
+    // Anyone else copies what a reader of it is given, the talk with it: what a board hides by now stays with the slate, a
+    // course's check being as every learner starts it. When that can't be told, there is no copy.
+    try {
+      const stored = deps.checkCopies ? await deps.checkCopies.start(found.slate) : found.slate, source = slateForCopy(stored)
+      return { source, presentation: presentation && deckForReader(presentation, stored), whole: false, leftOut: source !== stored }
+    } catch { throw problem(503, 'try_again', 'This slate could not be copied. Try again in a moment.') }
   },
-  async handler(principal, input, { deps, now, resource: { source, presentation } }) {
+  async handler(principal, input, { deps, now, resource: { source, presentation, whole, leftOut } }) {
     const user = await deps.loadUser(principal.userId)
     if (!user) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     const placement = input.projectId !== undefined ? await deps.placeSlate(user, input.projectId, { token: principal.kind === 'agent' }) : null
@@ -144,9 +152,9 @@ export default defineAction({
     // A slate's published presentation goes with it, as a private presentation of the copier's. A
     // workshop's presentation is a snapshot of its own workshop and is copied by its own route.
     if (presentation && !presentation.workshop)
-      await deps.copyPresentation(presentation, { shareId, sourceShareId: source.shareId, user, now: now() })
-    // an agent is told what the copy holds that it could not read on the slate itself; a page's copy says nothing new
-    const warnings = principal.kind === 'agent' ? holdsWaiting(source) : []
+      await deps.copyPresentation(presentation, { shareId, sourceShareId: source.shareId, user, now: now(), whole })
+    // whoever copied it without its hidden notes is told so; an agent, what a whole copy holds that the slate still hides
+    const warnings = leftOut ? [COPY_LEFT_OUT] : principal.kind === 'agent' ? holdsWaiting(source) : []
     return { shareId, revision: made.revision, ...(warnings.length && { warnings }) }
   },
 })

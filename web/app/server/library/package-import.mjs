@@ -19,6 +19,8 @@ import { publicSources } from '../../imports/api/common/infographics/public-sour
 import { PACKAGE_KINDS, buildPackage, inlineAssets, rehostAssets, signPackage, verifyPackage, licenseOf } from './package.mjs'
 import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
 import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
+import { STUDENT_LOCKS, isStudentAccount } from '../../imports/api/common/classroom.mjs'
+import { contentForCopy } from '../common/copy-for-reader.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { libraryContentForReader } from '../../imports/api/common/makers-words.mjs'
 import { checkAllowance, spendAllowance } from './uses.mjs'
@@ -152,6 +154,9 @@ export function createLibraryPackages(deps) {
     if (counted) await checkAllowance({ counters, userId: counted, action: 'coursePackage', now })
     const version = await versions.findOne({ itemId: item._id, n })
     if (!version?.content) throw fail(404, 'not_found', 'This item has no published version yet.')
+    // a package is the item whole and signed as such, so a student account gets none that holds answers
+    if (principal?.userId && (item.kind === 'course' || contentForCopy(version.content) !== version.content) && isStudentAccount(await loadUser(principal.userId)))
+      throw fail(403, 'classroom_blocked', STUDENT_LOCKS.answerPackages)
     const h = hooks() || {}
     let course = null
     if (item.kind === 'course') {

@@ -48,7 +48,7 @@ export default function SlateMenu({ slate, projectRole = null, linkOnly = false,
   const [, setMessage] = useAtom(globalMessage)
 
   async function copy() {
-    await copySlate(slate.shareId)
+    await copySlate(slate.shareId, { tell: setMessage })
     // causes rerender:
     setRerender(Random.id())
   }

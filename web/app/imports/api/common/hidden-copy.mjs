@@ -1,6 +1,9 @@
 // A copy of a slate that 3D stands on (a published talk, a library item's), without the notes its boards still hide.
 import { quotingArt, waitingNotes } from './waiting-notes.mjs'
 
+/** The ids of the slate's notes that wait for an answer, and of what a style wrote on it out of their words. */
+export const waitingIn = (slate) => { const hidden = waitingNotes(slate); return new Set([...hidden, ...quotingArt(slate?.nodes, hidden)]) }
+
 /** slate without the notes in `out` (a Set of ids) and without the lines that end on them. A note that keeps all its lines is the same object. */
 export function withoutTheseNotes(slate, out) {
   if (!out.size) return slate

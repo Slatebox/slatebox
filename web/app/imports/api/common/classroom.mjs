@@ -30,6 +30,8 @@ export const STUDENT_LOCKS = Object.freeze({
   outsideSearch: 'Searching for pictures and icons is off for student accounts. Use the built-in shapes and icons.',
   makePictures: 'Making pictures is off for student accounts. Upload a picture instead.',
   buildCourses: 'Building courses is off for student accounts. Ask your teacher.',
+  copyCourses: 'This course keeps its answers for teachers. You can take it here.',
+  answerPackages: 'This file keeps its answers for teachers. You can open it here.',
 })
 export const CAPABILITIES = Object.freeze(Object.keys(STUDENT_LOCKS))
 

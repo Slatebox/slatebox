@@ -17,6 +17,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
+import { useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -36,6 +37,7 @@ import useDialogOpen from '../common/useDialogOpen'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { keepPendingViewer, reportViewer } from './viewerCopyReport'
 import BalancedCard from './cards/BalancedCard'
+import { globalMessage } from '../jotai/atoms'
 
 // In an embed there is no dock: the frame's own bottom-right corner.
 const PLACE = { position: 'fixed', right: 8, bottom: 8, zIndex: 1250, maxWidth: 'calc(100vw - 16px)' }
@@ -58,6 +60,7 @@ function cheerCopy(button) {
 export default function ViewerCopyCard({ shareId, name = '', loaded = false, overlay = false, embedded = false, isPublic = false, allowCopy = true, sharer = '', isOwner = false, sameTeam = false, editor = false, commenter = false }) {
   const account = useTracker(() => accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() }), [])
   const navigate = useNavigate()
+  const setGlobalMessage = useSetAtom(globalMessage)
   const { search } = useLocation()
   const phone = usePhoneView()
   const cloud = isCloudEdition(Meteor.settings)
@@ -135,7 +138,7 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
     if (pressed) reportViewer('clicked', `${from}-copy`)
     try {
       // The server makes the copy from the stored slate (slates.copy); a visitor gets a guest account first.
-      const copied = await copySlate(shareId, { name: viewerCopyName(name) })
+      const copied = await copySlate(shareId, { name: viewerCopyName(name), tell: setGlobalMessage })
       // the save card asks on the copy a few seconds after it lands (guest-save.mjs copiedCounts)
       try { localStorage.setItem(viewerCopiedKey(copied), String(Date.now())) } catch { /* private mode: it waits for an edit */ }
       keepPendingViewer(from, 'copy')

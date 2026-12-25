@@ -35,6 +35,7 @@ import {
 import { openPublishChecks } from './open-publish.mjs'
 import { CHECKING_WORDS, isPublicCourse, publicCourseShape } from '../../imports/api/common/learn/public-course-model.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
+import { STUDENT_LOCKS, isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { recipeRepeat } from '../../imports/api/common/recipe-spec.mjs'
 import { INFOGRAPHICS_HIDDEN } from '../../imports/api/common/infographics/flag.mjs'
 import { nativeLibraryContent } from '../migrations/infographic-native.mjs'
@@ -48,6 +49,7 @@ import { checkAllowance, countUse, spendAllowance } from './uses.mjs'
 import { createLibraryPackages } from './package-import.mjs'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
 import { copyDocument } from '../actions/slate-copy.mjs'
+import { contentForCopy } from '../common/copy-for-reader.mjs'
 import { contentForReader } from './content-for-reader.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { componentPlacing, componentSet } from '../../imports/api/common/component-add.mjs'
@@ -217,6 +219,10 @@ export function createLibraryCore(deps) {
     const refusal = principal?.userId ? sharingRefusal({ user: await loadUser(principal.userId), kind }) : null
     if (refusal) throw fail(refusal.status, refusal.code, refusal.message)
   }
+  // What is published to be copied is copied whole: a teacher elsewhere needs its answers. A student account's copy is what a
+  // reader of it is given (common/copy-for-reader.mjs), and a course, whose answers stand beside its slates, is not copied.
+  const isStudent = async (principal) => Boolean(principal?.userId) && isStudentAccount(await loadUser(principal.userId))
+  const contentCopiedBy = async (principal, content) => (content?.slate && (await isStudent(principal)) ? contentForCopy(content) : content)
   async function agentsGate(principal, slate) {
     if (principal?.kind === 'agent' && slate?._id && (await agentsPaused(slate._id)))
       throw fail(423, 'agents_paused', 'People on this slate paused its agents. Ask one of them to resume agents, then retry.')
@@ -628,12 +634,13 @@ export function createLibraryCore(deps) {
       await spend(principal, 'fork')
       // An infographic's copy is an ordinary slate: its notes, connectors and cited facts, its credit linked to the copy's
       // own canvas, and its provenance saying where it came from (newSlate).
-      const made = await newSlate(principal, version.content, { name, libraryOrigin: origin })
+      const content = await contentCopiedBy(principal, version.content)
+      const made = await newSlate(principal, content, { name, libraryOrigin: origin })
       // The deck comes along as the copier's own private presentation, marked as a library copy: Present plays it as
       // it was published (presentationPlan.mjs needsPlan keeps it) instead of planning the slate again. A slate or
       // infographic sent with its presentation brings it the same way.
-      if (SLATE_KINDS.has(item.kind) && version.content.deck)
-        await copyPresentation({ ...version.content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
+      if (SLATE_KINDS.has(item.kind) && content.deck)
+        await copyPresentation({ ...content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
       await bump(item, 'copies', principal)
       return { shareId: made.shareId, url: canvasUrl(made.shareId), title: name, revision: made.revision, itemId: item._id, version: version.n }
     }
@@ -717,15 +724,15 @@ export function createLibraryCore(deps) {
     } else {
       if (!version.content?.slate) throw fail(409, 'no_content', 'This library item has nothing to copy yet.')
       name = input.name || version.meta?.title || item.title
-      content = version.content
+      content = await contentCopiedBy(principal, version.content)
     }
     const answer = { itemId: item._id, version: version.n, kind, name, projectId: placement.projectId }
     if (mode === 'preview') return { shareId: null, ...answer }
     await spend(principal, 'fork')
     const made = await newSlate(principal, content, { name, libraryOrigin: origin, placement, libraryRef: { itemId: item._id, kind, rev: version.n } })
     // A presentation's deck (an infographic deck's too) comes along as the copier's own private presentation, as library.fork's does.
-    if (item.kind === 'presentation' && version.content.deck)
-      await copyPresentation({ ...version.content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
+    if (item.kind === 'presentation' && content.deck)
+      await copyPresentation({ ...content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
     await bump(item, item.kind === 'component' ? 'adds' : 'copies', principal)
     return { shareId: made.shareId, revision: made.revision, ...answer }
   }
@@ -756,6 +763,7 @@ export function createLibraryCore(deps) {
   // makes nothing: the path, to read before starting). The learn code does the work (course-hooks.mjs).
   async function startCourse(principal, item, version, input, mode) {
     if (input.targetShareId) throw fail(400, 'invalid_request', 'A course starts as a project of your own, not on a slate.', { field: 'targetShareId' })
+    if (await isStudent(principal)) throw fail(403, 'classroom_blocked', STUDENT_LOCKS.copyCourses)
     const hooks = courses()
     if (!hooks) throw fail(409, 'course_unavailable', 'This course can’t be started just now. Try again in a moment.')
     if (mode === 'preview') return { ...(await hooks.preview(principal, { item, version, tabletop: input.tabletop })), itemId: item._id, version: version.n }
@@ -906,7 +914,7 @@ export function createLibraryCore(deps) {
     let content = item.draft || (item.pendingVersion || item.publishedVersion || item.team?.version ? (await versionOf(item, item.pendingVersion ?? item.publishedVersion ?? item.team?.version))?.content : null)
     if (!content && item.sourceShareId) {
       const source = await resolveSlateForUser(item.sourceShareId, principal.userId)
-      if (source?.canRead) content = { kind: item.kind, slate: snapshotSlate(source.slate) }
+      if (source?.canRead) content = { kind: item.kind, slate: snapshotSlate(source.canEdit || source.slate.userId === principal.userId ? source.slate : contentForCopy({ slate: source.slate }).slate) }
     }
     if (!content) throw fail(409, 'no_board', 'There is nothing saved to share yet. Save it first.')
     if (item.kind === 'recipe') content = snapshotRecipe(content.spec, recipeHooks().validate)

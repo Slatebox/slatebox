@@ -43,7 +43,7 @@ import { courseBarModel } from '../../imports/api/common/learn/course-bar.mjs'
 import { barLinesText, courseBarLines, quickOfferShown } from '../../imports/api/common/learn/course-bar-lines.mjs'
 import { isGraded } from '../../imports/api/common/learn/component-taking.mjs'
 import { phoneSlate, PHONE_MAX_WIDTH } from '../../imports/api/common/learn/course-phone-play.mjs'
-import { waitingOn } from '../../imports/api/common/waiting-notes.mjs'
+import { quotingArt, waitingOn } from '../../imports/api/common/waiting-notes.mjs'
 import { placeWords } from '../../imports/api/common/learn/course-opening.mjs'
 import { groupedCount, groupedPlace } from '../../imports/api/common/learn/course-finish.mjs'
 
@@ -216,7 +216,8 @@ export function courseShellView({ title, minutes = null, tour, script, slate, bo
   const gateModel = gateId ? specs.find((b) => b?.id === gateId)?.model : null
   const extra = (gateModel ? isGraded(gateModel) : stop.gate?.need === 'passed') ? COURSE_FRAME.stripRoom : 0
   // (the boards come beside the slate here, not on it)
-  const hidden = new Set(specs.flatMap((b) => (b?.model ? waitingOn(b.model) : [])))
+  const waiting = new Set(specs.flatMap((b) => (b?.model ? waitingOn(b.model) : [])))
+  const hidden = new Set([...waiting, ...quotingArt(slate.nodes, waiting)])
   const wide = stopArea(slate, stop.box, limits, hidden)
   // a phone plays the phone column: a station's phone box (phoneStep), else the stop's narrow box (learnMode.mjs stopBox:
   // under 600 wide, a stop not moved to the column), else its box

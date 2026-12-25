@@ -56,7 +56,7 @@ import { COPY_LINK_WORDS, COPY_SOURCE, copyByHand, copyLinkPlan, projectLinkOf, 
 import { copyAllowed } from '../../api/common/viewer-copy.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateDrawnFor, slateRoom } from '../jotai/atoms'
+import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, globalMessage, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateDrawnFor, slateRoom } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { PRESENT_LINK_WAIT_MS, presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
@@ -150,6 +150,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   const noHover = useMediaQuery('(hover: none)')
   const [projection, setProjection] = useState(null)
   const setPresentOpen = useSetAtom(isPresentOpen)
+  const setGlobalMessage = useSetAtom(globalMessage)
   const [told, setTold] = useState('')
   const [slateMenu, setSlateMenu] = useState(null)
   const setConnectAgent = useSetAtom(connectAgentOpen)
@@ -325,7 +326,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   async function makeCopy() {
     try {
       // The server makes the copy from the stored slate (slates.copy); no browser writes slates.
-      const shareId = await copySlate(slate.shareId, { name: `${name} (copy)`.slice(0, 200) })
+      const shareId = await copySlate(slate.shareId, { name: `${name} (copy)`.slice(0, 200), tell: setGlobalMessage })
       openMadeSlateEditing(shareId)
       navigate(`/canvas/${shareId}`)
     } catch { setTold('This slate could not be copied. Try again.') }

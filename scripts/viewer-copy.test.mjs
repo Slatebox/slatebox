@@ -295,7 +295,7 @@ test('the canvas mounts the card for someone who only views it, with the gates t
   assert.match(card, /accountKind\(\{ userId: Meteor\.userId\(\), loggingIn: Meteor\.loggingIn\(\), user: Meteor\.user\(\) \}\)/)
   assert.match(card, /viewerCardEligible\(\{ \.\.\.who, dismissed \}\)/)
   // the copy: one click, the server's slates.copy (a guest account first), then the copy opens as the guest's own slate
-  assert.match(card, /await copySlate\(shareId, \{ name: viewerCopyName\(name\) \}\)/)
+  assert.match(card, /await copySlate\(shareId, \{ name: viewerCopyName\(name\), tell: setGlobalMessage \}\)/, 'the copy, and what it says of notes that were left out')
   assert.match(card, /openMadeSlateEditing\(copied\)\s*\n\s*navigate\(`\/canvas\/\$\{copied\}`\)/)
   assert.match(read('web/app/imports/api/client/copySlate.js'), /if \(!Meteor\.user\(\)\) await createAnonymousUser\(\)/)
   // the funnel: shown, clicked by offer, dismissed, the copy (retried: a new guest's row may lag), pending for the sign-up

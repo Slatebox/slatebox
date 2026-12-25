@@ -262,14 +262,14 @@ export const deps = {
     // create_presentation from a one-line topic: the agent plans its points, in one metered request with the plan
     planDeckPoints: (request) => planDeckPointsFor(request),
     deckRequest: (userId, fn) => deckRequestFor(userId, fn),
-    async copyPresentation(presentation, { shareId, sourceShareId, user, now }) {
+    async copyPresentation(presentation, { shareId, sourceShareId, user, now, whole = false }) {
       const { isFeatured: _retired, speakerNotes, [SOURCE_OWNER]: _theirs, ...deck } = structuredClone(presentation)
       // whose slate the copy presents (the new slate's owner): kept for the server alone (presentation-private.mjs)
       const madeFrom = (await Slates.findOneAsync({ shareId }, { fields: { userId: 1 } }))?.userId
       // The author's speaker notes go with the copy only when the author copies it.
       if (presentation.userId === user._id && speakerNotes) deck.speakerNotes = speakerNotes
-      // So do the words a published one keeps from its visitors while a board hides its answer (hidden-decks.mjs).
-      const held = presentation.userId === user._id && presentation._id ? (await SlatePresentations.findOneAsync({ _id: presentation._id }, { fields: { [HELD_WORDS]: 1 } }))?.[HELD_WORDS] : null
+      // So do the words a published one keeps from its visitors while a board hides its answer (hidden-decks.mjs), with the whole slate.
+      const held = whole && presentation.userId === user._id && presentation._id ? (await SlatePresentations.findOneAsync({ _id: presentation._id }, { fields: { [HELD_WORDS]: 1 } }))?.[HELD_WORDS] : null
       if (held) deck[HELD_WORDS] = held
       await SlatePresentations.insertAsync({
         ...deck,
