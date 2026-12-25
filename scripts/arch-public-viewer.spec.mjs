@@ -154,11 +154,12 @@ test('A: signed out, a public architecture opens read-only from its GitHub link,
     // the team's own parts stay with the team: no call on the slate
     expect((await call(page, 'daily.join', { shareId: ARCH })).thrown).toBe(true)
     // a link to another view of the same architecture (a Drill or Up note) opens it, still read-only
-    // (the canvas draws a note's link as its badge; a real architecture may have one view only, the one made here has a link up)
-    const up = page.locator('#slateCanvas .node-link-badge').first()
+    // (such a note is drawn as the top card of a pile, .node-link-badge, which lies behind it: a person presses its "… ›"
+    // line; a real architecture may have one view only, the one made here has a link up)
+    const up = page.locator('#slateCanvas [data-node-id]').filter({ has: page.locator('.node-link-badge') }).locator('tspan').filter({ hasText: /›\s*$/ }).first()
     if (seeds) await expect(up, 'the link to the view above').toBeVisible({ timeout: 30000 })
     if (await up.count()) {
-      await up.click()
+      await up.click({ timeout: 20000 })
       await page.waitForURL((url) => url.pathname.startsWith('/canvas/') && !url.pathname.includes(ARCH), { timeout: 60000 })
       await expect(page.locator('[data-arch-viewer-bar]')).toBeVisible({ timeout: 60000 })
       // the welcome shows a visitor at most once (canvas-welcome.mjs): not again on the next view
