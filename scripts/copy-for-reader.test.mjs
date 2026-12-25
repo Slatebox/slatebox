@@ -4,17 +4,35 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { after, beforeEach, test } from 'node:test'
+import express from 'express'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { Server } from '@modelcontextprotocol/sdk/server/index.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import * as mcpTypes from '@modelcontextprotocol/sdk/types.js'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { meteor } from './meteor-stubs.mjs'
 import { makeLibrary } from './library-test-stores.mjs'
-meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
+import { CHILD_PATH, RUN_ENTRY, memoryCollection } from './exec-test-world.mjs'
+import { createExecSystem, gatedRegistry } from '../web/app/server/exec/system.mjs'
+const runnerSaid = []
+const createMeteorExec = (given) => createExecSystem({
+  ...given, readSlate: (shareId) => db.slates.findOne({ shareId }), audienceOf: async () => 'private', childPath: CHILD_PATH, runEntry: RUN_ENTRY, log: (line) => runnerSaid.push(String(line)),
+  collections: { runs: memoryCollection(), confirmations: memoryCollection(), locks: memoryCollection() },
+})
+meteor.mock('server/exec/meteor', { createMeteorExec, ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
 await import('../web/app/server/attestations/meteor.js')
 await meteor.startup()
 await import('../web/app/server/permissions.js')
 await import('../web/app/server/methods/presentations.js')
 const { relaySeats } = await import('../web/app/server/common/relay-seats-meteor.js')
 after(() => relaySeats.stop())
-const { registry } = await import('../web/app/server/actions/mount.js')
+const { registry, exec } = await import('../web/app/server/actions/mount.js')
+after(() => exec.pool.close())
+const { mountHttp } = await import('../web/app/server/actions/http.mjs')
+const { renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
+const { principalFromToken } = await import('../web/app/server/actions/principal.mjs')
+const { mountMcp } = await import('../web/app/server/mcp/endpoint.mjs')
 const { default: tokens } = await import('../web/app/server/api-token-auth.mjs')
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
 const { default: copySlate } = await import('../web/app/server/actions/slate-copy.mjs')
@@ -104,6 +122,33 @@ test('whoever may only read a slate copies what a reader is given, and is told',
   }
 })
 
+// The server as an agent meets it: the REST API, the MCP endpoint and the script runner over the app's own actions.
+async function served(t, userId) {
+  const app = express(), authenticate = async (req) => principalFromToken(await tokens.authenticateApiRequest(req))
+  mountHttp(app, gatedRegistry(registry, exec.gate), { express, authenticate })
+  mountMcp(app, { express, sdk: { Server, StreamableHTTPServerTransport, ...mcpTypes }, registry, manifest: exec.manifest, tools: renderExecTool(exec.manifest), authenticate, appOrigin: 'https://app.slatebox.test', version: '1.0' })
+  const server = app.listen(0, '127.0.0.1')
+  await new Promise((resolve) => server.once('listening', resolve)); t.after(() => new Promise((resolve) => server.close(resolve)))
+  const at = `http://127.0.0.1:${server.address().port}`, { token: secret } = await tokens.createApiToken({ userId, name: 'agent', scopes: ['slates:read', 'slates:write'] }), headers = { Authorization: `Bearer ${secret}` }
+  const client = new Client({ name: 'copies', version: '1.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${at}/mcp`), { requestInit: { headers } })); t.after(() => client.close())
+  return {
+    'POST /slates/{shareId}/copy': async (shareId) => (await fetch(`${at}/api/v1/slates/${shareId}/copy`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': `rest-${shareId}-0001` }, body: '{}' })).text(),
+    copy_slate: async (shareId) => JSON.stringify(await client.callTool({ name: 'copy_slate', arguments: { shareId } })),
+    exec: async (shareId) => JSON.stringify(await client.callTool({ name: 'exec', arguments: { intent: 'Copy a slate', code: `return await slatebox.slates.copy({ shareId: ${JSON.stringify(shareId)} })` } })),
+  }
+}
+test('the REST API, copy_slate and a script each give a reader the reader\'s copy, and an editor all of it', async (t) => {
+  for (const [who, held] of [['eve', false], ['editor', true]]) for (const [door, ask] of Object.entries(await served(t, who))) {
+    const before = new Set((await db.slates.find({}).toArray()).map(({ _id }) => _id)), said = await ask('share-open')
+    const made = (await db.slates.find({}).toArray()).filter(({ _id }) => !before.has(_id)), at = `${who}, ${door}: ${said.slice(0, 400)} ${runnerSaid.join(' ').slice(0, 400)}`
+    assert.equal(made.length, 1, at)
+    const deck = await db.slatePresentations.findOne({ slateShareId: made[0].shareId })
+    assert.deepEqual([made[0].userId, made[0].nodes.length, tells([made[0], deck])], [who, held ? 4 : 2, held], at)
+    assert.deepEqual([said.includes(COPY_LEFT_OUT), tells(said)], [!held, false], at)
+  }
+})
+
 test('whoever may edit the slate copies all of it, and the notes stay hidden there', async () => {
   await projectsCore.share({ ...person('owner') }, 'drive', { link: 'editor' })
   const projectKey = (await db.projectAccess.findOne({ projectId: 'drive', kind: 'link' })).accessKey
@@ -184,6 +229,9 @@ test('what is published to be copied is copied whole, and never so by a student 
   assert.equal((await lib.library.fork(tess, { itemId: 'lesson' })).shareId, 'course-copy')
   await assert.rejects(lib.library.fork(kid, { itemId: 'lesson' }), { status: 403, code: 'classroom_blocked', message: 'This course keeps its answers for teachers. You can take it here.' })
   assert.equal((await lib.library.fork(kid, { itemId: 'lesson' }, { mode: 'preview' }).catch((error) => error)).status, 403)
+  // added to a project, the same
+  const added = async (who) => { await lib.library.addToProject(who, { itemId: 'quiz' }, { placement: { projectId: 'drive', orgId: 'A' } }); return [rows.at(-1).userId, rows.at(-1).nodes.length, tells([rows.at(-1), lib.decks.at(-1).deck])] }
+  assert.deepEqual([await added(tess), await added(kid)], [['tess', 4, true], ['kid', 2, false]])
   // the item as one file holds the same answers
   assert.equal(tells(await lib.library.package(tess, { itemId: 'quiz' })), true)
   for (const itemId of ['quiz', 'lesson']) await assert.rejects(lib.library.package(kid, { itemId }), { status: 403, code: 'classroom_blocked' })
