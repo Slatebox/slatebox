@@ -17,6 +17,7 @@
 // SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome).
 import { randomBytes, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { deleteTeamOn } from './spec-cleanup.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const host = new URL(ORIGIN).hostname
@@ -228,15 +229,15 @@ test('A switches back from the account menu; the token works again; B\'s owner r
 
 test.afterAll(async () => {
   const { a, b } = people
-  // B removes A (if still there), then each owner deletes their team: a person in one team only goes with it
+  // B removes A (if still there), then each owner deletes their team, and their account after it
   if (b?.page && a?.id) await call(b.page, 'organizations.removeMember', a.id).catch(() => null)
   for (const person of [a, b].filter(Boolean)) {
     const page = person.page
     const left = await page.evaluate(() => window.Meteor.userId()).catch(() => null)
     if (!left) continue
     await call(page, 'teams.switch', person.orgId).catch(() => null)
-    const out = await call(page, 'organizations.delete').catch((error) => ({ error: error?.message }))
-    if (!out?.success || out?.teamOnly) await call(page, 'users.delete').catch(() => null)
+    const out = await deleteTeamOn(page).catch((error) => ({ error: error?.message }))
+    await call(page, 'users.delete').catch(() => null)
     console.log(`cleanup ${person.email}: ${out?.success ? 'team and account deleted' : JSON.stringify(out)}`) // eslint-disable-line no-console
   }
   for (const person of [a, b].filter(Boolean)) await person.context.close().catch(() => null)

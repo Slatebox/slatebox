@@ -76,8 +76,9 @@ test('comments on a shared slate: add, see, mention, resolve and reload, for the
   // owner the same way (removeAccount deletes the team it owns), so deleting here would sign the page out first.
   const gone = await deleteAccountOn(owner)
   expect(errors, 'no page errors').toEqual([])
-  // gone, team first: users.delete alone answers false for a team's owner, which once counted as deleted
-  expect(gone, JSON.stringify(gone)).toMatchObject({ deleted: true, via: 'organizations.delete' })
+  // gone, team first (it leaves the account), then the account: users.delete alone answers false for a team's owner,
+  // which once counted as deleted
+  expect(gone, JSON.stringify(gone)).toMatchObject({ deleted: true, via: 'users.delete' })
 })
 
 async function commentsOnASharedSlate(browser, errors, owner) {

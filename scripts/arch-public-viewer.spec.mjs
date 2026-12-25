@@ -15,6 +15,7 @@
 // Run it from roscoe (the Mac's Playwright hangs); never against production (C makes accounts).
 import { randomBytes } from 'node:crypto'
 import { chromium, expect, test } from '@playwright/test'
+import { deleteTeamOn } from './spec-cleanup.mjs'
 
 const ORIGIN = (process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911').replace(/\/$/, '')
 const host = new URL(ORIGIN).hostname
@@ -64,7 +65,7 @@ async function cleanup(who) {
   if (!who) return
   const user = await who.page.evaluate(() => window.Meteor.user()).catch(() => null)
   // deleting the team keeps the account (organizations.delete): then the account's own delete
-  if (user?.orgId && user.isOrgOwner) await call(who.page, 'organizations.delete')
+  if (user?.orgId && user.isOrgOwner) await deleteTeamOn(who.page)
   await call(who.page, 'users.delete', {})
   await who.context.close().catch(() => {})
 }

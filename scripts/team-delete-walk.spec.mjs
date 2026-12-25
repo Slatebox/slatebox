@@ -33,7 +33,8 @@ const WIDE = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
 let mongo, db, idp
 const membership = (orgId, owner = false) => ({ orgId, owner, joinedAt: new Date(), via: owner ? 'create' : 'invite' })
-const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) : null)
+// (a window that is still fading in is shown as it ends up)
+const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false, animations: 'disabled' }) : null)
 
 test.beforeAll(async () => {
   const { MongoClient } = createRequire(import.meta.url)(findDriver())
@@ -180,7 +181,7 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
     first.on('console', (m) => heard.push(`${Date.now()} console ${m.type()} ${m.text().slice(0, 240)}`))
     // why the page leaves: who takes the sign-in token away (with the stack), and the page going (to tell a sign-out from a team reload)
     await first.addInitScript(() => {
-      const say = (what) => console.log(`walk-why ${what} ${(new Error().stack || '').split('\\n').slice(2, 9).map((line) => line.trim()).join(' < ')}`)
+      const say = (what) => console.log(`walk-why ${what} ${(new Error().stack || '').split('\n').slice(2, 9).map((line) => line.trim()).join(' < ')}`)
       for (const name of ['removeItem', 'setItem']) {
         const was = Storage.prototype[name]
         Storage.prototype[name] = function (key, ...rest) { if (/loginToken|afterReload/i.test(String(key))) say(`${name} ${key}`); return was.call(this, key, ...rest) }

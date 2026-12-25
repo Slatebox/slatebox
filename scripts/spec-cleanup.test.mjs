@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import vm from 'node:vm'
-import { deleteDisposableAccounts, inBrowser, removeAccount } from './spec-cleanup.mjs'
+import { deleteAccountOn, deleteDisposableAccounts, deleteTeamOn, inBrowser, removeAccount } from './spec-cleanup.mjs'
 
 class MethodError extends Error {
   constructor(error, reason) { super(reason); this.error = error; this.reason = reason }
@@ -170,13 +170,13 @@ test('no spec counts an answered users.delete as a deletion without reading the 
   assert.deepEqual(offenders, [])
 })
 
-test('a spec that makes a team deletes it: organizations.delete itself, or deleteAccountOn (which deletes owned teams first)', () => {
+test('a spec that makes a team deletes it: organizations.delete itself, deleteTeamOn, or deleteAccountOn (which deletes owned teams first)', () => {
   const dir = new URL('./', import.meta.url)
   const missing = []
   for (const file of readdirSync(dir).filter((name) => name.endsWith('.spec.mjs'))) {
     const source = readFileSync(new URL(file, dir), 'utf8')
     if (!source.includes("'organizations.create'")) continue
-    if (!/\bcall(Async)?\([^)]*'organizations\.delete'/.test(source) && !/\bdeleteAccountOn\(/.test(source)) missing.push(file)
+    if (!/\bcall(Async)?\([^)]*'organizations\.delete'/.test(source) && !/\bdelete(?:AccountOn|TeamOn)\(/.test(source)) missing.push(file)
   }
   assert.deepEqual(missing, [])
 })
@@ -241,6 +241,53 @@ async function windows() {
   const end = async () => { const page = await open(null); await hooks.after({ page, context: page.context(), browser }, { status: 'passed', expectedStatus: 'passed' }) }
   return { deleted, open, end, visited, revoked }
 }
+
+/** A page that loads itself again as its team goes, as the app's does; `lost`: the load takes the answer with it. */
+function reloading({ lost }) {
+  const { state, call } = server({ teams: [{ orgId: 'g', owner: true }] })
+  let loads = 0
+  const load = () => { loads += 1; window = fresh() }
+  const fresh = () => ({ Meteor: {
+    userId: () => (state.signedIn ? 'u1' : null), user: () => (state.exists ? { isAnonymous: true, orgId: state.current } : null),
+    status: () => ({ connected: true }), loggingIn: () => false, subscribe: (_name, { onReady }) => { setTimeout(onReady, 0); return { stop() {} } }, callAsync: call,
+  } })
+  let window = fresh()
+  const run = (asked, given) => vm.runInNewContext(typeof asked === 'string' ? asked : `(${asked})(given)`, { window, given, setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 10)), Promise, JSON, String })
+  const page = {
+    isClosed: () => false, url: () => 'https://app.example/',
+    evaluate: async (asked, given) => {
+      const here = window, before = state.teams.length
+      const value = await run(asked, given)
+      if (state.teams.length < before) { load(); if (!lost) return JSON.parse(JSON.stringify(value)) }
+      if (here !== window) throw new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation.')
+      return value === undefined ? value : JSON.parse(JSON.stringify(value))
+    },
+    waitForFunction: async (asked) => { assert.ok(run(asked), 'the page is as awaited') },
+  }
+  return { page, state, loads: () => loads }
+}
+
+test('a team deleted by hand: the page loads itself again, and only then goes on, also when the answer went with the load', async () => {
+  for (const lost of [false, true]) {
+    const { page, state, loads } = reloading({ lost })
+    const out = await deleteTeamOn(page)
+    assert.deepEqual([out.success, Boolean(out.answerLost), loads(), state.exists, state.teams.length], [true, lost, 1, true, 0])
+    assert.equal(await page.evaluate(() => window.Meteor.callAsync('users.delete')), true, 'the account by itself, on the new page')
+  }
+})
+
+test('the clean-up asks once more when the page loads itself again as the team goes: no account is left behind', async () => {
+  const { page, state, loads } = reloading({ lost: true })
+  const kept = page.evaluate
+  // the script asks everything in one go; here the load ends it right after the team went
+  page.evaluate = async (asked, given) => {
+    if (loads() || typeof asked !== 'string') return kept(asked, given)
+    await kept(() => window.Meteor.callAsync('organizations.delete')).catch(() => null)
+    throw new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation.')
+  }
+  const out = await deleteAccountOn(page)
+  assert.deepEqual([out?.deleted, out?.via, state.exists, loads()], [true, 'users.delete', false, 1])
+})
 
 test('closing one window keeps an account another window is signed in with; the last one takes it along', async () => {
   const { deleted, open } = await windows()

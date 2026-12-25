@@ -27,6 +27,39 @@ function within(ms, asked, late = null) {
   return Promise.race([asked, over]).finally(() => clearTimeout(timer))
 }
 
+// A page whose team has just gone loads itself again (InitSubscriptions.jsx), which ends whatever was being asked of it.
+const LOADED_ANEW = /Execution context was destroyed|because of a navigation/i
+const readyAgain = (page) => page.waitForFunction(() => Boolean(window.Meteor?.userId && window.Meteor.status().connected && !window.Meteor.loggingIn()), null, { timeout: 20000 })
+
+/** ask(), and once more on the page that has loaded when the page loaded itself again meanwhile (three times at most). */
+export async function askedOfThePage(page, ask) {
+  for (let left = 3; ; left -= 1) {
+    try { return await ask() } catch (error) {
+      if (!left || !LOADED_ANEW.test(error?.message)) throw error
+      await readyAgain(page)
+    }
+  }
+}
+
+/**
+ * organizations.delete as the owner signed in on `page`: the team goes, the account stays (its own users.delete comes
+ * after). Back once the page has loaded itself again without the team. → the server's answer, { thrown, error, reason }
+ * when it refused, or, when the load took the answer with it, { success } as teams.mine says.
+ */
+export async function deleteTeamOn(page) {
+  const orgId = await page.evaluate(() => { window.__teamStillHere = true; return window.Meteor.user()?.orgId ?? null })
+  const answer = await page.evaluate(async () => {
+    try { return await window.Meteor.callAsync('organizations.delete') } catch (e) { return { thrown: true, error: e.error, reason: e.reason || e.message } }
+  }).catch((error) => { if (LOADED_ANEW.test(error?.message)) return null; throw error })
+  if (answer && !answer.success) return answer
+  // (a page that does not load itself again goes on after 8 seconds)
+  await page.waitForFunction(() => !window.__teamStillHere, null, { timeout: 8000 }).catch(() => null)
+  await readyAgain(page)
+  if (answer) return answer
+  const mine = await askedOfThePage(page, () => page.evaluate(() => window.Meteor.callAsync('teams.mine')))
+  return { success: !mine.teams.some((team) => team.orgId === orgId), answerLost: true }
+}
+
 export function deleteDisposableAccounts(test) {
   test.beforeEach(async ({ browser }) => patchBrowser(browser))
   test.afterEach(async ({ page, context, browser }, testInfo) => {
@@ -80,7 +113,7 @@ async function deleteAfterwards(browser, id, { origin, token }) {
 export async function deleteAccountOn(page) {
   if (page.isClosed() || cleaned.has(page)) return null
   cleaned.add(page)
-  const result = await within(45000, page.evaluate(inBrowser(removeAccount)).catch(() => null), { id: null, deleted: false, kept: 'the page gave no answer in 45 s' })
+  const result = await within(45000, askedOfThePage(page, () => page.evaluate(inBrowser(removeAccount))).catch(() => null), { id: null, deleted: false, kept: 'the page gave no answer in 45 s' })
   if (result?.id === null) console.log(`clean-up: ${page.url()}: ${result.kept}, an account may be left behind`)
   else if (/offline|no answer/.test(result?.kept)) await remember(page, result.id)
   if (result?.deleted || GONE.test(result?.kept)) remembered.delete(result.id)
@@ -157,8 +190,8 @@ export function inBrowser(remove) {
 
 /**
  * Remove the signed-in account through `call(method, ...args)` (Meteor.callAsync). Deleted only when users.delete
- * answers true, or when organizations.delete removed the account with its team (the server then signs the
- * connection out: teams.mine refuses with not-signed-in). On false, each team goes first and users.delete is asked
+ * answers true (or, on a server from before 1225, when organizations.delete removed the account with its team: teams.mine
+ * then refuses with not-signed-in). On false, each team goes first and users.delete is asked
  * again. Runs in the page (inBrowser), so it uses nothing from this module. Never throws.
  * @returns {Promise<{ deleted: boolean, via?: string, kept?: string, steps: string[] }>}
  */

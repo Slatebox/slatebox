@@ -6,6 +6,7 @@
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { chromium, expect, test } from '@playwright/test'
+import { deleteTeamOn } from './spec-cleanup.mjs'
 
 const ORIGIN = (process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911').replace(/\/$/, '')
 const host = new URL(ORIGIN).hostname
@@ -54,7 +55,7 @@ async function freshMember(browser, label, viewport) {
   return { context, page, email, password }
 }
 
-// Removes everything the member made: the team (ends Business and Pro, removes the account), or the account alone.
+// Removes everything the member made: the team (ends Business; the account stays), then the account (ends Pro).
 async function cleanup(member) {
   if (!member) return
   const { page } = member
@@ -63,7 +64,7 @@ async function cleanup(member) {
   await page.waitForFunction(() => Boolean(window.Meteor.user()), null, { timeout: 30000 })
   const user = await page.evaluate(() => window.Meteor.user())
   // deleting the team keeps the account (organizations.delete): then the account's own delete
-  const team = user?.orgId && user.isOrgOwner ? await call(page, 'organizations.delete') : null
+  const team = user?.orgId && user.isOrgOwner ? await deleteTeamOn(page) : null
   expect(team?.thrown ? team : null, 'the team is deleted').toBeNull()
   const gone = await call(page, 'users.delete', {})
   expect(gone?.thrown ? gone : null, 'the account is deleted').toBeNull()

@@ -14,6 +14,7 @@
 // Run it from roscoe (the Mac's Playwright hangs); SLATEBOX_CHROMIUM names a Chromium if the bundled one is not installed.
 import { randomBytes } from 'node:crypto'
 import { chromium, expect, test } from '@playwright/test'
+import { deleteTeamOn } from './spec-cleanup.mjs'
 
 const ORIGIN = (process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911').replace(/\/$/, '')
 const host = new URL(ORIGIN).hostname
@@ -71,7 +72,7 @@ async function cleanup(member) {
   if (!member) return
   const { page } = member
   const user = await page.evaluate(() => window.Meteor.user()).catch(() => null)
-  if (user?.orgId && user.isOrgOwner) await call(page, 'organizations.delete')
+  if (user?.orgId && user.isOrgOwner) await deleteTeamOn(page)
   await call(page, 'users.delete', {})
   await member.context.close().catch(() => {})
 }
