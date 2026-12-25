@@ -9,6 +9,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
+import { absent } from './dom-assert.mjs'
 
 const STAND_INS = {
   './presentations/prepareSlateSurface': 'exports.default = async () => globalThis.__surface; exports.retakeStage = async () => {}; exports.stageFollowsHidden = () => () => {}',
@@ -118,7 +119,7 @@ test('3D off: one note or two play the slate\'s drawing, with no 3D button and n
       assert.equal(page.now().slateJSON, null)
       assert.equal(page.button(), null)
       assert.ok(!page.player().captions)
-      assert.equal(page.host.querySelector('[data-present-more]'), null, 'its bar is the one it had')
+      absent(page.host, '[data-present-more]', 'its bar is the one it had')
     } finally { await page.close() }
   }
 })
