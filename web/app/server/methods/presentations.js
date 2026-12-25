@@ -121,7 +121,7 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
   // its copy over them (2.71.0) gets it back: with no copy at all, only those are not missed, and none that a step shows (such a
   // talk plays over the slate's drawing, which has the board).
   const own = typeof sent === 'string' && sent === presentation.slateJSON ? idsIn(sent) : null
-  const inStep = new Set([viewpoints, presentation.viewpoints, direction.steps, presentation.deck?.steps].flatMap((steps) => (Array.isArray(steps) ? steps : [])).flatMap((step) => step?.nodeIds ?? []).map(String))
+  const inStep = new Set([viewpoints, presentation.viewpoints, direction?.steps, presentation.deck?.steps].flatMap((steps) => (Array.isArray(steps) ? steps : [])).flatMap((step) => step?.nodeIds ?? []).map(String))
   const notMissed = (id) => (own ? !own.has(id) : !sent && BOARD_PART.test(id) && !inStep.has(id))
   const covers = (copy) => {
     if (!copy) return false
