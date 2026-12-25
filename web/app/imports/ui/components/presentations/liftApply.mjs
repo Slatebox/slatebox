@@ -108,11 +108,15 @@ export const missingWords = (missing, count) => {
 const idsOf = (step) => [step?.nodeIds ?? []].flat().map(String)
 /**
  * Whether the kept deck is the one that is played, at the steps of `lifts`: as many steps, and there the same notes. A note
- * that is gone from the slate may be in the kept one still, and one added since is in none of its steps.
+ * that is gone from the slate may be in the kept one still, and one added since is in none of its steps. A step with none
+ * of its own notes left to compare says nothing: it is not the same one.
  */
 export function sameSteps(kept, steps, lifts, nodes) {
   const own = kept.deck?.steps?.length ? kept.deck.steps : kept.viewpoints || []
   if (own.length !== steps.length) return false
   const known = new Set(own.flatMap(idsOf)), there = new Set((nodes || []).map((node) => String(node?.options?.id)))
-  return lifts.every(({ step }) => stepKey({ nodeIds: idsOf(own[step]).filter((id) => there.has(id)) }) === stepKey({ nodeIds: idsOf(steps[step]).filter((id) => known.has(id)) }))
+  return lifts.every(({ step }) => {
+    const [was, now] = [[own[step], there], [steps[step], known]].map(([one, other]) => ({ all: idsOf(one), left: idsOf(one).filter((id) => other.has(id)) }))
+    return [was, now].every(({ all, left }) => left.length || !all.length) && stepKey({ nodeIds: was.left }) === stepKey({ nodeIds: now.left })
+  })
 }

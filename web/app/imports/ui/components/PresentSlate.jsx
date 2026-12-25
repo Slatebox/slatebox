@@ -951,7 +951,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       } catch (err) {
         if (err?.error !== 'presentation_changed') throw err
         // Another deck has taken its place since (the agent's plan): read again, and kept there once more, on the steps with
-        // the same notes. Where it has none for what was pressed, nothing is written.
+        // the same notes. Where it has none for what was pressed, nothing is written. (It is the same row with another plan in
+        // it, so the id stays. The page plays on what it had, and a later press goes this way again until it is opened anew.)
         const fresh = await readDeck()
         if (!fresh) throw err
         const { changes, missing } = carried(fresh, styledDeck(fresh, curPresentation.presentationData)?.viewpoints)

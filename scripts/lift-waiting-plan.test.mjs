@@ -322,3 +322,12 @@ test('one deck and the same: a note that is gone from the slate, and one added s
   assert.ok(!sameSteps(kept, [step('abcn'), step('ab')], lifts, nodes))
   assert.ok(sameSteps({ ...kept, deck: { steps: [step('c'), step('b')] } }, [step('c'), step('b')], lifts, nodes), 'a worn style\'s deck is the one played')
 })
+
+test('every note of the step was replaced since: it is another step, though as many are there', () => {
+  const step = (ids) => ({ nodeIds: ids.split('') }), nodes = [...'cdz'].map((id) => ({ options: { id } })), lifts = [{ step: 1 }]
+  // (a and b were deleted, c and d are new: neither side knows a note of the other's step)
+  assert.ok(!sameSteps({ viewpoints: [step('z'), step('ab')] }, [step('z'), step('cd')], lifts, nodes))
+  assert.ok(!sameSteps({ viewpoints: [step('z'), step('ab')] }, [step('z'), step('')], lifts, nodes), 'all of the kept one\'s are gone')
+  assert.ok(!sameSteps({ viewpoints: [step('z'), step('')] }, [step('z'), step('cd')], lifts, nodes), 'all of the played one\'s are new')
+  assert.ok(sameSteps({ viewpoints: [step('z'), step('')] }, [step('z'), step('')], lifts, nodes), 'a view of the whole slate names no notes in either')
+})
