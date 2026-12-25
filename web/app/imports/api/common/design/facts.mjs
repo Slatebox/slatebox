@@ -3,7 +3,8 @@
 //
 //   readFacts(text, now)          → { time?, day?, place?, reply?, names?, quiet? } or null when the sentence says anything else
 //     time   { from?, to?, of?, whole? }   clocks as said: "it starts at 7", "it ends at 9", "6 to 8 pm"
-//     day    { line, bare, year?, weekday?, doubt?, none? }   place { text }   reply { text?, contact?, by? }   names [one, other]
+//     day    { line, bare, year?, weekday?, doubt?, none? }   place { text, ask? }   reply { text?, contact?, by?, ask? }   names [one, other]
+//     ask    it may say what somebody thinks of the line, and no words for it: asked before it is printed (remarks.mjs)
 //     loose  a number by itself: a time only where one was asked for
 //     quiet  "no date yet", "skip": nothing to put on, and nothing to change
 //   findFact(page, kind, …)       → { o, at, was, … } where it stands, { several }, or null
@@ -11,6 +12,7 @@ import { ZONE } from '../make/facts.mjs'
 import { daysIn as daysSaid } from '../make/days.mjs'
 import { dayDoubt, dayIn, noDay } from '../make/read.mjs'
 import { kindOf, wordsOf } from './pages.mjs'
+import { isRemark, isWritten } from './remarks.mjs'
 
 const L = '(?<![\\p{L}\\p{N}])', R = '(?![\\p{L}\\p{N}])'
 const NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 }
@@ -165,18 +167,22 @@ const ENDS = new RegExp(`(?<![\\p{L}])(?:${NOUN})(?: \\d+[a-z]?)?$`, 'iu')
 export const ADDRESS = /^\d{1,5}[a-z]?(?: (?:North|South|East|West|[NSEW]\.?))? \p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*)*(?:,? .{1,60})?$/u
 const NO_PLACE = /^(?:(?:the|a|an|my|our) )?(?:(?:very |top |bottom )?(?:left|right|top|bottom|middle|cent(?:er|re)|corner|side|back|front|edge|end|start|beginning|page|background|foreground|foot|headline|title|names?|words|text|other|same|next|first|second|third|last|story|post|poster|card|invitation|flyer|photo|picture|drawing|date|time)|morning|afternoon|evening|night|moment|way|style|color|mood|spanish|french|german|english|italian|bold|italics?|capitals|caps|uppercase|lowercase|fire|sale|time|hold|it|this|that|them|us|me|all|least|once|first|last|home page)(?!\p{L}|['’])/iu
 const PREP = /^(?:in|at|on|near|by|under|behind|inside|outside|next to|around the corner from)\s+(?=\S)/iu
-/** A place as people say one: { text }, "in the orchard" as "The orchard", or null. sure: they said that it is the place. */
-function placeIn(said, sure) {
+/**
+ * A place as people say one: { text }, "in the orchard" as "The orchard", or null. sure: they said that it is the place. stated: as
+ * "the place is …", which may as well say what they think of it. What is plainly that is no place; what may be is asked about.
+ */
+function placeIn(said, sure, stated) {
   const words = said.trim().replace(/[,;]$/, '').replace(/(?<=\S),? (?:now|instead|then)$/u, ''), bare = words.replace(PREP, '')
   // ("near the river" is not the river)
   const near = /^(?:near|by|under|behind|outside|next to|around the corner from) /iu.test(words) ? words.slice(0, words.length - bare.length) : ''
-  if (!bare || bare.length > 90 || /["“”?!]/.test(bare) || /^(?:wrong|not|incorrect|right|fine|good|ok(?:ay)?|missing|different|too|changed)(?!\p{L})/iu.test(bare)) return null
+  if (!bare || bare.length > 90 || /["“”?!]/.test(bare) || /^(?:wrong|not|incorrect|right|fine|good|ok(?:ay)?|missing|different|too|changed)(?!\p{L})/iu.test(bare) && !/^\p{L}+ \p{Lu}/u.test(bare)) return null
+  if (isRemark(words) || isRemark(bare)) return null
   if (!sure && (NO_PLACE.test(bare) || /(?<!\p{L})(?:is|are|has|have|will|and then)(?!\p{L})/iu.test(bare))) return null
   const [first, ...rest] = bare.split(/\s*,\s*/)
   const named = ADDRESS.test(bare) || (NAMED.test(first) && ENDS.test(first)) || (/^(?:the|our|my|his|her|their) (?:[\p{L}'’-]+ ){0,3}[\p{L}'’-]+$/iu.test(first) && !/(?<!\p{L})(?:for|to|with|from)(?!\p{L})/iu.test(first) && ENDS.test(first)) || /^\p{Lu}[\p{L}.-]*(?: \p{Lu}[\p{L}.-]*)?['’]s?(?: \p{Ll}+)?$/u.test(first) && bare !== words
   if (!sure && !named && !(bare !== words && !/^(?:by|on) /i.test(words) && /^(?:(?:the|our|my) \p{L}|\p{Lu})/u.test(bare))) return null
   // a name and its address are two lines, as a design sets them
-  return { text: capital(rest.length && !/^\d/.test(first) && ADDRESS.test(rest[0]) ? `${first}\n${rest.join(', ')}` : near + bare) }
+  return { text: capital(rest.length && !/^\d/.test(first) && ADDRESS.test(rest[0]) ? `${first}\n${rest.join(', ')}` : near + bare), ...(sure && stated && !named && !isWritten(words) && { ask: true }) }
 }
 
 // ---- reading a sentence -----------------------------------------------------------------------------------------------------
@@ -249,10 +255,10 @@ export function readFacts(said, now = new Date()) {
   words = words.replace(/^(?:(?:the|our|my) )?(?:web ?site|web address|site) (?=\S+\.\p{L}{2,}\S*$)/iu, 'add website ')
   // (a website or a number is put where the page has room for it)
   words = words.replace(/^((?:add|put|write|include) .*\S*[\d@.]\S+) at the (?:very )?(?:bottom|top|end)$/iu, '$1')
-  let expect = null, way = null, of = null, own = false // own: a number or an address that is said to be one, beside whatever else the page gives
+  let expect = null, way = null, of = null, stated = false, own = false // own: a number or an address that is said to be one, beside whatever else the page gives
   const A_CONTACT = /(?:phone|number|e-?mail|website|web address|site)(?!\p{L})/iu
   words = words.replace(/^(?:add|put(?: on| in)?|write|say|include|note)(?: (?:that|on|in))?:? (?=(?:the |our |a )?(?:date|day|time|place|address|location|venue|reply(?: line)?|rsvp|phone(?: number)?|e-?mail|website|web address|site)?(?:[:, ]|$)|\S*[\d@.]\S+$)/iu, () => { expect = 'add'; own = true; return '' })
-  if (expect) words = words.replace(/^(?:the |our |a )?(date|day|time|place|address|location|venue|reply(?: line)?|phone(?: number)?|e-?mail(?: address)?|website|web address|site)(?: (?:on|to) (?:it|this|there|the (?:page|invitation|flyer|poster|card|design)))?[:, ]+(?=\S)(?!(?:under|below|above|beside|next|for|to|on|in) (?:the|it|this)(?!\p{L}))/iu, (all, named) => { expect = /date|day/i.test(named) ? 'day' : /time/i.test(named) ? 'time' : /reply|phone|mail|web|site/i.test(named) ? 'reply' : 'place'; return '' }).replace(/ (?:to|on) (?:it|the page|this|the (?:invitation|flyer|poster|card|design))$/iu, '')
+  if (expect) words = words.replace(/^(?:the |our |a )?(date|day|time|place|address|location|venue|reply(?: line)?|phone(?: number)?|e-?mail(?: address)?|website|web address|site)(?: (?:on|to) (?:it|this|there|the (?:page|invitation|flyer|poster|card|design)))?[:, ]+(?=\S)(?!(?:under|below|above|beside|next|for|to|on|in) (?:the|it|this)(?!\p{L})|(?:line|number|address)(?!\p{L}))/iu, (all, named) => { expect = /date|day/i.test(named) ? 'day' : /time/i.test(named) ? 'time' : /reply|phone|mail|web|site/i.test(named) ? 'reply' : 'place'; return '' }).replace(/ (?:to|on) (?:it|the page|this|the (?:invitation|flyer|poster|card|design))$/iu, '')
   for (const [kind, pattern] of LEADS) {
     const match = pattern.exec(words)
     if (!match) continue
@@ -260,6 +266,7 @@ export function readFacts(said, now = new Date()) {
     if (after && !/^[ ,]/.test(after)) continue
     // ("the wedding of Ana and Luis is on June 5" says more than a day: what it is of is read by nobody here)
     own = A_CONTACT.test(match[0])
+    stated = /(?<!\p{L})(?:is|should be|will be)(?!\p{L})/iu.test(match[0])
     expect = kind; way = match.groups?.way?.toLowerCase() ?? null; of = match.groups?.of ?? null
     words = after.trim()
     break
@@ -278,6 +285,8 @@ export function readFacts(said, now = new Date()) {
       tail.unshift(clauses.pop())
     }
     const line = clauses.join(', ').trim()
+    // ("put the RSVP on two lines")
+    if (isRemark(line.replace(/^(?:please )?\p{L}+(?: (?:me|us))?:? /iu, ''))) return null
     out.reply = { text: capital(line).replace(/^rsvp(?!\p{L})/iu, 'RSVP'), contact: CONTACT.exec(line.replace(BY, ''))?.[0] ?? /(?:to|with|at|call|text|email|contact|tell|know) ((?:(?:Mr|Mrs|Ms|Dr)\.? )?\p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*)*)$/iu.exec(line.replace(BY, ''))?.[1] ?? null, by: BY.exec(line)?.[0].replace(/^,? /, '') ?? null }
     words = [lead, ...tail].join(' ')
     words = trimmed(words)
@@ -288,7 +297,8 @@ export function readFacts(said, now = new Date()) {
     if (rest && !['reply', 'contact'].includes(expect)) return null
     return { reply: { ...(rest && { text: capital(words) }), contact, by: BY.exec(words)?.[0].trim() ?? null, ...(own && { own }) } }
   } else if (expect === 'contact') return null
-  else if (expect === 'reply') return words.length <= 100 ? { reply: { text: capital(words), contact: null, by: BY.exec(` ${words}`)?.[0].trim() ?? null } } : null
+  // ("the reply line is hard to read", "put the phone number at the bottom")
+  else if (expect === 'reply') return words.length <= 100 && !isRemark(words) ? { reply: { text: capital(words), ...((stated || PREP.test(words)) && !isWritten(words) && { ask: true }), contact: null, by: BY.exec(` ${words}`)?.[0].trim() ?? null } } : null
 
   // the day
   if (expect !== 'place') {
@@ -335,7 +345,7 @@ export function readFacts(said, now = new Date()) {
 
   // and where ("Rooftop, 6 pm, free parking": what is left on both sides of a day or a time is more than a place)
   if (/,\s*,/.test(words)) return null
-  const place = placeIn(words, expect === 'place')
+  const place = placeIn(words, expect === 'place', stated || own && PREP.test(words))
   if (!place || (way && !out.time)) return null
   return { ...out, place }
 }

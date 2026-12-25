@@ -3,6 +3,7 @@
 import { alone } from './alone.mjs'
 import { kindOf, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { daysIn, isReply, same, timesIn } from './facts.mjs'
+import { saysLook } from './remarks.mjs'
 
 const COUNT = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty']
 const NTH = ['zeroth', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth']
@@ -24,6 +25,15 @@ const LOOKS = '(?:bigger|larger|smaller|bold(?:er)?|darker|lighter|higher|lower)
 const WISH = new RegExp(`^(?:(?:i|we) (?:want|need|would like|['’]d like) )?(?<thing>(?:the|our|my) .{2,40}?|(?:text|words|letters)) (?:(?:should|must|could|has to|have to|needs? to|ought to) be |needs? to get )?(?<how>(?:(?:a (?:little|bit|lot)|much|way) )?${LOOKS})$`, 'iu')
 const TOO = /^(?<thing>(?:the|our|my) .{2,40}?|(?:text|words|letters)) (?:is|are|looks?|seems?) (?:a (?:bit|little) |way |much |far )?(?:too|very|so) (?<how>small|tiny|little|big|large|huge|dark|light|pale)$/iu
 const OTHER_WAY = { small: 'bigger', tiny: 'bigger', little: 'bigger', big: 'smaller', large: 'smaller', huge: 'smaller', dark: 'lighter', light: 'darker', pale: 'darker' }
+// "change the address to bold", "the address should be at the bottom", "change Nora to pink": how the line is to look, or where it is to stand
+const LOOK = /^(?:(?<size>(?:(?:a (?:little|bit|lot)|much|way) )?(?:bigger|larger|smaller))(?: (?:font|size|letters|lettering|type|text|print))?|(?<style>bold(?:er)?|italics?|underlined|(?:all )?(?:caps|capitals)|uppercase|lowercase|regular|upright)(?: (?:letters|lettering|text|type))?|(?<caps>(?:all )?capital letters)|(?:the )?(?:very )?(?<spot>(?:top|bottom)(?: (?:left|right))?(?: corner)?|middle|center|left|right)(?: side| hand side)?(?: of the page)?|(?<color>(?:dark |light |bright )?\p{L}+)(?: colou?r)?)$/iu
+const PUT_AS = /^(?:make|change|turn|switch|set|put|have|write|print|move|do) (?<thing>.{2,40}?) (?:to be |to |into |in |at |on |be )(?:an? )?(?<look>.{3,30})$/iu, SHOULD = /^(?:(?:i|we) (?:want|need|would like|['’]d like) )?(?<thing>.{2,40}?) (?:(?:should|must|could|has to|have to|needs? to|ought to) (?:be|go|stand|sit)|to be) (?:(?:in|at|on) )?(?:an? )?(?<look>.{3,30})$/iu
+const asLook = (words) => {
+  const { thing: given, look } = PUT_AS.exec(words)?.groups ?? SHOULD.exec(words)?.groups ?? {}, { size, style, caps, spot, color } = LOOK.exec(look ?? '')?.groups ?? {}
+  if (!given || !saysLook(look)) return null
+  const thing = color ? given.replace(/ colou?r$/iu, '') : size ? given.replace(/ (?:font|size)$/iu, '') : given
+  return spot ? `put ${thing} ${/^(?:left|right)$/i.test(spot) ? 'on' : 'at'} the ${spot}` : `make ${thing} ${size ?? style?.replace(/^italics$/i, 'italic') ?? (caps ? 'all caps' : color)}`
+}
 const asMake = (words) => {
   const { thing, how } = WISH.exec(words)?.groups ?? {}, { thing: too, how: much } = TOO.exec(words)?.groups ?? {}, the = (one) => (/^(?:the|our|my) /i.test(one) ? one : `the ${one}`)
   if (thing) return `make ${the(thing)} ${how}`
@@ -36,7 +46,9 @@ export function otherwise(clean, page) {
   // ("mom's name is Kate" is not the name of the child on the page)
   const names = (words) => words.replace(THEIR_NAME, (whose) => { const person = whose.trim().replace(/^(?:the|our|my) /iu, '').replace(/(?:['’]s|s)$/iu, ''); return /^(?:his|her|their) $/i.test(whose) || THE_ONE.test(person) || page && texts(page).some(({ text }) => wordAt(text, person) >= 0) ? 'the ' : whose })
   const bare = (words) => { const [, , thing] = BARE.exec(words) ?? []; return thing && page && thingsSaid(page, `the ${thing}`).length === 1 ? words.replace(BARE, '$1 the ') : words }
-  const short = clean.replace(LEAD, ''), out = [short, clean.replace(REASON, ''), short.replace(REASON, '')].map((words) => asMake(bare(names(words.trim()))))
+  // ("make Nora pink": a line of the page by its own words)
+  const named = (words) => { const [, verb, thing, rest] = /^(make|put) (?!(?:the|our|my|it|its|this|that|these|those|them|all) )(.{2,40}?) ((?:at|on) the .+|\S+(?: \S+)?)$/iu.exec(words) ?? []; return rest && page && saysLook(rest) && thingsSaid(page, `the ${thing}`).length === 1 ? `${verb} the ${thing} ${rest}` : words }
+  const short = clean.replace(LEAD, ''), said = [short, clean.replace(REASON, ''), short.replace(REASON, '')].map((words) => names(words.trim())), out = said.flatMap((words) => [asMake(bare(words)), named(asLook(words) ?? words)])
   // (a wish may be said with a verb already: both are read)
   return [...new Set(out)].filter((words) => words && words !== clean)
 }

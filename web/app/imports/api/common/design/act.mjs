@@ -340,6 +340,8 @@ function factsOn({ facts, page, pages, slots, newId, on = null, now = new Date()
       }
     }
     if (found?.several) return { ask: `There are ${found.several.length} ${CALLED[kind]}s on the page. Which one?`, choices: found.several.slice(0, 3).map(({ text }) => `change “${oneLine(text).slice(0, 60)}” to “${oneLine(kind === 'time' && asked.from ? clockWords(asked.from) ?? asked.from : factWords[kind](asked) ?? '').slice(0, 60)}”`) }
+    // ("the place is jump city": a name, or what they think of it)
+    if (asked.ask) { const text = oneLine(asked.text), was = found ? oneLine(found.text) : ''; if (same(text) !== same(was)) return { ask: `Should the ${CALLED[kind]} say ${quoted(text)}?`, choices: [was ? `change “${was}” to “${text}”` : `add “${text}”`] } }
     // ("Apply at Rosie's Diner, 200 Main St", or an email, and then a number to call: both are how to)
     // (and a website beside a line that says how to reply is a line of its own)
     // ("RSVP by May 1" beside a website is no "example.com by May 1")
