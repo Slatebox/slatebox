@@ -64,6 +64,12 @@ export function defineAction(definition) {
     fail(id, 'input must refuse fields it does not declare')
   if (!output || typeof output !== 'object') fail(id, 'needs an output schema')
   if (Object.hasOwn(input.properties, 'mode')) fail(id, 'mode belongs to the registry, not to the input')
+  // pageInput: the input as the app's own page sends it (ddp.mjs, inPage), with a field only the page uses. Nothing that
+  // is served, listed or generated reads it, and everyone else (a token, exec, MCP) is held to input: there the field is
+  // one the action does not declare.
+  const { pageInput = null } = definition
+  if (pageInput && (!mounts.ddp || pageInput.type !== 'object' || pageInput.additionalProperties !== false || JSON.stringify([Object.keys(pageInput.properties ?? {}), pageInput.required]) !== JSON.stringify([Object.keys(input.properties), input.required])))
+    fail(id, 'pageInput is the input of a Meteor method, with the same fields at the top, and refuses fields it does not declare')
   if (input.oneOf && (mounts.http ? pathParams(mounts.http.path).length : 0))
     fail(id, 'an input with several forms carries body fields only')
 
@@ -224,6 +230,7 @@ export function defineAction(definition) {
     idempotency,
     replay,
     input,
+    pageInput,
     output,
     load: definition.load || null,
     precheck: definition.precheck || null,
@@ -495,7 +502,7 @@ export function createRegistry({
       const input = { ...given }
       for (const [name, schema] of Object.entries(action.input.properties))
         if (input[name] === undefined && schema.default !== undefined) input[name] = schema.default
-      const invalid = validate(action.input, input, components)
+      const invalid = validate((inPage && action.pageInput) || action.input, input, components)
       if (invalid)
         throw problem(400, 'invalid_request', invalid.message, { details: { field: invalid.path } })
       const key = readKey(action, mode, idempotencyKey)

@@ -123,6 +123,22 @@ test('every typed tool reaches the action that declares it, and answers as that 
     assert.ok(reached.some(([which, who]) => which === name && who === 'owner'), `${name} was not reached for the caller`)
 })
 
+// (the notes box's own field, pageInput in the registry: refused here before the slate or the deck is looked for)
+test('a field only the app\'s own page sends is unknown to a tool and to exec: set_speaker_notes with was', async (t) => {
+  const { connect } = await setup(t)
+  const client = await connect()
+  const input = (more) => ({ shareId: 'nowhere', notes: [{ step: 0, text: 'Say hello.', ...more }] })
+  const asked = async (more) => [
+    answerOf(await client.callTool({ name: 'set_speaker_notes', arguments: input(more) })),
+    answerOf(await client.callTool({ name: 'exec', arguments: { intent: 'notes', code: `return await slatebox.presentations.notes.set(${JSON.stringify(input(more))})` } })),
+  ]
+  for (const field of ['was', 'foo']) for (const { code, text } of await asked({ [field]: 'x' })) {
+    assert.equal(code, 'invalid_request', text.slice(0, 200))
+    assert.ok(text.includes(`notes[0].${field} is not a field this request accepts.`), text.slice(0, 300))
+  }
+  for (const { code, text } of await asked({})) assert.notEqual(code, 'invalid_request', text.slice(0, 200))
+})
+
 test('a name that is no typed tool is unknown; an admin method is not a typed tool', async (t) => {
   const { world, connect } = await setup(t)
   const client = await connect()

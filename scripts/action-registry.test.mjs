@@ -123,6 +123,13 @@ test("an action definition is refused when it would publish something it cannot 
   assert.throws(() => defineAction({ ...base, input: { ...base.input, additionalProperties: true } }), /refuse fields/);
   assert.throws(() => defineAction({ ...base, kind: "write", mounts: { http: { method: "GET", path: "/x" } }, input: { type: "object", properties: { mode: {} }, additionalProperties: false } }), /mode belongs/);
   assert.throws(() => defineAction({ ...base, mounts: { ddp: true } }), /Meteor method is called by a signed-in session/);
+  // pageInput: what the app's own page sends, so only of a Meteor method, as strict as input and with its fields at the top.
+  const page = { ...base, mounts: { ddp: true, ...base.mounts }, principals: ["person", "agent"] };
+  assert.equal(defineAction(page).pageInput, null);
+  assert.ok(defineAction({ ...page, pageInput: { ...base.input, properties: { shareId: { type: "string", maxLength: 9 } } } }));
+  for (const pageInput of [{ ...base.input, additionalProperties: true }, { ...base.input, required: [] }, { ...base.input, properties: { ...base.input.properties, more: {} } }])
+    assert.throws(() => defineAction({ ...page, pageInput }), /pageInput is the input of a Meteor method/);
+  assert.throws(() => defineAction({ ...base, pageInput: base.input }), /pageInput is the input of a Meteor method/);
   // ignoreUnknownQuery: only a GET (whose input is all query) may leave unknown parameters out, and only as true.
   assert.ok(defineAction({ ...base, mounts: { http: { method: "GET", path: "/example/{shareId}", ignoreUnknownQuery: true } } }));
   assert.throws(() => defineAction({ ...base, mounts: { http: { method: "GET", path: "/example/{shareId}", ignoreUnknownQuery: "yes" } } }), /ignoreUnknownQuery/);

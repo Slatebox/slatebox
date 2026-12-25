@@ -11,12 +11,14 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { beforeEach, test } from 'node:test'
 import express from 'express'
+import { ddpMethodsFor } from '../web/app/server/actions/ddp.mjs'
 import { mountHttp } from '../web/app/server/actions/http.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { buildContract } from '../web/app/server/actions/contract.mjs'
 import { buildClientManifest, renderExecTool, TOOL_ONLY_TOOLSETS } from '../web/app/server/actions/client-render.mjs'
 import { boundActions, checkBinding } from '../web/app/server/actions/exec-binding.mjs'
 import { resolveRef } from '../web/app/server/actions/schema.mjs'
+import { buildOpenApi } from '../web/app/server/actions/openapi.mjs'
 import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
 import { principalFromToken, principalFromUser } from '../web/app/server/actions/principal.mjs'
 import { createApiTokenService } from '../web/app/server/api-token-core.mjs'
@@ -335,6 +337,35 @@ test('presenter view saves through the same action (a person, over DDP): only th
   assert.deepEqual(action.principals, ['person', 'agent'])
 })
 
+// `was` (the notes as our own box read them, so two tabs are told) is the page's alone: the action's served input has no
+// such field, and whoever is not the page is answered as for any field it does not declare.
+test('was, the notes as the box read them, is taken from the app\'s own page only: over /api/v1 and by an agent it is an unknown field', async (t) => {
+  world.rows.push(deckRow({ speakerNotes: keepNotes(deckRow().viewpoints, ['Theirs', '']) }))
+  const said = () => notesForSteps(world.rows[0].viewpoints, world.rows[0].speakerNotes)
+  const call = await serve(t)
+  const { token } = await world.mint()
+  const send = (more) => call('/api/v1/slates/Plan1/presentation/notes', token, { notes: [{ step: 0, text: 'Mine', ...more }] })
+  const [was, other] = [await send({ was: 'Theirs' }), await send({ foo: 'Theirs' })]
+  assert.equal(was.status, 400, JSON.stringify(was.body))
+  assert.equal(was.body.error.message, 'notes[0].was is not a field this request accepts.')
+  assert.deepEqual(JSON.parse(JSON.stringify(was.body).replaceAll('.was', '.foo').replaceAll(was.body.error.requestId ?? '-', '-')), JSON.parse(JSON.stringify(other.body).replaceAll(other.body.error.requestId ?? '-', '-')))
+  // (whoever calls the registry without being the page: exec, an agent, background work for a person)
+  for (const caller of [person('owner'), { ...person('owner'), kind: 'agent', tokenId: 't' }])
+    await assert.rejects(world.registry.run(caller, 'presentations.notes.set', { shareId: 'Plan1', notes: [{ step: 0, text: 'Mine', was: 'Theirs' }] }), (e) => e.status === 400 && e.code === 'invalid_request' && e.details.field === 'notes[0].was')
+  assert.deepEqual(said(), ['Theirs', ''], 'nothing was saved')
+  assert.equal((await send({})).status, 200)
+  assert.deepEqual(said(), ['Mine', ''], 'without it, saved as before')
+
+  const methods = ddpMethodsFor(world.registry, [world.registry.get('presentations.notes.set')], { makeError: (code, reason) => Object.assign(new Error(reason), { error: code }), loadUser: async (id) => ({ _id: id }), scopes: ['slates:read', 'slates:write'] })
+  const page = (one) => methods['presentations.notes.set'].call({ userId: 'owner' }, { shareId: 'Plan1', presentationId: 'p1', notes: [one] })
+  await assert.rejects(page({ step: 0, text: 'From the second tab', was: 'Theirs' }), (e) => e.error === 'presentation_changed' && /changed in the meantime/.test(e.message))
+  assert.deepEqual(said(), ['Mine', ''], 'the second tab is refused')
+  await page({ step: 0, text: 'From the first tab', was: 'Mine' })
+  await page({ step: 1, text: 'Without what was read' })
+  assert.deepEqual(said(), ['From the first tab', 'Without what was read'])
+  await assert.rejects(page({ step: 0, text: 'x', foo: 'y' }), (e) => e.error === 'invalid_request' && /notes\[0\]\.foo is not a field/.test(e.message))
+})
+
 test('get_presentation: another person\'s published deck comes without their notes', async (t) => {
   world.rows.push(deckRow({ isPublished: true, speakerNotes: keepNotes(deckRow().viewpoints, ['owner only', 'also secret']) }))
   const call = await serve(t)
@@ -422,6 +453,17 @@ test('contract: set_speaker_notes is a write with idempotency, a POST route, a t
   assert.ok(TOOL_ONLY_TOOLSETS.includes('presenting'))
   assert.deepEqual(action.mounts.http, { method: 'POST', path: '/slates/{shareId}/presentation/notes', operationId: 'setSpeakerNotes' })
   assert.ok(contract.includes('/slates/{shareId}/presentation/notes'))
+  // only what the page alone sends is left out, and nothing served has it
+  assert.deepEqual([action.input, action.pageInput].map((one) => Object.keys(one.properties.notes.items.properties)), [['step', 'text'], ['step', 'text', 'was']])
+  const method = manifest.methods.find((one) => one.name === 'presentations.notes.set')
+  for (const [where, served] of Object.entries({
+    contract: buildContract(registry).actions.find((one) => one.id === 'presentations.notes.set'),
+    openapi: buildOpenApi(registry).paths['/slates/{shareId}/presentation/notes'] ?? buildOpenApi(registry).paths['/api/v1/slates/{shareId}/presentation/notes'],
+    client: method, tool: tools.typed.find((tool) => tool.name === 'set_speaker_notes'),
+  })) {
+    assert.match(JSON.stringify(served), /What the presenter says on that step/, where)
+    assert.doesNotMatch(JSON.stringify(served), /"was"|\bwas\??:|pageInput/, where)
+  }
   assert.ok(tools.typed.some((tool) => tool.name === 'set_speaker_notes' && tool.method === 'presentations.notes.set'))
   assert.doesNotMatch(tools.exec.description, /presentations\.notes\.set\(/)
   assert.deepEqual(registry.get('exports.presentation').input.properties.format.enum, ['pdf', 'pptx'])

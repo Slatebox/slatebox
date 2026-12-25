@@ -774,6 +774,34 @@ export const presentationsLift = defineAction({
   },
 })
 
+const notesInput = (more = {}) => ({
+  type: 'object',
+  properties: {
+    shareId: shareIdInput,
+    presentationId: { type: 'string', minLength: 1, maxLength: 64, description: 'Which of your presentations of the slate (presentations.get answers it). Left out: your latest.' },
+    notes: {
+      type: 'array',
+      minItems: 1,
+      maxItems: MAX_SPEAKER_NOTE_STEPS,
+      items: {
+        type: 'object',
+        properties: {
+          step: { type: 'integer', minimum: 0, maximum: MAX_SPEAKER_NOTE_STEPS - 1 },
+          text: { type: 'string', maxLength: MAX_SPEAKER_NOTE_CHARS * 2, description: `What the presenter says on that step (kept to ${MAX_SPEAKER_NOTE_CHARS} characters, trimmed). Empty clears it.` },
+          ...more,
+        },
+        required: ['step', 'text'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['shareId', 'notes'],
+  additionalProperties: false,
+})
+// What our own notes box (SpeakerNotes.jsx) sends beside a step's text: the notes as it read them. When they were changed
+// since (another tab, another person), nothing is saved and the box is told; without it the text is saved as it is.
+const NOTES_AS_READ = { was: { type: 'string', maxLength: MAX_SPEAKER_NOTE_CHARS * 2 } }
+
 // set_speaker_notes: what the presenter says on each step, kept on the caller's own deck (their
 // latest, or the version named). Never on the slate and never shown to the audience: followers of a
 // live presentation, readers of the published deck and copies by others go without them. Exported on
@@ -797,30 +825,8 @@ export const presentationsSetNotes = defineAction({
   // An update of the deck's notes, never a new resource.
   successStatus: 200,
   mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/presentation/notes', operationId: 'setSpeakerNotes' } },
-  input: {
-    type: 'object',
-    properties: {
-      shareId: shareIdInput,
-      presentationId: { type: 'string', minLength: 1, maxLength: 64, description: 'Which of your presentations of the slate (presentations.get answers it). Left out: your latest.' },
-      notes: {
-        type: 'array',
-        minItems: 1,
-        maxItems: MAX_SPEAKER_NOTE_STEPS,
-        items: {
-          type: 'object',
-          properties: {
-            step: { type: 'integer', minimum: 0, maximum: MAX_SPEAKER_NOTE_STEPS - 1 },
-            text: { type: 'string', maxLength: MAX_SPEAKER_NOTE_CHARS * 2, description: `What the presenter says on that step (kept to ${MAX_SPEAKER_NOTE_CHARS} characters, trimmed). Empty clears it.` },
-            was: { type: 'string', maxLength: MAX_SPEAKER_NOTE_CHARS * 2, description: 'Optional: that step\'s notes as you read them. When they were changed since (another tab, another person), nothing is saved and you are told; left out, the text is saved as it is.' },
-          },
-          required: ['step', 'text'],
-          additionalProperties: false,
-        },
-      },
-    },
-    required: ['shareId', 'notes'],
-    additionalProperties: false,
-  },
+  input: notesInput(),
+  pageInput: notesInput(NOTES_AS_READ),
   output: {
     type: 'object',
     properties: {
