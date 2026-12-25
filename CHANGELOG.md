@@ -20,8 +20,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **A cylinder is round in 3D.** A database, a cache, a search index or another cylinder from the shape menu stands as a real round body,
+  and a deployment node as a box. So do those on slates you already have, and it is the same in a presentation, a 3D print and a CAD
+  file. Set the height with the arrows or by chat. In the 3D card, **Shape** makes other notes a **Cylinder** or a **Box**, and
+  **Flat outline** lays them flat again. On a slate that has a real size, files stay as they were until you choose, and
+  **Ready to make?** then says first what changes.
+- **Turning a note shows guides.** While you turn one by its rotate button, dashed lines show when it is level, upright or at 45 degrees,
+  and when it lines up with another turned note. It holds there for a moment; turn slowly for every degree in between.
+- **Two clicks on the rotate button set a note straight.** Several notes turned together go back together, and one undo brings the turn
+  back. The 0 key does it too.
+
 ### Fixed
 
+- **The dots around a note go away while it turns.** They stayed behind until the note was let go. They now come back beside it when it
+  rests, also after a resize.
 - **A published presentation shows your notes as you made them.** Gradients, shadows, glows and lines in a size or color of their own
   reach the people who open the link. So do the gradient, glows and paper grain of the background. Publish a presentation again to give
   an older one these looks.
