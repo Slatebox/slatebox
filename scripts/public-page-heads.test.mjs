@@ -98,6 +98,8 @@ function world({ selfHost = false, broken = false } = {}) {
     ...real,
     Meteor: { settings, absoluteUrl: () => APP + '/' },
     console: { error() {}, warn() {}, log() {} },
+    // a shared slate's check step goes through the check copy first (startup.js); here the slate as it is
+    checkCopies: { start: async (slate) => slate },
     COURSES_DOC_TITLE: catalogCopy.DOC_TITLE,
     LibraryItems: broken ? { findOneAsync: down } : collection(ITEMS), LibraryVersions: collection([]), Slates: collection(Object.values(SLATES).map((row) => row.slate)),
     pageTitles: titles, pageLeads: leads,
