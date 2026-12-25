@@ -96,26 +96,41 @@ export function fingerprint(text) {
   return hash.toString(36)
 }
 
+// What this page heard, as well: where the browser refuses storage (a private window, a blocked site), each is still said
+// once while the page is open. Marks only, as in storage.
+const heardHere = new Map()
+const readStorage = (storage) => {
+  try { return typeof storage === 'function' ? storage() : storage } catch { return null } // (a blocked getter throws)
+}
+
 /**
- * Whether a thing that happened (a notice, by when it happened: `at`) is new to this person's conversation on this slate
- * (`place`): each is written there once, also after the panel is closed and opened again or the page reloads (storage:
- * the tab's sessionStorage). Records its mark. Someone else signed in here starts with nothing of the person before.
+ * Whether a thing that happened (a notice, by when it happened: `at`) is new to this person's conversation on this board
+ * of a slate (`place`): each is written there once, also after the panel is closed and opened again or the page reloads.
+ * storage: a function that gives the tab's sessionStorage (read inside, so a browser that blocks storage is no error).
+ * Records its mark. Someone else signed in here starts with nothing of the person before.
  */
 export function firstHearing(storage, { person, place }, at) {
   if (!at || !person || !place) return false
   const who = fingerprint(person), where = fingerprint(place), when = Number(at)
-  let note = null
-  try { note = JSON.parse(storage?.getItem(HEARD_KEY) || 'null') } catch { note = null }
-  if (!note || note.p !== who || !note.m || typeof note.m !== 'object' || Array.isArray(note.m)) note = { p: who, m: {} }
-  if (note.m[where] === when) return false
-  note.m[where] = when
-  // the newest marks only
-  const marks = Object.entries(note.m).filter(([, time]) => typeof time === 'number').sort((a, b) => b[1] - a[1]).slice(0, HEARD_MAX)
-  try { storage?.setItem(HEARD_KEY, JSON.stringify({ p: who, m: Object.fromEntries(marks) })) } catch { /* private browsing can block storage */ }
+  const here = `${who}:${where}`
+  if (heardHere.get(here) === when) return false
+  heardHere.set(here, when)
+  try {
+    const kept = readStorage(storage)
+    let note = null
+    try { note = JSON.parse(kept?.getItem(HEARD_KEY) || 'null') } catch { note = null }
+    if (!note || note.p !== who || !note.m || typeof note.m !== 'object' || Array.isArray(note.m)) note = { p: who, m: {} }
+    if (note.m[where] === when) return false
+    note.m[where] = when
+    // the newest marks only
+    const marks = Object.entries(note.m).filter(([, time]) => typeof time === 'number').sort((a, b) => b[1] - a[1]).slice(0, HEARD_MAX)
+    kept?.setItem(HEARD_KEY, JSON.stringify({ p: who, m: Object.fromEntries(marks) }))
+  } catch { /* storage refused: this page's own marks still hold it */ }
   return true
 }
 
-/** Signed out, or someone else goes on here: the marks go too. */
+/** Signed out, or someone else goes on here: the marks go too (storage: as for firstHearing). */
 export function forgetHeard(storage) {
-  try { storage?.removeItem(HEARD_KEY) } catch { /* storage is blocked */ }
+  heardHere.clear()
+  try { readStorage(storage)?.removeItem(HEARD_KEY) } catch { /* storage is blocked */ }
 }

@@ -336,9 +336,11 @@ test('the board\'s line in the stack: a slow save, a refusal, no connection, a v
   await measure(page, 'offline')
   await page.evaluate(() => window.Meteor.reconnect())
 
-  // a visitor by link: no Undo/Redo; their line stands 8px over the Made with mark, on its left edge
+  // a visitor by an edit link, not joined yet: no Undo/Redo, the widest line ("Join to edit" and its sentence); it stands
+  // 8px over the Made with mark, on its left edge. The owner leaves first, so nobody else is on the slate yet.
   await openWith(page, shareId, [])
-  const { accessKey } = await page.evaluate(() => window.Meteor.callAsync('slateAccess.configureLink', { slateId: window.slate.v2.options.id, type: 'unlisted', permission: 'READ' }))
+  const { accessKey } = await page.evaluate(() => window.Meteor.callAsync('slateAccess.configureLink', { slateId: window.slate.v2.options.id, type: 'unlisted', permission: 'EDIT' }))
+  await page.goto(`${ORIGIN}/library?probe=1`)
   const visiting = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', reducedMotion: 'reduce' })
   await standIn(visiting)
   const guest = await visiting.newPage()
@@ -346,7 +348,7 @@ test('the board\'s line in the stack: a slow save, a refusal, no connection, a v
   await guest.goto(`${ORIGIN}/canvas/${accessKey}?probe=1`)
   await guest.waitForFunction(() => Boolean(window.slate?.v2?.canvas), null, { timeout: 120000 })
   await guest.locator('[data-cookie-notice] button').first().click({ timeout: 2500 }).catch(() => {})
-  await expect(strip(guest)).toContainText('View only', { timeout: 60000 })
+  await expect(strip(guest)).toContainText('Join to edit', { timeout: 60000 })
   for (const [width, height] of WIDTHS) {
     await guest.setViewportSize({ width, height })
     await guest.mouse.move(width / 2, 200)
@@ -366,6 +368,24 @@ test('the board\'s line in the stack: a slow save, a refusal, no connection, a v
     say(at, faults.length ? `FAULTS ${JSON.stringify(faults)}` : 'ok', JSON.stringify(seen))
     if (faults.length) problems.push(`${at}: ${faults.join('; ')}`)
   }
+  // then a second person arrives: who's here shows under the line, and the line moves up off it (menu-joiner, 2026-12-24)
+  await guest.setViewportSize({ width: 1440, height: 900 })
+  await guest.waitForTimeout(800)
+  await page.goto(`${ORIGIN}/canvas/${shareId}?probe=1`)
+  await canvasReady(page)
+  await expect(guest.locator('[data-corner-presence]')).toBeVisible({ timeout: 60000 })
+  await guest.waitForTimeout(1200)
+  const arrived = await guest.evaluate(() => {
+    const box = (selector) => { const one = document.querySelector(selector)?.getBoundingClientRect(); return one?.width ? { left: one.left, top: one.top, right: one.right, bottom: one.bottom } : null }
+    return { line: box('[role="group"][aria-label="Workshop"]'), pill: box('[data-corner-presence]'), mark: box('[data-made-with-chip]') }
+  })
+  if (SHOTS) await guest.screenshot({ path: `${SHOTS}/visitor-someone-arrives.png` })
+  const under = [arrived.pill, arrived.mark].filter((one) => one && arrived.line && crossing(one, arrived.line) > 1)
+  const lands = []
+  for (const one of under) if (over(one, arrived.line)) lands.push(`the line over ${one === arrived.pill ? "who's here" : 'the mark'}`)
+  if (under.length && Math.abs(Math.min(...under.map((one) => one.top)) - arrived.line.bottom - GAP) > 1.5) lands.push(`${(Math.min(...under.map((one) => one.top)) - arrived.line.bottom).toFixed(1)} px between the line and what is under it`)
+  say('visitor-someone-arrives', lands.length ? `FAULTS ${JSON.stringify(lands)}` : 'ok', JSON.stringify(arrived))
+  if (lands.length) problems.push(`visitor-someone-arrives: ${lands.join('; ')}`)
   expect(problems).toEqual([])
   expect(errors).toEqual([])
   await visiting.close()

@@ -71,7 +71,7 @@ async function signOutNow() {
   stopKeeping()
   forgetDrafts()
   try { forgetPlace(window.sessionStorage) } catch { /* storage is blocked */ }
-  try { forgetHeard(window.sessionStorage) } catch { /* storage is blocked */ }
+  forgetHeard(() => window.sessionStorage)
   // (first, and with no server: the names are gone even when this page is closed before the rest)
   forgetNames()
   let provider = null
@@ -111,7 +111,7 @@ export const signOutHere = async ({ forget = false } = {}) => {
   if (forget) leavesHere(id)
   forgetDrafts()
   if (forget) await within(LOOK_LIMIT_MS, () => deviceSlates.forgetPerson(id))
-  try { forgetHeard(window.sessionStorage) } catch { /* storage is blocked */ }
+  forgetHeard(() => window.sessionStorage)
   await loggedOut()
   return true
 }
@@ -158,7 +158,7 @@ Meteor.startup(() => {
     // whatever ended the session, and whoever goes on here: no name of its slates is painted again
     forgetNames()
     // and the marks of what Ask Slatebox said to them in this tab
-    try { forgetHeard(window.sessionStorage) } catch { /* storage is blocked */ }
+    forgetHeard(() => window.sessionStorage)
     const id = Meteor.userId()
     // (their own Sign out, in another tab; a session that only expired keeps its person's typed words)
     if (leftHere(id)) forgetDrafts()

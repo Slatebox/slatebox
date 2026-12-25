@@ -41,6 +41,20 @@ const subscribe = (listener) => {
 const useDock = () => useSyncExternalStore(subscribe, () => dockElement, () => null)
 const useDockHidden = () => useSyncExternalStore(subscribe, () => dockHidden, () => false)
 
+// A box in the corner the dock stands on, or null while it is not shown (display none, not placed yet: visibility hidden).
+function cornerBox(selector) {
+  const element = typeof selector === 'string' ? document.querySelector(selector) : selector
+  if (!element || getComputedStyle(element).visibility === 'hidden') return null
+  const box = element.getBoundingClientRect()
+  return box.width > 0 && box.height > 0 ? box : null
+}
+// The Made with mark in the bottom-left corner only: a mark set inline or centred elsewhere (a course's player) is not
+// what the dock stands on.
+const cornerMark = () => {
+  const marks = [...document.querySelectorAll('[data-made-with-chip]')].map(cornerBox).filter(Boolean)
+  return marks.find((box) => box.left < window.innerWidth / 3 && box.bottom > window.innerHeight * 2 / 3) || null
+}
+
 /** Fired on window when the dock changes size: agent pointers resting in a corner move with it. */
 export const DOCK_RESIZED = 'sb-corner-dock-resized'
 
@@ -77,23 +91,24 @@ export default function CanvasCornerDock({ hidden = false, designs = null }) {
     const place = () => {
       const css = getComputedStyle(root)
       const canvasBottom = parseFloat(css.getPropertyValue('--sb-canvas-bottom')) || 0
-      // Hidden (a narrow window showing the chat): only the Undo/Redo row is reserved.
-      const dockTop = node.offsetParent === null && getComputedStyle(node).display === 'none' ? null : node.getBoundingClientRect().top
-      root.style.setProperty('--sb-corner-reserve', `${dockReserve({ dockTop, innerHeight: window.innerHeight, canvasBottom })}px`)
-      // Clear of a phone's zoom control (the engine's slim column at the canvas's right edge), never under it.
-      const zoom = document.querySelector('#slateCanvas .slatebox-zoom-slider, .slatebox-zoom-slider')?.getBoundingClientRect() || null
-      const canvasRight = parseFloat(css.getPropertyValue('--sb-canvas-right')) || 0
-      const room = dockRightRoom({ innerWidth: window.innerWidth, canvasRight, zoom, dockBottom: node.getBoundingClientRect().bottom })
-      if (root.style.getPropertyValue(DOCK_RIGHT_VAR) !== `${room}px`) root.style.setProperty(DOCK_RIGHT_VAR, `${room}px`)
-      // On what lies under it, at one left edge with it: Undo/Redo, who's here, the Made with mark (a visitor has no Undo/Redo)
-      const box = (selector) => document.querySelector(selector)?.getBoundingClientRect() || null
-      const undo = box('.sb-undo-redo'), mark = box('[data-made-with-chip]')
-      const left = dockLeft({ undo, mark })
+      // First where it stands: on what lies under it, at one left edge with it (Undo/Redo, who's here, the Made with mark in
+      // the bottom-left corner; a visitor has no Undo/Redo). Then it is measured once, where it now is.
+      const left = dockLeft({ undo: cornerBox('.sb-undo-redo'), mark: cornerMark() })
       if (left === null) root.style.removeProperty(DOCK_LEFT_VAR)
       else if (root.style.getPropertyValue(DOCK_LEFT_VAR) !== `${left}px`) root.style.setProperty(DOCK_LEFT_VAR, `${left}px`)
       const floor = canvasBottom + (parseFloat(css.getPropertyValue('--sb-board-footer')) || 0) + 8
-      const foot = dockFoot({ dock: node.getBoundingClientRect(), below: [undo, box('[data-corner-presence]'), mark], innerHeight: window.innerHeight, floor })
+      const below = [cornerBox('.sb-undo-redo'), cornerBox('[data-corner-presence]'), cornerMark()]
+      const foot = dockFoot({ dock: node.getBoundingClientRect(), below, innerHeight: window.innerHeight, floor })
       if (root.style.getPropertyValue(DOCK_FOOT_VAR) !== `${foot}px`) root.style.setProperty(DOCK_FOOT_VAR, `${foot}px`)
+      // Hidden (a narrow window showing the chat): only the Undo/Redo row is reserved.
+      const hiddenNow = node.offsetParent === null && getComputedStyle(node).display === 'none'
+      const box = node.getBoundingClientRect()
+      root.style.setProperty('--sb-corner-reserve', `${dockReserve({ dockTop: hiddenNow ? null : box.top, innerHeight: window.innerHeight, canvasBottom })}px`)
+      // Clear of a phone's zoom control (the engine's slim column at the canvas's right edge), never under it.
+      const zoom = document.querySelector('#slateCanvas .slatebox-zoom-slider, .slatebox-zoom-slider')?.getBoundingClientRect() || null
+      const canvasRight = parseFloat(css.getPropertyValue('--sb-canvas-right')) || 0
+      const room = dockRightRoom({ innerWidth: window.innerWidth, canvasRight, zoom, dockBottom: box.bottom })
+      if (root.style.getPropertyValue(DOCK_RIGHT_VAR) !== `${room}px`) root.style.setProperty(DOCK_RIGHT_VAR, `${room}px`)
       window.dispatchEvent(new Event(DOCK_RESIZED))
       // The chips the fit keeps clear of (the recipe row, Listen to a call) moved with the dock, though
       // their own size did not change (an item came or went under them, a huddle's tiles showed).

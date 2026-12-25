@@ -213,7 +213,8 @@ test('dockRightRoom: without a zoom column beside the dock, the room is the canv
 test('the dock measures the zoom column as it places itself, and again once the engine has drawn it', () => {
   const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
   assert.match(dock, /const zoom = document\.querySelector\('#slateCanvas \.slatebox-zoom-slider, \.slatebox-zoom-slider'\)\?\.getBoundingClientRect\(\) \|\| null/)
-  assert.match(dock, /\n\s*const room = dockRightRoom\(\{ innerWidth: window\.innerWidth, canvasRight, zoom, dockBottom: node\.getBoundingClientRect\(\)\.bottom \}\)\n/)
+  // Restated (corner, 2026-12-24): measured once, after the dock has moved to its foot and left edge
+  assert.match(dock, /\n\s*const room = dockRightRoom\(\{ innerWidth: window\.innerWidth, canvasRight, zoom, dockBottom: box\.bottom \}\)\n/)
   assert.match(dock, /if \(root\.style\.getPropertyValue\(DOCK_RIGHT_VAR\) !== `\$\{room\}px`\) root\.style\.setProperty\(DOCK_RIGHT_VAR, `\$\{room\}px`\)/)
   assert.match(dock, /const later = setTimeout\(place, 1500\)/)
   assert.match(dock, /root\.style\.removeProperty\(DOCK_RIGHT_VAR\)/)
@@ -329,8 +330,21 @@ test('the dock measures what it stands on and its left edge; an item is never wi
   const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
   assert.equal(DOCK_FOOT_VAR, '--sb-dock-foot')
   assert.equal(DOCK_LEFT_VAR, '--sb-dock-left')
-  assert.match(dock, /dockLeft\(\{ undo, mark \}\)/)
-  assert.match(dock, /dockFoot\(\{ dock: node\.getBoundingClientRect\(\), below: \[undo, box\('\[data-corner-presence\]'\), mark\]/)
+  assert.match(dock, /dockLeft\(\{ undo: cornerBox\('\.sb-undo-redo'\), mark: cornerMark\(\) \}\)/)
+  assert.match(dock, /const below = \[cornerBox\('\.sb-undo-redo'\), cornerBox\('\[data-corner-presence\]'\), cornerMark\(\)\]/)
+  assert.match(dock, /dockFoot\(\{ dock: node\.getBoundingClientRect\(\), below, innerHeight: window\.innerHeight, floor \}\)/)
+  // menu-joiner, 2026-12-24: it moves first and measures afterwards; the reserve and the room are read where it now is
+  const place = dock.split('const place = () => {')[1].split('window.dispatchEvent(new Event(DOCK_RESIZED))')[0]
+  const order = ['setProperty(DOCK_LEFT_VAR', 'setProperty(DOCK_FOOT_VAR', 'const box = node.getBoundingClientRect()', "'--sb-corner-reserve'", 'setProperty(DOCK_RIGHT_VAR'].map((mark) => place.indexOf(mark))
+  assert.ok(order.every((at) => at > 0), JSON.stringify(order))
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'left and foot set before the dock is measured')
+  assert.equal((place.match(/node\.getBoundingClientRect\(\)/g) || []).length, 2, 'once for its width (to know what lies under it), once where it stands')
+  // only the mark in the bottom-left corner, never a course player's centred one; nothing hidden or not yet placed
+  assert.match(dock, /return marks\.find\(\(box\) => box\.left < window\.innerWidth \/ 3 && box\.bottom > window\.innerHeight \* 2 \/ 3\) \|\| null/)
+  assert.match(dock, /if \(!element \|\| getComputedStyle\(element\)\.visibility === 'hidden'\) return null/)
+  // who's here tells it when it shows, goes or changes size (a second person arrives under a visitor's line)
+  const presence = read('web/app/imports/ui/components/presence/CornerPresence.jsx')
+  assert.match(presence, /const moved = \(\) => window\.dispatchEvent\(new Event\(DOCK_MOVE\)\)\s*moved\(\)\s*const watch = typeof ResizeObserver === 'function' \? new ResizeObserver\(moved\) : null\s*watch\?\.observe\(pill\)\s*return \(\) => \{ watch\?\.disconnect\(\); moved\(\) \}\s*\}, \[pill, model\.hidden, narrow && chatOpen, placed\]\)\s*if \(!shareId\) return null/)
   assert.match(dock, /left: \{ xs: `var\(\$\{DOCK_LEFT_VAR\}, 12px\)`, sm: `var\(\$\{DOCK_LEFT_VAR\}, 16px\)` \}/)
   assert.match(dock, /'& > \[data-corner-dock-item\]': \{ pointerEvents: 'auto', maxWidth: 'min\(var\(--sb-dock-item-max, 100%\), 100%\)' \}/)
   assert.match(dock, /maxWidth && \{ '--sb-dock-item-max': maxWidth \}/)

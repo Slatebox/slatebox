@@ -138,7 +138,9 @@ test('each thing that happened is written into Ask Slatebox once: also after reo
   const blocked = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
   assert.equal(firstHearing(blocked, ana, 1), true)
   const talk = readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
-  assert.match(talk, /if \(!board\.notice \|\| !firstHearing\([^)]*sessionStorage, \{ person: Meteor\.userId\(\), place: storageKey \}, board\.notice\.at\)\) return\s*append\(\{ role: 'assistant', content: board\.notice\.text \}\)/)
+  // (the storage is handed over as a function and read inside: a blocked getter throws; one mark per board of the slate)
+  assert.match(talk, /if \(!board\.notice \|\| !firstHearing\(\(\) => window\.sessionStorage, \{ person: Meteor\.userId\(\), place: `\$\{storageKey\}:\$\{board\.boardId \?\? 'main'\}` \}, board\.notice\.at\)\) return\s*append\(\{ role: 'assistant', content: board\.notice\.text \}\)/)
+  assert.doesNotMatch(talk, /typeof sessionStorage/)
   assert.doesNotMatch(talk, /heard\.current === board\.notice\.at/)
 })
 
@@ -164,10 +166,35 @@ test('the tab keeps only marks of the notices: no words, no ids; one person\'s, 
   assert.equal(rows.size, 0)
   // signed out (their own Sign out, a class card's change of person, a session ended by a removed right or elsewhere)
   const out = readFileSync(new URL('../web/app/imports/api/client/signOut.js', import.meta.url), 'utf8')
-  assert.equal((out.match(/forgetHeard\(window\.sessionStorage\)/g) || []).length, 3)
-  assert.match(out.split('async function signOutNow')[1].split('\n}\n')[0], /forgetHeard\(window\.sessionStorage\)/)
-  assert.match(out.split('export const signOutHere')[1].split('\n}\n')[0], /forgetHeard\(window\.sessionStorage\)/)
-  assert.match(out.split('Accounts.onLogout(')[1], /^\(\) => \{[\s\S]{0,400}forgetHeard\(window\.sessionStorage\)/)
+  assert.equal((out.match(/forgetHeard\(\(\) => window\.sessionStorage\)/g) || []).length, 3)
+  assert.match(out.split('async function signOutNow')[1].split('\n}\n')[0], /forgetHeard\(\(\) => window\.sessionStorage\)/)
+  assert.match(out.split('export const signOutHere')[1].split('\n}\n')[0], /forgetHeard\(\(\) => window\.sessionStorage\)/)
+  assert.match(out.split('Accounts.onLogout(')[1], /^\(\) => \{[\s\S]{0,400}forgetHeard\(\(\) => window\.sessionStorage\)/)
+})
+
+// menu-joiner, 2026-12-24: where the browser blocks storage, even reading window.sessionStorage throws (a SecurityError);
+// outside a try, the first warning took the chat panel down.
+test('blocked storage: no read or write of the marks throws, and each notice is still said once on the page', () => {
+  const getter = () => { throw Object.assign(new Error('The operation is insecure.'), { name: 'SecurityError' }) }
+  const who = { person: 'userCy789', place: 'slatebox-workshop-studio:userCy789:shareC:main' }
+  assert.doesNotThrow(() => firstHearing(getter, who, 41))
+  forgetHeard(getter)
+  assert.equal(firstHearing(getter, who, 42), true)
+  assert.equal(firstHearing(getter, who, 42), false, 'reopened on the same page: the page\'s own marks hold it')
+  const refusing = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') }, removeItem: () => { throw new Error('blocked') } }
+  assert.equal(firstHearing(() => refusing, who, 43), true)
+  assert.equal(firstHearing(() => refusing, who, 43), false)
+  assert.doesNotThrow(() => forgetHeard(() => refusing))
+  assert.doesNotThrow(() => forgetHeard(getter))
+  // forgotten at sign-out, the page's own marks too
+  assert.equal(firstHearing(getter, who, 43), true)
+})
+
+test('one mark per board of a slate: a standing warning on two boards, A then B then A, is written once each', () => {
+  const rows = new Map()
+  const storage = { getItem: (k) => (rows.has(k) ? rows.get(k) : null), setItem: (k, v) => rows.set(k, String(v)), removeItem: (k) => rows.delete(k) }
+  const on = (board) => ({ person: 'userDee1', place: `slatebox-workshop-studio:userDee1:shareD:${board}` })
+  assert.deepEqual([firstHearing(() => storage, on('A'), 7), firstHearing(() => storage, on('B'), 9), firstHearing(() => storage, on('A'), 7)], [true, true, false])
 })
 
 test('a change that worked is in the ordinary text color; a refusal or warning has a sign as well as a color', () => {

@@ -21,6 +21,7 @@ import { collaborationUsers, huddleSpeaking, openChatWithAtom } from '../../jota
 import { AgentDetails, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterOnSlateAtom, togglePaused, useRosterAgents } from '../AgentPresenceListener'
 import AgentTasksPanel, { agentTasksOpenAtom, useAgentTasks } from '../AgentTasksPanel'
 import { agentChanges, cornerModel, cornerPlace } from '../../../api/common/corner-model.mjs'
+import { DOCK_MOVE } from '../../../api/common/corner-dock.mjs'
 import { pillColors, triggerSx } from './marks'
 import PeopleStack from './PeopleStack'
 import AgentStack, { AgentMarks } from './AgentStack'
@@ -162,6 +163,16 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
   }, [roll])
 
   const openAgent = details && agents.find((agent) => agent.key === details)
+  // The corner's stack (CanvasCornerDock.jsx) stands on what lies under it, this pill too: it hears when the pill shows,
+  // goes, or changes size (a visitor's line over the mark, then a second person arrives).
+  useLayoutEffect(() => {
+    if (!pill || typeof window === 'undefined') return undefined
+    const moved = () => window.dispatchEvent(new Event(DOCK_MOVE))
+    moved()
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(moved) : null
+    watch?.observe(pill)
+    return () => { watch?.disconnect(); moved() }
+  }, [pill, model.hidden, narrow && chatOpen, placed])
   if (!shareId) return null
   const hiddenNow = model.hidden || (narrow && chatOpen)
   const pause = async () => {
