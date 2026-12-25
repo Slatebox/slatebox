@@ -36,8 +36,8 @@ export function createRunStore(rows, { now = Date.now } = {}) {
     },
     step: (id, step) => rows.updateOne({ _id: id, state: 'running' }, { $set: { step, beatAt: at() } }),
     /** A better version takes the last one's place. Not after Stop, and not on one already kept: what they have is what it was. */
-    async show(id, { n, stage, notes, words, ours, left, idea, take = null }) {
-      const { matchedCount } = await rows.updateOne({ _id: id, state: 'running', stop: { $ne: true }, kept: { $exists: false } }, { $set: { n, stage, idea: idea ?? null, [`versions.${n}`]: { notes, words, ours: ours ?? null, left: left ?? [], ...(take && { take }) }, ...(take && { [`takes.${n}`]: idea ?? '' }), beatAt: at(), ...(n === 1 && { firstAt: at() }) } })
+    async show(id, { n, stage, notes, words, ours, left, say, idea, take = null }) {
+      const { matchedCount } = await rows.updateOne({ _id: id, state: 'running', stop: { $ne: true }, kept: { $exists: false } }, { $set: { n, stage, idea: idea ?? null, [`versions.${n}`]: { notes, words, ours: ours ?? null, left: left ?? [], ...(say && { say }), ...(take && { take }) }, ...(take && { [`takes.${n}`]: idea ?? '' }), beatAt: at(), ...(n === 1 && { firstAt: at() }) } })
       return matchedCount > 0
     },
     end: (id, { state, reason = null, question = null, spent = null, log = [] }) =>

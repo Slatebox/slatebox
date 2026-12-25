@@ -9,6 +9,7 @@ import { monthsIn, weekdaysIn } from './given.mjs'
 
 const plain = (text) => String(text ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[’‘`´]/g, "'")
   .replace(/\b(do|does|did|is|are|was|were|wo|should|would|could|has|have|must|need)n'?t\b/g, '$1 not').replace(/\bcan(?:'?t|not)\b/g, 'can not')
+  .replace(/'(?=\p{L})/gu, '') // "mom's" is their "moms", "we're" their "were"
 const NOT = /^(?:not?|never|without|neither|nor|sin|sem|nao|nunca|ni|pas|sans|non|senza|nicht|nie|ohne|kein\w{0,2})$/
 // words that carry no fact of their own, and units, which belong to the number
 const SMALL = new Set(`a an and at by for from in is are be of on or the to with de del el la las los en y e da do das dos em o os au aux le les du et un une der die das den dem ein eine im am um und von zum zur il lo gli di
@@ -26,12 +27,16 @@ const number = (text) => text.replace(/,(?=\d{3}\b)/g, '').replace(/[.,:]0+$/, '
 // ---- reading ---------------------------------------------------------------------------------------------------------
 
 const TOKENS = /(\d{3,}(?:[-. ]\d{3,})+|\d{3}[-. ]\d{4})|(\d+(?:[.,:]\d+)*)|([\p{L}][\p{L}\p{N}']*)|([;,\n()、。•·|]|[.!?](?=\s|$)|:(?=\s+\p{L})|\s[-–—]\s(?=\D))/gu
+// "70th birthday": the word right behind says what is the 70th, whatever other date stands near
+const ORDINAL = /^(?:st|nd|rd|th)\s+(\p{L}[\p{L}\p{N}]*)/u
+// "February 25, 2027" is one date, not two facts
+const YEAR = /(\d{1,2}(?:st|nd|rd|th)?),\s+(?=(?:19|20)\d\d\b)/g
 // the size of the page is not a fact on it
 const SIZES = /\d+(?:\.\d+)?\s*(?:"|in(?:ch(?:es)?)?|cm|mm)?\s*[x×]\s*\d+(?:\.\d+)?/gi
 
 /** The stretches of a text, each a list of { word } and { value, sort: day | month | phone | time | date | money | share | any }. */
 function stretches(text) {
-  const said = plain(text).replace(SIZES, ' ')
+  const said = plain(text).replace(SIZES, ' ').replace(YEAR, '$1 ')
   const out = [[]]
   let comma = false
   for (const match of said.matchAll(TOKENS)) {
@@ -53,7 +58,7 @@ function stretches(text) {
     else if (/[$€£¥₹]\s?$/.test(before) || /^\s?[€£¥円]/.test(after) || /[.,]\d\d$/.test(digits)) sort = 'money'
     else if (/^\s?%/.test(after)) sort = 'share'
     else if (/^(?:st|nd|rd|th)\b/.test(after) || /^(?:19|20)\d\d$/.test(digits)) sort = 'date'
-    last.push({ value, sort, said: whole.trim(), joined: /^\s?(?:[-–—]|to\b|a\b|bis\b|until\b)/.test(after) })
+    last.push({ value, sort, said: whole.trim(), ...(ORDINAL.test(after) && { of: ORDINAL.exec(after)[1] }), joined: /^\s?(?:[-–—]|to\b|a\b|bis\b|until\b)/.test(after) })
   }
   // "2-4 pm": both are times. A number beside a month is its day
   for (const line of out) line.forEach((each, i) => {
@@ -113,6 +118,9 @@ function swaps(text, given) {
     if (!at.words.length) continue
     const theirs = given.filter((each) => each.value === at.value)
     if (!theirs.length) continue
+    if (at.of && theirs.some((each) => each.of && same(each.of, at.of))) continue
+    const its = at.of && theirs.every((each) => each.of) && given.find((each) => each.value !== at.value && each.of && same(each.of, at.of))
+    if (its) { wrong.set(at.value, { said: theirs[0].said, own: theirs[0].of, here: at.of, other: its.said }); continue }
     const own = wordsIn(theirs.flatMap((each) => each.words))
     if (!own.length || meets(at.words, own)) continue
     const other = given.find((each) => each.value !== at.value && theirs.some(({ sort }) => near(sort, each.sort)) && meets(at.words, each.words))

@@ -5,6 +5,7 @@ import { distance, hexOf, hslOf } from './color.mjs'
 import { pairList } from './pairs.mjs'
 import { dateLine } from '../../imports/api/common/design/request.mjs'
 import { readsAs } from './given.mjs'
+import { spellingOf } from './spelling.mjs'
 
 export const MOVES = Object.freeze(['inside', 'swap', 'close', 'many', 'split', 'edges', 'path', 'type'])
 export const SLOTS = Object.freeze(['page', 'words', 'main', 'second', 'loud'])
@@ -43,8 +44,12 @@ export function safeOf(design) {
 
 /** What the idea step is told beside its instructions. recent: the person's last ideas, a line each. */
 export function ideaRequest(design, { count, ownLine, recent = [], examples = [] }) {
+  const { repairs, doubts } = spellingOf(design)
   return {
     request: design.words,
+    // code puts these right whatever comes back (words.mjs); told, the model neither works around them nor mends the rest
+    ...(repairs.length && { spelling: repairs.map(({ from, to }) => ({ typed: from, write: to })) }),
+    ...(doubts.length && { twoReadings: doubts }),
     kind: design.label,
     page: { width: design.page.width, height: design.page.height, size: design.page.said, keepWordsClear: safeOf(design) },
     ideas: design.noPictures ? `${count}, all of type alone` : count > 1 ? `${count}, one of them type` : '1',

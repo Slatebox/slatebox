@@ -27,6 +27,38 @@ dropped "no" ("No dogs allowed" as "Dogs allowed"), and a price, a time or a day
 back once, and a second time end the run. A name or a notice that is not on the page is asked for once too, and then the person
 is told it is not there: code can't always tell a name. A swap with no words beside it to compare can't be seen.
 
+### Spelling: code alone
+
+`spelling.mjs` reads the request and puts right what has one reading: days and months, "my moms 70th birthday", "were closed" where it
+opens its clause, "dont", a list of plain misspellings, and the capital at the start of a line whose first word is an ordinary
+one. The model is told the list (`spelling` in its request) and code applies it whatever comes back. What could be read two ways
+("my kids teacher": one kid or two?) is told as `twoReadings`, stays as typed, and gets a line of its own. A name, brand, handle,
+address, code or quoted word is never changed: "tilde books" in small letters stays so, also when the model writes "Tilde Books".
+Only English is put right. Times ("5pm", "6 PM") are written one way over the page, the way they typed theirs.
+
+The check uses the same list. A word counts as said when it is theirs, theirs put right, or the same day, month, number or short form
+written another way ("Jan", "January"; "we're", "we are"). A word one letter off or with another ending ("Nora" for "Norah", "drinks"
+for "drink") is set back to theirs when it stands beside the same word, and is refused otherwise. Before a word goes on a list there,
+add an example that must not change to `scripts/design-spelling.test.mjs`.
+
+### A line speaks to its reader: the model writes, code checks
+
+"I teach older people to use their phones" is said to us. With the "I" cut off it orders the reader about. The model writes such a line
+anew ("Phone lessons for older people"), because code can't write; `reader.mjs` holds it to the sentence:
+
+- every word is theirs, another ending of one of theirs, or stands for their verb in a short list (teach, lessons; need, needed; fix, repairs)
+- every person and thing of the sentence is still on the page, and so is the verb in one of those forms
+
+So no price, place or promise can come in and nobody it is for can drop out. "Seniors", "volunteers" and "free" are refused. Their whole
+sentence is always allowed. A line that fails is sent back once. The second time it is left out, and the reply names it and asks how
+it should read; when there is nothing else to put on the page, their whole sentence is set. "Her name is Gloria" becomes "Gloria" by code.
+
+### What comes out
+
+`checkWords` answers `{ words, wrong, soft, left, say }`. Each word has a `kind` (`headline`, `about`, `fact`, `item`, `heading`, `from`,
+`ours`; `kinds.mjs`): lines of one kind belong together and get one size. `say` is what the reply adds about the words, or empty:
+"I wrote mom's and January."
+
 `measure.mjs` checks every version: numbers and exact words are there and none was added, words are inside the page, large enough, clear of
 each other and readable on what is really behind them. A version that fails is never shown. These checks are a gate, not a
 score of beauty.
@@ -97,6 +129,6 @@ model this server is itself the customer of is ever shown an example.
 `designs.lab` (`lab.js`) makes a design whatever the switch says, and answers its cost, time and steps. It is for
 administrators, and only where `public.env` is `dev` or `test` and `design.lab` is true.
 
-Tests: `scripts/design-parts.test.mjs`, `design-facts.test.mjs`, `design-steps.test.mjs`, `design-runs.test.mjs`, `design-methods.test.mjs`, and
+Tests: `scripts/design-parts.test.mjs`, `design-facts.test.mjs`, `design-spelling.test.mjs`, `design-reader.test.mjs`, `design-answers.test.mjs` (whole requests, with answers cut as the trials' model cut them), `design-steps.test.mjs`, `design-runs.test.mjs`, `design-methods.test.mjs`, and
 `design-steps.spec.mjs` for the real canvas in Chromium and WebKit. They use a stand-in model. How well a real model draws
 is for a trial to say.

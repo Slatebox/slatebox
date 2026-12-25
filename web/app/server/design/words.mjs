@@ -3,6 +3,9 @@
 import { PAGE_ID } from '../exec/design-draft.mjs'
 import { designProblem } from './given.mjs'
 import { noticesLeftOut, turnedRound } from './facts.mjs'
+import { withKinds } from './kinds.mjs'
+import { cutShort, halfSaid, ownLines, recast, toReader, unsaid } from './reader.mjs'
+import { WORD, fold, inTwo, putRight, saidWords, sameClock, spellingTold } from './spelling.mjs'
 
 export const LEVELS = Object.freeze(['headline', 'second', 'small'])
 export const WORD_LIMITS = Object.freeze({ pieces: 30, chars: 220, total: 1400, ours: 90, question: 200 })
@@ -12,32 +15,29 @@ export const tokensOf = (text) => plain(text).match(/[\p{L}\p{N}]+/gu) ?? []
 // joining words, and ways of writing what they gave: "9am to noon" for "9-12", "May 3rd" for "the third of May"
 const JOINS = new Set('a an and at by for from in is of on or the to with de del el la las los en y a da das do dos e em o os au aux le les du et la un une der die das den dem ein eine im am um und von zum zur il lo gli e di am pm a.m p.m st nd rd th o clock no tel'.split(' '))
 
-// how people type, and how it is printed: "til sunday nite", "were hiring!!"
-const TYPED = Object.freeze({ til: ['until'], till: ['until'], nite: ['night'], tonite: ['tonight'], thru: ['through'], u: ['you'], ur: ['your'], pls: ['please'], plz: ['please'], thx: ['thanks', 'thank', 'you'], w: ['with'], were: ['we', 're'], im: ['i', 'm'], shes: ['she'], hes: ['he'], its: ['it'] })
-
-/** One letter added, missing, changed or swapped, in a word long enough for that to be a spelling put right. */
-function near(a, b) {
-  if (a.length < 5 || b.length < 4 || Math.abs(a.length - b.length) > 1) return false
-  let i = 0
-  while (i < a.length && i < b.length && a[i] === b[i]) i += 1
-  if (a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i)) return true
-  return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)
-}
-
-const DAYS = [/^sun(day)?$/, /^mon(day)?$/, /^tue(s|sday)?$/, /^wed(nesday)?$/, /^thu(r|rs|rsday)?$/, /^fri(day)?$/, /^sat(urday)?$/]
+const DAYS = [/^sun(days?)?$/, /^mon(days?)?$/, /^tue(s|sdays?)?$/, /^wed(nesdays?)?$/, /^thu(r|rs|rsdays?)?$/, /^fri(days?)?$/, /^sat(urdays?)?$/]
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+const COUNTS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 
-/** The words in a piece that the request does not have. */
-export function strangers(text, design) {
-  const theirs = new Set(tokensOf(design.words))
-  for (const word of [...theirs]) for (const printed of TYPED[word] ?? []) theirs.add(printed)
-  const all = [...theirs]
-  const known = (token) => theirs.has(token) || JOINS.has(token) || /^\d/.test(token) // numbers: designProblem checks each
-    || all.some((word) => near(token, word)) || all.some((word) => word.length >= 4 && (word === `${token}s` || token === `${word}s`))
-    || design.dates.some((date) => DAYS[date.weekday].test(token) || (token.length >= 3 && MONTHS[date.month].startsWith(token)))
+/**
+ * Whether a word may be on the page: theirs, theirs put right (spelling.mjs), or the same day, month or number written another
+ * way. A word one letter off, another ending ("dogs" for "dog") or a name spelled better is not theirs.
+ */
+function knownTo(design) {
+  const said = saidWords(design), all = [...said]
+  const recurs = said.has('every') || said.has('each')
+  const known = (token) => said.has(token) || JOINS.has(token) || /^\d/.test(token) // numbers: designProblem checks each
+    || (/'s$/.test(token) && said.has(token.slice(0, -2))) || Boolean(inTwo(token)?.every((half) => said.has(half)))
+    || (COUNTS.includes(token) && said.has(String(COUNTS.indexOf(token) + 1)))
+    || design.dates.some((date) => (DAYS[date.weekday].test(token) && !token.endsWith('days')) || (token.length >= 3 && MONTHS[date.month].startsWith(token)))
     || all.some((word) => word.length >= 3 && MONTHS.some((month) => month.startsWith(word) && month.startsWith(token) && token.length >= 3))
-    || all.some((word) => DAYS.some((day) => day.test(word) && day.test(token)))
-  return [...new Set(tokensOf(text).filter((token) => !known(token)))]
+    || all.some((word) => DAYS.some((day) => day.test(word) && day.test(token) && (word.endsWith('days') === token.endsWith('days') || recurs)))
+  return (word) => known(fold(word))
+}
+/** The words in a piece that the request does not have. may: words a line written anew for its reader may have (reader.mjs). */
+export function strangers(text, design, may = () => false) {
+  const known = knownTo(design)
+  return [...new Set((String(text ?? '').match(WORD) ?? []).filter((word) => !known(word) && !may(fold(word))).map(fold))]
 }
 
 // What only they can say: a price, an offer, who may come, what to do, how good it is.
@@ -65,15 +65,17 @@ const asNodes = (words, { page }) => [
 ]
 
 /**
- * What the model cut their words into, checked. → { words: [{ n, text, by, level }], wrong: [sentences for the retry], soft, left }
- * Nothing wrong: `words` can be set. `soft` faults are said once and then let be. left: names and notices of theirs that
- * are not on the page, which the person is told.
+ * What the model cut their words into, put right where that is certain (spelling.mjs) and checked.
+ * → { words: [{ n, text, by, level, kind }], wrong: [sentences for the retry], soft, left, say }
+ * Nothing wrong: `words` can be set. `soft` faults are said once and then let be. kind: lines of one kind get one size
+ * (kinds.mjs). left: names and notices of theirs that are not on the page, which the person is told. say:
+ * what the reply says of the words, or '': what was put right, and a line about themself that was left out, asked about.
  */
 export function checkWords(answer, design, { ownLine = true } = {}) {
   const wrong = []
   const soft = []
   const list = Array.isArray(answer) ? answer : []
-  const words = []
+  let words = []
   const seen = new Set()
   for (const item of list.slice(0, WORD_LIMITS.pieces + 1)) {
     const text = typeof item?.text === 'string' ? item.text.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim() : ''
@@ -82,10 +84,21 @@ export function checkWords(answer, design, { ownLine = true } = {}) {
     seen.add(item.n)
     words.push({ n: item.n, text, by: item.by === 'ours' ? 'ours' : 'them', level: LEVELS.includes(item.level) ? item.level : 'small' })
   }
-  if (!words.length) return { words, wrong: ['there are no words: cut what they gave into pieces'], soft, left: [] }
+  if (!words.length) return { words, wrong: ['there are no words: cut what they gave into pieces'], soft, left: [], say: '' }
   if (words.length > WORD_LIMITS.pieces || words.reduce((sum, w) => sum + w.text.length, 0) > WORD_LIMITS.total || words.some((w) => w.text.length > WORD_LIMITS.chars)) wrong.push('there are too many words for one page: use only what goes on it')
-  // a line said to be ours that is only theirs is theirs
-  for (const word of words) if (word.by === 'ours' && !strangers(word.text, design).length) word.by = 'them'
+  const known = knownTo(design), kept = [], page = words.map(({ text }) => text)
+  toReader(page, design).forEach((text, i) => { if (words[i].by === 'them' && (text || words[i].level !== 'headline')) words[i].text = text })
+  words = words.filter(({ text }) => text)
+  for (const word of words) {
+    const right = putRight(word.text, design, known), may = recast(right.text, design, page) ?? undefined
+    // a line said to be ours that is only theirs is theirs, and so is one of theirs written for its reader
+    if (word.by === 'ours' && !strangers(right.text, design, may).length) word.by = 'them'
+    if (word.by !== 'them') continue
+    word.text = right.text
+    word.may = may
+    kept.push(...right.kept)
+  }
+  sameClock(words.map(({ text }) => text), design).forEach((text, i) => { words[i].text = text })
   const ours = words.filter((w) => w.by === 'ours')
   if (ours.length > (ownLine && !design.only ? 1 : 0)) wrong.push(ownLine && !design.only ? 'only one line may be ours' : 'use only their words, with no line of ours')
   for (const { text } of ours) {
@@ -97,8 +110,11 @@ export function checkWords(answer, design, { ownLine = true } = {}) {
   }
   for (const word of words) {
     if (word.by !== 'them') continue
-    const added = strangers(word.text, design)
-    if (added.length) wrong.push(`"${word.text.replace(/\s+/g, ' ').slice(0, 60)}" has words they did not say: ${added.slice(0, 5).join(', ')}`)
+    const added = strangers(word.text, design, word.may), cut = cutShort(word.text, design), half = !cut && halfSaid(word.text, design, page)
+    delete word.may
+    if (cut) wrong.push(`"${short(word.text)}" tells the reader to do it: they said "${short(cut.said)}" about themself. Write it for the reader, with who and what it is about and nothing more, or keep their whole sentence`)
+    if (half) wrong.push(`"${short(word.text)}" is not what they said: "${short(half.said)}"`)
+    if (added.length) wrong.push(`"${short(word.text)}" has words they did not say: ${added.slice(0, 5).join(', ')}`)
   }
   wrong.push(...turned(words, design))
   const problem = missedOrAdded(words, design)
@@ -113,20 +129,28 @@ export function checkWords(answer, design, { ownLine = true } = {}) {
   if (names.length) soft.push(`these names of theirs may be missing: ${names.slice(0, 5).join(', ')}`)
   const notices = design.only ? [] : noticesLeftOut(words.map((w) => w.text), design.words)
   if (notices.length) soft.push(`this is missing: ${notices.slice(0, 3).join('; ')}`)
-  return { words: oneHeadline(words), wrong: [...new Set(wrong)], soft, left: [...names, ...notices].slice(0, 5) }
+  const texts = words.map((w) => w.text), out = design.only ? [] : unsaid(texts, design)
+  const say = [spellingTold(texts, design, kept), out.length ? `I left out “${short(out[0].said, 120)}”. How should it read for the people who see this?` : ''].filter(Boolean).join(' ')
+  return { words: withKinds(oneHeadline(words), design), wrong: [...new Set(wrong)], soft, left: [...names, ...notices].slice(0, 5), say }
 }
+const short = (text, most = 60) => String(text).replace(/\s+/g, ' ').trim().slice(0, most)
 
 /**
  * Pieces that were wrong twice, put right by code where their own words say how: a price by itself goes back beside its thing
  * (one whose thing is on no piece goes, and comes back with it),
- * a number left out comes back in the words they wrote around it, and a line of ours that may not be there goes. → pieces to
+ * a number left out comes back in the words they wrote around it, and a line of ours that may not be there goes. So does what
+ * they say about themself when it could not be written for a reader (checkWords tells them, and asks). → pieces to
  * check again (checkWords decides, as for any others), or null when there is nothing to mend.
  */
 export function mendWords(words, design) {
   const said = String(design.words ?? '').replace(/\s+/g, ' '), PRICE = /^[$€£¥]?\s?\d+(?:[.,]\d{1,2})?\s?[$€£¥]?$/
   const literal = (text) => text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), inWords = (text) => (text.match(/[\p{L}\p{N}]+/gu) ?? []).join('[^\\p{L}\\p{N}]+')
   const find = (pattern) => new RegExp(pattern, 'iu').exec(said)
-  let list = words.filter((word) => word.by !== 'ours').map((word) => ({ ...word }))
+  const page = words.map(({ text }) => text), lost = unsaid(page, design).length > 0
+  const told = (text) => cutShort(text, design) || halfSaid(text, design, page) || (lost && !/\d/.test(text) && strangers(text, design, recast(text, design, page) ?? undefined).length)
+  let list = words.filter((word) => word.by !== 'ours' && !told(word.text)).map((word) => ({ ...word }))
+  // nothing else to say: their own whole sentence speaks for itself
+  if (!list.length) list = ownLines(design).slice(0, 1).map(({ said: whole }) => ({ n: 1, text: whole[0].toUpperCase() + whole.slice(1), by: 'them', level: 'headline' }))
   /** The words they wrote around it, from one mark to the next. */
   const around = (at) => {
     const from = Math.max(0, ...[...said.slice(0, at).matchAll(/[.!?;:,]\s/g)].map((mark) => mark.index + mark[0].length)), end = /[.!?;:,](?=\s|$)/.exec(said.slice(at))

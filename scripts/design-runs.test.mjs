@@ -342,6 +342,19 @@ test('leaving stops the run, once, and nothing more is told', async () => {
   assert.equal(calls.filter((name) => name.endsWith('designStop')).length, 1)
 })
 
+test('what was put right in their words is told with the version it is on, and nothing is there when nothing was', async () => {
+  const { store, runs } = await world({ meter: null })
+  const version = { stage: 'first', notes: [], words: ["My mom's birthday"], idea: 'type', left: [] }
+  for (const [id, say] of [['say1', "I wrote mom's and January."], ['say2', '']]) {
+    await store.open({ id, userId: 'u1', boardId: 'b1', shareId: 's1', message: 'x', label: 'card', page: { x: 0, y: 0, id: 'design-page' }, beside: true })
+    await store.show(id, { n: 1, ...version, say })
+    assert.equal((await runs.read({ id, userId: 'u1' })).say, say || undefined)
+  }
+  await store.open({ id: 'say3', userId: 'u1', boardId: 'b1', shareId: 's1', message: 'x', label: 'card', page: { x: 0, y: 0, id: 'design-page' }, beside: true })
+  await store.show('say3', { n: 1, ...version, take: { name: 'Words' }, say: 'I wrote Friday.' })
+  assert.deepEqual((await runs.read({ id: 'say3', userId: 'u1' })).takes.map((one) => one.say), ['I wrote Friday.'])
+})
+
 test('what the conversation says is plain, and a design is previewed as it will be', () => {
   assert.equal(designStepWords('idea'), 'Finding an idea…')
   assert.deepEqual(designWordNotes({ ours: 'See you there.', left: ['Dana Reyes', 'No dogs allowed'] }), ['I wrote one line for you: “See you there.”', 'Not on it, from what you gave: Dana Reyes; No dogs allowed. Add it after you keep this, or ask again.'])

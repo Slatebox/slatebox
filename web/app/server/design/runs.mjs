@@ -93,8 +93,8 @@ export function createDesignRuns(deps) {
         signal: stopping.signal, picture: deps.picture, pixels: deps.pixels, examples: async (request) => (withoutExamples ? [] : deps.examples({ ...request, userId, trial, route: routes.idea.chosen })),
         ask: (step, request, options) => deps.ask(step, request, { ...options, userId }),
         progress: (step) => store.step(id, step),
-        publish: async ({ n, stage, notes, words, idea, left, take }) => {
-          const on = await store.show(id, { n, stage, take, notes, words: words.map((word) => word.text), ours: words.find((word) => word.by === 'ours')?.text, left, idea: idea.idea })
+        publish: async ({ n, stage, notes, words, idea, left, say, take }) => {
+          const on = await store.show(id, { n, stage, take, notes, words: words.map((word) => word.text), ours: words.find((word) => word.by === 'ours')?.text, left, say, idea: idea.idea })
           if (on) shown = true
           else stopping.abort()
         },
@@ -169,13 +169,13 @@ export function createDesignRuns(deps) {
       const landed = Object.keys(row.takes ?? {}).map(Number).filter((n) => n > seen).sort((a, b) => a - b)
       for (const [i, n] of landed.entries()) {
         const one = await store.version(id, userId, n)
-        if (one) takes.push({ n, ...one.take, canvas: canvasOf(besideRow(row, n, row.takes), one.notes), labels: one.words, ours: one.ours, left: one.left ?? [], at: i })
+        if (one) takes.push({ n, ...one.take, canvas: canvasOf(besideRow(row, n, row.takes), one.notes), labels: one.words, ours: one.ours, left: one.left ?? [], ...(one.say && { say: one.say }), at: i })
       }
       const version = row.n > seen && !row.takes?.[row.n] ? await store.version(id, userId, row.n) : null
       return {
         state, step: row.step, n: row.n, label: row.label,
         ...(takes.length && { takes: takes.map(({ at: _at, ...one }) => one) }), ...(row.picked && { picked: row.picked }),
-        ...(version && { canvas: canvasOf(row, version.notes), labels: version.words, ours: version.ours, left: version.left ?? [] }),
+        ...(version && { canvas: canvasOf(row, version.notes), labels: version.words, ours: version.ours, left: version.left ?? [], ...(version.say && { say: version.say }) }),
         ...(state === 'question' && { question: row.question }), ...(state !== 'running' && row.reason && { reason: row.reason }),
       }
     },

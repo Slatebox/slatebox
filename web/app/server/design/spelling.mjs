@@ -1,0 +1,379 @@
+// What is certain is spelled right on a design, and nothing else is changed. People type "my moms 70th birthday, saturday
+// january 30"; the page says "My mom's 70th birthday, Saturday, January 30".
+//
+// Code decides, never the model: a word is put right only when it stands on a list here AND the words beside it leave one
+// reading ("were closed" opens its clause, so it is "we're"; "we were closed" is not touched). What could be read two ways
+// ("my kids teacher": one kid or two?) stays as it was typed, and so does every name, brand, handle, address, code and
+// everything in quotation marks, small letters and all. words.mjs holds the page to the request with the same list, so a
+// word put right counts as said and any other word, number or name does not.
+//
+//   spellingOf(design)          { repairs: [{ from, to }], doubts: [their words], english }
+//   putRight(text, design)      a piece of words as it goes on the page
+//   saidWords(design)           every word that counts as said, the ones put right with them
+//   sameClock(texts, design)    "5pm" and "6 PM" written one way over the whole page
+//   spellingTold(texts, design) what the reply says about it: "I wrote mom's and January."
+//
+// Only English is put right: "domingo 14 de febrero" is right as it is. Pure.
+
+const set = (words) => new Set(words.trim().split(/\s+/))
+const straight = (text) => String(text ?? '').replace(/[’‘`´]/g, "'")
+export const fold = (text) => straight(text).normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase()
+/** A word with what belongs to it: mom's, don't, O'Brien. */
+export const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’‘`´][\p{L}\p{M}]+)*/gu
+const capital = (word) => word.replace(/^./u, (letter) => letter.toUpperCase())
+
+// ---- the lists -------------------------------------------------------------------------------------------------------
+
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const DAY_WRONG = { sundy: 'sunday', mondy: 'monday', munday: 'monday', tuseday: 'tuesday', teusday: 'tuesday', tuesdy: 'tuesday', wensday: 'wednesday', wendsday: 'wednesday', wednsday: 'wednesday', wednesdy: 'wednesday', wendesday: 'wednesday', wedensday: 'wednesday', thrusday: 'thursday', thurday: 'thursday', thursdy: 'thursday', thersday: 'thursday', firday: 'friday', fridy: 'friday', saterday: 'saturday', satuday: 'saturday', saturdy: 'saturday', satruday: 'saturday' }
+const DAY_SHORT = { sun: 0, mon: 1, tue: 2, tues: 2, wed: 3, thu: 4, thur: 4, thurs: 4, fri: 5, sat: 6 }
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+const MONTH_WRONG = { januray: 'january', janurary: 'january', janaury: 'january', janury: 'january', febuary: 'february', feburary: 'february', febraury: 'february', agust: 'august', augst: 'august', septmber: 'september', setpember: 'september', ocotber: 'october', octber: 'october', novmber: 'november', novemeber: 'november', decmber: 'december', decemeber: 'december' }
+const MONTH_SHORT = { jan: 0, feb: 1, mar: 2, apr: 3, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 }
+// also a verb or an ordinary word: a month only beside a day, a year, or after "in" and the like
+const MONTH_OR_WORD = set('march may august')
+const HOLIDAYS = [['mothers day', "Mother's Day"], ["mother's day", "Mother's Day"], ['fathers day', "Father's Day"], ["father's day", "Father's Day"], ['valentines day', "Valentine's Day"], ["valentine's day", "Valentine's Day"], ['new years eve', "New Year's Eve"], ["new year's eve", "New Year's Eve"], ['new years day', "New Year's Day"], ["new year's day", "New Year's Day"], ['st patricks day', "St Patrick's Day"], ['christmas eve', 'Christmas Eve'], ['christmas', 'Christmas'], ['halloween', 'Halloween'], ['thanksgiving', 'Thanksgiving'], ['easter', 'Easter'], ['hanukkah', 'Hanukkah'], ['ramadan', 'Ramadan'], ['juneteenth', 'Juneteenth'], ['memorial day', 'Memorial Day'], ['labor day', 'Labor Day']]
+  .map(([from, to]) => ({ from: from.split(' '), to: to.split(' ') }))
+
+// one reading wherever they stand
+const SLIPS = { dont: "don't", doesnt: "doesn't", didnt: "didn't", isnt: "isn't", arent: "aren't", wasnt: "wasn't", werent: "weren't", hasnt: "hasn't", havent: "haven't", hadnt: "hadn't", couldnt: "couldn't", wouldnt: "wouldn't", shouldnt: "shouldn't", cant: "can't", wont: "won't", im: "I'm", ive: "I've", youre: "you're", youve: "you've", youll: "you'll", theyre: "they're", theyll: "they'll", theyve: "they've", weve: "we've", thats: "that's", whats: "what's", heres: "here's", theres: "there's", wheres: "where's", shes: "she's", hes: "he's", todays: "today's", tomorrows: "tomorrow's", tonights: "tonight's", oclock: "o'clock", i: 'I', "i'm": "I'm", "i'll": "I'll", "i've": "I've", "i'd": "I'd" }
+const MISSPELLED = Object.fromEntries(`buisness business|buisnesses businesses|bussiness business|busness business|resturant restaurant|resturants restaurants|restaraunt restaurant|restaurent restaurant|restarant restaurant|recieve receive|recieved received|reciept receipt|reciepts receipts|definately definitely|definitly definitely|seperate separate|seperately separately|accomodate accommodate|accomodation accommodation|accomodations accommodations|adress address|tommorow tomorrow|tommorrow tomorrow|tomorow tomorrow|thier their|teh the|adn and|freind friend|freinds friends|freindly friendly|becuase because|beacuse because|untill until|occassion occasion|begining beginning|comming coming|togther together|toghether together|libary library|libarary library|apointment appointment|apointments appointments|appointmant appointment|aniversary anniversary|anniversery anniversary|birtday birthday|brithday birthday|birhtday birthday|bithday birthday|birthdya birthday|calander calendar|choclate chocolate|cofee coffee|coffe coffee|enterance entrance|excercise exercise|experiance experience|garantee guarantee|gaurantee guarantee|independant independent|intrested interested|jewelery jewelry|maintainance maintenance|neccessary necessary|necesary necessary|nieghbor neighbor|nieghbors neighbors|neigborhood neighborhood|oppurtunity opportunity|profesional professional|proffesional professional|refridgerator refrigerator|refreshements refreshments|registraton registration|retirment retirement|retirememt retirement|sandwhich sandwich|sandwhiches sandwiches|specail special|speacial special|suprise surprise|surprize surprise|tradional traditional|vegtables vegetables|vegitables vegetables|vegatarian vegetarian|volenteer volunteer|volenteers volunteers|volunter volunteer|volunters volunteers|voluneers volunteers|welcom welcome|wierd weird|writting writing|cappucino cappuccino|bannana banana|bannanas bananas|tomatos tomatoes|potatos potatoes|brocolli broccoli|mozarella mozzarella|beleive believe|acheive achieve|foward forward|minature miniature|rythm rhythm|speach speech|truely truly|awsome awesome|beatiful beautiful|beautifull beautiful|noticable noticeable|scheduel schedule|saftey safety|liesure leisure|alot a_lot`.split('|').map((pair) => pair.split(' ')).map(([from, to]) => [from, to.replace('_', ' ')]))
+// how a word is typed in a hurry, and how it is printed: the page may say either, and neither is a repair by code
+const IN_FULL = { til: ['until'], till: ['until'], nite: ['night'], tonite: ['tonight'], thru: ['through'], u: ['you'], pls: ['please'], plz: ['please'], thx: ['thanks', 'thank', 'you'], w: ['with'], bday: ['birthday'], xmas: ['christmas'] }
+
+// "were closed": what follows "were" when it is "we're", at the start of a clause
+const WERE = set('closed closing open opening hiring moving getting having back expecting engaged pregnant looking celebrating turning throwing hosting launching starting selling giving sorry here going doing growing collecting raising building finally still not now all so just also making bringing')
+const LETS = set('go party celebrate dance eat get meet play have make talk do cook sing paint build start walk run bring give be see drink read learn')
+const ITS = set('a an the on in at for not going happening here my our gonna always never time almost finally')
+const LL = set('be')
+const SAYING = set('saying says say because cause since but')
+// one of each: "my moms birthday" is one mom's
+const ONE_OF = set('moms mums dads grandmas grandpas grannys nanas papas wifes husbands')
+const HERS = set('birthday bday house place party retirement retirment wedding funeral memorial')
+const ALONE_HERS = set('birthday bday retirement retirment funeral')
+// may be one or more: only when they speak of one ("her name is Mia")
+const SOME_OF = set('sons daughters sisters brothers nieces nephews cousins friends boyfriends girlfriends babys kids neighbors')
+const PLURALS = set('sons daughters sisters brothers nieces nephews cousins friends boyfriends girlfriends kids neighbors teachers students girls boys parents grandparents moms mums dads grandmas grandpas wifes husbands babys players members guests')
+const OWNERS = set('my our your his her their')
+const PRONOUNS = set('i we you he she they it who guests kids people everyone')
+const BEFORE_MONTH = set('in until till til since by early late mid through thru before after')
+const UNITS = set('miles mile km k blocks times people years year yrs days day hours hour hrs minutes min mins weeks months guests kids spots seats abreast')
+const BY_NAME = set('for at by with from and to with meet ask near dear hi hello')
+const JOINERS = set('to and or through thru')
+
+const ENGLISH = set('the my our your his her their at on for from with and or is are we i you she he it to of by in this that no not free call open closed back every please bring come join make need want flyer poster post invitation invite card menu sign story birthday sale party night day am pm were its')
+const OTHER = set('el los las un una para por del con que y mi su nos les des une et pour avec dans chez sur vous nous est sont le der die das und ein eine einen zum zur mit von uhr für bei wir het een van voor met naar op bij wij og och med för til på em um uma dos da do no na nos com seu sua il lo gli di della nel per una uno è alle ore ai')
+const EITHER = set('la de da do im')
+
+/** Whether some words read as English: what is put right here is put right in English only. */
+export function readsEnglish(text) {
+  if (/[\u0370-\u1fff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(text)) return false
+  const words = String(text ?? '').toLowerCase().match(/\p{L}+/gu) ?? []
+  const count = (list) => words.filter((word) => list.has(word)).length
+  const en = count(ENGLISH), other = count(OTHER) + (en ? 0 : count(EITHER))
+  return other === 0 || en > other
+}
+
+// words that may open a line: with a capital, whatever they were typed with. Never one a name is likely to begin with alone
+const OPENS = set(`my our your his her the a an we we're you you're i i'm it's it this these there there's no not free call text email come join bring meet open closed closes closing opening back end ends start starts starting from to for at on in by near with every all only please thank thanks happy welcome save stop buy get give learn see now until till til through since missing lost found rsvp reply doors tickets cash dinner lunch breakfast brunch drinks food kids dogs pets beginners everyone nobody don't can't won't it'll she he she's he's they they're
+  boots coats shoes hats tools toys furniture records books clothes plants orange white black brown gray big small new old fresh hot cold winter summer spring fall first last next yard garage bake book closing today tomorrow tonight weekends weekdays noon half two three four five six ten starters mains sweet dessert desserts coffee tea what who when where why how if and or but so rain about pick drop ask wear parking beer wine line cook`)
+// and what designs are about: with these a line in small letters is a line, not a name
+const COMMON = new Set([...OPENS, ...set(`baby bridal shower birthday wedding anniversary graduation retirement reunion party barbecue bbq picnic potluck concert recital show play film movie game trivia bingo karaoke raffle auction fair festival market swap exchange fundraiser drive clean cleanup meeting workshop class classes course lesson lessons talk reading launch tour
+  piano guitar violin drum singing dance yoga pilates swim swimming running soccer football basketball tennis chess math art music pottery knitting sewing painting cooking baking photography gardening language science history book club school summer camp
+  tuner teacher tutor tutoring coach trainer groomer plumber plumbing painter carpenter electrician cleaner cleaning sitter walker baker barber hair haircut haircuts nails massage repair repairs lawn mowing moving hauling
+  puppy dog cat kitten bird bunny horse tabby bike car truck van boat kayak house home apartment room rooms rental office shop store sale deals discount special specials price prices half double single
+  espresso latte cappuccino americano filter flat iced juice smoothie soda lemonade cider water milk toast bagel bagels muffin muffins croissant croissants cookie cookies cake cakes pie pies pizza pasta soup soups salad salads sandwich sandwiches burger burgers fries taco tacos burrito burritos veggie vegan eggs pancakes waffles chicken beef pork fish shrimp salmon steak rice beans cheese chocolate vanilla strawberry honey lemon apple
+  fresh homemade handmade local organic live local hiring wanted needed help volunteers volunteer donations donate limited light heavy heated indoor outdoor family friendly easy beginner beginners advanced adults adult seniors students teens children toddlers ages age weekly monthly daily nightly evening morning afternoon night day noon midnight doors entry admission bring gifts costumes prizes snacks refreshments music dancing dinner questions reply respond thanks thursdays grand annual`)])
+
+// ---- what they typed ---------------------------------------------------------------------------------------------------
+
+const MARKED = /\b(?:called|named|names? (?:is|are)|known as|titled|entitled)\s+([^.,;:!?\n"“”]+)/giu
+const QUOTED = /"[^"\n]{1,200}"|“[^”\n]{1,200}”|„[^“”\n]{1,200}[“”]|«[^»\n]{1,200}»/gu
+const ADDRESS = /\S*[@#/_]\S*|[\p{L}\p{N}][\p{L}\p{N}-]*(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(?=$|[\s,;:!?)]|\.(?:\s|$))/gu
+const CODE = /\bcode:?\s+(\S+)/giu
+const STOP = /[.,;:!?\n()"“”•·|]|\s[-–—]\s/u
+
+/** The parts of a text nobody changes: [{ from, to, name, link }]. name: words typed as a name; link: an address, a handle or a code. */
+function untouched(text) {
+  const out = []
+  const add = (pattern, link, group = 0) => { for (const match of text.matchAll(pattern)) { const from = match.index + match[0].lastIndexOf(match[group]); out.push({ from, to: from + match[group].length, link }) } }
+  add(QUOTED, false); add(ADDRESS, true); add(CODE, true, 1)
+  // "the cart is called second cup sunday and we…": the name ends where the sentence goes on
+  for (const match of text.matchAll(MARKED)) {
+    const from = match.index + match[0].length - match[1].length
+    const end = /\s+(?:and|at|on|in|is|for|from|she|he|we|it|who|with|to|please|no|not)\s/iu.exec(` ${match[1]} `.slice(1))
+    out.push({ from, to: from + (end && end.index ? end.index : match[1].trimEnd().length), name: true })
+  }
+  // a few words by themselves at the end are who it is from: "… back wednesday at 9. tilde books"
+  const last = /(?:[.!?\n]\s*)([^.!?\n]+)[.!?\s]*$/u.exec(text)
+  if (last) {
+    const words = (last[1].match(WORD) ?? []).map(fold)
+    const from = last.index + last[0].indexOf(last[1]), day = (word) => DAYS.includes(word.replace(/s$/, ''))
+    if (words.length && words.length <= 4 && !/\d/.test(last[1]) && !/[,;:]/.test(last[1]) && !words.some((word) => OPENS.has(word) && word !== 'the' && word !== 'and' && word !== 'book' && word !== 'books') && !day(words.at(-1)) && !MONTHS.includes(words.at(-1)) && !words.some((word) => SLIPS[word] || MISSPELLED[word] || word === 'were')) out.push({ from, to: from + last[1].trimEnd().length, name: true })
+  }
+  return out
+}
+
+/** The words of a text with where they stand: { raw, low, at, end, held, name, opens (its clause), first (its sentence) }. */
+function tokensIn(text) {
+  const spans = untouched(text), out = []
+  for (const match of text.matchAll(WORD)) {
+    const raw = match[0], at = match.index, end = at + raw.length, before = text.slice(out.at(-1)?.end ?? 0, at)
+    const span = spans.find(({ from, to }) => at < to && end > from)
+    // iPhone, McKay, H&M's own letters, GLOW20
+    const odd = /\p{Ll}\p{Lu}/u.test(raw) || (/\p{L}/u.test(raw) && /^(?=.*\d)(?!\d+(?:st|nd|rd|th|am|pm|a|p|h|k|hrs?|mins?|oz|lbs?|x)$)/iu.test(raw))
+    out.push({ raw, low: fold(raw), at, end, before, held: Boolean(span) || odd, name: Boolean(span?.name) || odd, link: Boolean(span?.link), opens: !out.length || STOP.test(before), first: !out.length || /[.!?\n]/.test(before) })
+  }
+  return out
+}
+
+const cased = (raw, to) => (raw.length > 1 && raw === raw.toUpperCase() && raw !== raw.toLowerCase() ? to.toUpperCase() : /^\p{Lu}/u.test(raw) ? capital(to) : to)
+const isDay = (token) => Boolean(token) && (DAYS.includes(token.low.replace(/s$/, '')) || token.low in DAY_SHORT || token.low in DAY_WRONG)
+const isMonth = (token) => Boolean(token) && (MONTHS.includes(token.low) || token.low in MONTH_SHORT || token.low in MONTH_WRONG)
+const dayNumber = (token) => { const n = Number(/^(\d{1,2})(?:st|nd|rd|th)?$/.exec(token?.low ?? '')?.[1]); return n >= 1 && n <= 31 }
+const numeric = (token) => /^\d/.test(token?.low ?? '')
+
+/** What a token is put right to, or null. t: all of them. */
+function rightOf(t, i, ofOne) {
+  const at = t[i], next = t[i + 1], prev = t[i - 1], { low } = at
+  const beside = (token) => token && !(token === next ? token.opens : at.opens)
+  // a word with a capital in the middle of a line, beside another such word, is a name: "Dont Tell Mama"
+  const proud = (token) => token && /^\p{Lu}\p{Ll}/u.test(token.raw) && !OPENS.has(token.low) && !isDay(token) && !isMonth(token)
+  const titled = /^\p{Lu}\p{Ll}/u.test(at.raw) && ((beside(next) && proud(next)) || (beside(prev) && proud(prev)))
+  const single = low.replace(/s$/, '')
+  if (DAYS.includes(single) && low !== single + single) return capital(low)
+  if (DAY_WRONG[low] || DAY_WRONG[single]) return capital(DAY_WRONG[low] ?? `${DAY_WRONG[single]}s`)
+  if (MONTH_WRONG[low]) return capital(MONTH_WRONG[low])
+  if (MONTHS.includes(low) && !MONTH_OR_WORD.has(low)) return capital(low)
+  const counted = (token, after) => dayNumber(token) && !UNITS.has(after?.low)
+  const dated = (counted(next, t[i + 2]) && beside(next)) || (/^(?:19|20)\d\d$/.test(next?.low ?? '') && beside(next)) || (dayNumber(prev) && beside(prev)) || (prev?.low === 'of' && dayNumber(t[i - 2]))
+  if (MONTH_OR_WORD.has(low) || low in MONTH_SHORT) {
+    const word = low in MONTH_SHORT && !['feb', 'apr', 'aug', 'sept', 'oct', 'nov'].includes(low)
+    if ((dated && !(PRONOUNS.has(prev?.low) && beside(prev) && !dayNumber(prev))) || (!word && BEFORE_MONTH.has(prev?.low) && beside(prev)) || (low in MONTH_SHORT && ((JOINERS.has(next?.low) && isMonth(t[i + 2])) || (JOINERS.has(prev?.low) && isMonth(t[i - 2]))))) return capital(low)
+    return null
+  }
+  if (low in DAY_SHORT) {
+    const [after, then] = [next, t[i + 2]], dash = (token) => /^\s*[-–—/&+]\s*$/.test(token?.before ?? '')
+    if (['the', 'a', 'our', 'some', 'full', 'get', 'more'].includes(prev?.low) || PRONOUNS.has(prev?.low)) return null
+    if ((numeric(after) && !UNITS.has(then?.low)) || (isMonth(after) && low !== 'sun') || (isMonth(after) && numeric(then)) || (isDay(after) && beside(after)) || (isDay(prev) && beside(prev)) || (JOINERS.has(after?.low) && isDay(then)) || (JOINERS.has(prev?.low) && isDay(t[i - 2])) || (dash(after) && isDay(after)) || (dash(at) && isDay(prev))) return capital(low)
+    return ['on', 'every', 'this', 'next', 'by', 'until', 'til', 'till'].includes(prev?.low) && beside(prev) && !['sun', 'wed'].includes(low) ? capital(low) : null
+  }
+  if (titled) return null
+  if (low === 'i') return ['part', 'chapter', 'vol', 'volume', 'act', 'level', 'phase', 'world', 'war'].includes(prev?.low) || /^[.)]/.test(at.after ?? '') ? null : 'I'
+  if (low === 'wont' && OWNERS.has(prev?.low)) return null
+  if (SLIPS[low]) return SLIPS[low]
+  if (MISSPELLED[low] && !(proud(at) && !at.first)) return MISSPELLED[low]
+  const starts = at.opens || SAYING.has(prev?.low)
+  if (low === 'were' && starts && next && beside(next) && WERE.has(next.low)) return "we're"
+  if (low === 'well' && starts && next && beside(next) && LL.has(next.low)) return "we'll"
+  if (low === 'ill' && (starts || ['and', 'so'].includes(prev?.low)) && next && beside(next) && LL.has(next.low)) return "I'll"
+  if (low === 'lets' && at.opens && next && beside(next) && LETS.has(next.low)) return "let's"
+  if (low === 'your' && next && beside(next) && (next.low === 'invited' || (next.low === 'all' && t[i + 2]?.low === 'invited'))) return "you're"
+  if (low === 'its' && next && ((beside(next) && ITS.has(next.low)) || (['free', 'open', 'back', 'official', 'over'].includes(next.low) && beside(next) && (!t[i + 2] || t[i + 2].opens || ['and', 'on', 'at', 'to', 'for', 'until'].includes(t[i + 2].low))))) return "it's"
+  // the noun it owns, over an age and a word or two: "my moms (big) 70th birthday"
+  let j = i + 1
+  while (j < i + 4 && t[j] && !t[j].opens && (/^\d+(?:st|nd|rd|th)?$/.test(t[j].low) || ['big', 'surprise', 'first'].includes(t[j].low))) j += 1
+  const noun = t[j] && !t[j].opens ? MISSPELLED[t[j].low] ?? t[j].low : null, owned = beside(prev) && OWNERS.has(prev.low)
+  if (ONE_OF.has(low) && noun && (owned ? HERS.has(noun) : ALONE_HERS.has(noun)) && prev?.low !== 'and') return `${low === 'wifes' ? 'wife' : low.slice(0, -1)}'s`
+  if (SOME_OF.has(low) && owned && ofOne && ['birthday', 'bday'].includes(noun)) return `${low === 'babys' ? 'baby' : low.slice(0, -1)}'s`
+  if (['parents', 'grandparents'].includes(low) && owned && ['anniversary'].includes(noun) && !at.after?.startsWith("'")) return `${low}'`
+  return null
+}
+
+/** Words of theirs with two readings: "my kids teacher". They stay as they are, on a line of their own. */
+function doubtsIn(t, text) {
+  const out = []
+  t.forEach((at, i) => {
+    const [prev, next] = [t[i - 1], t[i + 1]]
+    if (at.held || at.right || !PLURALS.has(at.low) || !OWNERS.has(prev?.low) || at.opens || !next || next.opens || next.held && !next.name) return
+    if (/^['’]/.test(text.slice(at.end)) || numeric(next) || OPENS.has(next.low) || /^(?:is|are|was|were|will|can|who|that|have|has|had|of|as|do|did|love|want|need|like|play|playing|turn|turning|turned|made|make|over|under|out|up)$/.test(next.low)) return
+    out.push(text.slice(prev.at, next.end))
+  })
+  return out
+}
+
+const reading = new WeakMap()
+/** Their request read once: its words, the ones put right, the doubtful ones, and the names typed small. */
+function readRequest(design) {
+  if (reading.has(design)) return reading.get(design)
+  const text = straight(design.words), t = tokensIn(text), english = readsEnglish(text)
+  t.forEach((token) => { token.after = text.slice(token.end, token.end + 2) })
+  if (english) {
+    for (let i = 0; i < t.length; i += 1) {
+      const day = HOLIDAYS.find(({ from }) => from.every((word, k) => t[i + k] && t[i + k].low === word && !t[i + k].held && (!k || !t[i + k].opens)))
+      if (day) { day.to.forEach((word, k) => { t[i + k].right = word }); i += day.to.length - 1; continue }
+      if (!t[i].held) t[i].right = rightOf(t, i, /\b(?:she|he|she's|he's|shes|hes|her|his)\b/i.test(text) && !/\b(?:they|their|twins|both|them)\b/i.test(text))
+    }
+    for (const token of t) if (token.right) { token.right = cased(token.raw, token.right); if (token.right === token.raw) token.right = null }
+  }
+  const out = { english, tokens: t, doubts: english ? [...new Set(doubtsIn(t, text))] : [], names: t.filter(({ name }) => name) }
+  reading.set(design, out)
+  return out
+}
+
+/** Whether a piece is a name they typed small, or one said to be a name. */
+export const isNamed = (text, design) => { const { names } = readRequest(design), words = (straight(text).match(WORD) ?? []).map(fold); return words.length > 0 && words.every((word) => names.some(({ low }) => low === word)) }
+
+/** What was put right, each once, and what was left because it has two readings. */
+export function spellingOf(design) {
+  const { tokens, doubts, english } = readRequest(design), repairs = []
+  for (const { raw, right } of tokens) if (right && !repairs.some((one) => one.from === raw && one.to === right)) repairs.push({ from: raw, to: right })
+  return { repairs, doubts, english }
+}
+
+// ---- the page ----------------------------------------------------------------------------------------------------------
+
+const PARTS = { "'re": 'are', "'ll": 'will', "'ve": 'have', "'m": 'am', "n't": 'not' }
+const IS = set("it's she's he's that's what's there's here's who's where's how's let's")
+/** The two words a short form stands for: we're → we are. */
+export function inTwo(word) {
+  const cut = /^(.+?)('re|'ll|'ve|'m|n't)$/.exec(word)
+  if (cut) return [{ ca: 'can', wo: 'will' }[cut[1]] ?? cut[1], PARTS[cut[2]]]
+  return IS.has(word) ? [word.slice(0, -2), word === "let's" ? 'us' : 'is'] : null
+}
+
+const saying = new WeakMap()
+/** Every word that counts as said, folded: theirs, the ones put right, and the same word written short or in full. */
+export function saidWords(design) {
+  if (saying.has(design)) return saying.get(design)
+  const out = new Set()
+  const add = (word) => {
+    out.add(word)
+    for (const half of inTwo(word) ?? []) out.add(half)
+    for (const part of word.split(/[' ]/)) if (part) out.add(part)
+    for (const full of IN_FULL[word] ?? []) out.add(full)
+  }
+  for (const { low, right } of readRequest(design).tokens) { add(low); if (right) add(fold(right)) }
+  saying.set(design, out)
+  return out
+}
+
+/** One letter added, missing, changed or swapped. */
+export function oneOff(a, b) {
+  if (Math.abs(a.length - b.length) > 1 || a === b) return a === b
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i += 1
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+}
+const bare = (word) => word.replace(/'/g, '')
+const tight = (text) => fold(text).replace(/[^\p{L}\p{N}]+/gu, '')
+
+/**
+ * A piece of the model's, with what is certain put right and what is not as they typed it. known(word): whether a word may
+ * be on the page as it is. What it can't decide it leaves: words.mjs sends that back.
+ */
+export function putRight(text, design, known = () => true) {
+  const { tokens: said, english, doubts } = readRequest(design)
+  // their exact words, between their own quotation marks
+  if (design.quoted?.some((words) => tight(words) === tight(text))) return { text, kept: [] }
+  let source = straight(text) === text ? text : text.replace(/[’‘`´]/g, "'")
+  const curly = /’/.test(text) || /’/.test(design.words)
+  const kept = []
+  // "my kids' teacher" where they typed "my kids teacher"
+  source = source.replace(/(\p{L}+s)'(?=\s|$)/gu, (all, word) => (said.some(({ low, right, after }) => low === fold(word) && !after.startsWith("'") && !right?.endsWith("'")) ? word : all))
+  const t = tokensIn(source)
+  const capitals = t.filter(({ raw }) => /\p{L}{2}/u.test(raw)), loud = capitals.length > 0 && capitals.every(({ raw }) => raw === raw.toUpperCase())
+  const everyone = t.filter((token, i) => i && !OPENS.has(token.low) && /^\p{L}/u.test(token.raw)).every(({ raw }) => /^\p{Lu}/u.test(raw))
+  // said to them only where it is likely a name: "for priya", "at nadias"
+  const tell = (token, i) => { if (!OPENS.has(token.low) && BY_NAME.has(t[i - 1]?.low)) kept.push(token) }
+  let out = '', from = 0
+  t.forEach((at, i) => {
+    let word = at.raw
+    const low = at.low, near = [t[i - 1]?.low, t[i + 1]?.low]
+    // how many of the words beside it are the ones beside it in the request
+    const same = (k) => [said[k - 1], said[k + 1]].filter((one, side) => one && near[side] && [one.low, one.right && fold(one.right)].includes(near[side])).length
+    let theirs = said.map((token, k) => ({ token, k })).filter(({ token }) => token.low === low || (token.right && fold(token.right) === low))
+    if (!theirs.length && !known(at.raw)) {
+      // not a word of theirs: the one they typed there, when it is that word with another ending or a letter off
+      theirs = said.map((token, k) => ({ token, k })).filter(({ token }) => token.low.length > 2 && !numeric(token) && !numeric(at) && (bare(token.low) === bare(low) || (same(said.indexOf(token)) && ((low.length > 3 && token.low.length > 3 && oneOff(low, token.low)) || token.low === `${low}s` || low === `${token.low}s` || token.low === `${low}es` || low === `${token.low}es`))))
+      if (new Set(theirs.map(({ token }) => token.right ?? token.low)).size > 1) theirs = []
+      if (theirs.length) word = cased(at.raw, theirs[0].token.right ?? theirs[0].token.low)
+      if (theirs.length && i && !at.first && /^\p{Ll}/u.test(theirs[0].token.raw) && !theirs[0].token.right && !loud) { word = theirs[0].token.raw; tell(theirs[0].token, i) }
+    }
+    // "Marguerite" is not the marguerite of her address
+    if (!at.link) theirs = theirs.filter(({ token }) => !token.link)
+    else theirs = []
+    // "february 20" where they typed "feb 20"
+    if (!theirs.length && english && (isDay(at) || isMonth(at))) word = cased(word, rightOf(t, i, false) ?? word)
+    if (theirs.length) {
+      const fits = theirs.map(({ token, k }) => same(k) + (token.opens && at.opens ? 0.5 : 0)), one = theirs.filter((_, n) => fits[n] === Math.max(...fits)).map(({ token }) => token)
+      const [first] = one, right = one.every((token) => token.right) ? first.right : null
+      if (right) word = loud ? right.toUpperCase() : (at.first && !i) || /^\p{Lu}/u.test(at.raw) ? capital(right) : right
+      else if (first.name && one.every((token) => token.raw === first.raw)) {
+        if (word !== first.raw && !loud && /^\p{Ll}/u.test(first.raw)) kept.push(first)
+        if (!loud || /\p{Ll}\p{Lu}/u.test(first.raw)) word = first.raw
+      } else if (one.every((token) => token.low === fold(word)) && one.every((token) => token.raw.toLowerCase() !== word.toLowerCase()) && new Set(one.map((token) => token.raw.toLowerCase())).size === 1) {
+        // Dvořák, never Dvorak; and no mark they did not type
+        word = cased(word, first.raw.toLowerCase())
+      } else if (i && !at.first && !loud && /^\p{Lu}\p{Ll}/u.test(word) && said.filter((token) => token.low === low).every(({ raw }) => /^\p{Ll}/u.test(raw)) && !(t[i - 1] && /[:]/.test(at.before))) {
+        // typed small, and nothing says that is wrong
+        if (!everyone) tell(first, i)
+        word = word.replace(/^./u, (letter) => letter.toLowerCase())
+      } else if (!i && !loud && everyone && t.length > 1 && !/\d/.test(source) && !COMMON.has(low) && /^\p{Lu}\p{Ll}/u.test(word) && one.every(({ raw }) => /^\p{Ll}/u.test(raw))) {
+        // "Tilde Books" for "tilde books": every word made large, and the first is no ordinary one
+        word = first.raw
+        kept.push(first)
+      }
+    }
+    // a line begins with a capital when its first word is an ordinary one
+    if (english && at.first && /^\p{Ll}/u.test(word) && COMMON.has(fold(word)) && !(theirs.length && theirs.every(({ token }) => token.name)) && !nameHere(t, i, said)) word = word === 'rsvp' ? 'RSVP' : capital(word)
+    out += source.slice(from, at.at) + word
+    from = at.end
+  })
+  out += source.slice(from)
+  // what has two readings stands on a line of its own
+  for (const doubt of doubts) {
+    const at = out.toLowerCase().indexOf(doubt.toLowerCase())
+    if (at < 0) continue
+    const before = out.slice(0, at).replace(/\s*[,;–—-]\s*$/u, '\n'), rest = out.slice(at + doubt.length)
+    out = before + out.slice(at, at + doubt.length) + rest.replace(/^\s*[,;–—]\s*|^\s+-\s+/u, '\n')
+  }
+  return { text: curly ? out.replace(/(?<=[\p{L}])'(?=\p{L}|\s|$)/gu, '’') : out, kept: phrases(kept, said) }
+}
+/** Whether a line opens with a name they typed small: "the alder room" after "called". */
+const nameHere = (t, i, said) => said.some((token, k) => token.name && /^\p{Ll}/u.test(token.raw) && token.low === t[i].low && (!said[k + 1]?.name || said[k + 1].low === t[i + 1]?.low))
+/** Words that stood side by side, as one: tilde books. */
+function phrases(kept, said) {
+  const out = []
+  for (const token of kept) {
+    const last = out.at(-1)
+    if (last && said.indexOf(token) === said.indexOf(last.at(-1)) + 1) last.push(token)
+    else out.push([token])
+  }
+  return out.map((list) => list.map(({ raw }) => raw).join(' '))
+}
+
+const CLOCK = /(?<![\d:.])(\d{1,2}(?::\d\d)?)(\s?)(a\.m\.|p\.m\.|am|pm)(?![\p{L}])/giu
+/** Every "5pm", "6 PM" and "7 p.m." of a page written the way they typed theirs, or the first one on it. Never their exact words. */
+export function sameClock(texts, design) {
+  const exact = (text) => design.quoted?.some((words) => tight(text).includes(tight(words)) && /\d/.test(words))
+  const styles = (list) => [...new Set(list.flatMap((text) => [...String(text).matchAll(CLOCK)].map(([, , gap, half]) => JSON.stringify([gap ? ' ' : '', /\./.test(half), half === half.toUpperCase()]))))]
+  const on = styles(texts)
+  if (on.length < 2) return texts
+  const typed = styles([design.words]), [gap, dots, upper] = JSON.parse(typed.length === 1 ? typed[0] : on[0])
+  return texts.map((text) => (exact(text) ? text : text.replace(CLOCK, (all, hour, _gap, half) => { const letter = half[0].toLowerCase(), word = dots ? `${letter}.m.` : `${letter}m`; return `${hour}${gap}${upper ? word.toUpperCase() : word}` })))
+}
+
+const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0])
+/** What the reply says of the spelling: one short sentence, or two. kept: names left small, as putRight gave them. */
+export function spellingTold(texts, design, kept = []) {
+  const typed = new Set(readRequest(design).tokens.map(({ raw }) => raw)), low = new Set([...typed].map(fold))
+  const page = texts.flatMap((text) => straight(text).match(WORD) ?? [])
+  const put = []
+  for (const { right } of readRequest(design).tokens) {
+    if (!right || put.includes(right)) continue
+    const parts = right.split(' ')
+    if (parts.every((part) => page.some((word) => fold(word) === fold(part))) && !typed.has(right)) { put.push(right); continue }
+    // "jan" that the page writes in full, or the other way round
+    const names = [DAYS, MONTHS].find((list) => list.some((name) => name.startsWith(fold(right)))) ?? [], full = names.find((name) => name.startsWith(fold(right)))
+    const on = full && page.find((word) => /^\p{Lu}/u.test(word) && fold(word).length > 2 && full.startsWith(fold(word).replace(/s$/, '')))
+    if (on && !typed.has(on) && !put.includes(on)) put.push(capital(fold(on)))
+  }
+  // and the ones the page writes in full: until, birthday
+  for (const { low: word } of readRequest(design).tokens) for (const full of IN_FULL[word] ?? []) { const on = page.find((one) => fold(one) === full); if (on && !low.has(full) && !put.some((one) => fold(one) === full) && !['thank', 'you', 'thanks'].includes(full)) put.push(on.toLowerCase() === 'christmas' ? 'Christmas' : on.toLowerCase()) }
+  const small = [...new Set(kept)]
+  return [
+    put.length ? `I wrote ${listed(put.length > 4 ? [...put.slice(0, 3), `${put.length - 3} more spellings`] : put)}.` : '',
+    small.length ? `I kept ${listed(small.slice(0, 2))} small, as you typed ${small.length > 1 ? 'them' : 'it'}.` : '',
+  ].filter(Boolean).join(' ')
+}

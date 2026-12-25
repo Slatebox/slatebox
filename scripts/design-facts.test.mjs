@@ -72,7 +72,11 @@ test('their own words, cut anywhere, are never turned round', () => {
     ['Opening June 12, closing July 3', ['June 12 to July 3']], ['Buffet $15 (kids $7), drinks $3', ['Buffet $15, kids $7', 'Drinks $3']], ['Hot dogs $4, no dogs allowed inside', ['Hot dogs $4', 'No dogs allowed inside']],
     ['5 burgers for $20, 3 shakes for $9', ['5 burgers, $20', '3 shakes, $9']], ['Small pizza $8, large pizza $12, delivery $2', ['Pizza', 'Small $8', 'Large $12', 'Delivery $2']],
     ["If you can't come, drop off bags", ['Drop off bags']], ['coffee - 3\ntea - 2\ncake - 5.50', ['Coffee 3', 'Tea 2', 'Cake 5.50']],
+    // the 70th is the birthday's and the year the date's, whatever else stands beside them (two right pages refused, 2026-12-25)
+    ['invitation to my moms 70th birthday, saturday january 30 at 5pm', ["My mom's 70th birthday", "Gloria's 70th birthday", '70th birthday', 'Saturday, January 30']],
+    ['The science fair on Thursday, February 25, 2027 from 5:30 to 7:30 pm in the gym', ['Thursday, February 25, 2027', '5:30 to 7:30 pm in the gym']],
   ]) assert.deepEqual(turnedRound(page, said), [], said)
+  assert.ok(turnedRound(['Their 5th anniversary', 'Her 70th birthday'], 'party for her 5th birthday and their 70th anniversary').length, 'and one put beside the other word is still found')
 })
 
 test('a name or a notice that is not on the page is known, and what they said about the job is not one', () => {
