@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import vm from 'node:vm'
-import { deleteAccountOn, deleteDisposableAccounts, deleteTeamOn, inBrowser, removeAccount } from './spec-cleanup.mjs'
+import { deleteAccountOn, deleteDisposableAccounts, deleteOwnAccount, deleteTeamOn, inBrowser, removeAccount } from './spec-cleanup.mjs'
 
 class MethodError extends Error {
   constructor(error, reason) { super(reason); this.error = error; this.reason = reason }
@@ -170,13 +170,13 @@ test('no spec counts an answered users.delete as a deletion without reading the 
   assert.deepEqual(offenders, [])
 })
 
-test('a spec that makes a team deletes it: organizations.delete itself, deleteTeamOn, or deleteAccountOn (which deletes owned teams first)', () => {
+test('a spec that makes a team deletes it: organizations.delete itself, deleteTeamOn or deleteOwnAccount, or deleteAccountOn (which deletes owned teams first)', () => {
   const dir = new URL('./', import.meta.url)
   const missing = []
   for (const file of readdirSync(dir).filter((name) => name.endsWith('.spec.mjs'))) {
     const source = readFileSync(new URL(file, dir), 'utf8')
     if (!source.includes("'organizations.create'")) continue
-    if (!/\bcall(Async)?\([^)]*'organizations\.delete'/.test(source) && !/\bdelete(?:AccountOn|TeamOn)\(/.test(source)) missing.push(file)
+    if (!/\bcall(Async)?\([^)]*'organizations\.delete'/.test(source) && !/\bdelete(?:AccountOn|TeamOn|OwnAccount)\(/.test(source)) missing.push(file)
   }
   assert.deepEqual(missing, [])
 })
@@ -243,12 +243,12 @@ async function windows() {
 }
 
 /** A page that loads itself again as its team goes, as the app's does; `lost`: the load takes the answer with it. */
-function reloading({ lost }) {
-  const { state, call } = server({ teams: [{ orgId: 'g', owner: true }] })
+function reloading({ lost, others }) {
+  const { state, call } = server({ teams: [{ orgId: 'g', owner: true }], others })
   let loads = 0
   const load = () => { loads += 1; window = fresh() }
   const fresh = () => ({ Meteor: {
-    userId: () => (state.signedIn ? 'u1' : null), user: () => (state.exists ? { isAnonymous: true, orgId: state.current } : null),
+    userId: () => (state.signedIn ? 'u1' : null), user: () => (state.exists ? { isAnonymous: true, orgId: state.current, isOrgOwner: Boolean(state.current) } : null),
     status: () => ({ connected: true }), loggingIn: () => false, subscribe: (_name, { onReady }) => { setTimeout(onReady, 0); return { stop() {} } }, callAsync: call,
   } })
   let window = fresh()
@@ -258,7 +258,7 @@ function reloading({ lost }) {
     evaluate: async (asked, given) => {
       const here = window, before = state.teams.length
       const value = await run(asked, given)
-      if (state.teams.length < before) { load(); if (!lost) return JSON.parse(JSON.stringify(value)) }
+      if (here === window && state.teams.length < before) { load(); if (!lost) return JSON.parse(JSON.stringify(value)) }
       if (here !== window) throw new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation.')
       return value === undefined ? value : JSON.parse(JSON.stringify(value))
     },
@@ -274,6 +274,32 @@ test('a team deleted by hand: the page loads itself again, and only then goes on
     assert.deepEqual([out.success, Boolean(out.answerLost), loads(), state.exists, state.teams.length], [true, lost, 1, true, 0])
     assert.equal(await page.evaluate(() => window.Meteor.callAsync('users.delete')), true, 'the account by itself, on the new page')
   }
+})
+
+const saidBy = async (t, work) => {
+  const said = []
+  const log = t.mock.method(console, 'log', (line) => said.push(line))
+  try { await work() } finally { log.mock.restore() }
+  return said
+}
+
+test('an account of the walk\'s own: team and account go; one that stays is named, with why', async (t) => {
+  const { page, state } = reloading({ lost: false })
+  assert.deepEqual(await saidBy(t, async () => assert.deepEqual(await deleteOwnAccount(page, 'owner@example.com'), { deleted: true, why: '' })), [])
+  assert.equal(state.exists, false)
+  const kept = reloading({ lost: false, others: { g: 2 } })
+  const why = 'its team was not deleted: You still have 2 team members'
+  assert.deepEqual(await saidBy(t, async () => assert.deepEqual(await deleteOwnAccount(kept.page, 'owner@example.com'), { deleted: false, why })), [`clean-up: account owner@example.com left behind: ${why}`])
+  const ended = { evaluate: async () => { throw new Error('page.evaluate: Target page, context or browser has been closed\nCall log') }, waitForFunction: async () => {} }
+  assert.deepEqual(await saidBy(t, () => deleteOwnAccount(ended, 'a@example.com')), ['clean-up: account a@example.com left behind: page.evaluate: Target page, context or browser has been closed'])
+})
+
+test('a page that ends while its account is deleted: the account is named, never passed over in silence', async (t) => {
+  const page = { isClosed: () => false, url: () => 'https://app.example/', evaluate: async (asked) => {
+    if (typeof asked === 'string') throw new Error('page.evaluate: Target page, context or browser has been closed')
+    return /loginToken/.test(asked) ? null : 'u7'
+  } }
+  assert.deepEqual(await saidBy(t, () => deleteAccountOn(page)), ['clean-up: account u7 left behind: the page ended while it was asked (page.evaluate: Target page, context or browser has been closed)'])
 })
 
 test('the clean-up asks once more when the page loads itself again as the team goes: no account is left behind', async () => {

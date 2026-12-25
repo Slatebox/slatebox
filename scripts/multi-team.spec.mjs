@@ -17,7 +17,7 @@
 // SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome).
 import { randomBytes, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { deleteTeamOn } from './spec-cleanup.mjs'
+import { deleteOwnAccount } from './spec-cleanup.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const host = new URL(ORIGIN).hostname
@@ -236,9 +236,7 @@ test.afterAll(async () => {
     const left = await page.evaluate(() => window.Meteor.userId()).catch(() => null)
     if (!left) continue
     await call(page, 'teams.switch', person.orgId).catch(() => null)
-    const out = await deleteTeamOn(page).catch((error) => ({ error: error?.message }))
-    await call(page, 'users.delete').catch(() => null)
-    console.log(`cleanup ${person.email}: ${out?.success ? 'team and account deleted' : JSON.stringify(out)}`) // eslint-disable-line no-console
+    if ((await deleteOwnAccount(page, person.email)).deleted) console.log(`cleanup ${person.email}: team and account deleted`) // eslint-disable-line no-console
   }
   for (const person of [a, b].filter(Boolean)) await person.context.close().catch(() => null)
 })

@@ -6,7 +6,7 @@
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { chromium, expect, test } from '@playwright/test'
-import { deleteTeamOn } from './spec-cleanup.mjs'
+import { deleteOwnAccount } from './spec-cleanup.mjs'
 
 const ORIGIN = (process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911').replace(/\/$/, '')
 const host = new URL(ORIGIN).hostname
@@ -62,12 +62,8 @@ async function cleanup(member) {
   // signed out by the test: in again, to delete the account
   await page.evaluate(({ email, password }) => (window.Meteor.userId() ? null : new Promise((resolve, reject) => window.Meteor.loginWithPassword(email, password, err => (err ? reject(new Error(err.reason || err.message)) : resolve())))), { email: member.email, password: member.password })
   await page.waitForFunction(() => Boolean(window.Meteor.user()), null, { timeout: 30000 })
-  const user = await page.evaluate(() => window.Meteor.user())
-  // deleting the team keeps the account (organizations.delete): then the account's own delete
-  const team = user?.orgId && user.isOrgOwner ? await deleteTeamOn(page) : null
-  expect(team?.thrown ? team : null, 'the team is deleted').toBeNull()
-  const gone = await call(page, 'users.delete', {})
-  expect(gone?.thrown ? gone : null, 'the account is deleted').toBeNull()
+  // the team first (it leaves the account), then the account
+  expect(await deleteOwnAccount(page, member.email), 'the team and the account are deleted').toEqual({ deleted: true, why: '' })
   await member.context.close().catch(() => {})
 }
 

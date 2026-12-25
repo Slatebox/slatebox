@@ -60,6 +60,25 @@ export async function deleteTeamOn(page) {
   return { success: !mine.teams.some((team) => team.orgId === orgId), answerLost: true }
 }
 
+/**
+ * The account signed in on `page`, made by the walk itself, goes: first the team it owns, then the account. For walks
+ * whose accounts are not on .invalid addresses. Never throws; an account that stays is named (`name`: its address).
+ * → { deleted, why }
+ */
+export async function deleteOwnAccount(page, name) {
+  let why = ''
+  try {
+    const owner = await askedOfThePage(page, () => page.evaluate(() => { const user = window.Meteor.user(); return Boolean(user?.orgId && user.isOrgOwner) }))
+    const team = owner ? await deleteTeamOn(page) : null
+    if (team && !team.success) why = `its team was not deleted: ${team.reason || team.error}`
+    const gone = await askedOfThePage(page, () => page.evaluate(() => window.Meteor.callAsync('users.delete').catch((e) => String(e?.reason || e?.message || e))))
+    if (gone !== true) why ||= `users.delete answered ${gone}`
+  } catch (error) { why ||= firstLine(error) }
+  if (why) console.log(`clean-up: account ${name} left behind: ${why}`)
+  return { deleted: !why, why }
+}
+const firstLine = (error) => String(error?.message || error).split('\n')[0].slice(0, 160)
+
 export function deleteDisposableAccounts(test) {
   test.beforeEach(async ({ browser }) => patchBrowser(browser))
   test.afterEach(async ({ page, context, browser }, testInfo) => {
@@ -113,9 +132,17 @@ async function deleteAfterwards(browser, id, { origin, token }) {
 export async function deleteAccountOn(page) {
   if (page.isClosed() || cleaned.has(page)) return null
   cleaned.add(page)
-  const result = await within(45000, askedOfThePage(page, () => page.evaluate(inBrowser(removeAccount))).catch(() => null), { id: null, deleted: false, kept: 'the page gave no answer in 45 s' })
+  // who it is, asked first and not waited for (the 45 s are for both): an account that stays is named
+  const who = userOn(page)
+  const result = await within(45000, askedOfThePage(page, () => page.evaluate(inBrowser(removeAccount))).catch(async (error) => {
+    const id = await who
+    return id ? { id, deleted: false, kept: `the page ended while it was asked (${firstLine(error)})` } : null
+  }), { id: null, deleted: false, kept: 'the page gave no answer in 45 s' })
+  if (result) result.id ??= await who
   if (result?.id === null) console.log(`clean-up: ${page.url()}: ${result.kept}, an account may be left behind`)
-  else if (/offline|no answer/.test(result?.kept)) await remember(page, result.id)
+  else if (/offline|no answer|the page ended/.test(result?.kept)) await remember(page, result.id)
+  // (one remembered is tried again after the test, and named then; one that is not disposable is kept on purpose)
+  if (result?.id && !result.deleted && !remembered.has(result.id) && !GONE.test(result.kept) && result.kept !== 'not disposable') console.log(`clean-up: account ${result.id} left behind: ${result.kept}`)
   if (result?.deleted || GONE.test(result?.kept)) remembered.delete(result.id)
   if (result && process.env.SLATEBOX_CLEANUP_LOG) appendFileSync(process.env.SLATEBOX_CLEANUP_LOG, JSON.stringify(result) + '\n')
   return result

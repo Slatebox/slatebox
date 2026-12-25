@@ -11,19 +11,27 @@
 //      developer cannot ask to join it by its id alone (only from that team's own public architecture slate);
 //      a teammate who is not an admin cannot list requests; the owner sees the empty Requests to join card.
 //      All deleted at the end. Approval itself is covered by scripts/architecture-public.test.mjs.
+// On a local app without those two, the walk makes both architectures itself (seeded): a member's project with the recipe's
+// row in the app's own database, as a run leaves it (paused, so nothing asks GitHub), and A and B never skip there.
+// SLATEBOX_MONGO: that database (without it, the port two above the app's).
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com SLATEBOX_ARCH_SLATE=<share id> npx playwright test -c playwright.config.mjs arch-public-viewer.spec.mjs
 // Run it from roscoe (the Mac's Playwright hangs); never against production (C makes accounts).
 import { randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { chromium, expect, test } from '@playwright/test'
-import { deleteTeamOn } from './spec-cleanup.mjs'
+import { findDriver } from './rooms-mongo.mjs'
+import { deleteOwnAccount } from './spec-cleanup.mjs'
 
 const ORIGIN = (process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911').replace(/\/$/, '')
 const host = new URL(ORIGIN).hostname
-const ARCH = process.env.SLATEBOX_ARCH_SLATE || ''
-const PRIVATE_ARCH = process.env.SLATEBOX_ARCH_PRIVATE_SLATE || ''
+let ARCH = process.env.SLATEBOX_ARCH_SLATE || ''
+let PRIVATE_ARCH = process.env.SLATEBOX_ARCH_PRIVATE_SLATE || ''
 test.skip(!['localhost', '127.0.0.1', 'test.slatebox.com'].includes(host), 'Makes accounts: a local app or test.slatebox.com only.')
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(240000)
+
+const LOCAL = ['localhost', '127.0.0.1'].includes(host)
+const MONGO = process.env.SLATEBOX_MONGO || `mongodb://127.0.0.1:${Number(new URL(ORIGIN).port) + 2}/meteor`
 
 const launch = process.env.SLATEBOX_CHROMIUM ? { executablePath: process.env.SLATEBOX_CHROMIUM } : {}
 let browser = null
@@ -33,8 +41,55 @@ test.beforeAll(async () => {
   const page = await browser.newPage()
   userAgent = (await page.evaluate(() => navigator.userAgent)).replace('HeadlessChrome', 'Chrome') + ' slatebox-probe/1'
   await page.close()
+  if (LOCAL && !ARCH && !PRIVATE_ARCH) await seeded()
 })
-test.afterAll(async () => { await browser?.close() })
+let seeds = null
+test.afterAll(async () => {
+  await cleanup(seeds)
+  await browser?.close()
+})
+
+/** A public and a private repository's architecture, as the recipe keeps them: two linked views and one. */
+async function seeded() {
+  seeds = await member('seed')
+  const { page } = seeds
+  const made = async (method, ...args) => {
+    const out = await call(page, method, ...args)
+    if (out?.thrown) throw new Error(`${method}: ${out.reason || out.error}`)
+    return out
+  }
+  await made('organizations.create', { name: `Seed team ${tag()}` })
+  await page.waitForFunction(() => Boolean(window.Meteor.user()?.orgId), null, { timeout: 30000 })
+  const { projectId } = await made('projects.create', { name: 'Architecture' })
+  const slate = async (name, texts, up) => {
+    const id = randomBytes(8).toString('hex')
+    const shareId = randomBytes(5).toString('hex')
+    const node = (text, i) => ({ options: { id: `n${i}`, text, xPos: 9000 + i * 320, yPos: 9000, width: 240, height: 110, ...(i === 0 && up && { link: { show: true, type: 'url', data: `${ORIGIN}/canvas/${up}` } }) }, relationships: { associations: [] } })
+    await made('slates.update', { slate: { shareId, options: { id, name, isPublic: false, isPrivate: true, isUnlisted: false }, nodes: texts.map(node) } })
+    await made('projects.moveSlate', { shareId, projectId })
+    return shareId
+  }
+  const context = await slate('System context: shop', ['Shoppers', 'Shop', 'Payments'])
+  ARCH = await slate('Containers: shop', ['Up: System context: shop ›', 'Web app', 'Orders'], context)
+  PRIVATE_ARCH = await slate('System context: vault', ['Vault'])
+  if (!/^mongodb:\/\/(127\.0\.0\.1|localhost):/.test(MONGO)) throw new Error('a database on this machine only')
+  const { MongoClient } = createRequire(import.meta.url)(findDriver())
+  const client = await new MongoClient(MONGO, { directConnection: true }).connect()
+  try {
+    const db = client.db()
+    const rows = await db.collection('slates').find({ shareId: { $in: [context, ARCH, PRIVATE_ARCH] } }, { projection: { shareId: 1, projectId: 1 } }).toArray()
+    const idOf = (shareId) => rows.find((row) => row.shareId === shareId)._id
+    const ownerId = await page.evaluate(() => window.Meteor.userId())
+    const visibilityAt = Date.now() - 3600 * 1000
+    await db.collection('recipeInstances').insertOne({
+      _id: `seed${tag()}`, recipeId: 'github-architecture', name: 'Living architecture', state: 'paused', ownerId, projectId: rows[0].projectId,
+      config: { repos: ['acme/shop', 'acme/vault'] },
+      cursor: { repos: { 'acme/shop': { sha: 'a1', private: false, visibilityAt }, 'acme/vault': { sha: 'b1', private: true, visibilityAt } } },
+      slateMap: { 'arch-context/acme/shop': idOf(context), 'arch-containers/acme/shop': idOf(ARCH), 'arch-context/acme/vault': idOf(PRIVATE_ARCH) },
+      createdAt: new Date(), updatedAt: new Date(),
+    })
+  } finally { await client.close() }
+}
 
 const tag = () => randomBytes(4).toString('hex')
 const call = (page, method, ...args) => page.evaluate(async ([m, a]) => {
@@ -63,10 +118,8 @@ async function member(label) {
 
 async function cleanup(who) {
   if (!who) return
-  const user = await who.page.evaluate(() => window.Meteor.user()).catch(() => null)
-  // deleting the team keeps the account (organizations.delete): then the account's own delete
-  if (user?.orgId && user.isOrgOwner) await deleteTeamOn(who.page)
-  await call(who.page, 'users.delete', {})
+  // the team first (it leaves the account: organizations.delete), then the account; one that stays is named
+  await deleteOwnAccount(who.page, who.email)
   await who.context.close().catch(() => {})
 }
 
@@ -103,6 +156,8 @@ test('A: signed out, a public architecture opens read-only from its GitHub link,
       const anchors = [...document.querySelectorAll('a[href*="/canvas/"]')].map((a) => a.getAttribute('href'))
       return anchors.find((h) => !h.includes(location.pathname.split('/')[2])) || null
     })
+    // (a real architecture may have one view only; the one made here has a link up)
+    if (seeds) expect(next, 'the link to the view above').toBeTruthy()
     if (next) {
       await page.goto(new URL(next, ORIGIN).href)
       await expect(page.locator('[data-arch-viewer-bar]')).toBeVisible({ timeout: 60000 })
