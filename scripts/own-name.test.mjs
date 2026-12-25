@@ -8,6 +8,7 @@ import { JSDOM } from 'jsdom'
 import { NAME_CHARS, NAME_DAYS, NAME_LIMIT, OWN_NAMES_KEY, dropPaintedName, ownSlateNames, quietPaintedName, settlePaintedName } from '../web/app/imports/api/common/own-slate-names.mjs'
 import { RECENT_LIMIT, memoryBackend, offlineSlates } from '../web/app/imports/api/common/offline-slates.mjs'
 import { SIGNED_OUT_KEY, clearSession, signOutAndLeave } from '../web/app/imports/api/common/sign-out.mjs'
+import { STILL_KEY } from '../web/app/imports/api/common/still-you.mjs'
 import { serverShellHeader } from '../web/app/imports/api/client/shell-header.mjs'
 import { OWN_NAME_ID, OWN_NAME_LINE, ownNameHtml } from '../web/app/server/first-load/own-name-shell.mjs'
 import { BOOT_PATHS, CANVAS_PAGE_BUDGET, OWN_BOARD_BUDGET, SERVER_PAGES, overBudget } from './boot-tbt-budget.mjs'
@@ -317,6 +318,8 @@ test('nobody else sees it: signed out, another person, an expired session, anoth
     'embedded by a parameter': [withName(), { address: '/canvas/board1?isEmbedded=true' }],
     'the page kept for offline use, at My slates': [withName(), { address: '/' }],
     'nothing kept': [signedIn()],
+    'a class account, asked about': [{ ...withName(), [STILL_KEY]: JSON.stringify({ id: 'ada', name: 'Ada', asks: true, at: Date.now() }) }],
+    'a class account nobody asks about, as far as this browser knows': [{ ...withName(), [STILL_KEY]: JSON.stringify({ id: 'ada', name: 'Ada', asks: false, at: Date.now() }) }],
   }
   for (const [label, args] of Object.entries(cases)) {
     const page = open(...args)
