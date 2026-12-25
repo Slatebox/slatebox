@@ -203,6 +203,9 @@ test('the school sign-in on a launch page hands the computer on as a class card 
   assert.ok(signIn, 'the school sign-in')
   // whoever is signed in goes with what this browser keeps of them, asked about unsaved changes first; on a no, nothing goes on
   assert.match(signIn, /if \(Meteor\.userId\(\)\) signOutHere\(\{ forget: true \}\)\.then\(\(out\) => \{ if \(out\) go\(\) \}\)/)
+  // and so does somebody new there, who starts with an account of their own
+  assert.match(lti.split('const startNew = () =>')[1]?.split('\n')[0] ?? '', /if \(Meteor\.userId\(\)\) signOutHere\(\{ forget: true \}\)\.then\(\(out\) => \{ if \(out\) answer\('new'\) \}\)/)
+  assert.match(lti.split('if (data?.named)')[1]?.split('\n  }\n')[0] ?? '', /onClick=\{startNew\}/)
 })
 
 test('a student who signs in where nobody is signed in any more: the words this device keeps with no name go first', () => {
