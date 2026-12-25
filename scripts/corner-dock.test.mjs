@@ -131,8 +131,7 @@ test('a huddle\'s row of call tiles (over the canvas\'s foot, above Undo/Redo) k
   assert.equal(HUDDLE_TOP_VAR, '--sb-huddle-top')
   const huddle = read('web/app/imports/ui/components/huddle/CollaborationHuddle.jsx')
   assert.match(huddle, /import \{ DOCK_MOVE, HUDDLE_TOP_VAR \} from '[^']*corner-dock\.mjs'/)
-  // what is kept, and when the dock is told, is run in scripts/hidden-notice.test.mjs (huddleTop)
-  assert.match(huddle, /const place = huddleTop\(tiles\)\n\s*place\(\)/)
+  // (what is kept, and when the dock is told, is run in scripts/hidden-notice.test.mjs: huddleTop)
   assert.match(huddle, /root\.style\.removeProperty\(HUDDLE_TOP_VAR\)/)
   // the tiles' row is the measured one, and it counts as canvas chrome for the agents' pointers
   assert.match(huddle, /ref=\{setTiles\}[\s\S]{0,240}aria-label="Huddle"\s+data-canvas-chrome=""/)

@@ -148,6 +148,20 @@ test('the empty room between the circles is the canvas\'s; the circles, names an
   await page.end()
 })
 
+test('the row of circles keeps its top for the corner dock while the call is up, and gives it back with the call', async () => {
+  const { getBoundingClientRect } = win.Element.prototype, kept = () => win.document.documentElement.style.getPropertyValue('--sb-huddle-top')
+  win.Element.prototype.getBoundingClientRect = function rect() {
+    return this.matches('section[aria-label="Huddle"]') ? { left: 0, top: win.innerHeight - 190, right: 900, bottom: win.innerHeight - 70, width: 900, height: 120 } : getBoundingClientRect.call(this)
+  }
+  try {
+    const page = await inCall({ others: [['Ana Ruiz', {}]] })
+    await wait(150)
+    assert.equal(kept(), '190px')
+    await page.end()
+    assert.equal(kept(), '')
+  } finally { win.Element.prototype.getBoundingClientRect = getBoundingClientRect }
+})
+
 test('the four buttons are round, equal and in one bar, on a desktop and on a phone; before the call lets this person in they wait', async () => {
   for (const onPhone of [false, true]) {
     const page = await inCall({ onPhone })
