@@ -22,11 +22,12 @@ const LOOKS = {
   effect: 'dropShadow', fillGradient: { type: 'linear', angle: 45, stops: [{ offset: 0, color: '#ff0000' }, { offset: 1, color: '#0000ff', opacity: 0.5 }] },
   elevation: 'e3', shadowColor: '#551122', glow: { color: '#00ffaa', radius: 20, opacity: 0.6 },
   artwork: { svg: SVG }, role: 'title', solid: { kind: 'add', thickness: 8, base: 12, form: 'ball glass' },
+  groupId: 'g1', // in 3D a group's notes stand as one, and a cylinder grouped on its card lies flat on it, for a visitor too
 }
 const NOT_LOOKS = {
   animation: 'the published stage has its own reveals, and never had a note\'s own motion',
   link: 'an address is not published with a talk',
-  groupId: 'editing only', templateCategory: 'editing only', hiddenControls: 'editing only', locked: 'editing only',
+  templateCategory: 'editing only', hiddenControls: 'editing only', locked: 'editing only',
   part: 'editing only', cite: 'a source is read on the slate itself',
   page: 'a design is not presented yet (its studio is off): decide it there', design: 'the same; its crop is of a person\'s own picture, which is not published',
 }
@@ -62,7 +63,7 @@ test('a look has the parts that are drawn and nothing else, and one that is no s
 })
 
 test('where 3D is off, and for a note without these looks, the copy is what it was', async () => {
-  const looks = { fillGradient: LOOKS.fillGradient, elevation: 'e2', shadowColor: '#111111', glow: LOOKS.glow, textLines: LOOKS.textLines, numeric: 'tabular' }
+  const looks = { fillGradient: LOOKS.fillGradient, elevation: 'e2', shadowColor: '#111111', glow: LOOKS.glow, textLines: LOOKS.textLines, numeric: 'tabular', groupId: 'g1' }
   assert.deepEqual(await shown(looks, false), await shown({}, false))
   assert.deepEqual(Object.keys(await shown({ backgroundColor: '#ffffff' })), ['id', 'text', 'xPos', 'yPos', 'width', 'height', 'backgroundColor'])
 })

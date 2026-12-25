@@ -200,8 +200,9 @@ const PLAYER_NODE_KEYS = ['id', 'text', 'xPos', 'yPos', 'width', 'height', 'rota
   'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'foregroundColor', 'fontColor', 'textXAlign', 'textYAlign', 'textOffset', 'textInset', 'textOpacity',
   'backgroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'borderOpacity', 'opacity', 'filters', 'imageFit', 'imageOrigWidth', 'imageOrigHeight',
   'isLocked', 'styleRole', 'solidKind', 'solidThickness', 'solidDepth', 'solidBase']
-/** What a copy has besides where 3D is on: how words are set, a note's shadow, what it is for, its body. */
-const PLAYER_NODE_KEYS_3D = [...new Set([...PLAYER_NODE_KEYS, 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'elevation', 'shadowColor', 'sbRole', ...SOLID_NOTE_OPTIONS])]
+/** What a copy has besides where 3D is on: how words are set, a note's shadow, what it is for, its body, and its group (in 3D a
+ * group's notes stand as one, and a cylinder grouped on its card lies flat on it: without the group a visitor's would stand round). */
+const PLAYER_NODE_KEYS_3D = [...new Set([...PLAYER_NODE_KEYS, 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'elevation', 'shadowColor', 'sbRole', 'groupId', ...SOLID_NOTE_OPTIONS])]
 /** And the looks made of parts, each with the parts the engine draws and nothing else (slateboxjs operations/keys: paint.ts, textLines). */
 const PLAYER_LOOKS_3D = {
   fillGradient: ({ stops, center, ...fill }) => (Array.isArray(stops) && stops.length ? { ...pick(fill, ['type', 'angle', 'radius']), ...(center && { center: pick(center, ['x', 'y']) }), stops: stops.slice(0, 8).map((stop) => pick(stop, ['offset', 'color', 'opacity'])) } : null),
