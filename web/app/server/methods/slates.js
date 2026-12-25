@@ -47,7 +47,7 @@ import { isLinkUnlocked } from '../link-protection/meteor'
 import { GRANT_FIELDS } from '../sharing/named-access.mjs'
 import { SlateTrash, trash } from '../trash/meteor'
 import { deletedSlates } from '../deleted-slates/meteor'
-import { createShareIdGenerator } from './share-id.mjs'
+import { createShareIdGenerator, givenShareId } from './share-id.mjs'
 import { rowForCard } from '../common/slate-for-reader.mjs'
 import { searchForReader } from '../common/search-for-reader.mjs'
 import { checkCopies } from '../learn/check-copy-meteor.js'
@@ -245,7 +245,9 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
       // A slate deleted for good keeps its address from a new slate too: turned away like any slate gone.
       if (await deletedSlates.holds({ shareId: opts.shareId })) return null
       // Retired 8-character invitations must never become new boards on reload.
-      // The native creator opens a freshly generated 10-character share ID.
+      // The native creator opens a freshly generated 10-character share ID; any other address with no slate is
+      // answered like a slate this person may not open.
+      if (!givenShareId(opts.shareId)) return null
       const newId = await attempt(true)
       return { exists: false, id: newId }
     } else {

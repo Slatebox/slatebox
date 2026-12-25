@@ -4,6 +4,8 @@
 //                            for good (server/deleted-slates) has it (methods/slates.js)
 // A taken candidate is drawn again, as the same kind of id it was asked for.
 export const SHARE_ID_TRIES = 20
+/** Whether this is an address as the server gives a new slate one (Random.hexString(10)). */
+export const givenShareId = (shareId) => /^[0-9a-f]{10}$/.test(shareId)
 
 export function createShareIdGenerator({ random, taken }) {
   return async function attempt(asId = false) {
