@@ -150,3 +150,29 @@ test('helm chart: lints, and renders exactly the objects install k8s applies', a
     assert.equal(result.status, 0, result.stdout + result.stderr)
   }
 })
+
+test('helm chart: small asks for 1Gi and may use 2Gi; a memory of your own is its own limit unless you set one', async t => {
+  if (!HELM) return t.skip('helm is not installed')
+  const chart = flags => {
+    const { a, settings } = k8sDocs(flags)
+    const dir = tempDir('sbx-chart-size-')
+    for (const [path, text] of Object.entries(renderHelmChart(a, { image: IMAGE, env: settings.env, version: '0.1.0', appVersion: '1' }))) {
+      mkdirSync(dirname(join(dir, 'slatebox', path)), { recursive: true })
+      writeFileSync(join(dir, 'slatebox', path), text)
+    }
+    return (...set) => {
+      const rendered = spawnSync(HELM, ['template', a.name, join(dir, 'slatebox'), '-n', a.k8s.namespace, ...set.flatMap(value => ['--set', value])], { encoding: 'utf8' })
+      assert.equal(rendered.status, 0, rendered.stderr)
+      const set1 = rendered.stdout.split(/^---$/m).map(doc => doc.replace(/^# Source:.*$/m, '').trim()).filter(Boolean).map(doc => parse(doc)).find(doc => doc.kind === 'StatefulSet')
+      const { requests, limits } = set1.spec.template.spec.containers[0].resources
+      return [requests.memory, limits.memory]
+    }
+  }
+  const small = chart(K8S_PRESETS['k8s-port-forward'])
+  assert.deepEqual(small(), ['1Gi', '2Gi'])
+  assert.deepEqual(small('resources.memory=4Gi'), ['4Gi', '4Gi'], 'never a limit under what it asks for')
+  assert.deepEqual(small('resources.memoryLimit=3Gi'), ['1Gi', '3Gi'])
+  const team = chart(K8S_PRESETS['k8s-ingress-tls'])
+  assert.deepEqual(team(), ['2560Mi', '2560Mi'])
+  assert.deepEqual(team('resources.memory=6Gi'), ['6Gi', '6Gi'])
+})

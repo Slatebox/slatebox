@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { answersFromFlags, collect, flagsFromEnv, parseProviderSpec, resolveAnswers, SIZES } from '../src/answers.mjs'
+import { answersFromFlags, collect, flagsFromEnv, parseProviderSpec, resolveAnswers, SIZES, memoryLimit } from '../src/answers.mjs'
 
 const ctx = { freePort: 7071 }
 
@@ -110,6 +110,25 @@ test('kubernetes: a route needs a host; https comes from the edge; s3 backups ar
   assert.equal(none.answers.address.url, 'http://localhost:7070')
   const s3 = resolveAnswers(collect({ flags: { ...base, backups: 's3://bucket/x' } }), ctx)
   assert.deepEqual(s3.errors.map(error => error.field), ['backups.to'])
+})
+
+test('the memory limit: small may use 2 GB, also an install recorded before; a size of your own is its own limit', () => {
+  const limit = (size, sso) => memoryLimit(resolveAnswers(collect({ file: { ...(size ? { size } : {}), ...(sso ? { sso: { enabled: true } } : {}), ai: { mode: 'none' } } }), ctx).answers)
+  assert.equal(limit(), '2Gi')
+  assert.equal(limit('small', true), '2560Mi')
+  assert.equal(limit('team'), '2Gi')
+  assert.equal(limit('team', true), '2560Mi')
+  assert.equal(limit('large'), '4Gi')
+  // as the record of an install made with the old default has it
+  assert.equal(limit({ memory: '1Gi', cpu: '1', storage: '10Gi' }), '2Gi')
+  assert.equal(limit({ memory: '1536Mi', cpu: '1', storage: '10Gi' }, true), '2560Mi')
+  // SSO turned on, or off, after the install
+  assert.equal(limit({ memory: '1Gi', cpu: '1', storage: '10Gi' }, true), '2560Mi')
+  assert.equal(limit({ memory: '1536Mi', cpu: '1', storage: '10Gi' }), '2Gi')
+  // somebody's own
+  assert.equal(limit({ memory: '1Gi', cpu: '500m', storage: '10Gi' }), '1Gi')
+  assert.equal(limit({ memory: '1Gi', cpu: '1', storage: '40Gi' }), '1Gi')
+  assert.equal(limit({ memory: '3Gi', cpu: '1', storage: '10Gi' }), '3Gi')
 })
 
 test('sizes: named or custom, SSO adds half a gigabyte of memory', () => {

@@ -1,7 +1,7 @@
 // The questions a person is asked, in order, for whatever the flags, the
 // answers file and an earlier install did not already say. Each answer lands
 // in the same fields an answers file uses.
-import { AI_CHOICES, QUESTIONS, SIZES, phonesPossible, reachedFromInternet } from './answers.mjs'
+import { AI_CHOICES, QUESTIONS, SIZES, memoryLimit, phonesPossible, reachedFromInternet } from './answers.mjs'
 import { PRESETS } from './ai/settings-adapter.mjs'
 import { looksLikeKey } from './secrets.mjs'
 import { teamAddressProblem, teamHost } from './cloud.mjs'
@@ -321,7 +321,7 @@ export async function interview(ctx, partial) {
   }
 
   if (!has(a, 'size')) {
-    a.size = await p.choose('Size', Object.entries(SIZES).map(([value, size]) => ({ value, label: `${value}: ${size.memory} memory, ${size.cpu} CPU, ${size.storage} storage${a.sso?.enabled ? ' (+0.5 GB for SSO)' : ''}` })), { default: 'small', label: 'Size' })
+    a.size = await p.choose('Size', Object.entries(SIZES).map(([value, size]) => ({ value, label: `${value}: ${memoryLimit({ size })} memory, ${size.cpu} CPU, ${size.storage} storage${a.sso?.enabled ? ' (+0.5 GB for SSO)' : ''}` })), { default: 'small', label: 'Size' })
   }
 
   if (!has(a.mail, 'urlFrom') && !usual) {

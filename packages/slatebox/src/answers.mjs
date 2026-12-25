@@ -16,6 +16,19 @@ export const SIZES = Object.freeze({
   team: Object.freeze({ memory: '2Gi', cpu: '2', storage: '20Gi' }),
   large: Object.freeze({ memory: '4Gi', cpu: '4', storage: '50Gi' }),
 })
+
+/**
+ * How much memory a Kubernetes pod may use; size.memory is what it asks its node for. The two are the same but for
+ * "small": it asks for 1 GB, so it still finds a place where it had one, and may use 2 GB, because the first start needs
+ * more than 1; half a gigabyte more on both with SSO. An install made before has the same values in its record and gets
+ * the new limit at its next change; any other size of your own is kept as it is.
+ */
+export function memoryLimit({ size, sso }) {
+  // 1Gi, or 1536Mi when it was made with SSO: the record keeps that number when SSO is turned on or off later.
+  const small = size.cpu === SIZES.small.cpu && size.storage === SIZES.small.storage && [1024, 1536].includes(toMi(size.memory))
+  if (!small) return size.memory
+  return sso?.enabled ? '2560Mi' : '2Gi'
+}
 export const DEFAULT_PORT = 7070
 
 // Every flag the install, plan and upgrade commands take, with its type. The

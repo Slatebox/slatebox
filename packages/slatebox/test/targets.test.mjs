@@ -114,6 +114,20 @@ test('kubernetes install: the plan names the context; the Secret goes on standar
   assert.equal(kube.secret.SLATEBOX_KEY_ENCRYPTION_KEY, key, 'the key is kept')
 })
 
+test('kubernetes: an install made when small was limited to 1 GB may use 2 GB after its next run, and still asks its node for 1', async () => {
+  const kube = new FakeKube()
+  const home = sandbox()
+  assert.equal((await cli([...K8S, '--yes'], { run: kube.run, home })).code, 0)
+  const resources = () => kube.applied.split('---\n').map(text => parse(text)).find(doc => doc.kind === 'StatefulSet').spec.template.spec.containers[0].resources
+  assert.deepEqual(resources(), { requests: { memory: '1Gi', cpu: '1' }, limits: { memory: '2Gi' } })
+  kube.applied = kube.applied.replace(/(limits:\s+memory: )2Gi/, '$11Gi') // as the installer before this one left it
+  assert.equal(resources().limits.memory, '1Gi')
+  const again = await cli([...K8S, '--yes'], { run: kube.run, home })
+  assert.equal(again.code, 0, again.stderr)
+  assert.equal(again.events.find(event => event.event === 'plan').action, 'change')
+  assert.deepEqual(resources(), { requests: { memory: '1Gi', cpu: '1' }, limits: { memory: '2Gi' } })
+})
+
 test('kubernetes upgrade that never gets ready: backup, previous objects, the stuck pod replaced, restore, exit 5', async () => {
   const kube = new FakeKube()
   const home = sandbox()

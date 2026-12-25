@@ -8,6 +8,7 @@
 // purpose, and the image's supervisor already ends the container when any of
 // its services dies.
 import { createHash } from 'node:crypto'
+import { memoryLimit } from '../answers.mjs'
 import { hasRegistry, isTag } from '../image.mjs'
 
 export const MANAGER = 'slatebox-installer'
@@ -107,7 +108,7 @@ export function renderK8s(answers, { image, env, secretsHash = '', record }) {
     volumeMounts: [{ name: 'data', mountPath: '/data' }, { name: 'run', mountPath: '/run/slatebox' }],
     startupProbe: { ...health, periodSeconds: 5, failureThreshold: 120 },
     readinessProbe: { ...health, periodSeconds: 10, failureThreshold: 3 },
-    resources: { requests: { memory: answers.size.memory, cpu: answers.size.cpu }, limits: { memory: answers.size.memory } },
+    resources: { requests: { memory: answers.size.memory, cpu: answers.size.cpu }, limits: { memory: answers.size.limit ?? memoryLimit(answers) } },
     securityContext: restricted,
   }
   const containers = [app]

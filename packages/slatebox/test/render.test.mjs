@@ -121,7 +121,7 @@ test('kubernetes without a route: namespace, config, statefulset, service, backu
   assert.deepEqual(app.envFrom, [{ configMapRef: { name: 'slatebox-config' } }, { secretRef: { name: 'slatebox-env' } }])
   assert.deepEqual(app.readinessProbe.exec.command, ['/opt/slatebox/bin/slatebox', 'health'])
   assert.ok(app.startupProbe.periodSeconds * app.startupProbe.failureThreshold >= 600, 'ten minutes to start')
-  assert.deepEqual(app.resources, { requests: { memory: '1Gi', cpu: '1' }, limits: { memory: '1Gi' } })
+  assert.deepEqual(app.resources, { requests: { memory: '1Gi', cpu: '1' }, limits: { memory: '2Gi' } })
   assert.equal(app.securityContext.allowPrivilegeEscalation, false)
   assert.equal(set.spec.volumeClaimTemplates[0].spec.resources.requests.storage, '10Gi')
   assert.equal(backups.name, 'backups')
