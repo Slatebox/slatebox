@@ -247,8 +247,9 @@ test('without a Daily key, a call says that calls are unavailable; SLATEBOX_SETT
 test('MONGO_URL uses an external database and leaves the bundled one off', async () => {
   const net = await network()
   const database = name('mongo')
-  // An ordinary single-member replica set, as an operator would run it.
-  await ok(['run', '-d', '--name', database, '--network', net, 'mongo:8.0.17', '--replSet', 'ext0', '--bind_ip_all'])
+  // An ordinary single-member replica set, as an operator would run it: with MongoDB's own advice of 64000 open files.
+  // Docker's usual 1024 is too few for Slatebox's collections and indexes, and mongod stops ("Too many open files").
+  await ok(['run', '-d', '--name', database, '--network', net, '--ulimit', 'nofile=64000:64000', 'mongo:8.0.17', '--replSet', 'ext0', '--bind_ip_all'])
   try {
     await waitFor(async () => (await docker(['exec', database, 'mongosh', '--quiet', '--eval',
       `try { rs.status().ok } catch (e) { rs.initiate({ _id: 'ext0', members: [{ _id: 0, host: '${database}:27017' }] }).ok }`])).code === 0, { timeout: 120, what: 'the external database' })

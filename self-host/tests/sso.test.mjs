@@ -121,10 +121,17 @@ async function scimClient(target, id) {
 const apiToken = page => page.evaluate(() => window.Meteor.callAsync('apiTokens.create', { name: 'test', scopes: ['slates:read', 'slates:write'] })).then(made => made.token)
 const apiRead = (url, shareId, token) => fetch(`${url}/api/v1/slates/${shareId}`, { headers: { authorization: `Bearer ${token}` } }).then(response => response.status)
 
-const signedInUser = page => page.evaluate(() => {
+/**
+ * The page's app is there to be asked. Right after a sign-in's redirect the address is Slatebox's already and the app is
+ * still loading: a question then found no window.Meteor, and a test failed on a server that was right.
+ */
+const appLoaded = page => page.waitForFunction(() => typeof window.Meteor?.userId === 'function', null, { timeout: 60_000 })
+const userIdOn = async page => { await appLoaded(page); return page.evaluate(() => window.Meteor.userId()) }
+
+const signedInUser = async page => { await appLoaded(page); return page.evaluate(() => {
   const user = window.Meteor.user()
   return user ? { id: user._id, email: user.emails?.[0]?.address, verified: user.emails?.[0]?.verified, anonymous: !!user.isAnonymous, firstName: user.profile?.firstName } : null
-})
+}) }
 
 before(async () => {
   box = await start({ env: { SLATEBOX_SSO: 'keycloak' } })
@@ -219,14 +226,14 @@ test('a person made in Keycloak signs in with SSO, gets an account and a slate; 
     // The administrator disables her in Keycloak. Within the session check (60 s) her open tab is signed out.
     const disabledAt = Date.now()
     await call('PUT', `/users/${kcId}`, { enabled: false })
-    await waitFor(async () => (await ada.page.evaluate(() => window.Meteor?.userId())) !== user.id, { timeout: 150, every: 2000, what: 'the session to be revoked' })
+    await waitFor(async () => (await userIdOn(ada.page)) !== user.id, { timeout: 150, every: 2000, what: 'the session to be revoked' })
       .catch(async error => { console.log((await logs(box.id)).split('\n').filter(line => /sso/.test(line)).join('\n')); throw error })
     console.log(`access revoked ${Math.round((Date.now() - disabledAt) / 1000)} s after the user was disabled`)
     // Her API token ends with her sessions.
     assert.equal(await apiRead(box.url, shareId, token), 401, 'her API token no longer works')
     await ada.page.reload()
     await ada.page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => {})
-    assert.notEqual(await ada.page.evaluate(() => window.Meteor.userId()), user.id, 'a reload does not bring the session back')
+    assert.notEqual(await userIdOn(ada.page), user.id, 'a reload does not bring the session back')
     // And she cannot sign in again: Keycloak refuses a disabled account.
     await ssoSignIn(ada.page, box.url, 'ada', 'ada keycloak password 1')
     await ada.page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => {})
@@ -257,7 +264,7 @@ test('an address Slatebox never verified does not hand its account to the person
     await makeUser(call, { username: 'vic', email: 'vic@example.test', password: 'vic keycloak password 1' })
     await ssoSignIn(victim.page, box.url, 'vic', 'vic keycloak password 1')
     await victim.page.waitForURL(url => url.pathname === '/login' && url.searchParams.get('sso') === 'account', { timeout: 60_000 })
-    assert.equal(await victim.page.evaluate(() => window.Meteor.userId()), null, 'the colleague is not signed in to anything')
+    assert.equal(await userIdOn(victim.page), null, 'the colleague is not signed in to anything')
     const stored = JSON.parse(await database(box.id, `return db.collection('users').findOne({ _id: ${JSON.stringify(squatter.id)} }, { projection: { 'services.sso': 1 } })`))
     assert.equal(stored.services?.sso, undefined, "Mallory's account was not linked to the colleague's identity")
     assert.equal(await apiRead(box.url, 'none', token), 404, "Mallory's token is still only Mallory's")
@@ -324,7 +331,7 @@ test('a sign-in ticket works only in the browser that started the sign-in (no lo
     // She sends it to someone else, whose browser opens it: not signed in to Eve's account.
     await other.page.goto(`${box.url}${done}`)
     await other.page.waitForURL(url => url.pathname === '/login', { timeout: 60_000 })
-    assert.equal(await other.page.evaluate(() => window.Meteor.userId()), null)
+    assert.equal(await userIdOn(other.page), null)
     assert.equal(new URL(other.page.url()).searchParams.get('sso'), 'no-sign-in')
   } finally {
     await eve.close()
@@ -380,7 +387,7 @@ test('SCIM provisions a person into Slatebox ahead; they sign in through the com
       schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'], Operations: [{ op: 'Replace', path: 'active', value: 'False' }],
     })
     assert.equal(off.active, false)
-    await waitFor(async () => (await cy.page.evaluate(() => window.Meteor.userId())) !== user.id, { timeout: 30, every: 1000, what: 'the session to end' })
+    await waitFor(async () => (await userIdOn(cy.page)) !== user.id, { timeout: 30, every: 1000, what: 'the session to end' })
     assert.equal(JSON.parse(await database(box.id, `return (await db.collection('users').findOne({ _id: ${JSON.stringify(made.id)} })).disabledBy`)), 'scim')
   } finally {
     await cy.close()
