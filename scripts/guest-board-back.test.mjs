@@ -32,17 +32,22 @@ beforeEach(async () => {
 })
 
 // One page's connection: its feeds and who it is. setUserId as ddp-server 3.6 does it: every feed ends and is run again as
-// the account given, also when that is the account it already was.
+// the account given, also when that is the account it already was. One that ended by an error or by its own stop() is gone from
+// the page for good: only a refusal by ready() can come back.
 function connection(userId) {
   const page = { userId, feeds: new Map(), runs: 0 }
-  const run = async (name) => { page.feeds.set(name, await meteor.subscribe(name, { userId: page.userId }, SHARE)) }
+  const run = async (name) => { try { page.feeds.set(name, await meteor.subscribe(name, { userId: page.userId }, SHARE)) } catch { page.feeds.delete(name) } }
   page.setUserId = async (id) => {
     page.runs += 1
     page.userId = id
-    for (const name of FEEDS) { page.feeds.get(name)?.stop(); await run(name) }
+    for (const name of page.feeds.size ? [...page.feeds.keys()] : FEEDS) {
+      const was = page.feeds.get(name)
+      if (was?.stopped?.()) page.feeds.delete(name)
+      else { was?.stop(); await run(name) }
+    }
     await opened()
   }
-  page.shows = () => FEEDS.filter((name) => [...page.feeds.get(name).page.keys()].some((id) => id !== 'clock'))
+  page.shows = () => FEEDS.filter((name) => [...(page.feeds.get(name)?.page.keys() ?? [])].some((id) => id !== 'clock'))
   page.bring = (token = 'tok', ...more) => meteor.Meteor.server.method_handlers.get('users.handOverGuest').call(
     { userId: page.userId, connection: { id: 'c' }, unblock() {}, setUserId: page.setUserId }, token, ...more)
   return page
