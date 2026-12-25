@@ -30,6 +30,14 @@ test('no sign-in token is made for the holder, whatever makes it; a person gets 
   assert.equal((await Meteor.users.findOneAsync({ _id: 'pat' })).services.resume.loginTokens.length, 1)
 })
 
+test('nor for an account that is being deleted, or put together with another', async () => {
+  for (const [id, classroom, error] of [['going', { deletingAt: new Date() }, 403], ['joining', { joining: 'row' }, 'putting_together']]) {
+    await Meteor.users.insertAsync({ _id: id, profile: { firstName: 'Kim' }, emails: [], classroom })
+    await assert.rejects(Accounts._insertLoginToken(id, Accounts._generateStampedLoginToken()), { error }, id)
+    assert.equal((await Meteor.users.findOneAsync({ _id: id })).services?.resume?.loginTokens, undefined, `${id}: nothing written`)
+  }
+})
+
 test('every place that makes a sign-in token makes it through Accounts._insertLoginToken', () => {
   // a sign-in token written another way would get round the refusal: the server writes loginTokens only to clear them
   const files = ['server/confirm-address/meteor.js', 'server/methods/users.js', 'server/roster/meteor.js', 'server/scim/meteor.js', 'server/scim/deprovision.mjs', 'server/methods/guest-handover.js', 'server/confirm-address/core.mjs']

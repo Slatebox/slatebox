@@ -8,7 +8,7 @@ import { describeEntry } from '../web/app/server/audit/events.mjs'
 import { deleteBothNote, signInProblem } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { createHold } from '../web/app/server/roster/hold.mjs'
 import { JOINING_WORDS } from '../web/app/server/roster/same-after-all.mjs'
-import { ADMIN, DAY, HOUR, feedWorld, has, rosterOf, twelve } from './fixtures/roster/school.mjs'
+import { ADMIN, DAY, HOUR, big, feedWorld, has, rosterOf, twelve } from './fixtures/roster/school.mjs'
 
 const as = (userId) => ({ kind: 'person', userId })
 const parse = (link) => { const [, cardId, secret] = /\/c\/card\/([^#]+)#s=(.+)$/.exec(link); return { cardId, secret } }
@@ -340,6 +340,34 @@ test('work that is slow and alive keeps its hold, past the first minute, and end
   await together(w)
 })
 
+test('a sync too long for one hold: each next one goes on from what the last wrote, and it ends as one that was never stopped', async (t) => {
+  const roster = big(24, 6)
+  const kids = Array.from({ length: 24 }, (_, i) => [`bk${Math.floor(i / 6)}`, `b${i}`])
+  const state = async (w) => {
+    const { identities, classes } = await w.picture()
+    return { identities, classes, roles: await Promise.all(kids.map(([classId, id]) => has(w, classId, id))) }
+  }
+  const whole = await feedWorld()
+  await whole.sync(roster)
+  const expected = await state(whole)
+  assert.deepEqual([...new Set(expected.roles)], ['viewer'])
+  t.mock.timers.enable({ apis: ['Date'], now: whole.at() })
+  const w = await feedWorld()
+  let runs = 0
+  let ok = false
+  while (!ok && runs < 60) {
+    runs += 1
+    // its hold runs out at its 40th write
+    const restore = atWrite(w, 40, () => { t.mock.timers.tick(2 * MINUTE) })
+    ok = await w.sync(roster).then((out) => out.ok, (error) => { assert.equal(error.code, 'syncing'); return false })
+    restore()
+    t.mock.timers.tick(2 * MINUTE)
+  }
+  assert.ok(ok && runs > 2, `${runs} syncs`)
+  t.diagnostic(`${runs} syncs of 40 writes each`)
+  assert.deepEqual(await state(w), expected)
+})
+
 test('work whose hold is gone: no write, and nothing asked of the server that changes something; reads, the log and all other work go on', async () => {
   const done = []
   const tell = (name) => (...args) => { done.push(name); return args.length }
@@ -470,6 +498,35 @@ test('not offered for an account its person linked, nor while the new one is bei
     await w.stores[store].updateOne({ _id }, { $unset: off })
   }
   assert.ok((await w.line()).saidNew)
+})
+
+test('finished after the roster was disconnected: the work is together, and both accounts stay closed', async () => {
+  // it cannot go on, before the row has the account from before and after
+  const stuck = {
+    before: ['slates', 'updateMany', (w, [filter, change]) => filter.userId === w.now && change.$set?.userId],
+    after: ['identities', 'updateOne', (w, [, change]) => change.$set?.['joined.courses']],
+  }
+  for (const [when, [name, how, hits]] of Object.entries(stuck)) {
+    const w = await world()
+    const own = w.stores[name][how]
+    let stops = 0
+    w.stores[name][how] = async (...args) => { if (hits(w, args)) { stops += 1; throw new Error('stopped') } return own.apply(w.stores[name], args) }
+    await assert.rejects(w.back(), /stopped/, when)
+    assert.equal((await w.row()).userId, when === 'before' ? w.now : w.before)
+    await w.service.disconnect(ADMIN, w.connectionId)
+    assert.equal(stops, 2, `${when}: it was tried once more`)
+    assert.ok((await w.row()).joining, when)
+    w.stores[name][how] = own
+    w.tick(HOUR)
+    await w.service.sweep()
+    assert.deepEqual([(await w.row()).joining, (await w.row()).userId], [undefined, w.before], when)
+    for (const userId of [w.before, w.now]) {
+      const { classroom } = await w.account(userId)
+      assert.deepEqual([Boolean(classroom.archivedAt), classroom.joining], [true, undefined], `${when}: ${userId === w.before ? 'the account from before' : 'the new one'}`)
+    }
+    for (const _id of ['first', 'second']) assert.equal((await w.stores.slates.findOne({ _id })).userId, w.before, `${when}: ${_id}`)
+    await assert.rejects(w.open(w.printed), { code: 'not_found' })
+  }
 })
 
 test('every door asks: a sign-in of any kind, and every session made for the account', () => {
