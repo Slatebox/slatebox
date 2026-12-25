@@ -21,7 +21,7 @@ const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const addressQuery = (email) => ({ 'emails.address': { $regex: '^' + escapeRegex(email) + '$', $options: 'i' } })
 
 // Whether an imported person's row is an account of its own by now: an address was confirmed on it, or it can sign in (a
-// password, a passkey, Google, a company's sign-in, an open session). The enrollment email alone does not make it one.
+// password, a security key, Google, a company's sign-in, an open session). The enrollment email alone does not make it one.
 // user: the whole row, services included.
 const signsIn = (services) => Object.entries(services || {}).some(([name, kept]) => {
   if (name === 'email') return false
