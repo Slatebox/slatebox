@@ -28,10 +28,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Changed
 
-  no longer pulls the view away while you look at a preview.
-  slate's name is not cut inside a word.
-  reload, and what you change next is saved.
-  can be undone.
 - **The slate menu is shorter.** At most nine lines for almost everyone, the rest one step in: Run a session, Versions and
   sign-off, Import and export, Connect, and Make a copy or course. Vote and timer, Private ideas and Present to everyone here
   wait until someone else is on the slate, and say so. The owner's link is in Share; on a private slate, press Private beside
@@ -49,17 +45,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
-  what you see, whole and clear of the panels, on a phone too, and a drawing kept beside a board appears without a reload.
-  Move the canvas yourself and it is yours. Undo what you just kept and you are back where you were. On a phone, a small
-  drawing is shown at a size you can read, not at the size of the board around it. A drawing that has to wait its turn beside
-  a board now starts by itself.
-  with it.
-  for a company's website.
-  and could end words with "…". Now drawings are in place, words are whole and in their own font, and nothing hidden is
-  drawn. A pen stroke is the line you drew, however long, and the slate's background gradient and glows are there. When
-  something can't be drawn, the result says so. A slate that takes too long to draw is tried at a smaller size first.
-  tell how many are only in the signed slate file.
-  say that it is locked. They used to say it was done.
 - **A presentation leaves out the lines to a note its board still hides, with their words.** The note was left out before, the line to it
   could stay. A published presentation of a course's check never shows more than the check itself, also when it was published earlier.
 - **A published presentation has the words on its lines.** Visitors now see them where you put them, with 3D on or off, and a line's
