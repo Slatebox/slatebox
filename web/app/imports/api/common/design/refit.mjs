@@ -88,7 +88,7 @@ function modelOf(page, all) {
 }
 
 /** Words at a size: as they were set, or a plain box when nobody can say. */
-const setAt = (one, scale, most = Infinity, least = 0) => one.set?.(scale, most, least) ?? { scale, width: one.ink.width * scale, height: one.ink.height * scale, at: (x, y) => ({ x, y, width: one.box.width * scale, height: one.box.height * scale }) }
+const setAt = (one, scale, most = Infinity, least = 0) => one.set?.(scale, most, least) ?? { scale, width: one.ink.width * scale, height: one.ink.height * scale, at: (x, y) => ({ x: x - (one.ink.x - one.box.x) * scale, y: y - (one.ink.y - one.box.y) * scale, width: one.box.width * scale, height: one.box.height * scale }) }
 /** How much larger or smaller these words get: with the page, and small ones never under what can be read while there is room. */
 const sizeFor = (one, by, floor, largest) => (one.size ? Math.max(by, SMALLEST / one.size, Math.min(floor / one.size, (largest * by * 0.6) / one.size, 2.6 * by)) : by)
 

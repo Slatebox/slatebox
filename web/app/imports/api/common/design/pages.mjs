@@ -60,9 +60,10 @@ export function readPages(nodes) {
 export const setOf = (pages, page) => (page?.set ? pages.filter((other) => other.set === page.set) : page ? [page] : [])
 
 const wordsIn = (page) => new Set(page.parts.filter((o) => kindOf(o) === 'words').map((o) => String(o.text).toLowerCase().replace(/\s+/g, ' ').trim()))
-/** The other sizes of a page: the pages of its design that say the same things. A back, or the page with the map, says others. */
+/** The other sizes of a page: the pages of its design that say the same things. A back, or the page with the map, says others; a front that is one drawing goes with the other fronts. */
 export function sizesOf(pages, page) {
   const mine = wordsIn(page)
+  if (!mine.size) return setOf(pages, page).filter((mate) => mate.id !== page.id && !wordsIn(mate).size && mate.parts.length === page.parts.length)
   return setOf(pages, page).filter((mate) => mate.id !== page.id && mate.parts.some((o) => kindOf(o) === 'words') && [...wordsIn(mate)].filter((words) => mine.has(words)).length >= Math.min(2, mine.size))
 }
 

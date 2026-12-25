@@ -122,8 +122,8 @@ test('“keep it” while there are three to choose from says how to choose', as
 })
 test('a color asked for is said back', async () => {
   const { w } = await open('flyer', 'unzipped')
-  assert.equal((await w.ask('make it green')).reply, 'Green now. Photos keep their own.')
-  assert.equal((await w.ask('make it navy and cream')).reply, 'Navy and cream now. Photos keep their own.')
+  assert.equal((await w.ask('make it green')).reply, 'Green now. So are the A4 and the poster. Photos keep their own.')
+  assert.equal((await w.ask('make it navy and cream')).reply, 'Navy and cream now. So are the A4 and the poster. Photos keep their own.')
   const { nodes, pages } = await designOn('flyer', 'unzipped', '')
   assert.match(runDesignAction('colors', { colors: ['#2b62b8'] }, { slate: { nodes }, target: { ids: [pages[0].id], page: pages[0].id } }).say, /^Blue now\./, 'an agent names no word')
 })

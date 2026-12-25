@@ -60,6 +60,12 @@ export function besidePage(nodes, page, { width, height }, but = []) {
 
 /** Words set a step off their place in the box (a tall headline near an edge) stay as far off, in their own size. */
 const offsetBy = (o, by) => (o.textOffset ? { textOffset: { x: round((Number(o.textOffset.x) || 0) * by), y: round((Number(o.textOffset.y) || 0) * by) } } : null)
+/** The empty sides of a box with an outline of its own stay on the page, as they were made to (server/design/layout.mjs); its letters stay where they are. */
+function keptOn(size, at, { x, y, width, height }, was = { x: 0, y: 0 }) {
+  const inside = (n, from, long, most) => (long <= most ? within(n, from, from + most - long) : n), now = { x: round(inside(x, at.x, width, size.width)), y: round(inside(y, at.y, height, size.height)) }
+  const off = { x: round(was.x + x - now.x), y: round(was.y + y - now.y) }
+  return now.x === x && now.y === y ? null : { ...now, textOffset: off }
+}
 const PANEL = 'Panel'
 /** A shade of the page's own color behind a picture that ends in a straight line inside the page: the line is the panel's edge then. */
 function panelOps(page, panel, at, newId, on, group) {
@@ -105,7 +111,7 @@ function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options
       ...boxes.map((box) => {
         const o = notes.get(box.id)
         const changes = { x: round(box.x - page.box.x + at.x), y: round(box.y - page.box.y + at.y), width: round(box.width), height: round(box.height) }
-        if (wordsOf(o) && Number(o.fontSize)) { changes.fontSize = round(within(Number(o.fontSize) * box.scale, 4, 500)); Object.assign(changes, offsetBy(o, box.scale)) }
+        if (wordsOf(o) && Number(o.fontSize)) { changes.fontSize = round(within(Number(o.fontSize) * box.scale, 4, 500)); Object.assign(changes, offsetBy(o, box.scale), o.textBox && keptOn(size, at, changes, offsetBy(o, box.scale)?.textOffset)) }
         if (inks.has(box.id)) changes.foregroundColor = inks.get(box.id)
         if (Number(o.borderWidth) > 0) changes.borderWidth = round(within(Number(o.borderWidth) * scale, 0.5, 100))
         if (box.stretched) { const art = stretchedTo({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, boxOf(o), box, box.stretched); if (art) changes.artwork = { ...art, align: 'xMidYMid', ...(o.artwork?.tokens && { tokens: o.artwork.tokens }) } }
@@ -199,6 +205,23 @@ function alsoOn(pages, page, { was, text, from = null, to = null, part = null })
     if (next.length) names.push(mate.name.toLowerCase())
   }
   return { ops, say: saysToo(names) }
+}
+/**
+ * New colors for a page and for the pages that go with it in the same color: its other sizes, its back, its inside. They are one
+ * design to whoever asks. A page with colors of its own keeps them, and the reply says so. paint(page) → its operations. → { ops, say, along: the same said before anything is chosen }
+ */
+function onSizes({ pages, page, only }, paint) {
+  let ops = paint(page).slice(0, MOST)
+  if (!ops.length || only) return { ops, say: '', along: '' }
+  const now = colorsOf(page), done = [], kept = []
+  for (const size of setOf(pages, page).filter(({ id }) => id !== page.id)) {
+    const colors = colorsOf(size), more = merged([...ops, ...paint(size)])
+    if (colors.paper !== now.paper || size.options.isLocked || more.length > MOST) kept.push(size.name)
+    else { ops = more; done.push(size.name) }
+  }
+  const the = (names) => names.length > 2 ? 'the other pages' : `the ${listed([...new Set(names.map(spoken))])}`
+  const keep = kept.length ? ` ${Cap(the(kept))} ${kept.length > 1 ? 'keep their' : 'keeps its'} own colors.` : ''
+  return { ops, say: `${done.length ? ` So ${done.length > 1 ? 'are' : 'is'} ${the(done)}.` : ''}${keep}`, along: `${done.length ? ` ${Cap(the(done))} ${done.length > 1 ? 'change' : 'changes'} with it.` : ''}${keep}` }
 }
 const listed = (names, and = 'and the') => (names.length > 1 ? `${names.slice(0, -1).join(', the '.replace('the ', and === 'and' ? '' : 'the '))} ${and} ${names.at(-1)}` : names[0])
 /** " The story says so too.", for the pages a change went to as well. */
@@ -703,11 +726,12 @@ const ACTS = {
     const pool = [...new Set([...others, ink, '#c8372d', '#2b62b8', '#2f7d4f'])].filter((c) => c !== now && (filled(one) || contrast(c, paper) >= 3)).slice(0, 3)
     return { say: 'Three colors, beside yours. Yours stays as it is until you choose.', takes: pool.map((c) => ({ id: c, name: colorWord(c), ops: merged(set(c)) })) }
   },
-  colors({ input, page }) {
+  colors({ input, page, pages }) {
+    const paint = (wanted) => onSizes({ pages, page, only: input.only }, (one) => repaint(one, wanted))
     const palette = input.palette ? paletteNamed(input.palette) : input.colors ? fromColors(input.colors, page) : null
-    if (palette) { const ops = repaint(page, palette); return ops.length ? { ops: ops.slice(0, MOST), say: `${palette.name ? `${palette.name} colors` : colorsSaid(input)} now. Photos keep their own.` } : { say: 'It has those colors already.' } }
-    const takes = threePalettes(page, { feel: input.feel ?? null, skip: input.skip ?? [] }).map((one) => ({ id: one.id, name: one.name, ops: repaint(page, one).slice(0, MOST) })).filter(({ ops }) => ops.length)
-    return { takes, say: `${takes.length === 3 ? 'Three' : 'These'}, beside yours. Yours stays as it is until you choose.` }
+    if (palette) { const { ops, say } = paint(palette); return ops.length ? { ops, say: `${palette.name ? `${palette.name} colors` : colorsSaid(input)} now.${say} Photos keep their own.` } : { say: 'It has those colors already.' } }
+    const takes = threePalettes(page, { feel: input.feel ?? null, skip: input.skip ?? [] }).map((one) => ({ id: one.id, name: one.name, ...paint(one) })).filter(({ ops }) => ops.length)
+    return { takes, say: `${takes.length === 3 ? 'Three' : 'These'}, beside yours. Yours stays as it is until you choose.${takes[0]?.along ?? ''}` }
   },
   brand({ input, page, pages, kit }) {
     if (!kit) return { need: 'brand' }
@@ -727,12 +751,12 @@ const ACTS = {
     if (ops.length > MOST) return { say: 'That is more than one step. Ask for one page at a time.' }
     return { ops, say: `Your brand's colors${style.headingFont || style.noteFont ? ' and fonts' : ''}, on ${all.length === 1 ? 'the page' : `${all.length} pages`}.`, ...(all.length > 1 && { lands: 'keep' }) }
   },
-  background({ input, page }) {
+  background({ input, page, pages }) {
     if (page.options.isLocked) return LOCKED
-    const colors = colorsOf(page)
-    const ops = repaint(page, { paper: input.color, ink: lightOf(input.color) > 0.5 ? '#141414' : '#ffffff' }, { only: 'paper' })
-    const inked = ops.filter(({ changes }) => changes.foregroundColor).reduce((sum, { target }) => sum + target.ids.length, 0)
-    return ops.length ? { ops, say: `On ${input.said ?? 'that color'} now.${inked ? ` I changed the color of ${several(inked, 'line')} so ${inked === 1 ? 'it stays' : 'they stay'} readable.` : ''}` } : { say: `It is ${colorWord(colors.paper)} already.` }
+    const colors = colorsOf(page), paint = (one) => repaint(one, { paper: input.color, ink: lightOf(input.color) > 0.5 ? '#141414' : '#ffffff' }, { only: 'paper' })
+    const { ops, say } = onSizes({ pages, page, only: input.only }, paint)
+    const inked = paint(page).filter(({ changes }) => changes.foregroundColor).reduce((sum, { target }) => sum + target.ids.length, 0)
+    return ops.length ? { ops, say: `On ${input.said ?? 'that color'} now.${say}${inked ? ` I changed the color of ${several(inked, 'line')} so ${inked === 1 ? 'it stays' : 'they stay'} readable.` : ''}` } : { say: `It is ${colorWord(colors.paper)} already.` }
   },
 
   findPicture: ({ input }) => ({ card: 'pictures', props: { query: input.query } }),

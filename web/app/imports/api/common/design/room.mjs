@@ -30,7 +30,7 @@ export function inkOf(o, box = boxOf(o)) {
   if (turned(o) || filled(o)) return box
   const inset = Number(o.textBox?.x) || 0, room = box.width * (1 - 2 * inset) - 14, rows = linesOf(o, Math.max(room, 1)), size = Number(o.fontSize) || 14
   const width = Math.min(box.width, Math.max(...rows.map((row) => wideOf(o, row))))
-  const from = box.width * inset + 7, x = o.textXAlign === 'left' ? box.x + from : o.textXAlign === 'right' ? box.x + box.width - from - width : box.x + (box.width - width) / 2
+  const from = box.width * inset + 7, x = (Number(o.textOffset?.x) || 0) + (o.textXAlign === 'left' ? box.x + from : o.textXAlign === 'right' ? box.x + box.width - from - width : box.x + (box.width - width) / 2)
   // as a page sets them (slateboxjs design/content.ts): lines of one height, from 5 px under the top, to 5 px over the foot, or in the middle
   const more = (rows.length - 1) * highOf(o), all = more + highOf(o), part = Number(o.textBox?.h) ? { y: box.y + box.height * (Number(o.textBox.y) || 0), height: box.height * Number(o.textBox.h) } : box
   const top = o.textYAlign === 'top' ? part.y + 5 : o.textYAlign === 'bottom' ? part.y + part.height - 5 - all : part.y + (part.height - all) / 2
@@ -43,8 +43,10 @@ export function inkOf(o, box = boxOf(o)) {
  * lines were broken by hand (never under `least`), else in more lines. Null: a plain box.
  */
 export function setterOf(o) {
-  if (turned(o) || filled(o) || o.textBox || !(Number(o.fontSize) > 0)) return null
-  const box = boxOf(o), size = Number(o.fontSize), room = Math.max(box.width - 14, 1), were = linesOf(o, room), wide = Math.max(...were.map((row) => wideOf(o, row))) * 1.03
+  if (turned(o) || filled(o) || !(Number(o.fontSize) > 0)) return null
+  // (words with an outline of their own, a design made here, keep a share of their box clear on each side)
+  const across = 1 - 2 * (Number(o.textBox?.x) || 0), down = Number(o.textBox?.h) || 1
+  const box = boxOf(o), size = Number(o.fontSize), room = Math.max(box.width * across - 14, 1), were = linesOf(o, room), wide = Math.max(...were.map((row) => wideOf(o, row))) * 1.03
   return (asked, most = Infinity, least = 0) => {
     const fits = most / wide, narrow = asked > fits, whole = String(o.text).includes('\n')
     let scale = narrow && (whole || fits > asked * 0.72) ? Math.max(least, Math.min(asked, fits)) : asked
@@ -52,8 +54,8 @@ export function setterOf(o) {
     while (narrow && !whole && scale > least && linesOf({ ...o, fontSize: size * scale }, most * 0.92).length > were.length + 1) scale = Math.max(least, scale * 0.93)
     // (the room a note keeps around its words is the same in every size: only the rest of it grows)
     const next = { ...o, fontSize: size * scale, ...(o.textOffset && { textOffset: { x: (Number(o.textOffset.x) || 0) * scale, y: (Number(o.textOffset.y) || 0) * scale } }) }
-    const again = scale > fits * 1.001 && !whole, width = again ? most + 14 : room * scale + 14, rows = again ? linesOf(next, most * 0.92).length : were.length
-    const height = Math.max(1, box.height - 10) * scale + 10 + Math.max(0, rows - were.length) * highOf(next), ink = inkOf(next, { x: 0, y: 0, width, height })
+    const again = scale > fits * 1.001 && !whole, width = (again ? most + 14 : room * scale + 14) / across, rows = again ? linesOf(next, most * 0.92).length : were.length
+    const height = (Math.max(1, box.height * down - 10) * scale + 10 + Math.max(0, rows - were.length) * highOf(next)) / down, ink = inkOf(next, { x: 0, y: 0, width, height })
     return { scale, width: ink.width, height: ink.height, at: (x, y) => ({ x: x - ink.x, y: y - ink.y, width, height }) }
   }
 }
