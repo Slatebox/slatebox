@@ -1,6 +1,6 @@
 // node scripts/personalized-tips-preview.mjs /path/to/preview.html [folder with unreleased GIFs]
 // node scripts/personalized-tips-preview.mjs /path/to/preview.html --courses
-// node scripts/personalized-tips-preview.mjs /path/to/preview.html /private/studio-gifs --visuals
+// node scripts/personalized-tips-preview.mjs /path/to/preview.html [/private/studio-gifs] --visuals
 // Offline review only. Render the real emails, embed the assets and disconnect all links.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,10 +10,11 @@ import { FEATURES, trio } from '../web/app/server/tips/features.mjs'
 import { renderTip, renderReminder } from '../web/app/server/tips/mail.mjs'
 import { reminderCourses, reminderDetails } from '../web/app/server/tips/course-reminder.mjs'
 
+const artFolder = process.argv.slice(3).find(value=>!value.startsWith('--'))
 const media = (path, held = false) => 'data:image/' + (path.endsWith('.jpg') ? 'jpeg' : path.split('.').pop()) + ';base64,' +
-  readFileSync(held ? join(process.argv[3], path) : new URL('../web/app/public/' + path, import.meta.url)).toString('base64')
+  readFileSync(held ? join(artFolder, path) : new URL('../web/app/public/' + path, import.meta.url)).toString('base64')
 const visuals = process.argv.includes('--visuals')
-const courses = process.argv[3] === '--courses'
+const courses = process.argv.includes('--courses')
 const address = process.env.SLATEBOX_PREVIEW_ADDRESS || 'Sender address pending'
 const cards = courses ? reminderCourses.map(({id}) => {
   const course = reminderDetails(id)
@@ -32,7 +33,7 @@ const cards = courses ? reminderCourses.map(({id}) => {
   {key:'studio', label:'Design Studio', trigger:'Wants a poster or social graphic'},
   {key:'infographic', label:'Infographic to social post', ids:['infographic','export','sizes'], trigger:'Asked to design an infographic'},
 ] : Object.keys(CARDS).map(key=>({key}))).filter(({key,ids})=>
-  !trio(key,ids).some(b=>STUDIO.some(id=>b === FEATURES[id])) || process.argv[3]
+  !trio(key,ids).some(b=>STUDIO.some(id=>b === FEATURES[id])) || artFolder
 ).map(input => {
   const {key,ids} = input
   const { html } = renderTip({ ...input, preview:true, address, assets:'' })
@@ -83,7 +84,7 @@ select:focus-visible,button:focus-visible{outline:3px solid #b0782b;outline-offs
 <b>What counts</b><p>Admin Growth compares seven-day completion for the same course with learners who received no tips.</p>
 <b>Sample badge</b><p>Courses completed in a shared project use the team or author as issuer. The preview uses “Your team” as an example.</p></aside>
 ` : `<div><h1>${visuals ? '3D and Design Studio' : 'Three ideas to try'}</h1><p>Examples from the first two weeks. The member’s goal and saved work determine the mix.</p>
-<h2>Ready for review</h2><nav id="ready"></nav><h2>After release</h2><nav id="later"></nav>
+<h2>Ready for review</h2><nav id="ready"></nav><h2 id="after">After release</h2><nav id="later"></nav>
 <aside><b>Opt-in only</b><p>Up to 3 emails in 14 days, at least 48 hours apart. Each tip appears once.</p>
 <b>What counts</b><p>Compare saved work over seven days with the 20% who receive no tips. Viewing a model alone doesn’t count.</p>
 <b>Admin → Growth</b><p>Track accepted mail, errors, unsubscribes, signed-in returns and actions by tip.</p></aside>`}
@@ -112,6 +113,7 @@ if(el('course')){
  el('course').onchange=()=>show(Number(el('course').value))
  el('progress').onchange=()=>show(index)
 }else cards.forEach((c,i)=>{const b=document.createElement('button');b.innerHTML='<span>'+String(i+1).padStart(2,'0')+'</span>'+c.label;b.onclick=()=>show(i);el(c.preview?'later':'ready').append(b)})
+if(el('after')) el('after').hidden = !el('later').childElementCount
 function resize(){frame.style.height='1px';frame.style.height=frame.contentDocument.documentElement.scrollHeight+10+'px'}
 frame.onload=()=>{resize();Array.from(frame.contentDocument.images).forEach(img=>img.onload=resize)};window.onresize=resize
 for(const id of ['wide','phone'])el(id).onclick=()=>{frame.style.maxWidth=id==='phone'?'375px':'100%';el('wide').setAttribute('aria-pressed',id==='wide');el('phone').setAttribute('aria-pressed',id==='phone');resize()}

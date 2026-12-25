@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **See signups while billing loads.** Admin opens with daily signups, accounts, plans and the library. Payment
+  reports and usage can arrive separately. Choose a week or a month, then tap a bar or use the arrow keys to see
+  a day’s count. The other Admin tabs now include charts for the reports available on that server.
+- **Try your own slate in 3D.** Members who request personalized tips on Slatebox Cloud can open a slate in 3D
+  or try a stage layout, a presentation step and a printable tag with an agent. At signup, see an example before
+  deciding about email. In Admin → Email → Campaign, preview a sample member’s mix by role, goal and activity.
+  In Growth, compare saved work over seven days for members offered a tip and those in the comparison group.
+
 ## [2.75.0] - 2026-12-25
 
 ### Highlights

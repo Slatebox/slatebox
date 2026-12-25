@@ -61,14 +61,14 @@ export const CARDS = {
     cta: 'Present my slate',
   },
   course: {
-    label: 'Interactive course', trigger: 'Explored courses, shared a slate or made a deck', goal: 'Course draft',
+    label: 'Interactive course', trigger: 'Wants to teach or explored courses. Sharing or presenting can qualify a member who is still exploring.', goal: 'Course draft',
     subject: 'What could someone learn from your slate?',
     title: 'Teach it with your agent.',
     line: 'You already have the raw material. Turn the best part of your slate into a question someone can explore.',
     cta: 'Build from my slate',
   },
   infographic: {
-    label: 'Infographic', trigger: 'Explored infographics or edited a slate without making one', goal: 'Infographic',
+    label: 'Infographic', trigger: 'Wants to make an infographic or explored them. Members still exploring can qualify after editing a slate.', goal: 'Infographic',
     subject: 'Which number should they remember?',
     title: 'Give the numbers a story.',
     line: 'Start with a question your team keeps asking. Work with your agent to turn the answer into a graphic people can use.',
