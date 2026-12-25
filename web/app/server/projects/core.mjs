@@ -1232,11 +1232,14 @@ export function createProjectsCore({
   // person and team within TEAM_GRANT_DAYS; people shared with by name keep theirs. The hooks hear that the owner before
   // lost their role (recipes stop). Running it again changes nothing.
   async function handOver(projectId, { to, orgId, keepOwn = false }) {
-    const drive = await projects.findOne({ _id: projectId, parentId: null })
-    if (!drive || typeof to !== 'string' || !to || typeof orgId !== 'string' || !orgId) return false
-    if (drive.ownerId === to && drive.orgId === orgId) return false
-    const before = drive.ownerId
-    await withTransaction(async (session) => {
+    if (typeof to !== 'string' || !to || typeof orgId !== 'string' || !orgId) return false
+    let drive = null
+    const moved = await withTransaction(async (session) => {
+      // read in here: an account deleted meanwhile takes its id out of teamGrantsBefore (account-data/private-rows.mjs), and
+      // what is written back below must not bring it back
+      drive = await projects.findOne({ _id: projectId, parentId: null }, { session })
+      if (!drive || (drive.ownerId === to && drive.orgId === orgId)) return false
+      const before = drive.ownerId
       const ids = (await projects.find({ rootId: drive._id }, { session }).toArray()).map((row) => row._id)
       const whose = keepOwn ? { userId: { $ne: before } } : {}
       await slates.updateMany({ projectId: { $in: ids }, orgId: drive.orgId, ...whose }, { $set: { orgId }, $inc: { sharingRevision: 1 } }, { session })
@@ -1256,7 +1259,10 @@ export function createProjectsCore({
       }
       if (teamGrantsBefore.length || drive.teamGrantsBefore) await projects.updateOne({ _id: drive._id }, { $set: { teamGrantsBefore } }, { session })
       await projects.updateMany({ rootId: drive._id }, { $set: { ownerId: to, formerOwnerId: before, orgId }, $inc: { sharingRevision: 1 } }, { session })
+      return true
     })
+    if (!moved) return false
+    const before = drive.ownerId
     await record({ action: 'project.access_changed', target: target(drive), orgId, actor: { kind: 'system' }, details: { mode: 'its teacher changed', role: 'now the new teacher\'s' } })
     await fire(hooks.accessLost, { projectId: drive._id, userId: before, orgId: null })
     if (drive.orgId) await fire(hooks.accessLost, { projectId: drive._id, userId: null, orgId: drive.orgId })

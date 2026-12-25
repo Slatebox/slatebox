@@ -105,6 +105,31 @@ test('two syncs at once name a new teacher who linked: the class is theirs once'
   assert.deepEqual(w.logged, [])
 })
 
+test('an account deleted while a class goes to its next teacher: its kept team role is not written back', { skip }, async (t) => {
+  const w = await world(t, { teacher: 't1' })
+  const { projects, projectAccess } = w.stores
+  const { projectId, orgId } = await w.bio()
+  const until = new Date(Date.now() + 86_400_000)
+  const kept = (ownerId) => ({ ownerId, until, grant: { _id: `team-${ownerId}`, projectId, kind: 'team', userId: null, orgId: `team-of-${ownerId}`, role: 'commenter' } })
+  await projects.updateOne({ _id: projectId }, { $set: { teamGrantsBefore: [kept('gone'), kept('there')] } })
+  // the deletion takes the entry out right after the hand-over first read the project
+  let reads = 0
+  const seen = new Proxy(projects, { get: (rows, key) => (key === 'findOne' ? async (...args) => {
+    const row = await rows.findOne(...args)
+    if (args[0]?._id === projectId && (reads += 1) === 1) await rows.updateMany({ 'teamGrantsBefore.ownerId': 'gone' }, { $pull: { teamGrantsBefore: { ownerId: 'gone' } } })
+    return row
+  } : typeof rows[key] === 'function' ? rows[key].bind(rows) : rows[key]) })
+  const stores = { ...w.stores, projects: seen }
+  const core = createProjectsCore({ stores, access: createProjectAccess({ projects, projectAccess, users: w.stores.users }), newId: () => randomUUID(), withTransaction: (fn) => mongo.client.withSession((session) => session.withTransaction(() => fn(session))) })
+  assert.equal(await core.handOver(projectId, { to: 'next', orgId: 'next-team' }), true)
+  const row = await projects.findOne({ _id: projectId })
+  assert.deepEqual([row.ownerId, row.orgId, row.teamGrantsBefore.map((one) => one.ownerId)], ['next', 'next-team', ['there']])
+  assert.ok(reads >= 2, 'read again')
+  assert.notEqual(orgId, 'next-team')
+  assert.equal(await core.handOver(projectId, { to: 'next', orgId: 'next-team' }), false, 'again: nothing to do')
+  assert.equal(await core.handOver('no-such-project', { to: 'next', orgId: 'next-team' }), false)
+})
+
 test('the new teacher links while two syncs run', { skip }, async (t) => {
   const w = await world(t, { teacher: 't1' })
   await w.import({ teacher: 't2' })
