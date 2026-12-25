@@ -60,8 +60,22 @@ export function forgetting(nodes, hidden, layouts = []) {
   return Object.assign((deck, mark) => blanked(deck, told, mark), { told })
 }
 
-/** A drawing as the server keeps it (well formed: plainDeckDrawing) without the notes `hidden`, or the pictures nothing left in it uses. */
-export function drawnWithout(svg, hidden) {
+const oneLine = (text) => String(text ?? '').replace(/\s+/g, ' ').trim()
+/** The words on the lines that end on one of the notes `hidden`, unless a line in sight says the same (nodes: as stored). */
+export function wordsOnTheirLines(nodes, hidden) {
+  const theirs = new Set(), others = new Set()
+  for (const node of nodes || []) for (const line of node?.relationships?.associations || []) {
+    const words = oneLine(line?.label), ends = [node?.options?.id, line?.parentId, line?.childId]
+    if (words) (ends.some((id) => id != null && hidden.has(String(id))) ? theirs : others).add(words)
+  }
+  return new Set([...theirs].filter((words) => !others.has(words)))
+}
+// What the engine draws for a line's words: a small plate and the text on it, side by side.
+const LABEL = /<rect\b[^>]*?(?:\/>|>\s*<\/rect>)\s*<text\b[^>]*>((?:(?!<\/?text\b)[\s\S])*)<\/text>/g
+
+/** A drawing as the server keeps it (well formed: plainDeckDrawing) without the notes `hidden`, the lines that end on them and what these
+ *  say, or the pictures nothing left in it uses. said: those lines' words (wordsOnTheirLines), for words that do not stand beside their line. */
+export function drawnWithout(svg, hidden, said = null) {
   if (typeof svg !== 'string' || !svg) return svg
   const TAG = /<(\/?)([\w:-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g
   // drops each element for which out(name, attributes) says so, with all it holds
@@ -80,7 +94,18 @@ export function drawnWithout(svg, hidden) {
   }
   const plainId = (id) => id.replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
   const attribute = (attributes, name) => { const found = attributes.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`)); return found ? plainId(found[1] ?? found[2]) : null }
-  const notes = dropping(svg, (name, attributes) => { const id = attribute(attributes, 'data-node-id'); return id != null && hidden.has(id) })
+  // (a line is its path, one for the pointer, and its words' plate and text)
+  let line = ''
+  const parts = dropping(svg, (name, attributes) => {
+    const id = attribute(attributes, 'data-node-id')
+    if (id != null) { line = ''; return hidden.has(id) }
+    const ends = ['data-source-node-id', 'data-target-node-id'].map((end) => attribute(attributes, end))
+    if (ends.some((end) => end != null)) { line = ends.some((end) => hidden.has(end)) ? 'path' : ''; return Boolean(line) }
+    const theirs = (line === 'path' && (name === 'path' || name === 'rect')) || (line === 'rect' && name === 'text')
+    line = theirs && name !== 'text' ? name : ''
+    return theirs
+  })
+  const notes = said?.size ? parts.replace(LABEL, (all, text) => (said.has(oneLine(plainId(text.replace(/<[^>]*>/g, ' ')))) ? '' : all)) : parts
   // (whole ids: one may begin with another)
   const used = new Set([...notes.matchAll(/url\(\s*(?:&quot;|&apos;|&#39;|["'])?#([^)]*?)(?:&quot;|&apos;|&#39;|["'])?\s*\)/g), ...notes.matchAll(/\shref\s*=\s*["']#([^"']*)["']|:href\s*=\s*["']#([^"']*)["']/g)].map(([, one, two]) => plainId(one ?? two ?? '')))
   return dropping(notes, (name, attributes) => {

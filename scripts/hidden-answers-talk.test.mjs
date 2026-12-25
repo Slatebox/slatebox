@@ -6,7 +6,7 @@ import { beforeEach, test } from 'node:test'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
-import { drawnWithout, forgetting } from '../web/app/imports/ui/components/presentations/untold.mjs'
+import { drawnWithout, forgetting, wordsOnTheirLines } from '../web/app/imports/ui/components/presentations/untold.mjs'
 import { quotingArt, waitingNotes, withoutWaitingNotes } from '../web/app/imports/api/common/waiting-notes.mjs'
 import { answersIn } from '../web/app/imports/api/common/answer-words.mjs'
 import { STYLE_IDS } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
@@ -178,6 +178,27 @@ for (const [answer, gone] of [['Churn fell to 5% in May', /5%/], ['We lost 9 of 
     assert.ok(withoutWaitingNotes(cleared, cleared).nodes.some(({ options }) => options.styleRole) || !worn.nodes.some(({ options }) => options.styleRole), `${id}: the rest of the style stays`)
   }
   assert.ok(written, 'a style wrote it')
+})
+
+test('the lines that end on such a note go out of a drawing with their words, and every other line stays', async () => {
+  const { plainDeckDrawing } = await import('../web/app/server/common/plain-stored.mjs')
+  // as the engine draws them (Connector.ts, svg.connectable.js): the path, one for the pointer, a plate and the words
+  const words = (text) => `<rect width="34" height="19" fill="#ffffff" fill-opacity="0.85" pointer-events="none" rx="3" ry="3" x="2" y="4"/><text font-size="13" text-anchor="middle" pointer-events="none" x="2" y="5"><tspan dy="0" x="2">${text}</tspan></text>`
+  const line = (from, to, text, hit = '') => `<path d="M0 0L9 9" fill="none" marker-end="url(#m)" data-connection-id="${from}-&gt;${to}" data-source-node-id="${from}" data-target-node-id="${to}"/>${hit}${text ? words(text) : ''}`
+  const note = (id) => `<g data-node-id="${id}"><rect width="9" height="9"/><text>${id}</text></g>`
+  const pointer = '<path d="M0 0L9 9" stroke="transparent"/>'
+  const seen = [line('a', 'b', 'plain'), line('b', 'a', ''), line('a', 'c', 'yes')], shown = `${words('shared')}${note('a')}${note('b')}${note('c')}`
+  const own = [line('a', 'h', 'out', pointer), line('h', 'b', 'back &amp; forth'), line('h', 'c', '')]
+  // (words written after the line was drawn stand at the end, away from it)
+  const late = words('written <tspan>later</tspan>')
+  const draw = (lines, rest) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><g>${lines.join('')}${rest}</g></svg>`
+  const whole = plainDeckDrawing(draw([seen[0], own[0], seen[1], own[1], own[2], seen[2]], late + shown + note('h')))
+  const ends = (label, childId, parentId = 'a') => ({ label, parentId, childId })
+  const nodes = [{ options: { id: 'a' }, relationships: { associations: [ends('plain', 'b'), ends('out', 'h'), ends('written later', 'h'), ends('shared', 'h'), ends('shared', 'c')] } }, { options: { id: 'h' }, relationships: { associations: [ends('back & forth', 'b', 'h')] } }]
+  const hidden = new Set(['h']), said = wordsOnTheirLines(nodes, hidden)
+  assert.deepEqual([...said].sort(), ['back & forth', 'out', 'written later'], 'words a line in sight says too are no secret')
+  assert.equal(drawnWithout(whole, hidden, said), plainDeckDrawing(draw(seen, shown)))
+  assert.equal(drawnWithout(whole, new Set(['z']), new Set()), whole)
 })
 
 test('a drawing without some notes keeps every other part as it was', () => {

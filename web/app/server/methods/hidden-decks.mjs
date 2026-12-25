@@ -11,7 +11,8 @@ import { wordless } from '../../imports/api/common/slate-layout-core.mjs'
 import { withoutMarks, wordsBack } from '../../imports/api/common/hidden-lines.mjs'
 import { HELD_WORDS } from '../../imports/api/common/presentation-private.mjs'
 import { heldNotes, quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
-import { drawnWithout, forgetting } from '../../imports/ui/components/presentations/untold.mjs'
+import { withoutTheseNotes } from '../../imports/api/common/hidden-copy.mjs'
+import { drawnWithout, forgetting, wordsOnTheirLines } from '../../imports/ui/components/presentations/untold.mjs'
 import { sanitizeLayout } from './presentationRequest.mjs'
 
 /** The fields of a slate this reads: what a caller fetches. */
@@ -27,7 +28,7 @@ const layoutOf = (raw) => { try { return raw ? sanitizeLayout(raw).layout : null
 function forgetNotes(slate, hidden, kept, sent) {
   if (!hidden.size) return null
   const layouts = [...[kept].flat().map((row) => row?.presentationData), sent].map(layoutOf)
-  return Object.assign(forgetting(slate.nodes, hidden, layouts), { hidden, undrawn: undrawnOf(slate.nodes, hidden, layouts) })
+  return Object.assign(forgetting(slate.nodes, hidden, layouts), { hidden, undrawn: undrawnOf(slate.nodes, hidden, layouts), onLines: wordsOnTheirLines(slate.nodes, hidden) })
 }
 // The page's layout holds a style's titles and captions as notes of their own (presentationCompose.mjs names them so), with the
 // words they had then: the style may be off the slate by now, or a caption of the same name say something else.
@@ -37,7 +38,7 @@ export const undrawnOf = (nodes, hidden, layouts = []) => new Set([...hidden, ..
 /**
  * What takes the words of the notes the slate's boards hide now out of a deck (untold.mjs forgetting), or null when they hide
  * none. slate: as stored (HIDING_FIELDS); kept: the deck's row, or several of one slate; sent: a layout the page sent with it.
- * Its hidden: those notes' ids; its undrawn: those and what a style wrote out of them.
+ * Its hidden: those notes' ids; its undrawn: those and what a style wrote out of them; its onLines: the words on the lines that end on them.
  */
 export const forgetHiddenOf = (slate, kept, sent = null) => (slate ? forgetNotes(slate, waitingNotes(slate), kept, sent) : null)
 /** The same for every note a board could hide: a page may have been opened before the board was answered. */
@@ -49,10 +50,8 @@ const reading = (stored, change) => {
   try { return JSON.stringify(change(JSON.parse(stored))) } catch { return null }
 }
 export const layoutWithout = (layout, hidden) => reading(layout, (one) => wordless(one, hidden))
-const copyWithout = (slateJSON, hidden) => reading(slateJSON, (copy) => {
-  const out = new Set([...hidden, ...quotingArt(copy.nodes, hidden)])
-  return { ...copy, nodes: (copy.nodes || []).filter((node) => !out.has(node?.options?.id)) }
-})
+// (and without the lines that end on those notes: they have words of their own)
+const copyWithout = (slateJSON, hidden) => reading(slateJSON, (copy) => withoutTheseNotes(copy, new Set([...hidden, ...quotingArt(copy.nodes, hidden)])))
 
 /**
  * One slate's decks (rows as stored; null stays null) as they are shown or read now: the rows given are never changed.
@@ -68,7 +67,7 @@ export function decksWithoutHidden(rows, slate, { marker = null } = {}) {
       ...row, ...shown,
       ...(row.presentationData && { presentationData: layoutWithout(row.presentationData, forget.undrawn) }),
       // (a version published before: its drawing and its copy of the slate)
-      ...(row.svg && { svg: drawnWithout(row.svg, forget.undrawn) }), ...(typeof row.slateJSON === 'string' && { slateJSON: copyWithout(row.slateJSON, forget.hidden) }),
+      ...(row.svg && { svg: drawnWithout(row.svg, forget.undrawn, forget.onLines) }), ...(typeof row.slateJSON === 'string' && { slateJSON: copyWithout(row.slateJSON, forget.hidden) }),
     }
   }) : rows
 }
@@ -82,7 +81,7 @@ export function stillShows(row, slate) {
   const has = (raw, tells) => { try { const one = typeof raw === 'string' ? JSON.parse(raw) : raw; return Boolean(one) && tells(one) } catch { return false } }
   if (has(row.presentationData, (layout) => !same(wordless(layout, forget.undrawn), layout))) return true
   if (has(row.slateJSON, (copy) => (copy.nodes || []).some((node) => forget.undrawn.has(String(node?.options?.id))))) return true
-  return typeof row.svg === 'string' && drawnWithout(row.svg, new Set()) !== drawnWithout(row.svg, forget.undrawn)
+  return typeof row.svg === 'string' && drawnWithout(row.svg, new Set()) !== drawnWithout(row.svg, forget.undrawn, forget.onLines)
 }
 
 /** A deck's row as its owner has it: what a published one keeps from its visitors put back. held: its HELD_WORDS field. */

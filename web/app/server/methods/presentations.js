@@ -305,6 +305,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
           orgId: 1,
           shareId: 1,
           options: 1,
+          projectId: 1,
         },
       }
     )
@@ -338,7 +339,13 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
       [presentation] = await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync({ slateShareId, userId: Meteor.userId(), ...deck }, { sort: { version: -1 } }))])
     }
 
-    if (solidsHere() && presentation?.slateJSON) presentation = deckAsHiddenNow(presentation, await hidingSlate(slateShareId))
+    if (presentation && (slateDetails?.projectId || (solidsHere() && presentation.slateJSON))) {
+      const slate = await hidingSlate(slateShareId)
+      // A course's check: its talk goes without every word its board keeps back, whenever it was published and whatever it plays over.
+      if (await checkCopies.keepsNotes(slate)) [presentation] = decksWithoutHidden([presentation], slate)
+      // any other talk is as it was published, but for the slate 3D stands on
+      else if (solidsHere() && presentation.slateJSON) presentation = deckAsHiddenNow(presentation, slate)
+    }
     presentation = await withShownAuthor(presentation, slateDetails, Meteor.userId())
 
     const ret = {
@@ -619,8 +626,8 @@ async function publishOnce(user, {
     if (shown.name !== full.name) shown.name = slateOf.options?.name || 'Presentation';
     ({ viewpoints, direction, viewpointsManuallyChanged: manualViewpointChanges } = shown)
     // The page that sent the drawing may not know yet that a board was cleared: its notes go here at the latest.
-    drawing = drawnWithout(drawing, forget.undrawn)
-    if (rawSVG) rawSVG = drawnWithout(await plainDeckDrawingInTurns(rawSVG).catch(() => null), forget.undrawn)
+    drawing = drawnWithout(drawing, forget.undrawn, forget.onLines)
+    if (rawSVG) rawSVG = drawnWithout(await plainDeckDrawingInTurns(rawSVG).catch(() => null), forget.undrawn, forget.onLines)
     kept = heldWords({ ...full, ...(ownLayout && { presentationData: ownLayout }) }, { ...shown, ...(ownLayout && { presentationData }) }, forget)
     // (the presenter's own notes go to nobody else: presentations.forPlayer)
     if (kept) delete kept.words.speakerNotes

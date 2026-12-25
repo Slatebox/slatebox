@@ -261,6 +261,34 @@ test('nor the slate a talk stands on in 3D, or what is planned for one from the 
   }
 })
 
+test('nor a talk of it published before its board kept them back, flat or over its copy of the slate, with 3D or without', async () => {
+  const quiz = await db.slates.findOne({ _id: 'quiz' }), was = process.env.SLATEBOX_3D, ask = (who, shareId) => meteor.call('presentations.forPlayer', as(who), { slateShareId: shareId, asPublished: true, forPlayback: true })
+  const drawn = (id, text) => `<g data-node-id="${id}"><text>${text}</text></g>`
+  const drawnLine = (to, words) => `<path d="M0 0L9 9" data-connection-id="${to}" data-source-node-id="intro" data-target-node-id="${to}"/><rect width="9" height="9"/><text><tspan>${words}</tspan></text>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40">${drawnLine('answer', 'zanzibar line')}${drawnLine('two', 'plain line')}${drawn('intro', 'Your turn')}${drawn('two', 'Second')}${drawn('answer', 'Quokka sales tripled after the merger')}${drawn('cap', 'So sales tripled after the merger')}</svg>`
+  const viewpoints = [['intro', 'Your turn'], ['answer', 'Quokka sales tripled after the merger'], ['two', 'Then the quokka came: Quokka sales tripled after the merger']].map(([id, narrative]) => ({ nodeIds: [id], narrative, duration: 3000 }))
+  const direction = { title: 'Check', steps: viewpoints.map(({ nodeIds, narrative }) => ({ layout: 'group', nodeIds, caption: narrative })) }
+  const put = (shareId, over) => db.slatePresentations.insertOne({ _id: `old-${shareId}`, slateShareId: shareId, userId: 'owner', version: 1, isPublished: true, name: 'Check', automatic: false, viewpoints, svg, ...over })
+  try {
+    for (const on of ['1', '0']) for (const [name, over] of Object.entries({ flat: {}, styled: { direction, style: { id: 'editorial' }, slateJSON: JSON.stringify({ options: { name: 'Check' }, nodes: quiz.nodes }) } })) {
+      process.env.SLATEBOX_3D = on
+      await put('sharequiz', over); await put('sharelesson', over)
+      for (const who of ['learner', 'other', 'gus', null]) {
+        const { presentation } = await ask(who, 'sharequiz'), said = JSON.stringify(presentation)
+        assert.match(said, /Your turn/); assert.match(presentation.svg, /plain line.*Second/)
+        assert.ok(!says(presentation), `${name}, 3D ${on}: ${who}`)
+      }
+      // what is stored stays, and a talk of a slate that is no check is as it was published
+      assert.ok(says(await db.slatePresentations.findOne({ _id: 'old-sharequiz' })))
+      const { presentation: other } = await ask('learner', 'sharelesson'); assert.deepEqual([other.svg, other.viewpoints.map(({ narrative }) => narrative)], [svg, viewpoints.map(({ narrative }) => narrative)])
+      await db.slatePresentations.deleteMany({})
+    }
+  } finally {
+    if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was
+    await db.slatePresentations.deleteMany({})
+  }
+})
+
 // The ones left out above, asked with the ids of real things that hang on the hidden note, with every permission a page has.
 const WITH_IDS = {
   'agentTasks.create': { text: 'Read note answer', assignee: 'slatebox', nodeId: 'answer' }, 'agentTasks.update': { taskId: 'task1', action: 'note', text: 'hi' }, 'audit.recordDownload': { format: 'svg' },
