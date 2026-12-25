@@ -30,7 +30,7 @@ import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
 import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
 import { suggestionView } from '../../api/common/suggestion-view.mjs'
-import { offPages } from '../../api/common/design/off-pages.mjs'
+import held from '../../api/common/design/held.mjs'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
 import { agentDetailsClosed } from './presence/agentDetailsFocus.mjs'
@@ -155,7 +155,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   // The page holds the v1 facade; the engine's own slate (its svg.js canvas) is slate.v2.
   const engineOf = (s) => s?.v2 ?? s
   // (on a phone a page of a design fills the canvas: no name is drawn over it)
-  const pointed = (records) => { const engine = engineOf(slate); return offPages(records, engine?.nodes?.allNodes, engine?.element?.getBoundingClientRect?.().width) }
+  const pointed = (records) => held.bar?.offPages(records, engineOf(slate)) ?? records
   const said = (error) => setTold(error?.reason || error?.message || 'That did not work. Try again.')
   // The view moves only for the suggestion asked for, once its group is drawn: as a conversation preview does
   // (previewView), at once (no animation), so reduced motion is respected.

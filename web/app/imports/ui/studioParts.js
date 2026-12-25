@@ -13,9 +13,10 @@ import useDesignTalk from './components/design/useDesignTalk'
 import useSheetView, { useTalkView } from './components/design/useSheetView'
 import Fonts from './components/design/fonts/Fonts'
 import { besideControls, offPage, wordsOnPage } from '../api/common/design/bar-place.mjs'
+import { offPagesOf } from '../api/common/design/off-pages.mjs'
 import { altOf, altPackage, takesPicture } from '../api/common/photos/photo-note.mjs'
 import '../api/common/drawings.mjs'
 import '../api/common/chat-intents/studio-rows.mjs'
 
 holdParts({ ask: { DOOR, Newest, besideBoard, firstAsk, followRun, paneMessage, paneNext, settledDesign, useDesignTalk, useMakeTurn, wordsLostLine },
-  bar: { Fonts, altOf, altPackage, besideControls, offPage, takesPicture, useSheetView, useTalkView, wordsOnPage } })
+  bar: { Fonts, altOf, altPackage, besideControls, offPage, offPages: offPagesOf, takesPicture, useSheetView, useTalkView, wordsOnPage } })

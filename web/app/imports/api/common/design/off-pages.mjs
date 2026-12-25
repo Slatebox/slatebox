@@ -15,3 +15,5 @@ export function offPages(records, notes, width) {
     return known.length > 0 && !known.some((o) => o.page || o.pageId)
   })
 }
+/** The same on the canvas an engine draws. Handed to the presence by ui/studioParts.js, so with the studio off nobody downloads it. */
+export const offPagesOf = (records, engine) => offPages(records, engine?.nodes?.allNodes, engine?.element?.getBoundingClientRect?.().width)

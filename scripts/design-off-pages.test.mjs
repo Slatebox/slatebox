@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { compat } from 'slateboxjs'
 import { made } from './fixtures/design-made.mjs'
-import { offPages } from '../web/app/imports/api/common/design/off-pages.mjs'
+import { offPages, offPagesOf } from '../web/app/imports/api/common/design/off-pages.mjs'
 
 const design = made('gloria').map((node) => compat.v1NodeToV2(node)), idea = { options: { id: 'idea', x: 4000, y: 0, width: 200, height: 100, text: 'An idea' } }
 const agent = (targets, more = {}) => ({ agentKey: 'a', label: "Ada's agent", targets, ...more })
@@ -24,4 +24,11 @@ test('beside a page, on a slate without one, and on a wide canvas every agent is
   assert.deepEqual(offPages(beside, [...design, idea], 390), beside)
   const pointers = /presence\.current\??\.set\((.*)\)/g, drawn = [...readFileSync(new URL('../web/app/imports/ui/components/AgentPresenceListener.jsx', import.meta.url), 'utf8').matchAll(pointers)].map(([, what]) => what)
   assert.ok(drawn.length >= 3 && drawn.every((what) => what.startsWith('pointed(')), drawn.join(' | '))
+  assert.deepEqual(offPagesOf(on, { nodes: { allNodes: design }, element: { getBoundingClientRect: () => ({ width: 390 }) } }), [])
+  assert.equal(offPagesOf(on, null), on)
+  // it comes with the studio's own parts: with the studio off nobody downloads it, and every agent is drawn
+  const read = (file) => readFileSync(new URL(`../web/app/imports/ui/${file}`, import.meta.url), 'utf8')
+  assert.match(read('studioParts.js'), /bar: \{[^}]*offPages: offPagesOf/)
+  assert.match(read('components/AgentPresenceListener.jsx'), /held\.bar\?\.offPages\(records, engineOf\(slate\)\) \?\? records/)
+  assert.doesNotMatch(read('components/AgentPresenceListener.jsx'), /off-pages/)
 })
