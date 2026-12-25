@@ -43,7 +43,7 @@ const form = (a, b) => {
 }
 const verbForms = (verb) => { const root = verb.replace(/e$/, ''); return [verb, `${verb}s`, `${verb}es`, `${root}ing`, `${verb}ing`, `${verb}${verb.at(-1)}ing`] }
 
-const SELF = /(?:^|[.!?;:,\n(–—]\s*|\s-\s|\b(?:and|but|so|because|since|that|saying)\s+)((?:i|we|she|he|they)(?:'(?:m|re|s|ve|ll))?|my\s+\p{L}+|our\s+\p{L}+)\s+((?:(?:also|really|just|now|still|always|usually|currently|only)\s+)*)(\p{L}+(?:'\p{L}+)?)((?:\s+(?!(?:and|but|so)\s+(?:i|we|she|he|they)\b)[^\s.!?;:,\n()]+(?:\.\d+)?)*)/giu
+const SELF = /(?:^|[.!?;:,\n(–—]\s*|\s-\s|\b(?:and|but|so|because|since|that|saying|flyer|poster|sign|post|card|story|notice|ad|banner)\s+)((?:i|we|she|he|they)(?:'(?:m|re|s|ve|ll))?|my\s+\p{L}+|our\s+\p{L}+)\s+((?:(?:also|really|just|now|still|always|usually|currently|only)\s+)*)(\p{L}+(?:'\p{L}+)?)((?:\s+(?!(?:and|but|so)\s+(?:i|we|she|he|they)\b)[^\s.!?;:,\n()]+(?:\.\d+)?)*)/giu
 
 const reading = new WeakMap()
 export function ownLines(design) {

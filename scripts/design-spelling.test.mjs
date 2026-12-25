@@ -128,22 +128,23 @@ test('a piece comes out with its slips put right, however the agent wrote it, an
     ['insta post: were closed for inventory jan 11 and 12, back wednesday at 9', ['We are closed for inventory', 'January 11 and 12', 'Back Wed at 9'], ['We are closed for inventory', 'January 11 and 12', 'Back Wed at 9']],
     ['were closed monday. last year we were closed for a month', ['Were closed monday', 'Last year we were closed for a month'], ["We're closed Monday", 'Last year we were closed for a month']],
     ['sign: dont lean on the glass', ['Do not lean on the glass'], ['Do not lean on the glass']],
-    ['poster for a chess night, every tuesday', ['Chess Night', 'Tuesdays'], ['Chess night', 'Tuesdays']],
+    ['poster for a chess night, every tuesday', ['Chess Night', 'Tuesdays'], ['Chess Night', 'Tuesdays']],
     ['story for insta 20% off all candles til sunday nite', ['20% off all candles', 'Until Sunday night'], ['20% off all candles', 'Until Sunday night']],
     // one style of time over the page: theirs when they have one
     ['party 5pm to 9pm, doors at 4pm', ['Party 5 PM to 9 p.m.', 'Doors at 4pm'], ['Party 5pm to 9pm', 'Doors at 4pm']],
     ['party 5pm, bar until 11 PM', ['Party 5pm', 'Bar until 11 PM'], ['Party 5pm', 'Bar until 11pm']],
-    // names stay as they were typed, whatever the agent made of them
-    ['were closed jan 11, back wednesday at 9. tilde books', ['Closed Jan 11', 'Back Wednesday at 9', 'Tilde Books'], ['Closed Jan 11', 'Back Wednesday at 9', 'tilde books']],
-    ['menu, espresso 3. the cart is called second cup sunday', ['Second Cup Sunday', 'Espresso 3'], ['second cup sunday', 'Espresso 3']],
-    ['we fix your iPhone, noon to 6', ['We Fix Your Iphone', 'Noon to 6'], ['We fix your iPhone', 'Noon to 6']],
+    // a capital and an apostrophe the agent gave stay (the lead's ruling of 12-25: a right word is never made wrong)
+    ['were closed jan 11, back wednesday at 9. tilde books', ['Closed Jan 11', 'Back Wednesday at 9', 'Tilde Books'], ['Closed Jan 11', 'Back Wednesday at 9', 'Tilde Books']],
+    ['menu, espresso 3. the cart is called second cup sunday', ['Second Cup Sunday', 'Espresso 3'], ['Second Cup Sunday', 'Espresso 3']],
+    ['we fix your iPhone, noon to 6', ['We Fix Your Iphone', 'Noon to 6'], ['We Fix Your iPhone', 'Noon to 6']],
     ['poster: Dvořák, Symphony No. 8', ['Dvorak', 'Symphony No. 8'], ['Dvořák', 'Symphony No. 8']],
-    ['poster for jose and ana, june 5', ['José and Ana', 'June 5'], ['Jose and ana', 'June 5']],
+    ['poster for jose and ana, june 5', ['José and Ana', 'June 5'], ['José and Ana', 'June 5']],
     ['I do nails at home, dm @nails.by.jo or see nails.example', ['I do nails at home', 'DM @nails.by.jo', 'See nails.example'], ['I do nails at home', 'DM @nails.by.jo', 'See nails.example']],
     ['card for Marguerite Oyelaran, marguerite@oyelaran.example', ['Marguerite Oyelaran', 'marguerite@oyelaran.example'], ['Marguerite Oyelaran', 'marguerite@oyelaran.example']],
     // two readings: as typed, on a line of its own
-    ['thank you card for my kids teacher, Mr. Abernathy', ["Thank you, my kid's teacher, Mr. Abernathy"], ['Thank you\nmy kids teacher\nMr. Abernathy']],
-    ['thank you card for my kids teacher, Mr. Abernathy', ["For my kids' teacher, Mr. Abernathy"], ['For my kids teacher\nMr. Abernathy']],
+    ['thank you card for my kids teacher, Mr. Abernathy', ["Thank you, my kid's teacher, Mr. Abernathy"], ["Thank you, my kid's teacher, Mr. Abernathy"]],
+    ['thank you card for my kids teacher, Mr. Abernathy', ["For my kids' teacher, Mr. Abernathy"], ["For my kids' teacher, Mr. Abernathy"]],
+    ['thank you card for my kids teacher, Mr. Abernathy', ['Thank you, my kids teacher, Mr. Abernathy'], ['Thank you\nmy kids teacher\nMr. Abernathy']],
     ['post that says "were closed monday"', ['were closed monday'], ['were closed monday']],
     ['domingo 14 de febrero, bautizo de mi hija en casa', ['Bautizo de mi hija', 'domingo 14 de febrero', 'En casa'], ['Bautizo de mi hija', 'domingo 14 de febrero', 'En casa']],
   ]) {
@@ -178,7 +179,8 @@ test('the reply says what was put right, in one short sentence, and nothing when
     ['invitation to my moms 70th birthday, january 30', ['My moms 70th birthday', 'january 30'], "I wrote mom's and January."],
     ['invitation to my moms 70th birthday, january 30', ["My mom's 70th birthday", 'January 30'], "I wrote mom's and January."],
     ['Yard sale Saturday, May 3', ['Yard sale', 'Saturday, May 3'], ''],
-    ['were closed. tilde books', ['Closed', 'Tilde Books'], 'I kept tilde books small, as you typed it.'],
+    ['were closed. tilde books', ['Closed', 'Tilde Books'], ''],
+    ['were closed. tilde books', ['Closed', 'tilde books'], 'I kept tilde books small, as you typed it.'],
     ['were closed monday tuesday wednesday friday', ["We're closed monday tuesday wednesday friday"], "I wrote we're, Monday, Tuesday and 2 more spellings."],
   ]) assert.equal(page(request, ...texts).say, say, request)
 })

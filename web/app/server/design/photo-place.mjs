@@ -16,17 +16,20 @@ const ONE = [
   new RegExp(`\\bfor (?:sale|rent|lease)\\b(?:[\\s:,!-]+[\\p{L}\\d'’-]+){0,5}?[\\s:,!-]+${FOR_SALE}\\b`, 'iu'),
   new RegExp(`\\b(?:selling|renting(?: out)?|to sell|to rent(?: out)?) (?:my|our|his|her|their|a|an|the)\\s+(?:[\\p{L}\\d'’-]+\\s+){0,4}?${FOR_SALE}\\b`, 'iu'),
   /\b(?:just listed|new listing|\d+\s*(?:bed(?:room)?s?|br)\b[^.\n]{0,40}\b(?:bath(?:room)?s?|ba)\b)/i,
-  /\b(?:in (?:loving )?memory of|celebration of life|memorial (?:service|card|poster|flyer|program|gathering|mass)|funeral|obituary|rest in peace|in memoriam)\b/i,
+  /\b(?:in (?:loving )?memory of|celebration of life|memorial (?:service|card|poster|flyer|program|gathering|mass)|funeral|obituary|rest in peace|in memoriam|(?:a )?memorial (?:for|to) (?!(?:the|all|those|victims|fallen|veterans)\b)\p{L}+)\b/iu,
   /\b(?:up for adoption|adopt (?:me|him|her|this)|needs? a (?:new |loving |forever )*home|rehoming)\b/i,
   /\b(?:perdid[oa]|se busca|extraviad[oa])\b[^.\n]{0,40}\b(?:gat[oa]|perr[oa]|mascota|bicicleta|cartera)\b|\b(?:gat[oa]|perr[oa]|mascota|bicicleta|cartera)\b[^.\n]{0,30}\b(?:perdid[oa]|robad[oa]|extraviad[oa])\b|\bse (?:vende|alquila|renta)\b|\ben memoria de\b/i,
 ]
 // about such things and not about one of them
 const NOT_ONE = /\b(?:lost (?:and|&|n) found|found (?:footage|objects?)|(?:bike|car|house|home|phone|pet|dog) (?:repair|wash|cleaning|sitting|walking|shop|show|insurance|insulation)|lost (?:&|and) (?:lonely|lore)|memorial (?:day|park|hall|hospital|library|stadium|bridge))\b/i
+// a band, a concert or a play may be called after a lost thing: "my band the lost dogs", "lost cat fundraiser concert"
+const EVENT = /\b(?:band|concert|tribute|gig|fund-?raiser|benefit|album|tour|play|musical|movie|film|screening|karaoke|dj|live (?:music|at)|open mic|book club|exhibition|comedy)\b/i, GONE = /\b(?:last seen|reward|answers? to|went missing|have you seen|ran away|if (?:you )?(?:see|found|seen)|(?:is|are) (?:missing|lost))\b/i
+const LOST = /\b(?:lost|missing|stolen|found)\b/i, LASTING = ONE.slice(3)
 
 const PHOTO = /\b(?:photo(?:graph)?|headshot|foto|selfie|picture|pic|portrait|image|snapshot)\b/i
 const PHOTOS = /\b(?:photos|photographs|headshots|fotos|selfies|pictures|pics|portraits|images|before and after)\b/i
 /** Whether it is about one real thing or being that a drawing can't stand for. */
-export const aboutOne = (design) => !design.noPictures && ONE.some((each) => each.test(design.words)) && !(NOT_ONE.test(design.words) && !/\b(?:lost|missing|stolen) (?:cat|dog|pet|bike)\b/i.test(design.words))
+export const aboutOne = (design) => !design.noPictures && (EVENT.test(design.words) && LOST.test(design.words) && !GONE.test(design.words) ? LASTING : ONE).some((each) => each.test(design.words)) && !(NOT_ONE.test(design.words) && !/\b(?:lost|missing|stolen) (?:cat|dog|pet|bike)\b/i.test(design.words))
 /** Whether the one photo they speak of has a place the steps can leave: several of them are laid out the older way. */
 export const onePhoto = (design) => PHOTO.test(design.words) && !PHOTOS.test(design.words)
 

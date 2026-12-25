@@ -9,6 +9,8 @@ import { monthsIn, weekdaysIn } from './given.mjs'
 
 const plain = (text) => String(text ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[’‘`´]/g, "'")
   .replace(/\b(do|does|did|is|are|was|were|wo|should|would|could|has|have|must|need)n'?t\b/g, '$1 not').replace(/\bcan(?:'?t|not)\b/g, 'can not')
+  // how long is a thing of its own, no number beside a price: "15 for half an hour, 25 for an hour"
+  .replace(/\b(?:a |one )?half(?: an?|-)?[ -]hour\b|\bhalf-hour\b/g, 'halfhour').replace(/\b(?:an|one|per|1)[ -]hour\b/g, 'onehour').replace(/\b(\d+(?:\.5)?) ?(?:hours?|hrs?)\b(?=\s*(?:for |is |:|,|$|[$€£]?\d))/g, 'hours$1')
   .replace(/'(?=\p{L})/gu, '') // "mom's" is their "moms", "we're" their "were"
 const NOT = /^(?:not?|never|without|neither|nor|sin|sem|nao|nunca|ni|pas|sans|non|senza|nicht|nie|ohne|kein\w{0,2})$/
 // words that carry no fact of their own, and units, which belong to the number
@@ -48,6 +50,8 @@ function stretches(text) {
       const [day] = weekdaysIn(word), [month] = monthsIn(word)
       if (day !== undefined && word !== 'sun' && word !== 'mon') last.push({ value: `day${day}`, sort: 'day', said: word })
       else if (month !== undefined) last.push({ value: `month${month}`, sort: 'month', said: word })
+      // ("kids eat free tuesday, adults 12": free is a price)
+      else if (word === 'free' && !/(?:gluten|sugar|dairy|smoke|nut|meat|fat|feel|hands|duty|pet|care)[- ]$/.test(said.slice(0, match.index))) last.push({ value: 'free', sort: 'money', free: true, said: word })
       else last.push({ word, said: word })
       continue
     }
@@ -108,7 +112,7 @@ function tied(line, loose) {
 
 const near = (a, b) => a === b || (['any', 'money', 'time'].includes(a) && ['any', 'money', 'time'].includes(b) && (a === 'any' || b === 'any'))
 const wordsIn = (list) => [...new Set(list.map(String))]
-const show = (text) => `"${String(text).replace(/\s+/g, ' ').trim().slice(0, 60)}"`
+const show = (text) => `"${String(text).replace(/\bhalfhour\b/g, 'half an hour').replace(/\bonehour\b/g, 'an hour').replace(/\bhours(\d\S*)/g, '$1 hours').replace(/\s+/g, ' ').trim().slice(0, 60)}"`
 
 // ---- values turned round ----------------------------------------------------------------------------------------------
 
@@ -139,7 +143,7 @@ function clauses(text) {
     const nots = []
     tokens.forEach((token, i) => {
       if (!NOT.test(token) || tokens.slice(0, i).includes('if')) return
-      const next = tokens.slice(i + 1).filter((word) => !SMALL.has(word) && !NOT.test(word)).slice(0, 2)
+      const next = tokens.slice(i + 1).filter((word) => !SMALL.has(word) && !NOT.test(word) && !/^(?:please|pls|plz|thanks|thank)$/.test(word)).slice(0, 2)
       const head = next.length ? next : tokens.slice(0, i).filter((word) => !SMALL.has(word) && !NOT.test(word)).slice(-1)
       if (head.length) nots.push(head)
     })
@@ -157,11 +161,29 @@ function noes(text, given) {
       wrong.push(`they said ${show(each.text)}, and ${show(text)} says the opposite: keep their "no" or "not"`)
     }
     for (const head of here.nots) {
-      if (given.some((other) => other.no && all(head, other.words)) || !given.some((other) => !other.no && all(head, other.words))) continue
+      // ("No soup on Mondays", where the soup is on the menu and it is the chili that is not there)
+      if (given.some((other) => other.no && (all(head, other.words) || has(other.words, head[0]))) || !given.some((other) => !other.no && has(other.words, head[0]))) continue
       wrong.push(`${show(text)} says no to something they did not`)
     }
   }
   return wrong
+}
+
+// ---- a place beside another thing -----------------------------------------------------------------------------------------
+
+const WHERE = /(?:^|\s)(?:at|in|on)\s+(?:the\s+|our\s+|my\s+)?(?=\p{L})/u, WHEN = /^(?:noon|midnight|night|dawn|dusk|home|door|gate|last|first|least|once|time|start|end)$/
+/** "dinner after at the mill" as { things: [dinner, after], place: [mill] }: the clauses that say where a thing is. */
+const placesIn = (text) => plain(text).split(/[;,\n()、。•·|]|[.!?](?=\s|$)|:(?=\s+\p{L})|\s[-–—]\s/u).flatMap((part) => {
+  const at = WHERE.exec(part), read = (words) => (words.match(/\p{L}[\p{L}\p{N}]*/gu) ?? []).filter((word) => !SMALL.has(word) && !NOT.test(word))
+  const things = at ? read(part.slice(0, at.index)) : [], place = at ? read(part.slice(at.index + at[0].length)) : []
+  return things.length && place.length && !place.some((word) => WHEN.test(word) || weekdaysIn(word).size || monthsIn(word).size) ? [{ things, place }] : []
+})
+function misplaced(text, places, said) {
+  return placesIn(String(text).replace(/\n/g, ' ')).flatMap((here) => {
+    const its = places.filter((each) => meets(each.things, here.things))
+    if (!its.length || its.some((each) => meets(each.place, here.place)) || !here.place.every((word) => has(said, word))) return []
+    return [`${show(text)} puts ${show(here.things.join(' '))} in the wrong place: they gave it for ${show(its[0].place.join(' '))}`]
+  })
 }
 
 // ---- the page against the request -----------------------------------------------------------------------------------------
@@ -169,14 +191,14 @@ function noes(text, given) {
 /** What the pieces of a page say that is their words turned round, in sentences for the retry. said: all they wrote. */
 export function turnedRound(pieces, said) {
   const given = stretches(said).flatMap((line) => tied(line, true))
-  const spoken = clauses(said)
+  const spoken = clauses(said), places = placesIn(said), words_ = plain(said).match(/\p{L}[\p{L}\p{N}]*/gu) ?? []
   const wrong = []
-  const priced = given.filter((each) => ['money', 'any'].includes(each.sort) && each.words.some((word) => !/^day\d/.test(word)))
+  const priced = given.filter((each) => !each.free && ['money', 'any'].includes(each.sort) && each.words.some((word) => !/^day\d/.test(word)))
   const groups = (list) => new Set(list.map((each) => each.group)).size
   const money = priced.filter((each) => each.sort === 'money')
   const list = groups(money) > 1 || (money.length > 0 && groups(priced) > 2)
   for (const text of pieces) {
-    wrong.push(...noes(text, spoken))
+    wrong.push(...noes(text, spoken), ...misplaced(text, places, words_))
     // a line of a list by itself, and the piece as one: only what is wrong both ways is
     const [whole, lines] = [swaps(String(text).replace(/\n/g, ' '), given), swaps(text, given)]
     const upward = swaps(String(text).replace(/\n(?=\W*\d)/g, ' '), given)

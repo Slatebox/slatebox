@@ -1,0 +1,96 @@
+// A right word is never made wrong, and a right answer is never refused (web/app/server/design/{spelling,words,facts,given,reader}.mjs). Whole
+// requests as people type them, with right answers: names, times, prices, shop signs, slang (fixtures/design-right.mjs). What is in doubt
+// after the second answer is on the design all the same, and the reply names it. No model is called.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { CHECKED, OWN, TURNED, TYPED_SO } from './fixtures/design-right.mjs'
+import { standIn } from './design-steps-model.mjs'
+import { designContext } from '../web/app/server/exec/design-draft.mjs'
+import { designConfig } from '../web/app/server/design/config.mjs'
+import { kindIn, weekdaysIn } from '../web/app/server/design/given.mjs'
+import { spellingOf } from '../web/app/server/design/spelling.mjs'
+import { makeDesign } from '../web/app/server/design/steps.mjs'
+import { checkWords } from '../web/app/server/design/words.mjs'
+import { aboutOne } from '../web/app/server/design/photo-place.mjs'
+import { pictureOf, pixelsOf } from '../web/app/server/design/picture.mjs'
+
+const design = (words) => designContext(kindIn(words), words, null, new Date('2026-12-21T12:00:00Z'))
+const cut = (texts) => texts.map((text, i) => ({ n: i + 1, text, by: 'them', level: i ? 'small' : 'headline' }))
+const read = (request, texts) => checkWords(cut(texts), design(request))
+
+test(`no word of a right answer is changed, and none is sent back (${CHECKED.length + OWN.length} requests)`, () => {
+  assert.ok(OWN.length >= 80)
+  const changed = [], refused = []
+  for (const [request, texts] of [...CHECKED, ...OWN]) {
+    const { words, wrong } = read(request, texts), got = words.map(({ text }) => text)
+    if (JSON.stringify(got) !== JSON.stringify(texts)) changed.push({ request, got, texts })
+    if (wrong.length) refused.push({ request, wrong })
+  }
+  assert.deepEqual(changed, [], 'right words made wrong')
+  assert.deepEqual(refused, [], 'right answers refused')
+})
+test('facts turned round, dropped or never given are sent back', () => {
+  for (const [request, texts] of TURNED) assert.ok(read(request, texts).wrong.length, `${request} → ${texts.join(' / ')}`)
+})
+test('what may be a name, a brand or another word is left as it was typed', () => {
+  for (const [request, want] of TYPED_SO) assert.deepEqual(spellingOf(design(request)).repairs.map(({ from, to }) => `${from}>${to}`), want, request)
+})
+test('what the chat says of the spelling is no nonsense', () => {
+  for (const [request, texts] of [...CHECKED, ...OWN]) assert.doesNotMatch(read(request, texts).say, /I kept |wrote I[,. ]/, request)
+})
+test('a Sunday written short is one, and the sun is none', () => {
+  for (const text of ['Sat and Sun', 'Sat and Sun, 9 to 4', 'sun 11-3', 'Sat & Sun', 'Sun, Jan 17', 'every sun']) assert.ok(weekdaysIn(text).has(0), text)
+  for (const text of ['Fun in the sun', 'sun hats 10', 'sun and sand', 'hats for the sun, 10 colors']) assert.ok(!weekdaysIn(text).has(0), text)
+})
+test('a word that says no more than theirs is in doubt at most; an offer, a day, a name or a number is a fact', () => {
+  const look = (request, ...texts) => read(request, texts).look
+  assert.deepEqual(look('flyer: i am a notary, i come to you, 25 per signature', 'Mobile notary', '25 per signature'), ['mobile'])
+  for (const [request, ...texts] of [['flyer for guitar lessons', 'Free guitar lessons'], ['flyer for guitar lessons', 'Guitar lessons on Monday'], ['flyer for guitar lessons', 'Guitar lessons with Ana'], ['flyer for guitar lessons, 40 each', 'Guitar lessons'], ['sign: no dogs', 'Dogs'], ['menu for a cafe: latte 4.50, soup 7', 'Latte 7', 'Soup 4.50']]) {
+    const got = read(request, texts)
+    assert.ok(got.wrong.length, texts.join(' / '))
+    assert.equal(got.look, null, texts.join(' / '))
+  }
+})
+
+const PRICE = { inPerMillion: 0.07, outPerMillion: 0.35 }, ROUTES = { idea: { own: false, price: PRICE }, draw: { own: false, price: PRICE, sees: true }, look: { own: false, price: PRICE, sees: true } }
+const idea = { move: 'type', idea: 'x', picture: '', touch: '', empty: '', type: 'block', colors: { page: '#14264a', words: '#ffffff', main: '#eda31d', second: '#7d1f1a', loud: '#ffd34d' }, art: { left: 0, top: 0, width: 100, height: 50, off: [] }, places: [] }
+async function run(ask, texts) {
+  const shown = [], model = standIn(ask, { idea: () => ({ toolCall: { name: 'design_ideas', arguments: { question: '', words: cut(texts), ideas: [idea] } }, message: { content: '' }, usage: { inputTokens: 3000, outputTokens: 900 } }) })
+  const result = await makeDesign({ ask: model.ask, picture: pictureOf, pixels: pixelsOf, publish: (version) => { shown.push(version) }, progress: () => {} }, { design: design(ask), config: designConfig({ design: { steps: { ideas: 1, looks: false } } }, null, () => {}), routes: ROUTES })
+  return { result, shown, turns: model.count.idea }
+}
+test('the runs that ended with nothing now make a design', async () => {
+  for (const [ask, ...texts] of [
+    ['flyer my daughter babysits, 12 an hour, ask for ruben', 'Babysitting', '12 an hour', 'Ask for Ruben'],
+    ['poster we are looking for a drummer', 'Drummer wanted'],
+    ['flyer yard sale sat and sun at the grange hall 9-4', 'Yard sale', 'Sat and Sun, 9 to 4', 'At the Grange Hall'],
+    ['flyer dog walking 15 for half an hour, 25 for an hour', 'Dog walking', '15 for half an hour', '25 for an hour'],
+  ]) {
+    const { result, shown, turns } = await run(ask, texts)
+    assert.deepEqual([result.state, turns], ['made', 1], ask)
+    assert.ok(shown.length, ask)
+  }
+})
+test('in doubt twice, the design is made and the reply names the word to look at', async () => {
+  for (const [ask, texts, word] of [
+    ['flyer: i am a notary, i come to you, evenings ok, 25 per signature, ines 555 0121', ['Mobile notary', 'Evenings ok', '25 per signature', 'Ines 555 0121'], 'mobile'],
+  ]) {
+    const { result, shown, turns } = await run(ask, texts)
+    assert.deepEqual([result.state, turns], ['made', 2], ask)
+    assert.match(result.say, new RegExp(`I was not sure of “${word}”: take a look before you use it\\.$`))
+    assert.equal(shown.at(-1).say, result.say)
+  }
+  // a line that is nobody's is left off
+  const plain = await run('flyer: knit night, 7 pm, bring yarn', ['Knit night', '7 pm', 'Bring yarn', 'Rain or shine'])
+  assert.equal(plain.result.state, 'made')
+  assert.ok(!plain.shown.at(-1).words.some(({ text }) => /Rain/.test(text)))
+  // a fact nobody gave is never shown, however often it comes
+  assert.deepEqual((await run('flyer: knit night, 7 pm', ['Knit night', '7 pm', 'Free cakes'])).shown, [])
+})
+test('an event called after a lost thing gets no empty place for a photo, and somebody who died does', () => {
+  for (const [request, want] of [
+    ['flyer for my band the lost dogs, friday 9pm at the anchor', false], ['lost ring of fire, a johnny cash tribute', false], ['lost cat fundraiser concert, saturday 7pm', false],
+    ['lost cat, gray, answers to miso, 555-0100', true], ['lost dog flyer, last seen near the band shell, reward', true], ['missing bike, blue trek', true],
+    ['memorial for my uncle ted, sunday 2pm at the lodge', true], ['memorial for ted marsh, june 5', true], ['memorial day cookout', false], ['memorial for the fallen, may 30', false],
+  ]) assert.equal(aboutOne(design(request)), want, request)
+})

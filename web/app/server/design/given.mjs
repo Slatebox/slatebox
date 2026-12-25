@@ -69,10 +69,17 @@ function nearWeekday(word) {
   return found < 0 ? null : found
 }
 
+/** Whether "sun" is a Sunday there: "Sat and Sun, 9 to 4", "sun 11-3", "on sun". Not "fun in the sun" or "sun hats". */
+function aSunday(words, at) {
+  const before = words.slice(0, at), after = words.slice(at + 3)
+  if (/(?:^|[^\p{L}])(?:the|in|full|of|no|some|and)\s+$/iu.test(before) && !/(?:^|[^\p{L}])(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|(?:mon|tues|wednes|thurs|fri|satur)days?)\s+and\s+$/iu.test(before)) return false
+  return /^\.?\s*(?:\d|$|[,;)!?\n]|noon|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\s+\d)/iu.test(after) || /^\.?\s*(?:[-–—/&+]|and|or|to|thru|through)\s*(?:mon|tue|wed|thu|fri|sat)/iu.test(after)
+    || /(?:^|[^\p{L}])(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|(?:mon|tues|wednes|thurs|fri|satur)days?)\.?\s*(?:[-–—/&+,]|and|or|to|thru|through)\s*$/iu.test(before) || /(?:^|[^\p{L}])(?:every|this|next|on)\s+$/iu.test(before)
+}
 /** The weekdays named in some words, by number (0 is Sunday). */
 export function weekdaysIn(text) {
   const words = String(text ?? '')
-  const days = new Set([...words.matchAll(WEEKDAY)].filter((match) => match[1].toLowerCase() !== 'sun' || /^\s*(?:\d|$|,)/.test(words.slice(match.index + match[0].length))).map((match) => DAY_OF[match[1].toLowerCase()]))
+  const days = new Set([...words.matchAll(WEEKDAY)].filter((match) => match[1].toLowerCase() !== 'sun' || aSunday(words, match.index + match[0].toLowerCase().indexOf('sun'))).map((match) => DAY_OF[match[1].toLowerCase()]))
   for (const word of tokensOf(words)) {
     const day = DAY_OF[word] === undefined ? nearWeekday(word) : null
     if (day !== null) days.add(day)
@@ -138,7 +145,8 @@ export function readsAs(drawn, wanted) {
 }
 /** The numbers of theirs a drawing leaves out, and the ones on it they never gave. */
 function numberProblems(said, drawn, design) {
-  const theirs = said.replace(SIZE_WORDS, ' ')
+  // ("flyer 4 a rave": for, not a number)
+  const theirs = said.replace(SIZE_WORDS, ' ').replace(/(?<=\p{L}\s)4(?=\s(?:an?|the|my|our|ur|u|you|your|sale|rent)\b)/giu, ' ')
   const printed = numbersIn(theirs.replace(COUNTED, ' '))
   const known = new Set([...numbersIn(`${said}\n${design.known ?? ''}`), ...design.dates.flatMap((d) => [String(d.year), String(d.day), String(d.month + 1)])])
   for (const word of plain(said).match(/\p{L}+/gu) ?? []) if (SPOKEN[word]) known.add(String(SPOKEN[word]))
@@ -153,7 +161,7 @@ function numberProblems(said, drawn, design) {
 const quote = (list) => list.map((words) => `"${words.replace(/\s+/g, ' ').slice(0, 60)}"`).join(', ')
 
 /** What is wrong with the words of a page, in sentences for a second try. */
-function designFaults(nodes, design) {
+export function designFaults(nodes, design) {
   if (!design || !Array.isArray(nodes) || !nodes.length) return []
   const said = `${design.words}\n${design.known ?? ''}`
   const wrong = []
@@ -198,8 +206,9 @@ function wrongDays(texts, design) {
   const right = new Set(design.dates.map((date) => date.weekday))
   const out = new Set()
   for (const text of texts) for (const match of text.matchAll(WEEKDAY)) {
-    if (/^sun$/i.test(match[1]) && !/^\s*(?:\d|$|,)/.test(text.slice(match.index + match[0].length))) continue // the sun, not a Sunday
-    const [day] = weekdaysIn(match[0])
+    const sun = /^sun$/i.test(match[1])
+    if (sun && !aSunday(text, match.index + match[0].toLowerCase().indexOf('sun'))) continue // the sun, not a Sunday
+    const [day] = sun ? [0] : weekdaysIn(match[0])
     if (day !== undefined && !given.has(day) && !right.has(day)) out.add(match[0])
   }
   return [...out]

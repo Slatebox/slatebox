@@ -32,14 +32,21 @@ is told it is not there: code can't always tell a name. A swap with no words bes
 `spelling.mjs` reads the request and puts right what has one reading: days and months, "my moms 70th birthday", "were closed" where it
 opens its clause, "dont", a list of plain misspellings, and the capital at the start of a line whose first word is an ordinary
 one. The model is told the list (`spelling` in its request) and code applies it whatever comes back. What could be read two ways
-("my kids teacher": one kid or two?) is told as `twoReadings`, stays as typed, and gets a line of its own. A name, brand, handle,
-address, code or quoted word is never changed: "tilde books" in small letters stays so, also when the model writes "Tilde Books".
+("my kids teacher": one kid or two?) is told as `twoReadings` and gets a line of its own when it comes back as typed. A word that is
+right is never made wrong: code touches only what is certain, and what is not stays as the person or the model wrote it. So a capital
+or an apostrophe the model gave stays ("Ruben" for "ruben", "St Anne's", "We're moving!"), what may be a name or a brand is no slip
+("my band seperate ways", "teh tarik", "coffe & co"), and a handle, address, code or quoted word is never changed.
 Only English is put right. Times ("5pm", "6 PM") are written one way over the page, the way they typed theirs.
 
 The check uses the same list. A word counts as said when it is theirs, theirs put right, or the same day, month, number or short form
-written another way ("Jan", "January"; "we're", "we are"). A word one letter off or with another ending ("Nora" for "Norah", "drinks"
-for "drink") is set back to theirs when it stands beside the same word, and is refused otherwise. Before a word goes on a list there,
-add an example that must not change to `scripts/design-spelling.test.mjs`.
+written another way ("Jan", "January"; "we're", "we are"), or one of theirs with another ending ("Babysitting" for "babysits"), but not
+where the ending is the fact ("closed", "Mondays", "a free drink"). A name one letter off ("Nora" for "Norah") is set back to theirs when
+it stands beside the same word, and is refused otherwise. Before a word goes on a list there, add an example that must not change to
+`scripts/design-spelling.test.mjs` or `scripts/fixtures/design-right.mjs`.
+
+An answer is refused for good only when a fact is missing or invented: a number, a day, an offer, a name, a dropped "no", prices the wrong
+way round. When all that is left after the second answer is a doubt ("Mobile notary" for "i come to you"), the design is made, and the
+reply names the word: "I was not sure of “mobile”: take a look before you use it."
 
 ### A line speaks to its reader: the model writes, code checks
 
