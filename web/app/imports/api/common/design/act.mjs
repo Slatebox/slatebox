@@ -1167,7 +1167,8 @@ function inOrder([o], place, page) {
   const safe = safeOf(page), fits = (moves) => {
     const boxes = rows.map((row) => { const [dx, dy] = moves.get(row) ?? [0, 0]; return { ...row.ink, x: row.ink.x + dx, y: row.ink.y + dy, row } })
     return boxes.every((box, i) => { const was = box.row.ink, moved = moves.has(box.row)
-      return !moved || box.y >= Math.min(safe.y, rows[0].ink.y) - 1 && box.y + box.height <= Math.max(safe.bottom, ...rows.map(({ ink }) => ink.y + ink.height)) + 1
+      // (large letters may stand higher or lower than the margin; a small line in their place would be cut off)
+      return !moved || box.y >= Math.min(safe.y, was.y) - 1 && box.y + box.height <= Math.max(safe.bottom, was.y + was.height) + 1
         && readsStill(page, { letters: { x: box.x, y: box.y, width: box.width, height: box.height }, was, ink: inkOf(box.row.o), size: Number(box.row.o.fontSize) || 14 })
         && boxes.every((two, j) => i === j || !meets(box, two)) })
   }
@@ -1179,6 +1180,16 @@ function inOrder([o], place, page) {
   // on its own, right beside the line it goes to
   const to = place.swap ? null : next[next.indexOf(rows[at]) + (place.last || place.below ? -1 : 1)], gap = Math.max(rows[at].ink.height * 0.6, 8)
   if (to) tries.push(new Map([[rows[at], [edge(rows[at], to), (place.last || place.below ? to.ink.y + to.ink.height + gap : to.ink.y - gap - rows[at].ink.height) - rows[at].ink.y]]]))
+  // at the top, and the lines under it as far down as it takes, no further
+  if (place.first) {
+    const down = new Map([[rows[at], [edge(rows[at], to), Math.max(rows[0].ink.y, safe.y) - rows[at].ink.y]]]), put = []
+    for (const row of next) {
+      const dy = down.get(row)?.[1] ?? Math.max(0, ...put.filter(({ one }) => across(one.ink, row.ink) && (one === rows[at] || one.ink.y + one.ink.height <= row.ink.y)).map(({ one, foot }) => foot + (one === rows[at] ? Math.max(gap, (Number(row.o.fontSize) || 14) * 0.25) : Math.min(row.ink.y - one.ink.y - one.ink.height, 4)) - row.ink.y))
+      if (dy && row !== rows[at]) down.set(row, [0, dy])
+      put.push({ one: row, foot: row.ink.y + dy + row.ink.height })
+    }
+    tries.push(down)
+  }
   if (place.first || place.last) tries.push(new Map([[rows[at], [0, place.first ? safe.y - rows[at].ink.y : safe.bottom - rows[at].ink.height - rows[at].ink.y]]]))
   const way = tries.find((one) => one && fits(one))
   if (!way) return { say: `There is no room for ${said} there, so nothing moved. Make some words smaller, or drag it where you want it.` }

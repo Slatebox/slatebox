@@ -13,6 +13,7 @@ import { kindIn } from '../web/app/server/design/given.mjs'
 import { pictureOf, pixelsOf } from '../web/app/server/design/picture.mjs'
 import { writesFor } from '../web/app/server/design/runs.mjs'
 import { makeDesign } from '../web/app/server/design/steps.mjs'
+import { inkOf as lettersOf } from '../web/app/imports/api/common/design/room.mjs'
 import { optionsOf } from '../web/app/imports/api/common/design/pages.mjs'
 
 const NOW = new Date(2026, 11, 25, 12), PRICE = { inPerMillion: 0.07, outPerMillion: 0.35 }
@@ -68,6 +69,18 @@ test('a correction finds its line wherever the design has it: a time in one piec
     const asked = await w.say('take out the address')
     assert.match(asked.reply, /^“Our house 418 Larch Street”: take that out\?/, take.take.name)
     await said(w, 'keep it', (words) => assert.ok(!words.some((text) => text.includes('Larch')), `${take.take.name}: ${words}`))
+  }
+})
+test('a small line put first stands inside the page, under its margin and clear of the large letters', async () => {
+  const g = await made(MOM, MOM_CUT)
+  for (const take of g.takes) {
+    const w = kept(g, take), page = optionsOf(w.nodes())[0]
+    await said(w, 'put the date first', (_, out) => {
+      const [first, next] = optionsOf(w.nodes()).filter(textOf).map((o) => ({ o, at: lettersOf(o) })).sort((a, b) => a.at.y - b.at.y), top = page.y ?? page.yPos
+      assert.match(out.reply, /is first now\./, take.take.name); assert.match(first.o.text, /^Saturday/, take.take.name)
+      assert.ok(first.at.y >= top + page.height * 0.03, `${take.take.name}: ${first.at.y} from ${top}`)
+      assert.ok(next.at.y - first.at.y - first.at.height >= first.at.height * 0.5, `${take.take.name}: ${next.at.y} under ${first.at.y}`)
+    })
   }
 })
 test('a day or a time that a narrow line broke in two is changed whole', async () => {
