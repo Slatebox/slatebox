@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.75.0] - 2026-12-25
+
+### Highlights
+
+#### Changed
 
 - **A cylinder is round in 3D.** Database, Search index, Cache, Persistent volume and Data store from the shape menu stand as real round
   bodies, and Deployment node as a box. So do those on slates you already have, and it is the same in a presentation, a 3D print and a
@@ -32,7 +36,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Two clicks on the rotate button set a note straight.** Several notes turned together go back together, and one undo brings the turn
   back.
 
-### Fixed
+#### Fixed
 
 - **Undo takes back your own step only.** When a teammate or an agent changed something just before or while you pressed Undo, their
   change could go with yours, or come back on one page and not on another. Undo and Redo now leave what others did in place.
@@ -51,6 +55,31 @@ shipped early. The next release is 2.0.0, which is above both lines.
   "This page stopped working". Every page opens and works now, and keeps things for as long as it is open.
 - **A presentation in 3D keeps its notes when you save it.** In a PDF or PowerPoint, a step whose view
   is tilted had its words and none of its notes.
+
+### Added
+
+- **3d:** the card, the check and the docs know a cylinder and a box ([c6b1c49c](https://github.com/Slatebox/slatebox/commit/c6b1c49cf785b3bf379112fdb44b1f2727cc00b6))
+
+### Fixed
+
+- **slatebox:** install the signed 2.74.1 image ([9f935f12](https://github.com/Slatebox/slatebox/commit/9f935f123f7744f8171bbd06d841a46437aa28ad))
+- **present:** a published presentation shows a note's gradient, shadow, glow and lines of their own ([03916245](https://github.com/Slatebox/slatebox/commit/039162450e93f596df015cdbd7434aa34fdf0286))
+- **present:** a slate of one or two notes presents in 3D too ([d29d5200](https://github.com/Slatebox/slatebox/commit/d29d520058b7ba1825c2ac9d1108e1dc6ae51474))
+- **present:** a published talk of one or two notes loses nothing its slate shows ([4980f422](https://github.com/Slatebox/slatebox/commit/4980f422645493946d35ee445a03abfc7f09f67a))
+- **present:** a talk of one or two notes can be published beside what Publish again checks ([26eda0d0](https://github.com/Slatebox/slatebox/commit/26eda0d0f950299a01b9ab838733c19089742614))
+- **present:** a small talk led live keeps its own look on the live stage ([d04c1ef7](https://github.com/Slatebox/slatebox/commit/d04c1ef75e240d114828e3b7435c2535fe7046fa))
+- **present:** a small talk that is published shows what its page showed ([61f482b9](https://github.com/Slatebox/slatebox/commit/61f482b9dbd0acc5d5d8e8b470ade142da3c81fe))
+- **present:** Publish waits for a change that is still being saved ([c3e68528](https://github.com/Slatebox/slatebox/commit/c3e68528f7489111c83a971f5c73008963013ca5))
+- **present:** a published presentation shows its background's gradient, glows and paper grain ([5fdcde09](https://github.com/Slatebox/slatebox/commit/5fdcde092b668495e02aaff35331fa2fc6cd6a20))
+- **storage:** Slatebox opens and works in a browser that refuses it session or local storage ([2cf20f1f](https://github.com/Slatebox/slatebox/commit/2cf20f1f96cd503eb9925ef9e5292bc96036037d))
+- **3d:** a hole made over a cylinder goes through it ([d3ac74dd](https://github.com/Slatebox/slatebox/commit/d3ac74dd750301558aa2377f37c22cd3ca140324))
+- **3d:** the card chooses Cylinder, an old Drum stays a talk's, and Ready to make? says a chosen body first ([21b1de79](https://github.com/Slatebox/slatebox/commit/21b1de79d17ff8b9d3373f2a04e588e1c5530d0b))
+- **3d:** what the card, the docs and the changelog say of a cylinder on a slate without a real size ([733d364e](https://github.com/Slatebox/slatebox/commit/733d364e6fdafbd29d11d9e8363ff0fbad2874d9))
+- **present:** a published presentation keeps a note's group in 3D ([a59dd91f](https://github.com/Slatebox/slatebox/commit/a59dd91fe91a082843d7d7de1f5a2f2e5f843697))
+- **undo:** undo and redo take back a person's own step only, on the engine that does so ([e9bf0ff6](https://github.com/Slatebox/slatebox/commit/e9bf0ff6197cc16b559477bb86b48832145527d4))
+- **present:** a published talk has its slate's background, and a small one its live stage ([1e108d92](https://github.com/Slatebox/slatebox/commit/1e108d92271f0ccc57f19906e2bf7c5a6a64a8f8))
+- **presentations:** a step in 3D keeps its notes in a saved PDF or PowerPoint ([734f34ed](https://github.com/Slatebox/slatebox/commit/734f34edec5513a507a92fe256b743f343fc721f))
+- **presentations:** a published background without a color of its own is on white, its gradient kept ([f9aff0f6](https://github.com/Slatebox/slatebox/commit/f9aff0f68e1cee88dc51e021245e912e3f540adf))
 
 ## [2.74.1] - 2026-12-25
 
@@ -6436,7 +6465,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.74.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.75.0...HEAD
+[2.75.0]: https://github.com/Slatebox/slatebox/compare/v2.74.1...v2.75.0
 [2.74.1]: https://github.com/Slatebox/slatebox/compare/v2.74.0...v2.74.1
 [2.74.0]: https://github.com/Slatebox/slatebox/compare/v2.73.2...v2.74.0
 [2.73.2]: https://github.com/Slatebox/slatebox/compare/v2.73.1...v2.73.2
