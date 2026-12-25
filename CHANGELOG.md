@@ -22,15 +22,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Changed
 
-- **A cylinder is round in 3D.** A database, a cache, a search index or another cylinder from the shape menu stands as a real round body,
-  and a deployment node as a box. So do those on slates you already have, and it is the same in a presentation, a 3D print and a CAD
-  file. Set the height with the arrows or by chat. In the 3D card, **Shape** makes other notes a **Cylinder** or a **Box**, and
-  **Flat outline** lays them flat again. On a slate that has a real size, files stay as they were until you choose, and
-  **Ready to make?** then says first what changes.
+- **A cylinder is round in 3D.** Database, Search index, Cache, Persistent volume and Data store from the shape menu stand as real round
+  bodies, and Deployment node as a box. So do those on slates you already have, and it is the same in a presentation, a 3D print and a
+  CAD file. A note you put on one lies on its lid, and its name makes room for it. Set the height with the arrows or by chat. In the
+  3D card, **Shape** makes other notes a **Cylinder** or a **Box**, and **Flat outline** lays them flat again. On a slate that has a
+  real size, files stay as they were until you choose, and **Ready to make?** then says first what changes.
 - **Turning a note shows guides.** While you turn one by its rotate button, dashed lines show when it is level, upright or at 45 degrees,
   and when it lines up with another turned note. It holds there for a moment; turn slowly for every degree in between.
 - **Two clicks on the rotate button set a note straight.** Several notes turned together go back together, and one undo brings the turn
-  back. The 0 key does it too.
+  back.
 
 ### Fixed
 
@@ -44,6 +44,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A slate of one or two notes presents in 3D too.** Press **3D** while you present it, as on any other slate. The people who follow
   along and everyone with the published link see it as well.
 - **Publish waits for your last change.** A change that is still being saved when you press Publish is in what you publish.
+- **Copies of a group are a group of their own.** A copied group stayed one with the notes it came from, so moving one moved both. That is
+  so whether you copy it, duplicate it or ask for it by chat. A copy of one note of a group is in no group.
 - **A browser that keeps nothing still opens Slatebox.** With cookies and site data blocked, a slate or the library stopped at
   "This page stopped working". Every page opens and works now, and keeps things for as long as it is open.
 
