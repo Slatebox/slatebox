@@ -249,7 +249,8 @@ test('signed in through the team\'s own sign-on, with a second tab and a phone: 
   const start = await fetch(`${ORIGIN}/sso/start?${new URLSearchParams({ c: owner.connection._id, next: '/', verifier: randomBytes(33).toString('base64url') })}`, { redirect: 'manual' })
   expect(start.headers.get('location')).toContain('/login?sso=no-connection')
   const acs = await fetch(`${ORIGIN}/sso/saml/${owner.connection._id}/acs`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ SAMLResponse: b64('<x/>') }) })
-  expect(acs.headers.get('location') || '').toContain('/login?sso=')
+  expect([acs.status, await acs.text()]).toEqual([404, 'No such connection.'])
+  expect(acs.headers.get('set-cookie')).toBeNull()
   expect(await db.collection('ssoConnections').findOne({ _id: owner.connection._id })).toBeNull()
   const fresh = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })
   const page = await fresh.newPage()
@@ -313,9 +314,6 @@ test('the connection drops right after the delete is sent: the page claims nothi
 
 test('signed in with a password, the connection drops and the server is slow: never "not deleted"; "was deleted" once it is', async ({ browser }) => {
   const owner = await ownerWithSignOn('slow')
-  // a slow deletion: many slates of theirs in the team, each recorded and removed (the team itself goes last)
-  const slates = Array.from({ length: 2500 }, (_, i) => ({ _id: `slow${owner.orgId}${i}`, shareId: `slowshare${owner.orgId}${i}`, userId: owner.person.userId, orgId: owner.orgId, options: { name: `Slow ${i}` }, nodes: [], lines: [] }))
-  await db.collection('slates').insertMany(slates)
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
   // anything this tab ever says, kept across its loads: "not deleted" must never be among it
@@ -337,13 +335,27 @@ test('signed in with a password, the connection drops and the server is slow: ne
   await page.evaluate(([email, password]) => new Promise((done, fail) => window.Meteor.loginWithPassword(email, password, (error) => (error ? fail(error) : done()))), [owner.email, owner.person.password])
   const dialog = await openDeleteWindow(page)
   await dialog.locator('[data-testid="delete-team-typed"]').fill(owner.teamName)
-  armed = true
-  const loadedAgain = page.waitForEvent('load', { timeout: 60000 })
-  await dialog.locator('[data-team-delete-confirm]').click()
-  await expect.poll(() => dropped, { timeout: 15000 }).toBe(true)
-  // signed in again at once (their password session stays), while the server still deletes: else this proves nothing
-  await loadedAgain
-  expect(await db.collection('organizations').countDocuments({ _id: owner.orgId }), 'the team was still there when the page loaded again').toBe(1)
+  // a slow deletion: the team itself goes last, and the server's write to its row waits for as long as this one is open
+  // (Mongo ends an open transaction after 60 s by itself)
+  const hold = mongo.startSession()
+  hold.startTransaction()
+  try {
+    await db.collection('organizations').updateOne({ _id: owner.orgId }, { $set: { heldByWalk: true } }, { session: hold })
+    armed = true
+    const loadedAgain = page.waitForEvent('load', { timeout: 40000 })
+    await dialog.locator('[data-team-delete-confirm]').click()
+    await expect.poll(() => dropped, { timeout: 15000 }).toBe(true)
+    // signed in again at once (their password session stays), while the server still deletes: else this proves nothing
+    await loadedAgain
+    expect(await db.collection('organizations').countDocuments({ _id: owner.orgId }), 'the team was still there when the page loaded again').toBe(1)
+    // the page asks every 3 seconds: for three of those it says nothing of the kind
+    await page.waitForTimeout(10000)
+    expect(await db.collection('organizations').countDocuments({ _id: owner.orgId }), 'the server still waited').toBe(1)
+    expect(await page.evaluate(() => sessionStorage.getItem('walk.sawNotDeleted'))).toBeNull()
+  } finally {
+    await hold.abortTransaction().catch(() => null)
+    await hold.endSession()
+  }
   const deleted = page.getByText(new RegExp(`^${escape(owner.teamName)} was deleted\\.$`))
   await expect(deleted).toBeVisible({ timeout: 90000 })
   expect(await db.collection('organizations').countDocuments({ _id: owner.orgId }), 'gone by then').toBe(0)
@@ -378,12 +390,22 @@ for (const [kind, setUp, words] of [
 }
 
 test('the class link of a class whose team was deleted says so, at 1440 and 390', async ({ browser }) => {
-  const teacher = await registeredUser('walk-teacher')
-  const made = await teacher.call('classes.create', { name: `Walk class ${run}`, namesText: 'Ava Ng\nSam Ortiz', ages: '13+' })
-  expect(made.link).toContain('/c/')
-  const row = await db.collection('rosterClasses').findOne({ _id: made.classId })
-  // the teacher deletes their classes team (nobody else in it yet: the students have no accounts)
-  await db.collection('users').updateOne({ _id: teacher.userId }, { $set: { orgId: row.orgId } })
+  const classOf = async (label, namesText) => {
+    const teacher = await registeredUser(label)
+    const made = await teacher.call('classes.create', { name: `Walk class ${run}`, namesText, ages: '13+' })
+    expect(made.link).toContain('/c/')
+    const row = await db.collection('rosterClasses').findOne({ _id: made.classId })
+    await db.collection('users').updateOne({ _id: teacher.userId }, { $set: { orgId: row.orgId } })
+    return { teacher, made, row }
+  }
+  // a typed name has its account and its place in the team at once: a class with students keeps its team
+  const full = await classOf('walk-teacher-full', 'Ava Ng\nSam Ortiz')
+  const refused = await full.teacher.call('organizations.delete')
+  expect(refused.success).toBe(false)
+  expect(refused.reason).toContain('You still have 2 team members')
+  expect(await db.collection('organizations').countDocuments({ _id: full.row.orgId })).toBe(1)
+  // a class with nobody in it: its team goes
+  const { teacher, made } = await classOf('walk-teacher', '')
   const answer = await teacher.call('organizations.delete')
   expect(answer.success, answer.reason).toBe(true)
   const accounts = await db.collection('users').countDocuments({})
