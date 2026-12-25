@@ -70,7 +70,7 @@ import { shownName } from '../../imports/api/common/person-name.mjs'
 import { heldDirection, heldSteps, keptScenes, liftField, liftedStep, stepFields, turnLifts, withLifts } from '../../imports/api/common/presentation-lift.mjs'
 import { liftAsk } from '../../imports/api/common/lift-ask.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
-import { playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { isBakedDeck, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { applyLift } from '../../imports/ui/components/presentations/liftApply.mjs'
 import { plannedLifts } from '../../imports/ui/components/presentations/liftPlan.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
@@ -97,7 +97,7 @@ const BOARD_PART = /^(?:b\d+:)?(?:(?:lane|card|column|caption|image)-|rules-boar
 
 // A published deck's look, made on the server: its direction checked against the layout its
 // deck was planned for, its style, and the slate copy the player draws. → null without one.
-async function publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON: sent }) {
+async function publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON: sent, viewpoints }) {
   if (!direction || typeof direction !== 'object' || !Array.isArray(direction.steps)) return null
   const { layout: planned } = sanitizeLayout(presentation.presentationData ?? presentationData)
   if (!planned) return null
@@ -108,13 +108,15 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
   const layout = wordless(planned, undrawnOf(saved?.nodes, hidden, [planned])) // (its steps are checked, and filled in, without the words a board hides by now)
   const walk = (nodes) => (nodes || []).forEach((node) => { wanted.push(String(node.nodeId)); walk(node.childrenNodes) })
   walk(layout.nodes)
+  // (a step put in since the talk was planned can show the board, which that layout does not have)
+  if (!sent) for (const { nodeIds } of Array.isArray(viewpoints) ? viewpoints : []) wanted.push(...(nodeIds ?? []).map(String).filter((id) => BOARD_PART.test(id)))
   const idsIn = (copy) => new Set(JSON.parse(copy).nodes.map((node) => String(node.options.id)))
   // Published again as it is (publishAgain): what its own copy never had is not missed now. The layout names a board's lanes and
   // cards, which are no notes of the saved slate: a talk planned before the board came was published without them. One that lost
   // its copy over them (2.71.0) gets it back: with no copy at all, only those are not missed, and none that a step shows (such a
   // talk plays over the slate's drawing, which has the board).
   const own = typeof sent === 'string' && sent === presentation.slateJSON ? idsIn(sent) : null
-  const inStep = new Set([presentation.viewpoints, direction.steps, presentation.deck?.steps].flatMap((steps) => (Array.isArray(steps) ? steps : [])).flatMap((step) => step?.nodeIds ?? []).map(String))
+  const inStep = new Set([viewpoints, presentation.viewpoints, direction.steps, presentation.deck?.steps].flatMap((steps) => (Array.isArray(steps) ? steps : [])).flatMap((step) => step?.nodeIds ?? []).map(String))
   const notMissed = (id) => (own ? !own.has(id) : !sent && BOARD_PART.test(id) && !inStep.has(id))
   const covers = (copy) => {
     if (!copy) return false
@@ -660,7 +662,10 @@ async function publishOnce(user, {
   // here, never taken as sent: the slate copy from the saved slate (only what the player needs),
   // the direction checked against the slate it was planned for (its notes, honest numbers and
   // quotes, safe picture links), and a known style.
-  const look = await publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON })
+  const look = await publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON, viewpoints })
+  // Published without a look, it plays over the drawing just made: a copy of the slate from an earlier publishing would play in its place,
+  // without a board that came since. A style worn on the slate still plays over the copy it was worn with.
+  const dropsCopy = !look && (Boolean(forget) || !isBakedDeck(presentation.deck))
   // A board's deck plays over the slate's drawing dressed in the presenter's style (BasePresent boardDress): the
   // published page wears the same dress. A known style only; a deck with its own look wears that.
   const dress = publishedBoardStyle(boardStyle, look)
@@ -673,7 +678,7 @@ async function publishOnce(user, {
   const up = await SlatePresentations.updateAsync(
     { _id: presentation._id, [SAVE_MARK]: mark },
     {
-      $unset: { imageUrl: '', imageWidth: '', imageHeight: '', ...(dress ? {} : { boardStyle: '' }), ...(forget && !look ? { slateJSON: '' } : {}), ...(kept ? {} : { [HELD_WORDS]: '' }) },
+      $unset: { imageUrl: '', imageWidth: '', imageHeight: '', ...(dress ? {} : { boardStyle: '' }), ...(dropsCopy ? { slateJSON: '' } : {}), ...(kept ? {} : { [HELD_WORDS]: '' }) },
       $set: {
         [SAVE_MARK]: Random.id(),
         isPublished: true,

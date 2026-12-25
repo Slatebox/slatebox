@@ -93,3 +93,28 @@ test('a page that asks is told what visitors get only the beginning of, when it 
     assert.deepEqual([first.options.text.length, first.relationships.associations[0].label], [10_000, 'cold'])
   }
 })
+
+test('a talk published with its look before the board came, a step that shows the board added, published from the presenter: visitors see the drawing just made, not the old copy without the board', async () => {
+  const plain = { creative: { revision: 1, model: { kind: 'workshop', workshop: { ...board('yes'), quiz: undefined, behaviour: { version: 1, rev: 1, rules: [] } } } } }
+  for (const [name, now, baked] of [['a board that can hide a note', held('yes'), false], ['a plain board', plain, false], ['a style worn on the slate', plain, true]]) {
+    meteor.resetDb()
+    await db.users.insertOne({ _id: 'own', orgId: 'A', isOrgOwner: true, teams: [{ orgId: 'A', owner: true, via: 'invite' }], profile: { firstName: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
+    await db.organizations.insertOne({ _id: 'A', name: 'A' })
+    const nodes = [note('intro', 'Your turn', 0, 0), note('two', 'Second', 300, 0)], layoutOf = (all) => JSON.parse(JSON.stringify(slateLayout({ options: {}, nodes: all }).layout))
+    await db.slates.insertOne({ _id: 'plan', shareId: 'planShare', userId: 'own', orgId: 'A', revision: 1, options: { name: 'Plan', isPrivate: true }, nodes })
+    await createPresentationFor({ userId: 'own', shareId: 'planShare' })
+    const steps = [['intro'], ['two']].map((nodeIds, i) => ({ nodeIds, narrative: ['Your turn', 'Second'][i], duration: 3000 })), direction = deckRecord({ layout: layoutOf(nodes), name: 'Plan', style: { id: 'editorial' } }).direction
+    const publish = (more) => page('publish', { slateShareId: 'planShare', version: 1, svg: SVG, rawSVG: '', presentationData: layoutOf(nodes), viewpoints: steps, marks: true, ...more })
+    await publish({ direction, style: { id: 'editorial' } })
+    assert.ok((await visitor()).slateJSON, 'published with its look')
+    // the board comes, its answer in sight; the presenter plays such a slate over its drawing and sends no direction and no copy (PresentSlate)
+    await db.slates.updateOne({ _id: 'plan' }, { $set: { nodes: stored(), ...now } })
+    if (baked) await db.slatePresentations.updateMany({}, { $set: { deck: { version: 5, steps: steps.map((step) => ({ ...step, beats: [], camera: {} })) } } })
+    const fresh = SVG.replace('</svg>', '<g data-node-id="lane-tray"><text>tray</text></g></svg>')
+    await publish({ svg: fresh, presentationData: layoutOf(drawn()), viewpoints: [...steps, { nodeIds: ['lane-tray', 'card-chip'], narrative: 'The board', duration: 3000 }], slateJSON: null, boardStyle: 'editorial' })
+    const seen = await visitor()
+    assert.match(seen.svg, /lane-tray/, name)
+    // (a style worn on the slate plays over the copy it was worn with)
+    assert.equal(Boolean(seen.slateJSON), baked, name)
+  }
+})
