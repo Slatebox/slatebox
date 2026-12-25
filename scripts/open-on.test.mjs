@@ -39,6 +39,7 @@ const STAND_INS = {
   'meteor/meteor': standIn('export const Meteor = { user: () => null }'),
   slateboxjs: standIn('export const Slatebox = { utils: {}, get slate() { return globalThis.openOnTestCanvas } }'),
   './engineMarks': standIn('export const noteEngine = () => {}'),
+  './stickyShape': standIn(''), // registers the sticky note's outline with the engine, which is a stand-in here
   './saveSlate': standIn('export default async () => {}'),
   '../common/models': standIn('export const Organizations = {}, OrganizationSettings = {}'),
   '../common/constants': standIn('export default { methods: {} }'),
