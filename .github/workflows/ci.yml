@@ -179,12 +179,23 @@ jobs:
       # packages (slateboxjs, express, openid-client, node-fetch), and selfhost-reasons renders JSX
       # through scripts/jsx-render.mjs (the app's @babel/core), none of which this job installs;
       # maintainers run the whole group (npm run test:self-host) with the app installed, and the
-      # post-ship full suite runs it. Every other file in the group runs here.
+      # post-ship full suite runs it. Every other file in the group runs here; server-admin-early, which
+      # needs four of the app's packages and nothing else, in a step of its own below.
       - name: Self-host tests
         run: |
           mapfile -t files < <(node -p "require('./package.json').scripts['test:self-host'].split(' ').filter(f => f.endsWith('.test.mjs')).join('\\n')" \
-            | grep -vE '^scripts/(sso|server-admin|license-issuer|selfhost-options|selfhost-reasons)\.test\.mjs$')
+            | grep -vE '^scripts/(sso|server-admin|server-admin-early|license-issuer|selfhost-options|selfhost-reasons)\.test\.mjs$')
           node --test "${files[@]}"
+      # The app's own hook, compiled by its Babel and drawn by its React in jsdom: those four in the versions the app's
+      # lockfile names, put where the app looks for them. After the tests above, which read the tree as it was checked out.
+      - name: Administrators get their page (with the app's React)
+        run: |
+          tools="$RUNNER_TEMP/app-react"
+          mkdir -p "$tools"
+          mapfile -t packages < <(node -p "const { packages } = require('./web/app/package-lock.json'); ['@babel/core', 'jsdom', 'react', 'react-dom'].map(name => name + '@' + packages['node_modules/' + name].version).join('\n')")
+          npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts "${packages[@]}"
+          ln -s "$tools/node_modules" web/app/node_modules
+          node --test scripts/server-admin-early.test.mjs
 
   app-lint:
     name: App lint (changed files)
