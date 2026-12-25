@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { describeEntry } from '../web/app/server/audit/events.mjs'
-import { signInProblem } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { deleteStudentNote, signInProblem } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { JOINING_WORDS } from '../web/app/server/roster/same-after-all.mjs'
 import { ADMIN, DAY, HOUR, feedWorld, has, rosterOf, twelve } from './fixtures/roster/school.mjs'
 
@@ -164,7 +164,7 @@ function atWrite(w, at, then) {
     for (const how of ['insertOne', 'updateOne', 'updateMany', 'deleteOne']) {
       const own = w.stores[name][how]
       real.push([name, how, own])
-      w.stores[name][how] = async (...args) => { writes += 1; if (writes === at) then(); return own.apply(w.stores[name], args) }
+      w.stores[name][how] = async (...args) => { writes += 1; if (writes === at) await then(); return own.apply(w.stores[name], args) }
     }
   }
   return () => { for (const [name, how, own] of real) w.stores[name][how] = own }
@@ -197,7 +197,8 @@ test('the student deleted after an answer stopped, at any write: every account o
 })
 
 test('the student deleted while an answer is under way: the delete waits for it, and takes both accounts', async () => {
-  for (const at of [2, 6, 13, 20, 31]) {
+  let during = 0
+  for (let at = 1, more = true; more; at += 1) {
     const w = await world()
     let removed = null
     let answered = false
@@ -207,9 +208,60 @@ test('the student deleted while an answer is under way: the delete waits for it,
     await w.back()
     answered = true
     restore()
+    more = Boolean(removed)
+    if (!more) break
+    during += 1
     assert.deepEqual(await removed, { deleted: true }, `write ${at}`)
     await gone(w, `write ${at}`)
   }
+  assert.ok(during > 20, `${during} writes`)
+})
+
+test('the claim is lost while an answer stands still, and the student is deleted: the answer finds that, at any write, and leaves nothing', async () => {
+  let overtaken = 0
+  for (let at = 1, more = true; more; at += 1) {
+    const w = await world()
+    let said = null
+    const restore = atWrite(w, at, async () => {
+      // (the first write is before anything is said: two students still)
+      if (!(await w.row()).joining) return
+      await w.stores.connections.updateOne({ _id: w.connectionId }, { $unset: { syncing: '' } })
+      said = await remove(w)
+      await gone(w, `write ${at}: at once`)
+    })
+    let past = false
+    await w.back().then(() => { past = true }, () => {})
+    restore()
+    if (said) {
+      overtaken += 1
+      assert.deepEqual(said, { deleted: true }, `write ${at}`)
+      await gone(w, `write ${at}: once the answer has run out`)
+      assert.equal(await w.stores.slates.countDocuments({ userId: { $in: [w.before, w.now] }, _id: { $nin: ['first', 'second'] } }), 0)
+    }
+    more = at < 2 || Boolean(said) || !past
+  }
+  assert.ok(overtaken > 20, `${overtaken} writes`)
+})
+
+test('whoever deletes reads what goes: one student in the list, both accounts, and the slates in them', async () => {
+  const w = await world()
+  const listed = async () => (await w.service.studentsOf(ADMIN, w.connectionId)).students.filter((s) => s.studentId === 'u2' || s.studentId.startsWith('left:'))
+  // two students, so two lines, and nothing is counted together
+  assert.deepEqual((await listed()).map((s) => [s.studentId === 'u2', s.accounts]).sort(), [[false, undefined], [true, undefined]])
+  const old = (await listed()).find((s) => s.studentId !== 'u2').studentId
+  await w.back()
+  assert.deepEqual((await listed()).map(({ studentId, accounts, slates }) => ({ studentId, accounts, slates })), [{ studentId: 'u2', accounts: 2, slates: 2 }])
+  const closed = (await w.stores.identities.find({ userId: w.now }).toArray())[0].externalId
+  await assert.rejects(w.service.deleteStudent(ADMIN, w.connectionId, old), { code: 'not_found' })
+  await assert.rejects(w.service.deleteStudent(ADMIN, w.connectionId, closed), { code: 'roster_changed' })
+  assert.deepEqual(w.deleted.accounts, [])
+  await remove(w)
+  assert.deepEqual(await listed(), [])
+  assert.equal(deleteStudentNote({ name: 'Ben I.', accounts: 2, slates: 2 }),
+    "Ben I. loses access now. Both Slatebox class accounts they have had are deleted, with the 2 slates and all the answers in them. Certificates they earned are kept. This can't be undone.")
+  assert.match(deleteStudentNote({ name: 'Ben I.', accounts: 3, slates: 1 }), /All 3 .* with the one slate and all/)
+  assert.match(deleteStudentNote({ name: 'Ben I.', accounts: 2 }), /are deleted, with all the answers in them\./)
+  assert.equal(deleteStudentNote({ name: 'Ben I.' }), "Ben I. loses access now, and their Slatebox class account, slates and answers are deleted. Certificates they earned are kept. This can't be undone.")
 })
 
 test('an answer that can never be finished does not keep a student from being deleted, and a delete that stops is finished by the next', async () => {

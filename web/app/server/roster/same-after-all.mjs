@@ -70,9 +70,16 @@ export function createSameAfterAll({ identities, classes, users, joinAccounts, i
     const both = [from, to].filter(Boolean)
     for (const userId of both) await users.updateOne(student(userId), { $set: { 'classroom.joining': row.joining.at } })
     for (const userId of both) await io.endSessions?.(userId)
-    let closed = null
+    const closed = from ? leftRowId({ _id: row._id, userId: from }) : null
+    // the student deleted meanwhile (another server took the claim over while this one stood still): nothing is written for
+    // them any more, and no row says their name
+    const deleted = async () => {
+      if (await identities.findOne({ _id: row._id, tombstone: { $ne: true } }, { projection: { _id: 1 } })) return false
+      await identities.deleteMany({ _id: { $in: [left, closed].filter(Boolean) } })
+      return true
+    }
+    if (await deleted()) return
     if (from) {
-      closed = leftRowId({ _id: row._id, userId: from })
       if (!(await identities.findOne({ _id: closed }))) {
         await identities.insertOne({
           _id: closed, connectionId: connection._id, source: row.source, districtId: row.districtId, externalId: LEFT + closed, role: 'student', first: row.first, last: row.last,
@@ -86,12 +93,13 @@ export function createSameAfterAll({ identities, classes, users, joinAccounts, i
           if (await projectStands(one)) await seatPeople(connection, one, { students: { add: [], remove: [row.externalId] } })
         }
       }
+      if (await deleted()) return
       await endKeptShares(connection, [LEFT + closed])
       if (work) await joinAccounts.join(from, to, { seen })
     }
     // the row has the account from before, which opens nothing yet (joining), and that has their places
     await seatAfter(connection, row.externalId, async () => {
-      await identities.updateOne({ _id: row._id, userId: from }, {
+      await identities.updateOne({ _id: row._id, userId: from, tombstone: { $ne: true } }, {
         $set: { userId: to, createdByRoster: true, moving: true, ...(claimedAt && { claimedAt }) }, $unset: { newAccountId: '', sharesIn: '', placesWait: '', cardStopped: '' },
       })
       await users.updateOne(student(to), {
@@ -100,11 +108,13 @@ export function createSameAfterAll({ identities, classes, users, joinAccounts, i
       })
       return { modifiedCount: (await identities.findOne({ _id: row._id }, { projection: { userId: 1 } }))?.userId === to ? 1 : 0 }
     })
+    if (await deleted()) return
     if (from) {
       // once more: what was being saved as the sessions ended
       const { courses } = work ? await joinAccounts.join(from, to, { seen }) : { courses: [] }
       await identities.updateOne({ _id: closed }, { $set: { moving: true, 'joined.courses': courses } })
     }
+    if (await deleted()) return
     await identities.deleteOne({ _id: left })
     await settleAccounts(connection)
     await settleTeams(connection._id, { only: both, byHand: true })
@@ -142,6 +152,16 @@ export function createSameAfterAll({ identities, classes, users, joinAccounts, i
     return (await identities.find({ connectionId: connection._id, externalId: { $gte: LEFT, $lt: 'left;' }, role: 'student' }).toArray()).filter((one) => one.joined?.row === row._id && one.userId)
   }
 
+  /** The other accounts of these students, closed or still being put together with theirs. → Map(row id → [account id]) */
+  async function others(connection, rows) {
+    const out = new Map(rows.filter((row) => row.joining).map((row) => [row._id, [row.joining.from, row.joining.to].filter((userId) => userId && userId !== row.userId)]))
+    const ids = new Set(rows.map((row) => row._id))
+    for (const one of await identities.find({ connectionId: connection._id, externalId: { $gte: LEFT, $lt: 'left;' }, role: 'student' }).toArray()) {
+      if (one.userId && ids.has(one.joined?.row)) out.set(one.joined.row, [...new Set([...(out.get(one.joined.row) || []), one.userId])])
+    }
+    return out
+  }
+
   /** Before the closed one is deleted: what was saved in it after it closed goes along too. */
   async function lastLook(left) {
     if (!left.joined || !left.userId || !(await users.findOne({ _id: left.joined.to, 'classroom.deletingAt': { $exists: false } }, { projection: { _id: 1 } }))) return
@@ -151,5 +171,5 @@ export function createSameAfterAll({ identities, classes, users, joinAccounts, i
   /** For many at once: what is there to move, read once for them all (join-accounts.mjs). */
   const lookOnce = (list) => joinAccounts.lookOnce(list.map(({ row }) => row.userId).filter(Boolean))
 
-  return { open, kept, take, finishAll, underWay, alsoTheirs, lastLook, lookOnce }
+  return { open, kept, take, finishAll, underWay, alsoTheirs, others, lastLook, lookOnce }
 }

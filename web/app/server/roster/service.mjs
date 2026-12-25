@@ -1949,14 +1949,24 @@ export function createRosterService({ stores, io }) {
       .map((row) => ({ row, name: studentName(row) }))
       .filter(({ name }) => name.toLowerCase().includes(wanted))
     const own = await ownRows(named.map(({ row }) => row))
+    // (an account that is another one's now goes with it: the student is listed once)
+    const under = new Set(named.map(({ row }) => row.joining?.left).filter(Boolean))
     const found = named
-      .filter(({ row }) => !own.has(row._id))
+      .filter(({ row }) => !own.has(row._id) && !row.joined && !under.has(row._id))
       .sort((a, b) => a.name.localeCompare(b.name) || String(a.row.externalId).localeCompare(String(b.row.externalId)))
     const shown = found.slice(0, STUDENTS_SHOWN)
     const list = shown.length ? await classes.find({ connectionId: connection._id, studentIds: { $in: shown.map(({ row }) => row.externalId) } }).toArray() : []
+    // what goes with a student who has two accounts, said before they are deleted
+    const others = await afterAll.others(connection, shown.map(({ row }) => row))
+    const goes = new Map()
+    for (const { row } of shown) {
+      const ids = [row.userId, ...(others.get(row._id) || [])].filter(Boolean)
+      if (ids.length > 1) goes.set(row._id, { accounts: ids.length, slates: await slates.countDocuments({ userId: { $in: ids } }) })
+    }
     return {
       total: found.length,
       students: shown.map(({ row, name }) => ({
+        ...goes.get(row._id),
         studentId: row.externalId, name, grade: row.grade || null, archived: Boolean(row.archivedAt),
         classes: list.filter((cls) => !cls.archivedAt && (cls.studentIds || []).includes(row.externalId)).map((cls) => cls.name).sort(),
       })),
@@ -1976,6 +1986,8 @@ export function createRosterService({ stores, io }) {
     // pressed twice, or a list read before: nothing is left to do, and the activity log already says it
     if (row.tombstone) return { deleted: false, alreadyDeleted: true }
     if (await keepsAccount(row)) refuse(409, 'account_kept', ACCOUNT_KEPT)
+    // the account from before, in a list read before it was given back: it goes with its student, under their name now
+    if (row.joined || await identities.findOne({ connectionId: connection._id, 'joining.left': row._id })) refuse(409, 'roster_changed', 'The list has changed since. Read it again.')
     for (const cls of await classes.find({ connectionId: connection._id, studentIds: externalId }).toArray()) {
       await classes.updateOne({ _id: cls._id }, { $set: { studentIds: (cls.studentIds || []).filter((id) => id !== externalId) } })
       if (cls.projectId && row.userId) {
