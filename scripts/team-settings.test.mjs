@@ -110,13 +110,19 @@ test('the page keeps the same server paths and checks, and links the pages it do
   assert.match(page, /AuthManager\.userHasClaim\(userId, \[CONSTANTS\.claims\.admin\._id\]\)/)
   // delete: the organization path, and the page leaves only when the server says it is done
   assert.match(page, /Meteor\.applyAsync\(CONSTANTS\.methods\.organizations\.delete, \[\], \{ noRetry: true \}\)/)
-  assert.ok(/out\?\.success/.test(page) && page.indexOf('out?.success') < page.indexOf("window.location.href = '/'"))
+  assert.equal(page.split('window.location.href').length, 2, 'one way off the page')
+  assert.match(page, /const out = await deleteTeam\(\{[\s\S]*?\n {8}go: \(\) => \{ window\.location\.href = '\/' \},\n/)
+  // (what deleteTeam does with each answer: team-delete-answer.test.mjs)
+  const leaves = app('imports/ui/components/teams/delete-team.mjs')
+  assert.equal(leaves.split(/\bgo\(\)/).length, 2, 'and one place that takes it')
+  assert.match(leaves, /if \(!out\?\.success\) \{\n {4}forget\(\)\n {4}if \(letGo\(\)\) reload\(\)\n {4}return out\n {2}\}/)
   assert.match(page, /const ready = confirmsName\(typed, teamName\)/)
   assert.match(page, /if \(busy \|\| !ready\) return/)
   // what was removed and what stays, said on the next page
-  assert.match(page, /if \(out\.reason\) sayAfterReload\(window\.sessionStorage, out\.reason\)\n(?: {8}\/\/[^\n]*\n {8}if \(out\.signedOut\) await new Promise\(\(resolve\) => \{ Meteor\.logout\(\(\) => resolve\(\)\) \}\)\n)? {8}window\.location\.href = '\/'/)
+  assert.match(page, /say: \(words\) => sayAfterReload\(window\.sessionStorage, words\)/)
   // signed in with the deleted team's own sign-on: the page signs out before the next one says how to sign in
-  assert.match(page, /if \(out\.signedOut\) await new Promise\(\(resolve\) => \{ Meteor\.logout/)
+  assert.match(page, /signOut: \(\) => new Promise\(\(resolve\) => \{ Meteor\.logout\(\(\) => resolve\(\)\) \}\)/)
+  assert.match(leaves, /\n {2}if \(out\.reason\) say\(out\.reason\)\n {2}if \(out\.signedOut\) await signOut\(\)\n {2}go\(\)\n/)
   // and the server never removes the account here: every delete is the team only (deleteTeamOnly), also when an older
   // open page said the account would go too
   const orgs = app('server/methods/organizations.js')
