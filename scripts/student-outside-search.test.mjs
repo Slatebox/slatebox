@@ -7,7 +7,7 @@ import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import CONSTANTS from '../web/app/imports/api/common/constants.js'
 import { STUDENT_LOCKS, isStudentAnywhere } from '../web/app/imports/api/common/classroom.mjs'
-import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS, SCHOOL_ACCOUNT_ICONS_WORDS, STUDENT_PICTURE_WORDS, UNASKED_CLASS_WORDS, UNASKED_ICONS_NO_SLATE_WORDS, UNASKED_MAKING_UNSURE_WORDS, UNASKED_NO_SLATE_WORDS, UNASKED_UNSURE_WORDS } from '../web/app/server/classroom/outside-search.mjs'
+import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS, SCHOOL_ACCOUNT_ICONS_WORDS, STUDENT_PICTURE_WORDS, DECK_SLATE_GONE_WORDS, UNASKED_CLASS_WORDS, UNASKED_ICONS_NO_SLATE_WORDS, UNASKED_MAKING_UNSURE_WORDS, UNASKED_NO_SLATE_WORDS, UNASKED_UNSURE_WORDS } from '../web/app/server/classroom/outside-search.mjs'
 import { createShapeService } from '../web/app/server/shapes/shape-service.mjs'
 import { world as courseWorld } from './public-builder-fixture.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
@@ -325,7 +325,7 @@ test('with the design studio on, no student has a searched picture on any slate;
 const save = (slateId, revision, userId, kind = 'person') => db.slateEvents.insertOne({ _id: `${slateId}:${revision}`, slateId, revision, actor: { kind, userId } })
 const IN_CLASS = ['in-class', 'in-class-folder', 'in-class-team', 'students-own', 'assigned', 'named', 'biology', 'invited-to-class']
 
-test('a search nobody typed: none on a class\'s slate, none where a student ever edited, none where it cannot be told', async () => {
+test('a search nobody typed: none on a class\'s slate, none where a student ever edited, none where it cannot be told', async (t) => {
   const why = (shareId, userId = 'tess') => agentPicturesRefusal({ userId, shareId })
   for (const shareId of IN_CLASS) { assert.equal(await why(shareId), UNASKED_CLASS_WORDS, shareId); assert.equal(await agentIconsRefusal({ userId: 'tess', shareId }), CLASS_SLATE_WORDS, shareId) }
   assert.equal(await why('not-saved-yet'), null, 'in the app: nobody but whoever asks has written on it')
@@ -358,9 +358,16 @@ test('a search nobody typed: none on a class\'s slate, none where a student ever
     assert.equal(reads, 3)
     await save('s6', 3, 'sam')
     assert.equal(await why('plain'), UNASKED_CLASS_WORDS); assert.equal(reads, 4)
+    // a row of an earlier save that came after a later one's is seen a minute later at the latest
+    await db.slateEvents.deleteMany({ 'actor.userId': 'sam' }); await save('s6', 5, 'tess'); await db.slates.updateOne({ _id: 's6' }, { $set: { revision: 5 } })
+    assert.equal(await why('plain'), null)
+    await save('s6', 4, 'sam'); assert.equal(await why('plain'), null)
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 60_001 })
+    assert.equal(await why('plain'), UNASKED_CLASS_WORDS)
+    t.mock.timers.reset()
     // the log does not answer: none
     db.slateEvents.distinct = async () => { throw new Error('not now') }
-    await db.slates.updateOne({ _id: 's6' }, { $set: { revision: 4 } })
+    await db.slates.updateOne({ _id: 's6' }, { $set: { revision: 6 } })
     assert.equal(await quiet(() => why('plain')), UNASKED_UNSURE_WORDS)
     assert.deepEqual(await quiet(() => classCopyMark({ slateId: 's6' })), { classCopy: true }, 'and a copy is marked')
   } finally { db.slateEvents.distinct = distinct }
@@ -388,6 +395,10 @@ test('the agent draws a teacher\'s class slate with built-in shapes, and asks no
     await assert.rejects(meteor.call('presentations.update', teacher, { presentationId: `d-${shareId}`, picture: { slot: 0, action: 'next' } }), refused(UNASKED_CLASS_WORDS))
     none(shareId)
   }
+  // a presentation whose slate is gone, or in the trash: nobody can tell any more whose words are on it
+  await db.slatePresentations.insertOne({ _id: 'd-gone', userId: 'tess', slateShareId: 'gone', version: 1, viewpoints: [], direction })
+  await assert.rejects(meteor.call('presentations.update', teacher, { presentationId: 'd-gone', picture: { slot: 0, action: 'next' } }), refused(DECK_SLATE_GONE_WORDS))
+  none('its slate is gone')
   // the boxes a teacher types in
   assert.equal((await quiet(() => meteor.call('images.search', teacher, { query: 'volcano', shareId: 'in-class' }))).items.length, 1)
   await quiet(() => meteor.call('nounProject.get', teacher, { query: 'volcano', limit: 5, page: 1, disableIconPackSearch: true, shareId: 'in-class' }))

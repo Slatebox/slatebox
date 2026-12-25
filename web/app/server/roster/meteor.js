@@ -13,6 +13,7 @@ import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { WebApp } from 'meteor/webapp'
 import CONSTANTS from '../../imports/api/common/constants'
+import { slateWithoutServerFields } from '../../imports/api/common/presentation-private.mjs'
 import { Messages, Organizations, Permissions, ProjectAccess, Projects, SlateSnapshots, Slates } from '../../imports/api/common/models'
 import { createTrustedUser } from '../common/accounts'
 import { verificationMailAvailable } from '../instance/meteor'
@@ -133,11 +134,11 @@ const deleteAccount = createStudentRemoval({
   stopSignIn: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'classroom.deletingAt': new Date(), 'services.resume.loginTokens': [] } }),
 })
 
-/** Copy forward (rosters.copyForward): one slate copied into the new term's class, as the teacher's, through the save core. */
+/** Copy forward (rosters.copyForward): one slate copied into the new term's class, as the teacher's, through the save core. What the server keeps on the source (whose it was held for) stays there. */
 async function copySlate({ source, owner, projectId, orgId }) {
   const shareId = await generateSlateShareId()
   const id = Random.id()
-  const row = { ...copyDocument(source, { id, shareId, user: owner, now: Date.now(), placement: { projectId, orgId } }), ...(await classCopyMark({ slateId: source._id })) }
+  const row = { ...copyDocument(slateWithoutServerFields(source), { id, shareId, user: owner, now: Date.now(), placement: { projectId, orgId } }), ...(await classCopyMark({ slateId: source._id })) }
   await slateSaveCore.create({ row, actor: { kind: 'person', userId: owner._id }, source: 'copy' })
   return { slateId: id, shareId }
 }

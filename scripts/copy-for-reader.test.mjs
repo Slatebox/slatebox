@@ -196,7 +196,7 @@ test('a copy of a class slate says so for the server alone, and so does a copy o
   assert.deepEqual(await classCopyMark({ shareId: 'nowhere' }), {})
   // the new term's copy (rosters.copyForward) is made the same way
   const forward = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
-  assert.match(forward, /const row = \{ \.\.\.copyDocument\(source, [^\n]*, \.\.\.\(await classCopyMark\(\{ slateId: source\._id \}\)\) \}\n\s*await slateSaveCore\.create\(\{ row,/)
+  assert.match(forward, /const row = \{ \.\.\.copyDocument\(slateWithoutServerFields\(source\), [^\n]*, \.\.\.\(await classCopyMark\(\{ slateId: source\._id \}\)\) \}\n\s*await slateSaveCore\.create\(\{ row,/)
 })
 
 test('a library item made from a class slate marks every copy of it, also once that slate is gone; another item does not', async () => {

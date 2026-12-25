@@ -1641,7 +1641,7 @@ async function updateOnce({
   // picture for the same reason (a search, counted like any).
   let pictured = null
   if (picture) {
-    if (picture.action === 'next') await refuseAgentPictures({ userId: user._id, shareId: existingPresentation.slateShareId })
+    if (picture.action === 'next') await refuseAgentPictures({ userId: user._id, shareId: existingPresentation.slateShareId, deck: true })
     const change = () => pictureChange(existingPresentation, picture, {
       search: (query, page) => (found[`${page} ${query}`] ??= searchPictures({ query, limit: openPicturesForDecks() ? 10 : 5, page, filter: LICENCE_FILTER, strict: true, careful: true })),
       copy: (link, item) => (found[link] ??= copyPicture(link, user._id, item)),
