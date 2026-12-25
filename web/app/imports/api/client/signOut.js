@@ -8,6 +8,7 @@ import { askIfGone, deviceSlates, deviceUserId, endSession, forgetDevice, forget
 import { bringOwed, owedTokens } from './guest-handover'
 import { forgetGuestsHere } from '../common/guest-owed.mjs'
 import { forgetPlace } from '../common/signin-place.mjs'
+import { TOGETHER_PATH } from '../common/together.mjs'
 import { forgetHeard } from '../common/workshop-notice.mjs'
 import { CONVERSATIONS_GO, forgetAtSessionEnd, forgetWordsHere, hasConversations } from '../common/clear-browser-storage.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
@@ -25,6 +26,8 @@ let asking = false
 let quiet = false
 let staying = false
 let memberId = null
+// their two accounts are being put together: the server ends this session next (together.mjs)
+let together = false
 
 // Signing out deletes what this browser keeps, changes that are not saved yet too (docs/offline.md). So while there are
 // any they are saved first, and when that does not work within a few seconds the person is asked.
@@ -176,7 +179,8 @@ export function useMayStartGuest() {
 Meteor.startup(() => {
   // Who is signed in here: a member is remembered, so that a session ending later is known to be theirs.
   Tracker.autorun(() => {
-    const user = Meteor.user({ fields: { isAnonymous: 1 } })
+    const user = Meteor.user({ fields: { isAnonymous: 1, 'classroom.joining': 1 } })
+    if (user) together = Boolean(user.classroom?.joining)
     if (!user || typeof user.isAnonymous !== 'boolean') return
     if (user.isAnonymous) { memberId = null; forgetMember(storage()) } else { memberId = user._id; rememberMember(storage(), user._id) }
   })
@@ -207,7 +211,7 @@ Meteor.startup(() => {
     // (and when that account is gone, deleted or being deleted, what waits here for it goes too: askIfGone)
     if (next.clear) { clearSession(storage()); endSession(); askIfGone(id) }
     if (next.mark) markSignedOut(storage())
-    if (next.go) { leaving = true; leave(next.go) }
+    if (next.go) { leaving = true; leave(together && next.go === SIGN_IN_PATH ? TOGETHER_PATH : next.go) }
   })
   // A signed-out page the browser kept and brought back with Back: start again from the sign-in page.
   window.addEventListener('pageshow', (event) => {

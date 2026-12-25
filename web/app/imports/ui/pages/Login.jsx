@@ -27,6 +27,7 @@ import PasskeySignIn from '../passkeys/PasskeySignIn'
 import SocialSignIn from '../social/SocialSignIn'
 import SchoolSignInButtons from '../classes/SchoolSignInButtons'
 import { focusOnLoad } from '../passkeys/passkey-request.mjs'
+import { togetherWelcome } from '../../api/common/together.mjs'
 import BusinessWall, { useBusinessWall } from '../components/teams/BusinessWall'
 
 // The button pressed, while the server answers: the same ring at its edge as on the page the server paints (auth-shell.mjs).
@@ -74,7 +75,7 @@ export default function Login() {
   // Claude" (the app's own name, from the request), instead of a plain welcome.
   const connecting = useConnectingApp(query.get('oauth'))
   const invited = query.get('to') === 'invitations' ? INVITED_WELCOME : greeting
-  const welcome = connecting ? connectLoginWelcome(connecting) : invited
+  const welcome = togetherWelcome(query) || (connecting ? connectLoginWelcome(connecting) : invited)
   const sso = useSso()
   // No field takes focus on load on a touch device: a focused webauthn field raised iOS's passkey
   // sheet uninvited in the app's sign-in sheet (passkeys/passkey-request.mjs).

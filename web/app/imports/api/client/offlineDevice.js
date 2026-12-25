@@ -301,9 +301,11 @@ export function sweepCopies() {
   if (sweeping || !hasIndexedDB()) return
   sweeping = true
   // a guest, or an account not loaded yet (no isAnonymous field), is no sign that someone else uses this computer
-  const sweep = () => {
+  const sweep = async () => {
     sweeping = false
     const user = Meteor.user()
+    // a student whose two accounts became one (together.mjs): what waits here from the other is theirs, and comes along first
+    for (const before of user?.classroom?.had || []) if (user._id === deviceUserId()) await deviceSlates.handOver(before, user._id).catch(() => {}) // eslint-disable-line no-restricted-syntax, no-await-in-loop
     // (written by a tab that was closed before it could look again)
     allWhoLeft().forEach(userId => { deviceSlates.forgetPerson(userId).catch(() => {}); forgetOwedTo(window.localStorage, userId) })
     deviceSlates.keepOnlyFor(deviceUserId(), { member: user?.isAnonymous === false && Meteor.userId() === deviceUserId() }).catch(() => {})

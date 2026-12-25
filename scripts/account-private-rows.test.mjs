@@ -49,6 +49,7 @@ const OWN = {
   voiceSessions: (u) => ({ userId: u, state: 'ended' }),
   videoHelpGuideLikes: (u) => ({ userId: u, videoId: 'v1' }),
   ltiFirstLaunches: (u) => ({ userId: u, at: new Date(0) }),
+  rosterKeptCourses: (u) => ({ userId: u, to: 'another', key: 'lib:tides', rows: {} }),
 }
 const BY_ID = ['projectViewPrefs', 'agentFirstActions']
 // theirs, and still there for others: never removed (a list where there is more than one kind)

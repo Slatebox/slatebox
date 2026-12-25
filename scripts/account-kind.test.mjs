@@ -27,7 +27,8 @@ test('an account is a member only when its guest flag says false', () => {
 test('the server sends the guest flag with the signed-in account on every page', () => {
   // Restated (Slatebox Classes, 2026-12-03): and a student account's flag, so no pay or upgrade prompt is drawn for it.
   // Restated (2026-12-25): and since when the school is asked whose the account is, for the question on a student's page (still-you.test.mjs).
-  assert.deepEqual({ ...SESSION_USER_FIELDS }, { isAnonymous: 1, 'classroom.student': 1, 'classroom.askSince': 1 })
+  // and whether two accounts of a student are being put together, and which other one was theirs (together.test.mjs).
+  assert.deepEqual({ ...SESSION_USER_FIELDS }, { isAnonymous: 1, 'classroom.student': 1, 'classroom.askSince': 1, 'classroom.joining': 1, 'classroom.had': 1 })
   const publications = app('server/publications.js')
   // A universal publication (null name: every connection has it, and a login waits for it).
   assert.match(publications, /Meteor\.publish\(null, function sessionAccountFlag\(\) \{\n  if \(!this\.userId\) return this\.ready\(\)\n  return Meteor\.users\.find\(\{ _id: this\.userId \}, \{ fields: \{ \.\.\.SESSION_USER_FIELDS \} \}\)/)

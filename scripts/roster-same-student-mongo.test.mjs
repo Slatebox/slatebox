@@ -56,6 +56,46 @@ for (const away of [false, true]) {
   })
 }
 
+test('on MongoDB: said to be new, and the same student after all: one account with the work of both', { skip }, async () => {
+  const db = mongo.client.db(`roster_after_${randomUUID().slice(0, 8)}`)
+  await db.collection('identities').createIndex({ connectionId: 1, externalId: 1 }, { unique: true })
+  try {
+    const w = await feedWorld({ collection: (name) => db.collection(name) })
+    const bio = await w.stores.classes.findOne({ externalId: 'k-bio-3' })
+    const teacher = as(bio.teacherUserId)
+    const row = () => w.stores.identities.findOne({ externalId: 'u2' })
+    const card = async () => (await w.service.cards(teacher, bio._id, { studentIds: ['u2'] })).cards.find((one) => one.studentId === 'u2')
+    const open = async (one) => (await w.service.signInWithCard(parse(one.link))).userId
+    const made = async (userId, item, steps) => {
+      await w.stores.collection('learnProgress').insertOne({ _id: `lib:${item}:${userId}`, projectId: `lib:${item}`, userId, learner: `user:${userId}`, steps: Object.fromEntries(Array.from({ length: steps }, (_, i) => [`s${i}`, { doneAt: new Date(w.at()) }])) })
+      await w.stores.collection('learnResponses').insertOne({ _id: `lib:${item}:${userId}:q1`, enrollmentId: `lib:${item}:${userId}`, itemId: item, userId, answer: steps })
+    }
+    const before = await open(await card())
+    await w.stores.slates.insertOne({ _id: 'first', userId: before, projectId: bio.projectId, options: {} })
+    await made(before, 'tides', 1)
+    await w.sync(named('Ben', 'Ito'))
+    await w.service.sameStudent(teacher, bio._id, 'u2', false)
+    const printed = await card()
+    const now = await open(printed)
+    await w.stores.slates.insertOne({ _id: 'second', userId: now, projectId: bio.projectId, options: {} })
+    await made(now, 'tides', 3)
+    await made(now, 'maps', 1)
+    // two presses at once, by the teacher and by whoever oversees the roster
+    await Promise.all([w.service.sameAfterAll(teacher, bio._id, 'u2'), w.service.sameAfterAll(ADMIN, bio._id, 'u2')])
+    assert.equal(await open(printed), before)
+    assert.equal((await row()).joining, undefined)
+    for (const _id of ['first', 'second']) { const slate = await w.stores.slates.findOne({ _id }); assert.deepEqual([slate.userId, slate.projectId], [before, bio.projectId], _id) }
+    const answers = (await w.stores.collection('learnResponses').find({ userId: before }).toArray()).map((one) => [one._id, one.enrollmentId, one.answer]).sort()
+    assert.deepEqual(answers, [[`lib:maps:${before}:q1`, `lib:maps:${before}`, 1], [`lib:tides:${before}:q1`, `lib:tides:${before}`, 3]])
+    assert.equal(await w.stores.collection('learnProgress').countDocuments({ userId: now }), 0)
+    const [kept] = await w.stores.collection('rosterKeptCourses').find({ both: true }).toArray()
+    assert.deepEqual([kept.userId, kept.kept, kept.rows.learnResponses[0].answer], [now, 'now', 1])
+    assert.equal(w.audit.filter(({ details }) => details?.mode === 'undone').length, 1)
+  } finally {
+    await db.dropDatabase()
+  }
+})
+
 /** A class of 12 on a database of its own (fixtures twelve), each with a name of their own and a card. */
 async function withClass(run) {
   const db = mongo.client.db(`roster_many_${randomUUID().slice(0, 8)}`)

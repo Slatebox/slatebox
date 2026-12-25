@@ -47,6 +47,7 @@ import { isInstanceAdmin } from '../permissions'
 import { createRosterService } from './service.mjs'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
+import { JOINING, JOINING_WORDS } from './same-after-all.mjs'
 import { DELETING_WORDS, createStudentRemoval } from './student-removal.mjs'
 import { markTouchedBy } from './student-marks-meteor'
 import { readOneRosterZip } from './oneroster-csv.mjs'
@@ -78,6 +79,7 @@ const rosterFetch = createPublicFetch({ maxBytes: 16 * 1024 * 1024, timeoutMs: 3
 const log = (line) => console.log(`roster: ${line}`)
 
 const stores = {
+  collection,
   users: Meteor.users.rawCollection(),
   organizations: Organizations.rawCollection(),
   permissions: Permissions.rawCollection(),
@@ -286,6 +288,8 @@ Accounts.validateLoginAttempt((attempt) => {
   if (attempt.user?.classroom?.student && attempt.user.classroom.archivedAt) throw new Meteor.Error(403, 'Your school has ended your Slatebox class account.')
   // a student whose account is being deleted (student-removal.mjs stopSignIn)
   if (attempt.user?.classroom?.deletingAt) throw new Meteor.Error(403, DELETING_WORDS)
+  // two accounts of theirs are being put together (same-after-all.mjs)
+  if (attempt.user?.classroom?.joining) throw new Meteor.Error(JOINING, JOINING_WORDS)
   // a roster's holder keeps classes for a teacher still to come: nobody signs in as it (service.mjs holderAccount)
   if (attempt.user?.rosterHolder) throw new Meteor.Error(403, 'This account is not for signing in.')
   return attempt.allowed
@@ -295,12 +299,13 @@ Accounts.validateLoginAttempt((attempt) => {
 // app): every one of them goes through Accounts._insertLoginToken
 const isHolderAccount = async (userId) => typeof userId === 'string' && (userId.startsWith('rosterholder-') ||
   Boolean((await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { rosterHolder: 1 } }))?.rosterHolder))
-const isBeingDeleted = async (userId) => typeof userId === 'string' &&
-  Boolean((await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { 'classroom.deletingAt': 1 } }))?.classroom?.deletingAt)
+const closedNow = async (userId) => (typeof userId === 'string' ? (await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { 'classroom.deletingAt': 1, 'classroom.joining': 1 } }))?.classroom : null) || {}
 const insertLoginToken = Accounts._insertLoginToken.bind(Accounts)
 Accounts._insertLoginToken = async (userId, stamped, query) => {
   if (await isHolderAccount(userId)) throw new Meteor.Error(403, 'This account is not for signing in.')
-  if (await isBeingDeleted(userId)) throw new Meteor.Error(403, DELETING_WORDS)
+  const closed = await closedNow(userId)
+  if (closed.deletingAt) throw new Meteor.Error(403, DELETING_WORDS)
+  if (closed.joining) throw new Meteor.Error(JOINING, JOINING_WORDS)
   return insertLoginToken(userId, stamped, query)
 }
 
@@ -422,6 +427,16 @@ Meteor.methods({
   async 'classes.sameStudent'(classId, studentId, same) {
     if (typeof classId !== 'string' || typeof studentId !== 'string' || typeof same !== 'boolean') throw new Meteor.Error('invalid-request', 'Name a student.')
     return rosters.sameStudent(await signedIn(this.userId), classId, studentId, same).catch(notDone)
+  },
+  /** ... or that one said to be new is the same student after all: they get the account from before back. The app's page only. */
+  async 'classes.sameAfterAll'(classId, studentId) {
+    if (typeof classId !== 'string' || typeof studentId !== 'string') throw new Meteor.Error('invalid-request', 'Name a student.')
+    return rosters.sameAfterAll(await signedIn(this.userId), classId, studentId).catch(notDone)
+  },
+  /** The same from whoever oversees the roster, of the names shown. The app's page only. */
+  async 'rosters.sameAfterAll'(connectionId, key) {
+    if (typeof connectionId !== 'string' || typeof key !== 'string') throw new Meteor.Error('invalid-request', 'Name a school connection.')
+    return rosters.sameAfterAllOf(await signedIn(this.userId), connectionId, key).catch(notDone)
   },
   /** The person closes the line on the Classes page about a class that went to another teacher. */
   async 'classes.closeMoved'(classId) {

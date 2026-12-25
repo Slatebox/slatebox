@@ -1,6 +1,6 @@
 // An in-memory stand-in for the MongoDB driver collections server/roster uses: findOne,
 // find().toArray(), insertOne (a repeated _id answers code 11000), updateOne and updateMany ($set,
-// $unset, $push and $addToSet with $each, $pull, $inc; upsert), deleteOne, deleteMany, countDocuments. Selectors:
+// $unset, $setOnInsert, $push and $addToSet with $each, $pull, $inc; upsert), deleteOne, deleteMany, countDocuments. Selectors:
 // equality on dotted paths (through arrays), null matching a missing field, $in, $nin, $ne, $exists,
 // $gt, $lt, $elemMatch, and top-level $or and $and. A $set path may use the positional $ ('emails.$.verified').
 
@@ -129,7 +129,7 @@ export function memoryCollection(seed = []) {
       if (!doc) {
         if (!upsert) return { matchedCount: 0, modifiedCount: 0 }
         const fresh = Object.fromEntries(Object.entries(selector).filter(([k, v]) => !k.startsWith('$') && !isOperator(v)))
-        apply(fresh, update)
+        apply(fresh, { ...update, $set: { ...update.$setOnInsert, ...update.$set } })
         rows.set(fresh._id, fresh)
         return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1 }
       }

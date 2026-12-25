@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { ACCOUNT_DATA, DECLARED_ELSEWHERE } from '../web/app/server/account-data/register.mjs'
 import { PRIVATE_BY_RULE, PRIVATE_ROWS } from '../web/app/server/account-data/private-rows.mjs'
 import { INTEGRATION_ROWS, NAMED_ROWS } from '../web/app/server/integrations/account-removal.mjs'
+import { COMES_ALONG, COURSE_ROWS } from '../web/app/server/roster/join-accounts.mjs'
 import { purgeSelectors } from '../web/app/server/trash/core.mjs'
 import { ALL_INDEXES } from '../web/app/server/indexes/all.mjs'
 import { PERSON, collectionsIn, namesIn, writesOfPeople } from './collection-reader.mjs'
@@ -57,6 +58,11 @@ const WORKED_OUT = {
   ], () => [...INTEGRATION_ROWS, ...NAMED_ROWS].map(([name]) => name).concat(listIn('web/app/server/integrations/account-removal.mjs', 'SUGGESTIONS'))],
   // what an account can own, looked at before one nobody used is deleted
   'web/app/server/teams/unused-account.mjs': [['collection(name'], () => Object.keys(OWNED)],
+  // what goes along when two accounts of a student become one
+  'web/app/server/roster/join-accounts.mjs': [[
+    'await collection(name', 'const done = await collection(name', 'const drop = async (rows) => { for (const name of COURSE_ROWS) for (const row of rows[name] || []) await collection(name',
+    'const rows = await collection(name', 'for (const row of await collection(name', 'if (_id !== row._id) await collection(name',
+  ], () => [...Object.keys(COMES_ALONG), ...COURSE_ROWS]],
   // whatever names a file (the whole database's own list), and declared indexes, by the name in each
   'web/app/server/common/file-keys.mjs': [['return collection(name'], passes],
   'web/app/server/indexes/ensure.mjs': [['present.set(name, await collection(name', 'await collection(spec.collection', 'await collection(spec.collection'], () => ALL_INDEXES.map(([name]) => name)],

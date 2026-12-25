@@ -31,6 +31,8 @@ export const PRIVATE_ROWS = Object.freeze([
   // name and address (userId: the slate's owner), and a profile read from their LinkedIn page
   ['archivedSlates', (userId) => ({ userId }), FILES],
   ['userPersonalities', (userId) => ({ userId })],
+  // what a course held in this account when another of the same student's had more of it (roster/join-accounts.mjs)
+  ['rosterKeptCourses', (userId) => ({ userId })],
   // the _id a first launch agreed on (lti/first-account.mjs): the next account of that person gets another
   ['ltiFirstLaunches', (userId) => ({ userId })],
 ])

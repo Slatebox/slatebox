@@ -1,6 +1,8 @@
 // Slatebox Classes in the browser: the words and small rules the Classes page, the class link page
 // and the sign-in buttons share. Pure, so scripts/roster-ui.test.mjs reads them without a browser.
 
+import { JOINING_WORDS } from '../../api/common/together.mjs'
+
 export const VERIFIER_KEY = 'slatebox.school.verifier'
 // a school sign-in is waiting to be linked in this browser: only a note to ask (the link itself is in a cookie the
 // server alone reads). In localStorage, because the emailed sign-in link opens another tab.
@@ -59,6 +61,8 @@ export const SIGNIN_PROBLEMS = Object.freeze({
   ask_teacher: 'Ask your teacher for help. They need to check your name on their Classes page before you can sign in.',
   // (staff: service.mjs ASK_ADMIN)
   ask_admin: 'Ask your school\'s admin for help. They need to check your name on their Classes page in Slatebox before you can sign in.',
+  // (server/roster/same-after-all.mjs)
+  putting_together: JOINING_WORDS,
   link_account: 'Sign in with your school address once, with the link we email you. Then open Classes and link your school.',
   code_used: 'This sign-in was already used. Open Slatebox from your school portal again.',
   classlink_no_roster_id: 'Your ClassLink account is not linked to your school roster yet. Ask your school\'s ClassLink admin to sync it, then try again.',
@@ -296,6 +300,30 @@ export function deletingNote(deleting, dayOf = dayText) {
     ...namesOf(deleting),
   }
 }
+/**
+ * A student, or many of one answer, said to be new while it can still be taken back ({ on, people: [{ now, was }] }): the
+ * line, and the question before they get the account from before. on: none when nothing deletes it.
+ */
+export function saidNewNote({ on = null, people = [] }, dayOf = dayText) {
+  const [{ now, was } = {}] = people
+  const one = people.length === 1
+  const shares = 'Slates other people shared with them outside the class don\'t come back.'
+  return {
+    text: one
+      ? `${now} is here as a new student. ${was}'s ${on ? `work is deleted after ${dayOf(on)}` : 'account is kept'}.`
+      : `${people.length} students are here as new students.${on ? ` The work from before is deleted after ${dayOf(on)}.` : ''}`,
+    action: one ? 'They are the same student' : 'They are the same students',
+    title: one ? `Is ${now} the same student as ${was}?` : `Are these ${people.length} the same students?`,
+    sure: one
+      ? `${now} gets ${was}'s account and work. Only do this if they are the same student. ${shares}`
+      : `Each gets the account and work from before. Only do this if every one is the same student. ${shares}`,
+    names: one ? [] : people.map((person) => `${person.now} gets ${person.was}'s account`),
+  }
+}
+export const JOINING_NOTE = (now) => `${now}'s account is being put back together. They can sign in again in a minute.`
+/** Courses a student had answered in both accounts: which answers they have now ({ on, courses: [{ title, kept }] }). */
+export const bothTookNote = (now, { on, courses = [] }, dayOf = dayText) =>
+  `${now} had answered ${courses.length === 1 ? 'a course' : `${courses.length} courses`} in both accounts. We kept the answers with more done: ${courses.map(({ title, kept }) => `"${title}" from the ${kept === 'before' ? 'first' : 'new'} account`).join(', ')}. The other answers are deleted after ${dayOf(on)}.`
 /** After Put them back: the students whose class nothing here says. '' when everyone has their place. */
 export const unplacedNote = (names = []) => (names.length ? `${howMany(names.length, 'student', 'students')} can sign in again, but Slatebox does not know which class they were in: ${names.slice(0, 20).join(', ')}${names.length > 20 ? ` and ${names.length - 20} more` : ''}. They have their places again as soon as your roster lists them.` : '')
 /** ... and those whose class is known from their work alone, who may have been in others. */

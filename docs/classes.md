@@ -61,7 +61,7 @@ A class that had students and would have none waits too, whatever the numbers, u
 
 **A roster that never comes whole:** when a list ends early or is missing at every sync, nobody is removed, and the roster card says so and since when.
 
-**An ID belongs to one person:** never give one student's ID to another, also not after the first one left. When a sync brings an ID with another name, that student can't sign in until their teacher says whether it is the same student; when many names change at once, whoever oversees the roster says it once for all of them, and until then sign-in cards printed before the change still work.
+**An ID belongs to one person:** never give one student's ID to another, also not after the first one left. When a sync brings an ID with another name, that student can't sign in until their teacher says whether it is the same student; when many names change at once, whoever oversees the roster says it once for all of them, and until then sign-in cards printed before the change still work. Someone answered "new student" by mistake? Until the earlier work is deleted, the class's card and the roster card say so, and **They are the same student** gives the student the earlier account back, with what they made since. If they had answered a course in both, the answers with more done stay.
 
 **Coming back:** someone the roster lists again has their place, their role and their work in the class as before.
 

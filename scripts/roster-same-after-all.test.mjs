@@ -1,0 +1,230 @@
+// "They are the same student", said after somebody answered "a new student" (server/roster/same-after-all.mjs): the student has
+// the account from before again, with what they made in the new one, which closes. Until then nobody signs in to either.
+// Run: node --import ./scripts/one-engine.mjs --test scripts/roster-same-after-all.test.mjs
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { describeEntry } from '../web/app/server/audit/events.mjs'
+import { signInProblem } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { JOINING_WORDS } from '../web/app/server/roster/same-after-all.mjs'
+import { ADMIN, DAY, HOUR, feedWorld, has, rosterOf, twelve } from './fixtures/roster/school.mjs'
+
+const as = (userId) => ({ kind: 'person', userId })
+const parse = (link) => { const [, cardId, secret] = /\/c\/card\/([^#]+)#s=(.+)$/.exec(link); return { cardId, secret } }
+function named(first, last) {
+  const roster = rosterOf()
+  roster.users = roster.users.map((u) => (u.externalId === 'u2' ? { ...u, first, last } : u))
+  return roster
+}
+
+/** u2 made a slate, came back with another name, was said to be new, and made another one in the account they got. */
+async function world({ used = true } = {}) {
+  const w = await feedWorld()
+  const bio = await w.stores.classes.findOne({ externalId: 'k-bio-3' })
+  Object.assign(w, { bioId: bio._id, teacher: bio.teacherUserId, project: bio.projectId })
+  w.row = () => w.stores.identities.findOne({ externalId: 'u2' })
+  w.account = (userId) => w.stores.users.findOne({ _id: userId })
+  w.card = async () => (await w.service.cards(as(w.teacher), w.bioId, { studentIds: ['u2'] })).cards.find((one) => one.studentId === 'u2')
+  w.open = async (card) => (await w.service.signInWithCard(parse(card.link))).userId
+  w.line = async () => (await w.service.listClasses(as(w.teacher))).classes.find((c) => c.classId === w.bioId).students.find((s) => s.studentId === 'u2')
+  w.back = () => w.service.sameAfterAll(as(w.teacher), w.bioId, 'u2')
+  w.before = (await w.row()).userId
+  assert.equal(await w.open(await w.card()), w.before)
+  await w.stores.slates.insertOne({ _id: 'first', userId: w.before, projectId: w.project })
+  await w.sync(named('Ben', 'Ito'))
+  await w.service.sameStudent(as(w.teacher), w.bioId, 'u2', false)
+  w.now = (await w.row()).userId
+  assert.notEqual(w.now, w.before)
+  w.printed = await w.card()
+  if (used) {
+    assert.equal(await w.open(w.printed), w.now)
+    await w.stores.slates.insertOne({ _id: 'second', userId: w.now, projectId: w.project })
+  }
+  w.ended = []
+  w.io.endSessions = async (userId) => { w.ended.push(userId) }
+  return w
+}
+/** The student has the account from before, with everything, under the name they have now; the new one is closed. */
+async function together(w, more = '') {
+  const row = await w.row()
+  assert.equal(row.userId, w.before, more)
+  assert.equal(row.joining, undefined, more)
+  assert.equal(await has(w, 'k-bio-3', 'u2'), 'viewer', more)
+  const [before, now] = [await w.account(w.before), await w.account(w.now)]
+  assert.deepEqual([before.profile.firstName, before.profile.lastName], [row.first, row.last], more)
+  assert.deepEqual([before.classroom.archivedAt, before.classroom.joining, now.classroom.joining], [undefined, undefined, undefined], more)
+  assert.ok(now.classroom.archivedAt, more)
+  assert.deepEqual(before.classroom.had, [w.now], more)
+  for (const _id of ['first', 'second']) {
+    const slate = await w.stores.slates.findOne({ _id })
+    assert.deepEqual([_id, slate.userId, slate.projectId, slate.leftFrom], [_id, w.before, w.project, undefined], more)
+  }
+  assert.equal(await w.stores.projectAccess.countDocuments({ userId: w.now }), 0, more)
+  assert.equal(await w.stores.identities.countDocuments({ userId: w.before }), 1, more)
+  assert.equal(await w.stores.identities.countDocuments({ userId: w.now }), 1, more)
+}
+
+test('the same student after all: the account from before, with the work of both', async () => {
+  const w = await world()
+  const { saidNew } = await w.line()
+  assert.ok(saidNew.was)
+  assert.equal(new Date(saidNew.on).valueOf(), w.at() + 30 * DAY)
+  await w.back()
+  await together(w)
+  assert.ok(w.ended.includes(w.before) && w.ended.includes(w.now), 'every session of both ended')
+  assert.equal(await w.open(w.printed), w.before, 'the card they have opens it')
+  assert.equal((await w.line()).saidNew, undefined)
+  const entry = w.audit.at(-1)
+  assert.deepEqual([entry.action, entry.details], ['class.studentConfirmed', { count: 1, mode: 'undone' }])
+  await w.back()
+  assert.equal(w.audit.at(-1), entry, 'a second press does nothing')
+  // the closed one goes after its 30 days, the other stays
+  for (let i = 0; i < 34; i += 1) { await w.sync(named('Ben', 'Ito'), { after: DAY }); await w.service.sweep() }
+  assert.deepEqual(w.deleted.accounts, [w.now])
+  await w.open(w.printed)
+})
+
+test('while the two are put together neither opens, and what a stopped server left is finished by the next try', async () => {
+  const w = await world()
+  const own = w.stores.slates.updateMany
+  w.stores.slates.updateMany = async (filter, change) => {
+    if (filter.userId === w.now && change.$set?.userId) throw new Error('stopped')
+    return own.call(w.stores.slates, filter, change)
+  }
+  await assert.rejects(w.back(), /stopped/)
+  for (const userId of [w.before, w.now]) assert.ok((await w.account(userId)).classroom.joining)
+  assert.equal((await w.line()).joining, true)
+  assert.equal(signInProblem('putting_together'), JOINING_WORDS)
+  await assert.rejects(w.open(w.printed), { code: 'putting_together', message: JOINING_WORDS })
+  // however long it waits, neither is deleted
+  w.tick(40 * DAY)
+  await w.service.sweep()
+  assert.deepEqual(w.deleted.accounts, [])
+  w.stores.slates.updateMany = own
+  await assert.rejects(w.open(w.printed), { code: 'putting_together' })
+  assert.equal(await w.open(w.printed), w.before)
+  await together(w)
+})
+
+test('at every moment while it is under way, a sign-in is asked to come back', async () => {
+  const w = await world()
+  let tried = 0
+  let asking = false
+  for (const name of ['identities', 'classes', 'projectAccess', 'users', 'slates']) {
+    for (const how of ['insertOne', 'updateOne', 'updateMany', 'deleteOne']) {
+      const own = w.stores[name][how]
+      w.stores[name][how] = async (...args) => {
+        if (!asking && (await w.row()).joining) {
+          asking = true
+          tried += 1
+          await assert.rejects(w.open(w.printed), { code: 'putting_together' }, `${name}.${how}`)
+          const { source, districtId } = await w.row()
+          await assert.rejects(w.service.signInRostered({ source, districtId, externalId: 'u2', types: ['student'] }), { code: 'putting_together' }, `${name}.${how}`)
+          asking = false
+        }
+        return own.apply(w.stores[name], args)
+      }
+    }
+  }
+  await w.back()
+  assert.ok(tried > 15, `${tried} moments`)
+  await together(w)
+})
+
+test('stopped at any write: nobody signs in between, and it ends the same', async () => {
+  let done = false
+  for (let stop = 1; !done; stop += 1) {
+    const w = await world()
+    let writes = 0
+    const real = {}
+    for (const name of ['identities', 'classes', 'projectAccess', 'users', 'slates']) {
+      for (const how of ['insertOne', 'updateOne', 'updateMany', 'deleteOne']) {
+        const own = w.stores[name][how]
+        real[`${name}.${how}`] = own
+        w.stores[name][how] = async (...args) => { writes += 1; if (writes === stop) throw new Error('stopped'); return own.apply(w.stores[name], args) }
+      }
+    }
+    done = await w.back().then(() => true, () => false)
+    for (const [key, own] of Object.entries(real)) { const [name, how] = key.split('.'); w.stores[name][how] = own }
+    const between = await w.row()
+    if (between.joining) await assert.rejects(w.service.signInWithCard(parse(w.printed.link)), { code: 'putting_together' }, `write ${stop}`)
+    await w.stores.connections.updateOne({ _id: w.connectionId }, { $unset: { syncing: '' } })
+    await w.sync(named('Ben', 'Ito'))
+    if ((await w.line()).saidNew) await w.back()
+    await w.sync(named('Ben', 'Ito'))
+    await together(w, `write ${stop}`)
+  }
+})
+
+test('a course answered in both: the teacher reads which one stayed, until the other is deleted', async () => {
+  const w = await world()
+  await w.stores.collection('libraryItems').insertOne({ _id: 'tides', title: 'How tides work' })
+  for (const [userId, steps] of [[w.before, 2], [w.now, 1]]) {
+    await w.stores.collection('learnProgress').insertOne({ _id: `lib:tides:${userId}`, projectId: 'lib:tides', userId, learner: `user:${userId}`, steps: Object.fromEntries(Array.from({ length: steps }, (_, i) => [`s${i}`, { doneAt: new Date(w.at()) }])) })
+  }
+  await w.back()
+  const { bothTook } = await w.line()
+  assert.deepEqual(bothTook.courses, [{ title: 'How tides work', kept: 'before' }])
+  assert.equal(new Date(bothTook.on).valueOf(), w.at() + 30 * DAY)
+  assert.equal(Object.keys((await w.stores.collection('learnProgress').findOne({ userId: w.before })).steps).length, 2)
+})
+
+test('who may say it, and until when', async () => {
+  const w = await world()
+  const other = (await w.stores.classes.find({}).toArray()).map((c) => c.teacherUserId).find((id) => id && id !== w.teacher)
+  if (other) await assert.rejects(w.service.sameAfterAll(as(other), w.bioId, 'u2'), { code: 'not_found' })
+  await assert.rejects(w.service.sameAfterAll(as(w.now), w.bioId, 'u2'))
+  await assert.rejects(w.service.sameAfterAll(as(w.teacher), w.bioId, 'nobody'), { code: 'not_found' })
+  // the student's own list says nothing of it
+  assert.ok(!JSON.stringify(await w.service.listClasses(as(w.now))).includes('saidNew'))
+  // whoever oversees the roster has it too, and it is not also among those who left
+  const view = (await w.service.status(ADMIN)).connections[0]
+  assert.deepEqual(view.saidNew.map(({ people }) => people.length), [1])
+  assert.equal(view.deleting, undefined)
+  // an account being deleted does not come back
+  await w.stores.users.updateOne({ _id: w.before }, { $set: { 'classroom.deletingAt': new Date(w.at()) } })
+  assert.equal((await w.line()).saidNew, undefined)
+  await w.back()
+  assert.equal((await w.row()).userId, w.now)
+  await w.stores.users.updateOne({ _id: w.before }, { $unset: { 'classroom.deletingAt': '' } })
+  w.tick(31 * DAY)
+  assert.equal((await w.line()).saidNew, undefined)
+})
+
+test('a new account nobody used gives way, and one that was never made leaves nothing', async () => {
+  const w = await world({ used: false })
+  await w.back()
+  assert.equal((await w.row()).userId, w.before)
+  assert.equal(await w.open(w.printed), w.before)
+  assert.ok((await w.account(w.now)).classroom.archivedAt)
+})
+
+test('many at once: one press is about the names it shows, and no more', async () => {
+  const w = await feedWorld({ first: twelve(0) })
+  const rows = async () => (await w.stores.identities.find({ role: 'student', archivedAt: null }).toArray()).filter((row) => /^b\d+$/.test(row.externalId))
+  const before = new Map((await rows()).map((row) => [row.externalId, row.userId]))
+  await w.stores.identities.updateMany({ role: 'student' }, { $set: { claimedAt: new Date(w.at()) } })
+  await w.sync(twelve(12))
+  const { renumbered } = (await w.service.status(ADMIN)).connections[0]
+  const answered = await w.service.confirmRenamed(ADMIN, w.connectionId, renumbered.key, false)
+  const [group] = answered.saidNew
+  assert.equal(answered.saidNew.length, 1)
+  assert.equal(group.people.length, renumbered.people)
+  assert.ok(group.people.every(({ now, was }) => now && was && now !== was))
+  // one of them taken back alone: the list shown before is no answer any more
+  const cls = await w.stores.classes.findOne({ studentIds: 'b0' })
+  await w.service.sameAfterAll(ADMIN, cls._id, 'b0')
+  await assert.rejects(w.service.sameAfterAllOf(ADMIN, w.connectionId, group.key), { code: 'roster_changed' })
+  const [left] = (await w.service.status(ADMIN)).connections[0].saidNew
+  assert.equal(left.people.length, group.people.length - 1)
+  const done = await w.service.sameAfterAllOf(ADMIN, w.connectionId, left.key)
+  assert.equal(done.saidNew, undefined)
+  for (const row of await rows()) assert.equal(row.userId, before.get(row.externalId), row.externalId)
+  assert.deepEqual(w.audit.at(-1).details, { count: left.people.length, mode: 'undone' })
+  await assert.rejects(w.service.sameAfterAllOf(as('nobody'), w.connectionId, left.key))
+})
+
+test('the log says it in words', () => {
+  for (const [action, count, says] of [['class.studentConfirmed', 1, /the same student after all/], ['roster.studentsConfirmed', 12, /12 students of Room 4 are the same students after all/]]) {
+    assert.match(describeEntry({ action, target: { type: 'project', name: 'Room 4' }, details: { count, mode: 'undone' } }), says)
+  }
+})

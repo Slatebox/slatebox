@@ -50,6 +50,9 @@ export async function feedWorld({ first = rosterOf(), start = Date.parse('2026-0
   let clock = start
   let ids = 0
   const stores = Object.fromEntries(['users', 'organizations', 'permissions', 'projects', 'projectAccess', 'slates', 'connections', 'identities', 'classes', 'runs', 'held', 'slateTrash', 'slateAccess', 'presentations', 'slateEvents', 'comments'].map((name) => [name, collection(name)]))
+  // any other collection by its name, as the database gives it; the ones above by theirs
+  const named = { slates: stores.slates, projects: stores.projects, slateTrash: stores.slateTrash, slateAccess: stores.slateAccess, slatePresentations: stores.presentations, comments: stores.comments }
+  stores.collection = (name) => (named[name] ||= collection(name))
   const deleted = { accounts: [], projects: [] }
   const audit = []
   const logged = []

@@ -22,4 +22,4 @@ export const isMember = (user) => Boolean(user) && user.isAnonymous === false
 // account is, and stays there when a page's own subscription to the account stops. A student
 // account's flag (Slatebox Classes) comes the same way: no pay, upgrade or Slatebox Live prompt
 // is ever drawn for it, not even for a moment before a page's own subscription is ready.
-export const SESSION_USER_FIELDS = Object.freeze({ isAnonymous: 1, 'classroom.student': 1, 'classroom.askSince': 1 })
+export const SESSION_USER_FIELDS = Object.freeze({ isAnonymous: 1, 'classroom.student': 1, 'classroom.askSince': 1, 'classroom.joining': 1, 'classroom.had': 1 })
