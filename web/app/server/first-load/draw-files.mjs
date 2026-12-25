@@ -1,7 +1,7 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
   'page': '/draw-link/page.e1a88115e8.js',
-  'layout': '/draw-link/layout.92b1614566.js',
+  'layout': '/draw-link/layout.2631b4cbae.js',
   'code': '/draw-link/code.a8802747fb.js',
 })
 /** Each source and a hash of it: the check (scripts/draw-page.mjs) compares them. */
@@ -12,7 +12,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/client/draw-page/layout.entry.mjs': 'c1ec605818ab',
   'imports/api/client/draw-page/page.entry.mjs': '0cbac50d6264',
   'imports/api/client/draw-page/paint.mjs': '1f16b9c56d20',
-  'imports/api/client/draw-page/picture.mjs': '290087cd2264',
+  'imports/api/client/draw-page/picture.mjs': '206af86b86fd',
   'imports/api/client/draw-page/wrap-words.mjs': 'ff6afee70627',
   'imports/api/common/architecture-look.mjs': '7af4be250e58',
   'imports/api/common/architecture/geometry.mjs': 'e9a0a09c17d6',
@@ -29,7 +29,8 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/draw-link/look.mjs': 'c4c8f8dfa794',
   'imports/api/common/draw-link/marks.mjs': 'b2762dba3c14',
   'imports/api/common/draw-link/read.mjs': '3e3e946cf1e9',
-  'imports/api/common/draw-link/slate.mjs': '601dd66dee52',
+  'imports/api/common/draw-link/slate.mjs': 'adf2e850757f',
+  'imports/api/common/drawn-line.mjs': '6464786b8571',
   'imports/api/common/drill-mark.mjs': '78b3d9f0b07a',
   'imports/api/common/growth-on.mjs': 'b674a08b0a18',
   'imports/api/common/growth.mjs': '070abf18901a',
@@ -41,7 +42,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/mermaid/kinds.mjs': '9cca5a85ea10',
   'imports/api/common/mermaid/layout.mjs': '12defe8a01d4',
   'imports/api/common/mermaid/parse.mjs': '93c47b06850f',
-  'imports/api/common/mermaid/plan.mjs': '25d635432512',
+  'imports/api/common/mermaid/plan.mjs': 'ed04d4fd385a',
   'imports/api/common/mermaid/sync.mjs': '93e1e52390fa',
   'imports/api/common/mermaid/text-scan.mjs': '34afe45233bb',
   'imports/api/common/mermaid/text.mjs': '1f37cf671ff1',
@@ -50,6 +51,8 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/page-mode.mjs': '89942ec1b438',
   'imports/api/common/privacy-signal.mjs': '55a584685b74',
   'imports/api/common/shape-packs.mjs': '0471b13a79a6',
+  'imports/api/common/sticky-plan.mjs': 'ca440d1d7574',
+  'imports/api/common/sticky-shape.mjs': 'c6e96f33d897',
   'imports/api/common/vendor-icons/index.mjs': '4c7925a806e4',
   'imports/api/common/vendor-icons/info.mjs': '18292ec6e05d',
   'imports/api/common/vendor-icons/legend.mjs': 'e45b7257cc2f',
