@@ -34,6 +34,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **Undo takes back your own step only.** When a teammate or an agent changed something just before or while you pressed Undo, their
+  change could go with yours, or come back on one page and not on another. Undo and Redo now leave what others did in place.
 - **The dots around a note go away while it turns.** They stayed behind until the note was let go. They now come back beside it when it
   rests, also after a resize.
 - **A published presentation shows your notes as you made them.** Gradients, shadows, glows and lines in a size or color of their own

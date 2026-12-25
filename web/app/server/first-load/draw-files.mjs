@@ -61,4 +61,4 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/ui/common/canvasTheme.mjs': '3bc58a3e5f5c',
 })
 /** A hash of the part of the engine they hold. */
-export const DRAW_ENGINE = '111b1a8a9f0d'
+export const DRAW_ENGINE = 'a70bcf28c71e'
