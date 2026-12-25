@@ -172,7 +172,7 @@ test('only a teacher of the class answers, and once', async () => {
   await w.answer(true)
   assert.equal((await w.row()).userId, userId)
   assert.equal(await w.stores.identities.countDocuments({ userId: w.before }), 1)
-  assert.equal(w.audit.filter((entry) => entry.action === 'class.studentConfirmed').length, 1)
+  assert.deepEqual(w.audit.filter((entry) => entry.action === 'class.studentConfirmed').map(({ details }) => details), [{ count: 1, mode: 'new' }])
 })
 
 test('an answer that stops at any write is given again, and ends the same', async () => {
@@ -484,6 +484,7 @@ test('the same students, with new names', async () => {
   await assert.rejects(w.service.confirmRenamed(as(w.teacher), w.connectionId, key, true), { code: 'not_found' })
   await assert.rejects(w.service.confirmRenamed(ADMIN, w.connectionId, 'another', true), { code: 'roster_changed' })
   assert.equal((await w.service.confirmRenamed(ADMIN, w.connectionId, key, true)).renumbered, undefined)
+  assert.deepEqual(w.audit.filter((entry) => entry.action === 'roster.studentsConfirmed').map(({ details }) => details), [{ count: 12, mode: 'same' }])
   assert.equal(await w.open(w.old), w.ada)
   assert.equal((await w.account(w.ada)).profile.firstName, 'Bo')
   await w.sync(twelve(12))

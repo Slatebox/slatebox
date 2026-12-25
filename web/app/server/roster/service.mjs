@@ -149,6 +149,8 @@ export function createRosterService({ stores, io }) {
   const heldSlatesNow = () => createHeldSlates({ slates, slateTrash: stores.slateTrash || null, slateAccess: stores.slateAccess || null, presentations: stores.presentations || null, projects, events: stores.slateEvents || null, comments: stores.comments || null, users, now: () => at() })
   const now = () => (io.now ? io.now() : Date.now())
   const at = () => new Date(now())
+  // what somebody answered about a person who came with another name, as the log keeps it (server/audit/events.mjs)
+  const answerMode = (same) => (same ? 'same' : 'new')
   const record = async (entry) => {
     try {
       await io.audit?.(entry)
@@ -2506,7 +2508,7 @@ export function createRosterService({ stores, io }) {
         // (that it is a new person, whoever it is about may say too: it only closes)
         if (same && identity.userId === principal.userId) refuse(403, 'not_yours', NOT_YOURS)
         await (same ? keepStaff(connection, identity) : newStaff(connection, identity))
-        await record({ action: 'roster.staffConfirmed', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count: 1, same } })
+        await record({ action: 'roster.staffConfirmed', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count: 1, mode: answerMode(same) } })
       }
       const now = await connections.findOne({ _id: connection._id })
       return { ...connectionView(now, null), ...(await namesView(now, principal.userId)) }
@@ -2575,7 +2577,7 @@ export function createRosterService({ stores, io }) {
         await (staff ? newStaff : newStudent)(connection, await identities.findOne({ _id: row._id }))
       }
       await settleAccounts(connection)
-      await record({ action: staff ? 'roster.staffConfirmed' : 'roster.studentsConfirmed', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count: rows.length, same } })
+      await record({ action: staff ? 'roster.staffConfirmed' : 'roster.studentsConfirmed', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { count: rows.length, mode: answerMode(same) } })
       const now = await connections.findOne({ _id: connection._id })
       return { ...connectionView(now, null), ...(await namesView(now, principal.userId)) }
     })
@@ -2594,7 +2596,7 @@ export function createRosterService({ stores, io }) {
       // answered already, by a co-teacher or in another tab
       if (!identity?.wasNamed || identity.archivedAt || identity.tombstone) return
       await (same ? keepStudent(current, identity) : newStudent(current, identity))
-      await record({ action: 'class.studentConfirmed', orgId: row.orgId, actor: { kind: 'person', userId: principal.userId }, target: { type: 'project', id: row.projectId, name: row.name }, details: { count: 1, same } })
+      await record({ action: 'class.studentConfirmed', orgId: row.orgId, actor: { kind: 'person', userId: principal.userId }, target: { type: 'project', id: row.projectId, name: row.name }, details: { count: 1, mode: answerMode(same) } })
     }, { waitMs: SIGN_IN_WAIT_MS })
     // the class itself only for who teaches it
     return (await classOf(principal, classId).catch(() => null)) ? classView(row._id, principal.userId) : null

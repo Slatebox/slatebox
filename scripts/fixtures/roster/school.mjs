@@ -1,5 +1,6 @@
 // The sample school (oneroster-sample.mjs) on a OneRoster feed, for the tests that change what the feed answers
 // (scripts/roster-safety.test.mjs): server/roster's service on in-memory stores, connected and synced once.
+import { buildEntry } from '../../../web/app/server/audit/events.mjs'
 import { createRosterService } from '../../../web/app/server/roster/service.mjs'
 import { readOneRosterZip } from '../../../web/app/server/roster/oneroster-csv.mjs'
 import { memoryCollection } from './memory-store.mjs'
@@ -56,7 +57,8 @@ export async function feedWorld({ first = rosterOf(), start = Date.parse('2026-0
   const io = {
     newId: () => `id${(ids += 1)}`,
     now: () => clock,
-    audit: async (entry) => audit.push(entry),
+    // what the log itself would refuse is no entry here either
+    audit: async (entry) => { buildEntry({ scope: 'server', via: 'app', at: clock, ...entry }); audit.push(entry) },
     log: (line) => logged.push(line),
     adminClaim: 'admin-claim',
     codeKey: 'test-code-key',

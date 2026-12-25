@@ -7,6 +7,7 @@
 // sweep; and nothing a roster must never carry is written anywhere.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { createRosterService, ATTESTATION_TEXT, PAST_TERM_REFUSAL, PAST_TERM_JOIN_REFUSAL, SCHOOL_ADMIN_REFUSAL } from '../web/app/server/roster/service.mjs'
 import { hashOf } from '../web/app/server/roster/class-codes.mjs'
 import { classesAddStudents, rostersConnectOneRoster, rostersImportCsv } from '../web/app/server/actions/rosters.mjs'
@@ -33,7 +34,8 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
   const io = {
     newId: () => `id${(ids += 1)}`,
     now: () => clock,
-    audit: async (entry) => audit.push(entry),
+    // what the log itself would refuse is no entry here either
+    audit: async (entry) => { buildEntry({ scope: 'server', via: 'app', at: clock, ...entry }); audit.push(entry) },
     adminClaim: 'admin-claim',
     codeKey: 'test-code-key',
     origin: () => 'https://app.example.test',

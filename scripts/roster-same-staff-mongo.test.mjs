@@ -332,12 +332,15 @@ for (const same of [true, false]) {
     assert.equal(await w.portal('adm'), 'ask_admin')
     // one of the admins it is about may answer for all but themselves: nobody else might be left to
     await w.service.confirmRenamed(as(adm), w.connectionId, view.staffRenumbered.key, same)
+    const logged = () => w.audit.filter((entry) => entry.action === 'roster.staffConfirmed').map(({ details }) => details)
+    assert.deepEqual(logged(), [{ count: 8, mode: same ? 'same' : 'new' }])
     assert.equal((await w.view()).staffRenumbered, undefined)
     assert.equal((await w.row('t2')).first, 'Yan')
     if (same) {
       assert.deepEqual([await w.portal('t2'), await w.portal('adm')], [t2, 'link_account'])
       assert.deepEqual((await w.view(adm)).staffAsks.map((one) => [one.staffId, one.own]), [['adm', true]])
       await w.same('adm', true)
+      assert.deepEqual(logged()[1], { count: 1, mode: 'same' })
       assert.equal(await w.portal('adm'), adm)
     }
     else {
