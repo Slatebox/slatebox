@@ -79,6 +79,60 @@ test('stopped part way, then tried again: the refund and the end of Business hap
   assert.ok(await db.users.findOne({ _id: 'olga' }))
 })
 
+test('stopped between the last two writes, the account out of the team and the team itself: the owner\'s next try finishes it', async (t) => {
+  // as Mongo does: what a transaction wrote is gone when it fails (the stand-in's only runs its work)
+  const client = meteor.MongoInternals.defaultRemoteCollectionDriver().mongo.client
+  const { withSession } = client
+  client.withSession = async (work) => {
+    const before = [await db.users.find({}).toArray(), await db.organizations.find({}).toArray()].map((rows) => structuredClone(rows))
+    try { return await work({ withTransaction: (run) => run() }) } catch (error) {
+      for (const [name, rows] of [['users', before[0]], ['organizations', before[1]]]) { await db[name].deleteMany({}); if (rows.length) await db[name].insertMany(rows) }
+      throw error
+    }
+  }
+  // whichever of the two comes second fails, once
+  const { users, organizations } = db
+  const real = { updateOne: users.updateOne, deleteOne: organizations.deleteOne, deleteMany: organizations.deleteMany }
+  let ended = 0, stopped = false
+  const second = () => { ended += 1; if (ended === 2) { stopped = true; throw new Error('the server stopped') } }
+  users.updateOne = async function (query, change, ...rest) { if (JSON.stringify(change).includes('isOrgOwner')) second(); return real.updateOne.call(this, query, change, ...rest) }
+  organizations.deleteOne = async function (...args) { second(); return real.deleteOne.apply(this, args) }
+  organizations.deleteMany = async function (...args) { second(); return real.deleteMany.apply(this, args) }
+  const back = () => { client.withSession = withSession; users.updateOne = real.updateOne; organizations.deleteOne = real.deleteOne; organizations.deleteMany = real.deleteMany }
+  t.after(back)
+  await assert.rejects(meteor.call('organizations.delete', as('olga')))
+  assert.equal(stopped, true, 'it stopped between the two')
+  const olga = await db.users.findOne({ _id: 'olga' })
+  assert.deepEqual([olga.orgId, olga.isOrgOwner, Boolean(await db.organizations.findOne({ _id: 'T' }))], ['T', true, true], 'never a team that nobody owns any more')
+  back()
+  assert.equal((await meteor.call('organizations.delete', as('olga'))).success, true)
+  assert.deepEqual([await db.organizations.findOne({ _id: 'T' }), (await db.users.findOne({ _id: 'olga' })).orgId], [null, undefined])
+})
+
+test('while another write holds the team, the last step is run again after a pause: nothing twice, and it ends', async (t) => {
+  const client = meteor.MongoInternals.defaultRemoteCollectionDriver().mongo.client
+  const { withSession } = client
+  const starts = [], given = []
+  // as Mongo's driver does: a write conflict runs the work again, in the same session
+  client.withSession = async (work) => {
+    const session = { async withTransaction(run) { for (;;) { try { return await run() } catch (error) { if (error.message !== 'WriteConflict') throw error } } } }
+    return work(session)
+  }
+  const { deleteOne } = db.organizations
+  db.organizations.deleteOne = async function (query, options) {
+    starts.push(Date.now()); given.push(Boolean(options?.session))
+    if (starts.length <= 4) throw new Error('WriteConflict')
+    return deleteOne.call(this, query, options)
+  }
+  t.after(() => { client.withSession = withSession; db.organizations.deleteOne = deleteOne })
+  assert.equal((await meteor.call('organizations.delete', as('olga'))).success, true)
+  assert.deepEqual(given, [true, true, true, true, true], 'five tries, each in the transaction')
+  assert.ok(starts[4] - starts[0] >= 300, `a pause that grows, not a spin (${starts[4] - starts[0]} ms)`)
+  const olga = await db.users.findOne({ _id: 'olga' })
+  assert.deepEqual([await db.organizations.findOne({ _id: 'T' }), olga.orgId, olga.teams], [null, undefined, []])
+  assert.deepEqual(paid, [['org:T', 1500]], 'the balance went back once')
+})
+
 test('the account goes only by its own Delete account in Profile, which works once the team is gone', async () => {
   assert.equal(await meteor.call('users.delete', as('olga')), false, 'never while in a team')
   await meteor.call('organizations.delete', as('olga'))

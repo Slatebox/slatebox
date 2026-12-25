@@ -529,6 +529,8 @@ export const meteor = {
   loginToken(connectionId, hash) { if (hash === null) loginTokens.delete(connectionId); else loginTokens.set(connectionId, hash) },
   /** Empties the database (collections stay bound to it), and whoever has something open leaves. */
   resetDb() { for (const end of [...subscribed]) end(); observers.clear(); for (const collection of collectionsSeen()) collection.docs.clear() },
+  /** The collections used so far (scripts/fakes/mongo-memory.mjs). */
+  collections: () => collectionsSeen(),
   /** Every row of every collection used so far, as one string: two equal snapshots mean nothing was written between them. */
   snapshot() {
     const out = {}

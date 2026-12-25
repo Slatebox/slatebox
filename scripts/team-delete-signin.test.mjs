@@ -24,6 +24,8 @@ meteor.mock('server/audit/recorder', { ...recorder, audit: { ...recorder.audit, 
 const { teamSsoOnly, socialSignInRefusal } = await import('../web/app/server/sso/index.js')
 await import('../web/app/server/methods/organizations.js')
 await import('../web/app/server/methods/users.js')
+const { finishLeftovers } = await import('../web/app/server/account-data/meteor.js')
+const { addRemovalHooks } = await import('../web/app/server/removal-hooks.mjs')
 const { db } = meteor
 
 const as = (userId) => ({ userId, connection: { id: 'c', clientAddress: '127.0.0.1', httpHeaders: {} } })
@@ -47,6 +49,9 @@ const ways = (user) => Promise.all([
 
 beforeEach(async () => {
   meteor.resetDb()
+  await seed()
+})
+async function seed() {
   const linked = (connectionId) => ({ sso: { connectionId, issuer: `sso:${connectionId}`, subject: 'sub' }, password: { bcrypt: 'x' } })
   await db.users.insertMany([
     { _id: 'olga', orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }], emails: [{ address: 'olga@printers.example', verified: true }], profile: { firstName: 'Olga' }, services: linked('conn-T') },
@@ -71,7 +76,7 @@ beforeEach(async () => {
     { _id: 'inv-T', orgId: 'T', userId: 'hana', email: 'hana@home.example', invitedBy: 'olga', status: 'pending', createdAt: at, expiresAt: new Date(Date.now() + 86400000) },
     { _id: 'inv-H', orgId: 'H', userId: 'olga', email: 'olga@printers.example', invitedBy: 'hana', status: 'pending', createdAt: at, expiresAt: new Date(Date.now() + 86400000) },
   ])
-})
+}
 
 test('before: an owner linked to their team\'s sign-on gets in every way only because they own it (break glass)', async () => {
   assert.ok(loginRules.length >= 1, 'the server\'s own rules are the ones asked')
@@ -257,6 +262,79 @@ test('a deletion that stops half way is finished by the same owner\'s next try, 
   assert.equal(await db.organizations.findOne({ _id: 'T' }), null)
   assert.equal(await db.ssoConnections.findOne({ _id: 'conn-T' }), null)
   assert.ok((await db.scimTokens.findOne({ _id: 'tok-T' })).revokedAt)
+})
+
+// A server that stops takes every later write with it, and a transaction it was in; nothing is caught or put right.
+test('a server that stops after any one write: the team is still its owner\'s to delete, or it is gone whole', async (t) => {
+  const told = []
+  addRemovalHooks({ teamRemoved: async (orgId) => { told.push(orgId) } })
+  const world = async () => {
+    await db.slates.insertMany([{ _id: 's1', shareId: 's1', userId: 'olga', orgId: 'T', options: { name: 'Plan' } }, { _id: 's2', shareId: 's2', userId: 'olga', options: { name: 'Mine alone' } }])
+    await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'olga', orgId: 'T', name: 'Prints', sharingRevision: 0 })
+    await db.slateApiTokens.insertOne({ _id: 'api', userId: 'olga', orgId: 'T', revokedAt: null })
+    await db.guestViews.insertOne({ _id: 'view', slateOrgId: 'T' })
+  }
+  const restart = async () => { meteor.resetDb(); for (const fill of [seed, world]) await fill() }
+  // what is left once it is over: the owner's account and no team, whichever way it went
+  const over = async () => ({
+    // (when something happened differs from run to run; that it is written down does not)
+    team: await db.organizations.findOne({ _id: 'T' }), olga: JSON.parse(JSON.stringify(await db.users.findOne({ _id: 'olga' })), (key, value) => (/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(value) ? 'a time' : value)),
+    ids: Object.fromEntries(await Promise.all(['organizations', 'slates', 'projects', 'permissions', 'ssoConnections', 'ssoDomainClaims', 'guestViews', 'accountLeftovers'].map(async (name) => [name, (await db[name].find({}).toArray()).map((row) => row._id).sort()]))),
+    revoked: Boolean((await db.scimTokens.findOne({ _id: 'tok-T' })).revokedAt && (await db.slateApiTokens.findOne({ _id: 'api' })).revokedAt),
+    invited: (await db.teamInvitations.findOne({ _id: 'inv-T' }))?.status,
+  })
+  // (a second try writes down once more that they were in the team; read are only the teams' ids: leave-traces.mjs)
+  const once = (out) => { if (out.olga) out.olga.formerTeams = [...new Set((out.olga.formerTeams || []).map((one) => one.orgId))]; return out }
+  await restart()
+  assert.equal((await meteor.call('organizations.delete', as('olga'))).success, true)
+  const clean = once(await over())
+  assert.deepEqual([clean.team, clean.ids.slates, clean.ids.accountLeftovers, clean.revoked], [null, ['s2'], [], true])
+
+  // every write from here on is counted; the one after the last allowed, and all that follow, never land
+  let writes = 0, allowed = Infinity
+  const wrapped = []
+  for (const one of meteor.collections()) for (const name of ['insertOne', 'insertMany', 'updateOne', 'updateMany', 'replaceOne', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'bulkWrite']) {
+    const real = one[name]
+    wrapped.push(() => { one[name] = real })
+    one[name] = async function (...args) { writes += 1; if (writes > allowed) throw new Error('the server is gone'); return real.apply(this, args) }
+  }
+  const client = meteor.MongoInternals.defaultRemoteCollectionDriver().mongo.client
+  const { withSession } = client
+  client.withSession = (work) => work({ async withTransaction(run) {
+    const before = meteor.collections().map((one) => [one, structuredClone([...one.docs])])
+    try { return await run() } catch (error) { for (const [one, rows] of before) { one.docs.clear(); for (const [id, row] of rows) one.docs.set(id, row) } throw error }
+  } })
+  t.after(() => { client.withSession = withSession; wrapped.forEach((back) => back()) })
+
+  await restart()
+  writes = 0
+  await meteor.call('organizations.delete', as('olga'))
+  const all = writes
+  assert.ok(all >= 10, `${all} writes`)
+  const whole = []
+  for (let n = 0; n < all; n += 1) {
+    allowed = Infinity
+    await restart()
+    told.length = 0
+    writes = 0
+    allowed = n
+    await meteor.call('organizations.delete', as('olga')).catch(() => null)
+    allowed = Infinity
+    const at = `stopped after write ${n} of ${all}`
+    const [team, olga] = [await db.organizations.findOne({ _id: 'T' }), await db.users.findOne({ _id: 'olga' })]
+    if (team) {
+      assert.deepEqual([olga.orgId, olga.isOrgOwner, olga.teams.some((one) => one.orgId === 'T' && one.owner)], ['T', true, true], `${at}: the team has its owner`)
+      const again = await meteor.call('organizations.delete', as('olga'))
+      assert.equal(again.success, true, `${at}: ${again.reason}`)
+    } else {
+      whole.push(n)
+      assert.ok(!olga.orgId && !(olga.teams || []).some((one) => one.orgId === 'T'), `${at}: no account is in a team that is gone`)
+    }
+    await finishLeftovers() // the daily job
+    assert.ok(told.includes('T'), `${at}: whoever keeps something of the team was told`)
+    assert.deepEqual(once(await over()), clean, at)
+  }
+  assert.ok(whole.length < all, 'it was stopped before the team went too')
 })
 
 test('a refund that fails changes nothing: the link, its session, the directory token and the window\'s words stay, and the next try names the ways in', async () => {

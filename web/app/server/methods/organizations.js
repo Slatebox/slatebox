@@ -253,10 +253,20 @@ async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = 
   await endTeamRoles({ userId: user._id, orgId })
   // tokens made in the team act for it no more
   await SlateApiTokens.rawCollection().updateMany({ userId: user._id, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
-  const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
-  const leave = leaveUpdate(person, orgId)
-  await Meteor.users.rawCollection().updateOne({ _id: user._id }, leave.modifier)
-  await Organizations.removeAsync({ _id: orgId })
+  // the team and its owner's place in it end together: a stop between the two would leave a team nobody owns, which nobody
+  // could delete again, and a page that asks (teams.mine) would hear that it is gone while it still stands. While another
+  // write holds either row, Mongo runs this again: after a pause, so it does not ask without end
+  await removalHooks.teamGoing(orgId)
+  let leave = null
+  let tries = 0
+  await MongoInternals.defaultRemoteCollectionDriver().mongo.client.withSession((session) => session.withTransaction(async () => {
+    tries += 1
+    if (tries > 1) await new Promise((resolve) => { setTimeout(resolve, Math.min(500, 25 * 2 ** (tries - 2))) })
+    await Organizations.rawCollection().deleteOne({ _id: orgId }, { session })
+    const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { session, projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+    leave = leaveUpdate(person, orgId)
+    await Meteor.users.rawCollection().updateOne({ _id: user._id }, leave.modifier, { session })
+  }))
   await removalHooks.teamRemoved(orgId)
   const stays = leave.next ? 'Your account and your other teams stay.' : 'Your account stays. To delete it too, open Profile and choose Delete account.'
   // signed in through the team's sign-on: this session ends once the page has the answer, and it says how to sign in

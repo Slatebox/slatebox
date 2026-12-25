@@ -14,7 +14,7 @@
 // them all again. So is an account's part a path left on its own (accountLeft: its uploads, upload-removal.js).
 const listeners = { slatesRemoved: [], accountRemoved: [], teamRemoved: [] }
 
-// note({ kind: 'account', userId, part, whole } | { kind: 'slates', ids } | { kind: 'team', orgId }): what is left
+// note({ kind: 'account', userId, part, whole } | { kind: 'slates', ids } | { kind: 'team', orgId, whole }): what is left
 const left = { note: null }
 /** account-data/meteor.js says where what is left is written down. */
 export function setLeftovers(note) {
@@ -68,10 +68,14 @@ export const removalHooks = Object.freeze({
     await noteLeft({ kind: 'account', userId, part: hookPart({ chatStays }), whole })
     return whole
   },
+  /** Written down before the team's row goes: a server that stops before teamRemoved was told still tells it later. */
+  teamGoing(orgId) {
+    return typeof orgId === 'string' && orgId ? noteLeft({ kind: 'team', orgId, whole: false }) : Promise.resolve()
+  },
   async teamRemoved(orgId) {
     if (typeof orgId !== 'string' || !orgId) return true
     const whole = await tell('teamRemoved', orgId)
-    if (!whole) await noteLeft({ kind: 'team', orgId })
+    await noteLeft({ kind: 'team', orgId, whole })
     return whole
   },
 })

@@ -30,7 +30,7 @@ export const accountPartsLeft = (userId) => leftovers.partsOf(userId)
 setLeftovers(({ kind, userId, part, whole, ids, orgId }) => {
   if (kind === 'account') return leftovers.settle(userId, { [part]: whole })
   if (kind === 'slates') return leftovers.slatesLeft(ids)
-  if (kind === 'team') return leftovers.teamLeft(orgId)
+  if (kind === 'team') return whole ? leftovers.settle(`${TEAM}${orgId}`, { [TEAM_PART]: true }) : leftovers.teamLeft(orgId)
   return undefined
 })
 
