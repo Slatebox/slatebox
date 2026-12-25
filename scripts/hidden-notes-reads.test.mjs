@@ -1,7 +1,7 @@
 // Who is given the words of a note its board keeps back until it is answered: every action that takes a slate, as every kind of reader.
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/hidden-notes-reads.test.mjs
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
+import { after, before, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
@@ -99,6 +99,10 @@ const PAGE = ['person', 'guest'] // their page has the whole slate open, and its
 const HELD = '1 note stays hidden until its board is answered'
 let people
 before(async () => { await seed(); people = await readers() })
+// Every action asked as every reader is more than one account may ask in a minute, and leaves more files than one may have waiting; a
+// refusal for that proves nothing. Both counts start again for each test and each action, and the first test sees that none was refused for them.
+const fresh = async () => { await db.apiRateWindows.deleteMany({}); await db.exportFiles.deleteMany({}) }
+beforeEach(fresh)
 const seedAgain = async () => { for (const id of Object.keys(SLATES)) await db.slates.updateOne({ _id: id }, { $set: { nodes: id === 'info' ? partNodes() : nodes(), 'creative.model.workshop': board, revision: 1 } }); await db.comments.deleteMany({ text: { $not: /giraffe|fine words/ } }) }
 // (a person asks from their page, as every call of a page is marked; an agent and a visitor have none)
 const ask = async ([, principal, shareId, options], id, input = {}) => {
@@ -113,10 +117,12 @@ test('no action that takes a slate gives a reader the words a board still keeps 
     // slates.copy has a test of its own (copy-for-reader.test.mjs)
     if (!action.input?.properties?.shareId || action.destructive || id === 'slates.copy') continue
     if (!MORE[id] && (action.input.required || []).some((name) => name !== 'shareId')) continue
+    await fresh()
     for (const who of people) for (const more of MORE[id] || [{}]) {
       if (!action.principals.includes(who[1].kind)) continue
       const out = await ask(who, id, more)
       const words = told(out.body ?? out.refused)
+      assert.doesNotMatch(String(out.refused), /Too many requests|waiting to be downloaded/, `${id} ${who[0]}`)
       if (out.body) answered.add(`${id} ${who[0]}`)
       if (EDITS.test(who[0])) { if (words.length) editorsRead.add(id) } else if (words.length && !PAGE.includes(who[1].kind)) gave.push(`${id} ${JSON.stringify(more)} ${who[0]}: ${words}`)
     }
@@ -129,6 +135,8 @@ test('no action that takes a slate gives a reader the words a board still keeps 
   for (const who of ['EDITOR\'s token', 'viewer\'s token']) assert.deepEqual((await ask(reader(who), 'slates.view')).body.warnings, [HELD], `${who} is told once`)
   for (const id of ['slates.get', 'slates.exportMermaid', 'comments.list', 'infographics.get', 'infographics.facts.get', 'security.get']) assert.ok(editorsRead.has(id), `${id} gave an editor nothing to compare with`)
   for (const who of ['visitor, public slate', 'viewer\'s token', 'commenter\'s token']) assert.ok(answered.has(`slates.get ${who}`), `${who} could not read at all`)
+  // 3D is on where nobody turned it off (2026-12-25): it is asked here too, and answers without them
+  for (const id of ['solids.check', 'solids.picture']) for (const who of ['viewer\'s token', 'commenter\'s token']) assert.ok(answered.has(`${id} ${who}`), `${id} did not answer ${who}`)
 })
 
 test('a reader is told how many notes wait, and gets the rest as it was', async () => {
