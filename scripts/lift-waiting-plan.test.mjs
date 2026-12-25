@@ -43,7 +43,7 @@ const { layoutOfNodes } = await import('../web/app/imports/api/common/slate-layo
 const { cleanLift, liftedSteps, patchedLift } = await import('../web/app/imports/api/common/presentation-lift.mjs')
 const { stepKey } = await import('../web/app/imports/api/common/speaker-notes.mjs')
 const { pushInDeckRecord } = await import(`${P}presentations/presentationPushIns.mjs`)
-const { carryLifts, missingWords } = await import(`${P}presentations/liftApply.mjs`)
+const { carryLifts, missingWords, sameSteps } = await import(`${P}presentations/liftApply.mjs`)
 const { default: PresentSlate } = await import(`${P}PresentSlate.jsx`)
 
 const note = (id, text, xPos, yPos, children = []) => ({ options: { id, text, xPos, yPos, width: 190, height: 90, backgroundColor: '#7c9cc4' }, relationships: { associations: children.map((childId) => ({ childId, parentId: id })) } })
@@ -66,17 +66,21 @@ const put = (row, path, value) => { const parts = path.split('.'), last = parts.
 
 /** The server with one kept deck, the agent's. */
 function server(viewpoints, look = {}) {
-  const row = { _id: 'plan', version: 1, automatic: false, name: 'The plan', viewpoints: structuredClone(viewpoints), ...structuredClone(look) }, refused = []
+  const row = { _id: 'plan', version: 1, automatic: false, name: 'The plan', viewpoints: structuredClone(viewpoints), ...structuredClone(look) }, refused = [], saves = [], reads = [], meanwhile = []
   let answer = null
   Meteor.callAsync = async (name, input) => {
     if (/analyze/i.test(name)) { await new Promise((done) => { answer = done }); return { ...structuredClone(row), presentationId: 'plan' } }
+    if (/load/i.test(name)) { reads.push(name); return { ...structuredClone(row), presentationId: 'plan' } }
     if (!/update/i.test(name)) return { presentations: [structuredClone(row)] }
+    saves.push(input)
+    meanwhile.shift()?.(row)
     assert.deepEqual(Object.keys(input).sort(), ['presentationId', 'scenes'], 'only the steps in 3D are sent')
     const { problem } = await saveScenes({ find: async () => structuredClone(row), update: async (_where, { $set = {}, $unset = {} }) => { for (const [path, value] of Object.entries($set)) put(row, path, value); for (const path of Object.keys($unset)) put(row, path); return 1 } }, input)
     if (problem) { refused.push(problem); throw Object.assign(new Error(problem), { error: problem, reason: 'This presentation changed somewhere else.' }) }
     return { saved: true }
   }
-  return { row, refused, plan: async () => { await until(() => answer, 'the plan was asked for'); await act(async () => { answer() }) } }
+  // meanwhile: what happens to the kept deck just before each save arrives, one after the other
+  return { row, refused, saves, reads, meanwhile, plan: async () => { await until(() => answer, 'the plan was asked for'); await act(async () => { answer() }) } }
 }
 /** The presenter, open on the slate. at(step): it goes there. */
 async function present() {
@@ -239,4 +243,82 @@ test('lifts go to the step with the same notes, at the same turn, and never to a
   assert.equal(missingWords(0, 3), '')
   assert.match(missingWords(1, 3), /^3D is kept for 2 of 3 steps\./)
   assert.match(missingWords(2, 2), /^These steps are in 3D for now only\..* no steps like them/)
+})
+
+// ── another deck takes the place of the one that is played, in the second it is pressed ──
+const plain = (steps) => steps.map(({ nodeIds, narrative, duration, layout: as }) => ({ nodeIds, narrative, duration, ...(as && { layout: as }) }))
+const turnedRound = plain([sequence[0], ...sequence.slice(1, -1).reverse(), sequence.at(-1)])
+const alone = sequence.findIndex((step, index) => index > 0 && index < sequence.length - 1 && stepKey(step) !== stepKey(turnedRound[index]) && sequence.filter((each) => stepKey(each) === stepKey(step)).length === 1)
+const replacedBy = (steps) => (row) => { row.viewpoints = structuredClone(steps); delete row.direction; delete row.deck }
+/** The plan is played and 3D pressed on the step `alone`; the kept deck is replaced as each of `meanwhile` says. */
+async function pressedOn(kept) {
+  const talk = await present()
+  await kept.plan()
+  await until(() => talk.now().presentationName === 'The plan', 'the plan plays')
+  await talk.at(alone)
+  await press(await until(() => button('Present in 3D') && !button('Present in 3D').disabled && button('Present in 3D'), 'the 3D button'))
+  await until(() => liftedSteps(talk.now().viewpoints).includes(alone), 'the step rises')
+  await settle(120)
+  return talk
+}
+
+test('pressed while another plan takes the deck\'s place: read again, and kept once more on the step with the same notes', async () => {
+  const kept = server(plain(sequence))
+  kept.meanwhile.push(replacedBy(turnedRound))
+  const talk = await pressedOn(kept)
+  assert.deepEqual(kept.refused, ['presentation_changed'])
+  assert.deepEqual([kept.saves.length, kept.reads.length], [2, 1])
+  assert.ok(lifted(kept.row.viewpoints).includes(stepKey(sequence[alone])))
+  assert.deepEqual(new Set(lifted(kept.row.viewpoints)), new Set(lifted(talk.now().viewpoints)), 'no step with other notes')
+  assert.doesNotMatch(document.body.textContent, /could not be saved|for now only/)
+  await talk.close()
+})
+
+test('the new deck has no step like it: nothing is written, and the page says that it could not be saved', async () => {
+  const others = [{ nodeIds: ['root', 'g1a'], narrative: 'One', duration: 3000 }, { nodeIds: ['g2b', 'g3c'], narrative: 'Two', duration: 3000 }], kept = server(plain(sequence))
+  kept.meanwhile.push(replacedBy(others))
+  const talk = await pressedOn(kept)
+  assert.deepEqual([kept.saves.length, kept.reads.length], [1, 1])
+  assert.deepEqual(kept.row.viewpoints, others)
+  assert.match(document.body.textContent, /3D could not be saved: This presentation changed somewhere else\./)
+  await talk.close()
+})
+
+test('replaced again before the second save: the page says so, and it is not tried a third time', async () => {
+  const kept = server(plain(sequence))
+  kept.meanwhile.push(replacedBy(turnedRound), replacedBy(plain(sequence)))
+  const talk = await pressedOn(kept)
+  assert.deepEqual([kept.refused, kept.saves.length, kept.reads.length], [['presentation_changed', 'presentation_changed'], 2, 1])
+  assert.deepEqual(liftedSteps(kept.row.viewpoints), [])
+  assert.match(document.body.textContent, /3D could not be saved: This presentation changed somewhere else\./)
+  await talk.close()
+})
+
+test('any other trouble is said at once, and nothing is read or saved again', async () => {
+  const kept = server(plain(sequence))
+  kept.meanwhile.push(() => { throw Object.assign(new Error('offline'), { error: 'offline', reason: 'No connection.' }) })
+  const talk = await pressedOn(kept)
+  assert.deepEqual([kept.saves.length, kept.reads.length], [1, 0])
+  assert.match(document.body.textContent, /3D could not be saved: No connection\./)
+  await talk.close()
+})
+
+test('the page has the new deck in its list already, with as many steps: never the step with the same number', async () => {
+  const kept = server(plain(sequence)), served = Meteor.callAsync
+  Meteor.callAsync = async (name, input) => { const answer = await served(name, input); if (/analyze/i.test(name)) replacedBy(turnedRound)(kept.row); return answer }
+  const talk = await pressedOn(kept)
+  assert.ok(lifted(kept.row.viewpoints).includes(stepKey(sequence[alone])))
+  assert.deepEqual(new Set(lifted(kept.row.viewpoints)), new Set(lifted(talk.now().viewpoints)), 'no step with other notes')
+  assert.doesNotMatch(document.body.textContent, /could not be saved/)
+  await talk.close()
+})
+
+test('one deck and the same: a note that is gone from the slate, and one added since, are no other deck', () => {
+  const step = (ids) => ({ nodeIds: ids.split('') }), nodes = [...'abcn'].map((id) => ({ options: { id } })), lifts = [{ step: 1 }]
+  const kept = { viewpoints: [step('abcx'), step('abx'), step('c')] }
+  assert.ok(sameSteps(kept, [step('abcn'), step('ab'), step('c')], lifts, nodes), 'x was deleted')
+  assert.ok(sameSteps(kept, [step('abcn'), step('abn'), step('c')], lifts, nodes), 'n is new')
+  assert.ok(!sameSteps(kept, [step('abcn'), step('c'), step('ab')], lifts, nodes))
+  assert.ok(!sameSteps(kept, [step('abcn'), step('ab')], lifts, nodes))
+  assert.ok(sameSteps({ ...kept, deck: { steps: [step('c'), step('b')] } }, [step('c'), step('b')], lifts, nodes), 'a worn style\'s deck is the one played')
 })

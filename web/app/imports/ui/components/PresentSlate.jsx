@@ -900,7 +900,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     const saved = curPresentation.slateJSON
     if (!look || !saved) return
     try {
-      const { applyLiftHere, carryLifts, liftToSay, missingWords } = await import('./presentations/liftApply.mjs')
+      const { applyLiftHere, carryLifts, liftToSay, missingWords, sameSteps } = await import('./presentations/liftApply.mjs')
       const drawn = typeof saved === 'string' ? JSON.parse(saved) : saved
       const { viewpoints, currentView } = curPresentation
       const deck = playableDeck({ deck: look.deck, viewpoints, slateJSON: saved })
@@ -916,32 +916,50 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       setCurPresentation((prev) => ({ ...prev, viewpoints: next.viewpoints, deckLook: { ...prev.deckLook, ...(next.deck && { deck: next.deck }), ...(next.direction && { direction: next.direction }) } }))
       // each step is named by its notes as the server has them (one that was deleted since may be missing here)
       const kept = slatePresentations.find((one) => one._id === presentationId)
-      const named = kept && (kept.deck?.steps?.length || kept.viewpoints?.length) === steps.length ? kept : row
+      const named = kept && sameSteps(kept, steps, done.lifts, drawn.nodes) ? kept : row
       if (!presentationId) return
       let scenes = keyed(named, liftScenes(row, done.lifts))
-      if (readyPlan) {
-        // Slatebox's plan is kept already and waits to be used, while the sequence it replaces plays on: the steps are found
-        // there by their notes, and the plan has them in 3D when it is used, now or the next time.
-        const planned = { viewpoints: readyPlan.viewpoints, deck: readyPlan.look?.deck, direction: readyPlan.look?.direction }
-        const flat = ask.want === 'off' && !here && !Number.isInteger(ask.step)
-        // (pressed on the opening, the whole talk is meant)
-        const pressed = here && done.lifts.some(({ step }) => step === currentView) ? currentView : null
-        const carried = ({ viewpoints: points, deck: its }) => {
-          const onto = its?.steps?.length ? its.steps : points
-          // (a kept step does not say that it is a title or an ending: the plan here does)
-          const layouts = onto.length === readyPlan.viewpoints.length ? readyPlan.viewpoints : []
-          return carryLifts({ lifts: done.lifts, from: steps, onto: onto.map((step, k) => ({ ...step, layout: step.layout ?? layouts[k]?.layout })), ask, here: pressed, flat })
-        }
-        const inPlan = withScenes(planned, keyed(planned, carried(planned).changes))
-        setReadyPlan((plan) => plan && { ...plan, viewpoints: inPlan.viewpoints, ...(plan.look && { look: { ...plan.look, ...(inPlan.deck && { deck: inPlan.deck }), ...(inPlan.direction && { direction: inPlan.direction }) } }) })
-        const store = kept ?? planned, { changes, missing } = carried(store)
-        scenes = keyed(store, changes)
+      const flat = ask.want === 'off' && !here && !Number.isInteger(ask.step)
+      // (pressed on the opening, the whole talk is meant)
+      const pressed = here && done.lifts.some(({ step }) => step === currentView) ? currentView : null
+      // The same for another deck of this slate, each step found there by its notes.
+      const carried = ({ viewpoints: points, deck: its }, played = []) => {
+        const onto = its?.steps?.length ? its.steps : points
+        // (a kept step does not say that it is a title or an ending: the deck as it is played does)
+        const layouts = onto.length === played.length ? played : []
+        return carryLifts({ lifts: done.lifts, from: steps, onto: onto.map((step, k) => ({ ...step, layout: step.layout ?? layouts[k]?.layout })), ask, here: pressed, flat })
+      }
+      const sayMissing = (missing) => {
         const risen = done.lifts.filter(({ lift }) => !lift.off).map(({ step }) => step)
         const asked = here && risen.includes(currentView) ? [currentView] : risen
         const words = missingWords(missing.filter((step) => asked.includes(step)).length, asked.length)
         if (words) sayLift(words)
       }
-      if (scenes.length) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, scenes })
+      if (readyPlan) {
+        // Slatebox's plan is kept already and waits to be used, while the sequence it replaces plays on: the steps are found
+        // there by their notes, and the plan has them in 3D when it is used, now or the next time.
+        const planned = { viewpoints: readyPlan.viewpoints, deck: readyPlan.look?.deck, direction: readyPlan.look?.direction }
+        const inPlan = withScenes(planned, keyed(planned, carried(planned, readyPlan.viewpoints).changes))
+        setReadyPlan((plan) => plan && { ...plan, viewpoints: inPlan.viewpoints, ...(plan.look && { look: { ...plan.look, ...(inPlan.deck && { deck: inPlan.deck }), ...(inPlan.direction && { direction: inPlan.direction }) } }) })
+        const store = kept ?? planned, { changes, missing } = carried(store, readyPlan.viewpoints)
+        scenes = keyed(store, changes)
+        sayMissing(missing)
+      }
+      const save = (id, changes) => (changes.length ? Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId: id, scenes: changes }) : null)
+      try {
+        await save(presentationId, scenes)
+      } catch (err) {
+        if (err?.error !== 'presentation_changed') throw err
+        // Another deck has taken its place since (the agent's plan): read again, and kept there once more, on the steps with
+        // the same notes. Where it has none for what was pressed, nothing is written.
+        const fresh = await readDeck()
+        if (!fresh) throw err
+        const { changes, missing } = carried(fresh, styledDeck(fresh, curPresentation.presentationData)?.viewpoints)
+        const meant = pressed === null ? done.lifts.map(({ step }) => step) : [pressed]
+        if (meant.every((step) => missing.includes(step))) throw err
+        await save(fresh.presentationId, keyed(fresh, changes))
+        sayMissing(missing)
+      }
     } catch (err) {
       console.error('3D could not be set:', err)
       sayLift(`3D could not be saved: ${planFailureReason(err)}`)
@@ -1100,13 +1118,15 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     }
   }
 
-  // The deck as it is stored now, in the place of what this page had of it (slateJSON: with this stage). → its steps, or null
+  // The deck as it is stored now.
+  const readDeck = () => Meteor.callAsync(CONSTANTS.methods.presentations.load, {
+    slate: { shareId: slate.shareId, isTemplate: slate.options.basedOnTemplate, name: slate.options.name }, selectVersion: currentVersion,
+  })
+  // The same in the place of what this page had of it (slateJSON: with this stage). → its steps, or null
   const openAgain = async ({ slateJSON } = {}) => {
     setMeanwhile((now) => now && { ...now, busy: true, error: '' })
     try {
-      const result = await Meteor.callAsync(CONSTANTS.methods.presentations.load, {
-        slate: { shareId: slate.shareId, isTemplate: slate.options.basedOnTemplate, name: slate.options.name }, selectVersion: currentVersion,
-      })
+      const result = await readDeck()
       if (!result) throw new Error('This presentation is not there any more.')
       const scenes = workshopScenes(workshop), layout = curPresentation.presentationData
       // (back at its original, the stage plays that one's deck, also on a slate of a note or two)

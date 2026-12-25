@@ -104,3 +104,15 @@ export const missingWords = (missing, count) => {
   if (missing < count) return `3D is kept for ${count - missing} of ${count} steps. Slatebox's plan, which plays next time, has no steps like the others.`
   return `${count === 1 ? 'This step is' : 'These steps are'} in 3D for now only. Slatebox's plan, which plays next time, has no ${count === 1 ? 'step like it' : 'steps like them'}: press Use it, then 3D.`
 }
+
+const idsOf = (step) => [step?.nodeIds ?? []].flat().map(String)
+/**
+ * Whether the kept deck is the one that is played, at the steps of `lifts`: as many steps, and there the same notes. A note
+ * that is gone from the slate may be in the kept one still, and one added since is in none of its steps.
+ */
+export function sameSteps(kept, steps, lifts, nodes) {
+  const own = kept.deck?.steps?.length ? kept.deck.steps : kept.viewpoints || []
+  if (own.length !== steps.length) return false
+  const known = new Set(own.flatMap(idsOf)), there = new Set((nodes || []).map((node) => String(node?.options?.id)))
+  return lifts.every(({ step }) => stepKey({ nodeIds: idsOf(own[step]).filter((id) => there.has(id)) }) === stepKey({ nodeIds: idsOf(steps[step]).filter((id) => known.has(id)) }))
+}
