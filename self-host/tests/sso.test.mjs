@@ -413,7 +413,10 @@ test('slatebox sso sessions shows the last session check and its cap of 500 acco
   assert.ok(summary.due >= summary.checked && summary.checked <= 500)
   assert.match(await exec(box.id, 'sso', 'sessions'), /^Session check: +every 60 s, last pass \d+ s ago: \d+ due, \d+ checked, \d+ signed out \(at most 500 accounts per pass\)$/)
   const stored = JSON.parse(await database(box.id, "return db.collection('systemSettings').findOne({ _id: 'ssoSessionCheck' })"))
-  assert.deepEqual(Object.keys(stored).filter(key => !['_id', 'at', 'due', 'checked', 'revoked', 'cap', 'checkSeconds', 'overCapAt'].includes(key)), [], 'counts only')
+  assert.deepEqual(Object.keys(stored).filter(key => !['_id', 'at', 'due', 'checked', 'revoked', 'cap', 'checkSeconds', 'overCapAt', 'fileKeys'].includes(key)), [], 'counts only')
+  // The server marks its documents with the uploads they name (common/file-keys.mjs), this one too until the next pass
+  // writes it again. It names none: an empty list, or no list at all.
+  if ('fileKeys' in stored) assert.deepEqual(stored.fileKeys, [], 'the session check names no upload')
 })
 
 test('a restart keeps the realm, its people and its secrets', async () => {
