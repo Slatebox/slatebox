@@ -344,7 +344,7 @@ test('leaving stops the run, once, and nothing more is told', async () => {
 
 test('what was put right in their words is told with the version it is on, and nothing is there when nothing was', async () => {
   const { store, runs } = await world({ meter: null })
-  const version = { stage: 'first', notes: [], words: ["My mom's birthday"], idea: 'type', left: [] }
+  const version = { stage: 'first', notes: [{ kind: 'add_nodes', count: 1, ids: ['design-page'], shape: 'rectangle', x: 0, y: 0, width: 400, height: 500, style: { backgroundColor: '#c8372d' } }], words: ["My mom's birthday"], idea: 'type', left: [] }
   for (const [id, say] of [['say1', "I wrote mom's and January."], ['say2', '']]) {
     await store.open({ id, userId: 'u1', boardId: 'b1', shareId: 's1', message: 'x', label: 'card', page: { x: 0, y: 0, id: 'design-page' }, beside: true })
     await store.show(id, { n: 1, ...version, say })
