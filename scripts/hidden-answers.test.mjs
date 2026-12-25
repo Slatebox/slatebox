@@ -349,6 +349,21 @@ test('a slate that wears a style: its picture and its talk are framed on the not
   assert.ok(some < all / 3, `framed on the two notes in sight (${Math.round(some)} of ${Math.round(all)})`)
 })
 
+test('a design\'s place that waits for a photo: the drawing of its talk has the note and not its words', { timeout: 60000 }, async (t) => {
+  const note = (id, text, x, more) => ({ options: { id, text, xPos: x, yPos: 5000, width: 200, height: 80, ...more }, relationships: { associations: [] } })
+  const seen = await (await page(t)).evaluate(async (json) => {
+    const [{ Slate }, { default: prepareSlateSurface }] = await Promise.all([import('slateboxjs'), import('/app/imports/ui/components/presentations/prepareSlateSurface.js')])
+    const slate = new Slate(document.getElementById('slate'), {})
+    await slate.loadJSON(JSON.stringify(json))
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    const { svg, rawSvg, layout } = await prepareSlateSurface(slate)
+    const says = (drawing) => { const drawn = new DOMParser().parseFromString(drawing, 'image/svg+xml'); return ['place', 'name'].map((id) => { const one = drawn.querySelector(`[data-node-id="${id}"]`); return [Boolean(one?.querySelector('path')), one?.textContent.replace(/\s+/g, ' ').trim()] }) }
+    return { stage: says(svg), talk: says(rawSvg), layout: JSON.stringify(layout).includes('Put your photo'), canvas: document.getElementById('slate').textContent.includes('Put your photo') }
+  }, { options: {}, nodes: [note('place', 'Put your photo here', 5000, { slot: 'picture', backgroundColor: '#dcd3c2' }), note('name', 'Lost cat', 5300)] })
+  const want = [[true, ''], [true, 'Lost cat']]
+  assert.deepEqual(seen, { stage: want, talk: want, layout: false, canvas: true })
+})
+
 test('the picture of a hidden note: its address is in no drawing, a picture in sight stays, and the canvas is left as it was', { timeout: 60000 }, async (t) => {
   const opened = await page(t)
   await opened.route('https://example.com/**', (route) => route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }))

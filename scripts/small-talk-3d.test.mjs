@@ -33,7 +33,7 @@ const { Meteor } = await import('meteor/meteor')
 await import('../web/app/server/permissions.js')
 const { createPresentationFor } = await import('../web/app/server/methods/presentations.js')
 const { liveDeckFrom } = await import('../web/app/server/actions/presentations-live.mjs')
-const { liveDeckLook } = await import('../web/app/server/methods/presentationDeck.mjs')
+const { deckRecord, liveDeckLook } = await import('../web/app/server/methods/presentationDeck.mjs')
 
 const { JSDOM } = appRequire('jsdom')
 const dom = new JSDOM('<!doctype html><div id="host"></div>', { pretendToBeVisual: true, url: 'http://localhost/canvas/abc123' })
@@ -67,19 +67,19 @@ const layoutOf = ({ nodes }) => ({ nodes: nodes.map(({ options: o }) => ({ nodeI
 const settle = async (times = 4) => { for (let i = 0; i < times; i += 1) await act(async () => { await new Promise((done) => { setTimeout(done, 15) }) }) }
 
 /** Present on this slate, its server's answer to the plan call `kept`. → the page */
-async function present(slate, { on = true, kept = null, canAuthor = true, live = null, saved = null } = {}) {
+async function present(slate, { on = true, kept = null, canAuthor = true, live = null, saved = null, nodes = [], published = 'https://example.com/present/abc123', up = false } = {}) {
   turn3d(on)
   const layout = layoutOf(slate)
   globalThis.__surface = { svg: '<svg width="1000" height="200"/>', rawSvg: '<svg/>', orient: { left: 0, top: 0, width: 1000, height: 200 }, layout }
   const calls = []
   Meteor.callAsync = async (name, args) => {
     calls.push([name, args])
-    if (name === 'presentations.forPlayer') return args.asPublished ? { presentation: saved } : { presentations: [{ _id: 'p1', version: 1, showNarrative: true }], mayPublish: true }
+    if (name === 'presentations.forPlayer') return args.asPublished ? { presentation: saved } : { presentations: [{ _id: 'p1', version: 1, showNarrative: true, ...(up && { isPublished: true }) }], mayPublish: true }
     if (name === 'presentations.analyze') return kept ?? { presentationId: 'p1', version: 1, automatic: true, trivial: true, name: 'Plan', viewpoints: [] }
-    if (name === 'presentations.publish') return 'https://example.com/present/abc123'
+    if (name === 'presentations.publish') return published
     return null
   }
-  const engine = { shareId: 'abc123', options: slate.options, nodes: { allNodes: [], one: () => null }, exportJSON: () => JSON.stringify(slate) }
+  const engine = { shareId: 'abc123', options: slate.options, nodes: { allNodes: nodes, one: (id) => nodes.find(({ options }) => options.id === id) ?? null }, exportJSON: () => JSON.stringify(slate) }
   const store = createStore(), host = document.getElementById('host'), root = createRoot(host)
   await act(async () => { root.render(React.createElement(Provider, { store }, React.createElement(PresentSlate, { slate: engine, canAuthor, workshop: null, live }))) })
   await settle()
@@ -383,7 +383,65 @@ for (const [key, value] of [
   assert.equal(look?.stage, true)
   assert.deepEqual(nodes[0].options[key], value)
 })
+test('a design\'s place that waits for a photo keeps its talk on the stage, without its words', async () => {
+  const before = Meteor.settings.public
+  try {
+    const slate = slateOf(2); Object.assign(slate.nodes[0].options, { slot: 'picture', text: 'Put your photo here' })
+    const steps = await talk(slate)
+    Meteor.settings.public = { ...Meteor.settings.public, design: { on: true } }
+    await publish(slate, steps)
+    const row = await visitor()
+    assert.equal(publishedLook(row)?.stage, true)
+    assert.deepEqual(JSON.parse(row.slateJSON).nodes.map(({ options }) => [options.text, options.backgroundColor]), [['', COLORS[0]], ['The moon', COLORS[1]]])
+  } finally { Meteor.settings.public = before }
+})
+
 test('a look the copy could not take plays the drawing', async () => { assert.equal((await seenBy(with0({ fillGradient: { type: 'linear' } }))).look, null) })
+
+test('Publish says how many photos visitors won\'t see before it is pressed, only where there are some and the talk plays the copy without them', async () => {
+  // (a slate of one or two notes with a photo plays its own drawing, which has it)
+  const withPhotos = (count, notes) => { const slate = slateOf(notes); slate.nodes.slice(0, count).forEach(({ options }) => { options.image = 'https://example.com/photo.jpg' }); return slate }
+  const made = (slate) => { const { direction, style } = deckRecord({ layout: layoutOf(slate), name: 'Plan', style: { id: 'editorial' } }); return { presentationId: 'p1', version: 1, automatic: false, name: 'Plan', direction, style, viewpoints: slate.nodes.map(({ options }) => ({ nodeIds: [options.id], narrative: options.text, duration: 3000 })) } }
+  for (const [count, look, said] of [[2, 'worn', "2 photos on this slate aren't shown to visitors."], [1, 'worn', "1 photo on this slate isn't shown to visitors."], [0, 'worn', null], [2, 'automatic', "2 photos on this slate aren't shown to visitors."], [2, null, null]]) {
+    const slate = withPhotos(count, look ? 3 : 2), page = await present(slate, { ...(look === 'worn' && { kept: made(slate) }), nodes: slate.nodes })
+    try {
+      assert.equal(Array.isArray(page.look()?.direction?.steps), Boolean(look), 'also an automatic talk is given one')
+      const line = () => document.querySelector('[data-photos-not-shown]')?.textContent ?? null, button = () => document.querySelector('[aria-label="Publish presentation"]')
+      assert.equal(line(), null, 'not over the talk')
+      const more = page.host.querySelector('[data-present-more]')
+      if (more) await page.press(more)
+      assert.ok(button() && !button().disabled)
+      assert.equal(line(), said)
+      assert.equal(button().getAttribute('aria-description').endsWith(said ?? 'after publication.'), true, 'and a screen reader hears it with the button')
+      assert.equal(page.calls.some(([name]) => name === 'presentations.publish'), false)
+    } finally { await page.close() }
+  }
+})
+
+test('a version that is published already has nothing to press, and nothing is said of its photos', async () => {
+  const slate = slateOf(3); slate.nodes[0].options.image = 'https://example.com/photo.jpg'
+  const before = Meteor.settings.public; Meteor.settings.public = { ...before, baseUrl: 'https://example.com' }
+  const page = await present(slate, { nodes: slate.nodes, up: true })
+  try {
+    await page.press(page.host.querySelector('[data-present-more]'))
+    assert.equal(document.querySelector('[aria-label="Publish presentation"]').disabled, true)
+    assert.equal(document.querySelector('[data-photos-not-shown]')?.textContent ?? null, null)
+  } finally { await page.close(); Meteor.settings.public = before }
+})
+
+test('once it is published, Publish says that the photos are seen after all when the talk is shown as it was drawn', async () => {
+  const slate = slateOf(3); slate.nodes[0].options.image = 'https://example.com/photo.jpg'
+  const { direction, style } = deckRecord({ layout: layoutOf(slate), name: 'Plan', style: { id: 'editorial' } }), kept = { presentationId: 'p1', version: 1, automatic: false, name: 'Plan', direction, style, viewpoints: slate.nodes.map(({ options }) => ({ nodeIds: [options.id], narrative: options.text, duration: 3000 })) }
+  for (const asDrawn of [true, false]) {
+    const page = await present(slate, { kept, nodes: slate.nodes, published: { url: 'https://example.com/present/abc123', shortened: '', ...(asDrawn && { asDrawn }) } })
+    try {
+      await page.press(page.host.querySelector('[data-present-more]')); await page.press(document.querySelector('[aria-label="Publish presentation"]'))
+      assert.ok(page.calls.some(([name]) => name === 'presentations.publish'))
+      assert.match(page.host.textContent, /Published!/)
+      assert.equal(page.host.textContent.includes('This presentation shows your photo, because it is shown as you drew it.'), asDrawn)
+    } finally { await page.close() }
+  }
+})
 
 test('Publish waits for a save that is on its way, a little while, and says so', async () => {
   const { trackSave } = await import('../web/app/imports/api/client/connectionWatch.js')

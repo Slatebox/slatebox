@@ -1,4 +1,5 @@
 import { hiddenNotes, withoutHidden } from '../../common/hiddenNotes.mjs'
+import { waitsForPhoto } from '../../../api/common/design/empty-place.mjs'
 import { playableDeck } from './presentationBake.mjs'
 import { forgetting } from './untold.mjs'
 
@@ -11,9 +12,20 @@ export function stageCopy(slate) {
 }
 /**
  * The last gate before the stage (BasePresent stageJSON): the copy it is given (JSON string, or null), whoever made it and
- * whenever, without the notes a board on this slate hides now. A copy that has none of them comes back as it is.
+ * whenever, without the notes a board on this slate hides now, and without the words of a design's places that still wait for
+ * a photo. A copy that has none of them comes back as it is.
  */
 export function cleanCopy(copy, slate) {
+  return withoutHiddenNotes(withoutPlaceWords(copy), slate)
+}
+function withoutPlaceWords(copy) {
+  if (typeof copy === 'string' && !copy.includes('"slot":"picture"')) return copy
+  const json = typeof copy === 'string' ? JSON.parse(copy) : copy, says = ({ options } = {}) => Boolean(options?.text) && waitsForPhoto(options)
+  if (!json?.nodes?.some(says)) return copy
+  const nodes = json.nodes.map((node) => (says(node) ? { ...node, options: { ...node.options, text: '', textSet: undefined } } : node))
+  return typeof copy === 'string' ? JSON.stringify({ ...json, nodes }) : { ...json, nodes }
+}
+function withoutHiddenNotes(copy, slate) {
   if (!copy || !hiddenNotes(slate).size) return copy ?? null
   // A note a board still hides (common/hiddenNotes.mjs) is an empty place here, with no line to it: nothing on the stage
   // would hide it, and the steps are framed with its place, so nothing moves when it is answered during the talk.

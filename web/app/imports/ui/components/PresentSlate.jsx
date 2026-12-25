@@ -54,6 +54,7 @@ import { workshopScenes, workshopScenesKey } from './presentations/workshopScene
 import prepareSlateSurface, { retakeStage, stageFollowsHidden } from './presentations/prepareSlateSurface'
 import { hiddenNotes } from '../common/hiddenNotes.mjs'
 import LeftOutLines from './presentations/LeftOutLines'
+import { photosDrawn, photosNotShown } from './presentations/photosNotShown.mjs'
 import { leftOutAfter } from './presentations/leftOutWords.mjs'
 import { cssUrl } from './presentations/presentationBackground.mjs'
 import {
@@ -706,11 +707,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     })
     if (!published) return
     // (shortened: what visitors do not get of words too long for a published presentation; a server from before says its address alone)
-    const { url: presentationUrl, shortened } = typeof published === 'string' ? { url: published } : published
+    const { url: presentationUrl, shortened, asDrawn } = typeof published === 'string' ? { url: published } : published
     setLeftOutLines(null)
     // (what was written in the dialog is in the presentation now: this page has it too, or its next save would put the old line back)
     if (leftOut?.some(({ text }) => text)) await openAgain()
-    const more = shortened ? `. ${shortened}` : ''
+    const told = [shortened, asDrawn && photosDrawn(slate)].filter(Boolean).join(' '), more = told && `. ${told}`
     // Show temporary message and copy URL
     try {
       await navigator.clipboard.writeText(presentationUrl)
@@ -719,7 +720,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       setPublishMessage(`Published! Anyone with this link can view: ${presentationUrl}${more}`)
     }
     // Hide message after 5 seconds, later when there is more to read
-    setTimeout(() => setPublishMessage(null), shortened ? 14000 : 5000)
+    setTimeout(() => setPublishMessage(null), told ? 14000 : 5000)
   }
 
   const handleRefinementClose = async ({ addMore, addLess, customPrompt, presentationData = null, slateChanged = false }) => {
@@ -1601,6 +1602,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // Publish: this version is published; or another one is (offered: publish this version in its place); or none yet.
   const offer = publishOffer(slatePresentations, currentVersion, { isPublic: curPresentation.isPublic })
   const currentPublished = offer.published
+  // (told while it can still be pressed: the bar with Publish in it is open, and this version is not up yet or is offered again)
+  const photosSaid = moreAnchorEl && mayPublish && presentationId && (!currentPublished || offer.again) ? photosNotShown(slate, curPresentation.deckLook?.direction) : ''
   // The public link exists once any version is published (the viewer shows the published one).
   const shareUrl = presentationShareUrl(slatePresentations, { baseUrl, slateShareId: slate?.shareId })
   const shareLinks = presentationShareLinks(shareUrl, slate?.options?.name)
@@ -1997,7 +2000,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                 {' '}
                 {/* Wrapper needed for disabled Tooltip */}
                 <Button
-                  aria-description="Anyone with the presentation link or an embed can view this version after publication."
+                  aria-description={`Anyone with the presentation link or an embed can view this version after publication.${photosSaid && ` ${photosSaid}`}`}
                   aria-label="Publish presentation"
                   onClick={handlePublish}
                   disabled={planning || (currentPublished && !offer.again) || !presentationId}
@@ -2374,6 +2377,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
           {deckTools}
         </Box>
+        {photosSaid && <Typography variant="caption" component="p" data-photos-not-shown="" sx={{ opacity: 0.85, mt: 1, mx: 0.5, lineHeight: 1.35 }}>{photosSaid}</Typography>}
         {lifting && <LiftOptions state={liftsNow} disabled={planning} onAsk={handleLiftAsk} />}
       </Popover>
 

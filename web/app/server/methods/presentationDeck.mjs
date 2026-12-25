@@ -9,7 +9,7 @@ import { field, freshTextSet, wordsKey } from 'slateboxjs/design'
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import {
   SEEN_PICTURES, pictureCreditOfDeck, seenPictures,
-  STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, pictureSlots, remixDirection, safeImageUrl, stepImageUrl, withLanes,
+  STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, pictureSlots, remixDirection, stepImageUrl, withLanes,
 } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef, resolveStyle } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { creditText } from '../../imports/api/common/picture-credit.mjs'
@@ -21,6 +21,8 @@ import { MASKS, swoosh } from '../../imports/ui/components/presentations/present
 import { ownNotesOf, wearStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { waitingNotes, withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { layoutOfNodes, wordless } from '../../imports/api/common/slate-layout-core.mjs'
+import { publishedPicture } from '../../imports/api/common/published-photos.mjs'
+import { waitsForPhoto } from '../../imports/api/common/design/empty-place.mjs'
 import { liftField } from '../../imports/api/common/presentation-lift.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
@@ -198,6 +200,7 @@ export async function pictureChange(row, { slot, action }, { search = null, copy
  * `solids`: whether 3D is on here (solids/flag.mjs). While it is off the copy is what it was before there was any: the
  * drawings, the gradients, shadows and glows, the setting of words and the bodies are left out, so no published talk changes and none is published anew.
  * `designs`: whether the design studio is on here (design/flag.mjs). While it is off a copy has nothing of a design's pages.
+ * `ownPhotos`: whether a person's own photos are in it: only Publish asks for them (ownPhotosShown).
  */
 const PLAYER_NODE_KEYS = ['id', 'text', 'xPos', 'yPos', 'width', 'height', 'rotate', 'shape', 'shapeHint', 'vectorPath', 'fillRule', 'textBox', 'shapeRef',
   'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'foregroundColor', 'fontColor', 'textXAlign', 'textYAlign', 'textOffset', 'textInset', 'textOpacity',
@@ -268,7 +271,7 @@ function designOf(options, copy, pages, room) {
 // Notes a board still hides are left out, and the lines that end on them: nothing on the page would hide them.
 export const playerSlateCopy = (slate, options) => playerSlate(slate, options)?.slateJSON ?? null
 /** The copy, and how many notes and lines have only the beginning of their words in it. → { slateJSON, shortened: { notes, lines } } or null */
-export function playerSlate(slate, { solids = solidsHere(), designs = designHere() } = {}) {
+export function playerSlate(slate, { solids = solidsHere(), designs = designHere(), ownPhotos = false } = {}) {
   if (!Array.isArray(slate?.nodes)) return null
   const slateDoc = withoutWaitingNotes(slate, slate), { nodes } = slateDoc
   const there = slateDoc.waiting ? new Set(nodes.map((node) => node?.options?.id)) : null
@@ -296,10 +299,10 @@ export function playerSlate(slate, { solids = solidsHere(), designs = designHere
       ...(slateDoc.options?.space3d && typeof slateDoc.options.space3d === 'object' ? { space3d: pick(slateDoc.options.space3d, ['v', ...SPACE3D_FIELDS]) } : {}),
     },
     nodes: nodes.filter((node) => node?.options?.id != null).slice(0, 2000).map((node) => {
-      const options = { ...pick(node.options, keys), ...(solids && looksOf(node.options)), text: wordsOf(node.options.text, 'notes', PLAYER_WORDS.note, PLAYER_WORDS.always) }
+      const options = { ...pick(node.options, keys), ...(solids && looksOf(node.options)), text: pages && waitsForPhoto(node.options) ? '' : wordsOf(node.options.text, 'notes', PLAYER_WORDS.note, PLAYER_WORDS.always) }
       // A person's own pictures stay unpublished; a worn style's pictures (its art, or one found for a step with
-      // a reason and a credit) are part of the presentation, from a safe link only.
-      const image = node.options.styleRole ? safeImageUrl(node.options.image) : null
+      // a reason and a credit) are part of the presentation (common/published-photos.mjs, where Publish's line comes from too).
+      const image = publishedPicture(node.options, { own: ownPhotos })
       if (image) options.image = image
       if (pages) Object.assign(options, designOf(node.options, options, pages, laid))
       // a drawing somebody brought in as a file has no `artwork` beside it, and stays unpublished like a picture

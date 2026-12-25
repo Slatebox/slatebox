@@ -76,7 +76,7 @@ test('a published talk has none of it while 3D is on, a version published before
   // both ways a talk reaches a visitor go through them
   const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
   assert.match(source, /let presentation = await deckGivenOut\(await publishedDeckOf\(slateDetails\), /)
-  assert.match(source, /playerSlate\(\{ \.\.\.\(await plainSetInTurns\(slate\)\), creative: saved\?\.creative, boards: saved\?\.boards \}\)/)
+  assert.match(source, /playerSlate\(\{ \.\.\.\(await plainSetInTurns\(slate\)\), creative: saved\?\.creative, boards: saved\?\.boards \}, \{ ownPhotos \}\)/)
 })
 
 // ---- the page -------------------------------------------------------------------------------------

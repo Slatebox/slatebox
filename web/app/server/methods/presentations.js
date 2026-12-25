@@ -78,6 +78,8 @@ import { boardAreas } from '../actions/beside-boards.mjs'
 import { hasOwnLook, smallSlate } from '../../imports/ui/components/presentations/smallTalk.mjs'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { sameCopy } from './same-copy.mjs'
+import { ownPhotosShown } from '../../imports/api/common/published-photos.mjs'
+import { waitsForPhoto } from '../../imports/api/common/design/empty-place.mjs'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
 const MAX_SLATE_JSON = 5_000_000
@@ -113,7 +115,7 @@ async function onItsBackground(slate, saved, userId) {
   return { ...slate, options: { ...slate?.options, containerStyle: shownContainerStyle(own, team) } }
 }
 
-async function publishedLook({ userId, slateShareId, presentation, presentationData, direction, style, slateJSON: sent, viewpoints }) {
+async function publishedLook({ userId, slateShareId, presentation, presentationData, direction, style, slateJSON: sent, viewpoints, ownPhotos }) {
   const directed = Boolean(direction && typeof direction === 'object' && Array.isArray(direction.steps))
   if (!directed && (!solidsHere() || hasOwnLook(presentation))) return null
   const { layout: planned } = sanitizeLayout(presentation.presentationData ?? presentationData)
@@ -144,7 +146,7 @@ async function publishedLook({ userId, slateShareId, presentation, presentationD
   let shortened = null
   const copyOf = async (open) => {
     const slate = await onItsBackground(open, saved, userId)
-    const copy = playerSlate({ ...(await plainSetInTurns(slate)), creative: saved?.creative, boards: saved?.boards })
+    const copy = playerSlate({ ...(await plainSetInTurns(slate)), creative: saved?.creative, boards: saved?.boards }, { ownPhotos })
     shortened = copy?.shortened
     return copy?.slateJSON ?? null
   }
@@ -177,7 +179,7 @@ const showsLess = (copy, slate, hidden) => {
   return (slate?.nodes || []).some((node) => {
     const own = node?.options, now = kept.get(String(own?.id))
     if (!now) return own?.id != null && !hidden(own.id)
-    if ((own.image && !now.options.image) || (own.svgContent && !now.options.svgContent) || cutShort(own.text, now.options.text)
+    if ((own.image && !now.options.image) || (own.svgContent && !now.options.svgContent) || (!waitsForPhoto(own) && cutShort(own.text, now.options.text))
       || LOOKS.some((key) => hasLook(own[key]) && !hasLook(now.options[key]))) return true
     return (node.relationships?.associations || []).some((line) => line && kept.has(String(line.parentId ?? own.id)) && (line.targetPoint || kept.has(String(line.childId)))
       && !now.relationships.associations.some((its) => String(its.childId) === String(line.childId) && !cutShort(line.label, its.label) && LINE_ENDS.every((end) => !line[end] || its[end])))
@@ -552,8 +554,8 @@ method[CONSTANTS.methods.presentations.publish] = async (args) => {
   const user = await Meteor.userAsync()
   return user ? asAsked(await publishDeck(user, args), args) : null
 }
-// Its address; for a page that asks (tellShortened) also what to tell whoever published it: { url, shortened }.
-const asAsked = ({ url, shortened }, { tellShortened }) => (tellShortened ? { url, shortened: shortenedWords(shortened) } : url)
+// Its address; for a page that asks (tellShortened) also what to tell whoever published it: { url, shortened, asDrawn? }.
+const asAsked = ({ url, shortened, asDrawn }, { tellShortened }) => (tellShortened ? { url, shortened: shortenedWords(shortened), ...(asDrawn && { asDrawn }) } : url)
 // author: whose version it is, when not the user's own (publishAgain, which has asked first). Something else of it saved in the
 // meantime is not lost: it is made ready again from what is stored then.
 async function publishDeck(user, args, author = user._id) {
@@ -589,7 +591,7 @@ const savePause = (tries) => new Promise((resolve) => { setTimeout(resolve, Math
 // (a hidden line whose words are nowhere any more, or one a page from before the marks would lose: nothing is written)
 const changedSince = () => new Meteor.Error('presentation-changed', 'This presentation was changed in the meantime. Open it again to go on.')
 const stillSaving = () => new Meteor.Error('presentation-busy', 'This presentation is being changed right now. Try again in a moment.')
-// → { url, shortened (playerSlate) }, or null when another save came between
+// → { url, shortened (playerSlate), asDrawn }, or null when another save came between
 async function publishOnce(user, {
   slateShareId,
   version,
@@ -708,7 +710,7 @@ async function publishOnce(user, {
   // here, never taken as sent: the slate copy from the saved slate (only what the player needs),
   // the direction checked against the slate it was planned for (its notes, honest numbers and
   // quotes, safe picture links), and a known style.
-  const played = await publishedLook({ userId: user._id, slateShareId, presentation, presentationData, direction, style, slateJSON, viewpoints }), look = played?.direction ? played : null
+  const played = await publishedLook({ userId: user._id, slateShareId, presentation, presentationData, direction, style, slateJSON, viewpoints, ownPhotos: ownPhotosShown(account) }), look = played?.direction ? played : null
   // Published without a look, it plays over the drawing just made: a copy of the slate from an earlier publishing would play in its place,
   // without a board that came since. A style worn on the slate still plays over the copy it was worn with. A small talk's own copy counts as played.
   const dropsCopy = !played && (Boolean(forget) || !isBakedDeck(presentation.deck))
@@ -766,7 +768,8 @@ async function publishOnce(user, {
   setTimeout(() => renderShareCard(presentation._id, snapshotGeneration, { look, rawSVG }), 100)
 
   await audit.record({ action: 'presentation.published', target: { type: 'slate', id: slateShareId }, slateId: slateShareId })
-  return { url: presentationUrl, shortened: look?.shortened }
+  // (asDrawn: it has a look, and the copy could not be used, so the slate's own drawing is played)
+  return { url: presentationUrl, shortened: look?.shortened, asDrawn: Array.isArray(direction?.steps) && !look }
 }
 
 // A board hides its answers again: a talk published before is stored as it was and goes out without them (deckGivenOut).

@@ -9,6 +9,7 @@
 // The notes-only part (no workshop drawing), so a page that bundles it (the site's player) carries no workshop model.
 
 import { notePos } from 'slateboxjs/operations'
+import { waitsForPhoto } from './design/empty-place.mjs'
 
 /** That layout with the places of those notes (a Set of ids) and without their words and pictures: a step planned from it says neither. */
 export function wordless(layout, hidden) {
@@ -76,7 +77,7 @@ export function layoutOfNodes(drawn = []) {
             height: Number(box.height.toFixed(2)),
           },
         },
-        description: String(node.options.text || node.options.description || ''),
+        description: waitsForPhoto(node.options) ? '' : String(node.options.text || node.options.description || ''),
         childrenNodes: [],
       }
       into.push(entry)

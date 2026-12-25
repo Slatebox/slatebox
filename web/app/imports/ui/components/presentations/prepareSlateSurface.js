@@ -10,6 +10,7 @@ import { STYLE_ART, STYLE_WORN } from './presentationFraming.mjs'
 import { previewFrame } from './previewFrame.mjs'
 import { hiddenNotes, onHiddenChange } from '../../common/hiddenNotes.mjs'
 import { wordless } from '../../../api/common/slate-layout-core.mjs'
+import { waitsForPhoto } from '../../../api/common/design/empty-place.mjs'
 import { newlyHidden, untold } from './untold.mjs'
 import { sameOrient, stageCopy } from './stageCopy.mjs'
 
@@ -28,6 +29,14 @@ async function whenDrawn(slate, nodeIds) {
   }
 }
 
+/** A drawing without the words of these notes (a design's places that still wait for a photo); the notes stay. */
+function withoutWordsOf(svg, ids) {
+  if (!svg || !ids.length) return svg
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml'), those = new Set(ids)
+  doc.querySelectorAll('[data-node-id]').forEach((note) => { if (those.has(note.getAttribute('data-node-id'))) [...note.children].filter((part) => part.tagName.toLowerCase() === 'text').forEach((text) => text.remove()) })
+  return new XMLSerializer().serializeToString(doc)
+}
+
 /**
  * What the presenter plays over: the slate's own SVG, as the slate is now, and the layout of its
  * notes (the analysis the presentation's viewpoints are built from).
@@ -42,18 +51,18 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
   // ink lifted for the dark canvas, and none of the live overlays (collaborators' cursors and name tags,
   // the grid): the export's clone is made inside forExport (withNativeInk, slatePicture.mjs).
   const draw = async (picked) => await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true }), { slate, picked })
-  const exported = await draw(false)
-  const { svg: rawSvg, orient } = exported
+  const notes = (slate.v2 || slate).nodes?.allNodes || [], hidden = hiddenNotes(slate)
+  const waiting = notes.filter((node) => waitsForPhoto(node.options)).map((node) => String(node.options.id))
+  const { svg: drawnSvg, orient } = await draw(false), rawSvg = withoutWordsOf(drawnSvg, waiting)
   if (!rawSvg || !orient) throw new Error('The slate could not be drawn for presenting.')
 
   const svgDoc = new DOMParser().parseFromString(rawSvg, 'image/svg+xml')
   const svgElement = svgDoc.querySelector('svg')
   svgElement.style.backgroundColor = 'transparent'
 
-  const notes = (slate.v2 || slate).nodes?.allNodes || [], hidden = hiddenNotes(slate)
   const frame = previewFrame(notes.filter((node) => !hidden.has(node.options?.id)))
   const preview = frame
-    ? (await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true, frame }), { slate })).svg || rawSvg
+    ? withoutWordsOf((await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true, frame }), { slate })).svg, waiting) || rawSvg
     : rawSvg
 
   // A worn style's decoration is marked in the drawing itself, so an overview can frame the notes and not the decoration
@@ -96,7 +105,7 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
     svg: new XMLSerializer().serializeToString(svgDoc),
     rawSvg: preview,
     orient: origin,
-    layout: wordless(extractPresentationLayout(slate, { orientData: origin }), hidden),
+    layout: wordless(extractPresentationLayout(slate, { orientData: origin }), new Set([...hidden, ...waiting])),
     backgroundImage,
   }
 }

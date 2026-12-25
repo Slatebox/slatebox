@@ -118,3 +118,20 @@ test('a talk published with its look before the board came, a step that shows th
     assert.equal(Boolean(seen.slateJSON), baked, name)
   }
 })
+
+test('a page that asks hears when a talk with a look goes out as the slate\'s drawing, and only then', async () => {
+  meteor.resetDb()
+  await db.users.insertOne({ _id: 'own', orgId: 'A', isOrgOwner: true, teams: [{ orgId: 'A', owner: true, via: 'invite' }], profile: { firstName: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
+  await db.organizations.insertOne({ _id: 'A', name: 'A' })
+  const nodes = [note('intro', 'Your turn', 0, 0), note('two', 'Second', 300, 0)]
+  await db.slates.insertOne({ _id: 'plan', shareId: 'planShare', userId: 'own', orgId: 'A', revision: 1, options: { name: 'Plan', isPrivate: true }, nodes })
+  await createPresentationFor({ userId: 'own', shareId: 'planShare' })
+  const layout = JSON.parse(JSON.stringify(slateLayout({ options: {}, nodes }).layout)), viewpoints = [{ nodeIds: ['intro'], narrative: 'Start', duration: 3000 }], direction = { title: 'Plan', style: { id: 'editorial' }, steps: [{ nodeIds: ['intro'], layout: 'focus', caption: 'Start' }] }
+  const publish = (more) => page('publish', { slateShareId: 'planShare', version: 1, svg: SVG, rawSVG: '', presentationData: layout, viewpoints, direction, style: { id: 'editorial' }, marks: true, tellShortened: true, ...more })
+  const told = await publish(); assert.equal('asDrawn' in told, false); assert.ok((await visitor()).direction)
+  // a note the talk was planned with is gone from the saved slate: no copy has it
+  await db.slates.updateOne({ _id: 'plan' }, { $set: { nodes: [nodes[0]] } })
+  assert.equal((await publish()).asDrawn, true)
+  assert.equal(typeof await publish({ tellShortened: false }), 'string')
+  assert.equal('asDrawn' in await publish({ direction: undefined, style: undefined }), false, 'a talk without a look always plays the drawing')
+})
