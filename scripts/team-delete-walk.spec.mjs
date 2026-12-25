@@ -16,6 +16,7 @@ import { expect, test } from '@playwright/test'
 import { closeAll, connect, registeredUser } from './ddp-client.mjs'
 import { leaveUpdate } from '../web/app/server/teams/memberships.mjs'
 import { endTeamSignOn, rememberTeam } from '../web/app/server/teams/leave-traces.mjs'
+import { sessionIn } from './page-away.mjs'
 import { findDriver } from './rooms-mongo.mjs'
 import { b64, makeSigner, responseXml, signAssertion } from './fixtures/sso/fake-saml-idp.mjs'
 
@@ -322,13 +323,19 @@ test('signed in with a password, the connection drops and the server is slow: ne
     addEventListener('DOMContentLoaded', () => { new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true }) })
   })
   let armed = false, dropped = false
+  // the server goes on with a session for 15 s after a drop: back in it, a page waits behind its own deletion
+  const before = [], after = []
   await page.routeWebSocket(/\/websocket$/, (ws) => {
     const server = ws.connectToServer()
     ws.onMessage((message) => {
       server.send(message)
       if (armed && !dropped && String(message).includes('organizations.delete')) { dropped = true; ws.close({ code: 4000, reason: 'walk: dropped' }); server.close() }
     })
-    server.onMessage((message) => ws.send(message))
+    server.onMessage((message) => {
+      const session = sessionIn(message)
+      if (session) (dropped ? after : before).push(session)
+      ws.send(message)
+    })
   })
   await page.goto(`${ORIGIN}/login`)
   await page.waitForFunction(() => Boolean(window.Meteor?.loginWithPassword), null, { timeout: 60000 })
@@ -346,7 +353,7 @@ test('signed in with a password, the connection drops and the server is slow: ne
     await dialog.locator('[data-team-delete-confirm]').click()
     await expect.poll(() => dropped, { timeout: 15000 }).toBe(true)
     // signed in again at once (their password session stays), while the server still deletes: else this proves nothing
-    await loadedAgain
+    await loadedAgain.catch((error) => { console.log(`no load; sessions after the drop: ${after.map((id) => (before.includes(id) ? 'the old one' : 'a new one')).join(', ') || 'none'}`); throw error })
     expect(await db.collection('organizations').countDocuments({ _id: owner.orgId }), 'the team was still there when the page loaded again').toBe(1)
     // the page asks every 3 seconds: for three of those it says nothing of the kind
     await page.waitForTimeout(10000)
@@ -357,6 +364,7 @@ test('signed in with a password, the connection drops and the server is slow: ne
     await hold.endSession()
   }
   const deleted = page.getByText(new RegExp(`^${escape(owner.teamName)} was deleted\\.$`))
+  console.log(`sessions after the drop: ${after.map((id) => (before.includes(id) ? 'the old one' : 'a new one')).join(', ') || 'none'}`)
   await expect(deleted).toBeVisible({ timeout: 90000 })
   expect(await db.collection('organizations').countDocuments({ _id: owner.orgId }), 'gone by then').toBe(0)
   await shot(page, 'dropped-slow-password-1440')
