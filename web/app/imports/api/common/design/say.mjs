@@ -15,6 +15,7 @@ import { SIZES, boxOf, saidSize } from './sizes.mjs'
 import { alone } from './alone.mjs'
 import { ANY_NAME, ageSaid, codeSaid, nameOn, noReason, otherwise, sumSaid } from './plainly.mjs'
 import { isRemark, saysLook } from './remarks.mjs'
+import { heard, mended, slipped } from './heard.mjs'
 import { kindOf, setOf, spoken, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { hasStarters } from '../make/kinds.mjs'
 import { MONTHS } from '../make/days.mjs'
@@ -527,7 +528,25 @@ function asTyped(input, text) {
   return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, ['to', 'text', 'title'].includes(key) && typeof value === 'string' ? own(value) : value]))
 }
 /** What a sentence asks of a design. ctx is described at the top of the file. What nobody reads whole is read once more without what people say around it. */
-export function readAsk(text, given = {}) {
+export function readAsk(typed_, given = {}) {
+  const ctx = own(given), page = pageOfCtx(ctx), text = page ? slipped(typed_, page) : typed_, told = page && !ctx.choosing?.length ? heard(text, { ...ctx, page }) : null
+  if (told && !told.again) return hearing(told, page, given)
+  // ("oh and it's Sunday": what stands before it is no words to print)
+  const found = (told?.first ? plainAsk(told.again, given) : null) ?? plainAsk(text, given) ?? (told ? plainAsk(told.again, given) : null)
+  if (told?.adds && (!found || found.id === 'addWords' || (found.id === 'words' && found.input.facts?.place && !pieceOn(page, 'place').length))) return hearing(told.adds, page, given)
+  if (found || !page) return found
+  // (a slip of typing in what tells what to do; what is to be printed is never touched)
+  const right = mended(text, page), again = right && readAsk(right.text, given), prints = again && JSON.stringify([again.input.to, again.input.text, again.input.facts, again.input.about, again.input.describe, again.input.query]).toLowerCase()
+  return again && !right.fixed.some((word) => prints.includes(word)) ? again : null
+}
+/** What a correction comes to (heard.mjs): the row that reads it, the action itself, or what is asked. */
+function hearing({ as, does, told }, page, given) {
+  if (told) return { id: 'words', input: { told }, target: pointed([page.options], page) }
+  if (does) return { id: does.id, input: does.input, target: { ids: does.ids, page: page.id }, ...(does.named && { named: true }) }
+  // (what is selected is what the sentence is about, and the words it names are of the whole page)
+  return plainAsk(as, { ...given, selected: null })
+}
+function plainAsk(text, given) {
   const found = readOne(text, given)
   // ("change plants to flowers because we have none": a word is changed for a word. A whole line may say why)
   if (found?.id === 'words' && found.input.from && !/\s\S+\s/.test(found.input.from) && found.input.to && !/["“”]/.test(text)) return { ...found, input: { ...found.input, to: noReason(found.input.to) } }

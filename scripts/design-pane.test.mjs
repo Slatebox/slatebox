@@ -173,7 +173,8 @@ test('a design asked for: three side by side as they come, one chosen, the other
   assert.match(out.reply, /Here is the first/)
   await until(() => w.state().choice?.phase === 'choose')
   assert.match(w.said.t0, /^Three ways to do it\. Which one\? I added “are getting married”\. The rest is yours\./)
-  assert.match((await w.ask('make the names red')).reply, /Choose one first/)
+  assert.equal((await w.ask('make the names red')).reply, '“Wren & Otis”: red. That is on “Under the tree”. Use it, or say what else.')
+  assert.equal(readPages(w.nodes()).length, 2, 'and nothing of it is on the slate')
   const pages = readPages(w.nodes()).length, waiting = []
   const choose = w.host.choose
   w.host.choose = (id) => { waiting.push(Boolean(w.state().choice)); choose(id) }
@@ -226,22 +227,24 @@ test('"the second one, in green": chosen, finished, and then the rest of the sen
   w.talk.close()
 })
 
-test('what is said while the agent\'s three wait is kept for the one they choose, and done on it', async () => {
+// (a fact is true of all three, a look is about the marked one: seen on them at once, and done again on the one that lands)
+test('what is said while the agent\'s three wait is done on them, and on the one they choose when it lands', async () => {
   for (const finish of [false, true]) {
     const server = kitchen({ finish }), w = world({ server, nodes: board() }), before = structuredClone(w.nodes()), wordsOn = () => readPages(w.nodes()).flatMap(({ parts }) => parts.map((o) => String(o.text ?? '')))
     server.takes.push({ ...server.takes[1], n: 4 })
     await w.talk.take({ run: true, id: 'run1', title: 'invitation' }, { turn: 't0', message: 'an invitation' })
     await until(() => w.state().choice?.phase === 'choose')
-    assert.equal((await w.ask('3 pm')).reply, 'Got it: “3 pm”, on the one you choose. Which one?')
-    assert.equal((await w.ask('add Black tie')).reply, 'Got it: “add Black tie”, on the one you choose. Which one?')
-    assert.equal((await w.ask('add No gifts')).reply, 'Got it: “add No gifts”, on the one you choose. Which one?')
+    assert.equal((await w.ask('3 pm')).reply, '2 pm is 3 pm now. All three have it. Which one?')
+    assert.equal((await w.ask('add Black tie')).reply, 'Added “Black tie”. All three have it. Which one?')
+    assert.equal((await w.ask('add No gifts')).reply, 'Added “No gifts”. All three have it. Which one?')
     assert.equal((await w.ask('undo')).reply, '“add No gifts” is off again. Which one?')
-    assert.match((await w.ask('make it warmer')).reply, /^Choose one first, .*“the second one, make it warmer”/)
+    assert.equal((await w.ask('make it warmer')).reply, 'Done. That is on “Under the tree”. Use it, or say what else.')
     // nothing of it is on the slate, and the three are still there to choose from
     assert.deepEqual(w.nodes(), before)
     assert.equal(w.state().choice.items.length, 3)
     // what is no change of a design goes on as it did
-    assert.equal(await w.ask('make a retro for our sprint'), null)
+    // ... but nothing else is started over them
+    assert.match((await w.ask('make a retro for our sprint')).reply, /^One thing at a time, so nothing changed\. The three still wait: say “you choose”/)
     assert.equal(await w.ask('what time is it?'), null)
     const kept = await w.ask('big letters'), turn = 't8'
     if (finish) { assert.match(kept.reply, /I am finishing it now/); await until(() => /^Done/.test(w.said[turn] ?? '')) }

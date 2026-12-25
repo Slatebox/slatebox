@@ -201,12 +201,16 @@ test('one piece of a line is taken out alone, and what is left of it still reads
   await menu.ask('do it')
   assert.ok(!readPages(menu.nodes())[0].parts.some((o) => /^(?:dish|price) 2$/i.test(o.partName ?? '')))
   // an age is no time, and "under" is no "behind" for a line of words
-  assert.equal(await (await opened('hat-dinosaur')).ask('put the address under the date'), null)
+  const under = await opened('hat-dinosaur'), stood = structuredClone(under.nodes())
+  assert.equal((await under.ask('put the address under the date')).reply, 'There is no room for “31 Alder Street” there, so nothing moved. Make some words smaller, or drag it where you want it.')
+  assert.deepEqual(under.nodes(), stood)
   const older = await opened('hat-dinosaur'), at = byPart(older.page ? readPages(older.nodes()).find(({ id }) => id === older.page) : readPages(older.nodes())[0]).Time
   assert.match((await older.ask('Theo is seven')).reply, /^“is six” is “is seven” now\./)
   for (const page of readPages(older.nodes())) assert.equal(byPart(page).Time ?? at, at)
   // no number there: nothing is taken instead of it
-  assert.equal(await (await opened('evening mail')).ask('remove the phone number'), null)
+  const mail = await opened('evening mail'), said = structuredClone(mail.nodes())
+  assert.equal((await mail.ask('remove the phone number')).reply, 'There is no phone number on it.')
+  assert.deepEqual(mail.nodes(), said)
   // a bare hour that is new is said as one
   const bare = await opened('one-stem', 'Wren and Otis, September 18, in the orchard')
   await bare.ask('it starts at 7')

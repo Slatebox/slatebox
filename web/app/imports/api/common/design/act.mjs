@@ -21,6 +21,7 @@ import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, 
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
 import { inkOf as lettersOf, lineOn, readsStill, roomSaid, safeOf, setterOf } from './room.mjs'
 import { alone } from './alone.mjs'
+import { writtenLike } from './heard.mjs'
 
 const MOST = 50
 const round = (n, places = 1) => Math.round(n * 10 ** places) / 10 ** places
@@ -37,6 +38,7 @@ const quoted = (text) => `“${text.length > 60 ? `${text.slice(0, 57).trimEnd()
 
 /** What it is called in a reply: "the names", "the photo", "3 things". */
 function called(notes) {
+  if (notes.length === 2 && notes.every((o) => kindOf(o) === 'words')) return `${called([notes[0]])} and ${called([notes[1]])}`
   if (notes.length !== 1) return `${notes.length} things`
   const [o] = notes, kind = kindOf(o)
   return kind === 'words' ? quoted(wordsOf(o).slice(0, 60)) : kind === 'drawing' ? String(o.artwork?.title ?? '').toLowerCase().replace(/^(?:an?|the) /, 'the ').replace(/^(?!the )(?=.)/, 'the ') || 'the drawing' : kind === 'photo' ? 'the photo' : kind === 'page' ? 'the page' : 'the note'
@@ -597,6 +599,7 @@ const ACTS = {
   },
 
   words({ input, notes, page, pages, slots = false, newId, now }) {
+    if (input.told) return input.told
     if (input.none) return { say: `There is no ${input.none} here, so I changed nothing. This page is the ${page.name.toLowerCase()}${setOf(pages, page).length > 1 ? `, and with it ${setOf(pages, page).length > 2 ? 'are' : 'is'} the ${listed(setOf(pages, page).filter(({ id }) => id !== page.id).map(({ name }) => (/^A\d/.test(name) ? name : name.toLowerCase())))}` : ''}.` }
     if (input.facts) return factsOn({ facts: input.facts, page, pages, slots, newId, on: input.page, now })
     const [on] = notes
@@ -624,7 +627,7 @@ const ACTS = {
     if (at < 0) return { say: `I do not see ${quoted(input.from)} there.` }
     if (input.word && same(input.from) === same(input.to)) return { say: `It says ${quoted(input.to)} already.` }
     if (input.word) {
-      const to = /^\p{Lu}/u.test(String(on.text).slice(at)) ? capital(input.to) : input.to, text = String(on.text).slice(0, at) + to + String(on.text).slice(at + input.from.length)
+      const was = String(on.text).slice(at, at + input.from.length), to = /^\p{Lu}/u.test(was) ? capital(writtenLike(was, input.to)) : input.to, text = String(on.text).slice(0, at) + to + String(on.text).slice(at + input.from.length)
       const too = alsoOn(pages, page, { was: on.text, text, from: input.from, to })
       return { ops: [saying(on, text, page), ...too.ops], notes: [on.id], say: `${quoted(String(on.text).slice(at, at + input.from.length))} is ${quoted(to)} now.${too.say}${wrongDay(text, now)}` }
     }
@@ -698,10 +701,10 @@ const ACTS = {
     if (!free.length) return LOCKED
     const { spacing, more, thing, ...style } = input
     const ids = free.map((o) => o.id)
-    if (spacing === 'letters') { const next = round(within((Number(free[0].letterSpacing) || 0) + (more ? 0.05 : -0.03), -0.1, 1), 3); return { ops: [update(ids, { letterSpacing: next })], say: `${more ? 'More' : 'Less'} space between the letters.` } }
-    if (spacing === 'lines') { const next = round(within((Number(free[0].lineHeight) || 1.3) + (more ? 0.2 : -0.15), 0.8, 3), 2); return { ops: [update(ids, { lineHeight: next })], say: `${more ? 'More' : 'Less'} space between the lines.` } }
-    const said = style.textTransform === 'uppercase' ? 'All capitals' : style.textTransform === 'lowercase' ? 'All lowercase' : style.fontStyle === 'italic' ? 'Italic' : style.fontWeight >= 600 ? 'Bold' : 'Plain'
-    return { ops: [update(ids, style)], say: `${said} now.` }
+    if (spacing === 'letters') { const next = round(within((Number(free[0].letterSpacing) || 0) + (more ? 0.05 : -0.03), -0.1, 1), 3); return { ops: [update(ids, { letterSpacing: next })], say: `${Cap(called(free))}: ${more ? 'more' : 'less'} space between the letters.` } }
+    if (spacing === 'lines') { const next = round(within((Number(free[0].lineHeight) || 1.3) + (more ? 0.2 : -0.15), 0.8, 3), 2); return { ops: [update(ids, { lineHeight: next })], say: `${Cap(called(free))}: ${more ? 'more' : 'less'} space between the lines.` } }
+    const said = style.textTransform === 'uppercase' ? 'all capitals' : style.textTransform === 'lowercase' ? 'all lowercase' : style.fontStyle === 'italic' ? 'italic' : style.fontWeight >= 600 ? 'bold' : 'plain'
+    return { ops: [update(ids, style)], say: `${Cap(called(free))}: ${said} now.` }
   },
   fitWords({ notes, page }) {
     const free = open(notes).filter((o) => wordsOf(o))
@@ -727,9 +730,17 @@ const ACTS = {
     return { say: 'Three colors, beside yours. Yours stays as it is until you choose.', takes: pool.map((c) => ({ id: c, name: colorWord(c), ops: merged(set(c)) })) }
   },
   colors({ input, page, pages }) {
-    const paint = (wanted) => onSizes({ pages, page, only: input.only }, (one) => repaint(one, wanted))
+    // ("make it pink" is the page and its words: a drawing of an orange cat stays orange unless they say so)
     const palette = input.palette ? paletteNamed(input.palette) : input.colors ? fromColors(input.colors, page) : null
-    if (palette) { const { ops, say } = paint(palette); return ops.length ? { ops, say: `${palette.name ? `${palette.name} colors` : colorsSaid(input)} now.${say} Photos keep their own.` } : { say: 'It has those colors already.' } }
+    // (a dark page that turns another dark color takes only its own shades along, wherever they are)
+    const keeps = input.colors && !input.all && !palette.shades ? page.parts.filter((o) => isPicture(o) && !o.isLocked) : [], held = (one) => (keeps.length ? { ...one, parts: one.parts.map((o) => (isPicture(o) ? { ...o, isLocked: true } : o)) } : one)
+    const paint = (wanted) => onSizes({ pages, page, only: input.only }, (one) => repaint(held(one), wanted))
+    if (palette && keeps.length) { const { ops, say } = paint(palette), them = keeps.length > 1 ? 'The drawings keep their' : 'The drawing keeps its'; return ops.length ? { ops, say: `${colorsSaid(input)} now, the page and its words.${say} ${them} own colors${lostOn(keeps, palette.paper) ? ', and is hard to see there' : ''}. To change ${keeps.length > 1 ? 'them' : 'it'} too, say “make everything ${input.said ?? colorWord(input.colors[0]).toLowerCase()}”.` } : { say: 'It has those colors already.' } }
+    if (palette) {
+      // (what was colored: of a page that is only words and drawings made for it. A ready-made one has shapes that turn with it)
+      const { ops, say } = paint(palette), drawn = page.parts.filter(isPicture), turned_ = ops.some((op) => op.changes.artwork && drawn.some((o) => op.target.ids.includes(o.id))), all = input.colors && drawn.length + page.parts.filter((o) => kindOf(o) === 'words').length === page.parts.length
+      return ops.length ? { ops, say: `${palette.name ? `${palette.name} colors` : colorsSaid(input)} now${all ? `, the page and its words${turned_ ? ', and the drawing with it' : ''}` : ''}.${say}${all ? drawn.length && !turned_ ? ' The drawing keeps its own colors.' : '' : ' Photos keep their own.'}` } : { say: 'It has those colors already.' }
+    }
     const takes = threePalettes(page, { feel: input.feel ?? null, skip: input.skip ?? [] }).map((one) => ({ id: one.id, name: one.name, ...paint(one) })).filter(({ ops }) => ops.length)
     return { takes, say: `${takes.length === 3 ? 'Three' : 'These'}, beside yours. Yours stays as it is until you choose.${takes[0]?.along ?? ''}` }
   },
@@ -801,7 +812,7 @@ const ACTS = {
     const now = Number(free[0].opacity ?? 1), step = { little: 0.12, some: 0.35, lot: 0.6 }[input.much] ?? 0.25
     const next = round(within(input.to ?? (input.less ? now + 0.25 : now - step), 0.1, 1), 2)
     if (next === now) return { say: now === 1 ? 'It is solid already.' : 'It is as faint as I would make it.' }
-    return { ops: [update(free.map((o) => o.id), { opacity: next })], say: next < now ? `Faded to ${Math.round(next * 100)}%.` : `${Math.round(next * 100)}% solid now.`, slider: { label: ['Fainter', 'Solid'], from: 0.1, to: 1, value: next, key: 'to', step: 0.05, input: {} } }
+    return { ops: [update(free.map((o) => o.id), { opacity: next })], say: next < now ? `Faded ${called(free)} to ${Math.round(next * 100)}%.` : `${Cap(called(free))}: ${Math.round(next * 100)}% solid now.`, slider: { label: ['Fainter', 'Solid'], from: 0.1, to: 1, value: next, key: 'to', step: 0.05, input: {} } }
   },
   draw: ({ input }) => ({ agent: { does: 'draw', describe: input.describe } }),
   redraw: ({ input }) => ({ agent: { does: 'redraw', how: input.how || 'another way' } }),
@@ -818,6 +829,7 @@ const ACTS = {
     if (!free.length) return LOCKED
     const box = around(free), frame = page?.box ?? { x: box.x - 400, y: box.y - 400, width: 800 + box.width, height: 800 + box.height }
     if (kindOf(free[0]) === 'page') return input.way && page ? shift(open([page.options, ...page.parts]), stepOf(input, frame), `Moved the page ${input.way}.`) : { say: 'Drag the page where you want it.' }
+    if (input.place) { const out = inOrder(free, input.place, page); if (out.ops || !input.spot) return out }
     let dx = 0, dy = 0
     if (input.spot) {
       const edge = Math.min(frame.width, frame.height) * 0.06, [ax, ay] = input.spot
@@ -827,7 +839,7 @@ const ACTS = {
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return { say: 'It is there already.' }
     const next = { ...box, x: box.x + dx, y: box.y + dy }
     const over = page ? page.parts.filter((o) => !notes.includes(o) && kindOf(o) !== 'note' && !(boxOf(o).width > page.box.width * 0.9) && !meets(boxOf(o), box) && meets(boxOf(o), next)) : []
-    return shift(free, [dx, dy], `Moved${input.way ? ` ${input.way}` : ''}.${over.length ? ` It touches ${called([over[0]])} now.` : ''}`)
+    return shift(free, [dx, dy], `Moved ${called(free)}${input.way ? ` ${input.way}` : ''}.${over.length ? ` It touches ${called([over[0]])} now.` : ''}`)
   },
   resize({ input, notes, page }) {
     const free = open(notes)
@@ -838,33 +850,33 @@ const ACTS = {
     const all = around(free), cx = all.x + all.width / 2, cy = all.y + all.height / 2
     const ops = free.map((o) => { const b = boxOf(o); return update([o.id], { x: round(cx + (b.x - cx) * by), y: round(cy + (b.y - cy) * by), width: round(b.width * by), height: round(b.height * by), ...(wordsOf(o) && { fontSize: round((Number(o.fontSize) || 14) * by) }) }) })
     const wide = page && all.width * by > page.box.width * 1.02
-    return { ops, say: `${by > 1 ? 'Bigger' : 'Smaller'} now.${wide ? ' It runs past the page, and is cut off there.' : ''}`, slider: { label: ['Smaller', 'Bigger'], from: round(now * 0.4), to: round(now * 2.5), value: round(now * by), key: 'width', step: 1, input: {} } }
+    return { ops, say: `${Cap(called(free))}: ${by > 1 ? 'bigger' : 'smaller'} now.${wide ? ' It runs past the page, and is cut off there.' : ''}`, slider: { label: ['Smaller', 'Bigger'], from: round(now * 0.4), to: round(now * 2.5), value: round(now * by), key: 'width', step: 1, input: {} } }
   },
   turn({ input, notes }) {
     const free = open(notes)
     if (!free.length) return LOCKED
     const now = Number(free[0].rotate?.rotationAngle ?? free[0].rotationAngle ?? 0), next = round(input.to ?? now + input.by)
     if (next === now) return { say: 'It is straight already.' }
-    return { ops: [update(free.map((o) => o.id), { rotationAngle: ((next + 540) % 360) - 180 })], say: next === 0 ? 'Straight now.' : `Turned ${Math.abs(round(next - now))} degrees.`, slider: { label: ['Left', 'Right'], from: -45, to: 45, value: within(next, -45, 45), key: 'to', step: 1, input: {} } }
+    return { ops: [update(free.map((o) => o.id), { rotationAngle: ((next + 540) % 360) - 180 })], say: next === 0 ? `${Cap(called(free))}: straight now.` : `Turned ${called(free)} ${Math.abs(round(next - now))} degrees.`, slider: { label: ['Left', 'Right'], from: -45, to: 45, value: within(next, -45, 45), key: 'to', step: 1, input: {} } }
   },
   order({ input, notes, page }) {
     const free = open(notes)
     if (!free.length) return LOCKED
     const ids = free.map((o) => o.id)
-    if (['front', 'front of'].includes(input.to)) return { ops: [update(ids, { order: 'front' })], say: 'In front now.' }
-    return { ops: page ? behind(ids, page) : [update(ids, { order: 'back' })], say: input.than ? `Behind ${input.than} now.` : 'Behind everything else on the page.' }
+    if (['front', 'front of'].includes(input.to)) return { ops: [update(ids, { order: 'front' })], say: `${Cap(called(free))}: in front now.` }
+    return { ops: page ? behind(ids, page) : [update(ids, { order: 'back' })], say: `${Cap(called(free))}: behind ${input.than ? `${input.than} now` : 'everything else on the page'}.` }
   },
   align({ input, notes, page }) {
     const free = open(notes)
     if (!free.length) return LOCKED
     if (free.length > 1 && !input.page) {
       const box = around(free), side = input.side ?? (box.height > box.width ? 'left' : 'top')
-      return { ops: [{ kind: 'arrange_nodes', target: { ids: free.map((o) => o.id) }, layout: `align-${side}` }], say: `Lined up ${['middle', 'center'].includes(side) ? 'through the middle' : `on the ${side}`}.` }
+      return { ops: [{ kind: 'arrange_nodes', target: { ids: free.map((o) => o.id) }, layout: `align-${side}` }], say: `Lined up ${called(free)} ${['middle', 'center'].includes(side) ? 'through the middle' : `on the ${side}`}.` }
     }
     if (!page) return { say: 'Select two or more things to line up.' }
     const box = around(free), edge = page.box.width * 0.06
     const dx = input.side === 'left' ? page.box.x + edge - box.x : input.side === 'right' ? page.box.x + page.box.width - edge - box.x - box.width : page.box.x + (page.box.width - box.width) / 2 - box.x
-    return Math.abs(dx) < 1 ? { say: 'It is there already.' } : shift(free, [dx, 0], input.side === 'center' ? 'In the middle of the page, side to side.' : `On the ${input.side} of the page.`)
+    return Math.abs(dx) < 1 ? { say: 'It is there already.' } : shift(free, [dx, 0], `${Cap(called(free))}: ${input.side === 'center' ? 'in the middle of the page, side to side' : `on the ${input.side} of the page`}.`)
   },
   space({ input, notes }) {
     const free = open(notes)
@@ -1138,6 +1150,39 @@ function around(notes) {
   const boxes = notes.map(boxOf), x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y))
   return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y }
 }
+/**
+ * One line of a page in another place among the others ("put the date first"): the lines trade places in the room they had, with the
+ * same spaces between them, each at its own edge. Where that would lie over a picture or off the page: where there is room beside its
+ * neighbor, or nothing moves and the reply says so. place: { first } | { last } | { above: id } | { below: id } | { swap: id }
+ */
+function inOrder([o], place, page) {
+  const other = place.above ?? place.below ?? place.swap, mine = (one) => kindOf(one) === 'words' && wordsOf(one) && !filled(one) && !one.isLocked
+  const rows = page.parts.filter(mine).map((one) => ({ o: one, ink: lettersOf(one) })).sort((a, b) => a.ink.y - b.ink.y), at = rows.findIndex((row) => row.o.id === o.id), by = other ? rows.findIndex((row) => row.o.id === other) : -1
+  if (at < 0 || other && by < 0) return LOCKED
+  const said = quoted(wordsOf(o)), than = other ? quoted(wordsOf(rows[by].o)) : null, next = rows.filter((_, i) => i !== at)
+  if (place.swap) { next.splice(0, next.length, ...rows); [next[at], next[by]] = [rows[by], rows[at]] } else next.splice(place.first ? 0 : place.last ? next.length : next.findIndex((row) => row.o.id === other) + (place.below ? 1 : 0), 0, rows[at])
+  if (next.every((row, i) => row === rows[i])) return { say: `${said} is ${place.first ? 'first' : place.last ? 'last' : `${place.below ? 'under' : 'above'} ${than}`} already.` }
+  const done = `${said} is ${place.first ? 'first' : place.last ? 'last' : place.swap ? 'where' : place.below ? 'under' : 'above'}${place.swap ? ` ${than} was` : than ? ` ${than}` : ''} now${place.swap ? ', and the other way round' : ''}.`
+  const safe = safeOf(page), fits = (moves) => {
+    const boxes = rows.map((row) => { const [dx, dy] = moves.get(row) ?? [0, 0]; return { ...row.ink, x: row.ink.x + dx, y: row.ink.y + dy, row } })
+    return boxes.every((box, i) => { const was = box.row.ink, moved = moves.has(box.row)
+      return !moved || box.y >= Math.min(safe.y, rows[0].ink.y) - 1 && box.y + box.height <= Math.max(safe.bottom, ...rows.map(({ ink }) => ink.y + ink.height)) + 1
+        && readsStill(page, { letters: { x: box.x, y: box.y, width: box.width, height: box.height }, was, ink: inkOf(box.row.o), size: Number(box.row.o.fontSize) || 14 })
+        && boxes.every((two, j) => i === j || !meets(box, two)) })
+  }
+  const edge = (row, to) => { const side = row.o.textXAlign ?? 'middle'; return side !== (to.o.textXAlign ?? 'middle') ? 0 : side === 'left' ? to.ink.x - row.ink.x : side === 'right' ? to.ink.x + to.ink.width - row.ink.x - row.ink.width : to.ink.x + to.ink.width / 2 - row.ink.x - row.ink.width / 2 }
+  const apart_ = rows.slice(1).map((row, i) => row.ink.y - rows[i].ink.y - rows[i].ink.height), moves = new Map()
+  let y = rows[0].ink.y
+  next.forEach((row, i) => { const dx = row === rows[at] || place.swap && row === rows[by] ? edge(row, rows[i]) : 0, dy = y - row.ink.y; if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) moves.set(row, [dx, dy]); y += row.ink.height + (apart_[i] ?? 0) })
+  const tries = [apart_.every((gap) => gap > -2) ? moves : null]
+  // on its own, right beside the line it goes to
+  const to = place.swap ? null : next[next.indexOf(rows[at]) + (place.last || place.below ? -1 : 1)], gap = Math.max(rows[at].ink.height * 0.6, 8)
+  if (to) tries.push(new Map([[rows[at], [edge(rows[at], to), (place.last || place.below ? to.ink.y + to.ink.height + gap : to.ink.y - gap - rows[at].ink.height) - rows[at].ink.y]]]))
+  if (place.first || place.last) tries.push(new Map([[rows[at], [0, place.first ? safe.y - rows[at].ink.y : safe.bottom - rows[at].ink.height - rows[at].ink.y]]]))
+  const way = tries.find((one) => one && fits(one))
+  if (!way) return { say: `There is no room for ${said} there, so nothing moved. Make some words smaller, or drag it where you want it.` }
+  return { ops: [...way].map(([row, [dx, dy]]) => { const b = boxOf(row.o); return update([row.o.id], { x: round(b.x + dx), y: round(b.y + dy) }) }), notes: [o.id], say: `${done}${way.size > (place.swap ? 2 : 1) ? ' The other lines moved to make room.' : ''}` }
+}
 const stepOf = ({ way, much }, frame) => { const by = { little: 0.025, some: 0.06, lot: 0.18 }[much] ?? 0.06, d = Math.round(Math.min(frame.width, frame.height) * by); return { up: [0, -d], down: [0, d], left: [-d, 0], right: [d, 0] }[way] }
 const shift = (notes, [dx, dy], say) => ({ ops: notes.map((o) => { const b = boxOf(o); return update([o.id], { x: round(b.x + dx), y: round(b.y + dy) }) }), say })
 /** Behind everything on the page, and still on it: the page goes to the very back, under them. */
@@ -1151,7 +1196,8 @@ function merged(ops) {
 /** One color for a dark page ("in green"): the page and what is a shade of it turn, as dark as they were, and the rest stays. Else null. */
 function inOneColor([hex, more], { paper, ink }) {
   if (more || lightOf(paper) >= 0.45 || lightOf(hex) > 0.5) return null
-  const to = asLight(hex, Math.min(0.34, Math.max(0.12, lightOf(paper))))
+  // (black is black, and not a dark gray)
+  const to = lightOf(hex) < 0.09 && contrast(hex, '#ffffff') > 14 ? hex : asLight(hex, Math.min(0.34, Math.max(0.12, lightOf(paper))))
   return { paper: to, ink: [ink, '#ffffff'].find((one) => contrast(one, to) >= 4.5) ?? ink, shades: true }
 }
 /** The colors somebody named, as a palette: the lightest is the page's, unless one was asked for alone. */
@@ -1185,6 +1231,11 @@ function colorsSaid({ said, colors }) {
   const names = [...new Set(colors.map((hex) => colorWord(hex).toLowerCase()))]
   return Cap(names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0])
 }
+
+// a drawing made for a design, by its layer or with no name at all; the shapes of a ready-made page have names of their own and belong to its look
+const isPicture = (o) => kindOf(o) === 'drawing' && /^(?:|drawing|small drawing|in front|behind)$/i.test(String(o.partName ?? '').trim())
+/** Whether the largest color of a drawing is nearly the page's. */
+const lostOn = (drawings, paper) => drawings.every((o) => { const { main } = o.artwork?.tokens ?? {}; return HEX.test(main ?? '') && contrast(main, paper) < 1.25 })
 
 let made = 0
 const freshId = () => globalThis.crypto?.randomUUID?.() ?? `design-${Date.now().toString(36)}-${(made += 1)}`

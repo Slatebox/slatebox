@@ -30,6 +30,7 @@ import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
 import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
 import { suggestionView } from '../../api/common/suggestion-view.mjs'
+import { offPages } from '../../api/common/design/off-pages.mjs'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
 import { agentDetailsClosed } from './presence/agentDetailsFocus.mjs'
@@ -153,6 +154,8 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   }, [slate])
   // The page holds the v1 facade; the engine's own slate (its svg.js canvas) is slate.v2.
   const engineOf = (s) => s?.v2 ?? s
+  // (on a phone a page of a design fills the canvas: no name is drawn over it)
+  const pointed = (records) => { const engine = engineOf(slate); return offPages(records, engine?.nodes?.allNodes, engine?.element?.getBoundingClientRect?.().width) }
   const said = (error) => setTold(error?.reason || error?.message || 'That did not work. Try again.')
   // The view moves only for the suggestion asked for, once its group is drawn: as a conversation preview does
   // (previewView), at once (no animation), so reduced motion is respected.
@@ -223,11 +226,11 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
         // edge marker of an agent working out of sight stay in what people can see. A pointer can point
         // at a ghost (ghost-<id>) as soon as it is drawn, whichever entry loaded first.
         presence.current = createAgentPresence(engine, { insets: () => coveredEdges(engine) })
-        presence.current.set(latest.current.all)
+        presence.current.set(pointed(latest.current.all))
       })
       .catch((error) => console.warn('Agents on this slate could not be drawn.', error))
     // The corner dock grew or shrank (a Listening bar, a card): a pointer resting above it moves too.
-    const redraw = () => presence.current?.set(latest.current.all)
+    const redraw = () => presence.current?.set(pointed(latest.current.all))
     window.addEventListener(DOCK_RESIZED, redraw)
     return () => {
       window.removeEventListener(DOCK_RESIZED, redraw)
@@ -241,7 +244,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
     revealRef.current()
   }, [actions, canEdit])
   useEffect(() => {
-    presence.current?.set(all)
+    presence.current?.set(pointed(all))
   }, [all])
   return <Snackbar open={Boolean(told)} autoHideDuration={5000} onClose={() => setTold('')} message={told} />
 }

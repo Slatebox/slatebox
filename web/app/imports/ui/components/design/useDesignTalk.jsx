@@ -232,7 +232,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       return mine || done ? <Suspense fallback={null}><TakesCard choice={mine} last={done} busy={busy || working} phone={phone}
         onPick={(one) => press((t) => t.pick(one))} onMore={() => press((t) => t.more())} onDrop={() => press((t) => { t.drop(); return { reply: 'Gone. Nothing on your slate changed.', turn: turnId } })}
         onUndo={() => press((t) => t.undo())} onOthers={() => press((t) => t.others())} onSlide={(value) => press((t) => t.slide(value))}
-        onLook={(one) => { if (phone) { marked.current = one.page; lookAt() } }} /></Suspense> : null
+        onLook={(one) => { talk.current?.mark(one.key); if (phone) { marked.current = one.page; lookAt() } }} /></Suspense> : null
     },
   }
 }

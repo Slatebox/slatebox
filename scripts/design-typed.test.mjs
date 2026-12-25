@@ -1,0 +1,68 @@
+// What people type about a design that is on their slate, small letters, slips and all (fixtures/design-typed.mjs: over 250 sentences on five
+// pages just as a run leaves them kept): what each changes, that its reply says so, that one Undo takes it back whole, and that what has two
+// readings, or is so already, changes nothing. No model, no words of a model: a sentence no rule reads is the agent's (null).
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { MADE, made } from './fixtures/design-made.mjs'
+import { TYPED, effectOf } from './fixtures/design-typed.mjs'
+import { world } from './fixtures/design-world.mjs'
+import { optionsOf } from '../web/app/imports/api/common/design/pages.mjs'
+
+const NOW = new Date(2026, 11, 25, 12)
+const opened = (which) => world({ nodes: made(which), host: { pageInView: () => 'design-page', now: () => NOW, made: () => null } })
+
+let changing = 0, still = 0
+for (const [which, rows] of Object.entries(TYPED)) {
+  test(`${which}: ${rows.length} typed sentences`, async () => {
+    const wrong = []
+    for (const [said, reply, effect] of rows) {
+      const w = opened(which), was = structuredClone(w.nodes()), out = await w.ask(said, ['design-page'])
+      if (effect) changing += 1
+      else still += 1
+      const row = [out?.reply ?? null, effectOf(was, w.nodes())], say = (what) => wrong.push(`“${said}”: ${what}`)
+      if (row[0] !== reply) say(`says ${JSON.stringify(row[0])}, not ${JSON.stringify(reply)}`)
+      if (row[1] !== effect) say(`does ${JSON.stringify(row[1])}, not ${JSON.stringify(effect)}`)
+      if (!effect) { assert.deepEqual(w.nodes(), was, said); continue }
+      // a change is never without a word, and what the reply says a line reads now is on the page
+      if (!row[0]) say('changed without a word')
+      const on = optionsOf(w.nodes()).map((o) => String(o.text ?? '').replace(/\s+/g, ' ')).join(' | ')
+      for (const [, now] of row[0]?.matchAll(/ is “([^”]+)” now/g) ?? []) if (!on.includes(now)) say(`${now} is not on it`)
+      await w.talk.undo()
+      try { assert.deepEqual(w.nodes(), was) } catch { say('Undo leaves something') }
+    }
+    assert.equal(wrong.length, 0, `${wrong.length} of ${rows.length}:\n${wrong.join('\n')}`)
+  })
+}
+test('there are enough of them, and a third or more change nothing or ask', () => {
+  assert.deepEqual(Object.keys(TYPED).sort(), [...MADE].sort())
+  assert.ok(changing + still >= 120 && still * 3 >= changing + still, `${changing} change, ${still} do not`)
+})
+
+test('"a bit more", right after a line was made bigger, is that line again; without one it is nothing', async () => {
+  const w = opened('pottery'), size = () => optionsOf(w.nodes()).find(({ id }) => id === 'design-page-w4').fontSize
+  assert.equal(await w.ask('a bit more', ['design-page']), null)
+  const sizes = [size()]
+  for (const said of ['make the price bigger', 'a bit more', 'even bigger', 'a bit smaller']) { await w.ask(said, ['design-page']); sizes.push(size()) }
+  assert.ok(sizes[0] < sizes[1] && sizes[1] < sizes[2] && sizes[2] < sizes[3] && sizes[3] > sizes[4], sizes.join(' '))
+})
+test('"it" right after a change of one line may be that line or the page: it is asked', async () => {
+  const w = opened('pottery')
+  await w.ask('make the title smaller')
+  const was = structuredClone(w.nodes())
+  assert.equal((await w.ask('make it pink')).reply, 'The page, or “Pottery for beginners”? You can say: make the page pink, or make “Pottery for beginners” pink.')
+  assert.deepEqual(w.nodes(), was)
+})
+test('other colors that wait stay to choose from when the page itself is changed, worked out on it as it is now', async () => {
+  const w = opened('pottery'), was = structuredClone(w.nodes())
+  await w.ask('try other colors', ['design-page'])
+  const names = w.state().choice.items.map(({ name }) => name)
+  assert.equal((await w.ask('its at 2', ['design-page'])).reply, '1 to 3 pm is 2 to 3 pm now. The three still wait. Which one?')
+  assert.deepEqual(w.state().choice.items.map(({ name }) => name), names)
+  assert.match((await w.ask('make a retro for our sprint', ['design-page'])).reply, /^One thing at a time, so nothing changed\. The three still wait/)
+  w.talk.mark(w.state().choice.items[1].key)
+  assert.match((await w.ask('looks good', ['design-page'])).reply, new RegExp(`^“?${names[1]}`))
+  assert.ok(optionsOf(w.nodes()).some(({ text }) => text === '2 to 3 pm'))
+  await w.ask('undo', ['design-page'])
+  await w.ask('undo', ['design-page'])
+  assert.deepEqual(w.nodes(), was)
+})

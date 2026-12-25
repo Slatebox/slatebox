@@ -359,6 +359,7 @@ test('what the conversation says is plain, and a design is previewed as it will 
   assert.equal(designStepWords('idea'), 'Finding an idea…')
   assert.deepEqual(designWordNotes({ ours: 'See you there.', left: ['Dana Reyes', 'No dogs allowed'] }), ['I wrote one line for you: “See you there.”', 'Not on it, from what you gave: Dana Reyes; No dogs allowed. Add it after you keep this, or ask again.'])
   assert.deepEqual([designWordNotes({}), designWordNotes({ ours: null, left: [] })], [[], []])
+  assert.deepEqual(designWordNotes({ say: "I wrote mom's and January." }), ["I wrote mom's and January."])
   assert.match(designStepWords('look', { shown: true }), /You can keep this one now/)
   assert.equal(designEndWords({ state: 'question', question: 'What day?' }), 'What day?')
   assert.match(designEndWords({ state: 'none', label: 'flyer' }), /couldn't finish the flyer/)

@@ -24,7 +24,8 @@ export default function TakesCard({ choice, last, busy, phone, onPick, onMore, o
 
 function Choice({ choice, busy, phone, onPick, onMore, onDrop, onLook }) {
   const { items, source, phase } = choice
-  const [at, setAt] = useState(0)
+  // (what is said of them gives them a new turn, and the same one stays marked)
+  const [at, setAt] = useState(() => Math.max(0, items.findIndex(({ key }) => key === choice.marked)))
   const row = useRef(null), card = useNewest(`${phase} ${items.length}`)
   const on = items[Math.min(at, items.length - 1)]
   // on a phone only one page fits above the talk: the one that is pressed

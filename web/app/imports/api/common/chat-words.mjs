@@ -153,9 +153,11 @@ const DESIGN_STEPS = { idea: 'Finding an idea…', draw: 'Trying a few ideas…'
 export const designStepWords = (step, { shown = false } = {}) => `${DESIGN_STEPS[step] ?? 'Finishing…'}${shown ? ' You can keep this one now.' : ''}`
 
 /** What the person is told about a design's words: the line written for them, and what of theirs is not on it. */
-export const designWordNotes = ({ ours = null, left = [] } = {}) => [
+export const designWordNotes = ({ ours = null, left = [], say = '' } = {}) => [
   ...(ours ? [`I wrote one line for you: “${ours}”`] : []),
   ...(left?.length ? [`Not on it, from what you gave: ${left.join('; ')}. Add it after you keep this, or ask again.`] : []),
+  // (what was put right in their words: "I wrote mom's and January.")
+  ...(say ? [say] : []),
 ]
 
 /** Kept a second time while the first Keep is still saving. */

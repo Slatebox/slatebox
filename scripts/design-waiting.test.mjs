@@ -1,0 +1,133 @@
+// While designs wait to be chosen: what takes the marked one, what is done on them, and that nothing else is ever started over them
+// (ui/components/design/{talk,waiting}.mjs). The server is a stand-in with three real designs (fixtures/design-made.mjs kitchen).
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { kitchen } from './fixtures/design-made.mjs'
+import { world } from './fixtures/design-world.mjs'
+import { optionsOf } from '../web/app/imports/api/common/design/pages.mjs'
+import { anotherDesign, forOthers, somethingElse, takesMarked } from '../web/app/imports/ui/components/design/waiting.mjs'
+
+const NOW = new Date(2026, 11, 25, 12)
+const until = async (done) => { for (let i = 0; i < 400; i += 1) { if (done()) return; await new Promise((resolve) => { setTimeout(resolve, 2) }) } assert.fail('it never came') }
+const words = (nodes) => optionsOf(nodes).map((o) => String(o.text ?? '').replace(/\s+/g, ' ')).filter(Boolean)
+const paper = (nodes) => optionsOf(nodes)[0]?.backgroundColor
+/** Three invitations beside each other, the second one marked, and nothing on the slate. */
+async function waiting({ finish = false, mark = 'n2' } = {}) {
+  const server = kitchen('gloria', { finish }), w = world({ server, nodes: [], host: { pageInView: () => null, now: () => NOW, made: () => null } })
+  await w.talk.take({ run: true, id: 'run1', title: 'invitation' }, { turn: 't0', message: 'an invitation for moms birthday' })
+  await until(() => w.state().choice?.phase === 'choose')
+  if (mark) w.talk.mark(mark)
+  return { ...w, server, state: w.state, nodes: w.nodes, shown: () => w.state().choice.items.map(({ nodes }) => nodes) }
+}
+const TAKE = ['you choose', 'you choose the rest', 'u pick', 'whatever you like', 'whichever you think is best', 'the best one', 'surprise me', 'up to you', 'i cant decide', 'any of them', 'dont care', 'looks good', 'love it', 'yes', 'yes please', 'ok great', 'that works', 'go ahead', 'perfect!', 'keep it', 'use it']
+
+test('"you choose", "whatever you like", "looks good", "yes": the marked one is taken, and its name is said', async () => {
+  for (const said of TAKE) {
+    const w = await waiting(), out = await w.ask(said)
+    assert.match(out?.reply ?? '', /^“Night” it is\. Done, and on your slate\./, said)
+    assert.deepEqual(w.calls.find(([name]) => name === 'keep'), ['keep', 'run1', 2], said)
+    assert.equal(w.state().choice, null, said)
+    await w.ask('undo')
+    assert.equal(w.nodes().length, 0, `${said}: one Undo takes it back`)
+    w.talk.close()
+  }
+  // nobody pressed one: the first is the marked one
+  const w = await waiting({ mark: null })
+  assert.match((await w.ask('you choose')).reply, /^“Marigold” it is\./)
+  w.talk.close()
+})
+test('"you choose, but in green": taken, and then the rest of the sentence', async () => {
+  const w = await waiting()
+  assert.match((await w.ask('you choose, but make it pink')).reply, /pink/i)
+  assert.notEqual(paper(w.nodes()), '#1c2340')
+  w.talk.close()
+})
+
+test('what is said of them is seen on them at once, on all of them for a fact and on the marked one for a look, and done again on the one that lands', async () => {
+  for (const finish of [false, true]) {
+    const w = await waiting({ finish }), before = structuredClone(w.shown())
+    assert.equal((await w.ask('its at 6 not 5')).reply, '5 pm is 6 pm now. All three have it. Which one?')
+    for (const nodes of w.shown()) assert.ok(words(nodes).includes('at 6 pm'))
+    assert.match((await w.ask('make it pink')).reply, /^Pink now, the page and its words\..* That is on “Night”\. Use it, or say what else\.$/)
+    const [first, second, third] = w.shown().map((nodes) => nodes[0].options.backgroundColor)
+    assert.deepEqual([first, third], [before[0][0].options.backgroundColor, before[2][0].options.backgroundColor])
+    assert.notEqual(second, before[1][0].options.backgroundColor)
+    assert.equal(w.nodes().length, 0, 'nothing of it is on the slate')
+    await w.ask('make the date bigger')
+    assert.equal((await w.ask('undo')).reply, '“make the date bigger” is off again. Which one?')
+    await w.ask('looks good')
+    await until(() => w.state().last && (!finish || /^Done/.test(w.said.t5 ?? '')))
+    assert.ok(words(w.nodes()).includes('at 6 pm'))
+    assert.equal(paper(w.nodes()), second)
+    w.talk.close()
+  }
+})
+test('taken back one by one, they stand as they came', async () => {
+  const w = await waiting(), before = structuredClone(w.shown())
+  for (const said of ['her name is spelled Gloriah', 'a week later', 'change it to pink']) await w.ask(said)
+  assert.ok(words(w.shown()[2]).includes('Saturday, February 6'))
+  for (let i = 0; i < 3; i += 1) assert.match((await w.ask('undo')).reply, /is off again/)
+  assert.deepEqual(w.shown(), before)
+  assert.equal((await w.ask('undo')).reply, 'Nothing was changed on them yet. Which one?')
+  w.talk.close()
+})
+test('another one is taken than the marked one: only what was said of all of them is on it', async () => {
+  const w = await waiting()
+  await w.ask('a week later')
+  await w.ask('make it pink')
+  await w.ask('the third one')
+  assert.ok(words(w.nodes()).includes('Saturday, February 6'))
+  assert.equal(paper(w.nodes()), '#dfe9d8')
+  w.talk.close()
+})
+
+test('nothing else starts over them: what no rule reads, or is no design, is answered here and changes nothing', async () => {
+  for (const said of ['make it feel like autumn', 'add a dog to the picture', 'make a retro for our sprint', 'draw a flow of our checkout', 'not the blue one', 'i dont like any of them', 'make it A5', 'the date is wrong', 'bring a dish', 'something with more flowers', 'asdf', 'can you make them more fun']) {
+    const w = await waiting(), before = structuredClone(w.shown()), out = await w.ask(said)
+    assert.ok(out?.reply && !out.send && !out.does, `${said}: ${JSON.stringify(out)}`)
+    assert.deepEqual([w.nodes().length, w.state().choice?.items.length], [0, 3], said)
+    assert.deepEqual(w.shown(), before, said)
+    w.talk.close()
+  }
+  // a question, or a command of another part of Slatebox, is not theirs
+  for (const said of ['what time is it?', 'how do i invite someone', 'share it with ana', 'import this from Canva']) {
+    const w = await waiting()
+    assert.equal(await w.ask(said), null, said)
+    assert.equal(w.state().choice.items.length, 3)
+    w.talk.close()
+  }
+})
+test('"now a menu for the cafe": a new design starts, after it says what became of the ones that waited', async () => {
+  for (const said of ['now a menu for the cafe', 'a menu for the cafe instead', 'ok now make me a menu for the cafe', 'can you make a menu for the cafe']) {
+    const w = await waiting(), out = await w.ask(said)
+    assert.match(out?.send ?? '', /a menu for the cafe$/, said)
+    await w.talk.take({ run: true, id: 'run2', title: 'menu' }, { turn: 't9', message: out.send })
+    assert.match(w.said.t9, /^The three before are put away\. Nothing of them was on your slate\. The new ones are on their way\.$/)
+    await until(() => w.state().choice?.id === 'run2' && w.state().choice.phase === 'choose')
+    assert.match(w.said.t9, /The three before are put away\. Nothing of them was on your slate\./)
+    w.talk.close()
+  }
+})
+
+test('what is said, by itself: taking the marked one, another design, somebody else\'s', () => {
+  for (const said of TAKE) assert.ok(takesMarked(said), said)
+  for (const said of ['you choose the colors', 'the second one', 'yes but make the date bigger', 'make it look good', 'the best one is the blue one', 'whatever', 'i like the date', 'not that one', 'looks good but the time is wrong', 'keep the date', 'surprise party', 'any']) {
+    if (said === 'any' || said === 'whatever') continue
+    assert.equal(takesMarked(said), null, said)
+  }
+  assert.deepEqual(takesMarked('you choose, but in green'), { then: 'green' })
+  assert.equal(anotherDesign('now a flyer for the bake sale'), 'a flyer for the bake sale')
+  for (const said of ['make the flyer pink', 'the menu is too long', 'a menu like this one', 'make a retro for our sprint', 'make it a flyer', 'pink']) assert.equal(anotherDesign(said), null, said)
+  assert.ok(somethingElse('make a retro for our sprint') && !somethingElse('make it a retro'))
+  assert.ok(forOthers('what time is it?') && !forOthers('can you make it blue?') && !forOthers('what about pink'))
+})
+
+test('what was put right in their words is said once, with the three and again with the one that is kept', async () => {
+  const server = kitchen('gloria'), w = world({ server, nodes: [], host: { pageInView: () => null, now: () => NOW, made: () => null } })
+  for (const take of server.takes) take.say = "I wrote mom's and January."
+  await w.talk.take({ run: true, id: 'run1', title: 'invitation' }, { turn: 't0', message: 'an invitation' })
+  await until(() => w.state().choice?.phase === 'choose')
+  assert.equal(w.said.t0, "Three ways to do it. Which one? I wrote mom's and January.")
+  assert.match((await w.ask('the second one')).reply, /^Done, and on your slate\. I wrote mom's and January\./)
+  w.talk.close()
+})

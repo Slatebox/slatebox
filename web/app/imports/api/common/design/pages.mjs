@@ -182,7 +182,11 @@ export function thingsSaid(page, said) {
     return own.length === 1 ? own : []
   }
   if (/^(?:photos?|pictures?|images?)$/.test(name)) return /s$/.test(name) ? pictures : pictures.length === 1 ? pictures : []
-  if (/^(?:drawings?|illustrations?|art|artwork)$/.test(name)) return /^(?:drawing|illustration)$/.test(name) && drawings.length !== 1 ? [] : drawings
+  if (/^(?:drawings?|illustrations?|art|artwork)$/.test(name)) {
+    // (one drawn as the page's own, and what stands behind it)
+    const main = drawings.filter((o) => plain(o.partName) === 'drawing')
+    return /^(?:drawing|illustration)$/.test(name) && drawings.length !== 1 ? (main.length === 1 ? main : []) : drawings
+  }
   if (/^logo$/.test(name)) return page.parts.filter(isLogo)
   const named = page.parts.filter((o) => plain(o.partName) === (/^(?:reply|rsvp)(?: line)?$/.test(name) ? 'reply' : /^(?:location|venue)$/.test(name) ? 'place' : name))
   if (named.length === 1) return named
