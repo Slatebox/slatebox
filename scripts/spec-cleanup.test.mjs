@@ -316,6 +316,43 @@ function cutOff(options) {
   return one
 }
 
+test('the page loads itself again a moment after its team went: the account is asked for on the new page, and the answer heard', async (t) => {
+  const { state, call } = server({ teams: [{ orgId: 'g', owner: true }] })
+  let cut = () => {}, window
+  const fresh = () => {
+    let here = true
+    return { leave: () => { here = false }, Meteor: {
+      userId: () => (state.signedIn ? 'u9' : null), user: () => (state.exists ? { isAnonymous: true, orgId: state.current } : null),
+      status: () => ({ connected: true }), loggingIn: () => false, subscribe: (_name, { onReady }) => { setTimeout(onReady, 0); return { stop() {} } },
+      callAsync: async (...asked) => {
+        // a page that is gone asks nothing more, and hears nothing
+        if (!here) return new Promise(() => {})
+        const answer = await call(...asked)
+        // the account is gone first, and the answer comes a moment later
+        if (asked[0] === 'users.delete') await new Promise((resolve) => { setTimeout(resolve, 10) })
+        if (asked[0] === 'organizations.delete') setTimeout(() => { window.leave(); window = fresh(); cut() }, 5)
+        return answer
+      },
+    } }
+  }
+  window = fresh()
+  const page = {
+    isClosed: () => false, url: () => 'https://app.example/',
+    evaluate: (asked, given) => new Promise((resolve, reject) => {
+      cut = () => reject(new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation.'))
+      // (3 s of a page are 20 ms here)
+      Promise.resolve(vm.runInNewContext(typeof asked === 'string' ? asked : `(${asked})(given)`, { window, given, setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 20)), Promise, JSON, String }))
+        .then((value) => resolve(value === undefined ? value : JSON.parse(JSON.stringify(value))), reject)
+    }),
+    waitForFunction: async () => {},
+  }
+  let out
+  const said = await saidBy(t, async () => { out = await deleteAccountOn(page) })
+  assert.deepEqual({ id: out?.id, deleted: out?.deleted, via: out?.via }, { id: 'u9', deleted: true, via: 'users.delete' })
+  assert.equal(state.exists, false)
+  assert.deepEqual(said, [])
+})
+
 test('signed out as the team went, before the account was deleted: the account is named, as one that may still be there', async (t) => {
   const { page, state } = cutOff({ signsOut: true, id: 'u8' })
   let out

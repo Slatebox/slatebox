@@ -221,7 +221,11 @@ export function inBrowser(remove) {
     if (!user) return { id, deleted: false, kept: 'no account (already deleted)' }
     const address = user?.emails?.[0]?.address || ''
     if (user?.isAnonymous !== true && !/\.invalid$/i.test(address)) return { id, deleted: false, kept: 'not disposable' }
-    return { id, ...(await removeFn(ask)) }
+    // its team has just gone or changed: the page loads itself again within moments (InitSubscriptions.jsx), which ends
+    // this script, and it is asked once more on the new page (askedOfThePage). Asked at once, users.delete went through and
+    // that load took its answer (2026-12-24: five accounts named as maybe left). A page that stays goes on after 3 s.
+    const settled = () => new Promise(resolve => { setTimeout(resolve, 3000) })
+    return { id, ...(await removeFn(ask, settled)) }
   }})(${remove})`
 }
 
@@ -229,10 +233,11 @@ export function inBrowser(remove) {
  * Remove the signed-in account through `call(method, ...args)` (Meteor.callAsync). Deleted only when users.delete
  * answers true (or, on a server from before 1225, when organizations.delete removed the account with its team: teams.mine
  * then refuses with not-signed-in). On false, each team goes first and users.delete is asked
- * again. Runs in the page (inBrowser), so it uses nothing from this module. Never throws.
+ * again, once the page has `settled` after the change of team. Runs in the page (inBrowser), so it uses nothing from this
+ * module. Never throws.
  * @returns {Promise<{ deleted: boolean, via?: string, kept?: string, steps: string[] }>}
  */
-export async function removeAccount(call) {
+export async function removeAccount(call, settled = async () => {}) {
   const steps = []
   const answer = (promise) => promise.then((value) => ({ value }), (error) => ({ error: error?.error || error?.reason || error?.message || String(error) }))
   const signedOut = async () => (await answer(call('teams.mine'))).error === 'not-signed-in'
@@ -251,18 +256,21 @@ export async function removeAccount(call) {
       const left = await answer(call('teams.leave', team.orgId))
       steps.push(`teams.leave ${team.orgId}: ${left.error || 'left'}`)
       if (left.error) return { deleted: false, kept: `still a member of ${team.orgId}: ${left.error}`, steps }
+      await settled()
       continue
     }
     if (!owned.current) {
       const switched = await answer(call('teams.switch', owned.orgId))
       steps.push(`teams.switch ${owned.orgId}: ${switched.error || 'current'}`)
       if (switched.error) return { deleted: false, kept: `owns ${owned.orgId}, not switched to it: ${switched.error}`, steps }
+      await settled()
     }
     const gone = await answer(call('organizations.delete'))
     steps.push(`organizations.delete ${owned.orgId}: ${gone.error || JSON.stringify(gone.value)}`)
     if (gone.error || gone.value?.success !== true) return { deleted: false, kept: `owns ${owned.orgId}: ${gone.error || gone.value?.reason || 'not deleted'}`, steps }
     // the team only (the owner is in other teams too): ask again; otherwise the account went with it
     if (!gone.value.teamOnly && await signedOut()) return { deleted: true, via: 'organizations.delete', steps }
+    await settled()
   }
   return { deleted: false, kept: 'still in a team after 30 passes', steps }
 }
