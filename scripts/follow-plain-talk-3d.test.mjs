@@ -95,6 +95,41 @@ async function followed(deck, engine = { options: slate.options, exportJSON: () 
 /** The lifts of the steps the follower's live canvas plays; null where it plays the slate's drawing. */
 const stage = (now) => (now.deckLook ? now.deckLook.deck.steps.map((step) => step.lift ?? null) : null)
 
+/** What the header's hook asks the server for on a page opened at `address`, and what it knows before and after the answer. */
+async function liveState(address, props = {}) {
+  dom.reconfigure({ url: `http://localhost${address}` })
+  const asked = [], { subscribe } = Meteor, root = createRoot(document.getElementById('host')), known = []
+  let here = false
+  globalThis.__state = undefined
+  Meteor.subscribe = (...args) => { asked.push(args); return { ready: () => here } }
+  const Header = () => { known.push(useLivePresentation({ shareId: 'abc123', title: 'The shop', ...props }).known); return null }
+  const draw = () => act(async () => { root.render(React.createElement(Provider, { store: createStore() }, React.createElement(Header))) })
+  try {
+    await draw()
+    const before = known.at(-1)
+    here = true
+    await draw()
+    return { asked, before, after: known.at(-1) }
+  } finally {
+    await act(async () => root.unmount())
+    Meteor.subscribe = subscribe
+    dom.reconfigure({ url: 'http://localhost/canvas/abc123' })
+  }
+}
+
+test('a slate\'s live state: asked for with the project link the page was opened with, and known only once it is here', async () => {
+  const projectKey = 'Kq3'.repeat(8), mine = await liveState('/canvas/abc123'), shared = await liveState(`/canvas/abc123?p=${projectKey}`)
+  // (the same words as the canvas subscribes with, so both share one subscription: nothing after the slate's id without a link)
+  for (const args of mine.asked) assert.deepEqual(args, ['slates.presentationState', 'abc123'])
+  for (const args of shared.asked) assert.deepEqual(args, ['slates.presentationState', 'abc123', { projectKey }], 'without it, who came by the link sees no live talk')
+  for (const { asked, before, after } of [mine, shared]) {
+    assert.ok(asked.length)
+    assert.equal(before, false, 'a presentation\'s link waits for this')
+    assert.equal(after, true)
+  }
+  assert.deepEqual(await liveState('/canvas/abc123', { enabled: false }), { asked: [], before: false, after: false })
+})
+
 test('3D on: a talk without a style is followed on the live canvas, its step in 3D', async () => {
   turn3d(true)
   for (const [what, look] of [['after Revert to original', { style: null, direction }], ['without a direction either', { style: null, direction: null }], ['whose style has no direction', { style: { id: 'calm' }, direction: null }]]) {
