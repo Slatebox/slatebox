@@ -549,7 +549,6 @@ Meteor.startup(async () => {
     await stores.classes.createIndex({ teacherUserId: 1 })
     await stores.connections.createIndex({ source: 1, districtId: 1 })
     await stores.runs.createIndex({ connectionId: 1, startedAt: -1 })
-    await collection('rosterDeletedAccounts').createIndex({ at: 1 })
     await collection('rosterTickets').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
     await Organizations.rawCollection().createIndex({ 'classroom.teacherId': 1 }, { sparse: true })
   } catch (error) {

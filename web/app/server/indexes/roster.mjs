@@ -17,4 +17,6 @@ export default [
   ['rosterIdentities', { newAccountId: 1 }, { sparse: true }],
   // the few students whose two accounts are being put together (same-after-all.mjs), looked for by every sync and answer
   ['rosterIdentities', { 'joining.at': 1 }, { sparse: true }],
+  // accounts deleted a short while ago, the oldest first (late-writes.mjs)
+  ['rosterDeletedAccounts', { at: 1 }],
 ]
