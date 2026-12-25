@@ -4,7 +4,7 @@
 // editor, the uploader, and the pages a slate's first paint never shows. scripts/check-client-bundle.mjs
 // measures the built bundle; this says why it stays small.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -213,6 +213,17 @@ test("no translation package: the fixed words of the slate lists, the shape pick
   for (const page of ["imports/ui/components/DisplaySlates.jsx", "imports/ui/components/node/NodeShape.jsx", "imports/ui/pages/Profile.jsx", "imports/ui/pages/TeamSettings.jsx"]) {
     assert.ok(reachable(join(app, page)).files.has(words), page + " brings its words with it, by a static import");
   }
+});
+
+// Every page's first load lists what each later module imports. pdf-lib's 176 small files (its fonts' and pako's with them) were
+// 2.5 KB gzip of that list for a download few make (2026-12-25): the browser takes it as the one file it ships built.
+test("a PDF's library comes as one file, never as its list of small ones", () => {
+  const browser = [join(app, "client"), join(app, "imports"), resolve(app, "../../enterprise/client")].flatMap((folder) => readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(m?js|jsx|ts)$/.test(entry.name)).map((entry) => join(entry.parentPath, entry.name)));
+  assert.ok(browser.length > 500);
+  const naming = browser.filter((path) => /['"](pdf-lib|pako|@pdf-lib\/[^'"]+)['"]/.test(readFileSync(path, "utf8")));
+  assert.deepEqual(naming.map((path) => path.slice(app.length + 1)), [], "these name the library's small files");
+  assert.match(readFileSync(join(app, "imports/api/common/export-pdf.mjs"), "utf8"), /await import\('pdf-lib\/dist\/pdf-lib\.min\.js'\)/);
 });
 
 // Each public page's own chunk, as its route loads it: none reaches the whole engine, the canvas or Mermaid. (A

@@ -21,7 +21,7 @@ const imports = () => Object.fromEntries(Object.entries(JSON.parse(readFileSync(
 async function page(t) {
   const { chromium } = createRequire(import.meta.url)('playwright')
   const server = express()
-  server.get('/', (_req, res) => res.type('html').send(`<!doctype html><script type="importmap">${JSON.stringify({ imports: { ...imports(), 'pdf-lib': '/pdf-lib.js' } })}</script><div id="slate" style="width:900px;height:600px"></div>`))
+  server.get('/', (_req, res) => res.type('html').send(`<!doctype html><script type="importmap">${JSON.stringify({ imports: { ...imports(), 'pdf-lib/dist/pdf-lib.min.js': '/pdf-lib.js' } })}</script><div id="slate" style="width:900px;height:600px"></div>`))
   server.get('/pdf-lib.js', (_req, res) => res.type('js').sendFile(app + 'node_modules/pdf-lib/dist/pdf-lib.esm.js', { dotfiles: 'allow' }))
   server.use('/app', express.static(app))
   server.use('/engine', express.static(engine))

@@ -15,7 +15,10 @@ const isJpeg = (bytes) => bytes.length > 2 && bytes[0] === 0xff && bytes[1] === 
  * @returns {Promise<Uint8Array>}
  */
 export async function picturesToPdf(pages, { title = '', date = null } = {}) {
-  const { PDFDocument } = await import('pdf-lib')
+  // The library as the one file it ships built: by its name alone every page's first load listed its 176 small files.
+  // (Node hands such a file over as `default`, the browser's bundle by its names.)
+  const lib = await import('pdf-lib/dist/pdf-lib.min.js')
+  const { PDFDocument } = lib.default ?? lib
   const pdf = await PDFDocument.create({ updateMetadata: false })
   const when = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date(0)
   pdf.setTitle(String(title || 'Slate').slice(0, 200))
