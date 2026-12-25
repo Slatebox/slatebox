@@ -55,7 +55,12 @@ Meteor.methods({
   async [CONSTANTS.methods.users.handOverGuest](guestToken, guestId) {
     check(guestToken, String)
     check(guestId, Match.Maybe(String))
-    return handOverGuest(deps, { memberId: this.userId, guestToken, guestId })
+    const done = await handOverGuest(deps, { memberId: this.userId, guestToken, guestId })
+    // What the page has open (a slate's board, its comments, who is there) was asked for as the account the moment it signed in,
+    // before the slates were its own: refused, and following nothing. Set again, also to who it already is, Meteor runs them once
+    // more and sends the page what it now may have. Before the answer: the page draws the slate again on it.
+    if (done.moved || done.reason === 'done') await this.setUserId(this.userId)
+    return done
   },
 })
 
