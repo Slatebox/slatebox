@@ -668,7 +668,9 @@ it('a name with no end date counts again when the roster lists the person again'
   assert.equal(await n.membershipStarting('someone', w.bio.orgId), 0)
 })
 
-it('into the new team first: a stop at any write leaves no student in neither team, and a name on a classmate\'s slate holds', async (t) => {
+// every write is stopped, one after another, each in a world of its own: in four parts, so that none comes near the time limit on a busy machine
+const PARTS = 4
+for (let part = 1; part <= PARTS; part += 1) it(`into the new team first: a stop at any write leaves no student in neither team, and a name on a classmate's slate holds (${part} of ${PARTS})`, async (t) => {
   const NAMES = ['users', 'organizations', 'permissions', 'projects', 'projectAccess', 'classes', 'identities', 'slates', 'slateTrash']
   const stopAt = (w, nth) => {
     let seen = 0
@@ -695,8 +697,9 @@ it('into the new team first: a stop at any write leaves no student in neither te
   const count = stopAt(whole, 0)
   await whole.leave(newTeacher())
   const writes = count()
+  assert.ok(writes >= PARTS, 'every part has a write to stop')
   const lost = []
-  for (let nth = 1; nth <= writes; nth += 1) {
+  for (let nth = part; nth <= writes; nth += PARTS) {
     const w = await world(t)
     const go = stopAt(w, nth)
     await w.leave(newTeacher()).catch(() => {})
