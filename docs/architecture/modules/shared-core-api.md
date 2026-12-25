@@ -13,21 +13,23 @@ Common data structures for element styling, visual templates, canvas slates, and
 ```mermaid
 flowchart LR
   subgraph ga_wirjqxm3yp4d["Shared core API"]
-    ga_3b3c352hunsm["+9 more folders"]
-    ga_3fwwhmsioep6["Shared code<br>Agents models and auth helpers"]
-    ga_7h4fjqhj3iar["Presentation view layers<br>Presentation artwork and composition UI"]
-    ga_aqk2cblek6h7("Library slates<br>Canvas slate template library")
+    ga_3b3c352hunsm["+15 more folders"]
+    ga_3fwwhmsioep6["Shared code<br>Common data structures and services"]
+    ga_7h4fjqhj3iar["Interface<br>Presentation view layers interface"]
+    ga_aqk2cblek6h7("Library slates<br>Canvas slate templates library")
     ga_eni2ufey5367[/"Architecture<br>Element styling and architecture context"/]
-    ga_jkze4jqa2tpw("Rooms<br>Room activity layout and limits")
-    ga_p3tuoeendql6("Diagram export<br>Export diagrams to formats")
-    ga_wuofetxwzrc3["Repo map<br>Repository structure graph and layout"]
-    ga_yks5zqsm23su("Draw link<br>Diagram slate linking and styling")
-    ga_ynldwzq756nw("Library talks<br>Talk presentation template collection")
-    ga_z2f4hzr6m5x5["Security<br>Security models sources and views"]
-    ga_zh52536vlupn("Library decks<br>Presentation deck template collection")
+    ga_jkze4jqa2tpw("Rooms<br>Room layout and activity")
+    ga_ryyxnabx4mf4("Library designs<br>Visual template designs library")
+    ga_v5gfdhxb2536("Design<br>Visual design catalog elements")
+    ga_wuofetxwzrc3["Repo map<br>Repository structure mapping graph"]
+    ga_yks5zqsm23su("Draw link<br>Diagram drawing link logic")
+    ga_ynldwzq756nw("Library talks<br>Talk presentation templates library")
+    ga_zh52536vlupn("Library decks<br>Presentation deck templates library")
   end
-  ga_3fwwhmsioep6 <-->|"uses / reads and writes"| ga_3b3c352hunsm
+  ga_3b3c352hunsm -->|"calls"| ga_eni2ufey5367
+  ga_3b3c352hunsm -->|"uses"| ga_v5gfdhxb2536
   ga_3fwwhmsioep6 -->|"calls"| ga_eni2ufey5367
+  ga_3fwwhmsioep6 <-->|"uses / reads and writes"| ga_v5gfdhxb2536
   ga_3fwwhmsioep6 -->|"uses"| ga_ynldwzq756nw
   ga_7h4fjqhj3iar -->|"reads and writes"| ga_3fwwhmsioep6
   ga_7h4fjqhj3iar -->|"uses"| ga_jkze4jqa2tpw
@@ -35,17 +37,14 @@ flowchart LR
   ga_jkze4jqa2tpw -->|"reads and writes"| ga_3fwwhmsioep6
   ga_wuofetxwzrc3 -->|"calls"| ga_eni2ufey5367
   ga_yks5zqsm23su -->|"uses"| ga_3b3c352hunsm
-  ga_yks5zqsm23su -->|"reads and writes"| ga_3fwwhmsioep6
   ga_yks5zqsm23su -->|"calls"| ga_eni2ufey5367
-  ga_ynldwzq756nw -->|"uses"| ga_3b3c352hunsm
-  ga_zh52536vlupn -->|"calls"| ga_eni2ufey5367
 ```
 
-As of Slatebox/slatebox @ b28a19e.
+As of Slatebox/slatebox @ f0dd471.
 
 Shared core API: Common data structures for element styling, visual templates, canvas slates, and presentation view layers. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
-9 smaller folders are shown together as one box.
+15 smaller folders are shown together as one box.
 
 Not drawn: more imports between these folders.
 

@@ -15,17 +15,19 @@ flowchart LR
     ga_ougrlccgfhhh["GET /slates/:file"]
   end
   subgraph ga_4irsubkm6jph["Other routes"]
-    ga_2wb7s2pv5z7t["GET /"]
     ga_36zcrnwac6a7["POST /__control"]
     ga_3h4y47ksy4xt["GET /i/:slug"]
     ga_4ky7odoewzmh["GET /c/:slug"]
     ga_5mcqskx4uqhf["GET /x"]
-    ga_ff5qxlcarddd["POST /sbupload/image"]
+    ga_cm3ssk52lzo6["POST /:token/take-back"]
+    ga_fswmww27l4en["POST /:token/add"]
     ga_ftulf3hmau6q["GET /embed/:shareId"]
     ga_gazxhvkw3fsu["POST /stripehooks"]
     ga_hynxqillz6ib["GET /__state"]
     ga_ijdedqidesjx["POST /join"]
     ga_kfvf6npi6lt6["GET /library/:slug/og.png"]
+    ga_l7nm7q6hd37o["POST /:token/report"]
+    ga_m5lmz6as5bur["POST /act"]
     ga_mkfm2h3vxvzb["GET /openapi.json"]
     ga_nt7rierqiq65["GET /badges/:id.svg"]
     ga_qk5daxmcdonc["GET /livez"]
@@ -59,6 +61,10 @@ flowchart LR
     ga_5dxqpv3x7bvm["GET /ResourceTypes/:id"]
     ga_n445ljov4grv["GET /ResourceTypes"]
   end
+  subgraph ga_jvn4chcctw4g["root"]
+    ga_2wb7s2pv5z7t["GET /"]
+    ga_i2xcmzqurynx["GET /:token"]
+  end
   subgraph ga_l3ibav3v7p33["rooms"]
     ga_at32vh4vmazt["GET /rooms/:id/me"]
     ga_bvszckshfb3r["GET /rooms/:id/view"]
@@ -91,7 +97,11 @@ flowchart LR
     ga_xkbjtqvhqorl["GET /Groups/:id"]
     ga_xsy3p6xbelut["DELETE /Groups/:id"]
   end
-  ga_ulpbpej455ap["Slatebox/slatebox API · 67 routes"]
+  ga_ulpbpej455ap["Slatebox/slatebox API · 73 routes"]
+  subgraph ga_vdjax42mu74i["sbupload"]
+    ga_ff5qxlcarddd["POST /sbupload/image"]
+    ga_sf5b4dic5lz4["POST /sbupload/photo"]
+  end
   subgraph ga_wlismme2lodc["j"]
     ga_dgwy4fx7l43z["GET /j"]
     ga_s6kjonc5k2ru["GET /j/:code"]
@@ -105,10 +115,10 @@ flowchart LR
     ga_wcfgqdm4qb6s["POST /verify/credential"]
   end
 
-  ga_2wb7s2pv5z7t ~~~ ga_36zcrnwac6a7 ~~~ ga_3h4y47ksy4xt ~~~ ga_4ky7odoewzmh ~~~ ga_5mcqskx4uqhf
-  ga_ff5qxlcarddd ~~~ ga_ftulf3hmau6q ~~~ ga_gazxhvkw3fsu ~~~ ga_hynxqillz6ib ~~~ ga_ijdedqidesjx
-  ga_kfvf6npi6lt6 ~~~ ga_mkfm2h3vxvzb ~~~ ga_nt7rierqiq65 ~~~ ga_qk5daxmcdonc ~~~ ga_s4dnjoctzvjv
-  ga_smmzp2q3sx5k ~~~ ga_u2c5ygjleapm ~~~ ga_vlovqebq5p5q ~~~ ga_ybovsgeqpw7v
+  ga_36zcrnwac6a7 ~~~ ga_3h4y47ksy4xt ~~~ ga_4ky7odoewzmh ~~~ ga_5mcqskx4uqhf ~~~ ga_cm3ssk52lzo6 ~~~ ga_fswmww27l4en
+  ga_ftulf3hmau6q ~~~ ga_gazxhvkw3fsu ~~~ ga_hynxqillz6ib ~~~ ga_ijdedqidesjx ~~~ ga_kfvf6npi6lt6 ~~~ ga_l7nm7q6hd37o
+  ga_m5lmz6as5bur ~~~ ga_mkfm2h3vxvzb ~~~ ga_nt7rierqiq65 ~~~ ga_qk5daxmcdonc ~~~ ga_s4dnjoctzvjv ~~~ ga_smmzp2q3sx5k
+  ga_u2c5ygjleapm ~~~ ga_vlovqebq5p5q ~~~ ga_ybovsgeqpw7v
   ga_3awf6hr3mhyx ~~~ ga_c7wngta44b76
   ga_fu3t5fyflbkz ~~~ ga_h6bejl3osqio
   ga_qtp2fgd46spk ~~~ ga_rajisjdiyayg
@@ -130,16 +140,18 @@ flowchart LR
 
 ## In words
 
-- `Slatebox/slatebox API · 67 routes`
+- `Slatebox/slatebox API · 73 routes`
 - **\_\_vendor**: `POST /__vendor/revoke`, `POST /__vendor/token`
 - **credentials**: `GET /credentials/:id`, `GET /credentials/:id/check.json`, `GET /credentials/:id/ob2`, `GET /credentials/:id/ob2/badge`, `GET /credentials/:id/ob2/issuer`, `GET /credentials/issuer/did.json`, `GET /credentials/issuer/ob2`, `GET /credentials/status/:listId`
 - **device**: `GET /device`, `POST /device/decide`
 - **Groups**: `DELETE /Groups/:id`, `GET /Groups`, `GET /Groups/:id`, `PATCH /Groups/:id`, `POST /Groups`, `PUT /Groups/:id`
 - **j**: `GET /j`, `GET /j/:code`
-- **Other routes**: `GET /`, `GET /.well-known/did.json`, `GET /ServiceProviderConfig`, `GET /__state`, `GET /attestations/:id/:file`, `GET /audit-export/:ticket`, `GET /badges/:id.svg`, `GET /c/:slug`, `GET /client.json`, `GET /embed/:shareId`, `GET /i/:slug`, `GET /library/:slug/og.png`, `GET /livez`, `GET /openapi.json`, `GET /x`, `POST /__control`, `POST /join`, `POST /sbupload/image`, `POST /stripehooks`
+- **Other routes**: `GET /.well-known/did.json`, `GET /ServiceProviderConfig`, `GET /__state`, `GET /attestations/:id/:file`, `GET /audit-export/:ticket`, `GET /badges/:id.svg`, `GET /c/:slug`, `GET /client.json`, `GET /embed/:shareId`, `GET /i/:slug`, `GET /library/:slug/og.png`, `GET /livez`, `GET /openapi.json`, `GET /x`, `POST /:token/add`, `POST /:token/report`, `POST /:token/take-back`, `POST /__control`, `POST /act`, `POST /join`, `POST /stripehooks`
 - **ResourceTypes**: `GET /ResourceTypes`, `GET /ResourceTypes/:id`
 - **rooms**: `GET /rooms/:id/feed`, `GET /rooms/:id/me`, `GET /rooms/:id/view`, `POST /rooms/:id/ask`, `POST /rooms/:id/nickname`, `POST /rooms/:id/questions/:qid/upvote`, `POST /rooms/:id/react`, `POST /rooms/:id/respond`
+- **root**: `GET /`, `GET /:token`
 - **sbimages**: `GET /sbimages/:url`, `GET /sbimages/icons/:pack/:file`
+- **sbupload**: `POST /sbupload/image`, `POST /sbupload/photo`
 - **Schemas**: `GET /Schemas`, `GET /Schemas/:id`
 - **slates**: `GET /slates/:file`, `GET /slates/createOrDisplay`
 - **Users**: `DELETE /Users/:id`, `GET /Users`, `GET /Users/:id`, `PATCH /Users/:id`, `POST /Users`, `PUT /Users/:id`

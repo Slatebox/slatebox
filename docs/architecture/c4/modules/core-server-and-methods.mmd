@@ -1,24 +1,24 @@
-%% slatebox:b6a3b44c5c rev:71 hash:7d23b6806a832f9b
+%% slatebox:b6a3b44c5c rev:72 hash:97d7a1dc4f17682f
 %% Modules: Core server and methods
-%% As of Slatebox/slatebox @ b28a19e
+%% As of Slatebox/slatebox @ f0dd471
 %% Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
-%% 45 smaller folders are shown together as one box.
+%% 48 smaller folders are shown together as one box.
 %% Not drawn: more imports between these folders.
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_2fj2smmqri6b["Tips<br>Personalized tips and engagement campaigns"]
-    ga_65yqnd6r36cv["Core server<br>Boot, tokens, billing, hooks, routes"]
-    ga_djsavcbrnuw3["+45 more folders"]
-    ga_ejcrmyjhmb4x["Dynamic import<br>Dynamic loading with caching and limits"]
-    ga_ftfk23lupnrw("First load<br>Initial shell and bundle loading")
-    ga_hd7f5svoyckn["Growth<br>Growth events, signups, adoption tracking"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared utilities, calls AWS"]
-    ga_ohcxs42cvpdi("Indexes<br>Database indexes and ensure setup")
-    ga_rtczbdlyzdxx["Repo map<br>GitHub repository maps generation"]
-    ga_xezkghfutgyk["Teams<br>Team memberships and slate collaboration"]
-    ga_yciwpmsgod5l[/"Core methods<br>Business, canvas, email method handlers"/]
-    ga_yzzmkkfehe3i["Server actions<br>Primary server actions and API routes"]
+    ga_2fj2smmqri6b["Tips<br>Personalized tips and engagement"]
+    ga_5wsmkd5fkuwi["Design<br>Design generation and configuration"]
+    ga_65yqnd6r36cv["Core server<br>Core server routines and hooks"]
+    ga_djsavcbrnuw3["+48 more folders"]
+    ga_ftfk23lupnrw("First load<br>Initial load shell content")
+    ga_hd7f5svoyckn["Growth<br>Growth tracking and adoption"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared helpers and common logic"]
+    ga_ohcxs42cvpdi("Indexes<br>Database index definitions")
+    ga_rtczbdlyzdxx["Repo map<br>Repository mapping and analysis"]
+    ga_xezkghfutgyk["Teams<br>Team membership and collaboration"]
+    ga_yciwpmsgod5l[/"Methods<br>Core business logic methods"/]
+    ga_yzzmkkfehe3i["Actions<br>Primary server actions and routes"]
   end
   ga_65yqnd6r36cv -->|"uses"| ga_ftfk23lupnrw
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
@@ -32,9 +32,9 @@ flowchart LR
   ga_yzzmkkfehe3i -->|"uses"| ga_mukiwp2qtj4t
   ga_yzzmkkfehe3i -->|"calls"| ga_yciwpmsgod5l
   click ga_2fj2smmqri6b "https://github.com/Slatebox/slatebox/tree/main/web/app/server/tips" _blank
+  click ga_5wsmkd5fkuwi "https://github.com/Slatebox/slatebox/tree/main/web/app/server/design" _blank
   click ga_65yqnd6r36cv "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
   click ga_djsavcbrnuw3 "https://github.com/Slatebox/slatebox/tree/main/web/app" _blank
-  click ga_ejcrmyjhmb4x "https://github.com/Slatebox/slatebox/tree/main/web/app/packages/dynamic-import" _blank
   click ga_ftfk23lupnrw "https://github.com/Slatebox/slatebox/tree/main/web/app/server/first-load" _blank
   click ga_hd7f5svoyckn "https://github.com/Slatebox/slatebox/tree/main/web/app/server/growth" _blank
   click ga_mukiwp2qtj4t "https://github.com/Slatebox/slatebox/tree/main/web/app/server/common" _blank

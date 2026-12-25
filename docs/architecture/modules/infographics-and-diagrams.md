@@ -25,7 +25,7 @@ flowchart LR
   ga_zlnco6hsybhg -->|"uses"| ga_lp5ips2hwfmq
 ```
 
-As of Slatebox/slatebox @ b28a19e.
+As of Slatebox/slatebox @ f0dd471.
 
 Infographics and diagrams: Imports and compiles visual assets from sources like Mermaid, Excalidraw, and PowerPoint. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

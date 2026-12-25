@@ -27,7 +27,7 @@ flowchart LR
   ga_w4efu2jxei73 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
-As of Slatebox/slatebox @ b28a19e.
+As of Slatebox/slatebox @ f0dd471.
 
 Slatebox platform: The central system built and managed by the Slatebox software.
 
@@ -52,6 +52,6 @@ Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Globe by Judith
 
 ## About these files
 
-Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of b28a19e. The same diagrams are in `.mmd` files beside these pages, for tools.
+Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of f0dd471. The same diagrams are in `.mmd` files beside these pages, for tools.
 
 The architecture in words: [SPEC.md](SPEC.md).
