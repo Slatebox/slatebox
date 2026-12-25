@@ -18,6 +18,7 @@ import { promptText } from '../ai-control/prompts/index.mjs'
 import { textOf, toolCallOf } from '../ai-control/fixtures/answer.mjs'
 import { PICTURE_SOURCES, SHAPE_ROLES, STICKY_COLOR_NAMES, STICKY_SHAPE, STICKY_SIZE, boardFrameStyle, headingSize, labelBox, labelStyle, lookOf, stickyColorOf, stickyFontFor, stickyNoteStyle, stickySideFor, titleSize } from './sticky.mjs'
 import { noteSize } from '../../imports/api/common/mermaid/layout.mjs'
+import { upTo } from '../../imports/api/common/mermaid/text-scan.mjs'
 
 export const PICTURE_FEATURE = 'picture-diagram'
 export const AGENT_FORMATS = Object.freeze({ picture: 'a picture', document: 'a document' })
@@ -175,13 +176,14 @@ export function docxText(bytes) {
     }
     const part = entries.get('word/document.xml')
     if (!part) return refuse('This is not a Word document (.docx).', 'diagram_unsupported')
-    const xml = part().toString('utf8')
+    // (up to the last paragraph that ends, and no tag holds a "<": read once from left to right)
+    const xml = upTo(part().toString('utf8'), '</w:p>')
     const lines = []
     let length = 0
     const paragraph = /<w:p[\s>][\s\S]*?<\/w:p>/g
     for (let match = paragraph.exec(xml); match && length < VISION_LIMITS.documentChars; match = paragraph.exec(xml)) {
       const p = match[0]
-      const words = [...p.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => decodeEntities(m[1])).join('')
+      const words = [...p.matchAll(/<w:t(?:\s[^<>]*)?>([^<]*)<\/w:t>/g)].map((m) => decodeEntities(m[1])).join('')
       if (!words.trim()) continue
       const heading = /<w:pStyle\s+w:val="(?:Heading|Title)(\d?)"/i.exec(p)
       const listed = /<w:numPr[\s>/]/.test(p)

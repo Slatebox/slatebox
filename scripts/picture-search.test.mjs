@@ -13,7 +13,7 @@ import { test } from 'node:test'
 import { GOOGLE_PICTURES_END, openverseKeys, pictureSource } from '../web/app/server/pictures/choice.mjs'
 import { GONE, NOT_OFFERED, createPictureSearch } from '../web/app/server/pictures/search.mjs'
 import { OPENVERSE_NOTICE, SOURCES, aicRecord, cmaRecord, metRecord, openverseRecord } from '../web/app/server/pictures/sources.mjs'
-import { searchWords } from '../web/app/server/pictures/words.mjs'
+import { plainText, searchWords } from '../web/app/server/pictures/words.mjs'
 import { mayShow, unsafeSearch } from '../web/app/server/pictures/safety.mjs'
 import { withFileCredit } from '../web/app/server/pictures/file-credit.mjs'
 import { citeWithPicture, creditLine, hasPictureCredit, pictureCreditOf, roomForCredit } from '../web/app/imports/api/common/picture-credit.mjs'
@@ -440,4 +440,14 @@ test('an agent on the API adds a picture as a suggestion, and a note that is not
   w.deps.photoAllowed = () => false
   await assert.rejects(w.registry.run(agent, 'slates.addPicture', { shareId: 'demo', pictureId: CREDIT.id }))
   assert.equal(w.removed.length, 1)
+})
+
+test('what a collection writes is read once from left to right, however long, and an ordinary text as before', () => {
+  const record = (about) => ({ id: 'aic:1', title: 'Red barn', labels: ['barns'], words: ['painting'], titles: [], about })
+  for (const long of ['<'.repeat(80000), '<p '.repeat(40000), '('.repeat(80000)]) {
+    let from = performance.now(); plainText(long); assert.ok(performance.now() - from < 500, 'plainText')
+    for (const [what, more] of [['about', { about: long }], ['title', { title: long }], ['label', { labels: [long] }]]) { from = performance.now(); mayShow({ ...record(''), ...more }); assert.ok(performance.now() - from < 500, `mayShow, ${what} ${long.slice(0, 2)}`) }
+  }
+  assert.equal(plainText('<em>The</em> <a href="https://example.com/x">red</a><br/>barn'), 'The red barn')
+  assert.equal(mayShow(record('<p>A red barn <em>in winter</em>.</p>')), mayShow(record('A red barn in winter.')))
 })

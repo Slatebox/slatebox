@@ -91,7 +91,7 @@ export function kindOf(options, known) {
   if (set === 'add' || set === 'cut' || set === 'flat') return set
   return known?.flats?.some((flat) => flat.noteId === options?.id) ? 'flat' : 'add'
 }
-export const plain = (text) => String(text ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+export const plain = (text) => String(text ?? '').replace(/<[^<>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 
 /**
  * What the card shows for these notes (their options). null: nothing to show.

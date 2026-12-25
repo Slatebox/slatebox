@@ -38,7 +38,7 @@ const rgb = (color) => {
   const hex = /^[0-9a-f]{3}$/i.test(value) ? value.replace(/./g, '$&$&') : value
   return /^[0-9a-f]{6}/i.test(hex) ? [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)) : null
 }
-const wordsIn = (text) => String(text ?? '').replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length
+const wordsIn = (text) => String(text ?? '').replace(/<[^<>]*>/g, ' ').split(/\s+/).filter(Boolean).length
 
 export function liftPlan({ deck, slate, boards = [], asked = null }) {
   const steps = deck?.steps || []

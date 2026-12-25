@@ -193,3 +193,13 @@ test('a step that keeps a wider angle than this camera goes plays as far as it g
   assert.equal(angleOf({ move: 'stand', tilt: 120 }).tilt, 60)
   assert.deepEqual(angleOf({ turn: 0, tilt: 20 }), { ...MOVES.rise, turn: 0, tilt: 20 })
 })
+
+test('a long text on a note is read once from left to right, and an ordinary one counts the words it always did', () => {
+  const note = (id, k, text) => ({ options: { id, text, xPos: k * 340, yPos: 0, width: 280, height: 200, vectorPath: 'rectangle', backgroundColor: '#2f6fed', fontSize: 22 }, relationships: { associations: [] } })
+  const at = (k) => ({ x: k * 100, y: 0, width: 1200, height: 675 }), deck = { steps: [0, 1, 2].map((k) => ({ layout: k ? 'content' : 'title', box: at(k), view: at(k) })), decor: [] }
+  const planned = (text) => applyLift({ ask: { want: 'on' }, deck, slate: { options: {}, nodes: [...['One', 'Two', 'Three'].map((word, k) => note(word, k, word)), note('long', 1.5, text)] } })
+  const from = performance.now(); planned('<'.repeat(80000)); assert.ok(performance.now() - from < 500, `${Math.round(performance.now() - from)} ms`)
+  const words = (count) => 'word '.repeat(count)
+  for (const count of [1, 4, 400]) assert.deepEqual(planned(`<b>${words(count)}</b><br><i style="color:red"></i>`), planned(words(count)), `${count} words`)
+  assert.deepEqual([4, 400].map((count) => planned(words(count)).lifts.length > 0), [true, false], 'the words decide')
+})

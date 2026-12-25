@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { SOLID_FORMATS } from 'slateboxjs/solid'
 import { normalizePlan, validatePlan } from 'slateboxjs/operations'
-import { MAKE, NEEDS_SIZE, ROWS, address3d, asks3d, boxPlan, cannotLines, cardOf, changedIds, checkTitle, fieldPlan, filesFor, keptThickness, kindOf, kindPlan, learn, lengthWords, madeOf, measured, peersOf, realWords, refusalIssues, layersApart, sizeOf, sizeWords, sortIssues, touching, viewKey } from '../web/app/imports/api/common/solids/page.mjs'
+import { MAKE, NEEDS_SIZE, ROWS, address3d, asks3d, boxPlan, cannotLines, cardOf, changedIds, checkTitle, fieldPlan, filesFor, keptThickness, kindOf, kindPlan, learn, lengthWords, madeOf, measured, peersOf, plain, realWords, refusalIssues, layersApart, sizeOf, sizeWords, sortIssues, touching, viewKey } from '../web/app/imports/api/common/solids/page.mjs'
 import { sizePlans } from '../web/app/imports/ui/components/solid/sizePlans.mjs'
 import { suggestsWords } from '../web/app/imports/api/common/solids/suggested.mjs'
 import { moreRows } from '../web/app/imports/api/common/note-style.mjs'
@@ -601,4 +601,9 @@ test('the worker is fetched beside the stage, once, and again only when it did n
   // And as a presentation's first step in 3D is about to be shown, where there is a chip to draw it.
   const lift = readFileSync(new URL('../web/app/imports/ui/components/presentations/liftLoader.mjs', import.meta.url), 'utf8')
   assert.match(lift, /throw new Error\('no_webgl'\)\n[^\n]*\n  import\('\.\.\/solid\/beside\.mjs'\)\.then\(\(\{ engineBeside \}\) => engineBeside\(\)\)\.catch\(\(\) => \{\}\)\n/)
+})
+
+test('a long text on a note is read once from left to right, and an ordinary one gives its name as before', () => {
+  const from = performance.now(); plain('<'.repeat(80000)); assert.ok(performance.now() - from < 500)
+  assert.equal(plain('<b>Lid</b><br>12&nbsp;cm <i>wide</i>'), 'Lid 12&nbsp;cm wide')
 })

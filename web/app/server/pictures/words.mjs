@@ -7,7 +7,7 @@ export const foldWords = (value) =>
 
 /** Markup and line breaks out of a museum's text, cut to `max`. */
 export const plainText = (value, max = 200) => {
-  const text = String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/[<>\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').trim()
+  const text = String(value ?? '').replace(/<[^<>]*>/g, ' ').replace(/[<>\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').trim()
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
 }
 

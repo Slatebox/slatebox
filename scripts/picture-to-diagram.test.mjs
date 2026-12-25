@@ -4,6 +4,7 @@
 // or as suggestions people keep or discard, and scored for recall against the eval set.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
@@ -487,4 +488,15 @@ test('Import a diagram offers pictures and documents, with the agent\'s plan fir
   assert.doesNotMatch(dialog, /\bAI\b/)
   // Ask Slatebox opens it straight at a picture or document.
   assert.match(read('web/app/imports/ui/components/NativeCanvasConversation.jsx'), /data-picture-to-diagram/)
+})
+
+test('a Word file with tags that never end is read once from left to right', () => {
+  // (a remark that packs badly: a file that unpacks to far more than its size is refused before it is read)
+  const remark = `<!--${Array.from({ length: 200 }, (_, k) => createHash('sha256').update(String(k)).digest('hex')).join('')}-->`
+  for (const [name, xml] of [['words', `<w:p>${'<w:t '.repeat(80000)}</w:p>`], ['paragraphs', '<w:p '.repeat(80000)]]) {
+    const file = docx(xml + remark), from = performance.now()
+    assert.equal(docxText(file), '', name)
+    assert.ok(performance.now() - from < 500, `${name}: ${Math.round(performance.now() - from)} ms`)
+  }
+  assert.equal(docxText(docx('<w:p><w:r><w:t xml:space="preserve">One </w:t><w:t>two</w:t></w:r></w:p><w:p><w:r><w:t>Three</w:t></w:r></w:p><w:sectPr/>')), 'One two\nThree')
 })

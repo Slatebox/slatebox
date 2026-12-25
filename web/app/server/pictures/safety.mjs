@@ -19,6 +19,7 @@
 //      no word of a title that is on no list, and nothing anywhere that is held: people, sculpture, religion, myth and more. No
 //      labels, no picture: the Cleveland Museum gives none and Openverse's tags are written by anyone, so neither is asked at all
 //      (sources.mjs `labeled`).
+import { upTo } from '../../imports/api/common/mermaid/text-scan.mjs'
 import * as W from './safety-words.mjs'
 import { FIRST_NAMES } from '../../imports/api/common/chat-intents/pictures.mjs'
 import { ageIn, littleNamed } from './safety-ages.mjs'
@@ -153,7 +154,7 @@ const wornByChild = (line, next = '') => {
 }
 const undressAbout = test('bathe, bathed, bathes, bathing, bather, swim, swam, swimming, wading, wades, beach, bare, barefoot, undress, undressed, undressing, disrobed, loincloth, sleep, sleeping, asleep, playful putti, nursing, naked, nude, unclothed, without clothes, without clothing, no clothes, no clothing, wears nothing, wear nothing, wearing nothing, washes him, washes her, washes them, wears only, wearing only, clothes, clothing, nothing on, uncovered, exposed', W.PLAINLY)
 // A description by its sentences: "St. John" and "c. 1880" end none, and a paragraph does.
-const sentences = (text) => String(text).replace(/<\/?(?:p|br|li|div)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ')
+const sentences = (text) => String(text).replace(/<\/?(?:p|br|li|div)\b[^<>]*>/gi, '\n').replace(/<[^<>]*>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ')
   .replace(/\b(St|Mr|Mrs|Dr|Sr|Jr|ca|c|no|fig|vol|[A-Z])\.(?=\s)/g, '$1').split(/(?<=[.!?;])["'”’)\]]*\s+|\n+/).filter((line) => line.trim())
 const described = test(W.DESCRIBED, W.PLAINLY)
 const person = test('man, woman, men, women, male, female, youth, figure, boy, girl, person, people, human, head, face, hand, arm, leg, foot, feet, back, knee, shoulder, torso, model, christ, nude, dancer, wrestler, athlete, sculptor')
@@ -190,10 +191,17 @@ const askedSculpture = test(W.ASKED_SCULPTURE)
 const askedStudy = test(W.ASKED_STUDY)
 
 // "blue (color)", "orange (fruit)": what the museum adds in brackets says which of its own words it means.
-const bare = (label) => String(label ?? '').replace(/\s*\([^)]*\)\s*$/, '')
+// (read as /\s*\([^)]*\)\s*$/ reads it, in one pass however long it is)
+const bare = (label) => {
+  const all = String(label ?? ''), end = all.trimEnd()
+  const from = end.endsWith(')') ? end.indexOf('(', end.lastIndexOf(')', end.length - 2) + 1) : -1
+  return from < 0 ? all : all.slice(0, from).trimEnd()
+}
 const isColor = (label) => /\bcolou?r\)?$/i.test(String(label ?? '').trim())
 const isDonor = (label) => /\bcollect(?:ion|ed by)\b/i.test(String(label ?? ''))
-const titled = (title) => foldWords(String(title ?? '').replace(/\([^)]*\)/g, ' ')).replace(/^(?:the|a|an) /, '')
+// (a "(" that no ")" follows is no bracket: looked for only as far as the last ")")
+const unbracketed = (text) => { const whole = upTo(text, ')'); return whole.replace(/\([^)]*\)/g, ' ') + text.slice(whole.length) }
+const titled = (title) => foldWords(unbracketed(String(title ?? ''))).replace(/^(?:the|a|an) /, '')
 const saysNothing = (title) => { const said = titled(title); return hours.has(said) || (said !== '' && said.split(' ').every((word) => pose.has(word))) }
 
 /** Whether a search asks for something that is never offered. */
