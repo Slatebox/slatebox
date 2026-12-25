@@ -137,15 +137,18 @@ test('Stop: no more is sent, the best so far stays, and a run nobody asks after 
   assert.ok(!left.model.count.pick, 'the page was closed: nothing more is spent')
 })
 
-const secondsPass = (at) => { const clock = setInterval(() => { at.now += 5000 }, 5); return () => clearInterval(clock) }
+/** The clock runs on until the test ends or it is stopped: one that fails half way leaves no clock behind that keeps this file open. */
+const secondsPass = (t, at) => { const clock = setInterval(() => { at.now += 5000 }, 5), stop = () => clearInterval(clock); t.after(stop); return stop }
+/** Reads the run until there is a version. A run that ends without one fails here instead of being asked for good. */
+const untilOne = async (read) => { for (;;) { const now = await read(); if (now.n) return now; assert.equal(now.state, 'running', 'the run ended with nothing to show'); await new Promise((r) => { setTimeout(r, 5) }) } }
 const nothingPaid = (w) => { const day = agentDay(w); assert.deepEqual([day.allowance_agent || 0, day.agentMicros || 0, day.agentHeldMicros || 0], [0, 0, 0]); assert.deepEqual(Object.keys(kinds(w)), ['absorbed']) }
 
-test('a design their page never had costs them nothing: the page was closed, or Stop came first', async () => {
+test('a design their page never had costs them nothing: the page was closed, or Stop came first', async (t) => {
   // closed right after asking: a design is made, and nobody ever asks for it
   const at = { now: NOW }
   const closed = await world({ meter: free, now: () => at.now })
   const { id, done } = await closed.start({ page: false })
-  const stop = secondsPass(at)
+  const stop = secondsPass(t, at)
   await done
   stop()
   nothingPaid(closed.w)
@@ -166,8 +169,7 @@ test('a design their page never had costs them nothing: the page was closed, or 
 test('a design that is done before the page asks again is charged when the page has it, once', async () => {
   const { w, runs, start } = await world({ meter: free, beatMs: 20 })
   const { id, done } = await start({ page: false })
-  let now = await runs.read({ id, userId: 'u1', seen: 99 })
-  while (!now.n) { await new Promise((r) => { setTimeout(r, 5) }); now = await runs.read({ id, userId: 'u1', seen: 99 }) }
+  await untilOne(() => runs.read({ id, userId: 'u1', seen: 99 }))
   assert.equal(agentDay(w).agentMicros || 0, 0, 'made, and not yet theirs')
   assert.ok((await runs.read({ id, userId: 'u1' })).canvas)
   await done
@@ -188,8 +190,12 @@ test('a row that can no longer be read never holds a run open for good, and char
   nothingPaid(w)
 })
 
-test('Keep saves the version on the screen while a newer one is on its way', async () => {
-  const { runs, store, start } = await world({ meter: null, overrides: { pick: () => new Promise((resolve) => { setTimeout(() => resolve(undefined), 60) }) } })
+test('Keep saves the version on the screen while a newer one is on its way', async (t) => {
+  // the next version waits until the page has the first one: on a busy machine the page's first answer was the last version, and
+  // this waited for good for a newer one
+  let had
+  const seen = new Promise((resolve) => { had = resolve })
+  const { runs, store, start } = await world({ meter: null, overrides: { draw: () => seen, pick: () => seen } })
   const { id, done } = await start({ page: false })
   let screen = null
   let coming = null
@@ -199,8 +205,12 @@ test('Keep saves the version on the screen while a newer one is on its way', asy
     if (seen && answer.n > seen) { coming = answer.n; await new Promise(() => {}) }
     return answer
   } })
+  t.after(() => { had(); watch.leave() })
+  let over = false
+  watch.done.then(() => { over = true })
   await watch.first
-  while (!coming) await new Promise((r) => { setTimeout(r, 3) })
+  had()
+  while (!coming) { assert.ok(!over, 'the run ended and no newer version came'); await new Promise((r) => { setTimeout(r, 3) }) }
   watch.leave()
   const kept = await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n: screen.n })
   const { versions } = await store.read(id, 'u1')
@@ -283,8 +293,7 @@ test('Keep saves what is on the screen, once, beside what the slate holds by the
 test('Keep in the middle of a run stops it, and a save that was refused can be made again', async () => {
   const { runs, start, model } = await world({ meter: null, overrides: { pick: () => new Promise((r) => { setTimeout(() => r(undefined), 25) }) } })
   const { id, done } = await start()
-  let now = await runs.read({ id, userId: 'u1' })
-  while (!now.n) { await new Promise((r) => { setTimeout(r, 10) }); now = await runs.read({ id, userId: 'u1' }) }
+  const now = await untilOne(() => runs.read({ id, userId: 'u1' }))
   const one = await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n: now.n })
   await runs.unkeep({ id, userId: 'u1' })
   const again = await runs.kept({ id, userId: 'u1', board: { ...BOARD, revision: 9 }, shareId: 's1', n: now.n })
