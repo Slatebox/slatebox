@@ -3293,9 +3293,10 @@ export function createRosterService({ stores: allStores, io: server }) {
   async function sweepRows(current, out) {
     let connection = current
     // a name written to a deleted student's row after they went (late-writes.mjs)
-    await identities.updateMany({ connectionId: connection._id, tombstone: true, $or: [
+    const { modifiedCount: cleared } = await identities.updateMany({ connectionId: connection._id, tombstone: true, $or: [
       ...Object.keys(NOBODY).map((field) => ({ [field]: { $nin: ['', null] } })), ...Object.keys(NAMES_GONE).map((field) => ({ [field]: { $exists: true } })),
     ] }, { $set: NOBODY, $unset: NAMES_GONE })
+    if (cleared) io.log?.(`roster ${connection._id}: cleared what was left in the rows of ${cleared} deleted ${cleared === 1 ? 'student' : 'students'}`)
     // whatever stopped half way is finished here too: a sync may be a day away, and an uploaded file has none
     if (connection.status !== 'disconnected') {
       if (connection.stopped?.confirmed) connection = await finishRemoval(connection)

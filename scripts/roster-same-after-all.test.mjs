@@ -483,6 +483,11 @@ test('a deleted student is nobody in the roster: not by a name that waited to be
   await w.stores.users.insertOne({ _id: 'being-made', profile: { firstName: 'Zoltan', lastName: 'Quux' }, createdByRoster: true, classroom: { student: true } })
   await w.service.sweep()
   await nobody('after the hourly job')
+  const said = () => w.logged.filter((line) => line.includes('cleared what was left'))
+  assert.deepEqual(said(), [`roster ${w.connectionId}: cleared what was left in the rows of 1 deleted student`])
+  // nothing is left to clear: nothing is written, and nothing said
+  await w.service.sweep()
+  assert.equal(said().length, 1)
   w.tick(31 * MINUTE)
   await w.service.sweep()
   assert.deepEqual(where(w, ['Zoltan', 'being-made', userId]), [])
