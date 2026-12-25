@@ -9,7 +9,7 @@ const token = () => randomBytes(24).toString('hex')
 const valid = s => typeof s === 'string' && /^[a-f0-9]{48}$/.test(s)
 const active = { stopped: { $exists: false } }
 // Default preferences are not evidence of permission to send marketing via Mailgun.
-const permitted = { ...active, basis:'explicit', consent:'personalized-tips-v1', consentAt:{ $type:'number' } }
+const permitted = { ...active, regionPending:{ $ne:true }, basis:'explicit', consent:'personalized-tips-v1', consentAt:{ $type:'number' } }
 
 // One bounded document per enrollment. The same atomic claim protects every replica and the
 // control arm. Never retry an ambiguous send (worker lost after SMTP accepted the message).
@@ -62,7 +62,8 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     const now = clock()
     if (row.regionPending || row.basis !== 'explicit' || row.consent !== permitted.consent ||
         !Number.isFinite(row.consentAt) || row.consentAt > now) return
-    const filter = { _id: row._id, due: row.due, ...permitted }
+    const enrollment = { _id: row._id, ...permitted, identity: row.identity, consentAt: row.consentAt }
+    const filter = { ...enrollment, due: row.due }
     if (now >= row.start + RUN) return rows.updateOne(filter, { $unset: { due: '' } })
     const user = await account(row._id, { request: row.source === 'signup' || row.basis === 'default' })
     if (!user || user.identity !== row.identity) return stop(filter, 'ineligible')
@@ -92,18 +93,46 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     const schedule = slot + 1 >= LIMIT ? { $unset: { due: '' } } : { $set: { due: now + 2 * DAY } }
     const claim = await rows.updateOne(course ? { ...filter, 'history.key':{ $ne:'resumeCourse' } } : filter, { ...schedule, $push: { history: h } })
     if (!claim.modifiedCount || control) return
-    await refresh()
-    const current = await account(row._id)
-    const targetMissing = h.slate && !await owned(row._id, h.slate)
-    // Progress may change between selection and the atomic claim. Never chase a
-    // completion with a reminder, or unsubscribe the learner because they finished.
-    const latest = course && available(h.key) ? await unfinished(row._id, clock()) : null
-    if (course && latest?.itemId !== itemId)
-      return rows.updateOne({ _id:row._id, 'history.link':h.link }, { $set:{ [`history.${slot}.status`]:'cancelled' } })
-    if (targetMissing || (mix && !mix.ids.every(available)) || !current || current.unverified || current.identity !== row.identity || !live() ||
-      !await rows.findOne({ _id: row._id, ...permitted, 'history.link': h.link })) {
-      await rows.updateOne({ _id: row._id }, { $set: { [`history.${slot}.status`]: 'cancelled' } })
-      return stop({ _id: row._id }, 'ineligible')
+    // Only this exact claim can be finalized or released, even if the same
+    // account is removed and re-enrolled while a worker is waiting for a read.
+    const field = 'history.' + slot
+    const claimId = { _id: row._id, [field + '.link']: h.link }
+    const pending = { ...claimId, [field + '.status']: 'pending' }
+    const ready = { ...enrollment, ...pending, ...(course && { [field + '.goalAt']: { $exists: false } }) }
+    const finish = status => rows.updateOne(pending, {
+      $set: { [field + '.status']: status },
+      ...(course && status !== 'accepted' && { $unset: { [field + '.goalAt']: '' } }),
+    })
+    // A pause or a failed lookup before sending must not cost someone their
+    // reminder. Only release the last slot, and never once send() was called.
+    const defer = async () => {
+      const released = await rows.updateOne({ ...ready, [`history.${slot + 1}`]: { $exists: false } },
+        { $pop: { history: 1 }, $set: { due: clock() + HOUR } })
+      if (!released.modifiedCount) await finish('cancelled')
+    }
+    let current, latest
+    try {
+      await refresh()
+      if (!live()) return defer()
+      const targetMissing = h.slate && !await owned(row._id, h.slate)
+      current = await account(row._id)
+      if (targetMissing || (mix && !mix.ids.every(available)) || !current || current.unverified || current.identity !== row.identity) {
+        await finish('cancelled')
+        return stop(claimId, 'ineligible')
+      }
+      if (course) {
+        // A return to the player or a switch to another course cancels this reminder.
+        // The final row check also catches a finish recorded during this lookup.
+        if (!available(h.key)) return finish('cancelled')
+        latest = await unfinished(row._id, clock())
+        if (latest?.itemId !== itemId) return finish('cancelled')
+      }
+      if (!await rows.findOne(ready, { projection: { _id: 1 } }) || clock() >= row.start + RUN)
+        return finish('cancelled')
+      if (!live()) return defer()
+    } catch (error) {
+      await defer()
+      throw error
     }
     let status = 'accepted'
     try {
@@ -113,16 +142,17 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     } catch {
       status = 'failed'
     }
-    await rows.updateOne({ _id: row._id, 'history.link': h.link }, { $set: { [`history.${slot}.status`]: status } })
-    if (status === 'failed') await stop({ _id: row._id }, 'failure')
+    await finish(status)
+    if (status === 'failed') await stop(claimId, 'failure')
   }
 
   async function tick() {
     await refresh()
     if (!live()) return
     if (review) await review(async revision => reviewTrials(await records(13), clock(), revision)).catch(() => console.warn('Email trial review unavailable'))
-    const due = rows.find({ due: { $lte: clock() }, regionPending:{ $ne:true }, ...permitted }).sort({ due: 1 }).limit(50)
+    const due = rows.find({ due: { $lte: clock() }, ...permitted }).sort({ due: 1 }).limit(50)
     for await (const row of due) {
+      if (!live()) break
       try { await dispatch(row) } catch { console.warn('Slatebox tips could not process an enrollment') }
     }
   }
@@ -149,9 +179,20 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     if (!row || row.stopped) return
     const h = row.history.at(-1)
     if (goal === 'Finish that course') {
+      // Completion is emitted once and can beat the mail provider's response.
+      // Only accepted sends or withheld controls enter the seven-day report.
+      const statuses = row.arm === 'control' ? ['withheld'] : ['pending', 'accepted']
       const slot = row.history.findIndex(item => item.key === 'resumeCourse' && item.itemId === slate &&
-        !item.goalAt && ['accepted','withheld'].includes(item.status) && now >= item.at && now < item.at + WINDOW)
-      if (slot >= 0) await rows.updateOne({ _id:id, ...active }, { $min:{ [`history.${slot}.goalAt`]:now } })
+        !item.goalAt && statuses.includes(item.status) && now >= item.at && now < item.at + WINDOW)
+      if (slot >= 0) {
+        const field = 'history.' + slot
+        const item = row.history[slot]
+        await rows.updateOne({
+          _id: id, ...active, [field + '.key']: item.key, [field + '.itemId']: slate,
+          [field + '.at']: item.at, [field + '.status']: { $in: statuses },
+          ...(item.link && { [field + '.link']: item.link }),
+        }, { $min: { [field + '.goalAt']: now } })
+      }
       return
     }
     const field = OUTCOMES[goal]

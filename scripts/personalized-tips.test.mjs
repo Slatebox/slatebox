@@ -856,6 +856,130 @@ test('course follow-up takes one tip slot, respects the holdout, rechecks before
   }
 })
 
+// One due account using the same selector matching as the library tests. Only the
+// scheduler cursor, last-slot release and minimum timestamps are specific to tips.
+async function dispatchFixture({ before = async () => {}, onSend = async () => {}, lastSlot = false } = {}) {
+  const { makeTips } = await import('../web/app/server/tips/worker.mjs')
+  const { libraryCollection, matches } = await import('./library-test-stores.mjs')
+  const itemId = 'builtin-course-security-awareness'
+  const rows = libraryCollection([{
+    _id: 'learner', start: 0, arm: 'mail', due: 6 * DAY, identity: 'original', remove: 'b'.repeat(48),
+    basis: 'explicit', consent: 'personalized-tips-v1', consentAt: 0,
+    history: lastSlot ? [{ key: 'start', at: DAY }, { key: 'edit', at: 4 * DAY }] : [],
+  }])
+  const row = rows.docs[0]
+  rows.find = filter => ({ sort: () => ({ limit: () => matches(row, filter) ? [structuredClone(row)] : [] }) })
+  const update = rows.updateOne.bind(rows)
+  rows.updateOne = async (filter, { $pop, $min, ...change }) => {
+    if (!matches(row, filter)) return { modifiedCount: 0 }
+    if ($min) for (const [path, at] of Object.entries($min)) {
+      const current = path.split('.').reduce((value, part) => value[part], row)
+      if (current == null || at < current) (change.$set ||= {})[path] = at
+    }
+    const result = await update(filter, change)
+    if ($pop && result.modifiedCount) {
+      assert.deepEqual($pop, { history: 1 })
+      row.history.pop()
+    }
+    return result
+  }
+  const f = { row, itemId, now: row.due, live: true, identity: row.identity, sends: 0,
+    progress: () => ({ itemId, done: 2 }) }
+  const config = {
+    rows, clock: () => f.now, live: () => f.live, address: 'Test',
+    refresh: async () => {
+      if (row.history.at(-1)?.status === 'pending' && !f.checked) {
+        f.checked = true
+        await before(f)
+      }
+    },
+    account: async () => ({ identity: f.identity, to: 'learner@example.invalid' }),
+    unfinished: async () => f.progress(),
+    send: async () => { f.sends++; await onSend(f) },
+  }
+  f.worker = makeTips(config)
+  f.replica = makeTips(config)
+  f.complete = () => f.replica.action(row._id, 'Finish that course', itemId)
+  return f
+}
+
+test('a claimed reminder respects a last-minute opt-out, eligibility change, recent visit or finish', async () => {
+  for (const [reason, before] of Object.entries({
+    unsubscribe: f => f.worker.unsubscribe(f.row.remove),
+    held: f => { f.row.regionPending = true },
+    consent: f => { delete f.row.consent },
+    address: f => { f.identity = 'replacement' },
+    returned: f => { f.progress = () => ({ waitUntil: f.now + 3 * DAY }) },
+    switched: f => { f.progress = () => ({ itemId: 'builtin-course-ransomware-tabletop' }) },
+    expired: f => { f.now = 14 * DAY },
+    completed: f => f.complete(),
+  })) {
+    const f = await dispatchFixture({ before })
+    await f.worker.tick()
+    assert.equal(f.sends, 0, reason)
+    assert.equal(f.row.history[0].status, 'cancelled', reason)
+    assert.equal(f.row.history[0].goalAt, undefined, reason)
+    if (reason === 'unsubscribe') assert.equal(f.row.reason, 'unsubscribe')
+    if (reason === 'address') assert.equal(f.row.reason, 'ineligible')
+    if (reason === 'held' || reason === 'completed') assert.equal(f.row.stopped, undefined)
+  }
+})
+
+test('a pause or failed lookup before sending preserves the last slot for exactly one worker', async t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  for (const failure of ['paused', 'lookup']) {
+    const f = await dispatchFixture({ lastSlot: true, before: f => {
+      if (failure === 'paused') f.live = false
+      else f.progress = () => { throw new Error('Progress unavailable') }
+    } })
+    const previous = structuredClone(f.row.history)
+    await f.worker.tick()
+    assert.equal(f.sends, 0)
+    assert.equal(f.row.stopped, undefined)
+    assert.equal(f.row.due, f.now + HOUR)
+    assert.deepEqual(f.row.history, previous)
+    f.live = true
+    f.progress = () => ({ itemId: f.itemId, done: 3 })
+    f.now += HOUR
+    await Promise.all([f.worker.tick(), f.replica.tick()])
+    assert.equal(f.sends, 1)
+    assert.equal(f.row.history.length, 3)
+    assert.equal(f.row.history[2].status, 'accepted')
+    assert.equal(f.row.due, undefined)
+  }
+  assert.equal(warn.mock.callCount(), 1)
+})
+
+test('a finish during mail handoff counts once only on acceptance and an uncertain send is never retried', async () => {
+  for (const failed of [false, true]) {
+    const f = await dispatchFixture({ onSend: async f => {
+      await f.complete()
+      assert.equal(report([f.row], f.now + 8 * DAY, true).reminders.mail.eligible, 0)
+      if (failed) throw new Error('Provider connection lost')
+    } })
+    const at = f.now
+    await f.worker.tick()
+    f.now += 2 * DAY
+    await f.complete()
+    if (failed) await f.replica.tick()
+    assert.equal(f.sends, 1)
+    assert.equal(f.row.history[0].goalAt, failed ? undefined : at)
+    assert.equal(f.row.history[0].status, failed ? 'failed' : 'accepted')
+    assert.equal(report([f.row], at + 7 * DAY, true).reminders.mail.completed, failed ? 0 : 1)
+  }
+})
+
+test('an old send failure cannot stop or overwrite a replacement enrollment', async () => {
+  const f = await dispatchFixture({ onSend: async f => {
+    f.row.history = [{ key: 'edit', at: f.now, status: 'accepted', link: 'c'.repeat(48) }]
+    throw new Error('Previous send lost')
+  } })
+  await f.worker.tick()
+  assert.equal(f.sends, 1)
+  assert.equal(f.row.stopped, undefined)
+  assert.equal(f.row.history[0].status, 'accepted')
+})
+
 test('a recent learner can keep the last tip slot for a single course follow-up, within the same 14 days', async () => {
   const { makeTips } = await import('../web/app/server/tips/worker.mjs')
   const itemId = 'builtin-course-security-awareness'
