@@ -22,6 +22,19 @@ export function readDraft(key, storage = store()) {
   try { return storage?.getItem(key) || '' } catch { return '' }
 }
 
+/** A student's two accounts became one: the words typed in this tab in the other one are theirs, after any already here for the same note. */
+export function bringDrafts(from, to, storage = store()) {
+  if (!from || !to || from === to) return
+  const start = `${PREFIX}${from}:`
+  const keys = new Set(held.keys())
+  try { for (let i = 0; i < (storage?.length ?? 0); i += 1) keys.add(storage.key(i)) } catch { /* storage blocked: this page's own */ }
+  for (const key of [...keys].filter((one) => one?.startsWith(start))) {
+    const here = `${PREFIX}${to}:${key.slice(start.length)}`
+    keepDraft(here, [readDraft(here, storage), readDraft(key, storage)].filter((text) => text.trim()).join('\n'), storage)
+    keepDraft(key, '', storage)
+  }
+}
+
 /** Every kept word of this person on this slate, whichever note it was for. */
 export function draftsOn({ userId, slateId }, storage = store()) {
   if (!userId || !slateId) return []

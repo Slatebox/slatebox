@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { afterLogout } from '../web/app/imports/api/common/sign-out.mjs'
 import { JOINING_WORDS, TOGETHER_PATH, togetherWelcome } from '../web/app/imports/api/common/together.mjs'
+import { bringDrafts, draftKey, forgetDrafts, keepDraft, readDraft } from '../web/app/imports/ui/components/comment-drafts.mjs'
 import { bothTookNote, saidNewNote } from '../web/app/imports/ui/classes/school-signin.mjs'
 
 const app = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
@@ -28,6 +29,24 @@ test('what waits on the device from the other account comes along before anythin
   const [along, swept] = [sweep.indexOf('deviceSlates.handOver(before, user._id)'), sweep.indexOf('deviceSlates.keepOnlyFor(')]
   assert.ok(along > 0 && swept > along)
   assert.match(sweep, /user\._id === deviceUserId\(\)/)
+  assert.ok(sweep.includes('bringDrafts(before, user._id)'))
+})
+
+test('a comment typed in the other account and not posted yet comes along, after one already typed here', () => {
+  const kept = new Map()
+  const tab = { get length() { return kept.size }, key: (i) => [...kept.keys()][i] ?? null, getItem: (key) => kept.get(key) ?? null, setItem: (key, text) => kept.set(key, text), removeItem: (key) => kept.delete(key) }
+  const key = (userId, nodeId) => draftKey({ userId, slateId: 's', nodeId })
+  keepDraft(key('second', 'a'), 'half a sentence', tab)
+  keepDraft(key('second', 'b'), 'more', tab)
+  keepDraft(key('first', 'b'), 'before', tab)
+  keepDraft(key('else', 'a'), 'somebody else', tab)
+  const all = () => ['first', 'second', 'else'].flatMap((id) => ['a', 'b'].map((node) => readDraft(key(id, node), tab)))
+  for (let i = 0; i < 2; i += 1) {
+    bringDrafts('second', 'first', tab)
+    assert.deepEqual(all(), ['half a sentence', 'before\nmore', '', '', 'somebody else', ''])
+  }
+  assert.deepEqual([...kept.keys()].filter((one) => one.includes(':second:')), [])
+  forgetDrafts(tab)
 })
 
 test('one student: the line, and the question with what does not come back', () => {
