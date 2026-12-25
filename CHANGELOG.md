@@ -20,9 +20,44 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Security
+## [2.74.1] - 2026-12-25
+
+### Highlights
+
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Changed
+
+- **first load:** the page for an unknown address loads when it is shown ([689087d9](https://github.com/Slatebox/slatebox/commit/689087d9182274bb4a58f9df99f0766cc77cdd4b))
+
+### Fixed
+
+- **slatebox:** install the signed 2.74.0 image ([81e6f82d](https://github.com/Slatebox/slatebox/commit/81e6f82d06ae93990ca12ead1b50e398a3e6f722))
+- **sync:** what is open asks again when a read fails, and ends with its person's right ([862f3e8b](https://github.com/Slatebox/slatebox/commit/862f3e8be8ea4ba852e306da57131df732a4ddf4))
+- **sign-out:** what this browser keeps for a person goes with them ([36dcf452](https://github.com/Slatebox/slatebox/commit/36dcf452ebdd20577377680377cb1572ea0e146d))
+- **sharing:** a link's rows are read for certain, or the answer is no ([074f8a58](https://github.com/Slatebox/slatebox/commit/074f8a58834728c9980c4c2a5ddc5312da674f39))
+- **slates:** a new slate starts at an address the server gave the page ([5989c243](https://github.com/Slatebox/slatebox/commit/5989c243b1270fe6d473ddafcc3b858d881f141b))
+- **models:** a key is checked the same way in every box it is typed into ([6bae6f9e](https://github.com/Slatebox/slatebox/commit/6bae6f9ea893a91694aba924058b5cea3d9e0f14))
+- **canvas:** a page follows its slate's saved edits, and a board off its slate keeps its notes out of sight ([bef60ab1](https://github.com/Slatebox/slatebox/commit/bef60ab11a79e27b28bd5f0c1321cd034327b3d2))
+- **accounts:** one person gets one account, also when two sign-ins arrive at once ([59ae5642](https://github.com/Slatebox/slatebox/commit/59ae564297c1f74a84d5038d243543024bd50d04))
+- **classes:** a school ID that comes with another name waits for the teacher ([4e99fe66](https://github.com/Slatebox/slatebox/commit/4e99fe66f1f745b36c534a2c4e96fee0a8bb0cc1))
+- **courses:** a slate is read for a course with its reader's own rule ([4621731d](https://github.com/Slatebox/slatebox/commit/4621731de5e54f4aef779e99adad6d09f47fa469))
+- **models:** every value compared in a key box counts as one try ([cd3a5c5f](https://github.com/Slatebox/slatebox/commit/cd3a5c5febcee26294caa9330bc989367dbfae06))
+- **classes:** staff and launches keep the name they came with, and a traded session keeps where it came from ([bb9cd71e](https://github.com/Slatebox/slatebox/commit/bb9cd71e2221b3428a65f2aa91ab4bab051067a2))
+- **present:** a published presentation goes by its slate's boards as they are now ([47a37524](https://github.com/Slatebox/slatebox/commit/47a37524103ca69764027b3a26e8bbee96632805))
+- **lti:** the school sign-in hands the computer on as a class card does ([60aeeea7](https://github.com/Slatebox/slatebox/commit/60aeeea71d89711abaf4b7644450eeadfd2a2383))
+- **live:** Not me hands the computer on as a class card does ([0650aa4f](https://github.com/Slatebox/slatebox/commit/0650aa4f12cd300ec222a7c63f38833910882a69))
+- **sign-out:** the menu's Sign out knows whose words it clears ([c270ec00](https://github.com/Slatebox/slatebox/commit/c270ec0074329f9ddecdc39aa9bf49fef1229bf1))
+- **present:** a talk published again shows a board that came after its first publishing ([aad24a18](https://github.com/Slatebox/slatebox/commit/aad24a188ed3d9c0a800c58441b6444966f9e776))
+- **library:** a library presentation goes by its slate's boards, as somebody starts there ([c0ec674d](https://github.com/Slatebox/slatebox/commit/c0ec674d0f262d494fe55ecac482224326d9d43c))
+- **copies:** a copy of a slate holds what its copier may see of it ([64b9b5c4](https://github.com/Slatebox/slatebox/commit/64b9b5c46a3d0c28ae180a37ed26650d58bf01ba))
+- **library:** a library course is read without what is said once a check is answered ([212d2705](https://github.com/Slatebox/slatebox/commit/212d27055502ca6e2778e6d86bdfb00a2844e0f6))
+- **library:** a guest copies a library item as a reader sees it, and every copier is told what was left out ([9f719c17](https://github.com/Slatebox/slatebox/commit/9f719c177f2b63d243d7c4371d839de8254bb9d6))
+- **pictures:** the words of a picture search are read in a few milliseconds ([87f0aded](https://github.com/Slatebox/slatebox/commit/87f0aded3a6233f48b5b85b0b6c5ffe823fdf767))
+- **classes:** the activity log keeps who answered about a renamed person, and how ([3aea43cc](https://github.com/Slatebox/slatebox/commit/3aea43ccaa4b61357893d6e8c6629c86f2de2a2b))
+- **sync:** a team's list of people refused for want of the right comes once the right is there ([cabf5fda](https://github.com/Slatebox/slatebox/commit/cabf5fda9116412a86c7b04a72401dae0d903787))
 
 ## [2.74.0] - 2026-12-25
 
@@ -6369,7 +6404,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.74.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.74.1...HEAD
+[2.74.1]: https://github.com/Slatebox/slatebox/compare/v2.74.0...v2.74.1
 [2.74.0]: https://github.com/Slatebox/slatebox/compare/v2.73.2...v2.74.0
 [2.73.2]: https://github.com/Slatebox/slatebox/compare/v2.73.1...v2.73.2
 [2.73.1]: https://github.com/Slatebox/slatebox/compare/v2.73.0...v2.73.1
