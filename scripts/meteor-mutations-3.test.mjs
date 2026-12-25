@@ -171,6 +171,8 @@ const MUTATIONS = [
   // an account that ends: its id goes from what it handed over, before the trash is read and after (moves meanwhile)
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('slateTrash'), 'slate.formerOwnerId'),", ""],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "['formerOwner', () => formerOwner(userId)],", ""],
+  ['account-private-rows', 'server/account-data/private-rows.mjs', "await heldSlates.forgetOwner(userId),", ""],
+  ['account-private-rows', 'server/roster/held-slates.mjs', "[slateTrash, 'slate.heldOwnerId'], ", ""],
 ]
 
 mutationSuites(MUTATIONS)

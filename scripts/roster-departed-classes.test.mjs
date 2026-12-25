@@ -14,6 +14,7 @@ import { createProjectsCore } from '../web/app/server/projects/core.mjs'
 import { createDepartedHolds } from '../web/app/server/roster/departed.mjs'
 import { createStaffReach } from '../web/app/server/roster/staff-reach.mjs'
 import { createTrash } from '../web/app/server/trash/core.mjs'
+import { createHeldSlates } from '../web/app/server/roster/held-slates.mjs'
 import { resolveSlateRole } from '../web/app/server/methods/slate-role.mjs'
 import { holderIdOf } from '../web/app/server/roster/service.mjs'
 import { heldSlatesNote } from '../web/app/imports/ui/classes/school-signin.mjs'
@@ -559,6 +560,40 @@ it('a departed teacher\'s own slates in the class are held while it waits, then 
   assert.equal(await owner('j-moved'), sam, 'moved out of the class: as it was left')
   assert.equal((await S.slateTrash.findOne({ _id: 'j-trash' })).userId, w.jordan)
   assert.equal(await w.slateRole(w.jordan, 'j-group'), 'EDIT')
+})
+
+it('the teacher who left deletes their account: what is held stays held for the class with nobody named, goes on to each next teacher, and is never given back', async (t) => {
+  for (const when of ['while the class waits', 'after the next teacher has it']) {
+    const w = await world(t)
+    const S = w.stores
+    await jordansThings(w)
+    const held = createHeldSlates({ slates: S.slates, slateTrash: S.slateTrash, slateAccess: w.slateAccess, presentations: S.presentations, projects: S.projects })
+    const rowOf = async (rows, id) => rows.findOne({ _id: id })
+    const ends = async () => { assert.ok(await held.forgetOwner(w.jordan) >= 3); await S.users.deleteOne({ _id: w.jordan }) }
+    await w.leave(newTeacher())
+    if (when === 'while the class waits') await ends()
+    const sam = await w.signsIn()
+    await w.sync(newTeacher())
+    if (when !== 'while the class waits') await ends()
+    for (const again of [1, 2]) {
+      const [group, trashed] = [await rowOf(S.slates, 'j-group'), await rowOf(S.slateTrash, 'j-trash')]
+      assert.deepEqual([group.userId, group.heldOwnerId, group.held.classId], [sam, null, w.bio._id], `${when}, sync ${again}`)
+      assert.deepEqual([trashed.userId, trashed.slate.userId, trashed.heldOwnerId], [sam, sam, null], `${when}, sync ${again}`)
+      assert.equal(await w.slateRole(sam, 'j-group'), 'EDIT')
+      assert.equal(await w.slateRole(w.maya, 'j-group'), 'EDIT')
+      await w.sync(newTeacher())
+    }
+    for (const rows of [S.slates, S.slateTrash, S.presentations, w.slateAccess]) assert.equal(JSON.stringify((await rows.find({ $or: [{ held: { $exists: true } }, { slateId: 'j-group' }] }).toArray()).map(({ heldOwnerId, slate: kept, owningUserId, userId }) => [heldOwnerId, kept?.heldOwnerId, kept?.userId, userId === w.jordan, owningUserId === w.jordan && !userId])).includes(w.jordan), false)
+    const seen = (await w.service.listClasses(as(sam))).classes.find((c) => c.classId === w.bio._id)
+    assert.equal(seen.heldSlates, undefined, 'nobody it could go back to: the note about that is not shown')
+    // the class goes on to whoever has it next: so do they
+    await held.settle(await S.classes.findOne({ _id: w.bio._id }), { to: 'kim', left: async () => false, hasClass: async () => true, seen: await held.survey([await S.classes.findOne({ _id: w.bio._id })], new Set()) })
+    assert.deepEqual([(await rowOf(S.slates, 'j-group')).userId, (await rowOf(S.slateTrash, 'j-trash')).userId], ['kim', 'kim'])
+    // the class is deleted at last: not anybody's again, so they go with it
+    const last = createHeldSlates({ slates: S.slates, slateTrash: S.slateTrash, projects: S.projects, events: S.slateEvents || w.db?.slateEvents || { find: () => ({ toArray: async () => [] }) }, users: S.users, comments: { find: () => ({ toArray: async () => [] }) } })
+    assert.equal(await last.beforeClassDeleted((await S.classes.findOne({ _id: w.bio._id })).projectId), 0)
+    assert.equal((await rowOf(S.slates, 'j-group')).userId, 'kim')
+  }
 })
 
 it('held slates: a stop at any write leaves each one as it was or held whole, and the next run finishes', async (t) => {

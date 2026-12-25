@@ -4,6 +4,8 @@
 // collection. Never here: what other people see (a published library item, a team's shape, a course people take).
 // Over raw MongoDB collections: collection(name) → the driver's collection.
 
+import { createHeldSlates } from '../roster/held-slates.mjs'
+
 // Rows found by the account alone: [collection, (userId) => selector, FILES?], one entry per collection. FILES: they may
 // name uploaded files, which are released by the upload rules (upload-removal.js: removed after the wait when nothing
 // else names them).
@@ -51,6 +53,9 @@ const BESIDE_ITEMS = ['libraryVersions', 'learnCoursePacks', 'libraryEvents']
 // leftovers: leftovers.mjs, where a part that failed is written down for the next run (none: it is only logged)
 export function createPrivateRemoval({ collection, releaseUploadsOfDocs, leftovers = null, log = console }) {
   const idsOf = (rows) => rows.map((row) => row._id)
+  const heldSlates = createHeldSlates({
+    slates: collection('slates'), slateTrash: collection('slateTrash'), slateAccess: collection('slateAccess'), presentations: collection('slatePresentations'), projects: collection('projects'),
+  })
   const read = (rows, selector, projection) => rows.find(selector, projection ? { projection } : {}).toArray()
 
   // The versions, history and hidden parts of library items that are no more, with the files they name.
@@ -148,7 +153,9 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, leftove
 
   /**
    * What was handed over to somebody else stays with whoever has it now, and forgets who had it before (formerOwnerId).
-   * So do the team roles a class's project keeps for its teacher before (projects/core.mjs handOver: given back to them only).
+   * So do the team roles a class's project keeps for its teacher before (projects/core.mjs handOver: given back to them only),
+   * the class slates held for them (roster/held-slates.mjs), and presentations and library items made from a slate of theirs
+   * before December 2026 (sourceOwnerId: nothing reads it, and nothing writes it any more).
    */
   async function formerOwner(userId) {
     const forget = async (rows, field) => (await rows.updateMany({ [field]: userId }, { $unset: { [field]: '' } })).modifiedCount
@@ -158,6 +165,9 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, leftove
       await forget(collection('slateTrash'), 'slate.formerOwnerId'),
       await forget(collection('slates'), 'formerOwnerId'),
       await forget(collection('projects'), 'formerOwnerId'),
+      await heldSlates.forgetOwner(userId),
+      await forget(collection('slatePresentations'), 'sourceOwnerId'),
+      await forget(collection('libraryItems'), 'sourceOwnerId'),
     ]
     await collection('projects').updateMany({ 'teamGrantsBefore.ownerId': userId }, { $pull: { teamGrantsBefore: { ownerId: userId } } })
     return cleared.reduce((sum, one) => sum + one, 0)

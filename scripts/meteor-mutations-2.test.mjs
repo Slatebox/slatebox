@@ -173,6 +173,8 @@ const MUTATIONS = [
   // an account that ends: its id goes from what it handed over, before the trash is read and after (moves meanwhile)
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('slateTrash'), 'slate.formerOwnerId'),\n      await forget(collection('slates'), 'formerOwnerId'),", "await forget(collection('slateTrash'), 'slate.formerOwnerId'),"],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "{ $pull: { teamGrantsBefore: { ownerId: userId } } }", "{ $set: {} }"],
+  ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('libraryItems'), 'sourceOwnerId'),", ""],
+  ['account-private-rows', 'server/roster/held-slates.mjs', "[slateTrash, 'heldOwnerId'], ", ""],
 ]
 
 mutationSuites(MUTATIONS)

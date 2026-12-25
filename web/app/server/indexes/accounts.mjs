@@ -21,4 +21,9 @@ export default [
   ['slateTrash', { 'slate.formerOwnerId': 1 }, { sparse: true }],
   ['projects', { formerOwnerId: 1 }, { sparse: true }],
   ['projects', { 'teamGrantsBefore.ownerId': 1 }, { sparse: true }],
+  ['slates', { heldOwnerId: 1 }, { sparse: true }],
+  ['slateTrash', { heldOwnerId: 1 }, { sparse: true }],
+  ['slateTrash', { 'slate.heldOwnerId': 1 }, { sparse: true }],
+  ['slatePresentations', { sourceOwnerId: 1 }, { sparse: true }],
+  ['libraryItems', { sourceOwnerId: 1 }, { sparse: true }],
 ]

@@ -68,7 +68,7 @@ const SHARED = {
 const sharedOf = (name) => [SHARED[name] || []].flat()
 
 const ITEMS_GOING = ['draft', 'withdrawn']
-const ITEMS_STAYING = ['published', 'in-review', 'taken-down', 'team-draft', 'draft-of-other', 'course']
+const ITEMS_STAYING = ['published', 'in-review', 'taken-down', 'team-draft', 'draft-of-other', 'course', 'made-from-going', 'made-from-other']
 // drafts thrown away before: one made here, one brought in from a package, and one that had been published once
 const THROWN_AWAY = [['thrown-away', 'created'], ['thrown-away-import', 'imported']]
 
@@ -107,6 +107,12 @@ async function seed({ user = {} } = {}) {
   await db.slateTrash.insertOne({ _id: 's-trash', shareId: 'trashShare', userId: 'other', slate: {} })
   await db.slates.insertMany(PEOPLE.map((u) => ({ _id: `handed-${u}`, shareId: `handedShare-${u}`, userId: 'author', formerOwnerId: u, nodes: [], options: { name: 'Handed over' } })))
   await db.slateTrash.insertMany(PEOPLE.map((u) => ({ _id: `handed-trash-${u}`, userId: 'author', slate: { userId: 'author', formerOwnerId: u } })))
+  const held = { classId: 'class', projectId: 'drive', connectionId: 'school' }
+  await db.slates.insertMany(PEOPLE.map((u) => ({ _id: `held-${u}`, shareId: `heldShare-${u}`, userId: 'author', heldOwnerId: u, held, nodes: [], options: { name: 'Class work', isPrivate: true } })))
+  await db.slateTrash.insertMany(PEOPLE.map((u) => ({ _id: `held-trash-${u}`, userId: 'author', heldOwnerId: u, held, slate: { userId: 'author', heldOwnerId: u, held } })))
+  await db.slateAccess.insertMany(PEOPLE.map((u) => ({ _id: `held-link-${u}`, slateId: `held-${u}`, userId: null, owningUserId: u, type: 'unlisted', accessKey: `key-${u}` })))
+  await db.slatePresentations.insertMany(PEOPLE.map((u) => ({ _id: `made-from-${u}`, slateShareId: 'gone', userId: 'author', sourceOwnerId: u })))
+  await db.libraryItems.insertMany(PEOPLE.map((u) => item(`made-from-${u}`, 'author', { status: 'published', publishedVersion: 1, sourceOwnerId: u })))
   await db.projects.insertMany(PEOPLE.flatMap((u) => [
     { _id: `handed-${u}`, rootId: `handed-${u}`, parentId: null, ownerId: 'author', formerOwnerId: u, name: 'Handed over', teamGrantsBefore: PEOPLE.map((ownerId) => ({ ownerId, until: new Date(8e15), grant: { orgId: 'T', role: 'editor' } })) },
     { _id: `handed-${u}-folder`, rootId: `handed-${u}`, parentId: `handed-${u}`, ownerId: 'author', formerOwnerId: u, name: 'Folder' },
@@ -128,6 +134,12 @@ async function formerOwnerForgotten(way) {
     'handed-going': ['author', undefined, ['other']], 'handed-going-folder': ['author', undefined, undefined],
     'handed-other': ['author', 'other', ['other']], 'handed-other-folder': ['author', 'other', undefined],
   }, `${way}: projects and their folders`)
+  // held for a class: still held, for nobody; the link they made there is gone
+  const heldOf = async (name, of) => (await db[name].find({ _id: /^held-/ }).toArray()).map(of).sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+  assert.deepEqual(await heldOf('slates', (row) => [row._id, row.userId, row.heldOwnerId, row.held.classId]), [['held-going', 'author', null, 'class'], ['held-other', 'author', 'other', 'class']], `${way}: held slates`)
+  assert.deepEqual(await heldOf('slateTrash', (row) => [row._id, row.heldOwnerId, row.slate.heldOwnerId, row.held.classId]), [['held-trash-going', null, null, 'class'], ['held-trash-other', 'other', 'other', 'class']], `${way}: held slates in the trash`)
+  assert.deepEqual(await heldOf('slateAccess', (row) => [row._id]), [['held-link-other']], `${way}: links on held slates`)
+  for (const name of ['slatePresentations', 'libraryItems']) assert.deepEqual((await db[name].find({ _id: /^made-from-/ }).toArray()).map((row) => [row._id, row.userId ?? row.authorId, row.sourceOwnerId]), [['made-from-going', 'author', undefined], ['made-from-other', 'author', 'other']], `${way}: ${name} made from their slate`)
 }
 
 async function onlyTheirsWent(way) {
@@ -418,7 +430,8 @@ test('a roster student: the account is kept until every part is gone, so the nex
 })
 
 // ---------- the id of who had it before, on what was handed over ----------
-const FORMER_OWNER_PLACES = [['slates', 'formerOwnerId'], ['slateTrash', 'slate.formerOwnerId'], ['projects', 'formerOwnerId'], ['projects', 'teamGrantsBefore.ownerId']]
+const FORMER_OWNER_PLACES = [['slates', 'formerOwnerId'], ['slateTrash', 'slate.formerOwnerId'], ['projects', 'formerOwnerId'], ['projects', 'teamGrantsBefore.ownerId'],
+  ['slates', 'heldOwnerId'], ['slateTrash', 'heldOwnerId'], ['slateTrash', 'slate.heldOwnerId'], ['slatePresentations', 'sourceOwnerId'], ['libraryItems', 'sourceOwnerId']]
 test('the former owner\'s id: wherever its write fails, it is written down, and the daily job finishes it', async () => {
   for (const [name, field] of FORMER_OWNER_PLACES) {
     await seed()
@@ -717,9 +730,12 @@ test('one part that fails is logged, and the others go on', async () => {
   await seed()
   const broken = (name) => (name === 'libraryItems' || name === 'shapes' ? { find: () => ({ toArray: async () => { throw new Error('down') } }), deleteMany: async () => { throw new Error('down') } } : db[name])
   await removal(broken)(GOING)
-  assert.deepEqual(warned.map(([line]) => line), ['libraryItems', 'libraryVersions', 'courseResources', 'shapes'].map((name) => `[account-data] ${name} not removed`))
+  assert.deepEqual(warned.map(([line]) => line), ['libraryItems', 'libraryVersions', 'courseResources', 'formerOwner', 'shapes'].map((name) => `[account-data] ${name} not removed`))
   assert.deepEqual(await ids('execRuns'), ['execRuns-other'])
-  assert.equal(await db.libraryItems.countDocuments({}), 8)
+  // (every item is still there; formerOwner asks them too, after what was handed over)
+  assert.equal(await db.libraryItems.countDocuments({}), ITEMS_GOING.length + ITEMS_STAYING.length)
+  assert.equal((await db.slates.findOne({ _id: 'handed-going' })).formerOwnerId, undefined)
+  assert.equal((await db.slates.findOne({ _id: 'held-going' })).heldOwnerId, null)
   assert.ok(await db.courseResources.findOne({ _id: 'refused-page' }), 'whether a course cites it could not be asked: it stays')
 })
 

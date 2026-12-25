@@ -24,6 +24,8 @@
 //   about sharing. Names added meanwhile stay. A slate moved out of the class or deleted stays as it was left.
 // - A class that moves on: its held slates go on to its teacher now.
 // - Comments, versions and every other record keep their real authors: only the owner changes.
+// - The account of the person who left is deleted: heldOwnerId is null, and the slate is held for its class with nobody named
+//   (forgetOwner). It goes on with the class as before; it is never given back, and goes with the class at last.
 // Runs without Meteor.
 
 export function createHeldSlates({ slates, slateTrash = null, slateAccess = null, presentations = null, projects, events = null, users = null, comments = null, now = () => new Date() }) {
@@ -121,9 +123,9 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     const rows = (seen.owned.get(row.projectId)?.size ? [
       ...(await slates.find({ 'held.classId': row._id }, { projection: { heldOwnerId: 1, projectId: 1, userId: 1, shareId: 1 } }).toArray()).map((one) => ({ ...one, trash: false })),
       ...(slateTrash ? (await slateTrash.find({ 'held.classId': row._id }, { projection: { heldOwnerId: 1, projectId: 1, userId: 1 } }).toArray()).map((one) => ({ ...one, trash: true })) : []),
-    ] : seen.held.get(row._id) || []).filter((one) => inTree.has(one.projectId) && one.heldOwnerId)
+    ] : seen.held.get(row._id) || []).filter((one) => inTree.has(one.projectId))
     const byOwner = new Map()
-    for (const one of rows) {
+    for (const one of rows.filter((held) => held.heldOwnerId)) {
       if (!byOwner.has(one.heldOwnerId)) byOwner.set(one.heldOwnerId, { slates: [], trash: [] })
       if (one.trash) byOwner.get(one.heldOwnerId).trash.push(one._id)
       else byOwner.get(one.heldOwnerId).slates.push({ _id: one._id, shareId: one.shareId })
@@ -138,8 +140,9 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     // held rows still in this class go on to whoever has it now (the class moved on, or an account went); one moved out stays
     for (const one of rows) {
       if (back.has(one.heldOwnerId) || one.userId === to) continue
-      if (one.trash) await slateTrash.updateOne({ _id: one._id, heldOwnerId: one.heldOwnerId }, { $set: { userId: to, 'slate.userId': to } })
-      else await slates.updateOne({ _id: one._id, heldOwnerId: one.heldOwnerId }, { $set: { userId: to }, $inc: { sharingRevision: 1 } })
+      const still = { _id: one._id, 'held.classId': row._id, heldOwnerId: one.heldOwnerId ?? null }
+      if (one.trash) await slateTrash.updateOne(still, { $set: { userId: to, 'slate.userId': to } })
+      else await slates.updateOne(still, { $set: { userId: to }, $inc: { sharingRevision: 1 } })
     }
   }
 
@@ -163,12 +166,28 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
   }
 
   /**
+   * An account is deleted (account-data/private-rows.mjs): what was held for it stays held for its class, for nobody. The
+   * links it made there stop first, as settle would have it. → how many rows. Again after a stop: the same.
+   */
+  async function forgetOwner(ownerId) {
+    if (typeof ownerId !== 'string' || !ownerId) return 0
+    const theirs = async (rows) => (rows ? rows.find({ heldOwnerId: ownerId }, { projection: { _id: 1, shareId: 1 } }).toArray() : [])
+    await closeLinks(ownerId, { slates: await theirs(slates), trash: (await theirs(slateTrash)).map((one) => one._id) })
+    let cleared = 0
+    // slates before and after the trash: one that goes in or comes out meanwhile (trash/core.mjs) is found on one side or the other
+    for (const [rows, field] of [[slates, 'heldOwnerId'], [slateTrash, 'heldOwnerId'], [slateTrash, 'slate.heldOwnerId'], [slates, 'heldOwnerId']]) {
+      if (rows) cleared += (await rows.updateMany({ [field]: ownerId }, { $set: { [field]: null } })).modifiedCount
+    }
+    return cleared
+  }
+
+  /**
    * Whether the person a slate is held for made it alone: every saved change of it is theirs (its history whole), and no
    * student is named on it. Unknown is no.
    */
   // marked: a student's account was deleted after they touched it (student-marks.mjs)
   async function madeAlone(slateId, ownerId, revision, marked = false) {
-    if (marked || !events || !users || !comments) return false
+    if (marked || !ownerId || !events || !users || !comments) return false
     const changes = await events.find({ slateId }, { projection: { 'actor.userId': 1 } }).toArray()
     if (changes.length < (revision || 0)) return false
     const others = new Set(changes.map((one) => one.actor?.userId ?? null).filter((id) => id !== ownerId))
@@ -231,5 +250,5 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     return back
   }
 
-  return Object.freeze({ survey, settle, release, markTouched, beforeClassDeleted })
+  return Object.freeze({ survey, settle, release, forgetOwner, markTouched, beforeClassDeleted })
 }

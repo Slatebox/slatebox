@@ -67,7 +67,7 @@ import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { SCENE_PROBLEMS, saveScenes, wholeLists } from './presentationScenes.mjs'
 import { draftedNotes, notesCarried, notesMoved, stepKey, stepPairs, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
-import { BEFORE_STYLE, HELD_WORDS, REWRITTEN, SAVE_MARK, SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
+import { BEFORE_STYLE, HELD_WORDS, REWRITTEN, SAVE_MARK } from '../../imports/api/common/presentation-private.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { heldDirection, heldSteps, keptScenes, liftField, liftedStep, stepFields, turnLifts, withLifts } from '../../imports/api/common/presentation-lift.mjs'
 import { liftAsk } from '../../imports/api/common/lift-ask.mjs'
@@ -1224,8 +1224,6 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     }
     presentationId = await SlatePresentations.insertAsync({
       slateShareId: slate.shareId,
-      // whose slate it was made from: kept for the server alone, never in an answer (presentation-private.mjs)
-      ...(typeof slate.userId === 'string' && slate.userId && { [SOURCE_OWNER]: slate.userId }),
       timestamp: Date.now(),
       version,
       showNarrative: saveShowNarrative,

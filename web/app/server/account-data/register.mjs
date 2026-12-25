@@ -69,8 +69,8 @@ export const ACCOUNT_DATA = Object.freeze({
   // ---- slates ----
   // a member removed: the ones in that team (methods/team-member-slates.js slatesOf); one they made outside it is not taken yet
   // (one that was handed over stays, without their id: private-rows.mjs formerOwner; a project too)
-  slates: row('their slates', ['userId', 'formerOwnerId'], goes('web/app/server/methods/users.js', 'deleteSlatesForGood(owner)')),
-  slateTrash: row('their deleted slates', ['userId', 'slate.formerOwnerId'], goes('web/app/server/methods/users.js', 'purgeTrashOf(user._id)')),
+  slates: row('their slates', ['userId', 'formerOwnerId', 'heldOwnerId'], goes('web/app/server/methods/users.js', 'deleteSlatesForGood(owner)')),
+  slateTrash: row('their deleted slates', ['userId', 'slate.formerOwnerId', 'heldOwnerId'], goes('web/app/server/methods/users.js', 'purgeTrashOf(user._id)')),
   deletedSlates: row('ids of slates deleted for good, so none is made again', [], expires('365 days (deletedAt)')),
   slateSnapshots: row('versions of a slate, and who made each', ['userId'], goes('web/app/server/methods/users.js', 'SlateSnapshots.removeAsync(owner)')),
   slateEvents: row('who saved a slate, and which cards moved', ['actor'], stays('a team\'s record of a slate; ' + IF_PART)),
@@ -100,7 +100,7 @@ export const ACCOUNT_DATA = Object.freeze({
   slateWalkthroughAudio: row('a walkthrough\'s sound', ['walkthroughId'], goes('web/app/server/walkthroughs/meteor.js', 'store.removeAccount(userId)')),
   slateAttestations: row('a signed-off version of a slate, and who signed', ['signer.userId'], stays('a signed record others check; the slate\'s content in it goes with the slate')),
   attestationKeys: row('this server\'s signing keys', [], nobody()),
-  slatePresentations: row('presentations they made', ['userId'], goes(LISTENER.accountRows, 'SlatePresentations.removeAsync(owner)')),
+  slatePresentations: row('presentations they made', ['userId', 'sourceOwnerId'], goes(LISTENER.accountRows, 'SlatePresentations.removeAsync(owner)')),
   slatePresentationConversations: row('the chat that made a presentation', ['userId'], goes(LISTENER.accountRows, 'SlatePresentationConversations.removeAsync(owner)')),
   featuredSlates: row('slates once shown to everyone', [], stays('public when it was written; nothing writes it any more')),
   archivedSlates: row('copies of slates once archived, with their owner\'s name and address', ['userId', 'archivedBy'], ownRows()),
@@ -154,7 +154,7 @@ export const ACCOUNT_DATA = Object.freeze({
   siteReadCounts: row('how many sites were read for a person or address in a day', ['_id'], expires('two days (expiresAt)')),
 
   // ---- the library, shapes, icons ----
-  libraryItems: row('what they saved to or published in the library', ['authorId'], ownRows()),
+  libraryItems: row('what they saved to or published in the library', ['authorId', 'sourceOwnerId'], ownRows()),
   libraryVersions: row('versions of a library item', ['createdBy'], ownRows()),
   libraryEvents: row('a library item\'s history and review thread', ['actor.userId'], ownRows()),
   libraryCounters: row('their library allowance today, and what they used', ['userId'], ownRows()),

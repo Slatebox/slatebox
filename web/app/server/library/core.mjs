@@ -971,7 +971,7 @@ export function createLibraryCore(deps) {
       // A published item's details are what the public reads: a draft's details wait beside them
       // (draftMeta) and reach the public only through a submitted update a reviewer approves.
       const details = item.status === 'published' ? { draftMeta: meta } : meta
-      await items.updateOne({ _id: item._id }, { $set: { ...details, categoryLocked: locked || Boolean(item.categoryLocked), draft, sourceShareId: slate.shareId, sourceBoardId: board.id, ...(typeof slate.userId === 'string' && slate.userId && { sourceOwnerId: slate.userId }), ...ofClass, updatedAt: at() } })
+      await items.updateOne({ _id: item._id }, { $set: { ...details, categoryLocked: locked || Boolean(item.categoryLocked), draft, sourceShareId: slate.shareId, sourceBoardId: board.id, ...ofClass, updatedAt: at() } })
       await log(item, 'draft_saved', actor)
       if (slate.library.itemId !== item._id) await slates.updateOne({ _id: slate._id }, { $set: { 'library.itemId': item._id } })
       return { itemId: item._id, slug: item.slug, status: item.status }
@@ -1141,8 +1141,6 @@ export function createLibraryCore(deps) {
           categoryLocked: false, synonyms: [], authorId: principal.userId, authorName: actor.name,
           provenance: origin?.itemId ? { forkedFrom: { itemId: origin.itemId, version: origin.version, title: origin.title } } : {},
           sourceShareId: slate.shareId, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, license: licenseOnCopy(parent?.license),
-          // whose slate it was made from: kept for the server alone, in no answer (summary and detail name what they show)
-          ...(typeof slate.userId === 'string' && slate.userId && { sourceOwnerId: slate.userId }),
           ...(ofClass && { fromClassSlate: true }),
           ...(parent?.provenance?.upstream && { attribution: { author: parent.provenance.upstream.author, chain: [...(parent.attribution?.chain || [])], credits: [] } }),
           createdAt: at(), updatedAt: at(),

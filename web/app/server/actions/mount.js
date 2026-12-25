@@ -282,8 +282,6 @@ export const deps = {
     deckRequest: (userId, fn) => deckRequestFor(userId, fn),
     async copyPresentation(presentation, { shareId, sourceShareId, user, now, whole = false }) {
       const { isFeatured: _retired, speakerNotes, [SOURCE_OWNER]: _theirs, ...deck } = structuredClone(presentation)
-      // whose slate the copy presents (the new slate's owner): kept for the server alone (presentation-private.mjs)
-      const madeFrom = (await Slates.findOneAsync({ shareId }, { fields: { userId: 1 } }))?.userId
       // The author's speaker notes go with the copy only when the author copies it.
       if (presentation.userId === user._id && speakerNotes) deck.speakerNotes = speakerNotes
       // So do the words a published one keeps from its visitors while a board hides its answer (hidden-decks.mjs), with the whole slate.
@@ -301,7 +299,6 @@ export const deps = {
         orgId: user.orgId,
         author: await getExternalUserName(user._id),
         isPublic: false,
-        ...(typeof madeFrom === 'string' && madeFrom && { [SOURCE_OWNER]: madeFrom }),
       })
     },
     loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1 } }),

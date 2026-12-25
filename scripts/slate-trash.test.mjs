@@ -259,23 +259,26 @@ test('delete for good claims the row once: two sweeps on two servers delete and 
 })
 
 test('the account of its former owner deleted while a slate is being restored: it comes back without their id', async () => {
-  const slates = memoryCollection([{ _id: 'h', shareId: 'share-h', userId: 'ana', formerOwnerId: 'lee', options: { name: 'Handed over' }, nodes: [] }])
+  const slates = memoryCollection([{ _id: 'h', shareId: 'share-h', userId: 'ana', formerOwnerId: 'lee', heldOwnerId: 'lee', held: { classId: 'c' }, options: { name: 'Handed over' }, nodes: [] }])
   const trash = memoryCollection()
   let deleted = false
   const bin = createTrash({
     slates, trash, projectRoleOf: async () => null, projectExists: async () => true, ownedProjectIds: async () => [], onTrashed: async () => {}, onRestored: async () => {}, onPurge: async () => {},
     // between the read of the row and the write: account-data/private-rows.mjs
     withTransaction: async (action) => {
-      if (deleted) await trash.updateMany({ 'slate.formerOwnerId': 'lee' }, { $unset: { 'slate.formerOwnerId': '' } })
+      if (deleted) await trash.updateMany({ 'slate.formerOwnerId': 'lee' }, { $unset: { 'slate.formerOwnerId': '' }, $set: { heldOwnerId: null, 'slate.heldOwnerId': null } })
       return runOnce(action)
     },
   })
   const restored = async () => { await bin.restore({ kind: 'person', userId: 'ana' }, 'share-h'); return slates.findOne({ _id: 'h' }) }
   await bin.put({ _id: 'h' }, { by: 'ana' })
-  assert.equal((await restored()).formerOwnerId, 'lee', 'kept while the account is there')
+  const whose = (row) => [row.formerOwnerId, row.heldOwnerId, row.held.classId]
+  assert.deepEqual(whose(await restored()), ['lee', 'lee', 'c'], 'kept while the account is there')
   await bin.put({ _id: 'h' }, { by: 'ana' })
   deleted = true
-  assert.equal((await restored()).formerOwnerId, undefined)
+  assert.deepEqual(whose(await restored()), [undefined, null, 'c'])
+  // held for nobody: in the trash too
+  assert.deepEqual((({ heldOwnerId, held }) => [heldOwnerId, held])(await bin.put({ _id: 'h' }, { by: 'ana' })), [null, { classId: 'c' }])
 })
 
 test('restore never brings back a slate being deleted for good, and a purge never deletes a restored one', async () => {

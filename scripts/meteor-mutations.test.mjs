@@ -179,6 +179,8 @@ const MUTATIONS = [
   // an account that ends: its id goes from what it handed over, before the trash is read and after (moves meanwhile)
   ['account-private-rows', 'server/account-data/private-rows.mjs', "const cleared = [\n      await forget(collection('slates'), 'formerOwnerId'),", "const cleared = ["],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('projects'), 'formerOwnerId'),", ""],
+  ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('slatePresentations'), 'sourceOwnerId'),", ""],
+  ['account-private-rows', 'server/roster/held-slates.mjs', "await closeLinks(ownerId, { slates: await theirs(slates), trash: (await theirs(slateTrash)).map((one) => one._id) })", ""],
 ]
 
 mutationSuites(MUTATIONS)

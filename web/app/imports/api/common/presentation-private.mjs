@@ -1,7 +1,7 @@
-// What a presentation row keeps for the server alone: the id of the owner of the slate it was made from (sourceOwnerId),
-// for the rule on what happens to it when that person's slate or account goes. It is never in an answer: every read
-// through the collection leaves it out (models.js, on the server), and the few raw reads that send rows on leave it out
-// by name (PRESENTATION_HIDDEN).
+// What a presentation row keeps for the server alone, never in an answer: every read through the collection leaves it out
+// (models.js, on the server), and the few raw reads that send rows on leave it out by name (PRESENTATION_HIDDEN).
+// The id of the owner of the slate it was made from (sourceOwnerId): on rows from before December 2026 only. Nothing writes
+// or reads it now; it goes with that person's account (server/account-data/private-rows.mjs).
 export const SOURCE_OWNER = 'sourceOwnerId'
 // And the lines a published deck leaves out because a board hides the answer they give (server/methods/hidden-decks.mjs): its
 // owner's, back in the deck once the board is answered. { ids: the notes hidden then, words: the deck's fields as they were }

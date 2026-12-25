@@ -173,7 +173,7 @@ export function createTrash({
         purgeAt: new Date(at + days * DAY),
         slate: full,
         // held for someone off a school's roster (roster/held-slates.mjs): held in the trash too
-        ...(full.heldOwnerId && { heldOwnerId: full.heldOwnerId, held: full.held }),
+        ...(full.heldOwnerId !== undefined && { heldOwnerId: full.heldOwnerId, held: full.held }),
       }
       await trash.replaceOne({ _id: full._id }, row, { upsert: true, session })
       await slates.deleteOne({ _id: full._id }, { session })
@@ -294,9 +294,11 @@ export function createTrash({
       // Its share id is its address, and chat, sign-offs and presentations find it by it: never two.
       if (back.shareId && await slates.findOne({ shareId: back.shareId }, { projection: { _id: 1 }, session }))
         throw problem(409, 'share_id_taken', 'Another slate has this slate\'s address now, so it cannot come back.')
-      // Its former owner's account was deleted since the row was read: it comes back without their id (account-data/private-rows.mjs).
-      if (row.slate?.formerOwnerId && back.formerOwnerId === row.slate.formerOwnerId &&
-        !(await trash.findOne({ _id: row._id }, { projection: { 'slate.formerOwnerId': 1 }, session }))?.slate?.formerOwnerId) delete back.formerOwnerId
+      // The account it was from, or is held for, was deleted since the row was read: it comes back without that id
+      // (account-data/private-rows.mjs).
+      const whose = (await trash.findOne({ _id: row._id }, { projection: { 'slate.formerOwnerId': 1, 'slate.heldOwnerId': 1 }, session }))?.slate
+      if (row.slate?.formerOwnerId && back.formerOwnerId === row.slate.formerOwnerId && !whose?.formerOwnerId) delete back.formerOwnerId
+      if (back.heldOwnerId && !whose?.heldOwnerId) back.heldOwnerId = null
       // Only a row no server is deleting for good comes back (purgeRow claims it first).
       const taken = await trash.deleteOne({ _id: row._id, purgingAt: { $exists: false } }, { session })
       if (!taken?.deletedCount) throw problem(409, 'being_deleted', 'This slate is being deleted for good, so it cannot come back.')
