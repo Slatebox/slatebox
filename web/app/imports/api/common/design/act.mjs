@@ -635,7 +635,7 @@ const ACTS = {
       if (grow <= 1.04) return { say: `It is as big as this page has room for. ${input.stand ? 'Another color helps: say “make the headline red”.' : 'Take something out, or give the page a larger size.'}` }
     } else if (page && grow > 1 && free.length > 1 && !input.size) { const least = 1.04; while (grow > least && crowded(free, page, grow)) grow -= 0.02; if (grow <= least) return { say: 'They are as big as this page has room for. Take something out, or give the page a larger size.' } }
     const most = grow < next / now - 0.001
-    return { ops: free.map((o) => update([o.id], grownTo(o, grow, page, way))).concat(way === 'push' ? under(free[0], page).map((o) => update([o.id], { y: round(boxOf(o).y + boxOf(free[0]).height * (grow - 1)) })) : []), say: most ? `${Cap(called(free))}: bigger, as far as the page has room.` : `${Cap(called(free))}: ${next > now ? 'bigger' : 'smaller'}, from ${Math.round(now)} to ${Math.round(next)}.`, slider: { label: ['Smaller', 'Bigger'], from: round(Math.max(4, now * 0.5)), to: round(now * 2.2), value: next, key: 'size', step: next > 40 ? 1 : 0.5, input: {} } }
+    return { ops: free.map((o) => update([o.id], grownTo(o, grow, page, way))).concat(way === 'push' ? [...pushedBy(free[0], page, grow)].filter(([, d]) => d > 0.5).map(([o, d]) => update([o.id], { y: round(boxOf(o).y + d) })) : []), say: most ? `${Cap(called(free))}: bigger, as far as the page has room.` : `${Cap(called(free))}: ${next > now ? 'bigger' : 'smaller'}, from ${Math.round(now)} to ${Math.round(next)}.`, slider: { label: ['Smaller', 'Bigger'], from: round(Math.max(4, now * 0.5)), to: round(now * 2.2), value: next, key: 'size', step: next > 40 ? 1 : 0.5, input: {} } }
   },
   textStyle({ input, notes }) {
     const free = open(notes)
@@ -1028,15 +1028,30 @@ function grownBox(o, grow, page) {
 const UPWARD = { middle: 0.5, up: 1, down: 0, push: 0 }
 /** The words that stand under a piece, in its column. */
 const under = (one, page) => { const box = boxOf(one), foot = box.y + box.height; return page.parts.filter((o) => o.id !== one.id && !o.isLocked && wordsOf(o) && !filled(o) && boxOf(o).y + boxOf(o).height > foot + 1 && boxOf(o).x < box.x + box.width && box.x < boxOf(o).x + boxOf(o).width) }
+/**
+ * How far down each of them goes when the piece grows over them: lines that stand together go together, and the space there was between
+ * two of them gives way first, down to half of it. → Map: note → how far
+ */
+function pushedBy(one, page, grow) {
+  const list = under(one, page).map((o) => ({ o, at: lettersAt(o) })).sort((a, b) => a.at.y - b.at.y), foot = (at) => at.y + at.height, size = (o) => Number(o.fontSize) || 14
+  const own = lettersAt(one), grown = { o: one, at: own, to: { ...own, height: own.height + boxOf(one).height * (grow - 1) } }, blocks = [[grown]], moves = new Map()
+  for (const item of list) { const block = blocks.at(-1); if (blocks.length > 1 && item.at.y < Math.max(...block.map(({ o, at }) => foot(at) + Math.min(size(o), size(item.o)) * 0.7))) block.push(item); else blocks.push([item]) }
+  blocks.slice(1).forEach((block, n) => {
+    const above = blocks.slice(0, n + 1).flat()
+    const by = Math.max(0, ...block.flatMap(({ o, at }) => above.map((up) => { const had = at.y - foot(up.at); return foot(up.to) + Math.min(had, Math.max(air(up.o), air(o), had * 0.55)) - at.y })))
+    for (const item of block) { item.to = { ...item.at, y: item.at.y + by }; moves.set(item.o, by) }
+  })
+  return moves
+}
 /** How far two boxes lie over each other, up and down. */
 const deep = (a, b) => Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
 /** Whether pieces of words that stood clear of each other run into one another, or up to the page's edge, once these have grown. */
 function crowded(free, page, grow, way = 'middle') {
   const ids = new Set(free.map((o) => o.id)), words = page.parts.filter((o) => wordsOf(o) && !filled(o)).slice(0, 80)
-  const pushed = way === 'push' ? new Set(under(free[0], page).map((o) => o.id)) : null
+  const moves = way === 'push' ? pushedBy(free[0], page, grow) : null, pushed = moves && new Map([...moves].map(([o, d]) => [o.id, d]))
   if (pushed && !pushed.size) return true
   const ink = (o, by) => {
-    if (by > 1 && pushed?.has(o.id)) { const now = ink(o, 1); return { ...now, y: now.y + boxOf(free[0]).height * (by - 1) } }
+    if (by > 1 && pushed?.has(o.id)) { const now = ink(o, 1); return { ...now, y: now.y + pushed.get(o.id) } }
     const box = boxOf(o), g = ids.has(o.id) ? by : 1, size = (Number(o.fontSize) || 14) * g, rows = String(o.text).split('\n').length, tall = Math.min(box.height * g, rows * size * (Number(o.lineHeight) || 1.2)), wide = grownBox(o, g, page)
     const high = box.height * g, start = box.y - (high - box.height) * UPWARD[way], room = high * 0.04 + 8, top = o.textYAlign === 'top' ? start + room : o.textYAlign === 'bottom' ? start + high - room - tall : start + (high - tall) / 2
     return { x: wide.x + wide.width * 0.06, y: top + (Number(o.textOffset?.y) || 0) * g + (tall / rows) * 0.1, width: wide.width * 0.88, height: tall - (tall / rows) * 0.12, over: box.width * g > wide.width * 1.005 && (/\n/.test(String(o.text)) || String(o.text).length * size * 0.5 > wide.width * 0.8) }
@@ -1044,6 +1059,8 @@ function crowded(free, page, grow, way = 'middle') {
   const was = words.map((o) => ink(o, 1)), now = words.map((o) => ink(o, grow)), clear = page.box.height * 0.025, head = page.box.y + clear, foot = page.box.y + page.box.height - clear
   return now.some((a, i) => ((ids.has(words[i].id) || pushed?.has(words[i].id)) && ((a.y < head && a.y < was[i].y - 1) || (a.over && !was[i].over) || (a.y + a.height > foot && was[i].y + was[i].height <= foot))) || now.some((b, k) => k > i && (ids.has(words[i].id) || ids.has(words[k].id)) && meets(a, b) && deep(a, b) > (meets(was[i], was[k]) ? deep(was[i], was[k]) : 0) + 1.5))
     || (grow > 1 && way !== 'push' && outgrown(free, words, grow, page, way))
+    // (what is moved down is not moved onto a picture)
+    || Boolean(moves) && [...moves].some(([o, d]) => { const at = lettersAt(o); return d > 0.5 && !readsStill(page, { letters: { ...at, y: at.y + d }, was: at, ink: inkOf(o), size: Number(o.fontSize) || 14 }) })
 }
 const VEIL = 'Color over the photo'
 const isVeil = (o) => o.partName === VEIL

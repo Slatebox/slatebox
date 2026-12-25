@@ -47,8 +47,9 @@ const NO = /^(?:no|none(?: of (?:them|these|those))?|neither|never ?mind|cancel|
 // what is told to be done is no line of a page
 const TO_DO = /^(?:(?:can|could|would) (?:you|we)|please|let['’]?s|make|change|move|set|remove|delete|erase|take|get|drop|swap|switch|replace|raise|lower|increase|reduce|turn|rename|fix|update|use|try|give|show|put|new|we (?:changed|moved)|i (?:want|need))(?!\p{L})/iu
 // (what is said about the design, and not on it: "its $14", "he's turning 8 not 7", "title: Launch night")
-const ABOUT = /^(?:it|its|it['’]s|s?he|s?he['’]?s|that|that['’]?s|this is|sorry|wrong|oops|oh|actually|no,|not|don['’]?t|do not|keep|why|what|how|is|are|call it|title|headline|heading|(?:the |my |our |his |her |their )?(?:title|headline|heading|date|day|time|place|name)|ok|okay|thanks)(?![\p{L}])/iu
+const ABOUT = /^(?:it|its|it['’]s|s?he|s?he['’]?s|that|that['’]?s|this is|sorry|wrong|oops|oh|actually|no,|not|don['’]?t|do not|keep|why|what|how|is|are|call it|title|headline|heading|(?:the |my |our |his |her |their )?(?:title|headline|heading|date|day|time|place|name)|ok|okay|thanks|(?:the )?(?:first|second|third|last|other|left|right|middle) one)(?![\p{L}])/iu
 // what asks for something else to be made: no change of a page
+const NO_CHANGE = /^Slatebox (?:couldn't turn that into a change|found nothing to change) on this slate/
 const A_NEW_ONE = /^\s*(?:please\s+)?(?:make|create|build|draw|start|set up|give (?:me|us)|add)\s+(?:(?:me|us)\s+)?(?:an?|another|some)\s/i
 // ... or what another part of Slatebox answers
 const ELSEWHERE = /\?\s*$|^\s*(?:please\s+)?(?:import|export|share|invite|connect|present|download|how|what|who|where|why|when|open|show|help|feedback|plan|schedule|vote|find|search|save|send|sign)(?!\p{L})/iu
@@ -636,11 +637,14 @@ export function createDesignTalk(host) {
     const made = guest ? null : await ready(message, { turn, why: readyWhy(error), loose: !page, agent: error.error === 'draft-unavailable' })
     // (the agent is here and did not answer: its own words, and Try again)
     if (!made && choice?.source === 'ready' && error.error !== 'draft-unavailable' && !A_NEW_ONE.test(message) && !startAsk(message) && !plainDesign(message)) { setChoice({ ...choice, turn }); return { reply: CHOOSE, attach: { type: 'design' }, keep: true } }
-    if (made || error.error === 'draft-unavailable' || !page) return made
+    if (made || !page) return made
+    // (a miss of the agent's on a design: nothing changed, and what can be said of this page, not where else to ask. What else went wrong it says itself)
+    const missed = error.error === 'draft-unavailable'
+    if (missed && !NO_CHANGE.test(error.reason ?? '')) return null
     // something else to be made (a retro, a plan) is not the page's business: the usual words say it
     if (A_NEW_ONE.test(message) || startAsk(message) || plainDesign(message)) return null
     if (none && selected && (selected.kind !== 'page' || asksChange(message))) return { reply: `That needs the agent, and it is not on for you here. ${byHand(selected)}`, keep: true }
-    return { reply: `I did not understand that, so nothing changed. You can say ${sayable(message, page, here())}.`, keep: true }
+    return { reply: `${missed ? 'Nothing changed.' : 'I did not understand that, so nothing changed.'} You can say ${sayable(message, page, here())}.`, keep: true }
   }
   /** What can be said of a page instead: their own words as a line of it, then what it really has. Only what would do something. */
   function sayable(message, page, at) {
@@ -688,7 +692,7 @@ export function createDesignTalk(host) {
       if (place && !place.isLocked) props.note = place.id
     }
     const args = Object.fromEntries(Object.entries(props).filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value)))
-    const reply = ['check', 'download'].includes(name) ? handOver(name, args, pages, chose) : props.behind ? 'Choose the photo, then say “put it behind the words”.' : props.logo ? `Choose the picture file of your logo.${props.note ? '' : ' It lands on your slate, and you drag it to its place.'}` : CARD_SAYS[name] ?? 'Here it is.'
+    const reply = ['check', 'download'].includes(name) ? handOver(name, args, pages, chose) : props.behind ? 'Choose the photo, then say “put it behind the words”.' : props.logo ? `Choose the picture file of your logo.${props.note ? '' : ' It lands where the page has room, and you can drag it anywhere.'}` : CARD_SAYS[name] ?? 'Here it is.'
     return { reply, attach: { type: 'intent', intent: { intent: `design.${name}`, card: CARD[name] ?? name, args } }, turn }
   }
 

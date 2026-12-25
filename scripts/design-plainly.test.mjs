@@ -4,7 +4,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { readPages, wordsOf } from '../web/app/imports/api/common/design/pages.mjs'
+import { chatUnavailableWords } from '../web/app/imports/api/common/chat-words.mjs'
+import { kindOf, readPages, wordsOf } from '../web/app/imports/api/common/design/pages.mjs'
+import { inkOf, logoBox, readsStill } from '../web/app/imports/api/common/design/room.mjs'
 import { CONTACT } from '../web/app/imports/api/common/design/facts.mjs'
 import { otherwise } from '../web/app/imports/api/common/design/plainly.mjs'
 import { calledFrom, loadStarter, pagedPlans, startersFit, toldOf, wordStarter } from '../web/app/imports/api/common/make/starters.mjs'
@@ -105,7 +107,7 @@ test('a new name takes the place of the old one wherever it stands, and never of
   for (const [which, ask] of [['dog', 'change the name to Otto'], ['both', 'change the name to Cleo'], ['party', "mum's name is Kate"], ['party', "the host's name is Kate"], ['thanks', 'the name is wrong'], ['closed', 'change the name to Moss & Co'], ['yoga', 'text Sam instead']]) { const w = await opened(which), was = w.all(); await w.ask(ask); assert.deepEqual(w.all(), was, ask) }
 })
 test('one line that says where it is among the rest never gets a second place beside it, and the names of nobody are not a headline', async () => {
-  for (const [which, ask, say, before, after] of [['bbq', 'its at my mums now', 'change “8 willow way” to “My mums”', '8 willow way', 'My mums'], ['quiz', 'its at the White Hart', 'change “The Red Lion” to “The White Hart”', 'The Red Lion', 'The White Hart'], ['boot', 'its at the village hall', 'change “st marys school” to “The village hall”', 'st marys school', 'The village hall']]) {
+  for (const [which, ask, say, before, after] of [['bbq', 'its at my mums now', 'change “8 willow way” to “My mums”', '8 willow way', 'My mums'], ['quiz', 'its at the White Hart', 'change “The Red Lion” to “The White Hart”', 'The Red Lion', 'The White Hart'], ['boot', 'its at the village hall', 'change “st marys school field” to “The village hall”', 'st marys school field', 'The village hall']]) {
     const w = await opened(which), was = w.all(), out = await w.ask(ask)
     assert.deepEqual(w.all(), was, ask)
     assert.ok(out.reply.includes(say), out.reply)
@@ -142,6 +144,17 @@ test('a weekday, a day of the month, a price and a phone number as they are said
   }
   for (const [text, contact] of [['+44 7700 900123', '+44 7700 900123'], ['06 12 34 56 78', '06 12 34 56 78'], ['0221 123456', '0221 123456'], ['(020) 7946 0958', '(020) 7946 0958'], ['555 0142', '555 0142'], ['01.06.2027 15 Uhr', undefined], ['07.30-09.30', undefined], ['March 6 2027 at 10 30', undefined]]) assert.equal(CONTACT.exec(text)?.[0], contact, text)
 })
+test('when the agent finds no change to make on a design, what can be said of its page is named, and its other troubles keep their own words', async () => {
+  const party = await opened('party'), was = party.all(), words = 'the party is cancelled if it rains'
+  for (const reason of [chatUnavailableWords({}), chatUnavailableWords({ reason: 'no_change' })]) {
+    const out = await party.talk.refused({ error: 'draft-unavailable', reason }, words, { turn: 't' })
+    assert.match(out.reply, /^Nothing changed\. You can say add “the party is cancelled if it rains”, “it starts at 7 pm”/)
+    assert.equal(out.keep, true)
+  }
+  assert.equal(await party.talk.refused({ error: 'draft-unavailable', reason: 'Drawings are off here.' }, words, { turn: 't' }), null)
+  assert.equal(await party.talk.refused({ error: 'draft-unavailable', reason: chatUnavailableWords({}) }, 'make a retro board', { turn: 't' }), null)
+  assert.deepEqual(party.all(), was)
+})
 test('larger and smaller, as people say it: the words they mean, and none change', async () => {
   for (const [which, ask, words, way] of [
     ['party', 'make his name bigger', 'Leo', 1], ['party', 'make Leo bigger', 'Leo', 1], ['party', 'I think the name should be bigger', 'Leo', 1], ['party', 'make his name less big', 'Leo', -1], ['party', 'make his name stand out more', 'Leo', 1],
@@ -156,6 +169,16 @@ test('larger and smaller, as people say it: the words they mean, and none change
   assert.match(reply, /as big as this page has room for\. Another color helps: say “make the headline red”/)
   assert.deepEqual(sale.nodes(), was)
   assert.match((await sale.ask('make the headline red')).reply, /red/)
+})
+test('a name that grows takes the space under it first, and moves no line onto the picture', async () => {
+  const w = await opened('party'), at = (part) => readPages(w.nodes())[0].parts.find((o) => o.partName === part), y = (part) => Number(at(part).yPos ?? at(part).y), was = Object.fromEntries(['Age', 'Day', 'Reply', 'Place'].map((part) => [part, y(part)])), size = at('Name').fontSize
+  assert.match((await w.ask('make his name bigger')).reply, /bigger/)
+  assert.match((await w.ask('make his name stand out more')).reply, /big/)
+  assert.ok(at('Name').fontSize >= size * 1.2, String(at('Name').fontSize))
+  assert.ok(y('Age') > was.Age + 10)
+  const page = readPages(w.nodes())[0], candles = page.parts.filter((o) => kindOf(o) === 'drawing')
+  assert.ok(candles.length)
+  for (const part of ['Day', 'Reply', 'Place']) assert.ok(readsStill(page, { letters: inkOf(at(part)), was: { ...inkOf(at(part)), y: inkOf(at(part)).y + was[part] - y(part) }, ink: at(part).foregroundColor, size: at(part).fontSize }), part)
 })
 test('the reason behind a wish is no part of it', async () => {
   for (const ask of ['make it letter size so I can print it here', 'make it letter size because the school printer has nothing else', 'can we make it letter size to print at home']) assert.match((await (await opened('fair')).ask(ask)).reply, /^8\.5 x 11 in now\./, ask)
@@ -173,6 +196,17 @@ test('a logo and a photo are pictures they have: the picture file is asked for, 
     assert.deepEqual(w.nodes(), was, ask)
   }
   assert.match((await (await opened('party')).ask('add his photo')).reply, /^Choose the photo/)
+  // it lands on one plain color, off every word, inside the margin: on each design here, wide or tall
+  let had = 0
+  for (const which of Object.keys(MADE)) for (const page of readPages((await opened(which)).nodes())) for (const shape of [2.5, 1, 0.6]) {
+    const spot = logoBox(page, shape)
+    if (!spot) continue
+    had += 1
+    assert.ok(Math.abs(spot.width / spot.height / shape - 1) < 0.05, `${which}: ${JSON.stringify(spot)}`)
+    assert.ok(spot.x > page.box.x && spot.y > page.box.y && spot.x + spot.width < page.box.x + page.box.width && spot.y + spot.height < page.box.y + page.box.height, which)
+    for (const o of page.parts.filter(wordsOf)) { const b = inkOf(o); assert.ok(!(b.x < spot.x + spot.width && spot.x < b.x + b.width && b.y < spot.y + spot.height && spot.y < b.y + b.height), `${which}: on ${wordsOf(o)}`) }
+  }
+  assert.ok(had > 60, String(had))
   // the card of the conversation says so and asks for one file; without it, photos as ever
   const card = source('ui/components/chat-cards/PhotosCard.jsx')
   assert.match(card, /askForPhotos\(logo \? \{ one: true/)

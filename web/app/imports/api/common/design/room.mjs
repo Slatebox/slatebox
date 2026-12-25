@@ -113,6 +113,23 @@ export function readsStill(page, { letters, was, ink, size }) {
   return page.parts.some((o) => kindOf(o) === 'photo' && meets(boxOf(o), was)) || (letters.x >= was.x - near && letters.y >= was.y - near && letters.x + letters.width <= was.x + was.width + near && letters.y + letters.height <= was.y + was.height + near)
 }
 
+/**
+ * Where a logo has room on a page: a corner first, then anywhere, on one plain color and clear of every word and drawing, larger before
+ * smaller. shape: its width by its height. → { x, y, width, height }, or null
+ */
+export function logoBox(page, shape = 1) {
+  const safe = safeOf(page), { box: paper } = page, words = page.parts.filter((o) => wordsOf(o)).map((o) => inkOf(o)), pad = Math.min(paper.width, paper.height) * 0.025
+  for (const share of [0.3, 0.24, 0.18, 0.13]) {
+    const scale = Math.min(paper.width * share, paper.height * share * 0.6 * shape), width = scale, height = scale / shape
+    const right = safe.right - width, low = safe.bottom - height, xs = [right, safe.x, ...[0.75, 0.5, 0.25].map((k) => safe.x + (right - safe.x) * k)], ys = [safe.y, low, ...[0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875].map((k) => safe.y + (low - safe.y) * k)]
+    if (right < safe.x || low < safe.y) continue
+    for (const y of ys) for (const x of xs) {
+      const spot = { x, y, width, height }, ground = behind(page, { x: x - pad, y: y - pad, width: width + pad * 2, height: height + pad * 2 })
+      if (ground && new Set(ground).size === 1 && !words.some((b) => meets(b, spot, pad))) return { x: round(x), y: round(y), width: round(width), height: round(height) }
+    }
+  }
+  return null
+}
 /** How many pieces of words stand on others, or off the page. */
 export function overlaps(page) {
   const words = page.parts.filter((o) => wordsOf(o) && !turned(o)), inks = words.map((o) => inkOf(o)), { box } = page

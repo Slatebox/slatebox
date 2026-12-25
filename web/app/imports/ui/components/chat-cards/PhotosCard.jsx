@@ -17,7 +17,7 @@ export default function PhotosCard({ intent, shareId, onSettled }) {
       {byLink ? <LinkPhotos shareId={shareId} onSettled={onSettled} /> : (
         <>
           <Typography variant="body2">{logo ? 'A PNG or JPEG file of up to 8 MB. A PNG with no background looks best on a color.' : 'Choose up to 30 photos of 8 MB each. You can also paste one, or drop them on the canvas.'}</Typography>
-          <Button variant="contained" sx={{ minHeight: 44, justifySelf: 'start' }} data-choose-photos="" onClick={() => askForPhotos(logo ? { one: true, ...(intent.args.note && { noteId: intent.args.note }) } : {})}>{logo ? 'Choose your logo' : 'Choose photos'}</Button>
+          <Button variant="contained" sx={{ minHeight: 44, justifySelf: 'start' }} data-choose-photos="" onClick={() => askForPhotos(logo ? { one: true, ...(intent.args.note ? { noteId: intent.args.note } : { logoOn: intent.args.page }) } : {})}>{logo ? 'Choose your logo' : 'Choose photos'}</Button>
         </>
       )}
     </Box>
