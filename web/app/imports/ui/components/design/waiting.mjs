@@ -10,6 +10,7 @@ const YOURS = [
   `(?:you|u|the agent|slatebox)(?: (?:can|should|may|could))? (?:choose|pick|decide|select)${THEM}`, `(?:choose|pick|decide|select)(?: one)? for (?:me|us)`, '(?:i )?(?:let|leave) (?:it to )?you(?: (?:choose|pick|decide))?', '(?:it[\'’]?s )?(?:up to you|your (?:choice|pick|call|turn))|dealer[\'’]?s choice',
   '(?:whatever|whichever)(?: one)?(?: (?:you (?:like|want|prefer|think(?: is (?:best|good|nice))?|choose|pick|decide)(?: (?:best|most))?|is (?:best|fine|good)|works))?', '(?:i )?(?:don[\'’]?t (?:mind|care|know which(?: one)?)|can[\'’]?t (?:choose|decide|pick)|have no idea|am not sure which(?: one)?)',
   '(?:i[\'’]?ll take |i (?:want|like) |use |take |keep |pick |choose |give me |go with |just )?(?:the |your )?(?:best|nicest|prettiest|marked|selected|highlighted|favou?rite|recommended)(?: (?:one|design|version))?(?: of (?:them|these|the three))?', '(?:just )?(?:any|either)(?: (?:one|of (?:them|these|those)))*(?: (?:is|are|will be) (?:fine|good|ok|okay))?', 'surprise (?:me|us)',
+  '(?:whatever|whichever|anything)[,. ]+(?:you|u) (?:choose|pick|decide)',
 ].join('|')
 const PLEASED = '(?:yes|yeah|yep|yup|sure|ok|okay|perfect|great|nice|lovely|beautiful|awesome|good|cool)|(?:it |that |this |that one |this one )?(?:looks?|sounds?|is|seems) (?:really |very )?(?:good|great|nice|perfect|lovely|fine|beautiful|awesome)|(?:i |we )?(?:really )?(?:love|like) (?:it|this|that|this one|that one)|(?:that|this|it)(?: one)?(?: works| will do|[\'’]s (?:it|the one|good|great|perfect|fine))|go (?:for it|ahead)|let[\'’]?s (?:go|do it|use it|do this)|(?:just )?do it|(?:use|take) (?:it|this|that|this one|that one)|all good|good to go'
 const one = (source) => new RegExp(`^${OPEN}(?:${source})${END}$`, 'iu'), TAKE = one(YOURS), GOOD = new RegExp(`^(?:(?:${PLEASED})[,.! ]*)+${END}$`, 'iu'), KEEP = /^(?:ok(?:ay)?[, ]+)?keep (?:it|this|that|them|this one|that one)[.! ]*$/iu
@@ -36,3 +37,47 @@ export const somethingElse = (words) => /^\s*(?:please\s+)?(?:now\s+)?(?:make|cr
 export const forOthers = (words) => /^\s*(?:(?:please|ok|okay|and|so|but)[, ]+)*(?:(?:what|how|who|whose|where|why|when|which)(?!\p{L})(?!.{0,3} about )|(?:is|are|do|does|did|will|am) |(?:import|export|share|invite|connect|help|feedback|vote|search|sign|open|save|send|download|present|schedule)(?!\p{L}))/iu.test(words)
 /** "I don't like any of them": others may be made, and what is wrong with these was not said. */
 export const noneOfThem = (words) => /^(?:(?:hmm+|sorry|no|ok|okay)[,. ]+)*(?:(?:i |we )?(?:don['’]?t|do not|didn['’]?t) (?:really )?(?:like|love|want) (?:it|this|any(?: of (?:them|these|those))?|them|these|those|either(?: one)?)|(?:i |we )?hate (?:it|them|these|all of them)|none (?:of (?:them|these) )?(?:is|are|really )?.{0,12}(?:good|right|nice|great|it|work)|not (?:good|great|what i wanted|it|this|that|those|these|them|any of (?:them|these|those)))[.! ]*$/iu.test(words)
+
+const NTH = { first: 1, '1st': 1, one: 1, 1: 1, second: 2, '2nd': 2, two: 2, 2: 2, middle: 2, center: 2, third: 3, '3rd': 3, three: 3, 3: 3, last: -1, left: 1, right: -1 }
+const WHICH = new RegExp(`^${'(?:(?:ok|okay|yes|yeah|yep|sure|great|well|hmm+|oh|omg|um+|honestly|please|no|nah|actually|wait|sorry|i think|i guess|maybe|probably|definitely|let[\'’]?s (?:do|use|go with|take)|go with|give me|i(?:[\'’]?ll)? (?:like|love|want|prefer|choose|pick|take))[,.! ]+)*'}(?:(?:the )?(?<nth>first|second|third|last|middle|center|1st|2nd|3rd)(?: (?:one|design|version|option))?|(?:the )?(?:(?:number|option|design|version|no\\.?|nr\\.?) ?|#)(?<number>one|two|three|[123])|(?:the )?(?:one )?(?:on|to) the (?<side>left|right)|the one in the (?<mid>middle|center)|the (?<shade>dark|light|darker|darkest|lighter|lightest|bright|black|white) (?:one|design|version)|the (?<look>[\\p{L}]{3,12}) (?:one|design|version))${END}$`, 'iu')
+/** Which of the ones that wait is meant, said by its number, its place or how dark it is: its place among them,
+ * -1 when it is not plain which, or null when they mean something else. dark(item) → 0 to 1. */
+export function whichOne(words, items, dark) {
+  const { nth, number, side, mid, shade, look } = WHICH.exec(words)?.groups ?? {}, said = (nth ?? number ?? side ?? mid)?.toLowerCase()
+  if (said) { const n = NTH[said], at = n < 0 ? items.length - 1 : n === 2 && /^(?:middle|center)$/.test(said) && items.length !== 3 ? -1 : n - 1; return items[at] ? at : -1 }
+  if (!shade) return look && !/^(?:other|new|next|same|right|whole|best|nicest|prettiest|marked|selected|wrong|last|big|small)$/i.test(look) ? -1 : null
+  const all = items.map(dark), [want, next] = [...all].sort((a, b) => (/^(?:dark|black)/i.test(shade) ? b - a : a - b))
+  // (of two that are as dark as each other, neither is "the dark one")
+  return all.some((one) => one === null) || Math.abs(want - (next ?? 0)) < 0.25 ? -1 : all.indexOf(want)
+}
+/** "Can I see more", "show me other ones". */
+export const wantsMore = (words) => /^(?:(?:ok|okay|yes|no|hmm+|please)[, ]+)*(?:(?:can|could|may) (?:i|we|you) (?:please )?(?:see|have|get|make|show me)|show me|give me|i want to see|let me see|make|do|any)?\s*(?:(?:some|a few|three) )?(?:more|others|other (?:ones|options|designs)|different ones|new ones)(?: (?:options|designs|ones|of them))?(?: please)?[.!? ]*$/iu.test(words)
+
+// ---- a question with one or two answers -----------------------------------------------------------------------------------------
+const SURE = one('(?:yes|yeah|yep|yup|ya|y|sure|ok|okay|k|right|correct|exactly|please)(?:[, ]+(?:please|pls|do|do it|do that|add it|thanks|that|it is|that one|sure))*|(?:just )?(?:do|add|change|use|take) (?:it|that|this)|please do|go (?:ahead|for it)|sounds good|that works|why not|of course|absolutely|definitely|that[\'’]?s (?:it|right|the one)')
+const NOT_IT = one('(?:no|nope|nah)(?:[, ]+(?:thanks|thank you|leave it|don[\'’]?t|not that|neither))*|neither(?: of (?:them|those))?|never ?mind|nvm|don[\'’]?t(?: (?:add|do|change) (?:it|that|anything))?|leave it(?: (?:out|off|as it is|like that))?|forget it')
+const FIRST = one('(?:the )?(?:first|former)(?: (?:one|option|date|day|time))?|(?:the )?1st (?:one|option)|(?:option|number|no\\.?) ?(?:1|one)'), SECOND = one('(?:the )?(?:second|latter|last|other)(?: (?:one|option|date|day|time))?|(?:the )?2nd (?:one|option)|(?:option|number|no\\.?) ?(?:2|two)')
+// what the question itself calls its two answers: the first and the second
+const CALLED = [
+  [/^Earlier or later\?/, '(?:make it |do |go )?(?:earlier|sooner|before)', '(?:make it |do |go )?(?:later|after)'],
+  [/^The whole line, or only /, '(?:change )?(?:the )?whole (?:line|thing)|all of it|the line', '(?:just|only) (?:that|the (?:one )?word|it|this)(?: word| one)?|not the whole (?:line|thing)'],
+  [/^Instead of |, or a line of its own\?$/, 'instead(?: of (?:it|that))?|replace it|swap (?:it|them)|change it', '(?:on )?(?:its own|a (?:new |separate )?line)(?: of its own| line)?|as well|both|add it|keep both|also'],
+  [/^Take out .*, or add /, '(?:take|leave) (?:it|that) out|remove it|out', 'add (?:it|that)'],
+  [/^Bigger, or in a stronger color\?/, '(?:make it )?(?:bigger|larger)', '(?:a |in a )?(?:stronger|darker|lighter)(?: colou?r)?|colou?r'],
+  [/, or is it on that day alone\?$/, 'add (?:it|that)|(?:yes,? )?every week|weekly|still weekly', '(?:only |just )?(?:on )?that day(?: (?:alone|only))?|(?:just |only )?once|(?:just )?that one'],
+  [/when it starts, or the only time\?/, '(?:when )?(?:it )?(?:starts?|the start)', '(?:the )?only (?:time|one)'],
+  [/^Does it still end at /, '(?:yes|yeah|yep|it does|same end)(?: it does)?', '(?:no|nope|nah)(?:[, ]+(?:it (?:doesn[\'’]?t|ends later)|later))?'],
+].map(([asks, first, second]) => [asks, one(first), one(second)])
+/**
+ * What is said right after a question that offered what to say: { say } the one they mean, { none } neither, { which } a yes to a
+ * question with two answers. Null when it is something else, which is read as it always is.
+ */
+export function answersIt(words, { ask, choices }) {
+  const two = choices.length === 2 ? CALLED.find(([asks]) => asks.test(ask)) : null
+  for (const [i, how] of (two?.slice(1) ?? []).entries()) if (how.test(words)) return { say: choices[i] }
+  if (NOT_IT.test(words)) return { none: true }
+  if (choices.length > 1 && FIRST.test(words)) return { say: choices[0] }
+  if (choices.length > 1 && SECOND.test(words)) return { say: choices[choices.length === 2 || !/last/i.test(words) ? 1 : choices.length - 1] }
+  if (SURE.test(words)) return choices.length === 1 ? { say: choices[0] } : { which: true }
+  return null
+}

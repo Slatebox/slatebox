@@ -280,7 +280,7 @@ function aroundIt(page, to, from) {
         if (dated || left.some(({ text }) => CALENDAR.test(text))) return { as: `its ${now} not ${was}` }
         // (its sign stays: "30" for "25%" is "30%")
         const number = left.length === 1 && /^([^\p{L}\d]*)\d[\d.,:-]*([^\p{L}\d]*)$/u.exec(was), next = number && /^[^\p{L}\d]*(\d[\d.,:-]*?)[^\p{L}\d]*$/u.exec(now)?.[1]
-        return { as: `change “${was}” to “${next ? `${number[1]}${next}${number[2]}` : i || !/^\p{Lu}/u.test(was) ? writtenLike(was, now) : writtenLike(was, now).replace(/^\p{Ll}/u, (letter) => letter.toUpperCase())}”` }
+        return { as: `change “${was}” to “${next ? `${number[1]}${next}${number[2]}` : (i && !/[.!?]$/.test(on[i - 1].text)) || !/^\p{Lu}/u.test(was) ? writtenLike(was, now) : writtenLike(was, now).replace(/^\p{Ll}/u, (letter) => letter.toUpperCase())}”` }
       }
       // ("chess club not chess night", of a headline whose words stand on two lines: the one word that is other)
       const split = !String(o.text).includes(on.slice(i, j).map(({ text }) => text).join(' ')), same_ = said.findIndex(({ is }, k) => is !== old[k])
@@ -371,10 +371,13 @@ const STREET = '\\d{1,5}[a-z]? (?:\\p{L}[\\p{L}\'’.-]*(?: |$)){1,4}'
 /** "The house number is 481", "481 larch street", "418 not 481": the number of the street the page says. */
 function doorNumber(words, page, alone) {
   const [, n = null] = one("(?:the |our |my )?(?:house |street |door |building )?number(?:['’]s| is| should be) (\\d{1,5}[a-z]?)").exec(words) ?? []
-  const [, m = null, street = null] = one(`(?:${SO}|address is |our address is )(\\d{1,5}[a-z]?) (\\p{L}[\\p{L}'’.-]*(?: [\\p{L}\\p{N}][\\p{L}\\p{N}'’.-]*){1,4})`).exec(words) ?? [], number = n ?? m
+  const [, m = null, street = null] = one(`(?:${SO}|address is |our address is )(\\d{1,5}[a-z]?) (\\p{L}[\\p{L}'’.-]*(?: [\\p{L}\\p{N}][\\p{L}\\p{N}'’.-]*){1,4})`).exec(words) ?? [], number = n ?? m ?? /^(?:(?:the|our|my) )?(?:(?:new|right|correct) )?address(?: is|:)?(?: now)? (\d{1,5})/i.exec(words)?.[1]
   if (!number) return null
   const here = texts(page).flatMap((o) => [...line(o.text).matchAll(new RegExp(`(?<!\\p{L}|\\d)(\\d{1,5}[a-z]?) (\\p{Lu}[\\p{L}'’.-]*(?: \\p{Lu}[\\p{L}'’.-]*)+)`, 'gu'))].map(([all, is, name]) => ({ all, is, name })))
   const short = (name) => same(name).replace(/ street$/, ' st').replace(/ road$/, ' rd').replace(/ avenue$/, ' ave').replace(/ lane$/, ' ln').replace(/ drive$/, ' dr')
+  // ("new address 22 oak lane": in the place of the one that is there)
+  const [, fresh] = one("(?:(?:the|our|my) )?(?:(?:new|right|correct) )?address(?: is|:)?(?: now)? (\\d{1,5}[a-z]? \\p{L}[\\p{L}\\p{N}'’., -]{2,50})").exec(words) ?? []
+  if (fresh && here.length === 1) return short(here[0].all) === short(fresh) ? told({ say: `It says ${q(here[0].all)} already.` }) : { as: `change “${here[0].all}” to “${writtenLike(here[0].all, fresh)}”` }
   // ("418 larch street apt 2")
   const longer = street ? here.find(({ is, name }) => is === number && same(street).startsWith(`${same(name)} `)) : null
   if (longer) return { as: `change “${longer.all}” to “${longer.all}, ${street.slice(longer.name.length).trim().replace(/^\p{Ll}/u, (letter) => letter.toUpperCase())}”` }
@@ -422,6 +425,7 @@ function sum(words, page) {
   if (only && said.length > 1) return told({ ask: `It says ${said.slice(0, 3).join(' and ')}. Which of them is ${only}% now?` }, shares.slice(0, 2).map(({ text }) => `change “${text}” to “${only}%”`))
   if (only && said.length === 1 && digits(said[0]) !== only) return put(said[0], only)
   const [, bare] = one('(?:make it |its |it is |change it to )(\\d{1,3})').exec(words) ?? []
+  if (bare && money.length && money.every(({ text }) => digits(text) === bare)) return told({ say: `It says ${q(money[0].text)} already.` })
   return bare && money.length && !(Number(bare) < 13 && timesOn(page).length) ? told({ ask: `Is ${bare} the price? It says ${money[0].text}.` }, [`change “${money[0].text}” to “${money[0].text.replace(/\d[\d.,]*/, bare)}”`]) : null
 }
 
@@ -449,6 +453,9 @@ function lineOn(page, said) {
 }
 const PIECE = [['day', /^(?:date|day)$/i], ['time', /^(?:time|start(?:ing)? time|hours?)$/i], ['place', /^(?:address|place|location|venue)$/i], ['phone', /^(?:phone(?: number)?|number|telephone(?: number)?|tel)$/i], ['email', /^e-?mail(?: address)?$/i], ['website', /^(?:website|web address|site|url)$/i]]
 function order(words, page) {
+  // ("put rsvp by jan 15 under the date": where it goes is not printed)
+  const [, reply, side, beside] = /^(?:put|add|write|place) ((?:rsvp|reply|call|text|e-?mail|ask for)(?!\p{L})[^"“”]{2,70}) (under|below|beneath|underneath|above|over) ((?:the|our|my) [^"“”]{2,40})$/iu.exec(words) ?? []
+  if (reply && lineOn(page, beside)) return { as: `add “${`${reply[0].toUpperCase()}${reply.slice(1)}`.replace(/^rsvp(?!\p{L})/iu, 'RSVP')}” ${/^(?:above|over)$/i.test(side) ? 'above' : 'under'} the ${beside.replace(/^(?:the|our|my) /iu, '')}` }
   const by = BY.exec(words)?.groups, swap = SWAP.exec(words)?.groups, end = FIRST.exec(words)?.groups, { thing, than } = by ?? swap ?? end ?? {}
   if (!thing) return null
   const o = lineOn(page, thing), other = than ? lineOn(page, than) : null
@@ -500,8 +507,8 @@ function gone(words, page) {
   if (hits.length !== 1 || /^(?:dish|price|about) \d+$/i.test(hits[0].o.partName ?? '')) return null
   const [{ o, text }] = hits
   if (loose(text) === loose(o.text)) return want === loose(o.text) || PART.test(said) ? { does: { id: 'remove', input: {}, ids: [o.id], named: true } } : null
-  // (a word of a sentence is not the sentence: "take out Gloria")
-  return PART.test(said) || loose(text) === want || loose(text).startsWith(want) && loose(text).length - want.length < 12 ? { does: { id: 'remove', input: { words: text }, ids: [o.id] } } : null
+  // (a word of a sentence is not the sentence: "take out Gloria". And "her name is" is not her name)
+  return PART.test(said) || loose(text) === want || loose(text).startsWith(want) && /^(?: (?:please|thanks|thank you|now|only|today|here|ok|allowed|welcome|needed))*$/.test(loose(text).slice(want.length)) ? { does: { id: 'remove', input: { words: text }, ids: [o.id] } } : null
 }
 const pieces = (text) => text.split(/(?<=[.!?])\s+|\n/u).map((one_) => one_.trim()).filter(Boolean)
 

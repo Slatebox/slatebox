@@ -24,7 +24,7 @@ import { NO_AGENT, readyFor, readyWhy } from '../../../api/common/design/ready-f
 import { daysOn, placeOn, timesOn } from '../../../api/common/design/facts.mjs'
 import { differNote } from '../../../api/common/design/differ.mjs'
 import { logoAlso, overlaps, roomSaid } from '../../../api/common/design/room.mjs'
-import { anotherDesign, forOthers, isKeepIt, noneOfThem, somethingElse, takesMarked } from './waiting.mjs'
+import { anotherDesign, answersIt, forOthers, isKeepIt, noneOfThem, somethingElse, takesMarked, wantsMore, whichOne } from './waiting.mjs'
 import { slidesOf } from '../presentations/presentationPages.mjs'
 
 export { boxOf, pageInView, readPages, readSelected, sentencesFor }
@@ -80,6 +80,8 @@ export function createDesignTalk(host) {
   const drop = () => { leave(); setChoice(null) }
   // the page that just landed, while what was said before it was chosen is done on it
   let landed = null
+  // the question the last answer ended with, and what it offered to say
+  let offer = null
   /** The view on a page of a design: the one that was spoken about, else one that goes with it. */
   function rest(id, mates = []) {
     const pages = readPages(host.nodes()), page = [id, ...mates].map((one) => pages.find((other) => other.id === one)).find(Boolean)
@@ -110,6 +112,12 @@ export function createDesignTalk(host) {
    * for the page in view · { send, does? } other words to send. Nothing is charged for what this answers.
    */
   async function answer(message, { turn }) {
+    // ("Shall I add “Sold out”?" is answered with yes, and "Earlier or later?" with earlier)
+    const asked_ = offer, said_ = asked_ ? answersIt(String(message).trim(), asked_) : null
+    offer = null
+    if (said_?.none) return { reply: 'All right. Nothing changed.' }
+    if (said_?.which) { offer = asked_; return { reply: `Which one? Say “the first one” to ${asked_.choices[0]}, or “the second one” to ${asked_.choices[1]}.` } }
+    if (said_) message = said_.say
     const at = here(), more_ = again_(String(message).trim(), at), words = more_ ?? String(message).trim()
     // (a page that came is selected for them; once they select anything else, what is selected is their own)
     if (memory.given && at.selected && !(at.selected.kind === 'page' && at.selected.page.id === memory.given)) memory.given = null
@@ -121,6 +129,11 @@ export function createDesignTalk(host) {
       if (source === 'ops' && isKeepIt(words)) return { reply: `Which one do you want to keep? Say ${eitherOf(items.length)}, or press it. “None” leaves your slate as it is.` }
       if (yes || marked) return items.length ? took(markedOf(choice), { turn, then: marked?.then ?? null }) : { reply: 'The first one is on its way. Say it again when you see it.' }
       if (NO.test(words)) { dropped(); return { reply: 'Gone. Nothing on your slate changed.' } }
+      // ("number two", "no, the first one", "the dark one")
+      const which = choice.phase === 'choose' && ['run', 'ready', 'ops'].includes(source) ? whichOne(words, items, darkOf) : null
+      if (which === -1 && source !== 'ops') return { reply: `Which one do you mean? Say ${eitherOf(items.length)}, or press it.`, attach: { type: 'design' } }
+      if (which !== null && which >= 0) return pick(items[which].key, { turn })
+      if (choice.phase === 'choose' && source === 'run' && wantsMore(words)) return more(null, { turn, message: words })
     }
     const choosing = choice && ['making', 'choose'].includes(choice.phase) ? choice.items.map(({ name, also }) => ({ name, also })) : null
     // what is said while a drawing waits is about that drawing, unless it names something else on the page
@@ -144,7 +157,7 @@ export function createDesignTalk(host) {
     if (!choice && !(at.selected && at.selected.kind !== 'page')) { const two = await together(words, at, { turn }); if (two) return two }
     if (!found && !choice) { const more_ = await toldMore(words, at, { turn }); if (more_) return more_ }
     if (!found || found.id === 'start') return null
-    if (found.id === 'pick') return pick(found.input.n ? choice.items[found.input.n - 1]?.key : markedOf(choice)?.key, { turn, then: found.input.then })
+    if (found.id === 'pick') return pick(found.input.n ? choice.items.at(found.input.n > 0 ? found.input.n - 1 : found.input.n)?.key : markedOf(choice)?.key, { turn, then: found.input.then })
     if (found.id === 'more') return found.input.back ? others({ turn }) : more(found.input.like ?? null, { turn, message: words })
     if (found.ask) return { reply: 'Which page? Press it on the slate, then say it again.' }
     if (!choice) return doIt(found, at, { turn, message: words })
@@ -156,6 +169,11 @@ export function createDesignTalk(host) {
     return done
   }
 
+  /** How dark the paper of one of them is, 0 to 1; null when it has no plain color. */
+  const darkOf = ({ nodes }) => {
+    const [, hex] = /^#([0-9a-f]{6})/i.exec(readPages(nodes ?? [])[0]?.shape?.options?.backgroundColor ?? nodes?.[0]?.options?.backgroundColor ?? '') ?? []
+    return hex ? 1 - [0.299, 0.587, 0.114].reduce((sum, part, i) => sum + part * parseInt(hex.slice(i * 2, i * 2 + 2), 16) / 255, 0) : null
+  }
   /** The marked one, taken because they said so and not which: its name first. */
   async function took(item, how) {
     const out = await pick(item.key, how)
@@ -244,6 +262,12 @@ export function createDesignTalk(host) {
     // (on one of our designs it is said the way it is said when the design has a place for it)
     return lines.ops ? land([lines.ops], lib ? { ...lines, say: lines.say.replace(/^Added (“[^”]+”)\.(?=$| )/, '$1 is on it now.') } : lines, { turn, found }) : { reply: said(lines) }
   }
+  /** An answer that changes nothing. What a question offers to say is kept: a yes is about that. */
+  function told(out) {
+    const choices = (out.ask && out.choices || []).filter((words) => !/…/.test(words))
+    offer = choices.length ? { ask: out.ask, choices } : null
+    return { reply: said(out) }
+  }
   const said = (out) => [out.ask ?? out.say, out.choices?.length ? `You can say: ${out.choices.join(', or ')}.` : ''].filter(Boolean).join(' ')
 
   /** One action, read or pressed, on the slate as it is. */
@@ -271,7 +295,7 @@ export function createDesignTalk(host) {
       return { reply: `${out.say.replace(/ (?:is|are) gone\.(?=$| The .* still ha(?:s|ve) it\.$)/, (gone) => (/ are /.test(gone) ? ': take them out?' : ': take that out?'))} ${items.length ? 'It waits for your Keep.' : 'Say “do it”, or press Keep.'}`, attach: { type: 'design' } }
     }
     if (out.ops?.length) return land(out.plans ?? [out.ops], out, { turn, found })
-    return { reply: said(out) }
+    return told(out)
   }
   /** What the notes said whose words a change replaces. */
   function textsOf(nodes, ops) {
@@ -284,6 +308,7 @@ export function createDesignTalk(host) {
 
   /** Onto the slate as one step to undo. */
   async function land(plans, { say, slider = null, pages = [], notes = null }, { turn, found = null, others = null, look = null }) {
+    offer = null
     const was = looksNow(), before = readPages(host.nodes()), about = look ?? found?.target?.page ?? null, beside = matesOf(before, before.find(({ id }) => id === about)).map(({ id }) => id)
     await host.apply(plans, say)
     await host.settled()
@@ -502,7 +527,9 @@ export function createDesignTalk(host) {
     const how = matchDesignAction(words, { pages, selected: null, page: pages[0]?.id ?? null, last: [], now: host.now?.() ?? new Date() })
     if (!how && noneOfThem(words)) return { reply: `Say “three more” for other ones, or what should be different.`, attach: { type: 'design' } }
     if (!how && (forOthers(words) || somethingElse(words))) return stillWaiting(words)
-    const all = Boolean(how && !how.input.told && ['words', 'addWords'].includes(how.id))
+    const wordsOut = how?.id === 'remove' && how.target?.ids?.length && how.target.ids.every((id) => optionsOf(now).some((o) => o.id === id && String(o.text ?? '').trim()))
+    // (what it says is a fact, and is so on all of them: "take out the address")
+    const all = Boolean(how && !how.input.told && (['words', 'addWords'].includes(how.id) || wordsOut))
     // (a size, a file, a picture of their own: there has to be a page first)
     if (how && !all && !how.input.told && !ON_IT.includes(how.id)) return { reply: `That is for when it is on your slate. Say “use it” to take ${called(marked)}, then say it again.`, keep: true, attach: { type: 'design' } }
     const tried = []
@@ -511,7 +538,7 @@ export function createDesignTalk(host) {
     const changed = tried.filter((one) => one.changed), first = changed[0]?.last ?? null
     if (!first) {
       const reply = tried.map(({ last: answer }) => answer?.reply).find(Boolean)
-      if (reply) { setChoice({ ...choice, turn }); return { reply, attach: { type: 'design' } } }
+      if (reply) { setChoice({ ...choice, turn }); offer = tried.map(({ last: answer }) => answer).find((answer) => answer?.reply)?.offer ?? null; return { reply, attach: { type: 'design' } } }
       return { reply: `I cannot do that before it is on your slate, so nothing changed. Say “use it” to take ${called(marked)}, then say it again.`, keep: true, attach: { type: 'design' } }
     }
     const on = changed.map(({ item }) => item.key), next = new Map(changed.map(({ item, nodes }) => { const page = readPages(nodes)[0]; return [item.key, { made: item.made ?? { nodes: item.nodes, small: item.small }, nodes, small: page ? smallPage(nodes, page) : item.small }] }))
@@ -555,7 +582,7 @@ export function createDesignTalk(host) {
     const out = found ? run(found.id, found.input, at, found) : colors ? run('colors', { palette: colors }, at, { target: { ids: [pageId], page: pageId } }) : null
     const ops = out?.ops ?? out?.takes?.[0]?.ops
     if (!ops?.length) return { ...done, reply: `Done, and on your slate. I could not do “${said}” with it: say it again now that it is there.` }
-    await land([ops], { say: `Done, and ${out.ops ? said : `${said}: ${out.takes[0].name}`}.` }, { turn, others })
+    await land([ops], { say: out.ops && ['words', 'addWords', 'remove'].includes(found?.id) ? `Done, and on your slate. ${out.say}` : `Done, and ${out.ops ? said : `${said}: ${out.takes[0].name}`}.` }, { turn, others })
     return { reply: last.say, attach: { type: 'design' } }
   }
   const paletteFor = (said) => Object.keys(paletteWords).find((id) => id === said.toLowerCase() || paletteWords[id].includes(said.toLowerCase())) ?? null
@@ -686,7 +713,7 @@ export function createDesignTalk(host) {
       const shown = inner.state().choice, one = shown?.items[0]
       if (shown) answer = shown.source === 'keep' ? await inner.pick(one?.key ?? null) : one ? { ...(await inner.pick(one.key)), took: true } : null
       if (answer?.does || answer?.send || answer?.attach?.type === 'intent' || answer?.attach?.type === 'sharePresent') answer = null
-      answer = { ...answer, changed: get() !== was }
+      answer = { ...answer, changed: get() !== was, offer: inner.offered() }
       return answer.changed || answer.reply ? answer : { ...answer, instead: (await inner.refused({ error: 'ai-unavailable' }, words, { turn: 'each' }))?.reply ?? null }
     } }
   }
@@ -730,6 +757,7 @@ export function createDesignTalk(host) {
       // (an agent that did not finish one may still know what they mean, and Slatebox does more than designs)
       if (!said && (was.agent || A_NEW_ONE.test(words) || ELSEWHERE.test(words))) return null
       setChoice({ ...was, turn })
+      offer = all.find(({ answer }) => answer?.reply)?.answer.offer ?? null
       return { reply: said ?? all[0].answer?.instead ?? CHOOSE, attach: { type: 'design' }, ...(!said && { keep: true }) }
     }
     setChoice({ ...was, turn, before: was, items: was.items.map((item, i) => (changed.includes(item) ? shownAs(item, all[i], [...(item.asked ?? []), words]) : item)) })
@@ -837,5 +865,6 @@ export function createDesignTalk(host) {
     close() { gone = true; leave() },
     recall() { last = memory.last ?? null; tell() },
     state: () => ({ choice, last }),
+    offered: () => offer,
   }
 }

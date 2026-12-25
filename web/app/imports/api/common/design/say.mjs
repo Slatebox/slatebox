@@ -16,6 +16,7 @@ import { alone } from './alone.mjs'
 import { ANY_NAME, ageSaid, codeSaid, nameOn, noReason, otherwise, sumSaid } from './plainly.mjs'
 import { isRemark, saysLook } from './remarks.mjs'
 import { heard, mended, slipped } from './heard.mjs'
+import { talked, thisNotThat, twice } from './not-that.mjs'
 import { kindOf, setOf, spoken, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { hasStarters } from '../make/kinds.mjs'
 import { MONTHS } from '../make/days.mjs'
@@ -103,7 +104,7 @@ const SAYS = [
   say('more', 'choose', '(?:show me |give me |make |i want |can i see )?(?:three|3|some|a few) (?:more|others|new ones)|(?:show me )?(?:more|others|other ones)|something else|none of (?:these|them)|start over'),
   say('more', 'choose', `(?:show me |give me |make )?(?:(?:three|some) )?more like (?:the )?(?<n>${ORD}|this|that)(?: one)?`, ({ n }) => ({ like: ORDINAL[n.toLowerCase()] ?? 0 })),
   say('more', 'none', '(?:bring|get|put|show me) (?:back )?(?:the )?(?:other (?:two|ones|designs)|others)(?: (?:back|again))?', (_, { chosen }) => (chosen ? { back: true } : null)),
-  say('pick', 'choose', `(?:(?:i )?(?:use|like|love|prefer|want|take|pick|choose|keep)|(?:let['’]?s )?go with)? ?(?:the )?(?<n>${ORD})(?: one| design)?(?:,? (?:but |and |only )?(?:make it |in |with )(?<then>.{2,120}))?`, ({ n, then }) => ({ n: ORDINAL[n.toLowerCase()], ...(then && { then }) })),
+  say('pick', 'choose', `(?:(?:i )?(?:use|like|love|prefer|want|take|pick|choose|keep)|(?:let['’]?s )?go with)? ?(?:the )?(?<n>${ORD})(?: one| design)?(?:,? (?:but |and |only )?(?:make it |in |with |(?<=but |and )(?=it[’']?s |it is |change |the ))(?<then>.{2,120}))?`, ({ n, then }) => ({ n: ORDINAL[n.toLowerCase()], ...(then && { then }) })),
   say('pick', 'choose', '(?:(?:use|keep|take|pick|choose|go with) )(?:this|that|it|this one|that one)|this one|that one|yes,? (?:this|that) one', () => ({ n: 0 })),
 
   // the page itself
@@ -529,6 +530,17 @@ function asTyped(input, text) {
 }
 /** What a sentence asks of a design. ctx is described at the top of the file. What nobody reads whole is read once more without what people say around it. */
 export function readAsk(typed_, given = {}) {
+  // ("omg its 7 not 5": the 7 alone; where it begins is not certain, the agent reads the whole sentence)
+  const page = pageOfCtx(own(given)), one = thisNotThat(typed_, page)
+  if (one?.agent) return null
+  const found = readWhole(one?.as ?? typed_, given), prints = found && [found.input?.to, found.input?.text, ...(found.input?.told?.choices ?? [])].filter((words) => typeof words === 'string')
+  if (prints?.length && page && prints.some((words) => talked(typed_, words, page))) return null
+  const { from, to, whole, facts } = found?.input ?? {}
+  // ("its 20" is no hour, of a page that says "5 pm")
+  if (/^(?:1[3-9]|2\d)$/.test(facts?.time?.from ?? '') && page && !timesOn(page).some((time) => /^(?:1[3-9]|2\d)[:.]|^0/.test(time.from))) return null
+  return (one || /\snot\s/i.test(typed_)) && from && to && !whole && page?.parts.some((o) => found.target.ids.includes(o.id) && twice(wordsOf(o), from, to)) ? null : found
+}
+function readWhole(typed_, given) {
   const ctx = own(given), page = pageOfCtx(ctx), text = page ? slipped(typed_, page) : typed_, told = page && !ctx.choosing?.length ? heard(text, { ...ctx, page }) : null
   if (told && !told.again) return hearing(told, page, given)
   // ("oh and it's Sunday": what stands before it is no words to print)
