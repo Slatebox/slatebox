@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Agents paused on a slate stay paused for imports and settings too.** A Mermaid or draw.io diagram, a background or a line color from an
+  agent now waits as its other edits do. On a slate where agents suggest, an import is a suggestion you keep or discard. A diagram your
+  repository keeps up to date on your own slate still updates by itself.
+
 ## [2.73.0] - 2026-12-25
 
 ### Highlights
