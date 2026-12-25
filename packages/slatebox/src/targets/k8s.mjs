@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { EXIT, InstallError } from '../errors.mjs'
-import { collect, resolveAnswers } from '../answers.mjs'
+import { collect, memoryLimit, resolveAnswers } from '../answers.mjs'
 import { checkArch, DEFAULT_IMAGE, FALLBACK_CAPABILITIES, hasRegistry, isPinnedImage, isTag, PINNED_CAPABILITIES, probeImage } from '../image.mjs'
 import { emptyPlan } from '../plan.mjs'
 import { installDir, recordText, writeRecord } from '../record.mjs'
@@ -16,6 +16,7 @@ import { ssoSessionState } from '../sso-status.mjs'
 import { firstAdmin, makeSetupLink, setupState, stillWaiting } from '../setup-link.mjs'
 import { checkTeamAddress, ensureTeamAddress, TUNNEL_TOKEN } from './address.mjs'
 import { ensureOwnTunnel } from './own-tunnel.mjs'
+import { memoryRoom, noRoom, quantityMi } from './k8s-memory.mjs'
 import { stringifyAll } from '../yaml.mjs'
 import { runAs } from '../invocation.mjs'
 
@@ -163,6 +164,32 @@ async function currentImage(k, answers) {
   return result.code === 0 ? result.stdout.trim() || null : null
 }
 
+const readJson = async (k, args) => {
+  const result = await k(['get', ...args, '-o', 'json'])
+  if (result.code !== 0) return null
+  try { return JSON.parse(result.stdout) } catch { return null }
+}
+
+/**
+ * The memory limit the pod gets, and a sentence when the namespace is too small for it: { limit, running, warning }.
+ * Only the small size's limit is above what it asks for (memoryLimit), so only that one is looked at. An install that runs
+ * keeps the limit it has unless the namespace is seen to have room for the new one: its pod goes before the next is made.
+ */
+async function podMemory(k, answers, { existing, containersWith }) {
+  const n = names(answers)
+  const ns = answers.k8s.namespace
+  const wanted = memoryLimit(answers)
+  const running = existing ? (await readJson(k, ['statefulset', n.set, '-n', ns]))?.spec?.template?.spec?.containers?.[0]?.resources?.limits?.memory ?? null : null
+  if (wanted === answers.size.memory || (quantityMi(running) ?? 0) >= quantityMi(wanted)) return { limit: wanted, running }
+  const kept = (quantityMi(running) ?? 0) > quantityMi(answers.size.memory) ? running : answers.size.memory
+  const rules = await readJson(k, ['resourcequota,limitrange', '-n', ns])
+  const pod = existing ? await readJson(k, ['pod', n.pod, '-n', ns]) : null
+  const room = rules && memoryRoom(rules.items ?? [], containersWith(wanted), pod)
+  if (!room) return { limit: existing ? kept : wanted, running }
+  if (room.allowed >= quantityMi(wanted)) return { limit: wanted, running }
+  return { limit: kept, running, warning: noRoom(room, wanted) }
+}
+
 async function rollout(ctx, k, answers) {
   const n = names(answers)
   const status = await k(['rollout', 'status', `statefulset/${n.set}`, '-n', answers.k8s.namespace, `--timeout=${ctx.healthTimeout}s`], { timeout: (ctx.healthTimeout + 60) * 1000 })
@@ -256,7 +283,13 @@ export async function applyK8s(ctx, answers, { record, planOnly = false, imageRe
     secretRefs: settings.secrets, secretsLocation: `Secret ${answers.k8s.namespace}/${n.secret} in context ${context}`,
     installedAt: record?.installedAt || new Date().toISOString(), state: 'installed',
   }
-  const objects = renderK8s(answers, { image: image.pinned, env: settings.env, secretsHash, record: recordText(nextRecord) })
+  const render = limit => renderK8s(answers, { image: image.pinned, env: settings.env, secretsHash, record: recordText(nextRecord), limit })
+  const memory = await podMemory(k, answers, {
+    existing: Boolean(previous),
+    containersWith: limit => render(limit).find(object => object.kind === 'StatefulSet').spec.template.spec.containers,
+  })
+  if (memory.warning) warnings.push(memory.warning)
+  const objects = render(memory.limit)
   const secret = renderSecret(answers, values)
 
   // Server-side diff: the same answers applied twice change nothing.
@@ -299,7 +332,7 @@ export async function applyK8s(ctx, answers, { record, planOnly = false, imageRe
       throw new InstallError(EXIT.PRECONDITION, `The backup before the upgrade failed, so nothing was changed: ${lastLine(backup.stderr)}`)
     }
   }
-  const previousObjects = previous ? previousState(answers, record, { image: previous, caps, stored, nextRecord }) : null
+  const previousObjects = previous ? previousState(answers, record, { image: previous, caps, stored, nextRecord, limit: memory.running ?? undefined }) : null
 
   out.step('apply', 'start', `Applying ${objects.length + 1} objects to "${context}"`)
   const applied = await apply(k, all)
@@ -353,7 +386,7 @@ export async function applyK8s(ctx, answers, { record, planOnly = false, imageRe
  */
 const withoutHealthy = ({ lastHealthy, ...rest }) => rest
 
-function previousState(answers, record, { image, caps, stored, nextRecord }) {
+function previousState(answers, record, { image, caps, stored, nextRecord, limit }) {
   let before = answers
   if (record) {
     const resolved = resolveAnswers(collect({ record }), {})
@@ -362,7 +395,7 @@ function previousState(answers, record, { image, caps, stored, nextRecord }) {
   const settings = settingsFor(before, caps)
   const values = Object.fromEntries(Object.keys(settings.secrets).filter(name => name in stored).map(name => [name, stored[name]]))
   const secretsHash = createHash('sha256').update(JSON.stringify(values)).digest('hex')
-  const objects = renderK8s(before, { image, env: settings.env, secretsHash, record: recordText(record ? withoutHealthy(record) : { ...nextRecord, imageDigest: image }) })
+  const objects = renderK8s(before, { image, env: settings.env, secretsHash, record: recordText(record ? withoutHealthy(record) : { ...nextRecord, imageDigest: image }), limit })
   return [objects[0], renderSecret(before, values), ...objects.slice(1)]
 }
 

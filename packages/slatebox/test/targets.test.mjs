@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parse } from '../src/yaml.mjs'
 import { cli, FakeCloud, sandbox } from './fakes.mjs'
+import { quantityMi } from '../src/targets/k8s-memory.mjs'
 
 const IMAGE = 'registry.example.com/slatebox/slatebox@sha256:' + 'b'.repeat(64)
 const BROKEN = 'registry.example.com/slatebox/slatebox@sha256:' + 'c'.repeat(64)
@@ -24,6 +25,12 @@ class FakeKube {
     this.breakWhen = breakWhen
     this.localImages = localImages
     this.nodeArch = nodeArch
+    // The namespace's ResourceQuota and LimitRange objects; null: not allowed to read them.
+    this.rules = []
+  }
+
+  statefulSet() {
+    return this.applied.split('---\n').map(text => parse(text)).find(doc => doc.kind === 'StatefulSet')
   }
 
   run = async (cmd, args, options = {}) => {
@@ -45,6 +52,9 @@ class FakeKube {
     if (verb === 'get' && kind === 'storageclass') return ok(JSON.stringify({ items: [{ metadata: { name: 'standard', annotations: { 'storageclass.kubernetes.io/is-default-class': 'true' } } }] }))
     if (verb === 'get' && kind === 'secret' && this.secretError) return fail(this.secretError)
     if (verb === 'get' && kind === 'secret') return this.secret ? ok(JSON.stringify({ data: Object.fromEntries(Object.entries(this.secret).map(([k, v]) => [k, Buffer.from(v).toString('base64')])) })) : fail(`Error from server (NotFound): secrets "${name}" not found`)
+    if (verb === 'get' && kind === 'resourcequota,limitrange') return this.rules ? ok(JSON.stringify({ kind: 'List', items: this.rules })) : fail('Error from server (Forbidden): resourcequotas is forbidden')
+    if (verb === 'get' && kind === 'statefulset' && args.at(-1) === 'json') return this.image ? ok(JSON.stringify(this.statefulSet())) : fail('NotFound')
+    if (verb === 'get' && kind === 'pod' && args.at(-1) === 'json') return this.image ? ok(JSON.stringify({ status: { phase: 'Running' }, spec: this.statefulSet().spec.template.spec })) : fail('NotFound')
     if (verb === 'get' && kind === 'statefulset') return this.image ? ok(this.image) : fail('NotFound')
     if (verb === 'get' && kind === 'pod') return ok(this.ready ? 'true' : '')
     if (verb === 'diff') return options.input === this.applied ? ok() : { code: 1, stdout: 'diff', stderr: '' }
@@ -114,18 +124,90 @@ test('kubernetes install: the plan names the context; the Secret goes on standar
   assert.equal(kube.secret.SLATEBOX_KEY_ENCRYPTION_KEY, key, 'the key is kept')
 })
 
-test('kubernetes: an install made when small was limited to 1 GB may use 2 GB after its next run, and still asks its node for 1', async () => {
+const memoryOf = kube => { const { requests, limits } = kube.statefulSet().spec.template.spec.containers[0].resources; return [requests.memory, limits.memory] }
+const memoryWarnings = result => result.events.find(event => event.event === 'plan').warnings.filter(text => /This namespace allows/.test(text))
+// An install as the installer before this one left it: asks for 1Gi, limited to 1Gi.
+async function oldInstall() {
   const kube = new FakeKube()
   const home = sandbox()
   assert.equal((await cli([...K8S, '--yes'], { run: kube.run, home })).code, 0)
-  const resources = () => kube.applied.split('---\n').map(text => parse(text)).find(doc => doc.kind === 'StatefulSet').spec.template.spec.containers[0].resources
-  assert.deepEqual(resources(), { requests: { memory: '1Gi', cpu: '1' }, limits: { memory: '2Gi' } })
-  kube.applied = kube.applied.replace(/(limits:\s+memory: )2Gi/, '$11Gi') // as the installer before this one left it
-  assert.equal(resources().limits.memory, '1Gi')
+  assert.deepEqual(memoryOf(kube), ['1Gi', '2Gi'])
+  kube.applied = kube.applied.replace(/(limits:\s+memory: )2Gi/, '$11Gi')
+  assert.deepEqual(memoryOf(kube), ['1Gi', '1Gi'])
+  return { kube, home, again: () => cli([...K8S, '--yes'], { run: kube.run, home }) }
+}
+const quota = (hard, used, extra = {}) => ({ kind: 'ResourceQuota', spec: { hard: { 'limits.memory': hard }, ...extra }, status: { hard: { 'limits.memory': hard }, used: { 'limits.memory': used } } })
+const range = (type, rule) => ({ kind: 'LimitRange', spec: { limits: [{ type, ...rule }] } })
+const SMALL_NAMESPACE = 'This namespace allows 1 GB for Slatebox. It needs 2 GB: raise its memory quota.'
+
+test('kubernetes: an install made when small was limited to 1 GB may use 2 GB after its next run, and still asks its node for 1', async () => {
+  const { kube, again } = await oldInstall()
+  const result = await again()
+  assert.equal(result.code, 0, result.stderr)
+  assert.equal(result.events.find(event => event.event === 'plan').action, 'change')
+  assert.deepEqual(memoryOf(kube), ['1Gi', '2Gi'])
+})
+
+// The pod that runs (Slatebox 1Gi and the backups' 1Gi) goes before the new one comes: its 2Gi of a quota are free again.
+for (const [name, rules, limit, said] of [
+  ['a quota with room', [quota('3Gi', '2Gi')], '2Gi', []],
+  ['a quota without room', [quota('2Gi', '2Gi')], '1Gi', [SMALL_NAMESPACE]],
+  ['a quota others have used up', [quota('8Gi', '7680Mi')], '1Gi', ['This namespace allows 1.5 GB for Slatebox. It needs 2 GB: raise its memory quota.']],
+  ['a quota in plain bytes', [quota('2147483648', '2147483648')], '1Gi', [SMALL_NAMESPACE]],
+  ['a quota for pods that end, or without requests', [quota('1Gi', '0', { scopes: ['Terminating'] }), quota('1Gi', '0', { scopes: ['BestEffort'] })], '2Gi', []],
+  ['a LimitRange with a maximum', [range('Container', { max: { memory: '1Gi' } })], '1Gi', ['This namespace allows 1 GB for Slatebox. It needs 2 GB: raise its memory limit (LimitRange).']],
+  ['a LimitRange with room', [range('Container', { max: { memory: '4Gi' }, maxLimitRequestRatio: { memory: '16' } }), range('Pod', { max: { memory: '3Gi' } })], '2Gi', []],
+  ['a LimitRange for the whole pod', [range('Pod', { max: { memory: '2Gi' } })], '1Gi', ['This namespace allows 1 GB for Slatebox. It needs 2 GB: raise its memory limit (LimitRange).']],
+  ['a ratio of limit to request', [range('Container', { maxLimitRequestRatio: { memory: '1' } })], '1Gi', ['This namespace allows 1 GB for Slatebox. It needs 2 GB: raise its memory limit (LimitRange).']],
+  ['rules nobody may read', null, '1Gi', []],
+  ['a number nobody can read', [quota('plenty', '0')], '1Gi', []],
+]) {
+  test(`kubernetes, an install that runs with 1 GB: ${name}`, async () => {
+    const { kube, again } = await oldInstall()
+    kube.rules = rules
+    const result = await again()
+    assert.equal(result.code, 0, result.stderr)
+    assert.deepEqual(memoryOf(kube), ['1Gi', limit])
+    assert.deepEqual(memoryWarnings(result), said)
+  })
+}
+
+test('kubernetes, a new install: without room it keeps to 1 GB and says so; rules nobody may read change nothing', async () => {
+  for (const [rules, limit, said] of [[[quota('2Gi', '0')], '1Gi', [SMALL_NAMESPACE]], [[quota('3Gi', '0')], '2Gi', []], [null, '2Gi', []]]) {
+    const kube = new FakeKube()
+    kube.rules = rules
+    const result = await cli([...K8S, '--yes'], { run: kube.run, home: sandbox() })
+    assert.equal(result.code, 0, result.stderr)
+    assert.deepEqual(memoryOf(kube), ['1Gi', limit])
+    assert.deepEqual(memoryWarnings(result), said)
+  }
+})
+
+test('kubernetes: an install that has the 2 GB keeps them when the rules cannot be read any more; a size of your own is never looked at', async () => {
+  const kube = new FakeKube()
+  const home = sandbox()
+  assert.equal((await cli([...K8S, '--yes'], { run: kube.run, home })).code, 0)
+  kube.rules = null
   const again = await cli([...K8S, '--yes'], { run: kube.run, home })
-  assert.equal(again.code, 0, again.stderr)
-  assert.equal(again.events.find(event => event.event === 'plan').action, 'change')
-  assert.deepEqual(resources(), { requests: { memory: '1Gi', cpu: '1' }, limits: { memory: '2Gi' } })
+  assert.equal(again.events.at(-1).nothingToChange, true)
+  assert.deepEqual(memoryOf(kube), ['1Gi', '2Gi'])
+  kube.rules = [quota('1Gi', '0')]
+  const team = await cli([...K8S, '--size', 'team', '--yes'], { run: kube.run, home })
+  assert.equal(team.code, 0, team.stderr)
+  assert.deepEqual(memoryOf(kube), ['2Gi', '2Gi'])
+  assert.deepEqual(memoryWarnings(team), [])
+})
+
+test('kubernetes: a change that fails puts back the limit that ran before, not the new one', async () => {
+  const { kube, home } = await oldInstall()
+  const result = await cli(['upgrade', '--to', BROKEN, '--yes', '--json'], { run: kube.run, home })
+  assert.equal(result.code, 5, result.stderr)
+  assert.deepEqual(kube.applies.slice(1).map(text => /limits:\s+memory: (\S+)/.exec(text)[1]), ['2Gi', '1Gi'])
+})
+
+test('quantities as Kubernetes writes them', () => {
+  assert.deepEqual(['2Gi', '1536Mi', '2147483648', '2097152Ki', '2e9', '2G', '1024000m', '', 'x', '-1Gi', undefined].map(quantityMi).map(n => n === null ? null : Math.round(n * 100) / 100),
+    [2048, 1536, 2048, 2048, 1907.35, 1907.35, 0, null, null, null, null])
 })
 
 test('kubernetes upgrade that never gets ready: backup, previous objects, the stuck pod replaced, restore, exit 5', async () => {

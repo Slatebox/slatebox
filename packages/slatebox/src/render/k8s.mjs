@@ -73,9 +73,10 @@ function backupAt(schedule) {
 
 /**
  * @param {object} answers resolved answers (target k8s, or export with manifests/helm)
- * @param {{image: string, env: Record<string,string>, secretsHash?: string, record: string}} options
+ * @param {{image: string, env: Record<string,string>, secretsHash?: string, record: string, limit?: string}} options
+ *   limit: the memory the pod may use (memoryLimit, or less where the namespace has no room for that)
  */
-export function renderK8s(answers, { image, env, secretsHash = '', record }) {
+export function renderK8s(answers, { image, env, secretsHash = '', record, limit = memoryLimit(answers) }) {
   // A digest is the same bytes on every node. A registry tag can move, and with IfNotPresent each
   // node would keep whichever build it pulled first: pull a tag every start instead. A local tag
   // (loaded into kind or minikube, no registry) can only be used as it is.
@@ -108,7 +109,7 @@ export function renderK8s(answers, { image, env, secretsHash = '', record }) {
     volumeMounts: [{ name: 'data', mountPath: '/data' }, { name: 'run', mountPath: '/run/slatebox' }],
     startupProbe: { ...health, periodSeconds: 5, failureThreshold: 120 },
     readinessProbe: { ...health, periodSeconds: 10, failureThreshold: 3 },
-    resources: { requests: { memory: answers.size.memory, cpu: answers.size.cpu }, limits: { memory: answers.size.limit ?? memoryLimit(answers) } },
+    resources: { requests: { memory: answers.size.memory, cpu: answers.size.cpu }, limits: { memory: limit } },
     securityContext: restricted,
   }
   const containers = [app]

@@ -13,6 +13,15 @@ release's highlights.
 
 ## [Unreleased]
 
+### Highlights
+
+- Slatebox needs 2 GB of memory. The plan says so in one sentence when this computer's Docker, or the server, has less;
+  nothing is refused.
+- On Kubernetes the size `small` may now use 2 GB (2.5 GB with single sign-on); it still asks its node for 1 GB. An
+  install that runs gets this at its next upgrade or change, if the namespace has room for it; if not, it stays as it is
+  and the plan says what to raise. A size of your own is not changed. In the Helm chart, `resources.memoryLimit` sets
+  another limit.
+
 ## [0.9.20] - 2026-12-26
 
 ### Highlights

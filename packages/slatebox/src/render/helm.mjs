@@ -37,7 +37,7 @@ export function renderHelmChart(answers, { image, env, version, appVersion }) {
   const host = answers.address.url ? new URL(answers.address.url).hostname : null
   const marked = structuredClone(answers)
   marked.k8s = { ...marked.k8s, namespace: MARK.namespace, storageClass: answers.k8s.storageClass ? MARK.storageClass : null }
-  marked.size = { memory: MARK.memory, limit: MARK.limit, cpu: MARK.cpu, storage: MARK.storage }
+  marked.size = { memory: MARK.memory, cpu: MARK.cpu, storage: MARK.storage }
   if (answers.k8s.route !== 'none') marked.address = { url: `https://${MARK.host}` }
   // What the pod may use: resources.memoryLimit if it is given; otherwise resources.memory, but more for the small size
   // (memoryLimit). A resources.memory of your own is then its own limit, never above one written here.
@@ -45,7 +45,7 @@ export function renderHelmChart(answers, { image, env, version, appVersion }) {
   const limit = most === answers.size.memory
     ? '{{ .Values.resources.memoryLimit | default .Values.resources.memory | quote }}'
     : `{{ .Values.resources.memoryLimit | default (ternary "${most}" .Values.resources.memory (eq .Values.resources.memory "${answers.size.memory}")) | quote }}`
-  const objects = renderK8s(marked, { image: MARK.image, env: {}, record: '' })
+  const objects = renderK8s(marked, { image: MARK.image, env: {}, record: '', limit: MARK.limit })
     .filter(object => object.kind !== 'Namespace' && object.metadata.name !== n.record && object.metadata.name !== n.config)
   const files = {}
   files['Chart.yaml'] = stringify({
@@ -60,7 +60,7 @@ export function renderHelmChart(answers, { image, env, version, appVersion }) {
     storage: { size: answers.size.storage, className: answers.k8s.storageClass || '' },
     settings: { ...env },
   }
-  files['values.yaml'] = `# Values for the Slatebox chart, written by \`slatebox install export --format helm\`.\n# The Secret "${n.secret}" must exist: see secret.example.yaml next to this chart.\n# The pod asks its node for resources.memory and may use up to ${most}; resources.memoryLimit sets another limit.\n${stringify(values)}`
+  files['values.yaml'] = `# Values for the Slatebox chart, written by \`slatebox install export --format helm\`.\n# The Secret "${n.secret}" must exist: see secret.example.yaml next to this chart.\n# The pod asks its node for resources.memory and may use up to ${most}; resources.memoryLimit sets another limit,\n# for example ${answers.size.memory} where the namespace's memory quota or limit range has no room for more.\n${stringify(values)}`
   files['templates/configmap.yaml'] = `apiVersion: v1
 kind: ConfigMap
 metadata:

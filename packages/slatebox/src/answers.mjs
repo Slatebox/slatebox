@@ -19,8 +19,8 @@ export const SIZES = Object.freeze({
 
 /**
  * How much memory a Kubernetes pod may use; size.memory is what it asks its node for. The two are the same but for
- * "small": it asks for 1 GB, so it still finds a place where it had one, and may use 2 GB, because the first start needs
- * more than 1; half a gigabyte more on both with SSO. An install made before has the same values in its record and gets
+ * "small": it asks for 1 GB, so it still finds a place where it had one, and may use 2 GB, because the first start fills
+ * almost all of 1; half a gigabyte more on both with SSO. An install made before has the same values in its record and gets
  * the new limit at its next change; any other size of your own is kept as it is.
  */
 export function memoryLimit({ size, sso }) {
