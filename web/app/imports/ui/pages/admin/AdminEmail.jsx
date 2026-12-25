@@ -15,6 +15,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Tab from '@mui/material/Tab'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { goals, roles } from '../../../api/common/onboarding-interests.mjs'
 import EmailLibrary from './EmailLibrary'
 import AdminNavigation from './AdminNavigation'
@@ -62,10 +63,13 @@ function frameSource(message) {
 function Message({ message, close, filter }) {
   const [plain, setPlain] = useState(false)
   const [phone, setPhone] = useState(false)
+  // Default dialog margins and padding leave only 208px for a 320px phone.
+  // Give the email the available width without modifying the archived document.
+  const compact = useMediaQuery('(max-width:599.95px)', { noSsr: true })
   const source = frameSource(message)
-  return <Dialog open onClose={close} fullWidth maxWidth="md" aria-labelledby="outbound-subject">
-    <DialogTitle id="outbound-subject" sx={{ overflowWrap: 'anywhere' }}>{message.subject || 'No subject'}</DialogTitle>
-    <DialogContent>
+  return <Dialog open onClose={close} fullWidth fullScreen={compact} maxWidth="md" aria-labelledby="outbound-subject">
+    <DialogTitle id="outbound-subject" sx={{ px: { xs: 1.5, sm: 3 }, overflowWrap: 'anywhere' }}>{message.subject || 'No subject'}</DialogTitle>
+    <DialogContent sx={{ px: { xs: 1.5, sm: 3 } }}>
       {message.id ? <Box sx={{ mb: 1.5, overflowWrap: 'anywhere' }}>
         <Box sx={row}><Status status={message.status} /><Typography variant="body2">{date(message.at)}</Typography>
           {message.updated && <Typography color="text.secondary" variant="caption">Updated {date(message.updated)}</Typography>}</Box>
@@ -82,15 +86,15 @@ function Message({ message, close, filter }) {
         </Typography>}
       </Box>}
       <Box sx={{ ...row, my: 1 }}>
-        {message.html && <Button size="small" variant={plain ? 'outlined' : 'contained'} onClick={() => setPlain(false)}>Rendered</Button>}
-        <Button size="small" variant={plain || !message.html ? 'contained' : 'outlined'} onClick={() => setPlain(true)}>Plain text</Button>
-        {message.html && !plain && <Button size="small" onClick={() => setPhone(!phone)}>{phone ? 'Desktop width' : 'Phone width'}</Button>}
+        {message.html && <Button size="small" aria-pressed={!plain} variant={plain ? 'outlined' : 'contained'} onClick={() => setPlain(false)}>Rendered</Button>}
+        <Button size="small" aria-pressed={plain || !message.html} variant={plain || !message.html ? 'contained' : 'outlined'} onClick={() => setPlain(true)}>Plain text</Button>
+        {message.html && !plain && !compact && <Button size="small" onClick={() => setPhone(!phone)}>{phone ? 'Desktop width' : 'Phone width'}</Button>}
         <Typography variant="caption" color="text.secondary">Links are disabled for safety.</Typography>
       </Box>
       {plain || !message.html ?
         <Box component="pre" sx={{ m: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 14, lineHeight: 1.6 }}>{message.text}</Box> :
         <iframe title="Archived email" sandbox="" referrerPolicy="no-referrer" srcDoc={source}
-          style={{ display: 'block', width: '100%', maxWidth: phone ? 375 : '100%', height: '57vh', border: 0, margin: 'auto', background: 'white' }} />}
+          style={{ display: 'block', width: '100%', maxWidth: phone && !compact ? 375 : '100%', height: '57vh', border: 0, margin: 'auto', background: 'white' }} />}
     </DialogContent>
     <DialogActions sx={{ flexWrap: 'wrap' }}>
       {message.id && <Button onClick={() => filter(message)}>All mail for this {message.userId ? 'account' : 'address'}</Button>}
