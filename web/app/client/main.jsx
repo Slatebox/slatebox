@@ -56,6 +56,7 @@ import { handOffAfter, leaveServerHead, leaveServerTitle, markPageDrawn } from '
 import { authShellLost, dropAuthShell } from '../imports/api/common/auth-hand-off.mjs'
 import { dropServerArchBar } from '../imports/api/client/arch-bar-hand-off.mjs'
 import { homeStart } from '../imports/api/client/first-load.mjs'
+import { dropSplash } from '../imports/api/client/boot-splash.mjs'
 import { slicedImport } from '../imports/api/client/sliced-import-meteor'
 // Sign out, and a session ending while a page is open, lead to the sign-in page.
 import '../imports/api/client/signOut'
@@ -194,8 +195,8 @@ function AppWrapper() {
   const [message, setGlobalMessage] = useAtom(globalMessage)
   const { mode, setMode } = useColorScheme()
   // The page's boot splash (client/main.html #sb-boot) hides itself by CSS once #react-target holds anything;
-  // drawn at mount, it goes. A route still loading (Suspense) keeps it on screen until its page draws.
-  useEffect(() => { if (document.getElementById('react-target')?.childNodes.length) document.getElementById('sb-boot')?.remove() }, [])
+  // drawn at mount, it goes. A route still loading (RouteLoading) holds it on screen until its page draws.
+  useEffect(() => dropSplash(), [])
   useEffect(() => {
     const handleKeyPress = (e) => {
       if (e.metaKey && e.key === 'j') {

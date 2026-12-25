@@ -145,6 +145,7 @@ const { createRoot } = await import('app:react-dom/client')
 open()
 const { default: GetStarted } = await import('../web/app/imports/ui/pages/GetStarted.jsx')
 const { default: RouteLoading } = await import('../web/app/imports/ui/components/RouteLoading.jsx')
+const { dropSplash } = await import('../web/app/imports/api/client/boot-splash.mjs')
 
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(resolve => { setImmediate(resolve) }) }
 const tick = (ms) => act(async () => { await settle(); mock.timers.tick(ms); await settle() })
@@ -281,6 +282,59 @@ test('leaving the page ends the wait without a word', async (t) => {
   await page.end()
   await pass(2 * CODE_MS)
   assert.deepEqual(page.reports, [])
+})
+
+// ---------- the boot splash while a page's code loads ----------
+
+/** The app as client/main.html and main.jsx have it: the splash after #react-target, a header, and under it a page whose code loads. */
+async function page(t) {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
+  open()
+  const html = read('client/main.html')
+  document.head.innerHTML = `<style>${/<style>([\s\S]*?)<\/style>/.exec(html)[1]}</style>`
+  document.body.innerHTML = '<div id="react-target"></div><div id="sb-boot" role="status"><p>Opening Slatebox…</p></div>'
+  const codes = {}
+  const lazy = (name) => React.lazy(() => new Promise((resolve) => { codes[name] = (view) => resolve({ default: view }) }))
+  const h = React.createElement
+  const waiting = (child) => h(React.Suspense, { fallback: h(RouteLoading) }, child)
+  const Page = lazy('page')
+  const App = () => { React.useEffect(() => dropSplash(), []); return h(React.Fragment, null, h('header', null, 'Slatebox'), waiting(h(Page))) }
+  const root = createRoot(document.getElementById('react-target'))
+  await act(async () => { root.render(h(App)); await settle() })
+  t.after(async () => { await act(async () => root.unmount()); document.head.innerHTML = ''; document.body.innerHTML = ''; mock.timers.reset() })
+  const splash = () => { const boot = document.getElementById('sb-boot'); return Boolean(boot && getComputedStyle(boot).display !== 'none') }
+  return { h, codes, lazy, waiting, splash, arrive: (name, view) => act(async () => { codes[name](view); await settle() }), text: () => document.getElementById('react-target').textContent }
+}
+
+test('the splash stays behind the header until the page\'s code has come and the page is drawn: never an empty page between', async (t) => {
+  const { h, lazy, waiting, splash, arrive, text } = await page(t)
+  assert.equal(text(), 'Slatebox', 'the header is drawn, the page is not')
+  assert.ok(splash(), 'the splash is still on screen under it')
+  await pass(1000)
+  assert.ok(splash())
+  // the page's code has come, and a part of it asks for code of its own the same way: held on
+  const Part = lazy('part')
+  await arrive('page', () => waiting(h(Part)))
+  assert.equal(text(), 'Slatebox')
+  assert.ok(splash(), 'the next wait holds it on')
+  // what each change of the page leaves on screen, seen before the browser could paint it
+  const seen = []
+  const watch = new window.MutationObserver(() => seen.push(splash() || text() !== 'Slatebox'))
+  watch.observe(document.body, { childList: true, subtree: true, attributes: true })
+  await arrive('part', () => h('main', null, 'The page'))
+  watch.disconnect()
+  assert.equal(text(), 'SlateboxThe page')
+  assert.ok(seen.length && seen.every(Boolean), 'the splash or the page, at every change')
+  assert.equal(document.getElementById('sb-boot'), null, 'and it is gone for good')
+})
+
+test('a page\'s code that does not arrive: the splash makes way for Try again', async (t) => {
+  const { splash, text } = await page(t)
+  await pass(CODE_MS - 100)
+  assert.ok(splash())
+  await pass(200)
+  assert.match(text(), /Try again/)
+  assert.equal(document.getElementById('sb-boot'), null)
 })
 
 // ---------- the wait itself ----------

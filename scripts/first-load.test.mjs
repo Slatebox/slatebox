@@ -51,7 +51,7 @@ test('the page paints the Slatebox mark and a line before any script, and hides 
   assert.match(html, /prefers-reduced-motion: reduce/)
   assert.doesNotMatch(splashScript(), /</, 'the page compiler reads the script as text: no angle brackets in it')
   const main = read('client/main.jsx')
-  assert.match(main, /getElementById\('sb-boot'\)\?\.remove\(\)/)
+  assert.match(main, /useEffect\(\(\) => dropSplash\(\), \[\]\)/)
 })
 
 test('the splash greets a launch-day arrival by the same name as the app, and only where the app would', () => {
