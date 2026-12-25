@@ -131,3 +131,21 @@ test('what was put right in their words is said once, with the three and again w
   assert.match((await w.ask('the second one')).reply, /^Done, and on your slate\. I wrote mom's and January\./)
   w.talk.close()
 })
+
+test('ready-made ones that wait, when no agent could make any, answer the same way', async () => {
+  const server = { call: async (name) => (name === 'designProgress' ? { state: 'failed', reason: 'late', running: false, n: 0, takes: [] } : null) }
+  const open = async () => {
+    const w = world({ server, nodes: [], host: { pageInView: () => null, now: () => NOW, made: () => null } })
+    await w.talk.take({ run: true, id: 'run1', title: 'invitation' }, { turn: 't0', message: "make an invitation for Theo's birthday, he is turning six, March 7 at 2 pm, 31 Alder Street" })
+    assert.equal(w.state().choice.source, 'ready')
+    w.talk.mark(w.state().choice.items[1].key)
+    return w
+  }
+  const w = await open(), name = w.state().choice.items[1].name
+  for (const said of ['make it feel like autumn', 'make a retro for our sprint']) assert.match((await w.ask(said)).reply, /so nothing changed\. The three still wait: say “you choose”, “the second one” or “none”\.$/)
+  assert.equal((await w.ask('now a menu for the cafe')).send, 'a menu for the cafe')
+  assert.match((await w.ask('its at 3 not 2')).reply, /All three have it\. Which one\?$/)
+  assert.ok((await w.ask('looks good')).reply.startsWith(`“${name}” it is. Done, and on your slate.`))
+  assert.ok(words(w.nodes()).some((line) => /3 pm/.test(line)))
+  w.talk.close()
+})

@@ -133,7 +133,7 @@ export function createDesignTalk(host) {
     if (next) return { send: next }
     if (drawn && !(found && (found.named || ['pick', 'undo', 'draw', 'start'].includes(found.id)))) return redrawn(words, { turn })
     // finished designs to choose from, and no agent: what is said is about all of them, as it would be about the one
-    if (choice?.source === 'ready' && !['pick', 'more', 'start'].includes(found?.id)) return onEach(words, found, { turn })
+    if (choice?.source === 'ready' && !['pick', 'more', 'start'].includes(found?.id)) return await onEach(words, found, { turn }) ?? stillWaiting(words)
     // ... and while an agent's own wait, the words are kept for the one they choose
     if (choice?.source === 'run' && choice.phase !== 'finishing' && !['pick', 'more'].includes(found?.id)) return ofTheirs(words, found, { turn })
     if (!found && choice?.source === 'ops') return stillWaiting(words)

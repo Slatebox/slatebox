@@ -30,14 +30,17 @@ const texts = (page) => page.parts.filter((o) => kindOf(o) === 'words' && wordsO
 
 // what people put around what they mean
 const BEFORE = /^(?:(?:(?:i |we )?(?:really )?(?:love|like) (?:it|this|that)|nice|great|good|perfect|cool|lovely|looks (?:good|great|nice|lovely)|thanks|thank you|yes|yeah|yep|ok|okay|(?:no|nope)(?=[,.!])|oh|oops|sorry|(?:i |we )?(?:meant|mean) (?!to )|my (?:bad|mistake)|hmm+|um+|hey|so|well|wait|and|also|but|now|then|please|pls|plz|actually|just|maybe|btw)(?:[,.!]+ ?|(?<= )| |$)(?:(?:but|and|so) )?)+/iu
-const AFTER = /[ ,]+(?:pls|plz|please|thx|thanks|ty|actually|instead|now|tho|though|ok|okay|if (?:you can|possible))[.! ]*$/iu
-const WISH = /^(?:(?:can|could|should) (?=(?:the|our|my|her|his) )|(?:can|could|would|will) (?:you|we|i|it|u) (?:please |pls |maybe |also |just )?|(?:i|we)(?:['’]d| would)? (?:want|like|love|need|prefer) (?:you |it |this )?(?:to )?|(?:i|we) (?:think|guess) (?:that )?|(?:we|you|it) (?:should|need to|needs to|have to|has to) |let['’]?s |lets )+/iu
+const AFTER = /[ ,]+(?:pls|plz|please|thx|thanks|ty|sorry|actually|instead|now|tho|though|ok|okay|if (?:you can|possible))[.! ]*$/iu
+const WISH = /^(?:(?:can|could|should) (?=(?:the|our|my|her|his) )|(?:can|could|would|will) (?:you|we|i|it|u) (?:please |pls |maybe |also |just )?|(?:i|we)(?:['’]d| would)? (?:want|like|love|need|prefer) (?:you |it |this )?(?:to )?|(?:i|we) (?:think|guess) (?:that )?|(?:we|you|it) (?:should|need to|needs to|have to|has to|had to) |let['’]?s |lets )+/iu
 /** The sentence without what stands around it: "nice, but can we do it a week later pls" → "do it a week later". */
 export function bareOf(text) {
   let words = cleanRequest(typed(text)).replace(/[?]+$/, ''), was
-  do { was = words; words = words.replace(BEFORE, '').replace(AFTER, '').replace(/[.!, ]+$/, '') } while (words && words !== was)
+  do { was = words; words = (cleanRequest(words) || words).replace(BEFORE, '').replace(AFTER, '').replace(/[.!, ]+$/, '') } while (words && words !== was)
   // ("the time is wrong its 6")
   return (words || cleanRequest(text)).trim().replace(/^(?:the |her |his |their |our |my )?(\p{L}+(?: \p{L}+)?)(?:['’]s| is| are) (?:wrong|not right|incorrect|off),? (?:(?:it|that)(?:['’]s| is)|its|it should be|should be|make it) (?=\S)/iu, 'the $1 is ')
+    // ("theres a typo in her name its gloriah", and "make the time 6 instead of 5")
+    .replace(/^(?:there(?: is|['’]?s) )?(?:an? )?(?:typo|mistake|error) in (?:the |her |his |their |our |my )?(\p{L}+),? (?:(?:it|that)(?:['’]s| is)|its|it should be|should be) (?=\S)/iu, (_, what) => (/^name$/i.test(what) ? 'her name is ' : `the ${what} is `))
+    .replace(/^(?:make|change|set|put) (?=the (?:time|date|day|price|address|number|name|title) [^"“”]+ (?:instead of|not|rather than) )/iu, '').replace(/^(the (?:time|date|day|price|address|number|name|title)) (?:to |is )?([^"“”]{1,40}) (?:instead of|rather than) (?=\S)/iu, '$1 is $2 not ')
 }
 
 // ---- later and earlier ------------------------------------------------------------------------------------------------------
@@ -80,6 +83,7 @@ function laterTime(words, page) {
   if (!sign) { const [early, late] = [to(-1), to(1)]; return early && late ? told({ ask: `Earlier or later? It says ${found.text}, so that is ${early} or ${late}.` }, [as(early), as(late)]) : null }
   const next = to(sign)
   if (!next) return told({ ask: `That goes past midnight. It says ${found.text}. Say the new time, and the day if that changes too.` })
+  if (found.to && /^(?:it |the (?:party|show|event|class) )?(?:ends?|finish(?:es)?|closes?|is over) /i.test(words)) { const only = movedTime(found, by * sign, { start: false }); if (only) return { as: as(only) } }
   // ("it starts an hour later", of something that also says when it ends)
   if (found.to && /^(?:it |the (?:party|show|event|class) )?start/i.test(words)) { const only = movedTime(found, by * sign, { end: false }); if (only && only !== next) return told({ ask: `Does it still end at ${found.to}?` }, [as(only), as(next)]) }
   return { as: as(next) }
@@ -104,7 +108,7 @@ function laterDay(words, page, now) {
   if (bare && !/^later$/i.test(words) && (daysOn(page).length || timesOn(page).length)) return told({ ask: `How much ${bare.toLowerCase()}? Say it, like “an hour ${bare.toLowerCase()}” or “a week ${bare.toLowerCase()}”.` })
   const { n, unit, next, way, way2 } = DAYS.exec(words)?.groups ?? {}
   const more = /^extend/i.test(words)
-  if (!unit || (!way && !way2 && !next && !more) || (/^the$/i.test(n) && !next && !/^(?:after|before)$/i.test(way ?? ''))) return null
+  if (!unit || (!way && !way2 && !next && !more && !/^(?:move|push|shift) (?:it|this|that) (?:by )?(?:an?|one|two|three|\d+) (?:days?|weeks?)$/i.test(words)) || (/^the$/i.test(n) && !next && !/^(?:after|before)$/i.test(way ?? ''))) return null
   const found = meantOf(daysOn(page), 'day|date'), size = /^the$/i.test(n) ? 1 : countOf(n)
   if (!size) return null
   if (!found) return told({ say: 'It says no date yet. Say it, like “Saturday, June 12”.' })
@@ -112,6 +116,7 @@ function laterDay(words, page, now) {
   if (found.only) return told({ ask: `It says ${found.text}, with no date. Which day is it now?` })
   const at = dateOn(found, now)
   if (!at) return told({ ask: `It says ${found.text}. What is the new date?` })
+  if (/^(?:move|push|shift|had to move|have to move)(?: it| this| that)?(?: by)? /i.test(words) && !way && !way2 && !next) return told({ ask: `Earlier or later? It says ${line(found.text)}, so that is ${long(new Date(at.getFullYear(), at.getMonth(), at.getDate() - (/^w/i.test(unit) ? 7 : 1) * size))} or ${long(new Date(at.getFullYear(), at.getMonth(), at.getDate() + (/^w/i.test(unit) ? 7 : 1) * size))}.` })
   const said = way ?? way2 ?? (/previous/i.test(next ?? '') ? 'earlier' : 'later'), sign = both(said) || (/^back$/i.test(said) && /(?:push|postpone|delay)/i.test(words) ? 1 : /^forward$/i.test(said) && /bring/i.test(words) ? -1 : 0)
   const months = /^(?:month|year)/i.test(unit) ? size * (/^y/i.test(unit) ? 12 : 1) : 0, days = months ? 0 : size * (/^w/i.test(unit) ? 7 : 1)
   const move = (plus) => new Date(at.getFullYear(), at.getMonth(), at.getDate() + days * plus), to = (when) => `change the date to ${dayText(when, Boolean(found.year) || when.getFullYear() > now.getFullYear() + 1)}`
@@ -171,7 +176,10 @@ function nearly(page, said) {
   return [...seen].map(([text, by]) => ({ text, by })).sort((a, b) => a.by - b.by)
 }
 const HOW_SPELLED = 'How is it spelled? Say “it is spelled …”, with the whole name.'
-function spelled(words, page) {
+function spelled(words_, page) {
+  // ("g-l-o-r-i-a-h", and "Glorria with two r's")
+  const words = words_.replace(/(?<![\p{L}\p{N}-])\p{L}(?:-\p{L}){2,}(?![\p{L}\p{N}-])/gu, (all) => all.replace(/-/g, '').toLowerCase()).replace(/^((?:it|its|it's|that's|her name is|his name is) (?:spelled )?[\p{L}'’-]{3,}) with (?:an?|one|two) ["'“]?\p{L}(?:['’]?s)?["'”]?$/iu, '$1')
+  if (/^(?:her|his|their|my|our|the) (?:first |last )?name (?:has|needs|should have|is with) (?:an?|one|two|double) \p{L}(?:['’]?s)?$/iu.test(words)) return told({ ask: HOW_SPELLED })
   if (one('(?:you|u) (?:spelled|spelt|wrote|got|misspelled|mispelled) (?:her|his|their|my|our|the|your) names?(?: wrong| incorrectly)?|(?:her|his|their|my|our|the) names? (?:is|are|\'s)? ?(?:wrong|misspelled|mispelled|spelled wrong|spelt wrong|not right)|(?:it|that|its|it\'s|that\'s)(?: is)? (?:spelled|spelt) wrong|(?:wrong|bad) spelling|(?:there is|there\'s|theres) a (?:typo|spelling mistake)|typo').test(words)) return told({ ask: HOW_SPELLED })
   // ("Gloria with a y": which of its letters that is, only they know)
   const [, whose, letter] = /^(?:(?:it|that|its|it's|her name|his name|the name|[\p{L}'’-]+)(?:'s| is)? )?(?:(?:spelled|spelt) )?()with (?:an? |two )['"“]?(\p{L})s?['"”]?$/iu.exec(words) ?? []
@@ -199,7 +207,19 @@ function titled(words) {
   return !to || /\p{Lu}/u.test(to) || isRemark(to) || colorIn(to) || /^(?:the|something|another|a (?:different|new|bit)|in|on|at|\d+ ?(?:pt|px)?$)(?!\p{L})/iu.test(to) ? null : { as: `change the headline to “${to[0].toUpperCase()}${to.slice(1)}”` }
 }
 /** "Ends the 31st", "do 5:30": the day or the time by itself. */
-function bareFact(words, page, now) {
+const TEN = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+function bareFact(said_, page, now) {
+  // ("half past" is read elsewhere; "one thirty" is a time as well)
+  const words = said_.replace(new RegExp(`(?<![\\p{L}])(${TEN.join('|')}) (fifteen|thirty|forty[- ]five)(?![\\p{L}])`, 'iu'), (_, hour, late) => `${TEN.indexOf(hour.toLowerCase()) + 1}:${{ f: '15', t: '30' }[late[0].toLowerCase()] && !/^forty/i.test(late) ? { f: '15', t: '30' }[late[0].toLowerCase()] : '45'}`)
+  if (words !== said_ && timesOn(page).length) return { as: words }
+  // ("the sale starts tomorrow", of a page that only says when it ends, and the other way round)
+  const [, verb, when] = /^(?:the |our |it )?(?:sale |offer |show |it )?(starts?|begins?|opens?|ends?|closes?)(?: on)? (.{3,30})$/iu.exec(words) ?? [], fact = when ? readFacts(when, now) : null, days = fact?.day && !fact.time ? daysOn(page) : []
+  if (days.length === 1) {
+    const before = line(days[0].o.text).slice(0, wordAt(line(days[0].o.text), days[0].text)), ending = /(?:ends?|until|till|through|closes?|last day)[: ]*$/iu.test(before.trim()), starting = /(?:starts?|from|begins?|opens?)[: ]*$/iu.test(before.trim()), ends = /^(?:end|close)/i.test(verb)
+    if (ending && !ends || starting && ends) { const add = `${verb[0].toUpperCase()}${verb.slice(1).toLowerCase().replace(/s?$/, 's')} ${dateOn({ text: when }, now) ? long(dateOn({ text: when }, now)) : when}`; return told({ ask: `It says ${q(days[0].o.text)}, and I left it. Shall I add ${q(add)}?` }, [`add ${q(add)}`]) }
+  }
+  const [, fresh] = /^(?:do|go with|have it|make it)(?: on)? (.{4,40})$/iu.exec(words) ?? [], facts = fresh && !/later|earlier|before|after/i.test(fresh) ? readFacts(fresh, now) : null
+  if (facts?.day && facts.time && daysOn(page).length) return { as: `its ${fresh}` }
   const [, day] = /^(?:it )?(?:ends?|closes?|until|till|runs? (?:to|until|till)|lasts? (?:to|until|till))(?: on)? (.{3,30})$/iu.exec(words) ?? [], [, time] = /^(?:do|go with|try|say|have it at|do it at) (\d{1,2}(?:[:.]\d{2})?(?: ?[ap]\.?m)?)$/iu.exec(words) ?? []
   if (day && daysOn(page).length && readFacts(day, now)?.day) return { as: `its ${day}` }
   const [, till] = /^extend (?:it |this )?(?:to|until|till) (.{3,30})$/iu.exec(words) ?? []
@@ -213,6 +233,12 @@ function bareFact(words, page, now) {
   return time && timesOn(page).length ? { as: `it starts at ${time}` } : null
 }
 /** Another place, of a page that says where it is, where no rule knows which line it is: instead of it, or a line of its own? */
+/** "sign up at the desk", of a page that says "Call 555-0142": instead of it, or as well? */
+function anotherWay(words, page) {
+  const way = one('(?:sign up|sign in|register|book|rsvp|enroll?) (?:at|online|in person|by|with|here|there)(?!\\p{L})[\\p{L}’\' ]{0,40}').test(words) ? texts(page).filter((o) => /\d{3}[- .]\d{4}|@|(?<!\p{L})(?:rsvp|reply|call|text)(?!\p{L})/iu.test(line(o.text))) : []
+  if (way.length === 1) { const as = `${words[0].toUpperCase()}${words.slice(1)}`; return told({ ask: `Instead of ${q(way[0].text)}, or a line of its own?` }, [`change ${q(line(way[0].text))} to ${q(as)}`, `add ${q(as)}`]) }
+  return null
+}
 function elsewhere(words, page) {
   const [, place] = one(`(?:it|its|it['’]s|it is|it will be|we['’]?re|the party is|the show is)(?: is)? at (?=\\p{L})(?!(?:noon|midnight|night|day|dawn|dusk|sunset|sunrise|lunch|dinner|brunch|breakfast|risk|once|all|least|last|\\p{L}+ (?:o|time|price|the))(?!\\p{L}))(?:the |our )?([\\p{L}\\p{N}'’& ]{3,40})`).exec(words) ? [null, words.replace(/^.*? at (?:our (?=\S))?/iu, '')] : [], where = place && !isRemark(place) && !readFacts(place, new Date())?.time && !readFacts(place, new Date())?.day ? [lineOn(page, 'address')].filter(Boolean).map((o) => ({ o, text: String(o.text) })) : []
   if (where.length === 1 && texts(page).every((o) => wordAt(line(o.text), place) < 0) && !/\d/.test(place)) { const now_ = cut(line(where[0].text), 40), as = `${place[0].toUpperCase()}${place.slice(1)}`; return told({ ask: `Instead of ${q(now_)}, or a line of its own?` }, [`change ${q(line(where[0].text))} to ${q(as)}`, `add ${q(as)}`]) }
@@ -221,6 +247,11 @@ function elsewhere(words, page) {
 /** Words as the page writes them. */
 const asOn = (page, said) => texts(page).map((o) => { const at = wordAt(line(o.text), said); return at < 0 ? null : line(o.text).slice(at).slice(0, said.length) }).find(Boolean) ?? said
 function notThis(words, page, alone) {
+  const { was: old, be, say, no } = one("(?:the word )?[\"“']?(?<was>[\\p{L}\\p{N}'’-]+)[\"”']? (?:should be|should say|has to be|needs to be|must be) [\"“']?(?<be>[\\p{L}\\p{N}'’-]+)[\"”']?|(?:say|write|put) [\"“']?(?<say>[\\p{L}\\p{N}'’ -]{2,40}?)[\"”']?,? (?:and )?(?:not|instead of) [\"“']?(?<no>[\\p{L}\\p{N}'’ -]{2,40})[\"”']?").exec(words)?.groups ?? {}, off = old ?? no, right = be ?? say
+  if (off && !/^(?:it|this|that|they|these|those|everything|all|title|headline|date|day|time|address|place|name|price|page|background|size|font|text|words|letters)$/iu.test(off) && !colorIn(right) && !isRemark(right) && !/^(?:bigger|larger|smaller|bold|italic|first|last|higher|lower|centered|gone|there|here|on|in|at)(?!\p{L})/iu.test(right)) {
+    const at = texts(page).map((o) => wordAt(line(o.text), off)).findIndex((index) => index >= 0), as = at < 0 ? null : line(texts(page)[at].text).slice(wordAt(line(texts(page)[at].text), off)).slice(0, off.length)
+    if (as) return { as: `change “${as}” to “${writtenLike(as, right)}”` }
+  }
   const { to, from } = one(`${SO}(?<to>[^"“”]{1,60}?),? (?:and )?not (?:at |on |in |for )?(?<from>[^"“”]{1,60})`).exec(words)?.groups ?? {}
   const [, there] = one(`(?:it|its|it['’]s|that['’]s) (?:is )?(?:at )?(\\p{L}[\\p{L}\\p{N}'’ ]{4,50})`).exec(words) ?? []
   if (!to && alone && there?.includes(' ') && texts(page).some((o) => wordAt(line(o.text), there) >= 0)) return told({ say: `It says ${q(asOn(page, there))} already.` })
@@ -231,17 +262,21 @@ function notThis(words, page, alone) {
     const name = NAMEABLE.test(to) && nearly(page, from).find(({ by }) => by === 0)?.text, street = !name && /^\d+ \p{L}/u.test(from) && /^\d+ \p{L}/u.test(to) && !/\p{Lu}/u.test(to) && !readFacts(from)?.time && !readFacts(from)?.day ? line(was[0].text).slice(wordAt(line(was[0].text), from)).slice(0, from.length) : null
     return name && apart(letters(name), letters(to)) < 4 ? { as: `change “${name}” to “${writtenLike(name, to)}”` } : street ? { as: `change “${street}” to “${writtenLike(street, to)}”` } : null
   }
-  const [now] = alone ? has(to) : []
-  return now ? told({ say: `It says ${q(line(now.text).slice(wordAt(line(now.text), to)).slice(0, to.length))} already.` }) : null
+  const [now] = alone ? [has(to), has(to.replace(/(\d)(?:st|nd|rd|th)(?!\p{L})/giu, '$1'))].flat() : []
+  return now ? told({ say: `It says ${q(asOn(page, has(to).length ? to : to.replace(/(\d)(?:st|nd|rd|th)(?!\p{L})/giu, '$1')))} already.` }) : null
 }
 const STREET = '\\d{1,5}[a-z]? (?:\\p{L}[\\p{L}\'’.-]*(?: |$)){1,4}'
 /** "The house number is 481", "481 larch street", "418 not 481": the number of the street the page says. */
 function doorNumber(words, page, alone) {
   const [, n = null] = one("(?:the |our |my )?(?:house |street |door |building )?number(?:['’]s| is| should be) (\\d{1,5}[a-z]?)").exec(words) ?? []
-  const [, m = null, street = null] = one(`(?:${SO})(\\d{1,5}[a-z]?) (\\p{L}[\\p{L}'’.-]*(?: \\p{L}[\\p{L}'’.-]*){1,3})`).exec(words) ?? [], number = n ?? m
+  const [, m = null, street = null] = one(`(?:${SO}|address is |our address is )(\\d{1,5}[a-z]?) (\\p{L}[\\p{L}'’.-]*(?: [\\p{L}\\p{N}][\\p{L}\\p{N}'’.-]*){1,4})`).exec(words) ?? [], number = n ?? m
   if (!number) return null
   const here = texts(page).flatMap((o) => [...line(o.text).matchAll(new RegExp(`(?<!\\p{L}|\\d)(\\d{1,5}[a-z]?) (\\p{Lu}[\\p{L}'’.-]*(?: \\p{Lu}[\\p{L}'’.-]*)+)`, 'gu'))].map(([all, is, name]) => ({ all, is, name })))
-  const fits = street ? here.filter(({ name }) => same(name) === same(street)) : here
+  const short = (name) => same(name).replace(/ street$/, ' st').replace(/ road$/, ' rd').replace(/ avenue$/, ' ave').replace(/ lane$/, ' ln').replace(/ drive$/, ' dr')
+  // ("418 larch street apt 2")
+  const longer = street ? here.find(({ is, name }) => is === number && same(street).startsWith(`${same(name)} `)) : null
+  if (longer) return { as: `change “${longer.all}” to “${longer.all}, ${street.slice(longer.name.length).trim().replace(/^\p{Ll}/u, (letter) => letter.toUpperCase())}”` }
+  const fits = street ? here.filter(({ name }) => same(name) === same(street) || short(name) === short(street)) : here
   if (fits.length !== 1) return null
   // (what this page says already, another size of it may not: act.mjs looks at them all)
   if (fits[0].is === number && !alone) return null
@@ -270,10 +305,12 @@ const sums = (page) => texts(page).flatMap((o) => [...String(o.text).matchAll(SU
 const EACH = '(?: (?:now|each|a piece|a person|per person|a head|pp|per head|a ticket|at the door|a class|off))*'
 /** "Tickets are 15", "$25 a person not 20", "30% off not 40", "coats 50% off": another number where the page has one of its kind, with the sign it had. */
 function sum(words, page) {
+  const [, coins] = one(`${SO}(\\d{1,4}) (?:dollars|bucks)${EACH}`).exec(words) ?? [], [had] = sums(page)
+  if (coins && had && sums(page).length === 1 && /^\$/.test(had.text)) return had.text.replace(/[^\d.]/g, '') === coins ? told({ say: `It says ${q(had.text)} already.` }) : { as: `change “${had.text}” to “$${coins}”` }
   const { to, from } = one(`${SO}(?<to>[$€£]? ?\\d{1,4}(?:[.,]\\d{2})?%?)${EACH},? (?:and )?not (?:[$€£] ?)?(?<from>\\d{1,4}(?:[.,]\\d{2})?)%?${EACH}`).exec(words)?.groups ?? {}, digits = (said) => said.replace(/[^\d.,]/g, '')
   const put = (was, number) => ({ as: `change “${was}” to “${was.replace(/\d[\d.,]*/, number)}”` }), money = sums(page), shares = texts(page).flatMap((o) => [...line(o.text).matchAll(/(?<!\d)\d{1,3} ?%/g)].map(([text]) => ({ o, text })))
   if (to) { const hits = [...new Set([...money, ...shares].map(({ text }) => text).filter((text) => digits(text) === from))]; return hits.length === 1 ? put(hits[0], digits(to)) : null }
-  const { price } = one(`(?:the )?(?:tickets?|entry|entrance|admission|price|cost|fee|ticket price)(?:['’]?s| is| are| costs?|:| to| should be| now)* (?<price>[$€£]? ?\\d{1,4}(?:[.,]\\d{2})?)(?: (?:dollars|bucks|euros?|pounds))?${EACH}`).exec(words)?.groups ?? {}
+  const { price } = one(`(?:(?:change|make|set|put) )?(?:the )?(?:tickets?|entry|entrance|admission|price|cost|fee|ticket price)(?:['’]?s| is| are| costs?|:| to| should be| now)* (?<price>[$€£]? ?\\d{1,4}(?:[.,]\\d{2})?)(?: (?:dollars|bucks|euros?|pounds))?${EACH}`).exec(words)?.groups ?? {}
   if (price) { const all = [...new Set(money.map(({ text }) => text))]; return all.length === 1 ? put(all[0], digits(price)) : all.length ? told({ ask: `It says ${all.slice(0, 3).join(' and ')}. Which of them is ${price} now?` }) : told({ ask: `It says no price. Is that ${/^\d/.test(price) ? `$${price}` : price}?` }, [`add “Tickets ${/^\d/.test(price) ? `$${price}` : price}”`]) }
   const { what, share } = /^(?:the )?(?<what>\p{L}[\p{L} ]{1,30}?)(?: (?:is|are|now|at))* (?<share>\d{1,2}) ?%(?: off)?$/iu.exec(words)?.groups ?? {}, its = what ? shares.filter(({ o }) => wordAt(line(o.text), what) >= 0) : []
   if (its.length === 1) return digits(its[0].text) === share ? told({ say: `It says ${its[0].text} already.` }) : put(its[0].text, share)
@@ -296,7 +333,13 @@ function lineOn(page, said) {
   if (meant?.o) return meant.o
   if (piece && own.length) return null
   const found = thingsSaid(page, thing)
-  return found.length === 1 && kindOf(found[0]) === 'words' ? found[0] : null
+  if (found.length === 1) return kindOf(found[0]) === 'words' ? found[0] : null
+  const bare = said.replace(/^(?:the|our|my|his|her|their) /iu, ''), all = texts(page)
+  if (/^(?:first|last|top|bottom)(?: line)?$/i.test(bare)) { const down = [...all].sort((a, b) => (a.y ?? a.yPos) - (b.y ?? b.yPos)); return down.at(/^(?:first|top)/i.test(bare) ? 0 : -1) }
+  // ("the birthday line", and "Nora" where one line says it large and another is her e-mail address)
+  if (PART.test(bare)) return lineOn(page, bare.replace(PART, ''))
+  const hits = all.filter((o) => wordAt(line(o.text), bare) >= 0).sort((a, b) => Number(b.fontSize) - Number(a.fontSize))
+  return hits.length === 1 || (hits.length > 1 && Number(hits[0].fontSize) > Number(hits[1].fontSize) * 1.6) ? hits[0] : null
 }
 const PIECE = [['day', /^(?:date|day)$/i], ['time', /^(?:time|start(?:ing)? time|hours?)$/i], ['place', /^(?:address|place|location|venue)$/i], ['phone', /^(?:phone(?: number)?|number|telephone(?: number)?|tel)$/i], ['email', /^e-?mail(?: address)?$/i], ['website', /^(?:website|web address|site|url)$/i]]
 function order(words, page) {
@@ -315,13 +358,15 @@ function order(words, page) {
 
 // ---- larger, smaller, gone --------------------------------------------------------------------------------------------------
 const SIZE = '(?<size>(?:(?:a (?:little|bit|lot|tad)|much|way|slightly|even) )?(?:bigger|larger|smaller))'
-const SHORT_SIZE = [one(`(?:make )?${SIZE} (?<thing>${THING})`), one(`(?:make |have |get )?(?<thing>${THING}) (?:to be |be |should be |needs? to be |has to be |must be |written |printed )?${SIZE}`)]
+const SHORT_SIZE = [one(`(?:make )?${SIZE} (?:(?:letters|words|text|font|type) (?:for|on|in) )?(?<thing>${THING})`), one(`(?:make |have |get )?(?<thing>${THING}) (?:to be |be |should be |needs? to be |has to be |must be |written |printed )?${SIZE}`)]
 function sized(words, page) {
   const { size, thing } = SHORT_SIZE.map((how) => how.exec(words)?.groups).find(Boolean) ?? {}, [, up, more] = one(`(enlarge|shrink|increase|decrease|reduce) (?:the size of |the font of )?(${THING})(?: size)?`).exec(words) ?? [], said = thing ?? more
   if (!said || /^(?:it|this|that|them|these|those|everything|(?:all )?(?:the )?(?:words|text|letters)|the (?:page|design|flyer|poster|invitation|card))$/iu.test(said)) return null
   const pair = said.split(/ and /i), notes = pair.length === 2 ? pair.map((one_) => lineOn(page, one_)) : []
   if (notes.length && notes.every(Boolean) && notes[0] !== notes[1]) return { does: { id: 'textSize', input: { by: /small/i.test(size ?? '') || /^(?:shrink|de|re)/i.test(up ?? '') ? 'smaller' : 'bigger', much: 'some' }, ids: notes.map((one_) => one_.id) } }
   const o = lineOn(page, said), bare = said.replace(/^(?:the|our|my|his|her|their) /iu, '')
+  // (the rows know "the date"; a line by its words is named here)
+  if (o && !(thingsSaid(page, `the ${bare}`).length === 1 && thingsSaid(page, `the ${bare}`)[0] === o)) return { does: { id: 'textSize', input: { by: /small/i.test(size ?? '') || /^(?:shrink|de|re)/i.test(up ?? '') ? 'smaller' : 'bigger', much: 'some' }, ids: [o.id] } }
   return o ? { as: `make the ${bare} ${size ?? (/^(?:enlarge|increase)$/i.test(up) ? 'bigger' : 'smaller')}` } : null
 }
 const OUT = one("(?:(?:remove|delete|erase|take (?:out|off|down|away)|get rid of|drop|cut|lose|leave (?:out|off)|hide|skip|omit) (?<thing>.{2,60}?)|(?:no|without|minus) (?<none>.{2,30}?)|(?:don['’]?t|do not|no need to) (?:show|say|print|mention|put|include|need|want) (?<not>.{2,60}?)|(?:(?:i|we) )?(?:don['’]?t|do not) (?:need|want) (?<need>.{2,60}?)|take (?<take>.{2,60}?) (?:out|off|away))(?: (?:on it|on there|from it|off it|from the \\p{L}+|at all|anymore|any more))?")
@@ -339,6 +384,7 @@ function gone(words, page) {
     return groups.thing || groups.take ? null : { as: `take out the ${bare.toLowerCase()}` }
   }
   if (/^(?:price|cost)$/i.test(bare)) return texts(page).some((o) => /[$€£] ?\d/.test(wordsOf(o))) ? (groups.thing ? null : { as: 'take out the price' }) : told({ say: `There is no ${bare.toLowerCase()} on it.` })
+  if (/^(?:first|last|top|bottom) line$/i.test(said) && lineOn(page, said)) return { does: { id: 'remove', input: {}, ids: [lineOn(page, said).id], named: true } }
   if (groups.none && /^(?:drawings?|pictures?|photos?|illustrations?)$/i.test(bare) && thingsSaid(page, `the ${bare}`).length === 1) return { as: `take out the ${bare.toLowerCase()}` }
   if (groups.none) return null // ("no kids" is something to print, or not: nobody knows)
   // the sentence of a line that says it, when the line says more
@@ -371,19 +417,22 @@ function colored(words, page, { selected, last }) {
 }
 
 // ---- what they think of it --------------------------------------------------------------------------------------------------
-const FACTS = '(?<what>date|day|time|address|place|location|name|title|headline|price|phone number|number|email|website)'
-const WRONG = [one(`(?:the |her |his |their |our |my )?${FACTS}(?:['’]?s| is| are| looks?)? (?:wrong|not right|incorrect|off|not correct)`), one(`(?:that|thats|that['’]s|its|it['’]s|this)(?: is|['’]s)? (?:the )?(?:wrong|not the right|not our|not my) ${FACTS}`), one(`(?:wrong|incorrect) ${FACTS}`)]
+const FACTS = '(?<what>date|day|time|address|place|location|(?:first |last )?name|title|headline|price|phone number|number|email|website)'
+const WRONG = [one(`(?:the |her |his |their |our |my )?${FACTS}(?:['’]?s| is| are| looks?)? (?:wrong|not right|incorrect|off|not correct)|(?:the |her |his |their |our |my )?(?<what2>date|time|address|name|title|headline|phone number|number|email|website) has (?:a|an) (?:typo|mistake|error)`), one(`(?:that|thats|that['’]s|its|it['’]s|this)(?: is|['’]s)? (?:the )?(?:wrong|not the right|not our|not my) ${FACTS}`), one(`(?:wrong|incorrect) ${FACTS}`)]
 const ASKS = { date: 'What is the right date?', day: 'What is the right date?', time: 'What is the right time?', address: 'What is the right address?', place: 'Where is it?', location: 'Where is it?', price: 'What is the right price? Say it with what it is for, like “tickets are $12”.', title: 'What should the title say? Say “the title should say …”.', headline: 'What should the headline say? Say “the headline should say …”.', name: HOW_SPELLED }
 const PLEASED = one("(?:(?:i |we )?(?:really )?(?:love|like) (?:it|this|that)(?: a lot| so much)?|(?:it |this |that )?looks? (?:good|great|nice|lovely|amazing|perfect|awesome)(?: to me)?|(?:its |it's |that's |thats |this is )?(?:perfect|great|good|nice|lovely|beautiful|awesome|amazing|wonderful|cool|fine|ok|okay|super)(?: now| job| work)?|thanks?(?: you)?(?: so much| a lot)?|thx|ty|well done|good job|nice job|wow|yay|that works|works for me|all good|done)[ !.]*")
 const NOT_PLEASED = one("(?:(?:i |we )?(?:don['’]?t|do not|didn['’]?t) (?:really )?(?:like|love) (?:it|this|that)(?: at all| much)?|(?:i |we )?hate (?:it|this|that)|(?:its |it's |that's |thats |this is |it is |that is )?(?:ugly|boring|bad|awful|terrible|horrible|meh|not (?:good|great|nice|it)|not what i (?:want|wanted|meant|asked for))|(?:this|it) (?:sucks|is bad))")
 const JUST_WRONG = one("(?:(?:its|it's|it is|that's|thats|that is|this is|something is|somethings|something's) )?(?:wrong|not right|incorrect|not correct|off)")
+const LEAVE = one("(?:no,? )?(?:never ?mind|nvm|forget it|forget about it|leave it(?: (?:as it is|like that|alone))?|it['’]?s (?:fine|ok|okay|good)(?: (?:as it is|like that|now))?|its (?:fine|ok|okay|good)|don['’]?t change (?:it|anything))")
 const UNSURE = one("(?:idk|i don['’]?t know|not sure(?: yet)?|dunno|let me think|wait|hold on)")
 const COLOR_GONE = one("(?:i |we )?(?:don['’]?t|do not) (?:really )?(?:like|love|want) (?:the |that |this )?(?<color>[\\p{L} ]{3,20}?)(?: colou?r)?|(?:less|no|not so) (?<color2>[\\p{L}]{3,12})")
 function thought(whole, words, page) {
-  const { what } = WRONG.map((how) => how.exec(words)?.groups).find(Boolean) ?? {}
+  const { what: said, what2 } = WRONG.map((how) => how.exec(words)?.groups).find(Boolean) ?? {}, what = (said ?? what2)?.replace(/^(?:first|last) /i, '')
   if (what) return told({ ask: ASKS[what.toLowerCase()] ?? `What is the right ${what.toLowerCase()}?` })
   const { what: which } = one(`(?:change|fix|correct|update|edit) (?:the |her |his |their |our |my )?${FACTS}`).exec(words)?.groups ?? {}, thing = which?.toLowerCase()
   if (thing) return told({ ask: /^name$/.test(thing) ? 'What should the name be?' : /^(?:title|headline|price)$/.test(thing) ? ASKS[thing].replace('is the right price', 'should the price be') : `What should the ${thing} be?` })
+  if (LEAVE.test(whole) || LEAVE.test(words)) return told({ say: 'All right. Nothing changed.' })
+  if (/^(?:start (?:over|again)|(?:delete|remove|clear) (?:everything|it all|all of it))$/i.test(words)) return told({ ask: 'Other designs, or none at all? Say “another look” for new ones, or “delete the page”.' })
   if (UNSURE.test(whole)) return told({ say: 'No hurry. Nothing changed.' })
   if (PLEASED.test(whole) || PLEASED.test(words)) return told({ say: 'Good. Say “download it” or “send me a link” when you want to hand it out.' })
   if (NOT_PLEASED.test(words)) return told({ ask: 'What would you change: the words, the colors or the drawing? “Another look” makes new ones.' })
@@ -395,20 +444,26 @@ function thought(whole, words, page) {
   return null
 }
 
+const SHORT_LINE = one("no (?!drawing|picture|photo|wait|thanks|thank|problem|idea|need|worries|way|not|its|it|more|changes?|date|time|address|phone|colou?rs?|title|background|text|words)[\\p{L} ]{3,30}|(?:bring|wear) (?!it|this|that|them|the (?:date|time|title|address|price|name|drawing))[\\p{L}'’ ]{3,40}|[\\p{L}'’ ]{3,30} (?:welcome|needed|required|included|not included|only)|(?:kids|children|under \\d+s?|students|seniors|members) (?:are |get in |go )?free|(?:its |it['’]s |it is )?(?:sold out|cancell?ed|postponed)")
 /** What a sentence corrects on a page, read the way people type it. Null when it is none of these. */
 export function heard(text, { page = null, pages = [], now = new Date(), selected = null, last = [] } = {}) {
   if (!page || !texts(page).length || (selected && !selected.page)) return null
   const whole = cleanRequest(typed(text)) || String(text ?? '').trim(), words = bareOf(text), wish = words.replace(WISH, '').trim() || words
   if (!whole || whole.length > 160) return null
+  if (/^(?:change|turn|switch|make) (?:it|that|this) back(?: (?:how|to how|the way|to the way|to what) it was(?: before)?)?$/i.test(words)) return { as: 'undo' }
   const own = !selected || selected.kind === 'page', alone = setOf(pages, page).length < 2
   for (const said of [...new Set([words, wish])]) {
     const found = laterTime(said, page) ?? laterDay(said, page, now) ?? shortClock(said, page) ?? spelled(said, page) ?? doorNumber(said, page, alone) ?? free(said, page) ?? sum(said, page) ?? titled(said) ?? bareFact(said, page, now)
-      ?? (own ? order(said, page) ?? sized(said, page) ?? gone(said, page) : null) ?? colored(said, page, { selected, last }) ?? notThis(said, page, alone) ?? (own ? thought(whole, said, page) : null)
+      ?? (own ? order(said, page) ?? sized(said, page) ?? gone(said, page) ?? anotherWay(said, page) : null) ?? colored(said, page, { selected, last }) ?? notThis(said, page, alone) ?? (own ? thought(whole, said, page) : null)
     if (found) return found
   }
   // the same sentence without what stood around it
   const not = / not /i.test(words) && !new RegExp(`^${SO}`, 'iu').exec(words)?.[0] ? `it's ${words}` : null
   // ("text Sam instead" is said without a number, and is no line to add)
+  // ("no kids", "kids welcome", "sold out": may be a line to print, and may be about something else)
+  if (own && SHORT_LINE.test(words) && words.split(' ').length < 6 && !/^(?:add|make|put|write|say|change|show|move|is|are|do|does|can|what|why|how)(?!\p{L})/iu.test(words) && !texts(page).some((o) => wordAt(line(o.text), words) >= 0)) { const as = `${words[0].toUpperCase()}${words.slice(1)}`.replace(/^(?:It['’]?s|It is) (\p{L})/u, (_, letter) => letter.toUpperCase()), out = /^no (.+)$/i.exec(words)?.[1], there = out ? lineOn(page, out) : null
+    if (there) return told({ ask: `Take out ${q(there.text)}, or add ${q(as)}?` }, [`take out “${cut(there.text, 60)}”`, `add ${q(as)}`])
+    return told({ ask: `Shall I add ${q(as)}?` }, [`add ${q(as)}`]) }
   const other = own ? elsewhere(wish, page) : null
   if (other) return { again: wish, adds: other }
   const opened = /^(?:oh|wait|sorry|oops|um+|hmm+|hey|well|so|btw)(?!\p{L})| (?:wrong|not right|incorrect),? (?:it|that|should|make)/iu.test(whole)
@@ -417,7 +472,7 @@ export function heard(text, { page = null, pages = [], now = new Date(), selecte
 
 // ---- slips of typing --------------------------------------------------------------------------------------------------------
 const KNOWN = 'make change move take remove delete bigger smaller larger darker lighter bolder warmer background headline title address number phone price later earlier hour week month date time first last before after spelled should instead pink yellow orange purple green white black brown color colors font drawing picture everything bottom middle center entry free without'.split(' ')
-const NEAR = new Set('take make name same date data late rate gate game time tune line lime fine mine wine dine more move love live like lake cake bake hate head read lead free tree three there where here hear year week weak meet meat last fast past cast list lost first fist price prince pride white write while title tile table later water letter latter better number member phone phones place plane house horse hours month mouth green greet black block brown crown front font fonts found colour colours should shoulder'.split(' '))
+const NEAR = new Set('take make name same date data late rate gate game time tune line lime fine mine wine dine more move love live like lake cake bake hate head read lead free tree three there where here hear year week weak meet meat last fast past cast back lack pack track list lost first fist price prince pride white write while title tile table later water letter latter better number member phone phones place plane house horse hours month mouth green greet black block brown crown front font fonts found colour colours should shoulder'.split(' '))
 // the short ones that are no word of their own, so they are read right at once
 const SLIPS = { teh: 'the', hte: 'the', tke: 'take', taek: 'take', tkae: 'take', mkae: 'make', amke: 'make', maek: 'make', adn: 'and', nad: 'and', tiem: 'time', tmie: 'time', titel: 'title', tilte: 'title', tittle: 'title', adress: 'address', adres: 'address', addres: 'address', fisrt: 'first', frist: 'first', waht: 'what', thsi: 'this', ti: 'it', ot: 'to', dtae: 'date', daet: 'date', biger: 'bigger', smaler: 'smaller', colr: 'color' }
 const DAYS_TYPED = new RegExp(`(?<![\\p{L}\\p{N}@./-])(?:(?:${MONTHS.map((name) => `${name}|${name.slice(0, 3)}|${name.slice(0, 4)}`).join('|')})(?=\\.? \\d)|(?:${WEEKDAYS.join('|')})s?(?![\\p{L}\\p{N}@-]))`, 'giu')

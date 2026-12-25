@@ -368,7 +368,10 @@ test('what is said while the three wait is done on all three, by a guest too, an
   assert.match(odd.reply, /^I did not understand that, so nothing changed\./)
   assert.ok(odd.keep && w.items().length === 3)
   // what another part of Slatebox answers is not taken from it
-  for (const ask of ['import from Canva', 'how do I share this?', 'make a retro for the team']) { assert.equal(await w.ask(ask), null, ask); assert.equal(w.items().length, 3, ask) }
+  for (const ask of ['import from Canva', 'how do I share this?']) { assert.equal(await w.ask(ask), null, ask); assert.equal(w.items().length, 3, ask) }
+  // ... but nothing else is started over them
+  assert.match((await w.ask('make a retro for the team')).reply, /^One thing at a time, so nothing changed\. The three still wait: say “you choose”/)
+  assert.equal(w.items().length, 3)
   const kept = w.says()[1], { reply } = await w.talk.pick(w.items()[1].key), now = readPages(w.nodes())[0]
   assert.equal(reply, 'Done, and on your slate. Say what else to change.')
   assert.equal(now.parts.filter(wordsOf).map((o) => flat(o.text)).join(' | '), kept)

@@ -38,6 +38,20 @@ test('there are enough of them, and a third or more change nothing or ask', () =
   assert.ok(changing + still >= 120 && still * 3 >= changing + still, `${changing} change, ${still} do not`)
 })
 
+test('what a question offers to say does what it says, and is not asked about again', async () => {
+  let offers = 0
+  for (const [which, rows] of Object.entries(TYPED)) for (const [said, reply] of rows) {
+    const list = /You can say: (.+)\.$/.exec(reply ?? '')?.[1]
+    for (const one of list?.split(/, or (?=change|add|make|take|it starts)/) ?? []) {
+      const w = opened(which), was = structuredClone(w.nodes()), out = await w.ask(one, ['design-page'])
+      offers += 1
+      assert.ok(out?.reply && !/You can say:/.test(out.reply), `${said} → ${one} → ${out?.reply}`)
+      if (w.state().choice) await w.ask('do it')
+      if (!/as big as this page/.test(out.reply)) assert.notEqual(effectOf(was, w.nodes()), '', `${said} → ${one} → ${out.reply}`)
+    }
+  }
+  assert.ok(offers > 40, String(offers))
+})
 test('"a bit more", right after a line was made bigger, is that line again; without one it is nothing', async () => {
   const w = opened('pottery'), size = () => optionsOf(w.nodes()).find(({ id }) => id === 'design-page-w4').fontSize
   assert.equal(await w.ask('a bit more', ['design-page']), null)
