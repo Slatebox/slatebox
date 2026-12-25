@@ -1,7 +1,7 @@
 // A team deletion whose answer the page could not hear (components/teams/delete-team.mjs): the page claims neither that the
 // team is gone nor that it is still there. A load signed in as the person who deleted it asks which teams they are in
 // (teams.mine: only teams that still exist) and says what is true (Main.jsx). The server may still be deleting it (it goes
-// on when the connection drops, and the team goes last), so a team still listed is being deleted, and asked about again every few seconds,
+// on when the connection drops, and the team goes last), so a team still listed may be being deleted, and is asked about again every few seconds,
 // and after a minute only what is known is said. What the tab keeps is which team and whose, never an answer.
 const KEY = 'slatebox.deletingTeam'
 export const ASK_EVERY_MS = 3000
