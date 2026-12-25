@@ -50,7 +50,7 @@ export default function AddFromLibraryDialog({ open, projectId, folderId = null,
     setError('')
     try {
       const made = await projectsApi.addLibraryItem({ projectId, ...(folderId && folderId !== projectId && { folderId }), itemId: item.id })
-      onAdded?.({ ...made, words: addedWords({ name: made.name, projectName: placeName, kind: made.kind }) })
+      onAdded?.({ ...made, words: [addedWords({ name: made.name, projectName: placeName, kind: made.kind }), ...(made.warnings || [])].join(' ') })
     } catch (e) {
       setError(projectErrorWords(e))
     } finally {

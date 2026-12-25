@@ -49,7 +49,7 @@ import { checkAllowance, countUse, spendAllowance } from './uses.mjs'
 import { createLibraryPackages } from './package-import.mjs'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
 import { copyDocument } from '../actions/slate-copy.mjs'
-import { contentForCopy } from '../common/copy-for-reader.mjs'
+import { COPY_LEFT_OUT, contentForCopy } from '../common/copy-for-reader.mjs'
 import { contentForReader } from './content-for-reader.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { componentPlacing, componentSet } from '../../imports/api/common/component-add.mjs'
@@ -219,10 +219,16 @@ export function createLibraryCore(deps) {
     const refusal = principal?.userId ? sharingRefusal({ user: await loadUser(principal.userId), kind }) : null
     if (refusal) throw fail(refusal.status, refusal.code, refusal.message)
   }
-  // What is published to be copied is copied whole: a teacher elsewhere needs its answers. A student account's copy is what a
-  // reader of it is given (common/copy-for-reader.mjs), and a course, whose answers stand beside its slates, is not copied.
+  // What is published to be copied is copied whole by a person with an account of their own: a teacher elsewhere needs its
+  // answers. A student account, a guest and a caller without an account copy what a reader of it is given
+  // (common/copy-for-reader.mjs), and are told so; a course, whose answers stand beside its slates, they don't copy.
   const isStudent = async (principal) => Boolean(principal?.userId) && isStudentAccount(await loadUser(principal.userId))
-  const contentCopiedBy = async (principal, content) => (content?.slate && (await isStudent(principal)) ? contentForCopy(content) : content)
+  const copiesWhole = async (principal) => {
+    const user = principal?.userId && principal.kind !== 'guest' ? await loadUser(principal.userId) : null
+    return Boolean(user) && !user.isAnonymous && !isStudentAccount(user)
+  }
+  const contentCopiedBy = async (principal, content) => (content?.slate && !(await copiesWhole(principal)) ? contentForCopy(content) : content)
+  const leftOutOf = (content, version) => (content !== version.content && { warnings: [COPY_LEFT_OUT] })
   async function agentsGate(principal, slate) {
     if (principal?.kind === 'agent' && slate?._id && (await agentsPaused(slate._id)))
       throw fail(423, 'agents_paused', 'People on this slate paused its agents. Ask one of them to resume agents, then retry.')
@@ -642,7 +648,7 @@ export function createLibraryCore(deps) {
       if (SLATE_KINDS.has(item.kind) && content.deck)
         await copyPresentation({ ...content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
       await bump(item, 'copies', principal)
-      return { shareId: made.shareId, url: canvasUrl(made.shareId), title: name, revision: made.revision, itemId: item._id, version: version.n }
+      return { shareId: made.shareId, url: canvasUrl(made.shareId), title: name, revision: made.revision, itemId: item._id, version: version.n, ...leftOutOf(content, version) }
     }
     const workshop = validateWorkshop({ ...structuredClone(version.content.workshop), title: named(boardTitle(item, version), input.topic) })
     if (!input.targetShareId) {
@@ -734,7 +740,7 @@ export function createLibraryCore(deps) {
     if (item.kind === 'presentation' && content.deck)
       await copyPresentation({ ...content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
     await bump(item, item.kind === 'component' ? 'adds' : 'copies', principal)
-    return { shareId: made.shareId, revision: made.revision, ...answer }
+    return { shareId: made.shareId, revision: made.revision, ...answer, ...(item.kind !== 'component' && leftOutOf(content, version)) }
   }
 
   // Using a recipe: a draft in one of the person's projects, from the item's spec, that waits for their own

@@ -21,6 +21,7 @@ const createMeteorExec = (given) => createExecSystem({
   collections: { runs: memoryCollection(), confirmations: memoryCollection(), locks: memoryCollection() },
 })
 meteor.mock('server/exec/meteor', { createMeteorExec, ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
+import { tellOfCopy } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 await import('../web/app/server/attestations/meteor.js')
 await meteor.startup()
 await import('../web/app/server/permissions.js')
@@ -207,7 +208,7 @@ test('a board keeps what it has to show besides the notes left out', () => {
 
 async function library() {
   const rows = [], slates = { findOne: async ({ shareId }) => rows.find((row) => row.shareId === shareId) ?? null }
-  const users = { tess: { name: 'Tess', orgId: 'A' }, kid: { name: 'Kid', orgId: 'A', classroom: { student: true } } }
+  const users = { tess: { name: 'Tess', orgId: 'A' }, gus: { isAnonymous: true }, kid: { name: 'Kid', orgId: 'A', classroom: { student: true } } }
   const lib = makeLibrary({ slates, users, seed: false, saveCore: { create: async ({ row }) => { rows.push(row); return { created: true, revision: 1 } } }, courses: () => ({ preview: async () => ({ shareId: null }), start: async () => ({ shareId: 'course-copy', projectId: 'p', name: 'Course' }) }) })
   const item = async (id, kind, content) => {
     await lib.items.insertOne({ _id: id, kind, origin: 'builtin', status: 'published', slug: id, title: id, summary: 'x', authorName: 'Slatebox', license: 'CC-BY-4.0', versionCount: 1, publishedVersion: 1, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, provenance: {} })
@@ -263,6 +264,38 @@ test('a student account copies whatever holds no answer exactly as everybody doe
     assert.deepEqual(mine.content ?? mine, theirs.content ?? theirs, id)
     if (content.slate) assert.equal(contentForCopy(content), content, id)
   }
+})
+
+test('a guest, a student and whoever has no account copy a library item as a reader sees it, and are told; everybody else whole', async () => {
+  const { lib, rows, tess, kid } = await library()
+  const gus = person('gus', 'guest'), token = { ...person('gus'), kind: 'agent' }, placement = { projectId: 'drive', orgId: 'A' }
+  const fork = (who) => lib.library.fork(who, { itemId: 'quiz' }), add = (who) => lib.library.addToProject(who, { itemId: 'quiz' }, { placement })
+  // (by the caller's kind, and by the account's own record whatever the caller says it is)
+  for (const [name, who, whole] of [['teacher', tess, true], ['student', kid, false], ['guest', gus, false], ['a guest session, whatever its account', person('tess', 'guest'), false], ['a guest account by a token', token, false]]) for (const copy of [fork, add]) {
+    const made = await copy(who), at = `${name}, ${copy === fork ? 'library.fork' : 'projects.items.add'}`
+    assert.deepEqual([rows.at(-1).userId, rows.at(-1).nodes.length, tells([rows.at(-1), lib.decks.at(-1).deck])], [who.userId, whole ? 4 : 2, whole], at)
+    assert.deepEqual(made.warnings, whole ? undefined : [COPY_LEFT_OUT], at)
+  }
+  // without an account there is nobody to own a copy: nothing is made, by either
+  const before = [rows.length, lib.decks.length]
+  for (const who of [person(null), person(null, 'guest'), { kind: 'visitor', userId: null, scopes: [] }]) for (const copy of [fork, add]) await assert.rejects(copy(who), { status: 404 })
+  // and the app's own door to a project takes no guest at all
+  for (const [who, code] of [[person('gus', 'guest'), 'registration_required'], [null, undefined]])
+    await assert.rejects(registry.run(who, 'projects.items.add', { projectId: 'drive', itemId: 'quiz' }, { inPage: true }), (error) => [401, 403].includes(error.status) && (!code || error.code === code))
+  assert.deepEqual([rows.length, lib.decks.length], before)
+  // nothing hidden, nothing said
+  await lib.add('open', 'slate', { kind: 'slate', slate: { options: { name: 'Plan' }, nodes: nodes() } })
+  for (const who of [tess, kid, gus]) { const made = await lib.library.fork(who, { itemId: 'open' }); assert.deepEqual([rows.at(-1).nodes.length, made.warnings], [4, undefined]) }
+})
+
+test('each place that makes a library copy shows what was left out of it', () => {
+  const read = (name) => readFileSync(new URL(`../web/app/imports/ui/${name}`, import.meta.url), 'utf8')
+  assert.match(read('pages/LibrarySlateView.jsx'), /library\.fork\([^\n]+\n\s+tellOfCopy\(made, tell\)/)
+  assert.match(read('pages/LibraryItem.jsx'), /libraryApi\.fork\([^\n]+\n\s+reportLibraryStep\([^\n]+\n\s+tellOfCopy\(made, tell\)/); assert.match(read('pages/LibraryItem.jsx'), /setAddingToProject\(false\); tellOfCopy\(made, tell\)/)
+  assert.match(read('components/projects/AddFromLibraryDialog.jsx'), /words: \[addedWords\([^\n]+\.\.\.\(made\.warnings \|\| \[\]\)\]/)
+  const said = []
+  tellOfCopy({ warnings: [COPY_LEFT_OUT] }, (one) => said.push(one)); tellOfCopy({ shareId: 'x' }, (one) => said.push(one)); tellOfCopy(null, (one) => said.push(one))
+  assert.deepEqual(said.map(({ visible, isSnackBar, text }) => [visible, isSnackBar, text]), [[true, true, COPY_LEFT_OUT]])
 })
 
 test('no other code copies a slate past these', () => {

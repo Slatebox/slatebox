@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { useSetAtom } from 'jotai'
 import { Navigate, Link as RouterLink, useLocation, useNavigate, useParams } from '../router'
 import AppPage from '../common/AppPage'
 import Box from '@mui/material/Box'
@@ -39,6 +40,7 @@ import { PHONE_LIBRARY_COPY, libraryItemUrl, libraryMailto, openMadeSlateEditing
 import reportLibraryStep from '../components/library/libraryGrowth'
 import reportLibraryDemand from '../components/library/libraryDemand'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
+import { globalMessage } from '../jotai/atoms'
 import LibraryNextSteps from '../components/library/LibraryNextSteps'
 import DownloadPackageButton from '../components/library/packages/DownloadPackageButton'
 import { canDownloadPackage, upstreamLine } from '../components/library/packages/packageCopy.mjs'
@@ -49,7 +51,7 @@ import { RecipeFace } from '../components/library/gallery/LibraryCard'
 import { APP_TITLE, hasServerPage, markPageDrawn, pageDrawn, serverItemTitle } from '../../api/client/page-drawn.mjs'
 import { warmCanvas, warmCanvasProps } from '../../api/client/canvas-warm'
 import {
-  authorLine, forkErrorText, KIND_NAMES, licenseLine, playPath, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, itemDocTitle, usesLine, versionLine,
+  authorLine, forkErrorText, tellOfCopy, KIND_NAMES, licenseLine, playPath, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, itemDocTitle, usesLine, versionLine,
 } from '../components/library/gallery/galleryCopy.mjs'
 
 /** How long a component's page waits for its "Say it like this" phrases before it shows without them. */
@@ -79,6 +81,7 @@ export default function LibraryItem() {
   const [arrivalTitle] = useState(() => serverItemTitle(slug))
   const location = useLocation()
   const navigate = useNavigate()
+  const tell = useSetAtom(globalMessage)
   const [answer, setAnswer] = useState(null)
   const [error, setError] = useState(null)
   // a public course reports hid: its page says it is being checked (library.get answers course_checking)
@@ -167,6 +170,7 @@ export default function LibraryItem() {
     try {
       const made = await libraryApi.fork({ itemId: item.id, ...(tabletop && { tabletop }), ...(target && { targetShareId: target.shareId }) })
       reportLibraryStep('copy', item, { phone: phoneView })
+      tellOfCopy(made, tell)
       setPicking(false)
       if (made.shareId) openMadeSlateEditing(made.shareId)
       // a copied course is a project of the person's own, as its author: its Course tab, where they change it; a slate's
@@ -445,7 +449,7 @@ export default function LibraryItem() {
       {item && <AddToSlateDialog open={picking} title={item.title} busy={busy} onPick={use} onClose={() => setPicking(false)} />}
       {item && canAddToProject(item.kind) && drives?.length > 0 && (
         <AddToProjectDialog open={addingToProject} item={item} drives={drives} onClose={() => setAddingToProject(false)}
-          onAdded={(made) => { setAddingToProject(false); navigate(`/canvas/${made.shareId}`) }} />
+          onAdded={(made) => { setAddingToProject(false); tellOfCopy(made, tell); navigate(`/canvas/${made.shareId}`) }} />
       )}
       {item?.kind === 'recipe' && useAsked && <Navigate to={recipeInstallPath(item.id)} replace />}
       </Box>

@@ -259,6 +259,9 @@ export const COURSE_COPY = Object.freeze({
   continueCaption: 'Continue opens the course right where you stopped, on this device or any other. Your progress, answers and badge are kept for you; the course stays as published.',
 })
 
+/** What the server says of a copy it made without notes its slate keeps hidden, as the app's message (jotai globalMessage), which stays when the page goes to the copy. */
+export const tellOfCopy = (made, tell) => { if (made?.warnings?.length) tell({ visible: true, isSnackBar: true, text: made.warnings.join(' '), severity: 'info', autoHide: 10000 }) }
+
 /** A refusal from library.fork, in words a person can act on. */
 export function forkErrorText(error) {
   const code = error?.error ?? error?.code

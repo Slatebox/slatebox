@@ -3,6 +3,7 @@
 // Open a copy. Read with library.get (signed out too: looking never makes anyone a guest); no slate document is made to
 // show it. Items whose content is not a slate (a component, a course, a recipe) go to their page.
 import React, { useCallback, useEffect, useState } from 'react'
+import { useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Portal from '@mui/material/Portal'
 import Button from '@mui/material/Button'
@@ -16,15 +17,17 @@ import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
 import { PlayLoading } from '../components/SlateLoading'
 import { loadingLabel } from '../components/library/playLoading.mjs'
 import { LIVE_SLATE_WORDS, copyDestination, formatChip, itemPagePath, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
-import { forkErrorText, itemDocTitle } from '../components/library/gallery/galleryCopy.mjs'
+import { forkErrorText, itemDocTitle, tellOfCopy } from '../components/library/gallery/galleryCopy.mjs'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import reportLibraryStep from '../components/library/libraryGrowth'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
+import { globalMessage } from '../jotai/atoms'
 import { warmCanvas, warmCanvasProps } from '../../api/client/canvas-warm'
 
 export default function LibrarySlateView() {
   const { slug } = useParams()
   const navigate = useNavigate()
+  const tell = useSetAtom(globalMessage)
   const [answer, setAnswer] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -53,6 +56,7 @@ export default function LibrarySlateView() {
     warmCanvas()
     try {
       const made = await library.fork({ itemId: item.id })
+      tellOfCopy(made, tell)
       reportLibraryStep('copy', item, {})
       if (made.shareId) openMadeSlateEditing(made.shareId)
       navigate(copyDestination(made))
@@ -60,7 +64,7 @@ export default function LibrarySlateView() {
       setError(forkErrorText(err))
       setBusy(false)
     }
-  }, [item, navigate])
+  }, [item, navigate, tell])
 
   if (item && !showsLiveSlate(item)) return <Navigate to={itemPagePath(item.slug || item.id)} replace />
   const chip = formatChip(item)
