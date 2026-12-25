@@ -21,7 +21,7 @@ test('the page whose session ends says why on the sign-in page', () => {
   // a page that leaves for the sign-in page when its session ends leaves for this one
   assert.equal(afterLogout({ memberInPage: true, path: '/canvas/x' }).go, '/login')
   assert.match(app('imports/api/client/signOut.js'), /leave\(together && next\.go === SIGN_IN_PATH \? TOGETHER_PATH : next\.go\)/)
-  assert.match(app('imports/ui/pages/Login.jsx'), /const welcome = togetherWelcome\(query\) \|\| /)
+  assert.match(app('imports/ui/pages/Login.jsx'), /useState\(\(\) => togetherWelcome\(query\) \|\| loginWelcome\(/)
 })
 
 test('what waits on the device from the other account comes along before anything is swept', () => {

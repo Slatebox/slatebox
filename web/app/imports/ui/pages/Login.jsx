@@ -70,12 +70,12 @@ export default function Login() {
   const { email } = useParams()
   const setGlobalMessage = useSetAtom(globalMessage)
   // A first visit is greeted as one; a browser that has been signed in before says Welcome back.
-  const [greeting] = React.useState(() => loginWelcome(signedInBefore(globalThis.localStorage)))
+  const [greeting] = React.useState(() => togetherWelcome(query) || loginWelcome(signedInBefore(globalThis.localStorage)))
   // Opened from an MCP app's consent page (?oauth=<request id>): say what is being connected, "Connect Slatebox to
   // Claude" (the app's own name, from the request), instead of a plain welcome.
   const connecting = useConnectingApp(query.get('oauth'))
   const invited = query.get('to') === 'invitations' ? INVITED_WELCOME : greeting
-  const welcome = togetherWelcome(query) || (connecting ? connectLoginWelcome(connecting) : invited)
+  const welcome = connecting ? connectLoginWelcome(connecting) : invited
   const sso = useSso()
   // No field takes focus on load on a touch device: a focused webauthn field raised iOS's passkey
   // sheet uninvited in the app's sign-in sheet (passkeys/passkey-request.mjs).

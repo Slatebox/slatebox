@@ -299,13 +299,14 @@ Accounts.validateLoginAttempt((attempt) => {
 // app): every one of them goes through Accounts._insertLoginToken
 const isHolderAccount = async (userId) => typeof userId === 'string' && (userId.startsWith('rosterholder-') ||
   Boolean((await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { rosterHolder: 1 } }))?.rosterHolder))
-const closedNow = async (userId) => (typeof userId === 'string' ? (await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { 'classroom.deletingAt': 1, 'classroom.joining': 1 } }))?.classroom : null) || {}
+const isBeingDeleted = async (userId) => typeof userId === 'string' &&
+  Boolean((await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { 'classroom.deletingAt': 1 } }))?.classroom?.deletingAt)
+const areJoining = async (userId) => Boolean(typeof userId === 'string' && await Meteor.users.rawCollection().findOne({ _id: userId, 'classroom.joining': { $exists: true } }, { projection: { _id: 1 } }))
 const insertLoginToken = Accounts._insertLoginToken.bind(Accounts)
 Accounts._insertLoginToken = async (userId, stamped, query) => {
   if (await isHolderAccount(userId)) throw new Meteor.Error(403, 'This account is not for signing in.')
-  const closed = await closedNow(userId)
-  if (closed.deletingAt) throw new Meteor.Error(403, DELETING_WORDS)
-  if (closed.joining) throw new Meteor.Error(JOINING, JOINING_WORDS)
+  if (await isBeingDeleted(userId)) throw new Meteor.Error(403, DELETING_WORDS)
+  if (await areJoining(userId)) throw new Meteor.Error(JOINING, JOINING_WORDS)
   return insertLoginToken(userId, stamped, query)
 }
 
