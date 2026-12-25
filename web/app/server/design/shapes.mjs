@@ -24,7 +24,7 @@ const TILES = [
 ]
 function paper({ width: W, height: H }, { many, seed }) {
   const ratio = W / H, side = ratio > 1.15
-  const across = side ? (ratio > 2.2 ? 3 : 2) : ratio < 0.45 ? 3 : 5, s = Math.ceil(side ? H / (ratio > 2.2 ? 2 : 4) : W / across), down = side ? Math.ceil(H / s) : ratio < 0.6 && !many ? 3 : many ? 1 : 2
+  const across = side ? (ratio > 2.2 ? 3 : 2) : ratio < 0.45 ? 3 : 5, s = Math.ceil(side ? H / (ratio > 2.2 ? 2 : 4) : W / across), down = side ? Math.ceil(H / s) : ratio < 0.45 && !many ? 3 : many ? 1 : 2
   const x0 = side ? W - across * s : 0, next = seeded(seed), paints = ['main', 'second', 'loud', 'main-light', 'second-light']
   let marks = '', last = -1
   for (let i = 0; i < across * down; i += 1) {

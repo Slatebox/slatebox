@@ -195,11 +195,14 @@ export function setWords(idea, words, design, change = {}) {
 /**
  * Lines of one kind are one size (`kind`, words.mjs: "Biscuit", "orange tabby" and "white front paws" say what the cat is): all of
  * a kind take the level most of them have, the larger one when it is even. The headline is a kind of its own.
+ * And a few lines that would all be small are not: there is nothing on the page they have to be smaller than.
  */
 function alike(words) {
   const kinds = new Map()
   for (const { kind, level } of words) if (kind && level !== 'headline') kinds.set(kind, [...(kinds.get(kind) ?? []), level])
-  return words.map((word) => { const all = word.level !== 'headline' && word.kind ? kinds.get(word.kind) : null; return all?.length > 1 ? { ...word, level: all.filter((level) => level === 'second').length * 2 >= all.length ? 'second' : 'small' } : word })
+  const set = words.map((word) => { const all = word.level !== 'headline' && word.kind ? kinds.get(word.kind) : null; return all?.length > 1 ? { ...word, level: all.filter((level) => level === 'second').length * 2 >= all.length ? 'second' : 'small' } : word })
+  const others = set.filter(({ level }) => level !== 'headline')
+  return others.length <= 5 && !others.some(({ level }) => level === 'second') ? set.map((word) => (word.level === 'headline' ? word : { ...word, level: 'second' })) : set
 }
 
 /** A web or mail address wider than the page, broken where one is read: before its @, a dot or a slash. */

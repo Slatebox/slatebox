@@ -55,7 +55,7 @@ function room(design, n, many) {
  * thing: the place, then type alone, then the place another way; when they asked for the place, it is on all of them.
  */
 export function photoIdeas(ideas, design, words, { count = 3, asked = false } = {}) {
-  const many = words.length > 6 || words.reduce((sum, { text }) => sum + text.length, 0) > 170
+  const many = words.length > 5 || words.reduce((sum, { text }) => sum + text.length, 0) > 170
   const type = ideas.find((idea) => idea.move === 'type') ?? ideas[0], others = ideas.filter((idea) => idea !== type), pages = []
   const place = (from, n) => {
     const at = room(design, n, many), colors = otherColors(from.colors, pages)
