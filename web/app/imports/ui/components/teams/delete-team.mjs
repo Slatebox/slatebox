@@ -11,15 +11,37 @@ export const DELETE_HOLD_MS = 20000
 /** The call was sent and the connection dropped before its answer (Meteor's noRetry): whether it ran is not known. */
 export const droppedBeforeAnswer = (error) => error?.error === 'invocation-failed'
 
+const DROPPED = new Error('the connection went before the answer')
+
+/**
+ * connected(): whether there is a connection now; watch(look): runs look now and whenever that changes (Tracker.autorun).
+ * → { gone: resolves once there was a connection and it went, stop() }. One pressed without a connection is sent with the
+ * next one, so that wait is no drop.
+ */
+export function whenDropped({ connected, watch }) {
+  let had = false, over = false, run = null
+  const stop = () => { over = true; run?.stop() }
+  const gone = new Promise((resolve) => {
+    run = watch(() => {
+      if (over) return
+      if (connected()) had = true
+      else if (had) { stop(); resolve() }
+    })
+  })
+  if (over) run?.stop()
+  return { gone, stop }
+}
+
 /**
  * remove: asks the server (once: never sent again by itself); hold: holdTeamReload (its let-go says whether the team changed
  * meanwhile); say(words): keeps the answer for the next load; signOut: ends this tab's session (one the team's own sign-on
  * made); go: the full load after the answer; mark / forget: note which team it was, or that the answer came after all;
  * show(words): says it on this page; reload: loads the page again; connected(): resolves once connected again.
+ * dropped: watches for the connection to go once the call is sent (whenDropped).
  * → the server's answer, or { unknown: true }.
  */
 export async function deleteTeam({
-  remove, hold, say, signOut, go, mark, forget, show, reload, connected,
+  remove, hold, say, signOut, go, mark, forget, show, reload, connected, dropped = () => ({ gone: new Promise(() => {}), stop() {} }),
   wait = DELETE_HOLD_MS, timer = setTimeout, clear = clearTimeout,
 }) {
   const release = hold()
@@ -32,11 +54,16 @@ export async function deleteTeam({
   }, wait)
   const letGo = () => { clear(end); return release() }
   let out
+  // the connection going is enough: the answer to a call that was sent is never heard after it, and Meteor says so only
+  // once the page has everything new again, behind a deletion that may still be running
+  const line = dropped()
   try {
-    out = await remove()
+    const answer = remove()
+    answer.catch(() => {})
+    out = await Promise.race([answer, line.gone.then(() => { throw DROPPED })])
   } catch (error) {
     const changed = letGo()
-    if (droppedBeforeAnswer(error)) {
+    if (error === DROPPED || droppedBeforeAnswer(error)) {
       mark()
       show(DROPPED_WORDS)
       await connected()
@@ -53,6 +80,8 @@ export async function deleteTeam({
     // followed by the page's own watch)
     forget()
     throw error
+  } finally {
+    line.stop()
   }
   if (!out?.success) {
     forget()

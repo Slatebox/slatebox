@@ -8,7 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { holdTeamReload, teamReloadHeld, teamWatch } from '../web/app/imports/ui/common/team-reload.js'
-import { DELETE_HOLD_MS, DROPPED_WORDS, deleteTeam } from '../web/app/imports/ui/components/teams/delete-team.mjs'
+import { DELETE_HOLD_MS, DROPPED_WORDS, deleteTeam, whenDropped } from '../web/app/imports/ui/components/teams/delete-team.mjs'
 import { ASK_EVERY_MS, ASK_WITHIN_MS, deletingTeam, markDeleting, takeDeleteOutcome } from '../web/app/imports/ui/components/teams/delete-outcome.mjs'
 
 const read = (file) => readFileSync(new URL(`../web/app/${file}`, import.meta.url), 'utf8')
@@ -44,7 +44,7 @@ const tick = () => new Promise(setImmediate)
  * The delete window's steps on a watched page. server(page, call): what the server does; it may change the page's team, and
  * answer (call.answer(value)) or fail (call.fail(error)) at once or later (run.call).
  */
-function deleting(server, { hold = holdTeamReload } = {}) {
+function deleting(server, { hold = holdTeamReload, dropped } = {}) {
   const run = { page: watchedPage('printers'), steps: [], time: clock(), call: null, release: null }
   run.done = deleteTeam({
     remove: () => new Promise((answer, fail) => { run.call = { answer, fail }; Promise.resolve().then(() => server(run.page, run.call)) }),
@@ -57,6 +57,7 @@ function deleting(server, { hold = holdTeamReload } = {}) {
     show: (words) => { run.steps.push(`shown: ${words}`) },
     reload: () => { run.steps.push('reload') },
     connected: async () => { run.steps.push('connected') },
+    ...(dropped && { dropped }),
     timer: run.time.set,
     clear: run.time.clear,
   }).then((out) => ({ out }), (error) => ({ error }))
@@ -160,6 +161,70 @@ test('the connection drops before the answer: nothing is claimed, the page says 
   // (only "whether the team was deleted": never that it was, or that it is still there)
   assert.doesNotMatch(DROPPED_WORDS, /(?<!whether the team )was deleted|still there|is gone|not deleted/)
   assert.match(DROPPED_WORDS, /not known/)
+})
+
+// the page's connection, as Tracker shows it: every watch runs at once, and again at each change
+function line(up = true) {
+  const watches = new Set()
+  return {
+    connected: () => up,
+    watch: (look) => { const one = { stop() { watches.delete(look) } }; watches.add(look); look(); return one },
+    is(next) { up = next; for (const look of [...watches]) look() },
+    watched: () => watches.size,
+  }
+}
+
+test('the connection goes and nothing more is heard of the call: noted and said at once, the page loads again when it is back', async () => {
+  // (Meteor fails such a call only once the page has everything new again: behind a deletion that still runs, that is long)
+  const wire = line()
+  const run = deleting(() => {}, { dropped: () => whenDropped(wire) })
+  await tick()
+  assert.deepEqual([run.steps, wire.watched()], [[], 1], 'connected: it waits for the answer')
+  wire.is(false)
+  assert.deepEqual((await run.done).out, { unknown: true })
+  assert.deepEqual(run.steps, ['marked', `shown: ${DROPPED_WORDS}`, 'connected', 'reload'])
+  assert.deepEqual([run.held(), run.time.pending(), wire.watched()], [false, [], 0], 'nothing is left waiting')
+  // an answer that still comes says nothing more
+  run.call.fail(dropped())
+  await tick()
+  assert.equal(run.steps.length, 4)
+})
+
+test('pressed without a connection: sent with the next one, so that wait is no drop; one that goes after it is', async () => {
+  const wire = line(false)
+  const run = deleting(() => {}, { dropped: () => whenDropped(wire) })
+  await tick()
+  wire.is(true)
+  await tick()
+  assert.deepEqual(run.steps, [])
+  wire.is(false)
+  await run.done
+  assert.equal(run.steps[0], 'marked')
+})
+
+test('answered, and the connection goes afterwards: the answer stands, and nobody watches any more', async () => {
+  const wire = line()
+  const run = deleting((page, call) => call.answer(ANSWER), { dropped: () => whenDropped(wire) })
+  assert.deepEqual((await run.done).out, ANSWER)
+  assert.equal(wire.watched(), 0)
+  const before = [...run.steps]
+  wire.is(false)
+  await tick()
+  assert.deepEqual(run.steps, before)
+  run.release()
+})
+
+test("the page's own watch: Meteor's connection, followed by Tracker", async () => {
+  const [, source] = /\n\s+dropped: (\(\) => whenDropped\(.*\)),\n/.exec(read('imports/ui/pages/TeamSettings.jsx'))
+  const wire = line()
+  const dropped = new Function('Meteor', 'Tracker', 'whenDropped', `return ${source}`)({ status: () => ({ connected: wire.connected() }) }, { autorun: wire.watch }, whenDropped) // eslint-disable-line no-new-func
+  let gone = false
+  dropped().gone.then(() => { gone = true })
+  await tick()
+  assert.equal(gone, false)
+  wire.is(false)
+  await tick()
+  assert.equal(gone, true)
 })
 
 test('the hold says, once, whether the team changed while it held: a flow that let go can follow it', () => {

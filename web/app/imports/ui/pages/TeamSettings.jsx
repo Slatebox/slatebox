@@ -15,7 +15,7 @@
 import React from 'react'
 import { sayAfterReload } from '../common/after-reload-message.mjs'
 import { holdTeamReload } from '../common/team-reload'
-import { deleteTeam } from '../components/teams/delete-team.mjs'
+import { deleteTeam, whenDropped } from '../components/teams/delete-team.mjs'
 import { forgetDeleting, markDeleting } from '../components/teams/delete-outcome.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Tracker } from 'meteor/tracker'
@@ -215,6 +215,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
         forget: () => forgetDeleting(window.sessionStorage),
         show: (words) => setError(words),
         reload: () => window.location.reload(),
+        dropped: () => whenDropped({ connected: () => Meteor.status().connected, watch: (look) => Tracker.autorun(look) }),
         connected: () => new Promise((resolve) => { Tracker.autorun((run) => { if (Meteor.status().connected) { run.stop(); resolve() } }) }),
       })
       if (out?.success || out?.unknown) return
