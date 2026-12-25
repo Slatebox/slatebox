@@ -43,10 +43,10 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
     return photoSpot(engine.nodes.allNodes.map((node) => node.options), { ...from, width: to.x - from.x, height: to.y - from.y }, (engine.getSelectedNodes?.() ?? []).map((node) => node.options))
   }
   // A logo goes where the page has room for it, never over its words; null where there is none.
-  const logoSpot = async (id, { width, height }) => {
-    const [{ logoBox }, { readPages }] = await Promise.all([import('../../../api/common/design/room.mjs'), import('../../../api/common/design/pages.mjs')])
+  const logoSpot = async (id, photo) => {
+    const [{ logoPlaces }, { readPages }] = await Promise.all([import('../../../api/common/design/room.mjs'), import('../../../api/common/design/pages.mjs')])
     const page = readPages(engine.nodes.allNodes).find((one) => one.id === id)
-    return page ? logoBox(page, width / height || 1) : null
+    return page ? logoPlaces(page, photo) : null
   }
   const byId = (id) => engine.nodes.allNodes.find((node) => (node.id ?? node.options?.id) === id)
 
@@ -76,8 +76,7 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
       updateNode((node) => replacePackages(sent[0], node.options), [still])
       landed = [noteId]
     } else {
-      const free = logoOn ? await logoSpot(logoOn, sent[0]) : null
-      const places = free ? { boxes: [free], page: logoOn } : placePhotos(sent, at ?? middle(), engine.nodes.allNodes.map((node) => node.options), { pointed: Boolean(at) })
+      const places = (logoOn && await logoSpot(logoOn, sent[0])) || placePhotos(sent, at ?? middle(), engine.nodes.allNodes.map((node) => node.options), { pointed: Boolean(at) })
       const result = await executeSlateOperations({ slate, plan: photosPlan(sent, places), userMessage: '', as: 'own' })
       landed = [...places.into, ...(result?.report?.created ?? [])]
       const nodes = landed.map(byId).filter(Boolean)

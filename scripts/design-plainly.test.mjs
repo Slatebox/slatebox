@@ -6,11 +6,12 @@ import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { chatUnavailableWords } from '../web/app/imports/api/common/chat-words.mjs'
 import { kindOf, readPages, wordsOf } from '../web/app/imports/api/common/design/pages.mjs'
-import { inkOf, logoBox, readsStill } from '../web/app/imports/api/common/design/room.mjs'
+import { inkOf, logoBox, logoPlaces, readsStill } from '../web/app/imports/api/common/design/room.mjs'
 import { CONTACT } from '../web/app/imports/api/common/design/facts.mjs'
 import { otherwise } from '../web/app/imports/api/common/design/plainly.mjs'
 import { calledFrom, loadStarter, pagedPlans, startersFit, toldOf, wordStarter } from '../web/app/imports/api/common/make/starters.mjs'
 import { TAP_EDIT, wantsEdit } from '../web/app/imports/ui/components/design/talk.mjs'
+import { photosPlan } from '../web/app/imports/api/common/photos/photos.mjs'
 import { pageWords } from './design-starters-still.mjs'
 import { world } from './fixtures/design-world.mjs'
 
@@ -180,6 +181,15 @@ test('a name that grows takes the space under it first, and moves no line onto t
   assert.ok(candles.length)
   for (const part of ['Day', 'Reply', 'Place']) assert.ok(readsStill(page, { letters: inkOf(at(part)), was: { ...inkOf(at(part)), y: inkOf(at(part)).y + was[part] - y(part) }, ink: at(part).foregroundColor, size: at(part).fontSize }), part)
 })
+test('one more line on a page that is full leaves lines that can be told apart', async () => {
+  const w = await opened('fair')
+  for (const ask of ['change gym to library', 'make it letter size', 'make the words bigger', 'add pizza will be served']) assert.ok((await w.ask(ask))?.reply, ask)
+  for (const page of readPages(w.nodes())) {
+    const small = page.parts.filter((o) => wordsOf(o) && o.partName !== 'Title').map((o) => ({ o, at: inkOf(o) })).sort((a, b) => a.at.y - b.at.y)
+    assert.ok(small.some(({ o }) => /Pizza/.test(wordsOf(o))), page.name)
+    for (const [i, { o, at }] of small.entries()) if (i) assert.ok(at.y - small[i - 1].at.y >= o.fontSize * 1.22, `${page.name}: ${wordsOf(o)} ${at.y - small[i - 1].at.y} at ${o.fontSize}`)
+  }
+})
 test('the reason behind a wish is no part of it', async () => {
   for (const ask of ['make it letter size so I can print it here', 'make it letter size because the school printer has nothing else', 'can we make it letter size to print at home']) assert.match((await (await opened('fair')).ask(ask)).reply, /^8\.5 x 11 in now\./, ask)
   assert.match((await (await opened('fair')).ask('make it a4 so we can print it at school')).reply, /^A4 now\./)
@@ -207,6 +217,11 @@ test('a logo and a photo are pictures they have: the picture file is asked for, 
     for (const o of page.parts.filter(wordsOf)) { const b = inkOf(o); assert.ok(!(b.x < spot.x + spot.width && spot.x < b.x + b.width && b.y < spot.y + spot.height && spot.y < b.y + b.height), `${which}: on ${wordsOf(o)}`) }
   }
   assert.ok(had > 60, String(had))
+  // and as the file lands: one new note of that page, nothing else moved
+  const sale = await opened('sale'), front = readPages(sale.nodes())[0], logo = { url: 'https://slatebox.com/files/logo.png', width: 600, height: 240 }, before = structuredClone(sale.nodes())
+  const after = readPages(applyPlanToJSON({ options: { id: 's' }, nodes: before }, photosPlan([logo], logoPlaces(front, logo))).slate.nodes)[0]
+  assert.deepEqual(after.parts.length, front.parts.length + 1)
+  assert.ok(after.parts.some((o) => kindOf(o) === 'photo'))
   // the card of the conversation says so and asks for one file; without it, photos as ever
   const card = source('ui/components/chat-cards/PhotosCard.jsx')
   assert.match(card, /askForPhotos\(logo \? \{ one: true/)

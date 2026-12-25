@@ -130,6 +130,11 @@ export function logoBox(page, shape = 1) {
   }
   return null
 }
+/** The same as places for a chosen file (photos/photos.mjs photosPlan): on that page, over no words. */
+export function logoPlaces(page, { width, height }) {
+  const box = logoBox(page, width / height || 1)
+  return box && { boxes: [box], into: [], page: page.id, words: [] }
+}
 /** How many pieces of words stand on others, or off the page. */
 export function overlaps(page) {
   const words = page.parts.filter((o) => wordsOf(o) && !turned(o)), inks = words.map((o) => inkOf(o)), { box } = page
@@ -263,9 +268,11 @@ function setIn(page, text, { by = lastLine(page), side = 'under', sizes = alone(
     for (const room of [foot - top, (foot - top) * 1.12]) {
       const tight = Math.min(1, (room - all) / given)
       if (tight < 0.45) continue
+      // (lines nearer than this read as one on top of the other)
+      const least = size0 * s * 0.32
       let y = top
       const next = []
-      for (const [i, o] of block.entries()) { next.push([o, y]); y += highs[i]; if (i === at) { y += gap * tight; next.push([null, y]); y += spot.ink.height } if (i < block.length - 1) y += Math.max(spaces[i], size0 * 0.18) * tight }
+      for (const [i, o] of block.entries()) { next.push([o, y]); y += highs[i]; if (i === at) { y += Math.max(gap * tight, least); next.push([null, y]); y += spot.ink.height } if (i < block.length - 1) y += Math.max(Math.max(spaces[i], size0 * 0.18) * tight, least) }
       const line = placed(size0 * s, next.find(([o]) => !o)[1])
       const moved = next.filter(([o]) => o).map(([o, to]) => { const was = boxOf(o), now = inkOf(o); return [o, { fontSize: round((Number(o.fontSize) || 14) * s), y: round(to - (now.y - was.y) - (now.height * (1 - s)) / 2) }, { ...now, y: to, height: now.height * s }] })
       if (clear(line.ink, block, size0 * 0.15) && moved.every(([o, , to]) => to.y >= Math.min(safe.y, now0(o)) - 1 && to.y + to.height <= Math.max(safe.bottom, foot) + 1 && !others.some((p) => !block.includes(p) && meets(inkOf(p), to)) && !solid.some((b) => meets(b, to)) && (readsAt(page, to, o.fontColor ?? o.foregroundColor, new Set(behind(page, inkOf(o)) ?? []), Math.min(air, 0.25)) || air < 0.5 && !readsAt(page, inkOf(o), o.fontColor ?? o.foregroundColor, new Set(behind(page, inkOf(o)) ?? []), 0)))) return done(line, size0 * s, moved.map(([o, changes]) => [o, changes]))
