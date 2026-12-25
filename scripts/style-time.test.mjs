@@ -61,6 +61,7 @@ test('a place for a picture hides its mark when it has words, whichever was draw
   const words = '<text><tspan>Your picture</tspan></text>', none = '<text><tspan></tspan></text>'
   for (const [inner, hidden] of [[words + mark, true], [mark + words, true], [none + mark, false], [mark + none, false], [mark, false], [words + none + mark, true]]) {
     const { document } = drawn(`<g data-node-id="slot">${inner}</g><g data-node-id="other">${words}</g>`)
+    assert.equal(document.querySelector('[data-empty-slot]').matches(rule), true, 'a view nobody marks (Present, a published deck, a version\'s picture) never has it over the words')
     const stop = themeCanvas(document.getElementById('slateCanvas'), { mode: 'light' })
     assert.equal(document.querySelector('[data-empty-slot]').matches(rule), hidden, inner)
     stop()
