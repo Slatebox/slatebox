@@ -9,7 +9,7 @@ import { cameraDeck, playableDeck, revertedPresentation, wearStyle } from '../we
 import { normalizePresentationPlan } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { repeatsStep } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { reconcileViewpoints } from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
-import { playerSlateCopy, sanitizeBakedDeck, sanitizeDirectionShape, styleChange, wearDeckOnSlate } from '../web/app/server/methods/presentationDeck.mjs'
+import { PLAYER_SLATE_FIELDS, playerSlateCopy, sanitizeBakedDeck, sanitizeDirectionShape, styleChange, wearDeckOnSlate } from '../web/app/server/methods/presentationDeck.mjs'
 import { readDeck } from '../web/app/server/methods/live-presentation.mjs'
 import { snapshotDeck } from '../web/app/server/library/snapshot.mjs'
 import { cameraMoveOf } from '../web/app/imports/api/common/presentation-quality.mjs'
@@ -207,7 +207,8 @@ test('a public copy keeps what a 3D step is built from, and nothing else new', (
   assert.doesNotMatch(playerSlateCopy(bare), /solid|space3d/)
   // the publish road loads the real size from the slate
   const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
-  assert.match(source, /'options\.viewPort': 1, 'options\.space3d': 1/)
+  assert.equal(PLAYER_SLATE_FIELDS['options.space3d'], 1)
+  assert.match(source, /Slates\.findOneAsync\(\{ shareId: slateShareId \}, \{ fields: \{ \.\.\.HIDING_FIELDS, \.\.\.PLAYER_SLATE_FIELDS \} \}\)/)
 })
 
 test('lifts are set, turned off and on, and given a light in all the forms a row holds', () => {

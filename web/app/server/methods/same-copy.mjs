@@ -6,7 +6,7 @@
 import { isDeepStrictEqual } from 'node:util'
 
 const NOTE = {
-  rotate: { rotationAngle: 0 }, shape: 'rectangle', shapeHint: 'rectangle', fontSize: 14, fontFamily: 'Arial, sans-serif', textXAlign: 'center', textYAlign: 'middle',
+  rotate: { rotationAngle: 0 }, fontSize: 14, fontFamily: 'Arial, sans-serif', textXAlign: 'center', textYAlign: 'middle',
   textOffset: { x: 0, y: 0 }, textOpacity: 1, backgroundColor: '#f0f0f0', borderColor: '#cccccc', borderWidth: 1, isLocked: false,
 }
 const ARTWORK = { ...NOTE, backgroundColor: 'none', borderWidth: 0 }
@@ -14,18 +14,27 @@ const LINE = {
   lineColor: '#666666', lineWidth: 3, lineType: 'bezier', lineCurviness: 0.1, lineCurveType: 'cubic', lineDash: 'solid', lineEffect: '', lineOpacity: 1,
   isStraightLine: false, showChildArrow: true, showParentArrow: false,
 }
-const BACKGROUND = { backgroundColor: '#ffffff', backgroundColorAsGradient: false, backgroundGradientType: 'linear', backgroundGradientColors: [], backgroundGradientStrategy: 'horizontal' }
+const BACKGROUND = { backgroundColor: '#ffffff', backgroundColorAsGradient: false }
+// The parts of a background's gradient are drawn only while it is one (slateboxjs containerBackground.ts, solid-stage.ts). An open
+// slate names them always (slateBackground.mjs defaultContainerStyle).
+const GRADIENT = ['backgroundGradientType', 'backgroundGradientColors', 'backgroundGradientStrategy', 'backgroundGradientAngle', 'backgroundGradientStops']
+function backgroundShown(own) {
+  const background = { ...BACKGROUND, ...own }
+  if (!background.backgroundColorAsGradient) GRADIENT.forEach((part) => delete background[part])
+  return background
+}
 
 function noteShown({ options, relationships }) {
   const color = options.fontColor ?? options.foregroundColor ?? '#000000' // (the canvas draws the first)
+  const shape = options.shape ?? options.shapeHint ?? 'rectangle' // (as here; its export has the one it draws under both names: core/compat.ts)
   return {
-    ...(options.svgContent ? ARTWORK : NOTE), ...options, foregroundColor: color, fontColor: color,
+    ...(options.svgContent ? ARTWORK : NOTE), ...options, shape, shapeHint: shape, foregroundColor: color, fontColor: color,
     lines: (relationships?.associations ?? []).map((line) => ({ ...LINE, parentId: options.id, ...line })),
   }
 }
 const shown = (copy) => {
   const { options, nodes } = JSON.parse(copy)
-  return { background: { ...BACKGROUND, ...options.containerStyle }, space3d: options.space3d ?? {}, notes: nodes.map(noteShown) }
+  return { background: backgroundShown(options.containerStyle), space3d: options.space3d ?? {}, notes: nodes.map(noteShown) }
 }
 /** Both are JSON strings, or null for one that could not be made. */
 export const sameCopy = (stored, sent) => Boolean(stored && sent) && (stored === sent || isDeepStrictEqual(shown(stored), shown(sent)))

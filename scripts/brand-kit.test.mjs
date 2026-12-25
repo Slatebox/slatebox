@@ -207,7 +207,8 @@ test('one style for every slate: a preset stored for one kind of AI-made slate i
   const present = app('server/methods/presentations.js')
   assert.match(present, /defaultPreset\(orgSettings\)/)
   assert.doesNotMatch(present, /presetFor|intentionId: \{ \$in/)
-  assert.equal([...present.matchAll(/DEFAULT_PRESET_QUERY/g)].length, 3, 'both presentation reads use the default query')
+  assert.equal([...present.matchAll(/DEFAULT_PRESET_QUERY/g)].length, 4, 'all three presentation reads use the default query')
+  assert.equal([...present.matchAll(/OrganizationSettings\.find\(/g)].length, 3, 'and there is no other')
   assert.match(app('imports/api/client/createSlate.js'), /defaultPreset = teamStyle\(matchingSettings\)/)
   for (const file of ['server/methods/openai.js', 'server/methods/presentations.js', 'imports/api/client/createSlate.js', 'imports/ui/common/noteStyle.mjs']) {
     assert.doesNotMatch(app(file), /presetFor\(/, file)

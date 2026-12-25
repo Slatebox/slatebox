@@ -242,6 +242,8 @@ const PLAYER_BACKGROUND_LOOKS_3D = {
   backgroundGlows: (glows) => { const drawn = Array.isArray(glows) ? glows.slice(0, 4).flatMap((glow) => (['x', 'y', 'radius', 'opacity'].every((key) => Number.isFinite(glow?.[key])) ? tinted(glow, ['x', 'y', 'radius', 'opacity']) : [])) : []; return drawn.length ? drawn : null },
   backgroundGrain: (grain) => (Number.isFinite(grain.opacity) ? numbers(grain, ['opacity', 'frequency', 'seed']) : null),
 }
+/** The fields of a stored slate the copy is made of: what a caller reads. One that is not read is missing for every visitor. */
+export const PLAYER_SLATE_FIELDS = Object.freeze({ nodes: 1, 'options.name': 1, 'options.viewPort': 1, 'options.containerStyle': 1, 'options.style': 1, 'options.space3d': 1 })
 // Notes a board still hides are left out, and the lines that end on them: nothing on the page would hide them.
 export const playerSlateCopy = (slate, options) => playerSlate(slate, options)?.slateJSON ?? null
 /** The copy, and how many notes and lines have only the beginning of their words in it. → { slateJSON, shortened: { notes, lines } } or null */

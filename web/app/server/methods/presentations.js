@@ -16,6 +16,7 @@ import { Random } from 'meteor/random'
 import { deleteStoredFile, storeFile, storedFileBase } from '../common/fileStore'
 import { finishSnapshot, ownedSnapshotKey } from '../common/presentationSnapshot.mjs'
 import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
+import { presetContainerStyle } from '../../imports/api/common/slateBackground.mjs'
 import { barColors } from '../../imports/api/common/team-style.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import {
@@ -40,7 +41,7 @@ import { keepActionOpen, runAIAction } from '../metering/context.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
 import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
 import {
-  LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlate, shortenedWords,
+  LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, PLAYER_SLATE_FIELDS, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlate, shortenedWords,
   presentationName, resolveDirectionImages, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
 } from './presentationDeck.mjs'
 import { carryImages, composeDeck, deckQuality, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
@@ -102,12 +103,20 @@ const BOARD_PART = /^(?:b\d+:)?(?:(?:lane|card|column|caption|image)-|rules-boar
 // deck was planned for, its style, and the slate copy the player draws. → null without one.
 // A slate of one or two notes has no style to check: with 3D on, its talk keeps the slate copy alone ({ slateJSON }), and
 // plays on the live stage over it (smallTalk.mjs).
-async function publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON: sent, viewpoints }) {
+// The background of a slate stored without one (a board made on the server, an import): its canvas opens on the team's style
+// (createSlate.js), so its talk is published on it. → containerStyle
+async function teamBackground(userId) {
+  const orgId = (await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } }))?.orgId
+  return presetContainerStyle(orgId ? defaultPreset(await OrganizationSettings.find({ orgId, ...DEFAULT_PRESET_QUERY }).fetchAsync())?.value : null)
+}
+
+async function publishedLook({ userId, slateShareId, presentation, presentationData, direction, style, slateJSON: sent, viewpoints }) {
   const directed = Boolean(direction && typeof direction === 'object' && Array.isArray(direction.steps))
   if (!directed && (!solidsHere() || hasOwnLook(presentation))) return null
   const { layout: planned } = sanitizeLayout(presentation.presentationData ?? presentationData)
   if (!planned) return null
-  const saved = await checkCopies.start(await Slates.findOneAsync({ shareId: slateShareId }, { fields: { ...HIDING_FIELDS, 'options.name': 1, 'options.viewPort': 1, 'options.space3d': 1, ...(!directed && { 'options.containerStyle': 1 }) } }))
+  const saved = await checkCopies.start(await Slates.findOneAsync({ shareId: slateShareId }, { fields: { ...HIDING_FIELDS, ...PLAYER_SLATE_FIELDS } }))
+  if (saved && !saved.options?.containerStyle) saved.options = { ...saved.options, containerStyle: await teamBackground(userId) }
   // The saved slate, when it has every note the deck shows; otherwise (an edit not saved yet) the
   // editor's own copy, cut down the same way to what the player draws.
   const wanted = [], hidden = saved ? waitingNotes(saved) : new Set(), art = quotingArt(saved?.nodes, hidden)
@@ -696,7 +705,7 @@ async function publishOnce(user, {
   // here, never taken as sent: the slate copy from the saved slate (only what the player needs),
   // the direction checked against the slate it was planned for (its notes, honest numbers and
   // quotes, safe picture links), and a known style.
-  const played = await publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON, viewpoints }), look = played?.direction ? played : null
+  const played = await publishedLook({ userId: user._id, slateShareId, presentation, presentationData, direction, style, slateJSON, viewpoints }), look = played?.direction ? played : null
   // Published without a look, it plays over the drawing just made: a copy of the slate from an earlier publishing would play in its place,
   // without a board that came since. A style worn on the slate still plays over the copy it was worn with. A small talk's own copy counts as played.
   const dropsCopy = !played && (Boolean(forget) || !isBakedDeck(presentation.deck))

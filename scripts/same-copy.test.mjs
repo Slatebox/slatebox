@@ -39,13 +39,14 @@ test('the page\'s own export of a slate shows the same as the stored slate, howe
     'nothing but words and a place': slateOf(), 'a line': slateOf({}, {}), 'a line with words': slateOf({}, { label: 'yes', lineColor: '#ff0000' }), 'its words\' color': slateOf({ foregroundColor: '#aabbcc' }),
     turned: slateOf({ rotate: { rotationAngle: 12 } }), locked: slateOf({ isLocked: true }), 'a drawing': slateOf(drawing), 'a shape': slateOf({ shape: 'ellipse', vectorPath: 'ellipse', shapeHint: 'ellipse', borderWidth: 0, borderStyle: 'dashed' }),
     'a gradient, a shadow, a glow, lines': slateOf({ fillGradient: { type: 'linear', angle: 45, stops: [{ offset: 0, color: '#FF0000' }, { offset: 1, color: '#0000ff' }] }, elevation: 'e2', glow: { color: '#00ff00', radius: 9, opacity: 1 }, textLines: [{ fontSize: 40 }] }),
+    'a rounded note, stored without the name the canvas gives its shape': slateOf({ shape: 'roundedrectangle', vectorPath: 'roundedrectangle' }), 'a shape stored under its older name alone': slateOf({ shapeHint: 'ellipse' }),
     'a background': { ...slateOf(), options: { name: 'Plan', containerStyle: { backgroundColor: '#fafafa' } } },
   })) {
     const page = await browser.newPage()
     await page.goto(`http://127.0.0.1:${listener.address().port}/`)
     const [talk, whole] = await page.evaluate(async (json) => {
-      const [{ Slate }, { stageCopy }] = await Promise.all([import('slateboxjs'), import('/app/imports/ui/components/presentations/stageCopy.mjs')])
-      const slate = new Slate(document.getElementById('slate'), {})
+      const [{ Slate }, { stageCopy }, { defaultContainerStyle }] = await Promise.all([import('slateboxjs'), import('/app/imports/ui/components/presentations/stageCopy.mjs'), import('/app/imports/api/common/slateBackground.mjs')])
+      const slate = new Slate(document.getElementById('slate'), { containerStyle: defaultContainerStyle() }) // (as createSlate.js opens it)
       await slate.loadJSON(json)
       return [stageCopy(slate), slate.exportJSON()]
     }, JSON.stringify(stored))

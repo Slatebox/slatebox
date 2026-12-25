@@ -39,8 +39,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The dots around a note go away while it turns.** They stayed behind until the note was let go. They now come back beside it when it
   rests, also after a resize.
 - **A published presentation shows your notes as you made them.** Gradients, shadows, glows and lines in a size or color of their own
-  reach the people who open the link. So do the gradient, glows and paper grain of the background. Publish a presentation again to give
-  an older one these looks.
+  reach the people who open the link. So does the background: its color, gradient, glows and paper grain. Publish a presentation again
+  to give an older one these looks.
 - **A slate of one or two notes presents in 3D too.** Press **3D** while you present it, as on any other slate. The people who follow
   along and everyone with the published link see it as well.
 - **Publish waits for your last change.** A change that is still being saved when you press Publish is in what you publish.
