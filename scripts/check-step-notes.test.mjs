@@ -117,10 +117,11 @@ test('a comment on such a note waits too', async () => {
 
 // What a page can ask of a slate that this test does not ask: it changes or deletes something, or needs an id made before. A new
 // one belongs above (more), or here once it is known to give a learner no words of a note.
+// (pictures.search: the slate it names only says whether there are any; it answers with pictures of a collection)
 const NOT_ASKED = `
   agentTasks.create agentTasks.update audit.recordDownload classroom.post comments.remove comments.resolve comments.start designs.start ideas.clear ideas.start
   infographics.facts.update infographics.fonts invites.email learn.answer learn.setKey learn.submit library.submit photoLinks.place photoLinks.remove
-  presentations.notes.set presentations.soundPart projects.moveSlate rooms.ask rooms.removeAsk security.draw slates.addMedia slates.addPicture slates.attest slates.delete
+  pictures.search presentations.notes.set presentations.soundPart projects.moveSlate rooms.ask rooms.removeAsk security.draw slates.addMedia slates.addPicture slates.attest slates.delete
   suggestions.decide timer.set
   trail.setParent trash.purge versions.restore votes.cast votes.clear votes.start walkthroughs.addAudio walkthroughs.audio walkthroughs.delete
   walkthroughs.finish walkthroughs.get walkthroughs.start`.trim().split(/\s+/)
@@ -297,7 +298,7 @@ const WITH_IDS = {
   'classroom.post': { courseId: '1', kind: 'slate' }, 'comments.remove': { commentId: 'c1' }, 'comments.resolve': { noteId: 'answer' }, 'comments.start': { x: 0, y: 0, text: 'hi' }, 'ideas.clear': {}, 'ideas.start': {},
   'infographics.facts.update': { factId: 'f1', display: '4x', expectedRevision: 1 }, 'infographics.fonts': { fonts: [{ family: 'Inter', weight: 400, style: 'normal', characters: 'abc' }] }, 'invites.email': { email: 'new@x.example', role: 'read' },
   'learn.answer': { attemptId: 'mine', rev: 1, placements: [{ cardId: 'chip', laneId: 'yes', index: 0 }] }, 'learn.setKey': { keys: {} }, 'learn.submit': { attemptId: 'mine' }, 'library.submit': { kind: 'slate' },
-  'presentations.notes.set': { notes: [{ step: 0, text: 'hi' }] }, 'presentations.soundPart': { id: 'rain', index: 0 }, 'projects.moveSlate': { projectId: null }, 'rooms.ask': { kind: 'pulse' }, 'rooms.removeAsk': { askId: 'ask1' }, 'security.draw': { what: 'threat-model' },
+  'pictures.search': { q: 'lighthouse' }, 'presentations.notes.set': { notes: [{ step: 0, text: 'hi' }] }, 'presentations.soundPart': { id: 'rain', index: 0 }, 'projects.moveSlate': { projectId: null }, 'rooms.ask': { kind: 'pulse' }, 'rooms.removeAsk': { askId: 'ask1' }, 'security.draw': { what: 'threat-model' },
   'designs.start': { kind: 'flyer' }, 'photoLinks.place': { photoIds: ['photo-1'] }, 'photoLinks.remove': { photoIds: ['photo-1'] },
   'slates.addMedia': { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, 'slates.addPicture': { pictureId: 'picture-1' }, 'slates.attest': { note: 'Checked against the plan' }, 'slates.delete': {},
   'suggestions.decide': { decision: 'discard', actionId: 's1' }, 'timer.set': { action: 'start', seconds: 60 }, 'trail.setParent': { parent: null }, 'trash.purge': {}, 'versions.restore': { versionId: 'v1' }, 'votes.cast': { noteId: 'answer' },

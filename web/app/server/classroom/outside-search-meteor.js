@@ -33,6 +33,8 @@ export const pictureSearchRefusal = (who) => rule.refusal({ ...who, pictures: de
 export const agentPicturesRefusal = (who) => rule.unasked({ ...who, pictures: designHere() })
 /** The same for icons: The Noun Project is not asked, and the built-in shapes and icons stay. */
 export const agentIconsRefusal = (who) => rule.unasked({ ...who, icons: true })
+/** The same for a picture that is made from what stands on the slate (an infographic's hero picture). */
+export const agentMakingRefusal = (who) => rule.unasked({ ...who, making: true })
 /** What a copy of this slate carries: { classCopy: true } when it is a class slate's, else nothing. of: { slateId } or { shareId } */
 export const classCopyMark = async (of) => (await rule.classCopy(of) ? { classCopy: true } : {})
 

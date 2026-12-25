@@ -79,7 +79,7 @@ const KINDS = {
   'board chat': () => meteor.call('workshops.laneChat', { userId: 'u1' }, turn),
   'board chat, by the person\'s agent': () => chatForAgent({ userId: 'u1', map: false, input: turn }),
   infographic: () => service.metered(principal, 'plan', () => planInfographic({ principal, deps: service }, { brief: 'Bees in the city, and why they matter' })),
-  'hero picture that cannot be stored': () => { picture = async () => png(); storing = async () => { throw new Error('storage is down') }; return service.makePicture(principal, { prompt: 'bees', width: 512, height: 512 }) },
+  'hero picture that cannot be stored': () => { picture = async () => png(); storing = async () => { throw new Error('storage is down') }; return service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' }) },
 }
 
 for (const [kind, run] of Object.entries(KINDS)) {
@@ -143,7 +143,7 @@ test('what was made uses its request: a draft, a chat\'s reply, a picture', asyn
   await draft()
   assert.equal(day(w)[AGENT_FIELD], 2)
   picture = png; storing = async () => ({ url: '/p.png', key: 'k' })
-  assert.equal((await service.makePicture(principal, { prompt: 'bees', width: 512, height: 512 })).url, '/p.png')
+  assert.equal((await service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' })).url, '/p.png')
   assert.equal(day(w)[AGENT_FIELD], 3)
 })
 
@@ -152,11 +152,11 @@ test('a hero picture paid with credits that cannot be read or stored costs the p
   const left = () => { const { balanceMicros, heldMicros = 0 } = w.stores.wallets.get('user:u1'); return [balanceMicros, heldMicros] }
   picture = png
   storing = async () => { throw new Error('storage is down') }
-  await quiet(() => assert.rejects(service.makePicture(principal, { prompt: 'bees', width: 512, height: 512 }), /storage is down/))
+  await quiet(() => assert.rejects(service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' }), /storage is down/))
   assert.deepEqual(left(), [5_000_000, 0])
   assert.ok(w.stores.counters.get(`global:${dayKey(NOW)}`)?.absorbedMicros > 0, 'Slatebox paid for it')
   storing = async () => ({ url: '/p.png', key: 'k' })
-  assert.equal((await service.makePicture(principal, { prompt: 'bees', width: 512, height: 512 })).url, '/p.png')
+  assert.equal((await service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' })).url, '/p.png')
   assert.ok(left()[0] < 5_000_000)
 })
 

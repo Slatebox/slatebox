@@ -24,6 +24,13 @@ export const UNASKED_NO_SLATE_WORDS = 'Say which slate the pictures are for (sha
 export const UNASKED_ICONS_UNSURE_WORDS = 'I can\'t tell whether this is a class slate, so only the built-in icons were searched.'
 export const UNASKED_ICONS_NO_SLATE_WORDS = 'There is no such slate, so only the built-in icons were searched.'
 export const SCHOOL_ACCOUNT_ICONS_WORDS = 'A school made this account, so only the built-in icons were searched. Say which slate the icons are for (shareId) to search for more.'
+export const UNASKED_MAKING_UNSURE_WORDS = 'I can\'t tell whether this is a class slate, so no picture was made. Upload a picture instead.'
+// what a refusal says for each kind of search nobody typed: on a class slate, when it cannot be told, and when no such slate is there
+const UNASKED = Object.freeze({
+  pictures: { inClass: UNASKED_CLASS_WORDS, unsure: UNASKED_UNSURE_WORDS, none: UNASKED_NO_SLATE_WORDS },
+  icons: { inClass: CLASS_SLATE_WORDS, unsure: UNASKED_ICONS_UNSURE_WORDS, none: UNASKED_ICONS_NO_SLATE_WORDS },
+  making: { inClass: CLASS_SLATE_MAKING_WORDS, unsure: UNASKED_MAKING_UNSURE_WORDS, none: UNASKED_MAKING_UNSURE_WORDS },
+})
 
 const SLATE = { projection: { shareId: 1, userId: 1, orgId: 1, projectId: 1, revision: 1, studentTouched: 1, classCopy: 1 } }
 
@@ -34,7 +41,7 @@ const SLATE = { projection: { shareId: 1, userId: 1, orgId: 1, projectId: 1, rev
  *   users, slates, slateAccess, projects, organizations, ltiPlatforms, posts   collections (posts: assignments in Google Classroom)
  *   events   the log of every slate's saves (slateEvents)
  * { unasked({ userId, shareId, pictures, icons, outside }) } the same for a search nobody typed. Whatever cannot be told is a no.
- *   icons: for icons, not pictures. outside: an agent outside the app asks, which may name any slate.
+ *   icons, making: for icons, or a picture that is made (an infographic's), not for found pictures. outside: an agent outside the app asks, which may name any slate.
  * { classCopy({ slateId, shareId }) } whether a copy of this slate is marked as one of a class slate (its classCopy, the server's
  *   alone); when it cannot be told, it is.
  */
@@ -85,23 +92,24 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
   const holdsStudentsWords = async (slate) => slate.classCopy === true || await onClassSlate(slate) || studentEdited(slate)
 
   const rule = {
-    async unasked({ userId, shareId, pictures = false, icons = false, outside = false } = {}) {
-      const words = await rule.refusal({ userId, shareId, pictures })
+    async unasked({ userId, shareId, pictures = false, icons = false, making = false, outside = false } = {}) {
+      const say = UNASKED[making ? 'making' : icons ? 'icons' : 'pictures']
+      const words = await rule.refusal({ userId, shareId, pictures, making })
       if (words) return words
       try {
         if (typeof shareId !== 'string' || !shareId) {
-          if (!icons || !outside) return UNASKED_NO_SLATE_WORDS
+          if (!icons || !outside) return say.none
           // the listed icon search names no slate: an account a school made works on class slates, so it has the built-in ones
           const user = await users.findOne({ _id: userId }, { projection: { createdByRoster: 1, 'services.lti.ids': 1 } })
           return user?.createdByRoster === true || user?.services?.lti?.ids?.length ? SCHOOL_ACCOUNT_ICONS_WORDS : null
         }
         const slate = await slateAt(shareId)
         // in the app it is a slate not saved yet: nobody but whoever asks has written on it
-        if (!slate) return outside ? (icons ? UNASKED_ICONS_NO_SLATE_WORDS : UNASKED_NO_SLATE_WORDS) : null
-        return await holdsStudentsWords(slate) ? (icons ? CLASS_SLATE_WORDS : UNASKED_CLASS_WORDS) : null
+        if (!slate) return outside ? say.none : null
+        return await holdsStudentsWords(slate) ? say.inClass : null
       } catch (error) {
         console.error('[outside-search]', error?.message)
-        return icons ? UNASKED_ICONS_UNSURE_WORDS : UNASKED_UNSURE_WORDS
+        return say.unsure
       }
     },
     async classCopy({ slateId = null, shareId = null } = {}) {

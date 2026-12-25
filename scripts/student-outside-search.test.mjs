@@ -7,7 +7,7 @@ import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import CONSTANTS from '../web/app/imports/api/common/constants.js'
 import { STUDENT_LOCKS, isStudentAnywhere } from '../web/app/imports/api/common/classroom.mjs'
-import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS, SCHOOL_ACCOUNT_ICONS_WORDS, STUDENT_PICTURE_WORDS, UNASKED_CLASS_WORDS, UNASKED_ICONS_NO_SLATE_WORDS, UNASKED_NO_SLATE_WORDS, UNASKED_UNSURE_WORDS } from '../web/app/server/classroom/outside-search.mjs'
+import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS, SCHOOL_ACCOUNT_ICONS_WORDS, STUDENT_PICTURE_WORDS, UNASKED_CLASS_WORDS, UNASKED_ICONS_NO_SLATE_WORDS, UNASKED_MAKING_UNSURE_WORDS, UNASKED_NO_SLATE_WORDS, UNASKED_UNSURE_WORDS } from '../web/app/server/classroom/outside-search.mjs'
 import { createShapeService } from '../web/app/server/shapes/shape-service.mjs'
 import { world as courseWorld } from './public-builder-fixture.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
@@ -262,6 +262,7 @@ test('door 8, the picture maker (a note\'s Make a picture, a presentation\'s): r
 test('door 9, an infographic\'s hero picture: refused before a connection is looked up or anything is metered, and the use goes back', async (t) => {
   // the school lets kim make infographics: the infographic stays, its made picture does not
   await db.users.updateOne({ _id: 'kim' }, { $set: { 'classroom.agents': ['infographic', 'generation'] } })
+  await db.slates.insertOne({ _id: 'edited', shareId: 'edited', userId: 'tess', options: {} }); await save('edited', 1, 'sam')
   let begun = 0
   installMeter({ enabled: () => true, begin: async () => { begun += 1; return { hold: {} } }, record: async () => ({ costMicros: 0 }), finish: async () => {} })
   t.after(() => installMeter(null))
@@ -276,13 +277,15 @@ test('door 9, an infographic\'s hero picture: refused before a connection is loo
   for (const [userId, shareId, words] of [
     ['kim', 'plain', STUDENT_LOCKS.makePictures], ['sam', 'in-class', STUDENT_LOCKS.makePictures],
     ['joy', 'in-class', CLASS_SLATE_MAKING_WORDS], ['gus', 'in-class', CLASS_SLATE_MAKING_WORDS],
+    // a teacher too: the picture is made from what stands on the slate, and that may be a student's
+    ['tess', 'in-class', CLASS_SLATE_MAKING_WORDS], ['tess', 'edited', CLASS_SLATE_MAKING_WORDS], ['tess', undefined, UNASKED_MAKING_UNSURE_WORDS],
   ]) assert.deepEqual(await hero(userId, shareId), { refused: 'policy', status: 403, message: words }, `${userId} on ${shareId}`)
-  assert.deepEqual([asked.made.length, routes, begun, uses], [0, 0, 0, { taken: 4, given: 4 }])
-  for (const [userId, shareId] of [['tess', 'in-class'], ['tess', 'plain'], ['joy', 'members-own'], ['gus', 'plain']]) {
+  assert.deepEqual([asked.made.length, routes, begun, uses], [0, 0, 0, { taken: 7, given: 7 }])
+  for (const [userId, shareId] of [['tess', 'plain'], ['joy', 'members-own'], ['gus', 'plain']]) {
     const made = await hero(userId, shareId)
     assert.equal(made.refused, undefined, `${userId} on ${shareId}: ${made.message}`)
   }
-  assert.deepEqual([asked.made.length, begun, uses], [4, 4, { taken: 8, given: 4 }])
+  assert.deepEqual([asked.made.length, begun, uses], [3, 3, { taken: 10, given: 7 }])
 })
 
 test('with the design studio on, no student has a searched picture on any slate; their icons, and everyone else, are as before', async (t) => {
@@ -447,5 +450,5 @@ test('every place that has a picture made asks the rule first: a new one fails h
   const before = (text, rule, ...later) => { for (const word of later) assert.ok(text.indexOf(rule) > 0 && text.indexOf(rule) < text.indexOf(word), `${rule} comes before ${word}`) }
   before(from(source('web/app/server/methods/stabilityai.js'), 'async function imagesFromChoice('), 'await refuseOutsideSearch({', 'resolveRequestConnection(', 'imagePolicyRefusal(', 'imagesFromConnection(')
   before(from(source('web/app/server/methods/stabilityai.js'), 'export async function generateImagesFor('), 'imagesFromChoice(', "auxCredential('stability')", 'stabilityai.endpoint')
-  before(from(source('web/app/server/infographics/meteor.js'), 'async function makePictureWith('), 'await outsideSearchRefusal({', 'resolveRequestConnection(', "auxCredential('stability')", 'imagePolicyRefusal(', 'runAIAction(', 'generateImages(', 'stabilityPicture(')
+  before(from(source('web/app/server/infographics/meteor.js'), 'async function makePictureWith('), 'await agentMakingRefusal({', 'resolveRequestConnection(', "auxCredential('stability')", 'imagePolicyRefusal(', 'runAIAction(', 'generateImages(', 'stabilityPicture(')
 })

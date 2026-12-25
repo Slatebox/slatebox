@@ -23,7 +23,7 @@ import { generateImages } from '../methods/ai/image-connection.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
 import { surfaceFor } from '../methods/ai/connections.mjs'
 import { imagePolicyRefusal } from '../agent-policy/images.mjs'
-import { outsideSearchRefusal } from '../classroom/outside-search-meteor.js'
+import { agentMakingRefusal } from '../classroom/outside-search-meteor.js'
 import { METER_FEATURES, REQUEST_FEATURES } from '../../imports/api/common/infographics/contract.mjs'
 import { compile, compileVariants, plansOf, relayout } from '../../imports/api/common/infographics/compile.mjs'
 import { checkContent } from '../../imports/api/common/infographics/model.mjs'
@@ -95,9 +95,10 @@ async function render(operations) {
  */
 async function makePictureWith(storePicture, principal, { prompt, width, height, shareId }) {
   const userId = principal.userId
-  // first of all: no student's words go out for a picture, also where the school lets them make infographics
-  const student = await outsideSearchRefusal({ userId, shareId, making: true })
-  if (student) return { refused: 'policy', status: 403, message: student }
+  // first of all: no student's words go out for a picture, also where the school lets them make infographics; and none for
+  // anybody's infographic on a class slate, whose words may be a student's (classroom/outside-search.mjs unasked)
+  const kept = await agentMakingRefusal({ userId, shareId })
+  if (kept) return { refused: 'policy', status: 403, message: kept }
   const chosen = await resolveRequestConnection({ feature: REQUEST_FEATURES.hero, userId })
   if (chosen?.disabled) return { refused: 'off', message: chosen.message || HERO_WORDS.off }
   if (chosen?.gap || chosen?.error) return { refused: 'off', message: HERO_WORDS.off }
