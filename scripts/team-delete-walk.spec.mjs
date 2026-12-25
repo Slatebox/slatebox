@@ -26,7 +26,8 @@ process.env.SLATEBOX_APP_URL ||= ORIGIN
 test.skip(!ORIGIN || !MONGO || new URL(ORIGIN).hostname !== '127.0.0.1', 'NOT RUN: a local app and its own database only')
 test.use({ ...(process.env.SLATEBOX_CHROMIUM && { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } }) })
 test.setTimeout(180000)
-test.describe.configure({ mode: 'serial' })
+// one after the other, each with an owner of its own: a red case doesn't keep the others from running
+test.describe.configure({ mode: 'default' })
 
 const run = randomBytes(3).toString('hex')
 const WIDE = { width: 1440, height: 900 }
