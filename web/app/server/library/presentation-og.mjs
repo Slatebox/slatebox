@@ -12,6 +12,7 @@
 import { notePos } from 'slateboxjs/operations'
 import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { createHash } from 'node:crypto'
+import { contentForReader } from './content-for-reader.mjs'
 import { OG_SIZE, firstLetters, loadFaces, measure, pictureDrawer, pictureKeeper, textPath, wrapTitle } from '../learn/course-og.mjs'
 
 export const PRESENTATION_OG = Object.freeze({ width: OG_SIZE.width, height: OG_SIZE.height, left: 64, band: 214 })
@@ -262,7 +263,7 @@ export function createPresentationOg({ items, versions, render, still = async ()
           out = { png: captured, etag: `"po-${createHash('sha256').update(captured).digest('hex').slice(0, 24)}"` }
         } else {
           const version = await versions.findOne({ itemId: item._id, n }, { projection: { 'content.kind': 1, 'content.slate': 1, 'content.deck.deck.steps': 1, 'content.deck.viewpoints': 1 } })
-          const content = version?.content
+          const content = contentForReader(version?.content)
           if (!content?.slate) return null
           const card = presentationCard(item, content)
           const svgOf = (shapes) => presentationOgSvg({ ...card, shapes }, { faces: (loaded ||= loadFaces()) })

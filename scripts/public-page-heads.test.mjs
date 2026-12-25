@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as heads from '../web/app/server/seo/page-heads.mjs'
 import * as crawl from '../web/app/server/seo/library-crawl.mjs'
+import { READER_FIELDS, contentForReader } from '../web/app/server/library/content-for-reader.mjs'
 import * as meta from '../web/app/server/library/item-meta.mjs'
 import * as shell from '../web/app/server/first-load/new-shell.mjs'
 import * as canvasShell from '../web/app/server/first-load/canvas-shell.mjs'
@@ -101,6 +102,7 @@ function world({ selfHost = false, broken = false } = {}) {
     // a shared slate's check step goes through the check copy first (startup.js); here the slate as it is
     checkCopies: { start: async (slate) => slate },
     COURSES_DOC_TITLE: catalogCopy.DOC_TITLE,
+    READER_FIELDS, contentForReader,
     LibraryItems: broken ? { findOneAsync: down } : collection(ITEMS), LibraryVersions: collection([]), Slates: collection(Object.values(SLATES).map((row) => row.slate)),
     pageTitles: titles, pageLeads: leads,
     leadBody: (sink, html) => leads.set(sink.request, html),

@@ -84,6 +84,14 @@ export function stillShows(row, slate) {
   return typeof row.svg === 'string' && drawnWithout(row.svg, new Set()) !== drawnWithout(row.svg, forget.undrawn, forget.onLines)
 }
 
+/** A published deck (its row) as whoever only reads the slate is given it: its picture was taken with those notes, so it goes with them. */
+export function deckForReader(row, slate) {
+  const [shown] = decksWithoutHidden([row], slate)
+  if (!stillShows(row, slate)) return shown
+  const { imageUrl: _url, imageWidth: _width, imageHeight: _height, ...withoutPicture } = shown
+  return withoutPicture
+}
+
 /** A deck's row as its owner has it: what a published one keeps from its visitors put back. held: its HELD_WORDS field. */
 export const storedDeck = (row, held) => (row && held ? { ...row, ...held.words } : row)
 

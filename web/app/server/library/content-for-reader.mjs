@@ -1,0 +1,25 @@
+// A library version's content ({ slate, deck }) as whoever only looks at the item is given it: without the notes its boards
+// keep back from somebody who starts there, in the slate and in its presentation. Asked by everything that reads a version
+// for the public: library.get and the export, the item page's words, its share pictures. Its author and the reviewers read it
+// whole, and so is what is copied (core.mjs). Nothing stored changes.
+import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
+import { slateForReader } from '../common/slate-for-reader.mjs'
+import { asUnanswered } from '../learn/check-copy.mjs'
+import { deckForReader } from '../methods/hidden-decks.mjs'
+
+/** What a version's projection needs beside what it reads itself, for the boards to say what they keep back. */
+export const READER_FIELDS = Object.freeze({
+  'content.slate.nodes.options.id': 1, 'content.slate.nodes.options.text': 1, 'content.slate.nodes.options.styleRole': 1, 'content.slate.nodes.options.sbPart': 1,
+  'content.slate.nodes.options.sbCite': 1, 'content.slate.nodes.relationships.associations': 1, 'content.slate.creative.model': 1, 'content.slate.boards': 1,
+})
+
+/** The content without them, or the same object when nothing waits. */
+export function contentForReader(content) {
+  if (!content?.slate || typeof content.slate !== 'object') return content
+  const slate = asUnanswered(content.slate)
+  if (!waitingNotes(slate).size) return content
+  const { deck } = content
+  // (a deck's copy of the slate is kept as text; one kept as it is reads the same)
+  const row = deck?.slateJSON && typeof deck.slateJSON === 'object' ? { ...deck, slateJSON: JSON.stringify(deck.slateJSON) } : deck
+  return { ...content, slate: slateForReader(slate), ...(deck && { deck: deckForReader(row, slate) }) }
+}

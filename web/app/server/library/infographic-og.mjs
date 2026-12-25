@@ -6,6 +6,7 @@
 // Built-in layered posters show the actual pinned page beside the title. Other infographics use their theme and
 // hero scene. Text is drawn as paths so the PNG renderer needs no fonts. Cache once per published version.
 import { createHash } from 'node:crypto'
+import { READER_FIELDS, contentForReader } from './content-for-reader.mjs'
 import { sanitizeArtwork } from 'slateboxjs/operations'
 import { recordView } from '../../imports/api/common/infographics/model.mjs'
 import { autoHero, readableOn } from '../../imports/api/common/infographics/compile.mjs'
@@ -149,10 +150,11 @@ export function createInfographicOg({ items, versions, render, on = () => true, 
       const key = `${item._id}:${n}:${item.title}`
       return kept(key, async () => {
         // Only built-in posters draw the positioned text and artwork of the pinned slate.
-        const projection = { 'content.slate.options.infographic': 1 }
-        if (item.origin === 'builtin') projection['content.slate.nodes.options'] = 1
+        // (the fields of a note that say whether it waits are among its options)
+        const fields = Object.entries(READER_FIELDS).filter(([key]) => item.origin !== 'builtin' || !key.startsWith('content.slate.nodes.options.'))
+        const projection = { ...Object.fromEntries(fields), 'content.slate.options.infographic': 1, ...(item.origin === 'builtin' && { 'content.slate.nodes.options': 1 }) }
         const version = await versions.findOne({ itemId: item._id, n }, { projection })
-        const card = ogCard(item, version?.content?.slate)
+        const card = ogCard(item, contentForReader(version?.content)?.slate)
         if (!card) return null
         const { custom, ...ours } = card // (custom: the person's own drawing, else our scene)
         const svgOf = (one) => infographicOgSvg(one, { faces: (loaded ||= loadFaces()) })

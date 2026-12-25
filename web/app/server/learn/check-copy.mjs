@@ -9,7 +9,7 @@
 import { applyPlacements, revealRule } from 'slateboxjs/workshops/model'
 import { revealDue } from 'slateboxjs/workshops/learn'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
-import { startingBoard, submittedBoard } from '../../imports/api/common/learn/check-taking.mjs'
+import { startingBoard, submittedBoard, unansweredBoard } from '../../imports/api/common/learn/check-taking.mjs'
 import { waitingNotes, waitingOn } from '../../imports/api/common/waiting-notes.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
 import { learnerOf } from './attempts.mjs'
@@ -23,14 +23,17 @@ function answers(workshop, attempt) {
   } catch { return false }
 }
 
-const started = (record) => {
-  const workshop = record?.model?.workshop, board = workshop && startingBoard(workshop)
+const started = (record, start) => {
+  const workshop = record?.model?.workshop, board = workshop && start(workshop)
   return board === workshop ? record : { ...record, model: { ...record.model, workshop: board } }
 }
+/** The slate with no question on it answered yet, graded or not: as whoever comes to it from the library starts there. */
+export const asUnanswered = (slate) => asStarted(slate, unansweredBoard)
+
 /** The slate with every check on it as a learner starts it, or the same slate when they all lie so. */
-function asStarted(slate) {
-  const creative = started(slate.creative)
-  const boards = Object.entries(slate.boards || {}).map(([id, record]) => [id, started(record)])
+export function asStarted(slate, start = startingBoard) {
+  const creative = started(slate.creative, start)
+  const boards = Object.entries(slate.boards || {}).map(([id, record]) => [id, started(record, start)])
   const same = creative === slate.creative && boards.every(([id, record]) => record === slate.boards[id])
   return same ? slate : { ...slate, creative, ...(slate.boards && { boards: Object.fromEntries(boards) }) }
 }

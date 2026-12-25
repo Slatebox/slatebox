@@ -11,6 +11,7 @@ import { boardMoves } from '../../imports/api/common/library.mjs'
 import { CRAWL_FIELDS, OUTLINE_FIELDS, crawlCandidates, crawlEntries, itemOutline, llmsLibrarySection, mountLibraryCrawl, relatedEntries } from './library-crawl.mjs'
 import { createIndexNow, ensureIndexNowKey, indexNowOn, mountIndexNowKey } from './indexnow.mjs'
 import { createSiteGallery } from './site-gallery.mjs'
+import { contentForReader } from '../library/content-for-reader.mjs'
 
 const appOrigin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
 // the marketing site whose copies are some items' canonical pages (startup.js's rule): none on a self-hosted server
@@ -48,7 +49,7 @@ export async function libraryItemOutline(item) {
   const key = `${item._id}:${n}`
   if (outlines.has(key)) return outlines.get(key)
   const row = await LibraryVersions.rawCollection().findOne({ itemId: item._id, n }, { projection: OUTLINE_FIELDS })
-  const outline = itemOutline(item, row?.content)
+  const outline = itemOutline(item, contentForReader(row?.content))
   outlines.set(key, outline)
   if (outlines.size > 300) outlines.delete(outlines.keys().next().value)
   return outline

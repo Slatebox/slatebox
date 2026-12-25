@@ -18,6 +18,7 @@ import { libraryInfographicsHere } from '../imports/api/common/infographics/flag
 import { publicCatalog } from './learn/public-catalog-meteor'
 import { courseCanonical, isIndexable } from '../imports/api/common/learn/public-catalog.mjs'
 import { libraryRecipes } from './library/recipe-hooks.mjs'
+import { READER_FIELDS, contentForReader } from './library/content-for-reader.mjs'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, deckStepTitles, itemMainHtml, libraryIndexMainHtml, ssrHead } from './seo/library-crawl.mjs'
 import { deckPageHead, deckPageTitle, deckWordsHtml, namedSlateHead, namedSlateTitle, publicPageHead, publicPageOf, publicPageTitle, schoolsWordsHtml, slatePageHead, slatePageTitle, withOneDescription } from './seo/page-heads.mjs'
@@ -444,8 +445,8 @@ onPageLoad(async (sink) => {
       // it is served at (pinnedVersion, else the published one): the content's sources list, else its provenance
       const served = item?.pinnedVersion || item?.publishedVersion
       const sources = (item?.format === 'infographic' || item?.kind === 'infographic') && served
-        ? await LibraryVersions.findOneAsync({ itemId: item._id, n: served }, { fields: { 'content.sources': 1, 'content.slate.options.infographic': 1 } })
-          .then((row) => (Array.isArray(row?.content?.sources) && row.content.sources.length ? row.content.sources : publicSources(row?.content?.slate?.options?.infographic))).catch(() => [])
+        ? await LibraryVersions.findOneAsync({ itemId: item._id, n: served }, { fields: { ...READER_FIELDS, 'content.sources': 1, 'content.slate.options.infographic': 1 } })
+          .then((row) => (Array.isArray(row?.content?.sources) && row.content.sources.length ? row.content.sources : publicSources(contentForReader(row?.content)?.slate?.options?.infographic))).catch(() => [])
         : []
       // what it holds in plain words (a course's stops, a deck's steps, a slate's notes): its JSON-LD's parts and the page
       // a crawler or an agent reads without running the app (seo/library-crawl.mjs); hidden once the app draws

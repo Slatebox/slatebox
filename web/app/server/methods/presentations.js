@@ -58,7 +58,7 @@ import { playsWornStyle } from '../../imports/ui/components/presentations/presen
 import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { drawnWithout } from '../../imports/ui/components/presentations/untold.mjs'
 import {
-  HIDING_FIELDS, SAID_FIELDS, canShowAgain, conversationWithout, deckChange, deckMarker, decksWithoutHidden, forgetHeldOf, forgetHiddenOf, heldWords, layoutKept, layoutWithout, linesBack, linesBlanked, linesLeftOut, lookBeforeStyle, losesLines, revertedSteps, rewriteLines,
+  HIDING_FIELDS, SAID_FIELDS, canShowAgain, conversationWithout, deckChange, deckForReader, deckMarker, decksWithoutHidden, forgetHeldOf, forgetHiddenOf, heldWords, layoutKept, layoutWithout, linesBack, linesBlanked, linesLeftOut, lookBeforeStyle, losesLines, revertedSteps, rewriteLines,
   saidIn, stepsLose, stillShows, storedDeck, undrawnOf,
 } from './hidden-decks.mjs'
 import { playerLogo } from './organization-settings-core.mjs'
@@ -283,10 +283,7 @@ export async function deckGivenOut(row, { mayEdit = async () => false } = {}) {
   const slate = boards && await hidingSlate(row.slateShareId)
   if (!slate) return null // (deleted since)
   if (!await checkCopies.keepsNotes(slate) && await mayEdit()) return row
-  const [shown] = decksWithoutHidden([row], slate)
-  if (!stillShows(row, slate)) return shown
-  const { imageUrl: _url, imageWidth: _width, imageHeight: _height, ...withoutPicture } = shown
-  return withoutPicture
+  return deckForReader(row, slate)
 }
 
 // What the planner's own answer is answered with, in the conversation kept about a plan.

@@ -48,6 +48,7 @@ import { checkAllowance, countUse, spendAllowance } from './uses.mjs'
 import { createLibraryPackages } from './package-import.mjs'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
 import { copyDocument } from '../actions/slate-copy.mjs'
+import { contentForReader } from './content-for-reader.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { componentPlacing, componentSet } from '../../imports/api/common/component-add.mjs'
 import { MAIN_BOARD, MAX_BOARDS, slateBoards } from '../../imports/api/common/slate-boards.mjs'
@@ -397,7 +398,8 @@ export function createLibraryCore(deps) {
     const { signedInWith, ...probe } = content.probe
     return { ...content, probe }
   }
-  const versionShape = (version) => ({ n: version.n, meta: version.meta, content: withoutAuthorSignIn(version.content), ...(version.createdAt && { createdAt: new Date(version.createdAt).toISOString() }) })
+  // whole: for its author and the reviewers; anyone else is given what a reader of its slate is (content-for-reader.mjs)
+  const versionShape = (version, { whole = false } = {}) => ({ n: version.n, meta: version.meta, content: withoutAuthorSignIn(whole ? version.content : contentForReader(version.content)), ...(version.createdAt && { createdAt: new Date(version.createdAt).toISOString() }) })
   // The thread as its reader may see it. Reviewers see everything. An author sees what was decided and
   // said to them, never the reviewer's own refine chat (refine_proposed), what a review copy was, or
   // anyone's account id.
@@ -497,7 +499,7 @@ export function createLibraryCore(deps) {
     const thread = privileged && item.origin !== 'builtin'
       ? threadFor((await events.find({ itemId: item._id }, { sort: { at: -1, _id: -1 }, limit: 100 }).toArray()).reverse(), reviewer)
       : null
-    return { item: withQuickRun(detail(item, privileged), item.status === 'published' ? quickRunUrlOf(item, version?.content) : null), version: versionShape(version), ...(thread && { thread }) }
+    return { item: withQuickRun(detail(item, privileged), item.status === 'published' ? quickRunUrlOf(item, version?.content) : null), version: versionShape(version, { whole: privileged }), ...(thread && { thread }) }
   }
 
   async function stats() {

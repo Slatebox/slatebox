@@ -6,7 +6,7 @@
 // learner put them (applyPlacements). They drag the chips like any card. Where the chips are is theirs alone: it goes
 // to the server as their attempt (learn.answer), and the board everyone else sees never moves. Once they submit
 // (learn.submit), each placed chip shows a green or red ring (markQuizResults) and the strip says the score.
-import { applyPlacements, markQuizResults, quizAnswerRule, quizStageBoard } from 'slateboxjs/workshops/model'
+import { applyPlacements, axisAnswerCards, markQuizResults, quizAnswerRule, quizStageBoard } from 'slateboxjs/workshops/model'
 
 /** The questions of a board that is a knowledge check, or null for any other board. */
 export function checkQuestions(board) {
@@ -42,9 +42,19 @@ export function submittedBoard(board) {
  * left them. A card that belongs to no question stays where it is. The same board when nothing has to move, and for a board
  * that is no graded check (it has no answer of one's own: where its cards are is everybody's).
  */
-export function startingBoard(board) {
+export const startingBoard = (board) => (board?.quiz?.tray && quizAnswerRule(board) ? unansweredBoard(board) : board)
+
+/**
+ * Any board with questions, graded or not, with no answer on it yet: the chips of its questions in the tray, and on a line (a
+ * timeline, an estimate) none placed. The same board when nothing has to move.
+ */
+export function unansweredBoard(board) {
+  if (board?.kind === 'axis') {
+    const own = new Set(axisAnswerCards(board)), placed = (card) => own.has(card.id) && card.at !== undefined
+    return board.cards?.some(placed) ? { ...board, cards: board.cards.map((card) => { if (!placed(card)) return card; const { at: _at, ...rest } = card; return rest }) } : board
+  }
   const tray = board?.quiz?.tray, questions = tray ? checkQuestions(board) : null
-  if (!questions || !quizAnswerRule(board)) return board
+  if (!questions) return board
   const chips = new Set(questions.flatMap((question) => question.cards ?? []))
   const moved = (card) => chips.has(card.id) && card.laneId !== tray
   return board.cards?.some(moved) ? { ...board, cards: board.cards.map((card) => (moved(card) ? { ...card, laneId: tray } : card)) } : board
