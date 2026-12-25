@@ -134,21 +134,31 @@ export async function deleteAccountOn(page) {
   cleaned.add(page)
   // who it is, asked first and not waited for (the 45 s are for both): an account that stays is named
   const who = userOn(page)
-  const result = await within(45000, askedOfThePage(page, () => page.evaluate(inBrowser(removeAccount))).catch(async (error) => {
+  let result = await within(45000, askedOfThePage(page, () => page.evaluate(inBrowser(removeAccount))).catch(async (error) => {
     const id = await who
     return id ? { id, deleted: false, kept: `the page ended while it was asked (${firstLine(error)})` } : null
   }), { id: null, deleted: false, kept: 'the page gave no answer in 45 s' })
   if (result) result.id ??= await who
+  else {
+    // somebody was signed in, and nobody was any more when the page was asked: it loaded itself again as the team went,
+    // whose sign-on had signed them in (the account stays then), or users.delete went through and only its answer was lost
+    const id = await who
+    if (id && !deletedHere.has(id)) result = { id, deleted: false, kept: SIGNED_OUT }
+  }
   if (result?.id === null) console.log(`clean-up: ${page.url()}: ${result.kept}, an account may be left behind`)
   else if (/offline|no answer|the page ended/.test(result?.kept)) await remember(page, result.id)
   // (one remembered is tried again after the test, and named then; one that is not disposable is kept on purpose)
-  if (result?.id && !result.deleted && !remembered.has(result.id) && !GONE.test(result.kept) && result.kept !== 'not disposable') console.log(`clean-up: account ${result.id} left behind: ${result.kept}`)
+  if (result?.id && !result.deleted && !remembered.has(result.id) && !GONE.test(result.kept) && result.kept !== 'not disposable') console.log(result.kept === SIGNED_OUT ? `clean-up: account ${result.id}: ${SIGNED_OUT}` : `clean-up: account ${result.id} left behind: ${result.kept}`)
+  if (result?.deleted) deletedHere.add(result.id)
   if (result?.deleted || GONE.test(result?.kept)) remembered.delete(result.id)
   if (result && process.env.SLATEBOX_CLEANUP_LOG) appendFileSync(process.env.SLATEBOX_CLEANUP_LOG, JSON.stringify(result) + '\n')
   return result
 }
 
 const GONE = /already deleted/
+const SIGNED_OUT = 'signed out before users.delete answered, may be left behind'
+// the accounts these clean-ups deleted: another page that had one has nothing left to say of it
+const deletedHere = new Set()
 
 // Pages on their way out: two that close at the same moment do not keep the account for each other.
 const leaving = new WeakSet()

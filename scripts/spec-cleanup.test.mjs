@@ -243,12 +243,12 @@ async function windows() {
 }
 
 /** A page that loads itself again as its team goes, as the app's does; `lost`: the load takes the answer with it. */
-function reloading({ lost, others }) {
+function reloading({ lost, others, signsOut = false, id = 'u1' }) {
   const { state, call } = server({ teams: [{ orgId: 'g', owner: true }], others })
   let loads = 0
   const load = () => { loads += 1; window = fresh() }
   const fresh = () => ({ Meteor: {
-    userId: () => (state.signedIn ? 'u1' : null), user: () => (state.exists ? { isAnonymous: true, orgId: state.current, isOrgOwner: Boolean(state.current) } : null),
+    userId: () => (state.signedIn ? id : null), user: () => (state.exists ? { isAnonymous: true, orgId: state.current, isOrgOwner: Boolean(state.current) } : null),
     status: () => ({ connected: true }), loggingIn: () => false, subscribe: (_name, { onReady }) => { setTimeout(onReady, 0); return { stop() {} } }, callAsync: call,
   } })
   let window = fresh()
@@ -258,7 +258,7 @@ function reloading({ lost, others }) {
     evaluate: async (asked, given) => {
       const here = window, before = state.teams.length
       const value = await run(asked, given)
-      if (here === window && state.teams.length < before) { load(); if (!lost) return JSON.parse(JSON.stringify(value)) }
+      if (here === window && state.teams.length < before) { if (signsOut) state.signedIn = false; load(); if (!lost) return JSON.parse(JSON.stringify(value)) }
       if (here !== window) throw new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation.')
       return value === undefined ? value : JSON.parse(JSON.stringify(value))
     },
@@ -302,15 +302,32 @@ test('a page that ends while its account is deleted: the account is named, never
   assert.deepEqual(await saidBy(t, () => deleteAccountOn(page)), ['clean-up: account u7 left behind: the page ended while it was asked (page.evaluate: Target page, context or browser has been closed)'])
 })
 
-test('the clean-up asks once more when the page loads itself again as the team goes: no account is left behind', async () => {
-  const { page, state, loads } = reloading({ lost: true })
-  const kept = page.evaluate
-  // the script asks everything in one go; here the load ends it right after the team went
-  page.evaluate = async (asked, given) => {
-    if (loads() || typeof asked !== 'string') return kept(asked, given)
+/** reloading, with the clean-up's script cut off right after the team went (it asks everything in one go). */
+function cutOff(options) {
+  const one = reloading({ lost: true, ...options })
+  const kept = one.page.evaluate
+  one.page.evaluate = async (asked, given) => {
+    if (one.loads() || typeof asked !== 'string') return kept(asked, given)
+    // (a server takes a moment: the page has answered who is signed in by then)
+    await new Promise((resolve) => { setTimeout(resolve, 5) })
     await kept(() => window.Meteor.callAsync('organizations.delete')).catch(() => null)
     throw new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation.')
   }
+  return one
+}
+
+test('signed out as the team went, before the account was deleted: the account is named, as one that may still be there', async (t) => {
+  const { page, state } = cutOff({ signsOut: true, id: 'u8' })
+  let out
+  // (the team's own sign-on had signed them in: the session ends with the team, the account stays)
+  const said = await saidBy(t, async () => { out = await deleteAccountOn(page) })
+  assert.equal(state.exists, true)
+  assert.deepEqual(out, { id: 'u8', deleted: false, kept: 'signed out before users.delete answered, may be left behind' })
+  assert.deepEqual(said, ['clean-up: account u8: signed out before users.delete answered, may be left behind'])
+})
+
+test('the clean-up asks once more when the page loads itself again as the team goes: no account is left behind', async () => {
+  const { page, state, loads } = cutOff({})
   const out = await deleteAccountOn(page)
   assert.deepEqual([out?.deleted, out?.via, state.exists, loads()], [true, 'users.delete', false, 1])
 })
