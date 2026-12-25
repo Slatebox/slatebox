@@ -352,6 +352,38 @@ for (const [what, saved, now] of [['a picture', slateOf(2), photo], ['a picture 
   })
 }
 
+// What the page shows is the drawing it sends. A change it has not saved, or one of a teammate's it has not seen, is in the
+// page's slate or in the stored one alone: the drawing plays then, never an older slate on the stage.
+const with0 = (more) => { const slate = slateOf(2); Object.assign(slate.nodes[0].options, more); return slate }
+for (const [what, saved, now] of [
+  ['words rewritten', slateOf(2), with0({ text: 'Quite other words' })], ['one word put right', slateOf(2), with0({ text: 'The son' })], ['words taken away', slateOf(2), with0({ text: 'The' })],
+  ['all words taken away', slateOf(2), with0({ text: '' })], ['another color', slateOf(2), with0({ backgroundColor: '#d32f2f' })], ['moved', slateOf(2), with0({ xPos: -900 })], ['a note deleted', slateOf(2), slateOf(1)],
+  ['a gradient', slateOf(2), with0({ fillGradient: { type: 'linear', stops: [{ offset: 0, color: '#ff0000' }, { offset: 1, color: '#0000ff' }] } })], ['a line\'s words rewritten', lined({ label: 'within 30 days' }), lined({ label: 'at once' })],
+  ['a line\'s color', lined(), lined({ lineColor: '#ff0000' })], ['the background', slateOf(2), { ...slateOf(2), options: { name: 'Plan', containerStyle: { backgroundColor: '#000000' } } }],
+]) for (const [whose, stored, sent] of [['not saved yet', saved, now], ['a teammate\'s, not on this page', now, saved]]) {
+  test(`published with a change ${whose}: ${what}`, async () => {
+    const steps = await talk(stored)
+    await publish(sent, steps)
+    const row = await visitor()
+    assert.equal(row.svg, SVG)
+    assert.equal(publishedLook(row), null, 'the drawing plays')
+    assert.equal('slateJSON' in row, false)
+    // saved, and published again: on the stage
+    await db.slates.updateOne({ _id: 'plan' }, { $set: { nodes: sent.nodes, 'options.containerStyle': sent.options.containerStyle } })
+    await publish(sent, steps)
+    assert.equal(publishedLook(await visitor())?.stage, true)
+  })
+}
+for (const [key, value] of [
+  ['fillGradient', { type: 'linear', angle: 135, stops: [{ offset: 0, color: '#ff0000' }, { offset: 1, color: '#0000ff' }] }], ['elevation', 'e3'], ['glow', { color: '#ff0000', radius: 30, opacity: 0.5 }], ['shadowColor', '#551122'],
+  ['textLines', [{ fontSize: 40, weight: 700 }, null]], ['borderStyle', 'dashed'], ['filters', { vect: 'dropShadow' }],
+]) test(`a published talk loses nothing its slate shows: ${key}`, async () => {
+  const { look, nodes } = await seenBy(with0({ text: 'A title\nand more', [key]: value }))
+  assert.equal(look?.stage, true)
+  assert.deepEqual(nodes[0].options[key], value)
+})
+test('a look the copy could not take plays the drawing', async () => { assert.equal((await seenBy(with0({ fillGradient: { type: 'linear' } }))).look, null) })
+
 test('a talk of three notes without a style is played as before, whatever its row holds', () => {
   turn3d(true)
   const slate = slateOf(3), viewpoints = [{ nodeIds: ['sun', 'moon', 'star'], narrative: 'All', duration: 3000 }]

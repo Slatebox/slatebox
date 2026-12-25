@@ -76,6 +76,7 @@ import { plannedLifts } from '../../imports/ui/components/presentations/liftPlan
 import { boardAreas } from '../actions/beside-boards.mjs'
 import { hasOwnLook, smallSlate } from '../../imports/ui/components/presentations/smallTalk.mjs'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { sameCopy } from './same-copy.mjs'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
 const MAX_SLATE_JSON = 5_000_000
@@ -140,23 +141,32 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
     try { slateJSON = await copyOf(JSON.parse(sent)) } catch { slateJSON = null }
   }
   if (!covers(slateJSON) || slateJSON.length > MAX_SLATE_JSON) return null
-  if (!directed) return smallSlate(slateJSON) && !slateBoards(saved).length && ![saved, sentSlate(sent)].some((slate) => showsLess(slateJSON, slate, (id) => hidden.has(id) || art.has(id))) ? { slateJSON } : null
+  if (!directed) {
+    if (!smallSlate(slateJSON) || slateBoards(saved).length) return null
+    const now = sentSlate(sent), left = (id) => hidden.has(id) || art.has(id)
+    if (showsLess(slateJSON, saved, left) || showsLess(slateJSON, now, left)) return null
+    // (the slate's drawing is as the page has it: an edit that is not saved, or one the page has not seen, is in one of the two alone)
+    return !now || sameCopy(slateJSON, await copyOf(now).catch(() => null)) ? { slateJSON } : null
+  }
   const ref = cleanStyleRef(style || direction.style)
   const checked = normalizeDirection(direction, layout, { name: saved?.options?.name || '' })
   return { direction: { ...checked, style: ref }, style: ref, slateJSON, shortened }
 }
 
 // Whether the published copy of a slate shows less than the slate does: a note, a person's own picture or drawing, a text
-// cut short, a line, its words, or an end somebody put in a place of its own. The slate's drawing has all of it.
+// cut short, a gradient, a shadow, a glow or a line of its text with a look of its own, a line, its words, or an end somebody put in a place of its own. The slate's drawing has all of it.
 // hidden: whether a note is one a board hides, which no copy has.
 const LINE_ENDS = ['sourceAnchor', 'targetAnchor', 'sourcePoint', 'targetPoint']
 const cutShort = (own, now) => { const [all, some] = [String(own ?? ''), String(now ?? '')]; return Boolean(all.trim()) && all.length > some.length && all.startsWith(some) }
+const LOOKS = ['fillGradient', 'elevation', 'shadowColor', 'glow', 'textLines', 'numeric']
+const hasLook = (look) => (Array.isArray(look) ? look.some(Boolean) : Boolean(look))
 const showsLess = (copy, slate, hidden) => {
   const kept = new Map(JSON.parse(copy).nodes.map((node) => [String(node.options.id), node]))
   return (slate?.nodes || []).some((node) => {
     const own = node?.options, now = kept.get(String(own?.id))
     if (!now) return own?.id != null && !hidden(own.id)
-    if ((own.image && !now.options.image) || (own.svgContent && !now.options.svgContent) || cutShort(own.text, now.options.text)) return true
+    if ((own.image && !now.options.image) || (own.svgContent && !now.options.svgContent) || cutShort(own.text, now.options.text)
+      || LOOKS.some((key) => hasLook(own[key]) && !hasLook(now.options[key]))) return true
     return (node.relationships?.associations || []).some((line) => line && kept.has(String(line.parentId ?? own.id)) && (line.targetPoint || kept.has(String(line.childId)))
       && !now.relationships.associations.some((its) => String(its.childId) === String(line.childId) && !cutShort(line.label, its.label) && LINE_ENDS.every((end) => !line[end] || its[end])))
   })
