@@ -223,6 +223,30 @@ test('only in the room: a size a teammate stored while this page was away wins; 
   writer.dispose()
 })
 
+for (const away of [false, true]) {
+  test(`only in the room: a size this person gave a held note, not saved yet, is still sent by their own save after the writer looks (${away ? 'their save did not get through while away from the room' : 'in the moment before their save goes'})`, async () => {
+    const { slate, exported } = page()
+    const t = clock()
+    const own = ownChanges()
+    let joined = !away
+    const writer = createSettledWriter({ slate: () => slate, canWrite: () => true, ownChanges: own.listen, inRoom: async () => joined, awayMs: AWAY,
+      setTimer: t.setTimer, clearTimer: t.clearTimer, save: async () => {} })
+    writer.onNotesSettled(told)
+    // they size note a to 150; their save has not gone yet (out of the room, or the moment before it goes)
+    exported.nodes[0].options.height = 150
+    own.change()
+    await t.advance(SETTLE_QUIET_MS + 10)
+    if (away) {
+      await t.advance(AWAY * 2)
+      joined = true
+      await t.advance(AWAY + 10)
+    }
+    const theirs = savePatch(slate.saveBase, exported)
+    assert.deepEqual(theirs.changed.filter(({ id }) => id === 'a').map(({ note }) => note.options.height), [150], 'their save still sends their 150')
+    writer.dispose()
+  })
+}
+
 test('onOwnChange: hears the changes of this slate only, and stops when told', async () => {
   const had = globalThis.window
   globalThis.window = new EventTarget()

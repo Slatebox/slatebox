@@ -16,7 +16,7 @@
 //     change) sends it either; the first change points the base back (settleIntoBase) and the writer saves it.
 //   - only in the room: a page out of its live room (a laptop that slept, a relay that is blocked) may not have heard a
 //     teammate's size. Its sizes wait until it is back and has drawn what the room holds (inRoom); then a note whose
-//     size is no longer the one it grew to (a teammate's came in) is left to theirs.
+//     size is no longer the one it grew to (a teammate's came in, or this person's own) is left to that one.
 //   - how often: the notes told within a quiet spell (SETTLE_QUIET_MS) are kept in one save, so a slate's load (drawn
 //     in slices) saves once. The save waits for the page's fonts (ready(): notes drawn before their web font loaded
 //     are fitted again once it has, and join the same save). A batch with nothing the server lacks saves nothing.
@@ -205,11 +205,8 @@ export function createSettledWriter({ slate, canWrite, save, ready = null, ownCh
     for (const note of pending.values()) {
       const now = looked(note.id)
       // Its size since it was told is someone else's (a teammate's, heard in the room) or this person's (saved as their edit).
-      if (now && note.size && (now.width !== note.size.width || now.height !== note.size.height)) {
-        const held = current.saveBase?.notes?.get?.(note.id)
-        if (held) for (const key of ['height', 'width']) held[`options.${key}`] = text(now[key])
-        continue
-      }
+      // (the base is left as it is: an own size not saved yet is sent by the person's own save)
+      if (now && note.size && (now.width !== note.size.width || now.height !== note.size.height)) continue
       batch.push(note)
     }
     pending.clear()
