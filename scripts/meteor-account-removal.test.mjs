@@ -66,8 +66,8 @@ test('the page that asked hears the answer: only its own watch on the login toke
 test('the profile page deletes the person\'s account, the team page the team', () => {
   const page = (name) => readFileSync(new URL(`../web/app/imports/ui/pages/${name}.jsx`, import.meta.url), 'utf8')
   assert.match(page('Profile'), /callAsync\(CONSTANTS\.methods\.users\.delete\)/)
-  assert.doesNotMatch(page('Profile'), /callAsync\(CONSTANTS\.methods\.organizations\.delete\)/)
-  assert.match(page('TeamSettings'), /callAsync\(CONSTANTS\.methods\.organizations\.delete\)/)
+  assert.doesNotMatch(page('Profile'), /(?:callAsync|applyAsync)\(CONSTANTS\.methods\.organizations\.delete\b/)
+  assert.match(page('TeamSettings'), /Meteor\.applyAsync\(CONSTANTS\.methods\.organizations\.delete, \[\], \{ noRetry: true \}\)/)
 })
 
 test('class slates the account only holds for someone who left a school roster are not deleted with it', async () => {

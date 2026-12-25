@@ -109,7 +109,7 @@ test('the page keeps the same server paths and checks, and links the pages it do
   // team admin is the admin claim, read as before
   assert.match(page, /AuthManager\.userHasClaim\(userId, \[CONSTANTS\.claims\.admin\._id\]\)/)
   // delete: the organization path, and the page leaves only when the server says it is done
-  assert.match(page, /callAsync\(CONSTANTS\.methods\.organizations\.delete\)/)
+  assert.match(page, /Meteor\.applyAsync\(CONSTANTS\.methods\.organizations\.delete, \[\], \{ noRetry: true \}\)/)
   assert.ok(/out\?\.success/.test(page) && page.indexOf('out?.success') < page.indexOf("window.location.href = '/'"))
   assert.match(page, /const ready = confirmsName\(typed, teamName\)/)
   assert.match(page, /if \(busy \|\| !ready\) return/)
