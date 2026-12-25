@@ -20,6 +20,7 @@
 import { withNativeInk } from './canvasTheme.mjs'
 import { createPictures, missingPicturesWords, pictureSizes } from './exportPictures.mjs'
 import { drawnInFull, leavingHiddenOut } from './hiddenNotes.mjs'
+import { waitsForPhoto } from '../../api/common/design/empty-place.mjs'
 import { grainSide, hasGrain, packedPng, repeatedGrain, scaleWithin } from './smallPictures.mjs'
 
 export { missingPicturesWords }
@@ -81,17 +82,25 @@ export function liveOverlays(slate, root = globalThis.document) {
   return [...found]
 }
 
+/** The words of a design's places that still wait for a photo ("Put your photo here"): for whoever edits it, never in a picture of it. */
+function placeWords(slate) {
+  const engine = engineOf(slate), waiting = new Set((engine?.nodes?.allNodes ?? []).filter((node) => waitsForPhoto(node?.options)).map((node) => String(node.options.id)))
+  if (!waiting.size) return []
+  return [...(engine.canvas?.node?.querySelectorAll?.('[data-node-id]') ?? [])].filter((note) => waiting.has(note.getAttribute('data-node-id')))
+    .flatMap((note) => [...note.children].filter((part) => part.tagName.toLowerCase() === 'text'))
+}
+
 /**
  * Run `fn` (an export that copies the live canvas) with the live overlays marked [data-export-never],
  * so the engine leaves them out, and the slate's own colours (withNativeInk). The marks come off again
- * before the browser draws. Notes a board still hides are left out (hiddenNotes.mjs), but not when the person
+ * before the browser draws. So are the words of an empty place for a photo. Notes a board still hides are left out (hiddenNotes.mjs), but not when the person
  * picked the notes themselves (`picked`: their ids, or true). `lines: false` leaves
  * the slate's lines out too. Returns what `fn` returns.
  */
 export function forExport(fn, { slate, picked = false, root = globalThis.document, lines = true } = {}) {
   const marked = []
   const drawnLines = lines ? [] : engineOf(slate)?.canvas?.node?.querySelectorAll?.('[data-source-node-id]') ?? []
-  for (const el of [...liveOverlays(slate, root), ...drawnLines]) {
+  for (const el of [...liveOverlays(slate, root), ...drawnLines, ...placeWords(slate)]) {
     if (el.hasAttribute(NEVER)) continue
     el.setAttribute(NEVER, '')
     el.setAttribute(BORROWED, '')

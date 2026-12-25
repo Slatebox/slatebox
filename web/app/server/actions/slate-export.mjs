@@ -12,7 +12,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { drawnSlate } from './slate-view.mjs'
+import { slateForFile } from './slate-view.mjs'
 import { waitingInText } from '../../imports/api/common/waiting-notes.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { slatePicture } from '../common/slate-picture.mjs'
@@ -105,7 +105,7 @@ export async function runExport(principal, deps, make, { drawn = true } = {}) {
  * options: exportSlateFile's (format, scale, layout, paper, render). deadline: when its time is up, the reading of the slate included.
  */
 export const makeSlateFile = async (slate, { deadline = Date.now() + EXPORT_BUDGET_MS, ...options } = {}) =>
-  exportSlateFile(await slatePicture(drawnSlate(slate), undefined, { pause: exportTurns({ deadline }) }), { name: slate.options?.name, shareId: slate.shareId, date: savedDate(slate), deadline, ...options })
+  exportSlateFile(await slatePicture(slateForFile(slate), undefined, { pause: exportTurns({ deadline }) }), { name: slate.options?.name, shareId: slate.shareId, date: savedDate(slate), deadline, ...options })
 
 /** Keep a made file and answer with its address; note it in the team's activity log. */
 export async function deliverExport(principal, deps, slate, made, format) {
@@ -150,7 +150,7 @@ const savedDate = (slate) => (Number.isFinite(slate?.lastSaved) ? new Date(slate
  */
 export function diagramFile(slate, format, link = {}) {
   // (Mermaid is the slate's own source, which people keep and write back: it holds every note)
-  const drawn = format === 'mermaid' ? slate : drawnSlate(slate)
+  const drawn = format === 'mermaid' ? slate : slateForFile(slate)
   const out = format === 'mermaid' ? guardedMermaid(slate, () => slateToDiagram(slate, format)) : slateToDiagram(drawn, format)
   const bytes = Buffer.from(out.content, 'utf8')
   return {

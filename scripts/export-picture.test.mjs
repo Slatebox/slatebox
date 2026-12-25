@@ -134,6 +134,17 @@ test('collaborators\' cursors and name tags, the grid and the group outline are 
   assert.equal(forExport(() => p, { slate: engine, root: doc }), p)
 })
 
+test('the words of a place that waits for a photo are in no picture, print or file; the place is, and the words come back', () => {
+  const { window } = new JSDOM(`<svg id="c"><g data-node-id="place"><path></path><text id="waits">Put your photo here</text></g><g data-node-id="filled"><text id="caption">Biscuit</text></g><g data-node-id="call"><text id="call">Call 555-0142</text></g></svg>`)
+  const doc = window.document, node = (id, options) => ({ options: { id, ...options } }), marked = () => ['waits', 'caption', 'call'].map((id) => doc.getElementById(id).hasAttribute(NEVER))
+  const engine = { canvas: { node: doc.getElementById('c') }, nodes: { allNodes: [node('place', { slot: 'picture', text: 'Put your photo here' }), node('filled', { slot: 'picture', image: '/files/a.jpg', text: 'Biscuit' }), node('call', { text: 'Call 555-0142' })] } }
+  for (const picked of [false, true, ['place']]) {
+    assert.deepEqual(forExport(marked, { slate: { v2: engine }, picked, root: doc }), [true, false, false], String(picked))
+    assert.deepEqual(marked(), [false, false, false])
+  }
+  assert.equal(doc.querySelector('[data-node-id=place]').hasAttribute(NEVER), false)
+})
+
 test('the engine leaves out every [data-export-never]: the attribute forExport marks with', () => {
   assert.equal(NEVER, 'data-export-never')
 })

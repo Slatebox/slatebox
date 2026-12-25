@@ -24,7 +24,7 @@ import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mj
 import { principalFromToken, principalFromVisitor } from '../web/app/server/actions/principal.mjs'
 import { createApiTokenService } from '../web/app/server/api-token-core.mjs'
 import { createExportFiles, EXPORT_FILE_TTL_MS, exportParentActive, hashTicket, MAX_LIVE_FILES, mountExportFiles } from '../web/app/server/actions/export-files.mjs'
-import { makeSlateFile, runExport } from '../web/app/server/actions/slate-export.mjs'
+import { diagramFile, makeSlateFile, runExport } from '../web/app/server/actions/slate-export.mjs'
 import { infographicDrawing } from '../web/app/server/actions/infographics/export.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { makeDeckFile, playedDeckOf } from '../web/app/server/actions/presentations.mjs'
@@ -231,6 +231,22 @@ test('the PDF path: pages sized in points, each picture where the page sums put 
   assert.equal(doc.getTitle(), 'Launch plan')
   assert.equal(doc.getProducer(), 'Slatebox')
   assert.doesNotMatch(Buffer.from(a).toString('latin1'), /Made with|pdf-lib \(https/)
+})
+
+test('a place that still waits for a photo is in every file without its words, and with its photo as it is', async () => {
+  const WAITS = 'Put your photo here', at = (options, text) => ({ ...slateRow(), nodes: [note('place', text, 0, 0, { slot: 'picture', backgroundColor: '#48898c', ...options }), note('call', 'Call 555-0142', 400, 0)] })
+  const svg = async (slate) => Buffer.from((await makeSlateFile(slate, { format: 'svg' })).bytes).toString()
+  assert.equal(await svg(at({}, WAITS)), await svg(at({}, '')), 'the picture is that of a plain area')
+  assert.notEqual(await svg(at({ slot: undefined }, WAITS)), await svg(at({ slot: undefined }, '')), 'a note that says the same keeps its words')
+  for (const format of ['drawio', 'excalidraw']) {
+    const out = Buffer.from(diagramFile(at({}, WAITS), format).bytes).toString()
+    assert.ok(!out.includes(WAITS) && out.includes('555-0142'), format)
+  }
+  // (Mermaid is the slate's own source, which people write back)
+  assert.ok(Buffer.from(diagramFile(at({}, WAITS), 'mermaid').bytes).toString().includes(WAITS))
+  const slate = at({}, WAITS)
+  await svg(slate)
+  assert.equal(slate.nodes[0].options.text, WAITS, 'the slate itself is not touched')
 })
 
 test('agents\' files: PNG at 1x, 2x and 4x; PDF fitted and tiled on Letter and A4; SVG; the same bytes every time', async () => {

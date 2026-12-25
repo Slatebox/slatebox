@@ -48,6 +48,7 @@ import {
 } from '../../../api/common/note-style.mjs'
 import { CREDIT_IN_FILE_LINE, pictureCreditOf, roomForCredit } from '../../../api/common/picture-credit.mjs'
 import { askForPhotos } from '../photos/photoBus'
+import { waitsForPhoto } from '../../../api/common/design/empty-place.mjs'
 import { recentColoursBySlate, copiedNoteStyle, globalMessage, registrationDetails, agentStarterRun, conversationOpen } from '../../jotai/atoms'
 import { BarButton, Pop, Sheet, Choices, useRoving, focusInto } from './parts'
 import { ColourPanel, CustomColour } from './ColourPanel'
@@ -531,11 +532,18 @@ export default function NoteBar({
   // open in a sheet sized for the phone's keyboard, Style keeps the four plain shapes, Connect makes one plain line to the
   // note tapped next (2026-12-12), and More (drawn lines, links, order,
   // pictures and the rest) waits for a larger screen, as the Style sheet says once.
-  const canText = simple && !several && !locked && (typeof nodes[0]?.canEditTextInline === 'function' ? nodes[0].canEditTextInline() : !options[0]?.isComment)
+  const canAddPhoto = Boolean(studio) && !several && !locked && waitsForPhoto(options[0]) && studio.takesPicture(options[0])
+  const canText = simple && !several && !locked && !canAddPhoto && (typeof nodes[0]?.canEditTextInline === 'function' ? nodes[0].canEditTextInline() : !options[0]?.isComment)
   // Connect to… (phoneConnect.mjs): one plain line to the note tapped next. The canvas page starts it and says what to do.
   const canConnectTo = simple && !several && !locked && typeof onConnect === 'function' && (typeof connectable !== 'function' || connectable(nodes[0]))
   // A phone's Replace: another photo in the same frame (the photo layer opens the phone's own picker).
-  const canReplace = simple && studio && !several && !locked && studio.takesPicture(options[0])
+  const canReplace = simple && studio && !several && !locked && !canAddPhoto && studio.takesPicture(options[0])
+  // A design's place that waits for a photo: what it is there for comes first, on every screen.
+  const addPhoto = canAddPhoto && (
+    <BarButton className={mode === 'phone' ? 'sb-phone-btn' : 'sb-ask'} tip={false} label="Add photo" data-add-photo="" onClick={() => { setPhoneSheet?.(null); setOpen(null); askForPhotos({ noteId: nodes[0].id }) }}>
+      <ImageOutlinedIcon aria-hidden /><span>Add photo</span>
+    </BarButton>
+  )
   // Words on a page of a design: what is asked for first is their font, their size and their own color, not a box behind them.
   const pageWords = Boolean(studio?.wordsOnPage(options))
   const fontRow = studio && (
@@ -552,6 +560,7 @@ export default function NoteBar({
       <>
         {shapeMaker}
         <div ref={barRef} className="sb-style-bar" data-mode="phone" data-simple={simple ? 'true' : undefined} role="toolbar" aria-label={several ? `${nodes.length} notes` : 'Note'}>
+          {addPhoto}
           {canText && (
             <BarButton className="sb-phone-btn" tip={false} label="Edit text" expanded={phoneSheet === 'text'} onClick={() => setPhoneSheet('text')}>
               <EditNoteOutlinedIcon aria-hidden /><span>Text</span>
@@ -678,6 +687,7 @@ export default function NoteBar({
       {shapeMaker}
       <div ref={barRef} className="sb-style-bar" data-mode={mode} role="toolbar" aria-label={several ? `${nodes.length} notes` : 'Note'}>
         {several && <span className="sb-count">{nodes.length} notes</span>}
+        {addPhoto}{addPhoto && <span className="sb-sep" aria-hidden />}
         {!locked && show.fill && (
           <BarButton ref={anchorOf('colour-fill')} label="Fill color" caret expanded={open === 'colour' && colourTab === 'fill'} controls="sb-pop-colour"
             onClick={() => { setColourTab('fill'); setOpen((c) => (c === 'colour' && colourTab === 'fill' ? null : 'colour')); setCustom(null); anchors.current.colour = anchors.current['colour-fill'] }}>

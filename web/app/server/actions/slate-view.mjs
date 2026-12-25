@@ -6,6 +6,7 @@ import { withoutStyleOriginal } from '../slate-read.mjs'
 import { withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { waitingWords } from '../../imports/api/common/waiting-words.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
+import { withoutPlaceWords } from '../../imports/api/common/design/empty-place.mjs'
 import { VIEWER_URI, VIEW_PATH, slateViewModel } from '../mcp/slate-view.mjs'
 
 /**
@@ -14,6 +15,8 @@ import { VIEWER_URI, VIEW_PATH, slateViewModel } from '../mcp/slate-view.mjs'
  */
 export const drawnSlate = (slate) =>
   withoutWaitingNotes(slate?.creative?.model?.kind === 'workshop' ? slatePreview(slate) : withoutStyleOriginal(slate), slate)
+/** The same for a file that leaves Slatebox: a design's place that still waits for a photo is there without "Put your photo here". */
+export const slateForFile = (slate) => withoutPlaceWords(drawnSlate(slate))
 
 // show_slate: the slate drawn inside the conversation (an MCP Apps view, server/mcp/slate-view.mjs).
 // The read check is get_slate's (loadSlate). The view token it mints is read-only, for this slate

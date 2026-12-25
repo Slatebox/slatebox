@@ -17,7 +17,7 @@ import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { showAgent } from './slate-operations.mjs'
 import { picturedCaptions, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
-import { drawnSlate } from './slate-view.mjs'
+import { slateForFile } from './slate-view.mjs'
 import { slatePicture } from '../common/slate-picture.mjs'
 import { DECK_FORMATS, exportDeckFile, exportTurns } from '../common/slate-export.mjs'
 import { deliverExport, EXPORT_TOOLSET, exportFileOutput, exportProblem, runExport, slateLink } from './slate-export.mjs'
@@ -894,7 +894,7 @@ export async function makeDeckFile(principal, deps, slate, row, format, deadline
   const frames = framesOf(row, slate)
   const shown = picturedCaptions(row, slate)
   const steps = summary.map((step, i) => ({ ...step, captionAsText: !shown(i), camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
-  return exportDeckFile(await slatePicture(drawnSlate(slate), undefined, { pause: exportTurns({ deadline }) }), steps, {
+  return exportDeckFile(await slatePicture(slateForFile(slate), undefined, { pause: exportTurns({ deadline }) }), steps, {
     format,
     name: row.name || slate.options?.name,
     shareId: slate.shareId,

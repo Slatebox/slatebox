@@ -17,7 +17,7 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
-import { drawnSlate } from './slate-view.mjs'
+import { slateForFile } from './slate-view.mjs'
 import { canvasEdit } from './slate-operations.mjs'
 import { exportProblem, makeSlateFile, runExport } from './slate-export.mjs'
 import { makeDeckFile, playedDeckOf } from './presentations.mjs'
@@ -63,7 +63,7 @@ export async function canvaFileOf(principal, deps, slate, target, deadline) {
     throw error
   })
   if (row) return { made: await makeDeckFile(principal, deps, slate, row, 'pptx', deadline, { speakerNotes: false }), what: 'presentation' }
-  const drawn = drawnSlate(slate)
+  const drawn = slateForFile(slate)
   const frame = notesBox(drawn)
   if (!frame) throw problem(422, 'empty', 'This slate has no notes to send yet.')
   const built = await buildInfographicPptx(drawn, null, null, { ...drawing, frame })
