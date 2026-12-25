@@ -36,8 +36,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   as its number, whatever is beside it. Look from the **Side** or the **Front** and drag up to raise it, with the height beside it. Other
   notes stay as high and as thick as they were, unless you push a larger note under them.
 - **Notes of the same height no longer flicker where they overlap in 3D,** and a raised note has no shade around it in the air.
-- **On a phone, a finger on a note in 3D moves the note.** It could take the arrow beside it and change how thick the note is, and so
-  could the first finger of a pinch.
+- **On a touch screen larger than a phone's, a finger on a note in 3D moves the note.** It could take the arrow beside it and change
+  how thick the note is, and so could the first finger of a pinch.
 - **Of see-through notes of the same height, the one in front shows whole in 3D,** without the outline and words of the one under it.
 - **Look from** has room for all its lines on a phone held sideways.
 - **Publish again** keeps a presentation's style and its steps in 3D when a board came onto the slate after the presentation was planned.
