@@ -16,7 +16,7 @@ import { Random } from 'meteor/random'
 import { deleteStoredFile, storeFile, storedFileBase } from '../common/fileStore'
 import { finishSnapshot, ownedSnapshotKey } from '../common/presentationSnapshot.mjs'
 import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
-import { presetContainerStyle } from '../../imports/api/common/slateBackground.mjs'
+import { shownContainerStyle } from '../../imports/api/common/slateBackground.mjs'
 import { barColors } from '../../imports/api/common/team-style.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import {
@@ -103,11 +103,14 @@ const BOARD_PART = /^(?:b\d+:)?(?:(?:lane|card|column|caption|image)-|rules-boar
 // deck was planned for, its style, and the slate copy the player draws. → null without one.
 // A slate of one or two notes has no style to check: with 3D on, its talk keeps the slate copy alone ({ slateJSON }), and
 // plays on the live stage over it (smallTalk.mjs).
-// The background of a slate stored without one (a board made on the server, an import): its canvas opens on the team's style
-// (createSlate.js), so its talk is published on it. → containerStyle
-async function teamBackground(userId) {
-  const orgId = (await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } }))?.orgId
-  return presetContainerStyle(orgId ? defaultPreset(await OrganizationSettings.find({ orgId, ...DEFAULT_PRESET_QUERY }).fetchAsync())?.value : null)
+// A slate as its canvas opens it (slateBackground.mjs shownContainerStyle): one stored without a background (a board made on the
+// server, an import) is on the team's style, and one whose background names no color is on white. A copy made without one goes by
+// the saved slate's.
+async function onItsBackground(slate, saved, userId) {
+  const own = slate?.options?.containerStyle ?? saved?.options?.containerStyle
+  const orgId = own ? null : (await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } }))?.orgId
+  const team = orgId ? defaultPreset(await OrganizationSettings.find({ orgId, ...DEFAULT_PRESET_QUERY }).fetchAsync())?.value : null
+  return { ...slate, options: { ...slate?.options, containerStyle: shownContainerStyle(own, team) } }
 }
 
 async function publishedLook({ userId, slateShareId, presentation, presentationData, direction, style, slateJSON: sent, viewpoints }) {
@@ -116,7 +119,6 @@ async function publishedLook({ userId, slateShareId, presentation, presentationD
   const { layout: planned } = sanitizeLayout(presentation.presentationData ?? presentationData)
   if (!planned) return null
   const saved = await checkCopies.start(await Slates.findOneAsync({ shareId: slateShareId }, { fields: { ...HIDING_FIELDS, ...PLAYER_SLATE_FIELDS } }))
-  if (saved && !saved.options?.containerStyle) saved.options = { ...saved.options, containerStyle: await teamBackground(userId) }
   // The saved slate, when it has every note the deck shows; otherwise (an edit not saved yet) the
   // editor's own copy, cut down the same way to what the player draws.
   const wanted = [], hidden = saved ? waitingNotes(saved) : new Set(), art = quotingArt(saved?.nodes, hidden)
@@ -140,7 +142,8 @@ async function publishedLook({ userId, slateShareId, presentation, presentationD
   }
   // (its colors, fonts and drawings as plain values, as a save stores them: common/plain-stored.mjs)
   let shortened = null
-  const copyOf = async (slate) => {
+  const copyOf = async (open) => {
+    const slate = await onItsBackground(open, saved, userId)
     const copy = playerSlate({ ...(await plainSetInTurns(slate)), creative: saved?.creative, boards: saved?.boards })
     shortened = copy?.shortened
     return copy?.slateJSON ?? null

@@ -36,8 +36,11 @@ const opened = (slate, team = null) => ({
   nodes: slate.nodes.map(({ options, relationships }) => ({ options: { rotate: { rotationAngle: 0 }, fontFamily: 'Arial, sans-serif', textXAlign: 'center', textYAlign: 'middle', textOffset: { x: 0, y: 0 }, textOpacity: 1, isLocked: false, ...options, shapeHint: options.shape }, relationships })),
 })
 const layoutOf = ({ nodes }) => ({ nodes: nodes.map(({ options: o }) => ({ nodeId: o.id, description: o.text, metrics: { bbox: { x: o.xPos, y: o.yPos, width: o.width, height: o.height }, rotation: 0 }, childrenNodes: [] })) })
-/** The slate stored, published by its maker, and what a visitor is sent. sent: what the page has, where that is not what is stored. */
-async function published(slate, { team = null, sent = opened(slate, team), on = true } = {}) {
+/**
+ * The slate stored, published by its maker, and what a visitor is sent. sent: what the page has, where that is not what is stored.
+ * saved: the notes stored by the time of Publish, where the talk was made with others (then its copy is the page's own).
+ */
+async function published(slate, { team = null, sent = opened(slate, team), on = true, saved = null } = {}) {
   turn3d(on)
   meteor.resetDb()
   await db.users.insertOne({ _id: 'own', orgId: 'A', isOrgOwner: true, teams: [{ orgId: 'A', owner: true, via: 'invite' }], profile: { firstName: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
@@ -46,6 +49,7 @@ async function published(slate, { team = null, sent = opened(slate, team), on = 
   await db.slates.insertOne({ _id: 'plan', shareId: 'planShare', userId: 'own', orgId: 'A', revision: 1, options: { ...slate.options, isPublic: true, isPrivate: false }, nodes: slate.nodes })
   await createPresentationFor({ userId: 'own', shareId: 'planShare' })
   const { viewpoints, direction, style } = await db.slatePresentations.findOne({})
+  if (saved) await db.slates.updateOne({ _id: 'plan' }, { $set: { nodes: saved } })
   assert.ok(await meteor.call('presentations.publish', { userId: 'own' }, { marks: true, slateShareId: 'planShare', version: 1, svg: SVG, rawSVG: '', presentationData: layoutOf(sent), viewpoints, ...(direction && { direction, style }), slateJSON: JSON.stringify(sent) }))
   const row = JSON.parse(JSON.stringify((await meteor.call('presentations.forPlayer', { userId: null }, { slateShareId: 'planShare', asPublished: true })).presentation))
   return { row, look: publishedLook(row), slate: row.slateJSON ? JSON.parse(row.slateJSON) : null, directed: Array.isArray(direction?.steps) }
@@ -88,6 +92,28 @@ test('a slate stored without a background is published on the one it opens with:
   }
   // the canvas has another by now, which is not saved: that is the one the maker sees, and the drawing has it
   assert.equal((await published(slateOf(2), { sent: opened(slateOf(2, { backgroundColor: '#d32f2f' })) })).look, null)
+})
+
+test('a background that names no color is on white, as on its canvas, and keeps its gradient', async () => {
+  const { backgroundColor, ...nameless } = BACKDROP
+  for (const count of [2, 5]) {
+    const slate = slateOf(count, nameless), { look, slate: copy } = await published(slate, { team: TEAM })
+    assert.deepEqual(copy?.options.containerStyle, { backgroundColor: '#ffffff', ...nameless }, `${count} notes`)
+    assert.equal(look?.background, '#ffffff')
+    // the canvas may send it with the white it shows
+    const { look: same } = await published(slate, { team: TEAM, sent: opened(slateOf(count, { backgroundColor: '#ffffff', ...nameless })) })
+    assert.equal(same?.background, '#ffffff')
+  }
+  // a note the save has not yet brought: the page's own copy goes by the same rule
+  const { slate: copy } = await published(slateOf(5, nameless), { saved: slateOf(4).nodes })
+  assert.deepEqual([copy?.nodes.length, copy?.options.containerStyle], [5, { backgroundColor: '#ffffff', ...nameless }])
+})
+
+test('a copy sent without a background gets the saved slate\'s own, not the team\'s', async () => {
+  const sent = opened(slateOf(5, BACKDROP))
+  delete sent.options.containerStyle
+  const { slate } = await published(slateOf(5, BACKDROP), { team: TEAM, sent, saved: slateOf(4).nodes })
+  assert.deepEqual([slate?.nodes.length, slate?.options.containerStyle], [5, BACKDROP])
 })
 
 for (const [what, slate] of [
