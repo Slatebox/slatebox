@@ -43,6 +43,7 @@ import { createJoinAccounts } from './join-accounts.mjs'
 import { NOT_WAITING, nameBefore, reconcile, usedByStaff, usedByStudent, waitsForAnswer } from './reconcile.mjs'
 import { heldPlan, stopOf, tooMany, withHeld } from './stop.mjs'
 import { JOINING, JOINING_WORDS, createSameAfterAll } from './same-after-all.mjs'
+import { createHold } from './hold.mjs'
 import { deletesAt, keepsDays, pastDue, rolloverDue, sweepDue, termCurrent, unsaid } from './retention.mjs'
 import { CLASS_ACCOUNT_FIELDS, CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from './class-account.mjs'
 import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sameHash, showCode, validSecret } from './class-codes.mjs'
@@ -107,6 +108,9 @@ const STUDENTS_SHOWN = 50
 const COPY_FORWARD_MAX = 500
 // a sync holds its connection this long at a time, and the next one waits this long for it (oneAtATime)
 const SYNC_CLAIM_MS = 60_000
+const SYNCING_NOW = 'This school roster is syncing now. Try again in a minute.'
+// ... and it is renewed for so long at most: whatever takes longer hangs, and keeps nobody else from this roster for good
+const SYNC_HOLD_MS = 2 * 60 * 60_000
 const SYNC_WAIT_MS = 90_000
 const SIGN_IN_WAIT_MS = 10_000
 // what a stopped sync's run and connection say, and how many of its classes the Classes page names
@@ -143,7 +147,10 @@ export const NOT_YOURS = 'Another admin of your school, or Slatebox, has to conf
 export const TEAMS_FULL = `Your school has a class for you, but you are in ${MAX_TEAMS} teams, the most one person can be in. Leave one, then sign in from your school portal again. The class also comes with your school's next sync.`
 const isId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
 
-export function createRosterService({ stores, io }) {
+export function createRosterService({ stores: allStores, io: server }) {
+  // work under a roster's claim stops at its next write once the claim is not its own any more
+  const holds = createHold({ lost: () => refuse(409, 'syncing', SYNCING_NOW) })
+  const [stores, io] = [holds.stores(allStores), holds.io(server)]
   const { users, organizations, permissions, projects, projectAccess, slates, connections, identities, classes, runs, slateTrash = null } = stores
   // what someone off a school's roster still holds of its classes: no right in any of them (departed.mjs)
   const departed = createDepartedHolds({ identities, classes, projects, connections, organizations })
@@ -526,25 +533,41 @@ export function createRosterService({ stores, io }) {
   /**
    * Runs fn while nothing else writes this connection's classes: a sync, a sign-in that moves classes, a link. The one
    * after waits (up to waitMs), then reads what the first left. A server that stopped in the middle is waited for only
-   * until its claim runs out; a long sync renews its claim. fn gets the connection as it is now. → fn's answer; refuses with 409 syncing when the wait ends.
+   * until its claim runs out; a long sync renews its claim, for SYNC_HOLD_MS at most, and work whose claim ran out writes
+   * nothing more (hold.mjs). fn gets the connection as it is now. → fn's answer; refuses with 409 syncing when the wait ends.
    */
   async function oneAtATime(connection, fn, { waitMs = SYNC_WAIT_MS } = {}) {
     const mine = io.newId()
     const claim = () => ({ by: mine, until: new Date(Date.now() + SYNC_CLAIM_MS) })
+    let until = 0
     for (const start = Date.now(); ;) {
+      until = Date.now() + SYNC_CLAIM_MS
       const { matchedCount } = await connections.updateOne({ _id: connection._id, $or: [{ syncing: null }, { 'syncing.until': { $lt: new Date() } }] }, { $set: { syncing: claim() } })
       if (matchedCount) break
-      if (Date.now() - start >= waitMs) refuse(409, 'syncing', 'This school roster is syncing now. Try again in a minute.')
+      if (Date.now() - start >= waitMs) refuse(409, 'syncing', SYNCING_NOW)
       await new Promise((resolve) => { setTimeout(resolve, 200) })
     }
     // per-pod: only the server that holds the claim renews it, while its own work runs
-    const renew = setInterval(() => { connections.updateOne({ _id: connection._id, 'syncing.by': mine }, { $set: { syncing: claim() } }).catch(() => {}) }, SYNC_CLAIM_MS / 3)
+    const hold = holds.begin(until)
+    const last = Date.now() + SYNC_HOLD_MS
+    const renew = setInterval(() => {
+      if (Date.now() >= last) {
+        clearInterval(renew)
+        io.log?.(`roster ${connection._id}: its work has not ended for ${SYNC_HOLD_MS / 60_000} minutes; the next one goes ahead`)
+        return
+      }
+      const next = Date.now() + SYNC_CLAIM_MS
+      connections.updateOne({ _id: connection._id, 'syncing.by': mine }, { $set: { syncing: claim() } })
+        .then(({ matchedCount }) => (matchedCount ? hold.renewed(next) : hold.taken()), () => {})
+    }, SYNC_CLAIM_MS / 3)
     renew.unref?.()
     try {
-      const current = (await connections.findOne({ _id: connection._id })) || connection
-      // two accounts a stopped server was putting together: first, so nothing is written between
-      await afterAll.finishAll(current)
-      return await fn(current)
+      return await hold.run(async () => {
+        const current = (await connections.findOne({ _id: connection._id })) || connection
+        // two accounts a stopped server was putting together: first, so nothing is written between
+        await afterAll.finishAll(current)
+        return fn(current)
+      })
     } finally {
       clearInterval(renew)
       await connections.updateOne({ _id: connection._id, 'syncing.by': mine }, { $unset: { syncing: '' } }).catch(() => {}) // it runs out by itself

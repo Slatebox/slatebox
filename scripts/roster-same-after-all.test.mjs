@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { describeEntry } from '../web/app/server/audit/events.mjs'
-import { deleteStudentNote, signInProblem } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { deleteBothNote, signInProblem } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { createHold } from '../web/app/server/roster/hold.mjs'
 import { JOINING_WORDS } from '../web/app/server/roster/same-after-all.mjs'
 import { ADMIN, DAY, HOUR, feedWorld, has, rosterOf, twelve } from './fixtures/roster/school.mjs'
 
@@ -243,6 +244,137 @@ test('the claim is lost while an answer stands still, and the student is deleted
   assert.ok(overtaken > 20, `${overtaken} writes`)
 })
 
+// (the clock of this process is moved by hand; what waits on the stores goes on in between)
+async function passes(t, ms, step = 200) {
+  for (let gone = 0; gone < ms; gone += step) {
+    t.mock.timers.tick(step)
+    await new Promise((resolve) => { setImmediate(resolve) })
+  }
+}
+const settled = (promise) => promise.then((value) => ({ value }), (error) => ({ code: error.code }))
+const MINUTE = 60_000
+
+test('a server that stopped holds a roster for a minute: then the delete goes through', async (t) => {
+  const w = await world()
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: w.at() })
+  await w.stores.connections.updateOne({ _id: w.connectionId }, { $set: { syncing: { by: 'a server that is gone', until: new Date(Date.now() + MINUTE) } } })
+  const early = settled(remove(w))
+  await passes(t, 11_000)
+  assert.deepEqual(await early, { code: 'syncing' })
+  await passes(t, MINUTE - 11_000 + 200)
+  const late = settled(remove(w))
+  await passes(t, 11_000)
+  assert.deepEqual(await late, { value: { deleted: true } })
+  assert.equal(await w.account(w.now), null)
+  assert.equal((await w.stores.connections.findOne({ _id: w.connectionId })).syncing, undefined)
+})
+
+test('work that never ends holds a roster for two hours at most: then the delete goes through, and takes both accounts', async (t) => {
+  const w = await world()
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: w.at() })
+  let wake = null
+  w.io.endSessions = () => new Promise((resolve) => { wake = resolve })
+  const hung = settled(w.back())
+  await passes(t, 1000)
+  assert.ok((await w.row()).joining)
+  w.io.endSessions = async () => {}
+  // (it is alive as far as anyone can tell, and is waited for)
+  await passes(t, 110 * MINUTE, 10_000)
+  const early = settled(remove(w))
+  await passes(t, 11_000)
+  assert.deepEqual(await early, { code: 'syncing' })
+  await passes(t, 12 * MINUTE, 10_000)
+  const late = settled(remove(w))
+  await passes(t, 11_000)
+  assert.deepEqual(await late, { value: { deleted: true } })
+  await gone(w)
+  assert.ok(w.logged.some((line) => line.includes('has not ended for 120 minutes')))
+  // it wakes up: not one write more, and nothing of the student is back
+  let writes = 0
+  for (const name of ['identities', 'classes', 'projectAccess', 'users', 'slates', 'connections']) for (const how of ['insertOne', 'updateOne', 'updateMany', 'deleteOne', 'deleteMany']) {
+    const own = w.stores[name][how]
+    w.stores[name][how] = async (query, ...rest) => { if (!query['syncing.by']) writes += 1; return own.call(w.stores[name], query, ...rest) }
+  }
+  wake()
+  await passes(t, 1000)
+  assert.deepEqual([await hung, writes], [{ code: 'syncing' }, 0])
+  await gone(w)
+})
+
+test('a sync that hung and wakes up after the student was deleted says so, and does not write their name again', async (t) => {
+  const w = await world()
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: w.at() })
+  const { find } = w.stores.classes
+  let wake = null
+  // it has read the people, and hangs as it reads the classes
+  w.stores.classes.find = (...args) => {
+    w.stores.classes.find = find
+    const found = find.apply(w.stores.classes, args)
+    return { toArray: () => new Promise((resolve) => { wake = async () => resolve(await found.toArray()) }) }
+  }
+  const hung = settled(w.sync(named('Ben', 'Itoh')))
+  await passes(t, 1000)
+  assert.ok(wake)
+  await passes(t, 122 * MINUTE, 10_000)
+  const late = settled(remove(w))
+  await passes(t, 11_000)
+  assert.deepEqual(await late, { value: { deleted: true } })
+  await wake()
+  await passes(t, 1000)
+  assert.deepEqual(await hung, { code: 'syncing' })
+  const row = await w.row()
+  assert.deepEqual([row.tombstone, row.first, row.last, row.userId], [true, '', '', null])
+})
+
+test('work that is slow and alive keeps its hold, past the first minute, and ends as ever', async (t) => {
+  const w = await world()
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: w.at() })
+  let wake = null
+  w.io.endSessions = () => new Promise((resolve) => { wake = resolve })
+  const slow = w.back()
+  await passes(t, 90 * MINUTE, 10_000)
+  w.io.endSessions = async () => {}
+  wake()
+  await passes(t, 1000)
+  await slow
+  await together(w)
+})
+
+test('work whose hold is gone: no write, and nothing asked of the server that changes something; reads, the log and all other work go on', async () => {
+  const done = []
+  const tell = (name) => (...args) => { done.push(name); return args.length }
+  const holds = createHold({ lost: () => { throw new Error('not yours') } })
+  const rows = Object.fromEntries(['findOne', 'insertOne', 'updateOne', 'updateMany', 'deleteOne', 'deleteMany', 'bulkWrite'].map((name) => [name, tell(name)]))
+  const stores = holds.stores({ users: rows, collection: () => rows, slateTrash: null })
+  const io = holds.io({ deleteAccount: tell('deleteAccount'), endSessions: tell('endSessions'), log: tell('log'), adminClaim: 'claim' })
+  assert.deepEqual([stores.slateTrash, stores.users === stores.users, io.adminClaim, io.nothing], [null, true, 'claim', undefined])
+  const all = async () => {
+    const out = []
+    for (const [of, names] of [[stores.users, Object.keys(rows)], [stores.collection('any'), ['updateOne']], [io, ['deleteAccount', 'endSessions', 'log']]]) {
+      for (const name of names) out.push(await (async () => of[name]({}))().then(() => name, () => '-'))
+    }
+    return out.join(' ')
+  }
+  const every = 'findOne insertOne updateOne updateMany deleteOne deleteMany bulkWrite updateOne deleteAccount endSessions log'
+  const hold = holds.begin(Date.now() + MINUTE)
+  let after = null
+  assert.equal(await hold.run(async () => {
+    after = () => all()
+    const mine = await all()
+    hold.taken()
+    done.length = 0
+    assert.equal(await all(), 'findOne - - - - - - - - - log')
+    assert.deepEqual(done, ['findOne', 'log'])
+    // (the others at the same time have holds of their own, or none)
+    assert.equal(await holds.begin(Date.now() + MINUTE).run(all), every)
+    hold.renewed(Date.now() + MINUTE)
+    return mine
+  }), every)
+  assert.equal(await after(), every)
+  // it ran out, by the clock
+  assert.match(await holds.begin(Date.now() + 1000).run(all), /^findOne - /)
+})
+
 test('whoever deletes reads what goes: one student in the list, both accounts, and the slates in them', async () => {
   const w = await world()
   const listed = async () => (await w.service.studentsOf(ADMIN, w.connectionId)).students.filter((s) => s.studentId === 'u2' || s.studentId.startsWith('left:'))
@@ -257,11 +389,10 @@ test('whoever deletes reads what goes: one student in the list, both accounts, a
   assert.deepEqual(w.deleted.accounts, [])
   await remove(w)
   assert.deepEqual(await listed(), [])
-  assert.equal(deleteStudentNote({ name: 'Ben I.', accounts: 2, slates: 2 }),
+  assert.equal(deleteBothNote({ name: 'Ben I.', accounts: 2, slates: 2 }),
     "Ben I. loses access now. Both Slatebox class accounts they have had are deleted, with the 2 slates and all the answers in them. Certificates they earned are kept. This can't be undone.")
-  assert.match(deleteStudentNote({ name: 'Ben I.', accounts: 3, slates: 1 }), /All 3 .* with the one slate and all/)
-  assert.match(deleteStudentNote({ name: 'Ben I.', accounts: 2 }), /are deleted, with all the answers in them\./)
-  assert.equal(deleteStudentNote({ name: 'Ben I.' }), "Ben I. loses access now, and their Slatebox class account, slates and answers are deleted. Certificates they earned are kept. This can't be undone.")
+  assert.match(deleteBothNote({ name: 'Ben I.', accounts: 3, slates: 1 }), /All 3 .* with the one slate and all/)
+  assert.match(deleteBothNote({ name: 'Ben I.', accounts: 2 }), /are deleted, with all the answers in them\./)
 })
 
 test('an answer that can never be finished does not keep a student from being deleted, and a delete that stops is finished by the next', async () => {

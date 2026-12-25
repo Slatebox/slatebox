@@ -93,12 +93,10 @@ export function copyTargets(classes = [], from = null) {
   return classes.filter((cls) => cls.classId !== from.classId && cls.role === 'teacher' && cls.projectId && !cls.lastTerm && !cls.archived)
 }
 
-/** What is deleted with a student. accounts, slates: only for one who has more than one account (service.mjs studentsOf). */
-export function deleteStudentNote({ name, accounts = 1, slates = 0 }) {
-  const what = accounts > 1
-    ? `${accounts === 2 ? 'Both' : `All ${accounts}`} Slatebox class accounts they have had are deleted, with ${slates ? `the ${slates === 1 ? 'one slate' : `${slates} slates`} and ` : ''}all the answers in them`
-    : 'their Slatebox class account, slates and answers are deleted'
-  return `${name} loses access now${accounts > 1 ? '. ' : ', and '}${what}. Certificates they earned are kept. This can't be undone.`
+/** What is deleted with a student who has had more than one account (service.mjs studentsOf). */
+export function deleteBothNote({ name, accounts = 2, slates = 0 }) {
+  const inThem = slates ? `the ${slates === 1 ? 'one slate' : `${slates} slates`} and all the answers in them` : 'all the answers in them'
+  return `${name} loses access now. ${accounts === 2 ? 'Both' : `All ${accounts}`} Slatebox class accounts they have had are deleted, with ${inThem}. Certificates they earned are kept. This can't be undone.`
 }
 
 /** A roster student's line under their name: "Grade 9 · Biology 1, Art". */
