@@ -9,6 +9,15 @@ const said = (read) => { try { const { value, frame } = read() ?? {}; return fra
 /** The boards on this slate, the first one first: [{ id, title, box }] */
 export const boardsOn = (slate) => [...(boards.get(engineOf(slate)) ?? [])].map(([id, read]) => ({ id, ...said(read) })).filter(({ box }) => box)
 
+/**
+ * A board is still on its way: one has its place here but is not drawn yet, or none has come where the page expects one.
+ * Once the last board is taken off the slate, none is on its way.
+ */
+export function boardsComing(slate, expected = false) {
+  const here = boards.get(engineOf(slate))
+  return here ? here.size > 0 && !boardsOn(slate).length : Boolean(expected)
+}
+
 /** A board may stand elsewhere, be another size or have another name. */
 export const boardsSettled = (slate) => { for (const tell of [...(watching.get(engineOf(slate)) ?? [])]) tell() }
 

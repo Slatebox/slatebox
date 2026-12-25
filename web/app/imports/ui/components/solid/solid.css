@@ -100,12 +100,14 @@ html[data-sb-solid] .sb-solid-host { pointer-events: auto; }
 .sb-solid-empty .sb-solid-row { margin-top: 8px; }
 .sb-solid-empty .sb-solid-row .sb-primary { margin: 0; }
 .sb-solid-note { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); max-width: min(420px, calc(100% - 32px)); padding: 9px 14px; border-radius: 12px; background: var(--sb-ink); color: var(--sb-surface); font-weight: 600; text-align: center; }
-/* the line while nothing stands up (SolidNothing.jsx): it stays until it is closed, so it has a way to close */
-.sb-solid-flat { display: flex; align-items: center; gap: 6px; width: max-content; max-width: min(580px, calc(100% - 32px)); padding: 5px 6px 5px 14px; text-align: left; }
+/* the line while nothing stands up (SolidNothing.jsx): it stays until it is closed, so it has a way to close, and
+   stands above the cards of the lower left corner (CanvasCornerDock.jsx), however high they are */
+.sb-solid-flat { bottom: max(72px, calc(var(--sb-corner-reserve, 67px) + 8px)); display: flex; align-items: center; gap: 6px; width: max-content; max-width: min(580px, calc(100% - 32px)); padding: 5px 6px 5px 14px; text-align: left; }
 .sb-solid-flat button { appearance: none; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: 17px; cursor: pointer; }
 .sb-solid-flat button:hover { background: rgba(127, 127, 127, 0.35); }
 /* clear of the list of notes beside a picture */
 .sb-solid-note[data-over] { bottom: 124px; }
+.sb-solid-flat[data-over] { bottom: max(124px, calc(var(--sb-corner-reserve, 67px) + 8px)); }
 
 .sb-solid-stage:focus { outline: none; }
 

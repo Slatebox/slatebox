@@ -183,7 +183,7 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
       {settled && phone && (sizeView || (checkView && <Sheet title="Ready to make?" onClose={() => setOpen(null)}>{checkView}</Sheet>))}
       {settled && phone && !open && cardView && <div className="sb-solid-foot">{cardView}</div>}
       {settled && !failed && offer && !(phone && (open || cardView)) && <SolidOffer offer={offer} editable={editable} onAnswer={answer} onShow={(on) => { setOpen(null); session.current?.showSuggestion(on) }} />}
-      {settled && known && !offer && !failed && <SolidNothing v2={v2} known={known} aside={Boolean(said || cardView || open)} over={picture} onLeave={() => close()} />}
+      {settled && known && !offer && !failed && <SolidNothing slate={slate} known={known} aside={Boolean(said || cardView || open)} over={picture} onLeave={() => close()} />}
       {failed && (
         <div className="sb-solid-empty" role="alert">
           <h2>3D did not open</h2>

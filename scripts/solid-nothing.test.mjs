@@ -22,15 +22,15 @@ const LINE = 'Boards, words and pictures stay flat in 3D. Notes with a fill colo
 const note = (id, more = {}) => ({ options: { id, text: id, xPos: 0, yPos: 0, width: 180, height: 120, shape: 'rectangle', vectorPath: 'rectangle', backgroundColor: 'transparent', opacity: 1, ...more }, relationships: { associations: [] } })
 const WORDS = note('Only words'), PICTURE = note('A picture', { backgroundColor: '#336699', image: 'https://example.com/a.png' }), SOLID = note('Solid', { backgroundColor: '#336699' })
 const known = async (nodes) => learn(null, await solidEngine().build({ slate: { options: { id: 's', name: 'S' }, nodes } }))
-const slateOf = (nodes) => ({ nodes: { allNodes: nodes } })
+const slateOf = (nodes, more = {}) => ({ v2: { nodes: { allNodes: nodes } }, ...more })
 
 async function show(t, nodes, more = {}) {
   const at = win.document.body.appendChild(win.document.createElement('div')), root = createRoot(at), left = []
   t.after(async () => { await act(async () => root.unmount()); at.remove() })
   const page = {
-    at, left, v2: more.v2 ?? slateOf(nodes), text: () => at.textContent,
+    at, left, slate: more.slate ?? slateOf(nodes), text: () => at.textContent,
     card: () => at.querySelectorAll('.sb-solid-empty').length, line: () => at.querySelectorAll('.sb-solid-flat').length,
-    draw: async (now, props = {}) => { page.v2.nodes.allNodes = now; const knows = await known(now); await act(async () => root.render(React.createElement(SolidNothing, { v2: page.v2, known: knows, onLeave: () => left.push(1), ...props }))) },
+    draw: async (now, props = {}) => { page.slate.v2.nodes.allNodes = now; const knows = await known(now); await act(async () => root.render(React.createElement(SolidNothing, { slate: page.slate, known: knows, onLeave: () => left.push(1), ...props }))) },
   }
   await page.draw(nodes)
   return page
@@ -52,11 +52,20 @@ for (const [what, nodes] of Object.entries({ 'only words': [WORDS], 'one picture
   })
 }
 
-test('a board and no note of its own is not an empty slate', async (t) => {
-  const v2 = slateOf([]), gone = boardStands(v2, 'main', () => ({ value: { title: 'Team board' }, frame: { x: 0, y: 0, width: 900, height: 600 } }))
-  t.after(gone)
-  const page = await show(t, [], { v2 })
+const BOARD = { value: { title: 'Team board' }, frame: { x: 0, y: 0, width: 900, height: 600 } }
+test('a board and no note of its own is not an empty slate: nothing is said while it loads, then the line, and the card once it is taken off', async (t) => {
+  const slate = slateOf([], { creativeKind: 'workshop' }), page = await show(t, [], { slate })
+  assert.equal(page.at.childElementCount, 0, 'the board has not come yet')
+  let read = { value: BOARD.value, frame: null }
+  const gone = boardStands(slate, 'main', () => read)
+  await page.draw([])
+  assert.equal(page.at.childElementCount, 0, 'it has its place, and is not drawn yet')
+  read = BOARD
+  await page.draw([])
   assert.deepEqual([page.card(), page.line(), page.text()], [0, 1, LINE])
+  gone()
+  await page.draw([])
+  assert.deepEqual([page.card(), page.line()], [1, 0], 'taken off, the slate is empty')
 })
 
 test('the line goes with the first note that stands up, and is back while none does', async (t) => {
@@ -69,9 +78,11 @@ test('the line goes with the first note that stands up, and is back while none d
 
 test('it steps aside for a card or something said, and keeps clear of the list beside a picture', async (t) => {
   const page = await show(t, [WORDS])
+  assert.equal(page.at.querySelectorAll('[role=status]').length, 1, 'read out once')
   await page.draw([WORDS], { aside: true })
   assert.equal(page.at.childElementCount, 0)
   await page.draw([WORDS], { over: true })
+  assert.equal(page.at.querySelector('[role=status]'), null, 'back again, it is not read out a second time')
   assert.equal(page.at.querySelector('.sb-solid-flat').hasAttribute('data-over'), true)
 })
 
