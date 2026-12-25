@@ -62,6 +62,8 @@ const KEY_FILTER = { ...SERVER_OWNER, kind: 'key' }
  *   check(connection) → a test result ({ ok, message, ... }) for a model provider's key
  *   checkAux(connection) → the same for a service beside the models
  *   checkRealtime?(connection) → the same for a voice provider (server/voice/check.mjs: its socket's setup)
+ *   keyProblem?(userId, typed, provider) → why a typed key is not taken, in words for the person, or null
+ *              (metering/key-box-meteor.js); asked before the key is kept or sent anywhere
  *   modelFor?(provider) → the model a key test asks (the provider's first model), or null
  *   audit?(entry) → records { action, actor, target, before, after, reason } (store.record)
  *   bump?(actor) → moves the AI control generation, so every pod's snapshot sees the change
@@ -69,7 +71,7 @@ const KEY_FILTER = { ...SERVER_OWNER, kind: 'key' }
  * }
  */
 export function createKeyStore({
-  keys, master, providerOf, check = async () => ({ ok: false, message: 'Testing is not available.' }), checkAux = null, checkRealtime = null,
+  keys, master, providerOf, check = async () => ({ ok: false, message: 'Testing is not available.' }), checkAux = null, checkRealtime = null, keyProblem = async () => null,
   modelFor = () => null, audit = null, bump = null, now = () => new Date(), newId = () => randomUUID().replaceAll('-', '').slice(0, 17),
   touchEveryMs = TOUCH_EVERY_MS, log = console,
 }) {
@@ -146,6 +148,12 @@ export function createKeyStore({
     return { previous }
   }
 
+  // A key as an administrator typed it: add, rotate (through add) and the test of one not yet saved.
+  async function refuseNoKey(actor, typed, provider) {
+    const words = await keyProblem(actor?.userId ?? null, typed, provider)
+    if (words) throw new KeyError(words)
+  }
+
   /**
    * Saves a key, sealed. It is active when the provider has none (or activate is true: the key
    * that was active is revoked), else standby. A key saved before, in any status, is refused: a
@@ -158,6 +166,8 @@ export function createKeyStore({
     const option = checkModel(provider, model)
     if (keyLabel !== null && (typeof keyLabel !== 'string' || keyLabel.length > 80 || /[\r\n]/.test(keyLabel))) throw new KeyError('A key\'s label is at most 80 characters on one line.')
     if (!master) throw new KeyError(NO_MASTER, 503)
+    // (a key moved here from the settings file was typed by nobody)
+    if (source === 'admin') await refuseNoKey(actor, apiKey, provider)
     const fingerprint = keyFingerprint(value)
     const same = await keys.findOne({ ...KEY_FILTER, provider, keyFingerprint: fingerprint }, { projection: { cipher: 0 } })
     if (same) throw new KeyError(same.status === 'revoked' ? 'This key was revoked and cannot be used again. Add a new key.' : 'This key is already saved.', 409, { id: same._id })
@@ -212,7 +222,7 @@ export function createKeyStore({
   }
 
   /** Tests a saved key (id) or one not yet saved (provider, apiKey). A saved key keeps the outcome. */
-  async function test({ id = null, provider = null, apiKey = null, model = null }) {
+  async function test({ actor = null, id = null, provider = null, apiKey = null, model = null }) {
     if (id) {
       const doc = await docOf(id)
       if (!doc) throw new KeyError('There is no such key.', 404)
@@ -230,7 +240,9 @@ export function createKeyStore({
       return { ...result, key: publicKey({ ...doc, lastTest }) }
     }
     if (!providerOf(provider)) throw new KeyError(`There is no provider ${provider}.`, 404)
-    return runTest(provider, checkKeyText(provider, apiKey), checkModel(provider, model) ?? model)
+    const [value, option] = [checkKeyText(provider, apiKey), checkModel(provider, model) ?? model]
+    await refuseNoKey(actor, apiKey, provider)
+    return runTest(provider, value, option)
   }
 
   /** Makes a standby key the active one; the key that was active is revoked. */

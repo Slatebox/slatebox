@@ -7,6 +7,7 @@ import { Random } from 'meteor/random'
 import CONSTANTS from '../../../imports/api/common/constants'
 import { AIChoices, Permissions, ProviderKeys } from '../../../imports/api/common/models'
 import { loadMasterKey } from '../../metering/vault.mjs'
+import { typedKeyProblem } from '../../metering/key-box-meteor.js'
 import { currentAIAction } from '../../metering/context.mjs'
 import { createAISettings } from './ai-settings-core.mjs'
 import WebSocket from 'ws'
@@ -63,6 +64,7 @@ export const aiSettings = createAISettings({
     ? checkRealtime({ ...connection, protocol: protocolOf(connection) }, { connect: (url, headers) => new WebSocket(url, { headers, perMessageDeflate: false, handshakeTimeout: 10000, lookup: guardedLookup(rules) }) })
     : checkConnection(connection, { fetch: guardedFetch(rules, { maxBytes: MAX_CHECK_RESPONSE_BYTES }) })),
   assertHost: (baseUrl, rules) => assertEndpointHost(baseUrl, rules),
+  keyProblem: typedKeyProblem,
   audit: (entry) => (auditSink ? auditSink(entry) : undefined),
 })
 

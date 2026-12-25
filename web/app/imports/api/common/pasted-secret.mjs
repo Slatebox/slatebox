@@ -27,6 +27,25 @@ export const SECRET_FORMATS = Object.freeze({
 
 const norm = (s) => `${s ?? ''}`.trim().toLowerCase()
 
+// "an API key", "a key": what the field asks for, in sentence case, keeping an acronym as it is
+function named(label) {
+  const what = `${label}`.trim() || 'key'
+  const lower = /^[A-Z][A-Z]/.test(what) ? what : what.charAt(0).toLowerCase() + what.slice(1)
+  return { lower, a: /^[aeiou]/i.test(lower) ? 'an' : 'a' }
+}
+
+/**
+ * The signed-in person's own address in a field that asks for something else, in words for them, or null. For a plain
+ * field: a model's name may be shaped like an address (name@version), so only their own is refused.
+ */
+export function ownAddressProblem(value, { label = 'key', emails = [] } = {}) {
+  const text = norm(value)
+  const own = (Array.isArray(emails) ? emails : [emails]).map(norm).filter(Boolean)
+  if (!text || !own.includes(text)) return null
+  const { lower, a } = named(label)
+  return `That is your Slatebox email address, not ${a} ${lower}. Your browser may have filled it in: clear the box and paste the ${lower} itself.`
+}
+
 /**
  * Why a pasted secret is refused, in words for the person, or null when it may go on.
  *   value   what was pasted
@@ -37,18 +56,31 @@ const norm = (s) => `${s ?? ''}`.trim().toLowerCase()
 export function pastedSecretProblem(value, { label = 'key', emails = [], format = null } = {}) {
   const text = `${value ?? ''}`.trim()
   if (!text) return null
-  const what = `${label}`.trim() || 'key'
-  // sentence case, keeping an acronym ("API key") as it is
-  const lower = /^[A-Z][A-Z]/.test(what) ? what : what.charAt(0).toLowerCase() + what.slice(1)
-  const a = /^[aeiou]/i.test(lower) ? 'an' : 'a'
-  const own = (Array.isArray(emails) ? emails : [emails]).map(norm).filter(Boolean)
-  if (own.includes(norm(text))) {
-    return `That is your Slatebox email address, not ${a} ${lower}. Your browser may have filled it in: clear the box and paste the ${lower} itself.`
-  }
+  const { lower, a } = named(label)
+  const own = ownAddressProblem(text, { label, emails })
+  if (own) return own
   if (EMAIL.test(text)) return `That looks like an email address, not ${a} ${lower}. Clear the box and paste the ${lower} itself.`
   const rule = typeof format === 'string' ? SECRET_FORMATS[format] : format
   if (rule?.pattern && !rule.pattern.test(text)) {
     return `That does not look like ${a} ${lower}. ${rule.hint || ''} If your browser filled the box in, clear it and paste the ${lower} itself.`.replace(/\s+/g, ' ').trim()
+  }
+  return null
+}
+
+// The fewest characters a key of each provider has. Set below the length of the keys they give out today, so a
+// provider may change its format a little; what a person or a browser makes up as a password is shorter.
+// A model of one's own has no such number: its key is whatever its owner chose, a short word included.
+export const SHORTEST_KEY = Object.freeze({ deepinfra: 24, daily: 24 })
+const KEY_OF = Object.freeze({ deepinfra: 'DeepInfra', daily: 'Daily' })
+
+/** Why a value can be no key of this provider at all, in words for the person, or null (an empty one too). */
+export function noKeyProblem(value, provider) {
+  const text = `${value ?? ''}`.trim()
+  if (!text) return null
+  if (/\s/.test(text)) return 'A key has no spaces in it. Clear the box and paste only the key.'
+  const shortest = SHORTEST_KEY[provider]
+  if (shortest && text.length < shortest) {
+    return `That is too short to be a ${KEY_OF[provider]} key. Copy the whole key from ${KEY_OF[provider]}. If your browser filled the box in, clear it first.`
   }
   return null
 }

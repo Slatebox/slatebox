@@ -50,7 +50,8 @@ import { meterAlert } from '../email/templates.mjs'
 import { alertMessageId, deliverAlert } from '../admin-alerts.mjs'
 import { memberSelector, ownsTeam } from '../teams/memberships.mjs'
 import { STAFF_ALERT_STAGES, STAFF_ALERT_TEXT, isStaff, staffAlertStage, staffCapValue, staffDomainsValue, staffMonthKey } from './staff.mjs'
-import { emailsOfUser, pastedSecretProblem } from '/imports/api/common/pasted-secret.mjs'
+import { emailsOfUser, noKeyProblem, ownAddressProblem, pastedSecretProblem } from '/imports/api/common/pasted-secret.mjs'
+import { keyBoxProblem } from './key-box-meteor.js'
 import { isProbe, probeAllowanceState } from './probe.mjs'
 import { departedHolds } from '../roster/departed-meteor.js'
 
@@ -746,6 +747,8 @@ Meteor.methods({
     // never a sign-in a browser filled in (2026-12-06), checked before the key is tried with the provider
     const pasted = pastedSecretProblem(secret, { label: 'key', emails: emailsOfUser(user) })
     if (pasted) throw new Meteor.Error('invalid-key', pasted)
+    const noKey = noKeyProblem(secret, input.provider)
+    if (noKey) throw new Meteor.Error('invalid-key', noKey)
     let baseUrl, model
     if (input.provider === 'openai-compatible') {
       // a person's endpoint: public https only, and its name must not resolve to a private address
@@ -757,9 +760,14 @@ Meteor.methods({
       }
       model = (input.model || '').trim()
       if (!model || model.length > 200) throw new Meteor.Error('invalid-key', 'Enter the model name your endpoint serves.')
-    } else if (secret.length < 8) {
+      const noModel = ownAddressProblem(model, { label: 'model name', emails: emailsOfUser(user) })
+      if (noModel) throw new Meteor.Error('invalid-key', noModel)
+    } else if (!secret) {
       throw new Meteor.Error('invalid-key', 'Paste the whole key.')
     }
+    // the last look before the key is kept or tried: not this person's own password (key-box.mjs)
+    const signIn = await keyBoxProblem(await Meteor.users.findOneAsync({ _id: user._id }, { fields: { 'services.password': 1 } }), input.key, model ? input.model : null)
+    if (signIn) throw new Meteor.Error('invalid-key', signIn)
     const now = Date.now()
     const doc = keyDocument({ master, owner: { ...owner, provider: input.provider }, plaintext: secret, baseUrl, model, now })
     doc.lastError = await validateKey(input.provider, secret, baseUrl)

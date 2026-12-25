@@ -50,6 +50,8 @@ const NO_SERVER_MODEL = 'No model is set for this part of Slatebox. An administr
  *   loadUser(id), isAdmin(userId), isTeamAdmin(user),
  *   check(connection, rules) → Test connection result (connection-check.mjs through a guarded fetch),
  *   assertHost?(baseUrl, rules) → resolves when every address of the name is allowed,
+ *   keyProblem?(userId, typed, provider, { model }) → why a typed key, or the model typed beside it, is not taken, in words for the person, or null
+ *     (metering/key-box-meteor.js); asked before the key is kept or sent anywhere,
  *   checkLimit?: { count, windowMs } Test connection calls per person,
  *   saveLimit?: { count, windowMs } changes that save connections (and keys), per person,
  *   audit?(entry) records a change in the AI control audit trail (never with a key in it),
@@ -59,7 +61,7 @@ const NO_SERVER_MODEL = 'No model is set for this part of Slatebox. An administr
  * and setKeySource({ keyFor(provider), hasKey(provider) }) (keys.mjs).
  */
 export function createAISettings({
-  store, master, settings, hosted, loadUser, isAdmin, isTeamAdmin, check, assertHost = async () => {}, now = Date.now,
+  store, master, settings, hosted, loadUser, isAdmin, isTeamAdmin, check, assertHost = async () => {}, keyProblem = async () => null, now = Date.now,
   checkLimit = { count: 20, windowMs: 10 * 60 * 1000 }, saveLimit = { count: 20, windowMs: 10 * 60 * 1000 }, audit = null,
 }) {
   const file = () => operatorConfig(settings)
@@ -88,6 +90,13 @@ export function createAISettings({
   }
   const takeCheck = limiter(checkLimit, 'Too many connection tests. Wait a few minutes and try again.')
   const takeSave = limiter(saveLimit, 'Too many changes to your connections. Wait a few minutes and try again.')
+
+  // A key and a model name as they were typed, before they are kept or sent anywhere. What is saved and stays is not asked about again.
+  async function refuseNoKey(user, typed, provider, { model, saved } = {}) {
+    const newModel = typeof model === 'string' && model.trim() !== saved ? model : null
+    const words = typed || newModel ? await keyProblem(user._id, typed, provider, { model: newModel }) : null
+    if (words) throw invalid(words)
+  }
 
   const ownerFor = (level, user) => {
     if (level === 'me') return { type: 'user', id: user._id }
@@ -273,7 +282,7 @@ export function createAISettings({
   // Checks and seals every connection of one change before anything is written, so a change that
   // fails leaves the settings as they were. A saved key stays only while the connection keeps its
   // type and address: a key is never carried to a new host without being sent again.
-  async function prepareConnections(owner, level, inputs, removing = []) {
+  async function prepareConnections(user, owner, level, inputs, removing = []) {
     const existing = (await store.listConnections(owner)).filter((doc) => doc.kind !== 'key' && !removing.includes(legacyName(doc)))
     const rules = rulesFor(RULE_LEVEL[level])
     const names = new Set()
@@ -294,6 +303,7 @@ export function createAISettings({
         if (error instanceof ConnectionError || error instanceof EndpointRefused) throw invalid(error.message)
         throw error
       }
+      await refuseNoKey(user, connection.apiKey, connection.type, { model: input.model, saved: previous?.model })
       let cipher = null
       let keyTail = ''
       if (keepKey && previous.provider !== connection.type) {
@@ -372,7 +382,7 @@ export function createAISettings({
     const stored = (await store.getUse(owner)) || { use: {} }
     const use = { ...(stored.use || {}) }
     const removing = [...(input.remove || [])]
-    const prepared = input.connections?.length ? await prepareConnections(owner, level, input.connections, removing) : []
+    const prepared = input.connections?.length ? await prepareConnections(user, owner, level, input.connections, removing) : []
     for (const name of removing) {
       for (const [key, ref] of Object.entries(use)) if (ref === `${level}:${name}`) delete use[key]
     }
@@ -433,6 +443,7 @@ export function createAISettings({
     const owner = ownerFor(level, user)
     const saved = await connectionsOf(owner, true)
     let connection
+    let typed = null
     if (input.name) {
       connection = saved.find((c) => c.name === input.name)
       if (!connection) throw problem(404, 'not_found', `There is no connection ${input.name} here.`)
@@ -444,6 +455,7 @@ export function createAISettings({
         if (error instanceof ConnectionError) throw invalid(error.message)
         throw error
       }
+      typed = connection.apiKey
       // A saved key is tested only at its own address.
       const same = saved.find((c) => c.name === connection.name && c.type === connection.type && sameAddress(c.baseUrl, connection.baseUrl))
       if (input.connection.apiKey === undefined && same?.apiKey) connection.apiKey = same.apiKey
@@ -456,6 +468,7 @@ export function createAISettings({
     } catch (error) {
       throw invalid(error.message)
     }
+    await refuseNoKey(user, typed, connection.type, { model: input.connection?.model, saved: saved.find((c) => c.name === connection.name)?.model })
     return check(connection, rules)
   }
 

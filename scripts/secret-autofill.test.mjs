@@ -103,6 +103,8 @@ const SECRET_FIELDS = [
   ['cloud provider keys (Hetzner, Linode, Scaleway; AWS account; DigitalOcean, OVHcloud, Vultr sign in by OAuth)', 'enterprise/client/recipes/ConfigForm.jsx', /f\.secret \? secretInputAttrs\(`\$\{o\.value\} \$\{f\.key\}`\) : plainInputAttrs\(/],
   ['BYOK model keys (profile)', 'web/app/imports/ui/components/profile/AISettings.jsx', /secretInputAttrs\('model key'\)/],
   ['BYOK model keys (billing)', 'web/app/imports/ui/components/billing/OwnKeys.jsx', /secretInputAttrs\('own model key'\)/],
+  ['the address beside an own model\'s key', 'web/app/imports/ui/components/billing/OwnKeys.jsx', /plainInputAttrs\('own model address'\)/],
+  ['the model name beside an own model\'s key', 'web/app/imports/ui/components/billing/OwnKeys.jsx', /plainInputAttrs\('own model'\)/],
   ['compliance-tool keys (Drata, Sprinto, Vanta, …)', 'enterprise/client/ComplianceTools.jsx', /f\.mask \? secretInputAttrs\(/],
   ['agent keys and tokens', 'enterprise/client/InviteWalkthrough.jsx', /secretInputAttrs\('agent key'\)/],
   ['integration client secrets', 'web/app/imports/ui/pages/admin/ai/IntegrationApps.jsx', /secretInputAttrs\(`\$\{app\.provider\} client secret`\)/],

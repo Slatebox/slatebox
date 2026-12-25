@@ -24,7 +24,7 @@ import { showChoosers } from './agent-status.mjs'
 import ModelsInUse, { LIST } from './ModelsInUse'
 import VendorLinks from '../VendorLinks'
 import { modelKeyLinks } from '../../../api/common/vendor-links.mjs'
-import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
+import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // The model each feature uses: the person's own connections (a provider with their key, or any
 // OpenAI-compatible endpoint), their team's, and otherwise this server's model, which an
@@ -106,17 +106,18 @@ function ConnectionDialog({ open, level, initial, onClose, onSaved, hosted }) {
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth fullScreen={phone}>
       <DialogTitle>{initial ? `Edit ${initial.name}` : 'Connect a model'}</DialogTitle>
       <DialogContent>
-        <TextField fullWidth margin="dense" label="Name" helperText="Lowercase letters, digits and dashes, for example desk-model" value={form.name} disabled={Boolean(initial)} onChange={set('name')} />
+        <TextField fullWidth margin="dense" label="Name" helperText="Lowercase letters, digits and dashes, for example desk-model" value={form.name} disabled={Boolean(initial)} onChange={set('name')}
+          slotProps={{ htmlInput: plainInputAttrs('model connection') }} />
         <TextField select fullWidth margin="dense" label="Type" value={form.type} onChange={set('type')}>
           {TYPES.map((t) => <MenuItem key={t.value} value={t.value}>{(hosted && t.hostedLabel) || t.label}</MenuItem>)}
         </TextField>
         {form.type === 'openai-compatible' && (
           <TextField fullWidth margin="dense" label="Address" placeholder={hosted ? 'https://llm.example.com/v1' : 'http://host.docker.internal:11434/v1'}
             helperText={hosted ? 'A public https address.' : 'The address up to /v1. In the Slatebox container, a model on this computer is at host.docker.internal, not localhost.'}
-            value={form.baseUrl} onChange={set('baseUrl')} />
+            value={form.baseUrl} onChange={set('baseUrl')} slotProps={{ htmlInput: plainInputAttrs('model address') }} />
         )}
         <TextField fullWidth margin="dense" label="Model" helperText={form.type === 'deepinfra' ? 'Leave empty to follow each feature\'s default model.' : 'The model name the endpoint serves. Test connection lists them where it can.'}
-          value={form.model} onChange={set('model')} />
+          value={form.model} onChange={set('model')} slotProps={{ htmlInput: plainInputAttrs('model') }} />
         <TextField fullWidth margin="dense" type="password" label={initial?.hasKey ? 'Key (leave empty to keep the saved one)' : form.type === 'openai-compatible' ? 'Key (if your endpoint needs one)' : 'Key'}
           value={form.apiKey} disabled={form.clearKey} onChange={set('apiKey')} slotProps={{ htmlInput: secretInputAttrs('model key') }} />
         <VendorLinks links={modelKeyLinks(form.type)} vendor={form.type} />

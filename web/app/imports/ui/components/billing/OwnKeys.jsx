@@ -14,7 +14,7 @@ import Alert from '@mui/material/Alert'
 import CONSTANTS from '../../../api/common/constants'
 import { modelKeyLinks } from '../../../api/common/vendor-links.mjs'
 import VendorLinks from '../VendorLinks'
-import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
+import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // Own AI and Daily keys, for a person or (admins) their team. Keys are encrypted on the
 // server and only the last four characters come back.
@@ -87,8 +87,10 @@ export default function OwnKeys({ owner = 'me', onChange }) {
           {provider === 'openai-compatible' && (
             <>
               <Typography variant="body2" sx={{ mb: 1 }}>Used for drafts and conversation. Presentations and image search use your Pro credits or balance.</Typography>
-              <TextField fullWidth margin="dense" label="Address (OpenAI-compatible)" placeholder="https://llm.example.com/v1" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} />
-              <TextField fullWidth margin="dense" label="Model" value={model} onChange={e => setModel(e.target.value)} />
+              <TextField fullWidth margin="dense" label="Address (OpenAI-compatible)" placeholder="https://llm.example.com/v1" value={baseUrl} onChange={e => setBaseUrl(e.target.value)}
+                slotProps={{ htmlInput: plainInputAttrs('own model address') }} />
+              <TextField fullWidth margin="dense" label="Model" value={model} onChange={e => setModel(e.target.value)}
+                slotProps={{ htmlInput: plainInputAttrs('own model') }} />
             </>
           )}
           <TextField fullWidth margin="dense" type="password" label={provider === 'openai-compatible' ? 'Key (if your model needs one)' : 'Key'} value={key} onChange={e => setKey(e.target.value)}

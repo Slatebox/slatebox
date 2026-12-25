@@ -11,6 +11,7 @@ import {
 import { aiSettings, guardedFetch, hosted, isServerAdmin, setAISettingsAudit } from '../methods/ai/ai-settings'
 import { aiCostMicros, isPriced, setDbPriceSource } from '../metering/prices.mjs'
 import { loadMasterKey } from '../metering/vault.mjs'
+import { typedKeyProblem } from '../metering/key-box-meteor.js'
 import { M5_MARKER, runM5 } from '../metering/migrations.mjs'
 import { operatorConfig, setProviderSource } from '../methods/ai/connections.mjs'
 import { MAX_CHECK_RESPONSE_BYTES, assertEndpointHost, checkEndpointUrl, endpointRules, guardedLookup } from '../methods/ai/endpoint-policy.mjs'
@@ -102,6 +103,8 @@ keyStore = createKeyStore({
   checkAux: (connection) => checkAuxConnection(connection, { fetch: guardedFetch(serverRules(), { maxBytes: MAX_CHECK_RESPONSE_BYTES }) }),
   // a voice provider's key: its socket's setup (server/voice/check.mjs), looked up with the server's rules
   checkRealtime: (connection) => voiceCheck(connection),
+  // what an administrator types is no sign-in of theirs (metering/key-box-meteor.js)
+  keyProblem: typedKeyProblem,
   // a key test asks the provider's first enabled model (the default's when it is that provider's)
   modelFor: (provider) => {
     const snap = snapshotHolder.current()
