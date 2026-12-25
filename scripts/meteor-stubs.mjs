@@ -134,7 +134,12 @@ function check(value, pattern) {
 // one in-memory database per process; the names used are kept so resetDb can empty them
 const dbBase = createMemoryDb()
 const dbNames = new Set()
-const db = new Proxy({}, { get(_t, key) { if (typeof key !== 'string') return undefined; dbNames.add(key); return dbBase[key] } })
+const db = new Proxy({}, {
+  get(_t, key) { if (typeof key !== 'string') return undefined; dbNames.add(key); return dbBase[key] },
+  // Object.keys(meteor.db): every collection used so far
+  ownKeys: () => [...dbNames],
+  getOwnPropertyDescriptor: (_t, key) => (dbNames.has(key) ? { value: dbBase[key], enumerable: true, configurable: true } : undefined),
+})
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date)
 const selectorOf = (selector) => {
