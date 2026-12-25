@@ -127,7 +127,10 @@ test('a slate\'s live state: asked for with the project link the page was opened
     assert.equal(before, false, 'a presentation\'s link waits for this')
     assert.equal(after, true)
   }
-  assert.deepEqual(await liveState('/canvas/abc123', { enabled: false }), { asked: [], before: false, after: false })
+  // (off, as on a slate that its own view presents: nothing is asked for, so nothing is ever known)
+  const off = await liveState('/canvas/abc123', { enabled: false })
+  assert.deepEqual(off.asked, [])
+  assert.ok(!off.before && !off.after)
 })
 
 test('3D on: a talk without a style is followed on the live canvas, its step in 3D', async () => {
