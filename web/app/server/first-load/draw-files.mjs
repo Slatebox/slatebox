@@ -1,7 +1,7 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
   'page': '/draw-link/page.e1a88115e8.js',
-  'layout': '/draw-link/layout.2631b4cbae.js',
+  'layout': '/draw-link/layout.ffe6cbd400.js',
   'code': '/draw-link/code.a8802747fb.js',
 })
 /** Each source and a hash of it: the check (scripts/draw-page.mjs) compares them. */
@@ -61,4 +61,4 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/ui/common/canvasTheme.mjs': '3bc58a3e5f5c',
 })
 /** A hash of the part of the engine they hold. */
-export const DRAW_ENGINE = 'f65c0035fc7d'
+export const DRAW_ENGINE = '111b1a8a9f0d'
