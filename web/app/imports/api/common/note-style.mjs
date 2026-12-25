@@ -750,14 +750,18 @@ export function placeBar({ frame, bar, canvas, anchorTop = null, keepClear = [] 
  * there is no other place. places: where it would stand, the best first (nulls are left out); after them the canvas's upper
  * and lower edge. A bar about as wide as the canvas has no way around the canvas's tools and the call's buttons (tools():
  * their boxes, asked only then): it takes the first place that is clear of them too, if there is one. words: the words' box,
- * or null. → a place, or null: it waits until the writing ends.
+ * or null. keepClear: what placeBar kept clear of; the canvas's edges are counted from the inside of it. → a place, or null:
+ * it waits until the writing ends.
  */
-export function barOffWords({ places, bar, canvas, words = null, typing = false, tools = () => [] }) {
+export function barOffWords({ places, bar, canvas, words = null, typing = false, tools = () => [], keepClear = [] }) {
   const own = places.filter(Boolean)
   if (!own.length || !words) return own[0] ?? null
   const meets = (at, box, gap) => at.left < box.right + gap && box.left < at.left + bar.width + gap && at.top < box.bottom + gap && box.top < at.top + bar.height + gap
   const { left } = own[0]
-  const edges = [canvas.top + 8, canvas.bottom - 8 - bar.height].filter((top) => top >= canvas.top).map((top) => ({ left, top }))
+  const inWay = keepClear.filter((c) => c && c.right > left && c.left < left + bar.width && c.bottom > c.top), middle = (canvas.top + canvas.bottom) / 2
+  const upper = Math.max(canvas.top + 8, ...inWay.filter((c) => (c.top + c.bottom) / 2 <= middle).map((c) => c.bottom + BAR_GAP))
+  const lower = Math.min(canvas.bottom - 8, ...inWay.filter((c) => (c.top + c.bottom) / 2 > middle).map((c) => c.top - BAR_GAP)) - bar.height
+  const edges = [upper, lower].filter((top) => top >= canvas.top).map((top) => ({ left, top }))
   const free = [...own, ...edges].filter((at) => !meets(at, words, 4))
   const over = free.length > 1 && canvas.right - canvas.left < bar.width + 120 ? tools() : []
   return free.find((at) => !over.some((box) => meets(at, box, 0))) ?? free[0] ?? (typing ? null : own[0])

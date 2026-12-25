@@ -257,3 +257,16 @@ test('while somebody types the bar never lies over the words: another place, or 
   // with room beside it, a bar stays at its note, whatever tool it meets
   assert.equal(barOffWords({ places: [low], bar, canvas: canvas(0, 1440), words: box(20, 210, 140, 72), tools: () => call }), low)
 })
+
+test('on a phone, the edge a note\'s bar goes to is under a card at the top, never over its button, and above one at the foot', () => {
+  // (a line changed by hand on a design: the card that offers the change on its other sizes stood under the bar)
+  const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height })
+  const area = canvas(0, 390, 65, 723), bar = { width: 290, height: 62 }, words = box(59, 390, 88, 18), foot = () => [box(12, 730, 98, 46), box(118, 738, 109, 38), box(231, 730, 147, 46)]
+  const low = { left: 8, top: 676, below: true }, card = box(12, 76, 366, 59), lower = box(12, 650, 366, 59)
+  assert.equal(barOffWords({ places: [null, low], bar, canvas: area, words, tools: foot }).top, 73, 'nothing at the top: the edge itself')
+  const at = barOffWords({ places: [null, low], bar, canvas: area, words, tools: foot, keepClear: [card] })
+  assert.ok(at.top >= card.bottom + 8 && at.top + bar.height <= words.top - 4, `under the card and over the words: ${at.top}`)
+  assert.ok(barOffWords({ places: [], bar, canvas: area, words, keepClear: [card] }) === null)
+  const high = barOffWords({ places: [{ left: 8, top: 380 }], bar, canvas: area, words: box(59, 80, 88, 320), keepClear: [lower] })
+  assert.ok(high.top + bar.height <= lower.top - 8, `above the card at the foot: ${high.top}`)
+})

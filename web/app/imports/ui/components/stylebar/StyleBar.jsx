@@ -192,7 +192,7 @@ export default function StyleBar({
     const planned = placeBar({ frame: what === 'path' ? pathFrame : placed, bar: { width: size.width, height: size.height }, canvas: box, anchorTop, keepClear: facilitationRects() })
     let place = planned
     if (beside === 'none') place = null
-    else if (what === 'note' && kind === 'node') place = barOffWords({ places: [beside, planned], bar: size, canvas: box, ...noteWords(v2, frame.ids[0]), tools: () => [...document.querySelectorAll(TOOLS)].map(boxOf).filter(Boolean) })
+    else if (what === 'note' && kind === 'node') place = barOffWords({ places: [beside, planned], bar: size, canvas: box, keepClear: facilitationRects(), ...noteWords(v2, frame.ids[0]), tools: () => [...document.querySelectorAll(TOOLS)].map(boxOf).filter(Boolean) })
     const own = bar.hasAttribute('data-page-bar')
     // (on a phone the bar of what lies on a page comes as low as those controls too, and was under them)
     if (place && (own || (phone && ofDesign))) Object.assign(place, studio.besideControls(place, size, box, cornerControls()))
