@@ -80,7 +80,7 @@ test('the bar is out of sight under its own sheet and stays mounted: what was op
   assert.match(src, /const covered = phone && ofDesign && Boolean\(phoneSheet\)/)
   assert.match(src, /\{what && \(covered \|\| !\(hidden && frame\?\.moving\)\) && \(/)
   assert.match(src, /visibility: hidden \|\| covered \? 'hidden' : 'visible'/)
-  assert.match(src, /if \(!layer \|\| !bar \|\| !what \|\| spoken\) \{ set\(null\); return \}/)
+  assert.match(src, /if \(!layer \|\| !bar \|\| !what \|\| spoken\) \{ call\?\.bar\(null\); set\(null\); return \}/)
 })
 
 test('a page added or copied from the bar is shown and chosen, on a phone and on a laptop', () => {
