@@ -363,6 +363,18 @@ test('3D is off, SLATEBOX_SETTINGS turns it on, and SLATEBOX_3D is no setting of
   assert.match(refused.log, /Unknown setting SLATEBOX_3D/)
 })
 
+test('the design studio is off, SLATEBOX_SETTINGS turns it on and names the fonts folder, and the names of an app started from source are refused', async () => {
+  assert.equal(appSettings(await configure({})).design, undefined)
+  const on = await configure({ SLATEBOX_SETTINGS: '{"design":{"on":true},"fonts":{"url":"/files/fonts"}}' })
+  assert.equal(on.code, 0, on.log)
+  assert.deepEqual([appSettings(on).design, appSettings(on).fonts], [{ on: true }, { url: '/files/fonts' }])
+  for (const name of ['SLATEBOX_DESIGN', 'SLATEBOX_FONTS_URL', 'SLATEBOX_DESIGN_STARTERS']) {
+    const refused = await configure({ [name]: '1' })
+    assert.notEqual(refused.code, 0)
+    assert.match(refused.log, new RegExp(`Unknown setting ${name}`))
+  }
+})
+
 test('SLATEBOX_MOBILE=off and SLATEBOX_SIGNUP=open win on a team address; SLATEBOX_SETTINGS may name the app but not switch phones on', async () => {
   const run = await configureTunnel({
     SLATEBOX_URL: 'https://acme.slatebox.team', SLATEBOX_TUNNEL_TOKEN: TUNNEL_TOKEN, SLATEBOX_MOBILE: 'off', SLATEBOX_SIGNUP: 'open',

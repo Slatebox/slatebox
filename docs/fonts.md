@@ -26,7 +26,8 @@ records and `imports/api/common/design/fonts/catalog.mjs`, which the app reads.
 
 ## The font shelf
 
-With the design studio on (`settings.design.on: true`, or `SLATEBOX_DESIGN=1`; off by default), about sixty more
+With the design studio on (off by default; `settings.design.on: true`, which the self-hosted container takes as
+`SLATEBOX_SETTINGS='{"design":{"on":true}}'`; `SLATEBOX_DESIGN=1` for an app started from source), about sixty more
 families can be picked: display, script, slab, narrow, hand-drawn and vintage ones, and several that write Cyrillic,
 Greek, Vietnamese, Hebrew or Devanagari. Select a note, then More > Font (on a phone, Style > Font). The shelf is grouped
 by feeling, and its search takes a name, a use or a language: "wedding", "tall poster", "Russian". Pairs shows
@@ -47,10 +48,11 @@ know is kept twice: once without the name, which that page draws, and once whole
 
 ## Another place for the files
 
-`settings.fonts.url` (or `SLATEBOX_FONTS_URL`) names the folder the library is served from: a path on this site, or an https
-address holding a copy of `web/app/public/fonts/lib` that answers with `Access-Control-Allow-Origin`. Left empty, the app
-serves its own files. That is the recommended setting: the files change with the release that needs them, an install
-with no internet works, and a content delivery network in front of the app already keeps them for a week.
+`settings.fonts.url` (in the self-hosted container `SLATEBOX_SETTINGS='{"fonts":{"url":"…"}}'`; `SLATEBOX_FONTS_URL` for an
+app started from source) names the folder the library is served from: a path on this site, or an https address holding a
+copy of `web/app/public/fonts/lib` that answers with `Access-Control-Allow-Origin`. Left empty, the app serves its own
+files. That is the recommended setting: the files change with the release that needs them, an install with no internet
+works, and a content delivery network in front of the app already keeps them for a week.
 
 ## Pictures the server draws
 

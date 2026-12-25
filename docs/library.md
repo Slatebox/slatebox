@@ -86,10 +86,11 @@ To check a new one before it joins:
 `node --import ./scripts/one-engine.mjs scripts/design-starters-check.mjs <starter or set file>`.
 
 They are part of the design studio, which is off by default: then they show nowhere, and the server does not load them
-(`scripts/server-boot-graph.test.mjs`). `design.on: true` in the server's settings (or `SLATEBOX_DESIGN=1`) adds them to
-the library at the next start, where **Open a copy** and `library.fork` open them like any slate;
-`design.starters.on: false` (or `SLATEBOX_DESIGN_STARTERS=0`) leaves them out of it. Turned off again, the next start
-takes them out; copies people already opened stay.
+(`scripts/server-boot-graph.test.mjs`). `design.on: true` in the server's settings (the self-hosted container takes it as
+`SLATEBOX_SETTINGS='{"design":{"on":true}}'`; `SLATEBOX_DESIGN=1` for an app started from source) adds them to the library
+at the next start, where **Open a copy** and `library.fork` open them like any slate; `design.starters.on: false`
+(`SLATEBOX_DESIGN_STARTERS=0` from source) leaves them out of it. Turned off again, the next start takes them out; copies
+people already opened stay.
 
 The fourteen also say what they need to be told (`parts` in each file: who, the day, the place, who to reply to).
 `fillStarter(starter, said)` in `kit.mjs` puts a person's own words in. What they did not say is left off the page and

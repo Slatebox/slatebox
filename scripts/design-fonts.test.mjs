@@ -324,3 +324,13 @@ test('a font not drawn yet keeps the room it will take, so the list does not mov
   const gap = Number(/\.fs-font \{[^}]*gap: (\d+)px/.exec(css)[1])
   assert.equal(Number(/contain-intrinsic-size: auto (\d+)px/.exec(css)[1]), Math.round(name + gap + px * line))
 })
+
+test('the docs tell a self-hosted container the design settings by the name it takes, and keep the others for an app started from source', () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\s+/g, ' ')
+  // the names the container knows are the list in its start-up step; any other stops it (self-host/tests/configure.test.mjs)
+  const container = read('self-host/rootfs/opt/slatebox/lib/configure.mjs')
+  for (const page of ['docs/fonts.md', 'docs/library.md'].map(read)) {
+    assert.ok(page.includes(`SLATEBOX_SETTINGS='{"design":{"on":true}}'`))
+    for (const [, name, after] of page.matchAll(/`(SLATEBOX_[A-Z_]+)(?:=[^`]*)?`(.{0,60})/g)) if (!container.includes(name)) assert.match(after, /^ (?:for an app started )?from source/, name)
+  }
+})
