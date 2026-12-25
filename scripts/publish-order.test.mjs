@@ -2,6 +2,7 @@
 // write before the one before comes down, so its link always plays one whole version, whatever fails and whoever else publishes.
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/publish-order.test.mjs
 import assert from 'node:assert/strict'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { afterEach, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
@@ -25,8 +26,10 @@ const deck = (_id, userId, version, over = {}) => ({ _id, slateShareId: 'planSha
 const methods = ['updateOne', 'findOneAndUpdate']
 const real = Object.fromEntries(methods.map((name) => [name, raw[name]]))
 // before(name, query, update) runs ahead of each write of a deck; one that throws is a write that failed
+// (the caption a page saved before it published is no write of the publish)
+const captions = new AsyncLocalStorage()
 function onWrite(before) {
-  for (const name of methods) raw[name] = async function write(query, update, ...rest) { await before(name, query, update); return real[name].call(raw, query, update, ...rest) }
+  for (const name of methods) raw[name] = async function write(query, update, ...rest) { if (!captions.getStore()) await before(name, query, update); return real[name].call(raw, query, update, ...rest) }
 }
 const asBefore = () => { for (const name of methods) raw[name] = real[name] }
 afterEach(asBefore)
@@ -42,8 +45,19 @@ beforeEach(async () => {
   await raw.insertMany([deck('d1', 'own', 1, { updated: 99 }), deck('d2', 'own', 2), deck('d3', 'own', 3), deck('lees', 'lee', 1)])
 })
 
+// what PresentSlate sends when a caption was typed over: saved, and only then what this page has (handlePresentationUpdate)
+const saveCaption = (version, narrative, { userId = 'own', read }) => captions.run(true, async () => {
+  const step = { nodeIds: ['a'], narrative }, { _id: presentationId } = await raw.findOne({ slateShareId: 'planShare', userId, version })
+  await meteor.call('presentations.update', { userId }, { presentationId, marks: true, viewpoints: [step], updatedViewpoint: step, before: { nodeIds: ['a'], narrative: read } })
+})
 // the database keeps the time to the millisecond: each publish here starts in one of its own, as a person's do
-const publish = async (version, { userId = 'own', svg = drawing(COLOR[version]) } = {}) => (await new Promise((r) => setTimeout(r, 2)), meteor.call('presentations.publish', { userId }, { slateShareId: 'planShare', version, svg, rawSVG: '', presentationData: LAYOUT, viewpoints: [{ nodeIds: ['a'], narrative: `new ${version}` }] }))
+const send = async (version, narrative, { userId = 'own', svg = drawing(COLOR[version]) } = {}) => (await new Promise((r) => setTimeout(r, 2)), meteor.call('presentations.publish', { userId }, { slateShareId: 'planShare', version, svg, rawSVG: '', presentationData: LAYOUT, viewpoints: [{ nodeIds: ['a'], narrative }] }))
+// a person who types a caption and publishes: the caption first, once, then the drawing with it
+const publish = async (version, how = {}) => {
+  const stored = await raw.findOne({ slateShareId: 'planShare', userId: how.userId ?? 'own', version }), read = stored?.viewpoints[0].narrative
+  if (stored && read !== `new ${version}`) await saveCaption(version, `new ${version}`, { ...how, read })
+  return send(version, `new ${version}`, how)
+}
 const unpublish = (presentationId, userId = 'own') => meteor.call('presentations.unpublish', { userId }, { presentationId })
 const marked = async () => (await raw.find({ isPublished: true }).toArray()).map((row) => row._id).sort()
 const visit = async () => (await meteor.call('presentations.forPlayer', { userId: null }, { slateShareId: 'planShare', asPublished: true })).presentation
@@ -61,6 +75,18 @@ test('whoever opens the link before, between and after the writes sees the whole
   assert.deepEqual(await marked(), ['d2'])
 })
 
+test('a caption another tab saved since stands when this page publishes what it read before', async () => {
+  await publish(1)
+  await saveCaption(1, 'from the other tab', { read: 'new 1' })
+  await send(1, 'new 1', { svg: drawing('#abcdef') })
+  const row = await visit()
+  assert.ok(row.svg.includes('#abcdef'), 'the drawing is the one just sent')
+  assert.equal(row.viewpoints[0].narrative, 'from the other tab')
+  // and a caption typed over there is refused here, not lost without a word
+  await assert.rejects(saveCaption(1, 'typed here', { read: 'new 1' }), { error: 'presentation-changed' })
+  assert.equal((await visit()).viewpoints[0].narrative, 'from the other tab')
+})
+
 test('the version playing published again is changed in place, in one write', async () => {
   await publish(1)
   const seen = []
@@ -74,9 +100,10 @@ test('the version playing published again is changed in place, in one write', as
 
 test('a publish whose first write fails says so and leaves the version before untouched', async () => {
   await publish(1)
+  await saveCaption(2, 'new 2', { read: 'old 2' })
   const before = await raw.find({}).toArray()
   onWrite(async () => { throw new Error('the database is away') })
-  await assert.rejects(publish(2), /the database is away/)
+  await assert.rejects(send(2, 'new 2'), /the database is away/)
   asBefore()
   assert.deepEqual(await raw.find({}).toArray(), before)
   whole(await visit(), 1)
