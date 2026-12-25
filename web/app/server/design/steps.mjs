@@ -224,8 +224,8 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
     return { ...next, boldness: boldness(next.made, design) }
   }
   const fatal = (version) => version.faults.some((fault) => fault.fatal)
-  // a drawing that leaves words hard to read, or runs its edges through them, is not offered while there is something better to offer
-  const poor = (version) => fatal(version) || (version.drawing && !version.ours && version.faults.some(({ id }) => id === 'contrast' || id === 'struck'))
+  // a drawing that leaves words hard to read is not offered while there is something better to offer
+  const poor = (version) => fatal(version) || (version.drawing && !version.ours && version.faults.some(({ id }) => id === 'contrast'))
   const png = async (version, width, frame) => {
     if (!version.draw) return null
     try { return await version.draw({ width, ...(frame && { frame }) }) } catch { return null }
@@ -352,7 +352,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
         if (!picks) return whole
         const { wrong } = whole && !poor(whole) && sees ? await lookedAt(whole, SEEN_MS) : { wrong: null }
         if (whole && !poor(whole) && !wrong) { versions.push(whole); await show(whole, 'take'); return null }
-        if (whole && !wrong) log.push({ step: 'draw', name: 'dropped', why: whole.faults.filter(({ fatal: ends, id }) => ends || id === 'contrast' || id === 'struck').map(({ id }) => id).join(', ') })
+        if (whole && !wrong) log.push({ step: 'draw', name: 'dropped', why: whole.faults.filter(({ fatal: ends, id }) => ends || id === 'contrast').map(({ id }) => id).join(', ') })
         await spare(idea)
         return null
       }))
