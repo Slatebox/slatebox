@@ -27,6 +27,8 @@ let staying = false
 let memberId = null
 // their two accounts are being put together: the server ends this session next (together.mjs)
 let together = false
+/** Whether this page is on its way to the sign-in page that says so: nothing loads it again meanwhile. */
+export const leavesTogether = () => leaving && together
 
 // Signing out deletes what this browser keeps, changes that are not saved yet too (docs/offline.md). So while there are
 // any they are saved first, and when that does not work within a few seconds the person is asked.

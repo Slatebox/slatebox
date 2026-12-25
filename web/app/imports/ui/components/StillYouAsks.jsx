@@ -71,8 +71,12 @@ export default function StillYouAsks({ signedIn, onDraw }) {
     keep(storage(), { id: userId, name, asks, at: now })
   }
 
-  // the account came and nobody asks about it: whoever is here now goes on, also when the question comes later
-  if (came && !asks) page.current.answered = true
+  // the account came and nobody asks about it: whoever is here now goes on, also when the question comes later; who has
+  // opened the page and only reads is at work too
+  if (came && !asks) {
+    page.current.answered = true
+    page.current.at ||= Date.now()
+  }
   const state = stateNow(before)
   page.current.asking = state === 'ask'
 
@@ -101,12 +105,14 @@ export default function StillYouAsks({ signedIn, onDraw }) {
     if (!student) return undefined
     let swallow = 0
     const at = (event) => {
-      if (page.current.asking) return
+      // (whatever begins with the question already here is meant for it)
+      if (page.current.asking) { swallow = 0; return }
       if (stateNow() === 'ask') {
         // the first key or click after a pause goes to the question, not to the page of whoever was here
         event.preventDefault()
         event.stopImmediatePropagation()
-        swallow = Date.now() + 700
+        // (a press of the mouse or a finger has its click still to come; a key has none)
+        if (event.type === 'pointerdown') swallow = Date.now() + 700
         flushSync(look)
         return
       }

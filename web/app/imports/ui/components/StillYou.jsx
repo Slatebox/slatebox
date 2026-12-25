@@ -1,11 +1,13 @@
 // Around every page: who is not a student has the page at once, and nothing more is loaded. For a student (this browser
 // says so before the account has come: still-you.mjs) the part that asks "Are you still Maya?" comes on its own chunk
-// (StillYouAsks.jsx), and a page that is just opened is drawn when it says so. When it can't be loaded, the page says that.
+// (StillYouAsks.jsx), and a page that is just opened is drawn when it says so. Until then the splash stays, and past a while
+// there is Try again beside it (RouteLoading.jsx); when the part can't be loaded, the page says that.
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
 import { lazy } from '../common/guarded'
+import RouteLoading from './RouteLoading'
 
 const Asks = lazy(() => import('./StillYouAsks'))
 Asks.what = 'This page'
@@ -25,7 +27,7 @@ export default function StillYou({ children }) {
   return (
     <>
       {open && children}
-      {asks.current && <Suspense fallback={null}><Asks signedIn={signedIn} onDraw={setOpen} /></Suspense>}
+      {asks.current && <Suspense fallback={open ? null : <RouteLoading />}><Asks signedIn={signedIn} onDraw={setOpen} /></Suspense>}
     </>
   )
 }

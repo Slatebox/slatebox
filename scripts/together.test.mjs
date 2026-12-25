@@ -22,6 +22,8 @@ test('the page whose session ends says why on the sign-in page', () => {
   // a page that leaves for the sign-in page when its session ends leaves for this one
   assert.equal(afterLogout({ memberInPage: true, path: '/canvas/x' }).go, '/login')
   assert.match(app('imports/api/client/signOut.js'), /leave\(together && next\.go === SIGN_IN_PATH \? TOGETHER_PATH : next\.go\)/)
+  // and says so to whatever would load it again (sso.jsx; still-you-render.test.mjs has that)
+  assert.match(app('imports/api/client/signOut.js'), /export const leavesTogether = \(\) => leaving && together/)
   assert.match(app('imports/ui/pages/Login.jsx'), /useState\(\(\) => togetherWelcome\(query\) \|\| loginWelcome\(/)
 })
 

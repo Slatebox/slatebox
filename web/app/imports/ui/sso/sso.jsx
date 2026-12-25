@@ -11,6 +11,7 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
 import { getOpenPage } from '../../api/client/offlineDevice'
+import { leavesTogether } from '../../api/client/signOut'
 import { keepPlace, takePlace, wholePlace } from '../../api/common/signin-place.mjs'
 import { Navigate, useLocation, useNavigate } from '../router'
 import Box from '@mui/material/Box'
@@ -39,7 +40,7 @@ if (Meteor.isClient) {
     if (!refused) return
     // the open slate keeps what its person was writing for them first (offlineCanvas.js), for at most a second
     const kept = Promise.race([getOpenPage()?.sessionEnded?.(), new Promise((resolve) => { setTimeout(resolve, 1000) })]).catch(() => {})
-    kept.then(() => Accounts.makeClientLoggedOut()).finally(() => window.location.reload())
+    kept.then(() => Accounts.makeClientLoggedOut()).finally(() => { if (!leavesTogether()) window.location.reload() })
   })
 }
 

@@ -27,6 +27,7 @@ const SOURCES = {
   './guest-handover': 'export const handOverGuest = () => null; export const guestHere = () => null; export const sessionToHandOver = () => null; export const owedTokens = () => []; export const bringOwed = () => null',
   'meteor/accounts-base': `export const Accounts = { loginServicesConfigured: () => false, onLogin() {}, onLoginFailure() {}, oauth: { registerService() {}, credentialRequestCompleteHandler: (fn) => fn }, callLoginMethod: (o) => { globalThis.__sso.asked.push(o.methodArguments[0]); o.userCallback(globalThis.__sso.refuse) } }`,
   '../../api/client/offlineDevice': 'export const getOpenPage = () => null',
+  '../../api/client/signOut': 'export const leavesTogether = () => false',
   '../router': `export const useSearchParams = () => [new URLSearchParams(globalThis.__sso.at.search)]; export const useNavigate = () => globalThis.__sso.navigate; export const useLocation = () => globalThis.__sso.at; export const Navigate = ({ to }) => { globalThis.__sso.gate(to); return null }`,
 }
 registerHooks({
