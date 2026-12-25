@@ -18,6 +18,7 @@ import solidsCheck from '../web/app/server/actions/solids/check.mjs'
 import solidsExport from '../web/app/server/actions/solids/export.mjs'
 import solidsPicture from '../web/app/server/actions/solids/picture.mjs'
 import { seededTalks } from '../web/app/imports/api/common/library-talks/index.mjs'
+import prompts from '../web/app/server/ai-control/prompts/presentation.mjs'
 import { presentationsLift } from '../web/app/server/actions/presentations.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -71,6 +72,12 @@ test('3D is on, and the way to turn it off is one the self-hosted container take
     const [, given] = /SLATEBOX_SETTINGS='(\{"solids"[^']*)'/.exec(read(page)) || []
     assert.equal(solidsOn({}, JSON.parse(given || '{}')), false, page)
   }
+})
+
+test('whoever runs a server is told the way its container takes wherever the words of AI control say how 3D is turned off', () => {
+  const notes = prompts.filter(({ note }) => note?.includes('SLATEBOX_3D'))
+  assert.deepEqual(notes.map(({ id }) => id), ['presentation.depth', 'presentation.points.looks'])
+  for (const { id, note } of notes) assert.equal(solidsOn({}, JSON.parse(/SLATEBOX_SETTINGS=(\{.*\}), or SLATEBOX_3D=0 for an app started from source/.exec(note)?.[1] ?? '{}')), false, id)
 })
 
 test('3D is on: the changelog says so once, under Added, and the two pages are in the list of pages and are no draft', () => {

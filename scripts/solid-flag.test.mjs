@@ -65,22 +65,23 @@ const size = (space3d) => ({ kind: 'update_slate', changes: { space3d } })
 test('3D is on unless the operator said no, and the page and the server read one answer', (t) => {
   with3d(t, true)
   // every word in the environment beside every setting: a word we know wins, any other says nothing
-  const settings = [undefined, {}, { solids: null }, { solids: {} }, { solids: { on: true } }, { solids: { on: 'false' } }, { solids: { on: 0 } }, { solids: { on: null } }]
-  const no = { solids: { on: false } }
+  const settings = [undefined, {}, { solids: null }, { solids: {} }, { solids: { on: true } }, { solids: true }, { solids: { on: null } }, { solids: { on: '' } }, { solids: { off: false } }, { solids: [] }]
+  // a no is a no in whatever words it was written: each of these kept 3D off while it had to be turned on
+  const nos = [false, 0, 'false', 'off', 'no', '0', ' Off'].flatMap((no) => [{ solids: { on: no } }, { solids: no }]).concat({ solids: { off: true } })
   const at = (word) => (word === undefined ? {} : { SLATEBOX_3D: word })
-  for (const word of [undefined, '', ' ', 'yes', 'no', 'toString']) {
+  for (const word of [undefined, '', ' ', 'yes', 'toString']) {
     for (const given of settings) assert.equal(solidsOn(at(word), given), true, `${word} beside ${JSON.stringify(given)}`)
-    assert.equal(solidsOn(at(word), no), false, `${word}: exactly false in the settings is a no`)
+    for (const no of nos) assert.equal(solidsOn(at(word), no), false, `${word} beside ${JSON.stringify(no)}`)
   }
-  for (const given of [...settings, no]) {
+  for (const given of [...settings, ...nos]) {
     for (const word of ['1', 'true', 'ON ']) assert.equal(solidsOn(at(word), given), true, `${word} beside ${JSON.stringify(given)}`)
-    for (const word of ['0', 'false', ' Off']) assert.equal(solidsOn(at(word), given), false, `${word} beside ${JSON.stringify(given)}`)
+    for (const word of ['0', 'false', ' Off', 'no']) assert.equal(solidsOn(at(word), given), false, `${word} beside ${JSON.stringify(given)}`)
   }
   assert.equal(solidsOn(undefined, undefined), true)
   // where there is no Meteor, and before the answer is published
   delete process.env.SLATEBOX_3D
   assert.equal(solidsHere(), true)
-  globalThis.Meteor = { settings: no }
+  globalThis.Meteor = { settings: { solids: { on: false } } }
   t.after(() => { delete globalThis.Meteor })
   assert.equal(solidsHere(), false)
   process.env.SLATEBOX_3D = '0'

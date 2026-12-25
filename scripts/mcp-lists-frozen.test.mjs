@@ -1,7 +1,7 @@
 // The MCP tool lists stay as they are while the directories review them (2026-12-21): what
 // /mcp lists with its instructions, /mcp?tools=all, and the directory profile (/mcp/apps), on the open source
 // registry and on the full Cloud one, with 3D (SLATEBOX_3D, solids/flag.mjs) off and on, and with it the design studio
-// (SLATEBOX_DESIGN, design/flag.mjs). The hashes below were
+// (SLATEBOX_DESIGN, design/flag.mjs), and with neither named, as an ordinary server starts. The hashes below were
 // recorded on v2.70.9 (a class's sign-in cards ask whether they printed), which has no line of 3D or of the design studio; those of
 // /mcp?tools=all again on v2.70.16 (list_slate_versions says when a version is kept) and for the team tabletops
 // (scenario, round and decision inputs and the rules for participation credit), and once a version is kept when many notes are removed at once
@@ -50,11 +50,11 @@ const RECORDED = {
 const EDITIONS = { 'open source': () => [], Cloud: () => enterpriseActions('cloud') }
 const FEATURES = { 'as shipped': {}, 'every feature on': { infographics: true, rooms: true, microsoftImport: true, design: true, photoLinks: true } }
 
-// What a server started with this flag answers, built the way server/mcp/meteor.js builds it.
+// What a server started with this flag (undefined: with nothing set) answers, built the way server/mcp/meteor.js builds it.
 function listsOf(extraActions, features, on) {
   // the design studio's setting and the museums' pictures' move no list either (their new inputs are heldInputs, their new tools heldTool)
   const flags = ['SLATEBOX_3D', 'SLATEBOX_DESIGN'], before = flags.map((name) => process.env[name])
-  for (const name of flags) process.env[name] = on ? '1' : '0' // (3D is on where nothing is said)
+  for (const name of flags) if (on === undefined) delete process.env[name]; else process.env[name] = on ? '1' : '0' // (3D is on where nothing is said)
   const pictures = on ? picturesOn() : () => {}
   try {
     const registry = createAppRegistry({ extraActions, ...features })
@@ -77,12 +77,12 @@ if (process.argv.includes('--record')) {
     console.log(`  '${name}': ${JSON.stringify(Object.fromEntries(Object.entries(listsOf(extra, features, false)).map(([list, value]) => [list, hashOf(value)])), null, 4).replace(/"/g, "'").replace(/\n\}/, ',\n  }').replace(/'\n/, "'\n")},`)
 } else {
   for (const { name, extra, features } of cases)
-    for (const on of [false, true])
-      test(`the MCP lists are as recorded: ${name}, 3D and the design studio ${on ? 'on' : 'off'}`, () => {
+    for (const [words, on] of [['off', false], ['on', true], ['as nothing set leaves them', undefined]])
+      test(`the MCP lists are as recorded: ${name}, 3D and the design studio ${words}`, () => {
         const lists = listsOf(extra, features, on)
         for (const [list, value] of Object.entries(lists)) {
           assert.ok(value.tools.length > 1 && value.instructions.length > 100, `${list} lists something`)
-          assert.equal(hashOf(value), RECORDED[name]?.[list], `${list} changed for ${name} with 3D and the design studio ${on ? 'on' : 'off'}`)
+          assert.equal(hashOf(value), RECORDED[name]?.[list], `${list} changed for ${name} with 3D and the design studio ${words}`)
         }
       })
 }
