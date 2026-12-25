@@ -18,6 +18,7 @@ import { engagementHandler } from './engagement.mjs'
 import { signupInvitations } from './signup.mjs'
 import { CARDS, campaignCards, allowedAccount, canRequestTips, featureInterest } from './series.mjs'
 import { FEATURES } from './features.mjs'
+import { considerCourse, sampleActivities, sampleTip } from './selection.mjs'
 import { catalog, decorate } from './catalog.mjs'
 import { libraryPage } from '../../imports/api/common/emailLibraryRows.mjs'
 import { productOn, STUDIO, visualState } from './visuals.mjs'
@@ -58,7 +59,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
   if (on()) Meteor.settings.public.personalizedTips = true
   const settings = () => ({
     sender, live: live(), address: config.postalAddress || '', ready: mailReady(), changedAt: config.changedAt,
-    reminderCourses,
+    reminderCourses, sampleActivities:sampleActivities(available),
     cards: Object.entries(campaignCards).map(([key, card]) => ({
       key, label: card.label, held: !!card.preview || !available(key), trigger: card.trigger, goal: card.goal,
       ...(key === 'studio' && !available(key) && {holdReason: productOn(key) ? 'Waiting for artwork' : 'Waiting for Studio'}),
@@ -178,7 +179,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
       const primary = preferences(person?.interests).primary
       let courseSlate = null
       let canStartCourse = false
-      if (primary === 'course' || (ids.length && (interest.courseInterest || state?.share || deck))) {
+      if (considerCourse(primary, { ...interest, slate:ids[0], shared:state?.share, presented:!!deck })) {
         const existing = await Slates.rawDatabase().collection('courseDrafts').findOne(
           { userId, expiresAt: { $gt: new Date() }, stage: { $ne: 'failed' } }, { projection: { _id: 1 } })
         if (!existing) {
@@ -255,6 +256,17 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     },
     async 'admin.mail.preview'(key) {
       await requireMailAdmin(this.userId)
+      if (key?.type === 'sample') {
+        await refresh()
+        const sample = sampleTip(key, config, available)
+        if (!sample) return null
+        const { profile, demos, goal } = sample
+        if (!sample.key) return { subject:'No tip due', profile,
+          text:'No set of three eligible demos fits this example. The campaign waits for another signal.' }
+        const mail = renderTip({ key:sample.key, ids:sample.ids, ownedSlate:sample.ownedSlate, preview:true,
+          address:config.postalAddress || 'Sender address pending' })
+        return { subject:mail.subject, profile, demos, goal, ...snapshot(mail) }
+      }
       if (typeof key === 'string' && key.startsWith('welcome:')) {
         const [, field, value] = key.split(':')
         const interests = ['role','goal'].includes(field) ? { [field]:value } : {}

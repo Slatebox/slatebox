@@ -1,7 +1,8 @@
 import { randomBytes, randomInt } from 'node:crypto'
-import { CARDS, OUTCOMES, DAY, HOUR, LIMIT, RUN, WINDOW, destination, pick, report } from './series.mjs'
+import { CARDS, OUTCOMES, DAY, HOUR, LIMIT, RUN, WINDOW, destination, report } from './series.mjs'
 import { visualFamily } from './visuals.mjs'
-import { mixFor, reviewTrials, combinations } from './mix.mjs'
+import { reviewTrials, combinations } from './mix.mjs'
+import { selectTip } from './selection.mjs'
 import { reminderDetails, resumePath } from './course-reminder.mjs'
 import { renderReminder, renderTip } from './mail.mjs'
 import { createUnsubscribeCodes } from './unsubscribe-code.mjs'
@@ -85,17 +86,12 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     const itemId = candidate?.itemId
     const course = reminderDetails(itemId)
     const signals = course ? null : await state(row._id)
-    let mix
-    const rules = policy()
-    const next = course ? { key:'resumeCourse', itemId } : pick(row, signals, now, rules.weights, item => {
-      if (!available(item.key)) return false
-      mix = mixFor(item.key, signals, row.history, rules, draw(), draw(), draw())
-      return mix && mix.ids.every(available)
-    })
+    const next = course ? { key:'resumeCourse', itemId } : selectTip(row, signals, now, policy(), available, draw)
     if (!next) return rows.updateOne(filter, { $set: { due: now + 3 * HOUR } })
     const slot = row.history.length
     const control = row.arm === 'control'
-    const h = { ...next, ...(mix && { mix }), at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token(), metric: token(), mailId: randomBytes(16).toString('hex') }) }
+    const { mix } = next
+    const h = { ...next, at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token(), metric: token(), mailId: randomBytes(16).toString('hex') }) }
     const schedule = slot + 1 >= LIMIT ? { $unset: { due: '' } } : { $set: { due: now + 2 * DAY } }
     const claim = await rows.updateOne(course ? { ...filter, 'history.key':{ $ne:'resumeCourse' } } : filter, { ...schedule, $push: { history: h } })
     if (!claim.modifiedCount || control) return

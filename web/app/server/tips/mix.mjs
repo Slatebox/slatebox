@@ -64,7 +64,15 @@ export function mixFor(key, state, history, policy = {}, roll = 0, explore = 1, 
     if (state.graphicInterest && ['pipeline','admin','style','design'].includes(id)) n += 14
     return n
   }
-  const eligible = options.filter(id => FEATURES[id].weight && fitsAccount(id,state) && !used.has(id) &&
+  // The owner's waiting slate stays first. Introduce a new format alongside it
+  // only when the person has asked for one or explored the related format.
+  const fitsHandoff = id => {
+    if (lead !== 'edit') return true
+    if (id === 'branch') return state.deckInterest || ['depth','present','diagram','map'].includes(preference.primary)
+    if (id === 'sizes') return state.graphicInterest || ['studio','graphic'].includes(preference.primary)
+    return true
+  }
+  const eligible = options.filter(id => FEATURES[id].weight && fitsHandoff(id) && fitsAccount(id,state) && !used.has(id) &&
     (!visualFamily(id) || ![...used].some(other=>visualFamily(other)===visualFamily(id))) &&
     !(id === 'huddle' && state.huddled) && !(id === 'account' && state.hasAgent) &&
     !(vendor[id] && state.unavailable?.includes(vendor[id])))

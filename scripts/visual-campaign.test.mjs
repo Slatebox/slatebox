@@ -17,6 +17,7 @@ import { renderTip, targetOf } from '../web/app/server/tips/mail.mjs'
 import { renderWelcome } from '../web/app/server/tips/welcome.mjs'
 import { catalog, decorate } from '../web/app/server/tips/catalog.mjs'
 import { mixFor } from '../web/app/server/tips/mix.mjs'
+import { sampleTip, sampleActivities } from '../web/app/server/tips/selection.mjs'
 import { makeTips } from '../web/app/server/tips/worker.mjs'
 import { RECIPES } from '../web/app/server/tips/recipes.mjs'
 
@@ -428,3 +429,50 @@ test('an ordinary note beside a 3D note or page still counts, and concurrent wor
     assert.deepEqual(summary.adoption[0].mail,{eligible:1,mature:1,completed:1})
     assert.deepEqual(summary.adoption[0].control,{eligible:1,mature:1,completed:0})
   })
+
+test('sample first tips follow the same switches, priorities and member signals without accepting member data',()=>{
+  const preview=(input={},policy={})=>sampleTip({type:'sample',role:'',goal:'',activity:'new',...input}, policy, productOn)
+  assert.equal(preview().key,'depth')
+  assert.equal(preview({},{weights:{depth:1,start:100}}).key,'start')
+  assert.equal(preview({role:'designer'}).key,'studio')
+  assert.equal(preview({role:'designer',goal:'course'}).key,'quiz')
+  assert.equal(preview({goal:'depth',activity:'edited'}).ownedSlate,true)
+  assert.equal(preview({goal:'plan',activity:'lessons'}).key,'course')
+  // The presentation was edited but never shared. Invite a teammate to the plan.
+  assert.equal(preview({goal:'plan',activity:'presented'}).key,'together')
+  assert.deepEqual(sampleTip({type:'sample',role:'',goal:'',activity:'new'}, {}, ()=>false), {profile:'No slate yet'})
+  assert.equal(preview({goal:'present',activity:'edited'}).ids[1],'branch')
+  for (const invalid of [{activity:'constructor'},{activity:[]},{goal:'fake'},{role:123},
+    {address:'sample@example.invalid'},{userId:'u'},{ids:['space']},{slate:'s'},{type:'other'}])
+    assert.equal(preview(invalid),null)
+  for(const three of [true,false]) for(const studio of [true,false]) {
+    switches(three,studio)
+    const options=sampleActivities(productOn)
+    assert.equal(options.some(a=>a.id==='depth'),three)
+    assert.equal(options.some(a=>a.id==='studio'),studio)
+    for (const {id:activity} of options) for (const goal of ['',...Object.keys(goals)]) {
+      const sample=preview({activity,goal})
+      assert.deepEqual(sample,preview({activity,goal}))
+      if (!sample.key) continue
+      assert.equal(sample.ids.length,3)
+      assert(sample.ids.every(productOn))
+      assert.deepEqual(sample.demos,sample.ids.map(id=>FEATURES[id].label))
+      const message=renderTip({...sample, preview:true, address:'Sample'})
+      assert(!/tip-events|tips-off|example\.invalid/.test(message.html))
+    }
+  }
+})
+
+test('an agent handoff keeps the original board first and brings in a related demo only for interested people',()=>{
+  const select=goal=>sampleTip({type:'sample',role:'',goal,activity:'handoff'}, {}, productOn)
+  assert.equal(select('depth').key,'edit')
+  assert.equal(select('depth').ownedSlate,true)
+  assert.equal(select('depth').ids[1],'branch')
+  assert.equal(select('studio').ids[1],'sizes')
+  assert(!select('').ids.some(visualFamily))
+  assert(!select('course').ids.some(visualFamily))
+  assert(!select('audit').ids.some(visualFamily))
+  switches(false,false)
+  assert(!select('studio').ids.some(visualFamily))
+  assert(!select('depth').ids.some(visualFamily))
+})

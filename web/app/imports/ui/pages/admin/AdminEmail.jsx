@@ -68,6 +68,12 @@ function Message({ message, close, filter }) {
         <Engagement message={message} />
         {message.message && <Typography variant="caption" color="text.secondary">Message ID {message.message}</Typography>}
       </Box> : <Typography variant="body2">Preview only. No email was sent.</Typography>}
+      {!message.id && message.profile && <Box sx={{ mt:1 }}>
+        <Typography variant="body2" color="text.secondary">{message.profile}</Typography>
+        {message.demos && <Typography variant="body2" fontWeight={600} sx={{mt:0.5}}>
+          {message.demos.join(' → ')} · Goal · {message.goal}
+        </Typography>}
+      </Box>}
       <Box sx={{ ...row, my: 1 }}>
         {message.html && <Button size="small" variant={plain ? 'outlined' : 'contained'} onClick={() => setPlain(false)}>Rendered</Button>}
         <Button size="small" variant={plain || !message.html ? 'contained' : 'outlined'} onClick={() => setPlain(true)}>Plain text</Button>
@@ -84,6 +90,42 @@ function Message({ message, close, filter }) {
       <Button variant="contained" onClick={close}>Close</Button>
     </DialogActions>
   </Dialog>
+}
+
+function AudiencePreview({ activities, preview }) {
+  const [role, setRole] = useState('')
+  const [goal, setGoal] = useState('')
+  const [activity, setActivity] = useState('new')
+  const [busy, setBusy] = useState(false)
+  const field = { minWidth:0, flex:'1 1 210px' }
+  const tryMix = async () => {
+    setBusy(true)
+    try { await preview({type:'sample',role,goal,activity}) }
+    finally { setBusy(false) }
+  }
+  return <Box component="section" aria-label="Preview by audience" sx={surface}>
+    <Typography variant="h6" component="h2">Which tips would they get?</Typography>
+    <Typography variant="body2" color="text.secondary" sx={{ my:1.5 }}>
+      Try a sample member four days after signup, before their first tip. This uses current priorities and available features. Experiments can change the last demo.
+    </Typography>
+    <Box sx={row}>
+      <TextField select size="small" label="Role" value={role || 'none'} sx={field}
+        onChange={e=>setRole(e.target.value === 'none' ? '' : e.target.value)}>
+        <MenuItem value="none">No role selected</MenuItem>
+        {Object.entries(roles).map(([id,label])=><MenuItem key={id} value={id}>{label}</MenuItem>)}
+      </TextField>
+      <TextField select size="small" label="First goal" value={goal || 'none'} sx={field}
+        onChange={e=>setGoal(e.target.value === 'none' ? '' : e.target.value)}>
+        <MenuItem value="none">No goal selected</MenuItem>
+        {Object.entries(goals).filter(([id])=>!['depth','studio'].includes(id) || activities.some(a=>a.id===id))
+          .map(([id,label])=><MenuItem key={id} value={id}>{label}</MenuItem>)}
+      </TextField>
+      <TextField select size="small" label="Recent activity" value={activity} sx={field} onChange={e=>setActivity(e.target.value)}>
+        {activities.map(({id,label})=><MenuItem key={id} value={id}>{label}</MenuItem>)}
+      </TextField>
+      <Button variant="contained" disabled={busy} onClick={tryMix}>Preview mix</Button>
+    </Box>
+  </Box>
 }
 
 function Campaign({ preview }) {
@@ -138,6 +180,7 @@ function Campaign({ preview }) {
       </Box>
       {data.changedAt && <Typography variant="caption">Last changed {date(data.changedAt)}</Typography>}
     </Box>
+    {data.sampleActivities && <AudiencePreview activities={data.sampleActivities} preview={preview} />}
     <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))' }}>
       <Typography variant="body2" color="text.secondary" sx={{gridColumn:'1 / -1'}}>
         These are sample emails. A course reminder or an unopened slate from an agent comes first. Then the member’s goals, saved work and previous tips determine which three demos they see. Higher priority wins between equally relevant choices.

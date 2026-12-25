@@ -146,7 +146,7 @@ for (const [goal,slugs] of Object.entries(examples)) {
 // A first diagram can lead into a spatial presentation, and a graphic into a social post.
 // Keep these IDs valid for delivered links even if the feature goes back on hold.
 const related = {
-  map:['branch'], diagram:['branch'], plan:['branch'], start:['branch','sizes'],
+  map:['branch'], diagram:['branch'], plan:['branch'], start:['branch','sizes'], edit:['branch','sizes'],
   present:['branch','sizes'], infographic:['palette','sizes'], together:['branch'],
 }
 export const optionsFor = key => [...(SETS[key] || []), ...(related[key] || [])]

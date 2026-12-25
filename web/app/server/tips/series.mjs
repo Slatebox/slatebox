@@ -158,8 +158,10 @@ export function pick(row, state, now, weights = {}, usable = () => true) {
       declared && firstFor[primary] ? 260 : primary === 'present' ? 200 : 0)
   } else {
     if (state.edited && !state.shared && age >= DAY) offer('together', ['workshop','tabletop'].includes(primary) ? 80 : 10, state.slate)
-    if (course && primary !== 'course' && !state.courseInterest && (state.shared || state.presented) && age >= 3 * DAY) offer('course', 0, course)
-    if (graphic && primary !== 'graphic' && !state.graphicInterest && state.edited && age >= 5 * DAY) offer('infographic', 0)
+    // Sharing a plan alone is weak evidence of a desire to teach. Reserve the
+    // broad fallback suggestions for accounts without a more specific task.
+    if (course && exploring && (state.shared || state.presented) && age >= 3 * DAY) offer('course', 0, course)
+    if (graphic && exploring && state.edited && age >= 5 * DAY) offer('infographic', 0)
     if (!state.presented && (primary === 'present' && hasWork || (state.shared || state.opened) && age >= 3 * DAY))
       offer('present', primary === 'present' ? interestBoost(state.deckInterest) : 0, state.slate)
   }

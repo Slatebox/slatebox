@@ -47,6 +47,12 @@ At send time an explicit goal wins over the role fallback. The optional signup a
 
 Growth labels an interest-based mix as “stated goal” or “role” without putting the actual answers in the experiment key. Existing accepted mail keeps its original links. The updated ranking uses a new trial edition.
 
+## Preview a mix
+
+In **Admin → Email → Campaign**, choose a role, first goal and recent activity under **Which tips would they get?** The example assumes a member who can receive tips, four days after signup, with no earlier tips, course reminder, connected tools or builder restrictions. It uses the same selection code and feature gates as the worker. The experiment and recipe choices are fixed for comparison. No customer data is read. The preview creates no message, experiment entry, tracking event or schedule.
+
+For example, choose presentations and an edited slate to see how a 3D slide fits into a deck email. Choose an unopened slate from an agent to see that handoff take priority. A related demo can accompany it when a member has shown interest in a visual format. Sharing a project alone will not override a specific goal with a course offer. The individual cards below the selector also include private previews of Studio artwork while it is held.
+
 ## Audience and timing
 
 Recheck the current account, verified address and slate ownership before sending. Exclude guests, students, disabled accounts, staff, probes, test domains and accounts with no tracked signup. A changed address stops the series. Honor the growth privacy controls. Each user gets at most one of each tip, at most three emails total over 14 days, at least 48 hours apart. An inactive branch sends nothing.
@@ -55,8 +61,8 @@ Recheck the current account, verified address and slate ownership before sending
 | --- | --- | --- |
 | A course reminder is due | Resume that course | Complete that course |
 | An agent created an unopened slate | Open that slate | Owner edits that slate |
-| Explored courses with an eligible source slate, or shared or presented work after three days | Open the course builder with the owned slate attached | A playable course draft is saved |
-| Browsed infographics, or edited work after five days, without making one | Open a new slate with the infographic prompt ready to finish | First save of an infographic on a slate |
+| Requested or explored courses with an eligible slate, or shared or presented work after three days without another interest | Open the course builder with the owned slate attached | A playable course draft is saved |
+| Requested or browsed infographics, or edited work after five days without another interest, with no infographic yet | Open a new slate with the infographic prompt ready to finish | First save of an infographic on a slate |
 | Exploring Slatebox or interested in modeling, diagrams or presentations, with no saved 3D work | Open an owned slate in 3D, or review a prefilled stage plan | Save a 3D change or a new 3D presentation step on the target slate, or on a new slate for an unbound prompt |
 | Interested in posters, social graphics or design, with no design page | Open the poster builder | Create a design page |
 | No populated slate and no higher priority match when the first tip is due | Open the presentation prompt | Owner saves a presentation |
