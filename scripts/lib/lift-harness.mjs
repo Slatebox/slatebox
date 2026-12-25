@@ -108,11 +108,18 @@ window.play = async (name, { reduced = false, lift = true, start = 0, slow = 0, 
 }
 window.isReady = true
 `)
-  writeFileSync(join(work, 'index.html'), `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body{margin:0;height:100%;background:#111}#host{position:fixed;inset:0;overflow:clip}${presenterCSS()}</style></head><body><div id="host"></div><script type="module" src="entry.js"></script></body></html>`)
+  writeFileSync(join(work, 'index.html'), `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><link rel="stylesheet" href="/fonts/fonts.css"><style>html,body{margin:0;height:100%;background:#111}#host{position:fixed;inset:0;overflow:clip}${presenterCSS()}</style></head><body><div id="host"></div><script type="module" src="entry.js"></script></body></html>`)
   const env = { ...process.env, NODE_PATH: [join(APP, 'node_modules'), engine.modules, join(REPO, 'node_modules')].join(':') }
   execFileSync(esbuild, ['entry.mjs', 'worker.mjs', '--bundle', '--format=esm', '--outdir=.', '--log-level=error', '--external:module', '--external:node:*', '--define:process.env.NODE_ENV="production"'], { cwd: work, env, stdio: 'inherit' })
   const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm' }
   const server = createServer((req, res) => {
+    // the app's own fonts, as client/main.html links them: without them the words come from a font host, in other weights
+    const asked = new URL(req.url, 'http://x').pathname
+    if (/^\/fonts\/[\w./-]+$/.test(asked) && !asked.includes('..') && existsSync(join(APP, 'public', asked))) {
+      res.writeHead(200, { 'content-type': asked.endsWith('.css') ? 'text/css' : 'font/woff2' })
+      res.end(readFileSync(join(APP, 'public', asked)))
+      return
+    }
     const path = join(work, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html')
     if (!path.startsWith(work) || !existsSync(path)) { res.writeHead(404); res.end(); return }
     res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream' })
