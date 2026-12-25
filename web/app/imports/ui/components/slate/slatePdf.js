@@ -83,9 +83,12 @@ async function rolledPng(engine, page, scale, nodes, photos, options = null) {
   canvas.width = width
   canvas.height = height
   const ink = canvas.getContext('2d')
-  // (turned, its corners only just reach the frame's: what shows through there is the slate's own background)
-  ink.fillStyle = engine.options?.containerStyle?.backgroundColor || '#ffffff'
-  ink.fillRect(0, 0, width, height)
+  // (turned, its corners only just reach the frame's: what shows through there is the slate's own background; a see-through
+  // picture stays one, for it is laid over another: the words of a step in 3D, liftStills.mjs)
+  if (!options?.alpha) {
+    ink.fillStyle = engine.options?.containerStyle?.backgroundColor || '#ffffff'
+    ink.fillRect(0, 0, width, height)
+  }
   ink.translate(width / 2, height / 2)
   ink.rotate((roll * Math.PI) / 180)
   ink.drawImage(picture, (-bounds.width * scale) / 2, (-bounds.height * scale) / 2, bounds.width * scale, bounds.height * scale)

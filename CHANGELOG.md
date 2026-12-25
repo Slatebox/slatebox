@@ -48,6 +48,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   so whether you copy it, duplicate it or ask for it by chat. A copy of one note of a group is in no group.
 - **A browser that keeps nothing still opens Slatebox.** With cookies and site data blocked, a slate or the library stopped at
   "This page stopped working". Every page opens and works now, and keeps things for as long as it is open.
+- **A presentation in 3D keeps its notes when you save it.** In a PDF or PowerPoint, a step whose view
+  is tilted had its words and none of its notes.
 
 ## [2.74.1] - 2026-12-25
 
