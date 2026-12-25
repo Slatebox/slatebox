@@ -5,6 +5,7 @@ import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRequire } from 'node:module'
+import { absent } from './dom-assert.mjs'
 import { pathToFileURL } from 'node:url'
 
 const { JSDOM } = await import(pathToFileURL(createRequire(new URL('../web/app/package.json', import.meta.url)).resolve('jsdom')).href)
@@ -76,13 +77,21 @@ test('the line goes with the first note that stands up, and is back while none d
   assert.equal(page.line(), 1)
 })
 
+test('the last note taken off a moment before 3D has built again: nothing is said until it has', async (t) => {
+  const page = await show(t, [SOLID])
+  await page.draw([], { known: await known([SOLID]) })
+  assert.equal(page.at.childElementCount, 0)
+  await page.draw([])
+  assert.equal(page.card(), 1)
+})
+
 test('it steps aside for a card or something said, and keeps clear of the list beside a picture', async (t) => {
   const page = await show(t, [WORDS])
   assert.equal(page.at.querySelectorAll('[role=status]').length, 1, 'read out once')
   await page.draw([WORDS], { aside: true })
   assert.equal(page.at.childElementCount, 0)
   await page.draw([WORDS], { over: true })
-  assert.equal(page.at.querySelector('[role=status]'), null, 'back again, it is not read out a second time')
+  absent(page.at, '[role=status]', 'back again, it is not read out a second time')
   assert.equal(page.at.querySelector('.sb-solid-flat').hasAttribute('data-over'), true)
 })
 

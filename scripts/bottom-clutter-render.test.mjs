@@ -35,7 +35,7 @@ const appRequire = createRequire(new URL('../web/app/package.json', import.meta.
 const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/canvas/4a3f28d306', pretendToBeVisual: true })
 const win = dom.window
-for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MouseEvent', 'CustomEvent', 'localStorage', 'sessionStorage']) {
+for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Event', 'MouseEvent', 'CustomEvent', 'localStorage', 'sessionStorage']) {
   Object.defineProperty(globalThis, k, { value: win[k], configurable: true, writable: true })
 }
 win.matchMedia = (query) => ({ matches: false, media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })
