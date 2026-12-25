@@ -23,7 +23,7 @@ flowchart LR
   ga_fadeibw5ybfa -->|"uses"| ga_yu3vyi5wamvn
 ```
 
-As of Slatebox/slatebox @ 398445c.
+As of Slatebox/slatebox @ 5e23c78.
 
 Billing and team management: Maintains payment checkouts, pricing tiers, organization invitations, and team-specific configuration panels. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

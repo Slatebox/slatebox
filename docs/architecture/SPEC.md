@@ -2,7 +2,7 @@
 
 The central system built and managed by the Slatebox software.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 398445c. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of 5e23c78. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
@@ -107,6 +107,7 @@ Main links between components:
 - Administration and audit → Core canvas components
 - Administration and audit → Shared client API
 - Administration and audit → Shared core API
+- Agents and usage → Authentication and identity
 - Agents and usage → Core server and methods
 - Agents and usage → Developer tools
 - Agents and usage → Infographics and diagrams
@@ -115,7 +116,6 @@ Main links between components:
 - Agents and usage → Shared client API
 - Agents and usage → Shared core API
 - Authentication and identity → Collaboration and projects
-- Authentication and identity → Core server and methods
 
 ## Not drawn
 

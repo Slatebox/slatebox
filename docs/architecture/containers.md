@@ -42,7 +42,7 @@ flowchart LR
   ga_zpvpufbcnhai -->|"sets up"| ga_jhxn5tqfruyx
 ```
 
-As of Slatebox/slatebox @ 398445c.
+As of Slatebox/slatebox @ 5e23c78.
 
 Outside services: Productivity software, Artificial intelligence models, Video calling systems, Cloud infrastructure providers, Other third party services (each drawn on System context).
 

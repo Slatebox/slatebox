@@ -40,7 +40,7 @@ flowchart LR
   ga_y7hekhht5bmv -->|"uses"| ga_lsrrbxg7equa
 ```
 
-As of Slatebox/slatebox @ 398445c.
+As of Slatebox/slatebox @ 5e23c78.
 
 Shared client API: Manages core application routing, state stores, fundamental client APIs, and main layouts. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
