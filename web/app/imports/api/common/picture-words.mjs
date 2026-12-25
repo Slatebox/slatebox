@@ -1,7 +1,8 @@
 // The words the picture search says, the same in the style bar, the slate's background and Ask Slatebox (pure).
 /** Nothing found by Google's search, where the open collections are off. */
 export const NO_WEB_PICTURES = 'No pictures found. Try other words.'
-export const NO_PICTURES = 'No pictures found. Try one plain English word, such as "river" or "ship", or upload your own.'
+// draw: whether this person can have Slatebox draw it from where they search (its chat is open to them, and an agent answers).
+export const nothingFound = (query, { draw = false } = {}) => `Nothing found for "${query}". Try a simpler English word${draw ? ', ask Slatebox to draw it,' : ''} or upload your own picture.`
 // What the sources allow, and no more: each frees the work itself, and none speaks for the people or brands in it.
 export const OPEN_PICTURES_LINE = 'Public domain or CC0: free to use, also commercially. People and brands shown may have rights of their own.'
 export const NOTE_CREDIT_LINE = 'The credit stays with the note.'

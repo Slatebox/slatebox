@@ -66,7 +66,7 @@ This document outlines the process flow when a user initiates the creation of a 
 3.  **Staging Slate Data (`processConversation.js` -> `createNode`):**
     - The `createNode` helper function:
       - Formats the note/category data.
-      - Fetches icons/shapes (`getNounPaths`) or a picture (`images.pictureForNote`: Google's first result, or, with `pictureSearch.studentsAndAgents` on, one from the open collections, copied into the file store with its credit) if requested by the AI.
+      - Fetches icons/shapes (`getNounPaths`) or a picture if requested by the AI. A registered person who is no student gets up to six free ones where a switch is on, both off by default (`images.ownPictureForNote`: with `pictureSearch.wikipedia`, the first picture of the thing's own Wikipedia article, all words of the drawing in one request (`pictures/articles.mjs`), and with `pictureSearch.museums` the museums', vouched for by the collection's own labels, asked side by side, four seconds at most; where the server has Google's keys and no Openverse application, a person whose allowance covers it has Google's first and these behind them; only one to three words go out (`pictures/words.mjs` `mayGoOut`); each is copied into the file store with its credit, free), when their words ask for pictures or the kind has them. For anyone else `images.pictureForNote`: Google's first result while it lasts. A drawing that was asked for with pictures and has none says so in the conversation.
       - Upserts the structured note/category data into the `AIContent` MongoDB collection, linking it to the `aid` (conversation ID).
 4.  **Save Final AI Response (`processConversation.js`):**
     - Saves the final, successful AI assistant message/response into `AIContent`.

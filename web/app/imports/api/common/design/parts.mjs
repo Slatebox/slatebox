@@ -1,9 +1,12 @@
-// Two parts of the design studio (flag.mjs) that an operator may leave out while the studio is on. Each follows the
-// studio's own switch: off with it, and on with it unless the operator says otherwise, in the settings or the environment.
+// Two parts that go with the design studio (flag.mjs). Describing a drawing follows the studio's own switch: off with it, and on
+// with it unless the operator says otherwise, in the settings or the environment. The museums' pictures have a switch of their
+// own, off by default, with the studio and without it: a search there leaves this server.
 //   drawings   "Describe a drawing": the drawing pane, a picture asked for in Ask Slatebox, shapes.draw, drawings.create and
 //              drawings.place.  settings.design.drawings.on: false, or SLATEBOX_DESIGN_DRAWINGS=0
 //   pictures   public domain and CC0 pictures from museums (server/pictures), in More > Picture, a slate's background, Ask
-//              Slatebox, pictures.search and slates.addPicture.  settings.design.pictures.on: false, or SLATEBOX_DESIGN_PICTURES=0
+//              Slatebox, pictures.search and slates.addPicture.  On with settings.pictureSearch.museums: true, or
+//              SLATEBOX_PICTURE_SEARCH=on (server/pictures/choice.mjs); settings.design.pictures.on: false, or
+//              SLATEBOX_DESIGN_PICTURES=0, keeps them off whatever that says
 // Off: nothing of the part shows, nothing is asked and no model is called; the chat and the picture search answer as they did
 // before it. A drawing or a picture already on a slate stays and still shows, and a drawing a person keeps is still theirs to
 // list, rename and remove while the studio is on.
@@ -12,25 +15,27 @@ import { designOn } from './flag.mjs'
 
 export const DRAWINGS_OFF = 'Describing a drawing is not turned on on this server.'
 
-const partOn = (name, variable) => (env, settings) => {
-  if (!designOn(env, settings)) return false
-  const said = String(env?.[variable] ?? '').trim().toLowerCase()
-  return said ? !['0', 'false', 'off'].includes(said) : settings?.design?.[name]?.on !== false
+const said = (env, variable) => String(env?.[variable] ?? '').trim().toLowerCase()
+// Whether the operator leaves the part out.
+const leftOut = (name, variable, env, settings) => {
+  const word = said(env, variable)
+  return word ? ['0', 'false', 'off'].includes(word) : settings?.design?.[name]?.on === false
 }
 
 /** env: process.env; settings: Meteor.settings (server side). → whether the part is on. */
-export const drawingsOn = partOn('drawings', 'SLATEBOX_DESIGN_DRAWINGS')
-export const museumPicturesOn = partOn('pictures', 'SLATEBOX_DESIGN_PICTURES')
-
-const partHere = (name, on) => () => {
-  const published = globalThis.Meteor?.settings?.public?.design
-  if (published && typeof published.on === 'boolean') return published.on && published[name] !== false
-  return on(globalThis.process?.env, globalThis.Meteor?.settings)
+export const drawingsOn = (env, settings) => designOn(env, settings) && !leftOut('drawings', 'SLATEBOX_DESIGN_DRAWINGS', env, settings)
+export function museumPicturesOn(env, settings) {
+  const search = settings?.pictureSearch, word = said(env, 'SLATEBOX_PICTURE_SEARCH')
+  if (word === 'off' || search?.source === 'off' || leftOut('pictures', 'SLATEBOX_DESIGN_PICTURES', env, settings)) return false
+  return search?.museums === true || search?.source === 'open' || word === 'on'
 }
 
+// What the server published with the page's settings (publishedDesign); before that, its own settings.
+const here = (published, on) => () => published(globalThis.Meteor?.settings?.public?.design) ?? on(globalThis.process?.env, globalThis.Meteor?.settings)
+
 /** The same as this page (or the server) sees it. */
-export const drawingsHere = partHere('drawings', drawingsOn)
-export const museumPicturesHere = partHere('pictures', museumPicturesOn)
+export const drawingsHere = here((design) => (typeof design?.on === 'boolean' ? design.on && design.drawings !== false : undefined), drawingsOn)
+export const museumPicturesHere = here((design) => (typeof design?.on === 'boolean' ? design.pictures === true : undefined), museumPicturesOn)
 
 /** What the server publishes for the page: the studio's switch and its two parts', beside what is published already. */
 export const publishedDesign = (env, settings) => ({

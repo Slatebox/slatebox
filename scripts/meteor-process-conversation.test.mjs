@@ -12,10 +12,18 @@ const answers = []
 const asked = []
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 meteor.mock('server/methods/ai/req', { default: async (opts) => { asked.push(opts); return answers.shift() ?? { abort: true, abortMessage: 'no more answers' } } })
-let picturesHere = true
+let picturesHere = true, found = null
 const searched = []
-meteor.mock('server/methods/images', { picturesOpen: async () => picturesHere, pictureForNote: async ({ query }) => { searched.push(query); return null } })
+let own
+meteor.mock('server/methods/images', {
+  ownPicturesOpen: async () => (typeof own.open === 'function' ? own.open() : own.open), freePicturesOn: () => own.on, googleOrOwnPictureForNote: async ({ query, free }) => { own.first.push(query); return own.googleHas(query) ?? (free() ? own.give(query) : null) }, accountBringsPictures: async () => own.guest,
+  ownPictureForNote: async ({ query, used }) => { own.asked.push(query); assert.ok(used instanceof Set); return own.give(query) },
+  articlePicturesFor: async (queries) => { own.together.push(queries); return new Map() }, googlePicturesFirst: async () => own.google,
+  picturesOpen: async () => picturesHere, pictureForNote: async ({ query }) => { searched.push(query); if (found instanceof Error) throw found; return found },
+  searchYourselfWords: async () => own.classSlate ?? null,
+})
 meteor.mock('server/methods/ai/getNounPaths', { default: async () => 'M0,0' })
+const { NO_PICTURES_WORDS, asksForPictures } = await import('../web/app/server/methods/ai/skipped-pictures.mjs')
 const { default: processConversation } = await import('../web/app/server/methods/ai/processConversation.js')
 const { db } = meteor
 
@@ -32,7 +40,8 @@ beforeEach(async () => {
   answers.length = 0
   asked.length = 0
   searched.length = 0
-  picturesHere = true
+  picturesHere = true; found = null
+  own = { on: true, first: [], googleHas: () => null, open: false, guest: false, google: false, asked: [], together: [], give: () => null }
   await db.users.insertMany([{ _id: 'ana', orgId: 'team1' }, { _id: 'bo', orgId: 'team2' }])
 })
 
@@ -125,6 +134,121 @@ test('the agent is offered searched pictures only where this person can have the
   assert.match(asked[1].prompts[0].content, /never use imageSearch/)
   assert.equal(asked[1].prompts.at(-1).role, 'user')
   assert.deepEqual(searched, ['a town hall'], 'one that is still asked for is not searched')
+})
+
+test('pictures were asked for and none came: said once, in one sentence; not where one came, nobody asked, or nothing was drawn', async () => {
+  const drawn = { provider: 'openai', toolCall: { arguments: { notes: [{ id: 'n1', parentId: 'main', description: 'Beagle', imageSearch: 'a beagle' }, { id: 'n2', parentId: 'main', description: 'Poodle' }] } } }
+  const functions = [{ name: 'respond', parameters: { properties: { notes: { type: 'array', items: { properties: { description: { type: 'string' }, imageSearch: { type: 'string' } } } } } } }]
+  const said = async () => (await db.messages.find({ text: NO_PICTURES_WORDS }).toArray()).length
+  const ask = async (content, given = {}, answer = drawn) => { const before = await said(); answers.push(structuredClone(answer)); const id = `pic-${asked.length}`; await run({ functions, id, aid: id, prompts: [{ role: 'user', content }], ...given }); return await said() - before }
+  picturesHere = false
+  assert.equal(await ask('dog breeds with pictures'), 1)
+  assert.equal(await ask([{ type: 'text', text: 'dog breeds with pictures' }]), 1)
+  assert.equal(await ask('dog breeds'), 0)
+  assert.equal(await ask('dog breeds without pictures'), 0)
+  assert.equal(await ask('dog breeds with pictures', { firstDrawing: true }, { provider: 'openai', toolCall: { arguments: { notes: [], suggestion: 'Which breeds?' } } }), 0)
+  picturesHere = true
+  assert.equal(await ask('dog breeds with pictures'), 1, 'searched, and nothing found')
+  assert.equal(await ask('dog breeds with pictures', { functions: [] }, { provider: 'openai', toolCall: { arguments: { notes: [{ id: 'n1', parentId: 'main', description: 'Beagle' }] } } }), 1, 'a kind that has no pictures')
+  found = { url: 'https://img.example/beagle.jpg', width: 300, height: 200, credit: null }
+  assert.equal(await ask('dog breeds with pictures'), 0)
+})
+
+const TOOL = (required = ['description']) => [{ name: 'respond', parameters: { properties: { notes: { type: 'array', items: { properties: { description: { type: 'string' } }, required } } } } }]
+const answerWith = (notes) => ({ provider: 'openai', toolCall: { arguments: { notes: notes.map((note, i) => ({ id: `n${i}`, parentId: 'main', ...note })) } } })
+const notesOf = async (aid) => (await db.aiContent.find({ aid, role: 'node' }).toArray()).filter((row) => row.description || row.image)
+
+test('a person\'s own drawing gets a few free pictures: in any kind, asked for at once, each with its credit, and never more than six', async () => {
+  own.open = true; picturesHere = false
+  own.give = (query) => ({ url: `/files/${query}.jpg`, width: 400, height: 300, credit: { title: query, source: 'The Met', license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', page: 'https://met.example/1' } })
+  answers.push(answerWith(Array.from({ length: 9 }, (_, i) => ({ description: `Breed ${i}`, imageSearch: `dog ${i}` }))))
+  await run({ functions: TOOL(), prompts: [{ role: 'user', content: 'dog breeds with pictures' }] })
+  const { items } = asked[0].functions[0].parameters.properties.notes
+  assert.deepEqual([Object.keys(items.properties), items.required], [['description', 'imageSearch'], ['description']], 'offered, never required')
+  assert.match(asked[0].prompts[0].content, /^Up to 6 notes/); assert.equal(asked[0].prompts.at(-1).content, 'dog breeds with pictures')
+  assert.deepEqual([own.asked.length, searched.length], [6, 0], 'no paid search')
+  const notes = await notesOf('aid-1')
+  assert.deepEqual([notes.length, notes.filter((note) => note.image).length], [9, 6])
+  for (const note of notes.filter((one) => one.image)) { assert.match(JSON.stringify(note.cite), /The Met.*CC0|CC0.*The Met/); assert.deepEqual([note.width, note.height], [240, 180], 'a size of its own shape') }
+  assert.equal(await db.messages.countDocuments({ text: /couldn't add pictures/ }), 0)
+})
+
+test('a picture that is not found, or whose source is down, leaves its note whole; when none is found it is said once', async () => {
+  own.open = true
+  own.give = (query) => { if (query === 'down') throw new Error('did not answer'); return null }
+  answers.push(answerWith([{ description: 'Beagle', imageSearch: 'beagle' }, { description: 'Poodle', imageSearch: 'down' }, { imageSearch: 'terrier' }]))
+  await run({ functions: TOOL(), prompts: [{ role: 'user', content: 'dog breeds with pictures' }] })
+  const notes = await notesOf('aid-1')
+  assert.deepEqual(notes.map((note) => [note.description, 'image' in note, 'cite' in note]).sort(), [['Beagle', false, false], ['Poodle', false, false], ['terrier', false, false]])
+  assert.equal(await db.messages.countDocuments({ text: NO_PICTURES_WORDS }), 1)
+})
+
+test('open when the drawing was asked for and shut once it is there (a student edited the slate meanwhile): nothing is searched, and the notes are whole', async () => {
+  const kind = TOOL(['description', 'imageSearch']); kind[0].parameters.properties.notes.items.properties.imageSearch = { type: 'string' }
+  for (const google of [false, true]) {
+    let times = 0
+    own.open = () => (times += 1) === 1; own.google = google; own.give = () => ({ url: '/files/k.jpg', width: 9, height: 6, credit: null }); own.googleHas = own.give; own.classSlate = 'Class slates have none.'
+    const aid = `aid-${google}`
+    answers.push(answerWith([{ description: 'Beagle', imageSearch: 'beagle' }, { imageSearch: 'terrier' }]))
+    await run({ id: aid, aid, functions: kind, prompts: [{ role: 'user', content: 'dog breeds with pictures' }] })
+    assert.deepEqual([times, own.asked.length, own.first.length, own.together.length, searched.length], [2, 0, 0, 0, 0], `Google first: ${google}`)
+    const notes = await db.aiContent.find({ aid, role: 'node' }).toArray()
+    assert.ok(notes.some((note) => note.description === 'Beagle') && notes.every((note) => !note.image))
+  }
+  assert.equal(await db.messages.countDocuments({ text: 'Class slates have none.' }), 2, 'and it is said')
+})
+
+test('nobody asked and the kind has no pictures: nothing is offered. A kind whose look has them gets the free ones', async () => {
+  own.open = true
+  answers.push(answerWith([{ description: 'Beagle', imageSearch: 'beagle' }]))
+  await run({ functions: TOOL(), prompts: [{ role: 'user', content: 'dog breeds' }] })
+  assert.deepEqual([asked[0].functions, asked[0].prompts.length, own.asked.length], [TOOL(), 1, 0])
+  const kind = TOOL(['description', 'imageSearch']); kind[0].parameters.properties.notes.items.properties.imageSearch = { type: 'string' }
+  answers.push(answerWith([{ description: 'Beagle', imageSearch: 'beagle' }]))
+  await run({ id: 'aid-2', aid: 'aid-2', functions: kind, prompts: [{ role: 'user', content: 'dog breeds' }] })
+  assert.deepEqual([own.asked, asked[1].functions[0].parameters.properties.notes.items.required], [['beagle'], ['description']])
+  assert.equal(await db.messages.countDocuments({ text: NO_PICTURES_WORDS }), 0, 'nobody asked for one')
+})
+
+test('while Google answers for who has it, its pictures come first; where it finds none or refuses, the free ones do, six at most', async () => {
+  const PICTURE = { url: '/files/k.jpg', width: 960, height: 720, credit: null }
+  const eight = answerWith(Array.from({ length: 8 }, (_, i) => ({ description: `Dog ${i}`, imageSearch: `dog ${i}` })))
+  const kind = TOOL(); kind[0].parameters.properties.notes.items.properties.imageSearch = { type: 'string' }
+  const drawn = async () => { answers.push(structuredClone(eight)); await run({ functions: kind, prompts: [{ role: 'user', content: 'dog breeds with pictures' }] }); const rows = await db.aiContent.find({ role: 'node' }).toArray(); await db.aiContent.deleteMany({}); return rows.filter((row) => row.image).length }
+  own.open = true; own.google = true; own.give = () => PICTURE
+  own.googleHas = () => PICTURE
+  assert.equal(await drawn(), 8); assert.deepEqual([own.first.length, searched.length, own.together.length], [8, 0, 0], 'Google has them all, as today')
+  assert.match(asked.at(-1).functions[0].parameters.properties.notes.items.properties.imageSearch.description, /One to three plain English words .* never a name/)
+  own.googleHas = () => null
+  assert.equal(await drawn(), 6, 'nothing found: a few free ones')
+  // Google's to nobody else: without it every word is asked for together
+  own.first.length = 0; own.asked.length = 0; own.google = false
+  await drawn(); assert.deepEqual([own.first.length, own.asked.length, own.together.map((some) => some.length)], [0, 6, [6]])
+})
+
+test('with nothing turned on a drawing is asked for, made and answered as it was: Google\'s pictures as many as it names, and no new sentence', async () => {
+  own.on = false; found = { url: 'https://example.org/a.jpg', width: 9, height: 6, credit: null }
+  const kind = TOOL(['description', 'imageSearch']); kind[0].parameters.properties.notes.items.properties.imageSearch = { type: 'string' }
+  answers.push(answerWith(Array.from({ length: 8 }, (_, i) => ({ description: `Dog ${i}`, imageSearch: `a dog that is number ${i}` }))), answerWith([{ description: 'Beagle' }]))
+  await run({ functions: kind, prompts: [{ role: 'user', content: 'dog breeds with pictures' }] })
+  assert.deepEqual([asked[0].functions, asked[0].prompts.length, searched.length, own.asked.length, own.first.length], [kind, 1, 8, 0, 0])
+  picturesHere = false; await run({ id: 'aid-2', aid: 'aid-2', functions: TOOL(), prompts: [{ role: 'user', content: 'dog breeds with pictures' }] })
+  assert.equal(await db.messages.countDocuments({ text: /pictures/ }), 0)
+})
+
+test('a guest who asks for pictures is told that an account, which is free, is what is missing', async () => {
+  own.guest = true; picturesHere = false
+  answers.push(answerWith([{ description: 'Beagle' }]))
+  await run({ functions: TOOL(), prompts: [{ role: 'user', content: 'dog breeds with pictures' }] })
+  assert.deepEqual((await db.messages.find({ text: /pictures/ }).toArray()).map((row) => row.text), ["I couldn't add pictures to this drawing: that takes an account, which is free."])
+})
+
+test('what asks for pictures, and what does not: no kind of drawing asks for them by its own words', async () => {
+  for (const words of ['dog breeds with pictures', 'Dog breeds, with some nice photos', 'dogs and pictures', 'add pictures', 'a timeline of flight, a picture for each step', 'photos of our products', 'planets, each with its own image', 'show images for every city']) assert.equal(asksForPictures(words), true, words)
+  for (const words of ['draw a picture of our roadmap', 'dog breeds', 'dog breeds without pictures', 'no pictures please, but add words', 'don’t use any images', 'a big picture view of strategy', 'a mind map of image processing', 'sell pictures online', '', null]) assert.equal(asksForPictures(words), false, words)
+  const { default: kinds } = await import('../web/app/server/methods/ai/generation-kinds-data.mjs')
+  const strings = (value) => (typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(strings) : [])
+  assert.deepEqual(strings(kinds).filter(asksForPictures), [])
 })
 
 test('a new slate answered in words alone is told to the page that waits for a drawing; an answer with notes is not', async () => {

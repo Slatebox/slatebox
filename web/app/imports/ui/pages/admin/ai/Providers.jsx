@@ -18,7 +18,6 @@ import Typography from '@mui/material/Typography'
 import { ReasonDialog } from './ReasonDialog'
 import VendorLinks from '../../../components/VendorLinks'
 import { modelKeyLinks } from '../../../../api/common/vendor-links.mjs'
-import { museumPicturesHere } from '../../../../api/common/design/parts.mjs'
 import { addablePresets, checkResultText, keyAddedText, keyFormDefaults, keyStatusText, lastTestText, lastUsedText, parseHeaders, priceText, providerFormDefaults, providerSubtitle } from './catalog-view.mjs'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
@@ -321,7 +320,7 @@ export default function Providers() {
       </Typography>
       <Stack spacing={2}>{modelProviders.map(card)}</Stack>
       <Typography variant="h6" component="h2" sx={{ mt: 4, mb: 1 }}>Services beside the models</Typography>
-      <Typography variant="body2" color="text.secondary" mb={1}>Generated pictures, picture search, icons and call transcription.{museumPicturesHere() && ' Picture search needs no key: Google\'s ends on January 1, 2027, and the open collections answer from then on. Agents and presentations use the open collections only if the server settings turn them on (pictureSearch.studentsAndAgents). Students get no searched pictures.'}</Typography>
+      <Typography variant="body2" color="text.secondary" mb={1}>Generated pictures, picture search, icons and call transcription. Google&apos;s picture search ends on January 1, 2027. The open collections need no key and answer once the server settings turn them on (pictureSearch.museums; for agents, pictureSearch.studentsAndAgents as well).</Typography>
       <Stack spacing={2}>{services.map(card)}</Stack>
       <AddProvider open={adding} presets={addablePresets(snap.presets || [], snap.providers)} onClose={() => setAdding(false)} onDone={done} />
       <KeyDialog open={keying} onClose={() => setKeying(null)} onDone={done} />

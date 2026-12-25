@@ -21,6 +21,12 @@ const ANSWERS = {
   asks: ['stop', { role: 'assistant', content: 'What should the diagram show?' }],
   outline: ['stop', { role: 'assistant', content: 'Here is an outline:\n1. Tea in China\n2. Tea in Lisbon\nShall I draw it?' }],
 }
+const HANDED = 'A clear map of the animals and the work. '.repeat(40).trim() // (shorter ones are asked for again)
+// the welcome turn's choice, the person's "with pictures" left out by the agent
+const chose = (intentionId) => ['stop', { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'setIntention', arguments: JSON.stringify({ intentionId,
+  background: { baseColor: '#ffffff', gradientLength: 2, radialOrLinear: 'linear' }, instructions: HANDED, intentionItems: [{ key: 'idea', value: 'a farm' }] }) } }] }]
+ANSWERS.map = chose('expert-collaborator')
+ANSWERS.deck = chose('traditional-slide-deck-presentation')
 let answers = []
 const seen = []
 // whether the provider honors a tool asked for by its name (Meta takes only tool choice "auto")
@@ -45,7 +51,8 @@ await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve) })
 after(() => { server.closeAllConnections(); server.close() })
 
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
-meteor.mock('server/methods/images', { picturesOpen: async () => true, pictureForNote: async () => null })
+let freePictures = false // whether the open collections are on
+meteor.mock('server/methods/images', { ownPicturesOpen: async () => false, freePicturesOn: () => freePictures, googleOrOwnPictureForNote: async () => null, accountBringsPictures: async () => false, ownPictureForNote: async () => null, articlePicturesFor: async () => new Map(), googlePicturesFirst: async () => false, picturesOpen: async () => true, pictureForNote: async () => null, searchYourselfWords: async () => null })
 meteor.mock('server/methods/ai/getNounPaths', { default: async () => 'M0,0' })
 const { endpointRules } = await import('../web/app/server/methods/ai/endpoint-policy.mjs')
 const { setProviderSource } = await import('../web/app/server/methods/ai/connections.mjs')
@@ -160,4 +167,25 @@ test('the words a first drawing is asked with allow one short question, and noth
   assert.equal(DRAW_NOW.match(/question|exception|unless|except /gi).length, 2)
   for (const yes of ['What should it show?', ' Was soll das Diagramm zeigen? ', '図は何についてですか？', 'ما موضوع الرسم؟']) assert.equal(shortQuestion(yes), true, yes)
   for (const no of ['Here is your plan.', 'Intro\nWhat next?', '1. Tea 2. Milk. Ready?', '- Tea - Milk?', `${'long '.repeat(50)}?`, '', null, 7]) assert.equal(shortQuestion(no), false, String(no))
+})
+
+// What the drawing is asked with is written from the welcome turn's answer alone (initAIConversation.js).
+test('"with pictures" reaches the drawing though the agent did not hand it on, only when it was asked for and the free pictures are on', async () => {
+  const { asksForPictures } = await import('../web/app/server/methods/ai/skipped-pictures.mjs')
+  const handed = async (kind, initialPrompt) => {
+    answers = [kind]
+    const { instructions, intentionItems } = await meteor.call('openai.welcome', { userId: 'u1' }, { shareId: 'sh1', initialPrompt, currentSlate: { nodes: [] } })
+    return { instructions, idea: intentionItems[0].value }
+  }
+  // off, as they are by default: exactly what the agent handed on
+  for (const kind of ['map', 'deck']) assert.deepEqual(await handed(kind, 'a farm, with pictures'), { instructions: HANDED, idea: 'a farm' })
+  freePictures = true
+  const map = await handed('map', 'a mind map of a farm, with pictures')
+  assert.deepEqual(map, { instructions: `${HANDED} Draw it with pictures.`, idea: 'a farm' })
+  assert.equal(asksForPictures(map.instructions), true)
+  // this kind's request takes no instructions
+  assert.deepEqual(await handed('deck', 'slides about a farm, with pictures'), { instructions: HANDED, idea: 'a farm, with pictures' })
+  for (const words of ['a mind map of a farm', 'a mind map of a farm without pictures'])
+    assert.deepEqual(await handed('map', words), { instructions: HANDED, idea: 'a farm' })
+  freePictures = false
 })

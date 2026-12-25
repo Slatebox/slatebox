@@ -201,7 +201,7 @@ const slateIO = createSlateIO({
   // read when called: methods/presentations.js loads its own dependencies (the planner, the meter)
   async present(principal, slate) {
     const { createPresentationFor } = await import('../methods/presentations')
-    return createPresentationFor({ userId: principal.userId, shareId: slate.shareId, brief: '', style: null, palette: null, preview: false })
+    return createPresentationFor({ userId: principal.userId, shareId: slate.shareId, brief: '', style: null, palette: null, preview: false, inApp: principal.kind === 'person' })
   },
 })
 

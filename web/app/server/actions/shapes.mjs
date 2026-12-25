@@ -5,6 +5,7 @@
 // so revisions, permissions, presence and the save core are the same as any other edit. A drawing placed or recolored goes
 // through canvasEdit, as a photo or a design does: an agent's is a suggestion people keep, or its own undoable action where a
 // person lets it edit, and is refused while the slate's agents are paused.
+import { refusalCode } from '../classroom/outside-search.mjs'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
@@ -192,7 +193,7 @@ export const shapesSearchIcons = defineAction({
   async handler(principal, input, { deps }) {
     const who = await shapePrincipal(principal, deps)
     const { icons, hasMore, credit, builtInOnly } = await service(deps).icons.search(who, { q: input.q, limit: input.limit ?? 12, shareId: input.shareId ?? null, unasked: true })
-    if (builtInOnly && !icons.length) throw problem(403, 'classroom_blocked', builtInOnly)
+    if (builtInOnly && !icons.length) throw problem(403, refusalCode(builtInOnly), builtInOnly)
     return { icons, hasMore, credit }
   },
 })

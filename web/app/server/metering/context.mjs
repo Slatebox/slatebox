@@ -230,31 +230,43 @@ export async function fixedUseOpen(entry) {
   }
 }
 
-// A use with a fixed price (an image search, a generated image).
-// entry: { ref, kind: 'imageSearch' | 'imageGeneration', costMicros, model? }
+// A use with a fixed price (an image search, a generated image), charged only when it gave something.
+// entry: { ref, kind: 'imageSearch' | 'imageGeneration', costMicros, model? }; make() → what it gave; usable(made):
+// whether that is something. It throws, or gives nothing usable: the person is charged nothing, and Slatebox carries what the
+// provider may bill (the absorbed route), unless the error, or what it gave, says it billed nothing (billed === false).
 // Slatebox's own Google and Stability keys pay for these, so inside a request paid by an own
 // AI key (or by the personalization allowance) they are counted as a separate use: the included
 // amount (Pro credits), then the balance.
-export async function chargeFixed(entry) {
+export async function chargeMade(entry, make, { usable = Boolean } = {}) {
+  if (!meterOn()) return make()
   const action = currentAIAction()
-  if (!meterOn()) return { charged: false }
   if (!action || action.finished) throw Object.assign(new Error(UNMETERED_MESSAGE), { error: 'unmetered' })
   // The personalization allowance pays for the agent's own turns only: a fixed-price use inside one
   // is counted on its own too.
-  if (countedAlone(action, entry.kind)) {
-    const use = await meter.begin(fixedUse(action, entry))
-    let ok = false
-    try {
-      await meter.record(use, entry)
+  // and has its money set aside before anything is sent.
+  const own = countedAlone(action, entry.kind)
+  const use = own ? await meter.begin(fixedUse(action, entry)) : action
+  let ok = false
+  try {
+    let made, failed = null
+    try { made = await make(use) } catch (error) { failed = error }
+    if (!failed && usable(made)) {
+      const { costMicros = 0 } = await meter.record(use, entry)
+      use.spentMicros = (use.spentMicros || 0) + costMicros
       ok = true
-    } finally {
-      await meter.finish(use, { ok })
-    }
-    return { charged: true, route: use.route }
+    } else if ((failed ?? made)?.billed !== false) await meter.record(use, { ...entry, absorbed: true })
+    if (failed) throw failed
+    return made
+  } finally {
+    if (own) await meter.finish(use, { ok })
   }
-  const { costMicros = 0 } = await meter.record(action, entry)
-  action.spentMicros = (action.spentMicros || 0) + costMicros
-  return { charged: true }
+}
+
+/** A use with a fixed price that is there already. */
+export async function chargeFixed(entry) {
+  if (!meterOn()) return { charged: false }
+  const own = await chargeMade(entry, (use) => ({ route: use === currentAIAction() ? null : use.route }))
+  return { charged: true, ...(own.route && { route: own.route }) }
 }
 
 // The server chooses the model from the feature's configuration. What a browser asks for is ignored.

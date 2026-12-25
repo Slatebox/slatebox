@@ -50,9 +50,9 @@ const FEATURES = { 'as shipped': {}, 'every feature on': { infographics: true, r
 
 // What a server started with this flag answers, built the way server/mcp/meteor.js builds it.
 function listsOf(extraActions, features, on) {
-  // the design studio's setting moves no list either (its new inputs are heldInputs, its new tools heldTool)
-  const flags = ['SLATEBOX_3D', 'SLATEBOX_DESIGN'], before = flags.map((name) => process.env[name])
-  for (const name of flags) if (on) process.env[name] = '1'; else delete process.env[name]
+  // the design studio's setting and the museums' pictures' move no list either (their new inputs are heldInputs, their new tools heldTool)
+  const flags = ['SLATEBOX_3D', 'SLATEBOX_DESIGN', 'SLATEBOX_PICTURE_SEARCH'], before = flags.map((name) => process.env[name])
+  for (const name of flags) if (on) process.env[name] = name === 'SLATEBOX_PICTURE_SEARCH' ? 'on' : '1'; else delete process.env[name]
   try {
     const registry = createAppRegistry({ extraActions, ...features })
     const tools = renderExecTool(listedManifest(buildClientManifest(registry), registry.turnedOn))

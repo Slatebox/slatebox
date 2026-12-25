@@ -1,7 +1,8 @@
 // The open picture sources (pure; every request goes through `ctx`, so tests hand in answers). Each source answers with
 // the same record, and only for a picture its owner gives away for any use, commercial use included, with no credit
-// required: CC0 1.0, or the public domain mark. Nothing under CC BY, BY-SA, NC or ND is ever returned, so a design made
-// with one of these pictures can be printed, sold and changed.
+// required: CC0 1.0, or the public domain mark. Nothing under CC BY, BY-SA, NC or ND is ever returned here, so a design made
+// with one of these pictures can be printed, sold and changed. (articles.mjs, asked only for a person's own drawing or
+// presentation, also takes CC BY and keeps the maker's name with the picture.)
 //
 //   aic        Art Institute of Chicago, api.artic.edu. No key; 60 requests a minute for each address; caching is asked
 //              for. Only works marked is_public_domain (their images are CC0). Its descriptions are CC BY: read here to
@@ -12,7 +13,9 @@
 //              answers ids alone and does not keep to the public domain, so every object is read and its own
 //              isPublicDomain decides. `tags=true` finds works by the museum's own subject tags.
 //   openverse  api.openverse.org, photographs from Flickr, StockSnap, Wikimedia and others. Its keyless allowance is ten
-//              searches a day, so it is used only with the server's own free client id and secret, and only cc0 and pdm.
+//              searches a day, so it is used only with the server's own free client id and secret, and only cc0 and pdm. A
+//              registered application has 100 requests a minute, 10,000 a day and 500 small pictures a minute (its own source,
+//              api/conf/settings/rest_framework.py, read 2026-12-23), and every answer says what is left (search.mjs heed).
 //
 // A record: { id, source, title, by, date, page, license, image, fallback?, fallbackHosts?, thumb, hosts, bearer?, width,
 //             height, labels, words, titles?, alt?, about? }
@@ -22,8 +25,9 @@
 //   tags   what anyone wrote on a photograph: read as a sign that it must be held, never as one that it is fine
 //   titles, alt, about   its other titles and what is written about it, read by safety.mjs only
 //
-// labeled: a source whose records carry such labels. Only these are asked where a picture must be vouched for (an agent, or
-// a picture nobody looks at first). Cleveland's answers name no subjects, and Openverse's tags are written by anyone.
+// kept: a source with few requests to spare, whose answers all this app's processes keep for some minutes (search.mjs memory).
+// labeled: a source whose records carry such labels. Only these are asked where a picture must be vouched for (one
+// nobody looks at first). Cleveland's answers name no subjects, and Openverse's tags are written by anyone.
 import { plainText } from './words.mjs'
 
 export const CC0 = Object.freeze({ id: 'cc0', name: 'CC0 1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/' })
@@ -120,7 +124,7 @@ export function metRecord(work) {
   }
 }
 const met = {
-  key: 'met', labeled: true, hosts: ['collectionapi.metmuseum.org'],
+  key: 'met', labeled: true, kept: true, hosts: ['collectionapi.metmuseum.org'],
   async search(q, ctx) {
     const found = await ctx.json(`${MET_SEARCH}?${query({ q, tags: 'true', hasImages: 'true', offset: 0, limit: MET_READ })}`, this.hosts)
     const ids = (found?.objectIDs ?? []).filter(Number.isInteger).slice(0, MET_READ)
@@ -145,6 +149,10 @@ const met = {
 
 // ── Openverse (only with this server's own client id and secret) ─────────────────────────────────────────────────────
 const OV = 'https://api.openverse.org/v1'
+// The most a registered application may ask for in one request; safety.mjs holds back a good part of what anyone uploads.
+const OPENVERSE_READ = 50
+/** Said with the results where only the museums answered. */
+export const MUSEUM_NOTICE = 'Art and older photographs from museums.'
 export const OPENVERSE_NOTICE = 'Photo search is made using Openverse but is not endorsed or certified by Openverse, which does not check the licenses. Look at the page a photo is from before you rely on it.'
 export function openverseRecord(work) {
   const license = { cc0: CC0, pdm: PDM }[work?.license]
@@ -162,9 +170,9 @@ export function openverseRecord(work) {
   }
 }
 const openverse = {
-  key: 'openverse', hosts: ['api.openverse.org'],
+  key: 'openverse', kept: true, hosts: ['api.openverse.org'],
   async search(q, ctx) {
-    const found = await ctx.json(`${OV}/images/?${query({ q, license: 'cc0,pdm', mature: 'false', page_size: 20 })}`, this.hosts, { bearer: await ctx.openverseToken() })
+    const found = await ctx.json(`${OV}/images/?${query({ q, license: 'cc0,pdm', mature: 'false', page_size: OPENVERSE_READ })}`, this.hosts, { bearer: await ctx.openverseToken() })
     return (found?.results ?? []).map(openverseRecord)
   },
   valid: (id) => /^[0-9a-f-]{36}$/i.test(id),

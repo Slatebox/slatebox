@@ -1,36 +1,48 @@
 // Which picture search this server uses. Google's Custom Search JSON API, the one before, ends on 2027-01-01 ("Existing
 // Custom Search JSON API customers have until January 1, 2027 to transition": developers.google.com/custom-search/v1/overview),
-// so a server with its keys keeps using it until then and the open collections (search.mjs) from then on, with nothing to
-// change. A server with no keys uses the open collections now. All of that where the museums' pictures are on, which is a part
-// of the design studio (imports/api/common/design/parts.mjs): off, as they are by default, a search is Google's alone.
+// so a server with its keys uses it until then, and the open collections (search.mjs) from then on where they are turned on.
+// Nothing here is on by itself: with neither switch a server does what it did before the collections (Google while it has the keys
+// and Google answers, else no picture search).
 //
-//   settings.pictureSearch.source   'auto' (the default, as above), 'open' (the collections now), or 'off'
+//   settings.pictureSearch.museums  true: the open collections (three museums, and Openverse where it is set up). In the picture panel and
+//                                   the chat, beside Google while it lasts and alone after it; and a few for the drawings and the
+//                                   presentations a registered person who is no student makes in the app
+//                                   Known limit: the words for those are the thing a note shows, never a name (safety.mjs mayGoOutUnasked), but a
+//                                   surname alone ("lopez") or a first name that is on no list looks like any other word, and goes out
+//   settings.pictureSearch.wikipedia   true: those drawings and presentations have the first picture of the thing's own Wikipedia
+//                                   article, before the museums' (articles.mjs). A switch of its own
+//   settings.pictureSearch.source   'auto' (the default, as above), 'open' (the collections now, Google never), or 'off'
 //   settings.pictureSearch.openverse { clientId, clientSecret }   this server's own free Openverse application: adds photographs
 //   settings.pictureSearch.studentsAndAgents   true lets these use the open collections too, under the strict rules of safety.mjs
-//                                   (careful): agents, notes an agent illustrates by itself, and presentations. Off by default: an
-//                                   agent's note and a presentation then do what they did in 2.70.1 (Google while this server has
-//                                   its keys and it lasts, else nothing), and an agent on the API has no pictures.search. Its name
-//                                   is older than the rule that students get no searched pictures at all, whatever it says
-//                                   (classroom/outside-search.mjs).
+//                                   (careful): agents, notes an agent illustrates by itself, and presentations made for them. Off by
+//                                   default, and only where the collections are on. (Student accounts have no picture search at all,
+//                                   whatever this says: classroom/outside-search.mjs.)
 //   settings.pictureSearch.contact  an address the Art Institute of Chicago may write to about this server's requests (an email or a
 //                                   page); without it, Slatebox's own public one (PROJECT_CONTACT)
-//   SLATEBOX_PICTURE_SEARCH=on|off  the operator's switch in the container; off is final
+//   SLATEBOX_PICTURE_SEARCH=on|off  the operator's switch in the container: on is `museums`, off is final
+import { museumPicturesOn } from '../../imports/api/common/design/parts.mjs'
 
 export const GOOGLE_PICTURES_END = Date.UTC(2027, 0, 1)
 
 const filled = (value) => typeof value === 'string' && value.trim() !== ''
 
-/** 'google', 'open' or 'off'. */
-export function pictureSource({ settings, env = {}, googleKeys, now = Date.now() }) {
-  if (String(env.SLATEBOX_PICTURE_SEARCH ?? '').trim().toLowerCase() === 'off') return 'off'
-  const said = settings?.pictureSearch?.source
-  if (said === 'off') return 'off'
-  if (said === 'open' || now >= GOOGLE_PICTURES_END) return 'open'
-  return filled(googleKeys?.apiKey) && filled(googleKeys?.engineKey) ? 'google' : 'open'
+const switched = (env) => String(env?.SLATEBOX_PICTURE_SEARCH ?? '').trim().toLowerCase()
+
+/** What the operator turned on: { off, museums, wikipedia, agents }. off wins; agents only where the collections are on. */
+export function pictureSwitches({ settings, env = {} }) {
+  const said = settings?.pictureSearch
+  const off = switched(env) === 'off' || said?.source === 'off'
+  const museums = museumPicturesOn(env, settings)
+  return { off, museums, wikipedia: !off && said?.wikipedia === true, agents: museums && said?.studentsAndAgents === true }
 }
 
-/** Whether the open collections may answer agents and presentations at all: only on the operator's word, true itself. */
-export const carefulPictures = (settings) => settings?.pictureSearch?.studentsAndAgents === true
+/** What a search a person types goes to: 'google', 'open' or 'off'. */
+export function pictureSource({ settings, env = {}, googleKeys, now = Date.now() }) {
+  const { off, museums } = pictureSwitches({ settings, env })
+  if (off) return 'off'
+  if (settings?.pictureSearch?.source !== 'open' && now < GOOGLE_PICTURES_END && filled(googleKeys?.apiKey) && filled(googleKeys?.engineKey)) return 'google'
+  return museums ? 'open' : 'off'
+}
 
 /** This server's Openverse application, or null. */
 export function openverseKeys(settings) {

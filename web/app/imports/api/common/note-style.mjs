@@ -753,9 +753,6 @@ export function barMode({ kind = 'note', canvasWidth, phone = false }) {
   return (FULL_WIDTH[kind] ?? FULL_WIDTH.note) > canvasWidth - 32 ? 'compact' : 'full'
 }
 
-/** Where a popover's top goes: at `want`, but inside the canvas, and `room` px clear of its lower edge. */
-export const popTop = ({ want, height, box, room = 8 }) => Math.max(Math.min(want, box.bottom - room - height), box.top + 8)
-
 /**
  * Where the bar goes: centred over the selection, 12px clear of the engine's handles above it,
  * or below when there is no room above; always inside the visible canvas. Null while the

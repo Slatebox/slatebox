@@ -16,7 +16,7 @@ import { AIContent, Messages } from '../../../imports/api/common/models'
 import defaultShapes from '../../../imports/ui/components/node/defaultShapes'
 import noteOutline from '../../../imports/ui/components/node/noteOutline.mjs'
 import req from './req'
-import { pictureForNote, picturesOpen } from '../images'
+import { accountBringsPictures, articlePicturesFor, freePicturesOn, googleOrOwnPictureForNote, googlePicturesFirst, ownPictureForNote, ownPicturesOpen, pictureForNote, picturesOpen, searchYourselfWords } from '../images'
 import { citeWithPicture } from '../../../imports/api/common/picture-credit.mjs'
 import getNounPaths from './getNounPaths'
 import { agentPicturesRefusal } from '../../classroom/outside-search-meteor.js'
@@ -27,11 +27,14 @@ import {
   drawsSomething,
   firstDrawingAsk,
   normalizeGenerationParentIds,
+  MOST_PICTURES,
+  withFewWords,
   offersPictures,
+  withFewPictures,
   shouldAttachGenerationOrphansToMain,
   withoutPictures,
 } from './generation-response.mjs'
-import { SKIPPED_PICTURE_WORDS, skippedPictureLog, skippedPictureNotes } from './skipped-pictures.mjs'
+import { NO_PICTURES_GUEST_WORDS, NO_PICTURES_WORDS, SKIPPED_PICTURE_WORDS, asksForPictures, lastWords, skippedPictureLog, skippedPictureNotes } from './skipped-pictures.mjs'
 
 const pendingErrors = {}
 let queuePostProcessing = null
@@ -88,8 +91,18 @@ export default async function processConversation(aiOpts, skynet) {
   }
 }
 
+// A person's own drawing: a few pictures from the open collections (images.js ownPicturesOpen).
+const OWN = 'own'
+const PICTURE_SIDE = 240
+
 async function converse(aiOpts, skynet) {
   const first = aiOpts.firstDrawing === true && !skynet
+  let pictured = 0
+  // each note's picture from the open collections, on its way
+  const ownFound = new Map()
+  // Google's pictures, with the free ones behind them: how many of those are left
+  let spare = 0, sparesLeft = MOST_PICTURES
+  const spareUsed = new Set()
   const useClaude = aiOpts?.provider
     ? aiOpts.provider === 'anthropic'
     : aiOpts?.engine?.includes('claude')
@@ -145,17 +158,21 @@ async function converse(aiOpts, skynet) {
     }
 
     // a student's note, and anybody's on a class slate, is made without a searched picture
-    if (pictures && pendingNode.imageSearch && !(await agentPicturesRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
+    if (pictures === OWN || spare ? ownFound.has(pendingNode._id) : pictures && pendingNode.imageSearch && !(await agentPicturesRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
       try {
         // Only a picture whose own words say what was asked for, copied into this server's store with its credit;
         // none is a note without a picture (never one that shows something else).
-        const picture = await pictureForNote({ query: pendingNode.imageSearch, userId: aiOpts.userId })
+        const picture = ownFound.has(pendingNode._id) ? await ownFound.get(pendingNode._id) : await pictureForNote({ query: pendingNode.imageSearch, userId: aiOpts.userId })
         if (picture) {
           pendingNode.image = picture.url
+          pictured += 1
           pendingNode.imageOrigWidth = picture.width
           pendingNode.imageOrigHeight = picture.height
           pendingNode.cite = citeWithPicture(null, picture.url, picture.credit) ?? undefined
 
+          // (a kind that gives its notes no size leaves the page to measure their words: a picture needs one)
+          pendingNode.width ||= PICTURE_SIDE
+          pendingNode.height ||= PICTURE_SIDE
           // The smaller factor, so that neither side exceeds the allowed size; both sides scale together.
           const scaleFactor = Math.min(pendingNode.width / picture.width, pendingNode.height / picture.height)
           if (Number.isFinite(scaleFactor) && scaleFactor > 0) {
@@ -317,10 +334,21 @@ async function converse(aiOpts, skynet) {
 
   // the agent is only offered pictures this person can have: asked for and refused, they were left out without a word
   let pictures = true
-  if (offersPictures(aiOpts.functions) && !(await picturesOpen({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
+  const who = { userId: aiOpts.userId, shareId: aiOpts.shareId }
+  const picturesAsked = !skynet && asksForPictures(lastWords(aiOpts.prompts)), offered = offersPictures(aiOpts.functions)
+  const own = (offered || picturesAsked) && await ownPicturesOpen(who)
+  if (own && offered && await googlePicturesFirst(who)) {
+    spare = MOST_PICTURES
+    aiOpts = { ...aiOpts, functions: withFewWords(aiOpts.functions) }
+  } else if (own) {
+    // (what follows on by itself is the same drawing: it has what is left, and was told how)
+    pictures = OWN
+    if (aiOpts.picturesLeft === undefined) aiOpts = { ...aiOpts, ...withFewPictures(aiOpts), picturesLeft: MOST_PICTURES }
+  } else if (offered && !(await picturesOpen(who))) {
     pictures = false
+    // (with the free ones on, the line after the drawing says it: searchYourselfWords)
     const why = await agentPicturesRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId })
-    aiOpts = { ...aiOpts, ...withoutPictures(aiOpts, { say: why === UNASKED_CLASS_WORDS ? why : null }) }
+    aiOpts = { ...aiOpts, ...withoutPictures(aiOpts, { say: why === UNASKED_CLASS_WORDS && !freePicturesOn() ? why : null }) }
   }
 
   let kindRetries = 0
@@ -811,10 +839,40 @@ async function converse(aiOpts, skynet) {
   //   },
   // })
 
+  // All at once, so a drawing waits for the slowest of its few, not for each in turn.
+  // (asked again now: the model took its time, and a student may have edited the slate since)
+  const fetchThem = (pictures === OWN || spare > 0) && [...nodeDetails].some((one) => one.imageSearch) && await ownPicturesOpen(who)
+  const withoutOne = (error) => { console.warn('no picture for a note:', error?.reason || error?.message); return null }
+  if (pictures === OWN) {
+    const used = new Set(), few = !fetchThem ? [] : [...nodeDetails].filter((one) => typeof one.imageSearch === 'string' && one.imageSearch.trim()).slice(0, aiOpts.picturesLeft)
+    aiOpts = { ...aiOpts, picturesLeft: aiOpts.picturesLeft - few.length }
+    const articles = few.length ? articlePicturesFor(few.map((one) => one.imageSearch)) : null
+    for (const one of few) ownFound.set(one._id, ownPictureForNote({ query: one.imageSearch, userId: aiOpts.userId, used, articles }).catch(withoutOne))
+    // a note that named a picture and forgot its words says at least what it is about
+    for (const one of nodeDetails) if (one.imageSearch && !one.description && !one.noun && !one.textLines) one.description = one.imageSearch
+  }
+
+  if (spare && fetchThem) for (const one of nodeDetails) {
+    if (!one.imageSearch) continue
+    ownFound.set(one._id, googleOrOwnPictureForNote({ query: one.imageSearch, userId: aiOpts.userId, used: spareUsed, free: () => (sparesLeft -= 1) >= 0 }).catch(withoutOne))
+  }
+
   // these should not have prompts attached
   for (const nodeDetail of nodeDetails) {
     await createNode({
       ...nodeDetail,
+    })
+  }
+
+  // pictures were asked for and none is on the slate: said, whatever the reason
+  if (freePicturesOn() && picturesAsked && !pictured && nodeDetails.size) {
+    await Messages.insertAsync({
+      author: `Slatebox AI`,
+      timestamp: new Date().valueOf(),
+      slateShareId: aiOpts.shareId,
+      userId: `ai`,
+      text: await searchYourselfWords(who) ?? (pictures !== OWN && await accountBringsPictures(who) ? NO_PICTURES_GUEST_WORDS : NO_PICTURES_WORDS),
+      type: CONSTANTS.messageTypes.chat,
     })
   }
 

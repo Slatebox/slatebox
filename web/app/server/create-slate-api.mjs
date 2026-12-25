@@ -1,5 +1,6 @@
 import { nativeFlowchartFromBrief } from '../imports/api/common/native-diagram-brief.mjs'
 import { summarizeSlate } from 'slateboxjs/operations'
+import { withoutPictureCredits } from '../imports/api/common/picture-credit.mjs'
 import { createHash } from 'node:crypto'
 import { workshopFromTeamBrief } from '../imports/api/common/team-map-brief.mjs'
 import { portableWorkshopSlate } from '../imports/api/common/portableWorkshopSlate.mjs'
@@ -120,7 +121,7 @@ export function createPrivateSlateOperation({
           url: new URL('/canvas/' + shareId, appOrigin()).href,
           // Store the HTTP representation. BSON would turn optional undefined
           // connection attributes into null on a replay of the same request.
-          ...(kind === 'diagram' ? {diagram:JSON.parse(JSON.stringify(summarizeSlate(row)))} : {workshop:summarizeWorkshop(row)}),
+          ...(kind === 'diagram' ? {diagram:JSON.parse(JSON.stringify(summarizeSlate(withoutPictureCredits(row))))} : {workshop:summarizeWorkshop(row)}),
         }
         // The save core stores it (revision 1, search fields) and logs its creation.
         await saveCore.create({

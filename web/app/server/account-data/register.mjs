@@ -169,6 +169,7 @@ export const ACCOUNT_DATA = Object.freeze({
   iconCreditLegends: row('icon makers a slate credits', [], nobody()),
   nounProjectResults: row('icon searches kept for everyone', [], nobody()),
   nounProjectResultsMetaData: row('icon searches kept for everyone', [], nobody()),
+  pictureAnswers: row('what the picture collections answered, for ten minutes: the words as a hash, nobody\'s name', [], nobody()),
   cachedImages: row('pictures fetched from the web, by address', [], nobody()),
   'files.files': row('uploaded files where there is no bucket', ['filename'], goes('web/app/server/upload-removal.js', 'uploadRemoval.accountRemoved(')),
   'files.chunks': row('uploaded files where there is no bucket', [], goes('web/app/server/upload-removal.js', 'uploadRemoval.accountRemoved(')),

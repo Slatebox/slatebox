@@ -2,10 +2,13 @@
 // go to another company, so students' do not. The one rule every door asks (the style bar, a slate's background, the chat's
 // notes, a presentation's pictures, the agents' icon search, the picture maker, an infographic's hero picture):
 //   1. a student account (Slatebox Classes) never does
-//   2. a person who joined a class with an account of their own does not on a class's slate; on their other slates they do,
-//      but never for a picture where the design studio is on: no student has searched pictures there, the museums' included
-//   3. nor does a guest (no name, no account) on a class's slate: there a guest may be a student who is not signed in
-//   4. everyone else may, as before
+//   2. a team's admins may turn it off (organizations.pictureSearch 'off', server/teams/picture-search.mjs): then nobody in the
+//      team does, on any slate, nor anybody on the team's slates. Searches only: having a picture made follows the team's
+//      agent settings (agent-policy/images.mjs)
+//   3. a person who joined a class with an account of their own does not on a class's slate; on their other slates they do,
+//      but never for a picture where the design studio or the museums' pictures are on: no student has searched pictures there
+//   4. nor does a guest (no name, no account) on a class's slate: there a guest may be a student who is not signed in
+//   5. everyone else may, as before
 // A search nobody typed (the icons and pictures the agent looks for, for a drawing or a presentation) has one rule more: none on a
 // class slate, nor where a student ever edited the slate, nor on a copy of such a slate, whoever asks (unasked). It takes its
 // words from the notes, and those may be a student's. An infographic's hero picture is under it too: its prompt is written from the
@@ -17,6 +20,11 @@ import { isClassesTeam } from '../teams/classes-team.mjs'
 export const CLASS_SLATE_WORDS = 'Searching for pictures and icons is off on class slates. Use the built-in shapes and icons.'
 export const STUDENT_PICTURE_WORDS = 'Searching for pictures is off for students. Upload a picture instead.'
 export const CLASS_SLATE_MAKING_WORDS = 'Making pictures is off on class slates. Upload a picture instead.'
+export const TEAM_OFF_WORDS = 'Your team\'s admins turned off picture and icon search. Use the built-in shapes and icons, or upload a picture.'
+export const TEAM_SLATE_OFF_WORDS = 'Picture and icon search is off on this team\'s slates. Use the built-in shapes and icons, or upload a picture.'
+
+/** The code a refusal goes out with, by its words. */
+export const refusalCode = (words) => ([TEAM_OFF_WORDS, TEAM_SLATE_OFF_WORDS].includes(words) ? 'team_blocked' : 'classroom_blocked')
 
 export const UNASKED_CLASS_WORDS = 'I don\'t add found pictures on class slates. You can search for one yourself.'
 export const UNASKED_UNSURE_WORDS = 'I can\'t tell whether this is a class slate, so I didn\'t look for pictures. You can search for one yourself.'
@@ -55,6 +63,20 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
     if (slate) return slate
     const grant = await slateAccess.findOne({ accessKey: key }, { projection: { slateId: 1 } })
     return grant ? slates.findOne({ _id: grant.slateId }, SLATE) : null
+  }
+
+  // Of these teams, whether one's admins turned the searches off.
+  const turnedOff = async (teams) => {
+    const ids = [...new Set(teams)].filter((id) => typeof id === 'string' && id)
+    return ids.length > 0 && Boolean(await organizations.findOne({ _id: { $in: ids }, pictureSearch: 'off' }, { projection: { _id: 1 } }))
+  }
+  // A team's slate: kept with it, or in a project of its; one kept with no team is its owner's team's.
+  async function teamOff(slate) {
+    const project = slate.projectId ? await projects.findOne({ _id: slate.projectId }, { projection: { orgId: 1, rootId: 1 } }) : null
+    const root = project?.rootId && project.rootId !== slate.projectId ? await projects.findOne({ _id: project.rootId }, { projection: { orgId: 1 } }) : null
+    const kept = [slate.orgId, project?.orgId, root?.orgId].filter(Boolean)
+    if (kept.length || !slate.userId) return turnedOff(kept)
+    return turnedOff([(await users.findOne({ _id: slate.userId }, { projection: { orgId: 1 } }))?.orgId])
   }
 
   // A class's slate: a student's own, one in a class (its project, or a classes team), or one given out as an assignment.
@@ -128,8 +150,11 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
     },
     async refusal({ userId, shareId, making = false, pictures = false } = {}) {
       const user = typeof userId === 'string' && userId
-        ? await users.findOne({ _id: userId }, { projection: { isAnonymous: 1, 'classroom.student': 1, 'teams.role': 1, 'teams.disabled': 1 } }) : null
+        ? await users.findOne({ _id: userId }, { projection: { isAnonymous: 1, 'classroom.student': 1, orgId: 1, 'teams.orgId': 1, 'teams.role': 1, 'teams.disabled': 1 } }) : null
       if (isStudentAccount(user)) return making ? STUDENT_LOCKS.makePictures : STUDENT_LOCKS.outsideSearch
+      if (!making && await turnedOff([user?.orgId, ...(Array.isArray(user?.teams) ? user.teams : []).filter((team) => team?.disabled !== true).map((team) => team?.orgId)])) return TEAM_OFF_WORDS
+      const slate = typeof shareId === 'string' && shareId ? await slateAt(shareId) : null
+      if (!making && slate && await teamOff(slate)) return TEAM_SLATE_OFF_WORDS
       const guest = !user || Boolean(user.isAnonymous)
       if (!guest && !isStudentAnywhere(user)) return null
       if (pictures && !guest) return STUDENT_PICTURE_WORDS
@@ -137,7 +162,6 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
       // a guest says which slate they are on, and one that cannot say has the built-in ones; so has a class's member whose
       // page does not say. On no slate at all a member searches as anyone does.
       if (typeof shareId !== 'string' || !shareId) return guest || shareId !== null ? classSlate : null
-      const slate = await slateAt(shareId)
       return slate && await onClassSlate(slate) ? classSlate : null
     },
   }

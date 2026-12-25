@@ -33,6 +33,8 @@ import { normalizePlan } from 'slateboxjs/operations'
 import { stickyPlan } from '../../imports/api/common/sticky-plan.mjs'
 import { withIconLooks } from '../../imports/api/common/icon-plan.mjs'
 import { forgivePlan, teachPlanError } from './plan-grammar.mjs'
+import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
+import { pictureCreditFollow } from '../../imports/api/common/picture-credit-note.mjs'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
 import { fitModelPlan } from './model-plan-fit.mjs'
 import { mendModelPlan } from './model-plan-mend.mjs'
@@ -218,7 +220,12 @@ function applyPlanTo(deps, target, plan, userMessage, requireMatches, { unset = 
     const seen = asWas ? plan : withIconLooks(target?.nodes, plan, { named })
     const whole = !unset && designHere() ? withWholeLook(target?.nodes, seen, { named }) : seen
     // A save refuses an operation that matched nothing (409 no_match); a preview reports it.
-    return deps.applySlateOperationPlanToJSON(target, whole, { ...(asWas ? {} : noteLeast()), userMessage, requireMatches, ...(unset && { unset: true }) })
+    const settings = { ...(asWas ? {} : noteLeast()), userMessage, requireMatches }
+    const applied = deps.applySlateOperationPlanToJSON(target, whole, { ...settings, ...(unset && { unset: true }) })
+    // the pictures' credits change with the pictures they name, in the same edit (an undo puts back what was there)
+    const credits = !unset && (target?.nodes || []).some((node) => isPictureCredits(node?.options?.id)) ? pictureCreditFollow(applied.slate?.nodes) : []
+    if (!credits.length || !Array.isArray(whole?.operations)) return applied
+    return deps.applySlateOperationPlanToJSON(target, { ...whole, operations: [...whole.operations, ...credits] }, settings)
   } catch (error) {
     // The engine's own refusals (no_match, id_taken, connector_limit, ambiguous_selector)
     // carry a status, a code and details; the caller reads them as sent.

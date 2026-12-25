@@ -88,7 +88,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     await refuseStudents(orgId)
     // classes: it holds a teacher's classes (teams/classes-team.mjs), so the imported team keeps students' work as this one does
     const classes = isClassesTeamDoc(team) || Boolean(await db.ltiPlatforms?.findOne({ orgId }, { projection: { _id: 1 } }))
-    yield { t: 'doc', s: 'team', d: { _id: team._id, name: String(team.name || '').slice(0, 120), createdOn: team.createdOn ?? null, ...(classes && { classes: true }), students: false } }
+    yield { t: 'doc', s: 'team', d: { _id: team._id, name: String(team.name || '').slice(0, 120), createdOn: team.createdOn ?? null, ...(classes && { classes: true }), ...(team.pictureSearch === 'off' && { pictureSearch: 'off' }), students: false } }
 
     const people = await members(orgId)
     if (people.length > limits.members) throw Object.assign(new Error('The team has more people than an export may hold.'), { status: 413, code: 'too_large' })

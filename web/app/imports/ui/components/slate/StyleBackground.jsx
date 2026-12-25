@@ -26,7 +26,7 @@ import ColorInput from '../../common/ColorInput'
 import uploadImage from '../../../api/client/uploadImage'
 import PayNotice from '../PayNotice'
 import { museumPicturesHere } from '../../../api/common/design/parts.mjs'
-import { NO_PICTURES, NO_WEB_PICTURES, OPEN_PICTURES_LINE, WEB_PICTURES_LINE, READ_OUT, foundLine, withMore } from '../../../api/common/picture-words.mjs'
+import { nothingFound, NO_WEB_PICTURES, OPEN_PICTURES_LINE, WEB_PICTURES_LINE, READ_OUT, foundLine, withMore } from '../../../api/common/picture-words.mjs'
 import { creditLine } from '../../../api/common/picture-credit.mjs'
 import { textOn } from '../presentations/presentationStyles.mjs'
 import { DIM_DEFAULT, DIM_MAX, GRADIENT_PRESETS, cssUrl, gradientCss, isPictureUrl, pictureAddress, sameGradient } from '../presentations/presentationBackground.mjs'
@@ -131,6 +131,7 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
   const input = useRef(null)
   const [progress, setProgress] = useState(null)
   const [problem, setProblem] = useState('')
+  const [none, setNone] = useState('')
   const [dim, setDim] = useState(current ? current.dim : DIM_DEFAULT)
   useEffect(() => { setDim(current ? current.dim : DIM_DEFAULT) }, [current?.url, current?.dim])
   const [searchReady, setSearchReady] = useState(false)
@@ -164,7 +165,6 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
   }
   // Google's search alone where the museums' pictures are off (design/parts.mjs): shown as it was before them.
   const museums = museumPicturesHere()
-  const none = museums ? NO_PICTURES : NO_WEB_PICTURES
   // A found picture from the open collections is copied into this server's store first, its credit written in the file.
   const [adding, setAdding] = useState(false)
   const [credited, setCredited] = useState(null)
@@ -190,14 +190,17 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
     if (!q || searching) return
     setSearching(true)
     setProblem('')
+    setNone('')
     setRefused(null)
     try {
-      const res = await Meteor.callAsync(CONSTANTS.methods.images.search, { query: q, page, shareId: slateHere() })
+      const res = await Meteor.callAsync(CONSTANTS.methods.images.search, { query: q, page, shareId: slateHere(), ...(page > 0 && found.items.some((item) => item.id) && { open: true }) })
       // Only pictures a background may show (an https address with nothing that could end a url()).
       const items = (res.items || []).filter((item) => isPictureUrl(item.link))
       setFound((was) => ({ items: page === 0 ? items : withMore(was.items, items), more: res.more, page, query: q, notice: res.notice || '' }))
-      if (!items.length && page === 0) setProblem(none)
+      if (!items.length && page === 0) setNone(museums ? nothingFound(q) : NO_WEB_PICTURES)
     } catch (error) {
+      // what another word found is no answer to this one
+      if (page === 0) setFound({ items: [], more: false, page: 0, query: q })
       setProblem(error.reason || 'Pictures could not be searched just now.')
       if (error.details?.pay) setRefused({ error: error.error, reason: error.reason, details: error.details, page })
     } finally {
@@ -248,7 +251,8 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
           {found.more && <Button size="small" aria-disabled={searching || undefined} onClick={() => search(found.page + 1)} sx={{ mt: 0.5 }}>More pictures</Button>}
         </>
       )}
-      {problem && <Typography role={problem === none ? 'status' : 'alert'} variant="caption" color={problem === none ? 'text.secondary' : 'error'} sx={{ display: 'block', mt: 1 }} data-slate-picture-problem>{problem}</Typography>}
+      {problem && <Typography role="alert" variant="caption" color="error" sx={{ display: 'block', mt: 1 }} data-slate-picture-problem>{problem}</Typography>}
+      {none && <Typography role="status" variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, overflowWrap: 'anywhere' }} data-slate-pictures-none="">{none}</Typography>}
       {current && (
         <>
           <Typography variant="caption" component="p" sx={label}>Picture fit</Typography>

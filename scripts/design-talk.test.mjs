@@ -14,8 +14,9 @@ import { createDesignActions } from '../web/app/server/exec/design-action.mjs'
 import { back, board, invitation, story } from './fixtures/design-page.mjs'
 import { ON, REQUESTS } from './fixtures/design-talk.mjs'
 
-// (talking about a design is where the design studio is on)
+// (talking about a design is where the design studio is on, and finding a picture where the museums' are)
 process.env.SLATEBOX_DESIGN = '1'
+process.env.SLATEBOX_PICTURE_SEARCH = 'on'
 
 const nodes = [...invitation({ first: true }), ...back(), ...board(), ...story()], pages = readPages(nodes)
 const read = ({ on, text }) => {

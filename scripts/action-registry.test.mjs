@@ -175,10 +175,10 @@ test("the library's actions: every one has an HTTP route and a tool (commands co
 });
 
 test("the OpenAPI document is generated from the registry and lists every route with its flags", async (t) => {
-  // with every part turned on: a server leaves the routes of the design studio out while it is off (studio-gate.test.mjs)
-  for (const name of ["SLATEBOX_DESIGN", "SLATEBOX_PHOTO_LINKS"]) {
+  // with every part turned on: a server leaves the routes of the design studio and of the museums' pictures out while they are off (studio-gate.test.mjs)
+  for (const [name, on] of [["SLATEBOX_DESIGN", "1"], ["SLATEBOX_PHOTO_LINKS", "1"], ["SLATEBOX_PICTURE_SEARCH", "on"]]) {
     const was = process.env[name];
-    process.env[name] = "1";
+    process.env[name] = on;
     t.after(() => { if (was === undefined) delete process.env[name]; else process.env[name] = was; });
   }
   const registry = world.build();

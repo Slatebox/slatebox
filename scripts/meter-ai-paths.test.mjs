@@ -132,7 +132,8 @@ test('the set of files that call req is known, and each is reached only through 
 test('image search the model asks for inside a conversation is charged to the running action', () => {
   const images = source('server/methods/images.js')
   const at = images.indexOf('export async function searchGoogleImages')
-  assert.match(images.slice(at, at + 1200), /chargeFixed\(/)
+  // charged with what it found, in the one place that charges nothing for an empty or failed answer (metering/context.mjs)
+  assert.match(images.slice(at, images.indexOf('\n}', at)), /return chargeMade\(\{[^\n]*kind: 'imageSearch'/)
   assert.doesNotMatch(images, /settings\.public\.googleImageSearch/)
 })
 

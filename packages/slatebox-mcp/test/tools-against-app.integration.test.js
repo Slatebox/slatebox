@@ -323,7 +323,8 @@ async function instance(t) {
   // a design's drawings follow the design studio's setting: on here, as it was after
   const studio = process.env.SLATEBOX_DESIGN;
   process.env.SLATEBOX_DESIGN = "1";
-  t.after(() => { if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio; });
+  process.env.SLATEBOX_PICTURE_SEARCH = "on";
+  t.after(() => { delete process.env.SLATEBOX_PICTURE_SEARCH; if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio; });
   let drawingIds = 0;
   const drawings = createShapeService({ shapes: drawingRows(), generations: drawingRows(), newId: () => `drawn${(drawingIds += 1)}`, model: "probe", run: (fn) => fn(), request: async () => ({ message: { content: STICKER } }) });
   // photos people add through a link (their limits and page: scripts/photo-links.test.mjs)
@@ -1124,7 +1125,7 @@ return { count: list.walkthroughs.length, summary: one.summary, said: one.chapte
   assert.ok(snap.nodeId);
   assert.equal(roomFiles.size, 1, "the photo is stored");
   roomFiles.clear(); // the QR picture's own file is counted further down
-  const [free] = (await ok(`return slatebox.pictures.search({ q: "lighthouse" })`)).pictures;
+  const [free] = (await ok(`return slatebox.pictures.search({ q: "lighthouse", shareId: "canvas" })`)).pictures;
   assert.equal(free.credit.license, "CC0 1.0");
   assert.ok((await ok(`return slatebox.slates.addPicture({ shareId: "canvas", pictureId: "cma:1" })`)).nodeId);
   const fonts = await ok(`return slatebox.fonts.list({ q: "tall poster", limit: 3 })`);

@@ -100,7 +100,7 @@ Every setting is optional and is given with `-e NAME=value`.
 | `SLATEBOX_TUNNEL_TOKEN` | A Cloudflare Tunnel connector token. The container's cloudflared connects out to Cloudflare with it, which ends HTTPS for the `https://` `SLATEBOX_URL`: no ports to open, no certificates. `npx slatebox install --team-address <name>` gets one for `https://<name>.slatebox.team`; a tunnel in your own Cloudflare account works the same way. Built-in HTTPS is off with it. The token is passed to cloudflared in a private file, never to the app, and never written to the log. |
 | `SLATEBOX_MOBILE` | `on` or `off`: the Slatebox phone app. It needs an `https://` `SLATEBOX_URL` with a public name (never `http://` or localhost). Left out, a tunnel starts with phones on, and any other public https address lets an admin turn them on in Admin › Phones. `off` is final. Phones sign in on this server's own page; slates stay on this server and the app keeps a small offline copy. |
 | `SLATEBOX_SIGNUP` | `invite` or `open`: who can make an account. `invite`: only people a team invites (plus single sign-on, as `SLATEBOX_SSO_DEFAULT_ROLE` says); no guests. Left out: `invite` with a tunnel, `open` otherwise. |
-| `SLATEBOX_PICTURE_SEARCH` | `off`: nobody here can search for pictures and no search leaves this server; people still upload their own. Default `on`. See [Finding pictures](#finding-pictures). |
+| `SLATEBOX_PICTURE_SEARCH` | `on`: people here can search for public domain and CC0 pictures from museums. `off`: nobody here can search for pictures and no search leaves this server; people still upload their own. Left out: no museums, and a search needs Google keys. See [Finding pictures](#finding-pictures). |
 | `SLATEBOX_PRESENTATION_SOUND` | `off`: presentations on this server have no music and no sounds. Default `on`: people can add them, and a presentation is silent until somebody does. |
 | `SLATEBOX_MUSIC_GOOGLE_KEY` | A Google AI key, used for music only. With `"music":{"on":true}` in `SLATEBOX_SETTINGS`, people can have music made from a description. Without it they choose from the pieces that come with Slatebox. See [Music and sounds](../docs/presentation-sound.md). |
 | `SLATEBOX_SHARE_OF_VOICE` | `on`: Admin › Overview can ask your AI models how often they name Slatebox. Default `off`. See [Share of voice](../docs/share-of-voice.md). |
@@ -203,39 +203,47 @@ everything the library fetches with `SLATEBOX_LIBRARY_SYNC=off`.
 
 ## Finding pictures
 
-This is part of the design studio, which is still being built and is off. To turn the studio on, set
-`SLATEBOX_SETTINGS='{"design":{"on":true}}'`; to have it without these pictures, set
-`SLATEBOX_SETTINGS='{"design":{"on":true,"pictures":{"on":false}}}'`. While they are off, a picture
-search needs Google keys and is Google's alone.
-
-With them on, people here can search for pictures to use on a slate: **More › Picture** on a note, the
-slate's background, or "find a picture of a lighthouse" in Ask Slatebox. It needs no key and no account with a picture service; the person has to be signed in here.
+People here can search for pictures to use on a slate: **More › Picture** on a note, the slate's
+background, or "find a picture of a lighthouse" in Ask Slatebox. It is off until you turn it on with
+`SLATEBOX_PICTURE_SEARCH=on`, and works with no key and no account with a picture service; the person
+has to be signed in here. While it is off, a picture search needs Google keys and is Google's alone.
 The pictures are public domain or CC0, from the Art Institute of Chicago, the Cleveland Museum of Art
 and The Metropolitan Museum of Art: free to use, also commercially. The museums free the work itself;
 people and brands shown in it may have rights of their own. A picture is copied into this server when
 someone picks it, and its credit and license stay on the note and inside the picture file.
 
 - This server asks the collections, over outbound https, only when someone searches or picks a
-  picture. It sends the search words and nothing about the person or this server (the collections see
+  picture. It sends the search words and nothing about the person or this server (three words at most; the collections see
   that Slatebox is asking, and this server's own address). People's browsers never reach a collection.
+  What Openverse and The Met answered is kept in this server's database for ten minutes, under a hash
+  of the words, with nothing about who searched.
 - The collections hold art, objects and older photographs, described in English. For present-day
   photographs, make a free application at [Openverse](https://api.openverse.org) and put its two
   values in `SLATEBOX_SETTINGS='{"pictureSearch":{"openverse":{"clientId":"…","clientSecret":"…"}}}'`.
+  Its photographs then come first and the museums after them. Openverse limits how many searches an
+  application may make; when little is left, this server searches the museums alone for a while.
 - Openverse does not check the licenses its photographs are listed under, so look at the page a
   photograph is from before you rely on one.
-- Students, agents and presentations do not use these collections unless you turn them on for them.
-  Until then a student account and an agent have no picture search here, and presentations and the
-  agent's own notes come without found pictures (with Google keys they search Google, until Google
-  ends it on January 1, 2027). To turn the collections on for all of them, set
-  `SLATEBOX_SETTINGS='{"design":{"on":true},"pictureSearch":{"studentsAndAgents":true}}'`. All of
-  them then get only pictures
-  their museum has labeled with something plain, such as animals, plants, landscapes, buildings,
+- Student accounts have no picture or icon search, and class slates have none for students and guests.
+- When someone with an account asks Ask Slatebox for a drawing with pictures, up to six of its notes
+  get one from the museums. So does a presentation they make. Student accounts don't have this.
+- Museums have few everyday things. With `SLATEBOX_SETTINGS='{"pictureSearch":{"wikipedia":true}}'` those
+  drawings and presentations take the first picture of the thing's own Wikipedia article, if it is public domain,
+  CC0 or CC BY and described in English, with its author and license kept on the note and in the file. CC BY
+  asks that the author stays named wherever the picture is shown, so a small note under the drawing says it. Articles about people, the body, illness, violence, sex,
+  drugs, flags, parties and companies give none. Only the word goes out, from this server.
+- Agents that use the API or MCP do not use these collections unless you turn them on for them.
+  Until then such an agent has no picture search here, and presentations it makes come without found
+  pictures (with Google keys they search Google, until Google
+  ends it on January 1, 2027). To turn the collections on for them, set
+  `SLATEBOX_SETTINGS='{"pictureSearch":{"studentsAndAgents":true}}'`. In all these cases they give
+  only pictures their museum has labeled with something plain, such as animals, plants, landscapes, buildings,
   maps, vehicles or food. Pictures of people, sculpture, religion and myth are held back, and many
   everyday words find nothing.
 - For everyone, pictures are held back by what the museums say of them: subject tags, kinds of work,
   titles and descriptions that name nudity, bathing, gore, death or hate, and photographs that name a
-  child, a class or a playground. A print, drawing or painting that names a child is shown only when
-  the museum also says what the child is wearing. An age under 18 in a title, a label,
+  child, a class or a playground. An Openverse photograph with no tags is held too. A print, drawing
+  or painting that names a child is shown only when the museum also says what the child is wearing. An age under 18 in a title, a label,
   a tag or the short text for a picture names a child, wherever it stands ("at five", "aged V",
   "6 ans"), and so does any number under 18 in the title of a portrait that is not a date, a count or
   a number of a thing. "Little" with a first name does too. An age in hours, days, weeks or months is
@@ -251,7 +259,8 @@ someone picks it, and its credit and license stay on the note and inside the pic
   `SLATEBOX_SETTINGS='{"pictureSearch":{"contact":"…"}}'` if you want them to write to you before
   they limit this server. Only the Art Institute receives it. Without one it is given Slatebox's own,
   info@slatebox.com.
-- To turn every picture search off, set `SLATEBOX_PICTURE_SEARCH=off`.
+- A person can have up to 60 found pictures a day, in all.
+- To turn every picture search off, Google's too, set `SLATEBOX_PICTURE_SEARCH=off`.
 
 ## Photos from people without an account
 

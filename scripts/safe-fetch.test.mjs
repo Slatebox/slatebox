@@ -161,6 +161,24 @@ test('the body is capped: a declared length over the cap, and bytes past it as t
   } finally { await s.close() }
 })
 
+test('a request is ended by whoever asked, before it starts and while it is answered', { skip }, async () => {
+  let closed = null
+  const s = await server({ '/slow': (req, res) => { closed = new Promise((resolve) => { res.on('close', resolve) }); res.writeHead(200, { 'content-type': 'image/png' }); res.write('p') } })
+  const go = (signal) => safeFetch(`https://public.test:${s.port}/slow`, { lookup: lookupWith(), ca: tls.cert, timeoutMs: 5000, signal })
+  try {
+    await assert.rejects(go(AbortSignal.abort()), /ended/)
+    assert.equal(s.hits.length, 0)
+    const stop = new AbortController()
+    const asked = go(stop.signal)
+    while (!closed) await new Promise((resolve) => { setTimeout(resolve, 10) })
+    const began = Date.now()
+    stop.abort()
+    await assert.rejects(asked, /ended/)
+    await closed
+    assert.ok(Date.now() - began < 2000, 'the connection is closed at once')
+  } finally { await s.close() }
+})
+
 test('the whole request is capped in time: a server that trickles bytes is cut off at the deadline', { skip }, async () => {
   const timers = new Set()
   const s = await server({

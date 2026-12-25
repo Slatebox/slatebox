@@ -434,7 +434,7 @@ export default function NoteBar({
     <div>
       <Back onBack={() => { moreOpened.current = true; setMoreView(null) }} title={rows.find((r) => r.key === moreView)?.label ?? ''} />
       {moreView === 'font' && <FontPanel style={style} shelf={studio ? <studio.Fonts options={options} send={send} /> : null} onFont={(k) => send([fontPackage(k)])} onBold={(on) => send([boldPackage(on)])} />}
-      {moreView === 'picture' && <React.Suspense fallback={<p className="sb-value">Loading…</p>}><PicturePanel hasPicture={Boolean(options[0].image)} credit={several ? null : pictureCreditOf(options[0])} onRegister={() => register()}
+      {moreView === 'picture' && <React.Suspense fallback={<p className="sb-value">Loading…</p>}><PicturePanel hasPicture={Boolean(options[0].image)} canAsk={Boolean(canAsk && show.ask)} credit={several ? null : pictureCreditOf(options[0])} onRegister={() => register()}
         onPick={(item) => { forEach((o) => picturePackages(item, o))
           if (item.credit && options.some((o) => !roomForCredit(o.cite))) setMessage({ visible: true, text: CREDIT_IN_FILE_LINE, severity: 'info', autoHide: 8000 })
           close(false)
@@ -770,7 +770,7 @@ export default function NoteBar({
       <Pop id="sb-pop-arrange" open={open === 'arrange'} onClose={close} anchor={anchors.current.arrange} layer={layer} note={noteRect} label="Arrange">
         <ArrangePanel count={nodes.length} onAlign={(m) => slate.alignNodes(m, nodes)} onDistribute={(axis) => slate.distributeNodes(axis, nodes)} />
       </Pop>
-      <Pop id="sb-pop-more" open={open === 'more'} onClose={close} anchor={anchors.current.more} layer={layer} note={noteRect} label="More" side room={moreView === 'font' && designHere() ? 72 : 8}>
+      <Pop id="sb-pop-more" open={open === 'more'} onClose={close} anchor={anchors.current.more} layer={layer} note={noteRect} label="More" side>
         {moreDetail || <MoreRows rows={rows} open={moreView} onRow={onRow} />}
       </Pop>
       {picturePlaces.view}

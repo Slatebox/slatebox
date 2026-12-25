@@ -33,6 +33,7 @@ import CONSTANTS from '../../../api/common/constants'
 import { summarizeSlate } from 'slateboxjs/operations'
 import { finishedView } from '../../../api/common/finished-view.mjs'
 import { onceEach } from '../../../api/common/once-each.mjs'
+import { pictureCreditOperations } from '../../../api/common/picture-credit-note.mjs'
 
 // The finished drawing: whole where its words can be read, else its beginning (finished-view.mjs).
 function showFinished(slate) {
@@ -94,6 +95,9 @@ export default function AIContentListener({
         // The layout is one undo step.
         as: 'own',
       })
+      // who made its pictures, where a license asks for the name
+      const operations = pictureCreditOperations(slate?.nodes?.allNodes ?? [])
+      if (operations.length) await executeSlateOperations({ slate, plan: { message: 'Named who made the pictures.', operations }, as: 'own' })
       clearTimeout(window.fitAIContentLayout)
       window.fitAIContentLayout = setTimeout(() => {
         showFinished(slate)

@@ -39,7 +39,7 @@ export const SETTINGS = Object.freeze([
   // Maps of public GitHub repositories at /map (web/app/server/repo-map): off until this is on, and
   // SLATEBOX_REPO_MAP_BLOCKED names repositories (owner/repo) or owners with no map, separated by commas.
   'SLATEBOX_REPO_MAP', 'SLATEBOX_REPO_MAP_BLOCKED',
-  // Picture search in the open collections (web/app/server/pictures): on by default, needs no key; off, no search leaves
+  // Picture search in the open collections (web/app/server/pictures): on turns it on, needs no key; off, no search leaves
   // this server and people upload their own pictures.
   'SLATEBOX_PICTURE_SEARCH',
   // Passed on to the app as they are (PASSED_ON below says what each may be).

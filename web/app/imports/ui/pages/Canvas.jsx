@@ -212,6 +212,7 @@ import { designHere } from '../../api/common/photos/flag.mjs'
 import { loadPhotoLayer, wordsChanged } from '../components/photos/photoBus'
 import AskAboutNote from '../components/stylebar/AskAboutNote'
 import { outsideSearchTold } from '../components/stylebar/useOutsideSearch'
+import keepPictureCredits from '../../api/client/keepPictureCredits'
 import SlateSnapshots from '../components/slate/SlateSnapshots'
 import AuthManager from '../../api/common/AuthManager'
 import confirmService from '../common/confirm'
@@ -1016,6 +1017,11 @@ export default function Canvas() {
         markGuestEdit(id, pkg.type)
         // a note added, removed or relinked: the slate trail looks again (a new drill-in note shows its pile and the breadcrumb)
         if (TRAIL_EDITS.has(pkg.type)) slateTrailEditRef.current?.()
+        // the pictures' credits go with the pictures, for who may edit this slate itself: asked as it is written, a moment later
+        if (!asEmbed && pkg.type && !viewEvents.has(pkg.type)) {
+          const open = slate.current
+          keepPictureCredits(() => (slate.current === open && !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly ? open : null))
+        }
         // notes that carry facts (pasted, or an agent's infographic landed): Facts and sources shows; a fact's words
         // changed: its panel reads the facts again when open. Nothing else follows the edit.
         if (pkg.type && !viewEvents.has(pkg.type)) {

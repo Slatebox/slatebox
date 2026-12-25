@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom'
 import Tooltip from '@mui/material/Tooltip'
 import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import { popTop } from '../../../api/common/note-style.mjs'
 import { designHere } from '../../../api/common/design/flag.mjs'
+import { placePop } from './pop-place.mjs'
 
 /**
  * A bar button. An icon-only button shows its name on hover and on keyboard focus (the same
@@ -126,12 +126,16 @@ export function focusInto(container) {
   if (!container?.contains(document.activeElement)) requestAnimationFrame(go)
 }
 
+// What the keyboard reaches is wholly in sight (Firefox leaves it half behind the edge). Not for a press: what is under it stays.
+const keepInSight = (el) => { if (el.matches(':focus-visible')) el.scrollIntoView({ block: 'nearest' }) }
+
 /**
- * A popover of the bar. It opens away from the note (up, or beside it), stays inside the canvas,
+ * A popover of the bar. It opens away from the note (up, or beside it), stays inside the canvas and above the controls at its
+ * foot (pop-place.mjs), scrolls inside when the window is low,
  * takes the keyboard when opened from the keyboard, and closes on Escape (back to its button)
- * or a press outside. room: how much of the canvas's lower edge a tall one leaves free.
+ * or a press outside.
  */
-export function Pop({ id, open, onClose, anchor, layer, note, label, children, className = '', side = false, takeFocus = false, room = 8, follow = false }) {
+export function Pop({ id, open, onClose, anchor, layer, note, label, children, className = '', side = false, takeFocus = false, follow = false }) {
   const ref = React.useRef(null)
   const again = React.useRef(null)
   React.useLayoutEffect(() => { if (open) groupStops(ref.current) })
@@ -139,39 +143,24 @@ export function Pop({ id, open, onClose, anchor, layer, note, label, children, c
   React.useLayoutEffect(() => {
     if (!open || !ref.current || !anchor || !layer) return
     const place = () => {
+      const el = ref.current
       const box = layer.getBoundingClientRect()
-      const own = ref.current.getBoundingClientRect()
       const a = anchor.getBoundingClientRect()
       const bar = anchor.closest('.sb-style-bar')?.getBoundingClientRect() ?? a
-      const n = note ?? null
-      const edge = 8
-      const fitsX = (left) => Math.min(Math.max(left, box.left + edge), box.right - edge - own.width)
-      const barAboveNote = !n || bar.bottom <= n.top + 1
-      const up = bar.top - own.height - 8
-      const down = bar.bottom + 8
-      let left = fitsX(side ? bar.right - own.width : a.left)
-      let top
-      if (barAboveNote && up >= box.top + edge && !side) top = up
-      else if (!barAboveNote && down + own.height <= box.bottom - edge && !side) top = down
-      else {
-        // Beside the note: whichever side has room, level with the bar.
-        const right = (n?.right ?? bar.right) + 12
-        const leftSide = (n?.left ?? bar.left) - 12 - own.width
-        left = right + own.width <= box.right - edge ? right : leftSide >= box.left + edge ? leftSide : fitsX(a.left)
-        // Below the bar when it is above the note (above it otherwise), so the bar stays usable.
-        top = popTop({ want: barAboveNote ? bar.bottom + 8 : bar.top - own.height - 8, height: own.height, box, room })
-      }
+      // its height with nothing cut off, also while it scrolls inside
+      const size = { width: el.offsetWidth, height: el.scrollHeight + el.offsetHeight - el.clientHeight }
+      const { left, top, maxHeight } = placePop({ box, size, bar, anchor: a, note: note ?? null, side })
       // Placed in the page's terms, then written relative to whatever holds the popover.
-      const parent = ref.current.offsetParent?.getBoundingClientRect() ?? box
-      const next = { left: Math.round(left - parent.left), top: Math.round(Math.max(top, box.top + edge) - parent.top) }
-      setAt((prev) => (prev?.left === next.left && prev?.top === next.top ? prev : next))
+      const parent = el.offsetParent?.getBoundingClientRect() ?? box
+      const next = { left: Math.round(left - parent.left), top: Math.round(top - parent.top), maxHeight: Math.floor(maxHeight), scrolls: size.height > Math.ceil(maxHeight) }
+      setAt((prev) => (prev?.left === next.left && prev?.top === next.top && prev?.maxHeight === next.maxHeight && prev?.scrolls === next.scrolls ? prev : next))
     }
     place()
     again.current = place
     const watch = new ResizeObserver(place)
     watch.observe(ref.current)
     return () => { again.current = null; watch.disconnect() }
-  }, [open, anchor, layer, note?.top, note?.left, side, room])
+  }, [open, anchor, layer, note?.top, note?.left, side])
   // follow: placed again whenever its bar was (a page made smaller in its own size panel moves the bar up, and the panel, held
   // by the bar, went under the header with it).
   React.useLayoutEffect(() => { if (follow) again.current?.() })
@@ -210,7 +199,9 @@ export function Pop({ id, open, onClose, anchor, layer, note, label, children, c
       role="group"
       aria-label={label}
       className={`sb-pop ${className}`}
-      style={{ left: at?.left ?? -9999, top: at?.top ?? -9999, opacity: at ? 1 : 0 }}
+      data-scrolls={at?.scrolls ? '' : undefined}
+      style={{ left: at?.left ?? -9999, top: at?.top ?? -9999, opacity: at ? 1 : 0, maxHeight: at?.maxHeight, overflowY: at?.scrolls ? 'auto' : undefined }}
+      onFocus={at?.scrolls ? (event) => keepInSight(event.target) : undefined}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()

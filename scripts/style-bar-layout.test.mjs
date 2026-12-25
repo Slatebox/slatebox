@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { placeBar, popTop, barMode, barOffWords, NOTE_BAR_WIDTH } from '../web/app/imports/api/common/note-style.mjs'
+import { placeBar, barMode, barOffWords, NOTE_BAR_WIDTH } from '../web/app/imports/api/common/note-style.mjs'
 import { cardBar } from '../web/app/imports/api/common/note-style.mjs'
+import { POP_FOOT, placePop } from '../web/app/imports/ui/components/stylebar/pop-place.mjs'
 
 const canvas = (left, width, top = 64, height = 836) => ({ left, top, right: left + width, bottom: top + height, width, height })
 const frame = (left, top, width = 220, height = 120, topClearance = 52) =>
@@ -13,19 +14,6 @@ test('the bar sits 12px above the top connect dot, centred on the note', () => {
   assert.equal(at.below, false)
   assert.equal(at.top + 48, 460 - 52 - 12)
   assert.equal(at.left, 560 + 110 - 714 / 2)
-})
-
-test('a tall popover stays on the canvas, and the font shelf leaves the zoom control and the add button free', async () => {
-  const box = canvas(0, 1096)
-  assert.equal(popTop({ want: 246, height: 300, box }), 246)
-  assert.equal(popTop({ want: 246, height: 715, box }), 900 - 8 - 715)
-  // the zoom control and the add button reach 64px up from the lower edge
-  assert.ok(popTop({ want: 246, height: 580, box, room: 72 }) + 580 <= 900 - 64)
-  assert.ok(popTop({ want: 700, height: 580, box, room: 72 }) + 580 <= 900 - 64)
-  assert.equal(popTop({ want: 246, height: 2000, box, room: 72 }), 64 + 8, 'taller than the canvas: its top is what shows')
-  const { readFile } = await import('node:fs/promises')
-  const bar = await readFile(new URL('../web/app/imports/ui/components/stylebar/NoteBar.jsx', import.meta.url), 'utf8')
-  assert.match(bar, /label="More" side room=\{moreView === 'font' && designHere\(\) \? 72 : 8\}/)
 })
 
 test('with no room above it flips below the note, clear of the bottom dot', () => {
@@ -269,4 +257,51 @@ test('on a phone, the edge a note\'s bar goes to is under a card at the top, nev
   assert.ok(barOffWords({ places: [], bar, canvas: area, words, keepClear: [card] }) === null)
   const high = barOffWords({ places: [{ left: 8, top: 380 }], bar, canvas: area, words: box(59, 80, 88, 320), keepClear: [lower] })
   assert.ok(high.top + bar.height <= lower.top - 8, `above the card at the foot: ${high.top}`)
+})
+
+// The zoom slider covered the last control of a panel that opened downward ("More pictures" at 1280 by 900, 2026-12-24).
+test('a panel of the bar ends above the controls at the canvas\'s foot, at every size, wherever the note is', () => {
+  let scrolled = 0
+  for (const [width, height] of [[1440, 900], [1280, 900], [1024, 768], [1024, 560], [680, 700]]) {
+    const box = canvas(0, width, 64, height - 64)
+    for (const top of [90, 200, 437, 600, height - 130]) for (const left of [20, width / 2 - 110, width - 240]) {
+      const f = frame(left, top)
+      const at = placeBar({ frame: f, bar: { width: NOTE_BAR_WIDTH[barMode({ kind: 'note', canvasWidth: width })], height: 48 }, canvas: box })
+      if (!at) continue
+      const barWidth = NOTE_BAR_WIDTH[barMode({ kind: 'note', canvasWidth: width })]
+      const bar = { left: at.left, right: at.left + barWidth, top: at.top, bottom: at.top + 48 }
+      for (const side of [false, true]) for (const size of [{ width: 180, height: 60 }, { width: 326, height: 330 }, { width: 326, height: 508 }, { width: 420, height: 1100 }]) {
+        const said = `${width}x${height}, note at ${left},${top}, panel ${size.height}${side ? ' beside' : ''}`
+        const pop = placePop({ box, size, bar, anchor: { left: bar.right - 120 }, note: f.rect, side })
+        const shown = Math.min(size.height, pop.maxHeight)
+        assert.ok(pop.top >= box.top + 8, `${said}: starts at ${pop.top}`)
+        assert.ok(pop.top + shown <= box.bottom - POP_FOOT, `${said}: ends at ${pop.top + shown}`)
+        assert.ok(pop.left >= box.left + 8 && pop.left + size.width <= box.right - 8, `${said}: ${pop.left}`)
+        assert.ok(shown >= Math.min(size.height, 200), `${said}: only ${shown} tall`)
+        const overBar = pop.top < bar.bottom && pop.top + shown > bar.top
+        if (Math.max(bar.top - 8 - box.top - 8, box.bottom - POP_FOOT - bar.bottom - 8) >= Math.min(size.height, 200)) assert.ok(!overBar, `${said}: over the bar`)
+        if (shown < size.height) scrolled += 1
+      }
+    }
+  }
+  assert.ok(scrolled > 0)
+})
+
+test('the picture panel at 1280 by 900: under the bar, beside the note, and it scrolls inside', () => {
+  const box = canvas(0, 1280)
+  const note = { left: 510, right: 770, top: 437, bottom: 527 }
+  const bar = { left: 242, right: 1038, top: 339, bottom: 383 }
+  assert.deepEqual(placePop({ box, size: { width: 326, height: 508 }, bar, anchor: { left: 930 }, note, side: true }), { left: 782, top: 391, maxHeight: 437 })
+  // one that fits is placed whole, straight up from its button
+  assert.deepEqual(placePop({ box, size: { width: 200, height: 120 }, bar, anchor: { left: 300 }, note }), { left: 300, top: 211, maxHeight: 259 })
+})
+
+test('what the keyboard reaches in a scrolling panel comes wholly into sight; a press moves nothing', async () => {
+  const { readFileSync } = await import('node:fs')
+  const parts = readFileSync(new URL('../web/app/imports/ui/components/stylebar/parts.jsx', import.meta.url), 'utf8')
+  assert.match(parts, /onFocus=\{at\?\.scrolls \? \(event\) => keepInSight\(event\.target\) : undefined\}/)
+  // the line itself, on a stand-in for a control
+  const keepInSight = new Function(`${/^const keepInSight = .*$/m.exec(parts)[0]}; return keepInSight`)()
+  const seen = (keyboard) => { const calls = []; keepInSight({ matches: (what) => what === ':focus-visible' && keyboard, scrollIntoView: (how) => calls.push(how) }); return calls }
+  assert.deepEqual([seen(true), seen(false)], [[{ block: 'nearest' }], []])
 })

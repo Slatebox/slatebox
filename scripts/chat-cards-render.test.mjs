@@ -111,7 +111,7 @@ test('the Find a picture card shows what was asked for with its source and licen
   const { canvasOpened, isOwnRun } = await import('../web/app/imports/api/client/ownRuns.mjs')
   const slate = {}, closed = canvasOpened('s1', slate)
   const { host, done } = await mount(h(PicturesCard, { intent, shareId: 's1', onSettled: (text) => settled.push(text) }))
-  assert.deepEqual(calls, [{ name: 'pictures.search', args: { q: 'lighthouse', page: 0, previews: true } }])
+  assert.deepEqual(calls, [{ name: 'pictures.search', args: { q: 'lighthouse', page: 0, shareId: 's1', previews: true } }])
   assert.equal(host.querySelector('[data-picture-id]').getAttribute('aria-label'), 'Add Lighthouse, Art Institute of Chicago, CC0 1.0')
   await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'More pictures'))
   assert.deepEqual([...host.querySelectorAll('[data-picture-id]')].map((b) => b.dataset.pictureId), ['aic:1', 'aic:2'])

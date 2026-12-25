@@ -16,16 +16,35 @@ export const isPictureFact = (fact) => fact?.id === CREDIT || fact?.id === FILE
 
 const cut = (value, max) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text }
 
+// A license that asks for the maker's name (CC BY) also asks for its own address, and to say that the picture was changed: it is
+// stored smaller than it was given.
+export const asksForName = (license) => /^CC BY \d/.test(String(license ?? ''))
+const licenseWords = (credit) => (asksForName(credit.license) && credit.licenseUrl ? `${cut(credit.license, 40)} (${cut(credit.licenseUrl, 80)}), resized` : cut(credit.license, 40))
+
 /** "The Lighthouse at Two Lights, Edward Hopper, 1929. The Metropolitan Museum of Art. CC0 1.0." */
 export function creditLine(credit) {
-  const work = [credit.title, credit.by, credit.date].filter(Boolean).map((part) => cut(part, 90).replace(/ · /g, ', ')).join(', ')
+  const part = (text) => cut(text, 90).replace(/ · /g, ', ')
   // the collection and the license are never cut away by a long title
-  const from = `${cut(credit.source, 60)}. ${cut(credit.license, 40)}.`
+  const from = `${cut(credit.source, 60)}. ${licenseWords(credit)}.`
+  // nor is who made it, where the license asks for the name
+  if (asksForName(credit.license)) {
+    const by = part(credit.by)
+    return `${cut(part(credit.title), 296 - from.length - by.length)}, ${by}. ${from}`
+  }
+  const work = [credit.title, credit.by, credit.date].filter(Boolean).map(part).join(', ')
   return `${cut(work, 298 - from.length)}. ${from}`
 }
 
 /** The same as a presentation keeps it, one line of text with the page it came from: "<creditLine> · https://…". */
 export const creditText = (credit) => `${creditLine(credit)} · ${credit.page}`
+
+/** The one note that names who made a slate's pictures (picture-credit-note.mjs). It is a label, not one of the slate's notes: no stop of a
+ *  presentation, nothing an agent reads as content, no answer on a board. It is drawn and exported with the slate. */
+export const PICTURE_CREDITS_ID = 'picture-credits'
+export const isPictureCredits = (id) => id === PICTURE_CREDITS_ID
+/** A stored slate without it: what an agent is given to read. The slate itself where it has none. */
+export const withoutPictureCredits = (slate) => (Array.isArray(slate?.nodes) && slate.nodes.some((node) => isPictureCredits(node?.options?.id))
+  ? { ...slate, nodes: slate.nodes.filter((node) => !isPictureCredits(node?.options?.id)) } : slate)
 
 const factsOf = (cite) => (Array.isArray(cite?.facts) ? cite.facts : [])
 
@@ -51,7 +70,7 @@ const factsFor = (url, { line, page, source, license }) => [
 
 /** The cite of a picture whose credit a presentation kept as text (creditText), or null for any other text. */
 export function citeFromText(url, text) {
-  const [, line, source, license, page] = /^(.*\S\. ([^·]*?)\. (CC0 1\.0|Public domain)\.) · (https:\/\/\S+)$/.exec(String(text ?? '')) ?? []
+  const [, line, source, license, page] = /^(.*\S\. ([^·]*?)\. (CC0 1\.0|Public domain|CC BY \d\.\d(?: [A-Z]{2})?)(?: \(https:\/\/creativecommons\.org\/[^\s)]+\), resized)?\.) · (https:\/\/\S+)$/.exec(String(text ?? '')) ?? []
   return line && url ? { facts: factsFor(url, { line, page, source, license }) } : null
 }
 

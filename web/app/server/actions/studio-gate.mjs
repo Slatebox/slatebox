@@ -2,9 +2,10 @@
 // while it is off nothing of the studio works for anyone, by whatever door it is called (the app, exec, MCP, REST, the CLI,
 // Ask Slatebox), and it is in no list a surface shows. Agents get it the same moment people do.
 //   designs.starters, start, check, export, fonts.list, drawings.list, update, remove, recolor     wholly the studio's
-//   drawings.create, drawings.place, pictures.search, slates.addPicture    the studio's, each with a switch of its part below
-//                          it (design/parts.mjs): off there, they are off for everyone, a person in the app too, and nothing
-//                          is read, asked or counted
+//   drawings.create, drawings.place    the studio's, with a switch of their part below it (design/parts.mjs)
+//   pictures.search, slates.addPicture    not the studio's: the museums' pictures have their own switch (design/parts.mjs), and
+//                          are gated here the same way. A part that is off is off for everyone, a person in the app too, and
+//                          nothing is read, asked or counted
 //   slates.addPhoto        a photo by its address, a photo into a note that is there, and the method in exec and MCP are the
 //                          studio's. A photo sent as base64 to POST /slates/{shareId}/photos, the phone app's Add photo,
 //                          was there before it and stays as it was.
@@ -21,7 +22,7 @@ export const PHOTOS_OFF = `Adding a photo by its address, or to a note that is t
 export const PICTURES_OFF = 'Finding free pictures and adding them is not turned on on this server.'
 
 const WHOLE = { 'designs.starters': DESIGNS_OFF, 'designs.start': DESIGNS_OFF, 'designs.check': DESIGNS_OFF, 'designs.export': DESIGNS_OFF, 'fonts.list': FONTS_OFF, 'drawings.list': DESIGN_ART_OFF, 'drawings.update': DESIGN_ART_OFF, 'drawings.remove': DESIGN_ART_OFF, 'drawings.recolor': DESIGN_ART_OFF }
-// On with the studio, unless the operator leaves the part out.
+// The parts with a switch of their own (design/parts.mjs).
 const PARTS = {
   'drawings.create': { here: drawingsHere, message: DRAWINGS_OFF }, 'drawings.place': { here: drawingsHere, message: DRAWINGS_OFF },
   'pictures.search': { here: museumPicturesHere, message: PICTURES_OFF }, 'slates.addPicture': { here: museumPicturesHere, message: PICTURES_OFF },

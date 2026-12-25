@@ -3,6 +3,7 @@
 // CLI (through exec) all come from it. It plans with the Present button's planner (methods/presentations.js
 // createPresentationFor: the AI feature presentation, counted like Present for the person behind the token), for
 // someone who may edit the slate, and answers with the deck's steps and a link that plays it.
+import { chatPrincipal } from '../web/app/server/chat-actions/run.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -97,6 +98,14 @@ test('the action is on every surface: create_presentation, slatebox.presentation
   assert.match(action.tool.description, /from a topic, an outline or a slate/)
   // Factual: what it does and returns, no instructions to the assistant.
   for (const text of [action.description, action.tool.description]) assert.doesNotMatch(text, /\b(you (must|should)|always|never|use when|tell the|show the)\b/i)
+})
+
+test('a person\'s own press in Ask Slatebox goes with the request; a token, an outside client or a recipe is never taken for one', async () => {
+  const { registry, agent, asked } = world()
+  const chat = chatPrincipal(registry.get('presentations.create'), { user: { _id: 'ana' }, connectionId: 'c1', scopes: [] })
+  const callers = [chat, agent('ana'), { ...agent('ana'), firstParty: true }, { ...agent('ana'), tokenId: 'chat:c1' }]
+  for (const who of callers) await registry.run(who, 'presentations.create', { shareId: 'mine' }, { inPage: true })
+  assert.deepEqual(asked.map((request) => request.inApp === true), [true, false, false, false])
 })
 
 test('it plans for someone who may edit the slate and answers with the steps and the link that plays it', async () => {
@@ -201,7 +210,7 @@ test('the server plan is Present\'s: its permission check, its planner and the A
   const create = source.slice(source.indexOf('export async function createPresentationFor'), source.indexOf('method[CONSTANTS.methods.presentations.update]'))
   assert.match(create, /await guardPresentation\(shareId, user\._id\)/)
   assert.match(create, /runAIAction\(\{ feature: 'presentation', estimateMicros, userId: user\._id \}, fn\)/)
-  assert.match(create, /analyzePresentation\(args, user, stored, layout, counted, \{ brief, persist: !preview, keyed: false \}\)/)
+  assert.match(create, /analyzePresentation\(args, user, stored, layout, counted, \{ brief, persist: !preview, keyed: false, inApp \}\)/)
   assert.match(create, /styleChange\(row, palette \? \{ id: style, overrides: \{ palette \} \} : \{ id: style \}\)/)
   // The model is chosen for that person: the presentation part's model in Admin → AI control (or their own AI).
   assert.match(source, /feature: 'presentation',\n\s+\/\/ Named, so a plan/)

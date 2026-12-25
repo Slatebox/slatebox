@@ -16,7 +16,7 @@ export default function AskAboutNote({ send }) {
   const [view, setView] = React.useState(null)
   const [words, setWords] = React.useState('')
   // (a picture is made from words that go to another company: under the same rule as the searches)
-  const picturesOffered = useOutsideSearch()
+  const picturesOffered = useOutsideSearch('make')
   React.useEffect(() => { setView(null); setWords('') }, [about?.ids?.join(',')])
   if (!about?.ids?.length) return null
   const name = about.ids.length > 1 ? `${about.ids.length} notes` : (about.text || 'This note').replace(/\s+/g, ' ').slice(0, 60)

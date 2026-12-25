@@ -5,7 +5,8 @@
 //     where the server has its own key). Never Google's results, which come with no license.
 //   - Kept: slates.addPicture takes an id, never an address, copies the picture into this server's file store and
 //     adds a picture note that carries its credit and license (the note's cite).
-//   - An agent has both through exec, describe, REST and the typed client; their own tools wait (heldTool, scripts/held-tools.mjs).
+//   - An agent has both through exec, describe, REST and the typed client, and may use them only where the operator lets agents
+//     (pictures/choice.mjs `agents`); their own tools wait (heldTool, scripts/held-tools.mjs).
 import { photoNoteSize } from 'slateboxjs/operations'
 import { citeWithPicture, creditLine } from '../../imports/api/common/picture-credit.mjs'
 import { defineAction } from './registry.mjs'
@@ -20,7 +21,7 @@ const service = (deps) => {
   return deps.pictures
 }
 
-const STATUS = { register: [403, 'register'], invalid: [400, 'invalid_request'], 'too-many': [429, 'rate_limited'], 'not-configured': [503, 'pictures_off'], 'search-failed': [503, 'pictures_unavailable'] }
+const STATUS = { register: [403, 'register'], invalid: [400, 'invalid_request'], 'too-many': [429, 'rate_limited'], 'not-configured': [503, 'pictures_off'], classroom_blocked: [403, 'classroom_blocked'], team_blocked: [403, 'team_blocked'], 'search-failed': [503, 'pictures_unavailable'] }
 // The picture service refuses in words for the person (methods/images.js); the meter's refusals pass as they are (402).
 async function said(work) {
   try {
@@ -45,7 +46,7 @@ export const picturesSearch = defineAction({
   id: 'pictures.search',
   title: 'Find pictures',
   description:
-    'Find public domain and CC0 pictures from the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of Art, and photographs from Openverse on a server set up for it. The works are free to use, also commercially; people and brands shown may have rights of their own. Use one or two plain English words, such as lighthouse. For agents and student accounts it is off (pictures_off) unless the server\'s administrator turned it on for them; they then get only pictures whose museum labeled them with something plain, such as animals, plants, landscapes, buildings or maps, so many words find none. Each picture has an id for slates.addPicture and a credit with its license. Counted like other picture searches. Nothing but the search words is sent to a collection.',
+    'Find public domain and CC0 pictures from the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of Art, and photographs from Openverse on a server set up for it. The works are free to use, also commercially; people and brands shown may have rights of their own. Use one to three plain English words, such as lighthouse. For agents it is off (pictures_off) until the server\'s administrator turns it on for them, and student accounts never have it. Agents then get only pictures whose museum labeled them with something plain, such as animals, plants, landscapes, buildings or maps, so many words find none. Each picture has an id for slates.addPicture and a credit with its license. Counted like other picture searches. Nothing but the search words is sent to a collection.',
   toolset: 'slates',
   heldTool: true,
   words: 'free stock photo photos image art museum painting illustration public domain',

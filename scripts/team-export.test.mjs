@@ -246,6 +246,17 @@ test('the reader keeps to its limits: a gzip that expands too far and an over-lo
   await assert.rejects(lines(gzipSync(Buffer.from(JSON.stringify({ t: 'head', format: 'slatebox-team-export', version: 1 }) + '\n'))), { code: 'version_too_old', message: /Export it again from an up-to-date server/ })
 })
 
+test('a team that turned picture and icon search off has it off where it is imported', async () => {
+  for (const pictureSearch of ['off', undefined, 'on']) {
+    const world = seed()
+    await world.db.organizations.updateOne({ _id: world.A }, { $set: { pictureSearch } })
+    const { bytes } = await exportBytes(world, world.A)
+    const imported = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+    const { teamId } = await importerFor(world).confirm(imported.importId, {})
+    assert.equal(world.db.organizations.docs().find((one) => one._id === teamId).pictureSearch, pictureSearch === 'off' ? 'off' : undefined)
+  }
+})
+
 test('an export holds everything the team owns and no secret', async () => {
   const world = seed()
   const { bytes, skipped } = await exportBytes(world, world.A)

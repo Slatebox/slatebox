@@ -7,6 +7,7 @@ import buildFallbackPresentation from '../../imports/ui/components/presentations
 import {
   isTrivialLayout, normalizePresentationPlan, planFailureReason, planHints, PLAN_VERSION,
 } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
 import { refusalOf } from '../metering/refusal-pay.mjs'
 import { STEP_LAYOUTS, normalizeDirection, CAPTION_WORDS } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { STYLES, STYLE_IDS } from '../../imports/ui/components/presentations/presentationStyles.mjs'
@@ -94,7 +95,7 @@ export function sanitizeLayout(raw) {
     const { node, into } = stack.pop()
     if (!node || typeof node !== 'object' || node.nodeId == null || typeof node.nodeId === 'object') continue
     const id = String(node.nodeId).slice(0, 120)
-    if (seen.has(id)) continue
+    if (seen.has(id) || isPictureCredits(id)) continue
     seen.add(id)
     if (seen.size > MAX_PLAN_NOTES) return { layout: null, count: seen.size, tooMany: true }
     const kept = {

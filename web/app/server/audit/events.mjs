@@ -55,6 +55,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'account.mergedEmpty': { group: 'members', text: 'removed an empty account made with {method} and connected {method} to their own' },
   'team.created': { group: 'members', text: 'made the team {target}' },
   'team.deleted': { group: 'members', text: 'deleted the team {target}' },
+  'team.pictureSearchChanged': { group: 'members', text: 'turned picture and icon search {mode} for the team' },
   // Export and download
   'export.team': { group: 'exports', text: 'exported everything the team owns' },
   'export.mermaid': { group: 'exports', text: 'exported {target} as Mermaid' },

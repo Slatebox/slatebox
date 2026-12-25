@@ -74,12 +74,14 @@ test('off: the generation actions refuse plainly and are not available; an infog
   const studio = process.env.SLATEBOX_DESIGN
   try {
     process.env.SLATEBOX_DESIGN = '1'
+    process.env.SLATEBOX_PICTURE_SEARCH = 'on'
     assert.equal(on.available().length, on.list().length)
     delete process.env.SLATEBOX_DESIGN
+    delete process.env.SLATEBOX_PICTURE_SEARCH
     const waits = on.list().map((a) => a.id).filter((id) => !on.available().some((a) => a.id === id))
     // (and the design methods, 2026-12-22)
     assert.deepEqual(waits.sort(), ['designs.check', 'designs.export', 'designs.start', 'designs.starters', 'drawings.create', 'drawings.list', 'drawings.place', 'drawings.recolor', 'drawings.remove', 'drawings.update', 'fonts.list', 'pictures.search', 'slates.addPhoto', 'slates.addPicture'])
-  } finally { if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio }
+  } finally { delete process.env.SLATEBOX_PICTURE_SEARCH; if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio }
   // Restated (Join by phone reveal, 2026-12-03): 18 rooms.* now (ask, asks, removeAsk, showJoinCard, reveal, seats, questions).
   assert.equal(createAppRegistry({ infographics: true, rooms: false, photoLinks: true }).available().length, on.available().length - 18)
   // Restated (photos by link, 2026-12-21): photoLinks.* have their own switch too (photoLinksGate), off by default.

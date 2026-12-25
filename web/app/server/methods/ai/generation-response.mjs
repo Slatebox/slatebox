@@ -20,6 +20,36 @@ export function withoutPictures({ functions, prompts }, { say = null } = {}) {
   }
 }
 
+/** The same functions where a drawing's pictures are searched for in few words alone (server/pictures/words.mjs mayGoOut): said where the
+ *  words are asked for. */
+export function withFewWords(functions) {
+  if (!Array.isArray(functions)) return functions
+  const given = JSON.parse(JSON.stringify(functions))
+  for (const one of given) for (const list of ['notes', 'categories']) {
+    const field = one?.parameters?.properties?.[list]?.items?.properties?.[PICTURE]
+    if (field && typeof field === 'object') field.description = `${field.description ? `${String(field.description).replace(/\.?\s*$/, '.')} ` : ''}One to three plain English words for the thing to see, never a name.`
+  }
+  return given
+}
+/** The most pictures a drawing gets from the open collections. */
+export const MOST_PICTURES = 6
+/** The same request where a drawing may have a few pictures from the open collections (images.js ownPicturesOpen): every note may
+ *  name one, also of a kind that has no such field, none must, and the agent is told how. */
+export function withFewPictures({ functions, prompts }, most = MOST_PICTURES) {
+  const field = { type: 'string', description: 'Only where a picture helps this note: the one thing to see in it, in one to three plain English words.' }
+  const given = Array.isArray(functions) ? JSON.parse(JSON.stringify(functions)) : functions
+  for (const one of Array.isArray(given) ? given : []) for (const list of ['notes', 'categories']) {
+    const items = one?.parameters?.properties?.[list]?.items
+    if (!items?.properties || (list === 'categories' && !(PICTURE in items.properties))) continue
+    items.properties[PICTURE] = field
+    if (Array.isArray(items.required)) items.required = items.required.filter((name) => name !== PICTURE)
+  }
+  return {
+    functions: given,
+    prompts: [{ role: 'system', content: `Up to ${most} notes of this drawing may have a picture. Give those notes ${PICTURE}: the one thing to see, in one to three plain English words, such as "beagle", "sunflower" or "lighthouse". Name it as an encyclopedia would name its article: an animal, a plant, a landscape, a building or an object, never a person, a brand or an idea. Every note also keeps its own words, for a picture may not be found. Don't write about the pictures.` }, ...prompts],
+  }
+}
+
 function validationError(code, retryPrompt) {
   return { code, retryPrompt }
 }

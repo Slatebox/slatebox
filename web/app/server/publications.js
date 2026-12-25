@@ -62,8 +62,6 @@ import './presence/publication'
 import './agents/suggestions-publication'
 // learn.inFlight: how many courses the person has in flight, for the menu's My courses (2).
 import './learn/in-flight'
-// whether the person is a student somewhere, true or false and no more, for their own pages.
-import './classroom/student-publication'
 
 // opts.slateId: the Share window's slate. Someone who may manage its sharing (sharing/link-owner.js, as slateAccess.get
 // asks) gets every open row of that slate too, whoever's id they carry: rows an import or a handover left under another

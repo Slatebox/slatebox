@@ -57,8 +57,9 @@ const OTHERS = `slates.applyOperations slates.issueInvite slates.revokeInvite in
 async function world(t) {
   const was = process.env.SLATEBOX_DESIGN
   process.env.SLATEBOX_DESIGN = '1'
+  process.env.SLATEBOX_PICTURE_SEARCH = 'on'
   const w = makeExecWorld()
-  t.after(() => { if (was === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = was; return w.close() })
+  t.after(() => { delete process.env.SLATEBOX_PICTURE_SEARCH; if (was === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = was; return w.close() })
   let n = 0
   const touched = [] // every file stored, picture fetched, drawing read or kept
   const store = async ({ userId, ext = 'jpg' }) => { const key = uploadKey(String(userId).padEnd(17, 'x'), `R${String(n += 1).padStart(16, '0')}`, ext); touched.push('stored'); return { key, url: `${FILES}/${key}` } }

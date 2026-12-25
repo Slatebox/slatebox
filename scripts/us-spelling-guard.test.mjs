@@ -35,6 +35,7 @@ export const ALLOW = [
   { file: /learn\/library-courses\/(catalog-badges|personal-data-at-work)\.mjs$/, word: /^recognised$/, why: 'the UK statutory lawful basis "recognised legitimate interest" (Data (Use and Access) Act 2025), quoted' },
   { file: /library-decks\/p6-govuk\.mjs$/, word: /^(Licence|Minimise)$/, why: 'the GOV.UK deck\'s attribution, the Open Government Licence v3.0 (a proper name), and the principle title "Minimise environmental impact", quoted as GOV.UK names it' },
   { file: /api\/common\/security\/templates\.mjs$/, word: /^harmonised$/, why: 'the EU Cyber Resilience Act term "harmonised standards", quoted' },
+  { file: /pictures\/safety-words\.mjs$/, word: /^colour$/, why: 'a label a collection may give a satellite picture ("false colour"), compared with, never shown' },
   { file: /chat-intents\/facilitation\.mjs$/, word: /^grey$/, why: 'color words a person may type ("light grey") read as gray' },
   { file: /api\/common\/drawing-words\.mjs$/, word: /^(grey|colourful)$/, why: 'words a person may type for how a picture looks ("draw a grey blobfish"), never shown' },
 ]

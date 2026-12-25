@@ -76,13 +76,16 @@ export const FIRST_NAMES = new Set(`
   tiffany tim timothy tina tobias toby todd tom tomas tommy toni tony tracey traci tracy travis trevor tricia trisha tristan troy tyler ursula valentina valerie vanessa vera vernon veronica vicky victor
   victoria vijay vikram vince vincent vivian vladimir wanda warren wayne wei wendy wes wesley whitney wilfred wilhelm william willie winston xavier yan yasmin yolanda yosef yuki yuri yusuf yvette yvonne
   zach zachary zack zara zeynep zoe
+  ada agnieszka alvaro annette annika aurelie ayse begona benoit bjarne brigitte clement elodie gokhan gonzalo gunter gunther gyorgy hakan heinrich istvan jiri joao jorg jurgen katarzyna laetitia
+  laszlo lukasz malgorzata milos monika nuria ondrej oystein pawel rocio soren stephane thibault tomasz ulrich uwe vaclav wolfgang zoltan
 `.trim().split(/\s+/))
 // Things, places and people everybody knows that are called by a first name, with or without capitals.
-const NAMED_THING = /^(?:billy goats?|tom ?cats?|jack rabbits?|jack russells?(?: terriers?)?|jack pines?|jack o lanterns?|joshua trees?|harris hawks?|victoria falls|lake victoria|saint bernards?|st bernards?|king charles spaniels?|christmas carols?|mona lisa|george washington|san diego|san antonio|santiago|madison|charlotte)$/i
+const NAMED_THING = /^(?:billy goats?|tom ?cats?|jack rabbits?|jack russells?(?: terriers?)?|jack pines?|jack o lanterns?|joshua trees?|harris hawks?|victoria falls|lake victoria|saint bernards?|st bernards?|king charles spaniels?|christmas carols?|noah(?: s)? ark|maya (?:temples?|pyramids?|ruins)|chelsea boots?|morgan horses?|black eyed susans?|mona lisa|george washington|san diego|san antonio|santiago|madison|charlotte)$/i
 const wellKnown = (words) => NAMED_THING.test(words.join(' '))
 // Names that are also a word: a name only when nothing else is said ("pictures of mark", but "a will and testament").
 const NAME_ALONE = /^(?:bill|chad|clark|don|drew|frank|gene|grant|jan|juliet|mark|miles|pat|rob|romeo|will)$/i
-const somebody = (words) => (words.some((word) => FIRST_NAMES.has(word.toLowerCase())) && !wellKnown(words)) || (words.length === 1 && NAME_ALONE.test(words[0]))
+/** Whether these words name somebody, with or without capitals. */
+export const somebody = (words) => (words.some((word) => FIRST_NAMES.has(word.toLowerCase())) && !wellKnown(words)) || (words.length === 1 && NAME_ALONE.test(words[0]))
 
 const WORD = /^[\p{L}\p{N}][\p{L}\p{N}-]*$/u
 const ARTICLE = /^(?:a|an)$/i
@@ -149,7 +152,7 @@ export function matchPictures(text) {
 export const PICTURE_ROWS = Object.freeze([
   {
     intent: 'pictures.find',
-    // a slate is open: the picture goes on it. A student's request goes to the agent, as before (pictures/choice.mjs).
+    // a slate is open: the picture goes on it. Where this page has no picture search (student) the request goes to the agent.
     match: (text, ctx) => {
       const args = ctx?.shareId === null || ctx?.student === true || !museumPicturesHere() ? null : matchPictures(text)
       return args ? { args } : null

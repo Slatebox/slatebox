@@ -7,10 +7,11 @@ import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import CONSTANTS from '../web/app/imports/api/common/constants.js'
 import { STUDENT_LOCKS, isStudentAnywhere } from '../web/app/imports/api/common/classroom.mjs'
-import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS, SCHOOL_ACCOUNT_ICONS_WORDS, STUDENT_PICTURE_WORDS, DECK_SLATE_GONE_WORDS, UNASKED_CLASS_WORDS, UNASKED_ICONS_NO_SLATE_WORDS, UNASKED_MAKING_UNSURE_WORDS, UNASKED_NO_SLATE_WORDS, UNASKED_UNSURE_WORDS } from '../web/app/server/classroom/outside-search.mjs'
+import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS, SCHOOL_ACCOUNT_ICONS_WORDS, STUDENT_PICTURE_WORDS, DECK_SLATE_GONE_WORDS, TEAM_OFF_WORDS, TEAM_SLATE_OFF_WORDS, UNASKED_CLASS_WORDS, UNASKED_ICONS_NO_SLATE_WORDS, UNASKED_MAKING_UNSURE_WORDS, UNASKED_NO_SLATE_WORDS, UNASKED_UNSURE_WORDS } from '../web/app/server/classroom/outside-search.mjs'
 import { createShapeService } from '../web/app/server/shapes/shape-service.mjs'
 import { world as courseWorld } from './public-builder-fixture.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
+import { createPictureSearchSwitch } from '../web/app/server/teams/picture-search.mjs'
 
 const asked = { pictures: [], icons: [], made: [] }
 const PICTURE = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'example.org', image: { width: 200, height: 100, thumbnailLink: 'https://example.org/t.jpg', contextLink: 'https://example.org' } }
@@ -18,6 +19,14 @@ meteor.mock('node-fetch', { default: async (url) => { if (String(url).includes('
 meteor.mock('oauth', { default: { OAuth: class { get(url, a, b, done) { asked.icons.push(String(url)); done(null, JSON.stringify({ icons: [] })) } } } })
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
+// the open collections, which take a registered person's own words in the app and nobody else's here
+const museums = []
+let copies = 60
+const MUSEUM = { id: 'aic:1', title: 'Volcano', source: 'Art Institute of Chicago', page: 'https://www.artic.edu/artworks/1', image: 'https://www.artic.edu/1.jpg', width: 900, height: 600, license: { name: 'CC0 1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/' } }
+meteor.mock('server/pictures/meteor', {
+  openPictures: { search: async (words) => { museums.push(words); return { records: [MUSEUM], more: false } }, articles: async (queries) => new Map(queries.map((query) => [query, null])) },
+  keepPicture: async ({ id }) => ({ url: 'https://files.example/kept.jpg', stored: 'https://files.example/kept.jpg', width: 900, height: 600, credit: { id } }), dropPicture: async () => {}, copiesLeft: async () => copies,
+})
 const answers = []
 let routes = 0 // how often a connection to a model was looked up
 meteor.mock('server/ai-control', { snapshotHolder: { current: () => null } })
@@ -31,7 +40,7 @@ meteor.mock('server/methods/ai/ai-settings', {
 meteor.Meteor.settings = { public: { env: 'dev' }, aws: { imageBucket: 'pictures', cloudUrl: 'https://files.example' }, nounProject: { key: 'test', secret: 'test' }, googleImageSearch: { apiKey: 'test', engineKey: 'test' } }
 const images = await import('../web/app/server/methods/images.js')
 await import('../web/app/server/methods/nounProject.js')
-await import('../web/app/server/methods/presentations.js')
+const { deckPictures } = await import('../web/app/server/methods/presentations.js')
 await import('../web/app/server/methods/stabilityai.js')
 await import('../web/app/server/methods/slates.js')
 const { agentIconsRefusal, agentPicturesRefusal, classCopyMark, outsideSearchRefusal } = await import('../web/app/server/classroom/outside-search-meteor.js')
@@ -42,6 +51,7 @@ const { default: processConversation } = await import('../web/app/server/methods
 meteor.Meteor.methods({ 'test.chat': (opts) => processConversation(opts) })
 const { db } = meteor
 
+const withOpenverse = async (fn) => { meteor.Meteor.settings.pictureSearch = { museums: true, openverse: { clientId: 'test', clientSecret: 'test' } }; try { return await fn() } finally { delete meteor.Meteor.settings.pictureSearch } }
 const student = { userId: 'sam' }
 const teacher = { userId: 'tess' }
 const member = { userId: 'joy' }
@@ -51,7 +61,7 @@ const refused = (words) => (error) => error.error === 'classroom_blocked' && err
 
 beforeEach(async () => {
   meteor.resetDb()
-  asked.pictures.length = asked.icons.length = asked.made.length = answers.length = 0
+  asked.pictures.length = asked.icons.length = asked.made.length = answers.length = museums.length = 0
   await db.users.insertMany([
     { _id: 'sam', classroom: { student: true, ageBand: '13-17' } },
     // a school may switch agent features on for its students: the outside searches stay off
@@ -102,6 +112,10 @@ test('door 1, the page: a slate\'s first answer says whether it has the searches
   assert.equal(await opened(guest, 'plain'), true)
   assert.equal(await opened(teacher, 'in-class'), true)
   assert.equal((await meteor.call('slates.open', teacher, { type: 'mine' })).outsideSearch, undefined)
+  for (const [who, shareId, may] of [[student, 'plain', false], [member, 'in-class', false], [member, 'members-own', true], [teacher, 'in-class', true]]) {
+    assert.equal((await meteor.call('slates.open', who, { shareId })).makePictures, may)
+    assert.equal(await meteor.call('classroom.outsideSearch', who, { shareId, making: true }), may)
+  }
   assert.equal(await meteor.call('classroom.outsideSearch', student, { shareId: 'plain' }), false)
   assert.equal(await meteor.call('classroom.outsideSearch', guest, { shareId: 'in-class' }), false)
   assert.equal(await meteor.call('classroom.outsideSearch', guest, { shareId: 'plain' }), true)
@@ -113,10 +127,10 @@ test('door 1, the page: a slate\'s first answer says whether it has the searches
   const page = (file) => readFileSync(new URL(`../web/app/imports/ui/${file}`, import.meta.url), 'utf8')
   assert.match(page('components/stylebar/NoteBar.jsx'), /\{searchOffered && <form[^>]*onSubmit=\{search\}>\s*<input type="search" aria-label="Search icons"/)
   assert.match(page('components/stylebar/PicturePanel.jsx'), /\{searchOffered && <form[\s\S]{0,160}<input type="search" aria-label="Search for a picture"/)
-  assert.match(page('components/stylebar/PicturePanel.jsx'), /images\.search, \{ query: q, page, shareId: slateHere\(\) \}/)
+  assert.match(page('components/stylebar/PicturePanel.jsx'), /images\.search, \{ query: q, page, shareId: slateHere\(\)[ ,]/)
   assert.match(page('components/slate/StyleBackground.jsx'), /\{searchReady && \(/)
-  assert.match(page('components/slate/StyleBackground.jsx'), /images\.searchReady, \{ shareId: slateHere\(\) \}[\s\S]*images\.search, \{ query: q, page, shareId: slateHere\(\) \}/)
-  assert.match(page('components/stylebar/AskAboutNote.jsx'), /length === 1 && picturesOffered && \(/)
+  assert.match(page('components/slate/StyleBackground.jsx'), /images\.searchReady, \{ shareId: slateHere\(\) \}[\s\S]*images\.search, \{ query: q, page, shareId: slateHere\(\)[ ,]/)
+  assert.match(page('components/stylebar/AskAboutNote.jsx'), /useOutsideSearch\('make'\)[\s\S]*length === 1 && picturesOffered && \(/)
   assert.match(page('pages/Canvas.jsx'), /settleName\(id, getSlate\)\n\s+outsideSearchTold\(id, getSlate\)/)
   assert.match(page('components/stylebar/useOutsideSearch.js'), /return answers\.get\(key\) \?\? null/)
   assert.match(page('components/shapes/ShapeMaker.jsx'), /'shapes\.searchIcons', \{ q, limit: ICONS_PER_SEARCH, shareId: slateHere\(\) \}/)
@@ -161,6 +175,12 @@ test('door 4, the chat: notes for a student, or a guest on a class\'s slate, com
   assert.equal(asked.icons.length, 2)
 })
 
+test('the chat answers "find a picture" with a card of free pictures only where this server has them on, and never for a student', async () => {
+  const free = async (who, shareId = 'plain') => (await meteor.call('slates.open', who, { shareId })).freePictures
+  assert.deepEqual([await free(teacher), await free(student)], [false, false], 'nothing turned on: the agent answers, as before')
+  await withOpenverse(async () => assert.deepEqual([await free(teacher), await free(student), await free(member, 'in-class'), await free(member, 'members-own'), await free(guest), await free(guest, 'in-class')], [true, false, false, false, true, false], 'the card stands where its search answers; a guest is asked to register by it'))
+})
+
 test('door 5, a presentation: "another picture" is refused before Google is asked', async () => {
   const deck = (userId, slateShareId = 'plain') => ({ _id: `deck-${userId}`, userId, slateShareId, version: 1, viewpoints: [], direction: { style: 'editorial', title: 'V', cover: { query: 'volcano', why: 'the topic', role: 'backdrop' }, steps: [] } })
   await db.slatePresentations.insertMany([deck('sam'), deck('tess'), deck('joy', 'in-class')])
@@ -168,12 +188,34 @@ test('door 5, a presentation: "another picture" is refused before Google is aske
   await assert.rejects(next('sam'), refused(STUDENT_LOCKS.outsideSearch))
   await assert.rejects(next('joy'), refused(CLASS_SLATE_WORDS))
   assert.deepEqual(asked.pictures, [])
-  await quiet(() => next('tess').catch(() => null))
-  assert.ok(asked.pictures.some((url) => url.includes('customsearch')), 'the same request asks Google for a teacher')
+  assert.equal(museums.length, 0)
+  // with an Openverse application this server asks the free collections alone, whoever it is
+  await withOpenverse(() => next('tess'))
+  assert.deepEqual([museums.map((words) => [words.query, words.careful, words.strict]), asked.pictures.length], [[['volcano', true, true]], 0], 'a teacher\'s is answered from the open collections, not by Google')
+  // free, and still so many a day: past them nobody is asked
+  copies = 0; await assert.rejects(withOpenverse(() => next('tess')), { error: 'picture-limit' }); copies = 60; assert.equal(museums.length, 1)
   // the pictures found while a deck is planned: asked for only past the same rule
   const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
   const found = source.slice(source.indexOf('async function deckPictures('), source.indexOf('// A picture that arrived after its deck was saved'))
   assert.ok(found.indexOf('agentPicturesRefusal({ userId: user._id') > 0 && found.indexOf('agentPicturesRefusal(') < found.indexOf('searchPictures('))
+})
+
+test('a presentation\'s pictures: free from the open collections where a registered person makes it in the app; for an agent, a guest or a student as before', async () => {
+  const direction = { style: 'editorial', title: 'V', cover: { query: 'volcano', why: 'the topic', role: 'backdrop' }, steps: [] }
+  const plan = (userId, inApp, slateShareId = 'plain') => quiet(async () => deckPictures(direction, { user: await db.users.findOne({ _id: userId }), slateShareId, timeLimitMs: 4000, inApp }))
+  const made = await withOpenverse(() => plan('tess', true))
+  assert.deepEqual([made.found, made.direction.cover.url, museums.length, asked.pictures.length, asked.made.length], [1, 'https://files.example/kept.jpg', 1, 0, 0])
+  assert.match(made.direction.cover.credit, /Art Institute of Chicago/)
+  await plan('tess', false)
+  assert.deepEqual([museums.length, asked.pictures.length > 0], [1, true], 'an agent\'s: as it was')
+  asked.pictures.length = 0; await withOpenverse(() => plan('tess', false))
+  assert.equal(museums.length, 1, 'an agent\'s is never a person\'s own, also where those have the open collections')
+  asked.pictures.length = 0
+  for (const [who, slate] of [['sam', 'plain'], ['joy', 'in-class']]) assert.equal((await plan(who, true, slate)).found, 0)
+  assert.deepEqual([museums.length, asked.pictures.length], [1, 0])
+  // without one, Google's first for who has them today
+  await plan('tess', true)
+  assert.deepEqual([museums.length, asked.pictures.length > 0], [1, true])
 })
 
 test('door 6, the shape pane and an agent\'s icon search: the built-in icons only, and The Noun Project is not asked', async (t) => {
@@ -426,9 +468,8 @@ test('asked for pictures there, the agent is told what to say; elsewhere it is o
 
 test('an agent outside, where agents have pictures: none for a class slate or for one that is not there', async (t) => {
   const { settings } = meteor.Meteor
-  t.after(() => { meteor.Meteor.settings = settings; delete process.env.SLATEBOX_DESIGN })
-  process.env.SLATEBOX_DESIGN = '1'
-  meteor.Meteor.settings = { ...settings, pictureSearch: { studentsAndAgents: true } }
+  t.after(() => { meteor.Meteor.settings = settings })
+  meteor.Meteor.settings = { ...settings, pictureSearch: { museums: true, studentsAndAgents: true } }
   const find = (shareId) => images.searchPicturesFor({ _id: 'tess' }, { query: 'volcano', shareId }, { careful: true })
   const take = (shareId) => images.usePicture({ user: { _id: 'tess' }, id: 'aic:1', shareId, careful: true })
   for (const ask of [find, take]) {
@@ -444,7 +485,9 @@ test('every search of ours asks a rule, and one nobody typed asks the stricter o
   const count = (words) => Object.fromEntries(files.map((file) => [file, [...read(file).matchAll(words)].length]).filter(([, n]) => n))
   const ADVICE = 'a new way to a found picture or icon: ask classroom/outside-search-meteor.js first (agentPicturesRefusal or agentIconsRefusal when nobody typed the search), add its door above, then count it here'
   assert.deepEqual(count(/nounProject\.get\b|getNounPaths\(\n?/g), { 'methods/ai/getNounPaths.js': 2, 'methods/ai/processConversation.js': 3, 'methods/ai/processScratch.js': 1, 'methods/nounProject.js': 2 }, ADVICE)
-  assert.deepEqual(count(/(?<!function )\b(?:searchPictures|searchGoogleImages|pictureForNote)\(/g), { 'methods/ai/processConversation.js': 1, 'methods/images.js': 6, 'methods/presentations.js': 2 }, ADVICE)
+  assert.deepEqual(count(/(?<!function )\b(?:searchPictures|searchGoogleImages|pictureForNote)\(/g), { 'methods/ai/processConversation.js': 1, 'methods/images.js': 7, 'methods/presentations.js': 2 }, ADVICE)
+  // a person's own free ones: only where ownPicturesOpen said yes, which asks the stricter rule
+  assert.deepEqual(count(/(?<!function )\b(?:searchOwnPictures|searchGoogleThenOwn|ownPictureForNote|googleOrOwnPictureForNote)\(/g), { 'methods/ai/processConversation.js': 2, 'methods/images.js': 3, 'methods/presentations.js': 3 }, ADVICE)
 })
 
 test('every place that has a picture made asks the rule first: a new one fails here until it does', () => {
@@ -461,9 +504,96 @@ test('every place that has a picture made asks the rule first: a new one fails h
   const ADVICE = 'a new way to a made picture: ask classroom/outside-search-meteor.js first (making: true, with the slate), add its door above, then list it here'
   assert.deepEqual(found, { 'web/app/server/infographics/meteor.js': 5, 'web/app/server/methods/stabilityai.js': 4 }, ADVICE)
   const source = (file) => readFileSync(new URL(file, root), 'utf8')
+  // a maker under a new name still needs an address to send to, or a job that asks for a picture model
+  const ADDRESS = /images\/(?:generations|edits|variations)|api\.stability\.ai|text-to-image|v1\/generation\//
+  assert.deepEqual(files.filter((file) => ADDRESS.test(source(file))).sort(), ['web/app/server/ai-control/providers.mjs', 'web/app/server/methods/ai/image-connection.mjs'], ADVICE)
+  const jobs = [...source('web/app/server/ai-control/catalogue.mjs').matchAll(/\{ id: '([^']+)'[^\n]*needs: \[[^\]]*'images'/g)].map((found) => found[1])
+  assert.deepEqual(jobs, ['images', 'images.accent'], ADVICE)
   const from = (text, start) => { assert.ok(text.includes(start), start); return text.slice(text.indexOf(start)) }
   const before = (text, rule, ...later) => { for (const word of later) assert.ok(text.indexOf(rule) > 0 && text.indexOf(rule) < text.indexOf(word), `${rule} comes before ${word}`) }
   before(from(source('web/app/server/methods/stabilityai.js'), 'async function imagesFromChoice('), 'await refuseOutsideSearch({', 'resolveRequestConnection(', 'imagePolicyRefusal(', 'imagesFromConnection(')
   before(from(source('web/app/server/methods/stabilityai.js'), 'export async function generateImagesFor('), 'imagesFromChoice(', "auxCredential('stability')", 'stabilityai.endpoint')
   before(from(source('web/app/server/infographics/meteor.js'), 'async function makePictureWith('), 'await agentMakingRefusal({', 'resolveRequestConnection(', "auxCredential('stability')", 'imagePolicyRefusal(', 'runAIAction(', 'generateImages(', 'stabilityPicture(')
+})
+
+// ---- a team's own switch, "Picture and icon search" (server/teams/picture-search.mjs) ----------------
+
+const firm = async (pictureSearch = 'off') => {
+  await db.organizations.insertMany([{ _id: 'firm', ...(pictureSearch && { pictureSearch }) }, { _id: 'studio' }])
+  await db.users.insertMany([{ _id: 'ann', orgId: 'firm' }, { _id: 'bob', orgId: 'studio', teams: [{ orgId: 'firm', role: 'member' }] }, { _id: 'cat', orgId: 'studio' }, { _id: 'dan', orgId: 'studio', teams: [{ orgId: 'firm', role: 'member', disabled: true }] }])
+  await db.projects.insertMany([{ _id: 'firm-drive', orgId: 'firm', rootId: 'firm-drive' }, { _id: 'firm-folder', rootId: 'firm-drive' }])
+  await db.slates.insertMany([
+    { _id: 'f1', shareId: 'firm-slate', userId: 'cat', orgId: 'firm' }, { _id: 'f2', shareId: 'firm-loose', userId: 'ann' }, { _id: 'f3', shareId: 'firm-in-folder', userId: 'cat', projectId: 'firm-folder' },
+    { _id: 'f4', shareId: 'studio-slate', userId: 'ann', orgId: 'studio' }, { _id: 'f5', shareId: 'cats-own', userId: 'cat' },
+  ].map((slate) => ({ ...slate, options: { id: slate._id, name: 'S', isPublic: true } })))
+}
+const offWords = (words) => (error) => error.error === 'team_blocked' && error.reason === words
+
+test('a team that turned the searches off: refused for everyone in it on any slate, and for everyone on its slates', async () => {
+  await firm()
+  const said = (userId, shareId) => outsideSearchRefusal({ userId, shareId })
+  for (const userId of ['ann', 'bob']) for (const shareId of ['firm-slate', 'studio-slate', 'plain', null, undefined]) assert.equal(await said(userId, shareId), TEAM_OFF_WORDS, `${userId} ${shareId}`)
+  for (const userId of ['cat', 'dan', 'gus']) for (const shareId of ['firm-slate', 'firm-loose', 'firm-in-folder']) assert.equal(await said(userId, shareId), TEAM_SLATE_OFF_WORDS, `${userId} ${shareId}`)
+  for (const userId of ['cat', 'dan']) for (const shareId of ['studio-slate', 'cats-own', null]) assert.equal(await said(userId, shareId), null, `${userId} ${shareId}`)
+  await db.organizations.updateOne({ _id: 'firm' }, { $unset: { pictureSearch: '' } })
+  for (const [userId, shareId] of [['ann', 'firm-slate'], ['bob', null], ['cat', 'firm-loose']]) assert.equal(await said(userId, shareId), null, 'on, as it is by default')
+})
+
+test('a drawing\'s own free pictures follow the same rule: none for a team that turned the searches off, nor on its slates', async () => {
+  await firm()
+  const open = (userId, shareId) => withOpenverse(() => images.ownPicturesOpen({ userId, shareId }))
+  assert.deepEqual([await open('ann', 'plain'), await open('cat', 'firm-slate'), await open('cat', 'cats-own')], [false, false, true])
+  await db.organizations.updateOne({ _id: 'firm' }, { $unset: { pictureSearch: '' } })
+  assert.deepEqual([await open('ann', 'plain'), await open('cat', 'firm-slate')], [true, true])
+})
+
+test('off, every search is shut before anything is sent: the page, pictures, icons, the chat, a presentation, agents; making a picture stays', async (t) => {
+  await firm()
+  const doors = [['ann', 'plain', TEAM_OFF_WORDS], ['cat', 'firm-slate', TEAM_SLATE_OFF_WORDS]]
+  await db.slatePresentations.insertMany(doors.map(([userId, slateShareId]) => ({ _id: `deck-${userId}`, userId, slateShareId, version: 1, viewpoints: [], direction: { style: 'editorial', title: 'V', cover: { query: 'volcano', why: 'the topic', role: 'backdrop' }, steps: [] } })))
+  const icons = []
+  const service = createShapeService({ shapes: {}, newId: () => 'x', request: async () => ({}), run: (fn) => fn(), icons: { configured: true, search: async (who) => { icons.push(who.userId); return { icons: [], hasMore: false } } }, outsideRefusal: outsideSearchRefusal })
+  for (const [userId, shareId, words] of doors) {
+    const who = { userId }
+    const opened = await meteor.call('slates.open', who, { shareId })
+    assert.deepEqual([opened.outsideSearch, opened.makePictures], [false, true])
+    assert.equal(await meteor.call('images.searchReady', who, { shareId }), false)
+    for (const run of [() => meteor.call('images.search', who, { query: 'volcano', shareId }), () => meteor.call('images.use', who, { id: 'aic:1', shareId }),
+      () => images.searchPicturesFor({ _id: userId }, { query: 'volcano', shareId }), () => meteor.call('nounProject.get', who, { query: 'volcano', limit: 5, page: 1, disableIconPackSearch: true, shareId }),
+      () => meteor.call('presentations.update', who, { presentationId: `deck-${userId}`, picture: { slot: 0, action: 'next' } })]) await quiet(() => assert.rejects(run(), offWords(words), String(run)))
+    assert.equal((await service.icons.search({ userId, teamId: null }, { q: 'songbird', shareId })).builtInOnly, words)
+    answers.push({ provider: 'openai', toolCall: { arguments: { notes: [{ id: 'n1', parentId: 'main', description: 'Volcano', noun: 'volcano', imageSearch: 'volcano' }], suggestion: 'Done.' } } })
+    await quiet(() => meteor.call('test.chat', who, { id: 'a', aid: 'a', userId, orgId: null, shareId, provider: 'openai', prompts: [{ role: 'user', content: 'volcanoes' }], errorChecks: [], isNew: false }))
+  }
+  assert.deepEqual([asked, icons], [{ pictures: [], icons: [], made: [] }, []])
+  // the switch is for searches: a picture described in words follows the team's agent settings
+  for (const [userId, slateShareId] of doors) await quiet(() => meteor.call(CONSTANTS.methods.stabilityai.generate, { userId }, { prompts: ['a volcano'], slateShareId }))
+  assert.equal(asked.made.length, 2)
+  // an agent on the API reads whose word it is
+  const world = makeExecWorld()
+  t.after(() => world.close())
+  world.deps.shapes = service
+  world.deps.loadUser = async () => ({ _id: 'ann', orgId: 'firm' })
+  await assert.rejects(world.registry.run(await world.principalFor(['slates:read']), 'shapes.searchIcons', { q: 'songbird' }), (error) => error.status === 403 && error.code === 'team_blocked' && error.message === TEAM_OFF_WORDS)
+})
+
+test('the switch is the owner\'s and admins\': on by default, off and on again, each change in the team\'s log once', async () => {
+  await firm(null)
+  const log = []
+  const runs = { ann: true }
+  let offered = true
+  const it = createPictureSearchSwitch({ offered: () => offered, organizations: db.organizations, managesTeam: async (userId, orgId) => orgId === 'firm' && runs[userId] === true, audit: async (entry) => { log.push([entry.action, entry.orgId, entry.actor.userId, entry.details.mode]) } })
+  assert.deepEqual(await it.get('ann', 'firm'), { on: true, shown: true })
+  offered = false; assert.deepEqual(await it.get('ann', 'firm'), { on: true, shown: false }, 'no card on a server without the open collections')
+  for (const [userId, orgId] of [['bob', 'firm'], ['ann', 'studio'], [null, 'firm'], ['ann', '']]) {
+    await assert.rejects(it.get(userId, orgId), { code: 'forbidden' })
+    await assert.rejects(it.set(userId, orgId, false), { code: 'forbidden' })
+  }
+  assert.equal(await outsideSearchRefusal({ userId: 'ann', shareId: null }), null)
+  await it.set('ann', 'firm', false)
+  await it.set('ann', 'firm', false)
+  assert.deepEqual([await it.get('ann', 'firm'), await outsideSearchRefusal({ userId: 'ann', shareId: null })], [{ on: false, shown: true }, TEAM_OFF_WORDS], 'and whoever turned it off can turn it on again there too')
+  await it.set('ann', 'firm', true)
+  assert.equal(await outsideSearchRefusal({ userId: 'ann', shareId: null }), null)
+  assert.deepEqual(log, [['team.pictureSearchChanged', 'firm', 'ann', 'off'], ['team.pictureSearchChanged', 'firm', 'ann', 'on']])
 })

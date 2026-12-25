@@ -39,7 +39,6 @@ const PUBLICATIONS = {
     '{ [name]: fn }': because('a helper that no file uses: it publishes nothing by itself'),
     name: because('a helper that no file uses: it publishes nothing by itself'),
   },
-  'web/app/server/classroom/student-publication.js': { studentSomewhere: because('one true or false about their own account alone, chosen by their id: no class, team or other person in it') },
   'web/app/server/growth/meteor.js': { foundUsAsk: because('their own account\'s field alone, chosen by their id') },
   'web/app/server/ideas/meteor.js': { "'ideas.forSlate'": watch('followReading') },
   'web/app/server/learn/in-flight.js': { IN_FLIGHT_PUBLICATION: because('the courses they build themselves, chosen by their id') },

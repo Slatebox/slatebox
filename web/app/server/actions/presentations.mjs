@@ -405,6 +405,9 @@ function unwornStyle({ row, wears }) {
   return `The ${name} style is chosen but does not show yet: the presentation plays in the slate's own look until the slate wears the style. style_presentation (presentations.setStyle) puts it on the slate, where direct edits are allowed; so does a person who picks ${name} under "Wear a style" while presenting.`
 }
 
+// A person's own press in Ask Slatebox (chat-actions/run.mjs), not a token, an outside client or a recipe.
+const pressedInChat = (principal) => principal.firstParty === true && String(principal.tokenId).startsWith('chat:')
+
 async function makeDeck(principal, input, { deps, mode, now }) {
   const preview = mode === 'preview'
   const source = input.shareId === undefined ? await drawDeckSource(principal, input, { deps, mode, now }) : null
@@ -413,6 +416,7 @@ async function makeDeck(principal, input, { deps, mode, now }) {
   try {
     made = await deps.createPresentation({
       userId: principal.userId, shareId, brief: input.brief || '', style: input.style || null, palette: input.palette || null, preview,
+      ...(pressedInChat(principal) && { inApp: true }), // (its pictures: methods/presentations.js deckPictures)
       ...(source && preview && { content: source.content }),
     })
   } catch (error) {

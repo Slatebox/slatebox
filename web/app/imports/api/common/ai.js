@@ -14,6 +14,7 @@ import defaultShapes from '../../ui/components/node/defaultShapes'
 import pathAtOrigin from '../../ui/components/node/pathAtOrigin'
 import utils from './utils'
 import { drawnFont } from './drawn-font.mjs'
+import { pictureCreditOf } from './picture-credit.mjs'
 
 const groupColors = {}
 let groupColorIndex = -1
@@ -184,8 +185,10 @@ async function createAIConversationNode(
   let heightScalar = 1
   const honorPathConstraints =
     nodeToCreate.nouns.length > 0 && !nodeToCreate.defaultShaped
+  // a found picture with a credit is drawn whole: in the outline the drawing gives its notes, the sticky note's curled corner cut a piece out of it
+  const whole = nodeToCreate.defaultShaped && Boolean(pictureCreditOf(nodeToCreate))
   const usePath =
-    nodeToCreate.nouns.length > 0
+    nodeToCreate.nouns.length > 0 && !whole
       ? nodeToCreate.nouns[0]
       : nodeToCreate.image
       ? defaultShapes.find((vx) => vx.key === 'rect').path
@@ -278,6 +281,8 @@ async function createAIConversationNode(
     },
     groupId,
     text,
+    // its words stand along the bottom, not over what it shows
+    ...(whole && { textYAlign: 'bottom' }),
   }
 
   const filters = {}

@@ -32,6 +32,35 @@ export function searchWords(query) {
   return [...new Set((said.length ? said : all).map(stem))]
 }
 
+/** "a photo of the lighthouse" without the words that only ask: "lighthouse". */
+export const thingAsked = (query) => String(query ?? '').trim().replace(/^(?:(?:an?|the|some)\s+)?(?:pictures?|photos?|photographs?|images?)\s+of\s+(?:(?:an?|the|some)\s+)?(?=\S)/i, '')
+
+export const MOST_WORDS = 3
+export const MOST_LETTERS = 40
+const CAPITAL = /^\p{Lu}/u
+// Scripts written without spaces: a whole sentence there is one "word". Three words are about six characters.
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー々]/gu
+const MOST_UNSPACED = 6
+const YEAR = /^1[5-9]\d{2}s?$|^20\d{2}s?$/
+/** Numbers: none where nobody typed them; typed, one of two digits or a year ("1920s car"), never a code, a date or a telephone number. */
+const plainNumbers = (words, typed) => {
+  const numbers = words.filter((word) => /\p{N}/u.test(word))
+  return !numbers.length || (typed && numbers.length === 1 && ((numbers[0].match(/\p{N}/gu)).length <= 2 || YEAR.test(numbers[0])))
+}
+/**
+ * Whether these words may be sent to a collection or to Wikipedia: one to three plain words, 40 letters at most, for every search. Never
+ * an address, a code or telephone number, a sentence of somebody's slate, or a name typed as one. typed: a person typed them into a search box, where
+ * one capital after the first word is a place ("Eiffel Tower") and two are a name; where nobody did, one is enough ("Maria Lopez"), and
+ * first names are looked for as well (safety.mjs mayGoOutUnasked).
+ */
+export function mayGoOut(query, { typed = false } = {}) {
+  const said = String(query ?? '').trim()
+  const words = said.split(/\s+/)
+  if (!said || said.length > MOST_LETTERS || foldWords(said).split(' ').length > MOST_WORDS || !/^[\p{L}\p{M}\p{N}'’ -]+$/u.test(said)) return false
+  if (!plainNumbers(foldWords(said).split(' '), typed) || (said.match(UNSPACED)?.length ?? 0) > (typed ? MOST_UNSPACED : 0)) return false
+  return words.slice(1).filter((word) => CAPITAL.test(word)).length <= (typed ? 1 : 0)
+}
+
 /** How much of the search a record's own words (title, maker, labels, kind) say, and its title and labels alone: 0 to 1 each. */
 export function relevance(words, record) {
   const share = (texts) => {

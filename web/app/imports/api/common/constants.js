@@ -497,6 +497,11 @@ const CONSTANTS = {
     offlineDevice: {
       accountGone: 'offlineDevice.accountGone',
     },
+    // a team's switch "Picture and icon search" (server/teams/picture-search.mjs), for its owner and admins
+    pictureSearch: {
+      get: 'pictureSearch.get',
+      set: 'pictureSearch.set',
+    },
     // Request to join a team (server/join-requests): ask, and its owner and admins answer in Manage team
     joinRequests: {
       request: 'joinRequests.request',

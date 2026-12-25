@@ -8,7 +8,7 @@ import { checkCopies } from '../learn/check-copy-meteor.js'
 import { withShownAuthor } from '../common/outside-names-meteor'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { PUBLISHED_ORDER, playingDeck, replacedDecks } from './published-deck.mjs'
-import { openPicturesForDecks, pictureForDeck, svgToPng, searchPictures } from './images'
+import { googlePicturesFirst, openPicturesForDecks, ownPicturesOpen, pictureForDeck, refusePastCopies, searchGoogleThenOwn, searchOwnPictures, svgToPng, searchPictures } from './images'
 import { generateImagesFor } from './stabilityai'
 import { agentPicturesRefusal, refuseAgentPictures } from '../classroom/outside-search-meteor.js'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
@@ -222,24 +222,51 @@ async function picturesFoundToday(slateShareId, userId) {
  * credits) or no image service leaves the style's own art. A picture that arrives late goes to
  * `onLate`. → { direction, found }
  */
-async function deckPictures(direction, { user, slateShareId, earlier = [], timeLimitMs, onLate }) {
+export async function deckPictures(direction, { user, slateShareId, earlier = [], timeLimitMs, onLate, inApp = false }) {
   const carried = carryImages(direction, earlier)
   const room = Math.min(MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY - await picturesFoundToday(slateShareId, user._id))
   const wanted = Math.min(pendingImages(carried), Math.max(0, room))
   if (!wanted || !timeLimitMs) return { direction: carried, found: 0 }
   // a student's deck, and any of a class slate, keeps the style's own art: no picture is searched for or generated from the words there
   if (await agentPicturesRefusal({ userId: user._id, shareId: slateShareId })) return { direction: carried, found: 0 }
+  const searchMs = Math.max(800, Math.round(timeLimitMs * 0.6))
+  // made in the app by a registered person who is no student: from the open collections, which cost nothing. Only a picture that is
+  // generated is a counted action, each its own, so a person with nothing left still has the free ones.
+  const who = { userId: user._id, shareId: slateShareId }
+  const own = inApp && await ownPicturesOpen(who)
+  const free = () => {
+    const estimateMicros = imageEstimateMicros(1, { prices: { search: 0, generate: FIXED_PRICES.imageGeneration } })
+    return resolveDirectionImages(carried, {
+      timeLimitMs,
+      max: wanted,
+      search: (query) => searchOwnPictures({ query, limit: 5, withinMs: searchMs }),
+      copy: (link, item) => copyPicture(link, user._id, item),
+      generate: (prompt) => runAIAction({ feature: 'image-search', kind: 'imageSearch', estimateMicros, userId: user._id }, () => generateImagesFor(user, { prompts: [prompt], width: 768, height: 512, slateShareId })),
+      track: keepActionOpen,
+      onLate,
+    }).catch((error) => {
+      console.warn('Presentation pictures were not found:', error?.reason || error?.message)
+      return { direction: carried, found: 0 }
+    })
+  }
+  // Google's first, for who has them today, while it answers (methods/images.js googlePicturesFirst)
+  if (own && !(await googlePicturesFirst(who))) return free()
   const estimateMicros = imageEstimateMicros(wanted, { prices: { search: FIXED_PRICES.imageSearch, generate: FIXED_PRICES.imageGeneration } })
   return runAIAction({ feature: 'image-search', kind: 'imageSearch', estimateMicros, userId: user._id }, () => resolveDirectionImages(carried, {
     timeLimitMs,
     max: wanted,
     // Google's, unless the operator turned the open collections on for presentations (methods/images.js); time is left for the copying
-    search: (query) => searchPictures({ query, limit: 5, filter: LICENCE_FILTER, strict: true, careful: true, withinMs: Math.max(800, Math.round(timeLimitMs * 0.6)) }),
+    search: (query) => {
+      const given = { query, limit: 5, filter: LICENCE_FILTER, strict: true, careful: true, withinMs: searchMs }
+      return own ? searchGoogleThenOwn(given) : searchPictures(given)
+    },
     copy: (link, item) => copyPicture(link, user._id, item),
     generate: (prompt) => generateImagesFor(user, { prompts: [prompt], width: 768, height: 512, slateShareId }),
     track: keepActionOpen,
     onLate,
   })).catch((error) => {
+    // nothing left for Google's: the free ones cost nothing
+    if (own) return free()
     console.warn('Presentation pictures were not found:', error?.reason || error?.message)
     return { direction: carried, found: 0 }
   })
@@ -962,7 +989,7 @@ const userNameOf = (user) => {
 // may carry the person's `brief`, saves no layout key (the browser's layout of the same slate is
 // measured from another origin, so Present keeps the deck while its notes are the slate's), and,
 // with `persist` false (a preview), is returned without being saved or pictured.
-async function analyzePresentation(args, user, stored, layout, counted, { brief = '', persist = true, keyed = true } = {}) {
+async function analyzePresentation(args, user, stored, layout, counted, { brief = '', persist = true, keyed = true, inApp = false } = {}) {
   const started = Date.now()
   const {
     slate, refinementMessage, slateChanged, showNarrative, hideMenuOnPublish, autoplayOnPublish, isPublic = false,
@@ -1101,6 +1128,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       slateShareId: slate.shareId,
       earlier: latestDeck?.direction ? [latestDeck.direction] : [],
       timeLimitMs: imageTime,
+      inApp,
       onLate: (hit) => {
         late.hits.push(hit)
         if (late.id) keepLatePicture(late.id, hit).catch(() => {})
@@ -1303,7 +1331,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
   if (kept) return kept
   // The AI's request is counted like any other (its estimate worked out from its prompt).
   const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros }, fn)
-  return planFlight(`${user._id}:${args.slate.shareId}`, () => analyzePresentation(args, user, stored, layout, counted), { refining: Boolean(args.refinementMessage) })
+  return planFlight(`${user._id}:${args.slate.shareId}`, () => analyzePresentation(args, user, stored, layout, counted, { inApp: true }), { refining: Boolean(args.refinementMessage) })
 }
 
 // presentations.create (the create_presentation tool, exec and the API): Present's plan, made on
@@ -1314,7 +1342,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
 // deck and saves nothing. `content` (a preview of create_presentation from a topic or outline): the
 // slate that would be drawn, { options, nodes }, planned as it is and never stored (no shareId yet).
 // → { row, empty?, tooMany?, reason? }
-export async function createPresentationFor({ userId, shareId, brief = '', style = null, palette = null, preview = false, content = null }) {
+export async function createPresentationFor({ userId, shareId, brief = '', style = null, palette = null, preview = false, content = null, inApp = false }) {
   const user = userId ? await Meteor.users.findOneAsync(userId) : null
   if (!user) throw new Meteor.Error('sign_in', 'Sign in to present this slate.')
   if (content && !preview) throw new Meteor.Error('invalid-presentation', 'Only a preview plans a slate that is not saved.')
@@ -1338,7 +1366,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
   const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, userId: user._id }, fn)
   // A draft has no address to share a flight on: two previews of different topics at once are two plans, never one
   // answer handed to both.
-  const plan = () => analyzePresentation(args, user, stored, layout, counted, { brief, persist: !preview, keyed: false })
+  const plan = () => analyzePresentation(args, user, stored, layout, counted, { brief, persist: !preview, keyed: false, inApp })
   const made = content ? await plan() : await singleFlight(`${user._id}:${slate.shareId}:create`, plan)
   let row = { _id: made.presentationId, version: made.version, name: made.name, isPublished: false,
     viewpoints: made.viewpoints, direction: made.direction, style: made.style, speakerNotes: made.speakerNotes || [], presentationData: layout, userId: user._id, quality: made.quality ?? null }
@@ -1642,15 +1670,31 @@ async function updateOnce({
   let pictured = null
   if (picture) {
     if (picture.action === 'next') await refuseAgentPictures({ userId: user._id, shareId: existingPresentation.slateShareId, deck: true })
-    const change = () => pictureChange(existingPresentation, picture, {
-      search: (query, page) => (found[`${page} ${query}`] ??= searchPictures({ query, limit: openPicturesForDecks() ? 10 : 5, page, filter: LICENCE_FILTER, strict: true, careful: true })),
+    const who = { userId: user._id, shareId: existingPresentation.slateShareId }
+    const mine = picture.action === 'next' && await ownPicturesOpen(who)
+    const google = mine && await googlePicturesFirst(who)
+    // (found: what an earlier try of this same change was answered, never asked or counted twice)
+    const change = (own) => pictureChange(existingPresentation, picture, {
+      search: (query, page) => (found[`${own} ${page} ${query}`] ??= own ? searchOwnPictures({ query, page, limit: 10 }) : searchPictures({ query, limit: openPicturesForDecks() ? 10 : 5, page, filter: LICENCE_FILTER, strict: true, careful: true })),
       copy: (link, item) => (found[link] ??= copyPicture(link, user._id, item)),
-      ...(!openPicturesForDecks() && { pages: [1, 2], tries: 8 }),
+      ...(!own && !openPicturesForDecks() && { pages: [1, 2], tries: 8 }),
     })
-    // Only another picture is searched for (and counted); drawn art costs nothing.
-    pictured = picture.action === 'next' && !found.counted ? await runAIAction({ feature: 'image-search', kind: 'imageSearch' }, change) : await change()
+    const counted = async () => {
+      if (found.refused) return null
+      if (found.counted) return change(false)
+      const other = await runAIAction({ feature: 'image-search', kind: 'imageSearch' }, () => change(false)).catch((error) => { if (mine) { found.refused = true; return null } throw error })
+      found.counted = !found.refused
+      return other
+    }
+    // Only another picture is searched for (and counted, but for the open collections'); drawn art costs nothing.
+    if (mine && !google) await refusePastCopies(user._id)
+    if (picture.action !== 'next' || (mine && !google)) pictured = await change(mine)
+    else {
+      pictured = await counted()
+      // Google refused or had no other: the free ones
+      if (!pictured && mine) { await refusePastCopies(user._id); pictured = await change(true) }
+    }
     if (!pictured) throw new Meteor.Error('picture-unavailable', picture.action === 'next' ? 'No other picture was found for this step. Try drawn art instead.' : 'That picture is no longer in this presentation.')
-    found.counted = true
     Object.assign(updateFields, pictured)
     // On the presentation alone: a deck of a style its slate no longer wears (or the camera a revert left) stops playing, the
     // steps just composed with the picture play instead. A deck the slate wears stays: the page wears the picture on it.

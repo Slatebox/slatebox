@@ -13,17 +13,18 @@
 //        18 in the title, a label or the picture's short text names a child, and one in hours, days, weeks or months a baby
 //        (safety-ages.mjs); "Little Anna" names one too. No search and no choice brings these back.
 //      - sculpture, and drawings of figures, only for a search that asks for that kind of art (`asked`).
-//      - a picture that must say what it is of: a thing or a place (VOUCH), or people as they are in life (DRESSED).
+//      - a picture that must say what it is of: a thing or a place (VOUCH; for a photograph also TODAY), or people as they are in
+//        life (DRESSED).
 //   3. `careful` (an agent choosing by itself, a picture placed where nobody looked first; off unless the operator turns it
-//      on, choice.mjs carefulPictures): at least one label from the short list that vouches, a title that agrees with it, no label and
+//      on, choice.mjs `agents`): at least one label from the short list that vouches, a title that agrees with it, no label and
 //      no word of a title that is on no list, and nothing anywhere that is held: people, sculpture, religion, myth and more. No
 //      labels, no picture: the Cleveland Museum gives none and Openverse's tags are written by anyone, so neither is asked at all
 //      (sources.mjs `labeled`).
 import { upTo } from '../../imports/api/common/mermaid/text-scan.mjs'
 import * as W from './safety-words.mjs'
-import { FIRST_NAMES } from '../../imports/api/common/chat-intents/pictures.mjs'
+import { FIRST_NAMES, somebody as named } from '../../imports/api/common/chat-intents/pictures.mjs'
 import { ageIn, littleNamed } from './safety-ages.mjs'
-import { foldWords as fold } from './words.mjs'
+import { foldWords as fold, mayGoOut } from './words.mjs'
 
 // The same few texts are read by every list below, so each is folded once.
 const folds = new Map()
@@ -90,7 +91,7 @@ const photograph = test(W.PHOTOGRAPH)
 const pictorial = test(W.PICTORIAL)
 const childWord = test(W.CHILD)
 // "herdboy", "schoolgirls"; and in what anyone wrote on a photograph also "babygirl", "happychildren", "mykids"
-const childInside = /^(?!cow|play|fly|roths)\p{L}+(?:boy|girl|child|children|kid|baby|babies|toddler)s?$/u
+const childInside = /^(?!cow|play|fly|roths|brain)\p{L}+(?:boy|girl|child|children|kid|baby|babies|toddler)s?$/u
 const child = (texts) => {
   const said = texts.map((text) => foldWords(text).replaceAll('mother of pearl', ' '))
   return childWord(said) || said.some((text) => text.split(' ').some((word) => childInside.test(word)))
@@ -160,6 +161,9 @@ const described = test(W.DESCRIBED, W.PLAINLY)
 const person = test('man, woman, men, women, male, female, youth, figure, boy, girl, person, people, human, head, face, hand, arm, leg, foot, feet, back, knee, shoulder, torso, model, christ, nude, dancer, wrestler, athlete, sculptor')
 const likeness = test('portrait, bust, head, coin, medal, mask')
 const vouches = test(W.VOUCH)
+const ofToday = test(W.TODAY)
+const uploaded = test(W.UPLOADED)
+const uploadedTag = /pantyhose|inhose|nylons|stockings|fishnet|miniskirt|highheels|cleavage|bikini|swimsuit|swimwear|legs$|sissy/u
 const dressed = test(W.DRESSED)
 const clothed = test('dress, hat, bonnet, shawl, robe, cloak, kimono, uniform, costume, parasol, umbrella, gown, laundry, washing clothes, lady, portrait')
 const somebody = test('she, her, hers, herself, he wears, he stands, he sits, he lies, his body, they wear')
@@ -187,6 +191,18 @@ const firstPair = whole('adam, eve')
 const heavenly = test('angel, archangel, wind god, deity, god')
 const figure = (title) => /^(?:pair of |group of )?figures?\b/.test(titled(title))
 const blocked = new Set(W.BLOCKED.trim().split(/\s+/))
+/** A picture never shown, by its number. */
+export const heldById = (id) => blocked.has(id)
+// What goes before a name ("dr lopez")
+const STYLED = /^(?:mrs?|ms|miss|mx|dr|prof|professor|sir|madam|coach|senora?|herr|frau|monsieur|madame) \S/
+// Letters that fold to no plain one by themselves ("søren", "łukasz")
+const PLAIN_LETTER = { ø: 'o', ł: 'l', đ: 'd', ð: 'd', ı: 'i' }
+/** Whether these words may be sent where nobody typed them into a search box (words.mjs mayGoOut): no name, in small letters neither.
+ *  Its limit: a surname alone ("lopez") and a first name that is on no list look like any other word. */
+export const mayGoOutUnasked = (query) => {
+  const said = foldWords(query).replace(/[øłđðı]/g, (letter) => PLAIN_LETTER[letter])
+  return mayGoOut(query) && !named(said.split(' ')) && !STYLED.test(said)
+}
 const askedSculpture = test(W.ASKED_SCULPTURE)
 const askedStudy = test(W.ASKED_STUDY)
 
@@ -213,7 +229,7 @@ export const ANY_KIND = Object.freeze({ sculpture: true, study: true })
 const NO_KIND = Object.freeze({ sculpture: false, study: false })
 
 /**
- * Whether a picture may be shown. record: as sources.mjs gives it. careful: an agent is asking, or nobody looks at the
+ * Whether a picture may be shown. record: as sources.mjs gives it. careful: nobody looks at the
  * picture before it is on a slate or in a presentation. asked: the kinds of art a person's search asked for (askedKinds).
  */
 export function mayShow(record, { careful = false, asked = NO_KIND } = {}) {
@@ -226,13 +242,15 @@ export function mayShow(record, { careful = false, asked = NO_KIND } = {}) {
   const carving = sculpture(kinds) || sculptureSaid(shows) || (object(kinds) && titles.some(figure))
 
   // Never.
-  if (blocked.has(record.id)) return false
+  if (heldById(record.id)) return false
   if (refused(said) || hidden(said) || bareTitles.has(titled(record.title)) || bareTitles.has(foldWords(record.title))) return false
   if (about.length && (refused(about) || described(about))) return false
   if (labels.some((label) => firstPair(label))) return false
   // tags are often words run together, so these are looked for inside them
   const tags = (record.tags || []).map((tag) => foldWords(tag).replaceAll(' ', ''))
   if (tags.some((tag) => undressTag.test(tag))) return false
+  // a photograph anyone uploaded: one with no tags says too little (tried live: "Pizza?", of somebody's legs), and so may its uploader's name
+  if (record.tags && (!tags.length || uploaded([...titles, ...record.tags, record.by].filter(Boolean)) || [...tags, foldWords(record.by).replaceAll(' ', '')].some((tag) => uploadedTag.test(tag)))) return false
   const ofSomebody = { portrait: portrait([...titles, ...labels]), names: FIRST_NAMES }
   const ages = shows.map((text) => ageIn(text, ofSomebody))
   if (ages.includes('baby')) return false
@@ -268,7 +286,7 @@ export function mayShow(record, { careful = false, asked = NO_KIND } = {}) {
 
   // What the picture says it is of: its labels first, else its title.
   const things = labels.map(bare).filter((label) => vouchLabel(label))
-  const says = things.length > 0 || vouches(titles)
+  const says = things.length > 0 || vouches(titles) || (!careful && photograph(kinds) && ofToday(titles))
   const people = dressed([...titles, ...labels])
   if (!labels.length && pictorial(kinds) && figured.has(titled(record.title))) return false
   if (grave(said) && (!says || photograph(kinds))) return false
@@ -309,4 +327,33 @@ export function mayShow(record, { careful = false, asked = NO_KIND } = {}) {
     && !(photograph(kinds) && grounds([...titles, ...labels]))
     && !grave(said) && !prone(said)
     && !held(said.map(kept)) && !heldAbout(about.map(kept)) && !somebody(about) && !hidden(about) && !undressAbout(about)
+}
+
+const topic = test(W.TOPICS)
+const place = test(W.TOPIC_PLACES)
+const someone = /^(?:an? |the )?(?:\w+ )?(?:person|people|human|humans|man|men|woman|women|boy|girl|child|children|individual|someone|ethnic|group of people|member)\b/i
+const somebodyIn = test('man, men, woman, women, boy, girl, person, lady, ladies, couple, crowd, portrait of')
+const fineTopics = phrases(W.TOPICS_FINE)
+const notTheThing = test(W.NOT_THE_THING)
+const fromOrbit = test(W.FROM_ORBIT)
+const peopleElsewhere = test(W.PEOPLE_ELSEWHERE)
+// What Commons files a picture under that says nothing of what it shows.
+const FILED = /^(?:taken with|flickr|files? |images? (?:from|with|by|uploaded)|photograph(?:s|ed)? by|uploaded|pd[ -]|pd$|cc-|gfdl|license|self-published|quality image|featured|valued|media |items? with|artworks? with|author died|template|information field|items|retouched|large images|public domain|all |copy to|files$|vrts|.{0,40}missing sdc|.{0,30}\bimages? by\b)/i
+
+/** Whether an article is about something no picture is taken for (articles.mjs): its title, description and categories. */
+export function heldTopic({ title, description, categories = [] }) {
+  const texts = [title, description, ...categories].map((text) => without(text, fineTopics))
+  return refused(texts) || hidden(texts) || grave(texts) || topic(texts) || someone.test(description) || place([title, description])
+}
+
+/** Why an article's picture is not placed where nobody looks first, or null: people, a child, undress, a part or a sign of the thing, or a
+ *  subject no picture is taken for, by what the picture says of itself, whatever its article is about. */
+export function heldPicture({ name, about = '', categories = [] }) {
+  const file = foldWords(name).split(' ').filter((word) => word !== 'portrait')
+  const said = [file.join(' '), ...categories.filter((category) => !FILED.test(category)).map((category) => category.replace(/\bportraits? of\b/i, ' '))]
+  if (topic([...said, about].map((text) => without(text, fineTopics)))) return 'held'
+  if (refused([...said, about]) || hidden([...said, about]) || grave([...said, about]) || described([about])) return 'held'
+  if (held(said) || uploaded(said) || child([...said, about]) || somebodyIn([about]) || peopleElsewhere([...said, about])) return 'people'
+  if (notTheThing(said) || fromOrbit([about])) return 'not the thing'
+  return null
 }

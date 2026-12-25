@@ -9,6 +9,7 @@
 // stored row never leaves (include=full returns the engine's document, without visibility
 // flags, access keys or comment markers).
 import { backgroundOf, readSlate as readCanvas, toSlateDocument } from 'slateboxjs/operations'
+import { withoutPictureCredits } from '../imports/api/common/picture-credit.mjs'
 import { slatePreview } from '../imports/api/common/slate-preview.mjs'
 import { canvasStarters } from '../imports/api/common/native-canvas-conversation.mjs'
 import { workshopStarters } from '../imports/api/common/workshop-starters.mjs'
@@ -151,7 +152,10 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
     // The slate as it was before its first style (options.styleOriginal) is the author's to go back
     // to in the browser, never read: it may hold notes deleted since, and is a second copy of each note.
     // The words it was made from are for its owner and whoever may edit it (brief is null for anyone else).
-    const slate = slateForReader(withoutStyleOriginal(stored), { isOwner: access.isOwner === true, canEdit: access.canEdit === true })
+    const whole = slateForReader(withoutStyleOriginal(stored), { isOwner: access.isOwner === true, canEdit: access.canEdit === true })
+    // Nor are the pictures' credits one of its notes (they stay in `document`, a copy of the slate, and in every export).
+    const slate = withoutPictureCredits(whole)
+    const credited = slate !== whole
     const { selection, wantComments } = selectionFrom(input)
     const workshop = isWorkshop(slate)
     // A workshop's lanes and cards are drawn as notes beside the slate's own; read them where
@@ -185,7 +189,8 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
       brief: slate.options?.creationBrief || null,
       background: backgroundOf(slate.options?.containerStyle),
       ...(solids() && { space3d: space3dOf(slate) }),
-      bounds: canvas.bounds,
+      // (what is drawn there still takes room)
+      bounds: credited ? readCanvas(workshop ? slatePreview(whole) : whole, selection).bounds : canvas.bounds,
       nodeCount: canvas.nodeCount,
       nodes,
       connections: canvas.connections,
@@ -219,7 +224,7 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
         return { ...boardSummary(board), origin: board.origin, ...read, revision: board.revision ?? 0 }
       })
     }
-    if (input.include === 'full') body.document = toSlateDocument(slate)
+    if (input.include === 'full') body.document = toSlateDocument(whole)
     return body
   }
 }

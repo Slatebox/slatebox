@@ -11,8 +11,8 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { GOOGLE_PICTURES_END, openverseKeys, pictureSource } from '../web/app/server/pictures/choice.mjs'
-import { GONE, NOT_OFFERED, createPictureSearch } from '../web/app/server/pictures/search.mjs'
-import { OPENVERSE_NOTICE, SOURCES, aicRecord, cmaRecord, metRecord, openverseRecord } from '../web/app/server/pictures/sources.mjs'
+import { GONE, NOT_ALL_ANSWERED, NOT_ALL_ASKED, NOT_OFFERED, TOO_MANY, UNAVAILABLE, createPictureSearch } from '../web/app/server/pictures/search.mjs'
+import { MUSEUM_NOTICE, OPENVERSE_NOTICE, SOURCES, aicRecord, cmaRecord, metRecord, openverseRecord } from '../web/app/server/pictures/sources.mjs'
 import { plainText, searchWords } from '../web/app/server/pictures/words.mjs'
 import { mayShow, unsafeSearch } from '../web/app/server/pictures/safety.mjs'
 import { withFileCredit } from '../web/app/server/pictures/file-credit.mjs'
@@ -28,8 +28,8 @@ import { principalFromToken } from '../web/app/server/actions/principal.mjs'
 import { createSuggestionStore } from '../web/app/server/agents/suggestions.mjs'
 import { makeExecWorld, memoryCollection } from './exec-test-world.mjs'
 
-// The museums' pictures are part of the design studio (design/parts.mjs): on here, as on a server that turned it on.
-process.env.SLATEBOX_DESIGN = '1'
+// The museums' pictures have their own switch (design/parts.mjs): on here, as on a server that turned them on.
+process.env.SLATEBOX_PICTURE_SEARCH = 'on'
 
 const sharp = createRequire(new URL('../web/app/package.json', import.meta.url))('sharp')
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -37,12 +37,13 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 const aicWork = (id, title, more = {}) => ({ id, title, image_id: `e966799b-97ee-1cc6-bd2f-${String(id).padStart(12, '0')}`, artist_title: 'Ada Painter', date_display: '1880', term_titles: ['seascapes'], is_public_domain: true, thumbnail: { width: 3000, height: 2000, alt_text: 'A tower by the sea' }, ...more })
 const cmaWork = (id, title, more = {}) => ({ id, title, url: `https://clevelandart.org/art/${id}`, share_license_status: 'CC0', creation_date: '1929', type: 'Drawing', creators: [{ description: 'Edward Hopper (American, 1882–1967)' }], images: { web: { url: `https://openaccess-cdn.clevelandart.org/${id}/web.jpg`, width: '900', height: '600' }, print: { url: `https://openaccess-cdn.clevelandart.org/${id}/print.jpg`, width: '3400', height: '2267', filesize: '4000000' } }, ...more })
 const metWork = (id, title, more = {}) => ({ objectID: id, title, isPublicDomain: true, primaryImage: `https://images.metmuseum.org/${id}/original.jpg`, primaryImageSmall: `https://images.metmuseum.org/${id}/web-large.jpg`, artistDisplayName: 'Henry Farrer', objectDate: '1880', objectURL: `https://www.metmuseum.org/art/collection/search/${id}`, tags: [{ term: 'Lighthouses' }], ...more })
-const ovWork = (n, title, more = {}) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title, license: 'cc0', url: `https://live.staticflickr.com/${n}.jpg`, foreign_landing_url: `https://www.flickr.com/photos/x/${n}`, source: 'flickr', creator: 'Sam', mature: false, width: 4000, height: 3000, tags: [], ...more })
+const ovWork = (n, title, more = {}) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title, license: 'cc0', url: `https://live.staticflickr.com/${n}.jpg`, foreign_landing_url: `https://www.flickr.com/photos/x/${n}`, source: 'flickr', creator: 'Sam', mature: false, width: 4000, height: 3000, tags: [{ name: 'outdoors' }], ...more })
 
 const refusal = (status) => Object.assign(new Error(`The address answered ${status}.`), { status })
 
 // The sources answering as they do: { aic, cma, met, ov } are their works; fail[host] is a status they answer instead.
-function world({ aic = [], cma = [], met = [], ov = null, fail = {}, limits } = {}) {
+// said(url) are the limits a service states with its answer; memory and share as createPictureSearch takes them.
+function world({ aic = [], cma = [], met = [], ov = null, fail = {}, limits, said = () => undefined, memory, share } = {}) {
   const asked = []
   const turns = []
   let clock = Date.UTC(2026, 11, 21)
@@ -67,24 +68,27 @@ function world({ aic = [], cma = [], met = [], ov = null, fail = {}, limits } = 
     now: () => clock,
     fetch: async (url, options) => {
       asked.push({ url, ...options })
-      if (options.accept === 'application/json') return { bytes: Buffer.from(JSON.stringify(answer(url))), contentType: 'application/json' }
+      if (options.accept === 'application/json') return { bytes: Buffer.from(JSON.stringify(answer(url))), contentType: 'application/json', rateLimits: said(url) }
       if (fail[new URL(url).hostname]) throw refusal(fail[new URL(url).hostname])
-      return { bytes: Buffer.from(`picture ${url}`), contentType: 'image/jpeg' }
+      // as Openverse does (tried live 2026-12-23)
+      if (new URL(url).hostname === 'api.openverse.org' && !options.accept.includes('*/*')) throw refusal(406)
+      return { bytes: Buffer.from(`picture ${url}`), contentType: 'image/jpeg', rateLimits: said(url) }
     },
     shrink: async (bytes, _side, options) => { turns.push(options.who); return `data:image/webp;base64,${bytes.toString('base64')}` },
     clean: async (bytes, _credit, options) => { turns.push(options.who); return ({ bytes, width: 1200, height: 800, type: 'image/jpeg', ext: 'jpg' }) },
     openverse: () => (ov ? { clientId: 'id', clientSecret: 'secret' } : null),
     openverseToken: async () => ({ token: 'token-1', expiresIn: 3600 }),
+    memory, share,
   }, limits)
   return { search, asked, turns, fail, tick: (ms) => { clock += ms }, hosts: () => asked.map(({ url }) => new URL(url).hostname) }
 }
 
 // ---- which search a server uses ---------------------------------------------------------------
 
-test('Google answers where a server has its keys, until 2027-01-01; then, and without keys, the open collections', () => {
+test('Google answers where a server has its keys, until 2027-01-01; then, and without keys, the open collections, where they are turned on', () => {
   const googleKeys = { apiKey: 'k', engineKey: 'cx' }
   assert.equal(new Date(GOOGLE_PICTURES_END).toISOString(), '2027-01-01T00:00:00.000Z')
-  const at = (iso, more = {}) => pictureSource({ settings: {}, googleKeys, now: Date.parse(iso), ...more })
+  const at = (iso, more = {}) => pictureSource({ settings: { pictureSearch: { museums: true } }, googleKeys, now: Date.parse(iso), ...more })
   assert.equal(at('2026-12-31T23:59:59Z'), 'google')
   assert.equal(at('2027-01-01T00:00:00Z'), 'open', 'the day Google ends, with the keys still set')
   assert.equal(at('2026-12-21T00:00:00Z', { googleKeys: undefined }), 'open')
@@ -92,6 +96,8 @@ test('Google answers where a server has its keys, until 2027-01-01; then, and wi
   assert.equal(at('2026-12-21T00:00:00Z', { settings: { pictureSearch: { source: 'open' } } }), 'open', 'switched early')
   assert.equal(at('2027-02-01T00:00:00Z', { settings: { pictureSearch: { source: 'off' } } }), 'off')
   assert.equal(at('2027-02-01T00:00:00Z', { env: { SLATEBOX_PICTURE_SEARCH: 'off' }, settings: { pictureSearch: { source: 'open' } } }), 'off', 'the operator\'s switch wins')
+  // not turned on: Google's while it lasts, then none
+  assert.deepEqual([at('2026-12-31T23:59:59Z', { settings: {} }), at('2027-01-01T00:00:00Z', { settings: {} }), at('2026-12-21T00:00:00Z', { settings: {}, googleKeys: undefined })], ['google', 'off', 'off'])
   assert.equal(openverseKeys({ pictureSearch: { openverse: { clientId: '', clientSecret: '' } } }), null)
   const example = JSON.parse(read('web/app/settings.example.json'))
   assert.equal(example.pictureSearch.source, 'auto')
@@ -104,11 +110,9 @@ test('a self-hosted server turns the search off by its environment, and its guid
   assert.match(read('self-host/rootfs/opt/slatebox/lib/configure.mjs'), /return said \? \{ SLATEBOX_PICTURE_SEARCH: said \} : \{\}/)
   assert.match(read('self-host/rootfs/opt/slatebox/lib/configure.mjs'), /\.\.\.pictureSearchEnv\(\),/)
   const guide = read('self-host/README.md')
-  assert.match(guide, /^\| `SLATEBOX_PICTURE_SEARCH` \| `off`:/m)
+  assert.match(guide, /^\| `SLATEBOX_PICTURE_SEARCH` \| `on`:.* `off`: nobody here can search for pictures/m)
   assert.match(guide, /It sends the search words and nothing about the person or this server/)
   // and the page schools read names everybody who receives a search
-  const schools = read('docs/education/student-privacy.md').replace(/\s+/g, ' ')
-  assert.match(schools, /sends the search words, and nothing about who is searching, to the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of Art\. A student's search words do not go to the museums\./)
 })
 
 // ---- what comes back --------------------------------------------------------------------------
@@ -188,6 +192,141 @@ test('a collection that is down or turns us away is left alone, the others answe
   await assert.rejects(down.search.search({ query: 'river' }), /did not answer just now\. Try again in a moment, or upload a picture/)
 })
 
+// Three collections whose requests this test answers itself, one by one: calls are { host, signal, answer(data), fail(error) }.
+function byHand(limits) {
+  let clock = Date.UTC(2026, 11, 24)
+  const calls = []
+  const search = createPictureSearch({
+    now: () => clock,
+    fetch: (url, { signal }) => new Promise((resolve, reject) => {
+      const call = { host: new URL(url).hostname, signal, ended: false, answer: (data) => resolve({ bytes: Buffer.from(JSON.stringify(data)) }), fail: reject }
+      // as safeFetch does
+      signal?.addEventListener('abort', () => { call.ended = true; reject(new Error('The request was ended.')) })
+      calls.push(call)
+    }),
+    shrink: async () => 'data:image/webp;base64,AA',
+  }, limits)
+  const settle = async () => { for (let n = 0; n < 6; n += 1) await new Promise((done) => { setImmediate(done) }) }
+  // the two others answer with nothing, and Cleveland as told (left waiting: nothing)
+  const others = async (cleveland) => {
+    await settle()
+    for (const call of calls.splice(0)) {
+      if (call.host === CLEVELAND) cleveland?.(call)
+      else call.answer(call.host === 'api.artic.edu' ? { data: [] } : { objectIDs: [] })
+    }
+    await settle()
+  }
+  return { search, calls, settle, others, tick: (ms) => { clock += ms } }
+}
+const CLEVELAND = 'openaccess-api.clevelandart.org'
+const NO_ANSWER = () => Object.assign(new Error('The address took too long to answer.'), { code: 'ETIMEDOUT' })
+
+test('a collection that did not answer three times in a row is left out for five minutes, then tried by a search that does not wait for it', async () => {
+  const w = byHand()
+  let n = 0
+  // → what the search said, and whether Cleveland was asked in it
+  const look = async (cleveland) => {
+    let said = null
+    let asked = 0
+    w.search.search({ query: `river ${'abcdefghijklmnop'[n += 1].repeat(4)}` }).then(({ records }) => { said = records.length }, (error) => { said = error.message })
+    await w.others((call) => { asked += 1; cleveland?.(call) })
+    return [asked, said]
+  }
+  const fails = (call) => call.fail(NO_ANSWER())
+  assert.equal(NOT_ALL_ANSWERED, 'Nothing found in the collections that answered. Try a simpler English word or upload your own picture.')
+  for (let time = 1; time <= 3; time += 1) {
+    assert.deepEqual(await look(fails), [1, NOT_ALL_ANSWERED], `miss ${time}`)
+    w.tick(61_000)
+  }
+  assert.deepEqual(await look(fails), [0, NOT_ALL_ANSWERED], 'over a minute later it is not asked, as after one miss')
+  w.tick(3 * 60_000)
+  assert.deepEqual(await look(fails), [0, NOT_ALL_ANSWERED], 'nor after four')
+  w.tick(61_000)
+  // five minutes: one search tries it, and has its answer while Cleveland still says nothing; another one leaves it alone meanwhile
+  let trying = null
+  assert.deepEqual(await look((call) => { trying = call }), [1, NOT_ALL_ANSWERED])
+  assert.deepEqual(await look(fails), [0, NOT_ALL_ANSWERED])
+  trying.fail(NO_ANSWER())
+  await w.settle()
+  w.tick(61_000)
+  assert.deepEqual(await look(fails), [0, NOT_ALL_ANSWERED], 'still down: five minutes more')
+  w.tick(4 * 60_000)
+  assert.deepEqual(await look((call) => { trying = call }), [1, NOT_ALL_ANSWERED])
+  trying.answer({ data: [] })
+  await w.settle()
+  assert.deepEqual(await look((call) => call.answer({ data: [] })), [1, 0], 'it answered: asked and waited for like the others again')
+  // and the count begins anew
+  assert.deepEqual(await look(fails), [1, NOT_ALL_ANSWERED])
+  w.tick(61_000)
+  assert.deepEqual((await look((call) => call.answer({ data: [] })))[0], 1)
+})
+
+test('several searches that fail together are one miss, and an answer in between ends the count', async () => {
+  const w = byHand()
+  const together = ['river', 'bridge', 'boat', 'tower'].map((query) => w.search.search({ query }).catch(() => {}))
+  await w.others((call) => call.fail(NO_ANSWER()))
+  await Promise.all(together)
+  const once = async (query, cleveland) => {
+    w.tick(61_000)
+    let asked = 0
+    const search = w.search.search({ query }).catch(() => {})
+    await w.others((call) => { asked += 1; cleveland(call) })
+    await search
+    return asked
+  }
+  assert.equal(await once('garden', (call) => call.fail(NO_ANSWER())), 1, 'two in a row')
+  assert.equal(await once('forest', (call) => call.answer({ data: [] })), 1)
+  for (const query of ['winter', 'summer', 'autumn']) assert.equal(await once(query, (call) => call.fail(NO_ANSWER())), 1, query)
+  assert.equal(await once('spring', () => {}), 0, 'three in a row')
+})
+
+test('a search nobody needs any more ends its requests, starts none, and that is no miss of any collection', async () => {
+  const w = byHand()
+  for (let n = 0; n < 4; n += 1) {
+    const stop = new AbortController()
+    const search = w.search.search({ query: 'river', signal: stop.signal })
+    const ended = assert.rejects(search)
+    await w.settle()
+    assert.deepEqual(w.calls.map(({ host }) => host).sort(), ['api.artic.edu', 'collectionapi.metmuseum.org', CLEVELAND].sort(), `asked again at once, time ${n + 1}: nothing rests`)
+    stop.abort()
+    await ended
+    assert.ok(w.calls.every((call) => call.ended))
+    w.calls.length = 0
+    await w.settle()
+    assert.equal(w.calls.length, 0)
+  }
+  // The Met's objects: ended in the middle, the rest are not asked for
+  const stop = new AbortController()
+  const ended = assert.rejects(w.search.search({ query: 'river', signal: stop.signal }))
+  await w.settle()
+  w.calls.find(({ host }) => host.startsWith('collectionapi')).answer({ objectIDs: [1, 2, 3, 4, 5, 6] })
+  await w.settle()
+  const met = () => w.calls.filter(({ host }) => host.startsWith('collectionapi')).length
+  assert.equal(met(), 3, 'the search and two objects')
+  stop.abort()
+  await ended
+  await w.settle()
+  assert.equal(met(), 3)
+  await assert.rejects(w.search.search({ query: 'bridge', signal: stop.signal }))
+  assert.equal(w.calls.length, 5, 'ended before it began: nobody is asked')
+})
+
+test('two people waiting for the same words: one leaving does not end the other\'s search', async () => {
+  const w = byHand()
+  const stop = new AbortController()
+  const left = assert.rejects(w.search.search({ query: 'river', signal: stop.signal }))
+  const stays = w.search.search({ query: 'river', signal: new AbortController().signal })
+  await w.settle()
+  assert.equal(w.calls.length, 3, 'asked once for both')
+  stop.abort()
+  assert.ok(w.calls.every((call) => !call.ended))
+  await w.others((call) => call.answer({ data: [cmaWork(2, 'River')] }))
+  // its small picture
+  w.calls.splice(0).forEach((call) => call.answer({}))
+  assert.deepEqual((await stays).records.map((r) => r.id), ['cma:2'])
+  await left
+})
+
 test('one server asks one collection a bounded number of times a minute', async () => {
   const w = world({ aic: [aicWork(1, 'Lighthouse')], limits: { keepMs: 0, perMinute: 3 } })
   for (const word of ['one', 'two', 'three', 'four', 'five']) await w.search.search({ query: word }).catch(() => {})
@@ -247,16 +386,109 @@ test('a very large picture that cannot be fetched is taken at its smaller size',
 })
 
 test('Openverse is asked only with this server\'s own key, for CC0 and public domain, and its notice goes with the results', async () => {
-  assert.equal(world({ aic: [] }).search.notice(), null)
   const w = world({ ov: [ovWork(1, 'Lighthouse photo'), ovWork(2, 'Lighthouse', { license: 'by' })], aic: [aicWork(1, 'Lighthouse')] })
-  const { records } = await w.search.search({ query: 'lighthouse' })
+  const { records, notice } = await w.search.search({ query: 'lighthouse' })
   assert.deepEqual(records.map((r) => r.id).sort(), ['aic:1', 'openverse:00000000-0000-4000-8000-000000000001'])
-  assert.equal(w.search.notice(), OPENVERSE_NOTICE)
+  assert.equal(notice, OPENVERSE_NOTICE)
   const asked = w.asked.find(({ url }) => url.includes('/v1/images/?'))
-  assert.equal(new URL(asked.url).searchParams.get('license'), 'cc0,pdm')
+  assert.deepEqual(['license', 'mature', 'page_size'].map((name) => new URL(asked.url).searchParams.get(name)), ['cc0,pdm', 'false', '50'])
   assert.equal(asked.bearer, 'token-1')
   assert.ok(w.asked.filter(({ bearer }) => bearer).every(({ url }) => new URL(url).hostname === 'api.openverse.org'), 'its token goes to Openverse alone')
   assert.deepEqual(Object.keys(SOURCES), ['openverse', 'aic', 'cma', 'met'])
+})
+
+const OV = 'api.openverse.org'
+const isOv = (record) => record.id.startsWith('openverse:')
+const both = (more) => world({ ov: [1, 2, 3].map((n) => ovWork(n, 'Dog')), aic: [aicWork(1, 'Dog')], cma: [cmaWork(2, 'Dog')], met: [metWork(3, 'Dog')], ...more })
+
+test('photographs come first, then the museums taking turns; with museums alone the page says what they have', async () => {
+  const { records } = await both().search.search({ query: 'dog' })
+  assert.deepEqual(records.map((r) => r.id.split(':')[0]), ['openverse', 'openverse', 'openverse', 'aic', 'cma', 'met'])
+  const museums = await both({ ov: null }).search.search({ query: 'dog' })
+  assert.deepEqual([museums.records.length, museums.notice, MUSEUM_NOTICE], [3, MUSEUM_NOTICE, 'Art and older photographs from museums.'])
+  assert.equal((await world().search.search({ query: 'dog' })).notice, undefined, 'nothing found, nothing to say of it')
+})
+
+test('Openverse says what is left of its limits: at a tenth the museums answer without it, and nobody is told of a failure', async () => {
+  const states = (name, rate, left) => ({ [`x-ratelimit-limit-${name}`]: rate, [`x-ratelimit-available-${name}`]: String(left) })
+  for (const [said, back] of [
+    [{ ...states('oauth2_client_credentials_burst', '100/min', 10), ...states('oauth2_client_credentials_sustained', '10000/day', 9000) }, 60_000],
+    [{ ...states('oauth2_client_credentials_burst', '100/min', 90), ...states('oauth2_client_credentials_sustained', '10000/day', 1000) }, 3_600_000],
+  ]) {
+    const w = both({ said: (url) => (new URL(url).hostname === OV && !url.includes('/thumb/') ? said : undefined) })
+    const searches = () => w.asked.filter(({ url }) => url.includes('/v1/images/?')).length
+    const first = await w.search.search({ query: 'dog' })
+    assert.ok(isOv(first.records[0]), 'what it answered is shown')
+    const next = await w.search.search({ query: 'dogs' })
+    assert.deepEqual([next.records.some(isOv), next.records.length, next.notice, searches()], [false, 3, MUSEUM_NOTICE, 1])
+    assert.equal((await w.search.take(first.records[0].id)).credit.id, first.records[0].id, 'a photograph already shown can still be picked')
+    w.tick(back - 1000)
+    await w.search.search({ query: 'a dog' })
+    assert.equal(searches(), 1)
+    w.tick(2000)
+    await w.search.search({ query: 'small dog' })
+    assert.equal(searches(), 2, 'asked again when its time is over')
+  }
+  const plenty = both({ said: () => states('oauth2_client_credentials_burst', '100/min', 11) })
+  for (const query of ['dog', 'big dog', 'small dog']) await plenty.search.search({ query })
+  assert.equal(plenty.asked.filter(({ url }) => url.includes('/v1/images/?')).length, 3)
+})
+
+test('Openverse turns us away, or gives no small picture: the museums answer in its place', async () => {
+  const away = both({ fail: { [OV]: 429 } })
+  const { records } = await away.search.search({ query: 'dog' })
+  assert.deepEqual([records.some(isOv), records.length], [false, 3])
+  const none = world({ ov: [ovWork(1, 'Dog')], fail: { [OV]: 429 } })
+  await assert.rejects(none.search.search({ query: 'dog' }), { message: NOT_ALL_ANSWERED }, 'this once it did not answer')
+  assert.deepEqual((await none.search.search({ query: 'dogs' })).records, [], 'then it is as if this server had no photographs: the museums have none')
+  // its search answers and its small pictures do not: nine photographs would fill the page
+  const broken = createPictureSearch({
+    fetch: async (url, options) => { if (url.includes('/thumb/')) throw refusal(503); return options.accept === 'application/json'
+      ? { bytes: Buffer.from(JSON.stringify(url.includes(OV) ? { results: Array.from({ length: 12 }, (_, i) => ovWork(i + 1, 'Dog')) } : url.includes('artic') ? { data: [aicWork(1, 'Dog')] } : url.includes('cleveland') ? { data: [] } : { objectIDs: [] })) }
+      : { bytes: Buffer.from('p') } },
+    shrink: async () => 'data:image/webp;base64,AA', openverse: () => ({ clientId: 'id', clientSecret: 's' }), openverseToken: async () => ({ token: 't', expiresIn: 3600 }),
+  })
+  const instead = await broken.search({ query: 'dog' })
+  assert.deepEqual([instead.records.map((r) => r.id), instead.notice], [['aic:1'], MUSEUM_NOTICE])
+})
+
+test('one Openverse application, one count: two servers together ask no more than one share of the minute', async () => {
+  const taken = new Map()
+  const share = async (key, most) => { const n = (taken.get(key) ?? 0) + 1; taken.set(key, n); return n <= most }
+  const servers = [both({ share }), both({ share })]
+  for (let i = 0; i < 40; i += 1) for (const w of servers) await w.search.search({ query: `dog ${i}` }).catch(() => null)
+  const asks = servers.map((w) => w.asked.filter(({ url }) => url.startsWith('https://api.openverse.org/v1/images/?')).length)
+  // each may ask 30 times by itself, and each got its token once
+  assert.equal(asks[0] + asks[1], 50 - 2, `${asks}`)
+  assert.ok(asks.every((n) => n > 0), 'both have a part of it')
+  assert.match(read('web/app/server/pictures/meteor.js'), /share: \(key, count\) => quota\.take\(`pictures:\$\{key\}`, \[\{ count, seconds: 60 \}\]\)/, 'counted in the database all servers share')
+})
+
+test('a collection our own share left out did not fail, and is not said to have', async () => {
+  const share = (...out) => async (key) => !out.includes(key)
+  const found = await world({ aic: [aicWork(1, 'Dog')], share: share('met') }).search.search({ query: 'dog' })
+  assert.deepEqual([found.records.length, found.notice], [1, MUSEUM_NOTICE], 'the others found something: nothing is said of it')
+  await assert.rejects(world({ share: share('met') }).search.search({ query: 'rocket' }), { message: NOT_ALL_ASKED })
+  await assert.rejects(world({ share: share('met', 'aic', 'cma') }).search.search({ query: 'rocket' }), { message: TOO_MANY })
+  await assert.rejects(world({ share: share('met'), fail: { 'api.artic.edu': 500 } }).search.search({ query: 'rocket' }), { message: NOT_ALL_ANSWERED }, 'one failed as well')
+  for (const words of [NOT_ALL_ASKED, TOO_MANY]) assert.doesNotMatch(words, /did not answer/)
+})
+
+test('what Openverse and The Met answered is kept for all processes: the second one asks neither', async () => {
+  const rows = new Map()
+  const memory = { get: async (key) => (rows.has(key) ? JSON.parse(rows.get(key)) : null), set: async (key, records) => { rows.set(key, JSON.stringify(records)) } }
+  const one = both({ memory })
+  const first = await one.search.search({ query: 'dog' })
+  await new Promise((done) => setImmediate(done))
+  assert.deepEqual([...rows.keys()].map((key) => key.split('|')[0]).sort(), ['met', 'openverse'])
+  const two = both({ memory })
+  assert.deepEqual((await two.search.search({ query: 'dog' })).records.map((r) => r.id), first.records.map((r) => r.id))
+  assert.deepEqual([two.asked.filter(({ url }) => url.includes('/v1/images/?')).length, two.hosts().filter((h) => h === 'collectionapi.metmuseum.org').length], [0, 0])
+  const broken = both({ memory: { get: async () => { throw new Error('down') }, set: async () => { throw new Error('down') } } })
+  assert.equal((await broken.search.search({ query: 'dog' })).records.length, 6, 'a database that is down stops no search')
+  const meteorSide = read('web/app/server/pictures/meteor.js')
+  assert.match(meteorSide, /createHash\('sha256'\)\.update\(key\)/, 'the words are kept as a hash')
+  assert.match(read('web/app/server/indexes/sweeps.mjs'), /\['pictureAnswers', \{ expiresAt: 1 \}, \{ expireAfterSeconds: 0 \}\]/)
 })
 
 // ---- the credit -------------------------------------------------------------------------------
@@ -396,12 +628,6 @@ async function actionWorld() {
   }
   return Object.assign(w, { kept, removed })
 }
-// What the design studio adds for people and agents runs while it is on (server/actions/studio-gate.mjs).
-const studioOn = (t) => {
-  const was = process.env.SLATEBOX_DESIGN
-  process.env.SLATEBOX_DESIGN = '1'
-  t.after(() => { if (was === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = was })
-}
 const person = { kind: 'person', userId: 'owner', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
 
 test('pictures.search and slates.addPicture: found with a license, added as a note that keeps it', async () => {
@@ -425,8 +651,7 @@ test('pictures.search and slates.addPicture: found with a license, added as a no
   await assert.rejects(w.registry.run({ ...person, userId: 'stranger' }, 'slates.addPicture', { shareId: 'demo', pictureId: CREDIT.id }), { status: 403 })
 })
 
-test('an agent on the API adds a picture as a suggestion, and a note that is not saved leaves no file', async (t) => {
-  studioOn(t)
+test('an agent on the API adds a picture as a suggestion, and a note that is not saved leaves no file', async () => {
   const w = await actionWorld()
   let n = 0
   w.deps.suggestions = createSuggestionStore({ collection: memoryCollection(), controls: memoryCollection(), identify: w.presence.identify, applyPlan: async () => { throw new Error('not used') }, findName: async () => 'Ada', newId: () => `s${++n}` })

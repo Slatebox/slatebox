@@ -16,15 +16,18 @@ import extractImagePalette from '../common/imagePalette.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { groundDrawn } from '../common/svg-ground.mjs'
 import { searchImagesForNote, PictureSearchRefused } from './note-image-search.mjs'
-import { chargeFixed, fixedUseOpen, runAIAction } from '../metering/context.mjs'
+import { chargeMade, fixedUseOpen, runAIAction } from '../metering/context.mjs'
 import { FIXED_PRICES } from '../metering/prices.mjs'
 import { auxCredential } from './ai/ai-settings'
 import { redactText } from '../exec/redact.mjs'
+import { UNASKED_CLASS_WORDS, UNASKED_UNSURE_WORDS } from '../classroom/outside-search.mjs'
 import { agentPicturesRefusal, pictureSearchRefusal, refuseAgentPictures, refusePictureSearch } from '../classroom/outside-search-meteor.js'
-import { museumPicturesHere } from '../../imports/api/common/design/parts.mjs'
-import { GOOGLE_PICTURES_END, carefulPictures, pictureSource } from '../pictures/choice.mjs'
-import { unsafeSearch } from '../pictures/safety.mjs'
-import { keepPicture, openPictures } from '../pictures/meteor.js'
+import { isStudentAnywhere } from '../../imports/api/common/classroom.mjs'
+import { GOOGLE_PICTURES_END, openverseKeys, pictureSource, pictureSwitches } from '../pictures/choice.mjs'
+import { mayGoOutUnasked, unsafeSearch } from '../pictures/safety.mjs'
+import { foldWords, searchWords, stem } from '../pictures/words.mjs'
+import { copiesLeft, keepPicture, openPictures } from '../pictures/meteor.js'
+import { ANSWERED, firstWithPictures } from '../pictures/race.mjs'
 import { NOT_OFFERED, PictureRefused, PicturesUnavailable, creditOf } from '../pictures/search.mjs'
 
 const method = {}
@@ -40,24 +43,42 @@ const pictureSourceNow = async () => pictureSource({ settings: Meteor.settings, 
 
 const SEARCH_OFF = 'Picture search is turned off on this server. Upload a picture instead.'
 const NOT_SET_UP = 'Picture search is not set up on this server.'
+const GOOGLE_ENDED = 'Finding a picture here is not possible any more. Upload a picture instead.'
+// Google's answer counts for this long. The open collections are asked as well when it has not come after the shorter time, and
+// whoever finds pictures first is shown (pictures/race.mjs).
+const GOOGLE_MS = 6000
+const MUSEUMS_AFTER_MS = 2500
+// With nobody behind it Google has as long as it ever had.
+const GOOGLE_ALONE_MS = 30_000
+// A drawing or a presentation waits this long for its searches, at most two one after the other: Google's part, then the free ones.
+const LOOKUPS_MS = 4000
+const GOOGLE_PART_MS = 2000
 const NOT_FOR_THEM = 'Finding free pictures is not turned on for agents on this server.'
 
-// Agents and presentations have the open collections only where the operator turned them on (pictures/choice.mjs).
-const carefulPicturesNow = () => museumPicturesHere() && carefulPictures(Meteor.settings)
+// What the operator turned on (pictures/choice.mjs). With nothing on, everything here is as it was before the open collections.
+const switches = () => pictureSwitches({ settings: Meteor.settings, env: process.env })
+const carefulPicturesNow = () => switches().agents
+/** Whether a registered person's own drawings and presentations may have a free picture on this server. */
+export const freePicturesOn = () => { const { museums, wikipedia } = switches(); return museums || wikipedia }
+
+/** What the agent says where only its own search is off and this person may search for themselves, or null. */
+export async function searchYourselfWords(who) {
+  const words = await agentPicturesRefusal(who)
+  return [UNASKED_CLASS_WORDS, UNASKED_UNSURE_WORDS].includes(words) && !(await mayAsk(who.userId)).guest ? words : null
+}
 
 /** Whether a presentation's pictures come from the open collections (else from Google, as they did before them). */
 export const openPicturesForDecks = () => carefulPicturesNow()
 
 /**
  * Every picture search on this server: the panel's, the chat's, an agent's, and the pictures a presentation or a drawing
- * asks for. Google while it lasts (its failure is answered from the open collections), then the open collections
- * (server/pictures). Where those are off (design/parts.mjs pictures, as they are by default), it is Google's alone, as before
- * them. Answers in the one shape the callers read: { items: [{ link, title, displayLink, image: { width,
+ * asks for. Google while it lasts, and the open collections (server/pictures) where they are turned on: also when Google is slow or
+ * fails, and alone once it ends. Answers in the one shape the callers read: { items: [{ link, title, displayLink, image: { width,
  * height, thumbnailLink, contextLink }, picture? }], queries: { nextPage }, notice? }. picture is the credit of a picture
  * from the open collections, its id what keepPicture takes. Counted like every picture search, once for each request.
  * strict: only pictures whose own words say the whole search; thumbnails: small pictures for a person to choose from;
  * open: only the open collections, also while Google still answers. careful: nobody looks at the picture
- * first. Off, as it is by default (pictures/choice.mjs carefulPictures), such a search is Google's alone, as it was in 2.70.1, and
+ * first. Off, as it is by default (pictures/choice.mjs `agents`), such a search is Google's alone, as it was in 2.70.1, and
  * ends with it; and where only the open collections would do (open), there is none. On, it is only pictures their collection's own
  * labels vouch for (pictures/safety.mjs), from the open collections on both sides of Google's end. filter: Google's own extra
  * parameters. withinMs: the most the search may take.
@@ -70,44 +91,135 @@ export async function searchPictures(opts) {
   let source = await pictureSourceNow()
   if (careful && !carefulPicturesNow() && source !== 'off') {
     if (opts?.open === true) throw new Meteor.Error('not-configured', NOT_FOR_THEM)
-    // past its end nobody is asked, and nobody is charged for an answer that cannot come
-    if (Date.now() >= GOOGLE_PICTURES_END) throw new Meteor.Error('not-configured', NOT_SET_UP)
     return searchGoogleImages(opts)
   }
-  if (!museumPicturesHere() && source !== 'off') {
-    if (opts?.open === true) throw new Meteor.Error('not-configured', NOT_SET_UP)
-    return searchGoogleImages(opts)
+  const { museums: museumsOn } = switches()
+  // the collections are not turned on: Google's search, as it always was
+  if (!museumsOn) {
+    if (source === 'off' || opts?.open === true) throw new Meteor.Error('not-configured', source === 'off' && switches().off ? SEARCH_OFF : NOT_SET_UP)
+    return searchGoogleImages({ ...opts, query })
   }
   if (unsafeSearch(query)) throw new Meteor.Error('invalid', NOT_OFFERED)
   // the chat and the API take only pictures with an id and a license (pictures.search)
   if ((opts?.open === true || careful) && source === 'google') source = 'open'
-  if (source === 'off') throw new Meteor.Error('not-configured', SEARCH_OFF)
-  if (source === 'google') {
-    try {
-      return await searchGoogleImages(opts)
-    } catch (error) {
-      // the meter's refusals are the answer; only Google's own failure is made good here (and was counted already)
-      if (error?.error !== 'Unable to search for images: ') throw error
-    }
-  }
   const limit = Math.min(Math.max(Number(opts?.limit) || 9, 1), 10)
   const page = Math.min(Math.max(Number(opts?.page) || 0, 0), 9)
-  const { records, more } = await inWords(() => openPictures.search({
-    query, page, limit, careful, strict: opts?.strict === true, thumbnails: opts?.thumbnails === true, who: opts?.who, ...(opts?.withinMs && { withinMs: opts.withinMs }),
-  }))
-  // counted once there is a picture to show: a search that could not be made, or that found nothing, is not charged
-  if (source !== 'google' && records.length) await chargeFixed({ ref: `search_${Random.id()}`, kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch, model: 'open-pictures' })
-  return {
-    items: records.map((record) => ({
-      link: record.image,
-      title: record.title,
-      displayLink: record.source,
-      image: { width: record.width, height: record.height, thumbnailLink: record.small, contextLink: record.page },
-      picture: creditOf(record),
-    })),
-    queries: { nextPage: more ? [{}] : [] },
-    ...(openPictures.notice() && { notice: openPictures.notice() }),
+  // counted once something was found, once for the whole search however many were asked; the collections bill nobody
+  const counted = { ref: `search_${Random.id()}`, kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch, model: 'open-pictures' }
+  const museums = (signal) => inWords(() => openPictures.search({
+    signal, query, page, limit, careful, strict: opts?.strict === true, thumbnails: opts?.thumbnails === true, who: opts?.who, ...(opts?.withinMs && { withinMs: opts.withinMs }),
+  })).then((found) => ({ ...asItems(found), billed: false }))
+  const ask = source !== 'google' ? () => museums() : async () => {
+    // more of what is shown comes from where it came from: only a failure of Google's brings the collections in there
+    const { from, answer, ms } = await firstWithPictures({
+      first: (signal) => askGoogle(opts, { signal }), second: museums, hasPictures, firstMs: GOOGLE_MS, secondAfterMs: page ? GOOGLE_MS : MUSEUMS_AFTER_MS,
+    })
+    if (from === 'first') counted.model = 'google-cse'
+    // how long each took, and never what was searched for
+    console.info(`Picture search: Google ${ms.first === null ? 'did not answer in time' : `${ms.first} ms`}, museums ${ms.second === null ? 'gave no answer' : `${ms.second} ms`}, shown: ${from === 'first' ? 'Google' : 'museums'}`)
+    return answer
   }
+  const { billed, ...found } = await chargeMade(counted, ask, { usable: hasPictures })
+  return found
+}
+
+const hasPictures = (found) => found?.items?.length > 0
+
+// What the open collections found, in the shape of Google's answer.
+function asItems({ records, more, notice }) {
+  return { items: records.map(asItem), queries: { nextPage: more ? [{}] : [] }, ...(notice && { notice }) }
+}
+
+const asItem = (record) => ({
+  link: record.image,
+  title: record.title,
+  displayLink: record.source,
+  image: { width: record.width, height: record.height, thumbnailLink: record.small, contextLink: record.page },
+  picture: creditOf(record),
+})
+
+// A drawing or a presentation that a registered person who is no student asks for in the app itself: its pictures come from the
+// open collections, only what their labels vouch for (careful), and cost nobody anything. This holds also where those
+// collections are off for agents (pictures/choice.mjs): it is the person who asks. Never for guests, students, a class's or a
+// team's slate whose searches are off, the API or MCP.
+const mayAsk = async (userId) => {
+  const user = userId ? await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1, 'classroom.student': 1, teams: 1 } }) : null
+  return { guest: !user || Boolean(user.isAnonymous), student: isStudentAnywhere(user) }
+}
+export async function ownPicturesOpen({ userId, shareId }) {
+  if (!freePicturesOn()) return false
+  const { guest, student } = await mayAsk(userId)
+  return !guest && !student && !(await agentPicturesRefusal({ userId, shareId }))
+}
+/** Whether a guest would have pictures here with an account: a fact they may be told. */
+export async function accountBringsPictures({ userId, shareId }) {
+  if (!freePicturesOn()) return false
+  return (await mayAsk(userId)).guest && !(await agentPicturesRefusal({ userId, shareId }))
+}
+
+/** Whether this person's own drawings and presentations still have Google's pictures first: on a server with Google's keys and no
+ *  Openverse application, where the free ones are on behind it, for who has them today (their allowance or plan covers the search, counted as it always was). Where
+ *  Google then refuses or finds nothing, the free collections answer (searchGoogleThenOwn). */
+export async function googlePicturesFirst(who) {
+  if (!freePicturesOn() || carefulPicturesNow() || openverseKeys(Meteor.settings) || await pictureSourceNow() !== 'google') return false
+  return picturesOpen(who)
+}
+export async function searchGoogleThenOwn(opts) {
+  const until = Date.now() + Math.min(opts.withinMs ?? LOOKUPS_MS, LOOKUPS_MS)
+  if (!mayGoOutUnasked(opts.query)) return NONE()
+  const found = await searchPictures({ ...opts, strict: true, careful: true, withinMs: Math.min(GOOGLE_PART_MS, until - Date.now()) }).catch((error) => {
+    console.warn('Google gave no pictures, the free collections are asked:', error?.reason || error?.message)
+    return null
+  })
+  return hasPictures(found) ? found : searchOwnPictures({ ...opts, withinMs: until - Date.now() })
+}
+const NONE = () => ({ items: [], queries: { nextPage: [] } })
+
+/** The article pictures for all of a drawing's words, asked for in one go: what searchOwnPictures then finds answered already. */
+export const articlePicturesFor = (queries, { withinMs = LOOKUPS_MS } = {}) => openPictures.articles(queries.map(ownWords), { withinMs })
+const ownWords = (query) => String(query ?? '').trim().slice(0, 200)
+
+/** Such a search, in the shape of searchPictures: the picture of the thing's own article first (pictures/articles.mjs), then the museums', only
+ *  pictures whose own title names what was asked for. Each where it is turned on, asked side by side. Nothing is counted: they bill nobody.
+ *  articles: the drawing's own request for them, on its way (articlePicturesFor). */
+export async function searchOwnPictures({ query, limit = 5, page = 0, withinMs = LOOKUPS_MS, articles }) {
+  const words = ownWords(query)
+  if (!words || unsafeSearch(words) || !mayGoOutUnasked(words) || !(withinMs > 0)) return NONE()
+  const { museums } = switches()
+  const [found, shown] = await Promise.allSettled([
+    page ? null : (articles ?? openPictures.articles([words], { withinMs })).then((all) => all.get(words)),
+    museums ? inWords(() => openPictures.search({ query: words, page, limit: 10, careful: true, strict: true, thumbnails: false, withinMs })) : { records: [], more: false },
+  ])
+  const article = found.value ?? null
+  if (shown.status === 'rejected' && !article) throw shown.reason
+  // (nobody looks first, and a label names whatever is somewhere on a thing: a plate with a castle painted on it is a "Plate")
+  const named = (shown.value?.records ?? []).filter(({ title }) => { const said = new Set(foldWords(title).split(' ').map(stem)); return searchWords(words).every((word) => said.has(word)) })
+  return { items: [...(article ? [article] : []), ...named].slice(0, limit).map(asItem), queries: { nextPage: shown.value?.more ? [{}] : [] } }
+}
+
+const OWN_COPY_MS = 5000
+/** One for a note of such a drawing, copied into the file store with its credit, or null: none that is sure, or no answer in time.
+ *  used: the ids this drawing has already, so no picture comes twice. */
+export async function ownPictureForNote({ query, userId, used = new Set(), withinMs, articles }) {
+  const { items } = await searchOwnPictures({ query, limit: 3, withinMs, articles })
+  const id = items.map((item) => item.picture.id).find((one) => !used.has(one))
+  if (!id) return null
+  used.add(id)
+  const { url, width, height, credit } = await keepPicture({ userId, id, careful: true, withinMs: OWN_COPY_MS })
+  return { url, width, height, credit }
+}
+
+/** One for a note where Google has its turn first (googlePicturesFirst) and the free ones the rest of the time. free(): whether this drawing
+ *  may have one more of those. */
+export async function googleOrOwnPictureForNote({ query, userId, used, free }) {
+  const until = Date.now() + LOOKUPS_MS
+  if (!mayGoOutUnasked(query)) return null
+  const [first] = (await searchPictures({ query, limit: 1, page: 0, careful: true, withinMs: GOOGLE_PART_MS }).catch((error) => {
+    console.warn('Google gave no picture, the free collections are asked:', error?.reason || error?.message)
+    return null
+  }))?.items ?? []
+  if (first) return { url: first.link, width: first.image?.width, height: first.image?.height, credit: null }
+  return free() ? ownPictureForNote({ query, userId, used, withinMs: until - Date.now() }) : null
 }
 
 // The open search's refusals as a method's: a plain error would reach the person as "Internal server error".
@@ -115,8 +227,8 @@ async function inWords(work) {
   try {
     return await work()
   } catch (err) {
-    if (err instanceof PictureRefused) throw new Meteor.Error(err.code, err.message)
-    if (err instanceof PicturesUnavailable) throw new Meteor.Error('search-failed', err.message)
+    if (err instanceof PictureRefused) throw Object.assign(new Meteor.Error(err.code, err.message), { billed: false })
+    if (err instanceof PicturesUnavailable) throw Object.assign(new Meteor.Error('search-failed', err.message), { billed: false })
     throw err
   }
 }
@@ -142,6 +254,13 @@ export async function pictureForNote({ query, userId }) {
 // dollar allowance of the running action (it costs $0.005 past Google's free 100 a day). The keys are private settings,
 // never sent to a browser.
 export async function searchGoogleImages(opts) {
+  if (!String(opts?.query ?? '')) return null
+  // charged when it found something: a search that failed or found nothing costs the person nothing
+  return chargeMade({ ref: `search_${Random.id()}`, kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch, model: 'google-cse' }, () => askGoogle(opts, { signal: AbortSignal.timeout(opts.withinMs && freePicturesOn() ? Math.min(opts.withinMs, GOOGLE_MS) : freePicturesOn() ? GOOGLE_MS : GOOGLE_ALONE_MS) }), { usable: hasPictures })
+}
+
+// The request itself, not counted: signal ends it.
+async function askGoogle(opts, { signal }) {
   const query = String(opts?.query ?? '').slice(0, 200)
   // Extra Google parameters from server code only (a license filter: rights=a|b|c).
   const filter = typeof opts?.filter === 'string' && /^(&[a-zA-Z]+=[a-zA-Z0-9_|-]{1,60}){0,4}$/.test(opts.filter) ? opts.filter.replace(/\|/g, '%7C') : ''
@@ -150,45 +269,44 @@ export async function searchGoogleImages(opts) {
   // The keys live on the server only: a picture search key an administrator connected in AI control
   // (sealed, read for each search, so a rotated key works at once), else the settings file's. No
   // browser ever receives them.
-  const keys = query ? await googleKeys() : null
-  if (query && (!keys?.apiKey || !keys?.engineKey)) throw new Meteor.Error('not-configured', NOT_SET_UP)
-  if (query) await chargeFixed({ ref: `search_${Random.id()}`, kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch, model: 'google-cse' })
-  if (query) {
-    const url = `https://customsearch.googleapis.com/customsearch/v1?cx=${
-      encodeURIComponent(keys.engineKey)
-    }&num=${limit}&safe=ACTIVE&searchType=image&key=${
-      encodeURIComponent(keys.apiKey)
-    }&start=${page * limit}&q=${encodeURIComponent(query)}${filter}`
+  // past Google's end nobody is asked, whatever keys are left on the server
+  if (Date.now() >= GOOGLE_PICTURES_END) throw new Meteor.Error('not-configured', GOOGLE_ENDED)
+  const keys = await googleKeys()
+  if (!keys?.apiKey || !keys?.engineKey) throw new Meteor.Error('not-configured', NOT_SET_UP)
+  const url = `https://customsearch.googleapis.com/customsearch/v1?cx=${
+    encodeURIComponent(keys.engineKey)
+  }&num=${limit}&safe=ACTIVE&searchType=image&key=${
+    encodeURIComponent(keys.apiKey)
+  }&start=${page * limit}&q=${encodeURIComponent(query)}${filter}`
 
-    try {
-      const imgSearchResult = await (
-        await fetch(url, {
-          // Ensure this referer is whitelisted in your Google Cloud Console
-          headers: { Referer: 'https://slatebox.com' },
-          // the key is in the URL: it never follows a redirect elsewhere
-          redirect: 'error',
-        })
-      ).json()
+  try {
+    const imgSearchResult = await (
+      await fetch(url, {
+        // Ensure this referer is whitelisted in your Google Cloud Console
+        headers: { Referer: 'https://slatebox.com' },
+        // the key is in the URL: it never follows a redirect elsewhere
+        redirect: 'error',
+        signal,
+      })
+    ).json()
 
-      if (imgSearchResult.error) {
-        console.error(
-          'Unable to search for images ',
-          imgSearchResult.error.message
-        )
-        throw new Meteor.Error(
-          'Unable to search for images: ',
-          imgSearchResult.error.message
-        )
-      }
-      return imgSearchResult
-    } catch (err) {
-      // a fetch error names the URL, and the URL carries the key: logged and returned without it
-      const said = redactText(err.message, { keys: [keys.apiKey] })
-      console.error('Unable to search for images', said)
-      throw new Meteor.Error('Unable to search for images: ', said)
+    if (imgSearchResult.error) {
+      console.error(
+        'Unable to search for images ',
+        imgSearchResult.error.message
+      )
+      throw new Meteor.Error(
+        'Unable to search for images: ',
+        imgSearchResult.error.message
+      )
     }
+    return imgSearchResult
+  } catch (err) {
+    // a fetch error names the URL, and the URL carries the key: logged and returned without it
+    const said = redactText(err.message, { keys: [keys.apiKey] })
+    if (signal.reason !== ANSWERED) console.error('Unable to search for images', said)
+    throw Object.assign(new Meteor.Error('Unable to search for images: ', said), { billed: false })
   }
-  return null
 }
 
 method[CONSTANTS.methods.images.getColors] = async ({ imgUrl, imgType } = {}) => {
@@ -285,28 +403,24 @@ export async function svgToPng({
 // any agent request (searchPictures charges it to the running action: included amount (Pro credits), then balance; an
 // own AI key never covers it).
 method[CONSTANTS.methods.images.search] = async (opts) => {
-  check(opts, Match.ObjectIncluding({ query: String, page: Match.Maybe(Match.Integer), shareId: Match.Maybe(Match.OneOf(String, null)) }))
+  // open: more of pictures that came from the open collections, so from them again
+  check(opts, Match.ObjectIncluding({ query: String, page: Match.Maybe(Match.Integer), shareId: Match.Maybe(Match.OneOf(String, null)), open: Match.Maybe(Boolean) }))
   const user = await Meteor.userAsync()
   // A guest is asked to register before the meter is asked anything.
   if (!user || user.isAnonymous) throw new Meteor.Error('register', 'Register (it takes a second) to search for pictures.')
   // a student's words never go to an outside search (classroom/outside-search.mjs), and nothing is counted
   await refusePictureSearch({ userId: user._id, shareId: opts.shareId })
-  return runAIAction({ feature: 'image-search', kind: 'imageSearch' }, () => searchForNote(user, opts))
+  return runAIAction({ feature: 'image-search', kind: 'imageSearch' }, () => searchForNote(user, opts, { open: opts.open === true }))
 }
 
-// Whether a picture search is there to offer: a registered person, on a server whose operator has not turned it off (the
-// open collections need no key; where they are off, Google's has to be there), from a slate
-// that may search outside (classroom/outside-search.mjs). A browser shows a search box only when this says so. Nothing
+// Whether a picture search is there to offer: a registered person who may search from this slate, on a server whose operator
+// has not turned it off (the open collections need no key). A browser shows a search box only when this says so. Nothing
 // secret is returned.
 method[CONSTANTS.methods.images.searchReady] = async (input = {}) => {
   check(input, { shareId: Match.Maybe(Match.OneOf(String, null)) })
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) return false
   if (await pictureSearchRefusal({ userId: user._id, shareId: input.shareId })) return false
-  if (!museumPicturesHere()) {
-    const keys = await googleKeys()
-    if (!keys?.apiKey || !keys?.engineKey || Date.now() >= GOOGLE_PICTURES_END) return false
-  }
   return await pictureSourceNow() !== 'off'
 }
 
@@ -328,8 +442,7 @@ const refuseFor = (careful) => (careful && carefulPicturesNow() ? (who) => refus
 // shareId: the slate the picture goes on (null: none), for who may search outside from it (classroom/outside-search.mjs).
 export async function usePicture({ user, id, shareId, dryRun = false, careful = false }) {
   await refuseFor(careful)({ userId: user._id, shareId })
-  if (!museumPicturesHere()) throw new Meteor.Error('not-configured', NOT_SET_UP)
-  if (await pictureSourceNow() === 'off') throw new Meteor.Error('not-configured', SEARCH_OFF)
+  if (!switches().museums) throw new Meteor.Error('not-configured', switches().off ? SEARCH_OFF : NOT_SET_UP)
   if (careful && !carefulPicturesNow()) throw new Meteor.Error('not-configured', NOT_FOR_THEM)
   return inWords(() => keepPicture({ userId: user._id, id, dryRun, careful }))
 }
@@ -338,7 +451,12 @@ export async function usePicture({ user, id, shareId, dryRun = false, careful = 
 export async function pictureForDeck({ userId, id, withinMs }) {
   const now = new Date()
   const name = (ext) => `${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/presentation_${userId}_${Random.id()}.${ext}`
-  return keepPicture({ userId, id, careful: true, limited: false, withinMs, name }).then(({ stored }) => stored, () => null)
+  return keepPicture({ userId, id, careful: true, withinMs, name }).then(({ stored }) => stored, () => null)
+}
+
+/** "Another picture" where the free ones answer: refused with words once this person has copied a day's worth. */
+export async function refusePastCopies(userId) {
+  if (!(await copiesLeft(userId))) throw new Meteor.Error('picture-limit', 'That is all the found pictures for today. Try drawn art, or come back tomorrow.')
 }
 
 export async function searchPicturesFor(user, opts, { careful = false } = {}) {
@@ -346,18 +464,16 @@ export async function searchPicturesFor(user, opts, { careful = false } = {}) {
   return runAIAction({ feature: 'image-search', kind: 'imageSearch', userId: user._id }, () => searchForNote(user, opts, { open: true, careful }))
 }
 
-// Whether there is any search pictureForNote could make: the open collections where agents may use them, else Google's.
-async function picturesForAgents() {
-  if (await pictureSourceNow() === 'off') return false
-  if (carefulPicturesNow()) return true
-  const keys = await googleKeys()
-  return Boolean(keys?.apiKey && keys?.engineKey) && Date.now() < GOOGLE_PICTURES_END
-}
-
-// Whether a drawing may ask for searched pictures: set up here, open to this person and slate, and paid for by their
-// request. The agent is only told about pictures it can have (processConversation.js).
+// Whether a drawing may ask for searched pictures: there for an agent here (Google's while it lasts, the open collections only
+// where they are turned on for agents: pictureForNote), open to this person and slate, and paid for by their request. The
+// agent is only told about pictures it can have (processConversation.js).
 export async function picturesOpen({ userId, shareId }) {
-  if (!await picturesForAgents() || await agentPicturesRefusal({ userId, shareId })) return false
+  if (await pictureSourceNow() === 'off') return false
+  const keys = carefulPicturesNow() ? null : await googleKeys()
+  if (!carefulPicturesNow() && !(keys?.apiKey && keys?.engineKey && Date.now() < GOOGLE_PICTURES_END)) return false
+  if (await agentPicturesRefusal({ userId, shareId })) return false
+  // the open collections are never a guest's, also on a server that counts nothing
+  if (carefulPicturesNow() && (await mayAsk(userId)).guest) return false
   return fixedUseOpen({ kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch })
 }
 

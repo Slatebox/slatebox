@@ -424,7 +424,7 @@ export const deps = {
     photoLinkRefusal: async ({ userId }) => (isStudentAccount(await Meteor.users.findOneAsync({ _id: userId }, { fields: { 'classroom.student': 1 } })) ? 'Student accounts cannot make a photo link. Ask your teacher.' : null),
     // pictures.search and slates.addPicture (actions/pictures.mjs): the app's one picture search (methods/images.js,
     // server/pictures), counted for the account that calls, and a picture copied into the store as its upload. An agent
-    // gets none unless the operator turned that on (pictures/choice.mjs carefulPictures), and then only pictures their
+    // gets none unless the operator turned that on (pictures/choice.mjs `agents`), and then only pictures their
     // collection's labels vouch for: nobody has looked at them.
     pictures: {
       search: async (principal, input) => searchPicturesFor(await pictureUser(principal), input, { careful: principal.kind === 'agent' }),

@@ -25,8 +25,8 @@ import { notePos } from 'slateboxjs/operations'
 import * as shapes from 'slateboxjs/shapes'
 import { composeDeck, deckQuality, engineTextHeight, fitNoteFont, frameBox, localDirection, normalizeDirection, showsOn } from './presentationCompose.mjs'
 import { PRESENTATION_STYLES_MARKER, STYLES, cleanStyleRef, darkText, resolveStyle, textOn } from './presentationStyles.mjs'
-import { citeFromText } from '../../../api/common/picture-credit.mjs'
 import { carried, hasHiddenLines, withoutMarks } from '../../../api/common/hidden-lines.mjs'
+import { citeFromText, isPictureCredits } from '../../../api/common/picture-credit.mjs'
 import { layoutOfNodes, wordless } from '../../../api/common/slate-layout-core.mjs'
 import { readBackground, withBackground } from './presentationBackground.mjs'
 import { liftField, stepFields } from '../../../api/common/presentation-lift.mjs'
@@ -674,7 +674,9 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
   const before = parse(slateJSON), first = !hasStyleOriginal(before), doc = keepOriginal(before, { presentation })
   const title = name || doc.options.name || ''
   // What the slate holds now: its own notes and the art an earlier style added.
-  const own = (doc.nodes || []).filter((node) => !isStyleArt(node)).map((node) => ({ ...node, options: unworn(node.options || {}) }))
+  // The pictures' credits keep their look; they go under what the style draws, at the end.
+  const named = (doc.nodes || []).find((node) => isPictureCredits(idOf(node)))
+  const own = (doc.nodes || []).filter((node) => !isStyleArt(node) && node !== named).map((node) => ({ ...node, options: unworn(node.options || {}) }))
   const oldArt = (doc.nodes || []).filter(isStyleArt)
   const linked = linkedIds(doc.nodes)
   const { layout: whole, origin } = layoutOfNodes(own)
@@ -755,7 +757,7 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
   })
   const behind = art.filter(({ note }) => note.behind || note.deco).map(({ node }) => node)
   const front = art.filter(({ note }) => !(note.behind || note.deco)).map(({ node }) => node)
-  doc.nodes = [...behind, ...nodes, ...keptPlain, ...front]
+  doc.nodes = [...behind, ...nodes, ...keptPlain, ...front, ...(named ? [under(named, [...nodes, ...keptPlain, ...front])] : [])]
   // 4. The canvas background and the record of what the slate wears.
   // The style's color, or the gradient or picture set on it by hand (its record's overrides).
   if (!again) {
@@ -805,6 +807,14 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
   }
 }
 
+// A note moved under the lowest of these, at the left edge of the first.
+function under(node, others) {
+  const boxes = others.map(({ options }) => ({ ...notePos(options, 0), height: num(options?.height) }))
+  if (!boxes.length) return node
+  const x = Math.round(Math.min(...boxes.map((box) => box.x))), y = Math.round(Math.max(...boxes.map((box) => box.y + box.height)) + 40)
+  return { ...node, options: { ...node.options, xPos: x, yPos: y, ...('x' in (node.options || {}) && { x, y }) } }
+}
+
 /** The slate's own notes (the style's art aside), at the size and turn they had before a style. */
 export const ownNotesOf = (slateJSON) => {
   const doc = typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON || {}
@@ -819,7 +829,7 @@ export const ownNotesOf = (slateJSON) => {
  * corner the layout is measured from). → the same layout when the slate has nothing of a style.
  */
 export function ownLayout(layout, noteOf, { worn = false } = {}) {
-  let dressed = worn
+  let dressed = worn, credited = false
   const walk = (nodes) => (nodes || []).flatMap((node) => {
     const options = node?.nodeId == null ? null : noteOf(String(node.nodeId))
     const below = walk(node?.childrenNodes)
@@ -827,6 +837,7 @@ export function ownLayout(layout, noteOf, { worn = false } = {}) {
       dressed = true
       return below
     }
+    if (isPictureCredits(String(node?.nodeId))) { credited = true; return below }
     const box = node?.metrics?.bbox
     if (!options?.styleBase || !box) return [{ ...node, childrenNodes: below }]
     const back = unworn(options)
@@ -837,7 +848,7 @@ export function ownLayout(layout, noteOf, { worn = false } = {}) {
       bbox: { x: box.x + (num(box.width) - width) / 2, y: box.y + (num(box.height) - height) / 2, width, height } } }]
   })
   const nodes = walk(layout?.nodes)
-  return dressed && nodes.length ? { ...layout, nodes } : layout
+  return (dressed || credited) && nodes.length ? { ...layout, nodes } : layout
 }
 
 /**

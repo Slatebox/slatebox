@@ -135,6 +135,7 @@ import './growth/meteor'
 import './library/demand-meteor'
 // Request to join a team, and the viewer bar of a Living architecture slate opened from GitHub
 import './join-requests/meteor'
+import './teams/picture-search-meteor'
 import './installs/meteor' // Admin › Installs: self-host adoption from npm and GitHub's public counts (Cloud)
 import './installs/registrations-meteor' // opted-in install registrations (Cloud) and Admin › Registration (self-host)
 import './installs/hostnames-meteor'

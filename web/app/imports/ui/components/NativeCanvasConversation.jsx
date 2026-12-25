@@ -31,7 +31,7 @@ import {inviteAvailableAtom,inviteRequestAtom,openAgentAtom,revealSuggestion,ros
 import SuggestionChoice from './SuggestionChoice'
 import {placedActionId} from '../../api/common/suggestion-view.mjs'
 import {enterpriseState} from '../../api/common/edition.mjs'
-import {amStudentSomewhere} from '../../api/client/studentSomewhere.js'
+import {freePicturesHere} from './stylebar/useOutsideSearch'
 import {ANSWER,previewAnswer,replyAnswer} from '../../api/common/voice-answers.mjs'
 import RecipeCardSlot from './recipes/RecipeCardSlot'
 import useAgentLeft from './billing/useAgentLeft'
@@ -463,7 +463,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const vendors=!made && needsVendors(message) ? await chatVendors() : []
       if(turn!==asked.current) return
       // The agents invited here, gallery and custom MCP alike: "remove Walk Ideas", "take DeepWiki off this slate".
-      const intent=made ? null : intentForPerson(matchChatIntent(message,{vendors,onSlate:slateAgentsForIntents(agents),agentsHere:agents,shareId,integrations:integrationsOpen}),{student:amStudentSomewhere()})
+      const intent=made ? null : intentForPerson(matchChatIntent(message,{vendors,onSlate:slateAgentsForIntents(agents),agentsHere:agents,shareId,integrations:integrationsOpen}),{student:!freePicturesHere()})
       // A guest asking for what only a member gets (a course from this slate): Save your work, never a card that ends at a
       // refusal; the request runs again once they have saved (useRerunWhenSaved).
       const guestAsk=guestIntentRefusal(intent,Meteor.user()?.isAnonymous===true)

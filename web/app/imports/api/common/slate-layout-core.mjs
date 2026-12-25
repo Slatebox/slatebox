@@ -4,12 +4,13 @@
 // ({ presentationWidth, presentationHeight, nodes: [{ nodeId, description, metrics: { rotation, bbox },
 // childrenNodes }] }). A workshop's lanes and cards are its notes too; its captions, columns and
 // handles are the board's own drawing and are not stops. Category frames are not stops either, nor
-// the notes a worn style added. Boxes are relative to the notes' top left (`origin`). Pure: it reads
+// the notes a worn style added, nor the pictures' credits. Boxes are relative to the notes' top left (`origin`). Pure: it reads
 // the slate and returns a new object.
 // The notes-only part (no workshop drawing), so a page that bundles it (the site's player) carries no workshop model.
 
 import { notePos } from 'slateboxjs/operations'
 import { waitsForPhoto } from './design/empty-place.mjs'
+import { isPictureCredits } from './picture-credit.mjs'
 
 /** That layout with the places of those notes (a Set of ids) and without their words and pictures: a step planned from it says neither. */
 export function wordless(layout, hidden) {
@@ -34,7 +35,7 @@ export function layoutOfNodes(drawn = []) {
   const stops = drawn.filter((node) => {
     const id = node?.options?.id
     // The notes a worn style added (its title cards, captions, art) are the presentation's own, never stops.
-    return typeof id === 'string' && id && !node.options.isCategory && !node.options.styleRole && !DECORATION.test(id)
+    return typeof id === 'string' && id && !node.options.isCategory && !node.options.styleRole && !DECORATION.test(id) && !isPictureCredits(id)
   })
   const places = new Map(stops.map((node) => [node.options.id, placeOf(node.options)]))
   let minX = Infinity

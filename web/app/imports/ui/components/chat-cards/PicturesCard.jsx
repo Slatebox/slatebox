@@ -12,7 +12,7 @@ import { CARD } from '../../../api/common/card-tokens.mjs'
 import { expectOwnRuns, openCanvas } from '../../../api/client/ownRuns.mjs'
 import { callAction, sayError } from './connect-shared'
 import { newestTop } from '../../common/newestTurn.mjs'
-import { NOTE_CREDIT_LINE, NO_PICTURES, OPEN_PICTURES_LINE, READ_OUT, foundLine, withMore } from '../../../api/common/picture-words.mjs'
+import { NOTE_CREDIT_LINE, nothingFound, OPEN_PICTURES_LINE, READ_OUT, foundLine, withMore } from '../../../api/common/picture-words.mjs'
 
 const NOTHING = { pictures: [], more: false, page: 0, q: '', notice: '' }
 
@@ -38,12 +38,16 @@ export default function PicturesCard({ intent, shareId, onSettled }) {
     setSaid('')
     setRefused(null)
     try {
-      const out = await callAction('pictures.search', { q, page, previews: true })
+      const out = await callAction('pictures.search', { q, page, shareId, previews: true })
       if (!live.current) return
       const pictures = out.pictures.filter((picture) => picture.preview)
       setFound((was) => ({ pictures: page ? withMore(was.pictures, pictures) : pictures, more: out.more, page, q, notice: out.notice || '' }))
-      if (!page && !pictures.length) setSaid(NO_PICTURES)
-    } catch (error) { fail(error, () => search(q, page)) } finally { if (live.current) setBusy('') }
+      if (!page && !pictures.length) setSaid(nothingFound(q))
+    } catch (error) {
+      // what another word found is no answer to this one
+      if (!page && live.current) setFound({ pictures: [], more: false, page: 0, q })
+      fail(error, () => search(q, page))
+    } finally { if (live.current) setBusy('') }
   }
   useEffect(() => {
     live.current = true

@@ -10,9 +10,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { PROJECT_CONTACT, carefulPictures, pictureContact } from '../web/app/server/pictures/choice.mjs'
-import { ANY_KIND, askedKinds, mayShow, unsafeSearch } from '../web/app/server/pictures/safety.mjs'
-import { NO_COPY, NOT_OFFERED, PICTURE_SEARCH_LIMITS, UNAVAILABLE, createPictureSearch } from '../web/app/server/pictures/search.mjs'
+import { PROJECT_CONTACT, pictureContact, pictureSwitches } from '../web/app/server/pictures/choice.mjs'
+import { ANY_KIND, askedKinds, mayGoOutUnasked, mayShow, unsafeSearch } from '../web/app/server/pictures/safety.mjs'
+import { NOT_ALL_ANSWERED, NOT_ALL_ASKED, NO_COPY, NOT_OFFERED, PICTURE_SEARCH_LIMITS, UNAVAILABLE, createPictureSearch } from '../web/app/server/pictures/search.mjs'
 import { SOURCES, aicRecord, cmaRecord, metRecord, openverseRecord } from '../web/app/server/pictures/sources.mjs'
 
 const aic = (id, title, subjects = [], more = {}) => ({ id, title, image_id: `e966799b-97ee-1cc6-bd2f-${String(id).padStart(12, '0')}`, artist_title: 'Ada Painter', subject_titles: subjects, term_titles: [], classification_titles: ['painting'], is_public_domain: true, thumbnail: { width: 3000, height: 2000 }, ...more })
@@ -156,6 +156,12 @@ test('careful: what plainly is an animal, a plant, a place, a map, a tool, a veh
 })
 
 // The records as the museums gave them on 2026-12-21, under other numbers, so that the rules answer and not the block list.
+test('a name goes out in no spelling where nobody typed it: in a longer sentence, two of them, with accents, hyphens and other letters', () => {
+  for (const name of ['painting maria lopez', 'maria lopez portrait', 'photo of maria lopez', 'Our director Anna', 'anna maria', 'José García', 'jose\u0301 perez', 'zoë', 'jean-luc', 'Ann-Kathrin Müller', 'jürgen', 'günther', 'søren', 'Bjørn', 'łukasz', 'begoña', 'maria_lopez', 'maria’s dog', 'dr. nakamura'])
+    assert.equal(mayGoOutUnasked(name), false, name)
+  for (const thing of ['lighthouse', 'billy goat', 'san diego', 'red barn', 'coffee cup', 'smørrebrød']) assert.equal(mayGoOutUnasked(thing), true, thing)
+})
+
 test('records are held by what they say, whatever their number', () => {
   const photograph = { classification_titles: ['photograph'], term_titles: ['albumen silver print', 'photography'] }
   const found = [
@@ -441,6 +447,21 @@ test('a photograph from Openverse is judged by its tags too, and is always a pho
   for (const [title, tags] of [['Portland Head Lighthouse', ['maine', 'sea']], ['Two dogs', ['pets']], ['Office building at night', ['city']]]) assert.equal(everyone(photo(title, tags)), true, title)
 })
 
+test('a photograph may be named for a thing of today; a painting may not, nor where nobody looks first, and what is held stays held', () => {
+  const photo = (title, tags = []) => openverseRecord({ id: '00000000-0000-4000-8000-000000000001', title, license: 'cc0', url: 'https://live.staticflickr.com/1.jpg', tags: tags.map((name) => ({ name })) })
+  for (const title of ['Team Meeting', 'Rocket', 'Pizza', 'Laptop on a desk', 'Astronaut', 'Solar system']) {
+    assert.equal(everyone(photo(title, ['light'])), true, title)
+    assert.equal(careful(photo(title, ['light'])), false, `${title}, chosen by an agent`)
+  }
+  for (const [title, tags] of [['Pizza', ['kids']], ['Pizza party', []], ['Laptop', ['girl']], ['Astronaut', ['nude']], ['Computer class', ['light']], ['Team', ['light']], ['IMG 2041', ['pizza']]]) assert.equal(everyone(photo(title, tags)), false, `${title}: ${tags}`)
+  assert.equal(everyone({ ...photo('Rocket', ['light']), id: 'cma:5', words: ['Painting'] }), false)
+  // tried live 2026-12-23: "Pizza?" with no tags at all was a photograph of somebody's legs, which Openverse called not mature
+  for (const [title, tags, creator] of [['Pizza?', [], 'Ada'], ['Pizza', ['food'], 'TvInhose'], ['Pizza', ['food', 'longlegs'], 'Ada'], ['Pizza in a bikini', ['food'], 'Ada'], ['Red shoes and a pizza', ['high heels'], 'Ada']]) {
+    assert.equal(everyone({ ...photo(title, tags), by: creator }), false, `${title}: ${tags} by ${creator}`)
+  }
+  assert.equal(everyone({ ...photo('Pizza', ['food']), by: 'Ada' }), true)
+})
+
 test('adults: what a museum marks as nude is held; sculpture and figure studies come only when they are asked for', async () => {
   const adult = (query, record) => mayShow(record, { asked: askedKinds(query) })
   const bust = cmaRecord(cma(1, 'Bust of a Senator', { type: 'Sculpture' }))
@@ -505,10 +526,13 @@ test('careful: only the museums that label are asked, for a search and for a pic
   await assert.rejects(w.search.search({ query: 'nudes', careful: true }), { code: 'invalid', message: NOT_OFFERED })
 })
 
-test('the open collections answer agents and presentations only on the operator\'s word', () => {
-  for (const settings of [undefined, {}, { pictureSearch: {} }, { pictureSearch: { source: 'open' } }, { pictureSearch: { studentsAndAgents: false } }, { pictureSearch: { studentsAndAgents: 'true' } }, { pictureSearch: { studentsAndAgents: 1 } }]) assert.equal(carefulPictures(settings), false, JSON.stringify(settings))
-  assert.equal(carefulPictures({ pictureSearch: { studentsAndAgents: true } }), true)
-  assert.equal(JSON.parse(readFileSync(new URL('../web/app/settings.example.json', import.meta.url), 'utf8')).pictureSearch.studentsAndAgents, false)
+test('the open collections answer agents and presentations only on the operator\'s word, and nobody while their own switch is off', () => {
+  const is = (pictureSearch, env) => { const { off, museums, wikipedia, agents } = pictureSwitches({ settings: { pictureSearch }, env }); return [off, museums, wikipedia, agents].map(Number).join('') }
+  for (const nothing of [undefined, {}, { source: 'auto' }, { museums: 'true', wikipedia: 1 }, { studentsAndAgents: true }, { openverse: { clientId: 'a', clientSecret: 'b' } }]) assert.equal(is(nothing), '0000', JSON.stringify(nothing))
+  assert.deepEqual([is({ museums: true }), is({ source: 'open' }), is({ wikipedia: true }), is({ museums: true, studentsAndAgents: true }), is({ museums: true, studentsAndAgents: 'true' })], ['0100', '0100', '0010', '0101', '0100'])
+  assert.deepEqual([is({}, { SLATEBOX_PICTURE_SEARCH: 'on' }), is({ museums: true, wikipedia: true }, { SLATEBOX_PICTURE_SEARCH: 'off' }), is({ museums: true, wikipedia: true, source: 'off' })], ['0100', '1000', '1000'])
+  const { studentsAndAgents, museums, wikipedia } = JSON.parse(readFileSync(new URL('../web/app/settings.example.json', import.meta.url), 'utf8')).pictureSearch
+  assert.deepEqual([studentsAndAgents, museums, wikipedia], [false, false, false])
 })
 
 // ---- time and turns ---------------------------------------------------------------------------
@@ -647,11 +671,11 @@ test('a page of one picture says no more about its host than any other picture: 
 
 test('a museum that failed, or was out of requests, has not said "no pictures"', async () => {
   const failed = world({ status: { 'api.artic.edu': 500 } })
-  await assert.rejects(failed.search.search({ query: 'lake', thumbnails: false }), { message: UNAVAILABLE })
+  await assert.rejects(failed.search.search({ query: 'lake', thumbnails: false }), { message: NOT_ALL_ANSWERED })
   const share = async (key) => key !== 'met'
   const out = world({ share })
-  await assert.rejects(out.search.search({ query: 'lake', thumbnails: false }), { message: UNAVAILABLE })
-  await assert.rejects(out.search.search({ query: 'lake', thumbnails: false, careful: true }), { message: UNAVAILABLE })
+  await assert.rejects(out.search.search({ query: 'lake', thumbnails: false }), { message: NOT_ALL_ASKED })
+  await assert.rejects(out.search.search({ query: 'lake', thumbnails: false, careful: true }), { message: NOT_ALL_ASKED })
   assert.deepEqual((await world().search.search({ query: 'lake', thumbnails: false })).records, [], 'all of them answered: there are none')
   assert.equal((await world({ aic: nine(), share }).search.search({ query: 'lake', thumbnails: false })).records.length, 9, 'what the others found is shown')
 })

@@ -26,7 +26,10 @@ import { bracketDrawing, bracketWhy, placeholderDrawing, placeholderWhy, unbrack
 import { readGiven } from './design-words.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { createDesigns, designFrame, designPages, designProblem, designWarning, fitDesignPlan } from './design-draft.mjs'
-import { isCreditNote } from '../../imports/api/common/vendor-icons/legend.mjs'
+import { isCreditNote as isIconCredits } from '../../imports/api/common/vendor-icons/legend.mjs'
+import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
+
+const isCreditNote = (id) => isIconCredits(id) || isPictureCredits(id)
 
 export const sessionPrincipal = (userId, connectionId) => ({
   kind: 'agent',
@@ -98,7 +101,7 @@ export function describeWrites(board, writes) {
     const report = body?.report || {}
     for (const id of report.created || []) created.add(id)
     for (const op of body?.operations || []) {
-      // the icon credit legend is a credit, not one of the drawing's notes: never listed or counted (legend.mjs)
+      // the icons' and the pictures' credits are credits, not one of the drawing's notes: never listed or counted (legend.mjs)
       if (op?.kind === 'add_nodes' && (op.ids || []).some((id) => created.has(id) && !isCreditNote(id)) && op.text) labels.push(String(op.text))
       if (op?.kind === 'update_nodes' && op.changes?.text !== undefined)
         for (const id of op.target?.ids || [])
@@ -109,7 +112,7 @@ export function describeWrites(board, writes) {
           }
     }
     for (const id of report.deleted || [])
-      if (before.has(id) && !created.has(id)) removed.set(id, { id, text: before.get(id) })
+      if (before.has(id) && !created.has(id) && !isPictureCredits(id)) removed.set(id, { id, text: before.get(id) })
     for (const id of report.updated || []) if (before.has(id) && !isCreditNote(id)) restyled.add(id)
     links += (report.connected || []).length
     for (const id of report.connectionsUpdated || []) linesChanged.add(id)

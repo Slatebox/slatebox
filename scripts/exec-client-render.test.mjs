@@ -36,7 +36,7 @@ const writeAction = (overrides = {}) => defineAction({
 const registryWith = (...extra) =>
   createRegistry({ actions: [...appActions, ...extra], components: appComponents, scopes: API_TOKEN_SCOPES });
 
-test("a method exists for each HTTP action an agent may call, except token management, exec itself, team moves, the activity log, found pictures and the automation apps' presentation route", () => {
+test("a method exists for each HTTP action an agent may call, except token management, exec itself, team moves, the activity log and the automation apps' presentation route", () => {
   const expected = appActions
     .filter((a) => a.mounts.http && a.principals.includes("agent"))
     .filter((a) => !/^apiTokens\./.test(a.id) && !/^exec\./.test(a.id) && !/^teamMove\./.test(a.id) && a.id !== "presentations.createForSlate" && !/^audit\./.test(a.id))

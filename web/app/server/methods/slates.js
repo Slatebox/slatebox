@@ -30,7 +30,8 @@ import { saveNativeSlate } from './native-slate-save.mjs'
 import { slateSaveCore } from '../slate-save'
 import { replacedValues } from '../replaced-values-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
-import { outsideSearchOffered } from '../classroom/outside-search-meteor.js'
+import { outsideSearchOffered, pictureSearchOffered } from '../classroom/outside-search-meteor.js'
+import { pictureSwitches } from '../pictures/choice.mjs'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
 import { keepVersion } from '../slate-versions/keep.mjs'
 import { openAnswerFor } from '../../imports/api/common/makers-words.mjs'
@@ -199,7 +200,11 @@ method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   if (!opts?.shareId || !(theirs?.slateBase || theirs?.exists === false)) return theirs
   // from where this page follows the slate's saved edits (common/opening-note.mjs)
   const opening = theirs.slateBase ? await (await import('../common/opening-note-meteor')).giveOpening(this, answer.slateBase, opts.page) : null
-  return { ...theirs, ...(opening && { opening }), outsideSearch: await outsideSearchOffered({ userId: user?._id, shareId: opts.shareId }) }
+  const who = { userId: user?._id, shareId: opts.shareId }
+  const { museums } = pictureSwitches({ settings: Meteor.settings, env: process.env })
+  const [outsideSearch, makePictures, freePictures] = await Promise.all([outsideSearchOffered(who), outsideSearchOffered({ ...who, making: true }), museums && pictureSearchOffered(who)])
+  // freePictures: the chat's picture card, only where this server has the open collections on (pictures/choice.mjs); else the agent answers
+  return { ...theirs, ...(opening && { opening }), outsideSearch, makePictures, freePictures }
 }
 
 // inPage: a person asks from a page, so the project link they came by before counts too (projects/arrivals.mjs).

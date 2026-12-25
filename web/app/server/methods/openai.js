@@ -47,6 +47,8 @@ import {
 } from './ai/welcome-response.mjs'
 import { describedHere } from '../common/design-fields.mjs'
 import validateGenerationResponse from './ai/generation-response.mjs'
+import { picturesHandedOn } from './ai/skipped-pictures.mjs'
+import { freePicturesOn } from './images'
 import {
   naturalOperationFallback,
   SLATE_OPERATION_TOOL,
@@ -668,8 +670,7 @@ async function invokeTool({
         systemResponse = {
           intention,
           slateTemplateId,
-          instructions:
-            extractedToolAndMessage.anyToolUsed?.input?.instructions,
+          ...picturesHandedOn(extractedToolAndMessage.anyToolUsed?.input, userMessage, intention, { on: freePicturesOn() }),
           technicalInstructions,
           background:
             overrideBackground ??
@@ -679,8 +680,6 @@ async function invokeTool({
               userMessage || ''
             ),
           title: extractedToolAndMessage.anyToolUsed.input.title,
-          intentionItems:
-            extractedToolAndMessage.anyToolUsed.input.intentionItems,
         }
         if (!extractedToolAndMessage.assistantResponse) {
           await Messages.insertAsync({

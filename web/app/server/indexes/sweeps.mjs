@@ -56,6 +56,8 @@ export default [
   // feedback: the review queue, keep-until dates, a person's, repeats by text and by address
   ['feedback', { status: 1, createdAt: -1 }],
   ['feedback', { deleteAfter: 1 }, { expireAfterSeconds: 0 }],
+  // what the picture collections answered, kept for minutes (server/pictures/meteor.js)
+  ['pictureAnswers', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
   ['feedback', { userId: 1 }],
   ['feedback', { textHash: 1, createdAt: -1 }],
   ['feedback', { addressHash: 1, createdAt: -1 }],

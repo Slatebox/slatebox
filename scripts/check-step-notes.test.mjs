@@ -427,7 +427,8 @@ test('nor does a design\'s check or its download name it: an editor is told, a l
   const page = { options: { id: 'pg', text: '', pageName: 'Poster', xPos: 100, yPos: 0, width: 300, height: 150, page: { v: 1, unit: 'px', w: 300, h: 150 } }, relationships: { associations: [] } }
   await db.slates.updateOne({ _id: 'quiz' }, { $set: { nodes: [page, ...onPage] } })
   const studio = process.env.SLATEBOX_DESIGN
-  process.env.SLATEBOX_DESIGN = '1' // the design studio on, as on a server that has it (studio-gate.mjs asks at each call)
+  process.env.SLATEBOX_PICTURE_SEARCH = 'on'
+  process.env.SLATEBOX_DESIGN = '1' // the design studio and the museums' pictures on, as on a server that has it (studio-gate.mjs asks at each call)
   try {
     const run = async (userId, id, inPage) => {
       try { return (await registry.run(caller(userId), id, { shareId: 'sharequiz' }, { inPage })).body } catch (error) { return `${error.status} ${error.message} ${JSON.stringify(error.details ?? '')}` }
@@ -447,6 +448,7 @@ test('nor does a design\'s check or its download name it: an editor is told, a l
       }
     }
   } finally {
+    delete process.env.SLATEBOX_PICTURE_SEARCH
     if (studio === undefined) delete process.env.SLATEBOX_DESIGN
     else process.env.SLATEBOX_DESIGN = studio
     await db.slates.replaceOne({ _id: 'quiz' }, kept)

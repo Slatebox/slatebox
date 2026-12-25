@@ -1,7 +1,7 @@
 // While settings.design.on is off nothing of the design studio works for anyone, agents included, whatever door a call
 // comes through, and everyone gets it the same moment it is turned on (web/app/server/actions/studio-gate.mjs). What was
-// there before the studio stays as it was: the phone app's Add photo. Describing a drawing and the museums' pictures are off
-// with it, and each can be left out of a studio that is on (imports/api/common/design/parts.mjs).
+// there before the studio stays as it was: the phone app's Add photo. Describing a drawing is off
+// with it, and can be left out of a studio that is on; the museums' pictures have their own switch (imports/api/common/design/parts.mjs).
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
@@ -22,9 +22,11 @@ import { buildServedClient } from '../web/app/server/actions/client-render.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
 
 const was = process.env.SLATEBOX_DESIGN
-const turn = (on) => { if (on === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = on ? '1' : '0' }
+const turnPictures = (on) => { if (on) process.env.SLATEBOX_PICTURE_SEARCH = 'on'; else delete process.env.SLATEBOX_PICTURE_SEARCH }
+// the studio, and the museums' pictures with it
+const turn = (on) => { turnPictures(on); if (on === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = on ? '1' : '0' }
 beforeEach(() => turn(false))
-afterEach(() => { if (was === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = was })
+afterEach(() => { turnPictures(false); if (was === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = was })
 
 const scopes = [...API_TOKEN_SCOPES]
 const person = { kind: 'person', userId: 'owner', tokenId: null, scopes }
@@ -148,15 +150,21 @@ test('off: no drawing is made, changed or placed, and nothing is read, drawn or 
   assert.deepEqual([asked[0], asked.at(-1)], ['read lib:fox', 'drawn'])
 })
 
-test('drawings and the museums\' pictures have a switch each below the studio\'s: left out, they are off alone, and neither turns the studio on', () => {
+test('drawings have a switch below the studio\'s and the museums\' pictures one of their own: left out, they are off alone, and neither turns the studio on', () => {
   const registry = createAppRegistry()
   const parts = { SLATEBOX_DESIGN_DRAWINGS: [drawingsOn, 'drawings', ['drawings.create', 'drawings.place']], SLATEBOX_DESIGN_PICTURES: [museumPicturesOn, 'pictures', ['pictures.search', 'slates.addPicture']] }
   try {
     for (const [variable, [isOn, name, ids]] of Object.entries(parts)) {
+      const pictures = name === 'pictures'
       for (const [env, settings, want] of [
         [{}, {}, false], [{}, { design: { [name]: { on: true } } }, false], [{ [variable]: '1' }, {}, false],
-        [{}, { design: { on: true } }, true], [{}, { design: { on: true, [name]: { on: false } } }, false], [{ [variable]: '0' }, { design: { on: true } }, false],
-        [{ [variable]: '1' }, { design: { on: true, [name]: { on: false } } }, true],
+        [{}, { design: { on: true } }, !pictures], [{}, { design: { on: true, [name]: { on: false } } }, false], [{ [variable]: '0' }, { design: { on: true } }, false],
+        [{ [variable]: '1' }, { design: { on: true, [name]: { on: false } } }, !pictures],
+        ...(pictures ? [
+          [{}, { pictureSearch: { museums: true } }, true], [{}, { pictureSearch: { source: 'open' } }, true], [{ SLATEBOX_PICTURE_SEARCH: 'on' }, {}, true], [{}, { pictureSearch: { museums: 'true' } }, false],
+          [{ [variable]: '0' }, { pictureSearch: { museums: true } }, false], [{}, { design: { pictures: { on: false } }, pictureSearch: { museums: true } }, false],
+          [{ SLATEBOX_PICTURE_SEARCH: 'off' }, { pictureSearch: { museums: true } }, false], [{}, { pictureSearch: { museums: true, source: 'off' } }, false],
+        ] : []),
       ]) {
         assert.equal(isOn(env, settings), want, JSON.stringify([env, settings]))
         assert.equal(publishedDesign(env, settings)[name], want)
@@ -169,7 +177,7 @@ test('drawings and the museums\' pictures have a switch each below the studio\'s
     }
     // the page reads what the server published, whatever its own environment says
     turn(true)
-    globalThis.Meteor = { settings: { public: { design: publishedDesign({}, { design: { on: true, drawings: { on: false } }, public: { design: { photoLinks: true } } }) } } }
+    globalThis.Meteor = { settings: { public: { design: publishedDesign({}, { design: { on: true, drawings: { on: false } }, pictureSearch: { museums: true }, public: { design: { photoLinks: true } } }) } } }
     assert.deepEqual(globalThis.Meteor.settings.public.design, { photoLinks: true, on: true, drawings: false, pictures: true })
     assert.deepEqual([drawingsHere(), museumPicturesHere()], [false, true])
     assert.deepEqual(['draw a fox', 'sketch a quokka'].map((ask) => [mayBeDrawingHere(ask), pickBoard([{ boardId: 'main', model: { title: 'Plan', lanes: [] } }], ask).slate]), [[false, undefined], [false, undefined]])

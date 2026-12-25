@@ -72,6 +72,7 @@ export function isPublicAddress(address) {
   return false
 }
 
+// retryAfter: the seconds it asked to be left alone for, when it said so.
 // status: the HTTP status the address answered, when it answered one (a non-2xx answer).
 // tooLarge: the file is larger than maxBytes; size: how large it said it is, if it did.
 export class FetchRefused extends Error {
@@ -120,13 +121,24 @@ export function publicLookup(resolve = dns.lookup) {
   }
 }
 
-function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, headers, ca, bearer }) {
+// What a service says is left of its limits (X-RateLimit-…), or undefined when it says nothing.
+function rateLimits(headers) {
+  const said = Object.entries(headers).filter(([name]) => name.startsWith('x-ratelimit-'))
+  return said.length ? Object.fromEntries(said) : undefined
+}
+
+const ENDED = 'The request was ended.'
+
+function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, headers, ca, bearer, signal }) {
   return new Promise((settleOk, settleError) => {
+    if (signal?.aborted) return settleError(new FetchRefused(ENDED))
     const remaining = deadline - Date.now()
     if (remaining <= 0) return settleError(new FetchRefused('The address took too long to answer.'))
     let timer = null
-    const resolve = (value) => { clearTimeout(timer); settleOk(value) }
-    const reject = (error) => { clearTimeout(timer); settleError(error) }
+    let ended = null
+    const done = () => { clearTimeout(timer); if (ended) signal.removeEventListener('abort', ended) }
+    const resolve = (value) => { done(); settleOk(value) }
+    const reject = (error) => { done(); settleError(error) }
     // The connection goes to the address lookup checked (never a second answer), with the host's own
     // name for TLS (SNI and the certificate check) and the Host header.
     const req = https.request(url, {
@@ -141,13 +153,16 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, heade
       }
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume()
-        return reject(new FetchRefused(`The address answered ${res.statusCode}.`, res.statusCode))
+        const limits = rateLimits(res.headers)
+        const retryAfter = Number(res.headers['retry-after'])
+        return reject(Object.assign(new FetchRefused(`The address answered ${res.statusCode}.`, res.statusCode), limits && { rateLimits: limits }, retryAfter > 0 && { retryAfter }))
       }
       const declared = Number(res.headers['content-length'])
       if (declared > maxBytes) {
         res.destroy()
         return reject(tooLarge(declared))
       }
+      const limits = rateLimits(res.headers)
       const chunks = []
       let size = 0
       res.on('data', (chunk) => {
@@ -159,7 +174,7 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, heade
         }
         chunks.push(chunk)
       })
-      res.on('end', () => resolve({ status: res.statusCode, bytes: Buffer.concat(chunks), contentType: String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase() }))
+      res.on('end', () => resolve({ status: res.statusCode, bytes: Buffer.concat(chunks), contentType: String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase(), ...(limits && { rateLimits: limits }) }))
       res.on('error', reject)
     })
     // The whole request in time, however the bytes arrive (the socket timeout only sees silence).
@@ -169,6 +184,13 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, heade
     }, remaining)
     req.on('timeout', () => req.destroy(new FetchRefused('The address took too long to answer.')))
     req.on('error', reject)
+    if (signal) {
+      ended = () => {
+        reject(new FetchRefused(ENDED))
+        req.destroy()
+      }
+      signal.addEventListener('abort', ended, { once: true })
+    }
     req.end()
   })
 }
@@ -176,13 +198,14 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, heade
 // ca: extra certificate authorities to trust (tests only; certificates are always checked).
 // headers: fixed words of our own a service asks for (a project's name); never a secret, they go on after a redirect.
 // bearer: a token sent to the address asked for only, never after a redirect (a redirect could hand it on).
+// signal: ends the request when whoever asked needs it no more.
 // Answers { status, bytes, contentType, url } (status: the 2xx the address answered; url: the address that answered it,
-// after any redirects).
-export async function safeFetch(raw, { maxBytes = DEFAULT_MAX_BYTES, timeoutMs = DEFAULT_TIMEOUT_MS, contentTypes, lookup = publicLookup(), accept, allowHosts, userAgent, headers, ca, bearer } = {}) {
+// after any redirects), and rateLimits, its X-RateLimit-… headers, where it sent any (on a refusal too).
+export async function safeFetch(raw, { maxBytes = DEFAULT_MAX_BYTES, timeoutMs = DEFAULT_TIMEOUT_MS, contentTypes, lookup = publicLookup(), accept, allowHosts, userAgent, headers, ca, bearer, signal } = {}) {
   const deadline = Date.now() + timeoutMs
   let url = checkUrl(raw, allowHosts)
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const result = await requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, headers, ca, ...(hop === 0 && bearer && { bearer }) })
+    const result = await requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, headers, ca, signal, ...(hop === 0 && bearer && { bearer }) })
     if (result.redirect) {
       url = checkUrl(result.redirect, allowHosts)
       continue
