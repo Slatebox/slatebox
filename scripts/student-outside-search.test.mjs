@@ -22,7 +22,8 @@ const answers = []
 let routes = 0 // how often a connection to a model was looked up
 meteor.mock('server/ai-control', { snapshotHolder: { current: () => null } })
 meteor.mock('server/common/photo-clean', { PHOTO_CLEAN_LIMITS: { maxBytes: 1e6 }, PhotoRefused: class extends Error {}, photoKind: () => 'png', cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
-meteor.mock('server/methods/ai/req', { default: async () => answers.shift() ?? { abort: true, abortMessage: 'no more answers' } })
+const requests = []
+meteor.mock('server/methods/ai/req', { default: async (request) => { requests.push(request); return answers.shift() ?? { abort: true, abortMessage: 'no more answers' } } })
 meteor.mock('server/methods/ai/ai-settings', {
   auxCredential: async (kind) => ({ 'google-cse': { apiKey: 'test', model: 'test' }, 'noun-project': { apiKey: 'test', apiSecret: 'test' }, stability: { apiKey: 'test' } })[kind] ?? null,
   resolveRequestConnection: async () => { routes += 1; return null }, surfaceOffFor: async () => null, guardedFetch: () => fetch,
@@ -388,6 +389,21 @@ test('the agent draws a teacher\'s class slate with built-in shapes, and asks no
   await db.slateEvents.deleteMany({}); asked.pictures.length = asked.icons.length = 0
   await chat('plain')
   assert.deepEqual([asked.pictures.length, asked.icons.length], [1, 2])
+})
+
+test('asked for pictures there, the agent is told what to say; elsewhere it is offered them', async () => {
+  const functions = [{ name: 'respond', parameters: { type: 'object', properties: { notes: { type: 'array', items: { type: 'object', properties: { id: {}, imageSearch: { type: 'string' } }, required: ['id', 'imageSearch'] } } } } }]
+  const sent = (userId, shareId) => quiet(async () => {
+    requests.length = 0
+    answers.push({ provider: 'openai', toolCall: { arguments: { notes: [{ id: 'n1', parentId: 'main', description: 'Volcano' }], suggestion: 'Done.' } } })
+    await meteor.call('test.chat', { userId }, { id: 'a', aid: 'a', userId, orgId: null, shareId, provider: 'openai', prompts: [{ role: 'user', content: 'volcanoes with photos' }], functions, errorChecks: [], isNew: false })
+    return JSON.stringify([requests[0].functions, requests[0].prompts])
+  })
+  const inClass = await sent('tess', 'in-class')
+  assert.ok(inClass.includes(UNASKED_CLASS_WORDS)); assert.equal(inClass.includes('"imageSearch":'), false)
+  assert.ok((await sent('tess', 'plain')).includes('"imageSearch":'))
+  const student = await sent('sam', 'plain')
+  assert.equal(student.includes('"imageSearch":') || student.includes('search for one yourself'), false, 'a student cannot search either')
 })
 
 test('an agent outside, where agents have pictures: none for a class slate or for one that is not there', async (t) => {
