@@ -20,6 +20,8 @@ const EXEMPT = {
   'teams/memberships.mjs › switchUpdate $set orgId': 'which of their teams is current: an active member already',
   'sso/accounts.mjs › joinTeamUpdate $set orgId': 'makes the update',
   'scim/meteor.js › attachUser $set orgId': 'does the write; scim/service.mjs calls it',
+  // the step is before it, in what it hands takeSeat to run first (team-move.test.mjs: 'joining a team by an invitation ...')
+  'team-export/import-core.mjs › acceptJoin $set orgId': 'takeSeat ran the step',
   // a team made a moment ago: nobody was ever named in it
   'methods/organizations.js › createTeamFor joinUpdate': 'a new team',
   'team-export/import-core.mjs › confirmMove $set orgId': 'the moved team, live from now',

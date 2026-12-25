@@ -753,6 +753,18 @@ test('one invitation accepted twice at once: the second is told to reload, and t
   assert.equal(half.sky.db.slates.docs().find((slate) => slate.options.name === 'Notes').userId, half.other)
 })
 
+test('joining a team by an invitation ends the names from before first: they are not in it yet, and nothing of the place is theirs', async () => {
+  const asked = []
+  const { sky, sent, transfer, importId, seat, other, newAccount } = await movedBob({
+    joining: async (server, userId, team) => asked.push([userId, team, (await server.db.users.findOne({ _id: userId })).orgId ?? null, server.db.slates.docs().find((slate) => slate.options.name === 'Notes').userId]),
+  })
+  newAccount()
+  await transfer.inviteMoved(sky.alice, importId)
+  await transfer.joinMoved(other, sent.asked[0].token)
+  assert.deepEqual(asked, [[other, seat.orgId, null, seat._id]])
+  assert.equal((await sky.db.users.findOne({ _id: other })).orgId, seat.orgId)
+})
+
 test('a place that owns a slate the move did not bring is not handed over', async () => {
   const { sky, sent, transfer, importId, seat, other, newAccount, everything } = await movedBob()
   newAccount()
