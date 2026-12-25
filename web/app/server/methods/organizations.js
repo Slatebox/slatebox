@@ -178,7 +178,7 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
     // Deleting a team never deletes its owner's account (2026-12-24), in other teams or not, also when an older open page
     // said it would: the team, its balance (refunded), Business and the owner's slates in it end (deleteTeamOnly). The
     // account goes only by its own Delete account in Profile (users.delete), which works once they are in no team.
-    if (implications.otherUsers === 0 && implications.otherSlates === 0) return deleteTeamOnly(user, { method: this, signInAfter: implications.signInAfter })
+    if (implications.otherUsers === 0 && implications.otherSlates === 0) return deleteTeamOnly(user, { invocation: this, signInAfter: implications.signInAfter })
     return {
       success: false,
       reason: `You still have ${implications.otherUsers} team members and ${implications.otherSlates} slates for those team members that need to be removed prior to deleting your team account.`,
@@ -193,12 +193,12 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
 // The owner deletes the team: the team, its balance (refunded) and Slatebox Business, and the slates they own in it, end;
 // their account, Slatebox Pro, own balance, other teams, slates outside it and everything about them stay. Their current
 // team moves to another of theirs, or they are in none (leaveUpdate).
-async function deleteTeamOnly(user, { method = null, signInAfter = null } = {}) {
+async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = {}) {
   const orgId = user.orgId
   const teamName = (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name
   // the asking session, when the team's own sign-on made it: it ends with the connection, so this connection lets go of
   // it first and still answers, as users.delete and logoutAllClients do; it is signed out at the very end
-  const connection = method?.connection || null
+  const connection = invocation?.connection || null
   const token = (connection && Accounts._getLoginToken(connection.id)) || null // eslint-disable-line no-underscore-dangle
   const session = token && (await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { 'services.resume.loginTokens': 1 } }))?.services?.resume?.loginTokens?.find((one) => one.hashedToken === token)
   const ownConnections = session?.ssoConnectionId ? await SsoConnectionsRaw().findOne({ _id: session.ssoConnectionId, orgId }, { projection: { _id: 1 } }) : null
@@ -260,7 +260,7 @@ async function deleteTeamOnly(user, { method = null, signInAfter = null } = {}) 
   await removalHooks.teamRemoved(orgId)
   const stays = leave.next ? 'Your account and your other teams stay.' : 'Your account stays. To delete it too, open Profile and choose Delete account.'
   // signed in through the team's sign-on: this session ends once the page has the answer, and it says how to sign in
-  if (release) await method.setUserId(null)
+  if (release) await invocation.setUserId(null)
   const signedOut = release
   const how = signInAfter ? ` ${signInAfterWords(signInAfter)}` : ''
   return { success: true, reason: `The team and your slates in it are removed. ${stays}${how}`, teamOnly: true, ...(signedOut && { signedOut }) }

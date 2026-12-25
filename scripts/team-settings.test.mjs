@@ -130,7 +130,7 @@ test('the page keeps the same server paths and checks, and links the pages it do
   assert.doesNotMatch(del, /Meteor\.users\.remove|users\.removeAsync|endProForRemoval|refundBalance\('user:/)
   // signed out only when the deleted team's own sign-on made the asking session (it ends with the team): never otherwise
   for (const line of del.split('\n').filter((one) => /_setLoginToken|setUserId/.test(one))) assert.match(line, /^\s*(if \(release\) )/, line)
-  assert.match(del, /if \(implications\.otherUsers === 0 && implications\.otherSlates === 0\) return deleteTeamOnly\(user(?:, \{ method: this, signInAfter: implications\.signInAfter \})?\)/)
+  assert.match(del, /if \(implications\.otherUsers === 0 && implications\.otherSlates === 0\) return deleteTeamOnly\(user(?:, \{ invocation: this, signInAfter: implications\.signInAfter \})?\)/)
   // the owner-only, no-one-else-left rule is unchanged
   assert.match(del, /if \(user\?\.orgId && \(await ownsTeam\(user\._id, user\.orgId\)\)\)/)
   assert.match(del, /implications\.otherUsers === 0 && implications\.otherSlates === 0/)
