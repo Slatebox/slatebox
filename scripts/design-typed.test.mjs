@@ -52,6 +52,16 @@ test('what a question offers to say does what it says, and is not asked about ag
   }
   assert.ok(offers > 40, String(offers))
 })
+test('a line that grows stays in line with the ones over and under it', async () => {
+  const starts = (o) => o.xPos + o.width * (o.textBox?.x ?? 0)
+  for (const [which, said] of [['gloria', 'make the date bigger'], ['gloria', 'make the address bigger'], ['nora', 'make the date bigger'], ['chess', 'make the place bigger']]) {
+    const w = opened(which), was = structuredClone(w.nodes())
+    assert.match((await w.ask(said, ['design-page'])).reply, /bigger/, said)
+    const grown = w.nodes().map((n) => n.options).filter((o) => o.fontSize > (was.find((n) => n.options.id === o.id)?.options.fontSize ?? Infinity))
+    assert.ok(grown.length, said)
+    for (const o of grown) assert.ok(Math.abs(starts(o) - starts(was.find((n) => n.options.id === o.id).options)) < 0.3, `${which}, ${said}: ${o.text}`)
+  }
+})
 test('"a bit more", right after a line was made bigger, is that line again; without one it is nothing', async () => {
   const w = opened('pottery'), size = () => optionsOf(w.nodes()).find(({ id }) => id === 'design-page-w4').fontSize
   assert.equal(await w.ask('a bit more', ['design-page']), null)

@@ -1090,7 +1090,8 @@ function grownBox(o, grow, page) {
   // (one set from the left grows to the right, so only as far as the page goes on that side, inside its margin: a box keeps 7 about its words)
   const side = o.textXAlign, safe = safeOf(page), room = side === 'left' ? safe.right + 7 - box.x : side === 'right' ? box.x + box.width - safe.x + 7 : page.box.width
   const width = Math.min(box.width * grow, Math.max(box.width, room)), more = width - box.width
-  const x = box.x - (side === 'left' ? 0 : side === 'right' ? more : more / 2)
+  // (its words keep a share of their box clear at each side, so a wider one starts that much sooner: as widened does)
+  const x = box.x - (side === 'left' ? more * insetOf(o) : side === 'right' ? more * (1 - insetOf(o)) : more / 2)
   return { ...box, width, x: within(x, Math.min(box.x, page.box.x), Math.max(box.x, page.box.x + page.box.width - width)) }
 }
 // How much of what a piece gains in height goes over the place it had
