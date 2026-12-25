@@ -503,6 +503,81 @@ test('a talk opened before its board is drawn, or while a note is hidden again, 
   assert.deepEqual(seen, { early: [], places: true, shown: all, after: ['plain'], kept: [true, true], composed: false, marked: [true, true] })
 })
 
+test('a board that goes while its slate is still on the page gives nothing away; one that is off the slate gives its notes back', { timeout: 60000 }, async (t) => {
+  const seen = await (await page(t)).evaluate(async () => {
+    const [{ Slate }, { attachWorkshop }, , { quotingArt, waitingOn }, { boardDrawn, hiddenSettled, hideInFiles, leftOut, seenAgain, unseenAgain }] = await Promise.all([
+      import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'), import('/app/imports/api/common/waiting-notes.mjs'), import('/app/imports/ui/common/hiddenNotes.mjs')])
+    const note = (id, text, y, more = {}) => ({ options: { id, text, xPos: 0, yPos: y, width: 200, height: 80, ...more }, relationships: { associations: [] } })
+    const board = (laneId) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'Chip', laneId }],
+      quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+      behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] } })
+    const slate = new Slate(document.getElementById('slate'), {}), pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+    await slate.loadJSON(JSON.stringify({ options: {}, nodes: [note('intro', 'Your turn', 0), note('answer', 'Quokka sales tripled', 200), note('quote', 'Quokka sales tripled', 400, { styleRole: 'caption' })] }))
+    let saved, live, undo
+    const draw = async (at) => { saved = board(at); live = attachWorkshop(slate, saved, { origin: { x: 400, y: 0 }, readOnly: true }); undo = hideInFiles(slate, 'main', () => waitingOn(saved), () => quotingArt); hiddenSettled(slate); await boardDrawn('main', slate, live); await pause(500) }
+    // what is in sight now: the note, what a style wrote out of it, and another note
+    const sight = () => ['answer', 'quote', 'intro'].map((id) => { const el = slate.nodes.one(id).svgGroup.node; return getComputedStyle(el).visibility === 'visible' && Number(el.getAttribute('opacity') ?? 1) > 0 })
+    const out = {}
+    await draw('tray'); out.waits = sight()
+    // access ends, as useWorkshopOnCanvas does it: at once, and a moment later
+    unseenAgain('main', slate); live.destroy(); undo({ lost: true }); out.gone = [sight()]; await pause(400); out.gone.push(sight()); out.file = [...leftOut(slate)].sort()
+    // it comes back, and is answered
+    await draw('tray'); out.back = sight(); saved = board('yes'); live.update(saved); hiddenSettled(slate); await pause(700); out.answered = sight()
+    unseenAgain('main', slate); live.destroy(); undo({ lost: true }); await pause(100); out.answeredGone = sight()
+    // the page is left, and the board is known to be off the slate a moment later
+    await draw('tray'); unseenAgain('main', slate); live.destroy(); undo(); out.left = sight(); seenAgain('main', slate); await pause(100); out.off = [sight(), leftOut(slate).size]
+    return out
+  })
+  const hidden = [false, false, true], all = [true, true, true]
+  assert.deepEqual(seen, { waits: hidden, gone: [hidden, hidden], file: ['answer', 'quote'], back: hidden, answered: all, answeredGone: all, left: hidden, off: [all, 0] })
+  const hook = readFileSync(app + 'imports/ui/components/workshop/useWorkshopOnCanvas.js', 'utf8')
+  assert.match(hook, /if \(!offTheSlate\(\)\) unseenAgain\(boardId, engine\)\n\s+try \{ board\.destroy\(\) \}/)
+  assert.match(hook, /if \(taken\) seenAgain\(boardId, engine\)/)
+})
+
+test('a line to a note that waits is out of sight with it, its words and its place to click too, from the first frame on', { timeout: 60000 }, async (t) => {
+  const seen = await (await page(t)).evaluate(async () => {
+    const [{ Slate }, { attachWorkshop }, , { quotingArt, waitingOn }, { boardDrawn, hiddenSettled, hideInFiles, seenAgain, unseenAgain, unseenUntilDrawn }] = await Promise.all([
+      import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'), import('/app/imports/api/common/waiting-notes.mjs'), import('/app/imports/ui/common/hiddenNotes.mjs')])
+    const line = (parentId, childId, label) => ({ id: `${parentId}-${childId}`, parentId, childId, lineColor: '#333333', lineWidth: 3, showChildArrow: true, label })
+    const note = (id, x, lines = []) => ({ options: { id, text: `Note ${id}`, xPos: x, yPos: 0, width: 120, height: 60 }, relationships: { associations: lines } })
+    const board = (laneId) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'Chip', laneId }],
+      quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+      behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] } })
+    const slate = new Slate(document.getElementById('slate'), {}), pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+    // the lines whose parts (line, label, its ground, place to click) are all in sight, or all out of it and not to be clicked; any other is 'half'
+    const sight = () => Object.fromEntries((slate.nodes.allNodes ?? []).flatMap((one) => [...(one.connector?.connections ?? [])].filter(([, { source }]) => source === one).map(([id, { connectable: c }]) => {
+      const parts = [c.connector, c.label, c.labelBg, c.hitArea].map((part) => getComputedStyle(part.node))
+      const there = parts.map(({ visibility }) => visibility === 'visible')
+      return [id, there.every(Boolean) && parts[3].pointerEvents !== 'none' ? true : !there.some(Boolean) && parts.every(({ pointerEvents }) => pointerEvents === 'none') ? false : 'half']
+    })))
+    const out = {}
+    let saved = board('tray'), live, undo
+    unseenUntilDrawn([{ id: 'main', notes: ['answer'] }], slate)
+    const frames = []; let watching = true
+    const frame = () => { const now = sight(); if (Object.keys(now).length) frames.push(Object.entries(now).every(([id, one]) => one === (id === 'intro-two'))); if (watching) requestAnimationFrame(frame) }
+    requestAnimationFrame(frame)
+    await slate.loadJSON(JSON.stringify({ options: {}, nodes: [note('intro', 0, [line('intro', 'answer', 'so'), line('intro', 'two', 'then')]), note('answer', 300, [line('answer', 'two', 'and')]), note('two', 600)] }))
+    await pause(200); out.early = sight()
+    const draw = async (readOnly = true) => { live = attachWorkshop(slate, saved, { origin: { x: 0, y: 400 }, readOnly }); undo = hideInFiles(slate, 'main', () => waitingOn(saved), () => quotingArt); hiddenSettled(slate); await boardDrawn('main', slate, live); await pause(500) }
+    await draw(); out.waits = sight()
+    // a line that somebody draws to it, and new words on one, while it waits
+    const { connector } = slate.nodes.one('two'); connector.enable?.(); connector.connectTo(slate.nodes.one('answer'), { connectionId: 'two-answer', label: 'back', lineColor: '#333333', lineWidth: 3 }); await Promise.resolve(); out.drawn = sight()
+    slate.nodes.one('intro').connector.connections.get('intro-answer').connectable.setLabel(''); slate.nodes.one('intro').connector.connections.get('intro-answer').connectable.setLabel('so now'); await Promise.resolve(); out.words = sight()
+    watching = false; out.frames = [frames.length > 9, frames.every(Boolean)]
+    // access ends; the board is back, and answered; it goes from the slate
+    unseenAgain('main', slate); live.destroy(); undo({ lost: true }); await Promise.resolve(); out.gone = [sight()]; await pause(300); out.gone.push(sight())
+    await draw(); saved = board('yes'); live.update(saved); hiddenSettled(slate); await pause(700); out.answered = sight()
+    saved = board('tray'); live.update(saved); hiddenSettled(slate); await pause(700); out.again = sight()
+    unseenAgain('main', slate); live.destroy(); undo(); seenAgain('main', slate); await pause(100); out.off = sight()
+    // who may edit sees the note faint, and its lines as they are
+    await draw(false); out.editor = sight()
+    return out
+  })
+  const three = { 'intro-answer': false, 'intro-two': true, 'answer-two': false }, four = { ...three, 'two-answer': false }, all = Object.fromEntries(Object.keys(four).map((id) => [id, true]))
+  assert.deepEqual(seen, { early: three, waits: three, drawn: four, words: four, frames: [true, true], gone: [four, four], answered: all, again: four, off: all, editor: all })
+})
+
 test('each board on the page says which of its notes wait, as it is saved; a note the person picked is copied as it is', () => {
   const read = (file) => readFileSync(app + 'imports/ui/components/' + file, 'utf8')
   assert.match(read('workshop/useWorkshopOnCanvas.js'), /hideInFiles\(engine, boardId, \(\) => ids, \(\) => art\)[\s\S]{0,200}ids = waitingOn\(workshop\); art = quotingArt; hiddenSettled\(engine\)/)
@@ -586,12 +661,26 @@ test('a board the page has nothing of any more keeps hiding what it hid last; on
 })
 
 test('access that ends: the page loses the boards\' counter before any board, so no board is taken as taken off the slate', async () => {
-  const { boardRecordId, boardRecords, boardsCounterRecordId, recordsGone } = await import('../web/app/imports/api/common/slate-boards.mjs')
+  const { boardOff, boardRecordId, boardRecords, boardsCounterRecordId, recordsGone } = await import('../web/app/imports/api/common/slate-boards.mjs')
   const model = { kind: 'workshop', workshop: { title: 'Guess', lanes: [], cards: [] } }, slateBase = { creative: { model, revision: 1 }, boards: { b2: { model, revision: 1 } } }
   const shown = new Map(boardRecords({ slateBase }, 's')), counter = boardsCounterRecordId('s'), main = boardRecordId('s', 'main')
   shown.set('s:b3', {}) // (a board added later comes after the counter)
   assert.ok(shown.has(main) && shown.has(counter))
   const all = recordsGone(shown.keys(), new Set(), 's'); assert.equal(all[0], counter); assert.deepEqual([...all].sort(), [...shown.keys()].sort())
   assert.deepEqual(recordsGone(shown.keys(), new Set([...shown.keys()].filter((id) => id !== 's:b3')), 's'), ['s:b3'], 'one board taken off: the counter stays')
+  // step by step, as a page hears it: access that ends (recordsGone), and signing out (Meteor takes them away as they came)
+  const { revealRule } = await import('slateboxjs/workshops/model'), rule = { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] }
+  const ruled = (on = true) => ({ kind: 'workshop', workshop: { ...board, ...(on && { behaviour: rule }) } }), board = { version: 1, title: 'Guess', lanes: [{ id: 'a', label: 'a' }], cards: [] }
+  const slate = (mainRule = true, further = true) => ({ creative: { model: ruled(mainRule), revision: 1 }, ...(further && { boards: { b2: { model: ruled(), revision: 1 } } }) })
+  const says = (records, id, state) => boardOff({ state, counter: records.get(counter), hides: Boolean(revealRule(records.get(boardRecordId('s', id))?.model?.workshop ?? {})) }, id)
+  const came = new Map(boardRecords({ slateBase: slate() }, 's')), state = { boards: [{ id: 'main' }, { id: 'b2' }] }
+  for (const order of [recordsGone(came.keys(), new Set(), 's'), [...came.keys()]]) {
+    const left = new Map(came)
+    for (const gone of ['nothing yet', ...order]) { left.delete(gone); for (const id of ['main', 'b2']) for (const own of [state, undefined, {}]) assert.equal(says(left, id, own), false, `${order[0]}: after ${gone}, ${id}`) }
+  }
+  // the board itself, or its rule, taken off a slate that goes on
+  assert.equal(says(new Map(boardRecords({ slateBase: slate(true, false) }, 's')), 'b2', state), true); assert.equal(says(new Map(boardRecords({ slateBase: slate(true, false) }, 's')), 'main', state), false)
+  assert.equal(says(new Map(boardRecords({ slateBase: slate(false) }, 's')), 'main', state), true); assert.equal(says(came, 'b2', { boards: [{ id: 'main' }] }), true, 'the list says it first')
+  assert.match(readFileSync(app + 'imports/ui/components/workshop/useWorkshopOnCanvas.js', 'utf8'), /const offTheSlate = \(\) => boardOff\(\{ state: slateState\(\), counter: CreativeStates\.findOne\(boardsCounterRecordId\(shareId\)[^\n]*\n\s+hides: Boolean\(revealRule\(CreativeStates\.findOne\(/)
   assert.match(readFileSync(app + 'server/methods/creative-slates.js', 'utf8'), /for \(const id of recordsGone\(shown\.keys\(\), new Set\(records\.map\(\(\[id\]\) => id\)\), shareId\)\) \{ this\.removed\(collection, id\); shown\.delete\(id\) \}/)
 })

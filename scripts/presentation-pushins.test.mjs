@@ -294,3 +294,11 @@ test('a saved planVersion-5 deck replays clean: Present composes its saved direc
     assert.ok(deck.steps.length >= TEST_FILLER.length)
   }
 })
+
+test('a push-in whose lines a board hides stays blank and keeps their marks, whatever was written in their place', () => {
+  const { layout, direction } = fixture('mindmap'), of = (raw) => normalizeDirection(raw, layout, {}), id = of(direction).steps.flatMap((step) => step.nodeIds ?? [])[0]
+  const step = { layout: 'focus', nodeIds: [id], kicker: '', detailLine: '', hiddenWords: { kicker: 'one', detailLine: 'two' } }
+  const found = (raw) => of({ ...direction, steps: [...direction.steps.slice(0, 2), raw, ...direction.steps.slice(2)] }).steps.filter(({ hiddenWords }) => hiddenWords)
+  assert.deepEqual(found(step).map((one) => [one.nodeIds, one.kicker, one.detailLine, one.hiddenWords]), [[[id], '', '', { kicker: 'one', detailLine: 'two' }]])
+  assert.equal(found({ ...step, hiddenWords: undefined }).length, 0)
+})

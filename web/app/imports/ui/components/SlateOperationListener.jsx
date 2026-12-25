@@ -32,28 +32,48 @@ function canvasProgress(slate) {
   return `${notes.length}:${drawn}:${lines}`
 }
 
-// projectKey: a project link's key this slate was opened with (?p=). onRun: told the ids of the notes a run brought in and took
+// projectKey: a project link's key this slate was opened with (?p=). page, opening: what the page called itself as it opened
+// the slate, and what the server told it then (server/common/opening-note.mjs). onBehind: this page lacks an edit it can only
+// get by reading the slate anew; onAnswered: it is sent the slate's edits. onRun: told the ids of the notes a run brought in and took
 // away, and, for a run of this page's own person, the notes it reworded ({ id, was, now }).
-export default function SlateOperationListener({ slate, revision = 0, projectKey = null, onRun = null }) {
+export default function SlateOperationListener({ slate, revision = 0, projectKey = null, page = null, opening = null, onBehind = null, onAnswered = null, onRun = null }) {
   // The runs saved after the revision this canvas loaded, by the server's numbering: one saved
   // between loading the slate and starting to listen is drawn, one already in what was loaded is
   // not, whatever the browser's clock says.
   const since = React.useMemo(() => ({ revision: Number.isInteger(revision) && revision >= 0 ? revision : 0 }), [slate, revision])
+  // has: the revision up to which this page has every saved edit; asked: what that was when it last asked; note: what the server last told it as it opened the slate.
+  const told = React.useMemo(() => ({ has: since.revision, asked: since.revision, note: opening, all: false, newest: since.revision }), [since])
   const processed = React.useRef(new Set())
   // Runs are drawn one after another, in the order they were saved: a Mermaid import saves once and
   // sends its plans as several runs, and a later plan joins notes an earlier one made.
   const queue = React.useRef(Promise.resolve())
 
   // The server ends this when what the person may do here gets less: asked again, it answers by what they may do now.
-  React.useEffect(() => askWhileOpen((callbacks) =>
-    Meteor.subscribe(CONSTANTS.publications.slateOperationRuns, slate.shareId, since, ...(projectKey ? [{ projectKey }] : []), callbacks)),
-  [slate.shareId, since, projectKey])
+  // A reader's page is sent them from where it opened the slate. When that does not count any more (its sharing changed, a day
+  // went by) it opens the slate again; what is on the canvas stays, unless an edit was missed.
+  React.useEffect(() => {
+    const byLink = projectKey ? { projectKey } : {}
+    const from = () => { told.asked = told.has; told.all = false; return { revision: told.asked } }
+    return askWhileOpen((callbacks) =>
+      Meteor.subscribe(CONSTANTS.publications.slateOperationRuns, slate.shareId, from(), { ...byLink, page, opening: told.note }, callbacks), {
+      ready: () => { told.all = true; told.has = told.newest; onAnswered?.() },
+      reopened: async ({ behind }) => {
+        // (after a lost connection Meteor asks again in the words of the first time: what came since then is not missing)
+        if (behind && told.asked === told.has) { onBehind?.(); return false }
+        const now = await Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId: slate.shareId, ...byLink, page }).catch(() => null)
+        told.note = now?.opening ?? null
+        return true
+      },
+    })
+  }, [slate.shareId, since, projectKey])
 
   React.useEffect(() => {
     const observer = SlateOperationRuns.find(runsSince(slate.shareId, since), { sort: { revision: 1, createdAt: 1 } }).observe({
       added(run) {
         if (processed.current.has(run._id)) return
         processed.current.add(run._id)
+        told.newest = Math.max(told.newest, run.revision ?? 0)
+        if (told.all) told.has = told.newest
         // A workshop edit reaches this canvas through creativeSlates.state, not here.
         if (!appliesToCanvas(run)) return
         queue.current = queue.current.then(async () => {

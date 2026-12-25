@@ -3,17 +3,17 @@ import { Meteor } from 'meteor/meteor'
 import { Tracker } from 'meteor/tracker'
 import { useTracker } from 'meteor/react-meteor-data'
 import { attachWorkshop, revealRule, rulebookLoaded, validateWorkshop, workshopLanePlaces, workshopCandidate, workshopNodeIds, workshopOverrideCandidate, workshopRefusal, workshopReserve, workshopWithoutCardLines } from 'slateboxjs/workshops/model'
-import { CreativeStates } from '../../../api/client/creativeSlateStates'
+import { CreativeStates, NativePresentationStates } from '../../../api/client/creativeSlateStates'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { markOwnChange } from '../../common/ownChange.mjs'
 import { boardsSettled, boardStands } from '../../common/boardPlaces.mjs'
-import { boardDrawn, hiddenSettled, hideInFiles } from '../../common/hiddenNotes.mjs'
+import { boardDrawn, hiddenSettled, hideInFiles, seenAgain, unseenAgain } from '../../common/hiddenNotes.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { workshopStyle, lanesPerRow } from '../../../api/common/workshop-look.mjs'
 import { PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
 import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
 import { shapeNotice as shapeSentence, withShapeNotice } from '../../../api/common/shape-notice.mjs'
-import { boardsCounterRecordId } from '../../../api/common/slate-boards.mjs'
+import { boardOff, boardsCounterRecordId, listedWithout } from '../../../api/common/slate-boards.mjs'
 import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardStep, settleBoardSide } from '../../../api/common/board-undo.mjs'
 import { ensureBoardChromeStyles } from './boardChromeStyles'
 import { FOOT_ROW, wideBoardView } from './wideBoardView.mjs'
@@ -495,6 +495,13 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     })
     return () => { gone = true }
   }, [hasRules, rules, rulesTry])
+  // Whether the page is told that the slate goes on without this board, or without its rule (slate-boards.mjs).
+  const slateState = () => NativePresentationStates.findOne(shareId, { fields: { boards: 1 } })
+  const offTheSlate = () => boardOff({ state: slateState(), counter: CreativeStates.findOne(boardsCounterRecordId(shareId), { fields: { _id: 1 } }),
+    hides: Boolean(revealRule(CreativeStates.findOne(main ? shareId : shareId + ':' + boardId)?.model?.workshop ?? {})) }, boardId)
+  // (that list may come a moment after the board's record went)
+  const taken = useTracker(() => Boolean(enabled && engine && shareId && boardId && listedWithout(slateState(), boardId)), [enabled, engine, shareId, boardId])
+  useEffect(() => { if (taken) seenAgain(boardId, engine) }, [taken, engine, boardId])
   const ready = Boolean(engine && workshop && (!boardKind || kitsReady) && (!hasRules || rules || rulebookLoaded()))
   useEffect(() => {
     if (!ready) return undefined
@@ -827,6 +834,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       queue.current.length = 0
       turnedDown.current = null
       shown.current = null
+      // Its notes get their look back with it: only where the board itself is off the slate, never because the page may show it no more.
+      if (!offTheSlate()) unseenAgain(boardId, engine)
       try { board.destroy() } catch { /* The slate is already gone. */ }
       setController(null)
       setPreview(null)

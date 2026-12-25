@@ -180,6 +180,16 @@ test('edits kept offline reopen after a reload, measured from what the server la
   assert.equal(await slates.keepPending({ key: 'other', userId: 'u1', slate: page, saveBase: saveBaseOf(server) }), false)
 })
 
+test('a slate kept whole is this person\'s slate, also where they took away a note whose name ends like a card\'s words', async () => {
+  const { slates, now } = store()
+  const server = slate([note('a', 'one'), note('card-words', 'mine to take away')])
+  await slates.remember({ key: 'k1', userId: 'u1', slate: server, access: 'edit' })
+  now.tick()
+  await slates.keepPending({ key: 'k1', userId: 'u1', slate: slate([note('a', 'edited offline')]), saveBase: saveBaseOf(server) })
+  const { unsent, slateBase } = await slates.open('k1', 'u1')
+  assert.deepEqual([unsent, slateBase.nodes.map(n => n.options.text)], [true, ['edited offline']])
+})
+
 test('back online, the offline edits are saved as this person\'s changes: a teammate\'s work made meanwhile stays', async () => {
   const { slates, now } = store()
   const server = slate([note('a', 'one'), note('b', 'two')])

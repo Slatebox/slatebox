@@ -295,7 +295,8 @@ test("a pending preview on Retro survives a card move on Sprint: the write touch
 test("a card move on Sprint changes Sprint's live record and the counter record, not Retro's", () => {
   const records = (slate) => new Map(boardRecords({ slateBase: slate, canEdit: true, canJoin: true }, "two").map(([id, fields]) => [id, JSON.stringify(fields)]));
   const before = records(twoBoards());
-  assert.deepEqual([...before.keys()], ["two", "two:b2", "two#through"]);
+  // the counter first: a page that signs out loses it before any board
+  assert.deepEqual([...before.keys()], ["two#through", "two", "two:b2"]);
   assert.equal(JSON.parse(before.get("two#through")).through, 7);
   const after = twoBoards();
   after.boards.b2 = { ...after.boards.b2, revision: 3 };

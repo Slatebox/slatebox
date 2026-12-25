@@ -57,6 +57,9 @@ export function runsSince(shareId, since, now = Date.now) {
   return { slateShareId: shareId, createdAt: { $gte: typeof since === 'number' ? since : now() } }
 }
 
+/** How the server ends the feed of a page that is to open the slate again first (server/publications.js); details: { behind }. */
+export const OPENED_BEFORE = 'opened-before'
+
 /** What a canvas is sent of a run. Someone who may only read the slate is not sent the words the person gave the agent. */
 export function runFields(canEdit) {
   return {
@@ -69,14 +72,34 @@ export function runFields(canEdit) {
   }
 }
 
+const ASK_AGAIN_MS = 5000
+const ASK_AGAIN_MOST_MS = 5 * 60_000
+
 /**
- * Asks with subscribe({ onStop }) → { stop }, and once more each time the server ends what it gave, unless it says why
- * (an error is not asked again). → stops for good
+ * Asks with subscribe({ onReady, onStop }) → { stop }, and once more each time the server ends what it gave, unless it says
+ * why (an error is not asked again). One reason has an answer: the page is to open the slate again (OPENED_BEFORE). Then
+ * reopened(details) does it and says whether to ask once more; at once the first time, then with longer and longer waits.
+ * ready() each time all of it has come. → stops for good
  */
-export function askWhileOpen(subscribe) {
+export function askWhileOpen(subscribe, { reopened = async () => false, ready = () => {} } = {}) {
   let left = false
   let handle = null
-  const ask = () => { handle = subscribe({ onStop: (error) => { if (!left && !error) ask() } }) }
+  let refused = 0
+  const again = async ({ details }) => {
+    if (refused && !details?.behind) await new Promise((resolve) => { setTimeout(resolve, Math.min(ASK_AGAIN_MOST_MS, ASK_AGAIN_MS * 2 ** (refused - 1))) })
+    refused += 1
+    if (!left && await reopened(details ?? {}) && !left) ask() // eslint-disable-line no-use-before-define
+  }
+  const ask = () => {
+    handle = subscribe({
+      onReady: () => { refused = 0; ready() },
+      onStop: (error) => {
+        if (left) return
+        if (!error) ask()
+        else if (error.error === OPENED_BEFORE) again(error)
+      },
+    })
+  }
   ask()
   return () => { left = true; handle.stop() }
 }

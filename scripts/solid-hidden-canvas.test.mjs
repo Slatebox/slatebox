@@ -13,7 +13,8 @@ const imports = Object.fromEntries(Object.entries(JSON.parse(readFileSync(engine
 let chromium = null
 try { ({ chromium } = createRequire(import.meta.url)('playwright')) } catch { /* said below */ }
 
-test('a reader has the note in 3D from the moment the board shows it, who may edit has it all along, and a file and a talk wait for the answer', { timeout: 90000, skip: !chromium && 'playwright is not installed' }, async (t) => {
+// the engine and the app's own files, as a page loads them
+async function served(t) {
   const server = express()
   server.get('/', (_req, res) => res.type('html').send(`<!doctype html><script type="importmap">${JSON.stringify({ imports })}</script><div id="slate" style="width:900px;height:600px"></div>`))
   server.use('/app', express.static(app))
@@ -23,9 +24,14 @@ test('a reader has the note in 3D from the moment the board shows it, who may ed
   t.after(() => { listener.close(); listener.closeAllConnections() })
   const browser = await chromium.launch()
   t.after(() => browser.close())
+  return { browser, address: `http://127.0.0.1:${listener.address().port}/` }
+}
+
+test('a reader has the note in 3D from the moment the board shows it, who may edit has it all along, and a file and a talk wait for the answer', { timeout: 90000, skip: !chromium && 'playwright is not installed' }, async (t) => {
+  const { browser, address } = await served(t)
   for (const readOnly of [true, false]) {
     const page = await browser.newPage()
-    await page.goto(`http://127.0.0.1:${listener.address().port}/`)
+    await page.goto(address)
     const seen = await page.evaluate(async (reader) => {
       const [{ Slate }, { attachWorkshop }, , { liveSlate }, { hideInFiles, hiddenSettled, unseenUntilDrawn, boardDrawn }, { waitingOn }, { stageCopy }, solid] = await Promise.all([import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'),
         import('/app/imports/ui/components/solid/liveSlate.mjs'), import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/api/common/waiting-notes.mjs'), import('/app/imports/ui/components/presentations/stageCopy.mjs'), import('slateboxjs/solid')])
@@ -64,4 +70,45 @@ test('a reader has the note in 3D from the moment the board shows it, who may ed
     assert.deepEqual(seen.map(([when, view, file, stage]) => [when, view, file, stage]), [['before its board is drawn', out, out, false], ['not answered', readOnly ? out : there, out, false], ['answered', there, there, true]], readOnly ? 'a reader' : 'who may edit')
     assert.deepEqual(seen.at(-1)[4], { view: 1, file: 1 }, 'each is told once, the moment it changes')
   }
+})
+
+test('what a style wrote out of the note comes and goes in 3D with it; a board that lets its note go without ever drawing it is heard; a note picked by hand is on its picture', { timeout: 90000, skip: !chromium && 'playwright is not installed' }, async (t) => {
+  const { browser, address } = await served(t), page = await browser.newPage()
+  await page.goto(address)
+  const seen = await page.evaluate(async () => {
+    const [{ Slate }, { attachWorkshop }, , { liveSlate }, { hideInFiles, hiddenSettled, unseenUntilDrawn, boardDrawn }, { waitingOn }, { slatePng }] = await Promise.all([import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'),
+      import('/app/imports/ui/components/solid/liveSlate.mjs'), import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/api/common/waiting-notes.mjs'), import('/app/imports/ui/common/slatePicture.mjs')])
+    const note = (id, text, y) => ({ options: { id, text, xPos: 0, yPos: y, width: 200, height: 80, backgroundColor: '#dbeafe' }, relationships: { associations: [] } })
+    const model = (at, rules = [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }]) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'Chip', laneId: at }],
+      quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] }, behaviour: { version: 1, rev: 1, rules } })
+    const settled = (ms = 300) => new Promise((resolve) => { setTimeout(resolve, ms) })
+    const has = (live) => { const { nodes } = live.get(); return ['answer', 'caption', 'intro'].filter((id) => nodes.some(({ options }) => options.id === id)) }
+    const drawn = async (nodes) => { const el = document.body.appendChild(Object.assign(document.createElement('div'), { style: 'width:900px;height:600px' })), slate = new Slate(el, {}); await slate.loadJSON(JSON.stringify({ options: {}, nodes })); return slate }
+    const out = {}
+
+    const styled = await drawn([note('intro', 'Your turn', 0), note('answer', 'Forty-two', 200), note('caption', 'It is forty-two!', 400)])
+    const board = attachWorkshop(styled, model('tray'), { origin: { x: 400, y: 0 }, readOnly: true }), view = liveSlate(styled)
+    let ids = waitingOn(model('tray'))
+    hideInFiles(styled, 'main', () => ids, () => (_notes, hidden) => (hidden.has('answer') ? ['caption'] : []))
+    hiddenSettled(styled); await settled(); view.changed(null)
+    out.waits = has(view)
+    const png = (more) => slatePng(styled, { nodes: ['answer'], base64: true }, undefined, more)
+    const [picked, unpicked] = [await png({ picked: ['answer'] }), await png()]
+    board.update(model('yes')); ids = waitingOn(model('yes')); hiddenSettled(styled); await settled(); view.changed(null)
+    out.answered = has(view)
+    out.picture = { picked: picked.length > 200 && picked === await png(), unpicked: unpicked === picked }
+
+    // its rule was taken off meanwhile: the board never marks the note, and lets go of it after a while
+    const plain = await drawn([note('intro', 'Your turn', 0), note('answer', 'Forty-two', 200)])
+    unseenUntilDrawn([{ id: 'b2', notes: ['answer'] }], plain)
+    const open = liveSlate(plain); let heard = 0
+    open.watch(() => { heard += 1 })
+    const none = attachWorkshop(plain, model('tray', []), { origin: { x: 400, y: 0 }, readOnly: true })
+    hideInFiles(plain, 'b2', () => [])
+    await settled(); out.held = has(open); heard = 0
+    await boardDrawn('b2', plain, none)
+    out.letGo = [has(open), heard]
+    return out
+  })
+  assert.deepEqual(seen, { waits: ['intro'], answered: ['answer', 'caption', 'intro'], picture: { picked: true, unpicked: false }, held: ['intro'], letGo: [['answer', 'intro'], 1] })
 })

@@ -258,6 +258,6 @@ test('the pages ask again for a list the server ended', () => {
   for (const [path, count] of Object.entries(pages)) {
     const lines = read(path).split('\n').filter((line) => line.includes('Meteor.subscribe('))
     assert.equal(lines.length, count, path)
-    for (const line of lines) assert.ok(/askWhileOpen\(\(callbacks\) =>\n\s*Meteor\.subscribe\([^\n]*, callbacks\)\)/.test(read(path)) || /\)\.ready\(\)/.test(line) || (/const sub = /.test(line) && /ready: sub\.ready\(\)/.test(read(path))), `${path}: ${line.trim()}`)
+    for (const line of lines) assert.ok(/askWhileOpen\(\(callbacks\) =>\n\s*Meteor\.subscribe\([^\n]*, callbacks\)[),]/.test(read(path)) || /\)\.ready\(\)/.test(line) || (/const sub = /.test(line) && /ready: sub\.ready\(\)/.test(read(path))), `${path}: ${line.trim()}`)
   }
 })

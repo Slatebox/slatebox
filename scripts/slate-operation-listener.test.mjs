@@ -87,7 +87,9 @@ test("the publication serves anyone who may read the slate, a visitor with no ac
   assert.doesNotMatch(body, /!this\.userId/, "no account is not a reason to send nothing");
   // a Living architecture slate anyone with the link opens counts here: its agent runs are the drawing's
   assert.match(body, /canReadSlate\(this\.userId, slate, \{ architectureLink: true, \.\.\.byLink \}\)/);
-  assert.match(body, /runsSince\(shareId, since\)/);
+  // (someone who may only read it: from where they opened it, scripts/feed-from-opening.test.mjs)
+  assert.match(body, /let from = since\n\s+if \(!canEdit\) \{/);
+  assert.match(body, /runsSince\(shareId, from\)/);
   assert.match(body, /runFields\(/);
 });
 
@@ -102,5 +104,5 @@ test("the listener asks for runs after the loaded revision, draws them in order,
   assert.match(source, /send: false/);
   assert.doesNotMatch(source, /send: Boolean/);
   const canvas = app("imports/ui/pages/Canvas.jsx");
-  assert.match(canvas, /<SlateOperationListener slate=\{slate\.current\} revision=\{loadedRevision\.current\} projectKey=\{projectKeyRef\.current\} onRun=\{\(added, removed, reworded\) => \{ storedNotes\.current\?\.ran\(added, removed\); tookAway\(id, removed, slate\.current\); keptWords\(reworded, slate\.current\) \}\} \/>/);
+  assert.match(canvas, /<SlateOperationListener slate=\{slate\.current\} revision=\{loadedRevision\.current\} projectKey=\{projectKeyRef\.current\} page=\{pageName\.current\} opening=\{openingNote\.current\} onBehind=\{readAnew\} onAnswered=\{\(\) => answered\(id\)\} onRun=\{\(added, removed, reworded\) => \{ storedNotes\.current\?\.ran\(added, removed\); tookAway\(id, removed, slate\.current\); keptWords\(reworded, slate\.current\) \}\} \/>/);
 });

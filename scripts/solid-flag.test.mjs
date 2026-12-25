@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { NOTE_LEAST_OFF, SOLIDS_OFF, noteLeast, solidsHere, solidsOn } from '../web/app/imports/api/common/solids/flag.mjs'
+import { applyAll } from '../web/app/server/actions/slate-import-core.mjs'
 import { appliesToCanvas, runFields, runPlan } from '../web/app/imports/api/common/slate-operation-runs.mjs'
 import { fieldsDiff, mergeFields, namesSolids, realSizeSentence, solidOperations, space3dOf, splitRunPlan, stepFields, withoutSolids } from '../web/app/server/common/solid-fields.mjs'
 import { applyToCanvas } from '../web/app/server/actions/slate-operations.mjs'
@@ -651,6 +652,21 @@ engineTest('off: no note under 20 units is saved, previewed or described; on, on
   with3d(t, true)
   await w.registry.run(agent, 'slates.applyOperations', { shareId: 'demo', expectedRevision: 0, plan: small[0] })
   assert.equal(w.slate('demo').nodes.find((n) => n.options.id === 'x1').options.width, 10)
+})
+
+test('a diagram put on a slate keeps to the same least size: 20 with 3D off, the engine\'s own with it on', (t) => {
+  const asked = [], deps = { applySlateOperationPlanToJSON: (slate, _plan, options) => { asked.push(options); return { slate } } }
+  for (const on of [false, true]) { with3d(t, on); applyAll(deps, {}, [plan(add('a'))], 'Import') }
+  assert.deepEqual(asked, [{ noteMin: NOTE_LEAST_OFF, userMessage: 'Import', requireMatches: true }, { userMessage: 'Import', requireMatches: true }])
+})
+
+test('Present: the 3D button and its settings are there only with the switch on, and who follows a live talk is sent no marks of hidden lines', () => {
+  const present = app('imports/ui/components/PresentSlate.jsx')
+  assert.match(present, /const lifting = solidsHere\(\)\n/)
+  assert.match(present, /const liftButton = lifting && \(/)
+  assert.match(present, /\{lifting && <LiftOptions /)
+  assert.equal(present.match(/<LiftOptions/g).length, 1)
+  assert.match(present, /live\?\.onDeck\(\{[^\n]*direction: withoutMarks\(look\.direction\), \.\.\.\(solidsHere\(\) && \{ stage: true \}\)/)
 })
 
 test('a run with a note under 20 units is kept twice too: at 20 for a page opened before 3D, which would refuse all of it, and as it was', () => {

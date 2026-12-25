@@ -10,7 +10,8 @@ import { askingPerson } from './common/known-read'
 import { namedAccess, PERSON_FIELDS } from './sharing/named-access-meteor'
 import { slateAccessSelector } from './sharing/access-publication.mjs'
 import { PLAN_FIELDS } from './metering/migrations.mjs'
-import { runFields, runsSince } from '../imports/api/common/slate-operation-runs.mjs'
+import { appliesToCanvas, OPENED_BEFORE, runFields, runsSince } from '../imports/api/common/slate-operation-runs.mjs'
+import { readOpening } from './common/opening-note-meteor'
 import CONSTANTS from '../imports/api/common/constants'
 import { SESSION_USER_FIELDS } from '../imports/api/common/account-kind.mjs'
 import {
@@ -157,6 +158,23 @@ Meteor.publish(
   }
 )
 
+/**
+ * From which revision a reader's page is sent the saved edits: { revision }, or { error: { behind } } when the page is to
+ * open the slate again first (its note does not count any more). behind: it lacks an edit saved since what it has
+ * (`since`), so what it shows is read anew.
+ */
+async function readFrom(call, shareId, slate, since, opts) {
+  const now = (await Slates.findOneAsync({ _id: slate._id }, { fields: { revision: 1 } }))?.revision ?? 0
+  if (opts?.opening === undefined) return { revision: now }
+  const opened = await readOpening(call, slate, { note: opts.opening, page: opts.page })
+  const has = Number.isInteger(since?.revision) && since.revision >= 0 ? since.revision : 0
+  if (opened !== null && opened <= has) return { revision: opened }
+  const missed = await SlateOperationRuns.find({ slateShareId: shareId, revision: { $gt: has, $lte: opened ?? now } },
+    { fields: { 'plan.operations.kind': 1 }, sort: { revision: 1 }, limit: 200 }).fetchAsync()
+  const behind = missed.length === 200 || missed.some(appliesToCanvas)
+  return opened === null || behind ? { error: { behind } } : { revision: opened }
+}
+
 Meteor.publish(
   CONSTANTS.publications.slateOperationRuns,
   async function (shareId, since, opts) {
@@ -168,6 +186,7 @@ Meteor.publish(
     // itself, a visitor with no account too (they used to wait for an account holder's canvas to
     // pass them on through the room). Only an editor is sent the words the person gave the agent.
     // opts.projectKey: a project link's key the page was opened with, at the role the link gives now.
+    // opts.opening, opts.page: what slates.open told this page of where it began (common/opening-note.mjs).
     const slate = await findSlate({ shareId })
     const byLink = { projectKey: cleanProjectKey(opts?.projectKey), inPage: true }
     const canEdit = await canEditSlate(this.userId, slate, byLink)
@@ -179,7 +198,14 @@ Meteor.publish(
     await keepSlateReadable(this, slate, { architectureLink: true, ...byLink, ...(canEdit && { may: canEditSlate }) })
     // Likewise a reader who may edit from now on: the page asks again, and is sent the words too.
     if (!canEdit) await keepSlateEditing(this, slate, false, byLink)
-    const runs = SlateOperationRuns.find(runsSince(shareId, since), { fields: runFields(canEdit) }) // bounded: one slate's runs after the revision the canvas loaded
+    // Someone who may only read it follows the slate from where they opened it, whatever they ask for. One of an earlier
+    // release does not say where that was: from now on (it loads itself anew for the new release).
+    let from = since
+    if (!canEdit) {
+      from = await readFrom(this, shareId, slate, since, opts)
+      if (from.error) { this.error(new Meteor.Error(OPENED_BEFORE, 'The slate is opened again.', from.error)); return undefined }
+    }
+    const runs = SlateOperationRuns.find(runsSince(shareId, from), { fields: runFields(canEdit) }) // bounded: one slate's runs after the revision the canvas loaded
     // Outside the slate's team: what to draw, without the edit's own line (it may name whose agent it came from). An edit
     // is drawn as it arrives, so those sent already are not sent again.
     const names = await followReader(this, slate)

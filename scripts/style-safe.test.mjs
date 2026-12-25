@@ -251,6 +251,14 @@ test('a library copy\'s original is the slate as copied; the original is never p
   assert.equal(ownNotesOf(wearStyle(ownSlate(), { id: 'neon' }).slate).filter(isStyleArt).length, 0)
 })
 
+test('the original a slate keeps of its presentation has no marks of hidden lines, and says that some are blank', () => {
+  const line = { nodeIds: ['mine'], caption: '', hiddenWords: { caption: 'mark' } }
+  const { presentation } = keepOriginal(clone(ownSlate()), { presentation: { style: { id: 'calm' }, direction: { title: 'T', steps: [line] }, deck: { version: 5, steps: [line] } } }).options.styleOriginal
+  assert.doesNotMatch(JSON.stringify(presentation), /hiddenWords|mark/)
+  assert.deepEqual([presentation.blanks, presentation.direction.steps, presentation.deck.steps], [true, [{ nodeIds: ['mine'], caption: '' }], [{ nodeIds: ['mine'], caption: '' }]])
+  assert.equal('blanks' in keepOriginal(clone(ownSlate()), { presentation: { style: { id: 'calm' } } }).options.styleOriginal.presentation, false)
+})
+
 const ui = (path) => readFileSync(new URL(`../web/app/imports/ui/${path}`, import.meta.url), 'utf8')
 
 test('both style pickers offer Revert to original (enabled while the slate keeps one); nobody is told Undo takes it off', () => {

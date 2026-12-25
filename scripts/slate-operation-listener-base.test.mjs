@@ -10,12 +10,12 @@ import { versionOnto } from '../web/app/imports/api/client/slate-load-slices.mjs
 import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 import { expectOwnRuns } from '../web/app/imports/api/client/ownRuns.mjs'
 
-const page = globalThis.__listenerTest = { drawn: [], observer: null }
+const page = globalThis.__listenerTest = { drawn: [], observer: null, asked: [] }
 const STANDINS = {
   react: 'export default { useMemo: (make) => make(), useRef: (current) => ({ current }), useEffect: (run) => { run() } }',
-  'meteor/meteor': 'export const Meteor = { subscribe() {} }',
+  'meteor/meteor': 'export const Meteor = { subscribe: (...asked) => globalThis.__listenerTest.asked.push(asked), callAsync: async (...asked) => globalThis.__listenerTest.answer(...asked) }',
   'meteor/react-meteor-data': 'export const useTracker = (run) => run()',
-  '../../api/common/constants': 'export default { publications: { slateOperationRuns: "runs" } }',
+  '../../api/common/constants': 'export default { publications: { slateOperationRuns: "runs" }, methods: { slates: { open: "open" } } }',
   '../../api/common/models': 'export const SlateOperationRuns = { find: () => ({ observe(observer) { globalThis.__listenerTest.observer = observer; return { stop() {} } } }) }',
   '../../api/client/executeSlateOperations': 'export default (request) => globalThis.__listenerTest.draw(request)',
   '../../api/client/saveSlateLite': 'export const exportForSave = (slate) => structuredClone({ nodes: slate.notes, options: slate.options ?? {} })',
@@ -158,4 +158,47 @@ test('a name changed while a run is drawn is still sent', async () => {
   await until(() => slate.saveBase.options.containerStyle?.includes('#123'))
   page.drawing = null
   assert.deepEqual(savePatch(slate.saveBase, { nodes: slate.notes, options: slate.options }).options, { name: 'Mine' })
+})
+
+// From where a page follows the slate: what it opened it with, and what to do once that does not count any more.
+test('a page asks from where it opened the slate, opens it again when that is over, and says so when it missed an edit', async () => {
+  const slate = { shareId: 'board', notes: [note('plan')], nodes: { allNodes: [] }, options: {} }
+  page.asked = []
+  const opened = [], behind = [], answered = []
+  page.answer = async (...asked) => { opened.push(asked); return { slateBase: {}, opening: 'second' } }
+  page.draw = async () => {}
+  SlateOperationListener({ slate, revision: 4, projectKey: 'key', page: 'this-page', opening: 'first', onBehind: () => behind.push(1), onAnswered: () => answered.push(1) })
+  const [asked] = page.asked
+  assert.deepEqual(asked.slice(0, 4), ['runs', 'board', { revision: 4 }, { projectKey: 'key', page: 'this-page', opening: 'first' }])
+  // an edit counts as one it has only once everything before it is there too
+  page.observer.added({ _id: 'e1', slateShareId: 'board', revision: 6, plan: { operations: [] } })
+  asked[4].onStop({ error: 'opened-before', details: { behind: false } })
+  await until(() => page.asked.length === 2)
+  assert.deepEqual(opened, [['open', { shareId: 'board', projectKey: 'key', page: 'this-page' }]])
+  assert.deepEqual(page.asked[1].slice(2, 4), [{ revision: 4 }, { projectKey: 'key', page: 'this-page', opening: 'second' }])
+  page.asked[1][4].onReady()
+  page.observer.added({ _id: 'e2', slateShareId: 'board', revision: 8, plan: { operations: [] } })
+  // (a connection that comes back asks as the page did then, from 6: the answer is about 6, and this page has 8 by now)
+  page.asked[1][4].onStop({ error: 'opened-before', details: { behind: true } })
+  await until(() => page.asked.length === 3)
+  assert.deepEqual(page.asked[2][2], { revision: 8 })
+  assert.deepEqual(behind, [])
+  page.asked[2][4].onStop({ error: 'opened-before', details: { behind: true } })
+  await new Promise((done) => { setTimeout(done, 20) })
+  assert.deepEqual([behind.length, page.asked.length, opened.length], [1, 3, 2], 'it is read anew, not asked again')
+  assert.equal(answered.length, 1, 'told once, when all of it had come')
+})
+
+test('edits that come out of order, in an answer that breaks off, are not taken for all there is', async () => {
+  const slate = { shareId: 'board', notes: [note('plan')], nodes: { allNodes: [] }, options: {} }
+  page.asked = []
+  page.answer = async () => ({ slateBase: {}, opening: 'next' })
+  page.draw = async () => {}
+  SlateOperationListener({ slate, revision: 4, page: 'this-page', opening: 'first' })
+  page.asked[0][4].onReady()
+  page.asked[0][4].onStop(undefined)
+  page.observer.added({ _id: 'o9', slateShareId: 'board', revision: 9, plan: { operations: [] } })
+  page.asked[1][4].onStop({ error: 'opened-before', details: { behind: false } })
+  await until(() => page.asked.length === 3)
+  assert.deepEqual(page.asked[2][2], { revision: 4 })
 })

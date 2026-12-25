@@ -200,9 +200,10 @@ export function boardRecords(state, shareId) {
   if (!slate.creative) return []
   // Another creative kind (not a workshop) is one record, as it has always been.
   if (slate.creative.model?.kind !== 'workshop') return [[shareId, { ...slate.creative, canEdit: state.canEdit, canJoin: state.canJoin }]]
-  return [...slateBoards(slate).map(({ id, origin, ...record }) => [boardRecordId(shareId, id),
-    { ...record, boardId: id, shareId, origin, canEdit: state.canEdit, canJoin: state.canJoin, ...(state.nameHere && { nameHere: state.nameHere }) }]),
-  [boardsCounterRecordId(shareId), { shareId, through: boardsCounter(slate) }]]
+  // (the counter first: a page that signs out loses them in the order they came, see recordsGone)
+  return [[boardsCounterRecordId(shareId), { shareId, through: boardsCounter(slate) }],
+    ...slateBoards(slate).map(({ id, origin, ...record }) => [boardRecordId(shareId, id),
+      { ...record, boardId: id, shareId, origin, canEdit: state.canEdit, canJoin: state.canJoin, ...(state.nameHere && { nameHere: state.nameHere }) }])]
 }
 
 /**
@@ -213,6 +214,16 @@ export function recordsGone(shown, kept, shareId) {
   const counter = boardsCounterRecordId(shareId)
   return [...shown].filter(id => !kept.has(id)).sort((a, b) => Number(b === counter) - Number(a === counter))
 }
+
+/** Whether the slate's own state (slates.presentationState) lists its boards, and this one is not among them. */
+export const listedWithout = (state, boardId) => Array.isArray(state?.boards) && !state.boards.some(({ id }) => id === boardId)
+/**
+ * Whether a page is told that the slate goes on without this board, or without its reveal rule: the counter is still here and
+ * the board's record with that rule is not, or the list has it no more. A page that may show the slate no longer, or is
+ * leaving it, is told neither. state: the slate's own state; counter: that record, if the page has it; hides: whether it has
+ * the board's record, and that has a reveal rule.
+ */
+export const boardOff = ({ state, counter, hides }, boardId) => listedWithout(state, boardId) || Boolean(counter && !hides)
 
 /**
  * The write that stores one board's model (creativeSlates.save and play): fenced on that board's own

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import { leftOut, listedFields, listedSlate } from '../web/app/server/team-export/fields.mjs'
+import { slateContent } from '../web/app/server/team-export/format.mjs'
 
 const slate = (options = {}, more = {}) => ({ options: { name: 'Plan', ...options }, nodes: [{ options: { id: 'a', text: 'A' }, relationships: { associations: [] } }], ...more })
 const read = (row, kind) => {
@@ -14,7 +15,7 @@ const read = (row, kind) => {
 
 test('a slate keeps what the app stores with one, as it was', () => {
   const whole = slate({
-    description: 'About', containerStyle: { backgroundColor: '#fff' }, viewPort: { showGrid: true }, defaultLineColor: '#333333', style: { id: 'ink', v: 1 }, styleOriginal: { nodes: [], options: {} },
+    description: 'About', containerStyle: { backgroundColor: '#fff' }, viewPort: { showGrid: true }, defaultLineColor: '#333333', style: { id: 'ink', v: 1 }, styleOriginal: { nodes: [], options: {} }, space3d: { unit: 'mm', scale: 2 },
     nodeOrder: ['a'], layoutType: { val: 'none' }, mindMapMode: true, autoResizeNodesBasedOnText: false, followMe: true, huddleType: 'audio', huddleEnabled: false,
     infographic: { v: 2 }, workshopOrigin: { x: 1, y: 2 }, basedOnTemplate: true, templatePrompt: 'x', creationBrief: 'A plan', briefSource: 'home', startTalk: { brief: 'A plan', state: 'talk', v: 1 },
     firstRun: { key: 'k', v: 1 }, educatorStart: { start: 'poll', v: 1 }, ai: { isConversation: { active: true } }, uploadedFiles: [{ name: 'a.pdf' }], welcomeAid: 'c1',
@@ -47,6 +48,12 @@ test('what this server would trust, and any other name, is left out and counted'
 test('a file cannot say which hidden notes a slate\'s picture was made without: the picture waits until this server makes it again', () => {
   const { out, left } = read(slate({ staticImage: 'https://x.example/a.png' }, { previewHid: ['a'] }))
   assert.deepEqual([out.previewHid, out.options.staticImage, left], [undefined, 'https://x.example/a.png', {}])
+})
+
+test('a room\'s clock and the sizes an older page took away are this server\'s own: a file brings none, nobody is told of a loss, and the slate is the same with or without them', () => {
+  const own = { roomTime: { at: 5 }, solidGone: { a: { thickness: 3 } } }
+  assert.deepEqual(read(slate({}, own)), { out: slate(), left: {} })
+  assert.deepEqual(slateContent(slate({}, own)), slateContent(slate()))
 })
 
 test('a field of the wrong shape is left out: a name that is an object, a counter that is words, a note that is no note', () => {

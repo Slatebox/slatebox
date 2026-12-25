@@ -261,7 +261,7 @@ test('the canvas sends the link\'s key to every door: slates.open, the room toke
   assert.match(canvas, /projectKeyRef\.current = canvasProjectKey\(searchparams, recalledLearning\(\)\)/)
   // (fromHere: the link's key, and the course the slate was opened from)
   assert.match(canvas, /const fromHere = \(input\) => \{\s*const learn = [^\n]+\s*return withProjectKey\(learn \? \{ \.\.\.input, learn \} : input\)\s*\}/)
-  assert.match(canvas, /Meteor\.callAsync\(CONSTANTS\.methods\.slates\.open, fromHere\(\{\s*shareId: id,\s*\}\)\)/)
+  assert.match(canvas, /Meteor\.callAsync\(CONSTANTS\.methods\.slates\.open, fromHere\(\{\s*shareId: id, page: pageName\.current,\s*\}\)\)/)
   assert.doesNotMatch(canvas, /slates\.open, (?:\[)?\{/)
   assert.match(between(canvas, 'CONSTANTS.methods.collaborators.init,', 'catch (error)'), /fromHere\(\{/)
   assert.match(canvas, /CONSTANTS\.methods\.collaborators\.refresh, fromHere\(\{/)

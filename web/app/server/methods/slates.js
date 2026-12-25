@@ -180,7 +180,7 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
 
 // getSlatesForUser answers the server's own callers with the stored slate; a page gets what its person may have of it
 // (makers-words.mjs: the words its maker started from are not a viewer's).
-method[CONSTANTS.methods.slates.open] = async opts => {
+method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   const user = await Meteor.userAsync()
   let answer = await getSlatesForUser(opts, user, { inPage: true })
   // A course's knowledge check: a page that takes it gets the slate without the notes its board keeps back, and changes
@@ -197,7 +197,9 @@ method[CONSTANTS.methods.slates.open] = async opts => {
   const theirs = openAnswerFor(answer, user?._id)
   // whether this page has the picture and icon searches to show, with its first answer, so none shows and then goes
   if (!opts?.shareId || !(theirs?.slateBase || theirs?.exists === false)) return theirs
-  return { ...theirs, outsideSearch: await outsideSearchOffered({ userId: user?._id, shareId: opts.shareId }) }
+  // from where this page follows the slate's saved edits (common/opening-note.mjs)
+  const opening = theirs.slateBase ? await (await import('../common/opening-note-meteor')).giveOpening(this, answer.slateBase, opts.page) : null
+  return { ...theirs, ...(opening && { opening }), outsideSearch: await outsideSearchOffered({ userId: user?._id, shareId: opts.shareId }) }
 }
 
 // inPage: a person asks from a page, so the project link they came by before counts too (projects/arrivals.mjs).

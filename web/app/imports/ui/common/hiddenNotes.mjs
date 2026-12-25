@@ -29,16 +29,37 @@ let unseen = new Map() // board → { notes, style, engine }: the <style> that k
  * to be drawn (what was kept for the one before it goes); art: the ids of what a style wrote out of them.
  */
 export function unseenUntilDrawn(boards, slate, doc = globalThis.document) {
-  for (const { style } of unseen.values()) style.remove()
+  const before = [...unseen.values()]
   unseen = new Map()
+  for (const { style, engine } of before) { style.remove(); hideLines(engine) }
   if (boards.some(({ notes }) => notes.length)) unsaid(engineOf(slate), doc)
-  for (const { id, notes, art = [] } of boards) {
-    if (!notes.length) continue
-    const style = doc.createElement('style')
-    style.textContent = notes.map((note) => `[data-node-id=${CSS.escape(note)}]:not([${MARK}]){visibility:hidden!important}`).join('') + unseenArt(notes, art)
-    doc.head.append(style)
-    unseen.set(id, { notes, art, style, engine: engineOf(slate) })
-  }
+  for (const { id, notes, art = [] } of boards) if (notes.length) keepUnseen(id, notes, art, engineOf(slate), doc)
+}
+
+function keepUnseen(id, notes, art, engine, doc) {
+  unseen.get(id)?.style.remove()
+  const style = doc.createElement('style')
+  style.textContent = notes.map((note) => `[data-node-id=${CSS.escape(note)}]:not([${MARK}]){visibility:hidden!important}`).join('') + unseenArt(notes, art)
+  doc.head.append(style)
+  unseen.set(id, { notes, art, style, engine })
+  hideLines(engine)
+}
+
+/**
+ * A board is about to go from the canvas, and gives its notes their look back as it does, while the slate stays there for a
+ * moment: a person whose access has just ended. What it hides stays unseen, until the board is drawn again (boardDrawn), is
+ * known to be off the slate (seenAgain), or the next slate is drawn.
+ */
+export function unseenAgain(board, engine, doc = globalThis.document) {
+  const said = boards.get(engine)?.get(board), notes = [...(said?.ids() ?? [])]
+  if (notes.length) keepUnseen(board, notes, artOf(engine, notes, said.quoting(), hiddenNotes(engine)), engine, doc)
+}
+export function seenAgain(board, engine) {
+  const kept = unseen.get(board)
+  if (kept?.engine !== engine) return
+  kept.style.remove()
+  unseen.delete(board)
+  hiddenSettled(engine)
 }
 
 /**
@@ -64,13 +85,15 @@ const early = (engine) => [...unseen].filter(([id, kept]) => kept.engine === eng
 // a selection or the Tab key either, and the engine's own words for one that comes, goes or is chosen don't say it. What was last
 // said stays on the page as text: once a note it names is hidden again, that goes too.
 // (UNSEEN and shows go by how the engine draws it: scripts/hidden-answers.test.mjs says when that changes.)
-const UNSEEN = `[${MARK}][opacity="0"]{visibility:hidden!important}`
+const LINE = 'data-line-waits' // on each part of a line that ends on such a note (hideLines)
+const UNSEEN = `[${MARK}][opacity="0"]{visibility:hidden!important}[${LINE}]{visibility:hidden!important;pointer-events:none!important}`
 const EDITS = /^Node (added|removed|selected): /
 const shows = (el) => el.hasAttribute(MARK) && el.getAttribute('opacity') !== '0'
 const seen = new WeakMap() // engine → the ids of the notes its boards have to do with that this person sees: faint, or answered
 let unseenStyle = null
 function unsaid(engine, doc = globalThis.document) {
   if (doc?.head && !unseenStyle?.isConnected) unseenStyle = doc.head.appendChild(Object.assign(doc.createElement('style'), { textContent: UNSEEN }))
+  watchLines(engine)
   if (!engine || seen.has(engine) || typeof engine.announce !== 'function') return
   const say = engine.announce, drawing = engine.canvas?.node, sees = new Set()
   seen.set(engine, sees)
@@ -96,6 +119,35 @@ const keepsSome = (engine, line) => [...early(engine).map(({ notes }) => notes),
   .some((id) => { const note = engine.nodes?.one?.(id), el = note?.svgGroup?.node; return note ? !el || !shows(el) : !seen.get(engine)?.has(String(id)) && (line.startsWith('Node removed') || (line.startsWith('Node added') && !isHere(engine, line))) })
 const isHere = (engine, line) => (engine.nodes?.allNodes ?? []).some(({ options }) => line === `Node added: ${options?.text || '(unnamed)'}`)
 
+// A line that ends on a note this person does not see would point at an empty place, and say that one waits there: it is out
+// of sight with the note, with its words, their ground and the place to click, which the engine draws beside it.
+const lined = new WeakMap() // engine → the parts marked now
+function hideLines(engine) {
+  const drawing = engine?.canvas?.node, before = lined.get(engine)
+  if (!before || !drawing?.querySelectorAll) return
+  const out = new Set([...drawing.querySelectorAll(`[${MARK}][opacity="0"]`)].map((el) => el.getAttribute('data-node-id')))
+  for (const kept of unseen.values()) if (kept.engine === engine) for (const id of kept.notes) if (!engine.nodes?.one?.(id)?.svgGroup?.node?.hasAttribute(MARK)) out.add(String(id))
+  const now = new Set()
+  for (const id of out) {
+    for (const path of drawing.querySelectorAll(`[data-source-node-id=${CSS.escape(id)}],[data-target-node-id=${CSS.escape(id)}]`)) {
+      const line = engine.nodes?.one?.(path.getAttribute('data-source-node-id'))?.connector?.connections?.get(path.getAttribute('data-connection-id'))?.connectable
+      const handles = [line?.sourceHandle, line?.targetHandle].flatMap((one) => [one?.element, one?.glyph])
+      for (const part of [path, ...[line?.hitArea, line?.label, line?.labelBg, ...handles].map((one) => one?.node)]) if (part) now.add(part)
+    }
+  }
+  for (const part of before) if (!now.has(part)) part.removeAttribute(LINE)
+  for (const part of now) if (!part.hasAttribute(LINE)) part.setAttribute(LINE, '')
+  lined.set(engine, now)
+}
+/** As the drawing changes, and before the browser shows it. */
+function watchLines(engine) {
+  const drawing = engine?.canvas?.node
+  if (!drawing || lined.has(engine) || typeof MutationObserver !== 'function') return
+  lined.set(engine, new Set())
+  new MutationObserver(() => hideLines(engine)).observe(drawing, { childList: true, subtree: true, attributeFilter: ['opacity', MARK, 'data-source-node-id', 'data-target-node-id'] })
+  hideLines(engine)
+}
+
 /** The ids of the notes on this slate that wait. */
 export function hiddenNotes(slate) {
   const engine = engineOf(slate)
@@ -107,8 +159,12 @@ export function hiddenNotes(slate) {
 function artByBoard(engine) {
   const said = [...(boards.get(engine)?.values() ?? [])].map(({ ids, quoting }) => ({ notes: [...ids()], find: quoting() })).filter(({ notes, find }) => find && notes.length)
   if (!said.length) return []
-  const hidden = hiddenNotes(engine), all = (engine.nodes?.allNodes ?? []).map(({ options }) => ({ options }))
-  return said.map(({ notes, find }) => { const own = new Set(notes); return { notes, art: [...find(all.filter(({ options }) => own.has(options?.id) || !hidden.has(options?.id)), own)] } }).filter(({ art }) => art.length)
+  const hidden = hiddenNotes(engine)
+  return said.map(({ notes, find }) => ({ notes, art: artOf(engine, notes, find, hidden) })).filter(({ art }) => art.length)
+}
+function artOf(engine, notes, find, hidden) {
+  const own = new Set(notes)
+  return find ? [...find((engine.nodes?.allNodes ?? []).map(({ options }) => ({ options })).filter(({ options }) => own.has(options?.id) || !hidden.has(options?.id)), own)] : []
 }
 /** Everything that stays out of a file, 3D's too: the notes, and what a style wrote out of them. */
 export const leftOut = (slate) => {
@@ -147,7 +203,7 @@ function whenRedrawn(engine, changed) {
 
 const watching = new WeakMap() // engine → what to call when a board says so
 /** A board knows again which of its notes wait (hideInFiles): who draws the slate from a copy hears it. */
-export const hiddenSettled = (engine) => { hideArt(engine); for (const tell of [...(watching.get(engine) ?? [])]) tell() }
+export const hiddenSettled = (engine) => { hideArt(engine); hideLines(engine); for (const tell of [...(watching.get(engine) ?? [])]) tell() }
 
 /** A presentation plays a copy of the slate: changed() is called when a board has let a note go, or hides one again. Until the returned function is called. */
 export function onHiddenChange(slate, changed) {

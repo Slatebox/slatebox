@@ -216,6 +216,7 @@ import NeuralThinking from '../components/ai/NeuralThinking'
 import AdHocAINodes from '../components/AdHocAINodes'
 import PresentSlateDialogue from '../components/PresentSlateDialogue'
 import SlateOperationListener from '../components/SlateOperationListener'
+import { answered, mayReadAnew } from '../../api/client/read-anew.mjs'
 import LineToolStatus from '../components/stylebar/LineToolStatus'
 import InkTools from '../components/ink/InkTools'
 // The comments drawer and the presence corner load after the canvas (later-parts.mjs): presence is fetched with the
@@ -776,6 +777,20 @@ export default function Canvas() {
   // In dark mode the canvas is dark too, unless the slate has a background of its own (canvasTheme.mjs).
   // A reader's share link opens this same page, so it follows the same rule.
   const canvasRef = React.useRef(null)
+  // what this page calls itself to the server, and what the server told it as it opened the slate (SlateOperationListener)
+  const pageName = React.useRef(null)
+  pageName.current ??= Random.id(24)
+  const openingNote = React.useRef(null)
+  // an edit saved on the slate never reached this page: it is to be read anew
+  const [feedBehind, setFeedBehind] = React.useState(false)
+  useEffect(() => { setFeedBehind(false) }, [id])
+  // Someone who only looks at the slate has it read anew at once, unless they are in the middle of something or that did not
+  // help before (read-anew.mjs); anyone who may write here, a guest on a board included, is asked to.
+  const boardWritable = React.useRef(false)
+  const readAnew = () => {
+    if (accessLevel.current?.isReadOnly && !boardWritable.current && mayReadAnew(id)) { window.location.reload(); return }
+    setFeedBehind(true)
+  }
   // when this page asked for the slate it shows (0: drawn from the copy on this device, which may be older)
   const askedAt = React.useRef(0)
   useCanvasTheme(canvasRef, () => (slate.current?.v2 ?? slate.current)?.options?.containerStyle)
@@ -1626,7 +1641,7 @@ export default function Canvas() {
   }
 
   // What this person may have of the slate, as the server says now
-  const openNow = () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id }))
+  const openNow = () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, page: pageName.current }))
 
   const mayManageNow = () => Boolean(
     Meteor.userId() &&
@@ -1646,7 +1661,7 @@ export default function Canvas() {
       let slateBase = null
       askedAt.current = Date.now()
       let getSlate = await startWait('open', () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({
-        shareId: id,
+        shareId: id, page: pageName.current,
       })), opening)
       if (!active) return
       // (a guest who just signed in: their slate may have been asked for before it was the account's)
@@ -1664,16 +1679,17 @@ export default function Canvas() {
       // (what waits here for this slate is saved when it is opened to be edited, never through a page that lacks notes)
       if (getSlate?.slateBase && !asEmbed && !checkCopy.current) {
         const kept = await sendKept(id, getSlate.slateBase.nativeConversationRevision, {
-          opened: getSlate, open: () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id })),
+          opened: getSlate, open: () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, page: pageName.current })),
         })
         if (!active) return
         if (kept.sent) {
-          getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id }))
+          getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, page: pageName.current }))
           if (!active) return
         } else if (kept.answer) getSlate = kept.answer
         drawOn = kept.waiting ?? null
         if (kept.refused) setGlobalMessage(unsavedNotice('refused', { key: id, entries: kept.entries, why: kept.refused, ...noticeWays }))
       }
+      openingNote.current = getSlate?.opening ?? null
       accessLevel.current = {}
       // A slate in the trash keeps its address: whoever may restore it is sent to the Trash page.
       if (getSlate?.inTrash) {
@@ -1801,6 +1817,7 @@ export default function Canvas() {
       setCanManageSlate(false)
       setPlainCards(cardsPredateLook(kept.slateBase))
       storedNotes.current = null
+      openingNote.current = null
       askedAt.current = 0
       await loadSlate(kept.slateBase, false, false, true)
       // Its next save sends what changed since the server last held it, not since this copy.
@@ -2217,6 +2234,7 @@ export default function Canvas() {
   // canvas view-only (the engine's isReadOnly) whatever the board says. Once the board says they may edit,
   // a screen still holding a read token asks for a new one now (the engine's Collab.accessChanged).
   const boardEditable = Boolean(workshopSlate && workshop.editable)
+  boardWritable.current = boardEditable
   React.useEffect(() => {
     if (!boardEditable) return undefined
     const collab = slate.current?.v2?.collab
@@ -3026,7 +3044,7 @@ export default function Canvas() {
         </div>
         <Beside><MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} /></Beside>
       </div>}
-      {newerDrawing && <NewerSlate />}
+      {(newerDrawing || feedBehind) && <NewerSlate />}
       <Beside again={id}>
       {arrival?.key === id && !asEmbed && <SharedArrivalLine key={id} line={arrival.line} onDone={() => setArrival(null)} />}
       {/* A guest's slate that opened filled (a library copy, an example): two or three agent requests that fit it, once. */}
@@ -3185,7 +3203,7 @@ export default function Canvas() {
           {/* The AI listening to a huddle's call is in the huddle (HuddleIsland): Daily loads with the first huddle. */}
         </>
       )}
-      {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} projectKey={projectKeyRef.current} onRun={(added, removed, reworded) => { storedNotes.current?.ran(added, removed); tookAway(id, removed, slate.current); keptWords(reworded, slate.current) }} />}
+      {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} projectKey={projectKeyRef.current} page={pageName.current} opening={openingNote.current} onBehind={readAnew} onAnswered={() => answered(id)} onRun={(added, removed, reworded) => { storedNotes.current?.ran(added, removed); tookAway(id, removed, slate.current); keptWords(reworded, slate.current) }} />}
       <Guarded what="Agents at work here" again={id}>
       {slate.current && <LaterPart load={loadPresence} part="AgentPresenceListener" slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
       </Guarded>

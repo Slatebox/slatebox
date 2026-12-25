@@ -8,7 +8,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
-import { goneNotes, keepNotes, stepAgain, stepStill } from '../web/app/imports/api/common/speaker-notes.mjs'
+import { goneNotes, keepNotes, stepAgain, stepKey, stepStill } from '../web/app/imports/api/common/speaker-notes.mjs'
 import { conversationWithout, forgetHiddenOf, deckMarker, linesBack, linesLeftOut } from '../web/app/server/methods/hidden-decks.mjs'
 import { slateLayout } from '../web/app/server/methods/presentationLayout.mjs'
 import { withoutMarks } from '../web/app/imports/api/common/hidden-lines.mjs'
@@ -182,6 +182,20 @@ for (const styled of [true, false]) test(`published while the board is cleared${
   await page('unpublish', { presentationId: again.presentationId })
   await page('update', { presentationId: again.presentationId, showNarrative: false })
   const whole = await db.slatePresentations.findOne({}); assert.equal(whole.heldWords, undefined); assert.equal(whole.viewpoints[2].narrative, 'Quokka sales tripled')
+})
+
+test('published while the board is cleared, then a step is turned in 3D: the lines held back are not lost, and the turn is kept', async () => {
+  const turned = async (hides) => {
+    await ready(); if (hides) await turn('tray')
+    await publish(await opened(), { leftOut: 'empty' })
+    const { presentationId, viewpoints } = await opened()
+    await page('update', { presentationId, scenes: [{ step: 1, notes: stepKey(viewpoints[1]), set: { turn: 20 } }] })
+    assert.equal(tells(await visitor()), !hides, 'what a visitor gets')
+    await turn('yes'); const now = await stored()
+    return [now.viewpoints, now.direction, now.speakerNotes]
+  }
+  const never = await turned(false); assert.equal(never[0][1].lift?.turn, 20); assert.ok(tells(never))
+  assert.deepEqual(await turned(true), never)
 })
 
 test('published again once the board is answered: all of it goes out', async () => {
