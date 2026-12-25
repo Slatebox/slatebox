@@ -375,6 +375,8 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
       best = version
       return { version, ready: false, weakest: '', failed: [], theirs: true }
     }
+    // with nobody to choose, a page for a photo of theirs has its place: a look would count it as an empty part
+    if (photo && !picks) return { version: pool.find(({ idea }) => idea.photo) ?? pool[0], ready: true, weakest: '', failed: [] }
     const fallback = () => [...pool].sort((a, b) => a.faults.length - b.faults.length || b.boldness - a.boldness)[0]
     if (!sees || !pool.every((version) => version.draw)) return { version: fallback(), ready: false, weakest: '', failed: [] }
     await progress('look')

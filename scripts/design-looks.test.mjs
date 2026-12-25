@@ -174,6 +174,12 @@ test('its first design is a large empty place for their photo, no drawing stands
   }
 })
 
+test('with nobody to choose it is the one with the place', async () => {
+  const model = standIn('bakery', { idea: () => tool('design_ideas', { question: '', words: CAT.words, ideas: answers.IDEAS.bakery }) })
+  const { version } = await makeDesign({ ask: model.ask, picture: pictureOf, pixels: pixelsOf }, { design: design(CAT.ask), config: settings.designConfig({}, null, () => {}), routes: ROUTES })
+  assert.ok(version.made.notes.some(({ text }) => text === 'Put your photo here'))
+})
+
 test('a photo they ask a place for is made in steps too; pages with several still go the older way', () => {
   const why = (words) => oldWay(design(words))
   assert.equal(why('LOST CAT poster. answers to Biscuit. call 555-0142. leave space for his photo'), null)
