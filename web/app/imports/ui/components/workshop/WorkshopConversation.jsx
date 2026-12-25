@@ -61,6 +61,7 @@ import { focusChatBox } from '../presence/agentDetailsFocus.mjs'
 import { lazyInside as lazy } from '../../common/guarded'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { firstHearing } from '../../../api/common/workshop-notice.mjs'
+import { HISTORY_KEPT_HERE } from '../../../api/common/clear-browser-storage.mjs'
 
 const LibraryView = lazy(loadLibrary)
 LibraryView.what = 'The library'
@@ -1017,6 +1018,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   </ConversationPanel></>
 
   return <>{bar}<ConversationPanel room={design.on && talked.current ? 'talk' : null} onClose={onClose} composer={composer} checking={Boolean(hold?.check)}>
+    {history.length > 0 && <Typography variant="caption" color="text.secondary" data-history-kept-here="" sx={{ display: 'block', px: .5, mt: 1 }}>{HISTORY_KEPT_HERE}</Typography>}
     <Box component="ol" role="log" aria-label="Conversation" sx={{ listStyle: 'none', p: 0, my: 1 }}>
       {/* A first-run slate's welcome, until the first message. */}
       {!history.length && creationBrief && <ChatTurn who="you">{'You asked for: ' + creationBrief}</ChatTurn>}

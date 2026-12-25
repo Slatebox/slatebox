@@ -200,7 +200,9 @@ test('the notice is only read to lay the page out: nothing starts because it is 
     .filter((file) => /cookieNoticeAnswered|answerCookieNotice|COOKIE_NOTICE_(?:COOKIE|KEY)|CookieConsent=|sb-cookie-notice|data-cookie-unseen/.test(readFileSync(new URL(file, app), 'utf8'))).sort()
   // Someone who adds a reader here: what needs a yes starts on cookieNoticeAnswered() alone, never on the notice being
   // out of sight (cookieNoticeBox, data-cookie-unseen).
+  // (browser-storage.mjs only names the key in its list of what this browser keeps: plain data, it reads nothing)
   assert.deepEqual(readers, [
+    'imports/api/common/browser-storage.mjs',
     'imports/api/common/cookie-notice.mjs', 'imports/ui/components/CookieNotice.jsx',
     'server/first-load/arch-bar-shell.mjs', 'server/first-load/canvas-shell.mjs',
   ])

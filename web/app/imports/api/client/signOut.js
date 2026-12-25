@@ -9,6 +9,7 @@ import { bringOwed, owedTokens } from './guest-handover'
 import { forgetGuestsHere } from '../common/guest-owed.mjs'
 import { forgetPlace } from '../common/signin-place.mjs'
 import { forgetHeard } from '../common/workshop-notice.mjs'
+import { CONVERSATIONS_GO, forgetAtSessionEnd, forgetWordsHere, hasConversations } from '../common/clear-browser-storage.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
@@ -16,6 +17,7 @@ import {
 } from '../common/sign-out.mjs'
 
 const storage = () => { try { return window.localStorage } catch { return null } }
+const tabStorage = () => { try { return window.sessionStorage } catch { return null } }
 const leave = (path) => window.location.replace(path)
 
 let leaving = false
@@ -50,6 +52,9 @@ async function askToLeave(message) {
     actionItems: [{ key: 'stay', label: 'Stay signed in', return: false }, { key: 'signout', label: 'Sign out', return: true }] }) === true
 }
 
+// The conversations with Slatebox are kept only in this browser (no copy on the server): signing out removes them.
+// Ask Slatebox says so beforehand (HISTORY_KEPT_HERE); the window adds it only when it opens anyway, never a click of
+// its own (browser-storage.mjs).
 async function mayLeave() {
   const online = Meteor.status().connected && navigator.onLine !== false
   if (online && owedTokens().length) await within(SAVE_LIMIT_MS, bringOwed)
@@ -59,6 +64,8 @@ async function mayLeave() {
     unsaved = await unsavedHere()
   }
   const why = [owedTokens().length && OWED, unsaved && ASK].filter(Boolean)
+  // (the window opens anyway: it says the conversations go too)
+  if (why.length && hasConversations(storage(), deviceUserId())) why.push(CONVERSATIONS_GO)
   return !why.length || askToLeave(why.join(' '))
 }
 
@@ -82,6 +89,8 @@ async function signOutNow() {
   forgetHeard(() => window.sessionStorage)
   // (first, and with no server: the names are gone even when this page is closed before the rest)
   forgetNames()
+  // their conversations with Slatebox and the other words kept in this browser (browser-storage.mjs)
+  forgetWordsHere({ local: storage(), session: tabStorage(), userId: deviceUserId(), everyone: true })
   let provider = null
   // With no connection a method waits for one: the sign-out goes on here without the provider's.
   if (Meteor.status().connected) {
@@ -121,6 +130,8 @@ export const signOutHere = async ({ forget = false } = {}) => {
   forgetDrafts()
   if (forget) await within(LOOK_LIMIT_MS, () => deviceSlates.forgetPerson(id))
   forgetHeard(() => window.sessionStorage)
+  // someone else goes on here: their words go too; a page that only signs this account out keeps them for that person
+  if (forget) forgetWordsHere({ local: storage(), session: tabStorage(), userId: id, everyone: true })
   await loggedOut()
   return true
 }
@@ -168,6 +179,8 @@ Meteor.startup(() => {
     forgetNames()
     // and the marks of what Ask Slatebox said to them in this tab
     forgetHeard(() => window.sessionStorage)
+    // nor a sign-in's answer kept here (browser-storage.mjs); a person's own words stay for them (their id is in the name)
+    forgetAtSessionEnd({ local: storage(), session: tabStorage() })
     const id = Meteor.userId()
     // (their own Sign out, in another tab; a session that only expired keeps its person's typed words)
     if (leftHere(id)) forgetDrafts()

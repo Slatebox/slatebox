@@ -8,6 +8,10 @@ import { forgetGuestsHere, forgetOwedTo } from '../common/guest-owed.mjs'
 import { idIsOf, memoryBackend, offlineSlates, slateOfId } from '../common/offline-slates.mjs'
 import { dropPaintedName, ownSlateNames } from '../common/own-slate-names.mjs'
 import { holdInstallOffer } from '../common/install-app.mjs'
+import { forgetWordsHere } from '../common/clear-browser-storage.mjs'
+
+// A browser that blocks storage throws on the read itself.
+const browserStorage = (name) => { try { return window[name] } catch { return null } }
 
 const DB_NAME = 'slatebox-offline'
 const STORES = ['slates', 'pending']
@@ -192,6 +196,8 @@ const unask = (userId) => { const { [userId]: _gone, ...rest } = askNote(); setA
 async function forgetGoneAccount(userId) {
   try { forgetOwedTo(window.localStorage, userId) } catch { /* Storage is blocked. */ }
   await deviceSlates.forgetPerson(userId)
+  // and that person's conversations with Slatebox and drafts (only theirs: whoever is here now keeps their own)
+  forgetWordsHere({ local: browserStorage('localStorage'), session: browserStorage('sessionStorage'), userId })
   forgetWorker()
 }
 

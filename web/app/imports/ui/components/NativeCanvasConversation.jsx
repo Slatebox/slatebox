@@ -69,6 +69,7 @@ import {slateCarriesFacts} from './infographics/factsModel.mjs'
 import {focusChatBox} from './presence/agentDetailsFocus.mjs'
 import { lazyInside as lazy } from '../common/guarded'
 import { plainColor } from '../../api/common/svg-values.mjs'
+import { HISTORY_KEPT_HERE } from '../../api/common/clear-browser-storage.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -868,6 +869,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     {firstTurn && !goal && <Suspense fallback={null}><FirstTurn onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={browse} onGoal={value=>suggest({text:value})} onAsk={askGoal} text={text} all={handed.all} onPicture={()=>openImport('picture')}
       infographics={infographicsHere() && infographicStartChipHere()} build={board.library?.mode==='build' ? board.library : null} onSend={value=>ask(value,{to:'slatebox',outside:true})} /></Suspense>}
     <PendingInviteCards invites={pendingInvites} host={cardHost} />
+    {history.length>0 && <Typography variant="caption" color="text.secondary" data-history-kept-here="" sx={{display:'block',px:.5,mt:1}}>{HISTORY_KEPT_HERE}</Typography>}
     {history.length>0 && <Box component="ol" aria-label="Kept conversation" sx={{listStyle:'none',p:0,my:1}}>
       {history.map(turn=><Box component="li" key={turn.id} data-turn-failed={turn.failed ? '' : undefined}>
         {turn.message && turn.message!==brief && <ChatTurn who="you" as="div">{turn.message}</ChatTurn>}

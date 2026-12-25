@@ -11,6 +11,7 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Tracker } from 'meteor/tracker'
 import { signOutHere } from '../../api/client/signOut'
+import { forgetWordsHere } from '../../api/common/clear-browser-storage.mjs'
 import { useNavigate } from '../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -30,7 +31,13 @@ const STILL_HERE = { reason: 'Someone is still signed in here, with changes that
 function signInAs(slateboxClass, done) {
   const go = () => Accounts.callLoginMethod({ methodArguments: [{ slateboxClass }], userCallback: done })
   if (Meteor.userId()) signOutHere({ forget: true }).then(out => (out ? go() : done(STILL_HERE)))
-  else go()
+  else {
+    // nobody signed in (the last session ended by itself): the words this device keeps with no name in them go before the student
+    // is in; the last person's own stay theirs (browser-storage.mjs)
+    const store = (name) => { try { return window[name] } catch { return null } }
+    forgetWordsHere({ local: store('localStorage'), session: store('sessionStorage'), everyone: true })
+    go()
+  }
 }
 
 export default function ClassJoin() {
