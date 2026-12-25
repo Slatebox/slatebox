@@ -10,7 +10,7 @@ import { monthsIn, weekdaysIn } from './given.mjs'
 const plain = (text) => String(text ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[’‘`´]/g, "'")
   .replace(/\b(do|does|did|is|are|was|were|wo|should|would|could|has|have|must|need)n'?t\b/g, '$1 not').replace(/\bcan(?:'?t|not)\b/g, 'can not')
   // how long is a thing of its own, no number beside a price: "15 for half an hour, 25 for an hour"
-  .replace(/\b(?:a |one )?half(?: an?|-)?[ -]hour\b|\bhalf-hour\b/g, 'halfhour').replace(/\b(?:an|one|per|1)[ -]hour\b/g, 'onehour').replace(/\b(\d+(?:\.5)?) ?(?:hours?|hrs?)\b(?=\s*(?:for |is |:|,|$|[$€£]?\d))/g, 'hours$1')
+  .replace(/\b(?:a |one )?half(?: an?|-)?[ -]hour\b|\bhalf-hour\b/g, 'halfhour').replace(/\b(?:an|one|per|1)[ -]hour\b/g, 'onehour').replace(/\b(\d+(?:\.5)?) ?(?:hours?|hrs?)\b(?=\s*(?:for |is |:|,|$|[$€£]?\d))/g, 'h$1')
   .replace(/'(?=\p{L})/gu, '') // "mom's" is their "moms", "we're" their "were"
 const NOT = /^(?:not?|never|without|neither|nor|sin|sem|nao|nunca|ni|pas|sans|non|senza|nicht|nie|ohne|kein\w{0,2})$/
 // words that carry no fact of their own, and units, which belong to the number
@@ -112,7 +112,7 @@ function tied(line, loose) {
 
 const near = (a, b) => a === b || (['any', 'money', 'time'].includes(a) && ['any', 'money', 'time'].includes(b) && (a === 'any' || b === 'any'))
 const wordsIn = (list) => [...new Set(list.map(String))]
-const show = (text) => `"${String(text).replace(/\bhalfhour\b/g, 'half an hour').replace(/\bonehour\b/g, 'an hour').replace(/\bhours(\d\S*)/g, '$1 hours').replace(/\s+/g, ' ').trim().slice(0, 60)}"`
+const show = (text) => `"${String(text).replace(/\bhalfhour\b/g, 'half an hour').replace(/\bonehour\b/g, 'an hour').replace(/\bh(\d+(?:\.5)?)\b/g, '$1 hours').replace(/\s+/g, ' ').trim().slice(0, 60)}"`
 
 // ---- values turned round ----------------------------------------------------------------------------------------------
 

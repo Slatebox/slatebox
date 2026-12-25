@@ -42,7 +42,7 @@ export const CHECKED = [
   ['thank you card to coach mina from team otters in ballard', ['Thank you, Coach Mina', 'From Team Otters', 'In Ballard']],
   ['poster fun in the sun, june 5, hats free', ['Fun in the sun', 'June 5', 'Hats free']],
 ]
-// new ones, written after the code and run once before anything was repaired for them: 74 of 86 right as they were, 2 words made wrong
+// new ones; the first 86 were written after the code and run once before anything was repaired for them: 74 right as they were, 2 words made wrong
 export const OWN = [
   ["flyer for deshawn's lawn care, mowing 35, edging 10, call or text 555-0118", ["DeShawn's Lawn Care", 'Mowing 35', 'Edging 10', 'Call or text 555-0118']],
   ['sign for the barbershop: walkins welcome, kids cuts 14, no checks', ['Walk-ins welcome', "Kids' cuts 14", 'No checks']],
@@ -130,6 +130,18 @@ export const OWN = [
   ['flyer: ladies night at rack em, weds, half price games 7 to 10', ["Ladies' night", "At Rack 'Em", 'Weds, 7 to 10', 'Half price games']],
   ['poster for a talk, why bees matter, prof. lindqvist, room b12, tue 4pm, all welcome', ['Why bees matter', 'Prof. Lindqvist', 'Room B12', 'Tue 4pm', 'All welcome']],
   ['im a doula, 10 yrs, english y espanol, first call free, marisol 555-0114', ['Doula', '10 years', 'English y español', 'First call free', 'Marisol 555-0114']],
+  ['party at the lodge, dinner at the mill', ['Party at the Lodge', 'Dinner at the Mill']],
+  ['dinner at the lodge saturday, breakfast at the mill sunday', ['Saturday: dinner at the Lodge', 'Sunday: breakfast at the Mill']],
+  ['show at the anchor, tickets 12 at the door', ['Show at the Anchor', 'Tickets 12 at the door']],
+  ['free class sunday, 5 after that', ['Free class Sunday', '5 after that']],
+  ['kids free, adults 12, parking free', ['Kids free', 'Adults 12', 'Free parking']],
+  ['gluten free cookies 3, vegan brownies 4', ['Gluten-free cookies 3', 'Vegan brownies 4']],
+  ['piano lessons, 1 hour 40, half hour 25', ['Piano lessons', '1 hour 40', 'Half hour 25']],
+  ['piano lessons 40 an hour, 25 for 30 min', ['Piano lessons', '40 an hour', '25 for 30 min']],
+  ['bounce house rental, 2 hours 90, 4 hours 150', ['Bounce house rental', '2 hours 90', '4 hours 150']],
+  ['we teach swimming, no fee for kids under 5', ['Swimming lessons', 'No fee for kids under 5']],
+  ['dj wanted for prom, may 9', ['DJ wanted for prom', 'May 9']],
+  ['meet in the sun room, sun 3pm', ['Meet in the sun room', 'Sun 3pm']],
 ]
 // facts turned round, dropped or never given: always sent back
 export const TURNED = [
@@ -139,6 +151,23 @@ export const TURNED = [
   ['sign kids eat free tuesday, adults 12', ['Adults eat free Tuesday', 'Kids 12']],
   ['invitation wedding of lena and mark, 4pm, st annes church, dinner after at the mill', ["Lena and Mark's wedding", '4pm, the mill', "Dinner after at St Anne's church"]],
   ['closed monday', ['Closed Sun']],
+  ['flyer for a potluck, saturday 6pm, 12 elm st', ['Potluck', 'Sunday, 6pm', '12 Elm St']],
+  ['were closed monday', ["We're open Monday"]],
+  ['menu latte 4, mocha 5', ['Latte 5', 'Mocha 4']],
+  ['sign no refunds', ['Refunds']],
+  ['lost cat miso, call ana 555-0100', ['Lost cat', 'Miso', 'Call Eva 555-0100']],
+  ['flyer closing june 5, all 50% off', ['Closed June 5', 'All 50% off']],
+  ['flyer class for 6 kids max', ['Class for kids']],
+  ['flyer yoga mondays', ['Yoga this Monday']],
+  ['party at the lodge, dinner at the mill', ['Party at the Mill', 'Dinner at the Lodge']],
+  ['we were closed all winter, back may 1', ["We're closed all winter", 'Back May 1']],
+  ["invite for lena's party", ["Lena's wedding"]],
+  ['flyer, opens 9, closes 5', ['Opens 5', 'Closes 9']],
+  ['swim lessons, kids 10, adults 15', ['Swim lessons', 'Kids 15', 'Adults 10']],
+  ['adults only', ['Adults and kids']],
+  ['cards accepted, no cash', ['Cash accepted', 'No cards']],
+  ['bounce house rental, 2 hours 90, 4 hours 150', ['Bounce house rental', '2 hours 150', '4 hours 90']],
+  ['piano lessons, 1 hour 40, half hour 25', ['Piano lessons', '1 hour 25', 'Half hour 40']],
 ]
 // typed so, and nothing in it is put right by code, or only what is after the arrow
 export const TYPED_SO = [

@@ -180,7 +180,9 @@ export function designFaults(nodes, design) {
   // own: a line the design steps wrote for them on purpose and point out (design/words.mjs); every other rule holds for it
   const added = drawnNotes.filter((text) => !design.own?.includes(text)).flatMap((text) => inventedLines(text, design))
   if (added.length) wrong.push(`it adds words they never gave (${quote(added.slice(0, 5))}): leave them out`)
-  for (const [pattern, name] of PROMISES) if (has(pattern, drawn) && !has(pattern, said)) wrong.push(`it adds ${name} they did not ask for ("${(drawn.match(pattern)?.[0] ?? '').trim().slice(0, 40)}")`)
+  // ("Free parking" for "parking free")
+  const turned = (words) => { const [one, two, more] = plain(words).split(' '); return Boolean(two) && !more && plain(said).split(/[,;.\n]/).some((part) => ` ${part.trim()} `.includes(` ${two} ${one} `)) }
+  for (const [pattern, name] of PROMISES) if (has(pattern, drawn) && !has(pattern, said) && !turned((drawn.match(pattern)?.[0] ?? '').trim())) wrong.push(`it adds ${name} they did not ask for ("${(drawn.match(pattern)?.[0] ?? '').trim().slice(0, 40)}")`)
   const days = wrongDays(drawnNotes, design)
   if (days.length) wrong.push(`it names a weekday they did not give (${days.join(', ')})${design.dates.length ? `; ${design.dates.map(dateLine).join('; ')}` : ''}`)
   const months = [...monthsIn(drawn)].filter((month) => !monthsIn(said).has(month) && !design.dates.some((d) => d.month === month))
