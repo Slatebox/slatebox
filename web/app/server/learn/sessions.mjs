@@ -10,6 +10,7 @@
 //
 // Every change is read, changed and written only if nothing changed since the read (rev). No Meteor here: the store
 // takes a MongoDB driver collection (server/learn/meteor.js gives it the real one).
+import { documentWrites, waitForWriter } from '../common/document-writes.mjs'
 import { LearnError } from './keys.mjs'
 import { SESSION_LIMITS, creditOf, decisionKey, rehearsalProgress } from '../../imports/api/common/learn/exercises.mjs'
 
@@ -56,8 +57,11 @@ function recordDecision(doc, resolution, by, at) {
 export function createLearnSessions({ collection, now = () => Date.now(), newId = () => Math.random().toString(36).slice(2, 14) }) {
   if (!collection) throw new Error('createLearnSessions needs a collection')
 
-  async function change(sessionId, edit) {
+  const enqueue = documentWrites()
+  const change = (sessionId, edit) => enqueue(sessionId, () => update(sessionId, edit))
+  async function update(sessionId, edit) {
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
+      if (attempt > 1) await waitForWriter(attempt)
       const doc = await collection.findOne({ _id: sessionId })
       if (!doc) throw fail(404, 'not_found', 'That exercise is not here any more.')
       const fields = await edit(structuredClone(doc), now())

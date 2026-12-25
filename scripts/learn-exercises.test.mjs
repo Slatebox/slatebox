@@ -6,9 +6,69 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { learnWorld, toolAnswer, OUTLINE } from './learn-build-world.mjs'
 import { buildExerciseBoard, creditOf, sessionView, EXERCISE_TEMPLATE_IDS, roleCards } from '../web/app/imports/api/common/learn/exercises.mjs'
-import { contributionsOf, ideaCounts, voteCounts } from '../web/app/server/learn/sessions.mjs'
+import { createVoting } from '../web/app/server/voting/core.mjs'
+import { createIdeas } from '../web/app/server/ideas/core.mjs'
+import { createLearnSessions, contributionsOf, ideaCounts, voteCounts } from '../web/app/server/learn/sessions.mjs'
 import { moveAnnotation, moveCountsSince } from '../web/app/server/workshop-move-log.mjs'
 import { fakeCollection } from './project-test-stores.mjs'
+
+test('a room joining, proposing and voting together keeps every response across two servers', async () => {
+  const slate = { _id: 'live', shareId: 'shared' }
+  const facilitator = { userId: 'host' }
+  const people = Array.from({ length: 24 }, (_, i) => ({ userId: 'user' + i }))
+  const stores = [createLearnSessions, createIdeas, createVoting].map(make => {
+    const collection = fakeCollection()
+    // The stores have separate queues. Both can read the same revision before either writes.
+    const find = collection.findOne.bind(collection)
+    collection.findOne = async query => {
+      const doc = await find(query)
+      await new Promise(resolve => setImmediate(resolve))
+      return doc
+    }
+    return [make({ collection }), make({ collection })]
+  })
+  const [sessions, ideas, votes] = stores
+  const roles = ['Lead', 'Coordinator', 'Recorder']
+  const { session } = await sessions[0].open({ slate, projectId: 'project', stepId: 'tabletop',
+    format: 'incident-tabletop', teamDrill: true, roles, facilitatorId: facilitator.userId })
+  const together = async (name, pair, fn) => {
+    const attempts = await Promise.allSettled(people.map((person, i) => fn(pair[i % pair.length], person)))
+    assert.deepEqual(attempts.filter(a => a.status === 'rejected').map(a => a.reason.code), [], name)
+  }
+  await together('join', sessions, (server, person) => server.join(session._id, person))
+  const joined = await sessions[0].get(session._id)
+  assert.equal(Object.keys(joined.participants).length, people.length)
+  assert.deepEqual(Object.values(joined.roles), roles)
+  await ideas[0].start(slate, facilitator, { prompt: 'Next step?', teamDrill: true })
+  await together('ideas', ideas, (server, person) => server.add(slate, person, { text: 'Response from ' + person.userId }))
+  const expected = Object.fromEntries(people.map(p => [p.userId, 1]))
+  assert.deepEqual(ideaCounts((await ideas[1].read(slate._id)).round), expected)
+  await votes[0].start(slate, facilitator, { teamDrill: true, budget: 1, perNote: 1 })
+  await together('votes', votes, (server, person) => server.cast(slate, person, 'response'))
+  assert.deepEqual(voteCounts((await votes[1].read(slate._id)).round), expected)
+})
+
+test('a slow vote on one slate leaves another slate free, and a failed vote lets the next one through', async () => {
+  const collection = fakeCollection()
+  const voting = createVoting({ collection })
+  const a = { _id: 'a', shareId: 'a' }, b = { _id: 'b', shareId: 'b' }, host = { userId: 'host' }
+  for (const slate of [a, b]) await voting.start(slate, host, {})
+  const { promise: held, resolve: resume } = Promise.withResolvers()
+  const { promise: started, resolve: signal } = Promise.withResolvers()
+  const find = collection.findOne.bind(collection)
+  collection.findOne = async q => {
+    if (q._id === 'a') { signal(); await held }
+    return find(q)
+  }
+  const bad = assert.rejects(voting.cast(a, host, 'gone', { noteExists: false }), { status: 404, code: 'not_found' })
+  await started
+  const next = voting.cast(a, host, 'one')
+  try {
+    assert.deepEqual(voteCounts((await voting.cast(b, host, 'two')).round), { host: 1 })
+  } finally { resume() }
+  await bad
+  assert.deepEqual(voteCounts((await next).round), { host: 1 })
+})
 
 const INJECTS = ['A video of the CEO asks finance to wire money today.', 'The video is spreading on social media.']
 

@@ -9,6 +9,7 @@
 // drops the ideas, authors included; releaseReveal puts the round back when the save fails.
 // Every change is read, checked by the rules (imports/api/common/private-ideas.mjs) and written only if
 // nothing changed since the read (rev). No Meteor here: the store takes a MongoDB driver collection.
+import { documentWrites, waitForWriter } from '../common/document-writes.mjs'
 import { ideaRefusal, ideaRoundSettings, ideaTurnout, withIdea } from '../../imports/api/common/private-ideas.mjs'
 
 export class IdeaError extends Error {
@@ -48,8 +49,11 @@ export function createIdeas({ collection, now = () => Date.now(), newId, rate = 
   const read = (slateId) => collection.findOne({ _id: slateId })
   const refuse = (refusal) => { throw new IdeaError(refusal.status, refusal.code, refusal.message) }
 
-  async function change(slate, edit) {
+  const enqueue = documentWrites()
+  const change = (slate, edit) => enqueue(slate._id, () => update(slate, edit))
+  async function update(slate, edit) {
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
+      if (attempt > 1) await waitForWriter(attempt)
       const doc = (await read(slate._id)) || null
       const at = now()
       const next = edit(doc?.round ?? null, at)
