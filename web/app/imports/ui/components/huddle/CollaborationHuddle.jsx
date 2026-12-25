@@ -26,7 +26,7 @@ import {
 import CONSTANTS from '../../../api/common/constants'
 import { DOCK_MOVE, HUDDLE_TOP_VAR } from '../../../api/common/corner-dock.mjs'
 import { CALL_LAYER, callSaid, CORNER_FOOT, CORNER_WORDS, cornerHint, maySend, seatedPeople, SLIM_LEFT, slimFoot } from '../../../api/common/call-corner.mjs'
-import { shownBox } from '../../../api/client/shown-box.mjs'
+import { huddleTop } from '../../../api/client/huddle-top.mjs'
 
 import {
   slateHuddleType,
@@ -133,17 +133,7 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
   useLayoutEffect(() => {
     if (!tiles || typeof window === 'undefined') return undefined
     const root = document.documentElement
-    let last = ''
-    const place = () => {
-      // hidden (0 by 0 at the window's top), the row takes no room: the dock would go off the top of the screen
-      const box = shownBox(tiles)
-      const at = box ? `${Math.round(box.top)}/${Math.round(box.right)}/${window.innerHeight}` : 'hidden'
-      if (at === last) return
-      last = at
-      if (box) root.style.setProperty(HUDDLE_TOP_VAR, `${Math.max(0, Math.round(window.innerHeight - box.top))}px`)
-      else root.style.removeProperty(HUDDLE_TOP_VAR)
-      window.dispatchEvent(new Event(DOCK_MOVE))
-    }
+    const place = huddleTop(tiles)
     place()
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
     watch?.observe(tiles)

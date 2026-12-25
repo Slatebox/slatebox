@@ -8,10 +8,11 @@ import { globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { boxOnScreen, cookieNoticeBox, shownBox } from '../web/app/imports/api/client/shown-box.mjs'
+import { DOCK_MOVE, HUDDLE_TOP_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
+import { huddleTop } from '../web/app/imports/api/client/huddle-top.mjs'
 import { canvasReserve } from '../web/app/imports/api/client/canvas-reserve.mjs'
 import { FOOT_ROW, wideBoardView } from '../web/app/imports/ui/components/workshop/wideBoardView.mjs'
 
-const read = (path) => readFileSync(new URL('../web/app/imports/' + path, import.meta.url), 'utf8')
 const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height })
 const NONE = rect(0, 0, 0, 0)
 const win = { innerWidth: 1440, innerHeight: 900, getComputedStyle: (el) => ({ visibility: el.visibility || 'visible' }) }
@@ -81,23 +82,66 @@ test('no box, wherever it says it is, takes the whole canvas from the board', ()
   }
 })
 
-test('the board, the call tiles and the phone banner measure through the one helper', () => {
-  const hook = read('ui/components/workshop/useWorkshopOnCanvas.js')
-  assert.match(hook, /wideBoardView\(\{ box, width: w, height: h, room, here: element\.getBoundingClientRect\(\), notice: cookieNoticeBox\(\) \}\)/)
-  assert.doesNotMatch(hook, /querySelector\([^)]*\)\??\.getBoundingClientRect/)
-  assert.match(read('ui/components/huddle/CollaborationHuddle.jsx'), /const box = shownBox\(tiles\)/)
-  assert.match(read('ui/components/PhoneAppBanner.jsx'), /if \(box\) root\.setProperty\('--sb-phone-banner'[^\n]*\n\s*else root\.removeProperty\('--sb-phone-banner'\)/)
+const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
+/** A page for the app's own components, the browser's globals pointed at it. */
+function newPage() {
+  const page = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>', { url: 'http://localhost/canvas/abc', pretendToBeVisual: true }).window
+  for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'localStorage']) Object.defineProperty(globalThis, k, { value: page[k], configurable: true, writable: true })
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  return page
+}
+
+test('the call tiles keep their top for the dock while they can be seen, and tell it only when something changed', () => {
+  const page = newPage(), root = page.document.documentElement.style, tiles = page.document.getElementById('host')
+  let box = rect(0, 640, 1100, 90), told = 0
+  tiles.getBoundingClientRect = () => box
+  page.innerHeight = 900
+  page.addEventListener(DOCK_MOVE, () => { told += 1 })
+  const place = huddleTop(tiles, page), kept = () => root.getPropertyValue(HUDDLE_TOP_VAR)
+  place()
+  assert.deepEqual([kept(), told], ['260px', 1])
+  place()
+  assert.equal(told, 1, 'nothing changed: the dock is left alone')
+  box = NONE; place()
+  assert.deepEqual([kept(), told], ['', 2], 'hidden, they take no room')
+  box = rect(0, 640, 1100, 90); tiles.style.visibility = 'hidden'; place()
+  assert.deepEqual([kept(), told], ['', 2], 'nor while they are only not to be seen')
+  tiles.style.visibility = ''; box = rect(0, 600, 1100, 130); place()
+  assert.deepEqual([kept(), told], ['300px', 3], 'and again where they come back')
+})
+
+test('the phone banner keeps room at the top while it can be seen, and none once it is hidden or closed', async (t) => {
+  const page = newPage(), room = () => page.document.documentElement.style.getPropertyValue('--sb-phone-banner')
+  page.innerWidth = 390; page.innerHeight = 844
+  page.matchMedia = (query) => ({ matches: query === '(pointer: coarse)', media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })
+  let box = rect(8, 72, 374, 60), sized = null
+  page.HTMLElement.prototype.getBoundingClientRect = () => box
+  const before = globalThis.ResizeObserver
+  globalThis.ResizeObserver = class { constructor(place) { sized = place } observe() {} disconnect() {} }
+  globalThis.__paySheetTest = { settings: { public: {} }, userId: () => null, user: () => null }
+  const React = (await import('app:react')).default, { act } = await import('app:react'), { createRoot } = await import('app:react-dom/client')
+  const { Provider, createStore } = await import('app:jotai'), { MemoryRouter } = await import('../web/app/imports/ui/router.js')
+  const { default: PhoneAppBanner } = await import('../web/app/imports/ui/components/PhoneAppBanner.jsx'), { phoneViewSlate } = await import('../web/app/imports/ui/jotai/atoms.js')
+  const store = createStore(), h = React.createElement, root = createRoot(page.document.getElementById('host'))
+  t.after(async () => { await act(async () => root.unmount()); globalThis.ResizeObserver = before })
+  store.set(phoneViewSlate, { offerEdit: true })
+  await act(async () => root.render(h(Provider, { store }, h(MemoryRouter, { initialEntries: ['/canvas/abc'] }, h(PhoneAppBanner)))))
+  assert.equal(Boolean(page.document.querySelector('[data-testid="phone-app-banner"]')), true, 'the banner is up')
+  assert.equal(room(), '68px')
+  box = NONE; sized()
+  assert.equal(room(), '', 'hidden by an ad blocker')
+  box = rect(8, 72, 374, 60); sized()
+  assert.equal(room(), '68px')
+  await act(async () => page.document.querySelector('[aria-label="Dismiss"]').click())
+  assert.equal(room(), '', 'closed')
 })
 
 test('the notice says when it is hidden by someone else, and the pages then keep no room for it', async (t) => {
-  const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
-  const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
-  const page = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>', { url: 'http://localhost/', pretendToBeVisual: true }).window
+  const page = newPage()
   let box = rect(700, 700, 300, 48), told = null
   page.HTMLElement.prototype.getBoundingClientRect = () => box
-  for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'localStorage']) Object.defineProperty(globalThis, k, { value: page[k], configurable: true, writable: true })
   globalThis.IntersectionObserver = class { constructor(look) { told = () => act(async () => look()) } observe() {} disconnect() {} }
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const React = (await import('app:react')).default, { act } = await import('app:react'), { createRoot } = await import('app:react-dom/client')
   const { default: CookieNotice } = await import('../web/app/imports/ui/components/CookieNotice.jsx')
   const { bottomWanting, wantBottomTurn } = await import('../web/app/imports/api/client/bottom-popups.mjs')
@@ -131,7 +175,8 @@ test('the notice says when it is hidden by someone else, and the pages then keep
   assert.equal(unseen(), false, 'waiting for its turn, it keeps its place')
   assert.equal(cookieNoticeBox(page.document), box)
   await act(async () => { release() })
-  assert.match(read('ui/common/main.css'), /body:has\(\.sb-cookie\[data-cookie-unseen\]\)\{--sb-cookie-strip:0px;--sb-cookie-room:0px\}\nbody:has\(\.sb-cookie\[data-cookie-unseen\]\) \.sb-canvas-page\{padding-bottom:0\}/)
+  await act(async () => page.document.getElementById('rcc-confirm-button').click())
+  assert.deepEqual([kept(), bottomWanting()], [['CookieConsent=true', 'answered'], []], 'Got it is the answer: kept, and the turn is free')
 })
 
 test('the notice is only read to lay the page out: nothing starts because it is answered, or because it is hidden', () => {
@@ -144,6 +189,4 @@ test('the notice is only read to lay the page out: nothing starts because it is 
     'imports/api/common/cookie-notice.mjs', 'imports/ui/components/CookieNotice.jsx',
     'server/first-load/arch-bar-shell.mjs', 'server/first-load/canvas-shell.mjs',
   ])
-  assert.equal(read('ui/components/CookieNotice.jsx').match(/answerCookieNotice\(\)/g).length, 1, 'only Got it answers')
-  assert.match(read('ui/components/CookieNotice.jsx'), /const answer = useCallback\(\(\) => \{\n\s*answerCookieNotice\(\)/)
 })
