@@ -3,7 +3,7 @@
 /* eslint-disable no-nested-ternary */
 import React, { Suspense, useEffect, useState } from 'react'
 import { afterReloadShown, answerShownFor, takeAfterReloadMessage } from './common/after-reload-message.mjs'
-import { takeDeleteOutcome } from './components/teams/delete-outcome.mjs'
+import { ASK_WITHIN_MS, takeDeleteOutcome } from './components/teams/delete-outcome.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -180,14 +180,21 @@ export default function Main() {
     if (said) setGlobalMessage({ visible: true, isSnackBar: true, ...afterReloadShown(said), autoHide: said.length > 120 ? 20000 : 10000 })
   }, [])
   // a team deletion whose answer its page could not hear: signed in as the person who deleted it, what is true (components/teams/delete-outcome.mjs)
-  const signedInId = useTracker(() => Meteor.userId())
+  // (a page that has just loaded knows from the tab who it is before the server does: asked then, the server knows nobody)
+  const signedInId = useTracker(() => (Meteor.loggingIn() ? null : Meteor.userId()))
   useEffect(() => {
     if (!signedInId) return
     takeDeleteOutcome({
       storage: window.sessionStorage,
       signedInAs: () => Meteor.userId(),
       mine: () => Meteor.callAsync(CONSTANTS.methods.teams.mine),
-    }).then((words) => { if (words) setGlobalMessage({ visible: true, isSnackBar: true, text: words, severity: 'info', autoHide: 20000 }) })
+      deleting: (words) => setGlobalMessage({ visible: true, isSnackBar: true, text: words, severity: 'info', autoHide: ASK_WITHIN_MS + 10000 }),
+      show: (words) => {
+        setGlobalMessage({ visible: true, isSnackBar: true, text: words, severity: 'info', autoHide: 20000 })
+        // drawn: the second frame after it (none comes while the tab is in the background)
+        return new Promise((drawn) => { window.requestAnimationFrame(() => window.requestAnimationFrame(drawn)) })
+      },
+    })
   }, [signedInId])
   // a session a deleted team's sign-on ended (another tab, a phone): why, and how to sign in, not a bare sign-out
   useEffect(() => {

@@ -246,20 +246,54 @@ test('the hold says, once, whether the team changed while it held: a flow that l
 async function asking({ answers, as = () => 'mia', storage = memory(), note = { orgId: 'O1', name: 'Printers Guild', userId: 'mia' } }) {
   if (note) markDeleting(storage, note)
   let at = 0, asked = 0
+  const meanwhile = []
   const words = await takeDeleteOutcome({
     storage,
     signedInAs: as,
     mine: async () => { const answer = answers[Math.min(asked, answers.length - 1)]; asked += 1; if (answer instanceof Error) throw answer; return { teams: answer } },
+    deleting: (said) => { meanwhile.push(said) },
     pause: async (ms) => { at += ms },
     now: () => at,
   })
-  return { words, asked, kept: deletingTeam(storage), storage }
+  return { words, asked, kept: deletingTeam(storage), storage, meanwhile }
 }
 const STILL = [{ orgId: 'O1', name: 'Printers Guild' }, { orgId: 'O2' }]
 
 test('signed in again while the server is still deleting: the team listed first, then not: "was deleted", never "not deleted"', async () => {
-  const { words, asked, kept } = await asking({ answers: [STILL, STILL, [{ orgId: 'O2' }]] })
+  const { words, asked, kept, meanwhile } = await asking({ answers: [STILL, STILL, [{ orgId: 'O2' }]] })
   assert.deepEqual([words, asked, kept], ['Printers Guild was deleted.', 3, null])
+  assert.deepEqual(meanwhile, ['Deleting Printers Guild…'], 'until then, once, that it is being deleted')
+  assert.deepEqual((await asking({ answers: [[]] })).meanwhile, [], 'already gone: nothing in between')
+})
+
+test('a load that another takes the place of before the words are on the page: the next one says them', async () => {
+  const storage = memory()
+  markDeleting(storage, { orgId: 'O1', name: 'Printers Guild', userId: 'mia' })
+  const load = (show) => takeDeleteOutcome({ storage, signedInAs: () => 'mia', mine: async () => ({ teams: [] }), show })
+  const said = []
+  load(() => new Promise(() => {})) // replaced: its page never drew them
+  await tick()
+  assert.equal(deletingTeam(storage)?.name, 'Printers Guild', 'still kept')
+  assert.equal(await load(async (words) => { said.push(words) }), 'Printers Guild was deleted.')
+  assert.deepEqual([said, deletingTeam(storage)], [['Printers Guild was deleted.'], null])
+})
+
+test('no answer the first time (asked before the server knew who it is, or the connection went): asked again, not given up', async () => {
+  const refused = Object.assign(new Error('Sign in first. [not-signed-in]'), { error: 'not-signed-in' })
+  const { words, asked, kept, meanwhile } = await asking({ answers: [refused, refused, [{ orgId: 'O2' }]] })
+  assert.deepEqual([words, asked, kept, meanwhile], ['Printers Guild was deleted.', 3, null, []])
+  // signed out while it waits: nothing is said, and the note stays for the person who deleted it
+  let who = 'mia'
+  const storage = memory()
+  markDeleting(storage, { orgId: 'O1', name: 'Printers Guild', userId: 'mia' })
+  assert.equal(await takeDeleteOutcome({ storage, signedInAs: () => who, mine: async () => { throw refused }, pause: async () => { who = null } }), '')
+  assert.ok(deletingTeam(storage))
+})
+
+test('the page asks once the server knows who it is, not while it is still signing in', () => {
+  const [, source] = /const signedInId = useTracker\((.*)\)\n/.exec(read('imports/ui/Main.jsx'))
+  const signedIn = (loggingIn) => new Function('Meteor', `return ${source}`)({ loggingIn: () => loggingIn, userId: () => 'mia' })() // eslint-disable-line no-new-func
+  assert.deepEqual([signedIn(true), signedIn(false)], [null, 'mia'])
 })
 
 test('the team still listed after a minute: only what is known, and once', async () => {
