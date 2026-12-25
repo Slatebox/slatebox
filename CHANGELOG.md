@@ -20,13 +20,25 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.73.1] - 2026-12-25
+
+### Highlights
+
+#### Fixed
 
 - **Opening a slate takes the browser less work.** Since 2.72.0 it spent twice the time on styles while a slate was drawn, for rules only
   a page of a design needs. A slate without one no longer pays for them.
 - **Agents paused on a slate stay paused for imports and settings too.** A Mermaid or draw.io diagram, a background or a line color from an
   agent now waits as its other edits do. On a slate where agents suggest, an import is a suggestion you keep or discard. A diagram your
   repository keeps up to date on your own slate still updates by itself.
+
+### Changed
+
+- **canvas:** an ordinary slate no longer pays for the style rules of design pages ([a4f06b62](https://github.com/Slatebox/slatebox/commit/a4f06b624165aad0b4a33ec6844f0530dba1c8dd))
+
+### Fixed
+
+- **note bar:** on a phone the bar stands under a card at the canvas's top, not over its button ([0b1e6a83](https://github.com/Slatebox/slatebox/commit/0b1e6a83bb0a5400ed457c6e22fc3023a2e8f7b1))
 
 ## [2.73.0] - 2026-12-25
 
@@ -6314,7 +6326,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.73.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.73.1...HEAD
+[2.73.1]: https://github.com/Slatebox/slatebox/compare/v2.73.0...v2.73.1
 [2.73.0]: https://github.com/Slatebox/slatebox/compare/v2.72.0...v2.73.0
 [2.72.0]: https://github.com/Slatebox/slatebox/compare/v2.71.1...v2.72.0
 [2.71.1]: https://github.com/Slatebox/slatebox/compare/v2.71.0...v2.71.1
