@@ -11,7 +11,9 @@
 // canvas, and where the first page could not.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Box, Button, Typography } from '@mui/material'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
 import { useSetAtom } from 'jotai'
 import { Link, useLocation, useNavigate } from '../router'
 import CONSTANTS from '../../api/common/constants'

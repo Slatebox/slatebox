@@ -1,5 +1,5 @@
 import React from 'react'
-import { Button } from '@mui/material'
+import Button from '@mui/material/Button'
 import EditOutlined from '@mui/icons-material/EditOutlined'
 import Check from '@mui/icons-material/Check'
 import { PHONE_MODE_COPY } from '../common/phoneView.mjs'

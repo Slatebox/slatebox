@@ -5,7 +5,9 @@
 // canvas around it makes the same note Add a note does (common/newNote.mjs). Theme tokens only, so
 // it reads the same in light and dark.
 import React, { useEffect, useId, useState } from 'react'
-import { Box, Button, Typography } from '@mui/material'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
 import { keyframes } from '@mui/material/styles'
 import EditNoteIcon from '@mui/icons-material/EditNote'
 import DashboardCustomizeOutlined from '@mui/icons-material/DashboardCustomizeOutlined'

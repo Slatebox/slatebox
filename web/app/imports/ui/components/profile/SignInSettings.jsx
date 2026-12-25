@@ -5,7 +5,7 @@
 // password reset.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useTheme } from '@mui/material'
+import { useTheme } from '@mui/material/styles'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import List from '@mui/material/List'

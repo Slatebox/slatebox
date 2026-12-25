@@ -1,6 +1,6 @@
 import React from 'react'
-import { Box, keyframes } from '@mui/material'
-import { styled } from '@mui/material/styles'
+import Box from '@mui/material/Box'
+import { keyframes, styled } from '@mui/material/styles'
 
 const slideFromRight = keyframes`
   from {

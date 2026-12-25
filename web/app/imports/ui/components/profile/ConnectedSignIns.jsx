@@ -4,7 +4,7 @@
 // server/social-signin/connect-core.mjs. Nothing shows under "SSO only" or when no provider is set up here
 // (no dead controls).
 import React from 'react'
-import { useTheme } from '@mui/material'
+import { useTheme } from '@mui/material/styles'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'

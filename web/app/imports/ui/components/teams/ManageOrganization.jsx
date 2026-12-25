@@ -49,7 +49,11 @@ import {
   ADMIN, SERVER_ADMIN, assignableRoles, claimWords, displayName, extraClaims, holds, initials, memberStatus, roleChanges, roleOf,
 } from './team-roles.mjs'
 import { multiTeamHere } from './TeamSwitcher'
-import { Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material'
+import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogContentText from '@mui/material/DialogContentText'
+import DialogTitle from '@mui/material/DialogTitle'
 import { TeamPeople } from './team-people'
 import { teamMembersOf } from '../../../api/common/team-people.mjs'
 import { leftTeamWords, sayAfterReload } from '../../common/after-reload-message.mjs'

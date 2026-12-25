@@ -12,7 +12,7 @@ import Button from '@mui/material/Button'
 import Grid from '@mui/material/Grid2'
 import TextField from '@mui/material/TextField'
 import Snackbar from '@mui/material/Snackbar'
-import { Alert } from '@mui/material'
+import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 
 import Avatar from '@mui/material/Avatar'

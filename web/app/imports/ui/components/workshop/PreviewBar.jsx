@@ -3,7 +3,10 @@
 // preview stayed on the board, and real guests left with the agent's example waiting. The buttons are the conversation's
 // own (WorkshopConversation's hold.actions): nothing is kept without a press of Keep changes.
 import React from 'react'
-import { Box, Button, Paper, Typography } from '@mui/material'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Paper from '@mui/material/Paper'
+import Typography from '@mui/material/Typography'
 import { CHECK_INK } from '../ConversationPanel'
 
 // Beside the message box a plain preview says "Keep or discard the preview to write again."; over the canvas, with

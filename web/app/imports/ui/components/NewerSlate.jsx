@@ -1,5 +1,6 @@
 import React from 'react'
-import { Button, Paper } from '@mui/material'
+import Button from '@mui/material/Button'
+import Paper from '@mui/material/Paper'
 
 // Someone else's change this page cannot draw in place: a reload shows it. Nothing is lost by waiting.
 export default function NewerSlate({ onReload = () => window.location.reload() }) {

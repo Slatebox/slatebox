@@ -3,7 +3,7 @@
 // (2026-12-04): everything is conversational, everywhere.
 import React, { Suspense, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Button } from '@mui/material'
+import Button from '@mui/material/Button'
 import { useSetAtom } from 'jotai'
 import { chatCard } from './import-cards.jsx'
 import { SharePresentTurn, createCardSession } from './share-present'

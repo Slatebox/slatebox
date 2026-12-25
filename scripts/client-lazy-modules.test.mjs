@@ -86,11 +86,26 @@ test("the start page's account entry loads with import(), never with /new's firs
   assert.ok(!files.has(join(app, "imports/api/common/start-account.mjs")))
 });
 
+/** Every file of ours the browser may load, first or later. */
+const browserFiles = () => {
+  const found = [join(app, "client"), join(app, "imports"), resolve(app, "../../enterprise/client")].flatMap((folder) => readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(m?js|jsx|ts)$/.test(entry.name)).map((entry) => join(entry.parentPath, entry.name)));
+  assert.ok(found.length > 500);
+  return found;
+};
+
 // The bundler keeps every file a module names, so one `import { Box } from '@mui/material'` in the shell carries all of
 // Material UI (sliders, ratings, speed dials, pagination...): the shell names each component by its own path.
 test("the shell imports each Material UI component and icon by its own path, never the whole library", () => {
   const whole = [...shell.files].filter((path) => /from ['"]@mui\/(material|icons-material)['"]/.test(readFileSync(path, "utf8")));
   assert.deepEqual(whole.map((path) => path.slice(app.length + 1)), [], "these shell files import the whole of @mui/material or @mui/icons-material");
+});
+
+// The later pages too (2026-12-25): 51 of them named the library whole, so opening a slate ran 170 of its modules (200 KB)
+// that nothing on the slate draws, and the first load held 64 it shares with none of its own.
+test("no page or part imports the whole of Material UI, first or later", () => {
+  const whole = browserFiles().filter((path) => /(from|import)\s*\(?\s*['"]@mui\/(material|icons-material)['"]/.test(readFileSync(path, "utf8")));
+  assert.deepEqual(whole.map((path) => path.slice(app.length + 1)), [], "import each component from @mui/material/<Name>, useTheme and keyframes from @mui/material/styles");
 });
 
 test("the canvas, My Slates, the toolbar and a brief's slate load with import(), fetched at start where a slate opens", () => {
@@ -218,10 +233,7 @@ test("no translation package: the fixed words of the slate lists, the shape pick
 // Every page's first load lists what each later module imports. pdf-lib's 176 small files (its fonts' and pako's with them) were
 // 2.5 KB gzip of that list for a download few make (2026-12-25): the browser takes it as the one file it ships built.
 test("a PDF's library comes as one file, never as its list of small ones", () => {
-  const browser = [join(app, "client"), join(app, "imports"), resolve(app, "../../enterprise/client")].flatMap((folder) => readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && /\.(m?js|jsx|ts)$/.test(entry.name)).map((entry) => join(entry.parentPath, entry.name)));
-  assert.ok(browser.length > 500);
-  const naming = browser.filter((path) => /['"](pdf-lib|pako|@pdf-lib\/[^'"]+)['"]/.test(readFileSync(path, "utf8")));
+  const naming = browserFiles().filter((path) => /['"](pdf-lib|pako|@pdf-lib\/[^'"]+)['"]/.test(readFileSync(path, "utf8")));
   assert.deepEqual(naming.map((path) => path.slice(app.length + 1)), [], "these name the library's small files");
   assert.match(readFileSync(join(app, "imports/api/common/export-pdf.mjs"), "utf8"), /await import\('pdf-lib\/dist\/pdf-lib\.min\.js'\)/);
 });

@@ -4,7 +4,8 @@
 // The drawing on /draw (pages/DrawLink.jsx), loaded after the page itself: the engine, and the module that turns the
 // link's text into a slate.
 import React, { useEffect, useRef, useState } from 'react'
-import { Box, Typography } from '@mui/material'
+import Box from '@mui/material/Box'
+import Typography from '@mui/material/Typography'
 import { Slatebox } from 'slateboxjs'
 import '../../api/client/stickyShape'
 import useCanvasTheme from '../common/useCanvasTheme'

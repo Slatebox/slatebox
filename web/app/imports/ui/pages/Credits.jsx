@@ -2,7 +2,9 @@
 // source and the trademark notice its owner asks for, and the sets read but not carried. Public: no
 // sign-in. The words come from vendor-icons/info.mjs, the same record the icons' credits use.
 import React from 'react'
-import { Box, Link, Typography } from '@mui/material'
+import Box from '@mui/material/Box'
+import Link from '@mui/material/Link'
+import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { VENDOR_PACK_INFO, VENDOR_SETS_NOT_CARRIED } from '../../api/common/vendor-icons/info.mjs'
 

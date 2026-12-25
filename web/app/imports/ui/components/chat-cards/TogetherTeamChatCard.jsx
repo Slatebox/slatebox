@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Typography } from '@mui/material'
+import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../api/common/constants'
 import TogetherTeamCard from '../TogetherTeamCard'
 
