@@ -7903,7 +7903,7 @@
           "expectedRevision"
         ]
       },
-      "index": "drawings.place({shareId,candidateId,noteId?,pageId?,x?,…}): Put a drawing on a slate",
+      "index": "drawings.place({shareId,candidateId,noteId?,x?,y?,…}): Put a drawing on a slate",
       "toolset": "drafting",
       "heldTool": true,
       "words": "fill a picture slot, reuse my drawing, put art on a page of a design",
@@ -18979,15 +18979,16 @@
         "queryParams": [
           "q",
           "page",
+          "shareId",
           "previews"
         ],
         "bodyParams": []
       },
-      "index": "pictures.search({q,page?,previews?}): Find pictures",
+      "index": "pictures.search({q,page?,shareId?,previews?}): Find pictures",
       "heldTool": true,
       "words": "free stock photo photos image art museum painting illustration public domain",
       "types": [],
-      "dts": "declare namespace slatebox.pictures {\n  /** Find pictures. Find public domain and CC0 pictures from the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of Art, and photographs from Openverse on a server set up for it. The works are free to use, also commercially; people and brands shown may have rights of their own. Use one or two plain English words, such as lighthouse. For agents and student accounts it is off (pictures_off) unless the server's administrator turned it on for them; they then get only pictures whose museum labeled them with something plain, such as animals, plants, landscapes, buildings or maps, so many words find none. Each picture has an id for slates.addPicture and a credit with its license. Counted like other picture searches. Nothing but the search words is sent to a collection. @scope slates:read @openWorld */\n  function search(input: {\n    /** Words for what the picture shows. (1–120 characters) */\n    q: string;\n    /** (0 to 2, default 0) */\n    page?: number;\n    /** Send each picture's small preview too, as a data: URL of a few kilobytes. (default false) */\n    previews?: boolean;\n  }): Promise<{\n    pictures: Array<{\n      /** What slates.addPicture takes. */\n      id: string;\n      title: string;\n      width?: number;\n      height?: number;\n      preview?: string;\n      /** Where the picture is from and its license. */\n      credit: {\n        id?: string;\n        title?: string;\n        by?: string;\n        date?: string;\n        source?: string;\n        page?: string;\n        license?: string;\n        licenseUrl?: string;\n        [key: string]: unknown;\n      };\n      [key: string]: unknown;\n    }>;\n    more: boolean;\n    /** Words to show with the pictures, when their source asks for it. */\n    notice?: string;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.pictures {\n  /** Find pictures. Find public domain and CC0 pictures from the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of Art, and photographs from Openverse on a server set up for it. The works are free to use, also commercially; people and brands shown may have rights of their own. Use one or two plain English words, such as lighthouse. For agents and student accounts it is off (pictures_off) unless the server's administrator turned it on for them; they then get only pictures whose museum labeled them with something plain, such as animals, plants, landscapes, buildings or maps, so many words find none. Each picture has an id for slates.addPicture and a credit with its license. Counted like other picture searches. Nothing but the search words is sent to a collection. @scope slates:read @openWorld */\n  function search(input: {\n    /** Words for what the picture shows. (1–120 characters) */\n    q: string;\n    /** (0 to 2, default 0) */\n    page?: number;\n    /** The slate the pictures are for. An agent names it: it finds none for a class slate. (1–80 characters) */\n    shareId?: string;\n    /** Send each picture's small preview too, as a data: URL of a few kilobytes. (default false) */\n    previews?: boolean;\n  }): Promise<{\n    pictures: Array<{\n      /** What slates.addPicture takes. */\n      id: string;\n      title: string;\n      width?: number;\n      height?: number;\n      preview?: string;\n      /** Where the picture is from and its license. */\n      credit: {\n        id?: string;\n        title?: string;\n        by?: string;\n        date?: string;\n        source?: string;\n        page?: string;\n        license?: string;\n        licenseUrl?: string;\n        [key: string]: unknown;\n      };\n      [key: string]: unknown;\n    }>;\n    more: boolean;\n    /** Words to show with the pictures, when their source asks for it. */\n    notice?: string;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "find_pictures",
         "title": "Find free pictures",
@@ -19006,6 +19007,13 @@
               "minimum": 0,
               "maximum": 2,
               "default": 0
+            },
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate the pictures are for. An agent names it: it finds none for a class slate."
             },
             "previews": {
               "type": "boolean",
@@ -24997,14 +25005,15 @@
         "pathParams": [],
         "queryParams": [
           "q",
-          "limit"
+          "limit",
+          "shareId"
         ],
         "bodyParams": []
       },
       "index": "shapes.searchIcons({q,limit?}): Icons",
       "words": "icon symbol pictogram clipart noun project aws azure kubernetes",
       "types": [],
-      "dts": "declare namespace slatebox.shapes {\n  /** Icons. Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official AWS, Azure, Google Cloud and Kubernetes icons as pictures with kind \"picture\" and src, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as agent use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches. @scope slates:read @openWorld */\n  function searchIcons(input: {\n    /** Words for the icon, such as songbird. (1–100 characters) */\n    q: string;\n    /** (1 to 24, default 12) */\n    limit?: number;\n  }): Promise<{\n    icons: Array<{\n      iconId?: string;\n      name?: string;\n      /** The outline: one SVG path in a 0..100 box. */\n      d?: string;\n      fillRule?: \"nonzero\" | \"evenodd\";\n      /** Width / height. */\n      aspect?: number;\n      /** Where a label sits, in 0..1 of the box. */\n      textBox?: Record<string, unknown> | null;\n      credit?: {\n        text?: string;\n        url?: string;\n        [key: string]: unknown;\n      };\n      license?: string | null;\n      /** For a pack shape: \"pack:<pack>/<key>\", which shapes.apply takes. */\n      id?: string;\n      pack?: \"cloud\" | \"kubernetes\" | \"uml\" | \"erd\" | \"bpmn\" | \"sequence\" | \"azure-icons\" | \"kubernetes-icons\" | \"aws-icons\" | \"gcp-icons\";\n      kind?: \"shape\" | \"icon\" | \"picture\";\n      rows?: boolean;\n      /** For a vendor icon picture (kind \"picture\"): the file Slatebox serves, unchanged. */\n      src?: string;\n      width?: number;\n      height?: number;\n      [key: string]: unknown;\n    }>;\n    hasMore?: boolean;\n    credit?: {\n      text?: string;\n      url?: string;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.shapes {\n  /** Icons. Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official AWS, Azure, Google Cloud and Kubernetes icons as pictures with kind \"picture\" and src, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as agent use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches. @scope slates:read @openWorld */\n  function searchIcons(input: {\n    /** Words for the icon, such as songbird. (1–100 characters) */\n    q: string;\n    /** (1 to 24, default 12) */\n    limit?: number;\n    /** The slate the icons are for. On a class slate only the built-in icons are searched. (1–80 characters) */\n    shareId?: string;\n  }): Promise<{\n    icons: Array<{\n      iconId?: string;\n      name?: string;\n      /** The outline: one SVG path in a 0..100 box. */\n      d?: string;\n      fillRule?: \"nonzero\" | \"evenodd\";\n      /** Width / height. */\n      aspect?: number;\n      /** Where a label sits, in 0..1 of the box. */\n      textBox?: Record<string, unknown> | null;\n      credit?: {\n        text?: string;\n        url?: string;\n        [key: string]: unknown;\n      };\n      license?: string | null;\n      /** For a pack shape: \"pack:<pack>/<key>\", which shapes.apply takes. */\n      id?: string;\n      pack?: \"cloud\" | \"kubernetes\" | \"uml\" | \"erd\" | \"bpmn\" | \"sequence\" | \"azure-icons\" | \"kubernetes-icons\" | \"aws-icons\" | \"gcp-icons\";\n      kind?: \"shape\" | \"icon\" | \"picture\";\n      rows?: boolean;\n      /** For a vendor icon picture (kind \"picture\"): the file Slatebox serves, unchanged. */\n      src?: string;\n      width?: number;\n      height?: number;\n      [key: string]: unknown;\n    }>;\n    hasMore?: boolean;\n    credit?: {\n      text?: string;\n      url?: string;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "search_icons",
         "title": "Search icons",

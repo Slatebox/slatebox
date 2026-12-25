@@ -245,7 +245,8 @@ const INDEX_OPTIONAL = 4
 function indexLine(action, name) {
   const input = action.input
   const required = new Set(input.required || [])
-  const names = Object.keys(input.properties)
+  // (an input the served lists do not show yet is not in this one either: the index is part of what /mcp lists; describe has it)
+  const names = Object.keys(input.properties).filter((field) => !action.heldInputs?.includes(field))
   const optional = names.filter((field) => !required.has(field))
   const shown = names.filter((field) => required.has(field) || optional.indexOf(field) < INDEX_OPTIONAL - 1 || optional.length <= INDEX_OPTIONAL)
   const fields = shown.map((field) => (required.has(field) ? field : field + '?'))

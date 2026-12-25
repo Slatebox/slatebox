@@ -60,6 +60,7 @@ export const picturesSearch = defineAction({
     properties: {
       q: { type: 'string', minLength: 1, maxLength: 120, description: 'Words for what the picture shows.' },
       page: { type: 'integer', minimum: 0, maximum: 2, default: 0 },
+      shareId: { ...shareIdInput, description: 'The slate the pictures are for. An agent names it: it finds none for a class slate.' },
       previews: { type: 'boolean', default: false, description: 'Send each picture\'s small preview too, as a data: URL of a few kilobytes.' },
     },
     required: ['q'],
@@ -89,7 +90,7 @@ export const picturesSearch = defineAction({
     required: ['pictures', 'more'],
   },
   async handler(principal, input, { deps }) {
-    const found = await said(() => service(deps).search(principal, { query: input.q, page: input.page ?? 0 }))
+    const found = await said(() => service(deps).search(principal, { query: input.q, page: input.page ?? 0, shareId: input.shareId ?? null }))
     return {
       pictures: found.items.map((item) => ({
         id: item.id, title: item.title || 'Untitled', credit: item.credit,

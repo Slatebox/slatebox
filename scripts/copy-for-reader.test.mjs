@@ -168,6 +168,53 @@ test('whoever may edit the slate copies all of it, and the notes stay hidden the
   }
 })
 
+test('a copy of a class slate says so for the server alone, and so does a copy of that copy; any other copy does not', async () => {
+  const { agentPicturesRefusal, classCopyMark } = await import('../web/app/server/classroom/outside-search-meteor.js')
+  const { UNASKED_CLASS_WORDS } = await import('../web/app/server/classroom/outside-search.mjs')
+  const copied = async (shareId, principal = person('owner')) => { const { body, slate } = await run(principal, { shareId }); assert.doesNotMatch(JSON.stringify(body), /classCopy/); return slate }
+  assert.equal('classCopy' in await copied('share-open'), false)
+  // a class slate only by a student's save in the log, only by its project, and only by the mark a deleted student leaves
+  const ways = {
+    log: async () => db.slateEvents.insertOne({ _id: 'e1', slateId: 'open', revision: 1, actor: { kind: 'person', userId: 'student' } }),
+    project: async () => { await db.projects.insertOne({ _id: 'class', rootId: 'class', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Class', roster: { classId: 'c' } }); await db.slates.updateOne({ _id: 'open' }, { $set: { projectId: 'class' } }) },
+    mark: async () => db.slates.updateOne({ _id: 'open' }, { $set: { studentTouched: true } }),
+  }
+  for (const [way, make] of Object.entries(ways)) {
+    await seed(); await make()
+    const first = await copied('share-open'), second = await copied(first.shareId)
+    for (const slate of [first, second]) {
+      assert.equal(slate.classCopy, true, way)
+      // not the mark that a deleted student leaves, which takes a slate away together with its class (roster/held-slates.mjs)
+      assert.equal('studentTouched' in slate, false, way)
+      assert.equal(await agentPicturesRefusal({ userId: 'owner', shareId: slate.shareId }), UNASKED_CLASS_WORDS, way)
+    }
+    assert.deepEqual(await classCopyMark({ shareId: second.shareId }), { classCopy: true })
+    // no page is given it
+    const { Slates } = await import('../web/app/imports/api/common/models.js')
+    const page = await Slates.findOneAsync({ _id: second._id }); assert.equal(page.shareId, second.shareId); assert.equal('classCopy' in page, false)
+  }
+  assert.deepEqual(await classCopyMark({ shareId: 'nowhere' }), {})
+  // the new term's copy (rosters.copyForward) is made the same way
+  const forward = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
+  assert.match(forward, /const row = \{ \.\.\.copyDocument\(source, [^\n]*, \.\.\.\(await classCopyMark\(\{ slateId: source\._id \}\)\) \}\n\s*await slateSaveCore\.create\(\{ row,/)
+})
+
+test('a library item made from a class slate marks every copy of it, also once that slate is gone; another item does not', async () => {
+  const rows = [{ _id: 'c', shareId: 'c', userId: 'tess', options: { name: 'Volcanoes' }, nodes: [] }, { _id: 'p', shareId: 'p', userId: 'tess', options: { name: 'Plan' }, nodes: [] }]
+  const slates = { findOne: async ({ shareId }) => rows.find((row) => row.shareId === shareId) ?? null }
+  let classSlates = ['c']
+  const lib = makeLibrary({ slates, users: { tess: { name: 'Tess', orgId: 'A' }, bo: { name: 'Bo', orgId: 'B' } }, seed: false, saveCore: { create: async ({ row }) => { rows.push(row); return { created: true, revision: 1 } } },
+    classCopyMark: async ({ shareId }) => (classSlates.includes(shareId) ? { classCopy: true } : {}) })
+  const send = async (shareId) => (await lib.library.submit(person('tess'), { kind: 'slate', shareId, title: shareId, summary: 'x' })).itemId
+  const copy = async (itemId) => { await lib.items.updateOne({ _id: itemId }, { $set: { status: 'published', publishedVersion: 1 } }); const made = await lib.library.fork(person('bo'), { itemId }); assert.doesNotMatch(JSON.stringify(made), /classCopy|fromClassSlate/); return rows.find((row) => row.shareId === made.shareId) }
+  const ofClass = await send('c'), other = await send('p')
+  assert.equal((await copy(ofClass)).classCopy, true); assert.equal('classCopy' in await copy(other), false)
+  classSlates = []
+  assert.equal((await copy(ofClass)).classCopy, true, 'the item keeps it')
+  // one sent before items kept it is known by its slate, while that is there
+  classSlates = ['p']; assert.equal((await copy(other)).classCopy, true)
+})
+
 test('once the board shows its notes, everybody\'s copy has them', async () => {
   for (const held of Object.values(HELD)) {
     await seed(held('yes'))

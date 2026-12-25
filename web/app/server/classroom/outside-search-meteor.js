@@ -18,6 +18,7 @@ const rule = createOutsideSearch({
   organizations: collection('organizations'),
   ltiPlatforms: collection('ltiPlatforms'),
   posts: collection('classroomPosts'),
+  events: collection('slateEvents'),
 })
 
 /** Why this person may not search outside from this slate (words for them), or null. */
@@ -27,6 +28,14 @@ export const outsideSearchRefusal = (who) => rule.refusal(who)
  *  this one. Where the design studio is on no student has any; with it off, as before it (outsideSearchRefusal). */
 export const pictureSearchRefusal = (who) => rule.refusal({ ...who, pictures: designHere() })
 
+/** Why the agent looks for no picture here, or null: every door of a picture nobody typed a search for asks this one (its drawings,
+ *  its presentations, "another picture" there, agents outside). None on a class slate (outside-search.mjs unasked). */
+export const agentPicturesRefusal = (who) => rule.unasked({ ...who, pictures: designHere() })
+/** The same for icons: The Noun Project is not asked, and the built-in shapes and icons stay. */
+export const agentIconsRefusal = (who) => rule.unasked({ ...who, icons: true })
+/** What a copy of this slate carries: { classCopy: true } when it is a class slate's, else nothing. of: { slateId } or { shareId } */
+export const classCopyMark = async (of) => (await rule.classCopy(of) ? { classCopy: true } : {})
+
 /** The same as a method's refusal: throws where they may not. */
 const refuse = (rule) => async (who) => { // eslint-disable-line no-shadow
   const words = await rule(who)
@@ -34,6 +43,8 @@ const refuse = (rule) => async (who) => { // eslint-disable-line no-shadow
 }
 export const refuseOutsideSearch = refuse(outsideSearchRefusal)
 export const refusePictureSearch = refuse(pictureSearchRefusal)
+export const refuseAgentPictures = refuse(agentPicturesRefusal)
+export const refuseAgentIcons = refuse(agentIconsRefusal)
 
 /** Whether a page shows the searches; no, when it cannot be told: the slate opens all the same. */
 export const outsideSearchOffered = (who) => outsideSearchRefusal(who).then((words) => !words, (error) => {

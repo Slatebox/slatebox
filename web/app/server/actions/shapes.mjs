@@ -151,10 +151,12 @@ export const shapesSearchIcons = defineAction({
     properties: {
       q: { type: 'string', minLength: 1, maxLength: 100, description: 'Words for the icon, such as songbird.' },
       limit: { type: 'integer', minimum: 1, maximum: 24, default: 12 },
+      shareId: { ...shareIdInput, description: 'The slate the icons are for. On a class slate only the built-in icons are searched.' },
     },
     required: ['q'],
     additionalProperties: false,
   },
+  heldInputs: ['shareId'],
   output: {
     type: 'object',
     properties: {
@@ -189,7 +191,7 @@ export const shapesSearchIcons = defineAction({
   tool: { name: 'search_icons', core: true, title: 'Search icons', description: 'Search icons for notes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence), the official AWS, Azure, Google Cloud and Kubernetes icons, and The Noun Project, each with the credit to show.' },
   async handler(principal, input, { deps }) {
     const who = await shapePrincipal(principal, deps)
-    const { icons, hasMore, credit, builtInOnly } = await service(deps).icons.search(who, { q: input.q, limit: input.limit ?? 12, shareId: null })
+    const { icons, hasMore, credit, builtInOnly } = await service(deps).icons.search(who, { q: input.q, limit: input.limit ?? 12, shareId: input.shareId ?? null, unasked: true })
     if (builtInOnly && !icons.length) throw problem(403, 'classroom_blocked', builtInOnly)
     return { icons, hasMore, credit }
   },

@@ -25369,7 +25369,8 @@
         "pathParams": [],
         "queryParams": [
           "q",
-          "limit"
+          "limit",
+          "shareId"
         ],
         "bodyParams": [],
         "idempotencyKey": "none"
@@ -25388,6 +25389,13 @@
             "minimum": 1,
             "maximum": 24,
             "default": 12
+          },
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate the icons are for. On a class slate only the built-in icons are searched."
           }
         },
         "required": [
@@ -31203,6 +31211,7 @@
         "queryParams": [
           "q",
           "page",
+          "shareId",
           "previews"
         ],
         "bodyParams": [],
@@ -31222,6 +31231,13 @@
             "minimum": 0,
             "maximum": 2,
             "default": 0
+          },
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate the pictures are for. An agent names it: it finds none for a class slate."
           },
           "previews": {
             "type": "boolean",

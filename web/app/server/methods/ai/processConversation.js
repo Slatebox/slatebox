@@ -19,7 +19,8 @@ import req from './req'
 import { pictureForNote, picturesOpen } from '../images'
 import { citeWithPicture } from '../../../imports/api/common/picture-credit.mjs'
 import getNounPaths from './getNounPaths'
-import { pictureSearchRefusal } from '../../classroom/outside-search-meteor.js'
+import { agentPicturesRefusal } from '../../classroom/outside-search-meteor.js'
+import { UNASKED_CLASS_WORDS } from '../../classroom/outside-search.mjs'
 import { getNormalizedAssistantContent } from './provider.mjs'
 import { keepActionOpen } from '../../metering/context.mjs'
 import {
@@ -95,6 +96,7 @@ async function converse(aiOpts, skynet) {
 
   async function createNode(pendingNode) {
     const nouns = []
+    let plain = false
     if (aiOpts.defaultShapes) {
       const def = defaultShapes.find(
         (d) =>
@@ -113,7 +115,7 @@ async function converse(aiOpts, skynet) {
         pendingNode.boundToIconPack,
         aiOpts.shareId
       )
-      nouns.push(iconPath)
+      if (iconPath.length) nouns.push(iconPath)
     }
 
     // add an icon for category nodes
@@ -124,7 +126,7 @@ async function converse(aiOpts, skynet) {
         true,
         aiOpts.shareId
       )
-      pendingNode.backgroundNoun = backgroundNounPath
+      pendingNode.backgroundNoun = backgroundNounPath.length ? backgroundNounPath : undefined
     }
 
     // add the noun if given
@@ -137,11 +139,13 @@ async function converse(aiOpts, skynet) {
       !aiOpts.defaultShapes
     ) {
       const iconPath = await getNounPaths([pendingNode.noun], 1, true, aiOpts.shareId)
-      nouns.push(iconPath)
+      // none was found, or none is looked for here: a note in its ordinary shape, never one with an empty outline
+      if (iconPath.length) nouns.push(iconPath)
+      else plain = true
     }
 
-    // a student's note, or a guest's on a class's slate, is made without a searched picture
-    if (pictures && pendingNode.imageSearch && !(await pictureSearchRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
+    // a student's note, and anybody's on a class slate, is made without a searched picture
+    if (pictures && pendingNode.imageSearch && !(await agentPicturesRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
       try {
         // Only a picture whose own words say what was asked for, copied into this server's store with its credit;
         // none is a note without a picture (never one that shows something else).
@@ -180,7 +184,7 @@ async function converse(aiOpts, skynet) {
       slateShareId: aiOpts.shareId,
       role: CONSTANTS.ai.role.node,
       ...cleanNode,
-      defaultShaped: !cleanNode.noun || !!aiOpts.defaultShapes,
+      defaultShaped: plain || !cleanNode.noun || !!aiOpts.defaultShapes,
       aiDerived: true,
       nouns,
     }
@@ -315,7 +319,8 @@ async function converse(aiOpts, skynet) {
   let pictures = true
   if (offersPictures(aiOpts.functions) && !(await picturesOpen({ userId: aiOpts.userId, shareId: aiOpts.shareId }))) {
     pictures = false
-    aiOpts = { ...aiOpts, ...withoutPictures(aiOpts) }
+    const why = await agentPicturesRefusal({ userId: aiOpts.userId, shareId: aiOpts.shareId })
+    aiOpts = { ...aiOpts, ...withoutPictures(aiOpts, { say: why === UNASKED_CLASS_WORDS ? why : null }) }
   }
 
   let kindRetries = 0

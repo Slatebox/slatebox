@@ -182,6 +182,8 @@ export function createLibraryCore(deps) {
     // Library demand (demand-meteor.js countLibraryCopy): each copy, add and branch counted for the day's demand, once
     // per person, item and day (staff, probes and the author left out). Never waited on for long, never fails a copy.
     countCopy = async () => false,
+    // Whether a copy is one of a class slate ({ shareId } → { classCopy: true } or {}, classroom/outside-search-meteor.js).
+    classCopyMark = null,
   } = deps
   const at = () => new Date(now())
   /** A slate's canvas address here. */
@@ -587,7 +589,10 @@ export function createLibraryCore(deps) {
   // ---------- forks and branches ----------
   // placement: the project or folder it goes in, as place.mjs checked it ({ projectId, orgId }): a slate in a
   // project is its team's. libraryRef: what a project holds it as (projects.items.add).
-  async function newSlate(principal, content, { name, libraryOrigin, library, placement = null, libraryRef = null } = {}) {
+  // An item made from a class slate, and every copy of it, say so for the server alone (classroom/outside-search.mjs classCopy). The
+  // item keeps it from when it was sent; one sent before that is known by its slate, while that is there.
+  const fromClass = async (item) => (item?.fromClassSlate === true ? { classCopy: true } : (item?.sourceShareId && await classCopyMark?.({ shareId: item.sourceShareId })) || {})
+  async function newSlate(principal, content, { name, libraryOrigin, library, placement = null, libraryRef = null, item = null } = {}) {
     const user = await loadUser(principal.userId)
     if (!user) throw fail(404, 'not_found', 'Your account could not be found.')
     const shareId = await generateShareId()
@@ -609,6 +614,7 @@ export function createLibraryCore(deps) {
       Object.assign(row, linkCredit(row, canvasUrl(shareId)))
       if (libraryOrigin?.itemId) row.options = { ...row.options, infographic: { ...row.options.infographic, provenance: { ...row.options.infographic.provenance, from: { itemId: libraryOrigin.itemId, ...(Number.isInteger(libraryOrigin.version) && { version: libraryOrigin.version }) } } } }
     }
+    Object.assign(row, await fromClass(item))
     const made = await saveCore.create({ row, actor: principal, source: 'library' })
     return { shareId, revision: made.revision ?? 1, user, row }
   }
@@ -646,7 +652,7 @@ export function createLibraryCore(deps) {
       // An infographic's copy is an ordinary slate: its notes, connectors and cited facts, its credit linked to the copy's
       // own canvas, and its provenance saying where it came from (newSlate).
       const content = await contentCopiedBy(principal, version.content, privileged)
-      const made = await newSlate(principal, content, { name, libraryOrigin: origin })
+      const made = await newSlate(principal, content, { name, libraryOrigin: origin, item })
       // The deck comes along as the copier's own private presentation, marked as a library copy: Present plays it as
       // it was published (presentationPlan.mjs needsPlan keeps it) instead of planning the slate again. A slate or
       // infographic sent with its presentation brings it the same way.
@@ -660,7 +666,7 @@ export function createLibraryCore(deps) {
     if (!input.targetShareId) {
       if (mode === 'preview') return { shareId: null, itemId: item._id, version: version.n, canvas: { workshop, origin: { x: 40, y: 40 } }, ...said }
       await spend(principal, 'fork')
-      const made = await newSlate(principal, boardSlateContent(workshop, input.name || workshop.title), { libraryOrigin: origin })
+      const made = await newSlate(principal, boardSlateContent(workshop, input.name || workshop.title), { libraryOrigin: origin, item })
       await bump(item, 'adds', principal)
       return { shareId: made.shareId, revision: made.revision, boardId: MAIN_BOARD, itemId: item._id, version: version.n, ...said }
     }
@@ -741,7 +747,7 @@ export function createLibraryCore(deps) {
     const answer = { itemId: item._id, version: version.n, kind, name, projectId: placement.projectId }
     if (mode === 'preview') return { shareId: null, ...answer }
     await spend(principal, 'fork')
-    const made = await newSlate(principal, content, { name, libraryOrigin: origin, placement, libraryRef: { itemId: item._id, kind, rev: version.n } })
+    const made = await newSlate(principal, content, { name, libraryOrigin: origin, placement, libraryRef: { itemId: item._id, kind, rev: version.n }, item })
     // A presentation's deck (an infographic deck's too) comes along as the copier's own private presentation, as library.fork's does.
     if (item.kind === 'presentation' && content.deck)
       await copyPresentation({ ...content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
@@ -956,6 +962,7 @@ export function createLibraryCore(deps) {
     await spend(principal, 'saveDraft')
     const ref = input.itemId || slate.library.itemId
     const actor = await authorActor(principal)
+    const ofClass = (await classCopyMark?.({ shareId: slate.shareId }))?.classCopy === true && { fromClassSlate: true }
     if (ref) {
       const item = await authoredItem(principal, ref)
       if (item.kind !== 'component') throw fail(400, 'invalid_request', 'That item is not a smart component.', { field: 'itemId' })
@@ -964,7 +971,7 @@ export function createLibraryCore(deps) {
       // A published item's details are what the public reads: a draft's details wait beside them
       // (draftMeta) and reach the public only through a submitted update a reviewer approves.
       const details = item.status === 'published' ? { draftMeta: meta } : meta
-      await items.updateOne({ _id: item._id }, { $set: { ...details, categoryLocked: locked || Boolean(item.categoryLocked), draft, sourceShareId: slate.shareId, sourceBoardId: board.id, ...(typeof slate.userId === 'string' && slate.userId && { sourceOwnerId: slate.userId }), updatedAt: at() } })
+      await items.updateOne({ _id: item._id }, { $set: { ...details, categoryLocked: locked || Boolean(item.categoryLocked), draft, sourceShareId: slate.shareId, sourceBoardId: board.id, ...(typeof slate.userId === 'string' && slate.userId && { sourceOwnerId: slate.userId }), ...ofClass, updatedAt: at() } })
       await log(item, 'draft_saved', actor)
       if (slate.library.itemId !== item._id) await slates.updateOne({ _id: slate._id }, { $set: { 'library.itemId': item._id } })
       return { itemId: item._id, slug: item.slug, status: item.status }
@@ -976,7 +983,7 @@ export function createLibraryCore(deps) {
       categoryLocked: locked, synonyms: meta.synonyms || [], authorId: principal.userId, authorName: actor.name,
       provenance: parent ? { branchedFrom: { itemId: parent.itemId, version: parent.version, title: parent.title } } : {},
       sourceShareId: slate.shareId, sourceBoardId: board.id, draft, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0,
-      license: LIBRARY_LICENSE, preview: previewOf(draft), createdAt: at(), updatedAt: at(),
+      license: LIBRARY_LICENSE, preview: previewOf(draft), ...ofClass, createdAt: at(), updatedAt: at(),
     }
     await items.insertOne(item)
     await log(item, 'created', actor)
@@ -1121,6 +1128,8 @@ export function createLibraryCore(deps) {
         if (sent) content.deck = snapshotDeck(sent)
       }
       item = await items.findOne({ kind: input.kind, sourceShareId: slate.shareId, authorId: principal.userId })
+      const ofClass = Boolean((await classCopyMark?.({ shareId: slate.shareId }))?.classCopy)
+      if (item && ofClass && !item.fromClassSlate) await items.updateOne({ _id: item._id }, { $set: { fromClassSlate: true } })
       if (!item) {
         const id = newId()
         const title = input.title ?? slate.options?.name ?? ''
@@ -1134,6 +1143,7 @@ export function createLibraryCore(deps) {
           sourceShareId: slate.shareId, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, license: licenseOnCopy(parent?.license),
           // whose slate it was made from: kept for the server alone, in no answer (summary and detail name what they show)
           ...(typeof slate.userId === 'string' && slate.userId && { sourceOwnerId: slate.userId }),
+          ...(ofClass && { fromClassSlate: true }),
           ...(parent?.provenance?.upstream && { attribution: { author: parent.provenance.upstream.author, chain: [...(parent.attribution?.chain || [])], credits: [] } }),
           createdAt: at(), updatedAt: at(),
         }
@@ -1372,7 +1382,7 @@ export function createLibraryCore(deps) {
       }
       const library = { mode: 'review', itemId: item._id, version: version.n, ...(item.kind === 'component' && { boardId: MAIN_BOARD }) }
       const content = item.kind === 'component' ? boardSlateContent(validateWorkshop(structuredClone(version.content.workshop)), item.title) : version.content
-      const made = await newSlate(principal, content, { name: item.title, library })
+      const made = await newSlate(principal, content, { name: item.title, library, item })
       // The deck comes along as the copier's own private presentation, marked as a library copy: Present plays it as
       // it was published (presentationPlan.mjs needsPlan keeps it) instead of planning the slate again.
       if (SLATE_KINDS.has(item.kind) && version.content.deck)

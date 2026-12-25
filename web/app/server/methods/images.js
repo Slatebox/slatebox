@@ -20,7 +20,7 @@ import { chargeFixed, fixedUseOpen, runAIAction } from '../metering/context.mjs'
 import { FIXED_PRICES } from '../metering/prices.mjs'
 import { auxCredential } from './ai/ai-settings'
 import { redactText } from '../exec/redact.mjs'
-import { pictureSearchRefusal, refusePictureSearch } from '../classroom/outside-search-meteor.js'
+import { agentPicturesRefusal, pictureSearchRefusal, refuseAgentPictures, refusePictureSearch } from '../classroom/outside-search-meteor.js'
 import { museumPicturesHere } from '../../imports/api/common/design/parts.mjs'
 import { GOOGLE_PICTURES_END, carefulPictures, pictureSource } from '../pictures/choice.mjs'
 import { unsafeSearch } from '../pictures/safety.mjs'
@@ -319,11 +319,15 @@ method[CONSTANTS.methods.images.use] = async (opts) => {
   return usePicture({ user, id: opts.id, shareId: opts.shareId }).then(({ url, width, height, credit }) => ({ url, width, height, credit }))
 }
 
+// an agent outside may name any slate: one that is not there is no slate of theirs (outside-search.mjs unasked). Where agents have
+// no pictures at all, that is what they hear.
+const refuseFor = (careful) => (careful && carefulPicturesNow() ? (who) => refuseAgentPictures({ ...who, outside: true }) : refusePictureSearch)
+
 // The same two steps for the registry actions (actions/pictures.mjs), for the account that calls.
 // careful: an agent is asking (nobody has looked at the picture). A student is refused first, and has none.
 // shareId: the slate the picture goes on (null: none), for who may search outside from it (classroom/outside-search.mjs).
 export async function usePicture({ user, id, shareId, dryRun = false, careful = false }) {
-  await refusePictureSearch({ userId: user._id, shareId })
+  await refuseFor(careful)({ userId: user._id, shareId })
   if (!museumPicturesHere()) throw new Meteor.Error('not-configured', NOT_SET_UP)
   if (await pictureSourceNow() === 'off') throw new Meteor.Error('not-configured', SEARCH_OFF)
   if (careful && !carefulPicturesNow()) throw new Meteor.Error('not-configured', NOT_FOR_THEM)
@@ -338,7 +342,7 @@ export async function pictureForDeck({ userId, id, withinMs }) {
 }
 
 export async function searchPicturesFor(user, opts, { careful = false } = {}) {
-  await refusePictureSearch({ userId: user._id, shareId: opts.shareId ?? null })
+  await refuseFor(careful)({ userId: user._id, shareId: opts.shareId ?? null })
   return runAIAction({ feature: 'image-search', kind: 'imageSearch', userId: user._id }, () => searchForNote(user, opts, { open: true, careful }))
 }
 
@@ -353,7 +357,7 @@ async function picturesForAgents() {
 // Whether a drawing may ask for searched pictures: set up here, open to this person and slate, and paid for by their
 // request. The agent is only told about pictures it can have (processConversation.js).
 export async function picturesOpen({ userId, shareId }) {
-  if (!await picturesForAgents() || await pictureSearchRefusal({ userId, shareId })) return false
+  if (!await picturesForAgents() || await agentPicturesRefusal({ userId, shareId })) return false
   return fixedUseOpen({ kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch })
 }
 

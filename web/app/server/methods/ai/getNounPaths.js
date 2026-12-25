@@ -5,7 +5,7 @@ export default async function getNounPaths(
   nouns,
   limit = 3,
   disableIconPackSearch = true,
-  // the slate the icons are for: the search asks whose slate a guest is on (classroom/outside-search.mjs)
+  // the slate the icons are for: on a class slate there are none, whoever asks (classroom/outside-search.mjs unasked)
   shareId
 ) {
   return new Promise((resolve, reject) => {
@@ -20,6 +20,7 @@ export default async function getNounPaths(
           page: 1,
           disableIconPackSearch,
           shareId,
+          unasked: true,
         },
         (err, res) => {
           finished += 1

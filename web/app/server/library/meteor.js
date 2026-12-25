@@ -39,6 +39,7 @@ import { aiRefusal, canStartAI } from '../metering/meteor'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf } from '../email/templates.mjs'
 import { nudgingEvents } from '../seo/meteor'
+import { classCopyMark } from '../classroom/outside-search-meteor.js'
 import { departedHolds } from '../roster/departed-meteor.js'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
@@ -115,6 +116,7 @@ export function createAppLibrary(shared) {
     latestPresentation: shared.latestPresentation,
     publishedPresentation: shared.publishedPresentation,
     copyPresentation: shared.copyPresentation,
+    classCopyMark,
     applyWorkshopOperations: shared.applyWorkshopOperations,
     refineWithAI,
     notify: notifyAuthor(shared.appOrigin || (() => Meteor.settings.public?.baseUrl || '')),

@@ -43,6 +43,7 @@ const at = async (iso, run) => {
 beforeEach(async () => {
   meteor.resetDb()
   await db.users.insertMany([{ _id: 'ada' }, { _id: 'guest', isAnonymous: true }, { _id: 'pupil', classroom: { student: true } }, { _id: 'joined', teams: [{ id: 't1', role: 'student' }] }])
+  await db.slates.insertOne({ _id: 's3', shareId: 'adas', userId: 'ada' })
   for (const list of Object.values(seen)) list.length = 0
   google = () => ({ items: [{ link: 'https://example.org/a.jpg', title: 'A', image: { thumbnailLink: 'https://example.org/t.jpg', width: 9, height: 6 } }], queries: { nextPage: [{}] } })
   open = () => ({ records: [RECORD], more: true })
@@ -189,7 +190,7 @@ test('off, as it is by default: an agent\'s note and a presentation do what they
 })
 
 test('the agent that draws is offered pictures exactly where a note of its could get one, on both sides', async () => {
-  const offered = (userId = 'ada') => picturesOpen({ userId, shareId: null })
+  const offered = (userId = 'ada') => picturesOpen({ userId, shareId: 'adas' })
   const gets = () => pictureForNote({ query: 'lighthouse', userId: 'ada' }).then(Boolean, () => false)
   for (const studio of ['1', '0']) for (const keys of [KEYS, {}]) for (const pictureSearch of [undefined, { source: 'off' }, { source: 'open' }, TURNED_ON.pictureSearch, { ...TURNED_ON.pictureSearch, source: 'off' }]) {
     process.env.SLATEBOX_DESIGN = studio
@@ -242,7 +243,7 @@ test('on: the chat card, an agent, a note the agent makes and a presentation ask
     for (const list of Object.values(seen)) list.length = 0
     await at(iso, async () => {
       await searchPicturesFor({ _id: 'ada' }, { query: 'lighthouse' })
-      await searchPicturesFor({ _id: 'ada' }, { query: 'lighthouse' }, { careful: true })
+      await searchPicturesFor({ _id: 'ada' }, { query: 'lighthouse', shareId: 'adas' }, { careful: true })
       assert.equal((await pictureForNote({ query: 'lighthouse', userId: 'ada' })).credit.license, 'CC0 1.0')
       const deck = await searchPictures({ query: 'lighthouse', limit: 5, strict: true, careful: true, withinMs: 4000 })
       assert.equal(await pictureForDeck({ userId: 'ada', id: deck.items[0].picture.id }), 'https://files.slatebox.test/k.jpg')

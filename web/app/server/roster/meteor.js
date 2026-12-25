@@ -30,6 +30,7 @@ import { expireLeft, extendLeft } from '../projects/left-shares.mjs'
 import { generateSlateShareId } from '../methods/slates'
 import { slateSaveCore } from '../slate-save'
 import { copyDocument } from '../actions/slate-copy.mjs'
+import { classCopyMark } from '../classroom/outside-search-meteor.js'
 import { purgeTrashOf } from '../trash/meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { removePersonalData } from '../profile/meteor'
@@ -136,7 +137,7 @@ const deleteAccount = createStudentRemoval({
 async function copySlate({ source, owner, projectId, orgId }) {
   const shareId = await generateSlateShareId()
   const id = Random.id()
-  const row = copyDocument(source, { id, shareId, user: owner, now: Date.now(), placement: { projectId, orgId } })
+  const row = { ...copyDocument(source, { id, shareId, user: owner, now: Date.now(), placement: { projectId, orgId } }), ...(await classCopyMark({ slateId: source._id })) }
   await slateSaveCore.create({ row, actor: { kind: 'person', userId: owner._id }, source: 'copy' })
   return { slateId: id, shareId }
 }

@@ -437,7 +437,7 @@ export function createCourseStarter({ projectsCore, courses, keys, buildStore, s
         const own = content.steps[step.stepId]
         const slate = structuredClone(own.slate)
         slate.options = { ...slate.options, name: step.title }
-        const out = await projectsCore.createSlate(principal, projectId, { name: step.title, source: 'library', content: { ...slate, libraryOrigin: origin } })
+        const out = await projectsCore.createSlate(principal, projectId, { name: step.title, source: 'library', content: { ...slate, libraryOrigin: origin, ...(item.fromClassSlate === true && { classCopy: true }) } })
         slates[step.stepId] = { _id: out.slateId, shareId: out.shareId, revision: out.revision, projectId }
       }
       for (const step of content.course.path) {

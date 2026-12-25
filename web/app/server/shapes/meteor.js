@@ -14,7 +14,7 @@ import { actionCeilingMicros, actionEstimateMicros, aiCostMicros, isPriced } fro
 import { resolveRequestConnection } from '../methods/ai/ai-settings'
 import { GENERATION_TTL_MS, SHAPE_FEATURE, ShapeProblem } from './shape-core.mjs'
 import { createShapeService } from './shape-service.mjs'
-import { outsideSearchRefusal } from '../classroom/outside-search-meteor.js'
+import { agentIconsRefusal, outsideSearchRefusal } from '../classroom/outside-search-meteor.js'
 import { ownsTeam } from '../common/team-person'
 import { drawingTokens, holdToSize, triesAllowed } from './drawing-core.mjs'
 import { createIconSearch } from './icon-search.mjs'
@@ -73,6 +73,7 @@ const tokensFor = (served) => drawingTokens(aiCostMicros({ ...served, usage: { o
 
 export const shapeService = createShapeService({
   outsideRefusal: outsideSearchRefusal,
+  unaskedRefusal: agentIconsRefusal,
   icons: iconSearch,
   shapes: Shapes.rawCollection(),
   generations: ShapeGenerations.rawCollection(),

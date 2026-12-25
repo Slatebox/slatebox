@@ -4,7 +4,7 @@
 //   find(q, { sort, limit, projection }).limit(n).toArray() (or for await)  findOne  insertOne (11000 on a taken _id)
 //   updateOne / updateMany / replaceOne (upsert)  findOneAndUpdate (sort, returnDocument)  deleteOne / deleteMany
 //   bulkWrite (updateOne operations only)
-//   countDocuments  createIndex (records the unique ones and enforces them)
+//   countDocuments  distinct  createIndex (records the unique ones and enforces them)
 // Queries: equality (null also matches missing), dotted paths, arrays contain, $eq $ne $gt $gte
 // $lt $lte $in $nin $exists $elemMatch $size $all $not $regex (and a RegExp value) $or $and $nor, and $expr with
 // comparisons of field paths ('$a.b'), literals, '$$NOW' and $toLong (a lease checked at write time).
@@ -363,6 +363,9 @@ export function createMemoryCollection(name = 'c') {
     },
     async countDocuments(query = {}) {
       return found(query).length
+    },
+    async distinct(path, query = {}) {
+      return clone([...new Set(found(query).flatMap((doc) => queried(doc, path) ?? []))])
     },
   }
 }

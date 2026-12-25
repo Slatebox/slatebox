@@ -10157,6 +10157,8 @@ declare namespace slatebox.pictures {
     q: string;
     /** (0 to 2, default 0) */
     page?: number;
+    /** The slate the pictures are for. An agent names it: it finds none for a class slate. (1–80 characters) */
+    shareId?: string;
     /** Send each picture's small preview too, as a data: URL of a few kilobytes. (default false) */
     previews?: boolean;
   }): Promise<{
@@ -12898,6 +12900,8 @@ declare namespace slatebox.shapes {
     q: string;
     /** (1 to 24, default 12) */
     limit?: number;
+    /** The slate the icons are for. On a class slate only the built-in icons are searched. (1–80 characters) */
+    shareId?: string;
   }): Promise<{
     icons: Array<{
       iconId?: string;

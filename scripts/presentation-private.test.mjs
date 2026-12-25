@@ -75,9 +75,9 @@ test('a library item made from a slate records its owner, and no library answer 
   assert.match(core, /sourceShareId: slate\.shareId, versionCount: 0,[^\n]*\n\s*\/\/[^\n]*\n\s*\.\.\.\(typeof slate\.userId === 'string' && slate\.userId && \{ sourceOwnerId: slate\.userId \}\)/)
   // answers are built field by field (summary, detail): the source owner is never one of them
   const shapes = core.slice(core.indexOf('function summary(item)'), core.indexOf('function versionShape') > 0 ? core.indexOf('function versionShape') : core.indexOf('function summary(item)') + 6000)
-  assert.doesNotMatch(shapes, /sourceOwnerId/)
+  assert.doesNotMatch(shapes, /sourceOwnerId|fromClassSlate/)
   assert.doesNotMatch(shapes, /\.\.\.item\s*[,}]/)
   const exported = read('server/team-export/export-core.mjs')
   const library = exported.slice(exported.indexOf('async function libraryOf'), exported.indexOf('async function libraryOf') + 2000)
-  assert.doesNotMatch(library, /sourceOwnerId|\.\.\.item\s*[,}]/)
+  assert.doesNotMatch(library, /sourceOwnerId|fromClassSlate|\.\.\.item\s*[,}]/)
 })

@@ -20,7 +20,7 @@ import {
 import rawMongoSearch from '../common/rawMongoSearch'
 import CONSTANTS from '../../imports/api/common/constants'
 import { auxCredential } from './ai/ai-settings'
-import { refuseOutsideSearch } from '../classroom/outside-search-meteor.js'
+import { refuseAgentIcons, refuseOutsideSearch } from '../classroom/outside-search-meteor.js'
 
 const method = {}
 
@@ -39,7 +39,7 @@ async function getResults(url, oauth) {
 // Icon search for a signed-in account: bounded query and page sizes, rate limited per connection,
 // and only the icon packs the person may see.
 method[CONSTANTS.methods.nounProject.get] = async (input) => {
-  check(input, Match.ObjectIncluding({ query: String, limit: Match.Maybe(Match.Integer), page: Match.Maybe(Match.Integer), disableIconPackSearch: Match.Maybe(Boolean), shareId: Match.Maybe(Match.OneOf(String, null)) }))
+  check(input, Match.ObjectIncluding({ query: String, limit: Match.Maybe(Match.Integer), page: Match.Maybe(Match.Integer), disableIconPackSearch: Match.Maybe(Boolean), shareId: Match.Maybe(Match.OneOf(String, null)), unasked: Match.Maybe(Boolean) }))
   if (!input.query.trim() || input.query.length > 100) return { data: [], hasMoreData: false }
   const opts = { ...input, limit: Math.min(Math.max(input.limit || 25, 1), 50), page: Math.min(Math.max(input.page || 1, 1), 5) }
   const GLOBAL_LIMIT = 100
@@ -50,7 +50,8 @@ method[CONSTANTS.methods.nounProject.get] = async (input) => {
   const user = await Meteor.userAsync()
   if (user) {
     // a student, or a guest on a class's slate, never asks The Noun Project (classroom/outside-search.mjs)
-    await refuseOutsideSearch({ userId: user._id, shareId: input.shareId })
+    // nor does the agent on any class slate, whoever it draws for (unasked: nobody typed this search)
+    await (input.unasked ? refuseAgentIcons : refuseOutsideSearch)({ userId: user._id, shareId: input.shareId })
     let existent = null
     let raw = []
     let localIds = []

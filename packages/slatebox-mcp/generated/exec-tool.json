@@ -11551,6 +11551,13 @@
             "maximum": 2,
             "default": 0
           },
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate the pictures are for. An agent names it: it finds none for a class slate."
+          },
           "previews": {
             "type": "boolean",
             "default": false,

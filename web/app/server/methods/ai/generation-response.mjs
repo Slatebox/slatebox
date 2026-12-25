@@ -8,14 +8,15 @@ export const drawsSomething = (args) => [args?.notes, args?.categories].some((li
 const PICTURE = 'imageSearch'
 /** Whether a request's tools let the agent ask for searched pictures. */
 export const offersPictures = (tools) => Array.isArray(tools) && JSON.stringify(tools).includes(`"${PICTURE}":`)
-/** The same request for someone who can't have them: the tools without the field, and the kind's own words about it answered. */
-export function withoutPictures({ functions, prompts }) {
+/** The same request for someone who can't have them: the tools without the field, and the kind's own words about it answered.
+ *  say: what the agent tells whoever asks for pictures there (a class slate has none). */
+export function withoutPictures({ functions, prompts }, { say = null } = {}) {
   return {
     functions: JSON.parse(JSON.stringify(functions, (key, value) => {
       if (key === PICTURE) return undefined
       return key === 'required' && Array.isArray(value) ? value.filter((name) => name !== PICTURE) : value
     })),
-    prompts: [{ role: 'system', content: `Pictures can't be searched for on this slate: never use ${PICTURE}, and say it with words, shapes and emoji instead.` }, ...prompts],
+    prompts: [{ role: 'system', content: `Pictures can't be searched for on this slate: never use ${PICTURE}, and say it with words, shapes and emoji instead.${say ? ` If you are asked for pictures or photos, tell them exactly this in your suggestion: "${say}"` : ''}` }, ...prompts],
   }
 }
 

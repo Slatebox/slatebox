@@ -857,3 +857,13 @@ test('ten SOC 2 rehearsal projects keep updates private and require joint decisi
   }
   assert.equal(updates.size, 40)
 })
+
+test('a course item that came from a class slate marks each slate of the copy; any other course does not', async () => {
+  const { t, lib } = await courseWorld()
+  const itemId = COURSE_PACK_PREFIX + AI
+  const marked = async () => { const before = new Set(t.w.slates.docs().map(({ _id }) => _id)); await lib.library.fork(t.person('ana'), { itemId }); return t.w.slates.docs().filter(({ _id }) => !before.has(_id)).map(({ classCopy }) => classCopy) }
+  const plain = await marked()
+  assert.ok(plain.length > 1 && plain.every((one) => one === undefined))
+  await lib.items.updateOne({ _id: itemId }, { $set: { fromClassSlate: true } })
+  assert.ok((await marked()).every((one) => one === true))
+})

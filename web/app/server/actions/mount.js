@@ -109,6 +109,7 @@ import { linkProtection, SlateLinkSecrets } from '../link-protection/meteor'
 import { trash } from '../trash/meteor'
 import { ideas } from '../ideas/meteor'
 import { checkCopies } from '../learn/check-copy-meteor.js'
+import { classCopyMark } from '../classroom/outside-search-meteor.js'
 import { learn } from '../learn/meteor'
 import { publicCourseCaps } from '../learn/public-caps-meteor'
 import { publicCourseBuilder } from '../learn/public-builder-meteor'
@@ -220,6 +221,8 @@ export const deps = {
     },
     // what a page that takes a course's knowledge check is given of its slate (slate-access.mjs)
     checkCopies,
+    // whether a copy is one of a class slate (classroom/outside-search.mjs)
+    classCopyMark,
     newId: () => Random.id(),
     // presentations.live.*: the live session on the slate, through the core the person's Present to
     // everyone here calls (methods/live-presentation.mjs), under the same rule (resolvePresentationSlate).
