@@ -4,6 +4,7 @@
 // (agent-reach/plain-chat.mjs) and the source checker (source-verify.mjs). Every piece of feedback in the course is a
 // native smart component the course compiler draws (compileCourse), so no library component is listed here.
 // The actions every surface calls: server/actions/learn-public-build.mjs (deps.publicCourseBuilder, mount.js).
+import { openable } from './slate-source-read.js'
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { WebApp } from 'meteor/webapp'
@@ -119,11 +120,7 @@ export const publicCourseBuilder = createPublicCourseBuilder({
     hostedUrl: hostedSourceUrl,
     // a slate the caller may open (the canvas's own rule), its notes and whether it is theirs
     async readSlate(principal, shareId) {
-      if (typeof shareId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(shareId)) return null
-      // loaded on use: the canvas's access rule imports the action registry, which imports this file
-      const { resolvePresentationSlate } = await import('../methods/creative-slates')
-      const access = await resolvePresentationSlate(shareId, principal?.userId || null).catch(() => null)
-      const slate = access?.slateBase
+      const slate = await openable(shareId, principal?.userId || null)
       if (!slate) return null
       const owner = slate.userId === principal?.userId
       const user = owner ? await Meteor.users.findOneAsync(principal.userId, { fields: { profile: 1 } }) : null

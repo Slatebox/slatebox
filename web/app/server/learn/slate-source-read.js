@@ -7,7 +7,8 @@ import { drillTargets, slateCourseSource, tooManyNotes } from './slate-source.mj
 
 const SHARE_ID = /^[A-Za-z0-9_-]{1,64}$/
 
-async function openable(shareId, userId) {
+/** The slate as this person may read it, or null when it isn't open to them. */
+export async function openable(shareId, userId) {
   if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) return null
   // loaded on use: the canvas's access rule imports the action registry, which imports the learn wiring
   const { resolvePresentationSlate } = await import('../methods/creative-slates')

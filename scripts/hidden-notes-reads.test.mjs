@@ -372,6 +372,13 @@ test('the course builder reads a slate as its person may read it', async () => {
   const seen = await read('viewer')
   assert.ok(/Your turn/.test(seen))
   assert.ok(!SECRET.note.test(seen))
+  // a slate taken as a source for a public course is read by the same rule (the builder takes its name and its notes)
+  const { openable } = await import('../web/app/server/learn/slate-source-read.js')
+  const source = async (userId) => { const { nodes, options } = await openable('share-named', userId); return JSON.stringify([nodes, options.name, options.title]) }
+  assert.ok(SECRET.note.test(await source('editor')))
+  assert.ok(/Your turn/.test(await source('viewer')) && !SECRET.note.test(await source('viewer')))
+  const { readFileSync } = await import('node:fs')
+  assert.match(readFileSync(new URL('../web/app/server/learn/public-builder-meteor.js', import.meta.url), 'utf8'), /async readSlate\(principal, shareId\) \{\n      const slate = await openable\(shareId, principal\?\.userId \|\| null\)/)
 })
 
 test('a seat in the live room, which carries every edit, only for who may edit while a note waits', async () => {

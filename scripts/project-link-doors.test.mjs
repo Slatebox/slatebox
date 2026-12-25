@@ -43,7 +43,6 @@ const SILENT = {
   'web/app/server/design/lab.js': [1, WORK],
   'web/app/server/first-load/link-only-slate.mjs': [1, NOBODY],
   'web/app/server/ideas/meteor.js': [1, AGENT],
-  'web/app/server/learn/public-builder-meteor.js': [1, OWN],
   'web/app/server/learn/slate-source-read.js': [1, OWN],
   'web/app/server/library/core.mjs': [4, OWN],
   'web/app/server/link-protection/meteor.js': [1, OWNER],
