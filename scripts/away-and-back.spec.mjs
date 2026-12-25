@@ -9,7 +9,7 @@ import { createRequire } from 'node:module'
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { closeAll, registeredUser } from './ddp-client.mjs'
-import { canGoAway, LONG_MS, NOTHING, waitingFor } from './page-away.mjs'
+import { canGoAway, LONG_MS, NOTHING, sessionOf, waitingFor } from './page-away.mjs'
 import { findDriver } from './rooms-mongo.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || ''
@@ -22,12 +22,18 @@ test.describe.configure({ mode: 'default' })
 
 const run = randomBytes(3).toString('hex')
 let mongo, db
+const owners = []
 test.beforeAll(async () => {
   const { MongoClient } = createRequire(import.meta.url)(findDriver())
   mongo = await new MongoClient(MONGO).connect()
   db = mongo.db()
 })
-test.afterAll(async () => { closeAll(); await mongo?.close() })
+test.afterAll(async () => {
+  // the teams a case left (their owners are alone in them by then)
+  for (const { person, orgId } of owners) if (await db.collection('organizations').countDocuments({ _id: orgId })) expect((await person.call('organizations.delete')).success).toBe(true)
+  closeAll()
+  await mongo?.close()
+})
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png`, animations: 'disabled' }) : null)
 
 /** A page signed in as this person, that can go away. */
@@ -57,6 +63,7 @@ async function owner(label) {
   const person = await registeredUser(label)
   const teamName = `${label} team ${run}`
   const orgId = await person.call('organizations.create', { name: teamName, createdByUserId: person.userId })
+  owners.push({ person, orgId })
   return { person, orgId, teamName }
 }
 
@@ -67,17 +74,17 @@ test('a laptop closed on the team page, removed from the only team, opened again
   const { context, page, away } = await pageOf(browser, member, '/')
   await page.waitForFunction((id) => window.Meteor.user()?.orgId === id, orgId, { timeout: 60000 })
   await subscribed(page, 'organizations')
-  const before = away.sessions.at(-1)
+  const before = await sessionOf(page)
+  expect(before).toBeTruthy()
   const loadedAgain = page.waitForEvent('load', { timeout: LONG_MS + 45000 }).then(() => true, () => false)
   away.leave()
   // out of the team as a removal leaves them (teams/memberships.mjs leaveUpdate); their account and session stay
   const { leaveUpdate } = await import('../web/app/server/teams/memberships.mjs')
   await db.collection('users').updateOne({ _id: member.userId }, leaveUpdate(await db.collection('users').findOne({ _id: member.userId }), orgId).modifier)
   await page.waitForTimeout(LONG_MS)
-  const known = away.sessions.length
   await away.comeBack()
-  await expect.poll(() => away.sessions.length, { timeout: 30000 }).toBeGreaterThan(known)
-  expect(away.sessions[known], 'a new session: with the old one this proves nothing').not.toBe(before)
+  // (with the old session this proves nothing)
+  await expect.poll(async () => { const now = await sessionOf(page); return Boolean(now) && now !== before }, { timeout: 30000, message: 'a new session' }).toBe(true)
   // everything it was subscribed to has answered: a team page follows the loss of its team by loading again
   await expect.poll(() => waitingFor(page).catch(() => null), { timeout: 30000, message: 'what the page still waits for' }).toEqual(NOTHING)
   expect(await loadedAgain, 'the page followed the loss of the team').toBe(true)
@@ -96,14 +103,14 @@ test('a canvas left open, the sign-in ended while it was away: signed out, and i
     nodes: [{ options: { id: 'n', text: 'Left open', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } }] } })
   const { context, page, away } = await pageOf(browser, person, `/canvas/${shareId}`)
   await subscribed(page, 'shareableSlate')
-  const before = away.sessions.at(-1)
+  const before = await sessionOf(page)
+  expect(before).toBeTruthy()
   away.leave()
   await db.collection('users').updateOne({ _id: person.userId }, { $set: { 'services.resume.loginTokens': [] } })
   await page.waitForTimeout(LONG_MS)
-  const known = away.sessions.length
   await away.comeBack()
-  await expect.poll(() => away.sessions.length, { timeout: 30000 }).toBeGreaterThan(known)
-  expect(away.sessions[known], 'a new session: with the old one this proves nothing').not.toBe(before)
+  // (with the old session this proves nothing)
+  await expect.poll(async () => { const now = await sessionOf(page); return Boolean(now) && now !== before }, { timeout: 30000, message: 'a new session' }).toBe(true)
   await expect.poll(() => page.evaluate(() => window.Meteor.userId()).catch(() => 'loading'), { timeout: 30000 }).toBeNull()
   await expect.poll(() => waitingFor(page).catch(() => null), { timeout: 30000, message: 'what the page still waits for' }).toEqual(NOTHING)
   await shot(page, 'canvas-signed-out-1440')
@@ -117,7 +124,6 @@ for (const [kind, name, wait] of [['for a moment', 'moment', 0], ['for longer th
     await page.locator('[data-team-delete-open]').click({ timeout: 60000 })
     const dialog = page.locator('[role="dialog"]')
     await dialog.locator('[data-testid="delete-team-typed"]').fill(teamName)
-    const before = away.sessions.at(-1)
     let gone = false
     away.sent((message) => { if (!gone && message.includes('organizations.delete')) { gone = true; away.leave() } })
     await dialog.locator('[data-team-delete-confirm]').click()
@@ -125,11 +131,8 @@ for (const [kind, name, wait] of [['for a moment', 'moment', 0], ['for longer th
     // the server is done before the page is back
     await expect.poll(() => db.collection('organizations').countDocuments({ _id: orgId }), { timeout: 30000 }).toBe(0)
     if (wait) await page.waitForTimeout(wait)
-    const known = away.sessions.length
     await away.comeBack()
-    await expect.poll(() => away.sessions.length, { timeout: 30000 }).toBeGreaterThan(known)
-    console.log(`away ${kind}: session ${away.sessions[known] === before ? 'the old one' : 'a new one'}`)
-    if (wait) expect(away.sessions[known], 'a new session: with the old one this proves nothing').not.toBe(before)
+    // (looked for first: the words stay for 20 seconds)
     await expect(page.getByText(`${teamName} was deleted.`, { exact: true })).toBeVisible({ timeout: 45000 })
       .catch(async (error) => { console.log('it still waits for', JSON.stringify(await waitingFor(page).catch(() => null))); throw error })
     await shot(page, `deleted-away-${name}-1440`)

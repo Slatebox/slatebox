@@ -3,19 +3,14 @@
 // for whoever is back within them, as if nothing had been. Only a page that is away for longer, or that comes back to
 // another server of the app, starts a new session: it asks for everything it was subscribed to again, and shows nothing
 // new until every one of them has answered. So a walk that means to prove a real new start stays away for LONG_MS, and
-// checks `sessions`: with a shorter wait it is green whatever the app does.
+// checks sessionOf(page) before and after: with a shorter wait it is green whatever the app does.
 export const LONG_MS = 18000
 
-/** The session a message from the server gives the page ("connected"), else null. */
-export const sessionIn = (message) => (/\\?"msg\\?":\\?"connected\\?"/.test(message) && /\\?"session\\?":\\?"([^"\\]+)/.exec(message)?.[1]) || null
-
-/** Call it before the page's first load. → { sessions, sent, leave(), comeBack(), awayFor(ms) } */
+/** Call it before the page's first load. → { sent, leave(), comeBack(), awayFor(ms) } */
 export async function canGoAway(page) {
   const open = new Set()
   let away = false, onSent = null
   const one = {
-    // the sessions the server gave this page, in the order they came (the same id twice: it went on with that one)
-    sessions: [],
     /** fn(message) for each message the page has sent to the server. */
     sent(fn) { onSent = fn },
     leave() {
@@ -44,14 +39,16 @@ export async function canGoAway(page) {
       server.send(message)
       onSent?.(String(message))
     })
-    server.onMessage((message) => {
-      const session = sessionIn(message)
-      if (session) one.sessions.push(session)
-      ws.send(message)
-    })
+    server.onMessage((message) => ws.send(message))
   })
   return one
 }
+
+/**
+ * The session the page has now, as the server named it; null while it has none. Asked of the page: a slow one gives up on
+ * its socket and goes on with plain requests, which nobody listening to the socket sees.
+ */
+export const sessionOf = (page) => page.evaluate(() => (window.Meteor?.status?.().connected && window.Meteor.connection._lastSessionId) || null).catch(() => null)
 
 /** What the page's connection still waits for before it shows anything new: names of subscriptions, unanswered calls. */
 export const waitingFor = (page) => page.evaluate(() => {
