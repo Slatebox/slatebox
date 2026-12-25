@@ -1,6 +1,8 @@
 // A phone makes a slate (the owner's decision, 2026-12-03: "let's allow simple slate creation"; web/app/imports/ui/
 // common/phoneView.mjs). On an iPhone 13 and a Pixel 7, each a fresh visitor:
-//   - /new is the start page (no "bigger screen" note), and a first-run tile builds a slate;
+//   - /new is the start page (no "bigger screen" note), and one of its tiles builds a slate. Which page it is depends on
+//     the server's design switch: "What should we make?" where the studio is on, else "What should your first slate do?".
+//     The run reads the switch, expects that page and no other, and makes the same sales board from it;
 //   - the slate opens editing, fitted to the screen; a finger pans it and two fingers pinch it;
 //   - "+ Add" adds a note (the simple tools: no Line, Draw, Custom shape or boards, and one quiet hint);
 //   - the note bar's Text opens a sheet sized for the phone; Save changes the words, saved;
@@ -18,6 +20,7 @@
 // device profiles leave room for the browser's own bars: the iPhone 13's is 390x664).
 import { devices, expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+import { boardCard, questions, studioOn } from './start-door.mjs'
 
 deleteDisposableAccounts(test)
 
@@ -79,14 +82,19 @@ for (const [device, tag] of phones) {
 
     // 1. /new: the start page, not the old note.
     await phone.goto(ORIGIN + '/new')
-    await expect(phone.getByRole('heading', { name: 'What should your first slate do?' })).toBeVisible({ timeout: 90000 })
+    const studio = await studioOn(phone)
+    const { asks, never } = questions(studio)
+    await expect(phone.getByRole('heading', { level: 1, name: asks })).toBeVisible({ timeout: 90000 })
+    await expect(phone.getByRole('heading', { name: never })).toHaveCount(0)
     await expect(phone.getByTestId('phone-view-gate')).toHaveCount(0)
     await expect(phone.getByText(/bigger screen/)).toHaveCount(0)
     await gotIt(phone)
     await shot(phone, 'start')
 
-    // 2. A first-run tile builds the slate; it opens editing, fitted to the screen.
-    await phone.getByRole('button', { name: /^Track deals to a target/ }).tap()
+    // 2. A tile builds the slate, the same sales board from either page; it opens editing, fitted to the screen.
+    const deals = await boardCard(phone, 'deals', studio)
+    await expect(deals).toHaveAccessibleName(studio ? /^Sales pipeline\. / : /^Track deals to a target\. /)
+    await deals.tap()
     await phone.waitForURL(/\/canvas\/[A-Za-z0-9]{10}$/, { timeout: 90000 })
     await phone.waitForFunction(() => (window.slate?.v2?.nodes?.allNodes?.length ?? 0) > 3, null, { timeout: 90000 })
     await gotIt(phone)
@@ -383,13 +391,17 @@ test('a desktop window, wide or narrow (a fine pointer), keeps the full tools', 
       await expect(sheet.locator('.sb-hint')).toHaveCount(0)
       await sheet.getByRole('button', { name: 'Close' }).click()
     }
-    // A note made with a double-click may still grow lines and turn. The double-click lands on open canvas: the new
-    // slate's welcome card (SlateWelcome, centred in what Ask Slatebox leaves of the canvas) covers only itself, and a
-    // double-click on it makes nothing by design, so the point is the canvas's top left quarter clear of the card.
+    // A note made with a double-click may still grow lines and turn. The double-click lands on open canvas: what the empty
+    // slate says in the middle (SlateWelcome: a card, or with the studio on a card or one button) covers only itself, and a
+    // double-click on it makes nothing by design, so the point is the canvas's top left quarter clear of it.
     const box = await canvas(page).boundingBox()
-    const card = await page.locator('[data-slate-welcome] section').boundingBox().catch(() => null)
     const at = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.3 }
-    if (card && at.x >= card.x && at.x <= card.x + card.width && at.y >= card.y && at.y <= card.y + card.height) {
+    await expect(page.locator('[data-slate-welcome]').first()).toBeVisible({ timeout: 30000 })
+    const card = await page.locator('[data-slate-welcome]').first().evaluate((el, { x, y }) => {
+      const over = [...el.querySelectorAll('section, button')].map((one) => one.getBoundingClientRect()).find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+      return over ? { x: over.left, y: over.top } : null
+    }, at)
+    if (card) {
       at.x = Math.max(box.x + 12, (box.x + card.x) / 2)
       at.y = Math.max(box.y + 12, (box.y + card.y) / 2)
     }

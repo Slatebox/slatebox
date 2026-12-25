@@ -6,6 +6,7 @@
 import { expect, test } from '@playwright/test'
 import { ddp, hold } from './spec-lost-answer.mjs'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+import { boardCard, questions, studioOn } from './start-door.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 test.skip(!['localhost', '127.0.0.1', 'test.slatebox.com'].includes(new URL(ORIGIN).hostname), 'Disposable guests: a local app or test only.')
@@ -44,11 +45,12 @@ for (const [method, job] of [['firstSlate.create', true], ['users.createAnonymou
   test(`the start page: the answer to ${method} is lost: connected afresh by itself, one guest, one slate`, async ({ page }) => {
     const seen = await hold(page, method)
     await page.goto(ORIGIN + '/new?probe=1')
-    if (job) await page.locator('[data-start-example]').click()
+    const studio = await studioOn(page)
+    if (job) await (studio ? await boardCard(page, 'week', studio) : page.locator('[data-start-example]')).click()
     else {
       // the app's own field and button, not the served page's (it shows the same question first)
       const app = page.locator('#react-target')
-      await app.getByRole('textbox', { name: 'Tell Slatebox what you need' }).fill('columns: to do, doing, done')
+      await app.getByRole('textbox', { name: studio ? questions(studio).asks : 'Tell Slatebox what you need' }).fill('columns: to do, doing, done')
       await app.getByRole('button', { name: 'Make it' }).click()
     }
     await opened(page)

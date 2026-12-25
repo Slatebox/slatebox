@@ -11,6 +11,7 @@
 // prompt is asserted instead. SLATEBOX_SHOTS is a folder for screenshots.
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { studioOn } from './start-door.mjs'
 import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3610'
@@ -198,6 +199,8 @@ for (const size of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phon
     await page.goto(ORIGIN + '/new?empty=1')
     await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 120000 })
     await openPanel(page)
+    // (where the design studio is on, the empty slate's own cards come first: every one of them, then the boards)
+    if (await studioOn(page)) await panel(page).locator('[data-make-everything]').click()
     await panel(page).getByRole('button', { name: /See all|Browse/ }).first().click()
     const yours = panel(page).locator('section[aria-label="Yours"]')
     await expect(yours).toContainText('Doing then done ' + size.name, { timeout: 30000 })

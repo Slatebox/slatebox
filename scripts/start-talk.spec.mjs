@@ -11,7 +11,7 @@
 //   D a site that does not answer: the failure line, and the talk goes on.
 //   E (growth tick 61) nobody answers: after the question's wait the agent goes ahead with what they said, and the plan
 //     builds by itself, so the slate changes within the first exchange; typing holds the countdown.
-//   F (posture 12-11) a job card ("Run our week") opens its working board at once, with no agent: a node on the canvas
+//   F (posture 12-11) a job card ("Run our week", or "Weekly board" where the design studio is on) opens its working board at once, with no agent: a node on the canvas
 //     within 3 s of the click, Doing holds 3, Ask Slatebox beside it offering to fit it, and no page load after /new.
 //   G (posture 12-11) typed words: their note within 3 s of Make it; whatever the agent does next (a question, a plan
 //     built with Build it and kept, or, for a guest it refuses or a model that cannot answer, the job board their words
@@ -23,6 +23,7 @@
 // SLATEBOX_START_TALK_PROD=1 allows app.slatebox.com for the read-only check (Scenario A only, one fresh guest).
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { boardCard, studioOn } from './start-door.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const host = new URL(ORIGIN).hostname
@@ -209,7 +210,7 @@ test('F: a job card opens its working board at once, with the agent beside it, a
   await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (/meteor|startTalk|slatebox\.start/i.test(key)) localStorage.removeItem(key) })
   await page.reload()
   try {
-    const card = page.locator('[data-first-job="week"]')
+    const card = await boardCard(page, 'week', await studioOn(page))
     await expect(card).toBeVisible({ timeout: 20000 })
     const clicked = Date.now()
     await card.click()

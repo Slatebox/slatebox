@@ -20,6 +20,7 @@ import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { DDP } from './ddp.mjs'
 import { askBox } from '../../ask-box.mjs'
+import { studioOn } from '../../start-door.mjs'
 
 const { values: args } = parseArgs({ options: {
   origin: { type: 'string', default: process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3660' },
@@ -102,11 +103,13 @@ async function run(name, login) {
       out.steps.push('saved')
       await page.waitForTimeout(800)
       await shot(page, `${name}-5-saved`)
-      await page.goto(args.origin + '/new', { waitUntil: 'domcontentloaded', timeout: 90000 })
+      // (/new asks what to make first; ?empty=1 opens a slate at once, with the design studio on or off)
+      await page.goto(args.origin + '/new?empty=1', { waitUntil: 'domcontentloaded', timeout: 90000 })
       await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 120000 })
       await page.getByRole('button', { name: 'Got it' }).click({ timeout: 4000 }).catch(() => {})
       if (!(await panel(page).isVisible().catch(() => false))) await page.locator('[data-conversation-toggle]').first().click()
       await until('the panel', () => panel(page).isVisible())
+      if (await studioOn(page)) await panel(page).locator('[data-make-everything]').click() // the studio's own cards come first
       await panel(page).getByRole('button', { name: /See all|Browse/ }).first().click()
       const yours = panel(page).locator('section[aria-label="Yours"]')
       await until('Yours lists the saved component', async () => (await yours.innerText()).includes('Printable piece kit'), 30000)
