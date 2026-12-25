@@ -1209,13 +1209,13 @@ export function createEnrollments({
         let theirs = await enrollments.findOne({ _id })
         if (!theirs) {
           try {
-            await enrollments.insertOne({ ...doc, _id, ...member, open: null, rev: 1 })
+            await enrollments.insertOne({ ...doc, _id, ...member, cameWith: [doc._id], open: null, rev: 1 })
           } catch (error) {
             if (error?.code !== 11000) throw error
             theirs = await enrollments.findOne({ _id }) // the account enrolled at the same moment: merge into it
           }
         }
-        if (theirs) {
+        if (theirs && !theirs.cameWith?.includes(doc._id)) {
           // the stop orders of both versions, so a place on either is found on the version kept
           const item = await items.findOne({ _id: doc.itemId })
           const orders = new Map()
@@ -1223,14 +1223,16 @@ export function createEnrollments({
             const version = item && await versions.findOne({ itemId: item._id, n })
             orders.set(n, version?.content ? await orderOf(item, version).catch(() => []) : [])
           }
-          await change(_id, (mine) => mergeEnrollment(mine, doc, (n) => orders.get(n) || []))
+          await change(_id, (mine) => !mine.cameWith?.includes(doc._id) && mergeEnrollment(mine, doc, (n) => orders.get(n) || []))
         }
         for (const row of await responses.find({ enrollmentId: doc._id }).toArray()) {
           // the row's own key after its enrollment's (an interaction id, or a course slate's componentId)
           const next = `${_id}:${row._id.slice(doc._id.length + 1)}`
           const had = await responses.findOne({ _id: next })
-          const keep = pickAnswer(had, { ...row, _id: next })
-          await responses.updateOne({ _id: next }, { $set: { ...keep, _id: next, enrollmentId: _id, ...member } }, { upsert: true })
+          if (had?.cameWith !== row._id) {
+            const keep = pickAnswer(had, { ...row, _id: next })
+            await responses.updateOne({ _id: next }, { $set: { ...keep, _id: next, enrollmentId: _id, cameWith: row._id, ...member } }, { upsert: true })
+          }
           await responses.deleteOne({ _id: row._id })
         }
         await enrollments.deleteOne({ _id: doc._id })

@@ -105,7 +105,8 @@ export function mergePlace(account, guest, orderOf) {
 
 /**
  * One enrollment of two (a guest's folded into the account's): the place (mergePlace), every stop seen, the time on
- * each step added up, the earliest start, the old copies both came from. The clock stops (open: null).
+ * each step added up, the earliest start, the old copies both came from, and which enrollments are in it already (cameWith: a
+ * hand-over that broke off is asked for again, and adds none twice). The clock stops (open: null).
  */
 export function mergeEnrollment(account, guest, orderOf) {
   const place = mergePlace(account, guest, orderOf)
@@ -118,6 +119,7 @@ export function mergeEnrollment(account, guest, orderOf) {
     open: null,
     startedAt: earliest(account.startedAt, guest.startedAt),
     migratedFrom: [...new Set([...(account.migratedFrom || []), ...(guest.migratedFrom || [])])],
+    ...(guest._id && { cameWith: [...new Set([...(account.cameWith || []), guest._id])] }),
   }
 }
 

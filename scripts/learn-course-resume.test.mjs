@@ -336,6 +336,33 @@ test('merge: a guest with no account enrollment brings it all (place, camera, an
   assert.ok(w.responses.docs.every((r) => r.userId === 'dee' && r.learner === 'user:dee'))
 })
 
+test('merge: a hand-over that broke off anywhere and is asked for again adds no time and no change twice', async () => {
+  const taken = async (alsoTheirs, breaks) => {
+    const w = await world(), dee = person('dee'), g = guestOf('g1'), poll = byKind('poll')[0], lanes = poll.model.quiz.questions[0].lanes
+    for (const [who, ms] of alsoTheirs ? [[dee, 2_000], [g, 3_000]] : [[g, 3_000]]) {
+      await w.svc.enroll(who, { itemId: ITEM })
+      await w.svc.step(who, { itemId: ITEM, stepId: 'x-deepmind', stopId: 'x-deepmind' })
+      w.tick(ms)
+      await w.svc.step(who, { itemId: ITEM, stepId: 'x-deepmind', stopId: 'x-deepmind', event: 'leave' })
+      await w.svc.respond(who, { itemId: ITEM, componentId: poll.id, answer: chipIn(poll, lanes[1]) })
+    }
+    if (breaks) {
+      const { deleteOne } = w[breaks]
+      w[breaks].deleteOne = async () => { throw new Error('the server stopped') }
+      await assert.rejects(w.claim('g1', 'dee'), /stopped/)
+      w[breaks].deleteOne = deleteOne
+    }
+    await w.claim('g1', 'dee')
+    assert.equal(w.enrollments.docs.length, 1)
+    return [w.enrollments.docs[0].times, w.enrollments.docs[0].seen, w.responses.docs.map((r) => [r._id, r.changes])]
+  }
+  for (const alsoTheirs of [false, true]) {
+    const once = await taken(alsoTheirs)
+    assert.equal(once[0]['x-deepmind'], alsoTheirs ? 5_000 : 3_000)
+    for (const breaks of ['responses', 'enrollments']) assert.deepEqual(await taken(alsoTheirs, breaks), once, `${breaks}, ${alsoTheirs}`)
+  }
+})
+
 test('merge: both took the course; the guest went further: the guest\'s place and camera, every stop seen, the times added', async () => {
   const w = await world()
   const dee = person('dee'); const g = guestOf('g2')
