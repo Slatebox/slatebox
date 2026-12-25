@@ -2,7 +2,7 @@
 // server/design sends, through the same code (asks.mjs), with each prompt's text from render(id); parses() is the steps'
 // own check: every fact they gave and nothing they did not, ideas that can be made, a drawing that can be used, a look
 // that answers. The page a drawing goes on and the pictures looked at are fixed here, so nothing is painted for a test run.
-import { TOOLS, askDrawing, askIdeas, askPick, askRepairs, askStranger, readIdeas, readPick, readRepairs, readSeen, said } from '../../design/asks.mjs'
+import { TOOLS, askDrawing, askIdeas, askPick, askRepairs, askSame, askStranger, readIdeas, readPick, readRepairs, readSame, readSeen, said } from '../../design/asks.mjs'
 import { DrawingRefused, readDrawing, svgIn } from '../../design/drawing.mjs'
 import { checkIdeas, ideaRequest } from '../../design/idea.mjs'
 import { checkWords } from '../../design/words.mjs'
@@ -82,6 +82,7 @@ const DRAWING = {
   }),
 }
 
+const TWO = { meant: 'a croissant as a crescent moon', seen: 'a curved pastry over some roofs' }
 const png = Buffer.from(SIGNUP_PNG, 'base64')
 const LOOKING = {
   surface: 'design.look',
@@ -91,14 +92,17 @@ const LOOKING = {
     { id: 'seen', tool: 'seen', title: 'What a stranger sees in a picture', values: looks },
     { id: 'pick', tool: 'pick', title: 'Two pictures side by side', values: looks },
     { id: 'repairs', tool: 'repairs', title: 'What one change would improve most', values: looks },
+    { id: 'same', tool: 'same', title: 'Whether two short descriptions are the same thing', values: { 'design.look.request': { known: JSON.stringify(TWO) } } },
   ],
   request: (item, render) => {
     if (item?.id === 'pick') return build((texts) => askPick({ a: png, b: png, design: BAKERY, maxTokens: 1600 }, texts), ['design.pick', 'design.look.request', 'tool.design_pick'], render)
     if (item?.id === 'repairs') return build((texts) => askRepairs({ png, design: BAKERY, known: {}, maxTokens: 2500 }, texts), ['design.repair', 'design.look.request', 'tool.design_repairs'], render)
+    if (item?.id === 'same') return build((texts) => askSame({ ...TWO, maxTokens: 1600 }, texts), ['design.same', 'design.look.request', 'tool.design_same'], render)
     return build((texts) => askStranger({ png, maxTokens: 1600 }, texts), ['design.stranger', 'tool.design_seen'], render)
   },
   parses: (response, item) => verdict(() => {
     if (item?.id === 'pick') return readPick(response) ? null : 'The answer does not choose between the two.'
+    if (item?.id === 'same') return readSame(response) === null ? 'The answer does not say yes or no.' : null
     if (item?.id === 'repairs') return readRepairs(response) ? null : 'The answer holds no list of changes.'
     return readSeen(response) ? null : 'The answer does not say what was seen.'
   }),

@@ -19,5 +19,6 @@ export default {
     { name: 'What a stranger sees in a picture', sample: 'seen', assert: CALL },
     { name: 'Two pictures side by side', sample: 'pick', assert: CALL },
     { name: 'What one change would improve most', sample: 'repairs', assert: CALL },
+    { name: 'A pastry for a croissant', sample: 'same', assert: CALL },
   ],
 }
