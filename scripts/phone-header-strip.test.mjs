@@ -22,7 +22,9 @@ try { ({ chromium } = require('playwright')) } catch { chromium = null }
 // The header row as CanvasToolbar.jsx draws it below 1000px for a guest on a phone (no build bar): ≡, the name (with
 // its presence line) and the cog, Present, Share, Send feedback, the account. MUI's own button sizes stand in for
 // emotion's styles; main.css is the app's file, unchanged.
-const header = (name) => `
+// `builder`: a builder slate's round button too, as BuildBar.jsx draws it on a phone (its `folded` bar).
+const BUILDER = `<div data-build-bar="" role="region" style="display:flex;flex:none;margin-left:auto"><button class="MuiButtonBase-root MuiButton-root MuiButton-outlined" aria-label="Builder" style="min-width:0;width:40px;height:40px;padding:0"><svg width="20" height="20"></svg></button></div>`
+const header = (name, builder = false) => `
 <div class="sb-board-toolbar sb-board-toolbar-narrow">
   <button class="MuiButtonBase-root MuiIconButton-root sb-board-nav" aria-label="Open menu"><svg width="24" height="24"></svg></button>
   <a class="sb-board-brand"><img alt=""></a>
@@ -30,7 +32,7 @@ const header = (name) => `
     <button class="MuiButtonBase-root sb-board-title"><div style="display:flex;flex-direction:column;min-width:0;align-items:flex-start"><strong>${name}</strong><small class="sb-board-presence">Private</small></div></button>
     <span class="sb-board-cog-wrap"><button class="MuiButtonBase-root MuiIconButton-root sb-board-cog" aria-label="Slate settings and actions"><svg width="20" height="20"></svg></button></span>
   </div>
-  <div class="sb-board-builder"></div>
+  <div class="sb-board-builder">${builder ? BUILDER : ''}</div>
   <button class="MuiButtonBase-root MuiButton-root MuiButton-outlined sb-present-narrow" aria-label="Present"><span class="MuiButton-startIcon"><svg width="20" height="20"></svg></span><span class="sb-btn-text">Present</span></button>
   <button class="MuiButtonBase-root MuiButton-root MuiButton-contained">Share</button>
   <button class="MuiButtonBase-root MuiIconButton-root" data-feedback-button="dialog" aria-label="Send feedback"><svg width="20" height="20"></svg></button>
@@ -38,7 +40,7 @@ const header = (name) => `
 </div>`
 
 const font = readFileSync(`${root}web/app/public/brand/ArchivoNarrow-Bold.ttf`).toString('base64')
-const page = (name) => `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>
+const page = (name, builder) => `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>
 @font-face{font-family:"Archivo Narrow";font-weight:700;src:url("data:font/ttf;base64,${font}")}
 body{margin:0;font:400 15px Arial,sans-serif}
 button{font:inherit;color:inherit;background:none;border:0;margin:0;cursor:pointer}
@@ -48,7 +50,7 @@ button{font:inherit;color:inherit;background:none;border:0;margin:0;cursor:point
 .MuiButton-outlined{border:1px solid}
 .MuiButton-startIcon{display:inherit;margin-right:8px;margin-left:-4px}
 ${app('imports/ui/common/main.css')}
-</style></head><body>${header(name)}</body></html>`
+</style></head><body>${header(name, builder)}</body></html>`
 
 const NAMES = ['Where Slatebox fits', 'Untitled slate', 'Launch plan for the mobile app']
 
@@ -101,12 +103,53 @@ test('a phone header shows the slate name readably at 390 and 360 (never "W…")
   }
 })
 
+// On a builder slate the header holds one button more, and the slate's name was left 37 px ("Im…", 2026-12-24): Present
+// kept its word and Send feedback its place there. The name is whole, or at least 96 px of it can be read.
+test('a phone header keeps the slate name beside the Builder button, with a finger and with a mouse', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const touch of [true, false]) {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: touch, hasTouch: touch, deviceScaleFactor: 2 })
+      const tab = await context.newPage()
+      for (const width of [390, 375, 360]) {
+        await tab.setViewportSize({ width, height: 844 })
+        for (const name of ['Retro', 'Improve the week', 'Untitled slate', 'Launch plan for the mobile app and its first hundred customers']) {
+          await tab.setContent(page(name, true))
+          await tab.evaluate(() => document.fonts.ready)
+          const got = await tab.evaluate(() => {
+            const box = (el) => el.getBoundingClientRect()
+            const bar = document.querySelector('.sb-board-toolbar')
+            const strong = document.querySelector('.sb-board-name strong')
+            const row = [...bar.children].flatMap((el) => (getComputedStyle(el).display === 'contents' ? [...el.children] : [el])).map(box).filter((r) => r.width > 0)
+            const parts = [...bar.querySelectorAll('.sb-board-title, .sb-board-cog, .sb-present-narrow, [data-build-bar], .MuiButton-contained')].map(box)
+            return {
+              name: box(strong).width, cut: strong.scrollWidth > strong.clientWidth + 1 || strong.scrollHeight > strong.clientHeight + 9,
+              spills: bar.scrollWidth > bar.clientWidth || Math.max(...row.map((r) => r.right)) > box(bar).right + 0.5,
+              overlaps: parts.some((r, i) => i > 0 && r.left < parts[i - 1].right - 0.5),
+              present: box(document.querySelector('.sb-present-narrow')).width, cog: box(document.querySelector('.sb-board-cog')).width,
+            }
+          })
+          const at = `${name} at ${width}px with ${touch ? 'a finger' : 'a mouse'}: ${JSON.stringify(got)}`
+          assert.equal(got.spills, false, `the row holds every control. ${at}`)
+          assert.equal(got.overlaps, false, `nothing lies over its neighbor. ${at}`)
+          assert.ok(got.present >= 44 && got.cog >= 24, `Present and the cog stay. ${at}`)
+          assert.ok(!got.cut || got.name >= (width === 390 ? 96 : 72), `the name is whole, or enough of it is read. ${at}`)
+        }
+      }
+      await context.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
 test('the phone header source: Present as its icon with its name, Send feedback still in the canvas menu', () => {
   const bar = app('imports/ui/components/CanvasToolbar.jsx')
   assert.match(bar, /className="sb-present-narrow"[^>]*startIcon=\{<PlayArrow \/>\} aria-label="Present"/)
   assert.match(bar, /<span className="sb-btn-text">Present<\/span><\/Button>\n\s*: <ButtonGroup/)
   const css = app('imports/ui/common/main.css')
-  assert.match(css, /\.sb-board-toolbar:not\(:has\(\[data-build-bar\]\)\) \[data-feedback-button\]\{display:none\}/)
+  // on every phone's header, a builder slate's too
+  assert.match(css, /@media\(max-width:599\.95px\)\{\n\.sb-board-toolbar\{gap:4px\}\n\.sb-board-toolbar \[data-feedback-button\]\{display:none\}/)
   assert.match(app('imports/ui/Main.jsx'), /<HelpMenu onDone=\{closeCanvasNav\} \/>/, 'the canvas menu keeps Help and support (Send feedback)')
 })
 
