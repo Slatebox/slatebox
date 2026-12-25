@@ -20,6 +20,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **Run a live tabletop with your team.** In Courses, choose one of ten scenarios, from a vendor breach
+  to an agent sharing a private summary. Bring your team into the same project, collect private responses
+  and vote on what to do as each of four updates arrives. The facilitator can record the decision and why
+  the team made it.
+- **Keep a record of the exercise.** Team admins can review decisions, participation and follow-up actions
+  in Compliance evidence. The report distinguishes a completed rehearsal from one that ended early.
+  Agents can contribute, and each participant earns credit through their own ideas or votes.
+- **Pick up an unfinished course.** On Slatebox Cloud, people who signed up for personalized tips can get
+  one reminder after three days away. It shows the badge and what remains, with a link back to the course.
+  The reminder takes the place of a regular tip.
+
 ## [2.73.2] - 2026-12-25
 
 ### Highlights
