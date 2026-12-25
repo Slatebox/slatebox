@@ -118,7 +118,9 @@ test('a background\'s looks have the parts that are drawn and nothing else', () 
 
 // Our own talks and infographics as they are drawn, against the copy a visitor is given: what is not in it is named, with the reason.
 const LEFT_OUT = {
-  ...NOT_LOOKS, ...PICTURE, animate: NOT_LOOKS.animation, image: 'a person\'s own picture is not published; a worn style\'s is (styleRole)',
+  ...NOT_LOOKS, ...PICTURE, animate: NOT_LOOKS.animation, animations: NOT_LOOKS.animation, sbPart: NOT_LOOKS.part, name: 'its name in code, never shown',
+  defaultShaped: 'editing only: how it was made', lineColor: 'of the next line drawn from it; each line has its own', lineWidth: 'the same', 'line.id': 'a line is kept as its two notes',
+  image: 'a person\'s own picture is not published; a worn style\'s is (styleRole)',
 }
 test('our own talks and infographics: the published copy has every look the slate has', () => {
   const made = [
@@ -126,7 +128,7 @@ test('our own talks and infographics: the published copy has every look the slat
     ...LIBRARY_INFOGRAPHICS.map((entry) => [entry.slug, infographicShowcaseContent(entry, applyPlanToJSON).slate]),
     ...showcasePresentations.map((entry) => [entry.slug, entry.slate]),
   ]
-  const lost = {}, behind = { backgroundGradientStops: 0, backgroundGlows: 0, backgroundGrain: 0 }
+  const lost = {}, behind = { backgroundGlows: 0, backgroundGrain: 0 } // (none of ours has stops at places of their own: the test above has them)
   const miss = (key, slug) => { if (!(key in LEFT_OUT)) (lost[key] ??= new Set()).add(slug) }
   for (const [slug, slate] of made) {
     const copy = JSON.parse(playerSlateCopy(slate, { solids: true })), notes = new Map(copy.nodes.map((node) => [String(node.options.id), node]))
