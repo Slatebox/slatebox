@@ -124,8 +124,8 @@ export function faultsOf(made, { idea, words, design, bare = null, covered = nul
       }
       if (worst < least(item, design)) add('contrast', item.n, 'these words are hard to read on what is behind them', worst < 1.8)
       if (calm < 0.8) add('busy', item.n, 'there is more than one color behind these words')
-      // an edge or a line of the drawing through small words: each can be read, and it looks crossed out
-      if (item.level !== 'headline' && lineBoxes(item).some((box) => { const [first, ...rest] = behind(bare, box, scale); return rest.some(({ rgb, share }) => share > 0.04 && share < 0.6 && contrast(rgb, first.rgb) > 1.6) })) add('struck', item.n, 'an edge of the drawing runs through these words')
+      // a hard edge or line of the drawing through small words: each can be read, and it looks crossed out
+      if (item.level !== 'headline' && lineBoxes(item).some((box) => { const [first, ...rest] = behind(bare, box, scale); return rest.some(({ rgb, share }) => share > 0.04 && share < 0.6 && contrast(rgb, first.rgb) > 2.4) })) add('struck', item.n, 'an edge of the drawing runs through these words')
     }
     if (idea.move !== 'type') {
       const loud = behind(bare, page, scale).filter(({ rgb }) => rgb.every((v, i) => Math.abs(v - rgbOf(made.colors.loud)[i]) < 18)).reduce((sum, { share }) => sum + share, 0)

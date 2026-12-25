@@ -477,8 +477,9 @@ test('words that run from the page onto the drawing can be read on both: the dra
     draw: (info) => { const [, , w, h] = info.known.viewBox.split(' ').map(Number); return { message: { content: `\`\`\`svg\n<svg viewBox="0 0 ${w} ${h}"><title>x</title><g id="main"><circle cx="${w * 0.75}" cy="${h * 0.52}" r="${w * 0.42}" fill="main"/></g></svg>\n\`\`\`` }, usage } },
   })
   await makeDesign({ ask: model.ask, picture: pictureOf, pixels: pixelsOf, choose: async () => null, publish: (version) => { shown.push(version) } }, { design, config: designConfig(), routes: { idea: route, draw: route, look: route } })
-  const drawn = shown.filter(({ notes }) => notes.some(({ style }) => style.artwork))
-  assert.ok(drawn.some(({ notes }) => { const art = notes.find(({ style }) => style.artwork), head = notes.find(({ style }) => style.role === 'title'); return art.x < head.x + head.width * 0.9 && art.y < head.y + head.height / 2 }), 'a headline runs onto its drawing')
+  // (the third is one of ours, its drawing clear of the words: shapes.mjs)
+  const drawn = shown.filter(({ notes }) => { const art = notes.find(({ style }) => style.artwork), head = notes.find(({ style }) => style.role === 'title'); return art && art.x < head.x + head.width * 0.9 && art.y < head.y + head.height / 2 && art.y + art.height > head.y + head.height / 2 })
+  assert.ok(drawn.length, 'a headline runs onto its drawing')
   for (const { notes } of drawn) {
     const main = notes.find(({ style }) => style.artwork).style.artwork.tokens.main, head = notes.find(({ style }) => style.role === 'title').style.foregroundColor
     assert.ok(contrast(head, colors.page) >= 3 && contrast(head, main) >= 3, `${head} on ${colors.page} and ${main}`)
