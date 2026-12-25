@@ -31,7 +31,7 @@ const texts = (page) => page.parts.filter((o) => kindOf(o) === 'words' && wordsO
 // what people put around what they mean
 const BEFORE = /^(?:(?:(?:i |we )?(?:really )?(?:love|like) (?:it|this|that)|nice|great|good|perfect|cool|lovely|looks (?:good|great|nice|lovely)|thanks|thank you|yes|yeah|yep|ok|okay|(?:no|nope)(?=[,.!])|oh|oops|sorry|(?:i |we )?(?:meant|mean) (?!to )|my (?:bad|mistake)|hmm+|um+|hey|so|well|wait|and|also|but|now|then|please|pls|plz|actually|just|maybe|btw)(?:[,.!]+ ?|(?<= )| |$)(?:(?:but|and|so) )?)+/iu
 const AFTER = /[ ,]+(?:pls|plz|please|thx|thanks|ty|sorry|actually|instead|now|tho|though|ok|okay|if (?:you can|possible))[.! ]*$/iu
-const WISH = /^(?:(?:can|could|should) (?=(?:the|our|my|her|his) )|(?:can|could|would|will) (?:you|we|i|it|u) (?:please |pls |maybe |also |just )?|(?:i|we)(?:['’]d| would)? (?:want|like|love|need|prefer) (?:you |it |this )?(?:to )?|(?:i|we) (?:think|guess) (?:that )?|(?:we|you|it) (?:should|need to|needs to|have to|has to|had to) |let['’]?s |lets )+/iu
+const WISH = /^(?:(?:(?:can|could|may) (?:we|i) (?:please )?)?(?:have|get) (?=(?:other|different|new) )|(?:can|could|should) (?=(?:the|our|my|her|his) )|(?:can|could|would|will) (?:you|we|i|it|u) (?:please |pls |maybe |also |just )?|(?:i|we)(?:['’]d| would)? (?:want|like|love|need|prefer) (?:you |it |this )?(?:to )?|(?:i|we) (?:think|guess) (?:that )?|(?:we|you|it) (?:should|need to|needs to|have to|has to|had to) |let['’]?s |lets )+/iu
 /** The sentence without what stands around it: "nice, but can we do it a week later pls" → "do it a week later". */
 export function bareOf(text) {
   let words = cleanRequest(typed(text)).replace(/[?]+$/, ''), was
@@ -410,7 +410,7 @@ const pieces = (text) => text.split(/(?<=[.!?])\s+|\n/u).map((one_) => one_.trim
 
 // ---- colors -----------------------------------------------------------------------------------------------------------------
 const colorIn = (said) => { const { asked } = colorsAsked(said); return asked.length === 1 && !said.toLowerCase().replace(asked[0].said.toLowerCase(), '').replace(/\b(?:dark|light|bright|pale|deep|soft|hot|a|an|in|all|the|colou?r|colou?red|shade|of|one)\b|\s/g, '') ? asked[0] : null }
-const PLAIN_COLOR = one('(?:(?:what|how) about |try |in |do it in |go (?:with )?|make it |turn it |change it to |change to |more |(?:it )?should be |be )?(?:it )?(?<color>(?:an? )?(?:(?:dark|light|bright|pale|deep|soft|hot) )?\\p{L}+)(?: (?:one|version))?')
+const PLAIN_COLOR = one('(?:(?:change |make |set |have |turn |switch )?(?:the |its )?colou?rs? (?:should be |to be |be |to |into |is )?|(?:what|how) about |try |in |do it in |go (?:with )?|make it |turn it |change it to |change to |more |(?:it )?should be |be )?(?:it )?(?<color>(?:an? )?(?:(?:dark|light|bright|pale|deep|soft|hot) )?\\p{L}+)(?: (?:one|version))?')
 const ALL = one('(?:make |turn |change |paint |have |i want )?(?:everything|all of it|it all|the whole (?:thing|page|design|flyer|poster|invitation|card))(?: (?:to|into|in|be))? (?<color>.{3,30}?)(?:,? (?:and )?(?:the )?(?:drawing|picture|\\p{L}+) (?:too|as well|also))?|(?:make |turn |change )?(?:it|the page) (?:to |into )?(?<color2>.{3,30}?),? (?:and |with )?(?:the )?(?:drawing|picture|illustration) (?:too|as well|also)|(?:make |turn |change )?(?:it|the page) and the (?:drawing|picture) (?:to |into )?(?<color3>.{3,30})')
 function colored(words, page, { selected, last }) {
   const { color, color2, color3 } = ALL.exec(words)?.groups ?? {}, every = color ?? color2 ?? color3, one_ = every && colorIn(every)
@@ -446,6 +446,7 @@ function thought(whole, words, page) {
   if (PLEASED.test(whole) || PLEASED.test(words)) return told({ say: 'Good. Say “download it” or “send me a link” when you want to hand it out.' })
   if (NOT_PLEASED.test(words)) return told({ ask: 'What would you change: the words, the colors or the drawing? “Another look” makes new ones.' })
   if (JUST_WRONG.test(words)) return told({ ask: 'What is wrong? Say how it should be, like “it’s at 6 pm”.' })
+  if (one("(?:change|switch|fix) (?:the |its )?colou?r|(?:the )?colou?rs?(?:['’]s| is| are) (?:wrong|off|not right|bad|ugly)|(?:the )?wrong colou?rs?").test(words)) return told({ ask: 'Which color would you like instead? Say it, or “try other colors”.' })
   const { color, color2 } = COLOR_GONE.exec(words)?.groups ?? {}
   if ((color || color2) && colorIn(color ?? color2)) return told({ ask: 'Which color would you like instead? Say it, or “try other colors”.' })
   const [, read] = one("(?:i |we |you |people )?(?:can['’]?t|cannot|can not|can hardly|can barely) (?:really )?(?:read|see) (?<read>.{2,40}?)(?: (?:well|very well|at all))?").exec(words) ?? [], o = read && lineOn(page, read)
