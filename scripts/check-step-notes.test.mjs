@@ -280,9 +280,9 @@ test('nor a talk of it published before its board kept them back, flat or over i
         assert.match(said, /Your turn/); assert.match(presentation.svg, /plain line.*Second/)
         assert.ok(!says(presentation), `${name}, 3D ${on}: ${who}`)
       }
-      // what is stored stays, and a talk of a slate that is no check is as it was published
+      // what is stored stays, and a talk of a slate that is no check goes by the same rule, whole for whoever may edit it
       assert.ok(says(await db.slatePresentations.findOne({ _id: 'old-sharequiz' })))
-      const { presentation: other } = await ask('learner', 'sharelesson'); assert.deepEqual([other.svg, other.viewpoints.map(({ narrative }) => narrative)], [svg, viewpoints.map(({ narrative }) => narrative)])
+      assert.ok(!says((await ask('learner', 'sharelesson')).presentation)); const { presentation: other } = await ask('owner', 'sharelesson'); assert.deepEqual([other.svg, other.viewpoints.map(({ narrative }) => narrative)], [svg, viewpoints.map(({ narrative }) => narrative)])
       await db.slatePresentations.deleteMany({})
     }
   } finally {

@@ -41,7 +41,7 @@ import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
 import { withShownAuthor } from './common/outside-names-meteor'
 import { deckSlateFields, oembed } from './oembed/meteor'
 import { slateOpenStores } from './methods/slates'
-import { publishedDeckOf } from './methods/presentations'
+import { deckGivenOut, publishedDeckOf } from './methods/presentations'
 import { LibraryItems, LibraryVersions } from '../imports/api/common/models'
 import setup from './email/setup'
 import { installOutbox } from './email/outbox-meteor'
@@ -478,7 +478,7 @@ onPageLoad(async (sink) => {
     const presentation =
       pathType === 'present' && /^[A-Za-z0-9_-]{1,80}$/.test(slateId)
         ? await Slates.findOneAsync({ shareId: slateId }, deckSlateFields)
-          .then(async (row) => (row ? withShownAuthor(await publishedDeckOf(row), row) : null))
+          .then(async (row) => (row ? withShownAuthor(await deckGivenOut(await publishedDeckOf(row)), row) : null))
           .catch(() => null)
         : null
 

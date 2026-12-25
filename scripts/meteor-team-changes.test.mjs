@@ -250,7 +250,7 @@ test('a presentation\'s author: whoever is not in the team gets a name the autho
   assert.equal(await authorFor(null), 'Lee Fox')
   assert.equal((await db.slatePresentations.findOne({ _id: 'd1' })).author, 'lee.start', 'as stored')
   // the page's own description and the embed read it the same way
-  for (const [file, words] of [['startup.js', /withShownAuthor\(await publishedDeckOf\(row\), row\)/], ['oembed/meteor.js', /withShownAuthor\(await publishedDeckOf\(slate\), slate\)/]])
+  for (const [file, words] of [['startup.js', /withShownAuthor\(await deckGivenOut\(await publishedDeckOf\(row\)\), row\)/], ['oembed/meteor.js', /withShownAuthor\(await deckGivenOut\(await publishedDeckOf\(slate\)\), slate\)/]])
     assert.match(readFileSync(new URL('../web/app/server/' + file, import.meta.url), 'utf8'), words)
 })
 

@@ -120,7 +120,7 @@ import AskStopped from '../components/AskStopped'
 const loadNativeConversation = () => slicedImport(module, '../components/NativeCanvasConversation', () => import('../components/NativeCanvasConversation'))
 const nativeTalk = readyPart(loadNativeConversation, React.lazy)
 const StillShownNotice = lazy(() => import('../components/presentations/StillShownNotice'))
-StillShownNotice.what = 'What still shows these answers'
+StillShownNotice.what = 'What shows these answers'
 import CreativeSlate from '../components/CreativeSlate'
 import useWorkshopOnCanvas from '../components/workshop/useWorkshopOnCanvas'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'

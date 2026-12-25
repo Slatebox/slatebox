@@ -70,7 +70,6 @@ import { shownName } from '../../imports/api/common/person-name.mjs'
 import { heldDirection, heldSteps, keptScenes, liftField, liftedStep, stepFields, turnLifts, withLifts } from '../../imports/api/common/presentation-lift.mjs'
 import { liftAsk } from '../../imports/api/common/lift-ask.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
-import { deckAsHiddenNow } from '../../imports/api/common/hidden-copy.mjs'
 import { playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { applyLift } from '../../imports/ui/components/presentations/liftApply.mjs'
 import { plannedLifts } from '../../imports/ui/components/presentations/liftPlan.mjs'
@@ -268,6 +267,26 @@ export async function publishedDeckOf(slateDetails, { withSteps = false } = {}) 
   return playingDeck(published, slateDetails, (userId) => deckAuthorMayKeep(userId, slateDetails))
 }
 
+/**
+ * A published talk as its link gives it out (the player, the page's head, an embed, a link preview): without what its slate's boards hide
+ * now, whenever it was published and whatever it plays over, and without its picture while that was made with it. Nothing stored
+ * changes: all of it is there again as soon as the board shows the note. mayEdit(): whoever may edit the slate has the talk whole; a
+ * course's check goes by the check's own rule for everyone.
+ */
+export async function deckGivenOut(row, { mayEdit = async () => false } = {}) {
+  if (!row) return row
+  const { nodes: _nodes, ...light } = HIDING_FIELDS
+  const boards = await checkCopies.start(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: light }))
+  if (boards && !waitingNotes(boards).size) return row
+  const slate = boards && await hidingSlate(row.slateShareId)
+  if (!slate) return null // (deleted since)
+  if (!await checkCopies.keepsNotes(slate) && await mayEdit()) return row
+  const [shown] = decksWithoutHidden([row], slate)
+  if (!stillShows(row, slate)) return shown
+  const { imageUrl: _url, imageWidth: _width, imageHeight: _height, ...withoutPicture } = shown
+  return withoutPicture
+}
+
 // What the planner's own answer is answered with, in the conversation kept about a plan.
 const PLAN_RECEIVED = 'Viewpoints received.'
 
@@ -333,19 +352,12 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
       })
     }
 
-    let presentation = await publishedDeckOf(slateDetails)
+    let presentation = await deckGivenOut(await publishedDeckOf(slateDetails), { mayEdit: async () => Boolean(Meteor.userId()) && canEditSlate(Meteor.userId(), slateDetails, { inPage: true }) })
 
     if (!presentation && forPlayback && Meteor.userId()) {
       [presentation] = await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync({ slateShareId, userId: Meteor.userId(), ...deck }, { sort: { version: -1 } }))])
     }
 
-    if (presentation && (slateDetails?.projectId || (solidsHere() && presentation.slateJSON))) {
-      const slate = await hidingSlate(slateShareId)
-      // A course's check: its talk goes without every word its board keeps back, whenever it was published and whatever it plays over.
-      if (await checkCopies.keepsNotes(slate)) [presentation] = decksWithoutHidden([presentation], slate)
-      // any other talk is as it was published, but for the slate 3D stands on
-      else if (solidsHere() && presentation.slateJSON) presentation = deckAsHiddenNow(presentation, slate)
-    }
     presentation = await withShownAuthor(presentation, slateDetails, Meteor.userId())
 
     const ret = {
@@ -706,8 +718,8 @@ async function publishOnce(user, {
   return { url: presentationUrl, shortened: look?.shortened }
 }
 
-// A board hides its answers again: a talk published before stays as it was until somebody who may edit the slate says
-// otherwise. Shared links are asked and changed by whoever keeps them (connectSharedLinks).
+// A board hides its answers again: a talk published before is stored as it was and goes out without them (deckGivenOut).
+// Whoever may edit the slate is told, and can publish it again with other lines in their place. Shared links are asked and changed by whoever keeps them (connectSharedLinks).
 const sharedLinks = { count: async () => 0, update: async () => 0 }
 /** links: { count(slate, user) → how many of the slate's shared links still show what its boards hide now; update(slate, user) } */
 export const connectSharedLinks = (links) => { Object.assign(sharedLinks, links) }

@@ -385,7 +385,7 @@ test("the action's published presentation is the player's: publishedDeckOf", asy
   assert.doesNotMatch(reader, /SlatePresentations/);
   const hooks = await readFile(new URL("../web/app/server/apiHooks.js", import.meta.url), "utf8");
   const embed = hooks.slice(hooks.indexOf("app.get('/embed/:shareId'"), hooks.indexOf("presentation?.imageUrl"));
-  assert.match(embed, /const presentation = slate \? await publishedDeckOf\(slate\) : null/);
+  assert.match(embed, /const presentation = slate \? await deckGivenOut\(await publishedDeckOf\(slate\)\) : null/);
   assert.doesNotMatch(embed, /SlatePresentations/);
 });
 

@@ -9,7 +9,7 @@ import {
   APILinks,
   Slates,
 } from '../imports/api/common/models'
-import { publishedDeckOf } from './methods/presentations'
+import { deckGivenOut, publishedDeckOf } from './methods/presentations'
 import { mountActions } from './actions/mount'
 import { mountRepoMaps } from './repo-map/meteor'
 import { mountMcp } from './mcp/meteor'
@@ -71,7 +71,7 @@ if (Meteor.settings.public.env === 'selfhost') {
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(shareId)) return response.sendStatus(404)
     // the deck /present/<shareId> plays (publishedDeckOf), never an arbitrary published row
     const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
-    const presentation = slate ? await publishedDeckOf(slate) : null
+    const presentation = slate ? await deckGivenOut(await publishedDeckOf(slate)) : null
     if (!presentation?.imageUrl) return response.sendStatus(404)
     let image
     try {

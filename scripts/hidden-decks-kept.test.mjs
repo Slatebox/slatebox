@@ -314,19 +314,19 @@ test('a refinement asked from a page that still has a hidden line: the model rea
   assert.match(readFileSync('imports/ui/components/PresentSlate.jsx', 'utf8'), /refinementMessage \+= keptByHand\(manualViewpointChanges\)/)
 })
 
-test('a talk already public stays as it was when its board is cleared; whoever may edit is told, and can publish it again', async () => {
+test('a talk already public goes out without the answers when its board is cleared, and is stored as it was; whoever may edit is told, and can publish it again', async () => {
   const shown = () => page('stillShown', { slateShareId: 'planShare' }), again = (leftOut) => page('publishAgain', { slateShareId: 'planShare', ...(leftOut && { leftOut }) })
   for (const styled of [true, false]) {
     await ready({ styled }); await publish({ ...(await opened()), viewpoints: (await stored()).viewpoints }); const first = await stored(), out = await visitor()
     assert.ok(tells(out)); assert.deepEqual(await shown(), { talk: false, links: 0 }, 'the board is answered')
     await turn('tray')
-    assert.deepEqual(await visitor(), out, 'nothing changes by itself'); assert.deepEqual(await shown(), { talk: true, links: 0 })
+    assert.equal(tells(await visitor()), false); assert.deepEqual(await stored(), first, 'nothing stored changes by itself'); assert.deepEqual(await shown(), { talk: true, links: 0 })
     for (const who of [{ userId: null }, { userId: 'visitor' }]) {
       assert.equal(await meteor.call('presentations.stillShown', who, { slateShareId: 'planShare' }), null)
       await assert.rejects(meteor.call('presentations.publishAgain', who, { slateShareId: 'planShare', leftOut: [] }))
     }
     const asked = await again().catch((error) => error); assert.equal(asked.error, 'lines-left-out'); assert.equal(tells(asked.details), false); assert.equal(tells(asked.reason), false)
-    assert.deepEqual(await visitor(), out, 'and nothing before its owner says so')
+    assert.deepEqual(await stored(), first, 'nor before its owner says so')
     await again(asked.details.lines.map(({ line, step }) => ({ line, text: step === 2 ? 'What happened next?' : '' })))
     const now = await visitor(); assert.equal(tells(now), false, JSON.stringify(now).match(/.{60}(?:quokka|tripled|merger).{20}/i)?.[0]); assert.equal(now.viewpoints[2].narrative, 'What happened next?')
     assert.deepEqual(await shown(), { talk: false, links: 0 })
@@ -341,8 +341,9 @@ test('a talk already public stays as it was when its board is cleared; whoever m
 
 test('shared links join the same notice', async () => {
   const { stillShownWords } = await import('../web/app/imports/ui/components/presentations/stillShownWords.mjs')
-  assert.deepEqual([{}, { talk: true }, { links: 1 }, { links: 2 }, { talk: true, links: 1 }, { talk: true, links: 2 }].map(stillShownWords), ['', 'A published talk still shows these answers.', '1 shared link still shows these answers.',
-    '2 shared links still show these answers.', 'A published talk and 1 shared link still show these answers.', 'A published talk and 2 shared links still show these answers.'])
+  const LEFT = 'The published talk leaves these answers out while they are hidden.'
+  assert.deepEqual([{}, { talk: true }, { links: 1 }, { links: 2 }, { talk: true, links: 1 }, { talk: true, links: 2 }].map(stillShownWords), ['', LEFT, '1 shared link still shows these answers.',
+    '2 shared links still show these answers.', `${LEFT} 1 shared link still shows these answers.`, `${LEFT} 2 shared links still show these answers.`])
   await ready(); let links = 2
   connectSharedLinks({ count: async (slate, user) => (slate.shareId === 'planShare' && user._id === 'own' ? links : 0), update: async () => { links = 0; return 2 } })
   try {

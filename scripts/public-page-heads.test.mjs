@@ -112,7 +112,7 @@ function world({ selfHost = false, broken = false } = {}) {
     libraryInfographicsHere: () => true, libraryRecipes: () => 0, quickFirst: () => false, publicSources: () => [],
     publicCatalog: { page: async () => null },
     signInWays: async () => ({}), signInHead: () => '', authShellPage: () => null, ssoOnly: () => false, waysToSignIn: {},
-    deckSlateFields: {}, publishedDeckOf: async (row) => SLATES[row.shareId]?.deck || null,
+    deckSlateFields: {}, publishedDeckOf: async (row) => SLATES[row.shareId]?.deck || null, deckGivenOut: async (deck) => deck,
     // a deck's author as the page may name them (common/outside-names-meteor.js): asked with the slate, never with a reader
     withShownAuthor: async (row, slate, ...reader) => { assert.ok(slate?.shareId && !reader.length); return row },
     storedFileBase: () => null, oembed: { discoveryHead: async () => '' }, architectureViewOf: async (id) => SLATES[id]?.arch || null,

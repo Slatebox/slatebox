@@ -12,8 +12,8 @@ import { stillShownWords } from './stillShownWords.mjs'
 const { stillShown, publishAgain, updateLinks } = CONSTANTS.methods.presentations
 
 /**
- * A board on this slate hides its answers again (its cards were put back): what is published stays as it was, so whoever may
- * edit is told what still shows them, with the way to change it. times: how often that has happened since the page opened.
+ * A board on this slate hides its answers again (its cards were put back): a published talk goes out without them by itself, a
+ * shared link does not. Whoever may edit is told, with the way to write other lines or to change the links. times: how often that has happened since the page opened.
  */
 export default function StillShownNotice({ shareId, times, phone = false }) {
   const [shown, setShown] = useState(null) // { talk, links }
@@ -39,7 +39,7 @@ export default function StillShownNotice({ shareId, times, phone = false }) {
       } else { setLines(null); setSaid(error?.reason || 'That did not work. Try again in a moment.') }
     } finally { if (alive.current) setBusy(false) }
   }
-  const again = (leftOut) => press(publishAgain, { tellShortened: true, ...(leftOut && { leftOut }) }, 'The published talk no longer shows these answers.')
+  const again = (leftOut) => press(publishAgain, { tellShortened: true, ...(leftOut && { leftOut }) }, 'Published again without these answers.')
   const close = () => { setShown(null); setSaid('') }
 
   const words = said || stillShownWords(shown ?? {})
