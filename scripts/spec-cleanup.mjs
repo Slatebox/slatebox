@@ -208,9 +208,11 @@ export function inBrowser(remove) {
       })()
     })
     // The account's own fields (isAnonymous, emails) arrive with the 'me' publication.
-    const me = await new Promise(resolve => {
-      const handle = meteor.subscribe('me', { onReady: () => resolve(handle), onStop: () => resolve(null) })
-      setTimeout(() => resolve(handle), 5000)
+    // (onReady can come before subscribe has given the handle back: a page that has 'me' already)
+    let me
+    await new Promise(resolve => {
+      me = meteor.subscribe('me', { onReady: resolve, onStop: resolve })
+      setTimeout(resolve, 5000)
     })
     // The address comes with the sign-in itself: on a page just opened, 'me' can be ready before it, and an account with
     // no address yet looks like a person's ('not disposable', left behind: 2026-12-18). 5 s at most, then it is kept.

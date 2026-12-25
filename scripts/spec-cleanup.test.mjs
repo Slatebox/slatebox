@@ -316,6 +316,16 @@ function cutOff(options) {
   return one
 }
 
+test("a page that has 'me' already says so before subscribe gives its handle back: the account goes all the same", async () => {
+  const { state, call } = server()
+  let stopped = 0
+  const window = { Meteor: { userId: () => (state.signedIn ? 'u7' : null), user: () => (state.exists ? { isAnonymous: true } : null), status: () => ({ connected: true }), loggingIn: () => false,
+    subscribe: (_name, { onReady }) => { onReady(); return { stop() { stopped += 1 } } }, callAsync: call } }
+  const out = await vm.runInNewContext(inBrowser(removeAccount), { window, setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 10)), Promise, JSON, String })
+  assert.equal(out.deleted, true)
+  assert.equal(stopped, 1)
+})
+
 test('the page loads itself again a moment after its team went: the account is asked for on the new page, and the answer heard', async (t) => {
   const { state, call } = server({ teams: [{ orgId: 'g', owner: true }] })
   let cut = () => {}, window
