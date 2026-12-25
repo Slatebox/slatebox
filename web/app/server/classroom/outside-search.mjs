@@ -8,7 +8,8 @@
 //   4. everyone else may, as before
 // A search nobody typed (the icons and pictures the agent looks for, for a drawing or a presentation) has one rule more: none on a
 // class slate, nor where a student ever edited the slate, nor on a copy of such a slate, whoever asks (unasked). It takes its
-// words from the notes, and those may be a student's.
+// words from the notes, and those may be a student's. An infographic's hero picture is under it too: its prompt is written from the
+// slate, so on a class slate it keeps its drawn one.
 // Built-in shapes and icons call nobody and stay for everyone. Pure: outside-search-meteor.js gives the collections.
 import { isStudentAccount, isStudentAnywhere, STUDENT_LOCKS } from '../../imports/api/common/classroom.mjs'
 import { isClassesTeam } from '../teams/classes-team.mjs'

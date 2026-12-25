@@ -281,6 +281,10 @@ test('door 9, an infographic\'s hero picture: refused before a connection is loo
     ['tess', 'in-class', CLASS_SLATE_MAKING_WORDS], ['tess', 'edited', CLASS_SLATE_MAKING_WORDS], ['tess', undefined, UNASKED_MAKING_UNSURE_WORDS],
   ]) assert.deepEqual(await hero(userId, shareId), { refused: 'policy', status: 403, message: words }, `${userId} on ${shareId}`)
   assert.deepEqual([asked.made.length, routes, begun, uses], [0, 0, 0, { taken: 7, given: 7 }])
+  // it is made only when somebody asks for it: no other code does, so an infographic is whole without one
+  const server = new URL('../web/app/server/', import.meta.url)
+  const callers = readdirSync(server, { recursive: true }).filter((name) => /\.m?js$/.test(name) && !/(^|\/)(node_modules|generated)\//.test(name) && /(?<!function )\bmakeHero\(/.test(readFileSync(new URL(name, server), 'utf8')))
+  assert.deepEqual(callers, ['actions/infographics/hero.mjs'], 'a hero picture made by itself: never on a class slate, and never without being asked')
   for (const [userId, shareId] of [['tess', 'plain'], ['joy', 'members-own'], ['gus', 'plain']]) {
     const made = await hero(userId, shareId)
     assert.equal(made.refused, undefined, `${userId} on ${shareId}: ${made.message}`)
