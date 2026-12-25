@@ -28,7 +28,7 @@ import { pairOf } from './pairs.mjs'
 import { aboutOne, photoIdeas } from './photo-place.mjs'
 import { wantsPhoto } from './route.mjs'
 import { spareIdea } from './shapes.mjs'
-import { checkWords, letDoubtsBe, mendWords, questionOf } from './words.mjs'
+import { checkWords, letDoubtsBe, mendWords, questionOf, takenOff } from './words.mjs'
 import { drawnThing, takeName } from '../../imports/api/common/design/take-names.mjs'
 
 export const STEPS = Object.freeze(['idea', 'draw', 'look', 'finish', 'repair', 'done'])
@@ -132,7 +132,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
       const mended = turn && !kept && read.wrong.length ? mendWords(read.words, design) : null, whole = mended && checkWords(mended, design, { ownLine: config.ownLine })
       if (whole && !whole.wrong.length) {
         const ideas = checkIdeas(args?.ideas, whole.words, design, { count: config.ideas }).ideas
-        if (ideas.length) { missing = whole.left; saying = whole.say ?? ''; kept = { words: whole.words, ideas: chooseIdeas(ideas, design, { count: config.ideas }).map((one) => ({ ...one, places: new Map() })) }; log.push({ step: 'idea', name: 'mended' }) }
+        if (ideas.length) { missing = [...new Set([...takenOff(read.words, whole.words, design), ...whole.left])].slice(0, 5); saying = whole.say ?? ''; kept = { words: whole.words, ideas: chooseIdeas(ideas, design, { count: config.ideas }).map((one) => ({ ...one, places: new Map() })) }; log.push({ step: 'idea', name: 'mended' }) }
       }
       // still in doubt, and no fact missing or invented: the design is made, and the reply names what to look at
       const doubted = turn && !kept ? [read, whole].find((one) => one?.look) : null

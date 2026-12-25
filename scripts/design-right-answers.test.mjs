@@ -3,14 +3,14 @@
 // after the second answer is on the design all the same, and the reply names it. No model is called.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CHECKED, OWN, TURNED, TYPED_SO } from './fixtures/design-right.mjs'
+import { CHECKED, DAYS_OUT, NAMED, OWN, SLIPS, TURNED, TYPED_SO } from './fixtures/design-right.mjs'
 import { standIn } from './design-steps-model.mjs'
 import { designContext } from '../web/app/server/exec/design-draft.mjs'
 import { designConfig } from '../web/app/server/design/config.mjs'
 import { kindIn, weekdaysIn } from '../web/app/server/design/given.mjs'
 import { spellingOf } from '../web/app/server/design/spelling.mjs'
 import { makeDesign } from '../web/app/server/design/steps.mjs'
-import { checkWords } from '../web/app/server/design/words.mjs'
+import { checkWords, takenOff } from '../web/app/server/design/words.mjs'
 import { aboutOne } from '../web/app/server/design/photo-place.mjs'
 import { pictureOf, pixelsOf } from '../web/app/server/design/picture.mjs'
 
@@ -28,6 +28,30 @@ test(`no word of a right answer is changed, and none is sent back (${CHECKED.len
   }
   assert.deepEqual(changed, [], 'right words made wrong')
   assert.deepEqual(refused, [], 'right answers refused')
+})
+test('a slip of theirs that the agent wrote right is not put back', () => {
+  for (const [request, line] of SLIPS) {
+    const { words, wrong, say } = read(request, [line])
+    assert.equal(words[0].text, line, request)
+    assert.ok(!wrong.some((one) => /did not say|never gave/.test(one)), `${request}: ${wrong}`)
+    assert.doesNotMatch(say, /as you typed/, request)
+  }
+  assert.match(read('sign: elevator stoped, use stairs', ['Elevator stopped']).say, /I wrote stopped\./)
+})
+test('what may be a name is printed as they typed it, and the reply says so', () => {
+  for (const [request, line, printed] of NAMED) { const { words, say } = read(request, [line]); assert.equal(words[0].text, printed, request); assert.match(say, /^I kept “[^”]+” as you typed it\.$/, request) }
+  assert.match(read('menu: borek 5', ['Burek 5']).say, /I wrote “Burek” where you typed “borek”\./)
+})
+test('a weekday that is on no line is asked for once, and named to them if it stays away', () => {
+  for (const [request, texts, days] of DAYS_OUT) {
+    const { soft, left } = read(request, texts)
+    assert.deepEqual(left.filter((one) => /day$/.test(one)), days, request)
+    assert.equal(soft.some((one) => /nowhere/.test(one)), days.length > 0, request)
+  }
+})
+test('a line of theirs that mending takes off is named', () => {
+  const words = cut(['Volunteers needed', 'Tues and Thurs mornings for free', 'Cozy'])
+  assert.deepEqual(takenOff(words, [words[0]], design('poster we need volunteers, tues and thurs, for the desk')), ['Tues and Thurs mornings for free'])
 })
 test('facts turned round, dropped or never given are sent back', () => {
   for (const [request, texts] of TURNED) assert.ok(read(request, texts).wrong.length, `${request} → ${texts.join(' / ')}`)

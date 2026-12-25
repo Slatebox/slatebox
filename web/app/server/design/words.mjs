@@ -2,7 +2,7 @@
 // The model proposes the pieces; this decides. A fact nobody gave ends the run (given.mjs designProblem), so nothing invented is ever set, drawn or shown. Pure.
 import { PAGE_ID } from '../exec/design-draft.mjs'
 import { designFaults, designProblem } from './given.mjs'
-import { noticesLeftOut, turnedRound } from './facts.mjs'
+import { daysLeftOut, noticesLeftOut, turnedRound } from './facts.mjs'
 import { withKinds } from './kinds.mjs'
 import { inventedLines } from './invented.mjs'
 import { cutShort, halfSaid, ownLines, recast, toReader, unsaid } from './reader.mjs'
@@ -113,7 +113,7 @@ export function checkWords(answer, design, { ownLine = true } = {}) {
   }
   if (!words.length) return { words, wrong: ['there are no words: cut what they gave into pieces'], soft, left: [], say: '', look: null }
   if (words.length > WORD_LIMITS.pieces || words.reduce((sum, w) => sum + w.text.length, 0) > WORD_LIMITS.total || words.some((w) => w.text.length > WORD_LIMITS.chars)) wrong.push('there are too many words for one page: use only what goes on it')
-  const known = knownTo(design), kept = [], page = words.map(({ text }) => text)
+  const known = knownTo(design), kept = [], spelt = { asTyped: [], righted: [] }, page = words.map(({ text }) => text)
   toReader(page, design).forEach((text, i) => { if (words[i].by === 'them' && (text || words[i].level !== 'headline')) words[i].text = text })
   words = words.filter(({ text }) => text)
   for (const word of words) {
@@ -124,6 +124,8 @@ export function checkWords(answer, design, { ownLine = true } = {}) {
     word.text = right.text
     word.may = may
     kept.push(...right.kept)
+    spelt.asTyped.push(...right.asTyped ?? [])
+    spelt.righted.push(...right.righted ?? [])
   }
   sameClock(words.map(({ text }) => text), design).forEach((text, i) => { words[i].text = text })
   const ours = words.filter((w) => w.by === 'ours')
@@ -159,10 +161,12 @@ export function checkWords(answer, design, { ownLine = true } = {}) {
   if (names.length) soft.push(`these names of theirs may be missing: ${names.slice(0, 5).join(', ')}`)
   const notices = design.only ? [] : noticesLeftOut(words.map((w) => w.text), design.words)
   if (notices.length) soft.push(`this is missing: ${notices.slice(0, 3).join('; ')}`)
+  const days = design.only ? [] : daysLeftOut(words.map((w) => w.text), design.words, design.dates)
+  if (days.length) soft.push(`they said ${days.join(' and ')}, and it is nowhere`)
   const texts = words.map((w) => w.text), out = design.only ? [] : unsaid(texts, design)
-  const say = [spellingTold(texts, design, kept), out.length ? `I left out “${short(out[0].said, 120)}”. How should it read for the people who see this?` : ''].filter(Boolean).join(' ')
+  const say = [spellingTold(texts, design, kept, spelt), out.length ? `I left out “${short(out[0].said, 120)}”. How should it read for the people who see this?` : ''].filter(Boolean).join(' ')
   const look = wrong.length && wrong.every((one) => doubts.has(one)) ? [...new Set(wrong.map((one) => doubts.get(one)))] : null
-  return { words: withKinds(oneHeadline(words), design), wrong: [...new Set(wrong)], look, soft, left: [...names, ...notices].slice(0, 5), say }
+  return { words: withKinds(oneHeadline(words), design), wrong: [...new Set(wrong)], look, soft, left: [...days, ...names, ...notices].slice(0, 5), say }
 }
 const short = (text, most = 60) => String(text).replace(/\s+/g, ' ').trim().slice(0, most)
 
@@ -217,6 +221,12 @@ export function mendWords(words, design) {
     else if (!add(around(at))) break
   }
   return list.length && JSON.stringify(list) !== JSON.stringify(words) ? list : null
+}
+
+/** Lines of theirs that mending took off, with something of theirs that is nowhere on the page now: the person is told. */
+export function takenOff(before, after, design) {
+  const said = saidWords(design), on = new Set(after.flatMap(({ text }) => tokensOf(text)))
+  return before.filter(({ by, text }) => by !== 'ours' && !after.some((word) => word.text === text) && tokensOf(text).some((token) => (token.length > 3 || /\d/.test(token)) && said.has(token) && !JOINS.has(token) && !on.has(token))).map(({ text }) => short(text, 80))
 }
 
 const PLACES = /^(?:Instagram|Insta|Facebook|LinkedIn|Twitter|TikTok|WhatsApp|Pinterest|Threads|Bluesky|Canva|Slatebox|Post|Flyer|Poster|Story|Card|Menu|Invitation|Letter|Please|Thanks|Thank|Use|Make|Add|Put|Include)$/i

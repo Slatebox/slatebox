@@ -42,7 +42,7 @@ const PEOPLES = set('english spanish french german italian portuguese japanese c
 const SLIPS = { dont: "don't", doesnt: "doesn't", didnt: "didn't", isnt: "isn't", arent: "aren't", wasnt: "wasn't", werent: "weren't", hasnt: "hasn't", havent: "haven't", hadnt: "hadn't", couldnt: "couldn't", wouldnt: "wouldn't", shouldnt: "shouldn't", cant: "can't", wont: "won't", im: "I'm", ive: "I've", youre: "you're", youve: "you've", youll: "you'll", theyre: "they're", theyll: "they'll", theyve: "they've", weve: "we've", thats: "that's", whats: "what's", heres: "here's", theres: "there's", wheres: "where's", shes: "she's", hes: "he's", todays: "today's", tomorrows: "tomorrow's", tonights: "tonight's", oclock: "o'clock", i: 'I', "i'm": "I'm", "i'll": "I'll", "i've": "I've", "i'd": "I'd" }
 const MISSPELLED = Object.fromEntries(`buisness business|buisnesses businesses|bussiness business|busness business|resturant restaurant|resturants restaurants|restaraunt restaurant|restaurent restaurant|restarant restaurant|recieve receive|recieved received|reciept receipt|reciepts receipts|definately definitely|definitly definitely|seperate separate|seperately separately|accomodate accommodate|accomodation accommodation|accomodations accommodations|adress address|tommorow tomorrow|tommorrow tomorrow|tomorow tomorrow|thier their|teh the|adn and|freind friend|freinds friends|freindly friendly|becuase because|beacuse because|untill until|occassion occasion|begining beginning|comming coming|togther together|toghether together|libary library|libarary library|apointment appointment|apointments appointments|appointmant appointment|aniversary anniversary|anniversery anniversary|birtday birthday|brithday birthday|birhtday birthday|bithday birthday|birthdya birthday|calander calendar|choclate chocolate|cofee coffee|coffe coffee|enterance entrance|excercise exercise|experiance experience|garantee guarantee|gaurantee guarantee|independant independent|intrested interested|jewelery jewelry|maintainance maintenance|neccessary necessary|necesary necessary|nieghbor neighbor|nieghbors neighbors|neigborhood neighborhood|oppurtunity opportunity|profesional professional|proffesional professional|refridgerator refrigerator|refreshements refreshments|registraton registration|retirment retirement|retirememt retirement|sandwhich sandwich|sandwhiches sandwiches|specail special|speacial special|suprise surprise|surprize surprise|tradional traditional|vegtables vegetables|vegitables vegetables|vegatarian vegetarian|volenteer volunteer|volenteers volunteers|volunter volunteer|volunters volunteers|voluneers volunteers|welcom welcome|wierd weird|writting writing|cappucino cappuccino|bannana banana|bannanas bananas|tomatos tomatoes|potatos potatoes|brocolli broccoli|mozarella mozzarella|beleive believe|acheive achieve|foward forward|minature miniature|rythm rhythm|speach speech|truely truly|awsome awesome|beatiful beautiful|beautifull beautiful|noticable noticeable|scheduel schedule|saftey safety|liesure leisure|alot a_lot`.split('|').map((pair) => pair.split(' ')).map(([from, to]) => [from, to.replace('_', ' ')]))
 // how a word is typed in a hurry, and how it is printed: the page may say either, and neither is a repair by code
-const IN_FULL = { til: ['until'], till: ['until'], nite: ['night'], tonite: ['tonight'], thru: ['through'], u: ['you'], pls: ['please'], plz: ['please'], thx: ['thanks', 'thank', 'you'], w: ['with'], bday: ['birthday'], xmas: ['christmas'], r: ['are'], ur: ['your', "you're"], urs: ['yours'], n: ['and'], btwn: ['between'], yr: ['your', 'year'], yrs: ['years'], hr: ['hour'], hrs: ['hours'], min: ['minutes'], mins: ['minutes'], appt: ['appointment'], appts: ['appointments'], ppl: ['people'], b4: ['before'], tmrw: ['tomorrow'], info: ['information'], bball: ['basketball'] }
+export const IN_FULL = { til: ['until'], till: ['until'], nite: ['night'], tonite: ['tonight'], thru: ['through'], u: ['you'], pls: ['please'], plz: ['please'], thx: ['thanks', 'thank', 'you'], w: ['with'], bday: ['birthday'], xmas: ['christmas'], r: ['are'], ur: ['your', "you're"], urs: ['yours'], n: ['and'], btwn: ['between'], yr: ['your', 'year'], yrs: ['years'], hr: ['hour'], hrs: ['hours'], min: ['minutes'], mins: ['minutes'], appt: ['appointment'], appts: ['appointments'], ppl: ['people'], b4: ['before'], tmrw: ['tomorrow'], info: ['information'], bball: ['basketball'], sm: ['small'], med: ['medium'], lg: ['large'], ea: ['each'], mkt: ['market'], eve: ['evening'], eves: ['evenings'], tix: ['tickets'], wk: ['week'], wks: ['weeks'], mo: ['month'], ave: ['avenue'], rd: ['road'], blvd: ['boulevard'], apt: ['apartment'], intl: ['international'], natl: ['national'], dept: ['department'], pkg: ['package'], reqd: ['required'], temp: ['temporary'], txt: ['text'] }
 
 // "were closed": what follows "were" when it is "we're", at the start of a clause
 const WERE = set('closed closing open opening hiring moving getting having back expecting engaged pregnant looking celebrating turning throwing hosting launching starting selling giving sorry here going doing growing collecting raising building finally still not now all so just also making bringing booked full sold excited thrilled proud happy')
@@ -96,6 +96,12 @@ const COMMON = new Set([...OPENS, ...set(`baby bridal shower birthday wedding an
   puppy dog cat kitten bird bunny horse tabby bike car truck van boat kayak house home apartment room rooms rental office shop store sale deals discount special specials price prices half double single
   espresso latte cappuccino americano filter flat iced juice smoothie soda lemonade cider water milk toast bagel bagels muffin muffins croissant croissants cookie cookies cake cakes pie pies pizza pasta soup soups salad salads sandwich sandwiches burger burgers fries taco tacos burrito burritos veggie vegan eggs pancakes waffles chicken beef pork fish shrimp salmon steak rice beans cheese chocolate vanilla strawberry honey lemon apple
   fresh homemade handmade local organic live local hiring wanted needed help volunteers volunteer donations donate limited light heavy heated indoor outdoor family friendly easy beginner beginners advanced adults adult seniors students teens children toddlers ages age weekly monthly daily nightly evening morning afternoon night day noon midnight doors entry admission bring gifts costumes prizes snacks refreshments music dancing dinner questions reply respond thanks thursdays grand annual`)])
+
+// ordinary words people slip in, which no list above has. The model's is right where theirs is a letter off
+const ORDINARY = new Set([...COMMON, ...set(`women men people person customer customers guest guests neighbor neighbors child parent parents driver drivers member members staff employees team kitchen bathroom restroom elevator stairs entrance exit door gate buzzer bell window floor pool garden library church museum theater hospital pharmacy laundry garage basement
+  stopped broken working stuck locked paint enter pull push knock ring please beware smoking parking permitted allowed private public restricted caution danger careful
+  tomato tomatoes potato potatoes broccoli carrot carrots onion onions lettuce spinach mushroom mushrooms pepper peppers sausage bacon caesar turkey vegetable vegetables fruit fruits strawberries blueberry banana orange pumpkin pumpkins peanut butter cinnamon
+  engagement ceremony reception celebration surprise talent jazz blues comedy magic costume parade contest tournament championship exhibition gallery opening carpet furniture mattress refrigerator bicycle bicycles guitars necklace jewelry reward missing appointment appointments schedule available professional certified experienced reliable affordable quality service services business company together tomorrow beautiful favorite special`)])
 
 // ---- what they typed ---------------------------------------------------------------------------------------------------
 
@@ -285,6 +291,14 @@ export function oneOff(a, b) {
   return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
 }
 const bare = (word) => word.replace(/'/g, '')
+/** A long ordinary word typed with two slips, or with other vowels: begginers, ceaser. */
+function twoOff(a, b) {
+  if (Math.min(a.length, b.length) < 6 || a[0] !== b[0] || Math.abs(a.length - b.length) > 2) return false
+  if (a.replace(/[aeiou]/g, '') === b.replace(/[aeiou]/g, '')) return true
+  let row = [...Array(b.length + 1).keys()]
+  for (let i = 1; i <= a.length; i += 1) { const next = [i]; for (let j = 1; j <= b.length; j += 1) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next }
+  return row[b.length] === 2
+}
 const tight = (text) => fold(text).replace(/[^\p{L}\p{N}]+/gu, '')
 
 /** The same letters, one of them with a mark the other lacks: "annes" and "Anne's", "were" and "we're". */
@@ -311,7 +325,7 @@ export function putRight(text, design, known = () => true) {
   if (design.quoted?.some((words) => tight(words) === tight(text))) return { text, kept: [], fine: [] }
   const source = straight(text) === text ? text : text.replace(/[’‘`´]/g, "'")
   const curly = /’/.test(text) || /’/.test(design.words)
-  const kept = [], fine = [], t = tokensIn(source)
+  const kept = [], fine = [], asTyped = [], righted = [], t = tokensIn(source)
   const capitals = t.filter(({ raw }) => /\p{L}{2}/u.test(raw)), loud = capitals.length > 0 && capitals.every(({ raw }) => raw === raw.toUpperCase())
   let out = '', from = 0
   t.forEach((at, i) => {
@@ -331,14 +345,16 @@ export function putRight(text, design, known = () => true) {
       // another ending of an ordinary word, beside nothing that counts it: "Lawnmower repair" for "i fix lawnmowers"
       const ending = !marked.length && others.filter(({ token }) => sameWord(token.low, low)), counted = near.some((one) => one === 'free' || /^\d/.test(one ?? '') || one === 'one' || one === 'a')
       // a letter off: their name spelled another way ("Nora" for "Norah") is theirs; a slip of theirs that the model wrote right stays right
-      const off = !marked.length && others.filter(({ token }) => same(said.indexOf(token)) && low.length > 3 && token.low.length > 3 && oneOff(low, token.low))
+      const off = !marked.length && others.filter(({ token }) => same(said.indexOf(token)) && ((low.length > 3 && token.low.length > 3) || (ORDINARY.has(low) && !COMMON.has(token.low))) && (oneOff(low, token.low) || (ORDINARY.has(low) && !ORDINARY.has(token.low) && twoOff(low, token.low))))
       const plural = off && off.some(({ token }) => token.low === `${low}s` || low === `${token.low}s`)
       if (marked.length && !ofPast) { if (/'/.test(low) || !marked.some(({ token }) => /'/.test(token.low))) fine.push(low); else theirs = marked }
       else if (ending?.length && !(plural && counted) && ending.every(({ token }) => !/^\p{Lu}/u.test(token.raw) || token.first)) fine.push(low)
       else if (off?.length) {
-        const name = off.some(({ token }) => /^\p{Lu}/u.test(token.raw) && !token.first) || (/^\p{Lu}/u.test(at.raw) && !at.first) || BY_NAME.has(near[0])
-        if (plural || isDay(at) || name || !COMMON.has(low)) theirs = off
-        else fine.push(low)
+        // theirs only where it can be a name: after "called", with a capital in the middle of what they typed, where the model has
+        // one in the middle of its line, or after "for" and "by". An ordinary word of the model's never gives way to a slip
+        const [{ token }] = off, given = said[said.indexOf(token) - 1]?.low, slip = ORDINARY.has(low) && !ORDINARY.has(token.low)
+        const name = (/^\p{Lu}/u.test(token.raw) && !token.first) || (!loud && /^\p{Lu}/u.test(at.raw) && !at.first && !titledIn(t, i)) || ((at.first || loud || titledIn(t, i)) && (BY_NAME.has(given) || given === 'called' || given === 'named'))
+        if (token.name || plural || isDay(at) || (name && !slip)) { theirs = off; if (!plural && !isDay(at)) asTyped.push(token.raw) } else { fine.push(low); righted.push({ wrote: at.raw, typed: token.raw, sure: slip }) }
       }
       if (new Set(theirs.map(({ token }) => token.right ?? token.low)).size > 1) theirs = []
       if (theirs.length) word = cased(at.raw, theirs[0].token.right ?? theirs[0].token.raw)
@@ -374,7 +390,7 @@ export function putRight(text, design, known = () => true) {
     const before = out.slice(0, at).replace(/\s*[,;–—-]\s*$/u, '\n'), rest = out.slice(at + doubt.length)
     out = before + out.slice(at, at + doubt.length) + rest.replace(/^\s*[,;–—]\s*|^\s+-\s+/u, '\n')
   }
-  return { text: curly ? out.replace(/(?<=[\p{L}])'(?=\p{L}|\s|$)/gu, '’') : out, kept: phrases(kept, said), fine }
+  return { text: curly ? out.replace(/(?<=[\p{L}])'(?=\p{L}|\s|$)/gu, '’') : out, kept: phrases(kept, said), fine, asTyped, righted }
 }
 /** Whether a line opens with a name they typed small: "the alder room" after "called". */
 const nameHere = (t, i, said) => said.some((token, k) => token.name && /^\p{Ll}/u.test(token.raw) && token.low === t[i].low && (!said[k + 1]?.name || said[k + 1].low === t[i + 1]?.low))
@@ -402,7 +418,7 @@ export function sameClock(texts, design) {
 
 const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0])
 /** What the reply says of the spelling: one short sentence, or two. kept: names left small, as putRight gave them. */
-export function spellingTold(texts, design, kept = []) {
+export function spellingTold(texts, design, kept = [], { asTyped = [], righted = [] } = {}) {
   const typed = new Set(readRequest(design).tokens.map(({ raw }) => raw)), low = new Set([...typed].map(fold))
   const page = texts.flatMap((text) => straight(text).match(WORD) ?? [])
   const put = []
@@ -416,10 +432,13 @@ export function spellingTold(texts, design, kept = []) {
     if (on && !typed.has(on) && !put.includes(on)) put.push(capital(fold(on)))
   }
   // and the ones the page writes in full: until, birthday
-  for (const { low: word } of readRequest(design).tokens) for (const full of IN_FULL[word] ?? []) { const on = page.find((one) => fold(one) === full); if (on && !low.has(full) && !put.some((one) => fold(one) === full) && !['thank', 'you', 'thanks'].includes(full)) put.push(on.toLowerCase() === 'christmas' ? 'Christmas' : on.toLowerCase()) }
-  const small = [...new Set(kept)]
+  for (const { low: word } of readRequest(design).tokens) for (const full of IN_FULL[word] ?? []) { const on = page.find((one) => fold(one) === full); if (on && !low.has(full) && !put.some((one) => fold(one) === full) && !['thank', 'you', 'thanks', 'and', 'with', 'are'].includes(full)) put.push(on.toLowerCase() === 'christmas' ? 'Christmas' : on.toLowerCase()) }
+  const small = [...new Set(kept)], page_ = new Set(page.map(fold)), sure = righted.filter((one) => one.sure && page_.has(fold(one.wrote)) && !put.some((word) => fold(word) === fold(one.wrote)))
+  for (const { wrote } of sure) if (!put.includes(wrote.toLowerCase())) put.push(wrote.toLowerCase())
+  const open = righted.filter((one) => !one.sure && page_.has(fold(one.wrote)))[0], own = [...new Set(asTyped)].filter((word) => page_.has(fold(word)))[0]
   return [
     put.length ? `I wrote ${listed(put.length > 4 ? [...put.slice(0, 3), `${put.length - 3} more spellings`] : put)}.` : '',
     small.length ? `I kept ${listed(small.slice(0, 2))} small, as you typed ${small.length > 1 ? 'them' : 'it'}.` : '',
+    open ? `I wrote “${open.wrote}” where you typed “${open.typed}”.` : own ? `I kept “${own}” as you typed it.` : '',
   ].filter(Boolean).join(' ')
 }

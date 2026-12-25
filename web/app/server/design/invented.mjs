@@ -8,6 +8,8 @@
 //
 // Pure. A person who asks for words to be written ("something funny", "a short poem", "in Spanish") is not judged by it.
 
+import { IN_FULL } from './spelling.mjs'
+
 const plain = (text) => String(text ?? '').normalize('NFKC').toLowerCase().replace(/['’‘`´]/g, '')
 const fold = (text) => text.normalize('NFD').replace(/\p{M}+/gu, '')
 const set = (words) => new Set(words.split(/\s+/).filter(Boolean))
@@ -60,7 +62,7 @@ const cache = new WeakMap()
 function theirsOf(design) {
   if (cache.has(design)) return cache.get(design)
   const said = `${design.words}\n${design.known ?? ''}`
-  const words = new Set(tokens(said).flatMap((word) => [word, fold(word), ...(SHORT[word] ? [SHORT[word]] : [])]))
+  const words = new Set(tokens(said).flatMap((word) => [word, fold(word), ...(SHORT[word] ? [SHORT[word]] : []), ...(IN_FULL[word] ?? [])]))
   const out = { said: plain(said), words, list: [...words], run: plain(said).replace(/[^\p{L}\p{N}]+/gu, ''), numbers: new Set(said.match(/\d+/g) ?? []), written: TO_WRITE.test(design.words) }
   cache.set(design, out)
   return out

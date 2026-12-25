@@ -47,7 +47,9 @@ function stretches(text) {
     let last = out.at(-1)
     if (stop) { if (last.length) out.push([]); comma = /[,\s]/.test(stop); if (last.length) out.at(-1).comma = comma; continue }
     if (word) {
-      const [day] = weekdaysIn(word), [month] = monthsIn(word)
+      // ("may" is a word of its own, and the month beside a day: "may 8, 2pm")
+      const dated = /^(?:may|march|mar)$/.test(word) && (/^\s+\d{1,2}(?![\d:])/.test(after) || /\d(?:st|nd|rd|th)?\s+(?:of\s+)?$/.test(said.slice(Math.max(0, match.index - 9), match.index)))
+      const [day] = weekdaysIn(word), month = dated ? (word === 'may' ? 4 : 2) : [...monthsIn(word)][0]
       if (day !== undefined && word !== 'sun' && word !== 'mon') last.push({ value: `day${day}`, sort: 'day', said: word })
       else if (month !== undefined) last.push({ value: `month${month}`, sort: 'month', said: word })
       // ("kids eat free tuesday, adults 12": free is a price)
@@ -212,6 +214,28 @@ export function turnedRound(pieces, said) {
     if (alone) wrong.push(`${show(text)} stands apart from what it is the price of: put each price in the same piece as its thing`)
   }
   return [...new Set(wrong)]
+}
+
+const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], WHOLE_WEEK = /\b(?:weekdays?|weekends?|daily|every ?day|7 days|all week)\b/i
+// "i need it by friday" is about the job
+const NEEDED = /\b(?:need|want|due|ready|print\w*|send|finish\w*)\b[^,.;\n]{0,24}\b(?:by|before|for|on)\s+$/i
+/** Weekdays of theirs that are nowhere on the page, by name: not one whose date is there, or one a "Mon to Fri" spans. dates: [{ weekday, day }]. */
+export function daysLeftOut(pieces, said, dates = []) {
+  const page = pieces.join('\n'), on = weekdaysIn(page), numbers = new Set((page.match(/\d+/g) ?? []).map(Number)), text = String(said ?? '')
+  if (WHOLE_WEEK.test(page)) return []
+  // "Fri to Sun" has the Saturday in it
+  for (const [, from, to] of page.matchAll(/(\p{L}{3,9})\s*(?:-|–|to|thru|through|until|til+)\s*(\p{L}{3,9})/giu)) {
+    const [a] = weekdaysIn(`every ${from}`), [b] = weekdaysIn(`every ${to}`)
+    if (a !== undefined && b !== undefined) for (let i = a; i !== b; i = (i + 1) % 7) on.add(i)
+  }
+  const out = []
+  for (const [i, name] of WEEK.entries()) {
+    if (on.has(i) || dates.some((date) => date.weekday === i && numbers.has(date.day))) continue
+    const at = [...text.matchAll(/\p{L}+/gu)].filter(([word]) => weekdaysIn(word).has(i) && !/^(?:sun|mon|sat|wed)$/i.test(word) || (/^(?:sun|mon|sat|wed)$/i.test(word) && weekdaysIn(text).has(i)))
+    // (beside a day of the month that is on the page: "sat may 2")
+    if (at.some((match) => !NEEDED.test(text.slice(0, match.index)) && !(/^s?[\s,.]*(?:the\s+|\p{L}{3,9}\.?\s+)?(\d{1,2})(?![\d:])(?!\s*(?:am|pm|-|to))/iu.exec(text.slice(match.index + match[0].length))?.[1] ?? '').match(/\d/) )) out.push(name)
+  }
+  return out
 }
 
 // What a reader must know that begins with a "no". A "no" about the job ("no pictures", "not too funny") is not one.
