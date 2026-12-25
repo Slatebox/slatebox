@@ -238,6 +238,16 @@ export function daysLeftOut(pieces, said, dates = []) {
   return out
 }
 
+const FREE = /(?<![\p{L}-])(?:free (?:entry|entrance|admission|parking|delivery|shipping|coffee|food|drinks?|snacks|lunch|pizza|wi-?fi|samples?|lessons?|class(?:es)?|trial|event)|(?:entry|entrance|admission|parking|delivery|event) (?:is )?free|(?<=^|[,;.!\n]\s*)(?:it'?s |all )?free(?=\s*(?:$|[,;.!\n])))(?![\p{L}-])/iu
+/** Noon, midnight and what is free, said and nowhere on the page. */
+export function wordsLeftOut(pieces, said) {
+  const page = pieces.join('\n'), text = String(said ?? ''), out = []
+  for (const [word, there] of [['noon', /(?<!\p{L})(?:noon|midday)(?!\p{L})|(?<!\d)12(?!\d)/iu], ['midnight', /(?<!\p{L})midnight(?!\p{L})|(?<!\d)12(?!\d)/iu]]) if (new RegExp(`(?<!\\p{L})${word}(?!\\p{L})`, 'iu').test(text) && !there.test(page)) out.push(word)
+  const free = FREE.exec(text)?.[0]
+  if (free && !/(?<!\p{L})(?:free|gratis|complimentary|no (?:charge|cover|fee))(?!\p{L})/iu.test(page)) out.push(free.trim())
+  return out
+}
+
 // What a reader must know that begins with a "no". A "no" about the job ("no pictures", "not too funny") is not one.
 const NOTICE = /\b(?:allowed|permitted|need(?:ed)?|necessary|required|refunds?|returns?|exchanges?|cash|cards?|cost|charge|fee|free|smoking|dogs?|pets?|animals|kids|children|parking|alcohol|food|drinks?|glass|experience|reservations?|bookings?|tickets?|appointments?|walk[- ]?ins?|phones?|cameras?|strollers?|deliver\w*|entry|admission|open|hiring)\b/i
 const JOB = /\b(?:pictures?|photos?|images?|drawings?|illustrations?|graphics?|borders?|fonts?|text|words|colou?rs?|emojis?|clip ?art|logos?|background|make|use|put|include|add|want|look)\b/i

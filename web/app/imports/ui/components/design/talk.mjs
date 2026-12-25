@@ -17,6 +17,7 @@ import { afterOps, canvasOf, keepShown, pageCopy, rowBeside, smallPage, takesBes
 import { byHand, matchDesignAction, runDesignAction, sentencesFor } from '../../../api/common/design/actions.mjs'
 import { boxOf, optionsOf, pageSized, readPages, readSelected, setOf, sizeWords, spoken, wordAt, wordsOf } from '../../../api/common/design/pages.mjs'
 import { asksChange, doorAsk, paletteWords, startAsk } from '../../../api/common/design/say.mjs'
+import { dayClash } from '../../../api/common/design/day-clash.mjs'
 import { colorsAsked, plainDesign } from '../../../api/common/design/request.mjs'
 import { designEndWords } from '../../../api/common/chat-words.mjs'
 import { pageInView } from '../../../api/common/design-art/brief.mjs'
@@ -46,6 +47,8 @@ export const TAP_EDIT = 'You are only looking at the slate, so nothing changed. 
 
 // ("take that out?")
 const OUT_IT_GOES = /^(?:(?:yes|yeah|ok|okay|sure)[,! ]*)?(?:leave|take|cut|drop) (?:it|that|them) (?:out|off)[.! ]*$/i
+// said of what they see, and nothing to do
+const CHAT = /^(?:(?:h+m+|wow|oh|ah|ooh+|nice|cool|great|lovely|beautiful|pretty|awesome|amazing|haha+|lol|thanks|thank you|so|very|these are|they are|love (?:it|them|these)|i (?:like|love) (?:it|them|these|all of them)|let me (?:see|think)|one (?:sec|moment|minute)|hold on|wait)[,.! ]*)+$/i
 const YES = /^(?:(?:yes|yeah|ok|okay|sure|great)[,! ]*)?(?:just do it|do it|keep (?:it|them|that|this)|yes|looks? good|perfect|use (?:it|this one))[.! ]*$/i
 const NO = /^(?:no|none(?: of (?:them|these|those))?|neither|never ?mind|cancel|no thanks|discard(?: it| them)?|drop (?:it|them)|leave it(?: as it is)?)[.! ]*$/i
 // what is told to be done is no line of a page
@@ -222,7 +225,7 @@ export function createDesignTalk(host) {
       const [on] = LOOKS.includes(found.id) && found.target.ids.length === 1 ? found.target.ids : []
       about = on ? readSelected(nodes, [on]) : at.selected
     }
-    if (!plans.length) return null
+    if (!plans.length || clashes(at.nodes, plans)) return null
     if (question) told.push(question)
     return land(plans, { say: told.join(' ') }, { turn, found: { target: { ids: [...new Set(notes)], page } } })
   }
@@ -275,6 +278,8 @@ export function createDesignTalk(host) {
     let out = run(found.id, found.input, at, found)
     if (out?.need === 'brand') out = run(found.id, found.input, at, { ...found, kit: await host.kit() })
     if (!out) return null
+    const calendar = !found.named && out.ops?.length && message ? clashes(at.nodes, out.plans ?? [out.ops]) : null
+    if (calendar) return { send: `${message} (${calendar})` }
     if (out.agent) return ['rewrite', 'addWords', 'addPage'].includes(out.agent.does) ? { does: out.agent.does } : null
     if (out.run?.kind === 'undo') return undo({ typed: true })
     if (out.run?.kind === 'look') return { send: lookWords(at.pages.find(({ id }) => id === out.run.page), out.run.feel) }
@@ -296,6 +301,12 @@ export function createDesignTalk(host) {
     }
     if (out.ops?.length) return land(out.plans ?? [out.ops], out, { turn, found })
     return told(out)
+  }
+  /** What the calendar says, when a change by rule would print a weekday beside a date that is another. */
+  const clashes = (nodes, plans) => {
+    if (!plans.some((ops) => ops.some((op) => op.changes?.text !== undefined || op.kind === 'add_nodes'))) return null
+    const texts = (page) => (page?.parts ?? []).map((o) => String(o.text ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean), after = readPages(plans.reduce(afterOps, nodes)), now = host.now?.() ?? new Date()
+    return readPages(nodes).map((page) => dayClash(texts(page), texts(after.find(({ id }) => id === page.id)), now)).find(Boolean) ?? null
   }
   /** What the notes said whose words a change replaces. */
   function textsOf(nodes, ops) {
@@ -453,7 +464,7 @@ export function createDesignTalk(host) {
 
   /** A design of a run, saved by the server as ordinary notes and drawn here as this person's own step. */
   async function keepRun(item, { turn, id, label, others = [], then = null, message, asked: said_ = [], chosen = null }) {
-    const asked = saidFor(said_, chosen ?? item.key)
+    const asked = saidFor(said_, chosen ?? item.key), later = said_.filter(({ agent }) => agent)
     const before = new Set(readPages(host.nodes()).map((page) => page.id))
     leave()
     // the one they chose stays in sight until it is on the slate, so the slate is never empty in between
@@ -479,9 +490,18 @@ export function createDesignTalk(host) {
     const done = { reply: say, attach: { type: 'design' } }
     if (!page) return done
     const also = asked.length ? await doneOn(page.id, asked, { turn, say }) : done
+    if (later.length) return handedOn(later, then ? await andThen(then, also, page.id) : also)
     if (!then) return also
     const more_ = await andThen(then, also, page.id)
     return asked.length && more_ !== also ? { ...more_, reply: `${also.reply} ${more_.reply.replace(/^Done, and on your slate\. /, '')}` } : more_
+  }
+
+  /** What no rule read while the design waited: sent to the agent now that its page is there, as if they had said it now. */
+  function handedOn(later, done) {
+    const sent = later.map(({ agent }) => agent), named = several(later.map(({ words }) => `“${words}”`)), reply = done.reply.replace(/ Say what to change, or press any part of it\.$/, '')
+    if (!host.agent) return { ...done, reply: `${reply} I could not do ${named} with it: say it again now that it is there.` }
+    host.agent(sent.length > 1 ? sent.map((words) => words.replace(/[.!\s]*$/, '.')).join(' ') : sent[0])
+    return { ...done, reply: `${reply} Next: ${named}.` }
   }
 
   /** One of theirs with what was said of it meanwhile done on it again, from how it was made. */
@@ -539,7 +559,10 @@ export function createDesignTalk(host) {
     if (!first) {
       const reply = tried.map(({ last: answer }) => answer?.reply).find(Boolean)
       if (reply) { setChoice({ ...choice, turn }); offer = tried.map(({ last: answer }) => answer).find((answer) => answer?.reply)?.offer ?? null; return { reply, attach: { type: 'design' } } }
-      return { reply: `I cannot do that before it is on your slate, so nothing changed. Say “use it” to take ${called(marked)}, then say it again.`, keep: true, attach: { type: 'design' } }
+      if (CHAT.test(words)) return { reply: which, attach: { type: 'design' } }
+      // what no rule reads is the agent's, on the one they choose (keepRun)
+      setChoice({ ...choice, turn, asked: [...asked, { words, on: [], all: false, agent: tried.map(({ last: answer }) => answer?.told).find(Boolean) ?? words }] })
+      return { reply: many ? 'I will do that on the one you choose. Which one?' : 'I will do that when it is on your slate. Use it?', attach: { type: 'design' } }
     }
     const on = changed.map(({ item }) => item.key), next = new Map(changed.map(({ item, nodes }) => { const page = readPages(nodes)[0]; return [item.key, { made: item.made ?? { nodes: item.nodes, small: item.small }, nodes, small: page ? smallPage(nodes, page) : item.small }] }))
     setChoice({ ...choice, turn, marked: marked.key, asked: [...asked, { words, on, all }], items: choice.items.map((one) => (next.has(one.key) ? { ...one, ...next.get(one.key) } : one)) })
@@ -594,7 +617,7 @@ export function createDesignTalk(host) {
     if (was.source === 'run') {
       const like = n ? was.items[n - 1] ?? null : null
       const next = await host.call('canvasConversation.designMore', host.shareId, was.id, like?.n ?? null)
-      return follow({ ...next, title: next.title ?? was.label }, { turn, message: was.message, more: true, asked: (was.asked ?? []).filter(({ all }) => all).map((one) => ({ ...one, on: [] })), extra: like ? `More like ${like.name}.` : '' })
+      return follow({ ...next, title: next.title ?? was.label }, { turn, message: was.message, more: true, asked: (was.asked ?? []).filter(({ all, agent }) => all || agent).map((one) => ({ ...one, on: [] })), extra: like ? `More like ${like.name}.` : '' })
     }
     if (was.source === 'drawing') return redrawn(null, { turn })
     if (was.source === 'ops') {
@@ -712,8 +735,9 @@ export function createDesignTalk(host) {
       let answer = await inner.answer(words, { turn: 'each' })
       const shown = inner.state().choice, one = shown?.items[0]
       if (shown) answer = shown.source === 'keep' ? await inner.pick(one?.key ?? null) : one ? { ...(await inner.pick(one.key)), took: true } : null
+      const told = answer?.send
       if (answer?.does || answer?.send || answer?.attach?.type === 'intent' || answer?.attach?.type === 'sharePresent') answer = null
-      answer = { ...answer, changed: get() !== was, offer: inner.offered() }
+      answer = { ...answer, changed: get() !== was, offer: inner.offered(), ...(told && { told }) }
       return answer.changed || answer.reply ? answer : { ...answer, instead: (await inner.refused({ error: 'ai-unavailable' }, words, { turn: 'each' }))?.reply ?? null }
     } }
   }

@@ -134,11 +134,12 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
         const ideas = checkIdeas(args?.ideas, whole.words, design, { count: config.ideas }).ideas
         if (ideas.length) { missing = [...new Set([...takenOff(read.words, whole.words, design), ...whole.left])].slice(0, 5); saying = whole.say ?? ''; kept = { words: whole.words, ideas: chooseIdeas(ideas, design, { count: config.ideas }).map((one) => ({ ...one, places: new Map() })) }; log.push({ step: 'idea', name: 'mended' }) }
       }
-      // still in doubt, and no fact missing or invented: the design is made, and the reply names what to look at
-      const doubted = turn && !kept ? [read, whole].find((one) => one?.look) : null
+      // still not right, and nothing invented that somebody would act on (a number, a price, a date, an address): the design is made, and the reply
+      // names what to look at and what is not on it. Never nothing
+      const doubted = turn && !kept ? [read, whole].filter((one) => one?.look).sort((a, b) => a.wrong.length - b.wrong.length)[0] : null
       if (doubted) {
         const ideas = checkIdeas(args?.ideas, doubted.words, design, { count: config.ideas }).ideas
-        if (ideas.length) { missing = doubted.left; saying = [doubted.say, letDoubtsBe(doubted, design)].filter(Boolean).join(' '); kept = { words: doubted.words, ideas: chooseIdeas(ideas, design, { count: config.ideas }) }; log.push({ step: 'idea', name: 'in doubt', look: doubted.look.slice(0, 3) }) }
+        if (ideas.length) { missing = doubted === whole ? [...new Set([...takenOff(read.words, whole.words, design), ...whole.left])].slice(0, 5) : doubted.left; saying = [doubted.say, letDoubtsBe(doubted, design)].filter(Boolean).join(' '); kept = { words: doubted.words, ideas: chooseIdeas(ideas, design, { count: config.ideas }).map((one) => (doubted === whole ? { ...one, places: new Map() } : one)) }; log.push({ step: 'idea', name: 'in doubt', look: doubted.look.slice(0, 3) }) }
       }
       const problems = [...read.wrong, ...set.wrong, ...(turn ? [] : read.soft)]
       log.push({ step: 'idea', name: 'check', problems: problems.slice(0, 6) })

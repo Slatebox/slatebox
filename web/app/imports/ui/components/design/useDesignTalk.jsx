@@ -39,10 +39,11 @@ const onDesign = (o) => Boolean(o?.page || o?.pageId || o?.sbRole === 'backgroun
 
 /**
  * made() → the ready-made design this slate was opened with: { make, starter, text }.
+ * onAgent(message): asks the agent for a change of the page that just landed, past what is read by rule.
  * slateNow() → the open slate; readNodes() → its notes as stored, as JSON; frame: what is selected (Canvas selectionFrame);
  * viewed() → the open slate where somebody who may edit it only looks at it (a phone, before Edit), else null; nearby: with nothing selected, the page that fills the view is spoken about as if it were; onTurn(id, { reply, attach }) says something under a turn; onKeeping, onKeep, onStay: Canvas's own Keep.
  */
-export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, made = null, busy = false, nearby = true, viewed = null }) {
+export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, made = null, busy = false, nearby = true, viewed = null, onAgent = null }) {
   const on = designHere() && Boolean(slateNow)
   const phone = useMediaQuery('(max-width:599.95px)')
   const [lib, setLib] = useState(null)
@@ -58,7 +59,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     const mod = lib_.current ?? (lib_.current = await loadTalk())
     return mod.wantsEdit(nodes.map(({ options }) => ({ options })), message, props.current.readFrame?.()) ? { reply: mod.TAP_EDIT, keep: true } : null
   }
-  props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, made, phone, whole, near: null }
+  props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, made, phone, whole, near: null, busy, onAgent }
   const pressed = selection?.kind === 'node' || selection?.kind === 'nodes' ? selection.ids ?? [] : []
   // nothing selected, and one page fills the view (it was opened from "What should we make?"): that one, with the same tag and chips
   // (looked at all the while, so it is there the moment nothing is selected any more)
@@ -82,7 +83,10 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       prepare: (plan) => SlateOperations.designReady?.(plan),
       kit: () => Meteor.callAsync('brand.get', {}).catch(() => ({ hasKit: false })),
       call: (...args) => Meteor.callAsync(...args),
-      watch: watchDesign, change: setState, say: (id, reply) => props.current.onTurn(id, { reply }),
+      watch: watchDesign, change: setState,
+      // (once the reply it is said under is there, and nothing else is being asked)
+      agent(message) { const go = () => { if (!talk.current) return; if (props.current.busy) setTimeout(go, 200); else props.current.onAgent?.(message) }; setTimeout(go, 100) },
+      say: (id, reply) => props.current.onTurn(id, { reply }),
       async apply(plans, label) {
         const slate = props.current.slateNow()
         const all = plans.map((operations) => ({ message: label, operations }))

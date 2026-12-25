@@ -271,7 +271,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // Designs beside the board, as on a slate of plain notes: what is selected, what a sentence does to it, the cards under its
   // reply. A page is spoken about without being pressed only while the talk is about designs: else the board is.
   const talkingDesign = Boolean(history.findLast(turn => turn.role === 'assistant')?.design)
-  const design = useDesignTalk({ shareId, slateNow, readNodes, selection: pressedOn, readFrame, busy, onKeeping, onStay: () => onStay?.(), onKeep: kept => onKept?.(kept),
+  const design = useDesignTalk({ onAgent: message => askDesign(message, 'talk', content => ({ role: 'user', content }), 0, true), shareId, slateNow, readNodes, selection: pressedOn, readFrame, busy, onKeeping, onStay: () => onStay?.(), onKeep: kept => onKept?.(kept),
     nearby: talkingDesign && !board.focus && !board.selection,
     onTurn: (id, said) => setHistory(prev => keep(prev.map(turn => (turn.role === 'assistant' && turn.id === id ? { ...turn, retry: false, content: said.reply || turn.content, ...(said.attach?.type === 'design' && { design: true, routed: null }) } : turn)))) })
   // A drawing proposal is drawn on the canvas while it waits for Keep or Discard.
@@ -668,7 +668,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // done at once, the rest goes to the agent with the page it is about. → what a voice session hears, or null when it is the
   // board's or another card's after all.
   const echoed = useRef(null)
-  async function askDesign(said, about, userTurn, waits) {
+  async function askDesign(said, about, userTurn, waits, byAgent = false) {
     const id = 'turn-' + Date.now(), turn = ++asked.current, typed = request
     running.current = true
     setBusy(true)
@@ -680,7 +680,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     const unecho = () => { if (!echoed.current) return; const { id: gone } = echoed.current; echoed.current = null; setHistory(prev => prev.filter(row => !(row.role === 'user' && row.id === gone))) }
     const answer = (...turns) => { const told = Boolean(echoed.current); echoed.current = null; append(...(told ? [] : [{ ...userTurn(said), id }]), ...turns) }
     try {
-      const changed = await design.answer(said, { turn: id })
+      const changed = byAgent ? { send: said } : await design.answer(said, { turn: id })
       if (!here()) return undefined
       if (changed?.reply) { setRequest(''); answer(designTurn(id, changed)); return replyAnswer(changed.reply) }
       if (!changed) {

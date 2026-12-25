@@ -291,7 +291,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   }
   // Designs (design/useDesignTalk.jsx): what is selected, what a sentence does to it, and the cards under its reply.
   const madeNow=useRef(null)
-  const design=useDesignTalk({made:()=>madeNow.current,shareId,slateNow:canEdit ? slateNow : null,viewed:!canEdit && mayEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),onKeeping,onStay,onKeep,
+  const design=useDesignTalk({made:()=>madeNow.current,onAgent:message=>ask(message,{notFeedback:true,byAgent:true}),shareId,slateNow:canEdit ? slateNow : null,viewed:!canEdit && mayEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),onKeeping,onStay,onKeep,
     onTurn:(turnId,said)=>{const row=historyNow.current.find(turn=>turn.id===turnId);if(row) remember({...row,...said,pending:false,failed:false,next:undefined})}})
   // The draft is drawn on the canvas while it waits for Keep or Discard.
   useEffect(() => { onPreview?.(draft?.canvas && !stale ? {canvas:draft.canvas} : design.canvas ? {canvas:design.canvas} : null) }, [draft?.canvas,stale,design.canvas])
@@ -339,7 +339,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // notFeedback: asked again from a feedback card's "No, do it on the slate": the words go to the slate as they are.
   // outside: the words were not typed by the person (an agent's starter, a library entry's add message, the voice agent,
   // the brief): a share/present card they open runs nothing, and an action they name waits for the person's click on its card.
-  async function ask(message,{to=null,replace=null,notFeedback=false,outside=false,waits=0}={}) {
+  async function ask(message,{to=null,replace=null,notFeedback=false,outside=false,byAgent=false,waits=0}={}) {
     if(inFlight.current || !message.trim()) return
     inFlight.current=true;setBusy('asking');setError('');setRefusal(null);setRoomKept(false)
     const turn=++asked.current
@@ -380,7 +380,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       }
       // A page of a design: what plainly changes it is read by rule and lands here, with no agent call (design/talk.mjs). What
       // only an agent can say goes on with the page it is about (`does`), or in other words (`send`).
-      const changed=settled ? null : await design.answer(message,{turn:id})
+      const changed=settled ? null : byAgent ? {send:message} : await design.answer(message,{turn:id})
       if(turn!==asked.current) return
       if(changed?.reply) {
         const {keep:unread,...kept}=changed

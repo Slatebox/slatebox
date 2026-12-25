@@ -2,7 +2,7 @@
 // The model proposes the pieces; this decides. A fact nobody gave ends the run (given.mjs designProblem), so nothing invented is ever set, drawn or shown. Pure.
 import { PAGE_ID } from '../exec/design-draft.mjs'
 import { designFaults, designProblem } from './given.mjs'
-import { daysLeftOut, noticesLeftOut, turnedRound } from './facts.mjs'
+import { daysLeftOut, noticesLeftOut, turnedRound, wordsLeftOut } from './facts.mjs'
 import { withKinds } from './kinds.mjs'
 import { inventedLines } from './invented.mjs'
 import { cutShort, halfSaid, ownLines, recast, toReader, unsaid } from './reader.mjs'
@@ -75,8 +75,8 @@ const letBe = new WeakMap()
 /** The doubts of an answer let be, for this design, and the sentence that names them. */
 export function letDoubtsBe(read, design) {
   letBe.set(design, new Set(read.wrong))
-  const looks = read.look.slice(0, 2).map((look) => `“${look}”`)
-  return `I was not sure of ${looks.join(' and ')}: take a look before you use it.`
+  const looks = read.look.filter(Boolean).slice(0, 2).map((look) => `“${look}”`)
+  return looks.length ? `I was not sure of ${looks.join(' and ')}: take a look before you use it.` : ''
 }
 const missedOrAdded = (words, design) => designProblem(...asked(words, design))
 const asked = (words, design) => [asNodes(words, design), { ...design, words: spelledOut(design.words.replace(SHAPE, ' ')), colors: [], avoid: [], own: words.filter((word) => word.by === 'ours').map((word) => spelledOut(word.text)) }]
@@ -85,16 +85,17 @@ const asNodes = (words, { page }) => [
   ...words.map(({ n, text }) => ({ options: { id: `w${n}`, text: spelledOut(text), x: 10, y: 10, xPos: 10, yPos: 10, width: 10, height: 10 } })),
 ]
 
-/** A word they did not say that is a fact of its own: a day, an offer, an address, a name in the middle of a line. */
-const isFact = (word, text) => /\d/.test(word) || PROMISE.test(word) || LINK.test(word) || DAYS.some((day) => day.test(word)) || MONTHS.some((month) => month === word || (word.length === 3 && month.startsWith(word)))
-  || [...String(text).matchAll(WORD)].some((match) => fold(match[0]) === word && /^\p{Lu}\p{Ll}/u.test(match[0]) && match.index > 0 && !/[.!?:\n]\s*$/.test(text.slice(0, match.index)) && !titleCase(text))
-const titleCase = (text) => { const long = text.match(/\p{L}{4,}/gu) ?? []; return long.length > 1 && long.every((word) => /^\p{Lu}/u.test(word)) }
+// what a second answer may never add: a price, a date, a time, an address (a number is designFaults' to find)
+const PRICED = /^(?:free|sales?|discounts?|deals?|offers?|off|save|win|prizes?|gifts?|guaranteed?|refunds?|gratis|gratuit\w*|kostenlos|noon|midnight|today|tonight|tomorrow)$/i
+const STREET = /^(?:street|avenue|road|lane|boulevard|drive|highway|plaza|court)$/i
+/** A word they did not say that is a fact of its own: a day, an offer, an address. */
+const isFact = (word) => /\d/.test(word) || PRICED.test(word) || LINK.test(word) || STREET.test(word) || DAYS.some((day) => day.test(word)) || MONTHS.some((month) => month === word || (word.length === 3 && month.startsWith(word)))
 
 /**
  * What the model cut their words into, put right where that is certain (spelling.mjs) and checked.
  * → { words: [{ n, text, by, level, kind }], wrong: [sentences for the retry], soft, left, say }
- * Nothing wrong: `words` can be set. look: all that is wrong is in doubt and no fact is missing or invented, so these words are named
- * to the person when a second answer has them too (steps.mjs); else null. `soft` faults are said once and then let be. kind: lines of one kind get one size
+ * Nothing wrong: `words` can be set. look: no number, price, date, time or address is invented, so a second answer that has this too is
+ * used and these words are named to the person, '' for what is named in `left` (steps.mjs); else null. `soft` faults are said once and then let be. kind: lines of one kind get one size
  * (kinds.mjs). left: names and notices of theirs that are not on the page, which the person is told. say:
  * what the reply says of the words, or '': what was put right, and a line about themself that was left out, asked about.
  */
@@ -143,13 +144,19 @@ export function checkWords(answer, design, { ownLine = true } = {}) {
     delete word.may
     if (cut) doubt(`"${short(word.text)}" tells the reader to do it: they said "${short(cut.said)}" about themself. Write it for the reader, with who and what it is about and nothing more, or keep their whole sentence`, short(word.text))
     if (half) doubt(`"${short(word.text)}" is not what they said: "${short(half.said)}"`, short(word.text))
-    if (added.length) { const said = `"${short(word.text)}" has words they did not say: ${added.slice(0, 5).join(', ')}`; if (added.some((one) => isFact(one, word.text))) wrong.push(said); else doubt(said, added.slice(0, 2).join(' ')) }
+    if (added.length) { const said = `"${short(word.text)}" has words they did not say: ${added.slice(0, 5).join(', ')}`; if (added.some(isFact)) wrong.push(said); else doubt(said, added.slice(0, 2).join(' ')) }
   }
   // (two things each with the other's price are turned round; one alone may be their own words read wrongly)
   const round = turned(words, design), swapped = round.filter((fault) => /in the wrong place: they gave it for /.test(fault) && / puts \S*\d/.test(fault))
   for (const fault of round) if (/ in the wrong place/.test(fault) && swapped.length < 2 || / stands apart from /.test(fault)) doubt(fault, /^"([^"]*)"/.exec(fault)?.[1] ?? ''); else wrong.push(fault)
   const faults = designFaults(...asked(words, design)), problem = faults.length ? missedOrAdded(words, design) : null
-  if (problem && faults.every((fault) => /^it (?:says the same thing twice|prints what they asked for)/.test(fault))) for (const fault of faults) doubt(fault, /"([^"]*)"/.exec(fault)?.[1] ?? 'what it says twice')
+  // what is missing is named to them as not on it, and what was added as what to look at
+  const missed = [], typedAs = (n) => new RegExp(`(?<!\\d)${[...n].join('[\\s().,:-]{0,2}')}(?!\\d)`).exec(design.words)?.[0] ?? n
+  if (problem && faults.every((fault) => !INVENTED.test(fault) && !(/^it adds words/.test(fault) && NOW.test(fault)))) for (const fault of faults) {
+    const [, numbers] = /^it leaves out ([\d, ]+), which/.exec(fault) ?? [], lines = /^these exact words are missing/.test(fault) ? [...fault.matchAll(/"([^"]*)"/g)].map(([, line]) => line) : numbers?.split(', ').map(typedAs)
+    if (lines) missed.push(...lines)
+    doubt(fault, lines ? '' : /"([^"]*)"/.exec(fault)?.[1] ?? (/twice/.test(fault) ? 'what it says twice' : ''))
+  }
   else if (problem) wrong.push(problem.replace(/\. Draw the whole .*$/s, '').replace(/^the .*? is not what they asked for: /, ''))
   const heads = words.filter((w) => w.level === 'headline')
   if (heads.length !== 1) soft.push('choose exactly one headline')
@@ -160,14 +167,19 @@ export function checkWords(answer, design, { ownLine = true } = {}) {
   const names = design.only ? [] : togetherIn(design.words, namesIn(design.words).filter((name) => !tokensOf(name).every((token) => on.has(token) || colors.has(token))))
   if (names.length) soft.push(`these names of theirs may be missing: ${names.slice(0, 5).join(', ')}`)
   const notices = design.only ? [] : noticesLeftOut(words.map((w) => w.text), design.words)
+  const facts = design.only ? [] : wordsLeftOut(words.map((w) => w.text), design.words)
+  if (facts.length) soft.push(`this is missing: ${facts.join('; ')}`)
   if (notices.length) soft.push(`this is missing: ${notices.slice(0, 3).join('; ')}`)
   const days = design.only ? [] : daysLeftOut(words.map((w) => w.text), design.words, design.dates)
   if (days.length) soft.push(`they said ${days.join(' and ')}, and it is nowhere`)
   const texts = words.map((w) => w.text), out = design.only ? [] : unsaid(texts, design)
   const say = [spellingTold(texts, design, kept, spelt), out.length ? `I left out “${short(out[0].said, 120)}”. How should it read for the people who see this?` : ''].filter(Boolean).join(' ')
   const look = wrong.length && wrong.every((one) => doubts.has(one)) ? [...new Set(wrong.map((one) => doubts.get(one)))] : null
-  return { words: withKinds(oneHeadline(words), design), wrong: [...new Set(wrong)], look, soft, left: [...days, ...names, ...notices].slice(0, 5), say }
+  return { words: withKinds(oneHeadline(words), design), wrong: [...new Set(wrong)], look, soft, left: [...new Set([...missed, ...days, ...facts, ...names, ...notices])].slice(0, 5), say }
 }
+// ("it says 45, which they never gave", a web address, a weekday: what no second answer may bring)
+const INVENTED = /^it says [\d, ]+, which they never gave|^it adds (?:a web address|an email address|a handle|an offer)|^it names a (?:weekday|month)|^it leaves marks from the program/
+const NOW = /\b(?:today|tonight|tomorrow|this (?:week|weekend|month)|next (?:week|weekend|month))\b/i
 const short = (text, most = 60) => String(text).replace(/\s+/g, ' ').trim().slice(0, most)
 
 /**

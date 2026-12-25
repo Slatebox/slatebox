@@ -3,7 +3,7 @@
 // after the second answer is on the design all the same, and the reply names it. No model is called.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CHECKED, DAYS_OUT, NAMED, OWN, SLIPS, TURNED, TYPED_SO } from './fixtures/design-right.mjs'
+import { CHECKED, DAYS_OUT, NAMED, NAMED_DOUBT, NOT_ON_IT, OWN, SLIPS, TURNED, TYPED_SO } from './fixtures/design-right.mjs'
 import { standIn } from './design-steps-model.mjs'
 import { designContext } from '../web/app/server/exec/design-draft.mjs'
 import { designConfig } from '../web/app/server/design/config.mjs'
@@ -41,6 +41,11 @@ test('a slip of theirs that the agent wrote right is not put back', () => {
 test('what may be a name is printed as they typed it, and the reply says so', () => {
   for (const [request, line, printed] of NAMED) { const { words, say } = read(request, [line]); assert.equal(words[0].text, printed, request); assert.match(say, /^I kept “[^”]+” as you typed it\.$/, request) }
   assert.match(read('menu: borek 5', ['Burek 5']).say, /I wrote “Burek” where you typed “borek”\./)
+  assert.equal(read('flyer cakes by bakker', ['Cakes by Baker']).say, 'I wrote “Baker” where you typed “bakker”.')
+  assert.equal(read('flyer piano with marrta, call jonh', ['Piano with Marta', 'Call John']).say, 'I kept “marrta” and “jonh” as you typed them.')
+})
+test('noon, midnight, what is free, a number and their exact words are named when they are on no line', () => {
+  for (const [request, texts, missing] of NOT_ON_IT) assert.deepEqual(read(request, texts).left, missing, request)
 })
 test('a weekday that is on no line is asked for once, and named to them if it stays away', () => {
   for (const [request, texts, days] of DAYS_OUT) {
@@ -66,10 +71,10 @@ test('a Sunday written short is one, and the sun is none', () => {
   for (const text of ['Sat and Sun', 'Sat and Sun, 9 to 4', 'sun 11-3', 'Sat & Sun', 'Sun, Jan 17', 'every sun']) assert.ok(weekdaysIn(text).has(0), text)
   for (const text of ['Fun in the sun', 'sun hats 10', 'sun and sand', 'hats for the sun, 10 colors']) assert.ok(!weekdaysIn(text).has(0), text)
 })
-test('a word that says no more than theirs is in doubt at most; an offer, a day, a name or a number is a fact', () => {
+test('a word that says no more than theirs is in doubt at most; an offer, a day, an address or a number is a fact', () => {
   const look = (request, ...texts) => read(request, texts).look
   assert.deepEqual(look('flyer: i am a notary, i come to you, 25 per signature', 'Mobile notary', '25 per signature'), ['mobile'])
-  for (const [request, ...texts] of [['flyer for guitar lessons', 'Free guitar lessons'], ['flyer for guitar lessons', 'Guitar lessons on Monday'], ['flyer for guitar lessons', 'Guitar lessons with Ana'], ['flyer for guitar lessons, 40 each', 'Guitar lessons'], ['sign: no dogs', 'Dogs'], ['menu for a cafe: latte 4.50, soup 7', 'Latte 7', 'Soup 4.50']]) {
+  for (const [request, ...texts] of [['flyer for guitar lessons', 'Free guitar lessons'], ['flyer for guitar lessons', 'Guitar lessons on Monday'], ['flyer for guitar lessons', 'Guitar lessons, 12 Main Street'], ['sign: no dogs', 'Dogs'], ['menu for a cafe: latte 4.50, soup 7', 'Latte 7', 'Soup 4.50']]) {
     const got = read(request, texts)
     assert.ok(got.wrong.length, texts.join(' / '))
     assert.equal(got.look, null, texts.join(' / '))
@@ -104,6 +109,14 @@ test('in doubt twice, the design is made and the reply names the word to look at
     assert.match(result.say, new RegExp(`I was not sure of “${word}”: take a look before you use it\\.$`))
     assert.equal(shown.at(-1).say, result.say)
   }
+  for (const [ask, texts, word] of NAMED_DOUBT) {
+    const { result, shown, turns } = await run(ask, texts)
+    assert.deepEqual([result.state, turns, shown.at(-1)?.words.map(({ text }) => text)], ['made', 2, texts], ask)
+    assert.match(result.say, new RegExp(`I was not sure of “${word}”: take a look before you use it\\.$`), ask)
+  }
+  // what is missing twice is no reason for nothing: it comes back in their words, or is named
+  const less = await run('poster "eat more pie" friday', ['Eat pie', 'Friday'])
+  assert.deepEqual([less.result.state, less.shown.at(-1).left], ['made', ['eat more pie']])
   // a line that is nobody's is left off
   const plain = await run('flyer: knit night, 7 pm, bring yarn', ['Knit night', '7 pm', 'Bring yarn', 'Rain or shine'])
   assert.equal(plain.result.state, 'made')

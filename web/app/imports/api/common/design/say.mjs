@@ -529,12 +529,15 @@ function asTyped(input, text) {
   return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, ['to', 'text', 'title'].includes(key) && typeof value === 'string' ? own(value) : value]))
 }
 /** What a sentence asks of a design. ctx is described at the top of the file. What nobody reads whole is read once more without what people say around it. */
+const LETTER_SAID = /^[^"“”]*(?<!\p{L})(?:(?:with|without|has|have|needs?|takes?|spelled|starts with|ends (?:in|with)|no|not|just) (?:an? |the |one |two |only )?(?:letter )?(?:capital )?[b-z](?:['’]?s)?|(?:one|two|double) [b-z](?:['’]?s)?)(?=\s*(?:$|[,.!?;)]|not |at the end|in it))/iu
 export function readAsk(typed_, given = {}) {
   // ("omg its 7 not 5": the 7 alone; where it begins is not certain, the agent reads the whole sentence)
   const page = pageOfCtx(own(given)), one = thisNotThat(typed_, page)
   if (one?.agent) return null
   const found = readWhole(one?.as ?? typed_, given), prints = found && [found.input?.to, found.input?.text, ...(found.input?.told?.choices ?? [])].filter((words) => typeof words === 'string')
   if (prints?.length && page && prints.some((words) => talked(typed_, words, page))) return null
+  // ("Kristin with an i", "Sara, no h": a letter named to say how a word is spelled is never printed)
+  if (prints?.some((words) => LETTER_SAID.test(words))) return null
   if (found && page && /\snot\s|\b(?:instead of|rather than)\s/i.test(typed_) && leftOver(typed_, page, found)) return null
   const { from, to, whole, facts } = found?.input ?? {}
   // ("its 20" is no hour, of a page that says "5 pm")

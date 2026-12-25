@@ -40,13 +40,15 @@ Only English is put right. Times ("5pm", "6 PM") are written one way over the pa
 
 The check uses the same list. A word counts as said when it is theirs, theirs put right, or the same day, month, number or short form
 written another way ("Jan", "January"; "we're", "we are"), or one of theirs with another ending ("Babysitting" for "babysits"), but not
-where the ending is the fact ("closed", "Mondays", "a free drink"). A name one letter off ("Nora" for "Norah") is set back to theirs when
-it stands beside the same word, and is refused otherwise. Before a word goes on a list there, add an example that must not change to
+where the ending is the fact ("closed", "Mondays", "a free drink"). A word one letter off that can be a
+name ("Marta" for "marrta") is set back to theirs and named in the reply; an ordinary word the agent put right ("stopped" for "stoped")
+stays right. Before a word goes on a list there, add an example that must not change to
 `scripts/design-spelling.test.mjs` or `scripts/fixtures/design-right.mjs`.
 
-An answer is refused for good only when a fact is missing or invented: a number, a day, an offer, a name, a dropped "no", prices the wrong
-way round. When all that is left after the second answer is a doubt ("Mobile notary" for "i come to you"), the design is made, and the
-reply names the word: "I was not sure of “mobile”: take a look before you use it."
+The first answer is sent back for anything that is not theirs or is missing. The second answer ends with nothing only when it brings
+something people act on that nobody gave (a number, a price, a date, a time, an address, a web address), or two prices the wrong way
+round. Everything else makes the design, and the reply names it: "I was not sure of “mobile”: take a look before you use it", and "Not on
+it: noon" for what they gave that is on no line.
 
 ### A line speaks to its reader: the model writes, code checks
 

@@ -43,8 +43,11 @@ test('"change it to blue" is a color and "to bold" a style: letters inside words
 test('words for words change whole words only', async () => {
   const w = world({ nodes: invitation({ first: true }) })
   assert.equal(await w.ask('change turd to Sunday'), null)
-  assert.match((await w.ask('change Saturday to Sunday')).reply, /“Saturday” is “Sunday” now/)
-  assert.match(w.by('inv-date').text, /^Sunday, June 12/)
+  // (a weekday and a date that do not agree are never printed together: the agent hears what the calendar says)
+  assert.deepEqual(await w.ask('change Saturday to Sunday'), { send: 'change Saturday to Sunday (June 12, 2027 is a Saturday)' })
+  assert.match(w.by('inv-date').text, /^Saturday, June 12/)
+  assert.match((await w.ask('change Saturday to Sat')).reply, /“Saturday” is “Sat” now/)
+  assert.match(w.by('inv-date').text, /^Sat, June 12/)
 })
 
 test('a time goes to what it is the time of, or is asked about', async () => {

@@ -117,13 +117,14 @@ export function unsaid(page, design) {
 
 const NAMED = /(^|[.!?,;\n]\s*)(?:(?:her|his|its|my|our|their)(?:\s+(?!name)\p{L}+(?:'s)?)?\s+names?\s+(?:is|are)|(?:the|our|my)\s+\p{L}+\s+is\s+called|(?:it|she|he)(?:'s|\s+is)\s+called)\s+(?=\p{L})/giu
 // ... and who it is about is on the page: "There's a dog. His name is Monday" is said to the reader
+const HE_IS = /(?<!\p{L})s?he(?:'s| is| has)(?!\p{L})/iu
 const ABOUT = /(?<!\p{L})(?:dogs?|cats?|pupp(?:y|ies)|pups?|kittens?|bird|parrot|horse|pony|rabbit|bunny|pet)(?!\p{L})/iu
 /** What tells us a name is only that name for a reader. A name that is on another piece already is not said twice. */
 export function toReader(texts, design) {
   const exact = (text) => design.quoted?.some((words) => fold(text).includes(fold(words)))
   return texts.map((text, i) => {
     NAMED.lastIndex = 0
-    if (!NAMED.test(text) || exact(text) || (/(?<!\p{L})(?:his|her|its|their) name/iu.test(text) && texts.some((other, j) => j !== i && ABOUT.test(other)))) return text
+    if (!NAMED.test(text) || exact(text) || (/(?<!\p{L})(?:his|her|its|their) name/iu.test(text) && texts.some((other, j) => j !== i && (ABOUT.test(other) || HE_IS.test(other))))) return text
     NAMED.lastIndex = 0
     return text.split(/(?<=[.!?\n])\s+/).map((sentence) => {
       NAMED.lastIndex = 0

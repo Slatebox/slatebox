@@ -40,7 +40,7 @@ for (const [which, rows] of Object.entries(NOT_THAT)) {
 }
 // what a rule does by itself, it does whole: a part of X is worse than no answer
 test('every word of X is on the page when a rule changed it', () => {
-  const small = new Set('at on in for the a an of to from is be will said actually really just now like and o p m am pm oclock sharp has my her st nd rd th til supposed gonna gotta spelled night'.split(' ')), missing = []
+  const small = new Set('at on in for the a an of to from is be will said actually really just now like and o p m am pm oclock sharp has my her st nd rd th til supposed gonna gotta spelled called night'.split(' ')), missing = []
   const tokens = (text) => text.toLowerCase().replace(/[’']/g, '').match(/[\p{L}]+|\d+/gu) ?? []
   for (const rows of Object.values(NOT_THAT)) for (const [said, , effect] of rows) {
     const first = said.split(/,? (?:and |but )?(?:not|instead of|rather than) /i)[0], x = /.*(?<!\p{L})(?:it['’]?s|that['’]?s|is|are)\s+(.+)$/iu.exec(first)?.[1]

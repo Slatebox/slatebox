@@ -13,11 +13,11 @@ const words = (nodes) => optionsOf(nodes).map((o) => String(o.text ?? '').replac
 const paper = (nodes) => optionsOf(nodes)[0]?.backgroundColor
 /** Three invitations beside each other, the second one marked, and nothing on the slate. */
 async function waiting({ finish = false, mark = 'n2' } = {}) {
-  const server = kitchen('gloria', { finish }), w = world({ server, nodes: [], host: { pageInView: () => null, now: () => NOW, made: () => null } })
+  const server = kitchen('gloria', { finish }), sent = [], w = world({ server, nodes: [], host: { pageInView: () => null, now: () => NOW, made: () => null, agent: (words) => sent.push(words) } })
   await w.talk.take({ run: true, id: 'run1', title: 'invitation' }, { turn: 't0', message: 'an invitation for moms birthday' })
   await until(() => w.state().choice?.phase === 'choose')
   if (mark) w.talk.mark(mark)
-  return { ...w, server, state: w.state, nodes: w.nodes, shown: () => w.state().choice.items.map(({ nodes }) => nodes) }
+  return { ...w, sent, server, state: w.state, nodes: w.nodes, shown: () => w.state().choice.items.map(({ nodes }) => nodes) }
 }
 const TAKE = ['you choose', 'you choose the rest', 'u pick', 'whatever you like', 'whichever you think is best', 'the best one', 'surprise me', 'up to you', 'i cant decide', 'any of them', 'dont care', 'looks good', 'love it', 'yes', 'yes please', 'ok great', 'that works', 'go ahead', 'perfect!', 'keep it', 'use it']
 
@@ -61,6 +61,29 @@ test('what is said of them is seen on them at once, on all of them for a fact an
     assert.equal(paper(w.nodes()), second)
     w.talk.close()
   }
+})
+test('what no rule reads is kept, and sent to the agent once the one they choose is on the slate', async () => {
+  for (const finish of [false, true]) {
+    const w = await waiting({ finish }), before = structuredClone(w.shown())
+    for (const said of ['make it feel more like the seventies', 'its 4 until about 8 not 5', 'the kids should be able to read it']) assert.equal((await w.ask(said)).reply, 'I will do that on the one you choose. Which one?', said)
+    assert.deepEqual([w.shown(), w.sent], [before, []], 'nothing changed yet, and nothing was sent')
+    assert.equal((await w.ask('undo')).reply, '“the kids should be able to read it” is off again. Which one?')
+    assert.equal((await w.ask('its at 6 not 5')).reply, '5 pm is 6 pm now. All three have it. Which one?')
+    const out = await w.ask('the first one')
+    await until(() => w.sent.length)
+    assert.deepEqual(w.sent, ['make it feel more like the seventies. its 4 until about 8 not 5.'])
+    assert.match(finish ? w.said.t6 ?? '' : out.reply, /Done, and on your slate\. 5 pm is 6 pm now\. Next: “make it feel more like the seventies” and “its 4 until about 8 not 5”\.$/)
+    assert.ok(words(w.nodes()).includes('at 6 pm'))
+    w.talk.close()
+  }
+})
+test('one sentence is sent as it was typed, with the calendar where a day and a date do not agree; a word about them is no request', async () => {
+  const w = await waiting()
+  for (const said of ['hmm nice', 'they are lovely']) assert.equal((await w.ask(said)).reply, 'Which one?', said)
+  await w.ask('change saturday to sunday')
+  await w.ask('you choose')
+  assert.deepEqual(w.sent, ['change saturday to sunday (January 30, 2027 is a Saturday)'])
+  w.talk.close()
 })
 test('taken back one by one, they stand as they came', async () => {
   const w = await waiting(), before = structuredClone(w.shown())
