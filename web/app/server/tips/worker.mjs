@@ -1,5 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { CARDS, OUTCOMES, DAY, HOUR, LIMIT, RUN, WINDOW, destination, pick, report } from './series.mjs'
+import { visualFamily } from './visuals.mjs'
 import { mixFor, reviewTrials, combinations } from './mix.mjs'
 import { reminderDetails, resumePath } from './course-reminder.mjs'
 import { renderReminder, renderTip } from './mail.mjs'
@@ -84,9 +85,14 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     const itemId = candidate?.itemId
     const course = reminderDetails(itemId)
     const signals = course ? null : await state(row._id)
-    const next = course ? { key:'resumeCourse', itemId } : pick(row, signals, now, policy().weights)
-    const mix = !course && next && mixFor(next.key, signals, row.history, policy(), draw(), draw(), draw())
-    if (!course && !mix) return rows.updateOne(filter, { $set: { due: now + 3 * HOUR } })
+    let mix
+    const rules = policy()
+    const next = course ? { key:'resumeCourse', itemId } : pick(row, signals, now, rules.weights, item => {
+      if (!available(item.key)) return false
+      mix = mixFor(item.key, signals, row.history, rules, draw(), draw(), draw())
+      return mix && mix.ids.every(available)
+    })
+    if (!next) return rows.updateOne(filter, { $set: { due: now + 3 * HOUR } })
     const slot = row.history.length
     const control = row.arm === 'control'
     const h = { ...next, ...(mix && { mix }), at: now, status: control ? 'withheld' : 'pending', ...(!control && { link: token(), metric: token(), mailId: randomBytes(16).toString('hex') }) }
@@ -116,7 +122,8 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
       if (!live()) return defer()
       const targetMissing = h.slate && !await owned(row._id, h.slate)
       current = await account(row._id)
-      if (targetMissing || (mix && !mix.ids.every(available)) || !current || current.unverified || current.identity !== row.identity) {
+      if (mix && !mix.ids.every(available)) return defer()
+      if (targetMissing || !current || current.unverified || current.identity !== row.identity) {
         await finish('cancelled')
         return stop(claimId, 'ineligible')
       }
@@ -129,7 +136,7 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
       }
       if (!await rows.findOne(ready, { projection: { _id: 1 } }) || clock() >= row.start + RUN)
         return finish('cancelled')
-      if (!live()) return defer()
+      if (!live() || (mix && !mix.ids.every(available))) return defer()
     } catch (error) {
       await defer()
       throw error
@@ -137,7 +144,7 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     let status = 'accepted'
     try {
       const info = { link: h.link, metric: h.metric, remove: codes.make(row.remove, row.identity), address: typeof address === 'function' ? address() : address }
-      const mail = course ? renderReminder({ ...info, course, done:latest.done }) : renderTip({ ...info, key:h.key, ids:mix.ids })
+      const mail = course ? renderReminder({ ...info, course, done:latest.done }) : renderTip({ ...info, key:h.key, ids:mix.ids, ownedSlate:!!h.slate })
       await send(current.to, { messageId: '<' + h.mailId + '@slatebox.com>', ...mail })
     } catch {
       status = 'failed'
@@ -162,7 +169,9 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     const row = await rows.findOne({ _id: id, 'history.link': link })
     const h = row?.history.find(item => item.link === link)
     if (!h || !available(h.key) || h.status !== 'accepted' || clock() - h.at >= 30 * DAY) return null
-    const path = h.key === 'resumeCourse' ? resumePath(h.itemId) : destination(h.key, h.slate ? await owned(id, h.slate) : null)
+    const shareId = h.slate ? await owned(id, h.slate) : null
+    if (h.slate && !shareId) return null
+    const path = h.key === 'resumeCourse' ? resumePath(h.itemId) : destination(h.key, shareId)
     if (path && record && !row.stopped && !h.returnAt) {
       await rows.updateOne({ _id: id, ...active, history: { $elemMatch: { link, returnAt: { $exists: false } } } },
         { $set: { 'history.$.returnAt': clock() } })
@@ -198,19 +207,27 @@ export function makeTips({ rows, unfinished = async () => null, firstTipAfter = 
     const field = OUTCOMES[goal]
     if (!field) return
     const set = {}
-    if (!row[field] && now < row.history[0].at + WINDOW) set[field] = now
+    if (!row[field] && now >= row.history[0].at && now < row.history[0].at + WINDOW) set[field] = now
+    const family = goal === '3D' ? 'depth' : goal === 'Design' ? 'studio' : null
+    if (family) {
+      const slot = row.history.findIndex(item => item.mix?.ids?.some(k => visualFamily(k) === family))
+      const exposure = row.history[slot]
+      if (exposure && !exposure[field] && now >= exposure.at && now < exposure.at + WINDOW)
+        set[`history.${slot}.${field}`] = now
+    }
     const reached = item => CARDS[item.key]?.goal === goal && now >= item.at && now < item.at + WINDOW &&
-      (!['Deck','Edit'].includes(goal) || !item.slate || slate === item.slate)
+      (!['Deck','Edit','3D'].includes(goal) || !item.slate || slate === item.slate)
     if (!row.firstGoalAt && reached(row.history[0])) set.firstGoalAt = now
     if (!h.goalAt && reached(h)) set[`history.${row.history.length - 1}.goalAt`] = now
-    if (Object.keys(set).length) await rows.updateOne({ _id: id }, { $min: set })
+    if (Object.keys(set).length) await rows.updateOne({ _id: id, ...active, start:row.start,
+      [`history.${row.history.length - 1}.at`]:h.at }, { $min: set })
   }
 
   async function records(weeks) {
     const now = clock()
     return rows.find({ start: { $gte: now - Math.min(weeks * 7, 90) * DAY } },
         { projection: { _id: 0, arm: 1, source: 1, basis: 1, regionPending: 1, start:1, reason: 1, stopped: 1, firstGoalAt: 1, deckAt: 1, editAt: 1, shareAt: 1, courseAt: 1, graphicAt: 1,
-          'history.mix': 1, 'history.key': 1, 'history.status': 1, 'history.at': 1, 'history.openAt': 1, 'history.clickAt': 1, 'history.returnAt': 1, 'history.goalAt': 1 } }).toArray()
+          'history.firstClick':1, 'history.spatialAt':1, 'history.designAt':1, 'history.mix': 1, 'history.key': 1, 'history.status': 1, 'history.at': 1, 'history.openAt': 1, 'history.clickAt': 1, 'history.returnAt': 1, 'history.goalAt': 1 } }).toArray()
   }
 
   return {

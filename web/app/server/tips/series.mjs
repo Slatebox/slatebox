@@ -1,7 +1,8 @@
+import { eligibleVisual, productOn, visualFamily, spatialStart, visualPaths } from './visuals.mjs'
 import { firstFor, preferences } from './interests.mjs'
 import { FEATURES } from './features.mjs'
 // Shared by the preview and the sender. No user content goes to the email renderer.
-// Studio and depth are editorial previews only. They deliberately have no destination or rule.
+// Each visual feature follows its product switch. The worker checks media again before dispatch.
 export const DAY = 86400000
 export const HOUR = DAY / 24
 export const WINDOW = 7 * DAY
@@ -25,8 +26,11 @@ export const CARDS = {
     'Ask your agent for a short lesson. Try the question as a learner and adjust the explanation.','Start a course','/courses/new','Course draft'),
   account: intro('First agent workflow','Bring your agent onto the canvas','Give your agent a place to work.',
     'Choose a tool, ask for a first draft and make one change on the slate yourself.','Explore integrations','/integrations'),
-  library: intro('First security review','Try a security review with an agent','Start with a practice scenario.',
-    'Use a public example to start the conversation. Mark an open question and ask your agent for a follow-up.','Explore the Library','/library'),
+  library: {
+    ...intro('First security review','Try a security review with an agent','Start with a practice scenario.',
+      'Use a public example to start the conversation. Mark an open question and ask your agent for a follow-up.','Explore the Library','/library'),
+    trigger:'An interest in audit prep, security or a tabletop exercise',
+  },
 
   start: {
     label: 'First presentation', trigger: 'No usable slate when the first tip is due', goal: 'Deck',
@@ -70,21 +74,25 @@ export const CARDS = {
     line: 'Start with a question your team keeps asking. Work with your agent to turn the answer into a graphic people can use.',
     cta: 'Make an infographic',
   },
-  studio: {
-    label: 'Design Studio', trigger: 'After a presentation or a design export', goal: 'Design',
-    subject: 'A poster, from idea to print',
-    title: 'Make the announcement.',
-    line: 'Explore a design with your agent, from the first sketch to the final format.',
-    cta: 'Try Design Studio', preview: true,
-  },
   depth: {
-    label: '3D', trigger: 'After presenting a 2D diagram', goal: '3D',
-    subject: 'A different way to read your map',
-    title: 'Look behind the diagram.',
-    line: 'Explore a slate with your agent from three different angles.',
-    cta: 'Try it in 3D', preview: true,
+    label:'Make a slate in 3D', trigger:'Wants to model in 3D, explore a diagram or present an idea. No saved 3D work yet.', goal:'3D',
+    subject:'What would your idea look like in 3D?',
+    title:'Walk around your idea.',
+    line:'Can everyone see the stage? Ask your agent for a seating plan, then turn it in 3D to check the view from the back row.',
+    ownedLine:'Open a slate you’ve already made. Ask your agent to raise the part you want people to notice, then turn the view to see how the pieces fit.',
+    cta:'Try a 3D plan', get preview() { return !productOn('depth') },
+  },
+  studio: {
+    label:'Design Studio', trigger:'Wants to design a poster or has worked with graphics or slides. No design page yet.', goal:'Design',
+    subject:'Make a poster people can read across the room',
+    title:'Start with two words.',
+    line:'Imagine a garden party after dark. What would make someone stop and look? Try a headline with your agent, then make sure the details work on paper and on a phone.',
+    cta:'Choose a poster', get preview() { return !productOn('studio') },
   },
 }
+
+export const primaryAction = (key, owned) =>
+  key === 'depth' && owned ? 'Open my slate in 3D' : campaignCards[key]?.cta
 
 export function allowedAccount(user, staff = false) {
   return user?.emails?.[0]?.verified === true && canRequestTips(user, staff)
@@ -100,13 +108,18 @@ export function canRequestTips(user, staff = false) {
 }
 
 // Evaluate at dispatch, never pre-schedule a fixed list of emails. One experiment arm per account.
-export function pick(row, state, now, weights = {}) {
+export function pick(row, state, now, weights = {}, usable = () => true) {
   const age = now - row.start
   const history = row.history
   if (row.stopped || age < HOUR || age >= RUN || history.length >= LIMIT ||
     (history.length && now - history.at(-1).at < 2 * DAY)) return null
-  const eligible = (key) => !CARDS[key].preview && !history.some(h => h.key === key)
-  if (state.unopened && eligible('edit')) return { key: 'edit', slate: state.unopened }
+  const used = new Set(history.flatMap(h=>h.mix?.ids || [h.key]))
+  const eligible = key => !CARDS[key].preview && !used.has(key) &&
+    (!visualFamily(key) || (eligibleVisual(key,state) && ![...used].some(id=>visualFamily(id)===key)))
+  if (state.unopened && eligible('edit')) {
+    const handoff = { key: 'edit', slate: state.unopened }
+    return usable(handoff) ? handoff : null
+  }
   // Compare only usable offers. Direct interest beats inferred interest and the
   // unopened agent handoff above is always first. Ranking cannot bypass readiness.
   const choices = []
@@ -119,19 +132,47 @@ export function pick(row, state, now, weights = {}) {
   const graphic = state.canMakeGraphic
   if (course && (state.courseInterest || primary === 'course')) offer('course', primary === 'course' ? interestBoost(state.courseInterest) : 150, course)
   if (graphic && (state.graphicInterest || primary === 'graphic')) offer('infographic', primary === 'graphic' ? interestBoost(state.graphicInterest) : 150)
+  // Preserve a stated task and unfinished work. In exploration, lead with something the
+  // person can actually try. A second idea requires a signal, never just another timer.
+  const exploring = !primary && !state.courseInterest && !state.graphicInterest
+  const visual = ['present','graphic'].includes(primary)
+  const spatial = ['diagram','map','present'].includes(primary)
+  const hasWork = state.slate && (state.edited || state.opened || state.shared || state.presented)
+  if (!history.length && state.slate && firstFor[primary] === 'library') offer('library',interestBoost(state.security))
+  if (primary === 'depth') offer('depth',260,state.slate)
+  if (primary === 'studio') offer('studio',260)
+  if (!history.length && !state.slate && exploring) offer('depth',0)
+  if ((hasWork && (spatial || (exploring && (state.presented || state.deckInterest)))) ||
+      (exploring && state.slate && age >= 2 * DAY)) {
+    offer('depth', primary === 'present' && state.presented ? interestBoost(true) : spatial ? 65 : 10, state.slate)
+  }
+  if (primary !== 'studio' && ((visual && hasWork) || (primary === 'graphic' && !history.length) ||
+      state.graphicInterest || (exploring && state.presented) || state.madeGraphic)) {
+    const boost = primary === 'graphic' && !declared && !state.graphicInterest ? interestBoost(state.madeGraphic) :
+      state.graphicInterest && !graphic ? 150 : primary === 'present' ? 15 : 0
+    offer('studio',boost)
+  }
   if (!state.slate) {
     const key = firstFor[primary] || 'start'
-    if (!history.length) offer(key === 'quiz' && !state.canStartCourse ? 'map' : key, 0)
+    if (!history.length) offer(key === 'quiz' && !state.canStartCourse ? 'map' : key,
+      declared && firstFor[primary] ? 260 : primary === 'present' ? 200 : 0)
   } else {
     if (state.edited && !state.shared && age >= DAY) offer('together', ['workshop','tabletop'].includes(primary) ? 80 : 10, state.slate)
     if (course && primary !== 'course' && !state.courseInterest && (state.shared || state.presented) && age >= 3 * DAY) offer('course', 0, course)
     if (graphic && primary !== 'graphic' && !state.graphicInterest && state.edited && age >= 5 * DAY) offer('infographic', 0)
-    if ((state.shared || state.opened) && !state.presented && age >= 3 * DAY) offer('present', primary === 'present' ? 80 : 0, state.slate)
+    if (!state.presented && (primary === 'present' && hasWork || (state.shared || state.opened) && age >= 3 * DAY))
+      offer('present', primary === 'present' ? interestBoost(state.deckInterest) : 0, state.slate)
   }
-  return choices.sort((a,b)=>b.score-a.score)[0]?.item || null
+  return choices.sort((a,b)=>b.score-a.score).find(choice=>usable(choice.item))?.item || null
 }
 
 export function destination(key, shareId) {
+  if (key === 'studio') return productOn(key) ? visualPaths.studio : null
+  if (key === 'depth') {
+    if (!productOn(key)) return null
+    if (shareId == null) return spatialStart
+    return /^[a-zA-Z0-9_-]{1,80}$/.test(shareId) ? '/canvas/'+shareId+'?view=3d' : null
+  }
   if (Object.hasOwn(CARDS,key) && CARDS[key].path) return CARDS[key].path
   if (key === 'start') return '/new?empty=1&goal=presentation'
   if (key === 'infographic') return '/new?say=Make%20an%20infographic%20about%20'
@@ -142,7 +183,7 @@ export function destination(key, shareId) {
 
 // Keep the same observation window and denominator in each arm. Only completed work
 // reaches these counters, never a learner enrollment or a click on a builder.
-export const OUTCOMES = Object.freeze({ Deck: 'deckAt', Edit: 'editAt', Share: 'shareAt', 'Course draft': 'courseAt', Infographic: 'graphicAt' })
+export const OUTCOMES = Object.freeze({ Deck: 'deckAt', Edit: 'editAt', Share: 'shareAt', 'Course draft': 'courseAt', Infographic: 'graphicAt', '3D':'spatialAt', Design:'designAt' })
 
 export function featureInterest(steps = {}) {
   const opened = type => ['wide','phone'].some(screen => steps['library-open:' + screen + '-' + type])
@@ -174,7 +215,16 @@ export function report(rows, now, live) {
   const groups = { mail: group(), control: group() }
   const outcomes = () => ({ eligible:0, mature:0, completed:0 })
   const reminders = { mail:outcomes(), control:outcomes() }
+  const audience = { confirmed:0, waiting:0, stopped:0, ended:0 }
+  const features = new Map()
+  const adoption = ['depth','studio'].map(key=>({
+    key, label:key === 'depth' ? 'Saved 3D work' : 'Created a design page',
+    mail:outcomes(), control:outcomes(),
+  }))
   for (const r of rows) {
+    const stage = r.stopped ? 'stopped' : now >= r.start + RUN || r.history.length >= LIMIT ? 'ended' :
+      r.basis === 'explicit' && !r.regionPending ? 'confirmed' : 'waiting'
+    audience[stage]++
     if (r.basis === 'default') totals.defaults++
     else if (r.source === 'signup') totals.signupOptIns++
     if (r.basis === 'default' && !r.stopped && now < r.start + RUN) totals.held++
@@ -202,6 +252,19 @@ export function report(rows, now, live) {
           cohort.completed++
       }
     }
+    // First opportunity for a family, including a supporting demo. Compare the same
+    // seven days in both arms, regardless of clicks, provider acceptance or later tips.
+    for (const family of adoption) {
+      const h = r.history.find(item => item.mix?.ids?.some(id => visualFamily(id) === family.key))
+      if (!h) continue
+      const stats = family[r.arm]
+      stats.eligible++
+      const when = h[family.key === 'depth' ? 'spatialAt' : 'designAt']
+      if (now >= h.at + WINDOW) {
+        stats.mature++
+        if (when >= h.at && when < h.at + WINDOW) stats.completed++
+      }
+    }
     if (r.arm === 'control') continue
     for (const h of r.history) {
       const c = cards.find(item => item.key === h.key)
@@ -211,7 +274,16 @@ export function report(rows, now, live) {
       totals.accepted++
       c.accepted++
       if (h.openAt >= h.at && h.openAt < h.at + WINDOW) { totals.opens++; c.opens++ }
-      if (h.clickAt >= h.at && h.clickAt < h.at + WINDOW) { totals.clicks++; c.clicks++ }
+      const clicked = h.clickAt >= h.at && h.clickAt < h.at + WINDOW
+      if (clicked) { totals.clicks++; c.clicks++ }
+      for (const [index, id] of (h.mix?.ids || []).entries()) {
+        if (!Object.hasOwn(FEATURES,id)) continue
+        if (!features.has(id)) features.set(id, {id, label:FEATURES[id].label, shown:0, first:0, demo:0})
+        const f = features.get(id)
+        f.shown++
+        if (clicked && h.firstClick === 'card'+index) f.first++
+        if (clicked && h.firstClick === 'demo'+index) f.demo++
+      }
       if (h.returnAt && h.returnAt < h.at + WINDOW) { totals.returns++; c.returns++ }
       if (now - h.at >= WINDOW) {
         totals.mature++
@@ -220,5 +292,5 @@ export function report(rows, now, live) {
       }
     }
   }
-  return { ...totals, cards, groups, reminders }
+  return { ...totals, cards, groups, reminders, audience, adoption, features:[...features.values()] }
 }

@@ -2,7 +2,7 @@
 // (server/growth/funnel-core.mjs growthSummary, read by admin.growth for administrators only). Each
 // step is counted once per account, in the week it happened, under the source that first brought
 // that browser. Counts only: no people, no addresses.
-import { MetricSwitch, Ranking, Timeline } from './AdminCharts'
+import { Breakdown, MetricSwitch, Ranking, Timeline } from './AdminCharts'
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
@@ -185,6 +185,37 @@ function TipSeries({ report, weeks }) {
   return <Section title={report.live ? 'Personalized email tips' : 'Personalized email tips · Paused'}
     detail={`Last ${Math.min(weeks * 7, 90)} days · ${num(report.enrolled)} enrolled · ${num(report.defaults)} default (including ${num(report.held)} awaiting permission) · ${num(report.enrolled - (report.defaults || 0))} explicit opt-ins (${num(report.signupOptIns)} at signup) · ${num(report.accepted)} accepted by mail server · ${num(report.pending)} unconfirmed · ${num(report.failed)} send errors · ${num(report.stopped)} unsubscribed`}>
     <Button href="/admin/email" variant="outlined" size="small" sx={{ mb: 2 }}>Email history and campaign settings</Button>
+    {report.audience && <Box sx={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 320px),1fr))',gap:3,my:2}}>
+      <Breakdown title="Enrollment status" note="Confirmed includes the comparison group. Delivery also requires a verified address." rows={[
+        {label:'Confirmed', value:report.audience.confirmed},
+        {label:'Awaiting permission', value:report.audience.waiting},
+        {label:'Series ended', value:report.audience.ended},
+        {label:'Stopped', value:report.audience.stopped},
+      ]} />
+      <Ranking title="Which demos get the first click?" rows={report.features || []}
+        note="Choose a first click target or see how often each demo was included. Main buttons and the integration directory are excluded from clicks."
+        metrics={[['first','Feature'],['demo','Demo'],['shown','Included']]}
+        empty="No activity for this measure yet." />
+    </Box>}
+    {report.adoption?.some(f=>f.mail.eligible || f.control.eligible) && <>
+      <Typography component="h3" variant="h6">From demo to saved work</Typography>
+      <Box sx={{ overflowX:'auto' }}>
+        <Box component="table" sx={{...tableSx,minWidth:0,'& tr > :is(th,td)':{whiteSpace:'normal',px:{xs:.3,sm:1}}}} aria-label="3D and design adoption by group">
+          <thead><tr><th>Group</th><th>Eligible</th><th>Full week</th><th>Saved</th><th>Rate</th></tr></thead>
+          {report.adoption.filter(f=>f.mail.eligible || f.control.eligible).map(f=>
+            <tbody key={f.key}>
+              <tr><th colSpan={5} scope="rowgroup">{f.label}</th></tr>
+              {[['Email',f.mail],['No email',f.control]].map(([label,arm])=>
+                <tr key={label}><th scope="row">{label}</th><td>{num(arm.eligible)}</td>
+                  <td>{num(arm.mature)}</td><td>{num(arm.completed)}</td><td>{percent(arm.completed,arm.mature)}</td></tr>)}
+            </tbody>)}
+        </Box>
+      </Box>
+      <Typography variant="body2" color="text.secondary" sx={{my:1.5}}>
+        Each group has seven days from the first time a demo qualifies. A new design page, a saved 3D change or a new 3D presentation step counts once per owner, including work done with an agent. Views alone don’t count. Later tips may also contribute.
+        {report.adoption.some(f=>(f.mail.eligible || f.control.eligible) && Math.min(f.mail.mature,f.control.mature)<30) && ' Too few accounts to draw conclusions yet.'}
+      </Typography>
+    </>}
     <Box component="table" sx={tableSx} aria-label="Seven day email experiment">
       <thead><tr><th>First eligible tip</th><th>Accounts</th><th>Full 7 days</th><th>Edited</th><th>Shared</th><th>Decks</th><th>Course drafts</th><th>Infographics</th></tr></thead>
       <tbody>
@@ -219,7 +250,7 @@ function TipSeries({ report, weeks }) {
     <Box component="table" sx={tableSx} aria-label="Email outcomes by tip">
       <thead><tr><th>Tip</th><th>Accepted</th><th>Est. opens</th><th>Clicks</th><th>Returns</th><th>Goal</th><th>Full 7 days</th><th>Reached goal</th></tr></thead>
       <tbody>{cards.map(c => <tr key={c.key}><th scope="row">{c.label}</th>
-        {c.preview ? <td colSpan={7}>Preview only</td> : <>
+        {c.preview && !c.accepted && !c.failed ? <td colSpan={7}>Preview only</td> : <>
           <td>{num(c.accepted)}</td><td>{num(c.opens)}</td><td>{num(c.clicks)}</td><td>{num(c.returns)}</td><td>{c.goal}</td><td>{num(c.mature)}</td>
           <td>{num(c.goals)} · {percent(c.goals, c.mature)}</td></>}
       </tr>)}</tbody>

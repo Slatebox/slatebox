@@ -54,7 +54,8 @@ function Message({ message, close, filter }) {
   // No network access except to the two Slatebox static image directories. No same-origin,
   // forms, scripts, popups or navigation permissions, even for a future template.
   const policy = "default-src 'none'; style-src 'unsafe-inline'; img-src https://app.slatebox.com/tips/ https://app.slatebox.com/brand/; base-uri 'none'; form-action 'none'"
-  const source = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + (message.html || '')
+  const previewPolicy = !message.id && message.privateStudio === true ? policy.replace('img-src ', 'img-src data: ') : policy
+  const source = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + previewPolicy + '">' + (message.html || '')
   return <Dialog open onClose={close} fullWidth maxWidth="md" aria-labelledby="outbound-subject">
     <DialogTitle id="outbound-subject" sx={{ overflowWrap: 'anywhere' }}>{message.subject || 'No subject'}</DialogTitle>
     <DialogContent>
@@ -138,14 +139,17 @@ function Campaign({ preview }) {
       {data.changedAt && <Typography variant="caption">Last changed {date(data.changedAt)}</Typography>}
     </Box>
     <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))' }}>
+      <Typography variant="body2" color="text.secondary" sx={{gridColumn:'1 / -1'}}>
+        These are sample emails. A course reminder or an unopened slate from an agent comes first. Then the member’s goals, saved work and previous tips determine which three demos they see. Higher priority wins between equally relevant choices.
+      </Typography>
       {data.cards.map(c => <Box key={c.key} sx={{ ...surface, mb: 0 }}>
-        <Box sx={row}><Typography fontWeight={700}>{c.label}</Typography>{c.held && <Chip size="small" label="On hold" />}</Box>
+        <Box sx={row}><Typography fontWeight={700}>{c.label}</Typography>{c.held && <Chip size="small" label={c.holdReason || "On hold"} />}</Box>
         <Typography variant="body2" sx={{ my: 1 }}>{c.trigger}</Typography>
         {c.key === 'resumeCourse' && <TextField select fullWidth size="small" label="Preview course" helperText="Preview uses sample progress. The email uses the member’s saved progress." value={course} onChange={e => setCourse(e.target.value)} sx={{ mb:1 }}>
           {data.reminderCourses.map(item => <MenuItem key={item.id} value={item.id}>{item.title}</MenuItem>)}
         </TextField>}
         <Box sx={{ ...row, justifyContent: 'space-between' }}><Typography variant="caption">Goal · {c.goal}</Typography>
-          {!c.held && <Button size="small" onClick={() => preview(c.key === 'resumeCourse' ? c.key+':'+course : c.key)}>Preview email</Button>}</Box>
+          {(!c.held || c.key === 'studio') && <Button size="small" onClick={() => preview(c.key === 'resumeCourse' ? c.key+':'+course : c.key)}>Preview email</Button>}</Box>
       </Box>)}
     </Box>
     <Dialog open={confirm} onClose={() => setConfirm(false)}><DialogTitle>Start sending personalized tips?</DialogTitle>

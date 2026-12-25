@@ -1,9 +1,9 @@
 import { FEATURES } from '../tips/features.mjs'
-import { campaignCards } from '../tips/series.mjs'
+import { campaignCards, primaryAction } from '../tips/series.mjs'
 
 function clicked(item) {
   const action = item.firstClick
-  if (action === 'main') return campaignCards[item.key]?.cta
+  if (action === 'main') return primaryAction(item.key, !!item.slate)
   if (action === 'browse') return 'Browse integrations'
   if (!/^(card|demo)[0-2]$/.test(action)) return
   const feature = FEATURES[item.mix?.ids?.[Number(action.at(-1))]]
@@ -18,7 +18,7 @@ export async function tipEngagement(tips, mail) {
   if (!messages.length) return result
   const users = await tips.find({ _id:{ $in:[...new Set(messages.map(m => m.userId))] } }, {
     projection:{ 'history.mailId':1, 'history.metric':1, 'history.at':1, 'history.key':1, 'history.mix.ids':1,
-      'history.openAt':1, 'history.clickAt':1, 'history.firstClick':1, 'history.returnAt':1, 'history.goalAt':1 },
+      'history.openAt':1, 'history.clickAt':1, 'history.firstClick':1, 'history.slate':1, 'history.returnAt':1, 'history.goalAt':1 },
   }).toArray()
   for (const m of messages) {
     const history = users.find(u => u._id === m.userId)?.history || []

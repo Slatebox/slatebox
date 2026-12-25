@@ -14,6 +14,8 @@ const interests = {
   diagram: ['diagram','architecture','github','map','imports','hosting'],
   plan: ['plan','boards','tracker','linear','pipeline','projects'],
   present: ['present','slides','export','poll','style','design'],
+  depth: ['depth','branch','space'],
+  studio: ['studio','sizes','palette'],
   graphic: ['infographic','style','design','compare','export'],
   course: ['course','quiz','library','progress','classroom','research'],
   workshop: ['workshop','poll','huddle','zoom','together','listen','followup'],

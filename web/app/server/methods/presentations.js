@@ -1,6 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 import { randomBytes } from 'node:crypto'
-import { deckSaved } from '../tips/deck.mjs'
+import { deckSaved, liftSaved } from '../tips/deck.mjs'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { canEditSlate, deckAuthorMayKeep, findSlate } from '../common/slate-access'
@@ -854,16 +854,19 @@ export async function asStored(kept) {
  */
 export async function saveDeck(id, set, since) {
   for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
-    const row = await SlatePresentations.findOneAsync({ _id: id }, { fields: { isPublished: 1, slateShareId: 1, presentationData: 1, viewpoints: 1, speakerNotes: 1, [HELD_WORDS]: 1, [SAVE_MARK]: 1 } })
+    const row = await SlatePresentations.findOneAsync({ _id: id }, { fields: { userId: 1, isPublished: 1, slateShareId: 1, presentationData: 1, viewpoints: 1, speakerNotes: 1, [HELD_WORDS]: 1, [SAVE_MARK]: 1 } })
     if (!row) return 0
-    const { [HELD_WORDS]: held, [SAVE_MARK]: mark = null, viewpoints, speakerNotes, ...rest } = row
+    const { userId, [HELD_WORDS]: held, [SAVE_MARK]: mark = null, viewpoints, speakerNotes, ...rest } = row
     if (since !== undefined && since !== mark) return null
     // (the presenter's notes go with their steps, whatever notes of the slate those show now)
     const said = set.viewpoints && !set.speakerNotes && speakerNotes?.length ? notesMoved(held?.words.viewpoints ?? viewpoints, set.viewpoints, speakerNotes) : null
     const { $set, ...more } = deckChange(rest, held, said ? { ...set, speakerNotes: said } : set, held && row.isPublished ? await hidingSlate(row.slateShareId) : null)
     // (saved or published by somebody else since it was read: what is held back is worked out again)
     const saved = await SlatePresentations.updateAsync({ _id: id, [SAVE_MARK]: mark }, { $set: { ...$set, [SAVE_MARK]: Random.id() }, ...more })
-    if (saved) return saved
+    if (saved) {
+      liftSaved(userId, row.slateShareId, viewpoints, $set?.viewpoints)
+      return saved
+    }
     await savePause(tries)
   }
   throw stillSaving()
@@ -1204,7 +1207,10 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     })
   }
 
-  if (user._id === slate.userId) deckSaved(user._id, slate._id)
+  if (user._id === slate.userId) {
+    deckSaved(user._id, slate._id)
+    if (!automatic) liftSaved(user._id, slate.shareId, latestDeck?.viewpoints, viewpoints)
+  }
 
   // Pictures that arrive after the deck was saved are kept in it.
   late.id = presentationId

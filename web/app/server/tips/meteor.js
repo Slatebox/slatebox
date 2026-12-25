@@ -20,7 +20,9 @@ import { CARDS, campaignCards, allowedAccount, canRequestTips, featureInterest }
 import { FEATURES } from './features.mjs'
 import { catalog, decorate } from './catalog.mjs'
 import { libraryPage } from '../../imports/api/common/emailLibraryRows.mjs'
-import { onDeckSaved } from './deck.mjs'
+import { productOn, STUDIO, visualState } from './visuals.mjs'
+import { artId, studioMedia } from './studio-art.mjs'
+import { onDeckSaved, onLiftSaved } from './deck.mjs'
 import { makeWelcome, renderWelcome } from './welcome.mjs'
 import { makeTips } from './worker.mjs'
 import { unsubscribeHandler } from './unsubscribe.mjs'
@@ -41,6 +43,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
   // enrollment of existing members or signups. Check the shared switch again before SMTP.
   let config = {}
   let published = new Set()
+  const media = studioMedia(library, () => on() && productOn('studio'))
   const refresh = async () => {
     const [settings, items] = await Promise.all([
       controls.findOne({ _id: 'visual-v1' }),
@@ -49,6 +52,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     ])
     config = settings || {}
     published = new Set(items.map(i=>i._id))
+    if (on() && productOn('studio') && !media.ready()) await media.load().catch(()=>null)
   }
   const live = () => Boolean(config.enabled && config.postalAddress && on() && mailReady())
   if (on()) Meteor.settings.public.personalizedTips = true
@@ -57,10 +61,17 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     reminderCourses,
     cards: Object.entries(campaignCards).map(([key, card]) => ({
       key, label: card.label, held: !!card.preview || !available(key), trigger: card.trigger, goal: card.goal,
-    })),
+      ...(key === 'studio' && !available(key) && {holdReason: productOn(key) ? 'Waiting for artwork' : 'Waiting for Studio'}),
+      priority:config.weights?.[key] ?? FEATURES[key]?.weight ?? 0,
+    })).sort((a,b)=> {
+      const featured = ['depth','studio','edit','resumeCourse']
+      const rank = card => featured.includes(card.key) ? featured.indexOf(card.key) : 4
+      return rank(a) - rank(b) || b.priority - a.priority
+    }),
   })
 
   const available = key => {
+    if (!productOn(key) || (STUDIO.includes(key) && !media.ready())) return false
     if (key === 'resumeCourse') return Meteor.settings.public?.courseCertificates === true
     if (RECIPES[key]) {
       if (RECIPES[key].group === 'Infographic' && !infographicsOn(process.env, Meteor.settings)) return false
@@ -73,7 +84,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
   async function inventory(rebuild) {
     await refresh()
     let doc = await library.findOne({ _id: 'catalog-v3' })
-    if (rebuild || doc?.schema !== 8 || Date.now() - doc.updatedAt > 86400000) {
+    if (rebuild || doc?.schema !== 9 || Date.now() - doc.updatedAt > 86400000) {
       const [{ registry }, { buildClientManifest }, tools, compliance, builtins] = await Promise.all([
         import('../actions/mount'), import('../actions/client-render.mjs'),
         Meteor.callAsync('integrations.connectables', {}).catch(() => null),
@@ -87,7 +98,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
       if (partial) return { partial, updatedAt: doc?.updatedAt, revision: config.revision || 0,
         items: decorate(doc?.items || items, config, available) }
       const unavailable = tools.cards.filter(c => c.ready === false).map(c => c.id)
-      doc = { items, schema: 8, updatedAt: Date.now() }
+      doc = { items, schema: 9, updatedAt: Date.now() }
       await library.updateOne({ _id: 'catalog-v3' }, { $set: doc }, { upsert: true })
       await controls.updateOne({ _id: 'visual-v1' }, { $set: { unavailable } }, { upsert: true })
       await refresh()
@@ -102,8 +113,8 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     const result = libraryPage(data,view)
     const held = result.items.filter(r=>r.demo && !r.asset)
     if (held.length) {
-      const assets=await library.find({_id:{$in:held.map(f=>'held-art-v1-'+f.demo)}},{projection:{still:1}}).toArray()
-      for(const item of held) item.still=assets.find(a=>a._id==='held-art-v1-'+item.demo)?.still
+      const assets=await library.find({_id:{$in:held.map(f=>artId(f.demo))}},{projection:{still:1}}).toArray()
+      for(const item of held) item.still=assets.find(a=>a._id===artId(item.demo))?.still
     }
     return result
   }
@@ -142,12 +153,14 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     codes: createUnsubscribeCodes(loadMasterKey()?.key),
     rows, live, collect: on, refresh, review, policy: () => config, address: () => config.postalAddress,
     async state(userId) {
-      const [state, boards, deck, member] = await Promise.all([
+      const [state, boards, deck, member, formats, graphic] = await Promise.all([
         io.state(userId),
         slates.find({ userId, 'nodes.0': { $exists: true }, shareId: { $type: 'string' } },
           { projection: { _id: 1, 'libraryOrigin.itemId': 1 } }).sort({ created: -1 }).limit(20).toArray(),
         SlatePresentations.rawCollection().findOne({ userId }, { projection: { _id: 1 } }),
         Meteor.users.rawCollection().findOne({ _id:userId }, {projection:{ orgId:1, 'education.verifiedAt':1 }}),
+        visualState(userId, slates, SlatePresentations.rawCollection(), available),
+        available('infographic') && slates.findOne({ userId, 'options.infographic.v': 2 }, { projection: { _id: 1 } }),
       ])
       const ids = boards.map(b => b._id)
       const agents = await agentSlateRows.find({ _id: { $in: ids }, made: { $exists: true } },
@@ -161,8 +174,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
         { ownerId: userId, status: 'active', galleryId: { $in: ['zoom','github','linear','notion','googledrive','slack','microsoft365'] } },
         { projection: { _id: 0, galleryId: 1 } }).limit(12).toArray()
       const interest = featureInterest(person?.steps)
-      const canMakeGraphic = available('infographic') &&
-        !await slates.findOne({ userId, 'options.infographic.v': 2 }, { projection: { _id: 1 } })
+      const canMakeGraphic = available('infographic') && !graphic
       const primary = preferences(person?.interests).primary
       let courseSlate = null
       let canStartCourse = false
@@ -186,7 +198,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
       const teamAdmin = team && !!await Permissions.findOneAsync(
         { userId, orgId:member.orgId, claimId:CONSTANTS.claims.admin._id }, {fields:{_id:1}})
       const openedKind = kind => ['wide','phone'].some(screen=>person?.steps?.['library-open:'+screen+'-'+kind])
-      return { ...interest, educator:!!member?.education?.verifiedAt, team, teamAdmin, invited:state?.invite,
+      return { ...interest, ...formats, madeGraphic:!!graphic, educator:!!member?.education?.verifiedAt, team, teamAdmin, invited:state?.invite,
         multiple:boards.length>1, recipeInterest:openedKind('recipe'), deckInterest:openedKind('presentation'),
         ...recipeSignals(boards.map(b=>b.libraryOrigin?.itemId)),
         interests:person?.interests, canStartCourse,
@@ -203,6 +215,11 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
 
   const invitations = signupInvitations({ people, rows, signups, account, tips, on })
   onDeckSaved((id, slate) => tips.action(id, 'Deck', slate).catch(() => {}))
+  onLiftSaved((userId,shareId) => {
+    if (!live() || !userId || !shareId) return
+    slates.findOne({ userId, shareId }, {projection:{_id:1}}).then(row=>
+      row && tips.action(userId, '3D', row._id)).catch(()=>{})
+  })
 
   Meteor.methods({
     async 'admin.mail.library'(rebuild = false, view) {
@@ -211,8 +228,10 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
     },
     async 'admin.mail.heldArt'(id) {
       await requireMailAdmin(this.userId)
-      if (typeof id!=='string' || !Object.hasOwn(FEATURES,id) || FEATURES[id].weight!==0) return null
-      const doc=await library.findOne({_id:'held-art-v1-'+id},{projection:{gif:1}})
+      if (typeof id!=='string' || !Object.hasOwn(FEATURES,id)) return null
+      if (STUDIO.includes(id)) return (await media.load())?.get(id)?.toString('base64') ?? null
+      if (FEATURES[id].weight!==0) return null
+      const doc=await library.findOne({_id:artId(id)},{projection:{gif:1}})
       return doc?.gif || null
     },
     async 'admin.mail.priority'(input,view) {
@@ -250,10 +269,21 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
           address:config.postalAddress || 'Sender address pending', preview:true })
         return { subject:mail.subject, ...snapshot(mail) }
       }
-      if (typeof key !== 'string' || !Object.hasOwn(CARDS, key) || CARDS[key].preview) return null
+      if (typeof key !== 'string' || !Object.hasOwn(CARDS, key) || (CARDS[key].preview && key !== 'studio')) return null
       await refresh()
       const mail = renderTip({ key, address: config.postalAddress || 'Sender address pending', preview: true })
-      return { subject: mail.subject, ...snapshot(mail) }
+      const view = { subject: mail.subject, ...snapshot(mail) }
+      // After the ordinary link scrub, inline only the three verified GIFs. These
+      // bytes never enter the outbox. No public image request before launch.
+      if (key === 'studio' && !available(key)) {
+        const files = await media.load()
+        if (!files) return null
+        view.privateStudio = true
+        for (const [id, bytes] of files) view.html = view.html.replace(
+          'src="https://app.slatebox.com/tips/'+FEATURES[id].asset+'"',
+          'src="data:image/gif;base64,'+bytes.toString('base64')+'"')
+      }
+      return view
     },
     async 'admin.mail.configure'(input) {
       await requireMailAdmin(this.userId)
@@ -299,6 +329,7 @@ export function installTips({ on, people, signups, agentSlateRows, signupKeysOf,
   }
 
   const handlers = WebApp.handlers || WebApp.connectHandlers
+  handlers.use('/tips', media.handler)
   handlers.use('/tips-signup', invitations.handler)
   if (on()) handlers.use('/tip-events', engagementHandler(rows))
   handlers.use('/tips-off', unsubscribeHandler(tips.unsubscribe))

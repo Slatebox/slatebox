@@ -4,6 +4,9 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { goals, roles } from '../../api/common/onboarding-interests.mjs'
+import { solidsHere } from '../../api/common/solids/flag.mjs'
+import { designHere } from '../../api/common/design/flag.mjs'
+import { tipExample } from '../../api/common/tip-example.mjs'
 import { privacySignal } from '../../api/common/privacy-signal.mjs'
 
 export function InterestFields({ value, onChange, disabled }) {
@@ -16,13 +19,33 @@ export function InterestFields({ value, onChange, disabled }) {
           sx={{font:'inherit',fontSize:16,color:'text.primary',bgcolor:'background.paper',border:1,borderColor:'divider',
             width:'100%',minWidth:0,height:44,px:1,borderRadius:1,'&:focus-visible':{outline:'2px solid',outlineColor:'primary.main'}}}>
           <option value="">Choose one (optional)</option>
-          {Object.entries(choices).map(([id,text])=><option key={id} value={id}>{text}</option>)}
+          {Object.entries(choices).filter(([id]) =>
+            id === value[key] || (id !== 'depth' || solidsHere()) && (id !== 'studio' || designHere())).map(([id,text])=><option key={id} value={id}>{text}</option>)}
         </Box>
       </Box>)}
   </Box>
 }
 
-export function ProfileInterests({ id }) {
+// Loading the illustration is an explicit local preview. It neither opts in
+// nor records an email click. Closing it stops the animation and removes the image.
+export function TipExample({ answers }) {
+  const [open,setOpen] = useState(false)
+  const [missing,setMissing] = useState(null)
+  const { label,path } = tipExample(answers,{
+    solids:solidsHere(), design:designHere(), infographics:Meteor.settings.public?.infographics?.on === true,
+  })
+  if (missing === path) return null
+  return <Box sx={{my:.5,maxWidth:420}}>
+    <Button type="button" size="small" aria-expanded={open} onClick={()=>setOpen(!open)}
+      sx={{textAlign:'left',justifyContent:'flex-start',textTransform:'none'}}>
+      {open ? 'Hide sample' : 'See a sample · '+label}
+    </Button>
+    {open && <Box component="img" src={path} key={path} alt={label} onError={()=>setMissing(path)}
+      sx={{display:'block',width:'100%',height:'auto',mt:.5,borderRadius:1.5}} />}
+  </Box>
+}
+
+export function ProfileInterests({ id, showExample }) {
   const [value,setValue] = useState(null)
   const [status,setStatus] = useState('')
   useEffect(()=>{
@@ -52,6 +75,7 @@ export function ProfileInterests({ id }) {
       <Button size="small" variant="outlined" disabled={busy} onClick={()=>save(value)}>Save preferences</Button>
       <Button size="small" disabled={busy} onClick={()=>save({})}>Clear answers</Button>
     </Box>
+    {showExample && <TipExample answers={value} />}
     <Typography role="status" variant="body2">{busy ? 'Saving…' : status}</Typography>
   </Box>
 }

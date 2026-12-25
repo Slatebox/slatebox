@@ -4,7 +4,7 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Slates } from '../imports/api/common/models'
 import { createSlateSaveCore } from './slate-save-core.mjs'
-import { growthAgentSlateMade, growthMade, growthSaved, growthStep } from './growth/meteor'
+import { growthAgentSlateMade, growthFormatMade, growthMade, growthSaved, growthStep } from './growth/meteor'
 import { isOutsideAgent } from './growth/adoption-core.mjs'
 import { agentMadeName, withAgentMade } from '../imports/api/common/agent-made.mjs'
 import { audit, auditContext, viaOf } from './audit/recorder.mjs'
@@ -51,6 +51,7 @@ const countingFirstSlate = (core) => ({
     if (result?.created && isOutsideAgent(actor) && result.slate?._id) {
       const context = auditContext()
       growthAgentSlateMade({ slateId: String(result.slate._id), via: viaOf(context?.principal, context), ownerId: actor?.userId || null })
+      if (!request.session) growthFormatMade(actor?.userId, request.row, result.slate._id)
     }
     return result
   },

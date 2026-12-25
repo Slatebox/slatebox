@@ -1,15 +1,18 @@
 // node scripts/personalized-tips-preview.mjs /path/to/preview.html [folder with unreleased GIFs]
 // node scripts/personalized-tips-preview.mjs /path/to/preview.html --courses
+// node scripts/personalized-tips-preview.mjs /path/to/preview.html /private/studio-gifs --visuals
 // Offline review only. Render the real emails, embed the assets and disconnect all links.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CARDS } from '../web/app/server/tips/series.mjs'
-import { trio } from '../web/app/server/tips/features.mjs'
+import { STUDIO } from '../web/app/server/tips/visuals.mjs'
+import { FEATURES, trio } from '../web/app/server/tips/features.mjs'
 import { renderTip, renderReminder } from '../web/app/server/tips/mail.mjs'
 import { reminderCourses, reminderDetails } from '../web/app/server/tips/course-reminder.mjs'
 
 const media = (path, held = false) => 'data:image/' + (path.endsWith('.jpg') ? 'jpeg' : path.split('.').pop()) + ';base64,' +
   readFileSync(held ? join(process.argv[3], path) : new URL('../web/app/public/' + path, import.meta.url)).toString('base64')
+const visuals = process.argv.includes('--visuals')
 const courses = process.argv[3] === '--courses'
 const address = process.env.SLATEBOX_PREVIEW_ADDRESS || 'Sender address pending'
 const cards = courses ? reminderCourses.map(({id}) => {
@@ -22,11 +25,26 @@ const cards = courses ? reminderCourses.map(({id}) => {
     pages:messages.map(m=>m.html.replace('/brand/email-logo.png',media('brand/email-logo.png'))
       .replace('/'+art,'__art__').replaceAll('href="#preview"', 'aria-disabled="true"')),
   }
-}) : Object.entries(CARDS).filter(([, card]) => !card.preview || process.argv[3]).map(([key, card]) => {
-  const { html } = renderTip({ key, preview: true, address, assets: '' })
-  let embedded = html.replace('/brand/email-logo.png', media('brand/email-logo.png'))
-  for (const b of trio(key)) embedded = embedded.replace('/tips/' + b.asset, card.preview ? media(b.asset, true) : media('tips/' + b.asset))
-  return { ...card, key, html: embedded.replaceAll('href="#preview"', 'aria-disabled="true"') }
+}) : (visuals ? [
+  {key:'depth', label:'First 3D scene', trigger:'Exploring Slatebox or starting a model'},
+  {key:'depth', label:'An existing slate in 3D', ownedSlate:true, trigger:'Has a slate to open directly in 3D'},
+  {key:'start', label:'First presentation', ids:['start','branch','export'], trigger:'Wants a first deck with a 3D reveal'},
+  {key:'studio', label:'Design Studio', trigger:'Wants a poster or social graphic'},
+  {key:'infographic', label:'Infographic to social post', ids:['infographic','export','sizes'], trigger:'Asked to design an infographic'},
+] : Object.keys(CARDS).map(key=>({key}))).filter(({key,ids})=>
+  !trio(key,ids).some(b=>STUDIO.some(id=>b === FEATURES[id])) || process.argv[3]
+).map(input => {
+  const {key,ids} = input
+  const { html } = renderTip({ ...input, preview:true, address, assets:'' })
+  let embedded = html.replace('/brand/email-logo.png',media('brand/email-logo.png'))
+  let studio = false
+  for (const b of trio(key,ids)) {
+    const held = STUDIO.some(id=>b === FEATURES[id])
+    if (held) studio = true
+    embedded = embedded.replace('/tips/'+b.asset, held ? media(b.asset,true) : media('tips/'+b.asset))
+  }
+  return { ...CARDS[key], ...input, preview:studio && CARDS.studio.preview,
+    html:embedded.replaceAll('href="#preview"', 'aria-disabled="true"') }
 })
 const output = process.argv[2]
 if (!output) throw new Error('Choose a preview file')
@@ -64,10 +82,10 @@ select:focus-visible,button:focus-visible{outline:3px solid #b0782b;outline-offs
 <aside><b>Who receives it</b><p>Cloud members who requested tips and started a published course. One reminder replaces a regular tip within the three-message limit.</p>
 <b>What counts</b><p>Admin Growth compares seven-day completion for the same course with learners who received no tips.</p>
 <b>Sample badge</b><p>Courses completed in a shared project use the team or author as issuer. The preview uses “Your team” as an example.</p></aside>
-` : `<div><h1>One slate, three moves.</h1><p>Sample combinations for six moments in the first two weeks. Each send can adapt to recent activity.</p>
+` : `<div><h1>${visuals ? '3D and Design Studio' : 'Three ideas to try'}</h1><p>Examples from the first two weeks. The member’s goal and saved work determine the mix.</p>
 <h2>Ready for review</h2><nav id="ready"></nav><h2>After release</h2><nav id="later"></nav>
 <aside><b>Opt-in only</b><p>Up to 3 emails in 14 days, at least 48 hours apart. Each tip appears once.</p>
-<b>What counts</b><p>Compare edits, shares, course drafts and saved infographics over 7 days with the 20% who receive no tips.</p>
+<b>What counts</b><p>Compare saved work over seven days with the 20% who receive no tips. Viewing a model alone doesn’t count.</p>
 <b>Admin → Growth</b><p>Track accepted mail, errors, unsubscribes, signed-in returns and actions by tip.</p></aside>`}
 </div><section>
 <footer><b>Inbox preview</b><div><button id="wide" aria-pressed="true">Desktop</button><button id="phone" aria-pressed="false">Phone</button><button id="again">↻ Replay</button></div></footer>
@@ -93,12 +111,12 @@ if(el('course')){
  cards.forEach((c,i)=>el('course').add(new Option(c.label,i)))
  el('course').onchange=()=>show(Number(el('course').value))
  el('progress').onchange=()=>show(index)
-}else cards.forEach((c,i)=>{const b=document.createElement('button');b.innerHTML='<span>0'+(i+1)+'</span>'+c.label;b.onclick=()=>show(i);el(c.preview?'later':'ready').append(b)})
+}else cards.forEach((c,i)=>{const b=document.createElement('button');b.innerHTML='<span>'+String(i+1).padStart(2,'0')+'</span>'+c.label;b.onclick=()=>show(i);el(c.preview?'later':'ready').append(b)})
 function resize(){frame.style.height='1px';frame.style.height=frame.contentDocument.documentElement.scrollHeight+10+'px'}
 frame.onload=()=>{resize();Array.from(frame.contentDocument.images).forEach(img=>img.onload=resize)};window.onresize=resize
 for(const id of ['wide','phone'])el(id).onclick=()=>{frame.style.maxWidth=id==='phone'?'375px':'100%';el('wide').setAttribute('aria-pressed',id==='wide');el('phone').setAttribute('aria-pressed',id==='phone');resize()}
 el('again').onclick=()=>show(index)
 if(el('course'))el('course').selectedIndex=cards.findIndex(c=>c.key==='ransomware-tabletop')
-show(el('course')?el('course').selectedIndex:cards.findIndex(c=>c.key==='together'))
+show(el('course')?el('course').selectedIndex:${visuals ? 0 : cards.findIndex(c=>c.key==='together')})
 </script></html>`
 writeFileSync(output,page)

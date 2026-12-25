@@ -10,6 +10,7 @@ export const roles = Object.freeze({
 export const goals = Object.freeze({
   map:'Brainstorm or make mind maps', diagram:'Diagram systems and processes',
   plan:'Plan projects and timelines', present:'Create presentations',
+  depth:'Make a 3D model or scene', studio:'Design posters and social graphics',
   graphic:'Design infographics', course:'Build courses or teach',
   workshop:'Run meetings and workshops', agents:'Work with AI agents',
   automate:'Automate work with recipes', security:'Review web and app security',

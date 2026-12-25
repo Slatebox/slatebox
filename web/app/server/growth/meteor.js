@@ -12,6 +12,7 @@ import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { ownsTeam } from '../common/team-person'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
+import { createdVisual, savedVisual } from '../tips/visuals.mjs'
 import { firstGraphic } from '../tips/series.mjs'
 import { installTips } from '../tips/meteor'
 import { activatingSave, activatedRead, createActivation, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
@@ -146,8 +147,17 @@ export function growthStep(userId, step, kind = null) {
  * (funnel-core made: the writer and the template it started from, never its content). Never throws, never waits.
  */
 export function growthMade(userId, row, source = null) {
+  growthFormatMade(userId,row)
   if (source === 'infographic' && row?.options?.infographic?.v === 2) tips.action(userId, 'Infographic').catch(() => {})
   growth.made({ userId, row, source }).catch(() => {})
+}
+
+// A new owned format may also have come from an agent. Pass only its type
+// and slate id to tips. The existing adoption counters keep their own rules.
+export function growthFormatMade(userId, row, slateId = row?._id) {
+  if (!userId || userId !== row?.userId || !tips.live()) return
+  const format = createdVisual(row)
+  if (format) tips.action(userId, format, slateId).catch(() => {})
 }
 
 /** A guest signed in to an account (users.handOverGuest): the funnel follows the guest into it (funnel-core handOver). */
@@ -163,6 +173,10 @@ export function growthHandOver(guestId, memberId) {
 const activation = createActivation({ on, record: (userId) => growth.step({ userId, step: 'activated' }) })
 export function growthSaved(change) {
   activation.saved(change)
+  if (tips.live()) {
+    const format = savedVisual(change)
+    if (format) tips.action(change.slate.userId, format, change.slate._id).catch(() => {})
+  }
   if (tips.live() && firstGraphic(change)) tips.action(change.slate.userId, 'Infographic').catch(() => {})
   if (tips.live() && activatingSave(change)) tips.action(change.actor.userId, 'Edit', change.slate._id).catch(() => {})
 }

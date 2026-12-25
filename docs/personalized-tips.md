@@ -18,8 +18,8 @@ Campaign mail comes from Tim at Slatebox (tips@slatebox.com). Members can leave 
 ## Review
 
 Run `node scripts/personalized-tips-preview.mjs /tmp/slatebox-tips.html` to render the current emails offline.
-An optional second path to a private folder with the six held duet GIFs includes the two concept emails.
-The eight offline previews use illustrated examples with fictional data. Each has three sections with live text, descriptive alt text and an animated demonstration. The three demos use stable HTTPS URLs. Each sent message includes a separate first-party image request to estimate opens. Previews and archived copies omit active tracking URLs. Check the first frames, text-only version and links as well as the animation. Image loading and playback depend on the recipient’s client and settings.
+To include Studio, supply a private folder with the three approved GIFs as the second argument. Add `--visuals` to see five examples covering a first 3D plan, an existing slate, a presentation, a poster and a social post. The preview tool never sends mail.
+The offline previews use illustrated examples with fictional data. Each has three sections with live text, descriptive alt text and an animated demonstration. The three demos use stable HTTPS URLs. Each sent message includes a separate first-party image request to estimate opens. Previews and archived copies omit active tracking URLs. Check the first frames, text-only version and links as well as the animation. Image loading and playback depend on the recipient’s client and settings.
 
 ## Admin → Email → Feature library
 
@@ -43,7 +43,7 @@ New published built-in recipes and courses appear on catalog refresh. An unmappe
 
 The Cloud signup prompt and Profile offer a role and a first goal. Either or both can be omitted. Only the signed-in account can change the two fixed choices on its growth record. Clearing answers unsets the field. Skipping the prompt creates no answers. The email checkbox is separate, initially unchecked. Saving a profile never changes an email preference. Growth shows totals for the signup cohort and the current distribution of saved answers.
 
-At send time an explicit goal wins over the role fallback. Without a usable slate, the first message can lead with a map, diagram, timeline, workshop, agent setup, security example, lesson, presentation or infographic. An unopened agent handoff still comes first. Course builds and infographic creation retain availability checks. The server scores matching companions up to 66 points higher for a goal, 34 for a role alone and 16 for a secondary role match. A solo account can receive a matching public Library example. Role choices never grant educator privileges, team access or connector access.
+At send time an explicit goal wins over the role fallback. The optional signup and Profile sample loads a single illustration only on request. It does not record a click or change permission. The 3D and Studio choices follow the corresponding product switches. Without a usable slate, the first message can lead with a 3D model, a poster, a map, diagram, timeline, workshop, agent setup, security example, lesson, presentation or infographic. Within the feature series an unopened agent handoff still comes first. Course builds and infographic creation retain availability checks. The server scores matching companions up to 66 points higher for a goal, 34 for a role alone and 16 for a secondary role match. A solo account can receive a matching public Library example. Role choices never grant educator privileges, team access or connector access.
 
 Growth labels an interest-based mix as “stated goal” or “role” without putting the actual answers in the experiment key. Existing accepted mail keeps its original links. The updated ranking uses a new trial edition.
 
@@ -53,14 +53,17 @@ Recheck the current account, verified address and slate ownership before sending
 
 | Eligible trigger | Button | Success within a week |
 | --- | --- | --- |
+| A course reminder is due | Resume that course | Complete that course |
 | An agent created an unopened slate | Open that slate | Owner edits that slate |
 | Explored courses with an eligible source slate, or shared or presented work after three days | Open the course builder with the owned slate attached | A playable course draft is saved |
 | Browsed infographics, or edited work after five days, without making one | Open a new slate with the infographic prompt ready to finish | First save of an infographic on a slate |
-| No populated slate when the first tip is due | Open the presentation prompt | Owner saves a presentation |
+| Exploring Slatebox or interested in modeling, diagrams or presentations, with no saved 3D work | Open an owned slate in 3D, or review a prefilled stage plan | Save a 3D change or a new 3D presentation step on the target slate, or on a new slate for an unbound prompt |
+| Interested in posters, social graphics or design, with no design page | Open the poster builder | Create a design page |
+| No populated slate and no higher priority match when the first tip is due | Open the presentation prompt | Owner saves a presentation |
 | Has edited but has yet to share, day two onward | Reopen a slate | Shares a slate |
 | Has shared or opened an agent slate and has no saved presentation, after three days | Open the presenter on a slate | Owner saves a presentation for that slate |
 
-Agent handoffs come first, then explicit course and infographic interest. Course suggestions require available builder and resource allowances and no current draft. Infographics respect the production switch. Neither link starts an AI request.
+The single course reminder gets the first available slot when due. Otherwise the agent handoff comes first, followed by stated goals, demonstrated interests and likely matches based on role. A request for an infographic still leads to an infographic. Designers and marketers without a stated task can start with Studio. The presentation introduction can feature a 3D reveal. An exposure to a visual family suppresses another pitch for that family in this series. Course suggestions require available builder and resource allowances and no current draft. Infographics respect the production switch. Neither link starts an AI request.
 
 An app link expires after 30 days, survives sign-in, and resolves to the current share ID only for the recipient who owns the slate. It grants no permission. No link shares, publishes or purchases anything. A single click on Unsubscribe from tips opens the success page without sign-in. The server accepts an activated browser navigation or a one-click POST. A plain scanner GET cannot unsubscribe on its own. A client without navigation metadata finishes with a form POST when the page becomes visible. An automated browser that actually follows links as a user can also unsubscribe.
 
@@ -73,6 +76,10 @@ Admin → Growth groups accepted messages by week, send number, context, mode, r
 While sending is enabled, a weekly review compares randomized first assignments from the past 90 days with a full seven days of follow-up. It holds the lead, second feature, candidate pair, revision and context constant. A candidate needs at least 60 observations per alternative, a three percentage point advantage, separated 99% Wilson intervals, no higher unsubscribe rate than its peer and at most 2% unsubscribes and 3% send errors. These are screening rules for prioritization. They provide no guarantee of uplift. A qualifying option gets 75% of traffic plus half the remaining randomized quarter. Optimized traffic is excluded from subsequent comparisons. Without current evidence the preference expires at the next review. The loop cannot generate new copy, change consent, increase frequency or start the campaign.
 
 ## Measurement in Admin → Growth
+
+The enrollment strip separates accounts still awaiting permission, confirmed accounts in the series, ended series and stopped enrollments. Feature clicks and demo clicks use the first tracked click per email. The main button and directory link are excluded from these two counts. “Included” counts accepted emails containing that demo, even when the person blocked images.
+
+3D and Studio are measured from each account’s first qualifying combination that contains the feature, including companion placements. Give both arms the same full seven days. Compare saves per eligible account with a full window. A new page, a saved change to physical dimensions or a solid, or a newly lifted presentation step qualifies. Visits, unchanged autosaves, reordering a slide and opening the viewer do not qualify. A lead linked to an owned slate also requires the matching slate for the individual email goal. Other tips can influence later actions. These reports describe adoption and are separate from the randomized third-slot review.
 
 Use the difference in seven-day owner edit rates as the primary measure. Also compare shares, playable course drafts and saved infographics. Learning a course does not count as creating one.
 Assignment is random per enrollment, with 20% receiving no tips. Each arm starts its clock when the first tip becomes eligible.
@@ -97,4 +104,6 @@ In Admin → Email → Campaign, preview the messages, save an approved public s
 
 Before starting the campaign, verify the address and sender, check an authorized seed email in actual inboxes with images enabled and disabled, exercise sign-in, One-Click and the footer opt-out, and compare the aggregate counts with the mail provider. No external mail is sent by the tests or previews.
 
-Keep Design Studio and 3D on hold until their account-specific capabilities are live. Each needs a verified app destination and feature gate, a recent usage signal, a success event and approved public media. The sender rejects preview cards even if a caller explicitly selects one.
+The 3D campaign follows the deployed solids switch. Its versioned public GIFs are `duet-depth-v2.gif`, `duet-branch-v2.gif` and `duet-space-v2.gif`. The separate Wrapped recipe stays on hold until it has a published destination.
+
+The native Design Studio campaign requires the design switch and all three verified images in the same Cloud database. The immutable records `held-art-v2-studio`, `held-art-v2-palette` and `held-art-v2-sizes` in `tipFeatureCatalog` contain base64 GIF and PNG fields (`gif` and `still`). The server checks the GIF digests in `studio-art.mjs` before exposing any of them. Keep prerelease files outside the public repository. The admin preview can inline verified artwork while the switch is off. The sender checks eligibility again after claiming a tip. A temporarily missing feature releases the claim for reconsideration without unsubscribing the member. No change to feature priority grants permission to send.

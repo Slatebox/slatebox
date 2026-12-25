@@ -4,7 +4,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { useAtomValue } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import { InterestFields } from './OnboardingInterests'
+import { InterestFields, TipExample } from './OnboardingInterests'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import { privacySignal } from '../../api/common/privacy-signal.mjs'
@@ -124,6 +124,7 @@ function Invitation({ id, due, welcome, children }) {
           </Typography>
         </Box>
       </Box>
+      <TipExample answers={answers} />
       {phase === 'error' && <Typography variant="body2" role="alert">Couldn’t save all your choices. Try again or check Profile.</Typography>}
       <Box sx={{display:'flex',gap:1,mt:1.5,flexWrap:'wrap'}}>
         <Button variant="contained" size="small" disabled={busy || !hasChoices} onClick={saveChoices}>
@@ -134,6 +135,7 @@ function Invitation({ id, due, welcome, children }) {
     </> : <>
       <Typography variant="subtitle2" component="h2" sx={{fontWeight:700}}>{automatic ? 'Confirm your Slatebox tips' : 'Want a few tips for your first slates?'}</Typography>
       <Typography variant="body2" sx={{mt:0.5}}>Get up to 3 emails in 2 weeks with demos based on how you use Slatebox. We measure opens, clicks and in-app results. Unsubscribe anytime.</Typography>
+      <TipExample />
       {phase === 'error' && <Typography variant="body2" role="alert">Couldn’t confirm your choice. Try again or check Profile.</Typography>}
       <Box sx={{display:'flex', flexWrap:'wrap', gap:1, mt:1.5}}>
         <Button variant="contained" size="small" disabled={busy} onClick={join}>{busy ? 'Saving…' : 'Yes, email me tips'}</Button>

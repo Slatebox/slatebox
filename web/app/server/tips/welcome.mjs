@@ -8,6 +8,8 @@ const goals = {
   diagram: 'What system or process would you like to make easier to explain?',
   plan: 'What project are you hoping to get off the ground?',
   present: 'What do you want people to remember after your presentation?',
+  depth: 'What would you like to see from every angle?',
+  studio: 'What are you designing, and who do you want to reach?',
   graphic: 'What story would you like your first infographic to tell?',
   course: 'What would you love to teach in your first course?',
   workshop: 'What would you like everyone to leave your next workshop knowing?',

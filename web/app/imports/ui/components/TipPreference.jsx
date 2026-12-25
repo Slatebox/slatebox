@@ -19,7 +19,7 @@ export default function TipPreference() {
     }
     return () => { current = false }
   }, [id])
-  const questions = id && !privacySignal() && <ProfileInterests key={id} id={id} />
+  const questions = id && !privacySignal() && <ProfileInterests key={id} id={id} showExample={state === 'available' || state === 'held'} />
   if (!state) return questions
   const joined = state === 'joined'
   async function change(value) {

@@ -1,7 +1,8 @@
+import { STUDIO, visualFamily } from './visuals.mjs'
 import { RECIPES } from './recipes.mjs'
 import { sceneFor } from './scenes.mjs'
 import { WORKFLOWS, relatedDemo } from './workflows.mjs'
-import { FEATURES, SETS } from './features.mjs'
+import { FEATURES, SETS, optionsFor } from './features.mjs'
 
 // A searchable map of tasks in the UI. Server actions and connectors are read from their
 // live registries separately. Neither credentials nor connected accounts enter the catalog.
@@ -77,9 +78,11 @@ export function decorate(items, config, available) {
         asset:sample.asset, active:false, editable:false }
     }
     const active = !!f.weight && available(row.demo)
-    return { ...row, demoName:f.label, copy: f.line, headline: f.title, alt: f.alt, asset: f.weight ? f.asset : null,
+    const visible = f.weight && (!STUDIO.includes(row.demo) || active)
+    return { ...row, demoName:f.label, copy: f.line, headline: f.title, alt: f.alt, asset: visible ? f.asset : null,
+      ...(visualFamily(row.demo) && {gate:active ? 'Campaign' : 'On hold'}),
       ...(RECIPES[row.demo] && { audience:f.audience, librarySlug:active && f.itemId ? f.slug : null }),
       active, priority: config.weights?.[row.demo] ?? f.weight, editable: active && row.demo !== 'edit',
-      topics: Object.keys(SETS).filter(key => SETS[key].includes(row.demo)).map(key => FEATURES[key].label) }
+      topics: Object.keys(SETS).filter(key => optionsFor(key).includes(row.demo)).map(key => FEATURES[key].label) }
   })
 }

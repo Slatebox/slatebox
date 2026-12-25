@@ -1,3 +1,4 @@
+import { SPATIAL, STUDIO, productOn, visualPaths, visualActions } from './visuals.mjs'
 import { firstFor, examples } from './interests.mjs'
 import { RECIPES } from './recipes.mjs'
 import { WORKFLOWS } from './workflows.mjs'
@@ -5,13 +6,13 @@ import { WORKFLOWS } from './workflows.mjs'
 // Weights are editorial starting points within a relevant audience, never conversion estimates.
 const block = (weight, label, title, line, alt, connect) => ({ weight, label, title, line, alt, connect })
 export const FEATURES = {
-  start: block(90, 'First deck', 'Give your agent the opening line.',
+  start: block(87, 'First deck', 'Give your agent the opening line.',
     'Try “Pitch a Friday night market in three slides.” Let the agent draft the deck, then change the hours and headline right on the slate.',
     'You set the time on a night market slide while the agent lays out the headline.'),
-  map: block(84, 'Mind maps', 'See what your idea needs.',
+  map: block(89, 'Mind maps', 'See what your idea needs.',
     'Ask your agent to map a night market. Food stalls, music and lighting become separate branches. Drag one closer and add the person who owns it.',
     'The agent connects food, music and lights to a market stall. You rearrange the plan.'),
-  plan: block(76, 'Gantt planning', 'Catch the scheduling clash.',
+  plan: block(84, 'Gantt planning', 'Catch the scheduling clash.',
     'Ask for a Gantt plan. When setup runs long, move soundcheck with your cursor and ask the agent what else needs to shift before doors open.',
     'Your cursor moves soundcheck on a timeline that the agent drafted.'),
   edit: block(99, 'Agent handoff', 'Change the part your agent guessed.',
@@ -20,7 +21,7 @@ export const FEATURES = {
   github: block(65, 'GitHub issues', 'Check the plan against real issues.',
     'Connect GitHub and invite its agent onto a slate. Ask for the open issues blocking launch, then keep the ones your team needs to see.',
     'A GitHub agent brings three flight checks onto the slate for you to review.', 'github'),
-  account: block(79, 'Your Slatebox account', 'Keep the work in your own account.',
+  account: block(76, 'Your Slatebox account', 'Keep the work in your own account.',
     'Connect ChatGPT or Claude to your Slatebox account. Ask it to save a slate there, then find it in My slates and keep editing after the chat ends.',
     'You reopen an agent-made flight plan alongside your other projects in My slates.'),
   together: block(95, 'Shared editing', 'Bring a second pair of eyes.',
@@ -59,23 +60,41 @@ export const FEATURES = {
   compare: block(72, 'Comparison cards', 'Pick the number that matters.',
     'Ask the agent for one card per option, with the same units on each. Move the winner to the front so someone skimming on a phone gets the point.',
     'You highlight the 18-minute bike ride on an agent-made comparison board.'),
-  export: block(83, 'PNG export', 'Get a picture right in chat.',
+  export: block(89, 'PNG export', 'Get a picture right in chat.',
     'Ask your connected agent to export the slate as a PNG and return the download link. Save the image within 15 minutes, then share the file wherever your team works.',
     'Your agent prepares a PNG download of the finished bike comparison.'),
-  studio: block(0,'Design Studio','Turn the plan into a poster.','Ask your agent for three short headlines. Pick one for the plant sale poster and arrange the artwork around it.','You and your agent test a bold flower poster.'),
-  palette: block(0,'Color palettes','Try the bolder pairing.','Have your agent suggest two palettes. Switch the background and compare the contrast before choosing one.','The poster shifts from green and orange to plum and pink.'),
-  sizes: block(0,'Design sizes','Carry the idea across formats.','Ask your agent to shorten the headline for a narrow layout. Compare the square, portrait and wide versions together.','Three plant sale layouts share the same headline.'),
-  depth: block(0,'3D view','Walk through the map.','Ask your agent for a map of the solar system. Tilt the scene and follow the connections behind the central idea.','The orbit map turns in perspective with two named cursors.'),
-  branch: block(0,'Branch focus','Find the next step.','Ask the agent which branch still needs work. Bring that step forward so your collaborator can see the gap.','An agent highlights the draft step on a rotating map.'),
-  space: block(0,'Spatial layout','Separate crowded layers.','Ask the agent to group frontend and backend services. Move around the map to inspect how the two connect.','You explore the geometry of a service map beside the agent.'),
+  depth: block(98,'3D view','Raise the stage. Keep the aisle clear.',
+    'Try asking your agent, “Turn this floor plan into a 3D stage. Raise the platform and leave a center aisle.” Drag the background to see what the front row will see.',
+    'The agent raises a stage and three rows of seats. You orbit the plan to check the aisle.'),
+  branch: block(95,'3D presentations','Give one step the spotlight.',
+    'Ask your agent for a launch plan with three linked steps. In Present, choose 3D on the step where the team needs to make a decision.',
+    'The agent connects Build, Test and Launch. You lift the launch step into view.'),
+  space: block(92,'Real-size parts','Make a tag you could hold.',
+    'Ask your agent for a 60 mm luggage tag. Select the circle and make it a hole all the way through. Check the real size, then download the STL for a 3D printer.',
+    'You set a trail tag to 60 mm. Your agent helps cut a hole for the ring before the STL download.'),
+  studio: block(99,'Design Studio','Give the headline room.',
+    'Choose a poster. Ask your agent for a two-word headline for a garden party. Try “Night Bloom,” center it above the flowers and add the date.',
+    'The agent suggests Night Bloom. You center the title on a flower poster for May 12.'),
+  palette: block(94,'Design checks','Can you read the time?',
+    'Ask your agent to check the text contrast. Here, the coffee meetup is easy to spot but the time fades into the background. One darker color fixes it.',
+    'The agent flags low contrast on a coffee invitation. You switch the time and place to dark violet.'),
+  sizes: block(96,'Post and Story sizes','Give the same event a second layout.',
+    'Start with a Post and add a Story page. Ask your agent to fit the headline to the taller shape. Keep the date clear of the edges, then download both designs.',
+    'An agent fits a festival announcement to a tall Story while you compare it with the original Post.'),
 }
 for (const [id, feature] of Object.entries(FEATURES)) feature.asset = 'duet-' + id + '.gif'
+for (const id of [...SPATIAL,...STUDIO]) {
+  const priority = FEATURES[id].weight
+  FEATURES[id] = { ...FEATURES[id], asset:'duet-'+id+'-v2.gif', path:id === 'studio' ? undefined : visualPaths[id],
+    action:visualActions[id],
+    get weight() { return productOn(id) ? priority : 0 } }
+}
 
 // Only reviewed topic groups and destinations can enter the sender. A workflow is
 // always a companion. It inherits the lead's seven-day goal and owned-slate URL
 // unless a separate, non-mutating destination is listed here.
 const offers = {
-  diagram:[83,'start edit present'], style:[80,'edit present infographic'], boards:[82,'edit together'],
+  diagram:[90,'start edit present'], style:[86,'edit present infographic'], boards:[82,'edit together'],
   history:[73,'edit'], client:[78,'start edit','/profile'], delegation:[86,'edit together'],
   approvals:[75,'edit together','/integrations'], controls:[71,'edit','/profile'], context:[72,'edit','/profile'],
   projects:[79,'together present','/projects'], permissions:[86,'together'], workshop:[85,'together present'],
@@ -110,7 +129,7 @@ export const SETS = {
   present: ['present','poll','slides','zoom','huddle','export','map','account'],
   course: ['course','notion','quiz','map','poll','slides','compare','account'],
   infographic: ['infographic','compare','export','map','slides','plan','account'],
-  studio: ['studio','palette','sizes'], depth: ['depth','branch','space'],
+  studio: [...STUDIO], depth: [...SPATIAL],
 }
 for (const [id,f] of Object.entries(FEATURES)) for (const topic of f.topics || []) SETS[topic].push(id)
 
@@ -124,8 +143,16 @@ for (const [goal,slugs] of Object.entries(examples)) {
   }
 }
 
+// A first diagram can lead into a spatial presentation, and a graphic into a social post.
+// Keep these IDs valid for delivered links even if the feature goes back on hold.
+const related = {
+  map:['branch'], diagram:['branch'], plan:['branch'], start:['branch','sizes'],
+  present:['branch','sizes'], infographic:['palette','sizes'], together:['branch'],
+}
+export const optionsFor = key => [...(SETS[key] || []), ...(related[key] || [])]
+
 export function trio(key, ids = SETS[key]?.slice(0,3)) {
   if (!Array.isArray(ids) || ids.length !== 3 || ids[0] !== key || new Set(ids).size !== 3 ||
-    !ids.every(id => SETS[key]?.includes(id))) throw Error('Invalid email combination')
+    !ids.every(id => optionsFor(key).includes(id))) throw Error('Invalid email combination')
   return ids.map(id => FEATURES[id])
 }

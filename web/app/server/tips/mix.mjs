@@ -1,15 +1,25 @@
+import { eligibleVisual, visualFamily } from './visuals.mjs'
 // A bounded, auditable experiment. No customer content, model calls, generated copy or new
 // sending permissions. Each first exposure tests just the third item with the same lead,
 // second item, candidate pair, behavior and ranking revision. Later emails are descriptive.
 import { preferences } from './interests.mjs'
 import { RECIPES, recipeFits } from './recipes.mjs'
-import { FEATURES, SETS, trio } from './features.mjs'
+import { FEATURES, SETS, optionsFor, trio } from './features.mjs'
 const WEEK = 7 * 86400000
-export const EDITION = 'duet3'
+export const EDITION = 'visual4'
 const vendor = { github: 'github', linear: 'linear', slides: 'googledrive', notion: 'notion', zoom: 'zoom' }
 const relative = (at, start) => at >= start && at < start + WEEK
 const labels = ids => ids.map(id => FEATURES[id].label)
 export function fitsAccount(id, state) {
+  if (visualFamily(id)) {
+    if (!eligibleVisual(id,state)) return false
+    const { primary } = preferences(state.interests)
+    // A saved presentation is a weak signal for someone explicitly preparing an
+    // audit, facilitating a tabletop exercise or learning a course.
+    if (['security','audit','tabletop','course','workshop','automate'].includes(primary))
+      return id === 'branch' ? !!state.deckInterest : !!state.graphicInterest
+    return true
+  }
   if (RECIPES[id]) return recipeFits(RECIPES[id], state)
   if (id === 'classroom') return !!state.educator
   if (id === 'listen' || id === 'followup') return !!state.calls
@@ -20,11 +30,12 @@ export function fitsAccount(id, state) {
 }
 
 export function mixFor(key, state, history, policy = {}, roll = 0, explore = 1, rotation = 0) {
-  const [lead, ...options] = SETS[key]
+  const [lead, ...options] = optionsFor(key)
   if (!FEATURES[lead].weight) throw Error('Unreleased feature')
+  if (visualFamily(lead) && !eligibleVisual(lead,state)) return null
   const used = new Set(history.flatMap(h => h.mix?.ids || [h.key]))
   const preference = preferences(state.interests)
-  const context = state.unopened ? 'handoff' : preference.primary ? (preference.declared ? 'stated goal' : 'role') : state.courseInterest && key === 'course' ? 'learning'
+  const context = visualFamily(lead) ? (state.slate ? 'existing work' : 'first idea') : state.unopened ? 'handoff' : preference.primary ? (preference.declared ? 'stated goal' : 'role') : state.courseInterest && key === 'course' ? 'learning'
     : state.graphicInterest && key === 'infographic' ? 'visual' : state.calls ? 'calls'
     : state.shared ? 'shared' : state.edited ? 'editing' : state.opened ? 'opened' : 'starting'
   const score = id => {
@@ -40,6 +51,10 @@ export function mixFor(key, state, history, policy = {}, roll = 0, explore = 1, 
     if (state.courseInterest && ['quiz','notion'].includes(id)) n += 19
     if (state.graphicInterest && ['compare','export'].includes(id)) n += 19
     if (state.developer && ['github','linear','plan'].includes(id)) n += 32
+    if (id === 'branch' && (state.presented || state.deckInterest || preference.primary === 'present')) n += 85
+    if (id === 'branch' && (state.developer || ['diagram','map','plan'].includes(preference.primary))) n += 54
+    if (id === 'sizes' && (state.graphicInterest || preference.primary === 'graphic')) n += 68
+    if (id === 'palette' && state.graphicInterest) n += 28
     if (state.opened && id === 'account') n -= 30
     if (state.educator && id==='classroom') n += 49
     if (state.developer && ['architecture','hosting'].includes(id)) n += 30
@@ -50,6 +65,7 @@ export function mixFor(key, state, history, policy = {}, roll = 0, explore = 1, 
     return n
   }
   const eligible = options.filter(id => FEATURES[id].weight && fitsAccount(id,state) && !used.has(id) &&
+    (!visualFamily(id) || ![...used].some(other=>visualFamily(other)===visualFamily(id))) &&
     !(id === 'huddle' && state.huddled) && !(id === 'account' && state.hasAgent) &&
     !(vendor[id] && state.unavailable?.includes(vendor[id])))
   // Offer at most one example. Rotate qualified choices before assigning the trial.
@@ -105,7 +121,7 @@ export function reviewTrials(rows, now, revision = 0) {
     const [edition, rev, group, lead, second, a, b] = mix.cell.split(':')
     const id = mix.ids[2]
     if (edition !== EDITION || rev !== String(revision) || group !== mix.context || lead !== h.key ||
-        second !== mix.ids[1] || ![a,b].includes(id) || !SETS[lead]?.includes(a) || !SETS[lead].includes(b)) continue
+        second !== mix.ids[1] || ![a,b].includes(id) || !optionsFor(lead).includes(a) || !optionsFor(lead).includes(b)) continue
     if (!cells.has(mix.cell)) cells.set(mix.cell, [a,b].map(last=>({last,n:0,goals:0,stops:0,failed:0})))
     const arm = cells.get(mix.cell).find(x=>x.last === id)
     arm.n++
