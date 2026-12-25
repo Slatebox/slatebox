@@ -471,8 +471,8 @@ test('people: Export downloads the presentation as PowerPoint; Present has Speak
   assert.equal(present.match(/\{notesButton\}/g).length, 2)
   const view = app('imports/ui/components/presentations/SpeakerNotes.jsx')
   // (with the words the box read: the same step changed meanwhile in another tab is refused, scripts/two-tabs.test.mjs and
-  // scripts/speaker-notes-box.test.mjs)
-  assert.match(view, /Meteor\.callAsync\('presentations\.notes\.set', \{ shareId, presentationId, notes: \[\{ step, text, was \}\] \}\)/)
+  // scripts/speaker-notes-box.test.mjs; to the presentation the words were typed for, id)
+  assert.match(view, /Meteor\.callAsync\('presentations\.notes\.set', \{ shareId, presentationId: id, notes: \[\{ step, text, was \}\] \}\)/)
   assert.match(view, /onBlur=\{save\}/)
   assert.match(app('server/actions/audit.mjs'), /enum: \['png', 'svg', 'pdf', 'pptx', 'drawio', 'excalidraw', 'mermaid'\]/)
 })

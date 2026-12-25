@@ -131,3 +131,40 @@ test('words held on a step stay with that presentation: another one shows its ow
   assert.equal(box().value, 'o')
   assert.doesNotMatch(text(), /changed in the meantime|Your words stay here/); await t.close()
 })
+
+test('the presentation becomes another one while words wait: they stay with the first, never on the same step of the other, and come back with it', async () => {
+  const t = await open()
+  t.row.speakerNotes = withNotes(steps, t.row.speakerNotes, [{ step: 1, text: 'another tab on one' }])
+  await type('MY LONG WORDS'); await act(async () => { box().blur() }); await wait(150)
+  const good = Meteor.callAsync, other = { _id: 'p2', viewpoints: steps, speakerNotes: keepNotes(steps, ['z', 'o', 't', 'h']) }
+  Meteor.callAsync = async (name, input) => (name === 'presentations.notes.set' ? good(name, input) : { presentations: [structuredClone(t.row), structuredClone(other)] })
+  await t.show(1, 'p2'); await wait(50)
+  assert.equal(box().value, 'o')
+  assert.doesNotMatch(text(), /changed in the meantime|Your words stay here|Not saved yet/)
+  await t.show(1, 'p1'); await wait(50)
+  assert.equal(box().value, 'MY LONG WORDS', 'back on the first presentation, the words')
+  assert.match(text(), /changed in the meantime/); await t.close()
+})
+
+test('typed, and the presentation becomes another one before a click away: the words are held with the first, not saved into the other', async () => {
+  const t = await open(), good = Meteor.callAsync, other = { _id: 'p2', viewpoints: steps, speakerNotes: keepNotes(steps, ['z', 'o', 't', 'h']) }, sentTo = []
+  Meteor.callAsync = async (name, input) => { if (name === 'presentations.notes.set') { sentTo.push(input.presentationId); return good(name, input) } return { presentations: [structuredClone(t.row), structuredClone(other)] } }
+  await type('TYPED FOR ONE')
+  await t.show(1, 'p2'); await wait(50)
+  assert.equal(box().value, 'o')
+  await act(async () => { box().focus() }); await act(async () => { box().blur() }); await wait(150)
+  assert.deepEqual(sentTo, [], 'nothing was saved into the other presentation')
+  await t.show(1, 'p1'); await wait(50)
+  assert.equal(box().value, 'TYPED FOR ONE'); assert.match(text(), /Not saved yet/)
+  await act(async () => { box().focus() }); await act(async () => { box().blur() }); await wait(150)
+  assert.deepEqual([sentTo, t.said()[1]], [['p1'], 'TYPED FOR ONE']); await t.close()
+})
+
+test('a save on its way when the presentation becomes another one: the words go to the first, the box keeps showing the other', async () => {
+  const t = await open(), good = Meteor.callAsync, other = { _id: 'p2', viewpoints: steps, speakerNotes: keepNotes(steps, ['z', 'o', 't', 'h']) }, sentTo = []
+  Meteor.callAsync = async (name, input) => { if (name === 'presentations.notes.set') { sentTo.push(input.presentationId); return good(name, input) } return { presentations: [structuredClone(t.row), structuredClone(other)] } }
+  await type('ON ITS WAY'); await act(async () => { box().blur() })
+  await t.show(1, 'p2'); await wait(150)
+  assert.deepEqual([sentTo, t.said()[1]], [['p1'], 'ON ITS WAY'])
+  assert.equal(box().value, 'o', 'the other presentation\'s own words'); await t.close()
+})

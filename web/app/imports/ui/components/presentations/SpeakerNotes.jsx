@@ -17,8 +17,10 @@ import { presenterClock, presenterView } from './speakerNotesView.mjs'
  * on the slate, never sent to people following a live presentation, never in the published deck.
  * The Slatebox agent drafts the notes when it plans the deck.
  */
-/** The held words without those of `step`. */
-const without = (step) => (all) => Object.fromEntries(Object.entries(all).filter(([at]) => Number(at) !== step))
+/** Where held words are kept: by presentation and step (a presentation may become another one while the box is open). */
+const spot = (presentationId, step) => `${presentationId} ${step}`
+/** The held words without those at `key`. */
+const without = (key) => (all) => Object.fromEntries(Object.entries(all).filter(([at]) => at !== key))
 
 export default function SpeakerNotes({ shareId, presentationId, viewpoints, currentView, live = false, onClose }) {
   const [row, setRow] = useState(null)
@@ -33,10 +35,14 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
   // reason ({ [step]: { text, error, changed } }): refused because the step's notes were changed meanwhile (another tab,
   // another person; changed: no save until Open it again, which reads the deck as it is now, keeps the typed words and shows
   // what was saved meanwhile beside them, theirs), a save that failed otherwise (error: the next click away tries again), or
-  // words kept after Open it again that no click away has saved yet. A saved text leaves it.
+  // words kept after Open it again that no click away has saved yet. A saved text leaves it. Kept by presentation and step
+  // (spot): words typed for one presentation never show on the same step of another, and come back with it.
   const [held, setHeld] = useState({})
   const heldRef = useRef(held)
   heldRef.current = held
+  const shownId = useRef(presentationId)
+  shownId.current = presentationId
+  const here = spot(presentationId, currentView)
   const [theirs, setTheirs] = useState(null)
   const keepTyped = useRef(false)
 
@@ -44,7 +50,6 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
   useEffect(() => {
     let alive = true
     setLoaded(false)
-    setHeld({}) // (by step number, of this presentation alone)
     if (!presentationId || !shareId) return undefined
     Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId: shareId, asPublished: false })
       .then((got) => {
@@ -69,14 +74,22 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
   const gone = view.editable ? goneNotes(row.viewpoints, row.speakerNotes) : []
 
   // The box shows the step's saved notes whenever the step changes (or the saved notes do).
+  // Words typed and not saved when the box moves on without a click away (another step, or another presentation now) are
+  // held where they were typed, not dropped.
+  const left = useRef(null)
+  left.current = view.editable ? { key: here, typed: draft, said: current } : null
+  const before = useRef(null) // (the box as the render before this one left it)
   useEffect(() => {
+    const was = before.current
+    if (was && was.key !== here && was.typed.trim() !== was.said.trim() && !heldRef.current[was.key]) setHeld((all) => ({ ...all, [was.key]: { text: was.typed } }))
     editedStep.current = view.editable ? currentView : null
     if (keepTyped.current) { keepTyped.current = false; return }
-    setDraft(heldRef.current[currentView]?.text ?? current)
+    setDraft(heldRef.current[here]?.text ?? current)
     setError('')
     setTheirs(null)
-  }, [currentView, current, view.editable])
-  const refused = view.editable ? held[currentView] : null
+  }, [currentView, current, view.editable, presentationId])
+  useEffect(() => { before.current = left.current })
+  const refused = view.editable ? held[here] : null
 
   const openAgain = async () => {
     try {
@@ -87,7 +100,7 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
       keepTyped.current = Boolean(now) && there !== current
       setRow(now)
       // (still not saved: kept with the step until a click away saves it)
-      setHeld((all) => ({ ...all, [currentView]: { text: draft } }))
+      setHeld((all) => ({ ...all, [here]: { text: draft } }))
       setTheirs(there)
       setError('')
     } catch (e) {
@@ -96,24 +109,26 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
   }
 
   const save = async () => {
-    const step = editedStep.current, text = draft, was = current
-    if (step == null || heldRef.current[step]?.changed) return
-    if (text.trim() === was.trim()) { if (heldRef.current[step]) setHeld(without(step)); return }
+    const step = editedStep.current, text = draft, was = current, id = presentationId, key = spot(id, step)
+    if (step == null || heldRef.current[key]?.changed) return
+    if (text.trim() === was.trim()) { if (heldRef.current[key]) setHeld(without(key)); return }
     setSaving(true)
     setError('')
     try {
       // (with the words as this box read them: the same step changed meanwhile somewhere else is refused, not overwritten)
-      await Meteor.callAsync('presentations.notes.set', { shareId, presentationId, notes: [{ step, text, was }] })
+      await Meteor.callAsync('presentations.notes.set', { shareId, presentationId: id, notes: [{ step, text, was }] })
       // Kept as the server keeps them, read back with the deck.
       const got = await Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId: shareId, asPublished: false })
+      setHeld((all) => (all[key]?.text === text ? without(key)(all) : all))
+      // (the box may show another presentation by now: its own row and words stay)
+      if (shownId.current !== id) return
       if (editedStep.current === step) setTheirs(null)
-      setHeld((all) => (all[step]?.text === text ? without(step)(all) : all))
-      setRow((got?.presentations || []).find((p) => p._id === presentationId) || row)
+      setRow((got?.presentations || []).find((p) => p._id === id) || row)
     } catch (e) {
       const message = e?.reason || e?.message || 'The notes could not be saved. Try again.'
       // (kept with the step it was typed on: the presenter may be on the next one by now)
       const changed = e?.error === 'presentation_changed' || e?.error === 'presentation-changed'
-      setHeld((all) => ({ ...all, [step]: { text, error: message, changed } }))
+      setHeld((all) => ({ ...all, [key]: { text, error: message, changed } }))
     } finally {
       setSaving(false)
     }
@@ -148,7 +163,7 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
           maxRows={12}
           fullWidth
           value={draft}
-          onChange={(e) => { const text = e.target.value; setDraft(text); if (heldRef.current[currentView]) setHeld((all) => ({ ...all, [currentView]: { ...all[currentView], text } })) }}
+          onChange={(e) => { const text = e.target.value; setDraft(text); if (heldRef.current[here]) setHeld((all) => ({ ...all, [here]: { ...all[here], text } })) }}
           onBlur={save}
           placeholder="What you will say on this step"
           inputProps={{ maxLength: MAX_SPEAKER_NOTE_CHARS, 'aria-label': 'Speaker notes for this step', 'data-speaker-notes-text': '' }}
