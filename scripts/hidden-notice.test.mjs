@@ -172,9 +172,16 @@ test('the notice says when it is hidden by someone else, and the pages then keep
   await act(async () => { release = wantBottomTurn('saveCard') })
   assert.equal(notice.hasAttribute('data-cookie-waiting'), true)
   await told()
-  assert.equal(unseen(), false, 'waiting for its turn, it keeps its place')
-  assert.equal(cookieNoticeBox(page.document), box)
+  // waiting behind a popup it is out of the page and its room goes back to the canvas; that is not taken for hidden
+  assert.equal(unseen(), false, 'waiting for its turn, it is not taken for hidden')
+  assert.deepEqual([notice.classList.contains('sb-cookie'), cookieNoticeBox(page.document)], [false, null], 'and it keeps no room')
+  assert.ok(bottomWanting().includes('cookie'), 'it still wants its turn')
   await act(async () => { release() })
+  await told()
+  // the popup gone, it is back
+  assert.deepEqual([unseen(), notice.hasAttribute('data-cookie-waiting'), notice.classList.contains('sb-cookie')], [false, false, true], 'shown once the popup closes')
+  assert.equal(cookieNoticeBox(page.document), box)
+  assert.deepEqual(bottomWanting(), ['cookie'])
   // hidden by someone else first, then behind a save card: it is still hidden, and wants no turn after the card
   hide('visibility:hidden'); await told()
   await act(async () => { release = wantBottomTurn('saveCard') })
