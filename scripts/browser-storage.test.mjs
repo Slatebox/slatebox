@@ -87,6 +87,19 @@ test('the list is whole: each line says where, whose, words and when it goes, an
   assert.deepEqual(DRAFT_PREFIXES, ['slatebox.workshop.v1.', 'slatebox.map.v1.', 'slatebox.map.import.v1.', 'slatebox.release.v1.'])
 })
 
+// A Sign out from the menu clears the person's own words by their id: read before the keeping stops, after which deviceUserId()
+// answers nobody
+test('the menu\'s Sign out knows whose words it clears: the id is read before anything stops', () => {
+  const client = read('web/app/imports/api/client/signOut.js')
+  const now = client.split('async function signOutNow')[1].split('\n}\n')[0]
+  assert.match(read('web/app/imports/api/client/offlineDevice.js'), /export function deviceUserId\(\) \{\n\s+if \(left\) return null/)
+  const [before, after] = now.split('stopKeeping()')
+  assert.match(before, /const id = deviceUserId\(\)/)
+  assert.doesNotMatch(after, /deviceUserId\(\)/, 'nothing after stopKeeping() asks who it is')
+  assert.match(after, /forgetWordsHere\(\{ local: storage\(\), session: tabStorage\(\), userId: id, everyone: true \}\)/)
+  assert.match(after, /forgetGuestsHere\(storage\(\), id\)/)
+})
+
 test('what a line says clears it at a Sign out does: its function runs there', () => {
   const client = read('web/app/imports/api/client/signOut.js')
   const now = client.split('async function signOutNow')[1].split('\n}\n')[0]
@@ -134,7 +147,7 @@ test('a deleted account: only that person\'s words; and an empty conversation is
 test('the sign-out wiring: own Sign out and a class card clear the words; a session the server ended keeps them; a gone account loses its own', () => {
   const client = read('web/app/imports/api/client/signOut.js')
   const now = client.split('async function signOutNow')[1].split('\n}\n')[0]
-  assert.match(now, /forgetWordsHere\(\{ local: storage\(\), session: tabStorage\(\), userId: deviceUserId\(\), everyone: true \}\)/)
+  assert.match(now, /forgetWordsHere\(\{ local: storage\(\), session: tabStorage\(\), userId: id, everyone: true \}\)/)
   const here = client.split('export const signOutHere')[1].split('\n}\n')[0]
   assert.match(here, /if \(forget\) forgetWordsHere\(\{ local: storage\(\), session: tabStorage\(\), userId: id, everyone: true \}\)/)
   assert.doesNotMatch(client.split('Accounts.onLogout(')[1].split('\n  })\n')[0], /forgetWordsHere/, 'the server ending a session keeps them for that person')

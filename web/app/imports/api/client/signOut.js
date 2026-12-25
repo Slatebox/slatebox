@@ -80,17 +80,19 @@ export async function signOut() {
 
 async function signOutNow() {
   leaving = true
+  // who is signed out, read first: once Sign out stops the keeping, deviceUserId answers nobody (offlineDevice.js)
+  const id = deviceUserId()
   // (before anything is cleared: their other tabs keep nothing after it, left-here.mjs)
-  leavesHere(deviceUserId())
+  leavesHere(id)
   stopKeeping()
   forgetDrafts()
-  forgetGuestsHere(storage(), deviceUserId())
+  forgetGuestsHere(storage(), id)
   try { forgetPlace(window.sessionStorage) } catch { /* storage is blocked */ }
   forgetHeard(() => window.sessionStorage)
   // (first, and with no server: the names are gone even when this page is closed before the rest)
   forgetNames()
   // their conversations with Slatebox and the other words kept in this browser (browser-storage.mjs)
-  forgetWordsHere({ local: storage(), session: tabStorage(), userId: deviceUserId(), everyone: true })
+  forgetWordsHere({ local: storage(), session: tabStorage(), userId: id, everyone: true })
   let provider = null
   // With no connection a method waits for one: the sign-out goes on here without the provider's.
   if (Meteor.status().connected) {
