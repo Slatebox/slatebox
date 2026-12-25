@@ -2,9 +2,10 @@
 // "What should your first slate do?". The page's own switch says which (imports/api/common/design/flag.mjs), so a spec
 // expects one of the two and never takes either; both make the same boards.
 
-/** Whether this server's design studio is on. The page must be on its way already (page.goto). */
-export async function studioOn(page) {
-  await page.waitForFunction(() => window.Meteor?.settings?.public, null, { timeout: 90000 })
+/** Whether this server's design studio is on. The page must be on its way already (page.goto).
+ * within: the most it may take, in ms, for a spec that holds the page to a time. */
+export async function studioOn(page, within = 90000) {
+  await page.waitForFunction(() => window.Meteor?.settings?.public, null, { timeout: within })
   return page.evaluate(() => window.Meteor.settings.public.design?.on === true)
 }
 
@@ -15,11 +16,11 @@ export const questions = (studio) => {
 }
 
 /** The card of a board that is made at once (first-slate.mjs JOBS: 'deals', 'week' and more), on whichever page this is. */
-export async function boardCard(page, id, studio) {
+export async function boardCard(page, id, studio, within = 90000) {
   if (!studio) return page.locator(`[data-first-job="${id}"]`)
   const card = page.locator(`[data-make="${id}"]`)
   const more = page.locator('[data-make-everything]')
-  await card.or(more).first().waitFor({ timeout: 90000 })
+  await card.or(more).first().waitFor({ timeout: within })
   if (!(await card.count())) await more.click()
   return card
 }

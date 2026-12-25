@@ -11,8 +11,9 @@
 //   D a site that does not answer: the failure line, and the talk goes on.
 //   E (growth tick 61) nobody answers: after the question's wait the agent goes ahead with what they said, and the plan
 //     builds by itself, so the slate changes within the first exchange; typing holds the countdown.
-//   F (posture 12-11) a job card ("Run our week", or "Weekly board" where the design studio is on) opens its working board at once, with no agent: a node on the canvas
-//     within 3 s of the click, Doing holds 3, Ask Slatebox beside it offering to fit it, and no page load after /new.
+//   F (posture 12-11) a job card ("Run our week", or "Weekly board" where the design studio is on) opens its working
+//     board at once, with no agent: a node on the canvas within 3 s of the click, Doing holds 3, Ask Slatebox beside it
+//     offering to fit it, and no page load after /new.
 //   G (posture 12-11) typed words: their note within 3 s of Make it; whatever the agent does next (a question, a plan
 //     built with Build it and kept, or, for a guest it refuses or a model that cannot answer, the job board their words
 //     name) lands in place: one navigation entry, and a window.__sbMark set before Build it survives Build it and Keep.
@@ -210,8 +211,10 @@ test('F: a job card opens its working board at once, with the agent beside it, a
   await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (/meteor|startTalk|slatebox\.start/i.test(key)) localStorage.removeItem(key) })
   await page.reload()
   try {
-    const card = await boardCard(page, 'week', await studioOn(page))
-    await expect(card).toBeVisible({ timeout: 20000 })
+    // 20 s from the reload to the card, however many looks that takes
+    const until = Date.now() + 20000, left = () => Math.max(1, until - Date.now())
+    const card = await boardCard(page, 'week', await studioOn(page, left()), left())
+    await expect(card).toBeVisible({ timeout: left() })
     const clicked = Date.now()
     await card.click()
     // the board's notes, within 3 s of the click: no talk slate first, no step two, no agent turn
