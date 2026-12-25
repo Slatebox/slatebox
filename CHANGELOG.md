@@ -20,10 +20,23 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.73.2] - 2026-12-25
+
+### Highlights
+
+#### Fixed
 
 - **Opening a slate loads less.** The Ask Slatebox panel for somebody who has yet to sign in, with its voice and mentions, now comes after
   the slate, or at once when it is opened. Since 2.72.0 it was part of every slate's first load.
+
+### Changed
+
+- **canvas:** Ask Slatebox's panel comes when it is opened, and an empty picture place is told by code ([05f92e5c](https://github.com/Slatebox/slatebox/commit/05f92e5cd28ca63b527f2934ff5100ba67938251))
+
+### Fixed
+
+- **slatebox:** install the signed 2.73.1 image ([1b941cd4](https://github.com/Slatebox/slatebox/commit/1b941cd42fe55dd2b44408932f1c2bb8934378ad))
+- **canvas:** the mark of an empty picture place stays hidden where nobody has looked for words ([5bfe0ac6](https://github.com/Slatebox/slatebox/commit/5bfe0ac6e13726eebc069abbc27cdc955d39ef1f))
 
 ## [2.73.1] - 2026-12-25
 
@@ -6331,7 +6344,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.73.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.73.2...HEAD
+[2.73.2]: https://github.com/Slatebox/slatebox/compare/v2.73.1...v2.73.2
 [2.73.1]: https://github.com/Slatebox/slatebox/compare/v2.73.0...v2.73.1
 [2.73.0]: https://github.com/Slatebox/slatebox/compare/v2.72.0...v2.73.0
 [2.72.0]: https://github.com/Slatebox/slatebox/compare/v2.71.1...v2.72.0
