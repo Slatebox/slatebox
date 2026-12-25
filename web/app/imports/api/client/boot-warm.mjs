@@ -19,6 +19,8 @@
 // Connect's flag from connect-on.mjs, without the protocol.
 // 2026-12-24: the bell, the header's team menu and what Help and support opens left the first load too, with the MUI parts only
 // they used (Menu, MenuItem, Popover, Badge).
+// 2026-12-25: the translation file is gone. What this device keeps offline is named instead: 4.9 ms on /courses and 4.7 on /new
+// (the middle of three), the most of any file of ours outside the shell that was not here, and it ran in one step with signOut.js.
 // eslint-disable-next-line import/prefer-default-export
 export const BOOT_WARM = Object.freeze([
   '/node_modules/react-dom/client.js',
@@ -68,7 +70,6 @@ export const BOOT_WARM = Object.freeze([
   '/node_modules/@mui/material/ButtonBase/TouchRipple.js',
   '/node_modules/@mui/material/Box/Box.js',
   '/imports/ui/common/muiThemes.js',
-  '/imports/ui/common/i18n.jsx',
   '/node_modules/@mui/material/SwipeableDrawer/index.js',
   '/node_modules/@mui/material/SwipeableDrawer/SwipeableDrawer.js',
   '/node_modules/@mui/material/Typography/typographyClasses.js',
@@ -79,6 +80,7 @@ export const BOOT_WARM = Object.freeze([
   '/imports/ui/jotai/atoms.js',
   '/imports/ui/components/MessageListener.jsx',
   '/imports/api/common/models.js',
+  '/imports/api/client/offlineDevice.js',
   '/imports/api/client/signOut.js',
   '/imports/ui/social/SocialSignIn.jsx',
   '/imports/ui/pages/GetStarted.jsx',

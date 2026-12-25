@@ -5,7 +5,6 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
 import { useLocation } from './router'
 // import { BrowserRouter as Router, Routes, Route } from './router' // Moved to main.jsx
-import { LocaleProvider } from './common/i18n'
 import Main from './Main'
 // import Present from './pages/Present' // Will be routed in main.jsx
 // import GetStarted from './pages/GetStarted' // Will be routed in main.jsx
@@ -49,12 +48,10 @@ export default function App() {
 
   // Router, ThemeProvider, CssBaseline, and specific routes (Present, GetStarted, Login) are now handled in main.jsx
   return (
-      <LocaleProvider>
-        <InitSubscriptions>
-          <Main />
-          {/* the one pay sheet: renders nothing until a surface opens it (usePaySheet) */}
-          <PaySheetMount />
-        </InitSubscriptions>
-      </LocaleProvider>
+      <InitSubscriptions>
+        <Main />
+        {/* the one pay sheet: renders nothing until a surface opens it (usePaySheet) */}
+        <PaySheetMount />
+      </InitSubscriptions>
   )
 }

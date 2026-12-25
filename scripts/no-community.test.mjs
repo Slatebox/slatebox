@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { SLATE_LIST_WORDS } from "../web/app/imports/ui/common/page-words.mjs";
 
 const root = new URL("../web/app/", import.meta.url).pathname;
 const read = (path) => readFileSync(join(root, path), "utf8");
@@ -28,8 +29,7 @@ test("no community slates page, route, list type or menu branch remains", () => 
   assert.ok(!existsSync(join(root, "imports/ui/pages/CommunitySlates.jsx")));
   assert.deepEqual(where(/CommunitySlates|type="community"|isCommunity=\{|case 'community'|communitySlates/), []);
   assert.doesNotMatch(read("imports/ui/SBRoutes.jsx"), /path="\/slates"/);
-  const strings = JSON.parse(read("client/i18n/en/slates.i18n.json"));
-  assert.deepEqual(Object.keys(strings).filter((key) => /community|template/i.test(key)), []);
+  assert.deepEqual(Object.keys(SLATE_LIST_WORDS).filter((key) => /community|template/i.test(key)), []);
 });
 
 test("no template gallery: no /templates route, page, directory, editor or creation-link redirect", () => {

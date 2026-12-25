@@ -70,7 +70,7 @@ test('the old certification is gone: no methods, no constants, no admin buttons,
   assert.doesNotMatch(users, /certifyForEducation|requestEducationCertification|isEducationCertified|requestingEducationCertification/)
   assert.doesNotMatch(read('web/app/imports/ui/pages/AdminTools.jsx'), /certif|isEducation/i)
   assert.doesNotMatch(read('web/app/server/methods/organizations.js'), /isEducation/)
-  assert.doesNotMatch(read('web/app/client/i18n/en/profile.i18n.json'), /Certif/i)
+  assert.doesNotMatch(read('web/app/imports/ui/common/page-words.mjs'), /Certif/i)
 })
 
 test('approving or turning down a review writes an activity-log row, like a grant or a revoke (TEST proof 2026-12-03)', () => {

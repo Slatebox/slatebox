@@ -94,7 +94,7 @@ function ddp(subs, methods, holdMs, jar) {
 }
 
 const homeSubs = [{ name: 'meteor.loginServiceConfiguration', params: [] }, { name: 'meteor_autoupdate_clientVersions', params: [] }]
-const homeMethods = (path) => [{ method: 'universe.i18n.setServerLocaleForConnection', params: ['en-US'] }, { method: 'videoHelpGuides.get', params: [{ path }] }]
+const homeMethods = (path) => [{ method: 'videoHelpGuides.get', params: [{ path }] }]
 let slateId = null
 function publicPlan() {
   const subs = [...homeSubs, ...['slates.presentationState', 'votes.forSlate', 'ideas.forSlate', 'agentPresence.forSlate', 'agentSuggestions.forSlate'].map((name) => ({ name, params: [slate] })), { name: 'slateOperationRuns', params: [slate, { revision: 0 }] }, { name: 'me', params: [] }, { name: 'slateAccess', params: [{}] }, { name: 'messages', params: [{ types: ['system'] }] }]
@@ -119,7 +119,7 @@ async function visit(kind, jar) {
     assetPaths.css && timed('GET bundle css', base + assetPaths.css, {}, o),
     timed('GET fonts.css', `${base}/fonts/fonts.css`, {}, o),
   ])
-  await Promise.all([timed('GET locale', `${base}/universe/locale/en-US?ts=1`, {}, o), timed('GET sockjs info', `${base}/sockjs/info?t=${Date.now()}`, {}, o)])
+  await timed('GET sockjs info', `${base}/sockjs/info?t=${Date.now()}`, {}, o)
   if (dynamicBody && Math.random() < dynamicShare) await timed('POST dynamic-import (enterprise)', `${base}/__meteor__/dynamic-import/fetch`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: dynamicBody }, o)
   const plan = kind === 'public' ? publicPlan() : { subs: homeSubs, methods: homeMethods(path) }
   await ddp(plan.subs, plan.methods, 2000 + Math.random() * 4000, jar)

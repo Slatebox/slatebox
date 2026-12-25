@@ -31,7 +31,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete'
 import { Slatebox } from 'slateboxjs'
 import cloneDeep from 'lodash.clonedeep'
-import { useTranslator } from '../../common/i18n'
+import { SHAPE_PICKER_WORDS } from '../../common/page-words.mjs'
 import { keptFeed } from '../../common/kept-feed-meteor'
 import confirmService from '../../common/confirm'
 import CONSTANTS from '../../../api/common/constants'
@@ -60,7 +60,6 @@ export default function NodeShape({
   isMU = false,
 }) {
   const theme = useTheme()
-  const t = useTranslator()
   const shapeScroll = React.useRef(null)
 
   const updateOptions = async (opts) => {
@@ -499,7 +498,7 @@ export default function NodeShape({
         )}
         <Grid size={iconDiscoveryMode ? 12 : 2} sx={{ position: 'relative' }}>
           <TextField
-            label={t('nodeDrawer.shapes.searchInputPlaceholder')}
+            label={SHAPE_PICKER_WORDS.searchInputPlaceholder}
             value={getNodeShapeDetails.searchShapeVal}
             variant="outlined"
             onChange={handleSearch}
@@ -694,7 +693,7 @@ export default function NodeShape({
                 }}
               >
                 {!getNodeShapeDetails?.hasMoreShapes ? (
-                  <>{t('nodeDrawer.shapes.searchFinished')}</>
+                  <>{SHAPE_PICKER_WORDS.searchFinished}</>
                 ) : (
                   <CircularProgress
                     style={{ marginTop: '15px', color: '#fff' }}

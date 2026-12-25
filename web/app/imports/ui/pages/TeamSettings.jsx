@@ -41,7 +41,7 @@ import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined'
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined'
 import VpnKeyOutlined from '@mui/icons-material/VpnKeyOutlined'
 import ChevronRight from '@mui/icons-material/ChevronRight'
-import { useTranslator } from '../common/i18n'
+import { TEAM_SETTINGS_WORDS } from '../common/page-words.mjs'
 import CONSTANTS from '../../api/common/constants'
 import { enterpriseState } from '../../api/common/edition.mjs'
 import { Organizations } from '../../api/common/models'
@@ -295,7 +295,6 @@ function TeamAI({ noun }) {
 }
 
 export default function TeamSettings() {
-  const t = useTranslator()
   const theme = useTheme()
   const wide = useMediaQuery(theme.breakpoints.up('md'))
   const [searchParams, setSearchParams] = useSearchParams()
@@ -371,7 +370,7 @@ export default function TeamSettings() {
     navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [wide, active, sections.length])
 
-  const title = education ? t('teamSettings.educationHeader') : t('teamSettings.header')
+  const title = education ? TEAM_SETTINGS_WORDS.educationHeader : TEAM_SETTINGS_WORDS.header
   const intro = !holding ? settingsIntro(sections, org?.name) : null
 
   if (user && !orgId) {

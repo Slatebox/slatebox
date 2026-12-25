@@ -102,12 +102,6 @@ const TeamMoveJoin = lazy(() => import('../imports/ui/pages/TeamMoveJoin'))
 const ClassJoin = lazy(() => import('../imports/ui/pages/ClassJoin'))
 const ClassesSignedIn = lazy(() => import('../imports/ui/pages/ClassJoin').then((m) => ({ default: m.ClassesSignedIn })))
 const SchoolSignInProblem = lazy(() => import('../imports/ui/pages/ClassJoin').then((m) => ({ default: m.SchoolSignInProblem })))
-import './i18n/en/common.i18n.json'
-import './i18n/en/slates.i18n.json'
-import './i18n/en/nodeDrawer.i18n.json'
-import './i18n/en/profile.i18n.json'
-import './i18n/en/chat.i18n.json'
-import './i18n/en/teamSettings.i18n.json'
 
 const storedStart = () => { try { return localStorage.getItem(STORAGE_KEY) } catch { return null } }
 // Where this visit came from, and whether this tab already had a launch-day welcome (first-slate-route.mjs launchWelcome).
@@ -324,10 +318,6 @@ function AppWrapper() {
 const tellOfBreaks = () => { import('../imports/api/client/page-errors').catch(() => { window.setTimeout(tellOfBreaks, 60000) }) }
 
 Meteor.startup(() => {
-  // options
-  // i18n.setOptions({
-  //   hostUrl: `${Meteor.settings.public.baseUrl}/`,
-  // })
   const root = createRoot(document.querySelector('#react-target'), {
     // a part of the page that could not be fetched takes the whole app down: the sign-in form painted by the server is then
     // all that is left, and it says so. The error goes where React sends it by itself.

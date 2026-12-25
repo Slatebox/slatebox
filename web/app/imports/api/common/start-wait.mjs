@@ -108,7 +108,7 @@ export function methodWait(blocks, method) {
 // growth.drawLink may count one visit, or one press, twice.
 const REPEATABLE = Object.freeze([
   'login', 'users.createAnonymous', 'users.createGuestFromLink', 'slates.generateShareId', 'slates.open', 'slates.update', 'firstSlate.create', 'firstSlate.open',
-  'drawLink.keep', 'collaborators.init', 'connection.report', 'growth.visit', 'growth.drawLink', 'universe.i18n.setServerLocaleForConnection',
+  'drawLink.keep', 'collaborators.init', 'connection.report', 'growth.visit', 'growth.drawLink',
   'architecturePublic.view', 'courses.catalog', 'google.status', 'invites.pendingEmail', 'live.zoom.importReady', 'madeWith.status',
   'organizationSettings.getByQuery', 'places.pending', 'places.suggested', 'recipes.notesOn', 'recipes.syncedOn',
   'start.tiles.list', 'trail.get', 'walkthroughs.list', 'workshops.account',

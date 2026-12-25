@@ -9,6 +9,7 @@ import { featureStatus, ownKeyNote, serverChip, showChoosers, shownParts } from 
 import { createAISettings } from '../web/app/server/methods/ai/ai-settings-core.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
 import { React, renderToStaticMarkup } from './jsx-render.mjs'
+import { PROFILE_WORDS } from '../web/app/imports/ui/common/page-words.mjs'
 
 const { default: ModelsInUse } = await import('../web/app/imports/ui/components/profile/ModelsInUse.jsx')
 
@@ -162,7 +163,7 @@ test('view(): effective carries state, model and provider (provider for an admin
 test('the tab: plain title, "Models" label on the same id, status chips and test hooks, no raw gap shown', () => {
   const profile = app('imports/ui/pages/Profile.jsx')
   assert.match(profile, /<Tab label="Models" value="ai" id="scrollable-auto-tab-ai" aria-controls="scrollable-auto-tabpanel-ai" \/>/)
-  assert.equal(JSON.parse(app('client/i18n/en/profile.i18n.json')).header, 'Your account')
+  assert.equal(PROFILE_WORDS.header, 'Your account')
   const ai = app('imports/ui/components/profile/AISettings.jsx')
   assert.match(ai, /title="Models in use"/)
   const list = app('imports/ui/components/profile/ModelsInUse.jsx')

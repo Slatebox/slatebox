@@ -55,5 +55,4 @@ export const check = () => {}
 export const Match = { Maybe: (x) => x, Optional: (x) => x, OneOf: (...x) => x, Where: (x) => x, Any: null, Integer: Number }
 export const WebApp = {}
 export const fetch = window.fetch.bind(window)
-export const i18n = { __: (key) => key, getTranslation: (key) => key, createTranslator: () => (key) => key, getLocale: () => 'en-US', setLocale: async () => {}, onChangeLocale() {}, offChangeLocale() {} }
 export default {}

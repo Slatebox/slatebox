@@ -14,8 +14,7 @@ const app = fileURLToPath(new URL('../web/app', import.meta.url))
 const ANY = `const f = function () { return { stop() {}, depend() {}, changed() {}, get() {}, set() {} } }
 const p = new Proxy(f, { get: (t, k) => (k === 'then' ? undefined : p) })
 export default p
-export const Accounts = p, Session = p, Tracker = p, ReactiveVar = p, Mongo = p, check = p, Match = p, Random = p, HTTP = p, EJSON = p, OAuth = p, ServiceConfiguration = p, WebApp = p, Roles = p, fetch = p
-export const i18n = { __: (k) => k, getTranslation: (k) => k, createTranslator: () => (k) => k, getLocale: () => 'en-US', setLocale: async () => {}, onChangeLocale() {}, offChangeLocale() {} }`
+export const Accounts = p, Session = p, Tracker = p, ReactiveVar = p, Mongo = p, check = p, Match = p, Random = p, HTTP = p, EJSON = p, OAuth = p, ServiceConfiguration = p, WebApp = p, Roles = p, fetch = p`
 const NOTHING = 'export default () => null; export const Nothing = () => null'
 registerHooks({
   load(url, context, next) {

@@ -106,7 +106,7 @@ test('the deleted modules are gone', () => {
 
 test('words never used in the interface: tier, seats, credits, unlimited for anything metered', () => {
   const hits = []
-  const ui = files.filter(f => f.startsWith('imports/ui/') || f.startsWith('client/i18n/') || f.startsWith('server/metering/'))
+  const ui = files.filter(f => f.startsWith('imports/ui/') || f.startsWith('server/metering/'))
   for (const file of ui) {
     for (const m of read(file).matchAll(/(['"`])((?:\\.|(?!\1).)*)\1|>([^<>{}]+)</g)) {
       const text = m[2] ?? m[3] ?? ''

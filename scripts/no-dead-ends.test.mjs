@@ -9,6 +9,7 @@ import {
   SIGNED_IN_BEFORE_KEY, loginWelcome, rememberSignedIn, signedInBefore, registrationCopy, mermaidNewSlateRoom, mermaidNewSlateNote,
 } from '../web/app/imports/ui/common/accountCopy.mjs'
 import { emptySlatesCopy, slateListView, SLATES_FAILED_COPY } from '../web/app/imports/ui/common/emptySlates.mjs'
+import { SLATE_LIST_WORDS } from '../web/app/imports/ui/common/page-words.mjs'
 
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 const ui = (path) => app('imports/ui/' + path)
@@ -188,7 +189,7 @@ test('#18 a guest opens Mermaid itself: export is free to read, and a new slate 
 })
 
 test('#19 sentence case and real ellipses in the copy people read', () => {
-  const slates = JSON.parse(app('client/i18n/en/slates.i18n.json'))
+  const slates = SLATE_LIST_WORDS
   assert.equal(slates.mySlates, 'My slates')
   assert.equal(slates.communitySlates, undefined, 'Community slates are retired: the library replaced them')
   assert.equal(slates.teamSlates, 'Team slates')

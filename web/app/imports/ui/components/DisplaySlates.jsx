@@ -30,7 +30,7 @@ import { onceHandedOver } from '../../api/client/coming-over.mjs'
 import CONSTANTS from '../../api/common/constants'
 import { designHere } from '../../api/common/design/flag.mjs'
 import getUserName from '../../api/common/getUserName'
-import { useTranslator, getTranslation } from '../common/i18n'
+import { SLATE_LIST_WORDS } from '../common/page-words.mjs'
 import { COURSE_SLATES_HINT, courseSlatesLabel } from '../../api/common/course-slates.mjs'
 import RecentlyJoined from './RecentlyJoined'
 import ForYou from './personal/ForYou'
@@ -105,7 +105,6 @@ export default function DisplaySlates({
   const history = useNavigate()
   const location = useLocation()
   const theme = useTheme()
-  const t = useTranslator()
   const mdmq = useMediaQuery(theme.breakpoints.up('md'))
   // A phone makes slates (phoneView.mjs, 2026-12-03); it does not manage them from the list (no menu or selection).
   const phoneView = usePhoneView()
@@ -399,13 +398,13 @@ export default function DisplaySlates({
   const empty = emptySlatesCopy({ type, signedIn: Boolean(Meteor.userId()), filter: slateFilter.filterString,
     privateOnly: type === 'mine' && slateFilter.privateOnly, courseSlates: type === 'mine' && courseSlates === 'hide' ? courseCount : 0 })
 
-  let headerMessage = getTranslation('slates', 'mySlates')
-  let subHeaderMessage = getTranslation('slates', 'mySlatesSubHeader')
+  let headerMessage = SLATE_LIST_WORDS.mySlates
+  let subHeaderMessage = SLATE_LIST_WORDS.mySlatesSubHeader
 
   switch (type) {
     case 'team': {
-      headerMessage = getTranslation('slates', 'teamSlates')
-      subHeaderMessage = getTranslation('slates', 'teamSlatesSubHeader')
+      headerMessage = SLATE_LIST_WORDS.teamSlates
+      subHeaderMessage = SLATE_LIST_WORDS.teamSlatesSubHeader
       break
     }
     case 'project': {
@@ -578,7 +577,7 @@ export default function DisplaySlates({
             }}
           >
             {slates.map((slate, i) => {
-              const name = slate.options?.name || t('slates.defaultNewSlateName')
+              const name = slate.options?.name || SLATE_LIST_WORDS.defaultNewSlateName
               // The slate's owner, never the viewer: a shared project lists other people's slates.
               const author = slate.options?.userNameOverride || slateAuthorLabel(slate, Meteor.userId(), getUserName)
               function openSlate() {

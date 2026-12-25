@@ -203,6 +203,18 @@ test("the first load reads the small modules, not the pages' words beside them",
   }
 });
 
+// The app speaks one language, and the forty fixed words of four later pages came through a translation package in every
+// page's first load (5 KB gzip), with a script of its own and a call to the server at each start (2026-12-25).
+test("no translation package: the fixed words of the slate lists, the shape picker, your account and Team settings come with those pages", () => {
+  for (const list of [".meteor/packages", ".meteor/versions"]) assert.doesNotMatch(readFileSync(join(app, list), "utf8"), /i18n/, list);
+  for (const path of shell.files) assert.doesNotMatch(readFileSync(path, "utf8"), /^\s*import [^\n]*(universe:i18n|\.i18n\.json)/m, path.slice(app.length + 1));
+  const words = join(app, "imports/ui/common/page-words.mjs");
+  assert.ok(!shell.files.has(words), "page-words.mjs is in the first load");
+  for (const page of ["imports/ui/components/DisplaySlates.jsx", "imports/ui/components/node/NodeShape.jsx", "imports/ui/pages/Profile.jsx", "imports/ui/pages/TeamSettings.jsx"]) {
+    assert.ok(reachable(join(app, page)).files.has(words), page + " brings its words with it, by a static import");
+  }
+});
+
 // Each public page's own chunk, as its route loads it: none reaches the whole engine, the canvas or Mermaid. (A
 // library card's still picture uses the engine's small parts, slateboxjs/boards/still and slateboxjs/workshops/model.)
 test("the library, an item's page, the course catalog and Sign in reach no engine, canvas or Mermaid", () => {

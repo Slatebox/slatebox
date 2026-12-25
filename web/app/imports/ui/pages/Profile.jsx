@@ -14,7 +14,7 @@ import Typography from '@mui/material/Typography'
 import TextField from '@mui/material/TextField'
 import Tooltip from '@mui/material/Tooltip'
 import Tab from '@mui/material/Tab'
-import { useTranslator } from '../common/i18n'
+import { PROFILE_WORDS } from '../common/page-words.mjs'
 import confirmService from '../common/confirm'
 import { waitingChange } from '../../api/common/confirm-address.mjs'
 import CONSTANTS from '../../api/common/constants'
@@ -64,7 +64,6 @@ export default function Profile() {
   const theme = useTheme()
   const setMessage = useSetAtom(globalMessage)
   const setRegistrationDetails = useSetAtom(registrationDetails)
-  const t = useTranslator()
   // Server admin links, for an administrator of this server only (the server checks again on each page)
   const adminLinks = adminLinksFor(useServerAdmin())
   const [currentPassword, setCurrentPassword] = React.useState('')
@@ -309,7 +308,7 @@ export default function Profile() {
       : <Chip label={EDUCATION_BADGE} color="secondary" variant="outlined" data-education-badge="" />
   }
   return (
-    <AppPage title={user ? t('profile.header') : null} actions={educationChip}>
+    <AppPage title={user ? PROFILE_WORDS.header : null} actions={educationChip}>
       {user?.accountHold && (
         <Alert severity="info" variant="outlined" sx={{ mb: SPACE.block }}>
           Some things on this account wait until you have looked at them. <Link component={RouterLink} to="/account-review">Look at them now</Link>
@@ -381,7 +380,7 @@ export default function Profile() {
                       <Button size="small" color="inherit" onClick={() => answerChange(CONSTANTS.methods.confirmAddress.cancelChange, 'Your address stays as it was.')}>Cancel the change</Button>
                     </Box>
                   </Alert>
-                ) : <FinePrint>{t('profile.reVerificationNote')}</FinePrint>}
+                ) : <FinePrint>{PROFILE_WORDS.reVerificationNote}</FinePrint>}
                 <ConfirmDialog
                   open={Boolean(confirmState)}
                   state={confirmState}
