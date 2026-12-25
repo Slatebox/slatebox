@@ -19,6 +19,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { after, test } from 'node:test'
 import { disposableAccount, disposableAllowed } from './disposable-account.mjs'
+import { HELD_TOOLS } from './held-tools.mjs'
 import { SLATEBOX_DESCRIPTION_SERVER } from '../web/app/imports/api/common/slatebox-description.mjs'
 
 /** The run's origin, given token, whether it makes a disposable person, and what it skips; throws when the post-ship suite asks for a probe it cannot make. */
@@ -105,12 +106,15 @@ test('tools/list: exec, describe and the core tools by default; every typed tool
   const all = await rpc('tools/list', {}, { query: '?tools=all' })
   within(all.ms, 'tools/list ?tools=all')
   // Every tool this checkout generates is listed (a ship probes the build it just deployed), and the list is exactly what
-  // the server publishes to clients (/api/v1/client.json). The generated file holds the MIT tools only: a server with the
+  // the server publishes to clients (/api/v1/client.json), but for the tools that wait: published with `held`, in no list,
+  // and each written by name in held-tools.mjs. The generated file holds the MIT tools only: a server with the
   // enterprise code lists its tools too, so a count of the generated ones is not the length of the list.
   const listed = all.body.result.tools.map((tool) => tool.name)
   assert.deepEqual(generated.typed.map((tool) => tool.name).filter((name) => !listed.includes(name)), [], 'generated tools ?tools=all lacks')
   const published = await (await fetch(`${origin}/api/v1/client.json`, { signal: AbortSignal.timeout(CALL_BUDGET_MS * 4) })).json()
-  assert.deepEqual([...listed].sort(), ['exec', 'describe', ...published.typed.map((tool) => tool.name)].sort())
+  const named = (tools) => tools.map((tool) => tool.name)
+  assert.deepEqual(named(published.typed.filter((tool) => tool.held)).filter((name) => !HELD_TOOLS.includes(name)), [], 'held back, but not written in held-tools.mjs')
+  assert.deepEqual([...listed].sort(), ['exec', 'describe', ...named(published.typed.filter((tool) => !tool.held))].sort())
 })
 
 test('exec reads with the token\'s rights: one slate from slatebox.slates.list', live, async () => {
