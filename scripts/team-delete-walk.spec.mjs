@@ -325,10 +325,7 @@ test('signed in with a password, the connection drops and the server is slow: ne
   await page.routeWebSocket(/\/websocket$/, (ws) => {
     const server = ws.connectToServer()
     ws.onMessage((message) => {
-      // connected again to another server of the app: it knows nothing of the session before. (The same server goes on with
-      // it for 15 s, and the sign-in then waits behind the deletion that still runs in it: the page says "Deleting…" so long.)
-      const again = dropped && String(message).includes('"msg":"connect"')
-      server.send(again ? JSON.stringify({ ...JSON.parse(String(message)), session: undefined, receivedCount: undefined }) : message)
+      server.send(message)
       if (armed && !dropped && String(message).includes('organizations.delete')) { dropped = true; ws.close({ code: 4000, reason: 'walk: dropped' }); server.close() }
     })
     server.onMessage((message) => ws.send(message))
