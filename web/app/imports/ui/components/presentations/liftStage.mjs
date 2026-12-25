@@ -2,11 +2,13 @@
 // shown only while a step is in 3D. Fetched when a talk first has a step in 3D, never before. The flat canvas is the
 // truth: every move here starts or ends on a frame it draws, and any trouble goes back to it.
 //
-//   mountLift(stage) → { warm(index), ready(index), up(), go(index, cut), clear(), resize(), refresh(ids), destroy() }
+//   mountLift(stage) → { warm(index), ready(index), why(index), up(), go(index, cut), clear(), resize(), refresh(ids), destroy() }
 //     go     to a step in one camera move: up from the flat frame on screen, across, or down to the step's flat frame.
 //            `cut` puts the flat canvas on the step; it is called once the canvas is covered. A newer go() takes over
 //            from where this one is. → whether it got there (false: a newer one did)
 //     clear  the flat canvas at once
+//     why    what keeps a step flat for as long as this layer is there: 'slow' (the engine's trial frames took too long, or it
+//            stuttered: it does not try again), 'stuck' (one of its pictures may be the reason), or '' (nothing known)
 //
 // The words of a step (a worn style's caption notes) are drawn over the 3D view as a second copy of the same SVG, at the
 // step's flat frame, so they stay on the same pixels while the slate moves behind them.
@@ -287,12 +289,16 @@ export function mountLift(stage) {
       if (dead || done.get(index) !== entry) return false
       entry.shot = plan.shot()
       entry.ready = await view.prepare(entry.shot, plan.cast)
+      entry.refused = !entry.ready
       return entry.ready && !dead && done.get(index) === entry
     }).catch(() => false)
     done.set(index, entry)
     return entry.promise
   }
   const ready = (index) => Boolean(!dead && liftOf(index) && done.get(index)?.ready && done.get(index).plan === planOf(index)) && late < STUTTER.frames
+
+  const pictured = (index) => { const { hidden = [] } = planOf(index).cast; return [...parts.nodes].some(([id, options]) => (options.image || options.svgContent) && !hidden.includes(id)) }
+  const why = (index) => (dead ? '' : late >= STUTTER.frames ? 'slow' : !done.get(index)?.refused ? '' : pictured(index) ? 'stuck' : 'slow')
 
   let calmNow = false
   let refit = null // on its way to where a new size of screen has it
@@ -405,7 +411,7 @@ export function mountLift(stage) {
   }
 
   return {
-    warm, ready, go, clear, resize, pose,
+    warm, ready, why, go, clear, resize, pose,
     up: () => up,
     move: (index) => moveOf(liftOf(index)),
     /** Lifts changed: a step's plan follows from its neighbors' too. */

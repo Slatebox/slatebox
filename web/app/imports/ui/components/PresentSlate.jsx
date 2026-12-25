@@ -878,19 +878,24 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // Where this browser shows no 3D ('' where it does): whoever asks for it reads so, each time, and nothing is changed.
   const [liftDark, setLiftDark] = useState('')
   const liftAsked = useRef(false)
-  useEffect(() => { setLiftDark(''); liftAsked.current = false }, [presentationId])
+  // Where it could not be shown just now: { again() }, what a new press does. Said once a press, to whoever pressed.
+  const [liftStuck, setLiftStuck] = useState(null)
+  const liftPressed = useRef(false)
+  useEffect(() => { setLiftDark(''); setLiftStuck(null); liftAsked.current = false; liftPressed.current = false }, [presentationId])
+  const liftsNow = liftStuck ? { ...lifts, on: false, here: false } : lifts
   const sayFlat = (code) => {
     clearTimeout(liftTimer.current)
-    setLiftDark(code)
     setPublishMessage(null) // said anew, so that a screen reader reads it again
     liftTimer.current = setTimeout(() => sayLift(flatWords(code)), 60)
   }
   const handleLiftAsk = async ({ here = false, ...ask }) => {
     if (ask.want === 'on') {
       const dark = liftDark || (drawsSolids() ? '' : 'no_webgl')
-      if (dark) { sayFlat(dark); return }
+      if (dark) { setLiftDark(dark); sayFlat(dark); return }
       liftAsked.current = true
+      if (liftStuck) { setLiftStuck(null); setLiftSays({ up: false, failed: false }); liftStuck.again() }
     }
+    liftPressed.current = ask.want === 'on'
     const look = curPresentation.deckLook
     const saved = curPresentation.slateJSON
     if (!look || !saved) return
@@ -1898,7 +1903,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const barColor = curPresentation?.presentationControlsColorKey || 'common.white'
   const liftButton = lifting && (
     <Box sx={{ display: { xs: 'none', sm: 'contents' } }}>
-      <LiftButton state={liftDark ? { ...lifts, on: false, here: false } : lifts} busy={lifts.here && !liftDark && !liftSays.up && !liftSays.failed} disabled={planning} color={barColor} onAsk={handleLiftAsk} />
+      <LiftButton state={liftDark ? { ...lifts, on: false, here: false } : liftsNow} busy={lifts.here && !liftDark && !liftStuck && !liftSays.up && !liftSays.failed} disabled={planning} color={barColor} onAsk={handleLiftAsk} />
     </Box>
   )
   const deckTools = (
@@ -2081,11 +2086,16 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           window.dispatchEvent(new CustomEvent('slatebox:present-view', { detail: { shareId: slate.shareId, index: step, count: curPresentation?.viewpoints?.length ?? 0 } }))
         }}
         startAt={resume?.step}
-        onLift={({ up, failed, late }) => {
+        onLift={({ up, failed, late, why, again }) => {
           setLiftSays({ up, failed: Boolean(failed || late) })
+          if (up) { setLiftStuck(null); liftPressed.current = false }
+          if (why && authoring) {
+            setLiftStuck({ again })
+            if (liftPressed.current) { liftPressed.current = false; sayFlat(why) }
+          }
           // told to who presents, once they asked for it or had it on screen; whoever only watches sees the talk go on flat
           if (failed && authoring && (liftAsked.current || liftSays.up)) sayFlat(failed)
-          else if (failed) setLiftDark(failed)
+          if (failed) setLiftDark(failed)
         }}
         showFooter={showFooter}
         baseUrl={baseUrl}
@@ -2315,7 +2325,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
           {deckTools}
         </Box>
-        {lifting && <LiftOptions state={lifts} disabled={planning} onAsk={handleLiftAsk} />}
+        {lifting && <LiftOptions state={liftsNow} disabled={planning} onAsk={handleLiftAsk} />}
       </Popover>
 
       <StyleSheet

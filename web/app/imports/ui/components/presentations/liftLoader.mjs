@@ -17,7 +17,12 @@ export function drawsSolids(doc = globalThis.document) {
 }
 
 /** What the one who presents reads where 3D cannot be shown, by what a talk says went wrong. The talk goes on flat. */
-export const flatWords = (code) => (code === 'load_failed' ? 'Could not open 3D. The talk plays flat.' : 'This browser can\'t show 3D here. The talk plays flat.')
+export const flatWords = (code) => WORDS[code] || 'This browser can\'t show 3D here. The talk plays flat.'
+const WORDS = {
+  load_failed: 'Could not open 3D. The talk plays flat.',
+  slow: '3D is too slow on this computer right now. The talk plays flat. Press 3D to try again.',
+  stuck: 'This step could not be shown in 3D just now. It plays flat. Press 3D to try again.',
+}
 
 export async function loadLift() {
   if (!drawsSolids()) throw new Error('no_webgl')

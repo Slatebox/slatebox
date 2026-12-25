@@ -290,7 +290,9 @@ const linear = (t) => t
  *                                        every stop of the deck
  *
  * `lift` plays the steps that have one in 3D (present mode only; without it every step is flat and nothing of 3D is
- * fetched): { load: () => Promise<{ mountLift, mountView, engine }>, onLift?({ index, up, failed? }) }. The controller then
+ * fetched): { load: () => Promise<{ mountLift, mountView, engine }>, onLift?({ index, up, failed?, late?, why?, again? }) }
+ * (failed: flat from now on; late: this step stays flat; why: and will not rise until again() opens 3D anew: liftStage.mjs).
+ * The controller then
  * adds setLifts(list) (each step's lift, changed in place: the step on screen rises or settles where it is), lifted(),
  * canLift(), lower() (back to flat, for a move to another slate) and still(index) (its 3D picture at once, for a page).
  * and the controller adds next(), back(), resume(), paused(), canNext(), board(id), setGate(id, state), refresh(),
@@ -769,8 +771,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (!layer || gone || current !== index) return
     if (next === index && !layer.up()) {
       const ok = await layer.warm(index)
-      if (gone || current !== index) return
-      if (!ok || clock() - at > LIFT_WAIT_MS) { told({ late: true }); return }
+      if (gone || current !== index || layer !== solid) return
+      const why = layer.why(index)
+      if (why || !ok || clock() - at > LIFT_WAIT_MS) { told({ late: true, ...(why && { why, again }) }); return }
       clearTimeout(riseTimer)
       riseTimer = setTimeout(() => { if (current === index && !gone && !layer.up()) void through(index, { quiet: true }) }, still)
       return
@@ -778,6 +781,13 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (next !== index) { void layer.warm(next); return }
     const after = lifts.findIndex((one, k) => one && k > index)
     if (after >= 0) void layer.warm(after)
+  }
+  /** A layer that would not show a step in 3D never will: taken down, and a new one tries for the step on screen. */
+  function again() {
+    if (gone || failed || current < 0 || solid?.up()) return
+    clearTimeout(riseTimer)
+    solid?.destroy(); solid = null; opening = null
+    void readySolid(current, { at: Infinity, rest: 0 })
   }
   /** Into, across or out of 3D, in one move. quiet: the step is on screen already, so nobody is told it changed. */
   async function through(index, { quiet = false } = {}) {
