@@ -47,6 +47,7 @@ import { DestinationRefused, refuse, vendorWords } from './http.mjs'
 import { EvidenceRefused, evidenceBundleFor, evidenceBundlesReady } from '/server/evidence/bundles.mjs'
 import { safeVendorLinks } from '/imports/api/common/vendor-links.mjs'
 import { pastedSecretProblem } from '/imports/api/common/pasted-secret.mjs'
+import { ownSignInProblem } from '/server/metering/key-box.mjs'
 
 export const EVIDENCE_LIMITS = Object.freeze({ timeoutMs: 30000, uploadTimeoutMs: 90000, targets: 500, sentRows: 50 })
 const ID = /^[a-z][a-z0-9-]{1,30}$/
@@ -340,6 +341,9 @@ export function createEvidenceDestinations({
       else plain[f.id] = value
     }
     const config = c.checkConfig ? c.checkConfig(plain) : plain
+    // last, before the tool is asked: the person's own password, all fields in one try
+    const own = await ownSignInProblem(principal.userId, (c.fields || []).filter((f) => f.secret).map((f) => ({ value: given[f.id], label: f.label })))
+    if (own) refuse(400, 'invalid_key', own)
     const row = { _id: `${principal.userId}:${c.id}`, ownerId: principal.userId, destination: c.id, config, status: 'active' }
     const ctx = await contextFor(c, row, secrets)
     let found = {}

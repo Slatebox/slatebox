@@ -95,7 +95,7 @@ function ConnectionDialog({ open, onClose, editing = null, origin, act }) {
           </Typography>
         )}
         <TextField size="small" label="Name on the sign-in button" placeholder={presetName} value={values.label ?? ''}
-          onChange={(e) => setValues((v) => ({ ...v, label: e.target.value }))} />
+          onChange={(e) => setValues((v) => ({ ...v, label: e.target.value }))} inputProps={plainInputAttrs('sso button')} />
         {fields.map((f) => (
           <TextField key={f.name} size="small" label={f.label} placeholder={f.placeholder} value={values[f.name] ?? ''}
             type={f.secret ? 'password' : 'text'} multiline={Boolean(f.multiline)} minRows={f.multiline ? 4 : undefined}

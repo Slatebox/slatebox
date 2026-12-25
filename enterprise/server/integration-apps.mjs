@@ -41,6 +41,7 @@ import { guardControlWrite } from '/server/actions/ai-providers.mjs'
 import { CLIENT_TEXT } from './connector-settings.mjs'
 import { KNOWN_PROVIDERS, redirectUriFor } from './oauth.mjs'
 import { NATIVE_APPS } from './native-apps.mjs'
+import { ownSignInProblem } from '/server/metering/key-box.mjs'
 import { slackManifest } from './slack/manifest.mjs'
 import { SECRET_IN_ID as SECRET_IN_ID_TEXT, clientIdProblem, normalizeClientId, sameClientId } from '/imports/api/common/integration-client-ids.mjs'
 
@@ -288,6 +289,8 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
     if (!nextId) throw refuse(400, 'invalid_request', 'Enter the client id too.')
     // The saved secret pasted again as the client id (the fields swapped): refused, never stored as public text.
     if (id !== undefined && ((secret !== undefined && secret === id) || (before?.secret && secretOf(before) === id))) throw refuse(400, 'invalid_request', SECRET_IN_ID_TEXT)
+    const own = await ownSignInProblem(actor?.userId, [{ value: clientId, label: 'client id' }, { value: clientSecret, label: 'client secret' }, { value: signingSecret, label: 'signing secret' }])
+    if (own) throw refuse(400, 'invalid_request', own)
     // A new app (not the same id tidied): its old secrets do not belong to it.
     const newApp = Boolean(before) && !sameClientId(before.clientId, nextId)
     const at = new Date(now())

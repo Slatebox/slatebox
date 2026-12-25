@@ -1,4 +1,4 @@
-// Models in the profile and the team settings, the box "Connect a model": no browser and no password manager may fill
+// Models in the profile and the team settings, the box "Connect a model", and the administrator's box for a key: no browser and no password manager may fill
 // a saved sign-in into any of its text fields. The app's own dialog under jsdom, looked at field by field.
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
@@ -21,6 +21,17 @@ const React = (await import('app:react')).default, { act } = await import('app:r
 const { Level } = await import('../web/app/imports/ui/components/profile/AISettings.jsx')
 test.after(() => win.close())
 
+function leftAlone(fields) {
+  for (const [name, input] of fields) {
+    assert.equal(input.getAttribute('autocomplete'), input.type === 'password' ? 'new-password' : 'off', name)
+    assert.match(input.name, /^sbx-/, `${name} has a name of ours`)
+    assert.doesNotMatch(input.name, /pass|pwd|mail|user|login/i, name)
+    for (const [mark, value] of Object.entries(PASSWORD_MANAGER_IGNORE)) assert.equal(input.getAttribute(mark), value, `${name}: ${mark}`)
+  }
+  assert.equal(new Set(fields.map(([, input]) => input.name)).size, fields.length, 'each its own')
+}
+const inputsOf = (dialog) => new Map([...dialog.querySelectorAll('label')].map((label) => [label.textContent, win.document.getElementById(label.htmlFor)]).filter(([, input]) => input?.tagName === 'INPUT'))
+
 for (const [level, hosted] of [['me', true], ['team', true], ['me', false]]) {
   test(`Connect a model (${level}, ${hosted ? 'Cloud' : 'self-hosted'}): every text field tells browsers and password managers to leave it alone`, async (t) => {
     const root = createRoot(win.document.body.appendChild(win.document.createElement('div')))
@@ -29,16 +40,37 @@ for (const [level, hosted] of [['me', true], ['team', true], ['me', false]]) {
     await act(async () => root.render(React.createElement(Level, { settings, level, holder: { connections: [], use: {} }, editable: true, onChange() {} })))
     await act(async () => win.document.querySelector('[data-ai-connect]').click())
     const dialog = win.document.querySelector('[role=dialog]')
-    const fields = new Map([...dialog.querySelectorAll('label')].map((label) => [label.textContent, win.document.getElementById(label.htmlFor)]).filter(([, input]) => input?.tagName === 'INPUT'))
+    const fields = inputsOf(dialog)
     const names = ['Name', 'Address', 'Model', 'Key (if your endpoint needs one)']
     assert.deepEqual(names.filter((name) => !fields.has(name)), [])
-    for (const name of names) {
-      const input = fields.get(name)
-      assert.equal(input.getAttribute('autocomplete'), input.type === 'password' ? 'new-password' : 'off', name)
-      assert.match(input.name, /^sbx-/, `${name} has a name of ours`)
-      assert.doesNotMatch(input.name, /pass|pwd|mail|user|login/i, name)
-      for (const [mark, value] of Object.entries(PASSWORD_MANAGER_IGNORE)) assert.equal(input.getAttribute(mark), value, `${name}: ${mark}`)
-    }
-    assert.equal(new Set(names.map((name) => fields.get(name).name)).size, names.length, 'each its own')
+    leftAlone(names.map((name) => [name, fields.get(name)]))
   })
 }
+
+test("the administrator's box for a key: the key and what is asked for beside it", async (t) => {
+  const { default: Providers } = await import('../web/app/imports/ui/pages/admin/ai/Providers.jsx')
+  const search = { id: 'google-cse', label: 'Google picture search', aux: true, status: 'active', modelLabel: 'Search engine ID (cx)' }
+  const answers = { 'ai.control.get': { providers: [search], models: [], presets: [], health: [] }, 'ai.keys.list': { keys: [], keysAvailable: true }, 'ai.bindings.list': { surfaces: [] } }
+  globalThis.__paySheetTest.call = async (name) => answers[name] ?? null
+  const root = createRoot(win.document.body.appendChild(win.document.createElement('div')))
+  t.after(async () => { await act(async () => root.unmount()) })
+  await act(async () => root.render(React.createElement(Providers)))
+  await act(async () => [...win.document.querySelectorAll('[data-testid=provider-google-cse] button')].find((button) => button.textContent === 'Add a key').click())
+  const fields = inputsOf(win.document.querySelector('[role=dialog]'))
+  assert.deepEqual([...fields.keys()], ['Key', 'Search engine ID (cx)'])
+  leftAlone([...fields])
+})
+
+test('the administrator adds a provider of their own: every field beside its key', async (t) => {
+  const { default: Providers } = await import('../web/app/imports/ui/pages/admin/ai/Providers.jsx')
+  const answers = { 'ai.control.get': { providers: [], models: [], presets: [{ id: 'custom', label: 'Another provider', baseUrlLocked: false, models: [] }], health: [] }, 'ai.keys.list': { keys: [], keysAvailable: true }, 'ai.bindings.list': { surfaces: [] } }
+  globalThis.__paySheetTest.call = async (name) => answers[name] ?? null
+  const root = createRoot(win.document.body.appendChild(win.document.createElement('div')))
+  t.after(async () => { await act(async () => root.unmount()) })
+  await act(async () => root.render(React.createElement(Providers)))
+  await act(async () => [...win.document.querySelectorAll('button')].find((button) => /^Add (a )?provider/.test(button.textContent)).click())
+  const dialog = win.document.querySelector('[role=dialog]')
+  const fields = new Map([...dialog.querySelectorAll('label')].map((label) => [label.textContent, win.document.getElementById(label.htmlFor)]).filter(([, input]) => /^(INPUT|TEXTAREA)$/.test(input?.tagName) && input.type !== 'checkbox'))
+  assert.deepEqual([...fields.keys()], ['Name shown', 'Id', 'Address', 'Extra headers (nothing secret)', 'Key'])
+  leftAlone([...fields])
+})

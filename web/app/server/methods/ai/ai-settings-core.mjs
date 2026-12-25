@@ -24,6 +24,7 @@ import { USE_SURFACES } from '../../ai-control/catalogue.mjs'
 import { BUILTIN_PROVIDERS, isListenProtocol } from '../../ai-control/providers.mjs'
 import { keyFingerprint } from '../../ai-control/keys.mjs'
 import { PROVIDER_PRESETS } from '../../ai-control/provider-presets.mjs'
+import { KEYS_AT_A_TIME } from '../../metering/key-box.mjs'
 import { withoutTrailingSlashes } from '../../../imports/api/common/trailing-slashes.mjs'
 
 export { keyFingerprint }
@@ -91,9 +92,10 @@ export function createAISettings({
   const takeCheck = limiter(checkLimit, 'Too many connection tests. Wait a few minutes and try again.')
   const takeSave = limiter(saveLimit, 'Too many changes to your connections. Wait a few minutes and try again.')
 
-  // A key and a model name as they were typed, before they are kept or sent anywhere. What is saved and stays is not asked about again.
-  async function refuseNoKey(user, typed, provider, { model, saved } = {}) {
-    const newModel = typeof model === 'string' && model.trim() !== saved ? model : null
+  // A key and a model's name as they were typed, before they are kept or sent anywhere. Only a key is a try at the password.
+  const newModelOf = (input, saved) => (typeof input?.model === 'string' && input.model.trim() !== saved ? input.model : null)
+  async function refuseNoKey(user, typed, provider, { input, saved }) {
+    const newModel = newModelOf(input, saved)
     const words = typed || newModel ? await keyProblem(user._id, typed, provider, { model: newModel }) : null
     if (words) throw invalid(words)
   }
@@ -287,6 +289,8 @@ export function createAISettings({
     const rules = rulesFor(RULE_LEVEL[level])
     const names = new Set()
     const prepared = []
+    // each new key is a try at the password (metering/key-box.mjs): said before the first is used
+    if (inputs.filter((input) => input?.apiKey).length > KEYS_AT_A_TIME) throw invalid(`Add at most ${KEYS_AT_A_TIME} keys at a time.`)
     for (const input of inputs) {
       if (names.has(input?.name)) throw invalid(`${input.name} appears twice in this change.`)
       names.add(input?.name)
@@ -303,7 +307,7 @@ export function createAISettings({
         if (error instanceof ConnectionError || error instanceof EndpointRefused) throw invalid(error.message)
         throw error
       }
-      await refuseNoKey(user, connection.apiKey, connection.type, { model: input.model, saved: previous?.model })
+      await refuseNoKey(user, connection.apiKey, connection.type, { input, saved: previous?.model })
       let cipher = null
       let keyTail = ''
       if (keepKey && previous.provider !== connection.type) {
@@ -468,7 +472,7 @@ export function createAISettings({
     } catch (error) {
       throw invalid(error.message)
     }
-    await refuseNoKey(user, typed, connection.type, { model: input.connection?.model, saved: saved.find((c) => c.name === connection.name)?.model })
+    await refuseNoKey(user, typed, connection.type, { input: input.connection, saved: saved.find((c) => c.name === connection.name)?.model })
     return check(connection, rules)
   }
 

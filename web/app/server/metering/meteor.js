@@ -766,7 +766,7 @@ Meteor.methods({
       throw new Meteor.Error('invalid-key', 'Paste the whole key.')
     }
     // the last look before the key is kept or tried: not this person's own password (key-box.mjs)
-    const signIn = await keyBoxProblem(await Meteor.users.findOneAsync({ _id: user._id }, { fields: { 'services.password': 1 } }), input.key, model ? input.model : null)
+    const signIn = await keyBoxProblem(await Meteor.users.findOneAsync({ _id: user._id }, { fields: { 'services.password': 1 } }), input.key)
     if (signIn) throw new Meteor.Error('invalid-key', signIn)
     const now = Date.now()
     const doc = keyDocument({ master, owner: { ...owner, provider: input.provider }, plaintext: secret, baseUrl, model, now })

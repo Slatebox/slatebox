@@ -20,7 +20,7 @@ import VendorLinks from '../../../components/VendorLinks'
 import { modelKeyLinks } from '../../../../api/common/vendor-links.mjs'
 import { museumPicturesHere } from '../../../../api/common/design/parts.mjs'
 import { addablePresets, checkResultText, keyAddedText, keyFormDefaults, keyStatusText, lastTestText, lastUsedText, parseHeaders, priceText, providerFormDefaults, providerSubtitle } from './catalog-view.mjs'
-import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
+import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // Admin › AI control › Providers and keys: every model provider this server talks to (Meta (Muse),
 // DeepInfra, …), its keys, and the services beside the models. Keys live only in the backend,
@@ -76,13 +76,13 @@ function AddProvider({ open, presets, onClose, onDone }) {
           <TextField select label="Provider" value={form.preset} onChange={choose}>
             {presets.map((p) => <MenuItem key={p.id} value={p.id} disabled={p.added}>{p.label}{p.added ? ' (added: change it on its card)' : ''}</MenuItem>)}
           </TextField>
-          <TextField label="Name shown" value={form.label} onChange={set('label')} />
-          {other && <TextField label="Id" value={form.id} onChange={set('id')} helperText="Lowercase letters, digits and dashes, for example our-models." />}
+          <TextField label="Name shown" value={form.label} onChange={set('label')} slotProps={{ htmlInput: plainInputAttrs('provider shown') }} />
+          {other && <TextField label="Id" value={form.id} onChange={set('id')} slotProps={{ htmlInput: plainInputAttrs('provider id') }} helperText="Lowercase letters, digits and dashes, for example our-models." />}
           <TextField
-            label="Address" value={other ? form.baseUrl : preset.baseUrl || ''} onChange={set('baseUrl')} disabled={!other}
+            label="Address" value={other ? form.baseUrl : preset.baseUrl || ''} onChange={set('baseUrl')} disabled={!other} slotProps={{ htmlInput: plainInputAttrs('provider address') }}
             placeholder="https://…/v1" helperText={other ? 'Any address that speaks the OpenAI API, up to /v1.' : 'Fixed for this provider.'}
           />
-          {other && <TextField label="Extra headers (nothing secret)" value={form.headers} onChange={set('headers')} multiline minRows={2} placeholder="x-client: slatebox" />}
+          {other && <TextField label="Extra headers (nothing secret)" value={form.headers} onChange={set('headers')} slotProps={{ htmlInput: plainInputAttrs('provider headers') }} multiline minRows={2} placeholder="x-client: slatebox" />}
           <TextField label="Key" type="password" value={form.apiKey} onChange={set('apiKey')} slotProps={{ htmlInput: secretInputAttrs('provider key') }} helperText="Stored encrypted on this server. Slatebox never shows it again. It is tested after saving." />
           <VendorLinks links={modelKeyLinks(form.preset)} vendor={form.preset} />
           {(preset.models || []).length > 0 && (
@@ -169,7 +169,7 @@ function KeyDialog({ open, onClose, onDone }) {
           <Typography variant="body2">1. Paste the new key</Typography>
           <TextField label={provider.keyLabel || 'Key'} type="password" value={form.apiKey} onChange={set('apiKey')} autoFocus slotProps={{ htmlInput: secretInputAttrs('provider key') }} />
           <VendorLinks links={modelKeyLinks(provider.preset || provider.id)} vendor={provider.preset || provider.id} />
-          {needsModel && <TextField label={provider.modelLabel} value={form.model} onChange={set('model')} />}
+          {needsModel && <TextField label={provider.modelLabel} value={form.model} onChange={set('model')} slotProps={{ htmlInput: plainInputAttrs('provider model') }} />}
           <Box>
             <Typography variant="body2">2. Test it</Typography>
             <Button size="small" variant="outlined" sx={{ mt: 1 }} disabled={busy || !form.apiKey} onClick={test}>Test new key</Button>

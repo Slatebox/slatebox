@@ -66,6 +66,7 @@ import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, memberSelector, joinU
 import { educationActive } from '../../imports/api/education/entitlement.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { namePart, shownName } from '../../imports/api/common/person-name.mjs'
+import { ownSignInProblem } from '../metering/key-box.mjs'
 
 export const PAST_TERM_REFUSAL = 'This class is from a past term. Copy it forward to add students.'
 export const PAST_TERM_JOIN_REFUSAL = 'This class is from a past term. Ask your teacher for this term\'s class code.'
@@ -1676,6 +1677,8 @@ export function createRosterService({ stores, io }) {
     await requireSchoolAdmin(user)
     if (!io.seal) refuse(503, 'unavailable', 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store school connection secrets.')
     if (!['oauth2', 'oauth1'].includes(auth)) refuse(400, 'invalid_request', 'auth is oauth2 or oauth1.')
+    const own = await ownSignInProblem(user._id, [{ value: clientId, label: 'client id' }, { value: clientSecret, label: 'client secret' }])
+    if (own) refuse(400, 'invalid_request', own)
     const probe = io.readers.oneroster({ credentials: { baseUrl, clientId, tokenUrl, auth } }, clientSecret)
     const version = await probe.probe()
     const _id = io.newId()

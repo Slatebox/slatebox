@@ -20,6 +20,7 @@ import { afterCheck, lookupChallenge, newDomainEntry } from './domains.mjs'
 import { requireSsoCovers } from './policy.mjs'
 import { isBreakGlass } from './accounts.mjs'
 import { seal } from '../metering/vault.mjs'
+import { ownSignInProblem } from '../metering/key-box.mjs'
 
 export class TeamSsoError extends Error {
   constructor(code, message, status = 400) {
@@ -124,6 +125,8 @@ export function createTeamSso({ store, env }) {
       if (fields.protocol === 'oidc') {
         if (secretRequired && !secret) refuse('Enter the client secret the identity provider gave Slatebox.')
         if (secret && !env.master) refuse('Client secrets need SLATEBOX_KEY_ENCRYPTION_KEY on this server.')
+        const own = await ownSignInProblem(caller._id, [{ value: secret, label: 'client secret' }])
+        if (own) refuse(own)
         const draft = { _id: id, orgId: caller.orgId }
         doc.oidc = {
           ...fields.oidc,

@@ -15,7 +15,7 @@ import GithubAppCard from './GithubAppCard'
 import LtiPlatforms from './LtiPlatforms'
 import { clientIdProblem, normalizeClientId, sameClientId } from '/imports/api/common/integration-client-ids.mjs'
 import { ALL_CLASSROOM_SCOPES } from '../../../../api/common/google-classroom.mjs'
-import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
+import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // Admin › AI control › Integration apps: the OAuth app this server signs people in to outside tools
 // with, for each vendor that offers no automatic registration (Slack, Asana, HubSpot, ...). An
@@ -197,7 +197,7 @@ function AppRow({ app, secretsAvailable, onChanged }) {
       {app.editable && (
         <Box sx={{ mt: 1.5, display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
           <TextField size="small" label="Client id" value={clientId} onChange={(e) => setClientId(e.target.value)}
-            inputProps={{ spellCheck: false, autoComplete: 'off', 'data-integration-app-client-id': app.provider }}
+            inputProps={{ spellCheck: false, ...plainInputAttrs(`${app.provider} client id`), 'data-integration-app-client-id': app.provider }}
             helperText={clientIdHint(app)} />
           <TextField size="small" type="password" label="Client secret" placeholder={app.hasSecret && !app.secretUnreadable ? SAVED_PLACEHOLDER : ''} InputLabelProps={{ shrink: true }} value={secret} onChange={(e) => { setSecret(e.target.value); setReplacing(false) }}
             disabled={!secretsAvailable}

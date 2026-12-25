@@ -62,7 +62,7 @@ const KEY_FILTER = { ...SERVER_OWNER, kind: 'key' }
  *   check(connection) → a test result ({ ok, message, ... }) for a model provider's key
  *   checkAux(connection) → the same for a service beside the models
  *   checkRealtime?(connection) → the same for a voice provider (server/voice/check.mjs: its socket's setup)
- *   keyProblem?(userId, typed, provider) → why a typed key is not taken, in words for the person, or null
+ *   keyProblem?(userId, typed, provider, { model, modelLabel, name, parts }) → why a typed key is not taken, in words for the person, or null
  *              (metering/key-box-meteor.js); asked before the key is kept or sent anywhere
  *   modelFor?(provider) → the model a key test asks (the provider's first model), or null
  *   audit?(entry) → records { action, actor, target, before, after, reason } (store.record)
@@ -149,8 +149,11 @@ export function createKeyStore({
   }
 
   // A key as an administrator typed it: add, rotate (through add) and the test of one not yet saved.
-  async function refuseNoKey(actor, typed, provider) {
-    const words = await keyProblem(actor?.userId ?? null, typed, provider)
+  async function refuseNoKey(actor, typed, provider, model, name = null) {
+    const p = providerOf(provider)
+    const words = await keyProblem(actor?.userId ?? null, typed, provider, {
+      model, name, parts: Boolean(p?.keyParts), modelLabel: p?.modelLabel?.replace(/ \(.*\)$/, '') || 'model name',
+    })
     if (words) throw new KeyError(words)
   }
 
@@ -167,7 +170,7 @@ export function createKeyStore({
     if (keyLabel !== null && (typeof keyLabel !== 'string' || keyLabel.length > 80 || /[\r\n]/.test(keyLabel))) throw new KeyError('A key\'s label is at most 80 characters on one line.')
     if (!master) throw new KeyError(NO_MASTER, 503)
     // (a key moved here from the settings file was typed by nobody)
-    if (source === 'admin') await refuseNoKey(actor, apiKey, provider)
+    if (source === 'admin') await refuseNoKey(actor, apiKey, provider, model, keyLabel)
     const fingerprint = keyFingerprint(value)
     const same = await keys.findOne({ ...KEY_FILTER, provider, keyFingerprint: fingerprint }, { projection: { cipher: 0 } })
     if (same) throw new KeyError(same.status === 'revoked' ? 'This key was revoked and cannot be used again. Add a new key.' : 'This key is already saved.', 409, { id: same._id })
@@ -241,7 +244,7 @@ export function createKeyStore({
     }
     if (!providerOf(provider)) throw new KeyError(`There is no provider ${provider}.`, 404)
     const [value, option] = [checkKeyText(provider, apiKey), checkModel(provider, model) ?? model]
-    await refuseNoKey(actor, apiKey, provider)
+    await refuseNoKey(actor, apiKey, provider, model)
     return runTest(provider, value, option)
   }
 

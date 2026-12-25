@@ -70,7 +70,7 @@ import { cardState, connectedAction, STATUS_WORDS } from '../common/integration-
 import { followSignIn, openSignInWindow } from './signin'
 import { connectSlack, SLACK_ADMIN_NOTE } from './slack'
 import SuggestIntegration from './SuggestIntegration'
-import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
+import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // The walkthrough's look, light and dark (the app's palette: greens on warm neutrals, sticky
 // yellow only for the "Try" suggestion). Text on every surface here meets WCAG AA.
@@ -832,7 +832,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                       <TextField size="small" fullWidth label={card.orgDomain.label} placeholder={card.orgDomain.placeholder} value={orgDomain}
                         onChange={(e) => { setOrgDomain(e.target.value); if (orgProblem) setOrgProblem('') }}
                         error={Boolean(orgProblem)} helperText={orgProblem || card.orgDomain.help}
-                        inputProps={{ maxLength: 300, autoCapitalize: 'none', spellCheck: false, 'data-invite-org-domain-input': '' }} />
+                        inputProps={{ maxLength: 300, autoCapitalize: 'none', spellCheck: false, ...plainInputAttrs('agent organization'), 'data-invite-org-domain-input': '' }} />
                       <Button type="submit" variant="outlined" disabled={!orgDomain.trim()} data-invite-org-domain-go="" sx={{ flexShrink: 0, px: 2 }}>Use it</Button>
                     </Box>
                   </Box>

@@ -20,6 +20,7 @@
 import { randomBytes } from 'node:crypto'
 import { open as openSecret, seal } from '/server/metering/vault.mjs'
 import { keyFingerprint } from '/server/ai-control/keys.mjs'
+import { ownSignInProblem } from '/server/metering/key-box.mjs'
 import { GITHUB_API, USER_AGENT } from './app.mjs'
 
 export const MANIFEST_CALLBACK_PATH = '/integrations/github/manifest/callback'
@@ -125,7 +126,8 @@ export function createGithubAppSettings({ rows, master, settings = () => ({}), f
     if (audit) await Promise.resolve(audit(entry)).catch(() => {})
   }
 
-  async function set({ actor, values }) {
+  // typed: by an administrator (GitHub's own answer, finishManifest, is typed by nobody)
+  async function set({ actor, values, typed = true }) {
     if (!master) throw refuse(503, 'unavailable', 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store the GitHub App\'s secrets.')
     const before = (await rows.get()) || {}
     const doc = { ...before, _id: 'app', updatedAt: new Date(now()), updatedBy: actor?.userId ?? null }
@@ -141,6 +143,8 @@ export function createGithubAppSettings({ rows, master, settings = () => ({}), f
       if (f === 'privateKey' ? !PEM.test(v) : !TEXT.test(v)) throw refuse(400, 'invalid_request', f === 'privateKey' ? 'Paste the App\'s private key (.pem), whole.' : `Paste the ${f} on one line.`)
       doc[f] = seal({ master, owner: OWNER(f), plaintext: v })
     }
+    const own = typed ? await ownSignInProblem(actor?.userId, [{ value: values.clientSecret, label: 'client secret' }, { value: values.webhookSecret, label: 'webhook secret' }]) : null
+    if (own) throw refuse(400, 'invalid_request', own)
     await rows.put(doc)
     await record({ action: 'connectors.githubApp.set', actor, target: { kind: 'integration-app', id: 'github-app' }, after: { fields: Object.keys(values).sort() } })
     return view()
@@ -207,6 +211,7 @@ export function createGithubAppSettings({ rows, master, settings = () => ({}), f
     const app = await res.json()
     await guardNewApp(edition() || {})
     return set({
+      typed: false,
       actor: { kind: 'person', userId: flow.userId },
       values: { appId: String(app.id), slug: app.slug, clientId: app.client_id, clientSecret: app.client_secret, privateKey: app.pem, webhookSecret: app.webhook_secret },
     })

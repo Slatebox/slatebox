@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography'
 import { ReasonDialog } from './ReasonDialog'
 import { defaultOrgOf, githubAppStatus, manifestFormFields, orgProblem, returnedNote } from './github-app-model.mjs'
 import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
+import { plainInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // Admin › AI control › Integration apps › GitHub App: the App recipes read GitHub through
 // (connectors.githubApp.get, .manifest, .clear). "Create the GitHub App" makes it in one click with
@@ -100,7 +101,7 @@ export default function GithubAppCard() {
       {view && status.canCreate && (
         <Box sx={{ mt: 1.5, display: 'flex', gap: 1, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <TextField size="small" label="GitHub organization" value={org} onChange={(e) => setOrg(e.target.value)} sx={{ minWidth: 240 }}
-            inputProps={{ spellCheck: false, autoComplete: 'off', 'data-github-app-org': '' }}
+            inputProps={{ spellCheck: false, ...plainInputAttrs('github organization'), 'data-github-app-org': '' }}
             helperText={makes?.defaultOrg ? `The App belongs to this organization (${makes.defaultOrg} for Slatebox Cloud).` : 'Leave blank to make it in your own GitHub account.'} />
           <Button variant="contained" size="small" disabled={busy || !view.secretsAvailable} onClick={create} sx={{ mt: 0.5 }} data-github-app-create="">
             Create the GitHub App

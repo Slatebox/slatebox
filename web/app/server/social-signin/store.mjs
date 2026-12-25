@@ -16,6 +16,7 @@
 // Pure apart from the injected rows, master key and clock: unit-tested in scripts/social-signin.test.mjs.
 import { open as openSecret, seal } from '../metering/vault.mjs'
 import { keyFingerprint } from '../ai-control/keys.mjs'
+import { ownSignInProblem } from '../metering/key-box.mjs'
 import { LOGIN_STYLES, PROVIDERS, SOCIAL_SERVICES, clientIdProblem, configuredOutsideAdmin, envNamesFor, redirectUriFor } from '../../imports/api/common/social-signin.mjs'
 
 export const CACHE_MS = 5000
@@ -111,6 +112,8 @@ export function createSignInProviders({ rows, master, settings = () => ({}), env
     const before = await rows.get(service)
     const keep = !secret && before?.secret && before.clientId === clientId
     if (!secret && !keep) throw refuse('Enter the client secret.')
+    const own = await ownSignInProblem(userId, [{ value: input.secret, label: 'client secret' }])
+    if (own) throw refuse(own)
     const doc = {
       clientId,
       secret: keep ? before.secret : seal({ master, owner: ownerOf(service), plaintext: secret }),

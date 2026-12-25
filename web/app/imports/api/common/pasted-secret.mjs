@@ -34,6 +34,12 @@ function named(label) {
   return { lower, a: /^[aeiou]/i.test(lower) ? 'an' : 'a' }
 }
 
+/** The person's own Slatebox password in a field that asks for something else (server/metering/key-box.mjs), in words for them. */
+export function ownPasswordWords(label = 'key') {
+  const { lower, a } = named(label)
+  return `That is your Slatebox password, not ${a} ${lower}. Your browser may have filled it in: clear the box and paste the ${lower} itself.`
+}
+
 /**
  * The signed-in person's own address in a field that asks for something else, in words for them, or null. For a plain
  * field: a model's name may be shaped like an address (name@version), so only their own is refused.

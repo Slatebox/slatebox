@@ -50,6 +50,7 @@ import { recipePrincipal } from './principal.mjs'
 import { isKeeper, parentIdOf, recipeListName } from '../../common/recipes/sync-naming.mjs'
 import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, companionFiles, documentsFor, followedFor, pageHide, pagesFor } from './companions.mjs'
 import { pastedSecretProblem, SECRET_FORMATS } from '/imports/api/common/pasted-secret.mjs'
+import { ownSignInProblem } from '/server/metering/key-box.mjs'
 import { infraProvider } from '../../common/recipes/infra-providers.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
@@ -1179,7 +1180,8 @@ export function createRecipeService(deps) {
       const problem = pastedSecretProblem(value, { label: f.label, emails, format })
       if (problem) return problem
     }
-    return null
+    // last, before the cloud is asked: the person's own password, all fields in one try
+    return ownSignInProblem(userId, (p.fields || []).map((f) => ({ value: given?.[f.key], label: f.label })))
   }
 
   /** What a new draft still needs before it turns on: its slots to pick, the integrations to connect (with where Connect goes). */

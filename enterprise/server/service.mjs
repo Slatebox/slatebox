@@ -78,6 +78,7 @@ import {
   writePlanPrompt,
 } from './translate.mjs'
 import { excalidrawGroup } from './excalidraw.mjs'
+import { ownSignInProblem } from '/server/metering/key-box.mjs'
 import {
   checkAgentPlan, checkPlaces, cutWords, dedupeGroups, extract, FOLLOW_LIMITS, interleave, isReferenceTool, LOOK_LIMITS, matchIntent, matchWrite, outputNotes, pick, planLimits, rawData, rawText, AGENT_PLAN_LIMITS, requestBudget, requestValues,
   nestArgs, stepCalls, stepTool, trimToBudget,
@@ -2626,6 +2627,9 @@ export function createConnectorService({
     if (!vault?.available?.()) refuse(422, 'vault_off', 'Agents that need sign-in are not available on this server.')
     const value = typeof key === 'string' ? key.trim().replace(/^Bearer\s+/i, '') : ''
     if (!KEY_PATTERN.test(value)) refuse(400, 'bad_key', 'That doesn\'t look like a key or token. Paste it again.')
+    // what a person's browser may have filled in is never sent to that server (an agent's call has no browser)
+    const own = principal.kind === 'person' ? await ownSignInProblem(principal.userId, [{ value: key, label: 'key' }, { value, label: 'key' }]) : null
+    if (own) refuse(400, 'bad_key', own)
     try {
       await session.discover(address, fetch, { token: value })
     } catch (error) {

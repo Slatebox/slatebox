@@ -29,7 +29,7 @@ import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
 import { CARD_STOPPED_LINE, CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
-import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
+import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
@@ -292,12 +292,12 @@ function ConnectSchoolDialog({ open, onClose, onDone }) {
         </Button>
         <Typography variant="subtitle2" sx={{ mt: 3 }}>Or connect a OneRoster feed (verified school admins)</Typography>
         <Typography variant="body2" color="text.secondary">PowerSchool, Infinite Campus, Skyward, Aeries, Ed-Fi or any OneRoster 1.1 or 1.2 server. Slatebox asks for the roster core only and syncs every day.</Typography>
-        <TextField label="Server address (https://…)" value={form.baseUrl} onChange={set('baseUrl')} fullWidth size="small" sx={{ mt: 1 }} />
+        <TextField label="Server address (https://…)" value={form.baseUrl} onChange={set('baseUrl')} fullWidth size="small" sx={{ mt: 1 }} slotProps={{ htmlInput: plainInputAttrs('roster address') }} />
         <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-          <TextField label="Client ID" value={form.clientId} onChange={set('clientId')} fullWidth size="small" />
+          <TextField label="Client ID" value={form.clientId} onChange={set('clientId')} fullWidth size="small" slotProps={{ htmlInput: plainInputAttrs('roster client id') }} />
           <TextField label="Client secret" type="password" value={form.clientSecret} onChange={set('clientSecret')} fullWidth size="small" slotProps={{ htmlInput: secretInputAttrs('roster client secret') }} />
         </Box>
-        <TextField label="Token address (if your server gave one)" value={form.tokenUrl} onChange={set('tokenUrl')} fullWidth size="small" sx={{ mt: 1 }} />
+        <TextField label="Token address (if your server gave one)" value={form.tokenUrl} onChange={set('tokenUrl')} fullWidth size="small" sx={{ mt: 1 }} slotProps={{ htmlInput: plainInputAttrs('roster token address') }} />
         <FormControlLabel control={<Switch size="small" checked={form.auth === 'oauth1'} onChange={(e) => setForm({ ...form, auth: e.target.checked ? 'oauth1' : 'oauth2' })} />} label="My server uses OAuth 1.0a (older Aeries)" />
         {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
       </DialogContent>
