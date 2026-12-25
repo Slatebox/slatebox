@@ -45,5 +45,6 @@ test('a note changed to the Line shape gets the same line, and loses the shadow'
 test('the + menu gives the line its look after the last note was copied, and a note never copies a line', () => {
   const branch = addNote.slice(addNote.indexOf("shape.key === 'line'"), addNote.indexOf('} else {', addNote.indexOf("shape.key === 'line'")))
   assert.match(branch, /setDimens\([\s\S]*delete nodeOpts\.filters[\s\S]*Object\.assign\(nodeOpts, lineLook\(/)
-  assert.match(addNote, /noteBase\(ownNotes, noteStyle\) \{\s*return withoutSolid\(cloneDeep\([^\n]*!isLineShape\(n\.options\)/)
+  // (after the design's filter: a page of a design, or what lies on one, is not a note to take after either)
+  assert.match(addNote, /noteBase\(notes, noteStyle\) \{\n\s*\/\/[^\n]*\n\s*const ownNotes = notes\.filter\(\(\{ options \}\) => !options\?\.page && !options\?\.design\)\n\s*return withoutSolid\(cloneDeep\(\[\.\.\.ownNotes\]\.reverse\(\)\.find\(\(n\) => !isLineShape\(n\.options\)\)/)
 })
