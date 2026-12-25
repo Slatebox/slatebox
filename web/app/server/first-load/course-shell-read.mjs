@@ -22,7 +22,7 @@ export const SHELL_SLATE_FIELDS = Object.freeze(Object.fromEntries([
   'shareId', 'options.containerStyle.backgroundColor', 'options.learn', 'options.workshopOrigin', 'creative.learn', 'creative.model', 'boards',
   ...['id', 'x', 'y', 'xPos', 'yPos', 'width', 'height', 'text', 'shape', 'shapeHint', 'vectorPath', 'backgroundColor', 'borderColor',
     'borderWidth', 'borderStyle', 'fontColor', 'foregroundColor', 'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'textXAlign',
-    'textYAlign', 'lineHeight', 'rotate', 'opacity', 'image', 'isComment', 'hidden', 'groupId', 'filters.vect'].map((f) => `nodes.options.${f}`),
+    'textYAlign', 'lineHeight', 'rotate', 'opacity', 'image', 'isComment', 'hidden', 'groupId', 'filters.vect', 'styleRole'].map((f) => `nodes.options.${f}`),
   'nodes.relationships.associations',
 ].map((path) => [path, 1])))
 
