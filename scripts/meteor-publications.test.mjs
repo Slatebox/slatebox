@@ -272,6 +272,17 @@ test('a slate made private ends what others have open of it at once, also while 
   assert.equal(open.stopped(), true)
 })
 
+for (const [what, options] of [['private', { isPrivate: true }], ['neither public nor unlisted', { isPublic: false }]]) {
+  // On a busy machine the counter alone has the slate asked about in the end, so with it nothing is said about these fields.
+  test(`a slate made ${what} ends what others have open of it by that alone, its sharing's counter as it was`, async () => {
+    const open = await sub('comments', 'stranger', { slateId: 'slate-o' })
+    assert.deepEqual(ids(open), ['c2'])
+    await db.slates.updateOne({ _id: 'slate-o' }, { $set: { options } })
+    for (let i = 0; i < 40 && !open.stopped(); i += 1) await meteor.observed() // eslint-disable-line no-await-in-loop
+    assert.equal(open.stopped(), true)
+  })
+}
+
 test('an invitation nobody has taken up yet asks nobody again; taken up, it is asked about for them', async () => {
   await shared()
   await db.projectAccess.insertOne({ _id: 'waiting', projectId: 'drive', kind: 'user', userId: null, email: 'new@example.com', role: 'viewer', orgId: null })
