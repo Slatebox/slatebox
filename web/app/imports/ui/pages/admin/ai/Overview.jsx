@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { ChartPanel, Ranking } from '../AdminCharts'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -143,6 +144,11 @@ export default function Overview() {
       <Typography variant="body2" color="text.secondary" mb={1}>
         As it resolves for someone not signed in. Calls, failures and spend are for the last 24 hours.
       </Typography>
+      {effective.usage?.surfaces && <ChartPanel>
+        <Ranking title="AI activity by feature" note="Top six in the last 24 hours"
+          metrics={[['calls','Calls'],['errors','Failures'],['retried','Retries'],['costMicros','Spend',usd]]}
+          rows={effective.surfaces.filter(s=>s.inBuild).map(s=>({id:s.id, label:s.id === 'default' ? 'Everything else' : s.title, ...usage[s.id]}))} />
+      </ChartPanel>}
       <TableContainer>
         <Table size="small" aria-label="Models answering now">
           <TableHead>

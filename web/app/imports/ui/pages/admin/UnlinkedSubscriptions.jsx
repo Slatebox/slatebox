@@ -18,9 +18,10 @@ const WHAT = { pro: 'Slatebox Pro, no account', business: 'Slatebox Business, no
 export default function UnlinkedSubscriptions() {
   const theme = useTheme()
   const [rows, setRows] = React.useState(null)
+  const [failure, setFailure] = React.useState('')
   const [told, setTold] = React.useState('')
   const load = React.useCallback(() => Meteor.callAsync(CONSTANTS.methods.admin.unlinked.list)
-    .then(setRows, (err) => { setRows([]); setTold(err.reason || 'Could not read the list.') }), [])
+    .then(answer => { setFailure(''); setRows(answer) }, err => { setRows(null); setFailure(err?.reason || 'Could not read the list.') }), [])
   React.useEffect(() => { load() }, [load])
 
   const cancel = async (row) => {
@@ -50,7 +51,8 @@ export default function UnlinkedSubscriptions() {
 
   return (
     <AccountSection title="Unlinked subscriptions" id="unlinked-subscriptions" data-admin-unlinked="" sx={{ scrollMarginTop: 80 }}>
-      {rows === null && <Typography color="text.secondary">Reading…</Typography>}
+      {failure && <Box role="alert">{failure} <Button onClick={load}>Retry</Button></Box>}
+      {rows === null && !failure && <Typography color="text.secondary">Reading…</Typography>}
       {rows?.length === 0 && <Typography>Every paid subscription is linked to an account or a team.</Typography>}
       {rows?.length > 0 && (
         <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1.5 }}>

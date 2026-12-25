@@ -2,6 +2,7 @@
 // and its completion rate (server/library/demand.mjs table, read by admin.libraryDemand for administrators only), most
 // played and copied first. Counts only: each person or browser once per item, event and day; staff, probes, crawlers
 // and authors left out. On a self-hosted server the counts are this server's own.
+import { ChartPanel, Ranking } from './AdminCharts'
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from '../../router'
@@ -52,6 +53,11 @@ export default function LibraryDemand() {
       {error && <Alert severity="error">{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={160} />}
       {data && rows.length === 0 && <Typography color="text.secondary">Nobody has opened a library item in the last 14 days.</Typography>}
+      {rows.length > 0 && <ChartPanel>
+        <Ranking title="Leading library items" note="Top six in the results below"
+          metrics={DEMAND_COLUMNS.slice(1,-1).map(c=>[c.id,c.label])}
+          rows={rows.map(r=>({...r,label:r.title,id:r.itemId}))} />
+      </ChartPanel>}
       {rows.length > 0 && (
         <Box sx={{ overflowX: 'auto' }}>
           <Box component="table" sx={tableSx} aria-label="Library demand, last 14 days">

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { Breakdown } from './AdminCharts'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -123,6 +124,8 @@ export default function EmailLibrary() {
     {data?.partial && <Alert severity="warning">Some integration data could not be refreshed. The catalog may be incomplete or out of date.</Alert>}
     {busy && <Typography role="status">Loading features…</Typography>}
     {data && <>
+      <Box sx={{mb:2}}><Breakdown title="Campaign demos"
+        rows={Object.entries(counts).map(([label,value])=>({label,value}))} empty="No demos yet." /></Box>
       <Box sx={{...row,mb:1}}>
         <Button variant={!kind&&!use?'contained':'outlined'} onClick={()=>change(initial)}>All entries ({data.entries})</Button>
         <Button variant={kind==='demos'&&!use?'contained':'outlined'} onClick={()=>change({...initial,kind:'demos'})}>Unique demos ({data.demos})</Button>

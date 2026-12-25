@@ -2,6 +2,7 @@
 // from the counts npm and GitHub publish for anyone (server/installs/installs-core.mjs, read by
 // admin.installs for administrators only). Downloads, not people: a download can be a mirror, a
 // cache or a CI run, and nothing here names anyone.
+import { ChartPanel, Ranking, Track } from './AdminCharts'
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
@@ -167,12 +168,13 @@ function History({ rows }) {
 }
 
 function Tally({ title, rows, labels = null }) {
+  const peak = rows.reduce((n,r)=>Math.max(n,r.count),0)
   return (
     <Box component="table" sx={{ ...tableSx, minWidth: 0 }}>
       <thead><tr><th scope="col">{title}</th><th scope="col">Installs</th></tr></thead>
       <tbody>
         {rows.length === 0 && <tr><td colSpan={2}>None yet.</td></tr>}
-        {rows.map((r) => <tr key={r.value}><th scope="row" style={{ fontWeight: 600 }}>{labels?.[r.value] || r.value}</th><td>{num(r.count)}</td></tr>)}
+        {rows.map((r) => <tr key={r.value}><th scope="row" style={{ fontWeight: 600 }}>{labels?.[r.value] || r.value}</th><td>{num(r.count)}{peak > 0 && <Track percent={100*r.count/peak} height={5} />}</td></tr>)}
       </tbody>
     </Box>
   )
@@ -202,6 +204,11 @@ function InstallCount() {
             <Stat value={data.week.failed} label="Failed, 7 days" note={`${num(data.today.failed)} today`} />
             <Stat value={data.week.upgrades} label="Upgrades, 7 days" note={`${num(data.week.upgradeFailed)} failed`} />
           </Box>
+          <ChartPanel sx={{mt:1.5}}>
+            <Ranking title="Installation activity" note="Anonymous reports. A server can appear in several rows."
+              metrics={[[ 'week','7 days' ],['today','Today']]}
+              rows={[[ 'active','Servers seen' ],['previewed','Plans shown'],['started','Started'],['completed','Finished'],['failed','Failed'],['upgrades','Upgrades']].map(([id,label])=>({label,week:data.week[id],today:data.today[id]}))} />
+          </ChartPanel>
           <Typography variant="body2" sx={{ mb: 1.5 }}>{`Failed at, 7 days: ${steps(data.week.failedSteps)}`}</Typography>
           <Typography variant="body2" sx={{ mb: 1.5 }}>{`Why, 7 days: ${steps(data.week.failedReasons || [])}`}</Typography>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: 2 }}>

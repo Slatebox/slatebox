@@ -2,6 +2,7 @@
 // (server/growth/funnel-core.mjs growthSummary, read by admin.growth for administrators only). Each
 // step is counted once per account, in the week it happened, under the source that first brought
 // that browser. Counts only: no people, no addresses.
+import { MetricSwitch, Ranking, Timeline } from './AdminCharts'
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
@@ -78,6 +79,11 @@ function BySource({ rows, subscriptions }) {
   return (
     <Section title="By source" detail="First visit attribution. New Pro counts active customer subscriptions started in this period. Staff, probes and complimentary grants are excluded. Own key counts a person adding an AI key.">
       <Typography variant="body2" sx={{mb:1}}>{subscriptions ? 'New active Pro subscriptions · '+num(subscriptions.reduce((n,r)=>n+r.count,0)) : 'Subscription counts unavailable'}</Typography>
+      {rows.length > 0 && <Box sx={{mb:2.5}}>
+        <Ranking title="Top sources" note="Up to six sources for the selected period"
+          metrics={[[ 'signup','Signups' ],['visit','Visits'],['slate','Slates'],['return','Returns']]}
+          rows={rows.map(row=>({label:row.source,...row.steps}))} />
+      </Box>}
       <Box component="table" sx={{ ...tableSx, '& tr > :nth-child(2)': { textAlign: 'center', px: 1 } }} data-growth-sources="">
         <thead><tr><th scope="col">Source</th>{columns.map((s) => <th scope="col" key={s}>{SHORT[s]}</th>)}<th scope="col">New Pro</th><th scope="col">Own key</th><th scope="col">Visit to signup</th></tr></thead>
         <tbody>
@@ -98,8 +104,16 @@ function BySource({ rows, subscriptions }) {
 }
 
 function ByWeek({ rows }) {
+  const [step, choose] = useState('signup')
+  const measures = [['signup','Signups'],['visit','Visits'],['slate','Slates'],['share','Shares'],['return','Returns']]
+  const unit = measures.find(([id])=>id === step)[1].toLowerCase()
   return (
     <Section title="By week" detail="Weeks start on Monday (UTC). A step counts in the week it happened.">
+      <Box sx={{mb:2}}>
+        <Timeline title="Weekly activity" note="The current week is still in progress." unit={unit}
+          controls={<MetricSwitch label="Weekly measure" options={measures} value={step} onChange={choose} />}
+          points={rows.map(r=>({label:weekLabel(r.week), detail:'Week of '+r.week, value:r.steps[step]}))} />
+      </Box>
       <Box component="table" sx={tableSx} data-growth-weeks="">
         <thead><tr><th scope="col">Week of</th>{STEPS.map((s) => <th scope="col" key={s}>{SHORT[s]}</th>)}</tr></thead>
         <tbody>

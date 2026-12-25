@@ -136,55 +136,67 @@ export function summarizeSubscriptions(subscriptions, plans) {
 
 const sumBy = (rows, amountOf) => rows.reduce((totals, row) => addTo(totals, row.currency, amountOf(row) || 0), {})
 
-/**
- * Stripe's cards. stripe: a Stripe client (only its list calls are used). mode: 'live' | 'test'.
- */
-export async function stripeSummary({ stripe, plans, mode, now = Date.now(), cap = LIST_CAP }) {
+const BILLING = ['subscriptions', 'transactions', 'customers']
+const SECTIONS = new Set(['summary', 'activity', 'providers', ...BILLING])
+
+// One slow list must not block unrelated numbers. The deadline also bounds pagination and
+// suppresses automatic retries for these read-only reports, without changing checkout behavior.
+export async function stripeSummary({ stripe, plans, mode, now = Date.now(), cap = LIST_CAP, section }) {
   const since = Math.floor((now - RECENT_DAYS * DAY) / 1000)
   const link = (path) => stripeDashboardUrl(mode, path)
-  const subscriptionsRead = listAll((p) => stripe.subscriptions.list(p), { status: 'all' }, cap)
-  // read once, used by two cards; a failure shows on both
-  subscriptionsRead.catch(() => {})
-  const [customers, subscriptions, revenue, invoices, refunds, failed, topUps] = await Promise.all([
-    card(async () => {
-      const { items, capped } = await listAll((p) => stripe.customers.list(p), {}, cap)
+  const deadline = Date.now() + 20_000
+  const read = (resource, params = {}) => listAll((page) => {
+    const timeout = deadline - Date.now()
+    if (timeout <= 0) throw new Error('The payment list took too long. Refresh to try again.')
+    return resource.list(page, { timeout, maxNetworkRetries: 0 })
+  }, params, cap)
+  async function customerCards() {
+    const customers = await card(async () => {
+      const { items, capped } = await read(stripe.customers)
       const recent = items.filter((c) => (c.created || 0) >= since).length
       const newest = [...items].sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 10)
         .map((c) => ({ email: maskEmail(c.email), created: c.created ? new Date(c.created * 1000).toISOString() : null }))
       return { count: items.length, capped, recent, newest, url: link('customers') }
-    }),
-    card(async () => {
-      const { items, capped } = await subscriptionsRead
-      const { byPlan, totals } = summarizeSubscriptions(items, plans)
-      return { byPlan, totals, capped, url: link('subscriptions') }
-    }),
-    card(async () => {
-      const { items, capped } = await subscriptionsRead
-      const { mrr, arr } = summarizeSubscriptions(items, plans)
-      return { mrr, arr, capped, url: link('subscriptions') }
-    }),
-    card(async () => {
-      const { items, capped } = await listAll((p) => stripe.invoices.list(p), { status: 'paid', created: { gte: since } }, cap)
-      return { count: items.length, total: sumBy(items, (i) => i.amount_paid), capped, url: link('invoices?status=paid') }
-    }),
-    card(async () => {
-      const { items, capped } = await listAll((p) => stripe.refunds.list(p), { created: { gte: since } }, cap)
-      const done = items.filter((r) => !['failed', 'canceled'].includes(r.status))
-      return { count: done.length, total: sumBy(done, (r) => r.amount), capped, url: link('payments?status[0]=refunded') }
-    }),
-    card(async () => {
-      const { items, capped } = await listAll((p) => stripe.charges.list(p), { created: { gte: since } }, cap)
-      const bad = items.filter((c) => c.status === 'failed')
-      return { count: bad.length, total: sumBy(bad, (c) => c.amount), capped, url: link('payments?status[0]=failed') }
-    }),
-    // top-ups (credit purchases): one-time Checkout payments (methods/wallet.js startTopUp)
-    card(async () => {
-      const { items, capped } = await listAll((p) => stripe.checkout.sessions.list(p), { created: { gte: since }, status: 'complete' }, cap)
-      const paid = items.filter((s) => s.mode === 'payment' && (!s.payment_status || s.payment_status === 'paid'))
-      return { count: paid.length, total: sumBy(paid, (s) => s.amount_total), capped, url: link('payments') }
-    }),
-  ])
-  return { on: true, mode, days: RECENT_DAYS, customers, subscriptions, revenue, invoices, refunds, failed, topUps }
+    })
+    return { customers }
+  }
+  async function subscriptionCards() {
+    const report = await card(async () => {
+      const { items, capped } = await read(stripe.subscriptions, { status: 'all' })
+      return { ...summarizeSubscriptions(items, plans), capped, url: link('subscriptions') }
+    })
+    if (!report.ok) return { subscriptions: report, revenue: report }
+    const { byPlan, totals, mrr, arr, capped, url } = report
+    return { subscriptions: { ok: true, byPlan, totals, capped, url }, revenue: { ok: true, mrr, arr, capped, url } }
+  }
+  async function transactions() {
+    const [invoices, refunds, failed, topUps] = await Promise.all([
+      card(async () => {
+        const { items, capped } = await read(stripe.invoices, { status: 'paid', created: { gte: since } })
+        return { count: items.length, total: sumBy(items, (i) => i.amount_paid), capped, url: link('invoices?status=paid') }
+      }),
+      card(async () => {
+        const { items, capped } = await read(stripe.refunds, { created: { gte: since } })
+        const done = items.filter((r) => !['failed', 'canceled'].includes(r.status))
+        return { count: done.length, total: sumBy(done, (r) => r.amount), capped, url: link('payments?status[0]=refunded') }
+      }),
+      card(async () => {
+        const { items, capped } = await read(stripe.charges, { created: { gte: since } })
+        const bad = items.filter((c) => c.status === 'failed')
+        return { count: bad.length, total: sumBy(bad, (c) => c.amount), capped, url: link('payments?status[0]=failed') }
+      }),
+      // top-ups (credit purchases): one-time Checkout payments (methods/wallet.js startTopUp)
+      card(async () => {
+        const { items, capped } = await read(stripe.checkout.sessions, { created: { gte: since }, status: 'complete' })
+        const paid = items.filter((s) => s.mode === 'payment' && (!s.payment_status || s.payment_status === 'paid'))
+        return { count: paid.length, total: sumBy(paid, (s) => s.amount_total), capped, url: link('payments') }
+      }),
+    ])
+    return { invoices, refunds, failed, topUps }
+  }
+  const reads = { subscriptions: subscriptionCards, transactions, customers: customerCards }
+  const cards = await Promise.all((section ? [section] : BILLING).map(name => reads[name]()))
+  return Object.assign({ on: true, mode, days: RECENT_DAYS }, ...cards)
 }
 
 /**
@@ -192,10 +204,21 @@ export async function stripeSummary({ stripe, plans, mode, now = Date.now(), cap
  * emailsOf(ids), agents?(now) }; each async. proAllowanceMicros: what one person's Pro includes a
  * month. agents (agent-reach/usage-core.mjs agentSummary): which agent clients connect and call.
  */
-export async function localSummary({ io, now = Date.now(), month, meterOn = false, proAllowanceMicros = 0 }) {
-  const [people, plans, usage, library, agents] = await Promise.all([
-    card(() => io.people(now)),
-    card(() => io.plans()),
+export async function localSummary({ io, now = Date.now(), month, meterOn = false, proAllowanceMicros = 0, section, hosted = false }) {
+  if (section === 'summary') {
+    const [people, plans, library] = await Promise.all([
+      card(() => io.people(now)),
+      hosted ? null : card(() => io.plans()),
+      card(() => io.library()),
+    ])
+    return { people, ...(plans && { plans }), library }
+  }
+  if (!section) {
+    const both = await Promise.all(['summary', 'activity'].map(name =>
+      localSummary({ io, now, month, meterOn, proAllowanceMicros, section: name, hosted })))
+    return Object.assign({}, ...both)
+  }
+  const [usage, agents] = await Promise.all([
     card(async () => {
       if (!meterOn) return { meterOn: false }
       const [spend, grants] = await Promise.all([io.usage(month), io.grants(month, now)])
@@ -216,10 +239,9 @@ export async function localSummary({ io, now = Date.now(), month, meterOn = fals
         })),
       }
     }),
-    card(() => io.library()),
     io.agents ? card(() => io.agents(now)) : Promise.resolve(null),
   ])
-  return { people, plans, usage, library, ...(agents && { agents }) }
+  return { usage, ...(agents && { agents }) }
 }
 
 /**
@@ -230,8 +252,8 @@ export async function localSummary({ io, now = Date.now(), month, meterOn = fals
  * no payments card and no plans card there (and Stripe and the plan counts are never read).
  */
 export function createAdminDashboard({ isAdmin, payments, stripe, plans, io, meterOn = () => false, proAllowanceMicros = 0, selfHosted = () => false, now = Date.now, ttlMs = DASHBOARD_TTL_MS, refreshGapMs = REFRESH_GAP_MS }) {
-  let cached = null
-  let pending = null
+  const cache = new Map()
+  const pending = new Map()
 
   // names the account the answer is for (null: nobody was signed in yet), so a browser never takes
   // an answer given before its sign-in was through for its own (common/server-admin-asked.mjs)
@@ -239,40 +261,56 @@ export function createAdminDashboard({ isAdmin, payments, stripe, plans, io, met
     return { admin: Boolean(userId) && (await isAdmin(userId)) === true, userId: userId || null }
   }
 
-  async function build() {
-    const at = now()
-    const month = new Date(at).toISOString().slice(0, 7)
-    if (selfHosted()) {
-      const { plans: _plans, ...local } = await localSummary({ io: { ...io, plans: async () => null }, now: at, month, meterOn: meterOn(), proAllowanceMicros })
-      return { generatedAt: new Date(at).toISOString(), selfHosted: true, ...local }
+  async function build(section, at, hosted, billing) {
+    const info = { section, generatedAt: new Date(at).toISOString(), ...(hosted && { selfHosted: true }) }
+    if (section === 'providers') return { ...info, providers: await card(() => io.providers()) }
+    if (BILLING.includes(section)) {
+      if (hosted) return info
+      if (!billing.on) return { ...info, payments: billing }
+      return { ...info, payments: await card(() => stripeSummary({
+        stripe: stripe(), plans: plans(), mode: billing.mode, now: at, section,
+      })) }
     }
-    const pay = payments() || {}
-    const stripeCards = pay.on
-      ? card(async () => stripeSummary({ stripe: stripe(), plans: plans(), mode: pay.mode === 'test' ? 'test' : 'live', now: at }))
-      : Promise.resolve({ ok: true, on: false, words: PAYMENTS_OFF_WORDS })
-    const [payment, local] = await Promise.all([
-      stripeCards,
-      localSummary({ io, now: at, month, meterOn: meterOn(), proAllowanceMicros }),
-    ])
-    return { generatedAt: new Date(at).toISOString(), payments: payment, ...local }
+    const local = await localSummary({ io, section, hosted, now: at, month: info.generatedAt.slice(0, 7), meterOn: meterOn(), proAllowanceMicros })
+    return { ...info, ...local, ...(!hosted && section === 'summary' && { payments: billing }) }
   }
 
-  async function dashboard(userId, { refresh = false } = {}) {
+  async function dashboard(userId, { refresh = false, section } = {}) {
     if (!userId || (await isAdmin(userId)) !== true) {
       const error = new Error('Only an administrator of this server can see the overview.')
       error.code = 'denied'
       throw error
     }
+    if (section !== undefined && !SECTIONS.has(section)) throw new Error('Unknown overview section.')
     const at = now()
-    const fresh = cached && at - cached.at < (refresh ? refreshGapMs : ttlMs)
-    if (fresh) return cached.value
-    if (!pending) {
-      pending = build().then((value) => {
-        cached = { at: now(), value }
-        return value
-      }).finally(() => { pending = null })
+    const hosted = selfHosted()
+    const pay = !hosted && section !== 'providers' && section !== 'activity' && payments()
+    const billing = pay?.on
+      ? { ok: true, on: true, mode: pay.mode === 'test' ? 'test' : 'live', days: RECENT_DAYS }
+      : { ok: true, on: false, words: PAYMENTS_OFF_WORDS }
+    // Recheck the caller before *every* cache hit. A changed cloud or test-mode setting
+    // cannot disclose a value retained from the previous mode.
+    function read(name) {
+      const key = name + ':' + (hosted ? 'self' : ['activity', 'providers'].includes(name) ? 'local' : billing.mode || 'off')
+      const entry = cache.get(key)
+      if (entry && at - entry.at < (refresh ? refreshGapMs : ttlMs)) return entry.value
+      if (!pending.has(key)) {
+        pending.set(key, build(name, at, hosted, billing).then(value => {
+          cache.set(key, { at: now(), value })
+          return value
+        }).finally(() => pending.delete(key)))
+      }
+      return pending.get(key)
     }
-    return pending
+    if (section) return read(section)
+    // Older clients still ask once. Share their reads with the new page during rolling deploys.
+    const [summary, activity, ...lists] = await Promise.all(['summary', 'activity', ...(billing.on ? BILLING : [])].map(read))
+    const { section: _name, ...answer } = { ...activity, ...summary }
+    for (const part of lists) {
+      answer.payments = { ...answer.payments, ...part.payments }
+      if (!part.payments.ok) break
+    }
+    return answer
   }
 
   return { status, dashboard }

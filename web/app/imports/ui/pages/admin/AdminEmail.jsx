@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { Breakdown, ChartPanel } from './AdminCharts'
+import { groupCounts } from './admin-charts.mjs'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -214,6 +216,10 @@ export default function AdminEmail() {
           {data.events ? ' Delivery events are enabled.' : ' Delivery events are not connected.'} Message views are logged. Campaign activity covers the first seven days. Image blocking and automatic scans can hide opens or register activity without a reader.
         </Typography>}
       </Box>
+      {data?.items?.length > 0 && <ChartPanel>
+        <Breakdown title="Delivery status" note={`Based on the ${data.items.length.toLocaleString()} messages loaded below. Filters and older messages change these counts.`}
+          rows={groupCounts(data.items,m=>states[m.status] || m.status)} />
+      </ChartPanel>}
       <Box sx={surface} aria-live="polite">
         {data?.items.map(m => <Box key={m.id} sx={{ ...row, borderBottom: '1px solid', borderColor: 'divider', py: 1.5 }}>
           <Box sx={{ flex: '1 1 280px', minWidth: 0, overflowWrap: 'anywhere' }}>

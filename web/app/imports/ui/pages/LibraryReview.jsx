@@ -1,4 +1,6 @@
 import React from 'react'
+import { ChartPanel, Breakdown } from './admin/AdminCharts'
+import { groupCounts } from './admin/admin-charts.mjs'
 import { useNavigate, Link as RouterLink } from '../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -165,6 +167,9 @@ export default function LibraryReview() {
         <Chip label="From Community slates" clickable color={migrated ? 'secondary' : 'default'} variant={migrated ? 'filled' : 'outlined'}
           onClick={() => setMigrated((now) => !now)} aria-pressed={migrated} />
       </Box>
+      {items.length > 0 && <ChartPanel sx={{ mt:2 }}><Breakdown title="Items by type"
+        note={`${items.length} shown${answer.total > items.length ? ' of '+answer.total : ''} in this view`}
+        rows={groupCounts(items,item=>KindTitle(item.kind))} /></ChartPanel>}
       {migrated && tab === 'waiting' && items.length > 0 && (
         <Box sx={{ mt: SPACE.text }}>
           <Button variant="outlined" onClick={approveAll} disabled={busy !== null}>Approve all shown ({items.length})</Button>

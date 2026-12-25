@@ -3,6 +3,7 @@
 // exactly as members will (the same card as PriorityMessageDialog.jsx), picks who gets it (everyone, a team, or one
 // person), confirms with the number of people it goes to, and sends. Below, the sent list with how many have read each.
 // call(name, args) → Promise: the server's methods (messages.priority.send, messages.priority.sent).
+import { Track } from './AdminCharts'
 import React, { useCallback, useEffect, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -44,9 +45,12 @@ function SentList({ rows }) {
         <Box component="li" key={row.id} data-priority-sent-row={row.id} sx={{ display: 'flex', gap: 2, alignItems: 'baseline', flexWrap: 'wrap' }}>
           <Typography sx={{ fontWeight: 650, flex: '1 1 240px', minWidth: 0, overflowWrap: 'anywhere' }}>{row.title}</Typography>
           <Typography variant="body2" color="text.secondary">{row.audience} · {when(row.sentAt)}{row.stopped ? ' · stopped partway' : ''}</Typography>
+          <Box sx={{minWidth:145}} data-admin-chart="read-rate">
           <Typography variant="body2" data-priority-read={`${row.read}/${row.recipients}`}>
             {row.read.toLocaleString('en-US')} of {peopleCount(row.recipients)} read
           </Typography>
+          {row.recipients > 0 && <Track percent={100*row.read/row.recipients} />}
+          </Box>
         </Box>
       ))}
     </Box>

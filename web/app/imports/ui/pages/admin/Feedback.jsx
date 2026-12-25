@@ -4,6 +4,7 @@
 // For the server administrator only: the route shows it to them alone and every method checks again
 // (server/feedback/meteor.js). Nothing here is posted anywhere: "Copy for GitHub Discussions" copies
 // the words (never who sent them) for the owner to post by hand.
+import { Breakdown } from './AdminCharts'
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
@@ -220,6 +221,8 @@ export default function Feedback() {
         {selfHosted && <CentralCard />}
         <DigestCard digest={digest} onOpen={setOpen} />
         <Box>
+          {page?.counts?.total > 0 && <Box sx={{mb:2}}><Breakdown title="Feedback by status"
+            rows={statusTabs(page.counts).slice(1).map(t=>({label:t.label,value:t.count}))} /></Box>}
           <AdminTabs value={tab} onChange={(_e, value) => setTab(value)} aria-label="Status">
             {statusTabs(page?.counts).map((t) => <Tab key={t.id} value={t.id} label={`${t.label} (${t.count})`} data-feedback-tab={t.id} />)}
           </AdminTabs>

@@ -10,7 +10,9 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Link from '@mui/material/Link'
-import Skeleton from '@mui/material/Skeleton'
+import LinearProgress from '@mui/material/LinearProgress'
+import { Breakdown, MetricSwitch, Timeline, Track } from './AdminCharts'
+import { loadOverview } from './overview-loader.mjs'
 import Typography from '@mui/material/Typography'
 import OpenInNew from '@mui/icons-material/OpenInNew'
 import Refresh from '@mui/icons-material/Refresh'
@@ -18,6 +20,7 @@ import { AppPageHeader } from '../../common/AppPage'
 import CourseActivity from './CourseActivity'
 import CONSTANTS from '../../../api/common/constants'
 import { PLAN_ROWS, count, day, micros, moneyTotals } from './overview-format.mjs'
+import { KindTitle } from '../../components/library/libraryCopy.mjs'
 import ShareOfVoiceCard from './ShareOfVoiceCard'
 
 // the card the new settings pages share (Team settings, Integrations): warm paper, a soft border
@@ -44,8 +47,9 @@ function Card({ title, data = null, wide = false, children = null, action = null
         <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{title}</Typography>
         {data?.ok !== false && (action || <StripeLink url={data?.url} />)}
       </Box>
-      {data?.ok === false
-        ? <Alert severity="warning" variant="outlined" sx={{ py: 0 }}>Could not read this: {data.error}</Alert>
+      {!data ? <Typography role="status" variant="body2" color="text.secondary">Loading {title.toLowerCase()}…</Typography>
+        : data.ok === false
+        ? <Alert severity="warning" variant="outlined" sx={{ py: 0 }}>{data.error}</Alert>
         : children}
     </Box>
   )
@@ -60,10 +64,13 @@ function Big({ value, label }) {
   )
 }
 
-function Row({ label, value }) {
+function Row({ label, value, percent }) {
   return (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.75, borderTop: '1px solid', borderColor: 'divider', '&:first-of-type': { borderTop: 0 } }}>
-      <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{label}</Typography>
+      <Box sx={{ minWidth:0, flex:1 }}>
+        <Typography variant="body2" color="text.secondary" sx={{overflowWrap:'anywhere'}}>{label}</Typography>
+        {Number.isFinite(percent) && <Box sx={{mt:0.6}}><Track percent={percent} height={5} /></Box>}
+      </Box>
       <Typography variant="body2" sx={{ fontWeight: 600, textAlign: 'right', fontVariantNumeric: 'tabular-nums', flex: 'none' }}>{value}</Typography>
     </Box>
   )
@@ -75,6 +82,9 @@ function Subscriptions({ data = null }) {
   const cols = [['active', 'Active'], ['trialing', 'Trialing'], ['past_due', 'Past due'], ['canceled', 'Canceled'], ['members', 'Members']]
   return (
     <Card title="Subscriptions" data={data} wide>
+      {data?.totals && <Box sx={{ mb:2 }}><Breakdown title="Subscriptions by status"
+        rows={Object.entries(data.totals).map(([key,value])=>({label:({active:'Active',trialing:'Trialing',past_due:'Past due',canceled:'Canceled',other:'Other'})[key],value}))}
+        empty="No subscriptions yet." /></Box>}
       <Box sx={{ overflowX: 'auto' }}>
         <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', minWidth: 480, '& th, & td': { py: 0.75, px: 1, textAlign: 'right', fontSize: 14, fontVariantNumeric: 'tabular-nums' },
           '& tr > :first-child': { textAlign: 'left', pl: 0 }, '& thead th': { color: 'text.secondary', fontWeight: 600 }, '& tbody tr': { borderTop: '1px solid', borderColor: 'divider' } }}>
@@ -114,8 +124,8 @@ function Payments({ payments = null }) {
         <Card title="Customers" data={customers}>
           <Pair><Big value={count(customers?.count, customers?.capped)} label="customers" /><Big value={count(customers?.recent)} label={`new in ${payments.days} days`} /></Pair>
           {customers?.newest?.length > 0 && (
-            <Box sx={{ mt: 1.5 }}>
-              <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>Newest</Typography>
+            <Box component="details" sx={{ mt:1.5 }}>
+              <Typography component="summary" variant="body2" sx={{ cursor:'pointer', fontWeight:650, mb:0.5 }}>Newest customers</Typography>
               {customers.newest.map((c, i) => <Row key={`${c.email}-${c.created}-${i}`} label={c.email || 'No email'} value={day(c.created)} />)}
             </Box>
           )}
@@ -143,10 +153,17 @@ function Payments({ payments = null }) {
   )
 }
 
+const shareOfPeak = (rows, key) => {
+  const peak = (rows || []).reduce((n,r)=>Math.max(n,r[key] || 0),0)
+  return n => peak && n > 0 ? n / peak * 100 : undefined
+}
+
 function Usage({ data = null }) {
   if (data?.ok !== false && data && !data.meterOn) {
     return <Card title="Agent usage this month" data={data}><Typography variant="body2" color="text.secondary">Agent and call use is not recorded on this server.</Typography></Card>
   }
+  const byModel = shareOfPeak(data?.byModel, 'costMicros')
+  const byFeature = shareOfPeak(data?.byFeature, 'costMicros')
   const granted = data?.granted || {}
   const spent = data?.spent || {}
   return (
@@ -163,12 +180,12 @@ function Usage({ data = null }) {
       <Box sx={{ display: 'grid', gap: 2, mt: 2, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' } }}>
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>By model</Typography>
-          {data?.byModel?.length ? data.byModel.map((m) => <Row key={m.name} label={`${m.name} (${count(m.uses)})`} value={micros(m.costMicros)} />)
+          {data?.byModel?.length ? data.byModel.map((m) => <Row key={m.name} percent={byModel(m.costMicros)} label={`${m.name} (${count(m.uses)})`} value={micros(m.costMicros)} />)
             : <Typography variant="body2" color="text.secondary">Nothing yet this month.</Typography>}
         </Box>
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>By feature</Typography>
-          {data?.byFeature?.length ? data.byFeature.map((m) => <Row key={m.name} label={`${m.name} (${count(m.uses)})`} value={micros(m.costMicros)} />)
+          {data?.byFeature?.length ? data.byFeature.map((m) => <Row key={m.name} percent={byFeature(m.costMicros)} label={`${m.name} (${count(m.uses)})`} value={micros(m.costMicros)} />)
             : <Typography variant="body2" color="text.secondary">Nothing yet this month.</Typography>}
         </Box>
         <Box>
@@ -188,6 +205,9 @@ function Usage({ data = null }) {
 // Which agent clients reach this server (server/agent-reach/usage-core.mjs): counts only.
 function Agents({ data = null }) {
   if (!data) return null
+  const calls = shareOfPeak(data.clients, 'calls')
+  const uses = shareOfPeak(data.tools, 'calls')
+  const accounts = shareOfPeak(data.newAccounts?.byClient, 'accounts')
   const t = data.totals || {}
   const change = (now, before) => (before ? ` (${now >= before ? '+' : ''}${Math.round(((now - before) / before) * 100)}% on the week before)` : '')
   return (
@@ -200,19 +220,19 @@ function Agents({ data = null }) {
       </Box>
       <Box sx={{ display: 'grid', gap: 2, mt: 2, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' } }}>
         <Box>
-          <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>By client</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>Tool calls by client</Typography>
           {data.clients?.length ? data.clients.map((c) => (
-            <Row key={c.client} label={`${c.client} · ${c.surfaces.join(', ')}`} value={`${count(c.connections)} conn · ${count(c.calls)} calls`} />
+            <Row key={c.client} percent={calls(c.calls)} label={`${c.client} · ${c.surfaces.join(', ')}`} value={`${count(c.connections)} conn · ${count(c.calls)} calls`} />
           )) : <Typography variant="body2" color="text.secondary">No agent has connected this week.</Typography>}
         </Box>
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>Top tools</Typography>
-          {data.tools?.length ? data.tools.map((tool) => <Row key={tool.tool} label={tool.tool} value={count(tool.calls)} />)
+          {data.tools?.length ? data.tools.map((tool) => <Row key={tool.tool} percent={uses(tool.calls)} label={tool.tool} value={count(tool.calls)} />)
             : <Typography variant="body2" color="text.secondary">No tool calls this week.</Typography>}
         </Box>
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>New accounts by agent</Typography>
-          {data.newAccounts?.byClient?.length ? data.newAccounts.byClient.map((c) => <Row key={c.client} label={c.client} value={count(c.accounts)} />)
+          {data.newAccounts?.byClient?.length ? data.newAccounts.byClient.map((c) => <Row key={c.client} percent={accounts(c.accounts)} label={c.client} value={count(c.accounts)} />)
             : <Typography variant="body2" color="text.secondary">None this week.</Typography>}
         </Box>
       </Box>
@@ -223,31 +243,53 @@ function Agents({ data = null }) {
   )
 }
 
+function Signups({ daily }) {
+  const [days, setDays] = React.useState(30)
+  if (!daily?.length) return null
+  const points = daily.slice(-days).map(row => ({
+    label:day(row.day).split(',')[0], detail:day(row.day), value:row.signups,
+  }))
+  return <Box sx={cardSx}>
+    <Timeline title="Daily signups" note="New accounts by calendar day in UTC. Today is still in progress."
+      points={points} unit="new accounts"
+      controls={<MetricSwitch label="Signup period" options={[[7,'7 days'],[30,'30 days']]} value={days} onChange={setDays} />} />
+  </Box>
+}
+
 export default function AdminOverview() {
-  const [state, setState] = React.useState({ loading: true, data: null, error: null })
+  const [state, setState] = React.useState({ loading:true, data:null, error:null })
+  const revision = React.useRef(0)
   const load = React.useCallback((refresh = false) => {
-    setState((s) => ({ ...s, loading: true }))
-    Meteor.callAsync(CONSTANTS.methods.admin.dashboard, { refresh })
-      .then((data) => setState({ loading: false, data, error: null }), (error) => setState({ loading: false, data: null, error: error?.reason || 'Could not load the overview.' }))
+    const sequence = ++revision.current
+    const userId = Meteor.userId()
+    setState(s=>({ ...s, loading:true, error:null }))
+    loadOverview(
+      section=>Meteor.callAsync(CONSTANTS.methods.admin.dashboard, { refresh, section }),
+      setState, ()=>revision.current === sequence && Meteor.userId() === userId)
   }, [])
-  React.useEffect(() => { load(false) }, [load])
+  React.useEffect(() => {
+    load(false)
+    return () => { revision.current++ }
+  }, [load])
   const { data, loading, error } = state
 
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 3 }} data-admin-overview="">
       <AppPageHeader title="Server admin" sx={{ mb: 0 }}
         subtitle={data?.generatedAt
-          ? `Updated ${new Date(data.generatedAt).toLocaleTimeString('en-US')} · Cached for one minute`
+          ? `Account figures at ${new Date(data.generatedAt).toLocaleTimeString('en-US')} · ${loading ? 'Loading more figures…' : 'Cached for one minute'}`
           : 'Payments, accounts and usage on this server.'}
         actions={<Button variant="outlined" startIcon={<Refresh />} onClick={() => load(true)} disabled={loading}>Refresh</Button>}
       />
       {error && <Alert severity="error">{error}</Alert>}
-      {!data && loading && <Box sx={grid}>{[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={140} />)}</Box>}
+      {!data && loading && <Box role="status">
+        <Typography variant="body2" color="text.secondary" sx={{mb:1}}>Loading accounts and signups…</Typography>
+        <LinearProgress aria-label="Loading overview" />
+      </Box>}
       {data && (
         <>
-          <Payments payments={data.payments} />
+          <Signups daily={data.people?.daily} />
           <Box sx={{ display: 'grid', gap: 2 }}>
-            <Typography variant="h6" component="h2" sx={{ fontWeight: 750 }}>This server</Typography>
             <Box sx={grid}>
               <Card title="People" data={data.people}>
                 <Pair><Big value={count(data.people?.members)} label="accounts" /><Big value={count(data.people?.guests)} label="guests" /></Pair>
@@ -267,8 +309,15 @@ export default function AdminOverview() {
               <Card title="Library" data={data.library}
                 action={<Link component={RouterLink} to="/admin/library" underline="hover" variant="body2" sx={{ fontWeight: 600 }}>Review queue</Link>}>
                 <Big value={count(data.library?.waiting)} label="waiting for review" />
+                {!!data.library?.byKind?.length && <Box sx={{mt:1.25}}>
+                  {data.library.byKind.map(row=><Row key={row.kind} label={KindTitle(row.kind) || 'Other'}
+                    value={count(row.count)} percent={100*row.count/data.library.waiting} />)}
+                </Box>}
               </Card>
-              {!data.selfHosted && <CourseActivity refresh={data} />}
+            </Box>
+            <Payments payments={data.payments} />
+            <Box sx={grid}>
+              {!data.selfHosted && <CourseActivity refresh={data.generatedAt} />}
               <Usage data={data.usage} />
               <Agents data={data.agents} />
               <ShareOfVoiceCard />

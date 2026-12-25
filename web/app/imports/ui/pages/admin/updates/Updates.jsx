@@ -2,6 +2,8 @@
 // offers (signed by Slatebox), when updates are applied, and what happened. Every button asks the
 // server (server/updates/meteor.js), which checks the server administrator claim again; the host
 // updater does the update itself after checking the signed release on its own.
+import { Breakdown } from '../AdminCharts'
+import { groupCounts } from '../admin-charts.mjs'
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useSetAtom } from 'jotai'
@@ -248,6 +250,8 @@ export default function Updates() {
         )}
 
         <AccountSection title="History" data-testid="updates-history">
+          {attemptRows(status).length > 0 && <Box sx={{mb:2}}><Breakdown title="Update outcomes"
+            note="Attempts in this history" rows={groupCounts(attemptRows(status),row=>row.outcome.label)} /></Box>}
           {attemptRows(status).length === 0 && eventRows(status).length === 0 && <Typography color="text.secondary">Nothing yet.</Typography>}
           {attemptRows(status).length > 0 && (
             <Table size="small" aria-label="Update attempts">

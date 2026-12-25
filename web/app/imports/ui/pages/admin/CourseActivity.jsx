@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { Track } from './AdminCharts'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -38,6 +39,7 @@ export default function CourseActivity({ refresh }) {
     const order = sort.key === 'title' ? names : a[sort.key] - b[sort.key]
     return (sort.dir === 'asc' ? order : -order) || names
   })
+  const maxStarts = rows.reduce((n,r)=>Math.max(n,r.starts),0)
   return <Box component="section" data-course-activity="" sx={{ gridColumn:'1 / -1', minWidth:0, p:{ xs:1.5, sm:2.5 },
     bgcolor:'background.paper', border:'1px solid', borderColor:'divider', borderRadius:'14px' }}>
     <Box sx={{ display:'flex', alignItems:'center', flexWrap:'wrap', gap:1.5, mb:1 }}>
@@ -57,7 +59,7 @@ export default function CourseActivity({ refresh }) {
       {rows.length ? <Box component="table" aria-label="Course enrollments by start date" sx={{
         width:'100%', borderCollapse:'collapse', fontVariantNumeric:'tabular-nums',
         '& td, & th':{ fontSize:14, textAlign:'right', py:1, px:1, whiteSpace:'nowrap' },
-        '& tr > :first-of-type':{ textAlign:'left', pl:0, whiteSpace:'normal', minWidth:175, maxWidth:330 },
+        '& tr > :first-child':{ textAlign:'left', pl:0, whiteSpace:'normal', minWidth:175, maxWidth:330 },
         '& thead th':{ color:'text.secondary', fontWeight:600 },
         '& tbody tr':{ borderTop:'1px solid', borderColor:'divider', '&:hover':{ bgcolor:'action.hover' } },
       }}>
@@ -70,7 +72,9 @@ export default function CourseActivity({ refresh }) {
         </th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r.slug}>
           <th scope="row"><Link href={'/library/' + encodeURIComponent(r.slug)} underline="hover" sx={{ fontWeight:600 }}>{r.title}</Link></th>
-          {columns.slice(1).map(([key]) => <td key={key}>{r[key]}</td>)}
+          {columns.slice(1).map(([key]) => <td key={key}>{r[key]}
+            {maxStarts > 0 && ['starts','completed'].includes(key) && <Track percent={100*r[key]/maxStarts} height={4} />}
+          </td>)}
         </tr>)}</tbody>
       </Box> : <Typography variant="body2" sx={{ py:1 }}>No courses started in this period.</Typography>}
     </Box>

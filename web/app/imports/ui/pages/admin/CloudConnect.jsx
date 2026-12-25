@@ -3,6 +3,8 @@
 // service, see what passes through Cloud, this month's use, and Disconnect. Administrators only (the
 // route's AdminRoute; the methods check again). The words are connect-words.mjs; no prices here, only
 // what is included and a link to slatebox.com.
+import { Breakdown } from './AdminCharts'
+import { groupCounts } from './admin-charts.mjs'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
@@ -114,6 +116,8 @@ export default function CloudConnect() {
               <Typography data-connect-team="">{view.team?.name || 'Your Slatebox Cloud team'}</Typography>
               <Typography color="text.secondary">{CONNECT_WORDS.pairedBy} {view.pairedBy || '–'} · {CONNECT_WORDS.lastContact} {when(view.lastContactAt)}</Typography>
               <Typography color="text.secondary">{CONNECT_WORDS.fingerprint}: <Box component="span" sx={{ fontFamily: MONO }}>{view.fingerprint}</Box></Typography>
+              <Box sx={{mt:2}}><Breakdown title="Service settings"
+                rows={groupCounts(CONNECT_SERVICES, id=>view.offered?.[id] === false ? 'Unavailable' : view.services?.[id] ? 'On' : 'Off')} /></Box>
               {view.suspended && <Alert severity="warning" sx={{ mt: 2 }}>{CONNECT_WORDS.suspended}</Alert>}
               <Box sx={{ display: 'grid', mt: 2 }}>
                 {CONNECT_SERVICES.map((service) => (

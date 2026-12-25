@@ -3,6 +3,8 @@
 // all). Turning phones off ends every phone's access at its next request (server/mobile/phones.mjs).
 // Where Join by phone is on (SLATEBOX_ROOMS), its one setting too: whether people without an account may join rooms
 // (server/rooms/meteor.js; on unless turned off here).
+import { Breakdown } from './AdminCharts'
+import { groupCounts } from './admin-charts.mjs'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
@@ -94,6 +96,8 @@ export default function Phones() {
           )}
           {Meteor.settings.public?.rooms?.on === true && <JoinByPhone />}
           <AccountSection title={`Signed-in phones (${view.devices.length})`}>
+            {view.devices.length > 0 && <Box sx={{mb:2}}><Breakdown title="Phone access"
+              rows={groupCounts(view.devices,d=>d.photos ? 'Can add photos' : 'Read only')} /></Box>}
             <PhoneList devices={view.devices} busy={busy} showPerson onSignOut={(id) => act(M.revoke, id)} />
             {view.devices.length > 1 && (
               <Box sx={{ mt: 2 }}>

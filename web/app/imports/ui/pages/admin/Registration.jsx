@@ -100,8 +100,16 @@ export default function Registration() {
               <Row label="Computer"><Typography>{view.sent.os} {view.sent.arch}</Typography></Row>
               <Row label="Size"><Typography>{SIZE_LABELS[view.sent.teamSize] || view.sent.teamSize}</Typography></Row>
               <Row label="Install id"><Typography sx={{ fontFamily: MONO }}>{view.installId}</Typography></Row>
-              <Row label="Registered"><Typography>{when(view.registeredAt)}</Typography></Row>
-              <Row label="Last sent"><Typography>{when(view.lastSentAt)}</Typography></Row>
+              <Box component="ol" aria-label="Registration timeline" data-admin-chart="registration" sx={{
+                p:0, my:2, mx:0, display:'flex', gap:0, listStyle:'none', '& li':{ flex:1, position:'relative', pt:1.75 },
+                '& li::before':{content:'""', position:'absolute', top:0, width:10, height:10, borderRadius:'50%', bgcolor:'success.main'},
+                '& li:first-of-type::after':{content:'""', position:'absolute', top:4, height:2, left:10, right:0, bgcolor:'divider'},
+              }}>
+                {[['Registered',view.registeredAt],['Last sent',view.lastSentAt]].map(([label,at])=>(
+                  <li key={label}><Typography variant="body2" color="text.secondary">{label}</Typography>
+                    <Typography variant="body2">{when(at)}</Typography></li>
+                ))}
+              </Box>
               <Box sx={{ mt: 2, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Button variant="outlined" color="error" onClick={remove} disabled={busy} data-registration-remove="">Remove registration</Button>
                 {removeUrl && <Link href={removeUrl} target="_blank" rel="noreferrer noopener">Or open the removal link</Link>}

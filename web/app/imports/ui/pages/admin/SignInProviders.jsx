@@ -5,6 +5,7 @@
 // provider's button shows on the sign-in page only once it is set up here, or in the server's settings
 // file or environment (a self-hosted server may use those instead: signInProviders.<provider> or
 // SLATEBOX_<PROVIDER>_CLIENT_ID / _SECRET). The server: server/social-signin.
+import { ChartPanel, Ranking } from './AdminCharts'
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
@@ -120,6 +121,14 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
 
 export default function SignInProviders() {
   const [data, setData] = useState(null)
+  const [stats, setStats] = useState(null)
+  useEffect(() => {
+    let current = true
+    Meteor.callAsync(CONSTANTS.methods.admin.dashboard, {section:'providers'})
+      .then(result=>{ if (current) setStats(result?.providers || {ok:false}) },
+        ()=>{ if (current) setStats({ok:false}) })
+    return ()=>{ current = false }
+  }, [])
   const [error, setError] = useState(null)
   const load = async () => {
     try { setData(await Meteor.callAsync(M.list)); setError(null) } catch (err) { setError(failure(err, 'Could not load the sign-in providers.')) }
@@ -138,6 +147,11 @@ export default function SignInProviders() {
         </Typography>
         {error && <Alert severity="error">{error}</Alert>}
         {!data && !error && <Skeleton variant="rounded" height={240} />}
+        {data && stats?.ok && <ChartPanel sx={{mb:0}}><Ranking title="Accounts linked by provider"
+          note="A person can link more than one provider. These are linked accounts, regardless of when they last signed in."
+          rows={data.providers.map(p=>({label:p.name, value:stats[p.service]}))}
+          empty="No accounts have linked these providers." /></ChartPanel>}
+        {stats?.ok === false && <Alert severity="warning">Linked account counts are unavailable.</Alert>}
         {data?.ssoOnly && <Alert severity="info">This server signs in with single sign-on only, so these providers stay off.</Alert>}
         {data && !data.canStoreSecrets && <Alert severity="warning">Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store client secrets here, or use the settings file or environment.</Alert>}
         {data?.providers?.map((provider) => (

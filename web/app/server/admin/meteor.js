@@ -21,22 +21,19 @@ import { foldUsage, usagePipelines } from './usage-core.mjs'
 import { agentSummary } from '../agent-reach/usage-core.mjs'
 import { agentUsageIo } from '../agent-reach/usage-meteor'
 import { selfHosted } from '../../imports/api/common/own-keys.mjs'
+import { peoplePipeline, foldPeople, providerPipeline } from './account-stats.mjs'
 
-const DAY = 86_400_000
 const raw = (collection) => collection.rawCollection()
 const users = () => raw(Meteor.users)
 const LIVE = ['active', 'trialing', 'past_due']
 
 const io = {
   async people(now) {
-    const member = { isAnonymous: { $ne: true } }
-    const [members, guests, signups7, signups30] = await Promise.all([
-      users().countDocuments(member),
-      users().countDocuments({ isAnonymous: true }),
-      users().countDocuments({ ...member, createdAt: { $gte: new Date(now - 7 * DAY) } }),
-      users().countDocuments({ ...member, createdAt: { $gte: new Date(now - 30 * DAY) } }),
-    ])
-    return { members, guests, signups7, signups30 }
+    return foldPeople(await users().aggregate(peoplePipeline(now)).toArray(), now)
+  },
+  async providers() {
+    const [counts] = await users().aggregate(providerPipeline()).toArray()
+    return counts || { google: 0, github: 0, microsoft: 0 }
   },
   async plans() {
     const [pro, business] = await Promise.all([
@@ -68,8 +65,12 @@ const io = {
     return { proPeople, topUpMicros: topUps[0]?.micros || 0 }
   },
   async library() {
-    const waiting = await raw(LibraryItems).countDocuments({ origin: 'user', reviewStatus: { $in: [...QUEUE_WAITING] } })
-    return { waiting }
+    const rows = await raw(LibraryItems).aggregate([
+      { $match: { origin: 'user', reviewStatus: { $in: [...QUEUE_WAITING] } } },
+      { $group: { _id: '$kind', count: { $sum: 1 } } },
+      { $sort: { count: -1, _id: 1 } },
+    ]).toArray()
+    return { waiting: rows.reduce((sum,row)=>sum+row.count,0), byKind: rows.map(row=>({ kind:row._id, count:row.count })) }
   },
   // agent clients this week: connections, tool calls, top tools, accounts that came by an agent
   agents: (now) => agentSummary({ io: agentUsageIo, now }),
@@ -98,9 +99,13 @@ Meteor.methods({
     return admin.status(this.userId)
   },
   async [CONSTANTS.methods.admin.dashboard](options) {
+    // These reads are independent. A slow Stripe page must not queue other DDP methods.
+    const userId = this.userId
+    this.unblock?.()
+    const section = options?.section
     const refresh = Boolean(options && typeof options === 'object' && options.refresh === true)
     try {
-      return await admin.dashboard(this.userId, { refresh })
+      return await admin.dashboard(userId, { refresh, section })
     } catch (error) {
       if (error?.code === 'denied') throw new Meteor.Error('denied', error.message)
       throw new Meteor.Error('admin-dashboard', 'Could not build the overview. Try again in a minute.')

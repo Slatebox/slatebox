@@ -3,6 +3,8 @@
 // block the school), the verified people (grant a year by hand, revoke with a reason), and the
 // allow and deny lists of school domains. Server administrators only; every method checks again
 // (server/education/meteor.js) and the activity log keeps each change (education.*).
+import { Breakdown } from './AdminCharts'
+import { groupCounts } from './admin-charts.mjs'
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
@@ -90,6 +92,9 @@ function People({ onMessage }) {
         </TextField>
         <Button variant="outlined" onClick={search}>Search</Button>
       </Box>
+      {rows.length > 0 && <Box sx={{ mt:2 }}><Breakdown title="Education tracks"
+        note={`Accounts shown in this search · ${rows.length}`}
+        rows={groupCounts(rows,r=>W.tracks[r.track] || 'No track recorded')} /></Box>}
       <Box sx={{ display: 'grid', gap: 1, mt: 1.5 }}>
         {rows.map((row) => (
           <Box key={row.id} sx={rowSx}>
