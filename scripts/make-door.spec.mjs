@@ -71,6 +71,27 @@ for (const [name, view] of [['1440', { viewport: { width: 1440, height: 900 } }]
   })
 }
 
+test('the three design links in tips leave every filter visible on a small phone', async ({ browser }) => {
+  test.skip(!designs, 'designs are off here')
+  const context = await browser.newContext({ ...phone, viewport: { width: 320, height: 720 } })
+  try {
+    const page = await context.newPage()
+    for (const kind of ['poster', 'invitation', 'post']) {
+      await door(page, '?make=' + kind)
+      await expect(page.locator('[data-make-designs]')).toHaveAccessibleName(new RegExp('^' + kind + ' designs$', 'i'))
+      await expect(page.locator('[data-make-starter]').first()).toBeEnabled({ timeout: 20000 })
+      await page.evaluate(() => document.fonts.ready)
+      await expect(page.locator('[data-make-group]')).toHaveCount(5)
+      expect(await wideOfPage(page)).toBeLessThanOrEqual(0)
+      expect(await page.locator('[data-make-group]').evaluateAll((chips) => chips.every((chip) => {
+        const { left, right, height } = chip.getBoundingClientRect()
+        const label = chip.querySelector('.MuiChip-label')
+        return left >= 0 && right <= document.documentElement.clientWidth && height >= 44 && label.scrollWidth <= label.clientWidth
+      }))).toBe(true)
+    }
+  } finally { await context.close() }
+})
+
 test('a design picked and typed shows their words, opens filled in under a second, and is real notes', async ({ page }) => {
   test.skip(!designs, 'designs are off here')
   const errors = errorsOf(page)
