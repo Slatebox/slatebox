@@ -5,7 +5,7 @@
 export const SLATE_MENU_GROUPS = Object.freeze({
   session: { label: 'Run a session', keys: ['vote', 'ideas'] },
   versions: { label: 'Versions and sign-off', keys: ['history', 'review'] },
-  files: { label: 'Import and export', keys: ['export', 'import', 'mermaid', 'embed'] },
+  files: { label: 'Import and export', keys: ['export', 'import', 'photos', 'mermaid', 'embed'] },
   connect: { label: 'Connect', keys: ['mcp', 'linear'] },
   copies: { label: 'Make a copy or course', keys: ['copy', 'course'] },
 })

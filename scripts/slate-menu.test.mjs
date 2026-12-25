@@ -19,7 +19,7 @@ const IN_HEADER = between('const linkInHeader = ', '\n')
 const LARGER = new Set(JSON.parse(between('const LARGER_SCREEN_ITEMS = new Set(', ')').replaceAll("'", '"')))
 // a name this table does not set is a stub, so a new condition that needs one fails here with its name
 const HANDLERS = new Set(['startRename', 'onSettings', 'openVoting', 'openIdeas', 'setSyncedCards', 'openSignOff', 'onHistory', 'navigate', 'copyLink', 'openMermaid', 'setConnectAgent',
-  'onOutput', 'openImport', 'makeCopy', 'deleteSlate', 'afterSlateMenu', 'courseBuilderLink'])
+  'onOutput', 'openImport', 'makeCopy', 'deleteSlate', 'afterSlateMenu', 'courseBuilderLink', 'setLinkPhotos'])
 const run = (source, facts) => new Function('facts', `with (facts) { return (${source}) }`)(new Proxy(facts, { // eslint-disable-line no-new-func
   has: (_, name) => typeof name === 'string',
   get: (_, name) => { if (name === Symbol.unscopables) return undefined; if (name in facts) return facts[name]; if (name in globalThis) return globalThis[name]
@@ -30,11 +30,11 @@ const run = (source, facts) => new Function('facts', `with (facts) { return (${s
 const UNLISTED = { isUnlisted: true }, PUBLIC = { isPublic: true }, PRIVATE = { isPrivate: true }
 const ACCOUNT = { _id: 'me', orgId: 'team' }, GUEST = { _id: 'me', isAnonymous: true }
 function person({ user = ACCOUNT, own = false, edit = false, privacy = UNLISTED, wide = true, phone = false, student = false, team = false, board = false, enterprise = true, overlay = false,
-  library = false, copying = true, others = 0, connected = true, running = {}, busy = false } = {}) {
+  library = false, copying = true, others = 0, connected = true, running = {}, busy = false, photos = false } = {}) {
   const slate = { shareId: 's', orgId: team ? 'team' : 'other', options: { id: 's1', copying } }
   const facts = { user, slate, privacy, busy, route: 's', manage: edit, owner: own, guest: Boolean(user?.isAnonymous), narrow: phone || !wide, overlayKind: overlay, onWorkshop: board, draftBoards: board ? [{}] : [],
     syncedCardsSlot: enterprise ? {} : undefined, credit: library ? { text: 'Copied from Retro in the library', href: '/library' } : null, working: busy ? WAITS.busy : null,
-    studentHere: () => student, copyAllowed: (options) => options.copying, CONNECT_AGENT_WORDS: { label: 'Connect your agent (MCP)', hint: 'Claude, ChatGPT, Cursor and more' }, WAITS,
+    studentHere: () => student, photoLinksHere: () => photos, copyAllowed: (options) => options.copying, CONNECT_AGENT_WORDS: { label: 'Connect your agent (MCP)', hint: 'Claude, ChatGPT, Cursor and more' }, WAITS,
     waits: (key) => waitsForOthers({ others, connected, owner: own, running: running[key] }) }
   facts.linkInHeader = run(IN_HEADER, facts)
   return run(LIST, facts).filter(Boolean).filter((item) => !phone || !LARGER.has(item.key))
@@ -53,6 +53,9 @@ const STYLE = ['Rename', 'Slate style', 'Slate settings']
 test('each person gets a short first level, with the lines they had', () => {
   const table = [
     ['the owner', { own: true, edit: true }, [...STYLE, '-', SESSION, VERSIONS, FILES, MCP, '-', COPIES, 'Delete slate…']],
+    // the design studio's Photos by link stands with the files, so the first level stays as it was
+    ['the owner, Photos by link on', { own: true, edit: true, photos: true }, [...STYLE, '-', SESSION, VERSIONS, 'Import and export > Export, Import a diagram, Photos by link, Mermaid, Embed', MCP, '-', COPIES, 'Delete slate…']],
+    ['a guest who edits, Photos by link on', { user: GUEST, edit: true, photos: true }, [...STYLE, '-', SESSION, 'Import and export > Export, Mermaid, Embed', MCP, '-', 'Make a copy']],
     ['the owner, private', { own: true, edit: true, privacy: PRIVATE }, [...STYLE, '-', SESSION, VERSIONS, FILES, MCP, '-', COPIES, 'Delete slate…']],
     ['the owner of a board', { own: true, edit: true, board: true }, [...STYLE, '-', SESSION, VERSIONS, FILES, `Connect > ${MCP}, Linear cards`, '-', COPIES, 'Delete slate…']],
     ['the owner of a board, self-hosted with no enterprise code', { own: true, edit: true, board: true, enterprise: false }, [...STYLE, '-', SESSION, VERSIONS, FILES, MCP, '-', COPIES, 'Delete slate…']],
@@ -84,9 +87,10 @@ test('nine lines at most for everyone; ten only with a library copy\'s credit in
   const yes = [true, false]
   let seen = 0
   for (const user of [ACCOUNT, GUEST, null]) for (const own of yes) for (const edit of yes) for (const privacy of [PRIVATE, UNLISTED, PUBLIC]) for (const screen of [{}, { wide: false }, { phone: true }])
-    for (const student of yes) for (const team of yes) for (const board of yes) for (const overlay of yes) for (const library of yes) {
+    for (const student of yes) for (const team of yes) for (const board of yes) for (const overlay of yes) for (const library of yes) for (const photos of yes) {
       if (!user && (own || edit)) continue
-      const facts = { user, own, edit, privacy, ...screen, student, team, board, overlay, library }
+      // photos: the design studio's Photos by link, off and on
+      const facts = { user, own, edit, privacy, ...screen, student, team, board, overlay, library, photos }
       const lines = count(facts)
       const room = library && screen.wide === false ? 10 : 9
       assert.ok(lines >= 2 && lines <= room, `${lines}: ${JSON.stringify(facts)}`)
