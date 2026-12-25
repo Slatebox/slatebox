@@ -31,6 +31,8 @@ export const PRIVATE_ROWS = Object.freeze([
   // name and address (userId: the slate's owner), and a profile read from their LinkedIn page
   ['archivedSlates', (userId) => ({ userId }), FILES],
   ['userPersonalities', (userId) => ({ userId })],
+  // the _id a first launch agreed on (lti/first-account.mjs): the next account of that person gets another
+  ['ltiFirstLaunches', (userId) => ({ userId })],
 ])
 
 /** The collections removePrivateRows reads by a rule of its own (below). */
@@ -139,6 +141,9 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, leftove
     return (await collection('aiContent').deleteMany({ userId, slateShareId: { $nin: there } })).deletedCount
   }
 
+  /** The _id a school's row holds for an account being made (roster/service.mjs accountOf): the next account gets another. The row is the school's. */
+  const idsHeld = async (userId) => (await collection('rosterIdentities').updateMany({ newAccountId: userId }, { $unset: { newAccountId: '' } })).modifiedCount
+
   async function rowsOf(rows, selector, files) {
     if (files) await releaseUploadsOfDocs(await read(rows, selector))
     return (await rows.deleteMany(selector)).deletedCount
@@ -157,6 +162,7 @@ export function createPrivateRemoval({ collection, releaseUploadsOfDocs, leftove
       ['courseResources', () => courseSources(userId)],
       ['courseSuggestions', () => courseOutlines(userId)],
       ['aiContent', () => agentRequests(userId)],
+      ['rosterIdentities', () => idsHeld(userId)],
       ...PRIVATE_ROWS.map(([name, of, files]) => [name, () => rowsOf(collection(name), of(userId), files)]),
     ]
     const done = {}

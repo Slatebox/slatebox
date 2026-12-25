@@ -21,7 +21,8 @@
 //   forgetLeft(userId, orgId)     someone took them out by hand: nothing the roster ended there comes back
 //   extendLeft(userId, orgIds, until), expireLeft()
 //   keepPublished(userId)         before someone's place in a class or a team ends: the presentations they published stay up (methods/published-deck.mjs)
-//   createAccount({ first, last, email, classroom }) → userId (an account made by the server)
+//   createAccount({ id, first, last, email, classroom }) → userId (an account made by the server under the _id `id`, or the one
+//     that is there already)
 //   adminClaim                    the claim id of a team admin
 //   codeKey                       the HMAC key class codes and sign-in cards are stored under
 //   seal(owner, text), open(owner, cipher)    the vault (metering/vault.mjs), or null when unavailable
@@ -416,23 +417,38 @@ export function createRosterService({ stores, io }) {
 
   const identityKey = (connection, externalId) => ({ source: connection.source, districtId: connection.districtId, externalId })
 
-  /** An account for a roster person: theirs when linked, else one the roster makes (never matched by email). */
+  /**
+   * An account for a roster person: theirs when linked, else one the roster makes (never matched by email). Two at the same
+   * moment (two sign-ins, a sign-in and a sync) get one account: the row holds the _id it is made under (newAccountId) until
+   * the account is there, and the database takes one account of that _id.
+   */
   async function accountOf(connection, identity) {
     if (identity.userId) return identity.userId
+    const waiting = { _id: identity._id, userId: null }
+    const rowNow = () => identities.findOne({ _id: identity._id }, { projection: { userId: 1, newAccountId: 1 } })
     if (identity.role !== 'student' && identity.email) {
       // a staff member whose address already has an account links it by signing in once (explicit), never by the address
       const taken = await users.findOne({ 'emails.address': identity.email }, { projection: { _id: 1 } })
-      if (taken) return null
+      if (taken) {
+        // (unless it is the one being made for this row)
+        const row = await rowNow()
+        if (row?.userId) return row.userId
+        if (row?.newAccountId !== taken._id) return null
+      }
     }
+    await identities.updateOne({ ...waiting, newAccountId: { $exists: false } }, { $set: { newAccountId: io.newId() } })
+    const row = await rowNow()
+    if (!row || row.userId) return row?.userId || null
     const userId = await io.createAccount({
+      id: row.newAccountId,
       first: identity.first,
       last: identity.last,
       email: identity.role === 'student' ? null : identity.email,
       // a new student follows the school's switches from the start (setPolicy keeps them in step after)
       classroom: identity.role === 'student' ? { student: true, ageBand: identity.ageBand || 'unknown', source: connection.source, ...studentSwitches(connection.policy) } : null,
     })
-    await identities.updateOne({ connectionId: connection._id, externalId: identity.externalId }, { $set: { userId, createdByRoster: true } })
-    return userId
+    const { matchedCount } = await identities.updateOne(waiting, { $set: { userId, createdByRoster: true }, $unset: { newAccountId: '' } })
+    return matchedCount ? userId : (await rowNow())?.userId || null
   }
 
   /**

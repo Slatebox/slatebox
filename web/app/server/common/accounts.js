@@ -41,6 +41,8 @@ export function onCreateUser(suggested, user) {
   if (unused) muser.neverUsed = unused
   // a guest named by the page's start key (guest-start.mjs)
   if (fields.isAnonymous === true && typeof fields.userId === 'string') muser._id = fields.userId
+  // a roster person's account, under the id their roster row holds for it (roster/service.mjs accountOf)
+  else if (typeof fields.accountId === 'string' && fields.accountId) muser._id = fields.accountId
   const profile = suggested.profile && typeof suggested.profile === 'object' ? suggested.profile : {}
   muser.profile = {
     firstName: namePart(profile.firstName),

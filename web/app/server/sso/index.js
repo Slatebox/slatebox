@@ -44,6 +44,7 @@ import { teamSecurityOn } from '../../imports/api/common/team-security.mjs'
 import { createRequestLimit } from '../address-limit.mjs'
 import { requestBucket } from '../metering/client-address.mjs'
 import { withTrustedFields } from '../common/accounts'
+import { onceMoreIfTaken } from '../common/once-more.mjs'
 import { createPublicFetch } from '../common/public-fetch.mjs'
 import { loadMasterKey, open } from '../metering/vault.mjs'
 import { STATE_COOKIE, SsoError, beginSignIn, completeSignIn, discover, endSessionUrl, openState, refreshSession, verifyLogoutToken } from './oidc.mjs'
@@ -354,8 +355,8 @@ async function finishSignIn(req, res, { connection, claims, refreshToken, bindin
   const setup = connection.managed ? await pendingSsoSetup(req) : null
   let userId
   if (setup) userId = await completeSetupWith(setup.token, () => managedAccountFor(claims, refreshToken), { teamName: setup.teamName, via: 'sso' })
-  else if (connection.managed) userId = await managedAccountFor(claims, refreshToken)
-  else userId = await teamAccountFor(connection, claims, refreshToken)
+  // two first sign-ins at the same moment: the later one finds the account the other made
+  else userId = await onceMoreIfTaken(() => (connection.managed ? managedAccountFor(claims, refreshToken) : teamAccountFor(connection, claims, refreshToken)))
   const fragment = new URLSearchParams({ ticket: await tickets.issue(userId, binding, { connectionId: connection._id }), next })
   redirect(res, `/sso/done#${fragment}`, setup ? [clear, clearSetupCookie()].filter(Boolean) : clear)
 }

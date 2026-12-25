@@ -8,6 +8,7 @@ import { createRosterService } from '../web/app/server/roster/service.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { createProjectsCore } from '../web/app/server/projects/core.mjs'
+import { createPrivateRemoval } from '../web/app/server/account-data/private-rows.mjs'
 import { createDepartedHolds } from '../web/app/server/roster/departed.mjs'
 import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
 import { CLASSES, csv, sampleZip } from './fixtures/roster/oneroster-sample.mjs'
@@ -41,7 +42,7 @@ async function world(t, first) {
   await stores.users.createIndex({ 'emails.address': 1 }, { unique: true, sparse: true })
   await stores.identities.createIndex({ connectionId: 1, externalId: 1 }, { unique: true })
   await stores.classes.createIndex({ connectionId: 1, externalId: 1 }, { unique: true })
-  const w = { stores, logged: [], audit: [], fail: () => {} }
+  const w = { db, stores, logged: [], audit: [], fail: () => {} }
   const newId = () => randomUUID().replaceAll('-', '').slice(0, 17)
   const access = createProjectAccess({ projects: stores.projects, projectAccess: stores.projectAccess, users: stores.users })
   const core = createProjectsCore({ stores, access, newId, withTransaction: (fn) => mongo.client.withSession((session) => session.withTransaction(() => fn(session))) })
@@ -50,9 +51,11 @@ async function world(t, first) {
     io: {
       newId, now: () => Date.now(), audit: async (entry) => { w.audit.push(entry) }, log: (line) => w.logged.push(line), codeKey: 'k', adminClaim: 'admin-claim', origin: () => 'https://app.example.test',
       isServerAdmin: async (userId) => userId === admin.userId, endSessions: async () => {}, endNamedAccess: async () => {}, membershipStarting: async () => {}, sendsMail: () => true,
-      async createAccount({ first: name, last, email, classroom }) {
-        const _id = newId()
-        await stores.users.insertOne({ _id, profile: { firstName: name, lastName: last }, ...(email && { emails: [{ address: email, verified: false }] }), createdByRoster: true, ...(classroom && { classroom }) })
+      // as server/roster/meteor.js: under the _id it is given, or the account that is there under it already
+      async createAccount({ id, first: name, last, email, classroom }) {
+        const _id = id || newId()
+        await w.making?.(_id)
+        await stores.users.insertOne({ _id, profile: { firstName: name, lastName: last }, ...(email && { emails: [{ address: email, verified: false }] }), createdByRoster: true, ...(classroom && { classroom }) }).catch(async (error) => { if (error.code !== 11000 || !(await stores.users.findOne({ _id }))) throw error })
         return _id
       },
       handOverProject: async (projectId, to) => { const out = await core.handOver(projectId, to); w.fail('project'); return out },
@@ -264,4 +267,75 @@ test('300 students sign in at once while the roster syncs: nobody waits for the 
   t.diagnostic(`alone: median ${alone[150].toFixed(0)} ms, slowest ${alone.at(-1).toFixed(0)} ms; during a sync: median ${during[150].toFixed(0)} ms, slowest ${during.at(-1).toFixed(0)} ms`)
   assert.ok(during.at(-1) < 5000, 'well under the ten seconds a sign-in may wait')
   assert.equal((await w.stores.connections.findOne({ _id: w.connectionId })).syncing.by, 'a long sync')
+})
+
+/** A person on the roster with no account: as before their first sign-in. */
+async function noAccountYet(w, externalId) {
+  const row = await w.row(externalId)
+  await w.stores.users.deleteOne({ _id: row.userId })
+  await w.stores.identities.updateOne({ _id: row._id }, { $set: { userId: null, claimedAt: null, createdByRoster: false } })
+  return w.stores.users.countDocuments({})
+}
+
+test('a student\'s first sign-ins at the same moment open one account', { skip }, async (t) => {
+  const w = await world(t, { teacher: 't1' })
+  const who = { ...(await w.who('u1')), types: ['student'] }
+  for (let i = 0; i < 24; i += 1) {
+    const others = await noAccountYet(w, 'u1')
+    const out = await Promise.all(Array.from({ length: i < 12 ? 2 : 6 }, (_, n) => w.servers[n % 2].signInRostered(who)))
+    const row = await w.row('u1')
+    assert.deepEqual([...new Set(out.map((one) => one.userId))], [row.userId], 'all of them open the account the roster has for them')
+    assert.equal(await w.stores.users.countDocuments({}), others + 1)
+    assert.equal(row.newAccountId, undefined)
+  }
+})
+
+test('a teacher\'s: one account too, and an address somebody else has opens nothing', { skip }, async (t) => {
+  const w = await world(t, { teacher: 't1', co: ['t2'] })
+  const who = await w.who('t2')
+  for (let i = 0; i < 12; i += 1) {
+    const others = await noAccountYet(w, 't2')
+    // a new address is confirmed first, whichever of them asks
+    for (const one of await Promise.allSettled(Array.from({ length: 4 }, (_, n) => w.servers[n % 2].signInRostered(who)))) assert.equal(one.reason?.code, 'link_account')
+    assert.equal(await w.stores.users.countDocuments({}), others + 1)
+    const { userId } = await w.row('t2')
+    assert.deepEqual((await w.stores.users.findOne({ _id: userId })).emails, [{ address: 't2@mvsd.example', verified: false }])
+  }
+  await noAccountYet(w, 't2')
+  await w.stores.users.insertOne({ _id: 'own', profile: {}, emails: [{ address: 't2@mvsd.example', verified: true }] })
+  const all = await w.stores.users.countDocuments({})
+  await assert.rejects(w.servers[0].signInRostered(who), { code: 'link_account' })
+  assert.equal((await w.row('t2')).userId, null)
+  assert.equal(await w.stores.users.countDocuments({}), all)
+})
+
+test('an account whose making stopped half way is the one the next sign-in opens', { skip }, async (t) => {
+  const w = await world(t, { teacher: 't1', co: ['t2'] })
+  for (const [externalId, types] of [['u1', ['student']], ['t2', ['teacher']]]) {
+    const others = await noAccountYet(w, externalId)
+    const who = { ...(await w.who(externalId)), types }
+    let id
+    w.making = async (_id) => { id = _id; w.making = null; await w.stores.users.insertOne({ _id, profile: {}, emails: externalId === 't2' ? [{ address: 't2@mvsd.example', verified: false }] : undefined, createdByRoster: true, ...(externalId === 'u1' && { classroom: { student: true } }) }); throw new Error('the server went away') }
+    await assert.rejects(w.servers[0].signInRostered(who), /went away/)
+    await w.servers[1].signInRostered(who).catch((error) => assert.equal(error.code, 'link_account'))
+    assert.equal((await w.row(externalId)).userId, id)
+    assert.equal(await w.stores.users.countDocuments({}), others + 1)
+  }
+})
+
+test('a deleted account\'s id is not used again: the next sign-in opens a new one', { skip }, async (t) => {
+  const w = await world(t, { teacher: 't1' })
+  const who = { ...(await w.who('u1')), types: ['student'] }
+  await noAccountYet(w, 'u1')
+  let id
+  w.making = async (_id) => { id = _id; w.making = null; await w.stores.users.insertOne({ _id, profile: {}, createdByRoster: true, classroom: { student: true } }); throw new Error('the server went away') }
+  await assert.rejects(w.servers[0].signInRostered(who), /went away/)
+  assert.equal((await w.row('u1')).newAccountId, id)
+  // as every way an account ends: what is kept of it, then the account
+  await createPrivateRemoval({ collection: (name) => w.db.collection(name), releaseUploadsOfDocs: async () => {}, log: { warn: (...words) => assert.fail(words.join(' ')) } })(id)
+  await w.stores.users.deleteOne({ _id: id })
+  const { userId } = await w.servers[1].signInRostered(who)
+  assert.notEqual(userId, id)
+  assert.equal(await w.stores.users.countDocuments({ _id: id }), 0)
+  assert.equal((await w.row('u1')).userId, userId)
 })

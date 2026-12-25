@@ -206,7 +206,9 @@ export const ACCOUNT_DATA = Object.freeze({
   classroomImports: row('classes they brought in', ['userId'], goes(LISTENER.classroom, 'ClassroomImports.rawCollection().deleteMany({ userId })')),
   classroomPosts: row('what they posted to Classroom', ['userId'], goes(LISTENER.classroom, 'ClassroomPosts.rawCollection().deleteMany({ userId })')),
   rosterConnections: row('a school\'s roster', ['createdBy'], stays('the school\'s')),
-  rosterIdentities: row('a person on a school\'s roster', ['userId'], stays('the school\'s list of its people; the roster removes it (30 days after they leave)')),
+  // newAccountId: the id of their account while it is being made (roster/service.mjs accountOf); it goes when the account is
+  // there, and with the account (private-rows.mjs)
+  rosterIdentities: row('a person on a school\'s roster', ['userId', 'newAccountId'], stays('the school\'s list of its people; the roster removes it (30 days after they leave)')),
   rosterClasses: row('a class and its teacher', ['teacherUserId', 'movedFrom.userId'], stays('the school\'s')),
   rosterRuns: row('what a roster sync did', ['by'], stays('the school\'s')),
   rosterTickets: row('a class sign-in on its way', ['userId'], expires('minutes after (expiresAt)')),
@@ -218,6 +220,8 @@ export const ACCOUNT_DATA = Object.freeze({
   ltiLaunches: row('a launch from a platform, with the name it sent', ['userId'], expires('an hour after (expiresAt)')),
   ltiClasses: row('a class a platform told of, with its list', ['teacherIds', 'members'], stays('the school\'s; goes with the platform')),
   ltiGradeLinks: row('where a grade is sent', ['userId'], stays('the school\'s; goes with the platform')),
+  // by itself too: when the account is made, or 15 minutes after (expiresAt)
+  ltiFirstLaunches: row('an account being made at a first launch', ['userId'], ownRows()),
   ltiTickets: row('a launch on its way', ['userId'], expires('minutes after (expiresAt)')),
 
   // ---- teams ----

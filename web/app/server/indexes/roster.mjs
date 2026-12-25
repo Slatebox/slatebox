@@ -13,4 +13,6 @@ export default [
   ['slateAccess', { endedUntil: 1 }, { sparse: true }],
   ['slates', { 'held.classId': 1 }, { sparse: true }],
   ['slateTrash', { 'held.classId': 1 }, { sparse: true }],
+  // the few rows that hold the id of an account being made (service.mjs accountOf), found when an account is deleted
+  ['rosterIdentities', { newAccountId: 1 }, { sparse: true }],
 ]

@@ -9,4 +9,6 @@ export default [
   ['archivedSlates', { userId: 1 }, { name: 'account_ends_user' }],
   // the guests an account was before its person signed in (account-data/guests.mjs); sparse: only guests handed over
   ['users', { handedOverTo: 1 }, { name: 'account_ends_guests', sparse: true }],
+  // an account being made at a first launch from a learning platform (lti/first-account.mjs)
+  ['ltiFirstLaunches', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
 ]

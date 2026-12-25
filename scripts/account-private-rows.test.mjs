@@ -48,6 +48,7 @@ const OWN = {
   apiLinks: (u) => ({ userId: u, prompt: 'a plan' }),
   voiceSessions: (u) => ({ userId: u, state: 'ended' }),
   videoHelpGuideLikes: (u) => ({ userId: u, videoId: 'v1' }),
+  ltiFirstLaunches: (u) => ({ userId: u, at: new Date(0) }),
 }
 const BY_ID = ['projectViewPrefs', 'agentFirstActions']
 // theirs, and still there for others: never removed (a list where there is more than one kind)

@@ -15,6 +15,7 @@ import { Meteor } from 'meteor/meteor'
 import { WebApp } from 'meteor/webapp'
 import { Accounts } from 'meteor/accounts-base'
 import { Mongo } from 'meteor/mongo'
+import { Random } from 'meteor/random'
 import express from 'express'
 import { hkdfSync } from 'node:crypto'
 import { Organizations, Slates, SlatePresentations } from '../../imports/api/common/models'
@@ -31,6 +32,7 @@ import { confirmAddress } from '../confirm-address/host.mjs'
 import { MARK_CLASSES_TEAM } from '../teams/classes-team.mjs'
 import { createLtiService } from './service.mjs'
 import { ltiAccountFields, ltiAccountKey } from './accounts.mjs'
+import { createFirstAccounts, isDuplicate } from './first-account.mjs'
 import { LTI_LIMIT, createRoutes } from './routes.mjs'
 import { createClassroomSeam, createContentSeam, createScoreSeam } from './seams.mjs'
 
@@ -42,6 +44,7 @@ const LtiLaunches = new Mongo.Collection('ltiLaunches')
 const LtiClasses = new Mongo.Collection('ltiClasses')
 const LtiGradeLinks = new Mongo.Collection('ltiGradeLinks')
 const LtiTickets = new Mongo.Collection('ltiTickets')
+const LtiFirstLaunches = new Mongo.Collection('ltiFirstLaunches')
 
 const log = (line) => console.log(`lti: ${line}`)
 const cloud = isCloudEdition(Meteor.settings)
@@ -53,8 +56,6 @@ const stateKey = master ? Buffer.from(hkdfSync('sha256', master.key, Buffer.from
 // on its own network (and plain http on this machine for a test LMS: settings.lti.allowHttp).
 const fetchImpl = cloud ? createPublicFetch() : globalThis.fetch
 const allowHttp = !cloud && Meteor.settings.lti?.allowHttp === true
-
-const isDuplicate = (error) => error?.code === 11000 || /E11000/.test(String(error?.message))
 
 const stores = {
   platforms: {
@@ -148,8 +149,14 @@ async function startAnew(launch, platform) {
   return found?._id || makeAccount(launch, platform)
 }
 
+const firstAccount = createFirstAccounts({
+  rows: LtiFirstLaunches.rawCollection(),
+  find: async (key) => (await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { _id: 1 } }))?._id || null,
+  newId: () => Random.id(),
+})
+
+/** Their first launch: the account it makes, or the one another launch of theirs makes at the same moment (first-account.mjs). */
 async function makeAccount(launch, platform) {
-  const key = ltiAccountKey(platform, launch)
   // no address from the LMS on the account, not even unverified (accounts.mjs)
   const { profile, services } = ltiAccountFields(platform, launch)
   const doc = {
@@ -157,15 +164,9 @@ async function makeAccount(launch, platform) {
     services,
     ...(platform.orgId && { orgId: platform.orgId, isOrgOwner: false, teams: [membershipEntry({ orgId: platform.orgId, via: 'lti' })] }),
   }
-  let userId
-  try {
-    userId = await withTrustedFields({ ...(platform.orgId && { orgId: platform.orgId }) }, () => Accounts.insertUserDoc({ profile }, doc))
-  } catch (error) {
-    // two launches of the same new person at once: the other one made the account
-    const raced = isDuplicate(error) && await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { _id: 1 } })
-    if (raced) return raced._id
-    throw error
-  }
+  const { userId, made } = await firstAccount(ltiAccountKey(platform, launch), (_id) =>
+    withTrustedFields({ ...(platform.orgId && { orgId: platform.orgId }) }, () => Accounts.insertUserDoc({ profile }, { _id, ...doc })))
+  if (!made) return userId
   log(`account ${userId} made at a first launch from ${platform.name}${platform.orgId ? `, a member of team ${platform.orgId}` : ''}`)
   if (platform.orgId) membersChanged(platform.orgId)
   return userId

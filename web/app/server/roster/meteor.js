@@ -55,6 +55,7 @@ import { createCleverClient } from './clever.mjs'
 import { createClassLinkProxy } from './classlink.mjs'
 import { PHOTO_FEATURE, photoDraft, photoProblem, photoRequest } from './photo.mjs'
 import { createClassLogin } from './class-login.mjs'
+import { createAccountMaker } from './make-account.mjs'
 import { createJoinLimiter } from './class-codes.mjs'
 import { addressBucket } from '../metering/client-address.mjs'
 import { createSchoolSignIn, SCHOOL_PROVIDERS, schoolProviders } from './school-signin.mjs'
@@ -96,15 +97,12 @@ const stores = {
   get comments() { return collection('comments') },
 }
 
-/** A roster person's account, made by the server: no password, a student with no address at all. */
-async function createAccount({ first, last, email, classroom }) {
-  const options = { profile: { firstName: first || '', lastName: last || '' } }
-  if (email) options.email = email
-  else options.username = `class-${Random.id(12).toLowerCase()}`
-  const userId = await createTrustedUser(options, {})
-  await Meteor.users.rawCollection().updateOne({ _id: userId }, { $set: { createdByRoster: true, ...(classroom && { classroom }) } })
-  return userId
-}
+/** A roster person's account, made by the server under the _id its row holds (make-account.mjs). */
+const createAccount = createAccountMaker({
+  create: createTrustedUser,
+  users: Meteor.users.rawCollection(),
+  username: () => `class-${Random.id(12).toLowerCase()}`,
+})
 
 /** A roster-made student account deleted (the sweep, a district admin's delete): the steps users.delete takes (student-removal.mjs). */
 const deleteAccount = createStudentRemoval({

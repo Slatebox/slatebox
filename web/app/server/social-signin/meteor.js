@@ -27,6 +27,7 @@ import { OAuth } from 'meteor/oauth'
 import { SOCIAL_SERVICES, isSocialService, keepIdentityOnly, socialIdentity } from '../../imports/api/common/social-signin.mjs'
 import { loadMasterKey } from '../metering/vault.mjs'
 import { isInstanceAdmin } from '../permissions'
+import { onceMoreIfTaken } from '../common/once-more.mjs'
 import { Passkeys } from '../passkeys/meteor'
 import { socialNewAccountRefusal, socialSignInRefusal, ssoOnlyServer } from '../sso'
 import { growthStep } from '../growth/meteor'
@@ -127,6 +128,12 @@ Accounts.setAdditionalFindUserOnExternalLogin(hooks.findUser)
 Accounts.beforeExternalLogin(hooks.beforeLogin)
 // The same rules for the account about to be inserted, in case anything else makes one from a provider.
 Accounts.validateNewUser(hooks.validateNewUser)
+
+// Two first sign-ins at the same moment (two tabs): the later one finds the account the other made (common/once-more.mjs).
+const signInFromProvider = Accounts.updateOrCreateUserFromExternalService
+Accounts.updateOrCreateUserFromExternalService = function signInOnceMore(...args) {
+  return onceMoreIfTaken(() => signInFromProvider.apply(this, args))
+}
 
 // After a provider's sign-in: the address the provider verified is verified here too (it linked only
 // an account nobody could use yet, or one whose address was already verified), and a new account is
