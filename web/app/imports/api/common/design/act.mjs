@@ -959,7 +959,9 @@ function linesIn(text, wide) {
 function saying(o, text, page) {
   const box = boxOf(o), size = Number(o.fontSize) || 14, was = Math.max(1, ...String(o.text).split('\n').map((line) => line.length))
   if (!page || filled(o) || o.rotate?.rotationAngle || o.rotationAngle || text.length <= String(o.text).length) return update([o.id], { text })
-  const each = Math.min(within(box.width / was / size, 0.5, 0.7), Math.max(0.42, eachOf(text))), needs = lengthOf(text, size, each), lines = Number(o.lineHeight) || 1.3
+  const each = Math.min(within(box.width / was / size, 0.5, 0.7), Math.max(0.42, eachOf(text))), lines = Number(o.lineHeight) || 1.3
+  // (as wide as its longest line takes inside the note, so that a line one letter longer is still one line at its size)
+  const needs = Math.max(lengthOf(text, size, each), (Math.max(...text.split('\n').map((line) => line.length)) * size * each + 10) / 0.92 + 1)
   if (needs <= box.width) return update([o.id], { text })
   const others = page.parts.filter((p) => p.id !== o.id && ['words', 'photo'].includes(kindOf(p))), clear = others.map((p) => (wordsOf(p) ? letters(p) : boxOf(p)))
   const { x, width } = widened(box, o.textXAlign, needs, page, { inset: insetOf(o), clear: others.map(boxOf) })

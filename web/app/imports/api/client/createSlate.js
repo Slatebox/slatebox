@@ -27,6 +27,7 @@ import { PHONE_VIEW, boardNeedsRules, isPhoneView, phoneBoardRegion } from '../c
 import { lanesPerRow, workshopOrigin } from '../common/workshop-look.mjs'
 import { slateBoards } from '../common/slate-boards.mjs'
 import { unseenUntilDrawn } from '../../ui/common/hiddenNotes.mjs'
+import { quietPlaces, sayPlaces } from '../../ui/common/quietPlaces.mjs'
 
 // A workshop slate opened on a phone: the camera is put where the board will be framed (useWorkshopOnCanvas: lanes one a
 // row, at the board's full width, from its top; workshop-phone-view.mjs) before any note is drawn, and the load leaves it
@@ -74,7 +75,8 @@ async function createSlate(
   currentAIContext,
   // offline: drawn from the copy kept on this device with no connection (offlineCanvas.js). The
   // account and its team are not loaded then, so the team's style is not read: the slate's own is used.
-  { offline = false } = {}
+  // reads: this person can't edit it, so an empty place for a photo doesn't ask them for one (quietPlaces.mjs).
+  { offline = false, reads = false } = {}
 ) {
   let publicDefault = false
   let newSlate = slateBase
@@ -265,6 +267,7 @@ async function createSlate(
   const hiding = slateBoards(loaded).map(({ id, model }) => ({ id, workshop: model.workshop, notes: workshopModel.revealRule(model.workshop)?.notes ?? [] })).filter(({ notes }) => notes.length)
   if (hiding.length) await import('../common/waiting-notes.mjs').then(({ quotingArt, waitingOn }) => { for (const board of hiding) { board.notes = waitingOn(board.workshop); board.art = [...quotingArt(loaded.nodes, new Set(board.notes))] } }, () => { /* all of them, then */ })
   unseenUntilDrawn(hiding, slate)
+  if (reads) quietPlaces(loaded.nodes); else sayPlaces()
   const framedBoard = await phoneBoardCamera(slate, loaded)
   // Every note drawn in its own face from the start, as Present draws it (slateFaces.mjs): the
   // engine wraps and fits a note's words with the face it has when the note is drawn.

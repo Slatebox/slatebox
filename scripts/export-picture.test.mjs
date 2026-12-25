@@ -14,6 +14,7 @@ import ts from 'typescript'
 import {
   charactersIn, embedFonts, faceRule, facesFor, familiesIn, firstUrl, forExport, liveOverlays, loadInlinePictures, NEVER, pageFontFaces, parseUnicodeRange, withStyle,
 } from '../web/app/imports/ui/common/slatePicture.mjs'
+import { quietPlaces, readsPlaces, sayPlaces } from '../web/app/imports/ui/common/quietPlaces.mjs'
 import { openExportWindow, pendingPage, sameOriginTarget } from '../web/app/imports/api/client/exportWindow.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -412,4 +413,32 @@ test('nothing asks the engine for a name it does not have, at its front door or 
   }
   assert.ok(asking > 40, `${asking} files ask the engine for something`)
   assert.deepEqual(missing, [])
+})
+
+test('who only reads a slate sees an empty photo place without its words, from before it is drawn; who can edit reads them', async () => {
+  const { window } = new JSDOM(`<!doctype html><html><head></head><body><svg id="c"><g data-node-id="place"><path></path><text>Put your photo here</text></g><g data-node-id="filled"><text>Biscuit</text></g><g data-node-id="call"><text>Call 555-0142</text></g></svg></body></html>`)
+  const doc = window.document, hidden = () => [...doc.querySelectorAll('text')].filter((one) => window.getComputedStyle(one).visibility === 'hidden').map((one) => one.textContent)
+  const nodes = [{ options: { id: 'place', slot: 'picture', text: 'Put your photo here' } }, { options: { id: 'filled', slot: 'picture', text: 'Biscuit', image: 'x.png' } }, { options: { id: 'call', text: 'Call 555-0142' } }]
+  const was = globalThis.MutationObserver
+  globalThis.MutationObserver = window.MutationObserver
+  try {
+    quietPlaces(nodes, doc) // the stored notes, before the first frame
+    assert.deepEqual(hidden(), ['Put your photo here'])
+    const engine = { canvas: { node: doc.querySelector('#c') }, nodes: { allNodes: nodes } }, stop = readsPlaces(engine, doc)
+    assert.equal(doc.querySelectorAll('style').length, 1)
+    // a photo comes, and an editor takes it out of the other one
+    nodes[0].options.image = 'y.png'; nodes[1].options.image = null
+    doc.querySelector('[data-node-id="place"] path').remove()
+    await new Promise((resolve) => { setTimeout(resolve, 120) })
+    assert.deepEqual(hidden(), ['Biscuit'])
+    stop() // the owner lets this person edit
+    assert.deepEqual(hidden(), [])
+    quietPlaces([{ options: { id: 'a"] text, [x="', slot: 'picture' } }], doc)
+    assert.deepEqual(hidden(), [])
+  } finally { sayPlaces(); globalThis.MutationObserver = was }
+  // the page says who reads, before the slate is drawn and while it is open
+  const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /reads: Boolean\(asEmbed \|\| accessLevel\.current\.isReadOnly \|\| accessLevel\.current\.isCommentOnly\)/)
+  assert.match(canvas, /useLayoutEffect\(\(\) => \(cullEngine && readsOnly \? readsPlaces\(cullEngine\) : undefined\), \[cullEngine, readsOnly\]\)/)
+  assert.match(read('web/app/imports/api/client/createSlate.js'), /if \(reads\) quietPlaces\(loaded\.nodes\); else sayPlaces\(\)\n(?:.*\n){1,8}?  await loadSlateInSlices/)
 })

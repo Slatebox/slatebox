@@ -65,7 +65,7 @@ test('a question is answered with yes, no, or the one of two they mean', async (
     ['gloria', 'sold out', 'yes', '+ Sold out'], ['gloria', 'sold out', 'add it', '+ Sold out'], ['gloria', 'gifts welcome', 'yes please', '+ Gifts welcome'], ['pottery', 'adults only', 'ok', '+ Adults only'], ['pottery', 'no kids', 'sure', '+ No kids'],
     ['gloria', 'sold out', 'no', ''], ['gloria', 'gifts welcome', 'nah', ''], ['gloria', 'a month later', 'yes', 'Saturday, January 30 → Saturday, February 27'],
     ['gloria', 'move it up an hour', 'earlier', 'at 5 pm → at 4 pm'], ['gloria', 'move it up an hour', 'later', 'at 5 pm → at 6 pm'], ['gloria', 'move it up an hour', 'the second one', 'at 5 pm → at 6 pm'], ['gloria', 'move it up an hour', 'yes', ''],
-    ['pottery', 'its 2 not 1', 'when it starts', '1 to 3 pm → 2 to 3 pm'], ['nora', 'jazz evening not piano', 'just the word', 'An evening of piano → An evening of jazz evening; w2 place'], ['chess', 'starts jan 5', 'add it', '+ Starting Tuesday, January 5'],
+    ['pottery', 'its 2 not 1', 'when it starts', '1 to 3 pm → 2 to 3 pm'], ['nora', 'jazz evening not piano', 'just the word', 'An evening of piano → An evening of jazz evening; w2 size place'], ['chess', 'starts jan 5', 'add it', '+ Starting Tuesday, January 5'],
   ]) {
     const w = opened(which), was = structuredClone(w.nodes())
     assert.match((await w.ask(asked, ['design-page'])).reply, /You can say: /, asked)

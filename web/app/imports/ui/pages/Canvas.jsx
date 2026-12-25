@@ -29,6 +29,7 @@ import { followNotes, hearing } from '../../api/common/came-back.mjs'
 import { flushLeave, watchLeave } from '../../api/client/leaveSave'
 import { SLATE_CLOSED } from '../../api/common/slate-closed.mjs'
 import { hiddenNotes } from '../common/hiddenNotes.mjs'
+import { readsPlaces } from '../common/quietPlaces.mjs'
 import { getOpenPage } from '../../api/client/offlineDevice'
 import useKeptElsewhere from '../common/useKeptElsewhere'
 import { createSettledWriter, fontsSettled, maySettle } from '../../api/common/settled-sizes.mjs'
@@ -1437,7 +1438,7 @@ export default function Canvas() {
       isNew,
       isGuest,
       currentAIContext,
-      { offline }
+      { offline, reads: Boolean(asEmbed || accessLevel.current.isReadOnly || accessLevel.current.isCommentOnly) }
     )
     // Drawing that never ends is said too, with Try again (a slate just made here has its own, shorter limit: prep).
     slate.current = wasMadeHere(id) ? await draw()
@@ -2338,6 +2339,9 @@ export default function Canvas() {
     cullView(cullEngine, { count: false, editor: true })
     return () => uncullView(cullEngine)
   }, [cullEngine, viewOnly, editorCull])
+  // Who can't edit is not asked for a photo ("Put your photo here", quietPlaces.mjs); an owner's phone in view mode still says it.
+  const readsOnly = Boolean(asEmbed || accessLevel.current.isReadOnly || accessLevel.current.isCommentOnly)
+  React.useLayoutEffect(() => (cullEngine && readsOnly ? readsPlaces(cullEngine) : undefined), [cullEngine, readsOnly])
   const commentOnly = !phoneView && Boolean(accessLevel.current.isCommentOnly)
   // Edit (view mode) or Done (editing) under a phone's canvas, for anyone the sharing lets comment or edit.
   // A visitor on a board's edit link is read-only until they join, and they join from the board's strip, which a

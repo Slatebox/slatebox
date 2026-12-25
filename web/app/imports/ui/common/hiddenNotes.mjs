@@ -192,7 +192,7 @@ function hideArt(engine, doc = globalThis.document) {
   artStyles.set(engine, doc.head.appendChild(Object.assign(doc.createElement('style'), { textContent: rules })))
 }
 /** changed(), a moment after notes are drawn, written or taken away (a style put on writes new art). Until the returned function is called. */
-function whenRedrawn(engine, changed) {
+export function whenRedrawn(engine, changed) {
   const drawing = engine.canvas?.node
   if (!drawing || typeof MutationObserver !== 'function') return () => {}
   let soon = 0

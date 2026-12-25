@@ -77,6 +77,11 @@ to sign) the line that says how is marked `answer`. `say` is what the reply adds
 - the way to answer is the largest line but the headline. An invitation is about its day: there the reply is as large as the other facts
 - on a sheet of Letter or larger nothing is under 14 points. A list of more than eleven lines is read up close and may be smaller
 
+On a page of type alone, or beside a photo's place or a drawing of ours, `fill.mjs` then uses the room under the headline: the way to
+answer grows until it fills its column or is 45 hundredths of the headline, the other lines grow together after it, a price a little more
+than the rest, and the space that is left lies between the groups and at the foot. On a full page the headline goes on one line or gives
+way in small steps, and the ordinary lines a little, when the way to answer gains more by it.
+
 Where it does not fit, the headline gives way first, then the lines that say who or what. No line is dropped. `scripts/design-line-sizes.test.mjs`
 holds this on over 270 whole requests.
 
@@ -100,7 +105,7 @@ A design about one real thing or being (a lost cat, a house for sale, a memorial
 photo, and nothing is drawn: a drawing would be of some other cat. The second is type alone, the third has the place elsewhere. When
 they ask for the place, all three have it. `photo-place.mjs` finds both kinds by their words and lays them out. On the slate the
 place is a note of the page (slot `picture`) that says "Put your photo here"; a photo put there takes the words away. The words are for whoever
-edits the page: they are in no file, print or published copy (`empty-place.mjs`), and the bar over the place has **Add photo**. The three are called by
+edits the page: they are in no file, print or published copy (`empty-place.mjs`), whoever only reads the slate does not see them (`quietPlaces.mjs`), and the bar over the place has **Add photo**. The three are called by
 what differs: Photo on top, Big letters, Photo below.
 
 `measure.mjs` checks every version: numbers and exact words are there and none was added, words are inside the page, large enough, clear of

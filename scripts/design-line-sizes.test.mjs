@@ -9,7 +9,7 @@ import { CHECKED, OWN } from './fixtures/design-right.mjs'
 import { REQUESTS, answers } from './design-steps-model.mjs'
 import { designContext } from '../web/app/server/exec/design-draft.mjs'
 import { kindIn } from '../web/app/server/design/given.mjs'
-import { setWords } from '../web/app/server/design/layout.mjs'
+import { paint, setWords } from '../web/app/server/design/layout.mjs'
 import { PAIRS } from '../web/app/server/design/pairs.mjs'
 import { aboutOne, photoIdeas } from '../web/app/server/design/photo-place.mjs'
 import { takeName } from '../web/app/imports/api/common/design/take-names.mjs'
@@ -91,6 +91,69 @@ test('on a page that asks for an answer, the way to answer is the largest line b
       assert.ok(items[0].size > its.size * 1.2, `the headline is the headline: ${said}`)
     }
   }
+})
+
+// Pages of type alone or with a place for a photo: the room below the headline is used, and shared out evenly.
+const LONG = [
+  ["flyer: sofa for sale, saturday january 16 from 9 am, 1418 North Kingfisher Boulevard, Apartment 12B, Saint Anthony Village. call Rosalind 555-0119", ['Sofa for sale', 'Saturday, January 16, from 9 am', '1418 North Kingfisher Boulevard, Apartment 12B, Saint Anthony Village', 'Call Rosalind 555-0119'], 'Call Rosalind 555-0119'],
+  ['flyer: apartment for rent, 2 bedrooms, 1 bath, no pets, from March 1, 88 Dock Street, $1,450 a month, call 555-0170', ['Apartment for rent', '2 bedrooms', '1 bath', 'No pets', 'From March 1', '88 Dock Street', '$1,450 a month', 'Call 555-0170'], 'Call 555-0170'],
+  ['our cat is missing. Katze vermisst, Donaudampfschifffahrtsgesellschaft, seit 20. Dezember, Tel. 555-0142', ['Katze vermisst', 'Donaudampfschifffahrtsgesellschaft', 'Seit 20. Dezember', 'Tel. 555-0142'], 'Tel. 555-0142'],
+]
+const INVITED = ['baby shower invite for Priya, feb 20 2pm at Nadia\'s, 9 Orchard Mews apt 3. rsvp to Nadia 555-0177 by feb 10', ['Baby shower for Priya', 'Feb 20, 2pm', "At Nadia's, 9 Orchard Mews apt 3", 'RSVP to Nadia 555-0177 by Feb 10'], null]
+/** Every page these are set on, with what is true of it: the lines under the headline from the top, its column and the height they have. */
+function* pagesOf(cases) {
+  for (const [ask, lines, way] of cases) for (const page of [LETTER, POST]) for (const level of Object.values(LEVELS)) {
+    const at = design(ask, page), words = read(ask, lines, level, at)
+    for (const idea of [type(), ...(aboutOne(at) ? photoIdeas([type(), type(), type()], at, words, { asked: true }) : [])]) {
+      const set = setWords(idea, words, at), [head] = set.items, rows = set.items.slice(1).sort((a, b) => a.ink.y - b.ink.y), foot = rows.at(-1).ink.y + rows.at(-1).ink.h
+      yield { set, words, at, head, rows, its: rows.find(({ text }) => text === way), room: set.safe.r - set.safe.x, high: set.safe.b - head.ink.y - head.ink.h, foot: set.safe.b - foot, wide: Math.max(...rows.map(({ ink }) => ink.w)), said: `${page.width}, ${idea.photo?.name ?? 'type'}: ${set.items.map((item) => `${item.text} ${item.size}`).join(', ')}` }
+    }
+  }
+}
+const inkHigh = (rows) => rows.reduce((sum, { ink }) => sum + ink.h, 0), spaces = (rows) => rows.slice(1).map(({ ink }, i) => ink.y - rows[i].ink.y - rows[i].ink.h)
+
+test('the line that says how to reach somebody fills its column, is nearly half the headline, or takes the last of the page', () => {
+  for (const { head, its, rows, room, high, said } of pagesOf([...ASKING, ...LONG])) assert.ok(its.size >= head.size * 0.42 || its.ink.w >= room * 0.92 || inkHigh(rows) >= high * 0.55, said)
+  // across a street: a lost cat's number on Letter paper is 55 points or more
+  for (const { at, its, said } of pagesOf([ASKING[0]])) if (at.page.width === LETTER.width) assert.ok(its.size >= 73, said)
+})
+
+test('a short way to answer is at least half as wide as its column, where the page has the room', () => {
+  for (const { head, its, rows, room, high, said } of pagesOf([...ASKING, ...LONG])) assert.ok(its.ink.w >= room * 0.48 || its.size >= head.size / 1.4 || inkHigh(rows) >= high * 0.6, `${Math.round((its.ink.w / room) * 100)} hundredths of the column. ${said}`)
+})
+
+test('the loud color goes to a name, a date, a price or a place, never to "2 bedrooms"', () => {
+  const colored = ([ask, lines], level = LEVELS.small) => { const at = design(ask, LETTER), words = read(ask, lines, level, at), idea = { ...type(), colors: { ...COLORS, page: '#17264a', loud: '#ff7a59' } }; return paint(setWords(idea, words, at), idea).items.filter(({ color }) => color === '#ff7a59').map(({ text }) => text) }
+  assert.deepEqual(colored(CAT), ['Biscuit'])
+  assert.deepEqual(colored(ASKING[2]), ['14 Elm Road'])
+  assert.deepEqual(colored(['flyer: lost cat. Reward. Orange tabby, missing since december 20, call 555-0142', ['Lost cat', 'Reward', 'Orange tabby', 'Missing since December 20', 'Call 555-0142']]), ['Missing since December 20'])
+  assert.deepEqual(colored(LONG[0]), ['Saturday, January 16, from 9 am'])
+  assert.deepEqual(colored(LONG[1], () => 'second'), ['$1,450 a month'])
+  assert.deepEqual(colored(['flyer: apartment for rent, 2 bedrooms, no pets, from March 1, call 555-0170', ['Apartment for rent', '2 bedrooms', 'No pets', 'From March 1', 'Call 555-0170']]), ['From March 1'])
+  assert.deepEqual(colored(['flyer: apartment for rent, 2 bedrooms, no pets, call 555-0170', ['Apartment for rent', '2 bedrooms', 'No pets', 'Call 555-0170']]), [])
+})
+
+test('no third of the page under the headline stays empty while its lines could still grow', () => {
+  for (const { head, rows, its, room, high, said } of pagesOf([...ASKING, ...LONG, INVITED])) {
+    const others = rows.filter((item) => item !== its), most = Math.max(...others.map(({ size }) => size)), used = (inkHigh(rows) + spaces(rows).reduce((a, b) => a + b, 0)) / high
+    assert.ok(used >= 0.6 || Math.max(...others.map(({ ink }) => ink.w)) >= room * 0.78 || most >= head.size * 0.33 || its && most * 1.3 >= its.size, `${Math.round(used * 100)} hundredths used. ${said}`)
+  }
+  // a price stands out after the number to call, and both are larger than the rooms
+  for (const { rows, its, said } of pagesOf([ASKING[2], LONG[1]])) { const price = rows.find(({ text }) => text.startsWith('$')); assert.ok(its.size > price.size && rows.every((item) => item === its || item === price || item.size <= price.size), said) }
+})
+
+test('lines that belong together stand evenly, and closer than the groups do', () => {
+  for (const { rows, said } of pagesOf([...ASKING, ...LONG, INVITED])) {
+    // (one line of another kind in the middle of a group, "no pets" between the rooms and the street, is part of it)
+    const own = ({ kind, answer }) => (answer ? 'answer' : kind), group = rows.map((row, i) => (i && rows[i + 1] && !row.answer && own(rows[i - 1]) === own(rows[i + 1]) ? own(rows[i - 1]) : own(row)))
+    const all = spaces(rows), within = all.filter((_, i) => group[i] === group[i + 1]), apart = all.filter((_, i) => group[i] !== group[i + 1])
+    for (const some of [within, apart]) assert.ok(!some.length || Math.max(...some) - Math.min(...some) < 2, `${all.map(Math.round)} px. ${said}`)
+    assert.ok(!within.length || !apart.length || Math.min(...apart) > Math.max(...within), `${all.map(Math.round)} px. ${said}`)
+  }
+})
+
+test('growing pushes nothing out: a two-line address, six facts, a word as long as the page', () => {
+  for (const { set, words, at, said } of pagesOf(LONG)) assert.deepEqual(wrongOf(set, words, at), [], said)
 })
 
 test('an invitation to reply to keeps its date as large as the reply, and a page that asks nothing has no line of its own size', () => {

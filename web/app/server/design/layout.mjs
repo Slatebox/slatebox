@@ -10,6 +10,7 @@ import { pathPoints } from './drawing.mjs'
 import { contrast, distance, readable } from './color.mjs'
 import { safeOf } from './idea.mjs'
 import { pairOf } from './pairs.mjs'
+import { fill } from './fill.mjs'
 
 const round = (n) => Math.round(n * 10) / 10
 const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max))
@@ -119,8 +120,8 @@ function reachOf(face) {
 }
 const ACCENTED = /\p{Lu}\p{M}/u
 /** How far a line stands above plain capitals, in em: the marks over Ř, Á and Ö are part of the words. */
-const riseOf = (face, line) => { const text = shown(face, line ?? ''); return ACCENTED.test(text.normalize('NFD')) ? Math.max(0, -Math.min(...pathPoints(fontOf(face).draw(text, 0, 0, 100, 0).d).map(([, y]) => y / 100)) - reachOf(face).cap) : 0 }
-const blockOf = (face, lines) => { const { cap, hang } = reachOf(face); return cap + riseOf(face, lines[0]) + (face.caps ? 0.04 : hang) + (lines.length - 1) * face.tall }
+export const riseOf = (face, line) => { const text = shown(face, line ?? ''); return ACCENTED.test(text.normalize('NFD')) ? Math.max(0, -Math.min(...pathPoints(fontOf(face).draw(text, 0, 0, 100, 0).d).map(([, y]) => y / 100)) - reachOf(face).cap) : 0 }
+export const blockOf = (face, lines) => { const { cap, hang } = reachOf(face); return cap + riseOf(face, lines[0]) + (face.caps ? 0.04 : hang) + (lines.length - 1) * face.tall }
 const tallOf = (item) => item.size * blockOf(item.face, item.lines)
 
 /** The largest some words can be in a box: one to three lines (their own breaks when they have them). A long title may take up to six, when that makes it clearly larger. */
@@ -176,7 +177,7 @@ export function setWords(idea, words, design, change = {}) {
     const passes = floor === least || words.length <= LONG_LIST ? [[], [{}, { ratio: 1.7 }], [{ ratio: 1.2, hard: true }]] : [[]]
     for (const plainer of passes) for (const each of ways) {
       const set = setAt(idea, each, design, change, floor, plainer)
-      if (set) return { ...set, least: floor }
+      if (set) return { ...fill(set, idea, change, { floor, design }), least: floor }
     }
   }
   return null
@@ -412,11 +413,12 @@ export function paint(set, idea, change = {}) {
     if (contrast(color, behind) < need) color = slot !== 'words' || behind !== colors.page ? (contrast(colors.page, behind) >= need ? colors.page : against(wanted, behind, need)) : colors.words
     return { ...item, color }
   })
-  // type alone has one place for the loud color: a single short second piece, when it reads and is not the words' own
+  // type alone has one place for the loud color: a single short second piece, when it reads and is not the words' own. The first one
+  // when it is a name, a date, a price or a place; else the price or the date; else none ("2 bedrooms" is not what to look at first)
   if (idea.move === 'type' && !change.wordColors) {
     // (or all of them, when they head the parts of a list)
     const seconds = items.filter((item) => item.level === 'second' && item.text.length < 60)
-    const heads = seconds.length > 1 && seconds.length * 2 < items.length ? seconds : seconds.slice(0, 1)
+    const heads = seconds.length > 1 && seconds.length * 2 < items.length ? seconds : [!seconds[0]?.kind || seconds[0].kind === 'heading' || seconds[0].tells ? seconds[0] : ['price', 'date'].map((tells) => items.find((item) => item.tells === tells && item.text.length < 60)).find(Boolean)].filter(Boolean)
     for (const one of heads) if (contrast(colors.loud, colors.page) >= 4.5 && distance(colors.loud, colors.words) > 60) one.color = colors.loud
   }
   return { ...set, items, colors }

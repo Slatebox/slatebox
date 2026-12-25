@@ -249,6 +249,13 @@ function readRequest(design) {
 /** Whether a piece is a name they typed small, or one said to be a name. */
 export const isNamed = (text, design) => { const { names } = readRequest(design), words = (straight(text).match(WORD) ?? []).map(fold); return words.length > 0 && words.every((word) => names.some(({ low }) => low === word)) }
 
+/** Whether a piece reads as a name: one said to be, or one to three words they typed with a capital, none of them an ordinary word ("Reward"). */
+export function looksNamed(text, design) {
+  if (isNamed(text, design)) return true
+  const { tokens } = readRequest(design), words = (straight(text).match(WORD) ?? []).map(fold)
+  return words.length > 0 && words.length < 4 && words.every((word) => !ORDINARY.has(word) && !OPENS.has(word) && tokens.some((token) => token.low === word && /^\p{Lu}\p{Ll}/u.test(token.raw)))
+}
+
 /** What was put right, each once, and what was left because it has two readings. */
 export function spellingOf(design) {
   const { tokens, doubts, english } = readRequest(design), repairs = []

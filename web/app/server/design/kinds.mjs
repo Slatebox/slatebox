@@ -1,11 +1,11 @@
 // Which lines of a design belong together, so that the layout can give them one size: a cat's name, its coat and its paws; the
 // day, the place and the number to call; the dishes of a menu, and the headings over them. Every word gets a `kind`: headline,
 // about, fact (when, where, how to reply), item, heading, from (who it is from) or ours. On a page that is there to be answered
-// (lost, for sale, sign up) the line that says how is marked `answer`. Read from the lines and the request, never from the model. Pure.
+// (lost, for sale, sign up) the line that says how is marked `answer`; one that is a price, a date, a place or a name says so (`tells`). Read from the lines and the request, never from the model. Pure.
 import { CONTACT } from '../../imports/api/common/design/facts.mjs'
 import { monthsIn, weekdaysIn } from './given.mjs'
 import { aboutOne } from './photo-place.mjs'
-import { fold, isNamed } from './spelling.mjs'
+import { fold, isNamed, looksNamed } from './spelling.mjs'
 
 const PRICE = /(?:[$€£¥]\s?\d|(?:^|\s)\d{1,3}(?:[.,]\d\d)?\s?(?:[$€£¥円]|$))/mu
 const FACT = /\d|@|\b(?:noon|midnight|weekends?|weekdays?|daily|today|tonight|tomorrow|call|text|email|rsvp|reply|book|our (?:house|place|home)|online)\b|\.[a-z]{2,}\b/iu
@@ -36,7 +36,16 @@ function listsIn(request) {
   return headings.size > 1 ? { headings, items } : { headings: new Set(), items: [] }
 }
 
-/** The words with their kind: [{ …word, kind }]. */
+/** What a line tells that is worth the page's one loud color: a price, a date, a place or a name. "2 bedrooms" is none of them. */
+function tellsOf({ text, kind }, design) {
+  // (a number alone at the end is a price in a list, and the day in "From March 1")
+  if (/[$€£¥円]/u.test(text) && PRICE.test(text)) return 'price'
+  if (weekdaysIn(text).size || monthsIn(text).size) return 'date'
+  if (kind === 'item' && PRICE.test(text)) return 'price'
+  if (kind === 'fact' && !CONTACT.test(text) && (PLACE.test(text) || /^(?:at|in|near)\s/iu.test(text))) return 'place'
+  return looksNamed(text, design) ? 'name' : null
+}
+/** The words with their kind: [{ …word, kind, answer?, tells? }]. */
 export function withKinds(words, design) {
   const request = spaced(design.words), { headings, items } = listsIn(design.words)
   const priced = words.filter(({ text, level }) => level !== 'headline' && PRICE.test(text)).length > 2
@@ -52,5 +61,5 @@ export function withKinds(words, design) {
     return 'about'
   }
   const known = words.map(({ answer: _was, ...word }) => ({ ...word, kind: word.level === 'headline' ? 'headline' : kindOf(word) })), answers = answersOf(known, design)
-  return known.map((word) => (answers.has(word.n) ? { ...word, answer: true } : word))
+  return known.map(({ tells: _was, ...word }) => { const tells = word.level === 'headline' ? null : tellsOf(word, design); return { ...word, ...(answers.has(word.n) && { answer: true }), ...(tells && { tells }) } })
 }

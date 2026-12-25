@@ -242,8 +242,9 @@ for (const [kind, set] of Object.entries({ broken: drawings, hostile })) {
 const model0 = standIn('bakery')
 
 test('when every version fails the gate nothing is shown', async () => {
-  // a picture in which no word can be read on what is behind it, whatever its color
-  const noise = async () => ({ width: 360, height: 450, data: Buffer.from(Array.from({ length: 360 * 450 * 3 }, (_, i) => (Math.floor(i / 3) % 2 ? 255 : 0))) })
+  // a picture in which no word can be read on what is behind it, whatever its color and however large it is (large words are held to 3 to 1,
+  // which one gray reaches on black and on white both: so there is gray between them)
+  const noise = async () => ({ width: 360, height: 450, data: Buffer.from(Array.from({ length: 360 * 450 * 3 }, (_, i) => [0, 118, 255][Math.floor(i / 3) % 3])) })
   const { result, shown } = await make('bakery', { pixels: noise })
   assert.deepEqual([result.state, result.reason, shown.length], ['none', 'fit', 0])
 })
