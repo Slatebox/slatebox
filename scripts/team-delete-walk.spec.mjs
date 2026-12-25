@@ -381,7 +381,7 @@ test('the class link of a class whose team was deleted says so, at 1440 and 390'
   const teacher = await registeredUser('walk-teacher')
   const made = await teacher.call('classes.create', { name: `Walk class ${run}`, namesText: 'Ava Ng\nSam Ortiz', ages: '13+' })
   expect(made.link).toContain('/c/')
-  const row = await db.collection('classes').findOne({ _id: made.classId })
+  const row = await db.collection('rosterClasses').findOne({ _id: made.classId })
   // the teacher deletes their classes team (nobody else in it yet: the students have no accounts)
   await db.collection('users').updateOne({ _id: teacher.userId }, { $set: { orgId: row.orgId } })
   const answer = await teacher.call('organizations.delete')
