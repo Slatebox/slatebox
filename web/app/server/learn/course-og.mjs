@@ -6,7 +6,8 @@
 // the infographics kit's own art), the topic, the title, minutes, questions and author, and the badge's seal. The words
 // are drawn as paths in the app's self-hosted faces (public/fonts: Fraunces, Inter, IBM Plex Mono, read with fontkit),
 // so the PNG renderer (librsvg in a child process, server/common/render-svg.mjs) needs no font of its own and every
-// server draws the same picture. A face that cannot be read falls back to plain text.
+// server draws the same picture. Letters those faces lack (Chinese, Arabic, an emoji) are left as text for the server's
+// own fonts (server/common/server-letters.mjs), and so is all of it when a face cannot be read.
 //
 // Drawn SVG to PNG with sharp and kept per published version (a new version, or a changed item, draws again).
 import { existsSync, readFileSync } from 'node:fs'
@@ -17,6 +18,7 @@ import { spareFont } from '../common/served-fonts.mjs'
 import { SCENES, paintTokens, sceneById } from '../../imports/api/common/infographics/kit/index.mjs'
 import { readableOn } from '../../imports/api/common/infographics/compile.mjs'
 import { sceneTokens } from '../../imports/api/common/learn/course-script.mjs'
+import { breaksOf, familiesOf, languageOf, lettersOf, plainText, RIGHT_TO_LEFT, UNSEEN, widthOfLetters } from '../common/letters.mjs'
 import { cardPalette } from '../../imports/api/common/learn/public-catalog.mjs'
 import { SvgRenderError } from '../common/svg-pictures.mjs'
 import { plainColor } from '../../imports/api/common/svg-values.mjs'
@@ -68,22 +70,22 @@ export function loadFaces(home = fontsHome()) {
   return out
 }
 
-// The text split into runs, each in the first face of the list that has all of its letters. With the design studio on, a
-// letter none has (a title in Cyrillic or Greek) is drawn in the page's plain fonts, and one no font holds is left out.
+// The text split into runs, each in the first face of the list that has all of its letters, or in none (font: null).
+// With the design studio on, a letter none has (a title in Cyrillic or Greek) is drawn in the page's plain fonts.
 function runsOf(fonts, text) {
   const out = []
-  for (const ch of Array.from(String(text))) {
-    const cp = ch.codePointAt(0)
-    let font = fonts.find((f) => f.hasGlyphForCodePoint(cp))
-    if (!font) font = spareFont(cp)
-    if (font === null) continue
-    font ??= fonts[0]
+  for (const letter of lettersOf(plainText(text))) {
+    const has = (f) => [...letter].every((ch) => UNSEEN.test(ch) || f.hasGlyphForCodePoint(ch.codePointAt(0)))
     const last = out[out.length - 1]
-    if (last && last.font === font) last.text += ch
-    else out.push({ font, text: ch })
+    // (a space goes with the words before it)
+    const font = letter === ' ' && last ? last.font : fonts.find(has) || [spareFont(letter.codePointAt(0))].find((f) => f && has(f)) || null
+    if (last && last.font === font) last.text += letter
+    else out.push({ font, text: letter })
   }
   return out
 }
+// How far a run none of the faces holds moves the pen.
+const widthOf = (run, size, tracking) => widthOfLetters(run.text) * size + tracking * lettersOf(run.text).length
 
 /** The first `most` letters of a text: a picture has room for no more, however long the one stored is. */
 export const firstLetters = (value, most) => Array.from(String(value ?? '').trim().slice(0, 2 * most)).slice(0, most).join('')
@@ -93,20 +95,36 @@ export function measure(fonts, text, size, tracking = 0) {
   if (!fonts?.length) return String(text).length * size * 0.55
   let width = 0
   for (const run of runsOf(fonts, text)) {
+    if (!run.font) {
+      width += widthOf(run, size, tracking)
+      continue
+    }
     const laid = run.font.layout(run.text)
     for (const p of laid.positions) width += (p.xAdvance * size) / run.font.unitsPerEm + tracking
   }
   return width
 }
 
-/** One line as a <path> in a face (or, with no face, as <text>). */
+/** One line as a <path> in a face, its letters no face holds as <text> in their places (or, with no face, all of it as <text>). */
 export function textPath(fonts, { text, x, y, size, fill, tracking = 0, family = 'sans-serif', weight = 600, opacity = 1 }) {
-  if (!fonts?.length) {
-    return `<text x="${x}" y="${y}" font-family="${esc(family)}" font-weight="${weight}" font-size="${size}" fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ''}>${esc(text)}</text>`
+  const asText = (run, left, middle = false) => {
+    const said = plainText(run)
+    const language = languageOf(said)
+    return `<text x="${Math.round(left * 100) / 100}" y="${y}"${middle ? ' text-anchor="middle"' : ''} font-family="${esc(fonts?.length ? familiesOf(family) : family)}" font-weight="${weight}" font-size="${size}"${language ? ` xml:lang="${language}"` : ''} fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ''}>${esc(said)}</text>`
   }
+  // A line that reads from right to left keeps its order only whole.
+  if (!fonts?.length || RIGHT_TO_LEFT.test(text)) return asText(text, x)
   let d = ''
   let at = x
+  let texts = ''
   for (const run of runsOf(fonts, text)) {
+    if (!run.font) {
+      const width = widthOf(run, size, tracking)
+      // In the middle of its place, as its width is a guess; at the start of a line, from the line's edge.
+      texts += at === x ? asText(run.text, at) : asText(run.text, at + width / 2, true)
+      at += width
+      continue
+    }
     const scale = size / run.font.unitsPerEm
     const laid = run.font.layout(run.text)
     laid.glyphs.forEach((glyph, i) => {
@@ -116,18 +134,18 @@ export function textPath(fonts, { text, x, y, size, fill, tracking = 0, family =
       at += pos.xAdvance * scale + tracking
     })
   }
-  return d ? `<path d="${d}" fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ''}/>` : ''
+  return (d ? `<path d="${d}" fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ''}/>` : '') + texts
 }
 
 /** The title on at most `most` lines of `width`, the biggest of `sizes` it fits at (else the smallest, cut with …). */
 export function wrapTitle(fonts, title, { sizes = [68, 60, 52], width = TEXT_WIDTH, most = 3 } = {}) {
   // (of its first 200 letters: a published title has 80 at most)
-  const words = firstLetters(title, 200).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
+  const words = firstLetters(title, 200).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean).flatMap((word) => breaksOf(word).map((part, i) => [part, i > 0]))
   const lay = (size) => {
     const lines = []
     let line = ''
-    for (const word of words) {
-      const next = line ? `${line} ${word}` : word
+    for (const [word, joined] of words) {
+      const next = line ? `${line}${joined ? '' : ' '}${word}` : word
       if (!line || measure(fonts, next, size) <= width) line = next
       else { lines.push(line); line = word }
     }

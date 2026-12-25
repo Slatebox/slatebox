@@ -31,8 +31,9 @@ import { slateToEditablePptx, INFOGRAPHIC_PPTX_MIME } from '../../imports/api/co
 import { LOCAL_REF, loadsNothing, sheetLoadsNothing } from '../../imports/api/common/svg-values.mjs'
 import { findFontsDir, fontsDirCandidates, parseFontFaces, pickFace } from '../common/font-files.mjs'
 import { lighterWhenSlow } from '../common/lighter-picture.mjs'
-import { lineGeometry } from '../common/slate-export-svg.mjs'
-import { leftOutWarnings, waitingWarnings, wordlessWarnings } from '../common/slate-export.mjs'
+import { MOST_WORK } from '../common/set-text.mjs'
+import { lettersNote, lineGeometry } from '../common/slate-export-svg.mjs'
+import { FEWER_LETTERS, leftOutWarnings, waitingWarnings, wordlessWarnings } from '../common/slate-export.mjs'
 import { withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
 import { a11yOf, artworkSvgOf, CANVA_LABELS, exportNameOf, frameOf as recordFrameOf, notesInFrame, unapprovedFacts } from '../../imports/ui/components/infographics/infographic-export.mjs'
@@ -348,7 +349,10 @@ export async function exportInfographicFile(slate, { format = 'pptx', scale = 2 
   const serverNote = 'Drawn by the server: words as outlines. Export from the slate in Slatebox for live text with its fonts.'
   const picture = await deps.picture(slate)
   warnings.push(...(picture.warnings || []))
-  if (format === 'svg' || format === 'svg-design') {
+  const asSvg = format === 'svg' || format === 'svg-design'
+  const letters = await lettersNote(picture, { svg: asSvg })
+  if (letters) warnings.push(letters)
+  if (asSvg) {
     const svg = await deps.slateSvg(picture, { frame })
     warnings.push(...wordlessWarnings(picture), ...leftOutWarnings(picture, deps.link, { drawings: false })) // (the picture's own warnings say it of the drawings)
     return { bytes: sized(new TextEncoder().encode(svg)), mimeType: 'image/svg+xml', fileName: exportNameOf(name, format), pages: 1, width: Math.round(frame.width), height: Math.round(frame.height), warnings: [...warnings, serverNote] }
@@ -357,7 +361,9 @@ export async function exportInfographicFile(slate, { format = 'pptx', scale = 2 
   if (typeof deps.render !== 'function') throw new InfographicExportError(503, 'unavailable', 'This server cannot draw infographic pictures.')
   // Drawings too heavy to draw in time: again at 1x, then without the heaviest, and said.
   const drawn = lighterWhenSlow(picture, { smaller: s > 1 })
-  const out = await drawn.draw(async (shown, { small }) => deps.render(await deps.slateSvg(shown, { frame }), { density: 72 * (small ? 1 : s), maxInputBytes: 8 * 1024 * 1024, limitInputPixels: 48e6 }), frame)
+  const out = await drawn.draw(async (shown, { small }) => deps.render(await deps.slateSvg(shown, { frame }), { density: 72 * (small ? 1 : s), maxInputBytes: 8 * 1024 * 1024, limitInputPixels: 48e6, mostWork: MOST_WORK }), frame).catch((error) => {
+    throw error?.words ? new InfographicExportError(413, 'too_large', `${FEWER_LETTERS} Try a smaller scale, an SVG or a PowerPoint file.`) : error
+  })
   const made = drawn.small ? 1 : s
   if (made < s) warnings.push(`This takes too long to draw at ${s}x: it is drawn at 1x.`)
   warnings.push(...wordlessWarnings(picture), ...drawn.warnings(), ...leftOutWarnings(picture, deps.link, { drawings: false }))

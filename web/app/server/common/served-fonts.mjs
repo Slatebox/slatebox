@@ -6,8 +6,8 @@
 // The files are the ones the page itself is served (public/fonts), and only those that hold a letter the picture draws
 // are opened. A letter the note's font lacks (Greek in a font with no Greek) is drawn in Roboto, Noto Sans or Open Sans,
 // which between them write Latin, Cyrillic, Greek, Vietnamese, Devanagari and Hebrew. A letter none of them holds
-// (Chinese, an emoji) is never an empty box: an SVG keeps it as text for its reader's own fonts, a PNG or PDF leaves it
-// out, and either way the picture says so (lacks).
+// (Chinese, an emoji) stays text, for the server's own fonts in a PNG or PDF (common/server-letters.mjs) and its reader's
+// in an SVG, and the picture is told of it (lacks).
 //
 // What it costs: a file opens in about 2 ms and holds about 0.6 MB. The server keeps at most MAX_OPEN open. One picture
 // opens at most MAX_FILES of the fonts its notes name (a font past that is drawn in Roboto, and named: swapped). It
@@ -18,6 +18,7 @@ import * as fontkit from 'fontkit'
 import { fontNamed } from '../../imports/api/common/design/fonts/find.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { covers, findFontsDir, parseFontFaces } from './font-files.mjs'
+import { languageOf, mayRunWide, widthOfLetters } from './letters.mjs'
 
 export const MAX_FILES = 40
 export const MAX_OPEN = 48
@@ -219,7 +220,6 @@ function partsOf(word) {
 
 /**
  * The fonts of one picture (or one presentation): null while the design studio is off, or with no font files here.
- * leave: letters no font holds are left out, not kept as text (a PNG or PDF, where nothing could draw them).
  * → line({ text, size, family, weight, italic }) → { width, draw({ x, y, fill, opacity }) → SVG }, or null for words that
  *     need none of this (plain Roboto, or a font of the computer's own) and are drawn as they always were;
  *   files: the font files its notes' own fonts opened; lacks: the letters no font holds; swapped: the fonts past the picture's limit;
@@ -227,7 +227,7 @@ function partsOf(word) {
  *     its words come to very much (sharing()), kept(): how long those are;
  *   drew(): how much its words come to so far, and again(n): words of that much are used as they were drawn before.
  */
-export function pictureFonts({ on = designHere(), leave = false, maxFiles = MAX_FILES, maxMs = MAX_MS, now = () => performance.now() } = {}) {
+export function pictureFonts({ on = designHere(), maxFiles = MAX_FILES, maxMs = MAX_MS, now = () => performance.now() } = {}) {
   if (!on || !(home ??= findFontsDir() || '')) return null
   const files = new Set()
   const styles = new Map()
@@ -294,12 +294,10 @@ export function pictureFonts({ on = designHere(), leave = false, maxFiles = MAX_
           made.width += p.xAdvance * scale
         })
       } else if (run) {
-        const signs = Array.from(segmenter.segment(run), (part) => part.segment)
-        for (const sign of signs) lacks.add(sign)
-        if (!leave) {
-          made.gaps.push({ text: run, x: made.width })
-          made.width += signs.length
-        }
+        for (const { segment } of segmenter.segment(run)) lacks.add(segment)
+        const width = widthOfLetters(run)
+        made.gaps.push({ text: run, x: made.width, width })
+        made.width += width
       }
       run = ''
     }
@@ -367,7 +365,7 @@ export function pictureFonts({ on = designHere(), leave = false, maxFiles = MAX_
               if (one.own || !(style.own?.thicken || lean)) d += letter(one, x + (pen + one.x) * size, y, size, lean)
               else borrowed += letter(one, x + (pen + one.x) * size, y, size, 0)
             }
-            for (const gap of part.gaps) rest += `<text x="${round(x + (pen + gap.x) * size)}" y="${round(y)}" font-family="sans-serif" font-size="${size}" fill="${esc(fill)}" opacity="${opacity}">${esc(gap.text)}</text>`
+            for (const gap of part.gaps) rest += asText(gap, x + (pen + gap.x + gap.width / 2) * size, y, size, `font-weight="${heavy}" fill="${esc(fill)}" opacity="${opacity}"`)
             pen += part.width
           }
           pen += space
@@ -401,6 +399,12 @@ export function pictureFonts({ on = designHere(), leave = false, maxFiles = MAX_
     },
     defs: () => (shared?.size ? `<defs>${[...shared.values()].flat().filter((one) => one?.d).map(({ id, d }) => `<path id="${id}" d="${d}"/>`).join('')}</defs>` : ''),
   }
+}
+
+/** Letters no font here holds, as text in the middle of their place: only the font that draws them knows their width. */
+function asText({ text, width }, x, y, size, paint) {
+  const language = languageOf(text)
+  return `<text x="${round(x)}" y="${round(y)}" text-anchor="middle" font-family="sans-serif" font-size="${size}"${language ? ` xml:lang="${language}"` : ''}${mayRunWide(text) ? ` data-room="${round(width * size)}"` : ''} ${paint}>${esc(text)}</text>`
 }
 
 const COMMANDS = { moveTo: 'M', lineTo: 'L', quadraticCurveTo: 'Q', bezierCurveTo: 'C', closePath: 'Z' }

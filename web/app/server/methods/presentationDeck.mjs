@@ -15,6 +15,7 @@ import { cleanStyleRef, resolveStyle } from '../../imports/ui/components/present
 import { creditText } from '../../imports/api/common/picture-credit.mjs'
 import { presentationQuality, stampQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { pictureFonts } from '../common/served-fonts.mjs'
+import { breaksOf, lengthOf } from '../common/letters.mjs'
 import { ogCardMeasure, ogCardText } from './presentationCard.mjs'
 import { artImage } from '../../imports/ui/components/presentations/presentationArt.mjs'
 import { MASKS, swoosh } from '../../imports/ui/components/presentations/presentationPaths.mjs'
@@ -594,8 +595,11 @@ const lines = (text, max) => {
   const out = []
   let line = ''
   String(text || '').split(/\s+/).filter(Boolean).forEach((word) => {
-    if (line && (line + word).length > max) { out.push(line.trim()); line = '' }
-    line += `${word} `
+    breaksOf(word).forEach((part, i) => {
+      if (i) line = line.trimEnd()
+      if (line && lengthOf(line + part) > max) { out.push(line.trim()); line = '' }
+      line += `${part} `
+    })
   })
   if (line.trim()) out.push(line.trim())
   return out.slice(0, 3)
@@ -676,7 +680,7 @@ export async function ogCardReady({ direction, style, fetchImage = null }) {
     const image = await fetchImage(url).catch(() => null)
     if (image?.bytes) cover = `data:${image.contentType};base64,${Buffer.from(image.bytes).toString('base64')}`
   }
-  const fonts = pictureFonts({ leave: true })
+  const fonts = pictureFonts()
   return ogCardSvg({ direction: url?.startsWith('https://') && !cover ? { ...direction, cover: null } : direction, style, cover, drawText: (line) => ogCardText({ ...line, fonts }), measureText: (line) => ogCardMeasure({ ...line, fonts }) })
 }
 

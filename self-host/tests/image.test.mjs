@@ -49,6 +49,14 @@ test('every process runs as an unprivileged user', async () => {
   assert.deepEqual(id, ['10001', '10001', 'slatebox:700'])
 })
 
+test('slate images draw every script, and emoji in color, with the fonts in the image', async () => {
+  // As the app's own user, with no network: scripts/letters/check.mjs exits with what it could not draw.
+  const { stdout } = await docker(['run', '--rm', '--network', 'none', '--entrypoint', 'node', IMAGE, '/opt/slatebox/libexec/check-letters.mjs'])
+  assert.match(stdout, /^All 25 scripts and 10 emoji are drawn\./)
+  const ofl = (await inside('cat /usr/share/fonts/letters/OFL.txt')).stdout
+  assert.match(ofl, /The Noto Project Authors[\s\S]*SIL OPEN FONT LICENSE Version 1\.1/)
+})
+
 test('license notices say which parts are MIT and which are not', async () => {
   const notice = (await inside('cat /opt/slatebox/licenses/NOTICE.md')).stdout
   assert.match(notice, /not under a single license/)

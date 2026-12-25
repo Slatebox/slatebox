@@ -255,6 +255,13 @@ COPY self-host/licenses/ /licenses/
 COPY self-host/build/licenses.sha256 /build/licenses.sha256
 RUN cd /licenses/third-party && sha256sum -c /build/licenses.sha256
 
+# The fonts for Chinese, Japanese, Korean, Arabic, Hebrew, Thai, the scripts of India and more, emoji and signs:
+# the same files as Slatebox Cloud's image, only those a picture may need (58.7 MB). Fonts are the same on every
+# architecture, so they are collected on the builder's own.
+FROM --platform=$BUILDPLATFORM alpine:3.24 AS letters
+COPY app/scripts/letters /letters
+RUN sh /letters/collect.sh /out
+
 # --- The image ----------------------------------------------------------------
 FROM base AS runtime
 
@@ -278,7 +285,8 @@ COPY --from=cloudflared /out/cloudflared /opt/cloudflared/bin/cloudflared
 COPY --from=docker-cli /out/docker /opt/slatebox/libexec/docker
 COPY installer/ /opt/slatebox/installer/
 COPY --from=fonts /out/ /usr/share/fonts/slatebox/
-RUN fc-cache -f
+COPY --from=letters /out/ /usr/share/fonts/letters/
+COPY app/scripts/letters/66-slatebox-letters.conf /etc/fonts/conf.d/66-slatebox-letters.conf
 
 COPY --from=relay /opt/slatebox/relay /opt/slatebox/relay
 COPY --from=keycloak --chown=0:0 /opt/java/openjdk /opt/java/openjdk
@@ -300,6 +308,14 @@ COPY self-host/rootfs/ /
 COPY --from=library-snapshot /out/ /opt/slatebox/library-snapshot/
 COPY --from=library-snapshot /ready/ /opt/slatebox/library-ready/
 RUN ln -s /opt/slatebox/bin/slatebox /usr/local/bin/slatebox
+
+# Every script is drawn, or the build stops; the check's first drawing writes the font list the renderer reads for
+# every picture (the system's fc-cache is older and writes its own). A list holds while its folders keep their time,
+# to the nanosecond, and an image layer keeps whole seconds: so the folders are given one first.
+COPY app/scripts/letters/check.mjs /opt/slatebox/libexec/check-letters.mjs
+RUN find /usr/share/fonts -type d -exec touch -d '2026-01-01 00:00:00' {} + \
+ && fc-cache -f \
+ && node /opt/slatebox/libexec/check-letters.mjs
 
 ARG APP_REVISION
 ARG ENGINE_REVISION

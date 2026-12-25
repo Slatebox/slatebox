@@ -5,13 +5,14 @@
 // saved (slate-export-svg.mjs) in the time-boxed renderer (render-svg.mjs). Free on every plan; no
 // footer and no mark of ours on any of them.
 import { waitingWords } from '../../imports/api/common/waiting-words.mjs'
-import { renderSvgToPng, SvgRenderError } from './render-svg.mjs'
+import { renderSvgToPng, SvgRenderError, wordy } from './render-svg.mjs'
 import { picturesToPdf } from '../../imports/api/common/export-pdf.mjs'
 import { PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
 import { pptxInWorker, PptxWorkerError, PPTX_TIMEOUT_MS } from './pptx-worker.mjs'
-import { exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
+import { boxesMeet, exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
 import { slidePage } from '../../imports/ui/components/presentations/presentationCamera.mjs'
-import { pictureBounds, slateSvgSteps, wordlessIn } from './slate-export-svg.mjs'
+import { MOST_WORK, passesOver, textWork } from './set-text.mjs'
+import { lettersNote, pictureBounds, slateSvgSteps, withLines, wordlessIn } from './slate-export-svg.mjs'
 import { leftOutOf } from './left-out.mjs'
 import { fontsMissing } from './note-fonts.mjs'
 import { lighterWhenSlow } from './lighter-picture.mjs'
@@ -76,10 +77,16 @@ export async function slateSvgInTime(picture, options, { deadline = Infinity, no
   }
 }
 
-/** A renderer refusal as an ExportError: too large is the caller's to change, busy and slow are retried. */
-export function renderProblem(error) {
+/** What helps when the letters the server's fonts draw are too many for one picture (render-svg.mjs mostWork). */
+export const FEWER_LETTERS = 'This has too much Chinese, Japanese, Korean, Arabic or similar text, or too many emoji, to draw in one go.'
+const SLATE_HELPS = 'Try a smaller scale, a PDF or an SVG, or download it from the slate in Slatebox.'
+const DECK_HELPS = 'Show fewer notes in each step, or download the presentation in Slatebox.'
+
+/** A renderer refusal as an ExportError: too large is the caller's to change (helps: how, when it is its letters), busy and slow are retried. */
+export function renderProblem(error, helps = SLATE_HELPS) {
   if (error instanceof ExportError) return error
   if (error instanceof SvgRenderError) {
+    if (error.words) return new ExportError(413, 'too_large', `${FEWER_LETTERS} ${helps}`)
     if (error.code === 'too-large') return new ExportError(413, 'too_large', 'That export is too large to draw. Try a smaller scale, or One page instead of tiles.')
     if (error.code === 'timeout') return tooHeavy()
     if (['busy', 'failed'].includes(error.code)) return new ExportError(503, 'busy', 'The export could not be drawn right now. Try again shortly.')
@@ -137,13 +144,15 @@ const some = (list, count = 5) => `${list.slice(0, count).join(', ')}${list.leng
 /** The fonts whose words an export draws in Roboto, named. */
 export const inRoboto = (names) => `Words in ${some(names)}${names.length > 5 ? ` font${names.length > 6 ? 's' : ''}` : ''} are drawn in Roboto. Download from the slate in Slatebox to keep fonts.`
 
-function warningsOf(picture, hide = null) {
+async function warningsOf(picture, { svg = false } = {}) {
   const out = [...(picture?.warnings || [])]
   if (picture?.truncated) out.push(`Only the first ${picture.nodes.length} notes are drawn.`)
-  const pictures = (picture?.nodes || []).filter((node) => node.picture && !node.drawing && !hide?.has(node.id)).length
+  const pictures = (picture?.nodes || []).filter((node) => node.picture && !node.drawing).length
   if (pictures) out.push(`${pictures === 1 ? '1 note holds' : `${pictures} notes hold`} a picture: the export draws its note without the picture. Download from the slate in Slatebox to keep pictures.`)
   const swapped = fontsMissing((picture?.nodes || []).filter((node) => node.text).map((node) => node.fontFamily))
   if (swapped.length) out.push(inRoboto(swapped))
+  const letters = await lettersNote(picture, { svg })
+  if (letters) out.push(letters)
   return out
 }
 
@@ -172,6 +181,7 @@ async function drawPicture(pages, frame, scale, { hide = null, roll = 0, over = 
       waitMs: left,
       maxInputBytes: MAX_DRAWN_BYTES,
       limitInputPixels: MAX_PICTURE_PIXELS * 1.2,
+      mostWork: MOST_WORK,
       ...(jpeg && { jpeg, background: picture?.background || '#ffffff' }),
     })
   }, roll ? null : frame)
@@ -195,6 +205,21 @@ export function withinPixelBudget(pages, budget = PDF_PIXEL_BUDGET) {
   if (total <= budget) return pages
   const k = Math.sqrt(budget / total)
   return pages.map((page) => ({ ...page, pixelScale: page.pixelScale * k }))
+}
+
+// The most of its minute a file's pages may spend on such letters, in µs.
+const MOST_PAGES_WORK = 40e6
+const ONE_PASS = { width: 1, height: 1 }
+/** Pages whose words alone would outlast the export's minute are refused before the first is drawn. hides: notes left out, by page. */
+function refuseLong(picture, pages, hides = []) {
+  const notes = (picture.nodes || []).filter((node) => node.text && !node.drawing).map((node) => ({ id: node.id, box: { x: node.x, y: node.y, width: node.w, height: node.h }, work: textWork(node.text, ONE_PASS, null, { latin: 0 }) / passesOver(ONE_PASS) })).filter(({ work }) => work > 0)
+  if (!notes.length) return
+  let sum = 0
+  for (const [i, { frame, pixelScale }] of pages.entries()) {
+    const letters = notes.reduce((all, { id, box, work }) => all + (!hides[i]?.has(id) && boxesMeet(box, frame) ? work : 0), 0)
+    sum += letters * passesOver({ width: frame.width * pixelScale, height: frame.height * pixelScale })
+    if (sum > MOST_PAGES_WORK) throw wordy()
+  }
 }
 
 function sized(bytes) {
@@ -227,9 +252,10 @@ async function drawPages(drawn, pages, opts) {
  */
 export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layout = 'fit', paper = 'letter', name = '', shareId = '', link = {}, date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
   if (!FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf, png or svg.')
-  const bounds = pictureBounds(picture)
-  if (!bounds) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
-  const warnings = warningsOf(picture)
+  const notes = pictureBounds(picture)
+  if (!notes) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
+  const bounds = withLines(notes, picture)
+  const warnings = await warningsOf(picture, { svg: format === 'svg' })
   const draw = { render, deadline, now, pause: turns() }
   try {
     if (format === 'svg') {
@@ -253,7 +279,9 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
     const { pages, trueSize } = slatePages(bounds, { layout, paper })
     if (!trueSize) warnings.push(SMALLER_TILES_NOTE)
     const drawn = lighterWhenSlow(picture, { smaller: true })
-    const pictures = await drawPages(drawn, withinPixelBudget(pages), { ...draw, over: bounds })
+    const budgeted = withinPixelBudget(pages)
+    refuseLong(picture, budgeted)
+    const pictures = await drawPages(drawn, budgeted, { ...draw, over: bounds })
     warnings.push(...wordlessWarnings(picture))
     const bytes = sized(await picturesToPdf(pictures, { title: name || 'Slate', date }))
     return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings: [...warnings, ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
@@ -289,6 +317,7 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
     }
     if (!pages.length) throw new ExportError(422, 'empty', 'This presentation has no steps to export.')
     const budgeted = withinPixelBudget(pages)
+    refuseLong(picture, budgeted, hides)
     const pictures = []
     const drawn = lighterWhenSlow(picture, { smaller: true })
     const pause = turns()
@@ -306,9 +335,9 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
       ? await buildPptx(pictures, { title, date, timeoutMs: Math.min(PPTX_TIMEOUT_MS, deadline - now()) })
       : await picturesToPdf(pictures, { title, date }))
     const [width, height] = pictures[0].size
-    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...warningsOf(picture), ...wordlessWarnings(picture), ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
+    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...await warningsOf(picture), ...wordlessWarnings(picture), ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
   } catch (error) {
-    throw renderProblem(error)
+    throw renderProblem(error, DECK_HELPS)
   }
 }
 

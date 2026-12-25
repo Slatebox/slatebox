@@ -35,6 +35,7 @@ https://github.com/Slatebox/slatebox).
 | npm packages used by the app and the relay | Each package's own license | In each package's folder under `/opt/slatebox/app/bundle` and `/opt/slatebox/relay/node_modules` |
 | Geometry libraries inside the app's own worker files (manifold, earcut, fflate) | Apache License 2.0, ISC and MIT | in the app, `/solid/LICENSE.txt` |
 | Fonts: the app's own, served to browsers at /fonts/ and used when the server draws a slate (`/usr/share/fonts/slatebox`), and Liberation | SIL Open Font License 1.1 or Apache License 2.0, per family | `third-party/fonts.md` lists each family's copyright and license; `third-party/fonts-OFL-1.1.txt`, `third-party/fonts-Apache-2.0.txt`, `/usr/share/doc/fonts-liberation/copyright` |
+| Fonts for other scripts, emoji and signs in slate images (Noto Sans, Noto Sans CJK, Noto Color Emoji; `/usr/share/fonts/letters`) | SIL Open Font License 1.1 | `/usr/share/fonts/letters/OFL.txt` carries each font's copyright and the license |
 | Interface and note fonts (Manrope, Lora, Courier Prime, Caveat), served to browsers by the app at /fonts/ | SIL Open Font License 1.1 | each font's folder in the app (`/fonts/<family>/OFL.txt`; the fonts a slate asks for, `/fonts/lib/<family>/OFL.txt` or `LICENSE.txt`) carries its copyright and license |
 | Ubuntu base system | Each package's own license | `/usr/share/doc/*/copyright` |
 

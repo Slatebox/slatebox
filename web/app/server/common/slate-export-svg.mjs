@@ -6,16 +6,19 @@
 // (note-words.mjs; a design's, design-file.mjs), since the PNG renderer has no web fonts and fetches nothing. A note's drawing is
 // drawn in place, in the cleaned form the picture carries it (slate-picture.mjs); a note with no fill
 // and no border draws none. A person's own pictures are not fetched: a note with one draws its box.
-// Nothing is added: no footer, no mark.
+// Letters no font of ours holds stay text: the server's own fonts draw them in a PNG or PDF (server-letters.mjs),
+// the reader's in an SVG. Nothing is added: no footer, no mark.
 import pathBounds from 'svg-path-bounds'
 import { ogCardMeasure, ogCardText } from '../methods/presentationCard.mjs'
 import { flattenShape, parseShapePath } from 'slateboxjs/shapes'
 import { boxesMeet, validBox } from '../../imports/api/common/export-layout.mjs'
 import { finish } from '../../imports/api/common/steps.mjs'
 import { rotatedBounds } from '../../imports/ui/components/presentations/presentationFraming.mjs'
+import { familiesOf, hanLanguage, languageOf, mayRunWide } from './letters.mjs'
 import { noteFont, partsOf } from './note-fonts.mjs'
 import { displayText, layoutNote, plainText } from './note-words.mjs'
 import { pictureFonts } from './served-fonts.mjs'
+import { serverLetters } from './server-letters.mjs'
 import { atPageEdge, designLays, layoutDesign } from './design-file.mjs'
 
 export const POLYGONS = Object.freeze({
@@ -257,12 +260,20 @@ export function layoutOf(node) {
   return made
 }
 
-// The families a run of text asks for: the note's own, then any plain face.
-const familiesOf = (family) => [...String(family || 'Arial').split(',').map((name) => name.trim().replace(/['"]/g, '')).filter(Boolean).map((name) => (/^(serif|sans-serif|monospace|cursive)$/i.test(name) ? name : `'${name}'`)), 'sans-serif'].join(', ')
+const written = new WeakMap()
+/** The language a slate's Chinese characters are written in, when anything on it tells ('ja', 'ko', 'zh-Hans', 'zh-Hant'), found once. */
+function writtenIn(picture) {
+  if (!written.has(picture)) written.set(picture, hanLanguage([...(picture.nodes || []).map((node) => node.text), ...(picture.lines || []).map((line) => line.label)].filter(Boolean).join('\n')))
+  return written.get(picture)
+}
 
-/** A run of letters no bundled font holds, as text: set by the side it is aligned to, since only the font that draws it knows its width. */
-const runOf = (text, { x, y, size, anchor = 'middle', fill, family = null, weight = 400, italic = false, spacing = 0 }) =>
-  `<text${attrs({ x: f(x), y: f(y), 'text-anchor': anchor === 'start' ? null : anchor, 'font-family': familiesOf(family), 'font-size': f(size), 'font-weight': weight === 400 ? null : weight, 'font-style': italic ? 'italic' : null, 'letter-spacing': spacing ? f(spacing * size) : null, fill })}>${esc(text)}</text>`
+/**
+ * A run of letters no bundled font holds, as text: set by the side it is aligned to, since only the font that draws it knows
+ * its width. room: how wide it may be at most, where that font may draw it wider than it was taken to be (render-svg.mjs
+ * keeps to it). around: the language written around it, for Chinese characters that could be of several.
+ */
+const runOf = (text, { x, y, size, anchor = 'middle', fill, family = null, weight = 400, italic = false, spacing = 0, room = null, around = null }) =>
+  `<text${attrs({ x: f(x), y: f(y), 'text-anchor': anchor === 'start' ? null : anchor, 'font-family': familiesOf(family), 'font-size': f(size), 'font-weight': weight === 400 ? null : weight, 'font-style': italic ? 'italic' : null, 'letter-spacing': spacing ? f(spacing * size) : null, 'xml:lang': languageOf(text, around), fill, 'data-room': room && mayRunWide(text) ? f(room) : null })}>${esc(text)}</text>`
 
 const ANCHORS = { left: 'start', right: 'end' }
 
@@ -279,7 +290,7 @@ function hebrewOf(text, { x, y, size, fill, family, weight, italic, spacing }) {
 }
 
 /** A note's words as paths, where the canvas draws them. A letter no bundled font holds is left as text (lacks: those letters). */
-function textFor(node, shared, lacks) {
+function textFor(node, shared, lacks, around) {
   const laid = node.text ? layoutOf(node) : null
   if (!laid || node.textOpacity === 0) return ''
   let out = ''
@@ -290,13 +301,13 @@ function textFor(node, shared, lacks) {
     // A face with no bold of its own is thickened, as the browser does.
     const paint = { fill, ...(line.font.bold && { stroke: fill, 'stroke-width': f(line.size / 30) }) }
     if (d) out += shared ? `<g${attrs(paint)}>${d}</g>` : `<path${attrs({ d, ...paint })}/>`
-    const type = { y: node.y + line.y, size: line.size, fill, family: node.fontFamily, weight: line.weight ?? node.weight ?? (node.bold ? 700 : 400), italic: Boolean(node.italic), spacing: node.letterSpacing || 0 }
+    const type = { y: node.y + line.y, size: line.size, fill, family: node.fontFamily, weight: line.weight ?? node.weight ?? (node.bold ? 700 : 400), italic: Boolean(node.italic), spacing: node.letterSpacing || 0, around }
     const drawn = whole ? hebrewOf(line.text, { ...type, x: node.x + line.x }) : null
     if ((whole && !drawn) || missing.length) for (const letter of line.font.lacks(line.text)) lacks.add(letter)
-    for (const gap of missing) out += runOf(gap.text, { ...type, x: gap.x + gap.width / 2 })
+    for (const gap of missing) out += runOf(gap.text, { ...type, x: gap.x + gap.width / 2, room: gap.width })
     // A line that reads right to left, or holds only such letters, is one run set by the note's own alignment.
     if (drawn) out += drawn
-    else if (whole) out += runOf(line.text, { ...type, anchor: ANCHORS[node.alignX] ?? 'middle', x: node.x + line.x + (node.alignX === 'left' ? 0 : node.alignX === 'right' ? line.width : line.width / 2) })
+    else if (whole) out += runOf(line.text, { ...type, anchor: ANCHORS[node.alignX] ?? 'middle', x: node.x + line.x + (node.alignX === 'left' ? 0 : node.alignX === 'right' ? line.width : line.width / 2), room: Math.max(line.width, (node.w - 10) / (laid.shrink?.scale || 1)) })
   }
   const { shrink } = laid
   const move = shrink ? { x: node.x + shrink.x, y: node.y + shrink.y, k: Math.round(shrink.scale * 1e4) / 1e4 } : null
@@ -342,7 +353,7 @@ export function noteSvg(node, picture = {}) {
   // (a picture of a page in a conversation says only that a note holds one)
   const inside = typeof node.drawing === 'string'
     ? node.drawing.replace('<svg', () => `<svg${attrs({ x: f(node.x), y: f(node.y), width: f(node.w), height: f(node.h) })}`)
-    : shapeFor(node) + textFor(node, letters, lacks)
+    : shapeFor(node) + textFor(node, letters, lacks, writtenIn(picture))
   const svg = atPageEdge(node, `<g${attrs({ transform: turn, 'data-note': node.id })}>${inside}</g>`)
   return keep(drawnNotes, node, { h: node.h, share, svg, letters, lacks }, picture)
 }
@@ -373,16 +384,34 @@ const LATIN = /^[\u0020-\u007e\u00a0-\u00ff\u2010-\u2027\u20ac\u2122]*$/
 const labelFont = () => noteFont({ family: 'Roboto' })
 /** The letters of a line's label no bundled font holds. */
 export const labelLacks = (label) => (LATIN.test(label) ? [] : labelFont().lacks(plainText(label)))
+
+const some = (n, one, many) => `${n} ${n === 1 ? one : many}`
+/**
+ * What a picture's file says of the letters no bundled font holds (picture.lacking, slate-picture.mjs: the notes' and the
+ * line labels'): in a PNG or PDF, only of those the server's own fonts lack too; in an SVG (svg), of all, since they stay
+ * text there. → a sentence, or null.
+ */
+export async function lettersNote(picture, { svg = false, letters = serverLetters } = {}) {
+  const { notes = [], labels = [] } = picture?.lacking || {}
+  if (!notes.length && !labels.length) return null
+  const held = svg ? () => false : await letters()
+  const [inNotes, inLabels] = [notes, labels].map((all) => all.map((missing) => [...missing].filter((letter) => !held(letter))).filter((missing) => missing.length))
+  const count = inNotes.length + inLabels.length
+  if (!count) return null
+  const all = [...new Set([...inNotes, ...inLabels].flat())]
+  const who = [inNotes.length && some(inNotes.length, 'note', 'notes'), inLabels.length && some(inLabels.length, 'line label', 'line labels')].filter(Boolean).join(' and ')
+  return `${who} ${count === 1 ? 'has' : 'have'} letters or emoji that the fonts for exports do not hold (${all.slice(0, 6).join(' ')}${all.length > 6 ? ' and more' : ''}). ${svg ? 'An SVG keeps them as text, drawn by the fonts of the device that opens it.' : 'They can look different or show as empty boxes. Download from the slate in Slatebox to keep them.'}`
+}
 /** A label's words, their middle at x and their baseline at y. shared: the outlines of a picture of many words (see noteSvg). */
-function labelWords(line, x, y, size, width, fill, shared = null) {
+function labelWords(line, x, y, size, width, fill, shared = null, around = null) {
   const { label } = line
   const failed = (error) => wordlessItems.set(line, String(error?.message ?? error))
   if (!shared && LATIN.test(label)) return ogCardText({ text: label, x: r(x - width / 2), y: r(y), size, family: 'Roboto', weight: 'normal', fill, failed })
   const text = plainText(label)
   const { d, missing, whole, failed: why } = labelFont().draw(text, x - width / 2, y, size, 0, shared)
   if (why) failed(why)
-  if (whole) return runOf(text, { x, y, size, fill, family: 'Roboto' })
-  return (d ? (shared ? `<g${attrs({ fill })}>${d}</g>` : `<path${attrs({ d, fill })}/>`) : '') + missing.map((gap) => runOf(gap.text, { x: gap.x + gap.width / 2, y, size, fill, family: 'Roboto' })).join('')
+  if (whole) return runOf(text, { x, y, size, fill, family: 'Roboto', room: width, around })
+  return (d ? (shared ? `<g${attrs({ fill })}>${d}</g>` : `<path${attrs({ d, fill })}/>`) : '') + missing.map((gap) => runOf(gap.text, { x: gap.x + gap.width / 2, y, size, fill, family: 'Roboto', room: gap.width, around })).join('')
 }
 
 /** The canvas's arrowhead (slateboxjs utils/markers.js): `size` long, 0.8 of that wide, its tip on the note's edge. */
@@ -408,7 +437,7 @@ const dashesOf = (dash, width) => {
  * boxes in its way, ends on the notes' outlines, the arrowheads' tips on their edges), with its label
  * where the canvas puts it, on the canvas's chip.
  */
-function canvasLineFor(line, shared) {
+function canvasLineFor(line, shared, around) {
   const color = line.color || CANVAS_LINE
   const width = line.width === null || line.width === undefined ? 3 : line.width
   let out = `<path${attrs({ d: line.path.d, fill: 'none', stroke: color, 'stroke-width': width, ...dashesOf(line.dash, width) })}/>`
@@ -420,7 +449,7 @@ function canvasLineFor(line, shared) {
     const w = measure(line.label, size, 'Roboto', 'normal')
     const { x, y } = line.path.labelAt
     out += `<rect${attrs({ x: f(x - w / 2 - 5), y: f(y - size / 2 - 4), width: f(w + 10), height: f(size + 8), rx: 3, fill: '#ffffff', 'fill-opacity': 0.85 })}/>`
-    out += labelWords(line, x, y + size * 0.36, size, w, '#333333', shared)
+    out += labelWords(line, x, y + size * 0.36, size, w, '#333333', shared, around)
   }
   return `<g${attrs({ opacity: line.opacity ?? null, 'data-line': line.id })}>${out}</g>`
 }
@@ -432,7 +461,7 @@ export function lineSvg(line, picture = {}) {
   const had = drawnLines.get(line)
   if (had && had.d === line.path.d && had.share === share) return had
   const letters = share ? new Map() : null
-  return keep(drawnLines, line, { d: line.path.d, share, svg: canvasLineFor(line, letters), letters }, picture)
+  return keep(drawnLines, line, { d: line.path.d, share, svg: canvasLineFor(line, letters, writtenIn(picture)), letters }, picture)
 }
 
 function lineFor(line, byId, background, take, picture) {
@@ -465,7 +494,7 @@ function lineFor(line, byId, background, take, picture) {
     const w = measure(line.label, size, 'Roboto', 'normal')
     // The label sits on the line: a patch of the canvas behind it keeps it readable.
     out += `<rect${attrs({ x: f((start.x + end.x) / 2 - w / 2 - 3), y: f((start.y + end.y) / 2 - 4 - size), width: f(w + 6), height: f(size + 4), rx: 2, fill: background })}/>`
-    out += labelWords(line, (start.x + end.x) / 2, (start.y + end.y) / 2 - 4, size, w, '#374151')
+    out += labelWords(line, (start.x + end.x) / 2, (start.y + end.y) / 2 - 4, size, w, '#374151', null, writtenIn(picture))
   }
   return `<g${attrs({ opacity: line.opacity ?? null })}>${out}</g>`
 }

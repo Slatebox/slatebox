@@ -11,6 +11,8 @@ import { ownChangeWords, STATEMENT_NOTE, saversWords } from '../../imports/api/c
 import { slateLineLayout } from 'slateboxjs/lines'
 import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { wrapWords } from '../common/note-words.mjs'
+import { breaksOf, widthOfLetters } from '../common/letters.mjs'
+import { MOST_WORK, textWork } from '../common/set-text.mjs'
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 // eslint-disable-next-line no-control-regex -- control characters are what this removes
@@ -67,11 +69,38 @@ function shapePath(o, box) {
   }
 }
 
+// Letters about twice as wide as Latin ones: a line of them is measured.
+const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+/** A paragraph of them in lines no wider than `most` em: it breaks between words, and in Chinese and Japanese between letters too, never before a comma. */
+function wideLines(para, most) {
+  const lines = []
+  let line = ''
+  let long = 0
+  for (const word of para.split(/\s+/).filter(Boolean)) {
+    for (const [i, part] of breaksOf(word).flatMap((piece) => wrapWords(piece, most, widthOfLetters)).entries()) {
+      const wide = widthOfLetters(part)
+      const space = line && !i ? 0.28 : 0
+      if (line && long + space + wide > most) {
+        lines.push(line)
+        line = ''
+        long = 0
+      }
+      line += (line && !i ? ' ' : '') + part
+      long += (long ? space : 0) + wide
+    }
+  }
+  return [...lines, line]
+}
+
 /** A note's text as lines that fit its width (a rough measure: the server has no layout engine). */
 export function wrapText(text, width, fontSize) {
   const per = Math.max(4, Math.floor((width - 12) / (fontSize * 0.52)))
   const out = []
   for (const para of clean(text).split('\n')) {
+    if (WIDE.test(para)) {
+      out.push(...wideLines(para, Math.max(2, (width - 12) / fontSize)))
+      continue
+    }
     let line = ''
     for (const word of para.split(/\s+/).filter(Boolean)) {
       if (!line) line = word
@@ -167,7 +196,7 @@ function lineSvg(assoc, drawn) {
     const size = typeof assoc.labelFontSize === 'number' ? drawn.labelSize : 14
     const k14 = size / 14
     const lines = wrapText(label, 240 * k14, size).slice(0, 6)
-    const w = Math.min(240 * k14, Math.max(...lines.map((l) => l.length)) * 8 * k14 + 14)
+    const w = Math.min(240 * k14, Math.max(...lines.map((l) => (WIDE.test(l) ? widthOfLetters(l) * 1.75 : l.length))) * 8 * k14 + 14)
     const h = lines.length * 17 * k14 + 8
     parts.push(`<rect x="${(mx - w / 2).toFixed(1)}" y="${(my - h / 2).toFixed(1)}" width="${w}" height="${h}" rx="4" fill="#ffffff" stroke="${color}" stroke-width="1"/>`)
     parts.push(`<text font-size="${size}" font-family="Arial, sans-serif" fill="#1f2933" text-anchor="middle">`)
@@ -232,14 +261,23 @@ export function slateSvg(slate, { footer = '', photos = true } = {}) {
 
 /**
  * The picture of a signed-off version, always made: when its photos together are too large to draw, each is a labelled box
- * and the picture says so. draw(svg): the drawing (renderSvgToPng). → { png, width, height, photosLeftOut? }
+ * and the picture says so. One with so much Chinese, Arabic or the like that it would hold everybody's turn is drawn smaller,
+ * as the renderer goes through all of it again for each 2000 points. draw(svg): the drawing (renderSvgToPng). → { png, width, height, photosLeftOut? }
  */
 export async function signedOffPicture(slate, footer, draw) {
+  const drawing = (options) => {
+    const { svg, width, height } = slateSvg(slate, { footer, ...options })
+    // whole, else no more than 2000 points high (or wide), else both
+    const sizes = [1, Math.min(1, 2000 / Math.min(width, height)), Math.min(1, 2000 / Math.max(width, height))]
+      .map((k) => ({ width: k < 1 ? Math.floor(width * k) : width, height: k < 1 ? Math.floor(height * k) : height }))
+    const size = sizes.find((one) => textWork(svg, one, null, { latin: 0 }) <= MOST_WORK) || sizes.at(-1)
+    return svg.replace(`width="${width}" height="${height}"`, `width="${size.width}" height="${size.height}"`)
+  }
   try {
-    return await draw(slateSvg(slate, { footer }).svg)
+    return await draw(drawing())
   } catch (error) {
     if (error?.code !== 'too-large' || !(slate?.nodes || []).some((node) => isDrawn(node?.options?.image))) throw error
-    return { ...await draw(slateSvg(slate, { footer, photos: false }).svg), photosLeftOut: true }
+    return { ...await draw(drawing({ photos: false })), photosLeftOut: true }
   }
 }
 

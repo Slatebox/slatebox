@@ -78,10 +78,23 @@ The server draws the saved slate, not the engine's picture, so an agent's file i
 - effects (shadows, glows, blur, pencil edges) of notes, words and lines are left out (`warnings` counts them), and so are the canvas's own picture and paper grain (`warnings` says so) and the small badge of a note with a link;
 - pen strokes are drawn whole; past 4 million characters of long outlines in one slate the rest are left out (`warnings` says so);
 - drawings, or words, past what one picture carries are left out (`warnings` says so);
-- letters that no font shipped with the app holds (Chinese, Japanese, Korean, Arabic, Hebrew, Thai and emoji among them) are drawn by a font of the server for a PNG or PDF, and of the reader's computer for an SVG. With no such font they are empty boxes. `warnings` names some of them;
+- letters that no font shipped with the app holds (Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Hindi and emoji among them) are drawn by the server's own fonts in a PNG or PDF, so they can be shaped a little differently than on the canvas, which uses the fonts of its person's device. `warnings` names only the letters the server has no font for (see below). In an SVG they stay text, drawn by the device that opens it, and `warnings` says so;
 - a slate that takes more than 20 seconds to draw (soft shadows on large notes, very many words) is drawn at a smaller size, then without its heaviest drawings (`warnings` says which); one that is still too slow is refused with `503 too_slow`, which says to export it as SVG or split it;
 - only the first 1,500 notes are drawn (the `show_slate` cap; `warnings` says so);
 - a PNG is at most 36 million pixels, so a 2500 × 1490 slate asked at 4x comes back at 2x (the browser draws 4x up to 64 million).
+
+### The server's fonts
+
+Both server images carry the same 45 font files (58.7 MB, about 45 MB of the download) for the letters Slatebox's own fonts lack: Noto Sans for Latin, Greek and Cyrillic, Arabic, Hebrew, Thai, Devanagari, Bengali, Tamil, Telugu, Gujarati, Gurmukhi, Kannada, Malayalam, Sinhala, Khmer, Lao, Myanmar, Armenian, Georgian and Ethiopic, Noto Sans CJK for Chinese, Japanese and Korean (each in its language's own forms), Noto Color Emoji, and Noto's signs and mathematics. All are under the SIL Open Font License 1.1.
+
+- `web/app/scripts/letters/collect.sh` picks the files out of Alpine's packages in a build stage, `66-slatebox-letters.conf` sets which font draws what, and `OFL.txt` goes along with them.
+- The app never loads these fonts. It asks fontconfig once which letters they hold (`web/app/server/common/server-letters.mjs`); the renderer's short-lived process opens a font only when a letter asks for it.
+- The renderer draws every letter as an outline in one color, so an emoji is set again in that process as a picture in its own colors, and a line wider than its note is narrowed to fit (`web/app/server/common/set-text.mjs`, `render-svg.mjs`).
+- The renderer goes through every letter these fonts draw again for each 2,000-pixel square of a picture, so an export whose words alone would take it more than about 8 seconds (`MOST_WORK` in `set-text.mjs`) is refused at once with `413 too_large`, and the message says what helps: a smaller scale, a PDF or an SVG. A file of many pages is refused the same way when such words alone would take most of its minute. At the largest size that is about 21,000 Chinese characters, 42,000 letters of Korean, Arabic or another script, or 4,500 emoji; in a picture of one square about four times as many. Words drawn as outlines (Latin, Greek and Cyrillic in the app's own faces) do not count.
+- Only exports have that limit. A signed-off version's picture and a slate's preview are always drawn; a sign-off with very much of such text is drawn smaller, never below half the size.
+- The renderer watches its own memory: a drawing that goes past its limit is drawn again with more, or refused, never sent incomplete.
+- Each image's build ends by drawing every script (`check.mjs`), and stops when one comes out as an empty box. To check a built image: `docker run --rm --network none --entrypoint node IMAGE /docker/check-letters.mjs` for Cloud's, `/opt/slatebox/libexec/check-letters.mjs` for the self-host one.
+- A server run from source draws with the fonts that computer has. `warnings` then names what they lack.
 
 ## Tests
 

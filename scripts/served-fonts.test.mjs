@@ -113,10 +113,10 @@ test('a share picture: a styled deck\'s card and a library page\'s title are dra
   const strokes = (svg) => svg.replace(/[^A-Z]/gi, '')
   assert.notEqual(strokes(title('Ж')), strokes(title('Щ')), 'two letters, not one box twice')
   assert.ok(measure(faces.display, 'Привіт', 60) > 100)
-  assert.equal(title('中'), '', 'a letter no font holds is left out')
+  assert.match(title('中'), /^<text [^<]*xml:lang="zh-Hans"[^<]*>中<\/text>$/, 'a letter no font holds is left to the server\'s own')
   const plain = title('Night market')
   process.env.SLATEBOX_DESIGN = '0'
-  assert.equal(strokes(title('Ж')), strokes(title('Щ')), 'off: as it was')
+  assert.match(title('Ж'), /^<text [^<]*>Ж<\/text>$/, 'off: the server\'s own fonts draw it')
   assert.equal(title('Night market'), plain)
 })
 
@@ -135,14 +135,12 @@ test('a font of many weights is drawn at the weight asked for, and one with no b
 })
 
 test('letters no font holds are said and never a box, and words past the limits are refused', () => {
-  for (const [leave, text] of [[false, />中文<\/text>/], [true, null]]) {
-    const fonts = pictureFonts({ on: true, leave })
-    const svg = fonts.line({ text: 'Plan 中文 👨‍👩‍👧 ok\u0007', size: 40, family: 'Oswald' }).draw({ x: 0, y: 0, fill: '#000' })
-    if (text) assert.match(svg, text)
-    else assert.doesNotMatch(svg, /<text/)
-    assert.doesNotMatch(svg, /\u0007/)
-    assert.deepEqual([...fonts.lacks], ['中', '文', '👨‍👩‍👧'])
-  }
+  const fonts = pictureFonts({ on: true })
+  const svg = fonts.line({ text: 'Plan 中文 👨‍👩‍👧 مرحبا ok\u0007', size: 40, family: 'Oswald' }).draw({ x: 0, y: 0, fill: '#000' })
+  assert.match(svg, /<text [^<]*text-anchor="middle"[^<]*xml:lang="zh-Hans"[^<]*>中文<\/text>/)
+  assert.match(svg, /<text [^<]*data-room="[\d.]+"[^<]*>مرحبا<\/text>/, 'Arabic keeps to its place')
+  assert.doesNotMatch(svg, /\u0007/)
+  assert.deepEqual([...fonts.lacks].slice(0, 3), ['中', '文', '👨‍👩‍👧'])
   let clock = 0
   const slow = pictureFonts({ on: true, maxMs: 100, now: () => (clock += 60) })
   assert.throws(() => { for (const text of ['one', 'two', 'three']) slow.line({ text, size: 20, family: 'Oswald' }) }, { code: 'timeout' })

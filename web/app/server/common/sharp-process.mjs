@@ -29,10 +29,13 @@ function sharpHome() {
   return home
 }
 
-/** A process that runs `code` with sharp at hand. most: the most bytes it may take. options: spawn's. */
-export function startSharp(code, { heapMB, most = MOST_BYTES, args = [], env = {}, ...options }) {
+/** The writable address space, in bytes, of a process that may take `most`. */
+export const dataLimit = (most = MOST_BYTES) => DATA_LIMIT_MB * MB - (MOST_BYTES - most)
+
+/** A process that runs `code` with sharp at hand. most: the most bytes it may take; over: so many past that before an allocation fails (for one that watches itself). options: spawn's. */
+export function startSharp(code, { heapMB, most = MOST_BYTES, over = 0, args = [], env = {}, ...options }) {
   const command = [process.execPath, `--max-old-space-size=${heapMB}`, '-e', code, ...args]
-  if (process.platform === 'linux') command.unshift('/bin/sh', '-c', 'ulimit -d "$0" && exec "$@"', String(DATA_LIMIT_MB * 1024 - Math.round((MOST_BYTES - most) / 1024)))
+  if (process.platform === 'linux') command.unshift('/bin/sh', '-c', 'ulimit -d "$0" && exec "$@"', String(Math.round((dataLimit(most) + over) / 1024)))
   const child = spawn(command[0], command.slice(1), { cwd: sharpHome(), env: { PATH: process.env.PATH || '', ...env }, ...options })
   try { setPriority(child.pid, 10) } catch { /* lowering the priority is best effort */ }
   return child

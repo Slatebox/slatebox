@@ -286,23 +286,19 @@ export async function slatePicture(slate, limits = PICTURE_LIMITS, { now = () =>
     const paths = new Map(again.lines.map((line) => [line.id, line.path]))
     for (const line of picture.lines) line.path = paths.get(line.id) ?? line.path
   }
-  // A view's words are drawn by the host's own fonts, which hold every letter the host does.
-  const lacking = new Set()
-  let lacks = 0
-  let labels = 0
+  // (a view's words are drawn by the host's own fonts, which hold every letter the host does)
+  const lacking = { notes: [], labels: [] }
   if (limits.draw) {
     for (const node of picture.nodes) {
       await pause()
       const missing = noteSvg(node, picture).lacks
-      for (const letter of missing) lacking.add(letter)
-      if (missing.size) lacks += 1
+      if (missing.size) lacking.notes.push(missing)
     }
     for (const line of picture.lines) {
       await pause()
       if (line.path?.d) lineSvg(line, picture)
       const missing = line.label ? labelLacks(line.label) : []
-      for (const letter of missing) lacking.add(letter)
-      if (missing.length) labels += 1
+      if (missing.length) lacking.labels.push(missing)
     }
   }
   const effects = [picture.nodes, picture.lines].map((all) => all.filter((item) => item.effects).length)
@@ -311,11 +307,12 @@ export async function slatePicture(slate, limits = PICTURE_LIMITS, { now = () =>
     over && `${some(over, 'drawing is', 'drawings are')} left out: together the drawings are more than this picture can carry. Download from the slate in Slatebox to keep them all.`,
     cut && `${some(cut, 'note has', 'notes have')} more words than a picture holds: the first ${limits.text.toLocaleString('en-US')} letters are drawn.`,
     wordless && `The words of ${some(wordless, 'note', 'notes')} are left out: the slate holds more words than one picture can carry.`,
-    lacking.size && `${[lacks && some(lacks, 'note', 'notes'), labels && some(labels, 'line label', 'line labels')].filter(Boolean).join(' and ')} ${lacks + labels === 1 ? 'has' : 'have'} letters or emoji that the fonts for exports do not hold (${[...lacking].slice(0, 6).join(' ')}${lacking.size > 6 ? ' and more' : ''}). They can look different or show as empty boxes. Download from the slate in Slatebox to keep them.`,
     strokes && `${some(strokes, 'pen stroke or shape is', 'pen strokes and shapes are')} left out: ${strokes === 1 ? 'its outline is' : 'their outlines are'} more than this picture can carry. Download from the slate in Slatebox to keep ${strokes === 1 ? 'it' : 'them all'}.`,
     effects.some(Boolean) && `Effects such as shadows, glows and blur are left out (${[effects[0] && some(effects[0], 'note', 'notes'), effects[1] && some(effects[1], 'line', 'lines')].filter(Boolean).join(' and ')}).`,
     limits.draw && behind.length && `The slate's background ${behind.join(' and ')} ${behind.length > 1 ? 'are' : 'is'} left out: its color${backdrop.gradient ? 's are' : ' is'} drawn.`,
   ].filter(Boolean)
   if (warnings.length) picture.warnings = warnings
+  // what a file says of these depends on the file, and on the fonts of the server that draws it (slate-export-svg.mjs lettersNote)
+  if (lacking.notes.length || lacking.labels.length) picture.lacking = lacking
   return picture
 }

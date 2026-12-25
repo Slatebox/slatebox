@@ -19,6 +19,7 @@ import { fontHome } from '../methods/presentationCard.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { fontNamed } from '../../imports/api/common/design/fonts/find.mjs'
 import { covers, findFontsDir, parseFontFaces } from './font-files.mjs'
+import { lettersOf, RIGHT_TO_LEFT, UNSEEN, widthOfLetters } from './letters.mjs'
 
 // The words kept as shaped (per font, and the letters of all of them together), the outlines they are made of, and the font
 // files kept open. What is kept of a word holds outlines only, never the font: a file is let go once it is no longer open here.
@@ -208,29 +209,7 @@ function bundled(slug, heavy, italic) {
   }
 }
 
-// Letters no bundled font holds are drawn by another font: how wide they come out there, in em (measured
-// in Chromium). An emoji of several parts is one; a mark sits on its letter; a sign that shows nothing is none.
-const MARK = /[\p{Mn}\p{Me}\p{Default_Ignorable_Code_Point}]/u
-const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u
-const WIDTHS = [[0x590, 0x5ff, 0.48], [0x600, 0x8ff, 0.4], [0x900, 0xb7f, 0.64], [0xb80, 0xbff, 0.89], [0xc00, 0xdff, 0.71], [0xe00, 0xeff, 0.57], [0x1100, 0x11ff, 0.87], [0xac00, 0xd7af, 0.87], [0xfb1d, 0xfb4f, 0.48], [0xfb50, 0xfeff, 0.4], [0x1200, 0x1fffff, 1]]
-const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' })
-/** The letters of a text as a reader counts them. */
-export const lettersOf = (text) => Array.from(segmenter.segment(text), (part) => part.segment)
-function widthOfMissing(text) {
-  let width = 0
-  for (const letter of lettersOf(text)) {
-    if (EMOJI.test(letter)) width += 1.2
-    else for (const ch of letter) {
-      const code = ch.codePointAt(0)
-      if (!MARK.test(ch)) width += WIDTHS.find(([from, to]) => code >= from && code <= to)?.[2] ?? 0.6
-    }
-  }
-  return width
-}
 const JOINERS = new Set([0x200d, 0xfe0e, 0xfe0f])
-const UNSEEN = /\p{Default_Ignorable_Code_Point}/u
-// Letters read from right to left: their words stand in that order too, so such a line is only ever drawn whole.
-const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u
 
 /** A character's Arial width in em (an accented letter's is its plain letter's), or null. */
 function arialWidth(table, ch) {
@@ -340,7 +319,7 @@ export function noteFont({ family = '', weight = 400, italic = false } = {}) {
       if (!run) return
       const start = width
       if (!from) {
-        width += widthOfMissing(run)
+        width += widthOfLetters(run)
         missing.push({ text: run, x: start, at: count, width: width - start, count: [...run].length })
       } else try {
         own ||= /\p{L}/u.test(run)

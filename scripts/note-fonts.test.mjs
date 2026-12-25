@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import * as letters from '../web/app/server/common/note-fonts.mjs'
-import { slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
+import { lettersNote, slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { exportDeckFile, exportSlateFile } from '../web/app/server/common/slate-export.mjs'
 import { FAMILIES } from '../web/app/imports/api/common/design/fonts/catalog.mjs'
@@ -165,7 +165,7 @@ test('a line that reads from right to left is outlines when a font of ours holds
   assert.equal(held.warnings, undefined)
   const arabic = await pictureOf(note('a', 'سلام عليكم', 'Rubik'))
   assert.match(slateSvg(arabic), /<text [^>]*font-family="[^"]*Rubik[^>]*>سلام عليكم<\/text>/)
-  assert.match(arabic.warnings.join(' '), /letters or emoji/)
+  assert.match(await lettersNote(arabic, { svg: true }), /letters or emoji/)
   process.env.SLATEBOX_DESIGN = '0'
   assert.match(slateSvg(await pictureOf(note('a', 'שלום עולם', 'Rubik'))), /<text [^>]*>שלום עולם<\/text>/, 'off: as it was')
 })

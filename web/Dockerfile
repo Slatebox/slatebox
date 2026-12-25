@@ -93,6 +93,12 @@ RUN SERVER_ROOT="$APP_BUNDLE_FOLDER/bundle/programs/server" && \
     test ! -e node_modules/node-gyp && \
     node --eval "if (require('underscore/package.json').version !== '1.13.8') process.exit(1)"
 
+# The fonts pictures and PDFs are drawn with for Chinese, Japanese, Korean, Arabic, Hebrew, Thai, the scripts of
+# India and more, emoji and signs: only the files a picture may need (58.7 MB) go on to the image.
+FROM node:26.13.1-alpine AS letters
+COPY ./app/scripts/letters /letters
+RUN sh /letters/collect.sh /out
+
 # Start another Docker stage, so that the final image doesn’t contain the layer with the build dependencies
 # See previous FROM line; this must match
 FROM node:26.15.1-alpine AS runtime
@@ -120,8 +126,9 @@ RUN apk --no-cache add \
 COPY ./app/public/fonts /tmp/fonts/
 COPY ./app/scripts/system-fonts.py /tmp/system-fonts.py
 RUN python3 /tmp/system-fonts.py /tmp/fonts /usr/share/fonts/slatebox && \
-    rm -rf /tmp/fonts /tmp/system-fonts.py && \
-    fc-cache -f
+    rm -rf /tmp/fonts /tmp/system-fonts.py
+COPY --from=letters /out/ /usr/share/fonts/letters/
+COPY ./app/scripts/letters/66-slatebox-letters.conf /etc/fonts/conf.d/66-slatebox-letters.conf
 
 # How the app starts. Set before the app is copied in: after it, Docker walks 1.5 GB again for each of these lines.
 ENTRYPOINT ["/docker/entrypoint.sh"]
@@ -136,3 +143,11 @@ COPY --from=server-dependencies $SCRIPTS_FOLDER $SCRIPTS_FOLDER/
 
 # Copy in app bundle with the built and installed dependencies from the previous image
 COPY --from=server-dependencies $APP_BUNDLE_FOLDER/bundle $APP_BUNDLE_FOLDER/bundle/
+
+# Every script is drawn, or the build stops; the check's first drawing writes the font list the renderer reads for
+# every picture (the system's fc-cache is older and writes its own). A list holds while its folders keep their time,
+# to the nanosecond, and an image layer keeps whole seconds: so the folders are given one first.
+COPY ./app/scripts/letters/check.mjs $SCRIPTS_FOLDER/check-letters.mjs
+RUN find /usr/share/fonts -type d -exec touch -d '2026-01-01 00:00:00' {} + && \
+    fc-cache -f && \
+    node $SCRIPTS_FOLDER/check-letters.mjs

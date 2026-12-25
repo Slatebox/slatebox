@@ -4,6 +4,7 @@
 // Pure: the record in (certificates.mjs publicView), text or bytes out.
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { pdfSafe } from '../attestations/render.mjs'
+import { breaksOf, lengthOf } from '../common/letters.mjs'
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const HEX = /^#[0-9a-fA-F]{6}$/
@@ -21,12 +22,12 @@ function inkOn(color) {
 
 // The badge name on at most three lines of about 16 characters.
 export function badgeLines(name, width = 16, most = 3) {
-  const words = String(name || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
+  const words = String(name || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean).flatMap((word) => breaksOf(word).map((part, i) => [part, i > 0]))
   const lines = []
   let line = ''
-  for (const word of words) {
-    const next = line ? `${line} ${word}` : word
-    if (next.length <= width || !line) line = next.length > width * 1.5 ? next.slice(0, width * 1.5 - 1) + '…' : next
+  for (const [word, joined] of words) {
+    const next = line ? `${line}${joined ? '' : ' '}${word}` : word
+    if (lengthOf(next) <= width || !line) line = next.length > width * 1.5 ? next.slice(0, width * 1.5 - 1) + '…' : next
     else {
       lines.push(line)
       line = word

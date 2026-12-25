@@ -9,7 +9,7 @@ import { inkNote, sanitizeArtwork } from '../web/app/node_modules/slateboxjs/dis
 import { canvasShellBoard, canvasShellBoardHtml } from '../web/app/server/first-load/canvas-shell-board.mjs'
 import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
 import { exportDeckFile, exportSlateFile } from '../web/app/server/common/slate-export.mjs'
-import { layoutOf, lineSvg, noteSvg, slateSvg, wordSteps } from '../web/app/server/common/slate-export-svg.mjs'
+import { layoutOf, lettersNote, lineSvg, noteSvg, slateSvg, wordSteps } from '../web/app/server/common/slate-export-svg.mjs'
 import { noteFont, partsOf } from '../web/app/server/common/note-fonts.mjs'
 import { slatePicture, staysInside, PICTURE_LIMITS, VIEW_LIMITS } from '../web/app/server/common/slate-picture.mjs'
 import { turns } from '../web/app/server/common/turns.mjs'
@@ -247,16 +247,18 @@ test('letters no font for exports holds are said, and drawn in one piece where t
   assert.match(noteSvg(picture.nodes[4]).svg, /<path d="M/)
   // a bundled font holds Hindi; a sign that shows nothing is nothing
   assert.deepEqual([runs.hindi, runs.quiet], [[], []])
-  assert.equal(picture.warnings.length, 1)
-  assert.match(picture.warnings[0], /^5 notes have letters or emoji that the fonts for exports do not hold \(ש ל .* and more\)\. They can look different or show as empty boxes\. Download from the slate/)
-  for (const format of ['png', 'pdf', 'svg']) assert.match((await exportSlateFile(picture, { format, scale: 1 })).warnings.join(' '), /5 notes have letters/)
+  assert.equal(picture.warnings, undefined, 'a file says it, by the fonts it is drawn with')
+  assert.equal(picture.lacking.notes.length, 5)
+  assert.match(await lettersNote(picture, { letters: async () => () => false }), /^5 notes have letters or emoji that the fonts for exports do not hold \(ש ל .* and more\)\. They can look different or show as empty boxes\. Download from the slate/)
+  assert.equal(await lettersNote(picture, { letters: async () => () => true }), null, 'a server that holds them all has nothing to say')
+  assert.match((await exportSlateFile(picture, { format: 'svg' })).warnings.join(' '), /5 notes have letters .* An SVG keeps them as text/)
   // a view is drawn by the fonts of whoever looks at it
-  assert.equal((await slatePicture(slate, VIEW_LIMITS)).warnings, undefined)
+  assert.equal((await slatePicture(slate, VIEW_LIMITS)).lacking, undefined)
   // a line's label
   const [a, b] = [note('a', 0, 0), note('b', 400, 0)]
   a.relationships.associations.push({ id: 'l', parentId: 'a', childId: 'b', label: '次へ' })
   const labeled = await slatePicture(slateOf(a, b))
-  assert.match(labeled.warnings[0], /^1 line label has letters/)
+  assert.match(await lettersNote(labeled, { svg: true }), /^1 line label has letters/)
   assert.match(slateSvg(labeled), /<text [^>]*text-anchor="middle"[^>]*>次へ</)
 })
 

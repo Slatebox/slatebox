@@ -259,6 +259,14 @@ committed files of the three repositories and runs one multi-stage
 - `relay`, `fonts`: production dependencies of the relay; the Google Fonts
   families the server uses to render slate images, and the interface fonts
   (Manrope, Readex Pro) with a stylesheet that points at the instance.
+- `letters`: the fonts slate images are drawn with for Chinese, Japanese, Korean,
+  Arabic, Hebrew, Thai, the scripts of India and more, emoji and signs. They come
+  from Alpine's packages, the same 45 files (58.7 MB) as Slatebox Cloud's image
+  (`web/app/scripts/letters`). The app never loads them: the short-lived renderer
+  process opens a font only when a letter asks for it. The last step of the build
+  draws every script and stops when one is missing;
+  `docker run --rm --network none --entrypoint node IMAGE /opt/slatebox/libexec/check-letters.mjs`
+  runs the same check on a built image.
 - `mongodb-notices`: MongoDB's lists of the third-party libraries in the server
   and the database tools, fetched at the released versions and pinned by
   checksum (the official `mongo` image leaves its documentation out).
