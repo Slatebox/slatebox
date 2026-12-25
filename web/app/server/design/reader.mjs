@@ -112,7 +112,7 @@ export function halfSaid(text, design, page = [text]) {
 
 export function unsaid(page, design) {
   const all = page.flatMap(wordsIn)
-  return ownLines(design).filter((line) => /^(?:i|we)\b/.test(line.who) && STANDS[line.verb] && line.things.length > 1 && !(shown(line, all) || line.things.filter((thing) => all.some((word) => form(word, thing))).length * 2 > line.things.length))
+  return ownLines(design).filter((line) => /^(?:i|we)\b/.test(line.who) && STANDS[line.verb] && line.verb !== 'want' && line.things.length > 1 && !(shown(line, all) || line.things.filter((thing) => all.some((word) => form(word, thing))).length * 2 > line.things.length))
 }
 
 const NAMED = /(^|[.!?,;\n]\s*)(?:(?:her|his|its|my|our|their)(?:\s+(?!name)\p{L}+(?:'s)?)?\s+names?\s+(?:is|are)|(?:the|our|my)\s+\p{L}+\s+is\s+called|(?:it|she|he)(?:'s|\s+is)\s+called)\s+(?=\p{L})/giu

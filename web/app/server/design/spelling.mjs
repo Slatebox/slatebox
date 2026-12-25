@@ -42,7 +42,7 @@ const MISSPELLED = Object.fromEntries(`buisness business|buisnesses businesses|b
 const IN_FULL = { til: ['until'], till: ['until'], nite: ['night'], tonite: ['tonight'], thru: ['through'], u: ['you'], pls: ['please'], plz: ['please'], thx: ['thanks', 'thank', 'you'], w: ['with'], bday: ['birthday'], xmas: ['christmas'] }
 
 // "were closed": what follows "were" when it is "we're", at the start of a clause
-const WERE = set('closed closing open opening hiring moving getting having back expecting engaged pregnant looking celebrating turning throwing hosting launching starting selling giving sorry here going doing growing collecting raising building finally still not now all so just also making bringing')
+const WERE = set('closed closing open opening hiring moving getting having back expecting engaged pregnant looking celebrating turning throwing hosting launching starting selling giving sorry here going doing growing collecting raising building finally still not now all so just also making bringing booked full sold excited thrilled proud happy')
 const LETS = set('go party celebrate dance eat get meet play have make talk do cook sing paint build start walk run bring give be see drink read learn')
 const ITS = set('a an the on in at for not going happening here my our gonna always never time almost finally')
 const LL = set('be')
@@ -291,8 +291,8 @@ export function putRight(text, design, known = () => true) {
       if (theirs.length && i && !at.first && /^\p{Ll}/u.test(theirs[0].token.raw) && !theirs[0].token.right && !loud) { word = theirs[0].token.raw; tell(theirs[0].token, i) }
     }
     // "Marguerite" is not the marguerite of her address
-    if (!at.link) theirs = theirs.filter(({ token }) => !token.link)
-    else theirs = []
+    if (at.link) { out += source.slice(from, at.at) + (theirs.find(({ token }) => token.link)?.token.raw ?? word); from = at.end; return }
+    theirs = theirs.filter(({ token }) => !token.link)
     // "february 20" where they typed "feb 20"
     if (!theirs.length && english && (isDay(at) || isMonth(at))) word = cased(word, rightOf(t, i, false) ?? word)
     if (theirs.length) {

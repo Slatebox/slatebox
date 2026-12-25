@@ -45,6 +45,7 @@ test('one that can\'t be written safely is left out the second time, and the rep
   const only = 'flyer. I teach older people to use their phones'
   assert.deepEqual(mendWords(page(only, 'Teach older people to use their phones').words, design(only)).map(({ text }) => text), ['I teach older people to use their phones'])
   assert.equal(page(TEACH, 'Phone lessons for older people', 'Call 555-0101').say, '')
+  assert.equal(page('flyer for the open day May 3, we want kids to feel welcome', 'Open day', 'May 3').say, '')
   assert.equal(page('make a post, I want it to look fun, I have a photo. Bake sale May 3', 'Bake sale', 'May 3').say, '', 'what they say of the job is not a line')
 })
 

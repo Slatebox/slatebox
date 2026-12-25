@@ -19,6 +19,7 @@ const RIGHT = [
   ['something for linkedin saying were hiring a line cook', "were > we're"],
   ['were hiring!! need a post for facebook', "were > we're"],
   ['WERE CLOSED MONDAY', "WERE > WE'RE"],
+  ['sign for the salon: were booked till friday', "were > we're", 'friday > Friday'],
   ['sign: dont lean on the glass', "dont > don't"],
   ['Dont forget your towel, pool opens at 9', "Dont > Don't"],
   ['sign for the door. we cant take cards', "cant > can't"],
@@ -106,6 +107,8 @@ const LEFT = [
   'the trail is a trial',
   'story: grandma and grandpas 50 years, 1977 to 2027',
   'part i of the talk',
+  'dm @saturday.club',
+  'menu for joes diner: moms pie 5',
 ]
 test(`certain slips are put right, and only those (${RIGHT.length} put right, ${LEFT.length} left alone)`, () => {
   assert.ok(RIGHT.length + LEFT.length >= 80 && LEFT.length >= RIGHT.length)
@@ -133,6 +136,8 @@ test('a piece comes out with its slips put right, however the agent wrote it, an
     ['we fix your iPhone, noon to 6', ['We Fix Your Iphone', 'Noon to 6'], ['We fix your iPhone', 'Noon to 6']],
     ['poster: Dvořák, Symphony No. 8', ['Dvorak', 'Symphony No. 8'], ['Dvořák', 'Symphony No. 8']],
     ['poster for jose and ana, june 5', ['José and Ana', 'June 5'], ['Jose and ana', 'June 5']],
+    ['I do nails at home, dm @nails.by.jo or see nails.example', ['I do nails at home', 'DM @nails.by.jo', 'See nails.example'], ['I do nails at home', 'DM @nails.by.jo', 'See nails.example']],
+    ['card for Marguerite Oyelaran, marguerite@oyelaran.example', ['Marguerite Oyelaran', 'marguerite@oyelaran.example'], ['Marguerite Oyelaran', 'marguerite@oyelaran.example']],
     // two readings: as typed, on a line of its own
     ['thank you card for my kids teacher, Mr. Abernathy', ["Thank you, my kid's teacher, Mr. Abernathy"], ['Thank you\nmy kids teacher\nMr. Abernathy']],
     ['thank you card for my kids teacher, Mr. Abernathy', ["For my kids' teacher, Mr. Abernathy"], ['For my kids teacher\nMr. Abernathy']],
