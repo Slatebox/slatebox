@@ -148,6 +148,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   // LMSs over LTI 1.3 (server/lti calls audit.record with these)
   'lti.platformSaved': { group: 'signin', text: 'registered or changed the LMS {target}' },
   'lti.platformRemoved': { group: 'signin', text: 'removed the LMS {target}' },
+  'lti.personNamed': { group: 'signin', text: 'said who the renamed person of {target} is' },
   'lti.registrationLinkMade': { group: 'signin', text: 'made a link to register an LMS' },
   'lti.rosterSynced': { group: 'members', text: 'brought in the class list of {target} ({count} people)' },
   // SCIM (server/scim calls audit.record with these)

@@ -50,7 +50,7 @@ const ADMIN_ACTIONS = ['ai.audit.list', 'ai.bindings.list', 'ai.bindings.set', '
   // Restated (public courses, 2026-12-03): the course builder caps (server/learn/public-caps-meteor.js) are administered
   // here too: a read and a write, both a token's too (ai:admin:read, ai:admin).
   'learn.publicCourses.caps.get', 'learn.publicCourses.caps.set',
-  'ltiPlatforms.get', 'ltiPlatforms.makeLink', 'ltiPlatforms.remove', 'ltiPlatforms.save',
+  'ltiPlatforms.get', 'ltiPlatforms.makeLink', 'ltiPlatforms.names', 'ltiPlatforms.remove', 'ltiPlatforms.save', 'ltiPlatforms.setPerson',
   // Restated (registered agent apps, 2026-12-17): the agent apps that registered themselves over OAuth are listed and
   // removed here too, a person's only.
   'oauthClients.list', 'oauthClients.remove',
@@ -67,7 +67,9 @@ const S3_INPUTS = {
   'oauthClients.remove': { clientId: 'c1' },
   'ltiPlatforms.get': {},
   'ltiPlatforms.makeLink': {},
+  'ltiPlatforms.names': {},
   'ltiPlatforms.remove': { platformId: 'p1' },
+  'ltiPlatforms.setPerson': { ask: 'a'.repeat(32), same: true },
   'ltiPlatforms.save': { issuer: 'https://lms.example.edu', clientId: 'c1', authLoginUrl: 'https://lms.example.edu/auth', authTokenUrl: 'https://lms.example.edu/token', keysetUrl: 'https://lms.example.edu/jwks' },
   'oauthIntegrations.set': { integration: 'zapier', rotateSecret: true },
   'ai.keys.add': { provider: 'meta', apiKey: 'sk-test-0000000000000000' },
@@ -95,7 +97,7 @@ const S3_INPUTS = {
   'ai.prompts.rollback': { id: 'shape.system', toVersion: 0, reason: 'back' },
 }
 // a person only: a token is refused by the registry before the administrator check
-const PERSON_ONLY = ['ai.control.setGlobal', 'ai.keys.activate', 'ai.keys.add', 'ai.keys.remove', 'ai.keys.revoke', 'ai.keys.rotate', 'ai.models.remove', 'ai.prompts.publish', 'ai.prompts.rollback', 'ai.providers.archive', 'oauthIntegrations.get', 'oauthIntegrations.set', 'oauthClients.list', 'oauthClients.remove', 'ltiPlatforms.makeLink', 'ltiPlatforms.remove', 'ltiPlatforms.save']
+const PERSON_ONLY = ['ai.control.setGlobal', 'ai.keys.activate', 'ai.keys.add', 'ai.keys.remove', 'ai.keys.revoke', 'ai.keys.rotate', 'ai.models.remove', 'ai.prompts.publish', 'ai.prompts.rollback', 'ai.providers.archive', 'oauthIntegrations.get', 'oauthIntegrations.set', 'oauthClients.list', 'oauthClients.remove', 'ltiPlatforms.makeLink', 'ltiPlatforms.names', 'ltiPlatforms.remove', 'ltiPlatforms.save', 'ltiPlatforms.setPerson']
 
 // ---------- in-memory stores ----------
 const get = (doc, path) => path.split('.').reduce((value, key) => (value == null ? undefined : value[key]), doc)

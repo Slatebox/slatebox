@@ -169,6 +169,51 @@ export const ltiPlatformsMakeLink = defineAction({
   },
 })
 
+const nameAsks = {
+  type: 'object',
+  properties: {
+    asks: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { ask: { type: 'string' }, lms: { type: 'string' }, now: { type: 'string', description: 'The name the LMS sends now.' }, was: { type: 'string', description: 'The name of the last launch.' } },
+        required: ['ask', 'lms', 'now', 'was'],
+      },
+    },
+  },
+  required: ['asks'],
+}
+
+export const ltiPlatformsNames = defineAction({
+  ...admin,
+  id: 'ltiPlatforms.names',
+  title: 'People an LMS sends under another name',
+  description: 'For a server administrator, in the app: the people whose LMS sends another name than at their last launch. Each waits until somebody says whether they are the same person.',
+  kind: 'read',
+  input: { type: 'object', properties: {}, additionalProperties: false },
+  output: nameAsks,
+  handler: async (principal, _input, { deps }) => {
+    await requireAIControlAdmin(principal, deps, 'read who an LMS sends under another name')
+    return service(deps).nameAsks()
+  },
+})
+
+export const ltiPlatformsSetPerson = defineAction({
+  ...admin,
+  ...recorded,
+  id: 'ltiPlatforms.setPerson',
+  title: 'Say who a renamed person of an LMS is',
+  description: 'For a server administrator, in the app: the same person under a new name (the account opens again), or a new person (their next launch makes an account of their own, and the account from before no longer opens from the LMS).',
+  kind: 'write',
+  successStatus: 200,
+  input: { type: 'object', properties: { ask: { type: 'string', pattern: '^[0-9a-f]{32}$' }, same: { type: 'boolean' } }, required: ['ask', 'same'], additionalProperties: false },
+  output: nameAsks,
+  handler: async (principal, input, { deps }) => {
+    await requireAIControlAdmin(principal, deps, 'say who a person of an LMS is')
+    return service(deps).answerName({ actor: actorOf(principal), ask: input.ask, same: input.same })
+  },
+})
+
 export const ltiClassesList = defineAction({
   id: 'ltiClasses.list',
   title: 'List LMS classes',
@@ -272,4 +317,4 @@ export const ltiPickerRespond = defineAction({
   handler: async (principal, input, { deps }) => service(deps).pickerRespond({ user: { _id: principal.userId }, launchId: input.launchId, picks: input.picks }),
 })
 
-export default [ltiPlatformsGet, ltiPlatformsSave, ltiPlatformsRemove, ltiPlatformsMakeLink, ltiClassesList, ltiClassesGet, ltiClassesSync, ltiPickerChoices, ltiPickerRespond]
+export default [ltiPlatformsGet, ltiPlatformsSave, ltiPlatformsRemove, ltiPlatformsMakeLink, ltiPlatformsNames, ltiPlatformsSetPerson, ltiClassesList, ltiClassesGet, ltiClassesSync, ltiPickerChoices, ltiPickerRespond]

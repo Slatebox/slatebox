@@ -88,17 +88,20 @@ Check your LMS's own guide for where these settings are; versions differ.
 - Accounts are keyed by the LMS and its user id, never matched by email. The address an LMS sends
   is not kept on the account (an LMS lets people set any address): a person adds and verifies their
   own address in Slatebox.
+- The name of a person's last launch is kept beside their LMS id. When the LMS sends another person's name for the same id,
+  the launch waits: an administrator says under Admin › Integration apps whether it is the same person under a new name, or
+  a new person. Someone who is new can also start with an account of their own right away.
 - Calls to the LMS (service tokens, class lists, grades) use a token Slatebox gets by signing a
   short JWT with its own key. In Slatebox Cloud they reach only public https addresses; a class list's
   next page is followed only on the LMS's own host.
-- The activity log records an LMS registered, changed or removed, a registration link made and a
-  class list brought in.
+- The activity log records an LMS registered, changed or removed, a registration link made, a
+  class list brought in and an answer about a person's new name.
 
 ## For agents and the API
 
 - `ltiPlatforms.get` (`get_lti_platforms`, administrators): the LMSs and the addresses to enter.
-  Registering, changing and removing an LMS, and making a registration link, are in the app only: a
-  new way in to sign people in is a person's change.
+  Registering, changing and removing an LMS, making a registration link, and saying who a renamed
+  person is, are in the app only: a new way in to sign people in is a person's change.
 - `ltiClasses.list`, `ltiClasses.get`, `ltiClasses.sync` (`list_lti_classes`, `get_lti_class`,
   `sync_lti_class`): a teacher's LMS classes and their class lists, on every surface.
 - The content picker (`ltiPicker.*`) answers the LMS from the teacher's browser, so it is in the app only.

@@ -2,6 +2,8 @@
 // had there (server/lti/meteor.js). Sparse: only those accounts are in it.
 export default [
   ['users', { launchesEnded: 1 }, { name: 'launches_ended', sparse: true }],
+  // launches that wait for somebody to say whose they are (server/lti/launch-names.mjs); sparse: only while one waits
+  ['users', { 'services.lti.asks.ask': 1 }, { name: 'launch_asks', sparse: true }],
   // what goes with an account that ends (account-data/private-rows.mjs), found by the person
   ['aiContent', { userId: 1 }, { name: 'account_ends_user' }],
   ['execRuns', { userId: 1 }, { name: 'account_ends_user' }],

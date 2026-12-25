@@ -135,6 +135,47 @@ function PlatformRow({ platform, onChanged }) {
   )
 }
 
+/** People an LMS sends under another name than before: the same person, or a new one. Nothing shows when nobody waits. */
+function RenamedPeople() {
+  const [asks, setAsks] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const load = () => Meteor.callAsync('ltiPlatforms.names', {}).then((view) => setAsks(view.asks), (err) => setProblem(failure(err, 'The people who wait could not be read.')))
+  useEffect(() => { load() }, [])
+  const answer = async (one, same) => {
+    if (!same && !window.confirm(`Is ${one.now} a new person? ${one.lms} no longer opens ${one.was}'s account.`)) return
+    setBusy(true)
+    setProblem('')
+    try {
+      setAsks((await Meteor.callAsync('ltiPlatforms.setPerson', { ask: one.ask, same })).asks)
+    } catch (err) {
+      setProblem(failure(err, 'That did not work.'))
+      await load()
+    }
+    setBusy(false)
+  }
+  return (
+    <>
+      {asks.map((one) => (
+        <Alert key={one.ask} severity="warning" sx={{ mb: 2, '& .MuiAlert-message': { flex: 1, minWidth: 0 } }} data-lti-renamed={one.ask}>
+          <Typography variant="body2">{one.lms} opened Slatebox for {one.was} before, and now sends the name {one.now}. Are they the same person? Until you answer, {one.lms} doesn&apos;t open {one.was}&apos;s account.</Typography>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, mt: 1.5 }}>
+            <Box>
+              <Button size="small" variant="contained" disabled={busy} onClick={() => answer(one, true)}>Same person, new name</Button>
+              <Typography variant="body2" sx={{ mt: 0.5 }}>Opens the account again, with all its slates.</Typography>
+            </Box>
+            <Box>
+              <Button size="small" variant="outlined" color="inherit" disabled={busy} onClick={() => answer(one, false)}>This is a new person</Button>
+              <Typography variant="body2" sx={{ mt: 0.5 }}>{one.now} gets an account of their own. {one.was}&apos;s account and slates stay, but {one.lms} no longer opens them.</Typography>
+            </Box>
+          </Box>
+        </Alert>
+      ))}
+      {problem && <Alert severity="warning" sx={{ mb: 2 }}>{problem}</Alert>}
+    </>
+  )
+}
+
 export default function LtiPlatforms() {
   const [view, setView] = useState(null)
   const [problem, setProblem] = useState('')
@@ -168,6 +209,7 @@ export default function LtiPlatforms() {
       {!view.available && <Alert severity="warning" sx={{ mb: 2 }}>{view.unavailableReason}</Alert>}
       {view.available && (
         <>
+          {view.platforms.length > 0 && <RenamedPeople />}
           <Typography variant="subtitle2">If your LMS supports Dynamic Registration</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
             Make a one-time link and paste it into your LMS where it asks for a tool&apos;s registration URL. It works once, within 7 days.

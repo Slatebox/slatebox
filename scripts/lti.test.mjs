@@ -629,6 +629,73 @@ test('a launch into an account that was set up again for its address: its person
   }
 })
 
+test('a launch whose name is another person\'s waits: an administrator says who it is, or its person starts with an account of their own', async () => {
+  const ctx = await setup()
+  const { server, base } = await serve(createRoutes({ service: ctx.service, secure: () => true, personOf: async (req) => (req.headers['x-slatebox-login-token'] ? { userId: 'user-0', recent: true } : null) }))
+  const open = async () => {
+    const { idToken, state, cookie } = await startLaunch(ctx)
+    const res = await fetch(`${base}/lti/launch`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ id_token: idToken, state }), headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: stateCookie(cookie, { secure: true }).split(';')[0] } })
+    return { to: new URL(res.headers.get('location'), base).pathname, cookie: res.headers.getSetCookie().find((c) => c.startsWith('slatebox_lti_again='))?.split(';')[0] }
+  }
+  const ask = (cookie, answer, who = '') => fetch(`${base}/lti/again`, { method: answer ? 'POST' : 'GET', headers: { ...(cookie && { cookie }), 'x-slatebox-login-token': who }, ...(answer && { body: new URLSearchParams({ answer }) }) })
+  try {
+    const platform = await registerManually(ctx)
+    const forLaunch = ctx.io.accounts.forLaunch
+    let waiting = null
+    let opens = null
+    const answered = []
+    Object.assign(ctx.io.accounts, {
+      forLaunch: async (...args) => (waiting ? { ask: waiting } : opens || forLaunch(...args)),
+      asks: async (ids) => (waiting ? ids.map((platformId) => ({ ask: waiting, platformId, now: 'Nia Cole', was: 'Ada Okafor' })) : []),
+      answer: async (id, same) => {
+        if (!waiting || id !== waiting) return null
+        answered.push(same)
+        waiting = null
+        if (!same) opens = 'nia'
+        return { userId: 'user-0', platformId: platform._id }
+      },
+    })
+    assert.equal((await open()).to, '/lti/done')
+    const classes = JSON.stringify([...ctx.stores.raw.classes.values()])
+    waiting = 'q1'
+    const launch = await open()
+    assert.equal(launch.to, '/lti/rejoin')
+    assert.equal(JSON.stringify([...ctx.stores.raw.classes.values()]), classes, 'no class is touched while it waits')
+    // the page is told the school system and that a name is asked about, whoever is signed in there; only a new account can be started
+    for (const who of ['', 'x']) {
+      assert.deepEqual(await (await ask(launch.cookie, null, who)).json(), { school: platform.name, named: true })
+      const refused = await ask(launch.cookie, 'join', who)
+      assert.equal(refused.status, 403)
+      assert.deepEqual(Object.keys(await refused.json()), ['error'])
+    }
+    assert.deepEqual(await (await ask('', 'new')).json(), { gone: true }, 'another browser')
+    assert.deepEqual(answered, [])
+    const anew = await (await ask(launch.cookie, 'new')).json()
+    assert.equal(await ctx.stores.tickets.redeem(anew.ticket, anew.verifier), 'nia')
+    assert.deepEqual(answered, [false])
+    assert.deepEqual(await (await ask(launch.cookie, 'new')).json(), { gone: true }, 'once')
+    // an administrator answers: the launch that waited goes by it
+    waiting = 'q2'
+    opens = null
+    const other = await open()
+    assert.deepEqual(await ctx.service.nameAsks(), { asks: [{ ask: 'q2', lms: platform.name, now: 'Nia Cole', was: 'Ada Okafor' }] })
+    await assert.rejects(ctx.service.answerName({ actor: { id: 'admin1' }, ask: 'q1', same: true }), (e) => e.code === 'changed')
+    assert.deepEqual(await ctx.service.answerName({ actor: { id: 'admin1' }, ask: 'q2', same: true }), { asks: [] })
+    const back = await (await ask(other.cookie, 'new')).json()
+    assert.equal(await ctx.stores.tickets.redeem(back.ticket, back.verifier), 'user-0')
+    assert.deepEqual(answered, [false, true])
+    // the name changed again since: nothing opens
+    waiting = 'q3'
+    const late = await open()
+    waiting = 'q4'
+    assert.equal((await ask(late.cookie, 'new')).status, 409)
+    assert.deepEqual([waiting, answered.length], ['q4', 2])
+    assert.deepEqual(ctx.audits.filter((entry) => entry.action === 'lti.personNamed').map((entry) => entry.target.id), [platform._id, platform._id])
+  } finally {
+    server.close()
+  }
+})
+
 test('the accounts side: joined only by the account that ended, never while it is being set up; found by an index', () => {
   const meteor = readFileSync(new URL('../web/app/server/lti/meteor.js', import.meta.url), 'utf8')
   assert.match(meteor, /updateOne\(\{ _id: userId, launchesEnded: key, addressClearing: \{ \$exists: false \}, isDisabled: \{ \$ne: true \} \}, \{ \$addToSet: \{ 'services\.lti\.ids': key \}, \$pull: \{ launchesEnded: key \} \}\)/)

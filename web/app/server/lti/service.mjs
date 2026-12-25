@@ -17,6 +17,8 @@
 //            launch opened it until it was set up again for its address (server/confirm-address), so its person signs in first
 //   accounts.rejoin(launch, platform, userId) → bool                the launch opens that account again
 //   accounts.startAnew(launch, platform) → userId                   a new account instead
+//   accounts.forLaunch also answers { ask }: the launch's name reads as another person's, and it waits (launch-names.mjs)
+//   accounts.asks(platformIds), accounts.answer(ask, same)          what waits, and who it is
 //   audit(entry)                                                    activity log
 //   classroom  seams.mjs createClassroomSeam
 //   scores     seams.mjs createScoreSeam
@@ -82,6 +84,24 @@ export function createLtiService({ stores, io }) {
       tool: toolAddresses(origin()),
       platforms: list.map(describePlatform),
     }
+  }
+
+  // ---- launches whose name reads as another person's (launch-names.mjs) ----
+
+  async function nameAsks() {
+    const list = await platforms()
+    const byId = new Map(list.map((p) => [p._id, p.name]))
+    const asks = await io.accounts.asks([...byId.keys()])
+    return { asks: asks.map(({ ask, platformId, now: is, was }) => ({ ask, lms: byId.get(platformId), now: is, was })) }
+  }
+
+  async function answerName({ actor, ask, same }) {
+    const asked = (await nameAsks()).asks.find((one) => one.ask === ask)
+    const done = asked && await io.accounts.answer(ask, same)
+    if (!done) refuse(409, 'changed', 'This was answered already, or the name changed again. Load the page again.')
+    const platform = await stores.platforms.get(done.platformId)
+    await io.audit?.({ action: 'lti.personNamed', actor, target: { type: 'integration', id: done.platformId, name: asked.lms }, orgId: platform?.orgId })
+    return nameAsks()
   }
 
   async function savePlatform({ actor, input, orgId }) {
@@ -179,7 +199,7 @@ export function createLtiService({ stores, io }) {
    *   { kind: 'newTab', url }                     the state cookie did not come back (a blocked frame)
    *   { kind: 'signIn', ticket, verifier, next }  a one-time ticket the page trades for a session
    *   { kind: 'refused', message }                a person the classroom seam does not admit yet
-   *   { kind: 'again', secret }                   the account was set up again for its address: this browser is asked first
+   *   { kind: 'again', secret }                   the account was set up again for its address, or its name is another's: this browser is asked first
    */
   async function launch({ idToken, state, cookie }) {
     if (!available()) refuse(503, 'not_available', NO_KEY)
@@ -198,10 +218,10 @@ export function createLtiService({ stores, io }) {
     const admitted = await io.classroom.admitLaunch(verified, platform)
     if (admitted?.refused) return { kind: 'refused', message: admitted.refused }
     const account = admitted?.userId || await io.accounts.forLaunch(verified, platform)
-    if (account?.ended) {
+    if (account?.ended || account?.ask) {
       // for this browser only: the secret goes in its cookie, and only its hash is kept
       const secret = newVerifier()
-      await stores.launches.put({ _id: hashOf(`again:${secret}`), again: { userId: account.ended }, platformId: platform._id, launch: verified, expiresAt: new Date(now() + LAUNCH_MS) })
+      await stores.launches.put({ _id: hashOf(`again:${secret}`), again: account.ask ? { ask: account.ask } : { userId: account.ended }, platformId: platform._id, launch: verified, expiresAt: new Date(now() + LAUNCH_MS) })
       return { kind: 'again', secret }
     }
     return enter(verified, platform, account)
@@ -227,7 +247,7 @@ export function createLtiService({ stores, io }) {
     return { kind: 'signIn', ticket, verifier, next }
   }
 
-  // ---- a launch into an account that was set up again for its address ----
+  // ---- a launch that waits: into an account that was set up again for its address, or with another person's name ----
 
   async function waiting(secret) {
     const doc = typeof secret === 'string' && secret.length >= 32 && secret.length <= 100 ? await stores.launches.get(hashOf(`again:${secret}`)) : null
@@ -235,10 +255,11 @@ export function createLtiService({ stores, io }) {
     return platform ? { doc, platform } : null
   }
 
-  /** What the page asks: the school system by name, and whether this browser signed in to that account just now, earlier, or to another. person: { userId, recent } or null */
+  /** What the page asks: the school system by name, and whether this browser signed in to that account just now, earlier, or to another. person: { userId, recent } or null. named: the name is another's, and nothing is told about the account */
   async function againLook(secret, person) {
     const found = await waiting(secret)
     if (!found) return null
+    if (found.doc.again.ask) return { school: found.platform.name, named: true }
     const same = person?.userId === found.doc.again.userId
     return { school: found.platform.name, signedIn: same && person.recent === true, earlier: same && person.recent !== true, other: Boolean(person?.userId) && !same }
   }
@@ -249,7 +270,14 @@ export function createLtiService({ stores, io }) {
     if (!found) return null
     const { doc, platform } = found
     let userId = doc.again.userId
-    if (answer === 'join') {
+    if (doc.again.ask) {
+      if (answer !== 'new') refuse(403, 'ask_admin', 'Ask whoever set up Slatebox in your LMS.')
+      // (an administrator may have answered in between: then the launch goes by that)
+      const done = await io.accounts.answer(doc.again.ask, false)
+      if (done) await io.audit?.({ action: 'lti.personNamed', actor: { kind: 'system', label: `A launch from ${platform.name}` }, target: { type: 'integration', id: platform._id, name: platform.name }, orgId: platform.orgId })
+      userId = await io.accounts.forLaunch(doc.launch, platform)
+      if (typeof userId !== 'string') refuse(409, 'changed', 'Open it again from your LMS.')
+    } else if (answer === 'join') {
       if (person?.userId !== userId || person.recent !== true || !(await io.accounts.rejoin(doc.launch, platform, userId))) refuse(403, 'sign_in', 'Sign in to that account first.')
     } else userId = await io.accounts.startAnew(doc.launch, platform)
     await stores.launches.remove(doc._id)
@@ -421,6 +449,8 @@ export function createLtiService({ stores, io }) {
     ensureKey,
     jwks,
     adminView,
+    nameAsks,
+    answerName,
     savePlatform,
     removePlatform,
     makeRegistrationLink,

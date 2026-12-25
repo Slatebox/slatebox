@@ -31,7 +31,8 @@ import { audit } from '../audit/recorder.mjs'
 import { confirmAddress } from '../confirm-address/host.mjs'
 import { MARK_CLASSES_TEAM } from '../teams/classes-team.mjs'
 import { createLtiService } from './service.mjs'
-import { ltiAccountFields, ltiAccountKey, ltiNameUpdate } from './accounts.mjs'
+import { ltiAccountFields, ltiAccountKey } from './accounts.mjs'
+import { createLaunchNames } from './launch-names.mjs'
 import { createFirstAccounts, isDuplicate } from './first-account.mjs'
 import { LTI_LIMIT, createRoutes } from './routes.mjs'
 import { createClassroomSeam, createContentSeam, createScoreSeam } from './seams.mjs'
@@ -122,11 +123,24 @@ const stores = {
 // The account this person's launches opened until it was set up again for its address (confirm-address launchesEnded).
 const endedFor = (key) => Meteor.users.findOneAsync({ launchesEnded: key }, { fields: { _id: 1 } })
 
-/** → the account's id, or { ended: its id } when its person has to sign in to it once more first */
+// Whose a launch is when its name reads as another person's (launch-names.mjs). An account that is no longer the id's keeps no
+// class and no grade link the LMS shared for it.
+const launchNames = createLaunchNames({
+  users: Meteor.users.rawCollection(),
+  leave: async (userId, platformId, sub) => {
+    await LtiGradeLinks.rawCollection().deleteMany({ userId, platformId, sub })
+    await LtiClasses.rawCollection().updateMany({ platformId, teacherIds: userId }, { $pull: { teacherIds: userId } })
+  },
+})
+
+/** → the account's id, { ended: its id } when its person has to sign in to it once more first, or { ask } when its name is another's */
 async function forLaunch(launch, platform) {
   const key = ltiAccountKey(platform, launch)
-  const found = await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { _id: 1 } })
-  if (found) return found._id
+  const found = await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { 'services.lti': 1 } })
+  if (found) {
+    const ask = await launchNames.asks(found, launch, platform)
+    return ask ? { ask } : found._id
+  }
   const ended = await endedFor(key)
   return ended ? { ended: ended._id } : makeAccount(launch, platform)
 }
@@ -149,10 +163,9 @@ async function startAnew(launch, platform) {
   return found?._id || makeAccount(launch, platform)
 }
 
-/** Keeps the name this launch gave (accounts.mjs ltiNameUpdate). A launch never waits on it, nor fails with it. */
+/** Keeps the name this launch gave. A launch never waits on it, nor fails with it. */
 function launched(launch, platform, userId) {
-  const update = ltiNameUpdate(platform, launch)
-  if (update) Meteor.users.rawCollection().updateOne({ _id: userId, 'services.lti.ids': ltiAccountKey(platform, launch) }, update).catch((error) => log(`the name of a launch was not kept: ${error?.message}`))
+  launchNames.keep(launch, platform, userId).catch((error) => log(`the name of a launch was not kept: ${error?.message}`))
 }
 
 const firstAccount = createFirstAccounts({
@@ -221,7 +234,7 @@ export const ltiService = createLtiService({
     origin,
     allowHttp,
     audit: (entry) => audit.record(entry),
-    accounts: { forLaunch, rejoin, startAnew, launched },
+    accounts: { forLaunch, rejoin, startAnew, launched, asks: launchNames.list, answer: launchNames.answer },
     classroom: ltiClassroom,
     scores: ltiScores,
     content: ltiContent,

@@ -49,7 +49,7 @@ const askAgain = async (body) => {
   return answer
 }
 
-/** /lti/rejoin : the launch's account was set up again for its address. Its person signs in to it once, then the LMS opens it. */
+/** /lti/rejoin : a launch that waits. Its account was set up again for its address (its person signs in to it once, then the LMS opens it), or its name is another's than before. */
 export function LtiRejoin() {
   const navigate = useNavigate()
   const [data, setData] = useState(null)
@@ -78,6 +78,20 @@ export function LtiRejoin() {
   // asked about first, and what this browser keeps of them goes too); a no keeps them here
   const signIn = () => { const go = () => navigate('/login?to=school'); if (Meteor.userId()) signOutHere({ forget: true }).then((out) => { if (out) go() }); else go() }
   const choice = { minHeight: 48, flex: 1 }
+  if (data?.named) {
+    return (
+      <Box {...page} data-lti-rejoin="named">
+        <Typography component="h1" variant="h4" sx={{ mb: 2 }}>Is this your first time here?</Typography>
+        {problem && <Alert severity="warning" sx={{ mb: 2 }}>{problem}</Alert>}
+        <Typography sx={{ mb: 2 }}>{data.school} sent another name than the last time it opened Slatebox for you.</Typography>
+        <Typography sx={{ mb: 3 }}>
+          If your name changed, ask whoever set up Slatebox in {data.school} to confirm it (Admin › Integration apps). Then open Slatebox from there again, and your slates are back.
+        </Typography>
+        <Button variant="outlined" disabled={busy} onClick={() => answer('new')} sx={{ minHeight: 48, width: { xs: '100%', sm: 'auto' } }} data-lti-new="">I&apos;m new: start with my own account</Button>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>From then on {data.school} opens the new account. Slates from before stay in the other one.</Typography>
+      </Box>
+    )
+  }
   return (
     <Box {...page} data-lti-rejoin={!data ? 'loading' : data.gone ? 'gone' : data.signedIn ? 'join' : 'sign-in'}>
       <Typography component="h1" variant="h4" sx={{ mb: 2 }}>{data?.signedIn ? `Open this account from ${data.school}` : 'Sign in once more'}</Typography>
