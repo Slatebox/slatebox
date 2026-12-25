@@ -45,6 +45,23 @@ test('a collection reads and writes as Meteor\'s does, over one in-memory databa
   assert.equal(await Things.find({}).countAsync(), 0)
 })
 
+test('a read that fails answers as if there were no row, as Meteor\'s does; the driver\'s and a count say so', async (t) => {
+  const log = t.mock.method(console, 'error', () => {})
+  const { Mongo } = await import('meteor/mongo')
+  const Things = new Mongo.Collection('unread')
+  await Things.insertAsync({ _id: 'a' })
+  const raw = Things.rawCollection()
+  const kept = [raw.find, raw.findOne]
+  const fails = async () => { throw new Error('not read') }
+  Object.assign(raw, { find: () => ({ toArray: fails }), findOne: fails })
+  assert.deepEqual([await Things.findOneAsync('a'), await Things.find().fetchAsync()], [undefined, []])
+  assert.equal(log.mock.callCount(), 2)
+  await assert.rejects(raw.findOne({ _id: 'a' }), /not read/)
+  await assert.rejects(Things.find().countAsync(), /not read/)
+  Object.assign(raw, { find: kept[0], findOne: kept[1] })
+  assert.equal((await Things.findOneAsync('a'))._id, 'a')
+})
+
 test('a method and a publication run as the person who calls them', async () => {
   meteor.resetDb()
   await Meteor.users.insertAsync({ _id: 'ana', orgId: 'team1' })

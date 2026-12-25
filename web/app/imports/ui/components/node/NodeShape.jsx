@@ -32,6 +32,7 @@ import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete'
 import { Slatebox } from 'slateboxjs'
 import cloneDeep from 'lodash.clonedeep'
 import { useTranslator } from '../../common/i18n'
+import { keptFeed } from '../../common/kept-feed-meteor'
 import confirmService from '../../common/confirm'
 import CONSTANTS from '../../../api/common/constants'
 import defaultShapes from './defaultShapes'
@@ -139,7 +140,7 @@ export default function NodeShape({
   )
 
   const iconPacks = useTracker(() => {
-    Meteor.subscribe(CONSTANTS.publications.iconPacks)
+    keptFeed(CONSTANTS.publications.iconPacks)
     // their own packs first, then everyone else's, each by name
     return ownPacksFirst(IconPacks.find({}, { sort: { name: 1 } }).fetch(), Meteor.userId())
   })

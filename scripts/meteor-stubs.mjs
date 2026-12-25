@@ -190,7 +190,7 @@ async function observe(cursor, tell, { page = false } = {}) {
     cursor,
     page,
     async look() {
-      const rows = new Map((await cursor.fetchAsync()).map((doc) => [doc._id, doc]))
+      const rows = new Map((await cursor.rows()).map((doc) => [doc._id, doc]))
       for (const [id, doc] of [...seen]) if (!rows.has(id)) { seen.delete(id); tell.removed(doc) }
       for (const [id, doc] of rows) {
         const before = seen.get(id)
@@ -224,14 +224,17 @@ class Cursor {
     this._selector = selector
     this._options = options
   }
-  async fetchAsync() {
+  // As Meteor's own: a read that fails is written into the log, and the answer is that there is no row (the mongo package's
+  // _rawNextObjectPromise). countAsync says that it failed.
+  async fetchAsync() { try { return await this.rows() } catch (error) { console.error(error); return [] } }
+  async rows() {
     const { sort, skip = 0, limit, fields, projection } = this._options
     let rows = await this.collection.raw.find(this._selector, { sort }).toArray()
     if (skip) rows = rows.slice(skip)
     if (limit) rows = rows.slice(0, limit)
     return rows.map((doc) => project(doc, fields || projection))
   }
-  async countAsync() { return (await this.fetchAsync()).length }
+  async countAsync() { return (await this.rows()).length }
   async forEachAsync(fn) { (await this.fetchAsync()).forEach(fn) }
   async mapAsync(fn) { return (await this.fetchAsync()).map(fn) }
   async observeAsync(callbacks = {}) {

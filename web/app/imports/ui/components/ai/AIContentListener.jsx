@@ -32,6 +32,7 @@ import { AIContent } from '../../../api/common/models'
 import CONSTANTS from '../../../api/common/constants'
 import { summarizeSlate } from 'slateboxjs/operations'
 import { finishedView } from '../../../api/common/finished-view.mjs'
+import { onceEach } from '../../../api/common/once-each.mjs'
 
 // The finished drawing: whole where its words can be read, else its beginning (finished-view.mjs).
 function showFinished(slate) {
@@ -157,7 +158,7 @@ export default function AIContentListener({
     const aiListener = AIContent.find({
       created: { $gte: currentAIContext.asOfDate },
     }).observe({
-      async added(doc) {
+      added: onceEach(async (doc) => {
         setOutstandingAIRequests(false)
         // console.log('got ai doc ', doc)
         switch (doc.role) {
@@ -419,7 +420,7 @@ export default function AIContentListener({
             }
           }
         }
-      },
+      }),
     })
   }, [slate, currentAIContext.asOfDate])
 

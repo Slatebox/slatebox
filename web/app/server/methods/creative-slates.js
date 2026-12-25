@@ -1,5 +1,6 @@
 import { readStoredWorkshop, storedWorkshopLimit } from '../../imports/api/common/legacy-workshop-entry.mjs'
 import { slateAdmin } from '../common/slate-access'
+import { readAll, readOne } from '../common/known-read'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { commandLiveSession, visibleLiveSession } from './live-presentation.mjs'
 import { Meteor } from 'meteor/meteor'
@@ -32,8 +33,9 @@ import { storeFile } from '../common/fileStore'
 import { decksWithoutHidden } from './hidden-decks.mjs'
 import { checkCopies } from '../learn/check-copy-meteor.js'
 import { MAIN_BOARD, recordsGone, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateAsCreative, slateBoards } from '../../imports/api/common/slate-boards.mjs'
-import { PERSON_FIELDS } from '../sharing/named-access.mjs'
+import { GRANT_FIELDS, PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { forgetNameShown, nameOnBoard, nameShownOnBoard } from '../roster/board-names-meteor'
+import { followReading } from '../link-protection/live-recheck-meteor'
 import { followSlate } from '../link-protection/slate-marks-meteor'
 
 // The slate's picture store: the file store (the S3 bucket when one is set, else the database).
@@ -80,10 +82,12 @@ const mayEdit = async (user, accessLevel, slate, shareId, { projectKey: key, inP
  * (link-protection/live-recheck-meteor.js), asked as the person came (projectKey, inPage: resolvePresentationSlate). → { opens }
  */
 export async function presentationRights(shareId, userId, { projectKey = null, inPage = false } = {}) {
-  const user = userId ? await Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } }) : null
+  const user = userId ? await readOne(Meteor.users, { _id: userId }, { ...PERSON_FIELDS, isMasterUser: 1 }) : null
   const opened = await openSlateRole({
     ...slateOpenStores,
-    findSlate: query => Slates.findOneAsync(query, { fields: { userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } }),
+    findSlate: query => readOne(Slates, query, { userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 }),
+    findGrant: query => readOne(SlateAccess, query),
+    listGrants: query => readAll(SlateAccess, query, { ...GRANT_FIELDS, guard: 1 }),
   }, shareId, user, { projectKey, inPage })
   return { opens: Boolean(opened?.slate && opened.accessLevel) }
 }
@@ -508,9 +512,12 @@ async function publishPresentationState(shareId, native, opts = null) {
       if (stopped) { await handle.stop(); return }
       handles.push(handle)
     }
-    const slate = await followSlate(initial.slateBase, fields, refresh, { userId })
+    // (a link's end date, and a link its recipe opened, mark nothing on the slate when they end)
+    const reading = followReading(this, initial.slateBase, refresh, { projectKey })
+    const slate = await followSlate(initial.slateBase, fields, async () => { await refresh(); if (shown.size) reading.again() }, { userId, every: () => shown.size > 0 && !reading.open() })
     if (stopped) { slate.stop(); return }
     handles.push(slate)
+    reading.again()
     initialized = true
     await refresh()
   } catch (error) { if (!stopped) { feedStopped(error); this.error(unavailable()) } }

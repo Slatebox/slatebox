@@ -249,7 +249,7 @@ test('every door of the slate rule reads protected links through openGuardedRows
   assert.match(openRole, /const grants = await openGuardedRows\(\[\.\.\.listed, \.\.\.named\], /)
   assert.match(await read('methods/native-slate-save.mjs'), /const read = \(query\) => access\.find\(query, [\s\S]*?await openGuardedRows\(\[\.\.\.await read\(/)
   const access = await read('common/slate-access.js')
-  assert.match(access, /const read = \(query\) => SlateAccess\.find\(query, [\s\S]*?openGuardedRows\(\[\.\.\.await read\(/)
+  assert.match(access, /const read = \(query\) => readAll\(SlateAccess, query, grantFields\)[\s\S]*?openGuardedRows\(\[\.\.\.await read\(/)
   // canReadSlate no longer opens every unlisted slate: only one whose link is unprotected.
   assert.match(access, /if \(!links\.some\(isGuarded\)\) return true/)
   const slates = await read('methods/slates.js')
@@ -357,7 +357,7 @@ test('what is open on a slate asks again: comments, chat, agent runs, transcript
   assert.match(wiring, /followSlate\(\{ _id: slateId \}, \['sharingRevision', 'userId', 'projectId', 'options\.isPublic', 'options\.isUnlisted', 'options\.isPrivate'\], /)
   // the decision is the pure slateStillReadable (live-recheck.mjs); the wiring reads the slate now, canReadSlate, and the
   // owner of a trashed slate, and keeps byRecipe current through its recipe() callback
-  assert.match(wiring, /readSlate: \(slateId\) => findSlate\(\{ slateId \}\),/)
+  assert.match(wiring, /readSlate: \(slateId\) => onlyKnown\(\(\) => findSlate\(\{ slateId \}\)\),/)
   assert.match(wiring, /ask: \(fresh, unmarked\) => slateStillReadable\(\{/)
   assert.match(wiring, /read: \(record, options\) => canReadSlate\(sub\.userId, record, \{ \.\.\.how, \.\.\.options \}\),/)
   // the publication's own right is asked the way the person came: by a project's link, from a page

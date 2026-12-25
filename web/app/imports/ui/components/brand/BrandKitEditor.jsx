@@ -34,6 +34,7 @@ import {
   LOGO_TYPES, LOGO_RULES, NOT_YET, ROLES, brandUses, cleanPreset, colorsFromLogo, contrastWarnings,
   LARGE_TEXT_PX, effectiveStyle, paletteOf, presetFromColors, presetIsEmpty,
 } from './brandKit.mjs'
+import { keptFeed } from '../../common/kept-feed-meteor'
 import { Section, card } from './ui'
 import LogoField from './LogoField'
 import ColorsSection from './ColorsSection'
@@ -81,7 +82,7 @@ export default function BrandKitEditor() {
   const { ready, orgId, settings } = useTracker(() => {
     const id = Meteor.user()?.orgId
     if (!id) return { ready: true, orgId: null, settings: [] }
-    const ok = Meteor.subscribe(CONSTANTS.publications.organizationSettings).ready()
+    const ok = keptFeed(CONSTANTS.publications.organizationSettings)
     return { ready: ok, orgId: id, settings: ok ? OrganizationSettings.find({ orgId: id }).fetch() : [] }
   }, [])
 

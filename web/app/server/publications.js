@@ -4,7 +4,9 @@ import { Meteor } from 'meteor/meteor'
 import { Match } from 'meteor/check'
 import { canEditSlate, canReadComments, canReadSlate, canReadTalk, findSlate } from './common/slate-access'
 // a slate's subscriptions stop when its sharing no longer lets this person read it (link end dates too)
-import { followViewer, keepSlateEditing, keepSlateManaged, keepSlateReadable } from './link-protection/live-recheck-meteor'
+import { followViewer, keepSlateEditing, keepSlateManaged, keepSlateReadable, keepTeamOpen } from './link-protection/live-recheck-meteor'
+import { onlyKnown } from './common/known-answer.mjs'
+import { askingPerson } from './common/known-read'
 import { namedAccess, PERSON_FIELDS } from './sharing/named-access-meteor'
 import { slateAccessSelector } from './sharing/access-publication.mjs'
 import { PLAN_FIELDS } from './metering/migrations.mjs'
@@ -48,6 +50,9 @@ import { checkCopies } from './learn/check-copy-meteor.js'
 // Everyone in a team, a membership it turned off included (the team page says so), whichever team is
 // each one's current one (server/teams).
 const inTeam = (orgId) => ({ $or: [{ orgId }, { 'teams.orgId': orgId }] })
+// Who may see a team's people (canViewUsers), and the watch that ends such a list with that right or the team.
+const seesTeamPeople = (userId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.canViewUsers._id])
+const keepTeamPeople = (sub, orgId) => keepTeamOpen(sub, orgId, { name: 'sees its people', right: seesTeamPeople })
 // agentPresence.forSlate: the agents saving to a slate, for anyone who may read it.
 import './presence/publication'
 // agentSuggestions.forSlate: what agents suggest on a slate, drawn live as ghosts on every screen.
@@ -88,24 +93,48 @@ Meteor.publish(CONSTANTS.publications.tags, function ({ types } = {}) {
   return null
 })
 
-// Sends sub what query finds of agent rows on this slate, for as long as its person may read what is said there.
+// Sends sub what query finds of agent rows on this slate, for as long as its person may read what is said there. The page
+// can't ask for a part of its request again as it does for a whole feed: rows that left because no answer came are given
+// back here, once there is one and it is a yes (asked again after these waits, the last one from then on).
+const ROWS_BACK_MS = [5000, 10000, 20000, 30000]
 async function showWhileReadable(sub, slate, query) {
-  const sent = new Set()
-  const handle = await AIContent.find(query).observeChangesAsync({ // bounded: one agent request's rows (aid) on one slate
-    added(id, fields) { sent.add(id); sub.added('aiContent', id, fields) },
-    changed(id, fields) { sub.changed('aiContent', id, fields) },
-    removed(id) { if (sent.delete(id)) sub.removed('aiContent', id) },
-  })
-  sub.onStop(() => handle.stop())
-  await keepSlateReadable(sub, slate, {
-    inPage: true,
-    may: canReadComments,
-    end() {
-      handle.stop()
-      for (const id of sent) sub.removed('aiContent', id)
-      sent.clear()
-    },
-  })
+  let over = false
+  let timer = null
+  sub.onStop(() => { over = true; Meteor.clearTimeout(timer) })
+  const show = async () => {
+    const sent = new Set()
+    const handle = await AIContent.find(query).observeChangesAsync({ // bounded: one agent request's rows (aid) on one slate
+      added(id, fields) { sent.add(id); sub.added('aiContent', id, fields) },
+      changed(id, fields) { sub.changed('aiContent', id, fields) },
+      removed(id) { if (sent.delete(id)) sub.removed('aiContent', id) },
+    })
+    sub.onStop(() => handle.stop())
+    await keepSlateReadable(sub, slate, {
+      inPage: true,
+      may: canReadComments,
+      end() {
+        handle.stop()
+        for (const id of sent) sub.removed('aiContent', id)
+        sent.clear()
+        askAgain(0)
+      },
+    })
+  }
+  const askAgain = (times) => {
+    if (over) return
+    timer = Meteor.setTimeout(async () => {
+      let may = null // not known
+      try {
+        may = await onlyKnown(async () => {
+          const now = await findSlate({ slateId: slate._id })
+          return Boolean(now) && canReadComments(sub.userId, now, { inPage: true })
+        })
+        if (may && !over) await show()
+      } catch { may = null }
+      if (may === null) askAgain(times + 1)
+    }, ROWS_BACK_MS[Math.min(times, ROWS_BACK_MS.length - 1)])
+  }
+  await show()
 }
 
 Meteor.publish(
@@ -172,7 +201,9 @@ Meteor.publish(
 // Their own packs first, never cut; then other people's visible packs by name, up to 500 in all (icon-packs/visible.mjs).
 Meteor.publish(CONSTANTS.publications.iconPacks, async function () {
   if (this.userId) {
-    const user = await Meteor.userAsync()
+    const user = await askingPerson(this.userId)
+    // the team's packs are among them
+    if (user?.orgId) await keepTeamOpen(this, user.orgId)
     // bounded: iconPacksSelector passes a limit on each read (500 in all)
     const selector = await iconPacksSelector((query, options) => IconPacks.find(query, options).fetchAsync(), { userId: this.userId, orgId: user?.orgId })
     return IconPacks.find(selector, { fields: { icons: 0 }, sort: { name: 1 } }) // bounded: the person's own packs (live, a person's few), then others by _id up to 500 in all
@@ -317,20 +348,17 @@ Meteor.publish(
 // A person's own team. Old billing fields stay on the server until the cleanup step removes them.
 const hiddenTeamFields = Object.fromEntries([...PLAN_FIELDS, 'customerId', 'invitationLease', 'business.customerId', 'business.subscriptionId', 'business.itemId', 'business.priceId'].map(field => [field, 0]))
 Meteor.publish(CONSTANTS.publications.organizations, async function () {
-  const user = await Meteor.users.findOneAsync({ _id: this.userId })
+  const user = await askingPerson(this.userId)
+  if (user?.orgId) await keepTeamOpen(this, user.orgId)
   // A team import waiting for confirmation (hidden: true) is shown to no one (server/team-export).
   if (user?.orgId) return Organizations.find({ _id: user.orgId, hidden: { $ne: true } }, { fields: hiddenTeamFields })
   return null
 })
 
 Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
-  const user = await Meteor.users.findOneAsync({ _id: this.userId })
-  if (
-    user?.orgId &&
-    (await AuthManager.userHasClaim(user._id, [
-      CONSTANTS.claims.canViewUsers._id,
-    ]))
-  ) {
+  const user = await askingPerson(this.userId)
+  if (user?.orgId && await seesTeamPeople(user._id)) {
+    await keepTeamPeople(this, user.orgId)
     // Teammates' names only, never the rest of their profile (the first-slate answer is a fact in
     // their About you, which only they see). The person's own row is already theirs in full (the
     // default user publication and users.me); naming it here too would let these narrower fields
@@ -360,9 +388,10 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
 // teamPeople, one row per member, the person's own included; never which other teams they are in.
 // For whoever may see the team's people (canViewUsers), as orgUsers.
 Meteor.publish(TEAM_PEOPLE, async function teamPeople() {
-  const user = this.userId && await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { orgId: 1 } })
+  const user = await askingPerson(this.userId)
   if (!user?.orgId || !(await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.canViewUsers._id]))) return this.ready()
   const orgId = user.orgId
+  await keepTeamPeople(this, orgId)
   const row = (doc) => {
     const member = asMemberOf(doc, orgId)
     return { orgId, isOrgOwner: member?.isOrgOwner === true, isDisabled: doc.isDisabled === true || member?.membershipDisabled === true }
@@ -408,7 +437,7 @@ Meteor.publish(CONSTANTS.publications.orgUsersForGuest, async function (opts) {
 })
 
 Meteor.publish(CONSTANTS.publications.claims, async function () {
-  const user = await Meteor.userAsync()
+  const user = await askingPerson(this.userId, { isMasterUser: 1 })
   if (user) {
     if (user.isMasterUser) {
       return Claims.find({}, { disableOplog: true }) // bounded: the fixed claims catalog
@@ -420,8 +449,9 @@ Meteor.publish(CONSTANTS.publications.claims, async function () {
 })
 
 Meteor.publish(CONSTANTS.publications.permissions, async function () {
-  const user = await Meteor.userAsync()
+  const user = await askingPerson(this.userId)
   if (user?.orgId) {
+    await keepTeamOpen(this, user.orgId)
     return Permissions.find({ orgId: user.orgId }, { disableOplog: true }) // bounded: one team's grants
   }
   this.ready()
@@ -453,8 +483,9 @@ Meteor.publish(CONSTANTS.publications.transcripts, async function (opts) {
 })
 
 Meteor.publish('organizationSettings', async function () {
-  const user = await Meteor.users.findOneAsync({ _id: this.userId })
+  const user = await askingPerson(this.userId)
   if (user && user.orgId) {
+    await keepTeamOpen(this, user.orgId)
     return OrganizationSettings.find({ orgId: user.orgId }) // bounded: one team's settings
   }
   this.ready()

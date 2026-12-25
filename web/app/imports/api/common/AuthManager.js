@@ -41,6 +41,8 @@ export default class AuthManager {
   // claims: one claim or a list. The team claims always include the team 'admin' claim (a team
   // admin holds them all). The server administrator claim (uberMensch) is read on its own: asking
   // for it alone needs it alone, never the team admin claim as well (server-admin.mjs decideClaims).
+  // On the server a read that fails is an error, as in the gate, never a no: Meteor's own reads answer nothing then
+  // (server/common/known-read.js), and what is open would end on it.
   static async userHasClaim(userId, claims, mustBeInAll) {
     if (typeof userId !== 'string' || !userId) return false
     const { serverAdmin, team } = splitClaims(claims)
@@ -53,12 +55,14 @@ export default class AuthManager {
     // a team of their own says nothing about another team.
     let query = { userId }
     if (Meteor.isServer) {
-      const user = await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } })
+      const user = await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { orgId: 1 } })
       if (!user?.orgId) return decideClaims({ claims, isServerAdmin, mustBeInAll })
       if (AuthManager.teamClaimGate && !(await AuthManager.teamClaimGate(userId, user.orgId))) return decideClaims({ claims, isServerAdmin, mustBeInAll })
       query = { userId, orgId: user.orgId }
     }
-    const permissions = await Permissions.find(query).fetchAsync()
+    const permissions = Meteor.isServer
+      ? await Permissions.rawCollection().find(query, { projection: { claimId: 1 } }).toArray()
+      : await Permissions.find(query).fetchAsync()
     return decideClaims({ claims, isServerAdmin, teamClaimIds: permissions.map((p) => p.claimId), mustBeInAll })
   }
 }

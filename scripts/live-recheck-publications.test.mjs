@@ -239,6 +239,11 @@ test('a creative slate\'s boards leave the page of someone its project no longer
   await db.slates.updateOne({ _id: 'S' }, { $inc: { sharingRevision: 1 } })
   await meteor.observed()
   assert.deepEqual(await open.now(), [])
+  // given back: marked the same way, and there again at once
+  await db.projectAccess.insertOne({ _id: 'grant', projectId: 'drive', kind: 'user', userId: 'ana', role: 'editor', orgId: null })
+  await db.slates.updateOne({ _id: 'S' }, { $inc: { sharingRevision: 1 } })
+  await meteor.observed()
+  assert.ok((await open.now()).length > 0)
 })
 
 // A tracker runs again when its subscription ends only if it read ready(): that is what asks again, for what is left. What an

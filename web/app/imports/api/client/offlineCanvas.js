@@ -526,6 +526,8 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     }
     return (await Promise.all(keeps)).every(Boolean)
   }
+  // the one write of what they wrote until their right to edit ended (closeWriting), also when their session ends meanwhile
+  let keeping = null
   const later = (ms) => { clearTimeout(timer); if (!stopped) timer = setTimeout(attempt, ms) } // eslint-disable-line no-use-before-define
   // look(), asked again when no answer comes; undefined when none came at all
   const looked = async (over) => {
@@ -565,6 +567,9 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   const lost = (now) => { away = away || now === null || Boolean(now?.inTrash); onLost(now) }
   async function closeWriting(role) {
     clearTimeout(timer)
+    // (their session may end before all this is over)
+    const userId = whose(place)
+    keeping = null
     const slate = getSlate()
     const extra = closeNote(slate)
     theirOwn(extra)
@@ -584,16 +589,17 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     // a save already on its way may still be taken
     await waitFor(() => !savesWaiting(), 3000)
     if (stopped || !ended) return
-    const userId = whose(place)
     const open = slate && !takenDown(slate)
     const now = open ? ownNow(slate, exportForSave(slate)) : null
     mine = now && changesContent(now) ? [now] : []
     const wrote = withCards(now, mine)
     let kept = false
     if (userId && wrote.length && !ownerLeft(place)) {
-      kept = await keepOwn(userId, slate, now, cards)
+      keeping ??= keepOwn(userId, slate, now, cards)
+      kept = await keeping
     }
-    if (userId) await quietly(deviceSlates.refuse(key, userId, 'no right to edit'))
+    // (with the session over, the server's answer was about nobody: what is kept is tried when they sign in again)
+    if (userId && whose(place) === userId) await quietly(deviceSlates.refuse(key, userId, 'no right to edit'))
     Object.assign(place, { owes: false })
     unkept(place, false)
     if (stopped || !ended) return
@@ -873,11 +879,16 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
     const userId = person && place.member && place.owner && person !== place.owner ? place.owner : person
     person = null
     const slate = getSlate()
-    if (!userId || stopped || ended || signingOut() || leftHere(userId) || ownerLeft(place) || !slate?.saveBase || !mayWrite()) return
-    const extra = closeNote(slate)
+    // (their right to edit is just ending, and they were not told yet: the note is closed, and its words are still to be kept)
+    const closes = ended && !toldEnded && Boolean(closing) && !takenDown(slate)
+    if (!userId || stopped || signingOut() || leftHere(userId) || ownerLeft(place) || !slate?.saveBase || !(closes || (!ended && mayWrite()))) return
+    if (closes && keeping) { await keeping; return }
+    const extra = closes ? cards : closeNote(slate)
     theirOwn(extra)
     const own = ownOnly({ slate: exportForSave(slate), saveBase: slate.saveBase, at: Date.now() }, editsOf(key).state)
-    await keepOwn(userId, slate, own, extra)
+    const write = keepOwn(userId, slate, own, extra)
+    if (closes) keeping = write
+    await write
   }
   function sessionEnded() {
     if (!ending) ending = keepLastWords()

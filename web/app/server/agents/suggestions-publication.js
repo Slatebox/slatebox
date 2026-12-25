@@ -7,6 +7,7 @@
 import { Meteor } from 'meteor/meteor'
 import { AgentSuggestions } from '../../imports/api/common/models'
 import { editDirectlyEnabled } from '../../imports/api/common/agent-settings.mjs'
+import { followReading } from '../link-protection/live-recheck-meteor'
 import { followSlate } from '../link-protection/slate-marks-meteor'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { followReader } from '../common/outside-names-meteor'
@@ -45,7 +46,7 @@ Meteor.publish('agentSuggestions.forSlate', async function (shareId) {
   const first = await read(shareId, userId)
   if (!first) return this.ready()
   const shown = new Map()
-  let stopped = false, running = false, again = false, unread = null
+  let stopped = false, running = false, again = false, unread = null, reads = true
   const handles = []
   this.onStop(() => { stopped = true; handles.forEach((handle) => handle.stop()) })
   const send = (rows) => {
@@ -67,6 +68,7 @@ Meteor.publish('agentSuggestions.forSlate', async function (shareId) {
         again = false
         const result = await read(shareId, userId)
         unread = null
+        reads = Boolean(result)
         if (stopped) return
         // Access gone (unshared, made private): nothing more, and no ghost left on screen.
         send(result ? result.rows : [])
@@ -76,7 +78,9 @@ Meteor.publish('agentSuggestions.forSlate', async function (shareId) {
       console.error('[suggestions] publication', error?.message)
     } finally { running = false }
   }
-  const refreshed = async () => { await refresh(); if (unread) throw unread }
+  const refreshed = async () => { await refresh(); if (unread) throw unread; if (reads) reading.again() }
+  // a link's end date, and a link its recipe opened, mark nothing on the slate when they end
+  const reading = followReading(this, { _id: first.slateId }, refresh)
   send(first.rows)
   // out of the team, or in: the names are read again
   await followReader(this, { _id: first.slateId }, null, refresh)
@@ -91,9 +95,10 @@ Meteor.publish('agentSuggestions.forSlate', async function (shareId) {
     handles.push(handle)
   }
   // its sharing changed, or someone left the team: read again, as whoever they are now
-  const slate = await followSlate({ _id: first.slateId, sharingRevision: first.sharingRevision }, ['userId', 'orgId', 'projectId', 'sharingRevision', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic'], refreshed, { userId })
+  const slate = await followSlate({ _id: first.slateId, sharingRevision: first.sharingRevision }, ['userId', 'orgId', 'projectId', 'sharingRevision', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic'], refreshed, { userId, every: () => reads && !reading.open() })
   if (stopped) { slate.stop(); return undefined }
   handles.push(slate)
+  reading.again()
   refresh() // what changed while this was set up
   this.ready()
   return undefined

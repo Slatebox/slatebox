@@ -5,6 +5,8 @@ import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import { Messages, SlateSnapshots } from '../../imports/api/common/models'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
+import { onlyKnown } from '../common/known-answer.mjs'
+import { readAll } from '../common/known-read'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { forgetGrowthOf } from '../growth/meteor'
 import { removeIntegrationsOfAccount } from '../integrations/meteor'
@@ -40,7 +42,7 @@ addRemovalHooks({ accountRemoved: forgetGrowthOf })
 
 // the guests this person was before they signed in (methods/guest-handover.js), with everything still kept for them
 export const removeGuestsOf = createGuestRemoval({
-  guestsOf: (userId) => Meteor.users.find({ handedOverTo: userId, isAnonymous: true }, { fields: { _id: 1, createdAt: 1, pro: 1, checkoutClaim: 1 } }).fetchAsync(),
+  guestsOf: (userId) => onlyKnown(() => readAll(Meteor.users, { handedOverTo: userId, isAnonymous: true }, { _id: 1, createdAt: 1, pro: 1, checkoutClaim: 1 })), // not read is not none
   steps: {
     integrations: ({ _id }) => removeIntegrationsOfAccount(_id),
     slateFiles: ({ _id }) => releaseUploadsOfSlates({ userId: _id }),

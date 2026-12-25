@@ -325,12 +325,12 @@ test('who someone is, read twice: the answer that comes back late does not take 
   const told = []
   const one = { userId: 'ben', stops: [], stop() {}, onStop: (fn) => one.stops.push(fn) }
   await followViewer(one, { _id: 'S' }, (viewer) => told.push(viewer.orgId))
-  const { findOneAsync } = Meteor.users
+  const { findOne } = db.users // (the driver's read: common/known-read.js)
   const reads = []
-  Meteor.users.findOneAsync = async (...args) => {
-    const was = await findOneAsync.apply(Meteor.users, args)
+  db.users.findOne = async (...args) => {
+    const was = await findOne(...args)
     // the first account read for this list only
-    if (!reads.length && Object.keys(args[1].fields).join() === Object.keys(VIEWER_FIELDS).join()) await new Promise((resolve) => { reads.push(resolve) })
+    if (!reads.length && Object.keys(args[1]?.projection ?? {}).join() === Object.keys(VIEWER_FIELDS).join()) await new Promise((resolve) => { reads.push(resolve) })
     return was
   }
   await db.slates.updateOne({ _id: 'S' }, { $inc: { sharingRevision: 1 } })
@@ -343,6 +343,6 @@ test('who someone is, read twice: the answer that comes back late does not take 
   reads[0]()
   await wait(50)
   assert.equal(told.length, count)
-  Meteor.users.findOneAsync = findOneAsync
+  db.users.findOne = findOne
   one.stops.forEach((fn) => fn())
 })

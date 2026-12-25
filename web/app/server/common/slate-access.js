@@ -2,6 +2,7 @@
 // (slate-role.mjs, native-slate-save.mjs). Every method and publication that takes a slate id
 // from a caller asks here before it reads or writes anything of that slate.
 import { Meteor } from 'meteor/meteor'
+import { readAll, readOne } from './known-read'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { GuestViews, SlateAccess, Slates } from '../../imports/api/common/models'
@@ -22,8 +23,8 @@ export const slateAdmin = (user, slate) => slateAdminOf(user, slate, isTeamAdmin
 export const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 
 export async function findSlate({ slateId, shareId }) {
-  if (isId(slateId)) return Slates.findOneAsync({ _id: slateId }, { fields: slateFields })
-  if (isId(shareId)) return Slates.findOneAsync({ shareId }, { fields: slateFields })
+  if (isId(slateId)) return readOne(Slates, { _id: slateId }, slateFields)
+  if (isId(shareId)) return readOne(Slates, { shareId }, slateFields)
   return null
 }
 
@@ -31,7 +32,7 @@ export async function findSlate({ slateId, shareId }) {
 // are never refused at one door and admitted at another.
 async function withProjectId(slate) {
   if (Object.hasOwn(slate, 'projectId') || !isId(slate._id)) return slate
-  const stored = await Slates.findOneAsync({ _id: slate._id }, { fields: { projectId: 1 } })
+  const stored = await readOne(Slates, { _id: slate._id }, { projectId: 1 })
   return { ...slate, projectId: stored?.projectId ?? null }
 }
 // publicView: whether a slate its recipe opens to anyone with the link counts (canReadSlate's architectureLink).
@@ -44,7 +45,7 @@ const projectRoleFor = async (slate, user, { publicView = false, projectKey = nu
 
 async function viewer(userId) {
   if (!isId(userId)) return null
-  return Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1, isAnonymous: 1 } })
+  return readOne(Meteor.users, { _id: userId }, { ...PERSON_FIELDS, isMasterUser: 1, isAnonymous: 1 })
 }
 
 // A slate is readable by its owner, by anyone when it is public or unlisted (the slate's own id
@@ -54,7 +55,7 @@ async function viewer(userId) {
 const grantFields = { ...GRANT_FIELDS, guard: 1 }
 // On a public slate, the person's own name too (methods/slate-role.mjs ownNameQuery).
 const grantsFor = async (slate, user) => {
-  const read = (query) => SlateAccess.find(query, { fields: grantFields }).fetchAsync()
+  const read = (query) => readAll(SlateAccess, query, grantFields)
   const own = ownNameQuery(slate, user)
   return openGuardedRows([...await read({ slateId: slate._id, type: slateVisibility(slate) }), ...ownName(own, own ? await read(own) : [])],
     { user, isUnlocked: isLinkUnlocked })
@@ -71,7 +72,7 @@ export async function canReadSlate(userId, given, { architectureLink = false, pr
   if (slate.options?.isPublic) return true
   const user = await viewer(userId)
   if (slate.options?.isUnlisted) {
-    const links = await SlateAccess.find({ slateId: slate._id, type: 'unlisted', userId: null }, { fields: { _id: 1, guard: 1 } }).fetchAsync()
+    const links = await readAll(SlateAccess, { slateId: slate._id, type: 'unlisted', userId: null }, { _id: 1, guard: 1 })
     if (!links.some(isGuarded)) return true
   // Someone with no account reads a private slate only through its project: a slate its recipe opens to
   // anyone with the link (projects/project-access.mjs slateProjectRole, Living architecture), or with a project link's key.

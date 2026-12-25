@@ -102,7 +102,7 @@ for (const [name, own, shown] of [['agentSuggestions.forSlate', 'agentSuggestion
 }
 
 for (const name of ['agentSuggestions.forSlate', 'agentPresence.forSlate', 'creativeSlates.state']) {
-  test(`${name}: a slate that moves out of its reader's project, and nothing else about it changed: over at once`, async () => {
+  test(`${name}: a slate that moves out of its reader's project, and nothing else about it changed: over at once, and back with it`, async () => {
     const drive = (_id) => ({ _id, rootId: _id, parentId: null, ownerId: 'owner', orgId: 'team1', name: _id, sharingRevision: 0 })
     await db.projects.insertMany([drive('D'), drive('E')])
     await db.projectAccess.insertOne({ _id: 'pg', projectId: 'D', kind: 'user', userId: 'ben', role: 'editor', orgId: null })
@@ -116,6 +116,9 @@ for (const name of ['agentSuggestions.forSlate', 'agentPresence.forSlate', 'crea
     await db.slates.updateOne({ _id: 'slate-s' }, { $set: { projectId: 'E' } })
     await meteor.observed()
     assert.deepEqual(rows(), [])
+    await db.slates.updateOne({ _id: 'slate-s' }, { $set: { projectId: 'D' } })
+    await meteor.observed()
+    assert.ok(rows().length > 0, 'and there again as soon as it is back')
     one.stop()
   })
 }

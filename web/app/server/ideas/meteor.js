@@ -10,6 +10,7 @@ import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { canCommentSlate } from '../common/slate-access'
+import { followReading } from '../link-protection/live-recheck-meteor'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { createIdeas } from './core.mjs'
 import { createIdeasFeed } from './feed.mjs'
@@ -65,6 +66,8 @@ Meteor.publish('ideas.forSlate', async function (shareId) {
   let handle = null
   this.onStop(() => { feed.stop(); handle?.stop() })
   if (!(await feed.start())) return this.ready()
+  // (one who may read it again is found by the feed's own question, once a minute)
+  followReading(this, { _id: feed.slateId }, feed.recheck, { inPage: true }).again()
   handle = await SlateIdeas.find({ _id: feed.slateId }, { fields: { rev: 1 } }).observeChangesAsync({ added: feed.changed, changed: feed.changed, removed: feed.changed })
   this.ready()
   return undefined

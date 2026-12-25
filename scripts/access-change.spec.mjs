@@ -241,6 +241,24 @@ test('access given back: editing returns with no reload, and the kept words are 
   await both.close()
 })
 
+for (const down of ['viewer', 'commenter']) test(`the note that was selected is selected again, with its plugs, once editing is back: ${down} meanwhile`, async ({ browser }) => {
+  const both = await pair(browser)
+  const { ben, set } = both
+  const selected = () => ben.page.evaluate(() => {
+    const [note, ...more] = window.slate.v2.getSelectedNodes()
+    return { id: note?.options.id ?? null, more: more.length, plugs: note?.isConnectionHandlesEnabled() ?? false }
+  })
+  const { x, y, width, height } = await ben.page.getByText('Shared, by Ben', { exact: true }).first().boundingBox()
+  await ben.page.mouse.click(x + width / 2, y + height / 2)
+  await expect.poll(selected).toEqual({ id: 'both', more: 0, plugs: true })
+  await set(down)
+  await expect.poll(selected, { timeout: SOON }).toEqual({ id: null, more: 0, plugs: false })
+  await set('editor')
+  await expect.poll(() => mayEdit(ben.page), { timeout: 20000 }).toBe(true)
+  await expect.poll(selected, { timeout: 10000 }).toEqual({ id: 'both', more: 0, plugs: true })
+  await both.close()
+})
+
 // A slate can be changed as soon as it is drawn, and its live room is there a moment later. What the page asks before it
 // opens the room is held here until the note is added, as a slow connection does. The room holds a whole slate each time:
 // from access given back, from an undo, and from an undo followed by another change, whose save no longer names that undo.

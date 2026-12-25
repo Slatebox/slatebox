@@ -3,6 +3,7 @@ import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../api/common/constants'
+import { keptFeed } from './common/kept-feed-meteor'
 import { heldTeam, teamWatch } from './common/team-reload'
 import { TEAM_PEOPLE } from '../api/common/team-people.mjs'
 
@@ -31,12 +32,13 @@ export default function InitSubscriptions({ children }) {
   const teamId = team.current?.orgId ?? null
   useTracker(() => {
     if (teamId) {
-      Meteor.subscribe(CONSTANTS.publications.organizations)
-      Meteor.subscribe(CONSTANTS.publications.orgUsers)
+      // each is asked for again when the server ends it or could not answer
+      keptFeed(CONSTANTS.publications.organizations)
+      keptFeed(CONSTANTS.publications.orgUsers)
       // owner and turned off, as the team sees each member (a person may be in several teams)
-      Meteor.subscribe(TEAM_PEOPLE)
-      Meteor.subscribe(CONSTANTS.publications.permissions)
-      Meteor.subscribe(CONSTANTS.publications.claims)
+      keptFeed(TEAM_PEOPLE)
+      keptFeed(CONSTANTS.publications.permissions)
+      keptFeed(CONSTANTS.publications.claims)
     }
   }, [teamId])
 

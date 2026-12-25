@@ -50,6 +50,7 @@ import { EDUCATION_METHODS } from '../../../api/education/methods.mjs'
 import { educationActive } from '../../../api/education/entitlement.mjs'
 import { MORE_WAYS_WORDS, classroomPlacement } from '../../../api/education/classroom-scope.mjs'
 import ClassroomPostButton from '../../classroom/ClassroomPostButton'
+import { keptFeed } from '../../common/kept-feed-meteor'
 import usePhoneView from '../../common/usePhoneView'
 import { SEND_LABEL, canSendLink, sendLink } from '../../../api/client/send-link.mjs'
 import { COPY_LINK_WORDS, COPY_SOURCE, copiedWords } from '../../../api/common/copy-link.mjs'
@@ -209,7 +210,7 @@ export default function SlateSharing({ slate }) {
   const memberPermissions = useTracker(() => {
     const orgId = Meteor.user()?.orgId
     if (!orgId) return { ready: true, admins: new Set(), canInvite: false }
-    const ready = Meteor.subscribe(CONSTANTS.publications.permissions).ready()
+    const ready = keptFeed(CONSTANTS.publications.permissions)
     const { admin, canAddUsers } = CONSTANTS.claims
     const claims = Permissions.find({ orgId, claimId: { $in: [admin._id, canAddUsers._id] } }).fetch()
     return {

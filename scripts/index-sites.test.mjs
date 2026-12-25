@@ -133,7 +133,7 @@ test('the check is not vacuous: it reads the files that make indexes', () => {
 test('an unlisted slate page reads slateAccess by an index on slateId (declared, made once per build)', () => {
   // the server page of /canvas/<id> (first-load/link-only-slate.mjs, by the canvas's rule) and canReadSlate
   for (const [file, query] of [['web/app/server/common/slate-open-role.mjs', /listGrants\(\{ slateId: [\w.]+, type: slateVisibility\(slate\) \}\)/],
-    ['web/app/server/common/slate-access.js', /SlateAccess\.find\(\{ slateId: [\w.]+, type: 'unlisted', userId: null \}/]]) {
+    ['web/app/server/common/slate-access.js', /readAll\(SlateAccess, \{ slateId: [\w.]+, type: 'unlisted', userId: null \}/]]) {
     assert.match(readFileSync(join(root, file), 'utf8'), query, `${file} still looks unlisted links up by slate`)
   }
   const specs = ALL_INDEXES.map(toSpec).filter((spec) => spec.collection === 'slateAccess' && Object.keys(spec.key)[0] === 'slateId')

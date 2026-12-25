@@ -1,7 +1,7 @@
 // One screen's live view of a slate's private round (the ideas.forSlate publication): this viewer's
 // own ideas and the turnout, made by ideasView for this viewer only, so nobody's words reach another
 // screen. Kept cheap: who the viewer is on the slate is worked out when the screen subscribes and
-// again every recheckMs (access taken away shows within that), and a burst of changes is one read.
+// again every recheckMs, or as soon as it is heard that they may no longer read it (recheck), and a burst of changes is one read.
 // No Meteor here: server/ideas/meteor.js gives it the reads and the publication's send.
 import { ideasView } from '../../imports/api/common/private-ideas.mjs'
 

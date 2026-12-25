@@ -129,6 +129,7 @@ import { FIRST_BOARD_DELAY_MS, claimFirstBoard, firstBoardDue, firstBoardPath } 
 import MoveAnywayDialog from '../components/workshop/MoveAnywayDialog'
 import SlateTrail, { SlateLinkSheet, useSlateTrail, pulseNote, reducedMotion } from '../components/SlateTrail'
 import { focusNote, noteFromSearch, threadOfNote } from '../common/note-focus.mjs'
+import { keptSelection } from '../common/kept-selection.mjs'
 import useLearnMode from '../components/learn/useLearnMode'
 // The course bar and a knowledge check's strip load when a slate is opened from a course or a check is taken, not with
 // every canvas (first load, 2026-12-06): most slates are neither.
@@ -1852,6 +1853,8 @@ export default function Canvas() {
   // While the server cannot be reached, what this page holds is kept on this device (offlineCanvas.js).
   useEffect(() => (asEmbed ? undefined : keepWhileOffline(id, () => (checkCopy.current ? null : slate.current))), [id])
   // What did not reach the server is saved as soon as it can be, for as long as the page is open.
+  // what they had selected comes back with their right to edit (onBack)
+  const selection = React.useRef(keptSelection())
   const noticeWays = { show: setGlobalMessage, open: (shareId) => history(`/canvas/${shareId}`) }
   useEffect(() => (asEmbed ? undefined : saveUnsaved(id, {
     getSlate: () => slate.current,
@@ -1892,6 +1895,7 @@ export default function Canvas() {
       const comments = now?.accessLevel === CONSTANTS.slateAccessPermissions.comment.id
       Object.assign(accessLevel.current, { isEditable: false, isCommentOnly: comments, isReadOnly: !comments })
       grantedReadOnly.current = !comments
+      selection.current.take(slate.current?.v2)
       slate.current?.v2?.clearSelection?.()
       setNativeBoard((board) => board && { ...board, canConverse: false })
     },
@@ -1901,6 +1905,7 @@ export default function Canvas() {
     // the slate as the server holds it, drawn over what the page has: the view stays where it is, undo starts from it
     redraw: async (stored) => {
       const engine = slate.current.v2 ?? slate.current
+      selection.current.take(engine)
       await engine.loadJSON(JSON.stringify(stored), false, true)
       mirrorLoadedOptions(slate.current, engine)
     },
@@ -1909,6 +1914,7 @@ export default function Canvas() {
       if (checkCopy.current) { setCopyMayEdit(true); return }
       Object.assign(accessLevel.current, { isEditable: true, isCommentOnly: false, isReadOnly: false })
       grantedReadOnly.current = false
+      selection.current.back(slate.current?.v2)
       if (first && slate.current?.options?.ai) setAIContext({ ...slate.current.options.ai })
       const stored = now?.slateBase
       const nativeConversationRevision = stored?.nativeConversationRevision ?? 0

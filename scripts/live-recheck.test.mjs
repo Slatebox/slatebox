@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import './meteor-stubs.mjs' // so that meteor-mutations.test.mjs can load the file under test with a part taken out
 
-const { ANSWER_MS, ASK_AGAIN_MS, createLiveRecheck, HOLD_MS, LATER_MS, MARK_REST_MS, PASS_AGAIN_MS, RECHECK_MAX_DELAY_MS, SOON_MS, UNANSWERED_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
+const { ANSWER_MS, ASK_AGAIN_MS, AT_MOST, createLiveRecheck, HOLD_MS, LATER_MS, MARK_REST_MS, MOST_MS, PASS_AGAIN_MS, RECHECK_MAX_DELAY_MS, SOON_MS, UNANSWERED_MS } = await import('../web/app/server/link-protection/live-recheck.mjs')
 
 const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((resolve) => { setImmediate(resolve) }) }
 
@@ -487,6 +487,87 @@ test('as many questions as are asked at a time get no answer: the next in line i
   assert.deepEqual([opened.filter((one) => one.ended).length, w.size()], [0, { seats: 20, watches: 25, waiting: 0, working: 0 }])
 })
 
+/** Many people, each with something open; how long a question takes is w.takes(userId) ms (0: at once). */
+async function crowd(count) {
+  const w = world()
+  const people = Array.from({ length: count }, (_, i) => `p${i}`)
+  let now = 0
+  w.takes = () => 0
+  w.most = 0
+  w.asking = async (userId) => {
+    now += 1
+    w.most = Math.max(w.most, now)
+    const ms = w.takes(userId)
+    if (ms) await new Promise((resolve) => { w.timer(resolve, ms) })
+    now -= 1
+  }
+  w.all = people.map((id) => { w.may.add(id); return w.keep(id) })
+  await w.pass(100)
+  w.most = 0
+  w.ended = () => w.all.filter((one) => one.ended).length
+  w.ask = () => { for (const one of w.all) one.check() }
+  return w
+}
+
+test('while answers are quick, eight are asked at a time; while they are slow more are, up to a ceiling', async () => {
+  const w = await crowd(100)
+  w.takes = () => HOLD_MS / 2
+  w.ask()
+  await w.pass(5000)
+  assert.equal(w.most, 8)
+  w.takes = () => 5000
+  w.ask()
+  await w.pass(HOLD_MS * 2 + 10)
+  assert.equal(w.most, AT_MOST, 'three times as many soon')
+  await w.pass(30000)
+  assert.equal(w.most, AT_MOST, 'and never more')
+  assert.deepEqual([w.ended(), w.size().waiting, w.size().working], [0, 0, 0], 'and everyone had an answer')
+})
+
+test('the time in line is not time without an answer: whoever is asked again, behind many others, stays', async () => {
+  const w = await crowd(AT_MOST * 3)
+  let first = true
+  w.takes = (userId) => { if (userId !== 'p0') return 5000; const ms = first ? ANSWER_MS * 2 : 100; first = false; return ms }
+  w.asked.length = 0
+  w.ask()
+  await w.pass(ANSWER_MS + 100)
+  assert.equal(w.asked.filter((one) => one === 'p0 reads').length, 1, 'no answer to the first question')
+  for (let i = 0; i < 5; i += 1) { for (const one of w.all.slice(1)) one.check(); await w.pass(5000) } // the others go before it again and again
+  assert.equal(w.asked.filter((one) => one === 'p0 reads').length, 1, 'more than half a minute after its question it stands in line')
+  assert.equal(w.ended(), 0)
+  await w.pass(MOST_MS - ANSWER_MS - 25000 - 200)
+  assert.deepEqual([w.asked.filter((one) => one === 'p0 reads').length, w.ended()], [2, 0], 'asked again, answered, and still open')
+})
+
+test('no longer than a minute in all, though', async () => {
+  const w = await crowd(AT_MOST * 6)
+  w.takes = (userId) => (userId === 'p0' ? ANSWER_MS * 2 : 5000)
+  w.ask()
+  for (let at = 0; at < MOST_MS - 1000; at += 1000) { for (const one of w.all.slice(1)) one.check(); await w.pass(1000) }
+  assert.equal(w.all[0].ended, 0)
+  await w.pass(1000)
+  assert.deepEqual([w.all[0].ended, w.ended()], [1, 1])
+})
+
+test('nobody at all gets an answer: who stands in line is over at half a minute too, and everyone within a minute; one answer and they wait on', async () => {
+  const w = await crowd(AT_MOST * 10)
+  w.takes = () => 1e9
+  w.ask()
+  await w.pass(UNANSWERED_MS - 100)
+  assert.equal(w.ended(), 0)
+  await w.pass(200)
+  assert.ok(w.ended() >= AT_MOST * 7, `${w.ended()} over`)
+  await w.pass(MOST_MS - UNANSWERED_MS)
+  assert.deepEqual([w.ended(), w.size().seats], [w.all.length, 0])
+
+  const x = await crowd(AT_MOST * 10)
+  let count = 0
+  x.takes = () => { count += 1; return count === AT_MOST * 2 ? 0 : 1e9 }
+  x.ask()
+  await x.pass(UNANSWERED_MS + HOLD_MS * 3)
+  assert.equal(x.ended(), AT_MOST, 'only those asked half a minute ago: someone was answered since')
+})
+
 test('a watch that opens after its time is let go, and the one asked for since is kept', async () => {
   const w = world()
   const ana = await w.open('ana')
@@ -855,4 +936,25 @@ test('some of it cannot be read: what was read counts, and only the others are a
     assert.equal(p.w.asked.length, others)
     assert.deepEqual(people.filter((_, i) => open[i].ended), ['p599'])
   }
+})
+
+test('one that opened while the same was being asked for another stays like that one when the next question gets no answer', async () => {
+  const w = world()
+  let fails = false
+  w.asking = async () => { if (fails) throw new Error('not read'); await new Promise((resolve) => { w.timer(resolve, 20) }) }
+  const first = w.keep('ana')
+  await w.pass(5)
+  const second = w.keep('ana')
+  await w.pass(100)
+  assert.deepEqual(w.asked, ['ana reads'], 'one question for both')
+  fails = true
+  w.tell('person:ana', { when: 'now' })
+  await w.pass(1000)
+  assert.deepEqual([first.ended, second.ended], [0, 0])
+  fails = false
+  await w.pass(ASK_AGAIN_MS)
+  w.may.delete('ana')
+  w.tell('person:ana', { when: 'now' })
+  await w.pass(100)
+  assert.deepEqual([first.ended, second.ended], [1, 1])
 })

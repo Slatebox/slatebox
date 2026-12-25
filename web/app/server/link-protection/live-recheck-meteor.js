@@ -8,6 +8,7 @@ import { MongoInternals } from 'meteor/mongo'
 import { Permissions, ProjectAccess, Projects, SlateAccess, Slates } from '../../imports/api/common/models'
 import { canEditSlate, canReadSlate, findSlate } from '../common/slate-access'
 import { onlyKnown } from '../common/known-answer.mjs'
+import { readAll, readOne } from '../common/known-read'
 import { projectAccess } from '../projects/access-meteor'
 import { createProjectPrints } from '../projects/project-prints.mjs'
 import { VIEWER_FIELDS } from '../common/slate-people.mjs'
@@ -98,10 +99,10 @@ const live = createLiveRecheck({
     const at = key.indexOf(':')
     return WATCHES[key.slice(0, at)](key.slice(at + 1), tell)
   },
-  readSlate: (slateId) => findSlate({ slateId }),
+  readSlate: (slateId) => onlyKnown(() => findSlate({ slateId })),
   driveIdOf: async (projectId) => (await projectAccess.driveOf(projectId))?._id ?? null,
-  teamOf: async (userId) => (await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId ?? null,
-  nextEnd: async (slateId) => nextLinkEnd(await SlateAccess.find({ slateId, userId: null }, { fields: { guard: 1, userId: 1 } }).fetchAsync()),
+  teamOf: (userId) => onlyKnown(async () => (await readOne(Meteor.users, { _id: userId }, { orgId: 1 }))?.orgId ?? null),
+  nextEnd: (slateId) => onlyKnown(async () => nextLinkEnd(await readAll(SlateAccess, { slateId, userId: null }, { guard: 1, userId: 1 }))),
   regular: regularPass,
   prints,
   // none of what the prints read
@@ -118,8 +119,8 @@ export const recheckSize = () => live.size()
  * after everything the answer rests on was watched: what changed while it was opened is not missed. A read that fails in ask
  * is a failure to it, never a no (common/known-answer.mjs). → { leave() }
  */
-export async function keepWhile(sub, { slateId, projectId, projectIds, name, ask, want, whole, end = () => sub.stop() }) {
-  const kept = live.keep({ slateId, projectId, projectIds, userId: sub.userId || null, name, ask: (...given) => onlyKnown(() => ask(...given)), want, whole, end })
+export async function keepWhile(sub, { slateId, projectId, teamId, projectIds, name, ask, want, whole, end = () => sub.stop() }) {
+  const kept = live.keep({ slateId, projectId, teamId, projectIds, userId: sub.userId || null, name, ask: (...given) => onlyKnown(() => ask(...given)), want, whole, end })
   sub.onStop(kept.leave)
   await kept.ready
   return kept
@@ -183,6 +184,25 @@ export async function keepSlateReadable(sub, slate, { architectureLink = false, 
 }
 
 /**
+ * For a feed that reads its rows anew at each change and sends none to whoever may not read the slate: changed() when its
+ * person's reading ends, also by what marks nothing (a link's end date, a link its recipe opened). It rests after that,
+ * until again(). how: { projectKey, inPage } as the feed itself asks. → { again(), open(): whether it watches now }
+ */
+export function followReading(sub, slate, changed, how = {}) {
+  let open = false
+  let over = false
+  sub.onStop(() => { over = true })
+  return {
+    open: () => open,
+    async again() {
+      if (open || over) return
+      open = true
+      await keepSlateReadable(sub, slate, { architectureLink: true, ...how, end() { open = false; if (!over) changed() } })
+    },
+  }
+}
+
+/**
  * For what an editor is sent and a reader is not: sub stops when canEdit, as it was when it opened, is no longer so.
  * projectKey, inPage: how the person came (keepSlateReadable).
  */
@@ -214,6 +234,22 @@ export async function keepProjectOpen(sub, projectId, roleFor) {
 }
 
 /**
+ * Keeps what a whole team is sent (its people, claims, settings) open while orgId is the team its person is in, and, with
+ * right, while they have it there too: right(userId) => the publication's own question, called name.
+ */
+export async function keepTeamOpen(sub, orgId, { name = 'is in', right = null } = {}) {
+  const { userId } = sub
+  await keepWhile(sub, {
+    teamId: orgId,
+    name,
+    async ask() {
+      const person = await readOne(Meteor.users, { _id: userId }, { orgId: 1 })
+      return person?.orgId === orgId && (!right || Boolean(await right(userId)))
+    },
+  })
+}
+
+/**
  * Keeps a list of projects open while its person may see every one of them. driveIds: the projects in it (a list with others
  * is another question). mayStill(): the publication's own question.
  */
@@ -236,7 +272,7 @@ export async function followViewer(sub, slate, tell) {
     slateId: slate._id, name, whole: true,
     async ask() {
       const mine = asked += 1
-      const viewer = await Meteor.users.findOneAsync({ _id: userId }, { fields: VIEWER_FIELDS }) ?? null
+      const viewer = await readOne(Meteor.users, { _id: userId }, VIEWER_FIELDS) ?? null
       // one read that comes back after a later one says how it was, not how it is
       if (mine === asked) tell(viewer)
       return true

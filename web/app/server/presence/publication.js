@@ -7,6 +7,7 @@ import { createPresenceReader } from './agentPresence.mjs'
 import { inSlateTeam, VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { followReader } from '../common/outside-names-meteor'
 import { suggestions } from '../agents/suggestions-meteor'
+import { followReading } from '../link-protection/live-recheck-meteor'
 import { followSlate } from '../link-protection/slate-marks-meteor'
 
 const read = createPresenceReader({
@@ -28,7 +29,7 @@ Meteor.publish('agentPresence.forSlate', async function (shareId) {
   const first = await read(shareId, userId)
   if (!first) return this.ready()
   const shown = new Map() // record id -> what was sent, as JSON
-  let stopped = false, running = false, again = false, timer = null, unread = null
+  let stopped = false, running = false, again = false, timer = null, unread = null, reads = true
   const handles = []
   this.onStop(() => { stopped = true; clearTimeout(timer); handles.forEach((handle) => handle.stop()) })
   let clockSent = false
@@ -62,6 +63,7 @@ Meteor.publish('agentPresence.forSlate', async function (shareId) {
         again = false
         const result = await read(shareId, userId)
         unread = null
+        reads = Boolean(result)
         if (stopped) return
         // Access gone (unshared, made private): nothing more, and nothing left on screen.
         send(result ? result.records : [])
@@ -71,7 +73,9 @@ Meteor.publish('agentPresence.forSlate', async function (shareId) {
       console.error('[presence] publication', error?.message)
     } finally { running = false }
   }
-  const refreshed = async () => { await refresh(); if (unread) throw unread }
+  const refreshed = async () => { await refresh(); if (unread) throw unread; if (reads) reading.again() }
+  // a link's end date, and a link its recipe opened, mark nothing on the slate when they end
+  const reading = followReading(this, { _id: first.slateId }, refresh)
   send(first.records)
   // out of the team, or in: the names are read again
   await followReader(this, { _id: first.slateId }, null, refresh)
@@ -85,9 +89,10 @@ Meteor.publish('agentPresence.forSlate', async function (shareId) {
     if (stopped) { handle.stop(); return undefined }
     handles.push(handle)
   }
-  const slate = await followSlate({ _id: first.slateId, sharingRevision: first.sharingRevision }, ['userId', 'orgId', 'projectId', 'sharingRevision', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic'], refreshed, { userId })
+  const slate = await followSlate({ _id: first.slateId, sharingRevision: first.sharingRevision }, ['userId', 'orgId', 'projectId', 'sharingRevision', 'options.isPrivate', 'options.isUnlisted', 'options.isPublic'], refreshed, { userId, every: () => reads && !reading.open() })
   if (stopped) { slate.stop(); return undefined }
   handles.push(slate)
+  reading.again()
   refresh() // what changed while this was set up
   this.ready()
   return undefined
