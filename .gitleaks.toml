@@ -92,3 +92,24 @@ condition = "AND"
 paths = ['''(^|/)self-host/rootfs/opt/slatebox/library-snapshot/packages/builtin-infographic-[a-z0-9-]+\.slatebox\.json$''']
 regexTarget = "secret"
 regexes = ['''^ig-[0-9a-z]+-[a-z0-9-]+--[a-z]+-\d+$''']
+
+[[allowlists]]
+description = "Not a secret: the SHA-256 of the text of one of Meteor's own accounts functions (newToken), kept so a changed Meteor is noticed (web/app/server/common/session-wipe.mjs)."
+condition = "AND"
+paths = ['''(^|/)web/app/server/common/session-wipe\.mjs$''']
+regexTarget = "secret"
+regexes = ['''^c404a818bf1e0b3203da69fed7b732ab84e19b89319a2051780524d82628a73a$''']
+
+[[allowlists]]
+description = "Test fixtures: a made-up password and a made-up token that the key boxes must refuse, in the key doors test; they reach no service."
+condition = "AND"
+paths = ['''(^|/)scripts/vendor-key-doors\.test\.mjs$''']
+regexTarget = "secret"
+regexes = ['''^Correct-Horse-Battery-Staple-2026$''', '''^Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4zAb3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z$''']
+
+[[allowlists]]
+description = "Test fixtures: made-up passwords and a made-up model key in the own-key save test, which checks that a person's own sign-in is refused as a key; they reach no service."
+condition = "AND"
+paths = ['''(^|/)scripts/own-key-save\.test\.mjs$''']
+regexTarget = "secret"
+regexes = ['''^Correct-Horse-Battery-Staple-2026$''', '''^Summer-2026-in-Lisbon$''', '''^sk-proj-Zk3_9f-Qp7LmT2xVb8Ns$''']
