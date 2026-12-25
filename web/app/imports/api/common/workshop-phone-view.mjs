@@ -42,6 +42,16 @@ export function phoneBoardFrame(boxAt, viewWidth, pad = PHONE_VIEW.pad) {
 }
 
 /**
+ * Whether a phone's board is fitted again because its canvas is taller than it was (Ask Slatebox or the keyboard closed
+ * under it). The engine keeps the zoom and the MIDDLE of the view when the canvas changes height, and a board is fitted
+ * from the top: fitted on the 240 px over an open conversation, it hung 265 px too low, its last cards off the screen,
+ * once the conversation closed (2026-12-24). `width`: the canvas's; `from`, `to`: its height before and now; `kept`: the
+ * view is still as the board was last fitted (it was only covered meanwhile); `held`: someone else has the view, the
+ * person (they panned or zoomed) or a proposal or draft on show.
+ */
+export const fitsTaller = ({ width, from, to, kept = false, held = false }) => isPhoneView(width) && to > from && !kept && !held
+
+/**
  * Where a region lands on a canvas `view` ({ w, h }, CSS pixels) shown the way slateboxjs PanZoom.fitWidth shows it:
  * as wide as the canvas allows with `padding` each side (world units), never past `maxZoom`, centered across; centered
  * down too when it all fits, else from its top less `padding`. Returns the scale and the world point at the canvas's

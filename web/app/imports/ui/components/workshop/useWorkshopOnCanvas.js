@@ -11,6 +11,7 @@ import { boardDrawn, hiddenSettled, hideInFiles, seenAgain, unseenAgain } from '
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { workshopStyle, lanesPerRow } from '../../../api/common/workshop-look.mjs'
 import { PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
+import { fitsTaller } from '../../../api/common/workshop-phone-view.mjs'
 import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
 import { shapeNotice as shapeSentence, withShapeNotice } from '../../../api/common/shape-notice.mjs'
 import { boardOff, boardsCounterRecordId, listedWithout } from '../../../api/common/slate-boards.mjs'
@@ -761,9 +762,18 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     }
     // A change of width under a preview: the board is still to be fitted to it.
     let owed = false
+    let tall = element?.clientHeight || 0
     const observer = typeof ResizeObserver === 'function' && element ? new ResizeObserver(() => {
       const next = measure()
-      if (live.current !== board || next === width) return
+      const was = tall
+      tall = element.clientHeight
+      if (live.current !== board) return
+      if (next === width) {
+        // The same width and more height, on a phone: the conversation closed under the board (fitsTaller).
+        const held = viewIsTheirs || Boolean(shown.current || element.querySelector('[data-workshop-draft]'))
+        if (fitsTaller({ width: next, from: was, to: tall, kept: framed() === fitted, held })) fitSoon()
+        return
+      }
       const phone = next < 600 || width < 600
       width = next
       // A business board takes its phone or laptop arrangement; lanes wrap per row.
