@@ -23,7 +23,8 @@ test('the image identifies what it was built from', async () => {
   const config = JSON.parse(await ok(['image', 'inspect', IMAGE]))[0]
   const labels = config.Config.Labels
   for (const label of ['org.opencontainers.image.revision', 'com.slatebox.engine.revision', 'com.slatebox.relay.revision']) {
-    assert.match(labels[label] || '', /^[0-9a-f]{12}(-dirty)?$/, `${label} names a source revision`)
+    // 12 characters from a build on a machine of ours, the whole commit from the release workflow.
+    assert.match(labels[label] || '', /^([0-9a-f]{12}(-dirty)?|[0-9a-f]{40})$/, `${label} names a source revision`)
   }
   const identity = JSON.parse((await inside('cat /opt/slatebox/identity.json')).stdout)
   // The version label is Slatebox's own, not the base image's: the release it was built as, or

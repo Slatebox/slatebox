@@ -44,8 +44,10 @@ test('first start: one command, one port, healthy when a slate can be opened', a
   const seconds = await healthy(box.id)
   console.log(`first start was healthy after ${seconds.toFixed(0)}s`)
 
+  // Docker's health check and the server's own look at itself are two clocks: the line may come a moment after "healthy".
+  const isReady = new RegExp(`\\[slatebox\\] Ready\\. Open ${box.url}`)
+  await waitFor(async () => isReady.test(await logs(box.id)), { timeout: 30, what: 'the line "Ready. Open <address>"' })
   const log = await logs(box.id)
-  assert.match(log, new RegExp(`\\[slatebox\\] Ready\\. Open ${box.url}`))
   assert.match(log, /Secrets: +created for this new installation/)
 
   // MongoDB runs with room for a file per collection and index: its soft open-files limit is raised

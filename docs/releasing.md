@@ -163,7 +163,10 @@ app release.
   smoke-tests each architecture, pushes by digest, joins one index (exactly linux/amd64 and
   linux/arm64), signs it with cosign (keyless) with SLSA provenance, moves `X.Y`, `X`, `stable` and
   `latest` when it is the newest stable release (`preview` for an `-rc` tag), then publishes the
-  signed release manifest and updates the signed update feed. A self-hosted Slatebox on 2.1.0 or
+  signed release manifest and updates the signed update feed. Beside that, once the image is out,
+  the job "Image tests" runs all of `test:self-host-image` against it on both architectures; nothing
+  waits for it, and a red one is fixed forward (`node self-host/test-image.mjs <image>` runs the same
+  by hand). A self-hosted Slatebox on 2.1.0 or
   later sees the release in Admin › Updates within 6 hours and can update itself; an older install
   runs `npx slatebox@latest upgrade` once (after installer 0.3.0 is on npm) to get there. It
   publishes; it gates nothing. A dry run: Actions,
