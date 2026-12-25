@@ -94,10 +94,10 @@ test('only the refusing turn carries the buttons, and "Run it now" drops the she
   const workshop = read('imports/ui/components/workshop/WorkshopConversation.jsx')
   // The refusal marks its own turn; a later turn ("Which board?", "what can it do?") is never replaced by the refusal.
   // the refused request's own turn (the agent's own example keeps its mark: growth tick 26, userTurn)
-  assert.match(workshop, /append\(userTurn\(message\), \{ role: 'assistant', content: err\.reason, \.\.\.\(pays && \{ pay: true \}\) \}\)/)
+  assert.match(workshop, /append\(userTurn\(message\), \{ role: 'assistant', content: err\.reason, \.\.\.\(pays && \{ pay: true \}\), \.\.\.\(signIn && \{ signIn: true \}\) \}\)/)
   assert.match(workshop, /\.\.\.\(pay === true && \{ pay: true \}\)/)
   // On a phone the starters make way for the refusing message's buttons.
-  assert.match(workshop, /starters=\{!hold && ownButtons\(history\.at\(-1\), payRefusal\) && isPhone\(\) \? null : /)
+  assert.match(workshop, /starters=\{design\.selected \|\| design\.choice \|\| making \|\| !hold && ownButtons\(history\.at\(-1\), payRefusal\) && isPhone\(\) \? null : /)
   assert.match(workshop, /const ownButtons = \(turn, payRefusal\) => Boolean\(turn\?\.role === 'assistant' && \(\(turn\.pay && payRefusal\) \|\| turn\.choices\?\.length \|\| turn\.boards\?\.length\)\)/)
   const notice = read('imports/ui/components/PayNotice.jsx')
   assert.match(notice, /dropPendingRetry\(\)\s*\n\s*return retry\?\.\(\)/)

@@ -28,8 +28,8 @@ test('the message box carries the mic: a voice prop, offered only where voice is
   assert.doesNotMatch(panel, /^import .*VoiceControl/m, 'never a static import: the first load stays small')
   assert.match(panel, /<VoiceControl surface=\{voice\.surface\} shareId=\{voice\.shareId \?\? null\} run=\{voice\.run\} status=\{voiceStatus\} \/>/)
   // it stays while the box is held, so a preview can be kept by saying yes
-  assert.match(panel, /\(!held \|\| voiceOn\) && <Box/)
-  assert.match(panel, /\{!held && <Button type="submit"/)
+  assert.match(panel, /\(!held \|\| voiceOn \|\| designHere\(\)\) && <Box/)
+  assert.match(panel, /\{\(!held \|\| designHere\(\)\) && <Button type="submit"/)
 })
 
 test('Ask Slatebox on a drawing slate: the mic goes through its own submit; yes keeps, no discards, a held box says why', () => {

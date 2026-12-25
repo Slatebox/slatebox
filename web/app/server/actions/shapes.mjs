@@ -601,7 +601,7 @@ export const drawingsRemove = defineAction({
 export const drawingsRecolor = defineAction({
   id: 'drawings.recolor',
   title: 'Give a design\'s drawings its colors',
-  description: 'Paint the drawings of a design in the colors its look has now, in one step that can be undone. pageId: the design that page belongs to; left out, every drawing on the slate that wears named colors. colors: other values by name ({ accent: "#0a7d6c" }) in place of the look\'s. Free: no agent is asked. By an agent it is a live suggestion (202, outcome "suggested") for people on the slate to keep or discard, unless a person lets that agent edit directly.',
+  description: 'Paint the drawings of a design in the colors of its look, in one step that can be undone. pageId: the design that page belongs to; left out, every drawing on the slate that wears named colors. colors: other values by name ({ accent: "#0a7d6c" }) in place of the look\'s. Free: no agent is asked. By an agent it is a live suggestion (202, outcome "suggested") for people on the slate to keep or discard, unless a person lets that agent edit directly.',
   toolset: 'drafting',
   heldTool: true,
   kind: 'write',

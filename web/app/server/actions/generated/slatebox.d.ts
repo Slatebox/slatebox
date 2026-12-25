@@ -3909,7 +3909,7 @@ declare namespace slatebox.designs {
 }
 
 declare namespace slatebox.designs {
-  /** Download a design. A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page's bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. exports.slate makes a picture or PDF of the whole slate now, not of one page at its exact size. @scope slates:read */
+  /** Download a design. A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page's bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. exports.slate makes a picture or PDF of the whole slate, not of one page at its exact size. @scope slates:read */
   function export_(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -4172,7 +4172,7 @@ declare namespace slatebox.drawings {
 }
 
 declare namespace slatebox.drawings {
-  /** Give a design's drawings its colors. Paint the drawings of a design in the colors its look has now, in one step that can be undone. pageId: the design that page belongs to; left out, every drawing on the slate that wears named colors. colors: other values by name ({ accent: "#0a7d6c" }) in place of the look's. Free: no agent is asked. By an agent it is a live suggestion (202, outcome "suggested") for people on the slate to keep or discard, unless a person lets that agent edit directly. @scope slates:write @modes save|preview */
+  /** Give a design's drawings its colors. Paint the drawings of a design in the colors of its look, in one step that can be undone. pageId: the design that page belongs to; left out, every drawing on the slate that wears named colors. colors: other values by name ({ accent: "#0a7d6c" }) in place of the look's. Free: no agent is asked. By an agent it is a live suggestion (202, outcome "suggested") for people on the slate to keep or discard, unless a person lets that agent edit directly. @scope slates:write @modes save|preview */
   function recolor(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;

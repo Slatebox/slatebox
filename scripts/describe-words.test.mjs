@@ -17,13 +17,14 @@ import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import { coreRegistry, fullRegistry } from './advertised-surface.mjs'
-import { ACCESS, LIVE, NOT_ACCESS, NO_WORD_OF_SHARE, ORDINARY, PEOPLE_TAKEN_OFF, SLATE_THROWN_AWAY, WAITING, WHO_CAN_SEE } from './describe-words.cases.mjs'
+import { ACCESS, LIVE, NOT_ACCESS, NO_WORD_OF_SHARE, ORDINARY, ORDINARY_WITH_DESIGNS, PEOPLE_TAKEN_OFF, SLATE_THROWN_AWAY, WAITING, WHO_CAN_SEE } from './describe-words.cases.mjs'
 import { PROMPTS } from './agent-pick-eval.mjs'
 import { NOT_BY_AGENTS, OUTSIDE_THE_REGISTRY } from './agent-coverage.table.mjs'
 
-const { buildClientManifest, describeClient, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
+const { buildClientManifest, describeClient, listedManifest, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
 const { FIND_WORDS } = await import('../web/app/server/actions/find-words.mjs')
 const { ACCESS_NEXT, askedWords, findMethods } = await import('../web/app/server/actions/describe-find.mjs')
+const { inClient } = await import('../web/app/server/actions/studio-gate.mjs')
 const local = await import('../packages/slatebox-mcp/src/describe.js')
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -143,7 +144,13 @@ test('no request is slow to read, the first one a server is asked included', (t)
 test('ordinary requests keep the first answer they had on 9b35291a2', () => {
   assert.ok(ORDINARY.length >= 60 && new Set(ORDINARY.map(([q]) => q)).size === ORDINARY.length, String(ORDINARY.length))
   for (const [edition, manifest, at] of editions) {
-    assert.deepEqual(ORDINARY.map((row) => [row[0], found(manifest, row[0])[0]]), ORDINARY.map((row) => [row[0], row[at] ?? row[1]]), edition)
+    const first = (listed) => ORDINARY.map(([q]) => [q, found(listed, q)[0]])
+    // a server where the design studio is off lists none of its methods (listedManifest), and answers as it always has
+    const off = listedManifest(manifest, (id) => inClient(id, () => false))
+    assert.ok(off.methods.length < manifest.methods.length, edition)
+    assert.deepEqual(first(off), ORDINARY.map((row) => [row[0], row[at] ?? row[1]]), `${edition}, designs off`)
+    const here = ORDINARY_WITH_DESIGNS[edition]
+    assert.deepEqual(first(manifest), ORDINARY.map((row) => [row[0], here[row[0]] ?? row[at] ?? row[1]]), edition)
   }
 })
 

@@ -38,6 +38,7 @@ match. With `shareId`, the pages go beside what that slate holds.
 | `slates.applyOperations` | `POST /api/v1/slates/{shareId}/operations` | Every change: words, colors, sizes, notes of your own |
 | `fonts.list` | `GET /api/v1/fonts` | A font by feeling, use or script |
 | `drawings.create`, `drawings.place` | | A drawing from words, and where it goes. One agent request |
+| `photoLinks.start`, `photoLinks.get`, `photoLinks.place` | | A link guests add their photos by, what they sent, and putting it on the slate |
 
 ## A page of your own
 

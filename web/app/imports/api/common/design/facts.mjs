@@ -425,7 +425,7 @@ export function replyAnew(was, said) {
 }
 /** The two names a page says largest, and the notes they are in: { names, notes }, or null. */
 export function pairOn(page) {
-  const all = worded(page), most = Math.max(0, ...all.map(sizeOf)), large = all.filter((o) => sizeOf(o) >= most * 0.7).sort((a, b) => Number(a.yPos ?? a.y) - Number(b.yPos ?? b.y) || Number(a.xPos ?? a.x) - Number(b.xPos ?? b.x))
+  const all = worded(page), most = Math.max(0, ...all.map(sizeOf)), large = all.filter((o) => sizeOf(o) >= most * 0.7).sort((a, b) => Number(a.y ?? a.yPos) - Number(b.y ?? b.yPos) || Number(a.x ?? a.xPos) - Number(b.x ?? b.xPos))
   const text = large.map(wordsOf).join(' '), match = new RegExp(`(${NAME}) (?:and|&|\\+|y|und|et) (${NAME})`, 'u').exec(text)
   return match ? { names: [match[1], match[2]], notes: large } : null
 }

@@ -1274,7 +1274,7 @@ test('an agent whose file leaves drawings out is told so, with the slate\'s addr
     assert.match((await said(paths[0]))[0], /slate's link with it: https:/, `${open}: the link opens for whoever has it`)
     world.slates[0].options = options
   }
-  world.slates[0].nodes.push(note('wordy', 'far too many words for this box '.repeat(9), 300, 0, { width: 90, height: 30 }))
+  world.slates[0].nodes.push(note('wordy', 'far too many words for one picture '.repeat(400), 300, 0))
   const made = await call('/api/v1/slates/Plan1/infographic/export', token, { format: 'svg' })
   assert.ok(made.body.warnings?.includes("This file does not show everything on the slate: 1 note has more words than fit. Give people the slate's link with it (only people with access can open it): https://app.example/canvas/Plan1"), JSON.stringify(made.body).slice(0, 600))
 })
@@ -1329,7 +1329,7 @@ test('a long word with no break is cut to the same lines with few measurements',
   const word = 'https://example.com/' + 'wide-and-thin/'.repeat(200)
   let asked = 0
   const width = (text) => { asked += 1; return [...text].reduce((sum, ch) => sum + (ch === 'i' || ch === '/' ? 3 : 7), 0) }
-  const lines = wrapWords(word, 200, 1000, width)
+  const lines = wrapWords(word, 200, width)
   assert.equal(lines.join(''), word)
   for (const [i, line] of lines.entries()) {
     assert.ok(width(line) <= 200)

@@ -166,7 +166,7 @@ test('a drawing and an outline that are drawn are not said to be missing; words 
   studio(t, true)
   const outline = { shape: 'custom', vectorPath: 'M0 0L100 30L36 100Z', pageId: 'p' }
   const view = await picture(slateOf(note('p', PAGE), note('d', { svgContent: FLOWER, artwork: ARTWORK }), note('o', outline), note('w', { pageId: 'p', textFit: 'shrink', text: 'word '.repeat(2400) })))
-  const { warnings } = await exportSlateFile(view, { format: 'svg', link: 'https://x.test/1' })
+  const { warnings } = await exportSlateFile(view, { format: 'svg', link: { href: 'https://x.test/1' } })
   assert.deepEqual([leftOut(view, 'drawing'), leftOut(view, 'words')], [[], ['w']])
   assert.deepEqual(warnings, ['1 note has more words than a picture holds: the first 10,000 letters are drawn.', "This file does not show everything on the slate: 1 note has more words than fit. Give people the slate's link with it: https://x.test/1"])
 })

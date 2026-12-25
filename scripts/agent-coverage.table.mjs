@@ -9,9 +9,7 @@
 //
 // ADDING A CAPABILITY. One action in the registry gives exec, describe, REST, OpenAPI, the typed client, the CLI, the npm
 // package and self-hosted servers together. Then, in the same commit:
-//   - its line here, in CAPABILITIES. For the design studio, say:
-//         designs: { guide: 'designs.md', actions: 'starters start check export' },
-//     and for 3D and "get it made":
+//   - its line here, in CAPABILITIES. For 3D and "get it made", say:
 //         solids: { guide: 'solids.md', actions: 'check export picture' },
 //         make: { guide: 'make.md', actions: 'options check file prepare' },
 //   - `heldTool: true` on the action and its tool's name in scripts/held-tools.mjs, while the directories review
@@ -50,7 +48,12 @@ export const ALWAYS_FOR_AGENTS = /^(?:solids|designs|pictures|make)\.|^slates\.a
 export const CAPABILITIES = Object.freeze({
   slates: { guide: 'conversation.md', actions: `
       get live view create applyOperations issueInvite revokeInvite updateSettings copy exportMermaid saveToCanva importMermaid importDiagram checkMove undo
-      redo list delete addMedia addPhoto attest` },
+      redo list delete addMedia addPhoto addPicture attest` },
+  designs: { guide: 'designs-for-agents.md', actions: 'starters start check export' },
+  drawings: { guide: 'designs-for-agents.md', actions: 'create place list update remove recolor' },
+  pictures: { guide: 'designs-for-agents.md', actions: 'search' },
+  photoLinks: { guide: 'designs-for-agents.md', actions: 'start get stop place remove' },
+  fonts: { guide: 'fonts.md', actions: 'list' },
   embeds: { guide: 'embeds.md', actions: 'get' },
   invites: { guide: 'sharing-safety.md', actions: 'protect email approveEmail declineEmail pendingEmail' },
   exports: { guide: 'export.md', actions: 'slate presentation' },
@@ -165,7 +168,6 @@ export const NO_GUIDE = Object.freeze({
 // ─── Actions no outside agent can call (no exec, describe, typed client or CLI) ───────────────────────────────────────
 export const NOT_BY_AGENTS = Object.freeze([
   // gaps: real, on main today
-  gap('slates.addPhoto', 'It takes the photo as base64, up to 8 MB; a script carries 64 KB and an MCP call 128 KB. REST has it.', 'a url input, fetched with fetchPublicImage, then bound'),
   gap('suggestions.list', 'What waits on a slate as a ghost, in one list. slates.get with include suggestions gives an agent the same per slate.', 'bind it, or say in describe to use slates.get'),
   gap('attestations.content', 'The exact bytes a signed-off version\'s hash is of. attestations.get says whether the chain checks out.', 'an HTTP route'),
   gap('learn.evidence.exercise learn.evidence.controls learn.evidence.schedules', 'Reads and drafts of training evidence made for the page alone.', 'HTTP routes; sending stays the person\'s'),
@@ -211,7 +213,7 @@ export const NOT_BY_AGENTS = Object.freeze([
 export const NOT_IN_CHAT = Object.freeze([
   gap('slates.create', 'Chat edits the slate it is on and copies it; it does not start another. The start page does.', 'an intent, "start a new slate about ..."'),
   gap('slates.list slates.view', 'Chat can\'t find or show the person\'s other slates.', 'an intent, "find my slate about ..."'),
-  gap('slates.addPhoto slates.addMedia media.lookup', 'A photo or a video is dropped or pasted on the canvas, never asked for.', 'an intent for a pasted address'),
+  gap('slates.addMedia media.lookup', 'A video is pasted on the canvas, never asked for.', 'an intent for a pasted address'),
   gap('shapes.generate shapes.list shapes.searchIcons shapes.apply', 'The Custom shape row waits for its intent (conversational-parity.table.mjs).', 'unit u5-facilitation'),
   gap('presentations.setStyle presentations.notes.set', 'Speaker notes and a deck\'s look are changed in presenter view and the Present menu.', 'intents on the present card'),
   gap('infographics.export', 'Export says PDF, PNG, PowerPoint of the slate; not an infographic\'s editable file.', 'the download card\'s format list'),
@@ -229,10 +231,10 @@ export const NOT_IN_CHAT = Object.freeze([
   { kind: 'step', of: 'ideas.start', actions: 'ideas.get ideas.add ideas.clear', why: 'On the private round\'s bar: what a person writes is theirs, and Clear round is a press.' },
   { kind: 'step', of: 'rooms.open', actions: 'rooms.get rooms.removeSeat rooms.closeActivity rooms.moderateQuestion rooms.asks rooms.removeAsk rooms.people rooms.questions', why: 'In the room\'s own controls, on the card and in presenter view.' },
   { kind: 'step', of: 'presentations.create', actions: 'presentations.get presentations.createForSlate presentations.live.get', why: 'Read by the present card and the player.' },
+  { kind: 'step', of: 'photoLinks.start', actions: 'photoLinks.get photoLinks.stop photoLinks.place photoLinks.remove', why: 'On the photos card: whose photos wait, which go on the slate, and stopping the link.' },
   { kind: 'step', of: 'comments.add', actions: 'comments.start', why: 'Pressed at a place on the slate: chat comments on a note.' },
   { kind: 'step', of: 'versions.list', actions: 'versions.get attestations.get attestations.content attestations.restoreSecurity', why: 'In the versions picker, on the version chosen.' },
   { kind: 'step', of: 'trash.restore', actions: 'trash.purge trash.purgeAll', why: 'Deleting for good is a press on the Trash page (person only).' },
-  { kind: 'step', of: 'brand.apply', actions: 'brand.get', why: 'Read before the kit is put on.' },
   { kind: 'step', of: 'library.fork', actions: 'library.list library.get components.list components.get', why: 'The catalog chat answers "add a retro" from.' },
   { kind: 'step', of: 'smartComponents.draft', actions: 'smartComponents.refine', why: 'The next message to the same builder.' },
   { kind: 'step', of: 'infographics.create', actions: 'infographics.plan infographics.get infographics.update infographics.themes infographics.hero infographics.fonts infographics.sendToCanva', why: 'On the infographic card and its panel.' },
@@ -262,6 +264,7 @@ export const NOT_IN_CHAT = Object.freeze([
   { kind: 'settings', actions: 'rosters.status rosters.sync rosters.disconnect rosters.connectOneRoster rosters.importCsv rosters.setPolicy rosters.setSchoolBand rosters.students rosters.deleteStudent rosters.export ltiPlatforms.get ltiPlatforms.save ltiPlatforms.remove ltiPlatforms.makeLink ltiClasses.list ltiClasses.get ltiClasses.sync ltiPicker.choices ltiPicker.respond education.get education.request education.staffMode', why: 'A school\'s own set-up.' },
   { kind: 'settings', actions: 'profile.facts.list profile.facts.add profile.facts.update profile.facts.hide profile.facts.remove profile.facts.clear profile.settings.get profile.settings.set live.me.get live.me.set', why: 'Profile: what Slatebox knows about the person.' },
   { kind: 'settings', actions: 'recipes.admin.status recipes.admin.pauseAll recipes.admin.setEnabled recipes.team.get recipes.team.set recipes.clouds.connect recipes.clouds.disconnect live.team.get live.team.set live.admin.get live.admin.set learn.teamRules.get learn.teamRules.set learn.publicCourses.today learn.publicCourses.caps.get learn.publicCourses.caps.set connectors.githubApp.get connectors.githubApp.set connectors.githubApp.clear connectors.githubApp.manifest connectors.apps.list connectors.apps.set connectors.apps.slackManifest connectors.apps.clear', why: 'A team\'s and a server\'s switches.' },
+  { kind: 'agents', actions: 'designs.starters designs.start designs.export', why: 'How an outside agent makes a design. A person says what they want made and the page makes it, and Download is on the page\'s own bar.' },
   { kind: 'agents', actions: 'exec.run exec.get instance.describe presence.plan presence.step slates.checkMove slates.live', why: 'How an agent looks before it acts and shows what it is doing; the page has its own.' },
   { kind: 'counts', actions: 'audit.recordDownload growth.prompt', why: 'The page\'s own note of a click.' },
 ])
@@ -271,7 +274,6 @@ export const NOT_IN_CHAT = Object.freeze([
 // action, not one of these (defineAction gives both); a new name here needs its reason.
 export const OUTSIDE_THE_REGISTRY = Object.freeze([
   // gaps: a person can, no agent can
-  oldGap('images.search images.searchReady', 'Finding a picture on the web.', 'pictures.search and slates.addPicture'),
   oldGap('stabilityai.generate', 'Drawing a picture from words, for a note or a background.', 'an action, metered as the page is'),
   oldGap('slateAccess.configureLink slateAccess.get slateAccess.recipients', 'Making a slate private, unlisted or public, and seeing who has access. slates.issueInvite turns on an unlisted link and slates.revokeInvite turns it off; nothing makes a slate public or lists its people, so an agent gives its person the slate\'s link for the Share dialog (describe says so: ACCESS_NEXT in describe-find.mjs, which goes when this closes).', 'a held slates.sharing (read) and slates.setVisibility under slates:share; public asks its person first'),
   oldGap('slateAccess.configureMember slateAccess.setCopy workshops.setMember', 'Changing what one person may do on a slate, and whether readers may copy it. slates.issueInvite and invites.email only add people, and slates.revokeInvite leaves everyone added by name (ACCESS_NEXT says so too).', 'two held actions under slates:share'),
@@ -308,6 +310,10 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'covered', by: 'versions.list', methods: 'slates.getSnapshots', why: 'The versions a slate has.' },
   { kind: 'covered', by: 'presentations.live.start', methods: 'creativeSlates.startPresentation creativeSlates.movePresentation creativeSlates.endPresentation', why: 'Presenting live.' },
   { kind: 'covered', by: 'presentations.get', methods: 'presentations.forPlayer presentations.load presentations.stepSlate', why: 'Reading a deck to play it.' },
+  { kind: 'covered', by: 'pictures.search', methods: 'images.search images.searchReady', why: 'Finding a picture. An agent gets the free ones, from museums; the web search is the page\'s.' },
+  { kind: 'covered', by: 'slates.addPicture', methods: 'images.use', why: 'Copying a found picture into the server\'s files, before the page puts it in a note.' },
+  { kind: 'covered', by: 'designs.start', methods: 'canvasConversation.designProgress canvasConversation.designStop canvasConversation.designPick canvasConversation.designMore', why: 'Watching the agent\'s own designs being made, stopping, choosing one and asking for others. An outside agent starts from a ready design and changes it with slates.applyOperations.' },
+  { kind: 'covered', by: 'drawings.create', methods: 'shapes.draw designDrawings.run designDrawings.keep canvasConversation.redraw canvasConversation.pickDrawing', why: 'The page\'s own way to describe a drawing, ask for another and choose one.' },
   { kind: 'covered', by: 'shapes.searchIcons', methods: 'nounProject.get iconCredits.get', why: 'Finding an icon, and its credit.' },
   { kind: 'covered', by: 'brand.get', methods: 'organizationSettings.get organizationSettings.getByQuery organizationSettings.getAll', why: 'Reading the team\'s style.' },
   { kind: 'covered', by: 'recipes.draft', methods: 'nativeCanvas.recipe', why: 'Chat\'s way to a recipe.' },
@@ -322,6 +328,7 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'screen', methods: 'slateAccess.projectReach classroom.outsideSearch offlineDevice.accountGone', why: 'What the Share window says of the slate\'s project (projects.get tells an agent), whether the picture and icon searches show, and forgetting an account that is gone.' },
   { kind: 'screen', methods: 'teams.formerOf', why: 'The words on a slate that no longer opens, for someone who was in its team: the team\'s name.' },
   { kind: 'screen', methods: 'messages.mentionAccess', why: 'The marks in the comment drawer\'s "@" list. An agent\'s comment names nobody.' },
+  { kind: 'screen', methods: 'designs.lab designs.spent', why: 'For a site made for trying things: what a design run costs. It answers on no other server.' },
   { kind: 'counts', methods: 'tips.follow growth.visit growth.starter growth.live growth.teammate growth.saveCard growth.library growth.drawLink growth.viewer growth.joiner growth.pay growth.foundUs growth.forget library.demand architecturePublic.view architecturePublic.event connection.report firstSlate.shareSeen organizations.trackGuest shapes.used chatWoot.identifyUser', why: 'What happened, for the counts.' },
 ])
 
@@ -329,4 +336,4 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
 // A gap may only go. A new one is a decision someone reads in review: lower these when a gap closes, and raise one only
 // with the owner's word. (On 2026-12-21, in review: 32 to 36 outside the registry, since who can open a slate and a
 // workshop's members had been written as covered; 52 to 54 in chat, since security.set had been taken for the Share dialog.)
-export const MOST_GAPS = Object.freeze({ NOT_BY_AGENTS: 25, NOT_IN_CHAT: 54, OUTSIDE_THE_REGISTRY: 36, NO_GUIDE: 17 })
+export const MOST_GAPS = Object.freeze({ NOT_BY_AGENTS: 24, NOT_IN_CHAT: 53, OUTSIDE_THE_REGISTRY: 34, NO_GUIDE: 17 })

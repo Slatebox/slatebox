@@ -381,6 +381,12 @@ export const ORDINARY = Object.freeze([
   ['Remove Stripe from the diagram', 'slates.applyOperations'], ['remove the customers from this diagram', 'slates.applyOperations'],
   ['create a leaflet anyone can open', 'slates.create'], ['create a handbook everyone can see', 'presentations.live.start'],
 ])
+// Where the design studio is on, these start with another one: a leaflet is a design there (designs.start), drawings.* say
+// "draw" too, so the flowchart is found by "flowchart" alone, and the open source app has no recipe to run either way.
+export const ORDINARY_WITH_DESIGNS = Object.freeze({
+  cloud: { 'create a leaflet anyone can open': 'designs.start' },
+  'open source': { 'create a leaflet anyone can open': 'designs.start', 'draw a flowchart of our access control system': 'slates.importMermaid', 'run the recipe now': 'library.list' },
+})
 // The same words about something else, which has a method of its own (or, for a threat model, security.*): no word of Share.
 export const NOT_ACCESS = Object.freeze([
   ['make my course public', ['courses.publish', 'courses.setVisibility']],

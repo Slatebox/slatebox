@@ -8,7 +8,7 @@ open-source app; [integrations, recipes and Live](agent-tools-cloud.md) run besi
 enterprise module. Some need a feature the server turned on, an administrator, or a permission your token may not have.
 A row that says "a person's press" is refused to every agent, with whose step it is.
 
-312 methods.
+331 methods.
 
 ## account
 
@@ -165,6 +165,30 @@ Build and publish courses.
 | `courses.unpublish` | Take a course down | `unpublish_course` | `POST /api/v1/courses/{itemId}/unpublish` |
 | `courses.view` | Show a course | `show_course` | `GET /api/v1/course-view` |
 
+## designs
+
+Designs to print or post: start one, check it, get its file.
+
+| Method | What it does | MCP tool | REST |
+|---|---|---|---|
+| `designs.check` | Check a design |  | `GET /api/v1/slates/{shareId}/design-check` |
+| `designs.export` | Download a design |  | `GET /api/v1/slates/{shareId}/design-file` |
+| `designs.start` | Start a design |  | `POST /api/v1/designs` |
+| `designs.starters` | Find a design to start from |  | `GET /api/v1/designs/starters` |
+
+## drawings
+
+Pictures described in words: draw one, change it, put it on a slate..
+
+| Method | What it does | MCP tool | REST |
+|---|---|---|---|
+| `drawings.create` | Describe a drawing |  | `POST /api/v1/drawings` |
+| `drawings.list` | List your drawings |  | `GET /api/v1/drawings` |
+| `drawings.place` | Put a drawing on a slate |  | `POST /api/v1/slates/{shareId}/drawings` |
+| `drawings.recolor` | Give a design's drawings its colors |  | `POST /api/v1/slates/{shareId}/drawings/colors` |
+| `drawings.remove` | Remove one of your drawings |  | `DELETE /api/v1/drawings/{id}` |
+| `drawings.update` | Rename or share a drawing |  | `PATCH /api/v1/drawings/{id}` |
+
 ## education
 
 Free Pro for teachers and staff.
@@ -208,6 +232,14 @@ Send feedback to Slatebox.
 | Method | What it does | MCP tool | REST |
 |---|---|---|---|
 | `feedback.send` | Send feedback | `send_feedback` | `POST /api/v1/feedback` |
+
+## fonts
+
+Fonts by feeling and use, and what goes together.
+
+| Method | What it does | MCP tool | REST |
+|---|---|---|---|
+| `fonts.list` | Find a font |  | `GET /api/v1/fonts` |
 
 ## huddle
 
@@ -394,6 +426,26 @@ Ideas made for you.
 | `personal.ideas.list` | Ideas made for you | `list_ideas_for_you` | `GET /api/v1/personal/ideas` |
 | `personal.ideas.refresh` | Get new ideas made for you | `refresh_ideas_for_you` | `POST /api/v1/personal/ideas/refresh` |
 
+## photoLinks
+
+A link where people without an account add photos for a slate.
+
+| Method | What it does | MCP tool | REST |
+|---|---|---|---|
+| `photoLinks.get` | Photos added by link |  | `GET /api/v1/slates/{shareId}/photo-link` |
+| `photoLinks.place` | Put link photos on the slate |  | `POST /api/v1/slates/{shareId}/photo-link/place` |
+| `photoLinks.remove` | Remove link photos |  | `POST /api/v1/slates/{shareId}/photo-link/remove` |
+| `photoLinks.start` | Let people add photos by link |  | `POST /api/v1/slates/{shareId}/photo-link` |
+| `photoLinks.stop` | Stop the photo link |  | `DELETE /api/v1/slates/{shareId}/photo-link` |
+
+## pictures
+
+Public domain and CC0 pictures.
+
+| Method | What it does | MCP tool | REST |
+|---|---|---|---|
+| `pictures.search` | Find pictures |  | `GET /api/v1/pictures` |
+
 ## presence
 
 Show an agent's plan on the slate.
@@ -533,6 +585,8 @@ Read, create, edit, copy, share and delete slates.
 | Method | What it does | MCP tool | REST |
 |---|---|---|---|
 | `slates.addMedia` | Add video | `add_media_note` | `POST /api/v1/slates/{shareId}/media` |
+| `slates.addPhoto` | Add photo |  | `POST /api/v1/slates/{shareId}/photos` |
+| `slates.addPicture` | Add a found picture |  | `POST /api/v1/slates/{shareId}/pictures` |
 | `slates.applyOperations` | Edit a slate | `edit_slate` | `POST /api/v1/slates/{shareId}/operations` |
 | `slates.checkMove` | Check move | `check_board_move` | `GET /api/v1/slates/{shareId}/check-move` |
 | `slates.copy` | Copy slate | `copy_slate` | `POST /api/v1/slates/{shareId}/copy` |

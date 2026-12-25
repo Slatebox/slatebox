@@ -48,7 +48,7 @@ export const picturesSearch = defineAction({
     'Find public domain and CC0 pictures from the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of Art, and photographs from Openverse on a server set up for it. The works are free to use, also commercially; people and brands shown may have rights of their own. Use one or two plain English words, such as lighthouse. For agents and student accounts it is off (pictures_off) unless the server\'s administrator turned it on for them; they then get only pictures whose museum labeled them with something plain, such as animals, plants, landscapes, buildings or maps, so many words find none. Each picture has an id for slates.addPicture and a credit with its license. Counted like other picture searches. Nothing but the search words is sent to a collection.',
   toolset: 'slates',
   heldTool: true,
-  words: 'free stock photo photos image art museum painting illustration public domain search find',
+  words: 'free stock photo photos image art museum painting illustration public domain',
   tool: { name: 'find_pictures', title: 'Find free pictures', description: 'Find public domain and CC0 pictures from museums, each with its credit and an id for add_picture.' },
   kind: 'read',
   scope: 'slates:read',

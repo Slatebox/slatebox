@@ -122,7 +122,7 @@ export const FIND_WORDS = Object.freeze({
   'fonts.list': 'font fonts typeface lettering typography type pairing pairings handwriting script serif sans slab condensed display headline heading bold letters',
   'drawings.create': 'art for a design poster post illustration scene sticker seamless pattern border frame icon set logo mark fill a picture slot',
   'drawings.place': 'fill a picture slot, reuse my drawing, put art on a page of a design',
-  'drawings.list': 'my drawings art library reuse saved pictures illustrations find a drawing I made',
+  'drawings.list': 'my drawings art library reuse saved pictures illustrations a drawing I made',
   'drawings.update': 'rename drawing share drawing with team',
   'drawings.remove': 'delete drawing from my drawings',
   'drawings.recolor': 'recolor drawings match design colors new look brand colors illustrations',

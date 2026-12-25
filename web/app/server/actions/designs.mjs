@@ -271,9 +271,9 @@ export const designsExport = defineAction({
   id: 'designs.export',
   title: 'Download a design',
   description:
-    'A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page\'s bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. exports.slate makes a picture or PDF of the whole slate now, not of one page at its exact size.',
+    'A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page\'s bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. exports.slate makes a picture or PDF of the whole slate, not of one page at its exact size.',
   heldTool: true,
-  words: `design poster flyer post page download save file png jpeg jpg pdf print export exact size`,
+  words: `design poster flyer post page png jpeg jpg exact size`,
   tool: { name: 'export_design', title: 'Download a design', description: 'The link where a page of a design is downloaded at its exact size, as a PNG, JPEG or PDF.' },
   toolset: 'exports',
   kind: 'read',
