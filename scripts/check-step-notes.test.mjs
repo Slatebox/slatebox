@@ -282,7 +282,7 @@ test('nor a talk of it published before its board kept them back, flat or over i
       }
       // what is stored stays, and a talk of a slate that is no check goes by the same rule, whole for whoever may edit it
       assert.ok(says(await db.slatePresentations.findOne({ _id: 'old-sharequiz' })))
-      assert.ok(!says((await ask('learner', 'sharelesson')).presentation)); const { presentation: other } = await ask('owner', 'sharelesson'); assert.deepEqual([other.svg, other.viewpoints.map(({ narrative }) => narrative)], [svg, viewpoints.map(({ narrative }) => narrative)])
+      assert.equal(says((await ask('learner', 'sharelesson')).presentation), LIE === 'yes', 'answered on the slate itself, a board that is no check hides nothing'); const { presentation: other } = await ask('owner', 'sharelesson'); assert.deepEqual([other.svg, other.viewpoints.map(({ narrative }) => narrative)], [svg, viewpoints.map(({ narrative }) => narrative)])
       await db.slatePresentations.deleteMany({})
     }
   } finally {
