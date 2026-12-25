@@ -119,7 +119,7 @@ export function liftPlan({ deck, slate, boards = [], asked = null }) {
     return { lifts: movesOf(picked), why: null }
   }
   const boarded = seen.filter((one) => one.board).length
-  const wordy = (one) => one.solid.length >= 2 && one.solid.length >= one.notes.length * 0.6
+  const wordy = (one) => one.solid.length >= (plain.length <= 2 ? 1 : 2) && one.solid.length >= one.notes.length * 0.6
     && (one.words.reduce((sum, n) => sum + n, 0) > WORDS_MOST * Math.max(1, one.words.length) || !legible(one, moveFor(one), 12))
   const why = boarded && boarded >= seen.length / 2 ? WHY_FLAT.boards : seen.some(wordy) ? WHY_FLAT.words : WHY_FLAT.few
   return { lifts: new Map(), why }

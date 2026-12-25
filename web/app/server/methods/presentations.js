@@ -140,16 +140,31 @@ async function publishedLook({ slateShareId, presentation, presentationData, dir
     try { slateJSON = await copyOf(JSON.parse(sent)) } catch { slateJSON = null }
   }
   if (!covers(slateJSON) || slateJSON.length > MAX_SLATE_JSON) return null
-  if (!directed) return smallSlate(slateJSON) && !slateBoards(saved).length && !picturesLeftOut(saved, slateJSON) ? { slateJSON } : null
+  if (!directed) return smallSlate(slateJSON) && !slateBoards(saved).length && ![saved, sentSlate(sent)].some((slate) => showsLess(slateJSON, slate, (id) => hidden.has(id) || art.has(id))) ? { slateJSON } : null
   const ref = cleanStyleRef(style || direction.style)
   const checked = normalizeDirection(direction, layout, { name: saved?.options?.name || '' })
   return { direction: { ...checked, style: ref }, style: ref, slateJSON, shortened }
 }
 
-// Whether a note shows a person's own picture or drawing that its published copy leaves out: the slate's drawing has it.
-const picturesLeftOut = (saved, copy) => {
-  const kept = new Map(JSON.parse(copy).nodes.map(({ options }) => [String(options.id), options]))
-  return (saved?.nodes || []).some(({ options: own }) => { const now = kept.get(String(own?.id)); return now && ((own.image && !now.image) || (own.svgContent && !now.svgContent)) })
+// Whether the published copy of a slate shows less than the slate does: a note, a person's own picture or drawing, a text
+// cut short, a line, its words, or an end somebody put in a place of its own. The slate's drawing has all of it.
+// hidden: whether a note is one a board hides, which no copy has.
+const LINE_ENDS = ['sourceAnchor', 'targetAnchor', 'sourcePoint', 'targetPoint']
+const cutShort = (own, now) => { const [all, some] = [String(own ?? ''), String(now ?? '')]; return Boolean(all.trim()) && all.length > some.length && all.startsWith(some) }
+const showsLess = (copy, slate, hidden) => {
+  const kept = new Map(JSON.parse(copy).nodes.map((node) => [String(node.options.id), node]))
+  return (slate?.nodes || []).some((node) => {
+    const own = node?.options, now = kept.get(String(own?.id))
+    if (!now) return own?.id != null && !hidden(own.id)
+    if ((own.image && !now.options.image) || (own.svgContent && !now.options.svgContent) || cutShort(own.text, now.options.text)) return true
+    return (node.relationships?.associations || []).some((line) => line && kept.has(String(line.parentId ?? own.id)) && (line.targetPoint || kept.has(String(line.childId)))
+      && !now.relationships.associations.some((its) => String(its.childId) === String(line.childId) && !cutShort(line.label, its.label) && LINE_ENDS.every((end) => !line[end] || its[end])))
+  })
+}
+// The slate as the page that publishes it sent it, which may have an edit that is not saved yet. → the slate, or null
+const sentSlate = (sent) => {
+  if (typeof sent !== 'string' || sent.length > MAX_SLATE_JSON) return null
+  try { const slate = JSON.parse(sent); return Array.isArray(slate?.nodes) ? slate : null } catch { return null }
 }
 
 // A searched picture, copied into Slatebox's own storage: a published deck never hotlinks a stranger's server (their link may

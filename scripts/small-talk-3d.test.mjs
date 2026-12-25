@@ -237,7 +237,8 @@ test('the steps: the only one of a single note; each note of a pair, which opens
 })
 test('the steps: with nothing filled, or nothing but words, it stays flat and says why', () => {
   assert.equal(planOf(slateOf(2, { backgroundColor: 'transparent' }), 4).why, WHY_FLAT.few)
-  assert.ok(Object.values(WHY_FLAT).includes(planOf(slateOf(1, { text: 'word '.repeat(80) }), 1).why))
+  // (a single filled note full of text: another filled note would not help)
+  for (const text of ['word '.repeat(80), 'word '.repeat(640)]) assert.equal(planOf(slateOf(1, { text }), 1).why, WHY_FLAT.words)
 })
 test('a talk of two notes planned again keeps the 3D of its steps', () => {
   const layout = layoutOf(slateOf(2)), steps = buildFallbackPresentation(layout, 'Plan').viewpoints
@@ -318,6 +319,38 @@ test('a published talk keeps its drawing alone where the stage would show less: 
   await publish(slate, steps)
   assert.equal('slateJSON' in (await visitor()), false)
 })
+
+// What the visitor sees is what the presenter sees: the copy the stage plays has it, or the talk plays the slate's drawing.
+const lined = (line = {}) => { const slate = slateOf(2); slate.nodes[0].relationships.associations = [{ id: 'sun->moon', parentId: 'sun', childId: 'moon', lineColor: '#444444', lineWidth: 3, lineOpacity: 1, showChildArrow: true, ...line }]; return slate }
+const LONG = `${'word '.repeat(640)}THE-LAST-WORD`
+const seenBy = async (slate, more) => {
+  const steps = await talk(slate)
+  await publish(slate, steps, more)
+  const row = await visitor(), look = publishedLook(row)
+  return { row, look, nodes: look ? JSON.parse(row.slateJSON).nodes : null }
+}
+for (const [what, slate, there] of [
+  ['the words on a line', lined({ label: 'within 30 days' }), ([sun]) => sun.relationships.associations[0].label === 'within 30 days'],
+  ['a long text', slateOf(1, { text: LONG }), ([sun]) => sun.options.text === LONG],
+  ['an end on a chosen point', lined({ sourceAnchor: { x: 0.5, y: 0 }, targetAnchor: { x: 0.5, y: 0 } }), ([sun]) => sun.relationships.associations[0].sourceAnchor?.y === 0 && sun.relationships.associations[0].targetAnchor?.y === 0],
+  ['an end free on the canvas', lined({ childId: '__free_1', targetPoint: { x: 400, y: 300 } }), ([sun]) => sun.relationships.associations[0].targetPoint?.x === 400],
+]) test(`a published talk loses nothing its slate shows: ${what}`, async () => {
+  const { row, look, nodes } = await seenBy(slate)
+  assert.equal(row.svg, SVG)
+  assert.ok(!look || there(nodes), 'on the stage, or the drawing plays')
+  if (!look) assert.equal('slateJSON' in row, false)
+})
+test('a published line without any of it plays on the stage', async () => { assert.equal((await seenBy(lined())).look?.stage, true) })
+const photo = slateOf(2); photo.nodes[1].options.image = 'https://example.com/a.png'
+for (const [what, saved, now] of [['a picture', slateOf(2), photo], ['a picture note of its own', { ...photo, nodes: photo.nodes.slice(0, 1) }, photo], ['a note', slateOf(1), slateOf(2)], ['the words on a line', lined(), lined({ label: 'within 30 days' })], ['a line', slateOf(2), lined()]]) {
+  test(`put on the slate and not saved yet when it is published, it is not lost: ${what}`, async () => {
+    const steps = await talk(saved)
+    await publish(now, steps)
+    const row = await visitor()
+    assert.equal(row.svg, SVG)
+    assert.equal(publishedLook(row), null, 'the drawing has it')
+  })
+}
 
 test('a talk of three notes without a style is played as before, whatever its row holds', () => {
   turn3d(true)
