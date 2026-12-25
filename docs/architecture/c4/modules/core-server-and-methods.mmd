@@ -1,4 +1,4 @@
-%% slatebox:b6a3b44c5c rev:75 hash:902652df591ac269
+%% slatebox:b6a3b44c5c rev:77 hash:f4274d88617fa17e
 %% Modules: Core server and methods
 %% As of Slatebox/slatebox @ 5e23c78
 %% Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
@@ -7,18 +7,18 @@
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_2fj2smmqri6b["Tips<br>Personalized tips and engagement"]
-    ga_5wsmkd5fkuwi["Design<br>Design generation and configuration"]
-    ga_65yqnd6r36cv["Core server<br>Core server routines and hooks"]
+    ga_2fj2smmqri6b["Tips<br>Personalized tips and campaigns"]
+    ga_5wsmkd5fkuwi["Design<br>Design runs and drawing support"]
+    ga_65yqnd6r36cv["Main server routes<br>Auth, billing and upload routes"]
     ga_djsavcbrnuw3["+48 more folders"]
-    ga_ftfk23lupnrw("First load<br>Initial load shell content")
-    ga_hd7f5svoyckn["Growth<br>Growth tracking and adoption"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared helpers and common logic"]
-    ga_ohcxs42cvpdi("Indexes<br>Database index definitions")
-    ga_rtczbdlyzdxx["Repo map<br>Repository mapping and analysis"]
-    ga_xezkghfutgyk["Teams<br>Team membership and collaboration"]
-    ga_yciwpmsgod5l[/"Methods<br>Core business logic methods"/]
-    ga_yzzmkkfehe3i["Actions<br>Primary server actions and routes"]
+    ga_ftfk23lupnrw("First load<br>Initial page shells and loading")
+    ga_hd7f5svoyckn["Growth<br>Growth tracking and adoption analytics"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared server utilities and helpers"]
+    ga_ohcxs42cvpdi("Database indexes<br>Database index definitions and setup")
+    ga_rtczbdlyzdxx["Repo map<br>GitHub repository mapping and pages"]
+    ga_xezkghfutgyk["Teams<br>Team roles and work handover"]
+    ga_yciwpmsgod5l[/"Core business methods<br>Business logic methods and integrations"/]
+    ga_yzzmkkfehe3i["Primary server actions<br>Account, agent and agent server actions"]
   end
   ga_65yqnd6r36cv -->|"uses"| ga_ftfk23lupnrw
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
