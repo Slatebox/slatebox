@@ -32,7 +32,7 @@ import { confirmAddress } from '../confirm-address/host.mjs'
 import { MARK_CLASSES_TEAM } from '../teams/classes-team.mjs'
 import { createLtiService } from './service.mjs'
 import { ltiAccountFields, ltiAccountKey } from './accounts.mjs'
-import { createLaunchNames } from './launch-names.mjs'
+import { createLaunchNames, createLeave } from './launch-names.mjs'
 import { createFirstAccounts, isDuplicate } from './first-account.mjs'
 import { LTI_LIMIT, createRoutes } from './routes.mjs'
 import { createClassroomSeam, createContentSeam, createScoreSeam } from './seams.mjs'
@@ -123,14 +123,10 @@ const stores = {
 // The account this person's launches opened until it was set up again for its address (confirm-address launchesEnded).
 const endedFor = (key) => Meteor.users.findOneAsync({ launchesEnded: key }, { fields: { _id: 1 } })
 
-// Whose a launch is when its name reads as another person's (launch-names.mjs). An account that is no longer the id's keeps no
-// class and no grade link the LMS shared for it.
+// Whose a launch is when its name reads as another person's (launch-names.mjs).
 const launchNames = createLaunchNames({
   users: Meteor.users.rawCollection(),
-  leave: async (userId, platformId, sub) => {
-    await LtiGradeLinks.rawCollection().deleteMany({ userId, platformId, sub })
-    await LtiClasses.rawCollection().updateMany({ platformId, teacherIds: userId }, { $pull: { teacherIds: userId } })
-  },
+  leave: createLeave({ grades: LtiGradeLinks.rawCollection(), classes: LtiClasses.rawCollection() }),
 })
 
 /** → the account's id, { ended: its id } when its person has to sign in to it once more first, or { ask } when its name is another's */

@@ -19,6 +19,12 @@ const askOf = (id, { first, last }) => createHash('sha256').update(JSON.stringif
 const full = ({ first, last } = {}) => [first, last].filter(Boolean).join(' ')
 const at = (list, id) => (list || []).find((one) => one.id === id) || null
 
+/** An account that is no longer an id's: it keeps no grade link and no class the LMS shared for that id. Raw collections. */
+export const createLeave = ({ grades, classes }) => async (userId, platformId, sub) => {
+  await grades.deleteMany({ userId, platformId, sub })
+  await classes.updateMany({ platformId, teacherIds: userId }, { $pull: { teacherIds: userId } })
+}
+
 /** users: the raw collection of accounts · leave(userId, platformId, sub): what the LMS shared for the id goes from that account */
 export function createLaunchNames({ users, leave = async () => {}, now = Date.now }) {
   /** → null when the launch opens this account, else the question that waits. user: with services.lti */

@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test, { after, before } from 'node:test'
 import { ALL_INDEXES } from '../web/app/server/indexes/all.mjs'
-import { createLaunchNames } from '../web/app/server/lti/launch-names.mjs'
+import { createLaunchNames, createLeave } from '../web/app/server/lti/launch-names.mjs'
 import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
 
 const PORT = 'SLATEBOX_TEST_WORKSHOP_MONGO_PORT'
@@ -105,9 +105,42 @@ test('a new person: the account no longer has the id, and keeps all else; two an
   assert.deepEqual(await w.all(), [])
 })
 
+test('a new person: the account from before keeps no class and no grade link of that LMS, and every other one stays', { skip }, async (t) => {
+  const w = await world(t)
+  const db = mongo.client.db(`leave_${randomUUID().slice(0, 8)}`)
+  t.after(() => db.dropDatabase())
+  const grades = db.collection('ltiGradeLinks'), classes = db.collection('ltiClasses')
+  await classes.insertMany([
+    { _id: 'hers', platformId: 'p1', title: 'Biology', teacherIds: ['ada'], members: [{ name: 'Sam' }] },
+    { _id: 'shared', platformId: 'p1', teacherIds: ['eve', 'ada'] },
+    { _id: 'eves', platformId: 'p1', teacherIds: ['eve'] },
+    { _id: 'moodle', platformId: 'p2', teacherIds: ['ada'] },
+  ])
+  await grades.insertMany([
+    { _id: 'gone1', platformId: 'p1', userId: 'ada', sub: '7', resourceLinkId: 'r1' },
+    { _id: 'gone2', platformId: 'p1', userId: 'ada', sub: '7', resourceLinkId: 'r2' },
+    { _id: 'eve', platformId: 'p1', userId: 'eve', sub: '8', resourceLinkId: 'r1' },
+    { _id: 'moodle', platformId: 'p2', userId: 'ada', sub: '9', resourceLinkId: 'r1' },
+  ])
+  const names = createLaunchNames({ users: w.users, leave: createLeave({ grades, classes }) })
+  const state = async () => [
+    Object.fromEntries((await classes.find().sort({ _id: 1 }).toArray()).map((one) => [one._id, one.teacherIds])),
+    (await grades.find().sort({ _id: 1 }).toArray()).map((one) => one._id),
+  ]
+  const before = await state()
+  await w.launch(says('Ada', 'Okafor'))
+  // the same person: nothing goes
+  await names.answer(await w.launch(says('Nia', 'Cole')), true)
+  assert.deepEqual(await state(), before)
+  await names.answer(await w.launch(says('Tom', 'Hill')), false)
+  assert.deepEqual(await state(), [{ hers: [], shared: ['eve'], eves: ['eve'], moodle: ['ada'] }, ['eve', 'moodle']])
+  assert.deepEqual((await classes.findOne({ _id: 'hers' })).members, [{ name: 'Sam' }], 'the class itself stays for whoever teaches it next')
+})
+
 test('the server: every launch is asked before it opens an account, and the question is found by an index', () => {
   const meteor = readFileSync(new URL('../web/app/server/lti/meteor.js', import.meta.url), 'utf8')
   assert.match(meteor, /\{ fields: \{ 'services\.lti': 1 \} \}\)\n  if \(found\) \{\n    const ask = await launchNames\.asks\(found, launch, platform\)\n    return ask \? \{ ask \} : found\._id\n  \}/)
   assert.match(meteor, /accounts: \{ forLaunch, rejoin, startAnew, launched, asks: launchNames\.list, answer: launchNames\.answer \}/)
+  assert.match(meteor, /leave: createLeave\(\{ grades: LtiGradeLinks\.rawCollection\(\), classes: LtiClasses\.rawCollection\(\) \}\)/)
   assert.ok(ALL_INDEXES.some(([collection, key]) => collection === 'users' && key?.['services.lti.asks.ask']))
 })
