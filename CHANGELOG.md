@@ -20,13 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.71.1] - 2026-12-25
+
+### Highlights
+
+#### Added
 
 - **A grid in 3D.** While you work in 3D, quiet lines on the floor and on the two walls behind your notes show where each note stands
   and how high, with numbers in the slate's own unit. From the **Side** and the **Front** the numbers are those of the note you choose or
   hold. Turn it off under **Look from**, **Grid**. Presentations, pictures and files don't have it.
 
-### Fixed
+#### Fixed
 
 - **A note you double-click in 3D opens in the middle of the screen in 2D,** close enough to read and clear of the bars, the
   conversation and a phone's keyboard. You can type at once: no letter is lost while the view settles.
@@ -43,6 +47,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Publish again** keeps a presentation's style and its steps in 3D when a board came onto the slate after the presentation was planned.
 - A card you drop in another column of a board is there to see at once. The last card of a column could end up behind
   the columns: it was saved in the right place, but you didn't see it until you opened the slate again.
+
+### Added
+
+- **3d:** Grid in the Look from menu, on by default and remembered in this browser ([9870a803](https://github.com/Slatebox/slatebox/commit/9870a803593251cc48cdd7b7065aa069955bf66f))
+
+### Fixed
+
+- **3d:** a note opened from 3D stands in the middle of the screen, ready to type ([c71e0d0b](https://github.com/Slatebox/slatebox/commit/c71e0d0b9230c5503be392ebf6027099b3c0245a))
+- **3d:** the opened note goes to the very middle, whatever small thing is in a corner ([70436cf6](https://github.com/Slatebox/slatebox/commit/70436cf67545ac8ccb1ae155d8cfe516b7a52dfa))
+- **3d:** a second tap opens the note wherever its card comes up, and the grid's words ([aa61e484](https://github.com/Slatebox/slatebox/commit/aa61e4841fd090b0bb7c10411afafaf0f44c9901))
+- **presentations:** Publish again keeps the talk's look on a slate with a board ([a5ba747e](https://github.com/Slatebox/slatebox/commit/a5ba747ec02e48dc6b42be1c42d3425416ddd70b))
+- **3d:** a second tap keeps the note's words open with less motion too, and a press elsewhere on the new card is nobody's ([a041d612](https://github.com/Slatebox/slatebox/commit/a041d612da785153a0b7ee1dbde702230cd385fa))
 
 ## [2.71.0] - 2026-12-24
 
@@ -5951,7 +5967,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.71.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.71.1...HEAD
+[2.71.1]: https://github.com/Slatebox/slatebox/compare/v2.71.0...v2.71.1
 [2.71.0]: https://github.com/Slatebox/slatebox/compare/v2.70.20...v2.71.0
 [2.70.20]: https://github.com/Slatebox/slatebox/compare/v2.70.19...v2.70.20
 [2.70.19]: https://github.com/Slatebox/slatebox/compare/v2.70.18...v2.70.19
