@@ -483,14 +483,54 @@ test('a deleted student is nobody in the roster: not by a name that waited to be
   await w.stores.users.insertOne({ _id: 'being-made', profile: { firstName: 'Zoltan', lastName: 'Quux' }, createdByRoster: true, classroom: { student: true } })
   await w.service.sweep()
   await nobody('after the hourly job')
-  const said = () => w.logged.filter((line) => line.includes('cleared what was left'))
-  assert.deepEqual(said(), [`roster ${w.connectionId}: cleared what was left in the rows of 1 deleted student`])
-  // nothing is left to clear: nothing is written, and nothing said
-  await w.service.sweep()
-  assert.equal(said().length, 1)
+  assert.ok(!w.logged.some((line) => line.includes('cleared the names')), 'not one from before')
   w.tick(31 * MINUTE)
   await w.service.sweep()
   assert.deepEqual(where(w, ['Zoltan', 'being-made', userId]), [])
+})
+
+test('rows of students deleted by an earlier version give up a name they still hold, and nothing else in the roster changes; the log says how many', async () => {
+  const w = await feedWorld()
+  const { identities } = w.stores
+  const waits = { first: 'Zoltan', last: 'Quux', at: new Date(w.at()) }
+  const change = (externalId, update) => identities.updateOne({ externalId }, update)
+  // two deleted before: one with a name that waited, one whose row got its name back; and what else such a row may say
+  await change('u1', { $set: { tombstone: true, userId: null, first: '', last: '', email: null, archivedAt: new Date(w.at()), renamed: waits, newAccountId: 'n1', cardsWaiting: [{ hash: 'h' }] } })
+  await change('u2', { $set: { tombstone: true, first: 'Zoltan', last: 'Quux', email: 'z@example.test', archivedAt: new Date(w.at()), wasNamed: waits, placesWait: ['c1'] } })
+  // a third with nothing left to give up; and those nobody deleted: a new name waits, the school dropped one, a teacher
+  await change('u3', { $set: { tombstone: true, userId: null, first: '', last: '', email: null, archivedAt: new Date(w.at()) } })
+  await change('u4', { $set: { renamed: waits, wasNamed: { first: 'Old', last: 'Name' } } })
+  await identities.insertOne({ ...(await identities.findOne({ externalId: 'u4' })), _id: 'dropped', externalId: 'u9', userId: 'acct-u9', archivedAt: new Date(w.at()), gone: { at: new Date(w.at()), by: 'sync' }, renamed: waits })
+  await change('t1', { $set: { renamed: waits } })
+  const before = identities.all()
+  assert.equal(before.length > 6, true)
+  w.tick(HOUR)
+  assert.equal((await w.service.sweep()).failed, 0)
+  const emptied = ({ renamed, wasNamed, ...row }) => ({ ...row, first: '', last: '' })
+  assert.deepEqual(identities.all(), before.map((row) => (['u1', 'u2'].includes(row.externalId) ? emptied(row) : row)))
+  const said = () => w.logged.filter((line) => line.includes('cleared the names'))
+  assert.deepEqual(said(), ['cleared the names in 2 rows of deleted students'])
+  w.tick(HOUR)
+  await w.service.sweep()
+  assert.equal(said().length, 1, 'nothing is left to clear, and nothing is said')
+})
+
+test('Delete stopped before the account was marked, for a student who had two: both are there an hour later, as before', async () => {
+  const w = await world()
+  takesAll(w)
+  await w.back()
+  const { deleteAccount } = w.io
+  w.io.deleteAccount = async () => { throw new Error('database away') }
+  await assert.rejects(remove(w), { code: 'try_again' })
+  w.io.deleteAccount = deleteAccount
+  w.tick(HOUR)
+  await w.service.sweep()
+  for (const userId of [w.before, w.now]) {
+    assert.ok(await w.account(userId))
+    assert.equal(await w.stores.identities.countDocuments({ userId }), 1)
+  }
+  await remove(w)
+  await gone(w)
 })
 
 test('the look after a deleted account passes over one that is there: its delete stopped, or it was let back; one that fails is tried again', async () => {

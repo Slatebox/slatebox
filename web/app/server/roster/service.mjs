@@ -2046,7 +2046,7 @@ export function createRosterService({ stores: allStores, io: server }) {
     if (account === 'kept') refuse(409, 'account_kept', ACCOUNT_KEPT)
     // two at once: the one that marks the row records it, the other found it already deleted. Marked first, then
     // recorded, so there is never a second entry for one student; the marked row itself keeps when it was done
-    const marked = await identities.updateOne({ _id: row._id, tombstone: { $ne: true } }, { $set: { tombstone: true, archivedAt: at(), ...NOBODY }, $unset: NAMES_GONE })
+    const marked = await identities.updateOne({ _id: row._id, tombstone: { $ne: true } }, { $set: { tombstone: true, emptied: true, archivedAt: at(), ...NOBODY }, $unset: NAMES_GONE })
     if (!marked.matchedCount) return { deleted: false, alreadyDeleted: true }
     await record({ action: 'roster.studentDeleted', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name }, details: { count: 1 } })
     return { deleted: true }
@@ -3262,6 +3262,8 @@ export function createRosterService({ stores: allStores, io: server }) {
    * the others go on, and the next run tries it again; a disconnected connection is finished once none is left.
    */
   async function sweep() {
+    // rows from before that held a name still (emptyRows), for the log alone
+    const before = { names: 0 }
     const out = { rolledOver: 0, deletedAccounts: 0, deletedClasses: 0, unlinked: 0, finished: 0, failed: 0, waiting: 0 }
     try {
       await io.expireLeft?.()
@@ -3272,12 +3274,13 @@ export function createRosterService({ stores: allStores, io: server }) {
     for (const connection of await connections.find({}).toArray()) {
       // a roster that cannot be read today waits for tomorrow; the others go on
       try {
-        await sweepConnection(connection, out)
+        await sweepConnection(connection, out, before)
       } catch (error) {
         out.failed += 1
         io.log?.(`could not sweep roster ${connection._id}: ${error?.message || error}`)
       }
     }
+    if (before.names) io.log?.(`cleared the names in ${before.names} ${before.names === 1 ? 'row' : 'rows'} of deleted students`)
     try {
       out.failed += await late.finish()
     } catch (error) {
@@ -3287,16 +3290,26 @@ export function createRosterService({ stores: allStores, io: server }) {
     return out
   }
 
-  async function sweepConnection(connection, out) {
-    return oneAtATime(connection, () => sweepRows(connection, out))
+  async function sweepConnection(connection, out, before) {
+    return oneAtATime(connection, async () => {
+      before.names += await emptyRows(connection)
+      return sweepRows(connection, out)
+    })
   }
+  /**
+   * The rows of deleted students (tombstone) hold no name. One deleted by this version (emptied) is emptied whole again if a
+   * write came after; one from before gives up its names, and nothing else of it changes. → how many of those from before
+   */
+  async function emptyRows(connection) {
+    const rows = { connectionId: connection._id, tombstone: true }
+    const says = (empty, gone) => ({ $or: [...Object.keys(empty).map((field) => ({ [field]: { $nin: ['', null] } })), ...Object.keys(gone).map((field) => ({ [field]: { $exists: true } }))] })
+    await identities.updateMany({ ...rows, emptied: true, ...says(NOBODY, NAMES_GONE) }, { $set: NOBODY, $unset: NAMES_GONE })
+    const names = [{ first: '', last: '' }, { wasNamed: '', renamed: '' }]
+    return (await identities.updateMany({ ...rows, emptied: { $ne: true }, ...says(...names) }, { $set: names[0], $unset: names[1] })).modifiedCount
+  }
+
   async function sweepRows(current, out) {
     let connection = current
-    // a name written to a deleted student's row after they went (late-writes.mjs)
-    const { modifiedCount: cleared } = await identities.updateMany({ connectionId: connection._id, tombstone: true, $or: [
-      ...Object.keys(NOBODY).map((field) => ({ [field]: { $nin: ['', null] } })), ...Object.keys(NAMES_GONE).map((field) => ({ [field]: { $exists: true } })),
-    ] }, { $set: NOBODY, $unset: NAMES_GONE })
-    if (cleared) io.log?.(`roster ${connection._id}: cleared what was left in the rows of ${cleared} deleted ${cleared === 1 ? 'student' : 'students'}`)
     // whatever stopped half way is finished here too: a sync may be a day away, and an uploaded file has none
     if (connection.status !== 'disconnected') {
       if (connection.stopped?.confirmed) connection = await finishRemoval(connection)

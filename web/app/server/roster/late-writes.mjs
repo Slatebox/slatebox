@@ -27,7 +27,7 @@ export function createLateWrites({ collection, users, identities, removeAgain, n
     const user = await users.findOne({ _id: userId }, { projection: { 'classroom.deletingAt': 1 } })
     if (!user) return 'gone'
     if (user.classroom?.deletingAt) return 'wait'
-    return (await identities.findOne({ userId, tombstone: { $ne: true }, joined: { $exists: false } }, { projection: { _id: 1 } })) ? 'living' : 'late'
+    return (await identities.findOne({ userId, tombstone: { $ne: true } }, { projection: { _id: 1 } })) ? 'living' : 'late'
   }
 
   /** → how many could not be finished now; the next run tries them again. */
