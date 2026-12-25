@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.72.0] - 2026-12-25
+
+### Highlights
+
+#### Changed
 
 - **The view stays put.** Keep a drawing or a flow and it stays where you saw it, whether you leave the chat open or close it. A board
   no longer pulls the view away while you look at a preview.
@@ -33,7 +37,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Undo brings back what an agent took away.** Notes joined by lines come back with their lines, and a removal too large for one save
   can be undone.
 
-### Fixed
+#### Fixed
 
 - **What you keep stays in view.** After Keep, the canvas used to jump back to where you were. Now the new note is
   what you see, whole and clear of the panels, on a phone too, and a drawing kept beside a board appears without a reload.
@@ -54,6 +58,51 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Locked notes stay where they are.** If someone locks a note or a page after an agent suggested a change to it, Keep and Undo
   say that it is locked. They used to say it was done.
 - **A note comes back in the font it had.** Undo used to give some older notes another font, or could not bring them back.
+
+### Added
+
+- **design:** the design studio, the front door and every change by chat, off until it is switched on ([9af78895](https://github.com/Slatebox/slatebox/commit/9af788951a784c8ef2502a7fa3aeb4c8089db2aa))
+
+### Fixed
+
+- **slatebox:** install the signed 2.71.1 image ([c033c48f](https://github.com/Slatebox/slatebox/commit/c033c48f22bd9ebc59b6ce26db5ae37f88e9ced4))
+- **design:** a kept turn about a design is still one when Ask Slatebox is opened again ([1f13f335](https://github.com/Slatebox/slatebox/commit/1f13f3350428b3df7cef5f2291183472f4eaf877))
+- **design:** a slate opened again draws its room right before it is let in, as on main ([29a8ec51](https://github.com/Slatebox/slatebox/commit/29a8ec5114bac1e6907f30c1d9bbe424909cf50f))
+- **design:** a kept design keeps its headline when the names are wider than the page ([3649a4f1](https://github.com/Slatebox/slatebox/commit/3649a4f1718572dd8aca6f32339e97a845510ebf))
+- **design:** on a phone who is here no longer covers the zoom buttons, and one card at a time stands at the top ([c56a0096](https://github.com/Slatebox/slatebox/commit/c56a0096308ba62f086d86eb064e636b2509bab3))
+- **design:** on the smallest phones who is here and the zoom buttons stand side by side ([aae9bbc2](https://github.com/Slatebox/slatebox/commit/aae9bbc2380ef7558c538dad2d02107b85bb62c3))
+- **design:** on a phone the zoom row no longer lies over the design while the cookie notice is up ([a46af21f](https://github.com/Slatebox/slatebox/commit/a46af21fdab1db5ef345a78faf7de46e882acef8))
+- **design:** with designs on, an empty slate says that the agent is drawing or that nothing came, and the agent is offered pictures only where a note could get one ([e94da3f5](https://github.com/Slatebox/slatebox/commit/e94da3f5055c554e9e8d97a4adc388374d6e22b3))
+- **design:** what a finished design prints is what the person said ([e04a5545](https://github.com/Slatebox/slatebox/commit/e04a55457a461261f10a8090c366b0be350a2de9))
+- **design:** Ask Slatebox understands plain sentences about a finished design ([0a32427a](https://github.com/Slatebox/slatebox/commit/0a32427ad8d6d2d46b3776c8524e9f1d22deb661))
+- **make:** several days in a list are all days, and a short weekday in small letters is one ([5dd10779](https://github.com/Slatebox/slatebox/commit/5dd1077915f6c0ce04329632d42447693eb869d8))
+- **make:** a sentence that names a card, a poster or an invitation gets its designs ([478b7477](https://github.com/Slatebox/slatebox/commit/478b747751fc12088453b966376cfa64161763fe))
+- **make:** an address stays whole in every country, "thru" keeps its date, and nothing of ours asks guests for anything ([b2f296ab](https://github.com/Slatebox/slatebox/commit/b2f296ab70987ee513f6536f3a6a23fdbc63bea6))
+- **design:** a line more never stands on the stripes of an awning, nor takes another one there ([02bb2daa](https://github.com/Slatebox/slatebox/commit/02bb2daa89ddce23786ba104cdfc60efc185e299))
+- **design:** "also" is one more, "X not Y" needs no comma, and a website is no one to reply to ([f22c3c95](https://github.com/Slatebox/slatebox/commit/f22c3c95838fa2e937a3ae1a74d4aa6fd2a9c8aa))
+- **design:** a reply names only what is new, and Undo owns up to what a teammate changed since ([e49ac702](https://github.com/Slatebox/slatebox/commit/e49ac702cf290cdd261360b79dc7be231b40fa70))
+- **design:** what is said while three designs wait is done on all three, and a card brings all its sides ([8aa45800](https://github.com/Slatebox/slatebox/commit/8aa4580032b2132a81dab5d00f5f35bf20ec6454))
+- **design:** "not the rooftop", "instead of the gym" and a line with the hours of several days ([f6ca5e68](https://github.com/Slatebox/slatebox/commit/f6ca5e68388f8c926126c917f509130133826895))
+- **design:** what is said while the agent's three wait is kept for the one they choose ([eb0dcf4f](https://github.com/Slatebox/slatebox/commit/eb0dcf4fedfdee7c9f7de0e1d7e9ca52f53335f1))
+- **make:** a launch party with a day is a party, and "v2.0" that is printed was not left off ([b23f9a59](https://github.com/Slatebox/slatebox/commit/b23f9a59430aaca62286a2dd95e27af0d6d92903))
+- **design:** a place an agent wrote is the place when they say another ([f6568bd2](https://github.com/Slatebox/slatebox/commit/f6568bd2d75efd57f167b6358c2b731677ad49e7))
+- **make:** weekdays in a row are all the day, and a street keeps its town after "at" ([063f8881](https://github.com/Slatebox/slatebox/commit/063f8881673e1be8a2cfc95442968d8328833f0f))
+- **design:** a list of days is one day of the page, and only what is wrong of an address changes ([04ebcbc7](https://github.com/Slatebox/slatebox/commit/04ebcbc7dfcdaf7aa99aeca6524496523e16464a))
+- **design:** "the 4th" is of the month the page says, and "the ceremony starts at 4:30" is the ceremony's line ([9149f753](https://github.com/Slatebox/slatebox/commit/9149f753890bd449b2474b754e336b42c159f8a9))
+- **design:** "it's for Bea not Beatriz" finds the word on another side of a card ([6d852341](https://github.com/Slatebox/slatebox/commit/6d852341796124059edaa884ada558a24b992df0))
+- **design:** "it's on the 11th" keeps the year the page says ([5c2a1a91](https://github.com/Slatebox/slatebox/commit/5c2a1a915a567127ceb37244ff0c1197d8f8daa1))
+- **design:** "it's for Bea not Beatriz" also while the front of the card is selected ([cc821a2b](https://github.com/Slatebox/slatebox/commit/cc821a2b498fff5bc6a5f51b6866982caea26871))
+- **design:** "delete the story" never takes the page that is selected ([1c1e5bba](https://github.com/Slatebox/slatebox/commit/1c1e5bbae633ecdb940dd4e308667d12ea41f8ce))
+- **design:** a very large page keeps the shares of its lines, and a headline leaves no number alone ([76942700](https://github.com/Slatebox/slatebox/commit/76942700849c27eb4626ab92cbfb4b86c720a0b0))
+- **design:** asked while new sizes or colors still wait, printing is about the page they were made from ([29bc78f2](https://github.com/Slatebox/slatebox/commit/29bc78f23c020941a039e38133eb8910fb47b8f4))
+- **design:** after undo takes new pages away, the view goes back to the design ([216d0ea9](https://github.com/Slatebox/slatebox/commit/216d0ea9f03f1726162274d33963cbbbc2922d89))
+- **design:** a finished design is changed in everyday words, and prints only what was said ([d79e7c89](https://github.com/Slatebox/slatebox/commit/d79e7c896a44ff1d9ca60bd26e7f6955888c55a2))
+- **design:** a title that should be another one, a share off said of a thing, and a sale that ends another day ([55726e15](https://github.com/Slatebox/slatebox/commit/55726e15d142e6a49a6f62b613cdd7fe6260c683))
+- **design:** what the join left behind on live main ([fde318be](https://github.com/Slatebox/slatebox/commit/fde318beaac56c6f34736e19a63392a11d1e33af))
+- **design:** a new name, a phone number and a price take the place of the old one, and leave the words around them ([4f10e0e8](https://github.com/Slatebox/slatebox/commit/4f10e0e8532d11223e2c9925ff533f1dea94dc3a))
+- **design:** one line that says it all never gets a second place beside it ([3b4360b7](https://github.com/Slatebox/slatebox/commit/3b4360b782c5a4e4b688f07a03f2d162b93a5889))
+- **design:** a growing name takes the space under it first, a logo lands where there is room, and a miss on a design says what can be said ([0ed8dbec](https://github.com/Slatebox/slatebox/commit/0ed8dbec309066802a9a045e0e9622b6c218aec5))
+- **design:** a chosen logo lands and is said to have landed, and lines set closer can still be told apart ([f0dd4712](https://github.com/Slatebox/slatebox/commit/f0dd4712c280a0511d1d920d6f9c222ffa4d6e33))
 
 ## [2.71.1] - 2026-12-25
 
@@ -6002,7 +6051,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.71.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.72.0...HEAD
+[2.72.0]: https://github.com/Slatebox/slatebox/compare/v2.71.1...v2.72.0
 [2.71.1]: https://github.com/Slatebox/slatebox/compare/v2.71.0...v2.71.1
 [2.71.0]: https://github.com/Slatebox/slatebox/compare/v2.70.20...v2.71.0
 [2.70.20]: https://github.com/Slatebox/slatebox/compare/v2.70.19...v2.70.20
