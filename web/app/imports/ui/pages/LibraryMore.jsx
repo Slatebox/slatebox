@@ -15,6 +15,7 @@ import { globalMessage } from '../jotai/atoms'
 import { leftOutNotice } from '../../api/common/left-out.mjs'
 import AppPage from '../common/AppPage'
 import libraryApi from '../../api/client/library'
+import { tellOfCopy } from '../components/library/gallery/galleryCopy.mjs'
 import LibrarySyncCard from '../components/library/packages/LibrarySyncCard'
 import { CLOUD_SIGN_IN_HOW, KIND_WORDS, PACKAGE_UI_KINDS, copyPath, hereLine, importErrorText, licenseName, signInLine, sourceLine } from '../components/library/packages/packageCopy.mjs'
 
@@ -61,7 +62,8 @@ export default function LibraryMore() {
     try {
       const made = await libraryApi.importPackage({ remote: { itemId: entry.id }, copy: true })
       const left = leftOutNotice(made)
-      if (left) notify(left)
+      if (left) notify({ ...left, text: made.warnings.join(' ') })
+      else tellOfCopy(made, notify)
       navigate(copyPath(made))
     } catch (error) {
       setProblem(importErrorText(error))

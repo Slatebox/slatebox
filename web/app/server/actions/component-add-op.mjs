@@ -77,6 +77,7 @@ export async function applyAddComponent(principal, input, { deps, mode, now, ide
     report: { ...(op.component ? { component: op.component } : { library: { itemId: fromLibrary.item._id, version: fromLibrary.version } }), boardId: made.boardId, origin: made.origin, rules: lines(made.workshop),
       targets: made.workshop.lanes.map((lane) => workshopNodeIds.of(made.boardId).lane(lane.id)), ...(nextStep(made.workshop, made.boardId) && { next: nextStep(made.workshop, made.boardId) }) },
     workshop: { boardId: made.boardId, title: made.workshop.title, revision: 0, lanes: made.workshop.lanes.map(({ id, label }) => ({ id, label })), cards: made.workshop.cards.length },
+    ...(fromLibrary?.warnings && { warnings: fromLibrary.warnings }),
   })
   const first = componentAddition(slate, op, samples)
   if (first.refused) throw problem(409, 'component_opens_new_slate', first.refused, { details: { ...named, fits: false } })

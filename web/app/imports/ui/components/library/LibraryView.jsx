@@ -204,6 +204,7 @@ function ItemDetail({ entry, adding, onBranch }) {
     {mine?.shown && !mine.kept && <Box role="status" sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1 }}>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>Keep to add it {mine.shareId ? 'beside your boards' : 'on a new slate'}.</Typography>
       {lanes.length > 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{lanes.join(' · ')}</Typography>}
+      {mine.shown.warnings?.map(line => <Typography key={line} variant="body2">{line}</Typography>)}
     </Box>}
     {mine?.kept && <Typography role="status" variant="body2" sx={{ color: 'success.main', fontWeight: 600 }}>Added {entry.name} to this slate.</Typography>}
     {mine?.error && <Typography role="alert" variant="body2" color="error">{mine.error}</Typography>}

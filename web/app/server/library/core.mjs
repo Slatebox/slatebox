@@ -49,7 +49,8 @@ import { checkAllowance, countUse, spendAllowance } from './uses.mjs'
 import { createLibraryPackages } from './package-import.mjs'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
 import { copyDocument } from '../actions/slate-copy.mjs'
-import { COPY_LEFT_OUT, contentForCopy } from '../common/copy-for-reader.mjs'
+import { leftOutWords } from '../../imports/api/common/copy-left-out.mjs'
+import { contentForCopy, keptFromCopy } from '../common/copy-for-reader.mjs'
 import { contentForReader } from './content-for-reader.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { componentPlacing, componentSet } from '../../imports/api/common/component-add.mjs'
@@ -227,8 +228,12 @@ export function createLibraryCore(deps) {
     const user = principal?.userId && principal.kind !== 'guest' ? await loadUser(principal.userId) : null
     return Boolean(user) && !user.isAnonymous && !isStudentAccount(user)
   }
-  const contentCopiedBy = async (principal, content) => (content?.slate && !(await copiesWhole(principal)) ? contentForCopy(content) : content)
-  const leftOutOf = (content, version) => (content !== version.content && { warnings: [COPY_LEFT_OUT] })
+  // (its author, whoever they are, has their own whole)
+  const contentCopiedBy = async (principal, content, own = false) => (own || (await copiesWhole(principal)) ? content : contentForCopy(content))
+  const leftOutOf = (content, version) => {
+    const warnings = content === version.content ? [] : leftOutWords(keptFromCopy(version.content))
+    return warnings.length && { warnings }
+  }
   async function agentsGate(principal, slate) {
     if (principal?.kind === 'agent' && slate?._id && (await agentsPaused(slate._id)))
       throw fail(423, 'agents_paused', 'People on this slate paused its agents. Ask one of them to resume agents, then retry.')
@@ -640,7 +645,7 @@ export function createLibraryCore(deps) {
       await spend(principal, 'fork')
       // An infographic's copy is an ordinary slate: its notes, connectors and cited facts, its credit linked to the copy's
       // own canvas, and its provenance saying where it came from (newSlate).
-      const content = await contentCopiedBy(principal, version.content)
+      const content = await contentCopiedBy(principal, version.content, privileged)
       const made = await newSlate(principal, content, { name, libraryOrigin: origin })
       // The deck comes along as the copier's own private presentation, marked as a library copy: Present plays it as
       // it was published (presentationPlan.mjs needsPlan keeps it) instead of planning the slate again. A slate or
@@ -650,13 +655,14 @@ export function createLibraryCore(deps) {
       await bump(item, 'copies', principal)
       return { shareId: made.shareId, url: canvasUrl(made.shareId), title: name, revision: made.revision, itemId: item._id, version: version.n, ...leftOutOf(content, version) }
     }
-    const workshop = validateWorkshop({ ...structuredClone(version.content.workshop), title: named(boardTitle(item, version), input.topic) })
+    const content = await contentCopiedBy(principal, version.content, privileged), said = leftOutOf(content, version)
+    const workshop = validateWorkshop({ ...structuredClone(content.workshop), title: named(boardTitle(item, version), input.topic) })
     if (!input.targetShareId) {
-      if (mode === 'preview') return { shareId: null, itemId: item._id, version: version.n, canvas: { workshop, origin: { x: 40, y: 40 } } }
+      if (mode === 'preview') return { shareId: null, itemId: item._id, version: version.n, canvas: { workshop, origin: { x: 40, y: 40 } }, ...said }
       await spend(principal, 'fork')
       const made = await newSlate(principal, boardSlateContent(workshop, input.name || workshop.title), { libraryOrigin: origin })
       await bump(item, 'adds', principal)
-      return { shareId: made.shareId, revision: made.revision, boardId: MAIN_BOARD, itemId: item._id, version: version.n }
+      return { shareId: made.shareId, revision: made.revision, boardId: MAIN_BOARD, itemId: item._id, version: version.n, ...said }
     }
     const found = await resolveSlateForUser(input.targetShareId, principal.userId)
     if (!found?.canRead) throw fail(404, 'not_found', 'Slate not found or unavailable.')
@@ -668,7 +674,7 @@ export function createLibraryCore(deps) {
     if (input.expectedRevision !== undefined && (slate.revision ?? 0) !== input.expectedRevision)
       throw fail(409, 'slate_changed', 'The slate changed since you read it. Read it again and send its revision.', { revision: slate.revision ?? 0 })
     const placed = componentPlacing(slate, workshop)
-    if (mode === 'preview') return { shareId: slate.shareId, revision: slate.revision ?? 0, boardId: placed.boardId, itemId: item._id, version: version.n, canvas: { workshop, origin: placed.origin } }
+    if (mode === 'preview') return { shareId: slate.shareId, revision: slate.revision ?? 0, boardId: placed.boardId, itemId: item._id, version: version.n, canvas: { workshop, origin: placed.origin }, ...said }
     await agentsGate(principal, slate)
     let made = placed
     let saved
@@ -690,7 +696,7 @@ export function createLibraryCore(deps) {
       throw error
     }
     await bump(item, 'adds', principal)
-    return { shareId: slate.shareId, revision: saved.revision, boardId: made.boardId, itemId: item._id, version: version.n }
+    return { shareId: slate.shareId, revision: saved.revision, boardId: made.boardId, itemId: item._id, version: version.n, ...said }
   }
 
   // ---------- an item added to a project (projects.items.add) ----------
@@ -721,16 +727,16 @@ export function createLibraryCore(deps) {
       throw fail(403, 'team_only', 'This item is shared with your team only. Add it to one of your team’s projects.')
     const kind = projectKindOf(item, version)
     const origin = { itemId: item._id, version: version.n, kind: item.kind, title: item.title, ...(item.authorName && { authorName: item.authorName }) }
-    let content
+    let content = await contentCopiedBy(principal, version.content, privileged)
+    const said = leftOutOf(content, version)
     let name
     if (item.kind === 'component') {
-      const workshop = validateWorkshop({ ...structuredClone(version.content.workshop), title: boardTitle(item, version) })
+      const workshop = validateWorkshop({ ...structuredClone(content.workshop), title: boardTitle(item, version) })
       name = input.name || workshop.title
       content = boardSlateContent(workshop, name)
     } else {
       if (!version.content?.slate) throw fail(409, 'no_content', 'This library item has nothing to copy yet.')
       name = input.name || version.meta?.title || item.title
-      content = await contentCopiedBy(principal, version.content)
     }
     const answer = { itemId: item._id, version: version.n, kind, name, projectId: placement.projectId }
     if (mode === 'preview') return { shareId: null, ...answer }
@@ -740,7 +746,7 @@ export function createLibraryCore(deps) {
     if (item.kind === 'presentation' && content.deck)
       await copyPresentation({ ...content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
     await bump(item, item.kind === 'component' ? 'adds' : 'copies', principal)
-    return { shareId: made.shareId, revision: made.revision, ...answer, ...(item.kind !== 'component' && leftOutOf(content, version)) }
+    return { shareId: made.shareId, revision: made.revision, ...answer, ...said }
   }
 
   // Using a recipe: a draft in one of the person's projects, from the item's spec, that waits for their own
@@ -790,12 +796,13 @@ export function createLibraryCore(deps) {
     const { item, privileged, teamMember } = await readableItem(principal, input.itemId)
     if (item.kind !== 'component') throw fail(400, 'invalid_request', 'Only a smart component is branched. Fork a slate or presentation instead.', { field: 'itemId' })
     const version = await visibleVersion(item, privileged, input.version, teamMember)
-    const workshop = validateWorkshop(structuredClone(version.content.workshop))
+    const content = await contentCopiedBy(principal, version.content, privileged)
+    const workshop = validateWorkshop(structuredClone(content.workshop))
     const parent = { itemId: item._id, version: version.n, title: item.title, ...(item.category && { category: item.category }) }
     await spend(principal, 'branch')
     const made = await newSlate(principal, boardSlateContent(workshop, workshop.title || item.title), { library: { mode: 'build', boardId: MAIN_BOARD, parent } })
     await bump(item, 'branches', principal)
-    return { shareId: made.shareId, revision: made.revision }
+    return { shareId: made.shareId, revision: made.revision, ...leftOutOf(content, version) }
   }
 
   /**
@@ -1732,12 +1739,13 @@ export function createLibraryCore(deps) {
     const { item, privileged } = await readableItem(principal, itemId)
     if (item.kind !== 'component') throw fail(400, 'invalid_component', 'That library item is not a smart component.')
     const found = await visibleVersion(item, privileged, version)
-    const workshop = validateWorkshop({ ...structuredClone(found.content.workshop), title: boardTitle(item, found) })
-    return { item, version: found.n, workshop, count: () => bump(item, 'adds', principal) }
+    const content = await contentCopiedBy(principal, found.content, privileged)
+    const workshop = validateWorkshop({ ...structuredClone(content.workshop), title: boardTitle(item, found) })
+    return { item, version: found.n, workshop, ...leftOutOf(content, found), count: () => bump(item, 'adds', principal) }
   }
 
   // Library packages: the public catalog, Download package, Upload and Copy into my install (package-import.mjs).
-  const packaged = createLibraryPackages({ items, versions, events, counters, newId, now, appOrigin, loadUser, isReviewer, fork, previewOf, hooks: packages, infographicsOn: () => true })
+  const packaged = createLibraryPackages({ items, versions, events, counters, newId, now, appOrigin, loadUser, isReviewer, copiesWhole, fork, previewOf, hooks: packages, infographicsOn: () => true })
 
   return {
     catalog: packaged.catalog, package: packaged.package, importPackage: packaged.importPackage, remoteCatalog: packaged.remoteCatalog, upstreamUpdate: packaged.upstreamUpdate,

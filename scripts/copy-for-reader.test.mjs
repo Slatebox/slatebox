@@ -37,6 +37,11 @@ const { mountMcp } = await import('../web/app/server/mcp/endpoint.mjs')
 const { default: tokens } = await import('../web/app/server/api-token-auth.mjs')
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
 const { default: copySlate } = await import('../web/app/server/actions/slate-copy.mjs')
+const { LEFT_OUT_OF_COPY, leftOutWords } = await import('../web/app/imports/api/common/copy-left-out.mjs')
+const { buildQuizBoard } = await import('../web/app/imports/api/common/learn/quiz.mjs')
+const { verifyPackage } = await import('../web/app/server/library/package.mjs')
+const { OUTLINE_FIELDS, itemOutline } = await import('../web/app/server/seo/library-crawl.mjs')
+const { contentForReader } = await import('../web/app/server/library/content-for-reader.mjs')
 const { COPY_LEFT_OUT, contentForCopy, slateForCopy } = await import('../web/app/server/common/copy-for-reader.mjs')
 const { createCheckCopies } = await import('../web/app/server/learn/check-copy.mjs')
 const { waitingNotes } = await import('../web/app/imports/api/common/waiting-notes.mjs')
@@ -288,11 +293,88 @@ test('a guest, a student and whoever has no account copy a library item as a rea
   for (const who of [tess, kid, gus]) { const made = await lib.library.fork(who, { itemId: 'open' }); assert.deepEqual([rows.at(-1).nodes.length, made.warnings], [4, undefined]) }
 })
 
+// A quiz its author tried and left answered, with the sentence a learner reads once they have answered.
+const quiz = () => {
+  const { workshop } = buildQuizBoard({ title: 'Quiz', questions: [{ type: 'single', prompt: 'Who?', choices: ['Babbage', 'Lovelace'], answer: 'Lovelace', explain: 'Quokka, in 1843' }] })
+  return { ...workshop, cards: workshop.cards.map((card) => ({ ...card, laneId: 'c2' })) }
+}
+const chipsOf = (value) => [...new Set([...JSON.stringify(value).matchAll(/"id":"q1-answer"[^}]*?"laneId":"(\w+)"/g)].map(([, lane]) => lane))]
+const QUIZZES = {
+  component: () => ({ kind: 'component', workshop: quiz() }),
+  slate: () => ({ kind: 'slate', slate: { options: { name: 'Quiz' }, nodes: [note('two', 'Second', 0, 0)], creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: quiz() } } } }),
+  further: () => ({ kind: 'slate', slate: { options: { name: 'Quiz' }, nodes: [note('two', 'Second', 0, 0)], boards: { b2: { revision: 1, model: { kind: 'workshop', version: 1, workshop: quiz() }, origin: { x: 0, y: 0 } } } } }),
+}
+
+test('a quiz in the library: whoever reads it, and a guest or a student who copies it, gets neither its explanations nor its author\'s answers', async () => {
+  const { lib, rows, tess, kid } = await library()
+  const gus = person('gus', 'guest'), token = { ...person('gus'), kind: 'agent' }, placement = { projectId: 'drive', orgId: 'A' }
+  const wide = { ...board('tray'), title: 'Mine' }
+  for (const [id, make] of Object.entries(QUIZZES)) {
+    await lib.add(`q-${id}`, make().kind, make())
+    const input = { itemId: `q-${id}` }
+    const ways = { fork: (who) => lib.library.fork(who, input), project: (who) => lib.library.addToProject(who, input, { placement }), ...(id === 'component' && {
+      preview: async (who) => { rows.push(null); return lib.library.fork(who, input, { mode: 'preview' }) }, branch: (who) => lib.library.branch(who, input),
+      'add_component': async (who) => { const { count: _count, ...made } = await lib.library.componentFor(who, input); rows.push(null); return made },
+    }) }
+    for (const [name, who, whole] of [['teacher', tess, true], ['student', kid, false], ['guest', gus, false], ['a guest by a token', token, false]]) for (const [way, copy] of Object.entries(ways)) {
+      const before = rows.length, made = await copy(who), all = [made, rows.at(-1)]
+      assert.equal(rows.length, before + 1, `${id}, ${way}`)
+      assert.deepEqual([tells(all), chipsOf(all), made.warnings], whole ? [true, ['c2'], undefined] : [false, ['answers'], [LEFT_OUT_OF_COPY.explanations]], `${id}, ${way}, ${name}`)
+    }
+    // read: its page, the API, an agent
+    for (const who of [null, gus, kid, tess]) { const { version } = await lib.library.get(who, input); assert.deepEqual([tells(version), chipsOf(version)], [false, ['answers']], `${id}, read`) }
+    const stored = (await lib.versions.findOne({ itemId: input.itemId })).content
+    assert.deepEqual([tells(stored), chipsOf(stored)], [true, ['c2']], 'nothing stored changes')
+  }
+  // what a search engine reads of a component: its fields as they are asked for, no card under its answer
+  const pick = (value, [key, ...rest]) => (Array.isArray(value) ? value.map((one) => pick(one, [key, ...rest])) : key === undefined ? value : value?.[key] === undefined ? undefined : { [key]: pick(value[key], rest) })
+  const merge = (a, b) => (Array.isArray(a) && Array.isArray(b) ? a.map((one, n) => merge(one, b[n])) : a && b && typeof a === 'object' && typeof b === 'object' ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((key) => [key, merge(a[key], b[key])])) : a ?? b)
+  const asked = Object.keys(OUTLINE_FIELDS).map((path) => pick({ content: QUIZZES.component() }, path.split('.'))).reduce(merge).content
+  const said = (content) => itemOutline({ kind: 'component' }, content).groups.filter(({ entries }) => entries.length).map(({ title }) => title)
+  assert.notDeepEqual(said(contentForReader(asked)), said(asked)); assert.deepEqual(said(contentForReader(asked)), said(contentForReader(QUIZZES.component())))
+  // one that gives nothing away is the same for everybody, and nothing is said
+  assert.equal(contentForCopy({ kind: 'component', workshop: wide }).workshop, wide); assert.equal(contentForReader({ kind: 'component', workshop: wide }).workshop, wide)
+  // both at once: a sentence for each
+  const both = { ...HELD.first('tray').creative }, content = { kind: 'slate', slate: { options: { name: 'Both' }, nodes: nodes(), creative: both, boards: QUIZZES.further().slate.boards } }
+  await lib.add('both', 'slate', content)
+  const made = await lib.library.fork(kid, { itemId: 'both' })
+  assert.deepEqual([made.warnings, tells(rows.at(-1)), rows.at(-1).nodes.length], [[COPY_LEFT_OUT, LEFT_OUT_OF_COPY.explanations], false, 2])
+  // its author's own, a student's or a guest's too, is theirs whole
+  await lib.items.updateOne({ _id: 'q-component' }, { $set: { authorId: 'kid' } })
+  assert.equal(tells([await lib.library.fork(kid, { itemId: 'q-component' }), rows.at(-1)]), true)
+})
+
+test('a library item as one file: whole for an account of one\'s own, as a reader copies it for anybody else, and it says so where it lands', async () => {
+  const { lib, tess, kid } = await library(), visitor = { kind: 'visitor', userId: null, scopes: [] }
+  for (const [id, make] of Object.entries(QUIZZES)) await lib.add(`q-${id}`, make().kind, make())
+  for (const [itemId, kept] of [['quiz', ['notes']], ['q-component', ['explanations']], ['q-slate', ['explanations']], ['q-further', ['explanations']]]) {
+    const whole = await lib.library.package(tess, { itemId }); assert.deepEqual([tells(whole.content), whole.leftOut], [true, undefined], itemId)
+    for (const who of [visitor, null, person('gus', 'guest'), { ...person('gus'), kind: 'agent' }]) {
+      const pkg = await lib.library.package(who, { itemId })
+      assert.deepEqual([tells(pkg), pkg.leftOut], [false, kept], itemId); assert.equal(chipsOf(pkg).includes('c2'), false)
+      await verifyPackage(JSON.stringify(pkg))
+    }
+    await assert.rejects(lib.library.package(kid, { itemId }), { status: 403, code: 'classroom_blocked' })
+    // brought into a server: told of it, again when it is brought in again; the whole one, fetched signed in, is an item of its own
+    const { lib: there } = await library(), take = async (who) => there.library.importPackage(tess, { package: await lib.library.package(who, { itemId }) })
+    const partly = await take(visitor); assert.deepEqual(partly.warnings, leftOutWords(kept), itemId)
+    const again = await take(visitor); assert.deepEqual([again.itemId, again.repeated, again.warnings], [partly.itemId, true, partly.warnings])
+    const all = await take(tess); assert.deepEqual([all.itemId === partly.itemId, all.repeated, all.warnings], [false, undefined, undefined], itemId)
+    assert.equal((await take(tess)).itemId, all.itemId)
+    const had = async (made) => tells((await there.items.findOne({ _id: made.itemId })).draft); assert.deepEqual([await had(partly), await had(all)], [false, true])
+  }
+  assert.equal((await lib.library.package(visitor, { itemId: 'q-component' })).content.workshop.behaviour.rules.length, quiz().behaviour.rules.length)
+  // (a package can say anything of itself: only what this server has words for is said)
+  assert.deepEqual([leftOutWords(['notes', 'constructor', '<b>', 'notes']), leftOutWords('notes'), leftOutWords()], [[COPY_LEFT_OUT], [], []])
+})
+
 test('each place that makes a library copy shows what was left out of it', () => {
   const read = (name) => readFileSync(new URL(`../web/app/imports/ui/${name}`, import.meta.url), 'utf8')
   assert.match(read('pages/LibrarySlateView.jsx'), /library\.fork\([^\n]+\n\s+tellOfCopy\(made, tell\)/)
   assert.match(read('pages/LibraryItem.jsx'), /libraryApi\.fork\([^\n]+\n\s+reportLibraryStep\([^\n]+\n\s+tellOfCopy\(made, tell\)/); assert.match(read('pages/LibraryItem.jsx'), /setAddingToProject\(false\); tellOfCopy\(made, tell\)/)
   assert.match(read('components/projects/AddFromLibraryDialog.jsx'), /words: \[addedWords\([^\n]+\.\.\.\(made\.warnings \|\| \[\]\)\]/)
+  assert.match(read('components/library/LibraryView.jsx'), /mine\.shown\.warnings\?\.map\(line => /); assert.match(read('components/library/packages/DownloadPackageButton.jsx'), /setWithout\(leftOutWords\(pkg\.leftOut\)\)/); assert.match(read('pages/NewCreativeSlate.jsx'), /tellOfCopy\(made, tell\)/)
+  for (const name of ['components/library/packages/ImportPackageDialog.jsx', 'pages/LibraryMore.jsx']) assert.match(read(name), /if \(left\) notify\(\{ \.\.\.left, text: made\.warnings\.join\(' '\) \}\)\n\s+else tellOfCopy\(made, notify\)/)
   const said = []
   tellOfCopy({ warnings: [COPY_LEFT_OUT] }, (one) => said.push(one)); tellOfCopy({ shareId: 'x' }, (one) => said.push(one)); tellOfCopy(null, (one) => said.push(one))
   assert.deepEqual(said.map(({ visible, isSnackBar, text }) => [visible, isSnackBar, text]), [[true, true, COPY_LEFT_OUT]])

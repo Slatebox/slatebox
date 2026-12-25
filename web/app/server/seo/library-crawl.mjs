@@ -272,7 +272,7 @@ export const OUTLINE_FIELDS = Object.freeze({
   'content.script.steps.quick': 1, 'content.script.steps.kind': 1,
   'content.course.path.title': 1, ...READER_FIELDS, // (a note's id and text, and what says whether it waits)
   'content.deck.direction.steps': 1, 'content.deck.deck.steps': 1, 'content.deck.viewpoints': 1, 'content.workshop.lanes': 1,
-  'content.workshop.cards.label': 1, 'content.workshop.cards.laneId': 1,
+  'content.workshop.cards.id': 1, 'content.workshop.cards.label': 1, 'content.workshop.cards.laneId': 1,
 })
 
 // ---- the pages' HTML -----------------------------------------------------------------------------------------------

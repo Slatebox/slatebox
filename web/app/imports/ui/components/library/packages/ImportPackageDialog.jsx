@@ -10,6 +10,7 @@ import { useSetAtom } from 'jotai'
 import { globalMessage } from '../../../jotai/atoms'
 import { leftOutNotice } from '../../../../api/common/left-out.mjs'
 import libraryApi from '../../../../api/client/library'
+import { tellOfCopy } from '../gallery/galleryCopy.mjs'
 import { importErrorText, readPackageFile } from './packageCopy.mjs'
 
 /**
@@ -39,7 +40,8 @@ export default function ImportPackageDialog({ open, onClose, onDone }) {
       const made = await libraryApi.importPackage({ package: read.pkg, copy: true })
       reset()
       const left = leftOutNotice(made)
-      if (left) notify(left)
+      if (left) notify({ ...left, text: made.warnings.join(' ') })
+      else tellOfCopy(made, notify)
       onDone(made)
     } catch (error) {
       setProblem(importErrorText(error))

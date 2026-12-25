@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
+import { useSetAtom } from 'jotai'
 import { Link, useLocation, useNavigate, useParams } from '../router'
 import { PHONE_GATE_COPY, openMadeSlateEditing } from '../common/phoneView.mjs'
 import usePhoneView from '../common/usePhoneView'
@@ -23,6 +24,7 @@ import { creativeSlates, nativeSlateStarters } from '../../api/common/creativeSl
 import { BOARD_SAMPLES, boardInLink, loadBoardRoute } from '../../api/common/board-routes.mjs'
 import { readBuildHash } from '../components/library/build/buildTurns.mjs'
 import libraryApi from '../../api/client/library'
+import { globalMessage } from '../jotai/atoms'
 
 /**
  * `/new#build` and `/new#build=<itemId>` (library spec §4.1): a builder slate, from scratch or a copy of a
@@ -32,6 +34,7 @@ import libraryApi from '../../api/client/library'
 const builders = new Map()
 function OpenBuilder({ itemId }) {
   const navigate = useNavigate()
+  const tell = useSetAtom(globalMessage)
   const loggingIn = useTracker(() => Meteor.loggingIn(), [])
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -41,10 +44,14 @@ function OpenBuilder({ itemId }) {
     setError('')
     const key = itemId + ':' + retry
     if (!builders.has(key)) builders.set(key, libraryApi.branch({ itemId }))
-    builders.get(key).then(made => { if (active) navigate('/canvas/' + made.shareId, { replace: true }) })
+    builders.get(key).then(made => {
+        if (!active) return
+        if (made.warnings) import('../components/library/gallery/galleryCopy.mjs').then(({ tellOfCopy }) => tellOfCopy(made, tell), () => {})
+        navigate('/canvas/' + made.shareId, { replace: true })
+      })
       .catch(err => { builders.delete(key); if (active) setError(err?.reason || 'Could not start building. Try again.') })
     return () => { active = false }
-  }, [itemId, loggingIn, retry, navigate])
+  }, [itemId, loggingIn, retry, navigate, tell])
   return <Box component="main" sx={{ p: 4 }}>
     {error ? <><Typography role="alert">{error}</Typography>
       <Button onClick={() => setRetry(n => n + 1)}>Try again</Button> <Button component={Link} to="/new#build">Start from scratch</Button></>

@@ -20,7 +20,8 @@ import { PACKAGE_KINDS, buildPackage, inlineAssets, rehostAssets, signPackage, v
 import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
 import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { STUDENT_LOCKS, isStudentAccount } from '../../imports/api/common/classroom.mjs'
-import { contentForCopy } from '../common/copy-for-reader.mjs'
+import { LEFT_OUT_OF_COPY, leftOutWords } from '../../imports/api/common/copy-left-out.mjs'
+import { contentForCopy, keptFromCopy } from '../common/copy-for-reader.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { libraryContentForReader } from '../../imports/api/common/makers-words.mjs'
 import { checkAllowance, spendAllowance } from './uses.mjs'
@@ -50,13 +51,13 @@ const cleanLink = (link) => ({
 
 /**
  * deps (from core.mjs): items, versions, events, counters, newId, now (ms), appOrigin(), loadUser(userId),
- * isReviewer(userId), fork(principal, input, { mode }), previewOf(content), courses() (course-hooks: whether a course
+ * isReviewer(userId), copiesWhole(principal): whether they copy an item whole, fork(principal, input, { mode }), previewOf(content), courses() (course-hooks: whether a course
  * starts here), infographicsOn(), hooks() → package-hooks.mjs (signer, did, didDocumentFor, courseEntry, importCourse,
  * isAsset, readAsset, storeAsset, remote): each optional.
  */
 export function createLibraryPackages(deps) {
   const { items, versions, events, counters = null, newId, now = Date.now, appOrigin = () => '', loadUser = async () => null, isReviewer = async () => false,
-    fork, previewOf = () => ({}), hooks = () => ({}), infographicsOn = () => false } = deps
+    copiesWhole = async () => false, fork, previewOf = () => ({}), hooks = () => ({}), infographicsOn = () => false } = deps
   // Infographics travel only where the library holds them (flag.mjs libraryInfographicsOn; on by default).
   // every package kind is here (an infographic is a slate: the generation switch never hides one)
   const kindHere = (kind) => PACKAGE_KINDS.includes(kind)
@@ -165,10 +166,12 @@ export function createLibraryPackages(deps) {
       course = { entry, compilerVersion: h.compilerVersion ?? 1, ...(version.content.course?.badge && { badge: version.content.course.badge }) }
     }
     // a course's compiled boards are made again where it lands: the package carries its source, not this server's slates
-    const { compiled: _compiled, ...content } = libraryContentForReader(version.content)
+    // Whoever has no account of their own here gets it as they would copy it, and the package says what it doesn't hold.
+    const whole = item.kind === 'course' || (await copiesWhole(principal)), leftOut = whole ? [] : keptFromCopy(version.content)
+    const { compiled: _compiled, ...content } = libraryContentForReader(whole ? version.content : contentForCopy(version.content))
     const inlined = await inlineAssets(content, { isAsset: h.isAsset, readAsset: h.readAsset })
     const did = h.did ? await h.did() : null
-    const pkg = buildPackage({ item: await withLineage(item), version, origin: origin(), did, course, assets: inlined.assets, content: inlined.content })
+    const pkg = buildPackage({ item: await withLineage(item), version, origin: origin(), did, course, assets: inlined.assets, content: inlined.content, leftOut })
     const signer = h.signer ? await h.signer() : null
     const out = signer ? signPackage(pkg, signer) : pkg
     if (counted) await countFetch(counted, item)
@@ -268,13 +271,16 @@ export function createLibraryPackages(deps) {
     const reviewer = await isReviewer(principal.userId)
     const publish = input.publish === true
     if (publish && !reviewer) throw fail(403, 'reviewer_required', 'Only an administrator of this server publishes what comes in to everyone here. Bring it in for yourself instead.')
+    // what the server it came from kept back (a package fetched without an account there)
+    const partly = Object.keys(LEFT_OUT_OF_COPY).filter((key) => Array.isArray(pkg.leftOut) && pkg.leftOut.includes(key))
     const upstream = {
       origin: plain(pkg.source.origin, 200), itemId: plain(pkg.source.itemId, 120), version: pkg.item.version, digest: pkg.digest,
       author: plain(pkg.attribution?.author, 80) || 'Slatebox', license: pkg.license.id, url: plain(pkg.source.url, 300), title: plain(pkg.item.title, 80),
-      ...(pkg.source.did && { did: plain(pkg.source.did, 200) }), signature, from, importedAt: at().toISOString(),
+      ...(pkg.source.did && { did: plain(pkg.source.did, 200) }), ...(partly.length && { leftOut: partly }), signature, from, importedAt: at().toISOString(),
     }
-    // the same package brought in again by the same person: the item they already have (and a copy, when asked)
-    const already = await items.findOne({ origin: 'imported', authorId: principal.userId, 'provenance.upstream.origin': upstream.origin, 'provenance.upstream.itemId': upstream.itemId, 'provenance.upstream.version': upstream.version })
+    // the same package brought in again by the same person: the item they already have (and a copy, when asked); one that
+    // came in without something is no answer to the whole package
+    const already = await items.findOne({ origin: 'imported', authorId: principal.userId, 'provenance.upstream.origin': upstream.origin, 'provenance.upstream.itemId': upstream.itemId, 'provenance.upstream.version': upstream.version, ...(!partly.length && { 'provenance.upstream.leftOut': { $exists: false } }) })
     // an administrator asking to publish what they brought in as a draft before: that draft is published now
     if (already && publish && already.status === 'draft') return answer(principal, await publishDraft(principal, user, already), input, { signature, repeated: true })
     if (already) return answer(principal, already, input, { signature, repeated: true })
@@ -355,7 +361,8 @@ export function createLibraryPackages(deps) {
   }
 
   async function answer(principal, item, input, { signature, repeated = false, left = false }) {
-    const out = { itemId: item._id, slug: item.slug, kind: item.kind, status: item.status, signature, ...(repeated && { repeated: true }), upstream: item.provenance?.upstream || null, ...(left && { warnings: [LEFT_OUT] }) }
+    const warnings = [...(left ? [LEFT_OUT] : []), ...leftOutWords(item.provenance?.upstream?.leftOut)]
+    const out = { itemId: item._id, slug: item.slug, kind: item.kind, status: item.status, signature, ...(repeated && { repeated: true }), upstream: item.provenance?.upstream || null, ...(warnings.length && { warnings }) }
     if (input.copy === true) {
       const made = await fork(principal, { itemId: item._id, ...(input.name && { name: input.name }) })
       out.copy = { shareId: made.shareId ?? null, ...(made.projectId && { projectId: made.projectId }) }

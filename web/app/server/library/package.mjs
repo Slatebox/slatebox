@@ -100,7 +100,7 @@ export async function rehostAssets(content, assets = {}, { store }) {
  *   course    a course: { entry, compilerVersion } (the importer compiles it again)
  *   assets    inlineAssets' assets; content  the content with its pictures inlined (else version.content)
  */
-export function buildPackage({ item, version, origin, did = null, course = null, assets = {}, content = null }) {
+export function buildPackage({ item, version, origin, did = null, course = null, assets = {}, content = null, leftOut = [] }) {
   if (!PACKAGE_KINDS.includes(item?.kind)) throw fail(400, 'not_packaged', 'Only smart components, slates, presentations, infographics and courses travel as library packages.')
   const base = String(origin || '').replace(/\/+$/, '')
   const license = licenseOf(item.license)
@@ -129,6 +129,8 @@ export function buildPackage({ item, version, origin, did = null, course = null,
     content: scrubSecrets(structuredClone(nativeLibraryContent(content || version.content) || content || version.content)),
     ...(course && { course: { entry: structuredClone(course.entry), compilerVersion: course.compilerVersion, ...(course.badge && { badge: course.badge }) } }),
     assets,
+    // what this server kept back from whoever asked (copy-left-out.mjs): the server it lands on says so
+    ...(leftOut.length && { leftOut }),
   }
   // as it reads back from its file (dates as strings, nothing undefined), so the digest checks on any server
   const out = JSON.parse(JSON.stringify(pkg))
