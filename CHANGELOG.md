@@ -20,6 +20,148 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **The original sticky note is back.** Its lower left corner curls up, and the curl keeps its size however wide or tall you make the note. A new slate's notes are this one, with its shadow and no border, and a note grows as you type.
+- **A note can have no border.** Thickness starts with None, and one press on a thickness, a line or a color brings a border back. The note's shadow is chosen in the same place, None included.
+- **Say it in the chat.** "No border", "can you remove the border?", "make it borderless" and "take the shadow off" change the notes you selected, or all of them. A line you drew as a shape keeps its own.
+
+### Changed
+
+  no longer pulls the view away while you look at a preview.
+  slate's name is not cut inside a word.
+  reload, and what you change next is saved.
+  can be undone.
+- **The slate menu is shorter.** At most nine lines for almost everyone, the rest one step in: Run a session, Versions and
+  sign-off, Import and export, Connect, and Make a copy or course. Vote and timer, Private ideas and Present to everyone here
+  wait until someone else is on the slate, and say so. The owner's link is in Share; on a private slate, press Private beside
+  the name. See it in 3D has left the menu: press **3D** beside the zoom control.
+- **One sticky note everywhere.** A pasted list, a mind map's ideas, revealed private ideas, notes from a photo, Miro or tldraw, and the sticky notes your agent adds are all this note. Cards, flowchart steps and boards stay as they were, and so does every note you already have.
+- **Pictures match the canvas.** PNG, PDF, PowerPoint and shared previews draw the sticky note's own shape and shadow. A note without a border has none in draw.io and Excalidraw files either.
+- **People in a slate's call are circles again, and larger.** Your camera fills a round picture in the canvas's corner, with a ring
+  in your color, your name under it and a small badge while your microphone is off. Whoever speaks gets a second ring, and with
+  many people in the call the circles get smaller, then "+12" opens the list of everyone.
+- **The call's buttons are round and stay where they are.** Microphone, camera, more and leave stand in one bar, the same size with
+  the camera off or on, and nothing under your pointer moves when a camera starts.
+- **One listen button at a time.** During a slate's own call, Listen to this huddle is a round button beside the call's others, and
+  Listen to a call steps aside until the call ends.
+- **Huddle settings are tidier,** and open even where no microphone or camera is found.
+
+### Fixed
+
+  what you see, whole and clear of the panels, on a phone too, and a drawing kept beside a board appears without a reload.
+  Move the canvas yourself and it is yours. Undo what you just kept and you are back where you were. On a phone, a small
+  drawing is shown at a size you can read, not at the size of the board around it. A drawing that has to wait its turn beside
+  a board now starts by itself.
+  with it.
+  for a company's website.
+  and could end words with "…". Now drawings are in place, words are whole and in their own font, and nothing hidden is
+  drawn. A pen stroke is the line you drew, however long, and the slate's background gradient and glows are there. When
+  something can't be drawn, the result says so. A slate that takes too long to draw is tried at a smaller size first.
+  tell how many are only in the signed slate file.
+  say that it is locked. They used to say it was done.
+- **A presentation leaves out the lines to a note its board still hides, with their words.** The note was left out before, the line to it
+  could stay. A published presentation of a course's check never shows more than the check itself, also when it was published earlier.
+- **A published presentation has the words on its lines.** Visitors now see them where you put them, with 3D on or off, and a line's
+  ends stay at the spot you gave them. A long note is there to its end: up to 10,000 characters, where it stopped at 2,000. If a note or
+  a line is longer than a published presentation can hold, you are told when you publish. A presentation you published before changes
+  when you publish it again.
+- **In the Stage style, a talk's title and "Open the slate" are on the screen of a phone held upright.** Before, the title was
+  cut off at the side and the button was off the screen.
+- **Reload the page while you present to everyone, and the talk goes on at the same step.** Before, it took everyone following
+  you back to the start.
+- **A presentation fits again when you change the size of its window.** Before, the step on screen was zoomed twice: its notes
+  stood past the edges or too small until you went to another step.
+- **Boards name the person who did it.** A card moved anyway and a rule's line now say your first name. Before, they called a
+  signed-in person "a guest" or "Someone", and a student by a made-up username. On a class's slates a student is now
+  "a student". In a team with classes, first names are only for its teachers, owner and admins. Everyone else there is
+  shown by username, or "someone".
+- **The bar under a presentation in a light style can be read too:** Editorial, Sketchbook, Journey and Calm. Its white arrows
+  and link stand on a darker glass.
+- **You know when others can't hear you yet.** If you join a slate's call with your microphone off, one line says so, with a button
+  that turns it on. Slatebox never turns it on for you. If you may only read the slate, it says that you are listening.
+- **Your microphone stays as you left it when someone turns on the first camera.** The call moves to a video room then, and the
+  move could turn a microphone on or off.
+- **Your camera goes off the moment you leave a call,** also when you leave while the call is still turning to video.
+- **Your camera goes on only for the yes you gave.** After a camera was refused, it could go on by itself when somebody else turned
+  on theirs later. And if two people say yes at once, both cameras now go on.
+- **A press on the camera counts while the call is turning to video.** It was lost when somebody else had just turned on theirs. Now
+  your camera goes on once you are in the video room, and a second press before that takes it back.
+- **Your browser blocks the camera? Slatebox says so,** and a call that can't turn to video says why in plain words.
+- **On a new slate, a call never covers Add a note.** The start card moves out of the way while the call is on.
+- **In a narrow window, the note you write stays clear of the call.** Your first note could open under the call's buttons, so you
+  couldn't read what you typed. A note now opens where there is room, and the slate moves a little when the call would cover your
+  words. Where there is too little room, the line about your microphone and the people wait until you are done with the note.
+- **On a phone, or with Ask Slatebox open, the call is slim and stays that way.** Its buttons stand in one bar with the people small
+  in one row, and a dot on the microphone's button says that others can't hear you yet. Nothing comes back over the note you just wrote.
+- **Whatever you open lies over the call.** The + menu, a note's own bar and its menus, and every dialog are above it, so each of their
+  buttons can be pressed.
+- **A note's bar never covers the words you are typing,** with or without a call. Where there is no other place for it, it comes back
+  when you are done writing.
+- **A call that ended says so.** If everybody left just as you came back to the call, you no longer stand in it alone.
+- **"2 people worked on this together" waits for the first note.** It stood over an empty slate's start buttons before anybody had
+  made anything.
+- **Leaving a call as it turns to video no longer ends it for everybody.** The people on their way to the video room are counted once
+  they had time to get there.
+- **When video runs out and the call goes back to voice, your camera goes off at once.**
+- **The Huddle switch shows people, not a microphone.** It joins and leaves the call; your microphone's own button is in the call's
+  corner.
+- **A narrow window's bar keeps its buttons apart while a huddle is on.** They ran into each other; Huddle settings are behind More
+  in the call's corner there. On the narrowest phones, Add, Ask Slatebox and Huddle stand clear of each other too, with or without a huddle.
+- **A line you add from the + menu is visible.** So is a note you change to the Line shape. The line had no thickness and
+  no height, so nothing was drawn, also not for the others on the slate or in a PNG or SVG. It is now 3 thick, in a gray
+  that reads on a light and on a dark canvas, and it comes without the note's shadow. The note you add after a line looks
+  like your last note, not like the line. Pasting the style of a note without a border on a line leaves the line in sight, and so
+  does an agent that takes borders off.
+- **"Drop shadow" in the chat no longer takes a note's shadow off.** "Drop the shadow" and "remove the drop shadow" still do.
+- **Someone who opens a slate through its project's link can follow a live presentation on it.** Before, the
+  presentation never showed for them. Once the link is switched off, following it ends.
+- **Exports are small enough to email.** On a slate with paper grain, a PNG could be 60 MB and a PowerPoint file 50 MB. They are
+  now a small part of that and look the same. A PNG over 15 MB is saved with fewer pixels at 1x and 2x, and Export says so;
+  4x keeps every pixel.
+- **A photo upload is no longer refused as too slow because the server was busy.** Only the sender's own time counts.
+- **Undo this run** on a recipe takes back what that run saved on its slates, and only that. A window first says what
+  goes back and what stays: what people changed or stopped updating since, suggestions, boards, new slates and what was
+  sent outside Slatebox. It names the day until when you can undo the run. Runs from before this version can't be undone this way.
+- An agent can undo a recipe's run for you, where you could undo it yourself. It asks you first, and says what goes back
+  and what stays. The run and the slate's history say which agent did it, and for whom.
+- If Slatebox can't work out what an agent's undo or redo would remove, it asks before it goes on.
+- **A live talk keeps its steps until it ends.** After its presenter reloaded the page, an automatic presentation could have other
+  steps than everyone following saw. Steps you set yourself now show as you set them on the presenting screen too, live or not.
+- Someone's recipes, and the webhook deliveries they had queued, wait while their account is turned off by their company's directory, and go on when it is turned on again.
+- **3D pressed while Slatebox's plan waits to be used is kept.** On a slate's first showing, going on before the plan was ready and
+  then pressing 3D said that it could not be saved. The plan now has the step about the same notes in 3D, and where it has none, the page says so.
+- A guest who signs in with Google, GitHub or Microsoft from their own slate comes back to that slate, open to edit. It could
+  say "This slate is private" although the slate was already theirs.
+- The card that offers a guest to save their work now comes every time after Keep changes.
+- One card at a time at the bottom of a slate: "Bring a teammate" waits until the save card is closed, and neither comes up while you type.
+- A board opens in view for people whose browser hides cookie notices (an ad blocker, an extension). On a wide screen it
+  could open with every note off the screen. The page also keeps no empty strip for a notice nobody can see, and what
+  waits behind the notice at the foot of the screen shows. Hiding the notice never counts as an answer to it.
+- The lower left corner of a board is one tidy stack again. A line such as "Give Pros a limit of 2." lay half hidden under Listen to a call and stayed there; now it stands above it, and it goes away after a moment.
+- **A knowledge check opened from a course shows its whole question**, on as many lines as it needs. Before, a phone cut it to a
+  few words, and a wide screen cut a long one. The board starts below it, also once the result is there, and the Move button no
+  longer lies over the question or the score.
+- A guest who signs in keeps their slates when the page is reloaded or closed before they came over: the next page of that
+  account brings them. They stayed behind.
+- A guest's time on a course is added to their account once, also when the server stopped partway and the account asks again.
+- 3D on a slate that holds only boards, words or pictures no longer covers it with a card. The slate stays in sight and
+  can be turned, and one quiet line says what stands up in 3D. Close it and it stays away for the visit.
+- Pressing Present again keeps your speaker notes.
+- When two tabs or two people change the same words of a presentation, the second is told it changed in the meantime and keeps what they typed. Before, the last save won without a word. Changes to different words both stand.
+- A link that starts a presentation waits for the boards on the slate.
+- **3D that is too slow for the computer just then says so.** In a presentation, pressing 3D while the computer was busy did nothing you
+  could see. Now a sentence says that the presentation plays flat, the button is not lit, and pressing 3D again really tries again.
+- **3D pressed in the second a new plan arrives is kept.** The page could say that 3D could not be saved. It now reads the new plan and
+  puts the step about the same notes in 3D there, and never a step about other notes.
+- Without an account you can add a Mermaid diagram to a slate you may edit, as the Mermaid window says. It was refused
+  with "Create an account to do this."
+- Signing in from an open slate in a window of its own no longer leaves its board empty until the page is reloaded.
+
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.72.0] - 2026-12-25
 
 ### Highlights
