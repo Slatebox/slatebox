@@ -250,9 +250,9 @@ test('the page\'s own call gives back the server\'s answer, not the nothing Mete
   assert.deepEqual([out, said, sent], [answer, [answer.reason, 'go'], [['organizations.delete', [], true]]])
 })
 
-test('the delete window and the app use them: the page\'s hold, the call sent once, the note with the person', () => {
+test('the delete window and the app use them: the page\'s hold, one way to the server, the note with the person', () => {
   const page = read('imports/ui/pages/TeamSettings.jsx')
-  assert.match(page, /await deleteTeam\(\{\n(?:\s+\/\/.*\n)+\s+remove: \(\) => Meteor\.applyAsync\(CONSTANTS\.methods\.organizations\.delete, \[\], \{ noRetry: true, returnServerResultPromise: true \}\),\n\s+hold: holdTeamReload,\n\s+say: \(words\) => sayAfterReload\(window\.sessionStorage, words\),/)
+  assert.match(page, /await deleteTeam\(\{\n(?:\s+\/\/.*\n)+\s+remove: .*\n\s+hold: holdTeamReload,\n\s+say: \(words\) => sayAfterReload\(window\.sessionStorage, words\),/)
   assert.match(page, /mark: \(\) => markDeleting\(window\.sessionStorage, \{ orgId: org\?\._id, name: teamName, userId: Meteor\.userId\(\) \}\),/)
   assert.doesNotMatch(page, /Meteor\.callAsync\(CONSTANTS\.methods\.organizations\.delete\)/, 'no second way around the hold')
   assert.match(read('imports/ui/Main.jsx'), /takeDeleteOutcome\(\{\n\s+storage: window\.sessionStorage,\n\s+signedInAs: \(\) => Meteor\.userId\(\),\n\s+mine: \(\) => Meteor\.callAsync\(CONSTANTS\.methods\.teams\.mine\),/)
