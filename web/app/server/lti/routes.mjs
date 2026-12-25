@@ -38,6 +38,10 @@ export function stateCookie(value, { secure, maxAge = 600 }) {
 export const AGAIN_COOKIE = 'slatebox_lti_again'
 export const againCookie = (value, options) => stateCookie(value, { maxAge: 3600, ...options }).replace(STATE_COOKIE, AGAIN_COOKIE)
 
+/** For the page of a launch: which account it opens, so somebody else who is signed in there goes first (imports/ui/lti/hand-on.mjs). */
+export const WHO_COOKIE = 'slatebox_lti_who'
+export const whoCookie = (value, options) => stateCookie(value, { maxAge: 60, ...options }).replace(STATE_COOKIE, WHO_COOKIE).replace(' HttpOnly;', '')
+
 function page(res, status, { title, body, script }) {
   const nonce = randomBytes(16).toString('base64')
   res.writeHead(status, {
@@ -126,7 +130,7 @@ export function createRoutes({ service, secure, personOf = async () => null, lim
         return res.end()
       }
       const fragment = new URLSearchParams({ ticket: result.ticket, v: result.verifier, next: result.next })
-      res.writeHead(302, { Location: `/lti/done#${fragment}`, 'Cache-Control': 'no-store', 'Set-Cookie': clear })
+      res.writeHead(302, { Location: `/lti/done#${fragment}`, 'Cache-Control': 'no-store', 'Set-Cookie': [clear, whoCookie(result.userId, { secure: secure() })] })
       return res.end()
     } catch (error) {
       return problemPage(res, error, log)

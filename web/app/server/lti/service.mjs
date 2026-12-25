@@ -197,7 +197,7 @@ export function createLtiService({ stores, io }) {
   /**
    * A launch the LMS posted. Answers one of:
    *   { kind: 'newTab', url }                     the state cookie did not come back (a blocked frame)
-   *   { kind: 'signIn', ticket, verifier, next }  a one-time ticket the page trades for a session
+   *   { kind: 'signIn', userId, ticket, verifier, next }  a one-time ticket the page trades for a session of that account
    *   { kind: 'refused', message }                a person the classroom seam does not admit yet
    *   { kind: 'again', secret }                   the account was set up again for its address, or its name is another's: this browser is asked first
    */
@@ -244,7 +244,7 @@ export function createLtiService({ stores, io }) {
     }
     const verifier = newVerifier()
     const ticket = await stores.tickets.issue(userId, bindingFor(verifier))
-    return { kind: 'signIn', ticket, verifier, next }
+    return { kind: 'signIn', userId, ticket, verifier, next }
   }
 
   // ---- a launch that waits: into an account that was set up again for its address, or with another person's name ----

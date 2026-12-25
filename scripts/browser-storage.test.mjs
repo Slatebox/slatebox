@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { STILL_HERE, createHandOn, launchedHere } from '../web/app/imports/ui/lti/hand-on.mjs'
 import { BROWSER_STORAGE, CONVERSATION_PREFIXES, CONVERSATIONS_GO, DEVICE_WORDS, DRAFT_PREFIXES, HISTORY_KEPT_HERE, SESSION_END, forgetAtSessionEnd, forgetWordsHere, hasConversations } from '../web/app/imports/api/common/browser-storage.mjs'
 
 const ROOT = new URL('../', import.meta.url).pathname
@@ -197,15 +198,47 @@ test('any end of a session, the server\'s too: a sign-in\'s answer goes; a perso
   assert.match(client.split('Accounts.onLogout(')[1].split('\n  })\n')[0], /forgetAtSessionEnd\(\{ local: storage\(\), session: tabStorage\(\) \}\)/)
 })
 
-test('the school sign-in on a launch page hands the computer on as a class card does', () => {
+test('every way in on the launch pages hands the computer on as a class card does; the same person goes on at once', async () => {
+  const world = ({ here = null, resumes = here, stays = false } = {}) => {
+    const did = []
+    let now = here
+    const handOn = createHandOn({
+      here: () => now,
+      settled: async () => { did.push('settled'); now = resumes },
+      signOutHere: async (options) => { did.push(['out', options]); if (stays) return false; now = null; return true },
+    })
+    return { handOn, did, here: () => now }
+  }
+  const out = ['settled', ['out', { forget: true }]]
+  // nobody there, or the launch opens the account that is signed in: at once, nobody is asked or signed out
+  for (const [here, launched] of [[null, 'ada'], [null, null], ['ada', 'ada']]) {
+    const w = world({ here })
+    assert.deepEqual([await w.handOn(launched), w.did, w.here()], [true, [], here])
+  }
+  // somebody else, or nobody can say whose the launch is: they go first, once their own session has resumed
+  for (const launched of ['tom', null, undefined, '']) {
+    const w = world({ here: 'ada' })
+    assert.deepEqual([await w.handOn(launched), w.did, w.here()], [true, out, null])
+  }
+  // their session had ended by itself; and they stay: nothing goes on
+  const ended = world({ here: 'ada', resumes: null })
+  assert.deepEqual([await ended.handOn('tom'), ended.did], [true, ['settled']])
+  const stays = world({ here: 'ada', stays: true })
+  assert.deepEqual([await stays.handOn('tom'), stays.did, stays.here()], [false, out, 'ada'])
+  assert.match(STILL_HERE, /^Someone is still signed in here/)
+
+  // the pages: no sign-in that does not go through it
   const lti = read('web/app/imports/ui/lti/lti.jsx')
-  const signIn = lti.split('const signIn = () =>')[1]?.split('\n')[0]
-  assert.ok(signIn, 'the school sign-in')
-  // whoever is signed in goes with what this browser keeps of them, asked about unsaved changes first; on a no, nothing goes on
-  assert.match(signIn, /if \(Meteor\.userId\(\)\) signOutHere\(\{ forget: true \}\)\.then\(\(out\) => \{ if \(out\) go\(\) \}\)/)
-  // and so does somebody new there, who starts with an account of their own
-  assert.match(lti.split('const startNew = () =>')[1]?.split('\n')[0] ?? '', /if \(Meteor\.userId\(\)\) signOutHere\(\{ forget: true \}\)\.then\(\(out\) => \{ if \(out\) answer\('new'\) \}\)/)
-  assert.match(lti.split('if (data?.named)')[1]?.split('\n  }\n')[0] ?? '', /onClick=\{startNew\}/)
+  assert.match(lti, /createHandOn\(\{ here: \(\) => Meteor\.userId\(\), settled, signOutHere \}\)/)
+  assert.match(lti, /const who = launchedHere\(document\.cookie\)\n    if \(who\) handOn\(who\)\.then\(\(goesOn\) => \{ if \(goesOn\) finish\(\); else setStays\(true\) \}\)\n    else finish\(\)\n/)
+  assert.match(lti, /const signIn = \(\) => handOn\(\)\.then\(\(goesOn\) => \{ if \(goesOn\) navigate\('\/login\?to=school'\) \}\)/)
+  assert.match(lti, /const startNew = \(\) => handOn\(\)\.then\(\(goesOn\) => \{ if \(goesOn\) answer\('new'\) \}\)/)
+  assert.equal(lti.match(/answer\('new'\)/g).length, 1)
+  assert.equal(lti.match(/onClick=\{startNew\}/g).length, 2)
+  // the account is the one the launch named in this browser's cookie, not one an address names
+  assert.equal(launchedHere('a=1; slatebox_lti_who=Ab12; b=2'), 'Ab12')
+  for (const none of ['', undefined, 'slatebox_lti_who=', 'xslatebox_lti_who=Ab12', 'slatebox_lti_who=a b']) assert.equal(launchedHere(none), null)
+  assert.equal(lti.match(/callLoginMethod\(/g).length, 2)
 })
 
 test('a student who signs in where nobody is signed in any more: the words this device keeps with no name go first', () => {

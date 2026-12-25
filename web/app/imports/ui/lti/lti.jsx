@@ -12,6 +12,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Radio from '@mui/material/Radio'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { STILL_HERE, createHandOn, launchedHere } from './hand-on.mjs'
 
 // The pages an LMS launch opens (server/lti): /lti/done trades the launch's one-time ticket for a
 // session, /lti/pick/:launchId is the content picker (LTI Deep Linking) and /lti/class/:classId a
@@ -19,12 +20,20 @@ import Typography from '@mui/material/Typography'
 
 const failure = (err, fallback) => err?.reason || err?.message || fallback
 const samePath = (next) => (typeof next === 'string' && /^\/(?![/\\])[^\s]*$/.test(next) ? next : '/')
+/** Once this browser's own session has resumed, or ended. */
+const settled = () => new Promise((resolve) => {
+  if (!Meteor.loggingIn()) { resolve(); return }
+  const timer = setInterval(() => { if (!Meteor.loggingIn()) { clearInterval(timer); resolve() } }, 50)
+})
+// someone else may go on at this computer: whoever is signed in goes as with a class card (hand-on.mjs)
+const handOn = createHandOn({ here: () => Meteor.userId(), settled, signOutHere })
 const page = { component: 'main', sx: { p: 3, maxWidth: 760, mx: 'auto' } }
 
 /** /lti/done#ticket=…&v=…&next=… : finish the launch the server checked. */
 export function LtiDone() {
   const navigate = useNavigate()
   const [failed, setFailed] = useState('')
+  const [stays, setStays] = useState(false)
   useEffect(() => {
     const fragment = new URLSearchParams(window.location.hash.slice(1))
     const ticket = fragment.get('ticket')
@@ -33,11 +42,16 @@ export function LtiDone() {
     // the ticket works once; keep it out of the history and of anything that reads the address
     window.history.replaceState(null, '', '/lti/done')
     if (!ticket || !verifier) { setFailed('This launch has no sign-in. Open Slatebox again from your LMS.'); return }
-    Accounts.callLoginMethod({
+    const finish = () => Accounts.callLoginMethod({
       methodArguments: [{ ltiTicket: ticket, ltiVerifier: verifier }],
       userCallback: (error) => (error ? setFailed(failure(error, 'The launch expired. Open Slatebox again from your LMS.')) : navigate(next, { replace: true })),
     })
+    // somebody else is signed in here: they go first. Only for a launch this browser made: a link alone signs nobody out.
+    const who = launchedHere(document.cookie)
+    if (who) handOn(who).then((goesOn) => { if (goesOn) finish(); else setStays(true) })
+    else finish()
   }, [navigate])
+  if (stays) return <Box {...page} data-lti-done="stays"><Alert severity="warning" sx={{ mb: 2 }}>{STILL_HERE}</Alert><Button variant="outlined" href="/">Back to Slatebox</Button></Box>
   if (failed) return <Box {...page}><Alert severity="warning" data-lti-done="failed">{failed}</Alert></Box>
   return <Box {...page}><Typography role="status">Opening Slatebox…</Typography></Box>
 }
@@ -58,9 +72,9 @@ export function LtiRejoin() {
   useEffect(() => {
     // the browser's own session first: whose it is decides what is asked
     const begin = () => { askAgain().then(setData, (error) => setProblem(failure(error, 'Open it again from your LMS.'))) }
-    if (!Meteor.loggingIn()) { begin(); return undefined }
-    const timer = setInterval(() => { if (!Meteor.loggingIn()) { clearInterval(timer); begin() } }, 50)
-    return () => clearInterval(timer)
+    let gone = false
+    settled().then(() => { if (!gone) begin() })
+    return () => { gone = true }
   }, [])
   const answer = async (choice) => {
     setBusy(true)
@@ -74,11 +88,9 @@ export function LtiRejoin() {
       })
     } catch (error) { setProblem(failure(error, 'That did not work. Try again.')) } finally { setBusy(false) }
   }
-  // someone else may go on at this computer: whoever is signed in goes as with a class card (their unsaved changes saved or
-  // asked about first, and what this browser keeps of them goes too); a no keeps them here
-  const signIn = () => { const go = () => navigate('/login?to=school'); if (Meteor.userId()) signOutHere({ forget: true }).then((out) => { if (out) go() }); else go() }
-  // (somebody new at this computer: whoever is signed in goes the same way first)
-  const startNew = () => { if (Meteor.userId()) signOutHere({ forget: true }).then((out) => { if (out) answer('new') }); else answer('new') }
+  // whoever is signed in goes first; a no keeps them here
+  const signIn = () => handOn().then((goesOn) => { if (goesOn) navigate('/login?to=school') })
+  const startNew = () => handOn().then((goesOn) => { if (goesOn) answer('new') })
   const choice = { minHeight: 48, flex: 1 }
   if (data?.named) {
     return (
@@ -111,7 +123,7 @@ export function LtiRejoin() {
           {data.signedIn
             ? <Button variant="contained" disabled={busy} onClick={() => answer('join')} sx={choice} data-lti-join="">Open it from {data.school}</Button>
             : <Button variant="contained" disabled={busy} onClick={signIn} sx={choice} data-lti-sign-in="">Sign in to that account</Button>}
-          <Button variant="outlined" disabled={busy} onClick={() => answer('new')} sx={choice} data-lti-new="">Start with a new account</Button>
+          <Button variant="outlined" disabled={busy} onClick={startNew} sx={choice} data-lti-new="">Start with a new account</Button>
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>If you start with a new account, your earlier slates stay in the other account.</Typography>
       </>}

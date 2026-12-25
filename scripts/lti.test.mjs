@@ -569,6 +569,9 @@ test('HTTP: nothing answers until an LMS is registered; then login, launch and t
     assert.equal(done.pathname, '/lti/done')
     const fragment = new URLSearchParams(done.hash.slice(1))
     assert.equal(await ctx.stores.tickets.redeem(fragment.get('ticket'), fragment.get('v')), 'user-0')
+    // the page is told which account it opens, by a cookie of this browser and not in the address
+    assert.match(launch.headers.getSetCookie().find((one) => one.startsWith('slatebox_lti_who=')), /^slatebox_lti_who=user-0; Path=\/lti; SameSite=None; Secure; Partitioned; Max-Age=60$/)
+    assert.deepEqual([...fragment.keys()], ['ticket', 'v', 'next'])
     assert.match(launch.headers.get('set-cookie'), /Max-Age=0/)
     // the same post again: replayed, a plain page
     const replay = await fetch(`${base}/lti/launch`, { method: 'POST', redirect: 'manual', body, headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: setCookie.split(';')[0] } })
