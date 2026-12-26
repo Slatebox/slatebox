@@ -10,6 +10,7 @@
 //   - a slate event row left by a removed slate with the same id is replaced, not reported.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { getHeapStatistics } from 'node:v8'
 import 'slateboxjs/workshops/behaviour'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -18,6 +19,7 @@ import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-cou
 import { bundleBuild, createStartupLease, seedBuild, seedOnce } from '../web/app/server/startup-lease.mjs'
 import { seedingOf } from '../web/app/imports/api/common/library-talks/index.mjs'
 import { seedBuiltins } from '../web/app/server/library/builtins.mjs'
+import { smallSteps } from '../web/app/server/common/memory-room.mjs'
 import { insertVersionOnce } from '../web/app/server/library/seed-insert.mjs'
 import { COURSE_PACK_PREFIX, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { createCoursePublisher } from '../web/app/server/learn/course-publish.mjs'
@@ -193,6 +195,30 @@ test('built-ins seeded by servers side by side: no duplicate-key failure, one ve
   assert.deepEqual([budget.publishedVersion, budget.versionCount], [2, 2])
   assert.equal(stores.versions.docs.filter((row) => row.itemId === 'builtin-budget').length, 2)
   assert.equal(stores.events.docs.filter((row) => row.itemId === 'builtin-budget' && row.type === 'approved').length, 1)
+})
+
+test('a first start gives back what the items before took ahead of every version it writes, and waits for it', async () => {
+  const versions = libraryCollection()
+  const said = []
+  const room = async () => { said.push(`asked with ${versions.docs.length}`); await new Promise((resolve) => setImmediate(resolve)); said.push(`given with ${versions.docs.length}`) }
+  for (const n of [1, 2]) await insertVersionOnce(versions, { _id: `i:${n}`, contentHash: 'aa' }, { room })
+  assert.deepEqual(said, ['asked with 0', 'given with 0', 'asked with 1', 'given with 1'])
+})
+
+test('small steps: collected at first and each time the app has grown by so much since, not in between', async () => {
+  let heap = 300, collected = 0
+  const keepSmall = smallSteps({ grown: 32, heap: () => heap, collect: async () => { collected += 1; heap = 290 } })
+  const after = async (grew) => { heap += grew; return keepSmall() }
+  assert.deepEqual([await after(0), await after(10), await after(21), await after(1), await after(31), await after(200)], [true, false, false, true, false, true])
+  assert.equal(collected, 3)
+  // the real one: 80 MB let go of is gone when the promise keeps
+  let held = Array.from({ length: 80 }, () => new Array(131072).fill(0.5))
+  const real = smallSteps({ grown: 1 }), used = () => getHeapStatistics().used_heap_size
+  const full = used()
+  assert.equal(held.length, 80)
+  held = null
+  assert.equal(await real(), true)
+  assert.ok(full - used() > 60 * 1024 * 1024, `${Math.round((full - used()) / 1048576)} MB given back`)
 })
 
 test('a version another server wrote with other content is left as it is, and reported', async () => {

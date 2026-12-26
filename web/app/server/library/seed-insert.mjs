@@ -1,6 +1,10 @@
 // Inserts the start-up seeders make, safe when two servers seed at once. The seeding normally runs on one server at a
 // time (server/startup-lease.mjs), but a lease can expire under a slow server, and a self-hosted install may run
 // replicas without it. Where two servers write the same row, the one that lost the race reads what the winner wrote.
+import { smallSteps } from '../common/memory-room.mjs'
+
+/** A first start writes over a hundred items one after another: what the ones before took is given back on the way (a server of 1 GB has none to spare). */
+const keepSmall = smallSteps()
 
 export const isDuplicateKey = (error) => error?.code === 11000
 
@@ -21,7 +25,8 @@ export async function insertOnce(collection, doc) {
  * wrote with different content throws (code version_raced): the version stays as that server wrote it, and the item
  * is not moved to content nobody stored.
  */
-export async function insertVersionOnce(versions, row) {
+export async function insertVersionOnce(versions, row, { room = keepSmall } = {}) {
+  await room()
   if (await insertOnce(versions, row)) return true
   const held = await versions.findOne({ _id: row._id })
   if (held && held.contentHash === row.contentHash) return false

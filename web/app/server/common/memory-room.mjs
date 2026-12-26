@@ -2,7 +2,7 @@
 // (picture-turns.mjs). Where there is no container, or no limit on it, there is always room.
 // MIT, runs without Meteor (scripts/picture-turns.test.mjs).
 import { readFileSync } from 'node:fs'
-import { setFlagsFromString } from 'node:v8'
+import { getHeapStatistics, setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 
 /** Where the system says it (a test says otherwise). */
@@ -43,6 +43,18 @@ export function roomAtRest(at = MEMORY.at) {
 }
 
 let collect = null
+/** Everything the app has let go of, collected. → a promise that keeps when it is done; none where that cannot be asked for. */
+function collectAll() {
+  try {
+    if (!collect) {
+      setFlagsFromString('--expose-gc')
+      collect = runInNewContext('gc')
+    }
+    return Promise.resolve(collect({ type: 'major', execution: 'async' })).catch(() => {})
+  } catch {
+    return Promise.resolve() // it comes back by itself, later
+  }
+}
 let last = -Infinity
 const resting = new Set()
 /** `letGo` ends something kept at hand only to be quick; called by giveBack. */
@@ -55,11 +67,20 @@ export function giveBack({ idle = false } = {}) {
   if (idle) for (const letGo of resting) letGo()
   if (performance.now() - last < 2000) return
   last = performance.now()
-  try {
-    if (!collect) {
-      setFlagsFromString('--expose-gc')
-      collect = runInNewContext('gc')
-    }
-    Promise.resolve(collect({ type: 'major', execution: 'async' })).catch(() => {})
-  } catch { /* it comes back by itself, later */ }
+  collectAll()
+}
+
+const heapNow = () => getHeapStatistics().used_heap_size
+/**
+ * For a long run of work in many pieces, asked before each piece: once the app holds `grown` bytes more than after the
+ * last time, waits until what the pieces before took is given back. → keepSmall(), with a count of its own.
+ */
+export function smallSteps({ grown = 32 * 1024 * 1024, heap = heapNow, collect: give = collectAll } = {}) {
+  let least = 0
+  return async function keepSmall() {
+    if (least && heap() - least < grown) return false
+    await give()
+    least = heap()
+    return true
+  }
 }
