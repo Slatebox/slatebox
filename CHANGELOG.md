@@ -24,6 +24,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **app.slatebox.com/presentations opens the library.** The address answered "page not found". It now opens the library
   with Presentations chosen, as /infographics opens its infographics.
+- **An icon you pick looks on the slate as it does in the list.** Icons already on a slate, and any border you chose,
+  stay as they are.
+- **Where people let an agent edit directly, it can take back a change to an icon's shape.** Its undo was refused, and an
+  icon it had deleted could not be brought back. The icon returns with its own outline and size.
+- **An embedded slate shows only the slate.** An embed drew a small map that marked the wrong part and a zoom control
+  that did nothing. Both are gone from embeds.
+- **A slate no longer works in the background each time a pointer moves.** The page around it was drawn again at every
+  move of anyone's pointer, your own too. That made old computers slow.
 
 ### Changed
 
