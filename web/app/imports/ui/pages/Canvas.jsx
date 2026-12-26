@@ -1050,7 +1050,10 @@ export default function Canvas() {
         clearTimeout(saveTimeout)
         // Text edits are committed on Enter/blur. Dispatch their snapshot while
         // the editor is still connected, even if they immediately close the tab.
-        if (pkg.type === 'onNodeTextChanged') await save().catch((error) => { if (error?.error !== SLATE_CLOSED) throw error })
+        // A page color can change the ink of many labels in one gesture. The engine reports
+        // each as a text package, but only their colors changed. Save them with the page.
+        const inkOnly = pkg.data?.fontColor !== undefined && Object.keys(pkg.data).every((key) => key === 'id' || key === 'fontColor' || key === 'textOpacity')
+        if (pkg.type === 'onNodeTextChanged' && !inkOnly) await save().catch((error) => { if (error?.error !== SLATE_CLOSED) throw error })
         // A save the server refuses (a teammate kept a drawing meanwhile, so this page is behind and says
         // "A teammate updated this slate") is not a page error: the page's own notice takes it from there.
         else saveTimeout = setTimeout(() => save().catch(error => console.warn('This slate was not saved.', error?.error ?? error)), 500)

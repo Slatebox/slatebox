@@ -138,3 +138,37 @@ test('1440px: a note takes its custom color under the pointer; Escape puts the o
   expect(await color(other, 'n1')).toBe(start)
   expect(errors).toEqual([])
 })
+
+test('a page and its contrasting labels save once, reach the other person and survive reload', async ({ browser }) => {
+  const { owner, other, said, errors } = await two(browser, 1440)
+  await select(owner, 'inv')
+  await owner.getByRole('toolbar').getByRole('button', { name: /look|colors/i }).first().click()
+  const input = owner.locator('[data-page-color]').first()
+  await input.waitFor({ state: 'attached' })
+  await owner.waitForTimeout(1100)
+  const before = await color(owner, 'inv')
+  expect(before).toBe('#f7efe2')
+  said.length = 0
+  const preview = await input.evaluate(async (el) => {
+    const paints = []
+    for (const value of ['#113244', '#336677', '#10202b']) {
+      el.value = value
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      await new Promise((done) => { setTimeout(done, 90) })
+      paints.push(window.slate.v2.nodes.one('inv').options.backgroundColor.toLowerCase())
+    }
+    return paints
+  })
+  expect(preview).toEqual(['#113244', '#336677', '#10202b'])
+  expect(await color(other, 'inv')).toBe(before)
+  expect(said.filter((one) => /^slates\./.test(one))).toEqual([])
+  await input.evaluate((el) => el.dispatchEvent(new Event('change', { bubbles: true })))
+  await expect.poll(() => color(other, 'inv'), { timeout: 15000 }).toBe('#10202b')
+  await expect.poll(async () => (await stored(owner)).find((n) => n.options.id === 'inv')?.options.backgroundColor.toLowerCase(), { timeout: 20000 }).toBe('#10202b')
+  await owner.waitForTimeout(1600)
+  expect(said.filter((one) => /^slates\.(update|save|patch|insert)/.test(one))).toHaveLength(1)
+  await owner.reload()
+  await ready(owner)
+  await expect.poll(() => color(owner, 'inv')).toBe('#10202b')
+  expect(errors).toEqual([])
+})
