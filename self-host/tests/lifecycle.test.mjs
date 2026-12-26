@@ -50,14 +50,6 @@ test('first start: one command, one port, healthy when a slate can be opened', a
   const log = await logs(box.id)
   assert.match(log, /Secrets: +created for this new installation/)
 
-  // MongoDB runs with room for a file per collection and index: its soft open-files limit is raised
-  // from the 1024 many hosts start a container with to 64000, or to the hard limit when that is lower (slatebox-init).
-  const limits = await ok(['exec', box.id, 'sh', '-c',
-    'for p in /proc/[0-9]*; do if tr "\\0" " " < $p/cmdline 2>/dev/null | grep -q "^mongod "; then grep "Max open files" $p/limits; ulimit -Hn; fi; done'])
-  const [, soft, hard] = /Max open files\s+(\S+)\s+(\S+)/.exec(limits) || []
-  assert.ok(soft, `mongod's limits: ${limits}`)
-  assert.equal(soft, hard === 'unlimited' || Number(hard) >= 64000 ? '64000' : hard, `mongod's soft open-files limit (${limits.trim()})`)
-
   // Nobody can sign up before the first admin: the address says it isn't set up yet, with no app
   // and no sign-up form, until the one-time setup link is used.
   const waiting = await get(box.url + '/')
@@ -81,6 +73,19 @@ test('first start: one command, one port, healthy when a slate can be opened', a
   // Nothing runs as root.
   const users = (await ok(['exec', box.id, 'sh', '-c', 'for p in /proc/[0-9]*; do stat -c %u $p; done | sort -u'])).split('\n')
   assert.deepEqual(users, ['10001'])
+})
+
+// Its own test: when it stood in the first one, a host whose limit is higher to begin with (65536 on GitHub's) ended that
+// before the installation was set up, and three tests after it failed for want of a slate.
+test('MongoDB runs with room for a file per collection and index', async () => {
+  // slatebox-init raises the soft open-files limit from the 1024 many hosts start a container with to 64000, or to the hard
+  // limit when that is lower, and leaves a higher one as it is.
+  const limits = await ok(['exec', box.id, 'sh', '-c',
+    'for p in /proc/[0-9]*; do if tr "\\0" " " < $p/cmdline 2>/dev/null | grep -q "^mongod "; then grep "Max open files" $p/limits; ulimit -Hn; fi; done'])
+  const [, soft, hard] = /Max open files\s+(\S+)\s+(\S+)/.exec(limits) || []
+  assert.ok(soft, `mongod's limits: ${limits}`)
+  const number = value => value === 'unlimited' ? Infinity : Number(value)
+  assert.ok(number(soft) >= Math.min(64000, number(hard)), `mongod's soft open-files limit (${limits.trim()})`)
 })
 
 test('secrets are generated on first start, kept private, and never shown', async () => {
