@@ -50,12 +50,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
-- **An icon you pick looks on the slate as it does in the list.** Icons already on a slate, and any border you chose,
-  stay as they are.
-- **Where people let an agent edit directly, it can take back a change to an icon's shape.** Its undo was refused, and an
-  icon it had deleted could not be brought back. The icon returns with its own outline and size.
-- **An embedded slate shows only the slate.** An embed drew a small map that marked the wrong part and a zoom control
-  that did nothing. Both are gone from embeds.
 - **A published design keeps its page.** What runs past the edge of a flyer, card or post is cut there for the people who open the link
   too, and its words break where yours do. The page's name and size are not shown while you present. Publish a design again to give an
   older one its page.
@@ -64,8 +58,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Round drawings stay round.** A drawing in a design is no longer cut flat at the top of a curve.
 - **Publish tells you which photos stay with you.** Where a presentation goes out without the photos on its slate, Publish says how many
   before you press it. A place in a design that still waits for a photo is a plain area for visitors, without its words.
-- **A slate no longer works in the background each time a pointer moves.** The page around it was drawn again at every
-  move of anyone's pointer, your own too. That made old computers slow.
 
 ### Added
 
