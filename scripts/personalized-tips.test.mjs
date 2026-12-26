@@ -288,7 +288,15 @@ test('the feature library covers all UI features and core actions without making
   }
 })
 
-test('library sorts the full filtered list both ways, unscored entries last, and separates shared demos',async()=>{
+// The three demos about 3D (depth, branch, space) are ready where 3D is on, as it is unless a server says no, and held where it is off.
+const DEMOS=[['0',{Ready:126,Held:7}],['1',{Ready:129,Held:4}]]
+const SAID=process.env.SLATEBOX_3D
+function solids(t,word){
+  process.env.SLATEBOX_3D=word
+  t.after(()=>{if(SAID===undefined)delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D=SAID})
+}
+
+test('library sorts the full filtered list both ways, unscored entries last, and separates shared demos',async t=>{
   const {libraryRows,isDemo,status,priority}=await import('../web/app/imports/api/common/emailLibraryRows.mjs')
   const {catalog,decorate}=await import('../web/app/server/tips/catalog.mjs')
   const items=decorate(catalog({methods:[],cards:[],destinations:[]}),{weights:{github:2}},()=>true)
@@ -298,7 +306,11 @@ test('library sorts the full filtered list both ways, unscored entries last, and
   assert.equal(priority(sorted({desc:false}).at(-1)),null)
   assert.equal(status(sorted({kind:'demos',use:'Held'})[0]),'Held')
   assert(sorted({kind:'demos'}).every(isDemo))
-  assert.equal(sorted({kind:'demos',use:'Ready'}).length,126)
+  for(const [word,{Ready}] of DEMOS){
+    solids(t,word)
+    const now=decorate(catalog({methods:[],cards:[],destinations:[]}),{weights:{github:2}},()=>true)
+    assert.equal(libraryRows(now,{query:'',column:'priority',desc:true,kind:'demos',use:'Ready'}).length,Ready,'SLATEBOX_3D='+word)
+  }
   assert(sorted({kind:'Features',query:'recap',use:'Reference'}).some(r=>r.name==='Live recap'))
   for(const column of ['name','demo','status']){
     const desc=sorted({column}),asc=sorted({column,desc:false})
@@ -307,21 +319,25 @@ test('library sorts the full filtered list both ways, unscored entries last, and
   }
 })
 
-test('all 33 workflow companions are reachable from default policy, gated for fit, and render with their exact GIF', async()=>{
+test('all 33 workflow companions are reachable from default policy, gated for fit, and render with their exact GIF', async t=>{
   const {WORKFLOWS}=await import('../web/app/server/tips/workflows.mjs')
   const {FEATURES}=await import('../web/app/server/tips/features.mjs')
   const {mixFor}=await import('../web/app/server/tips/mix.mjs')
   const {libraryPage}=await import('../web/app/imports/api/common/emailLibraryRows.mjs')
   const {catalog,decorate}=await import('../web/app/server/tips/catalog.mjs')
-  const items=decorate(catalog({cards:[],destinations:[],methods:[]}),{},()=>true)
-  const all=libraryPage({items},{kind:'demos',column:'priority',desc:false})
-  assert.equal(all.counts.Ready,126)
-  assert.equal(all.counts.Held,7)
-  assert.equal(all.items.length,15)
-  assert.equal(all.items[0].priority,65)
-  const last=libraryPage({items},{kind:'demos',column:'priority',desc:false,page:8})
-  assert.equal(last.items.length,13)
-  assert.equal(last.items.filter(x=>!x.asset).length,7)
+  let items
+  for(const [word,{Ready,Held}] of DEMOS){
+    solids(t,word)
+    items=decorate(catalog({cards:[],destinations:[],methods:[]}),{},()=>true)
+    const all=libraryPage({items},{kind:'demos',column:'priority',desc:false})
+    assert.equal(all.counts.Ready,Ready,'SLATEBOX_3D='+word)
+    assert.equal(all.counts.Held,Held,'SLATEBOX_3D='+word)
+    assert.equal(all.items.length,15)
+    assert.equal(all.items[0].priority,65)
+    const last=libraryPage({items},{kind:'demos',column:'priority',desc:false,page:8})
+    assert.equal(last.items.length,13)
+    assert.equal(last.items.filter(x=>!x.asset).length,Held,'SLATEBOX_3D='+word)
+  }
   const focused=libraryPage({items},{query:'Slate style',kind:'Features'})
   assert.equal(focused.items[0].scene.mode,'color')
   const seen=new Set()
