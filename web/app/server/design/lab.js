@@ -10,6 +10,10 @@
 // designs.spent: what the calls of the person who asks cost Slatebox, for a run that has to stop at a sum. Only for a
 // made-up person of such a run (spent.mjs triesThings), about themselves, and only where the lab is open.
 //   designs.spent() → { micros, calls, unread, byFeature }
+//
+// designs.ask: one model call of a step, for a run that tries a checkout's own steps. The same people, who show the key whose
+// SHA-256 is in this site's settings (design.labKey; door.mjs says why), and within what one person may ask for.
+//   designs.ask({ step: 'idea' | 'draw' | 'look', request, key }) → what the step would have been answered
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { Random } from 'meteor/random'
@@ -17,13 +21,21 @@ import { designContext } from '../exec/design-draft.mjs'
 import { kindIn } from './given.mjs'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { isInstanceAdmin } from '../permissions'
-import { designCeiling, designRuns, designTooDear, startDesign } from './meteor'
+import { askStep, designCeiling, designRuns, designTooDear, startDesign } from './meteor'
 import { labOpen } from './config.mjs'
+import { createDoor, mayAsk, oddRequest } from './door.mjs'
 import { spentOf, triesThings } from './spent.mjs'
 import { aiCostMicros } from '../metering/prices.mjs'
+import { absorbedCapReached } from '../metering/context.mjs'
 import { AIAudit } from '../../imports/api/common/models'
 
 const POLL_MS = 2000
+
+async function spentBy(userId) {
+  const rows = await AIAudit.rawCollection().find({ userId }, { projection: { engine: 1, model: 1, usage: 1, connection: 1, provider: 1, feature: 1 } }).limit(5000).toArray()
+  return spentOf(rows, aiCostMicros)
+}
+const askThrough = createDoor({ spent: spentBy, overspent: absorbedCapReached, ask: askStep, refuse: (code, message) => new Meteor.Error(code, message) })
 
 Meteor.methods({
   async 'designs.lab'(input) {
@@ -63,7 +75,16 @@ Meteor.methods({
 
   async 'designs.spent'() {
     if (!this.userId || !labOpen(Meteor.settings) || !triesThings(await Meteor.userAsync())) throw new Meteor.Error('unavailable')
-    const rows = await AIAudit.rawCollection().find({ userId: this.userId }, { projection: { engine: 1, model: 1, usage: 1, connection: 1, provider: 1, feature: 1 } }).limit(5000).toArray()
-    return spentOf(rows, aiCostMicros)
+    return spentBy(this.userId)
+  },
+
+  async 'designs.ask'(input) {
+    if (!this.userId || !mayAsk({ settings: Meteor.settings, user: await Meteor.userAsync(), key: input?.key })) throw new Meteor.Error('unavailable')
+    check(input, { step: String, request: Object, key: String })
+    const { step, request } = input
+    const odd = oddRequest(step, request)
+    if (odd) throw new Meteor.Error('invalid-input', odd)
+    this.unblock()
+    return askThrough({ userId: this.userId, step, request })
   },
 })

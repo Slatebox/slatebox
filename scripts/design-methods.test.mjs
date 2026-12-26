@@ -1,11 +1,14 @@
 // The three methods a page calls for a design made in steps, run as Meteor runs them (scripts/meteor-stubs.mjs): off, the
 // request goes the way it always has; on, it starts a run, is followed, stopped, and kept by the same Keep as any preview.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test, { beforeEach } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { REQUESTS, standIn } from './design-steps-model.mjs'
+import { askIdeas } from '../web/app/server/design/asks.mjs'
+import { designContext } from '../web/app/server/exec/design-draft.mjs'
 import { NOW, meterWorld } from './fixtures/meter-world.mjs'
 import { DESIGN_LANDING } from '../web/app/imports/api/common/chat-words.mjs'
 import { dayKey } from '../web/app/server/metering/policy.mjs'
@@ -346,6 +349,44 @@ test('designs.spent tells a made-up person what their own calls cost, on a site 
     designs({ lab: true })
     for (const other of ['prod', 'selfhost', undefined]) { Meteor.settings.public = { ...Meteor.settings.public, env: other }; await assert.rejects(ask(), { error: 'unavailable' }) }
   } finally { Meteor.settings.public = { ...Meteor.settings.public, env } }
+})
+
+test('designs.ask sends one call of a step as a run would, for a made-up person with the key, and nobody else', async () => {
+  const env = Meteor.settings.public?.env, key = 'only the workbench has it', open = { lab: true, labKey: createHash('sha256').update(key).digest('hex') }
+  const request = JSON.parse(JSON.stringify(askIdeas({ design: designContext(['post'], REQUESTS.bakery, { nodes: [] }, new Date(), []), count: 3, ownLine: true, recent: [], maxTokens: 7000 })))
+  const ask = (input = {}, userId = 'made-up') => meteor.call('designs.ask', { userId }, { step: 'idea', request, key, ...input })
+  await db.users.insertOne({ _id: 'made-up', emails: [{ address: 'asks-1a2b@probe.invalid', verified: false }] })
+  await db.users.insertOne({ _id: 'guest', isAnonymous: true, emails: [{ address: 'guest-1@anonymous.slatebox.invalid', verified: false }] })
+  try {
+    Meteor.settings.public = { ...Meteor.settings.public, env: 'test' }
+    designs(open)
+    const answer = await ask()
+    assert.ok(answer.toolCall ?? answer.message)
+    const { prompts, ...sent } = asked[0]
+    assert.deepEqual([asked.length, sent.feature, sent.userId, sent.maxTokens, sent.infraRetries, sent.shapeRetries, sent.timeoutMs, prompts], [1, 'design-idea', 'made-up', 7000, 0, 0, 75_000, request.prompts])
+    for (const [input, userId] of [[{}, 'ana'], [{}, 'guest'], [{}, null], [{ key: 'another' }], [{ key: undefined }], [{ key: open.labKey }], [{ step: 'canvas', key: '' }]]) await assert.rejects(ask(input, userId), { error: 'unavailable' }, JSON.stringify([input.key, userId]))
+    for (const input of [{ step: 'canvas' }, { request: { ...request, feature: 'canvas' } }, { request: { ...request, maxTokens: 1e9 } }]) await assert.rejects(ask(input), { error: 'invalid-input' })
+    for (const closed of [{ ...open, lab: false }, { lab: true }]) { designs(closed); await assert.rejects(ask(), { error: 'unavailable' }) }
+    designs(open)
+    for (const other of ['prod', 'selfhost', undefined]) { Meteor.settings.public = { ...Meteor.settings.public, env: other }; await assert.rejects(ask(), { error: 'unavailable' }) }
+    Meteor.settings.public = { ...Meteor.settings.public, env: 'test' }
+    await db.aiAudit.insertOne({ userId: 'made-up', engine: 'muse-ember-1.1', connection: 'server:meta', provider: 'meta', feature: 'design-draw', usage: { inputTokens: 0, outputTokens: 4_300_000 } })
+    await assert.rejects(ask(), { error: 'used-up' })
+    assert.equal(asked.length, 1, 'nothing refused was sent')
+  } finally { Meteor.settings.public = { ...Meteor.settings.public, env } }
+})
+
+test('what the workbench asks is the site\'s own cost: it takes none of the person\'s free requests', async (t) => {
+  const { askStep } = await import('../web/app/server/design/meteor.js')
+  const { events, day } = await paying(t)
+  const request = askIdeas({ design: designContext(['post'], REQUESTS.bakery, { nodes: [] }, new Date(), []), count: 3, ownLine: true, recent: [], maxTokens: 7000 })
+  const answers = await Promise.all([1, 2, 3].map(() => askStep('idea', request, 'u1')))
+  assert.ok(answers.every((answer) => answer.usage))
+  assert.deepEqual(events(), { absorbed: 3 })
+  assert.deepEqual([day().allowance_agent || 0, day().agentMicros || 0, day().agentHeldMicros || 0], [0, 0, 0])
+  model = { ...model, ask: async () => { throw new Error('the model is away') } }
+  await assert.rejects(askStep('idea', request, 'u1'), /the model is away/)
+  assert.deepEqual([day().allowance_agent || 0, day().agentHeldMicros || 0], [0, 0])
 })
 
 test('a design asked for by its name alone, by somebody with no agent: told so, so the page offers the finished ones, and no note is made of it', async () => {

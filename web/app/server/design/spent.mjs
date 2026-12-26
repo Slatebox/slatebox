@@ -1,7 +1,13 @@
 // What the model calls of one person cost Slatebox, added up from their audit rows (methods/ai/req.js). Pure.
 
-/** Who may ask: a made-up person of a run on a site made for trying things. No mail reaches .invalid, so nobody has such an address. */
-export const triesThings = (user) => /@[a-z0-9.-]+\.invalid$/i.test(user?.emails?.[0]?.address ?? '')
+import { isProbe } from '../metering/probe.mjs'
+
+/**
+ * Who may ask: a made-up person of a run on a site made for trying things, by an address on probe.invalid, where no mail
+ * can go. Never a guest: their address ends in .invalid too, and they are real people. Anybody can sign up with such an
+ * address, so it opens nothing that costs much by itself (door.mjs asks for a key as well).
+ */
+export const triesThings = (user) => isProbe(user, true)
 
 /**
  * rows: the audit rows of their calls; costOf: metering/prices.mjs aiCostMicros. → { micros, calls, unread, byFeature }.

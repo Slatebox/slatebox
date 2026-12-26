@@ -330,7 +330,7 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'screen', methods: 'slateAccess.projectReach classroom.outsideSearch offlineDevice.accountGone', why: 'What the Share window says of the slate\'s project (projects.get tells an agent), whether the picture and icon searches show, and forgetting an account that is gone.' },
   { kind: 'screen', methods: 'teams.formerOf', why: 'The words on a slate that no longer opens, for someone who was in its team: the team\'s name.' },
   { kind: 'screen', methods: 'messages.mentionAccess', why: 'The marks in the comment drawer\'s "@" list. An agent\'s comment names nobody.' },
-  { kind: 'screen', methods: 'designs.lab designs.spent', why: 'For a site made for trying things: what a design run costs. It answers on no other server.' },
+  { kind: 'screen', methods: 'designs.lab designs.spent designs.ask', why: 'For a site made for trying things: one step of a design, and what a design run costs. It answers on no other server.' },
   { kind: 'counts', methods: 'tips.follow growth.visit growth.starter growth.live growth.teammate growth.saveCard growth.library growth.drawLink growth.viewer growth.joiner growth.pay growth.foundUs growth.forget library.demand architecturePublic.view architecturePublic.event connection.report firstSlate.shareSeen organizations.trackGuest shapes.used chatWoot.identifyUser', why: 'What happened, for the counts.' },
 ])
 

@@ -192,6 +192,11 @@ model this server is itself the customer of is ever shown an example.
 `designs.lab` (`lab.js`) makes a design whatever the switch says, and answers its cost, time and steps. It is for
 administrators, and only where `public.env` is `dev` or `test` and `design.lab` is true.
 
-Tests: `scripts/design-parts.test.mjs`, `design-facts.test.mjs`, `design-spelling.test.mjs`, `design-reader.test.mjs`, `design-answers.test.mjs` (whole requests, with answers cut as the trials' model cut them), `design-steps.test.mjs`, `design-runs.test.mjs`, `design-methods.test.mjs`, `design-looks.test.mjs`, and
+`designs.ask` (`door.mjs`) sends one call of a step and answers what the model said, so a checkout's own steps can be tried on
+many requests against that site's models. It answers a made-up person (an address on `probe.invalid`) who shows the key whose
+SHA-256 is in `design.labKey`; anybody can make up such a person, so without that value it is closed. One person may ask for $1.50 in all, and what
+is asked counts as the site's own cost of the day (`metering.absorbed`), where it ends too.
+
+Tests: `scripts/design-parts.test.mjs`, `design-facts.test.mjs`, `design-spelling.test.mjs`, `design-reader.test.mjs`, `design-answers.test.mjs` (whole requests, with answers cut as the trials' model cut them), `design-steps.test.mjs`, `design-runs.test.mjs`, `design-methods.test.mjs`, `design-door.test.mjs`, `design-looks.test.mjs`, and
 `design-steps.spec.mjs` for the real canvas in Chromium and WebKit. They use a stand-in model. How well a real model draws
 is for a trial to say.

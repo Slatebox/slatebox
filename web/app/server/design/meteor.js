@@ -37,12 +37,14 @@ async function routeOf(userId, step) {
   return { chosen, own: Boolean(chosen.own), price: chosen.own || !meterOn() ? null : priceOf(chosen), sees: Boolean(seeing?.connection && !seeing.gap && !seeing.error && !seeing.disabled) }
 }
 
+// one try each: the run has its own second tries, and its own money to keep to
+const ask = (step, request, { userId, signal, timeoutMs }) => req({ feature: FEATURES[step], ...request, userId, signal, timeoutMs, infraRetries: 0, shapeRetries: 0, maxResponseValidationRetries: 0 })
+
 const runs = createDesignRuns({
   store,
   metered: (opts, fn) => runAIAction({ feature: 'design', kind: 'ai', ...opts }, fn),
   holdCharges, settleCharges, overspent: absorbedCapReached,
-  // one try each: the run has its own second tries, and its own money to keep to
-  ask: (step, request, { userId, signal, timeoutMs }) => req({ feature: FEATURES[step], ...request, userId, signal, timeoutMs, infraRetries: 0, shapeRetries: 0, maxResponseValidationRetries: 0 }),
+  ask,
   picture: pictureOf, pixels: pixelsOf, examples: examplesFor, pages: designHere,
 })
 
@@ -67,6 +69,21 @@ export async function startDesign({ id, user, board, shareId, message, design, s
   const looking = look && (look.own || !idea.own) ? look : null
   const { done } = await runs.start({ id, slot, choose, beside: Boolean(lab), trial: lab?.examples === true, ...(lab && !lab.examples && { withoutExamples: true }), userId: user._id, boardId: board._id, shareId, message, design, config: looking ? values : { ...values, looks: false }, routes: { idea, draw, look: looking ?? { own: false, price: null, sees: false } } })
   return { id, label: design.label, done }
+}
+/**
+ * One call of a step by itself, for the workbench (door.mjs): sent as a run sends it, on the step's own model, and paid as
+ * a run that came to nothing is. It is the site's own cost and takes none of the person's free requests.
+ */
+export async function askStep(step, request, userId) {
+  const { callSeconds, ceilingMicros } = config()
+  const over = new Error('nothing was made of it')
+  let answer
+  await runAIAction({ feature: 'design', kind: 'ai', userId, ceilingMicros }, async () => {
+    holdCharges()
+    try { answer = await ask(step, request, { userId, timeoutMs: callSeconds * 1000 }) } finally { await settleCharges(false) }
+    throw over
+  }).catch((error) => { if (error !== over) throw error })
+  return answer
 }
 export const designRuns = runs
 export const designCeiling = () => config().ceilingMicros
