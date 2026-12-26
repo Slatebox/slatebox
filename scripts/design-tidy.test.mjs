@@ -61,8 +61,9 @@ test('a frame is as thick at the top as at the sides, where it was; a button kee
 })
 
 test('a cover or a title slide for a presentation is as wide as a screen; other covers and flyers are not', () => {
-  for (const text of ['cover for my presentation: Slow Software', 'a title slide for Slow Software', 'I need the cover of our pitch deck', 'presentation cover, dark']) assert.deepEqual([sizeAsked(text)?.width, sizeAsked(text)?.height], [1920, 1080], text)
-  for (const text of ['album cover for Moth Season', 'a flyer for my presentation on Friday', 'book cover', 'cover for our cook book', 'poster: slides and swings']) assert.equal(sizeAsked(text), null, text)
+  for (const text of ['cover for my presentation: Slow Software', 'a title slide for Slow Software', 'I need the cover of our pitch deck', 'presentation cover, dark', 'cover for my presentation about menus', 'cover for our presentation: posters of the thirties']) assert.deepEqual([sizeAsked(text)?.width, sizeAsked(text)?.height], [1920, 1080], text)
+  for (const text of ['album cover for Moth Season', 'a flyer for my presentation on Friday', 'book cover', 'cover for our cook book', 'poster: slides and swings',
+    'a flyer for Friday, $10 cover for the rooftop deck', 'Friday night, $10 cover for the talk', 'no cover for the first deck party', 'our first slide show on a poster', 'a poster, not a cover for my presentation', 'a title slide on a card', 'our first slide show', 'an invitation: cover for the deck']) assert.equal(sizeAsked(text), null, text)
   assert.equal(sizeAsked('square cover for my presentation')?.width, 1080)
   assert.equal(sizeAsked('A4 cover for my presentation')?.said, 'A4')
 })
@@ -105,4 +106,26 @@ test('a small thing put together from shapes is left out; dots, a line and a pho
   const nodes = kept('post', [page(1080, 1350), add('t', 'HALF PRICE', 60, 60, 960, 200, { fontSize: 120 }), add('leaf', '', 300, 1070, 180, 70, { backgroundColor: '#1e4d2b' }, 'ellipse'), add('pot', '', 320, 1130, 160, 100, { backgroundColor: '#f2c230' }, 'trapezium'),
     ...[0, 1, 2].map((i) => add(`dot${i}`, '', 440 + i * 70, 900, 40, 40, { backgroundColor: '#c1561f' }, 'circle')), add('rule', '', 440, 700, 200, 12, { backgroundColor: '#c1561f' })])
   assert.deepEqual(Object.keys(nodes).sort(), ['design-page', 'dot0', 'dot1', 'dot2', 'rule', 't'])
+})
+
+test('a badge, a ribbon and the drawing a page lives from stay, whole', () => {
+  const words = [add('t', 'HALF PRICE PLANTS', 60, 60, 960, 200, { fontSize: 100 }), add('d', 'Saturday, 9 to noon at the greenhouse', 60, 1100, 960, 80, { fontSize: 40 })], light = { fontSize: 40, foregroundColor: '#ffffff' }
+  const badge = [add('rim', '', 600, 500, 260, 260, { backgroundColor: '#7a1f1f' }, 'hexagon'), add('fill', '', 620, 520, 220, 220, { backgroundColor: '#c1361f' }, 'hexagon'), add('off', '50% OFF', 640, 590, 180, 80, light)]
+  const ribbon = [add('band', '', 100, 500, 320, 90, { backgroundColor: '#1e4d2b' }, 'parallelogram'), add('tail', '', 400, 500, 80, 90, { backgroundColor: '#163a20' }, 'triangle'), add('new', 'New', 130, 510, 240, 70, light)]
+  const all = kept('post', [page(1080, 1350), ...words, ...badge, ...ribbon])
+  assert.deepEqual(['rim', 'fill', 'off', 'band', 'tail', 'new'].filter((id) => !all[id]), [])
+  // the words written into the badge itself: its rim and its tail are part of it
+  const own = kept('post', [page(1080, 1350), ...words, add('seal', '50% OFF', 620, 520, 220, 220, { ...light, backgroundColor: '#c1361f' }, 'hexagon'), add('left', '', 600, 700, 90, 110, { backgroundColor: '#7a1f1f' }, 'triangle'), add('right', '', 680, 700, 90, 110, { backgroundColor: '#7a1f1f' }, 'triangle')])
+  assert.deepEqual(['seal', 'left', 'right'].filter((id) => !own[id]), [])
+  // hills across the page, each of them small; and a little house on a page with one short line
+  const hills = kept('poster', [page(1080, 1350), ...words, ...[0, 1, 2, 3, 4].map((i) => add(`hill${i}`, '', i * 210, 700, 260, 260, { backgroundColor: '#4f7a45' }, 'triangle'))])
+  assert.equal(Object.keys(hills).filter((id) => id.startsWith('hill')).length, 5)
+  const house = kept('card', [page(1080, 1350), add('t', 'New home', 440, 1000, 200, 60, { fontSize: 36 }), add('wall', '', 400, 500, 280, 220, { backgroundColor: '#c1561f' }), add('roof', '', 380, 360, 320, 150, { backgroundColor: '#7a1f1f' }, 'triangle')])
+  assert.deepEqual([Boolean(house.wall), Boolean(house.roof)], [true, true])
+})
+
+test('a small drawing goes whole or stays whole: one with a shape made together with others stays', () => {
+  const pair = { ...add('leaf', '', 300, 1070, 180, 70, { backgroundColor: '#1e4d2b' }, 'ellipse'), count: 2, ids: ['leaf', 'leaf2'] }
+  const nodes = kept('post', [page(1080, 1350), add('t', 'HALF PRICE', 60, 60, 960, 200, { fontSize: 120 }), pair, add('pot', '', 320, 1130, 160, 100, { backgroundColor: '#f2c230' }, 'triangle')])
+  assert.ok(nodes.pot && nodes.leaf && nodes.leaf2)
 })

@@ -186,8 +186,17 @@ function numbersAsked(words) {
   return Math.max(width, height) <= MOST + 200 ? { width, height, said: `${first.w} x ${first.h} ${UNIT_SAID[first.unit] ?? first.unit}` } : null
 }
 
-// "cover for my presentation", "a title slide", "deck cover": as wide as the screen it is shown on; never "a flyer for my presentation"
-const SLIDE = /\b(?:title|opening|cover|first|closing) slides?\b|\b(?:presentation|keynote|slide ?show|slides?|(?:pitch|slide|sales) deck|deck)(?:'s)? cover\b|\bcovers? (?:slide |page |image )?(?:for|of|to) (?:(?:my|our|the|a|an|this|his|her|their) )?(?:[\p{L}-]+ ){0,2}(?:presentation|keynote|slides?|slide ?show|deck|talk)\b/iu
+// "cover for my presentation", "a title slide", "deck cover": as wide as the screen it is shown on
+const SLIDE = /\b(?:title|opening|cover|first|closing) slides?\b(?! ?shows?\b)|\b(?:presentation|keynote|slide ?show|slides?|(?:pitch|slide|sales) deck|deck)(?:'s)? cover\b|\bcovers? (?:slide |page |image )?(?:for|of|to) (?:(?:my|our|the|a|an|this|his|her|their) )?(?:[\p{L}-]+ ){0,2}(?:presentation|keynote|slides?|slide ?show|deck|talk)\b/iu
+// ... and not for another piece ("a flyer for my presentation"), but for one that only says what the presentation is about ("cover for my
+// presentation about menus"); nor where the cover is what one pays at a door ("$10 cover for the rooftop deck")
+const OTHER_PIECE = /\b(?:flyers?|fliers?|posters?|invit(?:ation|e)s?|(?:post)?cards?|menus?|posts?)\b/i
+const ITS_COVER = /\bcovers? (?:slide |page |image )?(?:for|of|to) (?:my|our|the|a|this) (?:[\p{L}-]+ ){0,2}(?:presentation|keynote)\b/iu
+const AT_THE_DOOR = /(?:[$€£] ?\d[\d.,]*|\d[\d.,]* ?(?:[$€£]|dollars?|bucks?|euros?|pounds?)|\bno) covers?\b|\bcover charge\b|\b(?:rooftop|roof|pool|sun|back|wooden) deck\b/i
+function slideAsked(words) {
+  const at = words.search(SLIDE), plainly = words.search(ITS_COVER)
+  return at >= 0 && !AT_THE_DOOR.test(words) && !OTHER_PIECE.test(plainly >= 0 ? words.slice(0, plainly) : words)
+}
 /** The page size they gave in numbers or by name, or null. → { width, height, said } in canvas units */
 export function sizeAsked(text) {
   const words = String(text ?? '')
@@ -202,7 +211,7 @@ export function sizeAsked(text) {
   if (NINE16.test(words) || /\bstory[ -](?:size|format|shape)d?\b|\b(?:instagram|insta|ig|facebook|whatsapp|snapchat|tiktok) stor(?:y|ies)\b/i.test(words)) return { ...PAGES.story }
   if (SIXTEEN9.test(words) || /\bwidescreen\b/i.test(words)) return { ...PAGES.wide }
   if (FOUR5.test(words)) return { ...PAGES.portrait }
-  if (SLIDE.test(words) && !squareAsked(words) && !ONE1.test(words)) return { ...PAGES.wide }
+  if (slideAsked(words) && !squareAsked(words) && !ONE1.test(words)) return { ...PAGES.wide }
   if (ONE1.test(words) || squareAsked(words)) return { ...PAGES.square }
   return null
 }

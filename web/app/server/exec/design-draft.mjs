@@ -343,11 +343,12 @@ export function fitDesignPlan(operations, created, nodes, design) {
 
   // what stands beside its place, twice, on a rim or on the foot (design-tidy.mjs)
   const gone = new Set()
+  // (only a note made by an operation of its own can be left out of the plan)
+  const mayGo = (id) => { const by = created.filter((made) => made?.includes(id)); return by.length === 1 && by[0].length === 1 }
   for (const [page, ids] of held) {
-    const tidy = tidyPage({ page, ids, at, now, inked })
+    const tidy = tidyPage({ page, ids, at, now, inked, mayGo })
     for (const [id, patch] of tidy.borders) set(id, patch)
-    // (only a note made by an operation of its own can be left out of the plan)
-    for (const id of tidy.gone) if (created.filter((made) => made?.includes(id)).length === 1 && created.find((made) => made?.includes(id)).length === 1) gone.add(id)
+    for (const id of tidy.gone) gone.add(id)
   }
 
   for (const [id, { box, o }] of now) {

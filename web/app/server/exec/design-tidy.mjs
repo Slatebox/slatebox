@@ -4,9 +4,9 @@
 // small drawing put together from shapes, words beside the middle of the oval they stand in, a line on a shape's rim, a last line
 // crowded onto the foot, and a border of one thickness all round. No word is changed, and what stands well is not touched.
 //
-//   tidyPage({ page, ids, at, now, inked })  moves the boxes in `at`; → { gone: ids to leave out, borders: Map of id → style }
+//   tidyPage({ page, ids, at, now, inked, mayGo })  moves the boxes in `at`; → { gone: ids to leave out, borders: Map of id → style }
 //     page: its id; ids: the notes on it; at: Map id → { x, y, width, height, fontSize }; now: Map id → { o: options };
-//     inked(id): the box of a note's letters { x, y, w, h }
+//     inked(id): the box of a note's letters { x, y, w, h }; mayGo(id): whether the plan can do without this note alone
 //
 // No Meteor, no model.
 const nameOf = (o) => String(o.shape?.name ?? o.shape ?? o.shapeHint ?? 'rectangle').toLowerCase()
@@ -36,25 +36,36 @@ function twice(page, words, now, at, inked) {
   return gone
 }
 
-/** A small thing drawn from shapes that touch (a pot, a pencil), with a cut corner in it: it seldom comes out as what it should be. */
-function drawings(page, ids, now, at) {
+/** A small thing drawn from shapes that touch (a pot, a pencil), with a cut corner in it: it seldom comes out as what it should be.
+ * It goes whole or not at all. What words stand on (a badge, a ribbon) stays, and so does what the page would look bare without. */
+function drawings(page, ids, now, at, inked, mayGo) {
   const p = at.get(page), small = ids.filter((id) => { const { o } = now.get(id), b = at.get(id); return !said(o) && !o.image && !o.svgContent && o.slot !== 'picture' && b.width * b.height < p.width * p.height * 0.12 && b.width < p.width * 0.6 })
   const gone = new Set(), seen = new Set(), near = Math.min(p.width, p.height) * 0.012
   const touch = (a, b) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > -near && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > -near
+  const letters = ids.filter((id) => said(now.get(id).o)).map((id) => { const { x, y, w, h } = inked(id); return { x, y, width: w, height: h } })
+  // (a shape with words in it is a ground of its own: what touches it belongs to it)
+  const worded = [...letters, ...ids.filter((id) => said(now.get(id).o) && filled(now.get(id).o)).map((id) => at.get(id))]
+  const area = (boxes) => boxes.reduce((sum, b) => sum + b.width * b.height, 0)
+  const spread = (boxes) => { const [x, y] = ['x', 'y'].map((k) => Math.min(...boxes.map((b) => b[k]))); return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y } }
+  const shown = (group) => area(letters) + area(ids.filter((id) => !group.includes(id) && !said(now.get(id).o) && (filled(now.get(id).o) || now.get(id).o.image || now.get(id).o.svgContent)).map((id) => at.get(id)).filter((b) => b.width * b.height < p.width * p.height * 0.9))
+  const goes = (group) => {
+    const boxes = group.map((id) => at.get(id)), all = area([spread(boxes)])
+    return group.every(mayGo) && !boxes.some((box) => worded.some((one) => touch(box, one))) && all < p.width * p.height * 0.12 && all < shown(group) * 0.5
+  }
   for (const id of small) {
     if (seen.has(id)) continue
     const group = [id]; seen.add(id)
     for (const each of group) for (const other of small) if (!seen.has(other) && touch(at.get(each), at.get(other))) { seen.add(other); group.push(other) }
-    if (group.length > 1 && group.some((each) => /^(?:triangle|trapezium|parallelogram|pentagon|hexagon)$/.test(nameOf(now.get(each).o)))) group.forEach((each) => gone.add(each))
+    if (group.length > 1 && group.some((each) => /^(?:triangle|trapezium|parallelogram|pentagon|hexagon)$/.test(nameOf(now.get(each).o))) && goes(group)) group.forEach((each) => gone.add(each))
   }
   return gone
 }
 
-export function tidyPage({ page, ids, at, now, inked }) {
+export function tidyPage({ page, ids, at, now, inked, mayGo = () => true }) {
   const borders = new Map(), sheet = at.get(page)
-  const gone = drawings(page, ids, now, at)
+  const gone = drawings(page, ids, now, at, inked, mayGo)
   const all = ids.filter((id) => said(now.get(id).o))
-  for (const id of twice(page, all, now, at, inked)) gone.add(id)
+  for (const id of twice(page, all, now, at, inked)) if (mayGo(id)) gone.add(id)
   const words = all.filter((id) => !gone.has(id)), shapes = ids.filter((id) => !gone.has(id) && !said(now.get(id).o) && filled(now.get(id).o))
   const centered = (id) => !/^(?:left|right|start|end)$/.test(String(now.get(id).o.textXAlign ?? 'middle'))
   const shift = (id, dx, dy) => at.set(id, { ...at.get(id), x: at.get(id).x + dx, y: at.get(id).y + dy })
