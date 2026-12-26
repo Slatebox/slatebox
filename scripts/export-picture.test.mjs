@@ -419,8 +419,10 @@ test('who only reads a slate sees an empty photo place without its words, from b
   const { window } = new JSDOM(`<!doctype html><html><head></head><body><svg id="c"><g data-node-id="place"><path></path><text>Put your photo here</text></g><g data-node-id="filled"><text>Biscuit</text></g><g data-node-id="call"><text>Call 555-0142</text></g></svg></body></html>`)
   const doc = window.document, hidden = () => [...doc.querySelectorAll('text')].filter((one) => window.getComputedStyle(one).visibility === 'hidden').map((one) => one.textContent)
   const nodes = [{ options: { id: 'place', slot: 'picture', text: 'Put your photo here' } }, { options: { id: 'filled', slot: 'picture', text: 'Biscuit', image: 'x.png' } }, { options: { id: 'call', text: 'Call 555-0142' } }]
-  const was = globalThis.MutationObserver
+  const was = globalThis.MutationObserver, css = globalThis.CSS
   globalThis.MutationObserver = window.MutationObserver
+  // (as a browser has it: https://drafts.csswg.org/cssom/#serialize-an-identifier)
+  globalThis.CSS = { escape: (id) => String(id).replace(/[\0-\x1f\x7f]|(?<=^-?)\d/g, (one) => `\\${one.charCodeAt(0).toString(16)} `).replace(/[^\w\u0080-\uffff\\ -]| (?<!\\[0-9a-f]+ )/g, '\\$&') }
   try {
     quietPlaces(nodes, doc) // the stored notes, before the first frame
     assert.deepEqual(hidden(), ['Put your photo here'])
@@ -433,9 +435,13 @@ test('who only reads a slate sees an empty photo place without its words, from b
     assert.deepEqual(hidden(), ['Biscuit'])
     stop() // the owner lets this person edit
     assert.deepEqual(hidden(), [])
-    quietPlaces([{ options: { id: 'a"] text, [x="', slot: 'picture' } }], doc)
-    assert.deepEqual(hidden(), [])
-  } finally { sayPlaces(); globalThis.MutationObserver = was }
+    for (const id of ['x\n]{}text{visibility:hidden}[y', 'a"] text, [x="', 'a\n"], text, [x="', 'a]>text{} text{visibility:hidden} [x', '7 b']) {
+      quietPlaces([{ options: { id, slot: 'picture' } }], doc)
+      assert.deepEqual(hidden(), [], id)
+      // (jsdom reads a sheet more loosely than a browser: a line break ends a string there, and what follows is a rule of its own)
+      assert.doesNotMatch([...doc.querySelectorAll('style')].map((one) => one.textContent).join(''), /[\0-\x1f\x7f]/, id)
+    }
+  } finally { sayPlaces(); globalThis.MutationObserver = was; globalThis.CSS = css }
   // the page says who reads, before the slate is drawn and while it is open
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /reads: Boolean\(asEmbed \|\| accessLevel\.current\.isReadOnly \|\| accessLevel\.current\.isCommentOnly\)/)

@@ -5,11 +5,10 @@ import { waitsForPhoto } from '../../api/common/design/empty-place.mjs'
 import { whenRedrawn } from './hiddenNotes.mjs'
 
 let style = null
-const quote = (id) => `"${String(id).replace(/["\\]/g, '\\$&')}"`
 
 /** Keeps the words of these notes' empty places unseen. nodes: stored notes or the engine's, both have options. */
 export function quietPlaces(nodes, doc = globalThis.document) {
-  const rule = (nodes ?? []).filter((node) => waitsForPhoto(node?.options)).map(({ options }) => `[data-node-id=${quote(options.id)}]>text{visibility:hidden}`).join('')
+  const rule = (nodes ?? []).filter((node) => waitsForPhoto(node?.options)).map(({ options }) => `[data-node-id=${CSS.escape(options.id)}]>text{visibility:hidden}`).join('')
   if (!rule && !style) return
   if (!style?.isConnected) { style = doc.createElement('style'); doc.head.append(style) }
   if (style.textContent !== rule) style.textContent = rule
