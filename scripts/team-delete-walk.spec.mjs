@@ -166,6 +166,23 @@ async function openDeleteWindow(page) {
   return page.locator('[role="dialog"]')
 }
 
+/**
+ * Holds this team's deletion on its way: it removes the views of the team's slates, and a write to one of them waits for as
+ * long as this has it (Mongo ends an open transaction after 60 s by itself). The team's own row and the person's stay free,
+ * so the server can go on saying that it is deleting the team, and the page can sign in again.
+ */
+async function holdDeletion(orgId) {
+  const _id = `held-${orgId}`, views = db.collection('guestViews')
+  await views.insertOne({ _id, slateId: _id, slateOrgId: orgId, visitorKey: _id })
+  const session = mongo.startSession()
+  session.startTransaction()
+  await views.updateOne({ _id }, { $set: { heldByWalk: true } }, { session })
+  return {
+    saysDeleting: async () => (await db.collection('organizations').findOne({ _id: orgId }))?.deletingAt instanceof Date,
+    letGo: async () => { await session.abortTransaction().catch(() => null); await session.endSession() },
+  }
+}
+
 // the deleting tab's connection log is written when the test ends, passed or failed
 let writeHeard = null
 test.afterEach(async () => { await writeHeard?.(); writeHeard = null })
@@ -335,12 +352,9 @@ test('signed in with a password, the connection drops and the server is slow: ne
   await page.evaluate(([email, password]) => new Promise((done, fail) => window.Meteor.loginWithPassword(email, password, (error) => (error ? fail(error) : done()))), [owner.email, owner.person.password])
   const dialog = await openDeleteWindow(page)
   await dialog.locator('[data-testid="delete-team-typed"]').fill(owner.teamName)
-  // a slow deletion: the team itself goes last, and the server's write to its row waits for as long as this one is open
-  // (Mongo ends an open transaction after 60 s by itself)
-  const hold = mongo.startSession()
-  hold.startTransaction()
+  // a slow deletion: the team itself goes last
+  const held = await holdDeletion(owner.orgId)
   try {
-    await db.collection('organizations').updateOne({ _id: owner.orgId }, { $set: { heldByWalk: true } }, { session: hold })
     armed = true
     const loadedAgain = page.waitForEvent('load', { timeout: 40000 })
     await dialog.locator('[data-team-delete-confirm]').click()
@@ -351,14 +365,14 @@ test('signed in with a password, the connection drops and the server is slow: ne
     // the page asks every 3 seconds: for three of those it says nothing of the kind
     await page.waitForTimeout(10000)
     expect(await db.collection('organizations').countDocuments({ _id: owner.orgId }), 'the server still waited').toBe(1)
+    expect(await held.saysDeleting(), 'and says so').toBe(true)
     expect(await page.evaluate(() => sessionStorage.getItem('walk.sawNotDeleted'))).toBeNull()
     // and says that it is being deleted, never that it was
     await expect(page.getByText(`Deleting ${owner.teamName}…`, { exact: true })).toBeVisible()
     await expect(page.getByText(`${owner.teamName} was deleted.`, { exact: true })).toHaveCount(0)
     await shot(page, 'dropped-slow-deleting-1440')
   } finally {
-    await hold.abortTransaction().catch(() => null)
-    await hold.endSession()
+    await held.letGo()
   }
   const deleted = page.getByText(new RegExp(`^${escape(owner.teamName)} was deleted\\.$`))
   await expect(deleted).toBeVisible({ timeout: 90000 })
@@ -374,6 +388,7 @@ for (const [viewport, name] of [[WIDE, '1440'], [PHONE, '390']]) {
     const owner = await ownerWithSignOn(`again${name}`)
     const context = await browser.newContext({ viewport, ...(viewport === PHONE && { isMobile: true, hasTouch: true }) })
     const page = await context.newPage()
+    await page.clock.install()
     await page.goto(`${ORIGIN}/login`)
     await page.waitForFunction(() => Boolean(window.Meteor?.loginWithPassword), null, { timeout: 60000 })
     await page.evaluate(([email, password]) => new Promise((done, fail) => window.Meteor.loginWithPassword(email, password, (error) => (error ? fail(error) : done()))), [owner.email, owner.person.password])
@@ -382,24 +397,25 @@ for (const [viewport, name] of [[WIDE, '1440'], [PHONE, '390']]) {
     const deleting = page.getByText(`Deleting ${owner.teamName}…`, { exact: true })
     const deleted = page.getByText(`${owner.teamName} was deleted.`, { exact: true })
     const teams = () => db.collection('organizations').countDocuments({ _id: owner.orgId })
-    // the team goes last: the server's write to its row waits for as long as this one is open
-    const hold = mongo.startSession()
-    hold.startTransaction()
+    const held = await holdDeletion(owner.orgId)
     try {
-      await db.collection('organizations').updateOne({ _id: owner.orgId }, { $set: { heldByWalk: true } }, { session: hold })
       await dialog.locator('[data-team-delete-confirm]').click()
       await expect(dialog.getByText(`Deleting ${owner.teamName}…`, { exact: true })).toBeVisible({ timeout: 15000 })
       await shot(page, `deleting-window-${name}`)
+      await expect.poll(held.saysDeleting, { timeout: 15000 }).toBe(true)
       await page.reload()
       await expect(deleting).toBeVisible({ timeout: 30000 })
+      // past the page's own minute it goes on, because the server says that it is still at it
+      await page.clock.fastForward(70000)
       await page.waitForTimeout(8000)
       await expect(deleting).toBeVisible()
+      await expect(page.getByText(/is still there\. If it does not go/)).toHaveCount(0)
       await expect(deleted).toHaveCount(0)
+      expect(await held.saysDeleting(), 'the server says so in the database').toBe(true)
       expect(await teams(), 'the server still waited').toBe(1)
       await shot(page, `deleting-loaded-again-${name}`)
     } finally {
-      await hold.abortTransaction().catch(() => null)
-      await hold.endSession()
+      await held.letGo()
     }
     await expect(deleted).toBeVisible({ timeout: 90000 })
     expect(await teams(), 'gone by then').toBe(0)
