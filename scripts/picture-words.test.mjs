@@ -1,7 +1,11 @@
 // "Find a picture of a lighthouse" in Ask Slatebox, for each way a server can be set up. The rows come with the canvas
 // (ui/withStudio.mjs), so this file imports none of them itself.
 import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
 import test from 'node:test'
+
+// Meteor finds this file without its ending, Node does not
+registerHooks({ resolve: (spec, context, next) => next(spec.endsWith('/sliced-import-meteor') ? `${spec}.js` : spec, context) })
 
 const design = (published) => { globalThis.Meteor = { settings: { public: { design: published } } } }
 design({ on: false, pictures: false })
