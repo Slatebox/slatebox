@@ -6,7 +6,7 @@
 // removal is retried a bounded number of times, and that teardown never throws.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -99,4 +99,49 @@ test('teardown order as in rooms-http.integration: the database first, then the 
   clearTimeout(timer)
   assert.equal(signal, null, `the file hung and was killed:\n${out}`)
   assert.equal(code, 0, out)
+})
+
+// A mongod that takes the connection and never answers (a machine too busy to serve it): openDatabase gives up after
+// its server selection, and then the process must END with that error. It once threw and left the mongod running, so
+// the test file never ended and held its slot for the whole run. Here a stand-in "mongod" listens on the port it is
+// given and says nothing; a child process opens the database with it and is given 45 s to exit by itself.
+const SILENT = `
+const { createServer } = require('node:net'); const { writeFileSync } = require('node:fs')
+const args = process.argv.slice(2); const port = Number(args[args.indexOf('--port') + 1])
+writeFileSync(process.env.FAKE_MONGOD_PID, String(process.pid))
+createServer(() => {}).listen(port, '127.0.0.1')
+`
+const OPENS = (url) => `
+import { openDatabase } from ${JSON.stringify(url)}
+try { await openDatabase('slatebox_gives_up_', { selectionMs: 1500 }); console.log('opened') } catch (error) { console.log('refused: ' + error.name) }
+`
+
+test('a mongod that never answers: openDatabase throws, stops that mongod, and the process ends by itself', { timeout: 60_000 }, async (t) => {
+  const { mongoUnavailable } = await import('./rooms-mongo.mjs')
+  const why = mongoUnavailable()
+  if (why) return t.skip(why)
+  const dir = mkdtempSync(join(tmpdir(), 'slatebox-gives-up-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const fake = join(dir, 'mongod')
+  writeFileSync(fake, `#!${process.execPath}\n${SILENT}`, { mode: 0o755 })
+  const env = { ...process.env, SLATEBOX_TEST_MONGOD: fake, FAKE_MONGOD_PID: join(dir, 'pid') }
+  delete env.SLATEBOX_TEST_MONGO_PORT
+  delete env.NODE_TEST_CONTEXT
+  const child = spawn(process.execPath, ['--input-type=module', '-e', OPENS(new URL('./rooms-mongo.mjs', import.meta.url).href)], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+  let said = ''
+  child.stdout.setEncoding('utf8').on('data', (text) => { said += text })
+  const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
+  t.after(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+    const pid = existsSync(env.FAKE_MONGOD_PID) ? Number(readFileSync(env.FAKE_MONGOD_PID, 'utf8')) : 0
+    if (pid && alive(pid)) process.kill(pid, 'SIGKILL')
+  })
+  const ended = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), 45_000)
+    child.once('exit', () => { clearTimeout(timer); resolve(true) })
+  })
+  assert.ok(ended, `the process was still running 45 s later (said: ${said.trim() || 'nothing'})`)
+  assert.match(said, /^refused: MongoServerSelectionError/m)
+  const pid = Number(readFileSync(env.FAKE_MONGOD_PID, 'utf8'))
+  assert.equal(alive(pid), false, 'the mongod it started was stopped')
 })

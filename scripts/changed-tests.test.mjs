@@ -1,6 +1,6 @@
 // The ship preflight's test selection (scripts/changed-tests.mjs, posture-1213 coverage P2-5).
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -201,6 +201,30 @@ test('suites run side by side, every one of them, and one that is stopped or can
     assert.deepEqual(log.map((line) => /test:\w+/.exec(line)[0]).sort(), ['test:one', 'test:three', 'test:two'])
     const stopped = await runTests([suite('test:stopped', 'scripts/three.test.mjs', ['--import', './scripts/stopped.mjs']), suite('test:three', 'scripts/three.test.mjs')], { root, jobs: 2, log: () => {} })
     assert.deepEqual(stopped.failed, ['test:stopped'])
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('a test file that runs over its limit is ended with everything it started and is red by name, never green', { timeout: 60_000 }, async () => {
+  const root = fixture({
+    'package.json': { scripts: {} },
+    // passes its one test, then never ends: a child it started (a database that never answered) keeps it open
+    'scripts/stuck.test.mjs': "import { test } from 'node:test'\nimport { spawn } from 'node:child_process'\nimport { writeFileSync } from 'node:fs'\nconst child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })\nwriteFileSync('child.pid', String(child.pid))\ntest('passes, then hangs', () => {})\n",
+    'scripts/fine.test.mjs': "import { test } from 'node:test'\ntest('fine', () => {})\n",
+  })
+  try {
+    const log = []
+    const started = Date.now()
+    const suite = (file) => ({ suite: 'test:held', flags: [], file })
+    const { failed } = await runTests([suite('scripts/stuck.test.mjs'), suite('scripts/fine.test.mjs')], { root, jobs: 1, fileLimitMs: 3000, log: (line) => log.push(line) })
+    assert.ok(Date.now() - started < 30_000, 'the run ended soon after the limit')
+    assert.deepEqual(failed, ['test:held'], log.join('\n'))
+    const said = log.join('\n')
+    assert.match(said, /^FAIL test:held: 2 file\(s\), /m)
+    assert.match(said, /scripts\/stuck\.test\.mjs ran over its limit \(3 s\) and was ended/)
+    const pid = Number(readFileSync(join(root, 'child.pid'), 'utf8'))
+    let alive = true
+    for (let i = 0; i < 50 && alive; i++) { try { process.kill(pid, 0); await new Promise((r) => setTimeout(r, 100)) } catch { alive = false } }
+    assert.equal(alive, false, 'the child it started was ended with it')
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
