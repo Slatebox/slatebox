@@ -10,7 +10,8 @@ import { createPersonWorkshopUndo, WorkshopOperationError } from '../workshop-op
 import { slateSaveCore } from '../slate-save'
 import { resolveCreativeSlate } from './creative-slates'
 import { AGENT_MOVE_FIELDS, agentMoveShown, agentMovesSelector } from '../../imports/api/common/agent-board-moves-shape.mjs'
-import { findSlate } from '../common/slate-access'
+import { canEditSlate, findSlate } from '../common/slate-access'
+import { keepSlateReadable } from '../link-protection/live-recheck-meteor'
 import { followReader } from '../common/outside-names-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
 
@@ -35,6 +36,8 @@ Meteor.publish('agentBoardMoves', async function agentBoardMoves(shareId) {
   if (!selector) return this.ready()
   const slate = await findSlate({ shareId: access.slateBase.shareId })
   if (!slate) return this.ready()
+  // it ends once they may not edit the slate any more (a viewer is sent none of it)
+  await keepSlateReadable(this, slate, { inPage: true, may: canEditSlate })
   const names = await followReader(this, slate)
   const shown = (fields) => agentMoveShown(fields, { team: names.team() })
   const name = CONSTANTS.publications.slateOperationRuns
