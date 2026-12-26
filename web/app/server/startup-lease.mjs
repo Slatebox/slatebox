@@ -18,6 +18,8 @@
 // - A server that was ended and started again in the same place (a container's restart: the same HOSTNAME) does not wait
 //   for its own old lease: that holder's process is gone, so the lease is free (goneHere).
 
+import { readFileSync } from 'node:fs'
+
 const DUPLICATE_KEY = 11000
 
 /**
@@ -64,13 +66,22 @@ export function createStartupLease({ locks, holder, now = Date.now, ttlMs = 5 * 
   return { acquire, renew, release, read, gone, holder, ttlMs }
 }
 
-/** Whether a process of this machine runs. */
-const runs = (pid) => {
+/**
+ * Whether a server like this one runs under that number. A number that is in use is not enough: after a container's
+ * restart the old server's belongs to whatever started meanwhile, on Linux to a thread of the database too (kill(pid, 0)
+ * finds threads). So where /proc tells, it must be a process, not a thread, started with this server's own command.
+ */
+export function runs(pid, { kill = (id) => process.kill(id, 0), read = (file) => readFileSync(file, 'utf8'), linux = process.platform === 'linux' } = {}) {
   try {
-    process.kill(pid, 0)
-    return true
+    kill(pid)
   } catch (error) {
-    return error?.code === 'EPERM'
+    if (error?.code !== 'EPERM') return false
+  }
+  if (!linux) return true
+  try {
+    return new RegExp(`^Tgid:\\s*${pid}$`, 'm').test(read(`/proc/${pid}/status`)) && read(`/proc/${pid}/cmdline`) === read('/proc/self/cmdline')
+  } catch (error) {
+    return error?.code !== 'ENOENT' && error?.code !== 'ESRCH' // ended just now; anything else can't be told: it may run
   }
 }
 

@@ -23,7 +23,7 @@ import { seedLibrarySlates } from '../web/app/server/library/slate-pack.mjs'
 import { seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { createCoursePublisher } from '../web/app/server/learn/course-publish.mjs'
 import { createLearnKeys } from '../web/app/server/learn/keys.mjs'
-import { createStartupLease, goneHere, seedOnce } from '../web/app/server/startup-lease.mjs'
+import { createStartupLease, goneHere, runs, seedOnce } from '../web/app/server/startup-lease.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
 
@@ -143,6 +143,21 @@ test('the lease a start held when it was ended: the same server started again ta
   assert.deepEqual(await start({ host: 'other', pid: 187, alive: [187], locks: ended() }), ['held', false, 0], 'another server knows nothing of it')
   assert.equal(goneHere({ host: undefined, pid: 5, alive: () => false })('server:4'), false, 'no name for this place: nobody is gone')
   for (const odd of [null, '', 'box', 'box:', 'box:x', 'box:0', 'box:-3']) assert.equal(goneHere({ host: 'box', pid: 5, alive: () => false })(odd), false, String(odd))
+})
+
+test('the number of the server before belongs to somebody else after a restart: that is not the server', () => {
+  const missing = () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }) }
+  const proc = (tgid, cmdline) => (file) => file === '/proc/self/cmdline' ? 'node\0main.js\0' : file === '/proc/148/status' ? `Name:\tx\nTgid:\t${tgid}\nPid:\t148\n` : file === '/proc/148/cmdline' ? cmdline : missing()
+  const found = () => true
+  assert.equal(runs(148, { linux: true, kill: found, read: proc(148, 'node\0main.js\0') }), true, 'the same command: that server runs')
+  assert.equal(runs(148, { linux: true, kill: found, read: proc(24, 'mongod\0--port\0') }), false, 'a thread of the database')
+  assert.equal(runs(148, { linux: true, kill: found, read: proc(166, 'node\0main.js\0') }), false, 'a thread of this very server')
+  assert.equal(runs(148, { linux: true, kill: found, read: proc(148, 'node\0bin/server.js\0') }), false, 'another program')
+  assert.equal(runs(148, { linux: true, kill: found, read: missing }), false, 'ended while we asked')
+  assert.equal(runs(148, { linux: true, kill: found, read: () => { throw Object.assign(new Error('no'), { code: 'EACCES' }) } }), true, 'not told: it may run')
+  assert.equal(runs(148, { linux: false, kill: () => { throw Object.assign(new Error('gone'), { code: 'ESRCH' }) } }), false)
+  assert.equal(runs(148, { linux: false, kill: () => { throw Object.assign(new Error('not ours'), { code: 'EPERM' }) } }), true)
+  assert.equal(runs(process.pid), true)
 })
 
 test('two servers started again in one place take one old lease once', async () => {
