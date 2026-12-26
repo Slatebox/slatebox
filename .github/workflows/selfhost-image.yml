@@ -132,8 +132,9 @@ jobs:
       - name: Stage the build context (committed files only)
         run: |
           set -euo pipefail
-          git -C relay fetch --quiet --depth=1 origin HEAD   # the relay's default branch is master
-          git -C engine fetch --quiet --depth=1 origin HEAD
+          latest() { for wait in 5 20 60 0; do git -C "$1" fetch --quiet --depth=1 origin HEAD && return; sleep "$wait"; done; return 1; }
+          latest relay   # the relay's default branch is master
+          latest engine
           git -C engine merge-base --is-ancestor HEAD FETCH_HEAD 2>/dev/null || echo "::warning::the engine commit is not on slateboxjs main"
           mkdir "$RUNNER_TEMP/stage"
           app/self-host/stage-image.sh "$RUNNER_TEMP/stage" app HEAD engine HEAD relay HEAD
