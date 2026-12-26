@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **app.slatebox.com/presentations opens the library.** The address answered "page not found". It now opens the library
+  with Presentations chosen, as /infographics opens its infographics.
+
 ## [2.77.0] - 2026-12-26
 
 ### Highlights

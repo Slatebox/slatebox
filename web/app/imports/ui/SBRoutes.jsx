@@ -8,6 +8,7 @@ import { invitationSignIn } from '../api/common/invitation-link.mjs'
 import { accountKind } from '../api/common/account-kind.mjs'
 import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from './router'
 import { infographicsPath } from './components/library/gallery/infographics-path.mjs'
+import { presentationsPath } from './components/library/gallery/presentations-path.mjs'
 import { infographicsHiddenHere } from '../api/common/infographics/flag.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { businessLoginPath, businessSheetPath, oldProLink, opensForVisitors } from './components/billing/pay/pay-url.mjs'
@@ -125,6 +126,13 @@ function InfographicsCatalog() {
   // hidden by the one switch (infographics/flag.mjs): the library, where the note says they are coming back
   if (infographicsHiddenHere()) return <Navigate to="/library" replace />
   return <Navigate to={infographicsPath(params.toString())} replace />
+}
+
+// /presentations: the library with Presentations chosen, as /infographics is its infographic slates; a search or topic in
+// the address comes along (/presentations?q=okr&category=plan).
+function PresentationsCatalog() {
+  const [params] = useSearchParams()
+  return <Navigate to={presentationsPath(params.toString())} replace />
 }
 
 // /recipes/new?words=… (older links): the install wizard building one from those words.
@@ -374,6 +382,7 @@ export default function SBRoutes() {
       <Route path="/recipes/new" element={<RecipeNewRedirect />} />
       <Route path="/courses" element={<Courses />} />
       <Route path="/infographics" element={<InfographicsCatalog />} />
+      <Route path="/presentations" element={<PresentationsCatalog />} />
       <Route path="/i/:slug" element={<CourseShortLink />} />
       <Route path="/library" element={<Library />} />
       {/* /learn lands on the Library's Courses (owner hit a 404 at /learn, 2026-12-03); /courses is the public course catalog */}
