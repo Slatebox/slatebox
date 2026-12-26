@@ -44,7 +44,7 @@ const cardOut = {
     status: { type: ['string', 'null'], description: 'The issue\'s Linear status.' }, lane: { type: ['string', 'null'] },
     draft: { type: 'boolean', description: 'An agent\'s new issue, waiting for a person to make it.' },
     outcome: { type: 'string', description: 'sync: unchanged, push (Linear moved to the card\'s column), pull (the card moved to Linear\'s status), refused (the card was in a column with no status: moved back), held (a board rule kept it), gone, missing, draft, needs_sign_in, needs_access (the person who bound it can no longer edit this slate).' },
-    conflict: { type: 'boolean' }, winner: { type: 'string', enum: ['card', 'tracker'] }, created: { type: 'boolean' }, said: { type: 'string' },
+    yours: { type: 'boolean', description: 'Its moves reach Linear through your own connection.' }, conflict: { type: 'boolean' }, winner: { type: 'string', enum: ['card', 'tracker'] }, created: { type: 'boolean' }, said: { type: 'string' },
   },
   required: ['cardId', 'boardId', 'vendor'],
 }
@@ -56,7 +56,7 @@ export function syncedCardActions(service) {
       id: 'cards.bind',
       title: 'Bind a card to an issue',
       description:
-        'Binds a board card to a Linear issue, both ways. Moving the card moves the issue, and Linear\'s changes move the card. issue: its id (ENG-212) or link, onto the card named (card) or a new card in the column of its status. create: true makes a new issue from the card\'s words in team (a person\'s at once; an agent\'s waits as a draft until a person makes it). The card may then go only to columns with a Linear status. unbind: true ends it. Needs your Linear connection.',
+        'Binds a board card to a Linear issue, both ways. Anyone who can edit the slate moves the issue by moving the card, through the Linear connection of the person who bound it, and Linear\'s changes move the card. issue: its id (ENG-212) or link, onto the card named (card) or a new card in the column of its status. create: true makes a new issue from the card\'s words in team (a person\'s at once; an agent\'s waits as a draft until a person makes it). The card may then go only to columns with a Linear status. unbind: true ends it. Needs your Linear connection.',
       toolset: TOOLSET,
       kind: 'write',
       idempotency: 'optional',

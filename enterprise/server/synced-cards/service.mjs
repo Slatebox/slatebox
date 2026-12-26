@@ -251,6 +251,8 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
 
     const moved = lastMoves(await slates.moveLog(slate._id).catch(() => []))
     const out = []
+    // yours: Linear hears this card's moves through the caller's own connection
+    const shown = (row, extra) => cardOut(row, { ...extra, yours: Boolean(principal?.userId) && row.ownerId === principal.userId })
     const editsBy = new Map() // boardId → { edits, owner }
     const updates = []
     const pushes = []
@@ -278,12 +280,12 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
       if (row.draft) {
         if (!card) {
           if (!input.dryRun) await store.bindings.remove(row._id)
-          out.push(cardOut(row, { outcome: 'gone' }))
-        } else out.push(cardOut(row, { outcome: 'draft' }))
+          out.push(shown(row, { outcome: 'gone' }))
+        } else out.push(shown(row, { outcome: 'draft' }))
         continue
       }
       if (row.unreachable) {
-        out.push(cardOut(row, { outcome: row.unreachable }))
+        out.push(shown(row, { outcome: row.unreachable }))
         continue
       }
       const issue = issuesBy.get(row.issueId) || null
@@ -292,11 +294,11 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
       const laneName = (id) => board?.lanes.find((l) => l.id === id)?.label || null
       if (verdict.outcome === 'gone') {
         if (!input.dryRun) await store.bindings.remove(row._id)
-        out.push(cardOut(row, { outcome: 'gone' }))
+        out.push(shown(row, { outcome: 'gone' }))
         continue
       }
       if (verdict.outcome === 'missing') {
-        out.push(cardOut(row, { outcome: 'missing', lane: laneName(card.laneId) }))
+        out.push(shown(row, { outcome: 'missing', lane: laneName(card.laneId) }))
         continue
       }
       const edits = []
@@ -313,7 +315,7 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
       const stateAfter = verdict.outcome === 'push' ? { id: verdict.stateId, name: verdict.stateName } : issue.state
       if (verdict.outcome === 'push') pushes.push({ row, issue, stateId: verdict.stateId })
       updates.push({ row, set: { laneId: laneAfter, stateId: stateAfter.id, stateName: stateAfter.name, title: issue.title, url: issue.url, syncedAt: new Date(now()) }, verdict })
-      out.push(cardOut({ ...row, stateName: stateAfter.name }, { outcome: verdict.outcome, lane: laneName(laneAfter), ...(verdict.conflict && { conflict: true, winner: verdict.winner }) }))
+      out.push(shown({ ...row, stateName: stateAfter.name }, { outcome: verdict.outcome, lane: laneName(laneAfter), ...(verdict.conflict && { conflict: true, winner: verdict.winner }) }))
     }
 
     if (input.dryRun) return summary(slate, out, true)

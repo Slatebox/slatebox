@@ -20,6 +20,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
+import { LINKED_CARD_WORDS } from '/imports/api/common/linked-cards.mjs'
 import { connectLinear } from './linear'
 import { LINEAR_NOT_SET_UP } from './LinearIntegration'
 
@@ -98,6 +99,7 @@ export default function SyncedCardsDialog({ shareId, boards = [], onClose }) {
         <Typography variant="body2" color="text.secondary">
           A card here can be a live Linear issue: move the card and the issue moves in Linear; change the issue in Linear and the card follows.
         </Typography>
+        {status?.configured && <Typography variant="body2">{LINKED_CARD_WORDS}</Typography>}
         {!status && !note && <CircularProgress size={20} aria-label="Loading" />}
         {status && !status.configured && <Typography variant="body2">{LINEAR_NOT_SET_UP}</Typography>}
         {status?.configured && !status.connected && (
@@ -119,7 +121,7 @@ export default function SyncedCardsDialog({ shareId, boards = [], onClose }) {
                 <Box component="li" key={`${c.boardId}:${c.cardId}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', justifyContent: 'space-between' }}>
                   <Typography variant="body2">
                     {c.url ? <Link href={c.url} target="_blank" rel="noopener noreferrer">{c.identifier}</Link> : c.draft ? 'Draft' : c.identifier}
-                    {c.status ? ` · ${c.status}` : ''}{c.lane ? ` · ${c.lane}` : ''}
+                    {c.status ? ` · ${c.status}` : ''}{c.lane ? ` · ${c.lane}` : ''}{c.yours === false ? ' · linked by a teammate, through their connection' : ''}
                   </Typography>
                   <Button size="small" disabled={busy} onClick={() => run('cards.bind', { card: c.cardId, unbind: true }, 'Unbound. The issue in Linear is unchanged.')}>Unbind</Button>
                 </Box>

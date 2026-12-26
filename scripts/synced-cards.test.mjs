@@ -5,10 +5,12 @@
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/synced-cards.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { applyWorkshopEdits } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
 import { catalogSamples as samples } from 'slateboxjs/workshops/samples'
 import { componentAddition } from '../web/app/imports/api/common/component-add.mjs'
+import { LINKED_CARD_WORDS } from '../web/app/imports/api/common/linked-cards.mjs'
 import { workshopMovesBetween } from '../web/app/server/workshop-move-log.mjs'
 import { allowedLanes, cardLabel, decide, laneForState, laneKind, laneStatuses, lastMoves, parseIssueRef } from '../enterprise/server/synced-cards/core.mjs'
 import { SYNC_TOKEN_ID, createSyncedCards, findCard } from '../enterprise/server/synced-cards/service.mjs'
@@ -363,6 +365,26 @@ test('an agent\'s draft renamed since its person saw it makes nothing', async ()
   assert.equal(w.calls.filter((c) => c[0] === 'create').length, 0)
   await w.service.bind(ana, { shareId: 'share1', card: card.cardId, create: true, title: 'Draft: Something else' })
   assert.equal(w.calls.find((c) => c[0] === 'create')[3], 'Something else')
+})
+
+test('a linked card says whose connection its moves use: yours, or a teammate\'s', async () => {
+  const w = world({ issues: [{ id: I1, identifier: 'ENG-7', title: 'Fix refunds', state: stateNamed('Todo') }] })
+  await w.service.bind(ana, { shareId: 'share1', issue: 'ENG-7' })
+  const seenBy = async (who) => (await w.service.sync(who, { shareId: 'share1', dryRun: true })).cards.map((c) => c.yours)
+  assert.deepEqual(await seenBy(ana), [true])
+  assert.deepEqual(await seenBy({ kind: 'person', userId: 'ben' }), [false])
+  // and it is so: Ben's move goes to Linear as Ana
+  w.drag(w.card('ENG-7').id, 'doing')
+  await w.service.sync({ kind: 'person', userId: 'ben' }, { shareId: 'share1' })
+  assert.deepEqual(w.calls.filter((c) => c[0] === 'state').map((c) => c[1]), ['ana'])
+})
+
+test('whoever links a card reads that every move goes through their connection', () => {
+  assert.equal(LINKED_CARD_WORDS, 'Moving a card changes its issue in Linear through your connection, whoever moves it.')
+  for (const file of ['../enterprise/client/SyncedCardsDialog.jsx', '../web/app/imports/ui/components/chat-cards/FacilitationCards.jsx']) assert.match(readFileSync(new URL(file, import.meta.url), 'utf8'), /\{LINKED_CARD_WORDS\}/, file)
+  const [bind] = syncedCardActions(() => null)
+  assert.match(bind.description, /anyone who can edit the slate/i)
+  assert.match(bind.description, /through the Linear connection of the person who bound it/)
 })
 
 test('a card that left the board ends its binding; unbind ends one and frees the card\'s columns', async () => {

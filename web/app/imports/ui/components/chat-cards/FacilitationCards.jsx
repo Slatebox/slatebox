@@ -12,6 +12,7 @@ import Checkbox from '@mui/material/Checkbox'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import { brandPlanWords } from '../../../api/common/brand-apply.mjs'
 import { STATEMENT_HELP, STATEMENT_OFFER } from '../../../api/common/sign-off-words.mjs'
+import { LINKED_CARD_WORDS } from '../../../api/common/linked-cards.mjs'
 import RepoSyncCard from './RepoSyncCard.jsx'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 
@@ -132,6 +133,7 @@ export function LinearBindCard({ card, busy, onPress }) {
     <FormControlLabel control={<Checkbox size="small" checked={values.create} onChange={set('create')} />} label="Make a new Linear issue from it" />
     {values.create ? <TextField size="small" label="Linear team (key or name)" value={values.team} onChange={set('team')} />
       : <TextField size="small" label="Linear issue (ENG-212 or its link)" value={values.issue} onChange={set('issue')} />}
+    <Typography variant="caption" color="text.secondary">{LINKED_CARD_WORDS}</Typography>
     <Box sx={row}>
       <Button size="small" variant="contained" disableElevation disabled={busy || !values.card.trim()} onClick={() => onPress('bind', values)} data-card-press="bind">Bind</Button>
       <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Cancel</Button>

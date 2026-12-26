@@ -1,9 +1,10 @@
 # Synced work cards (Linear)
 
 A card on any board (a team board, a kanban, a retro's action column) can be a live Linear issue.
-Move the card and the issue moves in Linear. Change the issue in Linear and the card follows: its
-status moves it to the matching column, and a new title renames it. Free everywhere, like every
-integration. Each person needs their own Linear connection (Integrations › Linear › Connect).
+Move the card and the issue moves in Linear, through the Linear connection of the person who
+linked it, whoever moves it. Change the issue in Linear and the card follows: its status moves it
+to the matching column, and a new title renames it. Free everywhere, like every integration. Each
+person needs their own Linear connection (Integrations › Linear › Connect).
 
 Code: `enterprise/server/synced-cards/` (rules in `core.mjs`, service in `service.mjs`), the
 Linear webhook in `enterprise/server/recipes/vendors/linear/`, the dialog in

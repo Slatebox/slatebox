@@ -236,6 +236,10 @@ export const HELD_WORDS = Object.freeze({
     'slates.issueInvite turns on its link, slates.revokeInvite turns it off, and its owner makes it public in its Share dialog.',
     'change it through sharing (security.set, slates.issueInvite).',
   ],
+  'cards.bind': [
+    'Anyone who can edit the slate moves the issue by moving the card, through the Linear connection of the person who bound it, and Linear\'s changes move the card.',
+    'Moving the card moves the issue, and Linear\'s changes move the card.',
+  ],
 })
 
 /**
