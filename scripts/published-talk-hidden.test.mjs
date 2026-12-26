@@ -51,6 +51,18 @@ const head = async () => {
   return { title, head: title && deckPageHead(slate, deck, { appOrigin: 'https://app.slatebox.test', shareId: 'planShare' }), words: deckWordsHtml(slate, deck, steps), meta: [deck.name, deck.description, deck.imageUrl], embed: (await oembed.resolve({ kind: 'presentation', shareId: 'planShare' })).embed }
 }
 
+test('a visitor is given each picture and its credit, and not where the ones shown before are from; its author keeps them', async () => {
+  const now = { query: 'fox', why: 'the animal', url: 'https://files.slatebox.test/files/presentation_own_2.jpg', source: 'search', credit: 'Fox, A. Museum. CC0 1.0. · https://www.artic.edu/artworks/2' }
+  const pictured = { ...direction, cover: { ...now, seen: ['https://www.artic.edu/artworks/1'] }, steps: direction.steps.map((step, i) => (i ? step : { ...step, image: { ...now, seen: ['https://www.artic.edu/artworks/3'] } })) }
+  await put({}, { ...KINDS.styled, direction: pictured })
+  for (const who of [null, 'visitor', 'guest']) {
+    const { cover, steps } = (await play(who)).direction
+    assert.deepEqual([cover, steps[0].image], [now, now], String(who))
+  }
+  assert.deepEqual((await play('own')).direction.cover.seen, ['https://www.artic.edu/artworks/1'])
+  assert.deepEqual((await db.slatePresentations.findOne({ _id: 'pub' })).direction, pictured, 'and it stays with the talk: "Another" never shows one twice')
+})
+
 beforeEach(async () => {
   meteor.resetDb()
   const person = (_id, orgId, owner) => ({ _id, orgId, isOrgOwner: owner, teams: [{ orgId, owner, via: 'invite' }], profile: { firstName: _id }, emails: [{ address: `${_id}@example.com`, verified: true }] })

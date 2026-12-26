@@ -145,6 +145,14 @@ export async function resolveDirectionImages(direction, {
   return { direction: out, found }
 }
 
+/** A deck for whoever only plays it: without the pages of pictures it showed before ("another picture" reads them from the stored row). */
+export function withoutShownBefore(row) {
+  if (!row?.direction || !pictureSlots(row.direction).some(({ image }) => image.seen)) return row
+  const direction = JSON.parse(JSON.stringify(row.direction))
+  pictureSlots(direction).forEach(({ image }) => { delete image.seen })
+  return { ...row, direction }
+}
+
 /**
  * A person's choice about one of a deck's pictures (`slot`: its place in pictureSlots order):
  * 'art' keeps the style's own drawn art there for good; 'next' finds another picture for the same

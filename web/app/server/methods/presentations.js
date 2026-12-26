@@ -41,7 +41,7 @@ import { keepActionOpen, runAIAction } from '../metering/context.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
 import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
 import {
-  LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, PLAYER_SLATE_FIELDS, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlate, withPieces, shortenedWords,
+  LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, PLAYER_SLATE_FIELDS, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlate, withPieces, shortenedWords, withoutShownBefore,
   presentationName, resolveDirectionImages, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
 } from './presentationDeck.mjs'
 import { carryImages, composeDeck, deckQuality, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
@@ -443,6 +443,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
     }
 
     presentation = await withShownAuthor(presentation, slateDetails, Meteor.userId())
+    if (presentation && presentation.userId !== Meteor.userId()) presentation = withoutShownBefore(presentation)
 
     const ret = {
       // The author's speaker notes are theirs: anyone else plays the deck without them.
