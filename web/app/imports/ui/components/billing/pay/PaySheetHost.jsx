@@ -107,16 +107,18 @@ export function usePaySheet() {
   return { open, prefetch: prefetchPaySheet }
 }
 
-// One question to the server: is the payment on the account yet? → { done, detail } | { refunded, amountCents } | { pending }
+// One question to the server: is the payment on the account yet? → { done, detail } | { refunded, amountCents, gone, reason } | { pending }
 async function askServer(paid) {
   if (paid.kind === 'topup') {
     const result = await Meteor.callAsync(CONSTANTS.methods.wallet.confirmTopUp, { sessionId: paid.sessionId })
     if (result.status === 'paid') return { done: true, detail: { amountCents: result.amountCents, balanceCents: result.balanceCents } }
-    if (result.status === 'refunded') return { refunded: true, amountCents: result.amountCents }
+    if (result.status === 'refunded') return { refunded: true, amountCents: result.amountCents, gone: result.gone === true }
     return { pending: true }
   }
   if (paid.kind === 'business') {
     const result = await Meteor.callAsync(CONSTANTS.methods.business.confirm, { sessionId: paid.sessionId })
+    // its team was deleted meanwhile
+    if (result.status === 'ended') return { refunded: true, reason: result.reason }
     return result.status === 'active' ? { done: true, detail: null } : { pending: true }
   }
   if (paid.kind === 'card') {
@@ -244,7 +246,7 @@ export default function PaySheetHost({ children = null }) {
     const { paid } = state
     const delays = [...POLL_DELAYS_MS, ...Array(24).fill(5000)]
     const settle = async answer => {
-      if (answer.refunded) return dispatch({ type: 'refunded', amountCents: answer.amountCents })
+      if (answer.refunded) return dispatch({ type: 'refunded', amountCents: answer.amountCents, gone: answer.gone, reason: answer.reason })
       if (answer.needsAction || answer.cardDeclined) {
         const fresh = await Meteor.callAsync(CONSTANTS.methods.meter.summary).catch(() => null)
         if (fresh) setAllowance(fresh)

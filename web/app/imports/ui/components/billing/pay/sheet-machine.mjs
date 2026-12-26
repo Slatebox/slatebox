@@ -52,6 +52,7 @@ export const COPY = Object.freeze({
   expired: 'This payment timed out. Close this and try again.',
   cardSaved: 'The card is saved, but the payment did not go through. Try another card.',
   refunded: cents => `This top-up of $${(cents / 100).toFixed(2)} would have gone past the balance limits, so the whole payment was refunded to your card.`,
+  refundedGone: cents => `This top-up of $${(cents / 100).toFixed(2)} was paid after its team's deletion had begun, so the whole payment was refunded to your card.`,
 })
 
 export const initialSheet = Object.freeze({
@@ -232,7 +233,7 @@ export function sheetReducer(state = initialSheet, event = {}) {
       if (state.stage !== 'finalizing') return state
       return { ...state, stage: 'welcome', variant: 'pending', noRetry: true }
     case 'refunded':
-      return { ...state, stage: state.stage === 'closed' ? 'closed' : 'blocked', blocked: { kind: 'refunded', reason: COPY.refunded(event.amountCents || 0) }, noRetry: true, retry: null }
+      return { ...state, stage: state.stage === 'closed' ? 'closed' : 'blocked', blocked: { kind: 'refunded', reason: event.reason || COPY[event.gone ? 'refundedGone' : 'refunded'](event.amountCents || 0) }, noRetry: true, retry: null }
     case 'failed':
       // the server could not confirm the payment (it answers why); nothing is celebrated or retried
       return { ...state, stage: state.stage === 'closed' ? 'closed' : 'blocked', blocked: { kind: 'failed', reason: event.reason || COPY.generic }, noRetry: true, retry: null, paid: null }

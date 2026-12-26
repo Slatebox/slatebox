@@ -38,6 +38,8 @@ export const BUSINESS_COPY = Object.freeze({
   contract: 'Your team has Slatebox Business through an agreement with us. Write to us to change it.',
   none: 'Your team has no Slatebox Business to manage here.',
   notYours: 'This payment is not for your team.',
+  ended: 'The team this was for has been deleted, and Slatebox Business has ended with it.',
+  endedRefunded: 'The team this was for has been deleted, so Slatebox Business has ended and the payment goes back to your card.',
   invalid: 'This payment link is not valid.',
   priceProblem: 'Slatebox Business cannot be bought just now. Try again later.',
 })

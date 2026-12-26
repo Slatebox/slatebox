@@ -13,6 +13,7 @@ export const WALLET_COPY = Object.freeze({
   refundRunning: 'A refund of this balance is already under way.',
   inUse: 'Your balance is paying for a call or an AI request right now. Try again when it has finished.',
   frozen: `Your balance is on hold. Write to us at ${BILLING_CONTACT_URL}.`,
+  closed: 'This team is being deleted, so its balance cannot be topped up.',
 })
 const coded = (error, message) => Object.assign(new Error(message), { error, reason: message })
 
@@ -88,6 +89,7 @@ export const topUpKey = ({ walletId, userId, amountCents, ui, attemptId, now }) 
  */
 export async function startTopUp({ stripe, customerFor }, { user, walletId, wallet, settings, amountCents, ui = 'hosted', attemptId, baseUrl, inApp, now = Date.now() }) {
   if (!TOP_UP_AMOUNTS.includes(amountCents)) throw payError('amount', 'Choose one of the amounts shown.')
+  if (wallet?.closed) throw payError('closed', WALLET_COPY.closed)
   const mode = sessionUi(ui, inApp)
   const key = topUpKey({ walletId, userId: user._id, amountCents, ui: mode, attemptId, now })
   const problem = validateTopUp({ wallet: wallet || emptyWallet(), amountCents, settings, now })
@@ -100,11 +102,49 @@ export async function startTopUp({ stripe, customerFor }, { user, walletId, wall
   return sessionAnswer(mode, await stripe.checkout.sessions.create(params, { idempotencyKey: key }))
 }
 
+// Stripe says that this very refund is being made by another delivery just now: that one finishes it.
+const underWay = error => error?.type === 'StripeIdempotencyError' || error?.code === 'idempotency_key_in_use'
+
+/**
+ * A paid top-up that was not credited goes back whole, card fee included, once: every step may be repeated, by the next
+ * delivery of the event, by the return page, or by the hourly job (methods/wallet.js finishTopUpRefunds). One that fails is
+ * said to the administrators, and thrown so that it is tried again. The ledger nets the entry to zero.
+ */
+export async function refundRefusedTopUp(io, walletId, { sessionId, paymentIntentId, chargeId, amountMicros }) {
+  const idempotencyKey = 'topup-refused:' + sessionId
+  const done = { handled: true, credited: false, refunded: true }
+  if (await io.hasLedger?.(idempotencyKey)) {
+    await io.refundSettled?.(walletId, sessionId)
+    return done
+  }
+  const gone = Boolean(await io.balanceGone?.(walletId))
+  try {
+    await io.refundPayment({ paymentIntentId, idempotencyKey, metadata: { walletId, requestId: idempotencyKey } })
+  } catch (error) {
+    if (!underWay(error)) {
+      await io.alert({ key: `topup-refund:${sessionId}`, text: 'A top-up was paid but could not be credited, and its refund failed. Slatebox tries again by itself.', details: `${sessionId} (${walletId}): ${error?.message}` })
+    }
+    throw error
+  }
+  if (gone) await io.audit?.({ type: 'topup-refunded-gone', sessionId, walletId, paymentIntentId, amountMicros })
+  const recorded = await io.appendLedger({
+    walletId, type: 'topup-refused', idempotencyKey, amountMicros: -amountMicros, refundableDeltaMicros: -amountMicros,
+    stripe: { checkoutSessionId: sessionId, paymentIntentId, chargeId }, ...(gone && { gone: true }),
+    note: gone ? 'Top-up paid after its team or account was deleted, refunded in full' : 'Top-up over the limit, refunded in full', created: io.now(),
+  })
+  await io.refundSettled?.(walletId, sessionId)
+  if (recorded && !gone) await io.alert(`A top-up over the limits was refunded in full: ${sessionId} (${walletId}).`)
+  return done
+}
+
 /**
  * io: { appendLedger(entry) → boolean (false when the idempotency key exists), readWallet(walletId) → wallet | null,
  *       creditWalletIf(walletId, { inc, guards, now, settle }) → boolean (the limits, and that session `settle`
- *         is not yet settled, are checked in the same write, which also sets settledTopUps[settle] = 'credited'),
- *       refuseTopUpIf(walletId, sessionId, now) → boolean (sets settledTopUps[sessionId] = 'refused' if unsettled),
+ *         is not yet settled, and that the balance is not closed, are checked in the same write, which also sets
+ *         settledTopUps[settle] = 'credited'),
+ *       refuseTopUpIf(walletId, sessionId, now, due) → boolean (sets settledTopUps[sessionId] = 'refused' if unsettled, and
+ *         keeps due, what refundRefusedTopUp needs, until refundSettled(walletId, sessionId)),
+ *       balanceGone(walletId) → boolean (its team or account is gone, or the team's deletion has begun), hasLedger(key), audit(entry),
  *       refundPayment({ paymentIntentId, idempotencyKey, metadata }), settings() → metering settings,
  *       debitWallet(walletId, amountMicros), freezeWallet(walletId), walletForCharge(chargeId), isSlateboxRefund(refundId),
  *       refundsOf(chargeId) → the charge's refunds (when the charge does not carry them),
@@ -130,6 +170,8 @@ export async function handleWalletEvent(event, io) {
         walletId, type: 'topup', idempotencyKey: 'topup:' + object.id, amountMicros, refundableDeltaMicros: amountMicros,
         cardFeeCents: (object.amount_total ?? balanceCents) - balanceCents,
         stripe: { checkoutSessionId: object.id, paymentIntentId, chargeId },
+        // in the balance only once settledTopUps says so: a refund of the balance never goes to this charge before that
+        settles: true,
         note: 'Top-up', created: now,
       })
       // The ledger row and the credit are two writes. Whether this session was settled is kept on
@@ -137,28 +179,24 @@ export async function handleWalletEvent(event, io) {
       // credit), so a delivery that finds the row already written finishes what an earlier one
       // left half done instead of stopping: a failed credit is never lost.
       let settled = (await io.readWallet(walletId))?.settledTopUps?.[object.id]
+      const due = { sessionId: object.id, paymentIntentId, chargeId, amountMicros }
       if (!settled) {
-        // The limits are checked again now that it is paid: several sessions made before any was
-        // paid must not add up past the first-day cap or the maximum balance.
-        const settings = (await io.settings()).topUp
-        const wallet = await io.readWallet(walletId) || emptyWallet()
-        if (await io.creditWalletIf(walletId, { ...creditLimits({ wallet, amountMicros, settings, now }), now, settle: object.id })) {
-          return { handled: true, credited: true }
+        // Paid for a team that is gone or being deleted (or an account that is gone): nobody could use or get back what is
+        // credited there, so it is refunded. A deletion that begins between this look and the credit has closed the balance.
+        if (!await io.balanceGone?.(walletId)) {
+          // The limits are checked again now that it is paid: several sessions made before any was
+          // paid must not add up past the first-day cap or the maximum balance.
+          const settings = (await io.settings()).topUp
+          const wallet = await io.readWallet(walletId) || emptyWallet()
+          if (await io.creditWalletIf(walletId, { ...creditLimits({ wallet, amountMicros, settings, now }), now, settle: object.id })) {
+            return { handled: true, credited: true }
+          }
         }
-        // over the limits, unless another delivery settled it first
-        settled = await io.refuseTopUpIf(walletId, object.id, now) ? 'refused' : (await io.readWallet(walletId))?.settledTopUps?.[object.id]
+        // over the limits or gone, unless another delivery settled it first
+        settled = await io.refuseTopUpIf(walletId, object.id, now, { ...due, at: now }) ? 'refused' : (await io.readWallet(walletId))?.settledTopUps?.[object.id]
       }
       if (settled !== 'refused') return { handled: true, credited: false, ...(added && { settled }) }
-      const idempotencyKey = 'topup-refused:' + object.id
-      // the whole payment, card fee included, goes back; the ledger nets the entry to zero.
-      // Both steps are idempotent, so a retry after a failure here finishes the refund.
-      await io.refundPayment({ paymentIntentId, idempotencyKey, metadata: { walletId, requestId: idempotencyKey } })
-      const recorded = await io.appendLedger({
-        walletId, type: 'topup-refused', idempotencyKey, amountMicros: -amountMicros, refundableDeltaMicros: -amountMicros,
-        stripe: { checkoutSessionId: object.id, paymentIntentId, chargeId }, note: 'Top-up over the limit, refunded in full', created: now,
-      })
-      if (recorded) await io.alert(`A top-up over the limits was refunded in full: ${object.id} (${walletId}).`)
-      return { handled: true, credited: false, refunded: true }
+      return refundRefusedTopUp(io, walletId, due)
     }
     case 'charge.refunded': {
       const walletId = await io.walletForCharge(object.id)

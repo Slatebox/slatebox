@@ -84,7 +84,11 @@ test('#1: a payment over the limits whose refund failed is refunded by the retry
   assert.equal(io.refunds.length, 1)
   assert.ok(io.ledger.has('topup-refused:cs_big'))
   await handleWalletEvent(paid('cs_big', 2500), io)
-  assert.equal(io.alerts.length, 1, 'one alert for one refused top-up')
+  // the refund that failed is said once, and the refund itself once
+  assert.deepEqual(io.alerts.map(alert => alert.text || alert), [
+    'A top-up was paid but could not be credited, and its refund failed. Slatebox tries again by itself.',
+    'A top-up over the limits was refunded in full: cs_big (user:u1).',
+  ])
 })
 
 test('#1: wallet.js keeps the settled mark in the credit write and the return page finishes a half-done top-up', () => {

@@ -5,8 +5,10 @@ import { Random } from 'meteor/random'
 import { check, Match } from 'meteor/check'
 import Stripe from 'stripe'
 import CONSTANTS from '../../imports/api/common/constants'
-import { HuddleCalls, Permissions, WalletLedger, Wallets } from '../../imports/api/common/models'
-import { assertUsableStripeKey, handleWalletEvent, refundBalanceOnce, startTopUp, topUpQuote } from '../wallet-stripe.mjs'
+import { Audit, HuddleCalls, Permissions, WalletLedger, Wallets } from '../../imports/api/common/models'
+import { CHECKOUT_MINUTES, assertUsableStripeKey, handleWalletEvent, refundBalanceOnce, refundRefusedTopUp, startTopUp, topUpQuote } from '../wallet-stripe.mjs'
+import { singleton } from '../singleton'
+import { walletOwnerThere } from '../common/wallet-owner'
 import { stripeClientOptions } from '../pay-settings.mjs'
 import { idempotencyRefusal } from '../pay-attempt.mjs'
 import { microsToCents } from '../metering/ledger.mjs'
@@ -14,7 +16,7 @@ import { cardFeeMode } from '../../imports/api/billing/top-up.mjs'
 import { guardFilter } from '../metering/holds.mjs'
 import { alert, meterOn, meterSettings } from '../metering/meteor'
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
-import { requireCloudLicense } from '../cloud-lock-meteor'
+import { paymentsOn, requireCloudLicense } from '../cloud-lock-meteor'
 import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { growthTopUp } from '../growth/meteor'
 import { probeBuyer, probeMetadata } from '../unlinked-subscriptions.mjs'
@@ -83,18 +85,33 @@ export const walletIo = {
   async creditWalletIf(walletId, { inc, guards, now, settle }) {
     await ensureWallet(walletId, now)
     const result = await Wallets.rawCollection().updateOne(
-      { _id: walletId, ...guardFilter(guards), ...unsettled(settle) },
+      // closed: its team's deletion has begun (closeTeamBalance); in this very write, so a payment is either part of what
+      // the deletion refunds or refused here
+      { _id: walletId, closed: null, ...guardFilter(guards), ...unsettled(settle) },
       { $inc: inc, $min: { firstTopUpAt: now }, $set: { updated: now, ...(settle && { [settledField(settle)]: 'credited' }) } },
     )
     return result.modifiedCount === 1
   },
-  async refuseTopUpIf(walletId, sessionId, now) {
+  // due: the payment to give back, kept until it has been (refundSettled)
+  async refuseTopUpIf(walletId, sessionId, now, due) {
     await ensureWallet(walletId, now)
-    const result = await Wallets.rawCollection().updateOne({ _id: walletId, ...unsettled(sessionId) }, { $set: { [settledField(sessionId)]: 'refused', updated: now } })
+    const result = await Wallets.rawCollection().updateOne({ _id: walletId, ...unsettled(sessionId) }, { $set: { [settledField(sessionId)]: 'refused', updated: now }, ...(due && { $push: { refundsDue: due } }) })
     return result.modifiedCount === 1
   },
+  refundSettled: (walletId, sessionId) => Wallets.rawCollection().updateOne({ _id: walletId }, { $pull: { refundsDue: { sessionId } } }),
+  async balanceGone(walletId) {
+    if (await Wallets.rawCollection().findOne({ _id: walletId, closed: true }, { projection: { _id: 1 } })) return true
+    return !await walletOwnerThere(walletId)
+  },
+  hasLedger: async idempotencyKey => Boolean(await WalletLedger.rawCollection().findOne({ idempotencyKey }, { projection: { _id: 1 } })),
+  audit: ({ type, sessionId, ...entry }) => Audit.rawCollection().updateOne({ type, sessionId }, { $setOnInsert: { _id: Random.id(), ...entry, created: Date.now() } }, { upsert: true }),
   async refundPayment({ paymentIntentId, idempotencyKey, metadata }) {
-    await stripeClient().refunds.create({ payment_intent: paymentIntentId, metadata }, { idempotencyKey })
+    try {
+      const refund = await stripeClient().refunds.create({ payment_intent: paymentIntentId, metadata }, { idempotencyKey })
+      if (['failed', 'canceled'].includes(refund?.status)) throw new Error(`Stripe did not make the refund (${refund.failure_reason || refund.status})`)
+    } catch (error) {
+      if (error?.code !== 'charge_already_refunded') throw error
+    }
   },
   settings: () => meterSettings(),
   async debitWallet(walletId, amountMicros) {
@@ -157,8 +174,11 @@ const refundIo = {
   async charges(walletId) {
     const entries = await WalletLedger.find({ walletId }).fetchAsync()
     const refused = new Set(entries.filter(e => e.type === 'topup-refused').map(e => e.stripe?.checkoutSessionId))
+    // one written down but not in the balance (yet) is no part of what is refunded here
+    const settled = (await Wallets.rawCollection().findOne({ _id: walletId }, { projection: { settledTopUps: 1 } }))?.settledTopUps || {}
+    const credited = e => !e.settles || settled[e.stripe?.checkoutSessionId] === 'credited'
     const refundedCents = chargeId => entries.filter(e => e.type === 'refund' && e.stripe?.chargeId === chargeId).reduce((sum, e) => sum + microsToCents(-e.amountMicros), 0)
-    return entries.filter(e => e.type === 'topup' && e.stripe?.chargeId && !refused.has(e.stripe?.checkoutSessionId)).map(e => ({
+    return entries.filter(e => e.type === 'topup' && e.stripe?.chargeId && !refused.has(e.stripe?.checkoutSessionId) && credited(e)).map(e => ({
       chargeId: e.stripe.chargeId,
       amountCents: microsToCents(e.amountMicros),
       refundedCents: refundedCents(e.stripe.chargeId),
@@ -183,7 +203,9 @@ const refundIo = {
 }
 
 export async function refundBalance(walletId, requestId = Random.id()) {
-  if (!await Wallets.findOneAsync({ _id: walletId }, { fields: { _id: 1 } })) return { refundedCents: 0 }
+  const wallet = await Wallets.findOneAsync({ _id: walletId })
+  // (an empty one asks Stripe nothing)
+  if (!wallet || (!(wallet.balanceMicros > 0) && !wallet.pendingRefunds?.length && !wallet.refunding && !wallet.frozen)) return { refundedCents: 0 }
   try {
     return await refundBalanceOnce({ stripe: stripeClient(), io: refundIo, walletId, requestId, now: Date.now() })
   } catch (error) {
@@ -191,6 +213,47 @@ export async function refundBalance(walletId, requestId = Random.id()) {
     throw error
   }
 }
+
+/**
+ * The team's deletion begins: from here on no payment is added to its balance (one that arrives is refunded: creditWalletIf,
+ * refundRefusedTopUp), so the refund that follows holds everything that was. The payment pages still open for the team are
+ * ended where Stripe lets us, so that nobody pays there; that is a courtesy and holds nothing up.
+ */
+export async function closeTeamBalance(orgId) {
+  if (!paymentsOn()) return
+  const walletId = 'org:' + orgId
+  await ensureWallet(walletId, Date.now())
+  await Wallets.rawCollection().updateOne({ _id: walletId }, { $set: { closed: true } })
+  try {
+    const stripe = stripeClient()
+    const since = Math.floor(Date.now() / 1000) - (CHECKOUT_MINUTES + 5) * 60
+    for await (const session of stripe.checkout.sessions.list({ status: 'open', created: { gte: since }, limit: 100 }, { timeout: 10_000, maxNetworkRetries: 0 })) {
+      const { metadata } = session
+      if (metadata?.walletId === walletId || (metadata?.product === 'business' && metadata.orgId === orgId)) await stripe.checkout.sessions.expire(session.id, {}, { timeout: 10_000, maxNetworkRetries: 0 }).catch(() => {})
+    }
+  } catch (error) {
+    console.error('open payment pages of a team that is deleted were not ended', orgId, error.message) // eslint-disable-line no-console
+  }
+}
+
+/** The deletion was refused or failed before anything went: the team keeps its balance. */
+export const reopenTeamBalance = orgId => Wallets.rawCollection().updateOne({ _id: 'org:' + orgId, closed: true }, { $unset: { closed: '' } })
+
+/** Hourly, one server: refunds of top-ups that failed, and what an older server still added to a team that was gone. */
+export async function finishTopUpRefunds(now = Date.now()) {
+  const wallets = Wallets.rawCollection()
+  // (the delivery that refused it is given ten minutes first)
+  for (const wallet of await wallets.find({ 'refundsDue.0': { $exists: true } }, { projection: { refundsDue: 1 } }).toArray()) {
+    for (const due of wallet.refundsDue.filter(one => now - one.at > 10 * 60_000)) {
+      await refundRefusedTopUp(walletIo, wallet._id, due).catch(error => console.error('top-up refund failed again', due.sessionId, error.message)) // eslint-disable-line no-console
+    }
+  }
+  for (const { _id } of await wallets.find({ closed: true, balanceMicros: { $gt: 0 } }, { projection: { _id: 1 } }).toArray()) {
+    if (await walletOwnerThere(_id)) continue // still being deleted
+    await refundBalance(_id).catch(error => alert({ key: `balance-refund:${_id}`, text: 'The balance of a deleted team could not be refunded. Slatebox tries again by itself.', details: `${_id}: ${error.message}` }))
+  }
+}
+Meteor.startup(() => { if (paymentsOn()) singleton('wallet.refundsDue', 60 * 60_000, finishTopUpRefunds, { firstAfterMs: 10 * 60_000 }) })
 
 const LABELS = { topup: 'Top-up', 'topup-refused': 'Top-up over the limit, refunded', refund: 'Refund to card', dispute: 'Card dispute', adjustment: 'Balance closed' }
 
@@ -232,19 +295,33 @@ Meteor.methods({
     if (!/^cs_[A-Za-z0-9_]+$/.test(sessionId)) throw new Meteor.Error('invalid', 'This payment link is not valid.')
     const known = await WalletLedger.findOneAsync({ idempotencyKey: 'topup:' + sessionId })
     const settledOn = async walletId => (await Wallets.rawCollection().findOne({ _id: walletId }, { projection: { settledTopUps: 1 } }))?.settledTopUps?.[sessionId]
+    const refusal = () => WalletLedger.findOneAsync({ idempotencyKey: 'topup-refused:' + sessionId })
     // not in the ledger yet, or in it but not credited or refunded (a delivery stopped half way)
     if (!known || !await settledOn(known.walletId)) {
       const session = await stripeClient().checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] })
       const allowed = [`user:${user._id}`, ...(user.orgId ? [`org:${user.orgId}`] : [])]
-      if (!allowed.includes(session.metadata?.walletId)) throw new Meteor.Error('invalid', 'This payment is not yours.')
+      // whoever paid may ask, whatever has become of the team since (a top-up is always on the payer's own customer)
+      const customerId = typeof session.customer === 'string' ? session.customer : session.customer?.id
+      const paidByThem = Boolean(customerId) && customerId === user.pro?.customerId
+      if (!paidByThem && !allowed.includes(session.metadata?.walletId)) throw new Meteor.Error('invalid', 'This payment is not yours.')
       if (session.payment_status !== 'paid') return { status: 'pending' }
-      const settledNow = await handleWalletEvent({ type: 'checkout.session.completed', data: { object: session } }, walletIo)
-      if (settledNow?.credited) growthTopUp(session.metadata?.walletId)
+      try {
+        const settledNow = await handleWalletEvent({ type: 'checkout.session.completed', data: { object: session } }, walletIo)
+        if (settledNow?.credited) growthTopUp(session.metadata?.walletId)
+      } catch (error) {
+        // the payment is there, and it is settled by the next delivery or the hourly job
+        console.error('top-up not settled yet', sessionId, error.message) // eslint-disable-line no-console
+        return { status: 'pending' }
+      }
     }
     const entry = known || await WalletLedger.findOneAsync({ idempotencyKey: 'topup:' + sessionId })
     if (!entry) return { status: 'pending' }
     const settled = await settledOn(entry.walletId)
-    if (settled === 'refused') return { status: 'refunded', amountCents: microsToCents(entry.amountMicros) }
+    if (settled === 'refused') {
+      const refunded = await refusal()
+      // (said only once it is true)
+      return refunded ? { status: 'refunded', amountCents: microsToCents(entry.amountMicros), ...(refunded.gone && { gone: true }) } : { status: 'pending' }
+    }
     if (settled !== 'credited') return { status: 'pending' }
     const wallet = await Wallets.findOneAsync({ _id: entry.walletId })
     return { status: 'paid', amountCents: microsToCents(entry.amountMicros), balanceCents: microsToCents(wallet?.balanceMicros || 0) }
@@ -268,9 +345,9 @@ Meteor.methods({
     check(wallet, Match.OneOf('me', 'team'))
     requireCloudLicense()
     const { walletId } = await walletFor(wallet, false)
-    const entries = await WalletLedger.find({ walletId }, { sort: { created: -1 }, limit: 50, fields: { type: 1, amountMicros: 1, note: 1, created: 1 } }).fetchAsync()
+    const entries = await WalletLedger.find({ walletId }, { sort: { created: -1 }, limit: 50, fields: { type: 1, amountMicros: 1, note: 1, created: 1, gone: 1 } }).fetchAsync()
     return entries.map(e => ({
-      at: e.created, label: e.type === 'spend' ? `${e.note || 'Use'} (balance)` : LABELS[e.type] || 'Balance change',
+      at: e.created, label: e.type === 'spend' ? `${e.note || 'Use'} (balance)` : (e.gone ? 'Top-up while the team was being deleted, refunded' : LABELS[e.type]) || 'Balance change',
       // spending is shown to a tenth of a cent; money in and out in cents
       amount: e.type === 'spend' ? -(Math.abs(e.amountMicros) / 1_000_000) : e.amountMicros / 1_000_000,
     }))

@@ -310,9 +310,18 @@ Meteor.methods({
     check(sessionId, String)
     requireCloudLicense()
     if (!cloudReady()) throw new Meteor.Error('business-unavailable', BUSINESS_COPY.unavailable)
-    const { org } = await teamMember()
     const deps = businessDeps()
-    const session = await readSession(deps.stripe, sessionId)
+    const me = await Meteor.userAsync()
+    const session = me && !me.isAnonymous ? await readSession(deps.stripe, sessionId) : null
+    // their own purchase, for a team that is gone meanwhile: it ends (syncBusinessSubscription), and they read that
+    if (session?.metadata?.product === 'business' && session.metadata.userId === me._id && session.metadata.orgId
+      && !await Organizations.findOneAsync({ _id: session.metadata.orgId }, { fields: { _id: 1 } })) {
+      if (session.status !== 'complete' || !session.subscription) return { status: 'pending' }
+      const out = await syncBusinessSubscription(deps, typeof session.subscription === 'string' ? session.subscription : session.subscription.id)
+      if (out.unlinked === 'ended-with-team') return { status: 'ended', reason: BUSINESS_COPY.endedRefunded }
+      return out.unlinked === 'ended' ? { status: 'ended', reason: BUSINESS_COPY.ended } : { status: 'pending' }
+    }
+    const { org } = await teamMember()
     if (session.metadata?.product !== 'business' || session.metadata?.orgId !== org._id) throw new Meteor.Error('invalid', BUSINESS_COPY.notYours)
     if (session.status !== 'complete' || !session.subscription) return { status: 'pending' }
     const subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id

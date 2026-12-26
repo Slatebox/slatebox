@@ -242,6 +242,12 @@ test('a top-up refunded for going past the limits is said plainly, not celebrate
   assert.match(s.blocked.reason, /\$25\.00/)
 })
 
+test('a payment that came after its team was deleted is said plainly: a top-up, and Slatebox Business in the server\'s words', () => {
+  const back = (kind, event) => run([{ type: 'refunded', ...event }], sheetReducer(initialSheet, { type: 'return', kind, sessionId: 'cs_test_9' })).blocked
+  assert.deepEqual(back('topup', { amountCents: 2500, gone: true }), { kind: 'refunded', reason: 'This top-up of $25.00 was paid after its team\'s deletion had begun, so the whole payment was refunded to your card.' })
+  assert.deepEqual(back('business', { reason: 'It has ended.' }), { kind: 'refunded', reason: 'It has ended.' })
+})
+
 test('opening again while confirming does not drop the payment', () => {
   const confirming = run([{ type: 'pay' }], ready())
   assert.equal(sheetReducer(confirming, { ...openPro, attemptId: A2 }), confirming)

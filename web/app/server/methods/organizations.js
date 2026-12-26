@@ -12,7 +12,7 @@ import { guestSharerName } from '../common/sharer-name.mjs'
 import { presenceSecret } from '../common/presence-secret.mjs'
 import { guestIdOf } from '../common/guest-id.mjs'
 import { recordGuestAdmission } from './guest-admission.mjs'
-import { refundBalance } from './wallet'
+import { closeTeamBalance, refundBalance, reopenTeamBalance } from './wallet'
 import { removeAccountAfterRefund } from '../wallet-stripe.mjs'
 import { endBusinessForRemoval, endBusinessPaidLate, noteTeamDeleted, BUSINESS_END_FAILED } from './business'
 import CONSTANTS from '../../imports/api/common/constants'
@@ -242,10 +242,15 @@ async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = 
     return `${teamName || 'The team'} was deleted, and its single sign-on with it. ${signInAfterWords(ways, { owner: userId === user._id })}`.trim()
   }
   await removeAccountAfterRefund({
-    refund: async () => { await refundBalance('org:' + orgId) },
+    // closed first, so a top-up paid from here on goes back to the card by itself
+    refund: async () => { await closeTeamBalance(orgId); await refundBalance('org:' + orgId) },
     endPro: async () => endBusinessForRemoval(orgId).catch(() => { throw new Meteor.Error('business-end-failed', BUSINESS_END_FAILED) }),
     remove: async () => true,
-  }).catch(error => { throw error instanceof Meteor.Error ? error : new Meteor.Error('refund-failed', error.message) })
+  }).catch(async (error) => {
+    // refused before anything went (an earlier try that got further is still to be finished, and stays closed)
+    if (!deletionBegunAt) await reopenTeamBalance(orgId)
+    throw error instanceof Meteor.Error ? error : new Meteor.Error('refund-failed', error.message)
+  })
   // from here on something of it is gone: if this stops, its owner reads that it is not finished until the team is gone
   await Organizations.updateAsync({ _id: orgId, deletionBegunAt: { $exists: false } }, { $set: { deletionBegunAt: begunAt } })
   // the team's company sign-in, directory tokens and waiting invitations end while they are still its owner: a try that
