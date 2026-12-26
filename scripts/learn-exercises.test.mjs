@@ -200,7 +200,7 @@ test('a tabletop: injects stay on the server until the facilitator reveals each;
   assert.equal(revealed.phase, 'vote')
   const ideaNote = (await slateOf()).nodes.find((n) => n.options.text === 'Call the CEO back on a known number.')
   assert.ok(ideaNote, 'the idea is a note now')
-  assert.deepEqual(revealed.choices, [{ noteId: ideaNote.options.id, text: 'Call the CEO back on a known number.' }], 'what people vote on')
+  assert.deepEqual(revealed.choices, [{ noteId: ideaNote.options.id, text: 'Call the CEO back on a known number.', mine: false }], 'what people vote on')
   await t.run(t.person('ben'), 'learn.exercise.vote', { ...at, noteId: ideaNote.options.id })
   // the facilitator's Timer is the slate's own shared timer (timer.set): running since the inject, two minutes for the vote
   assert.equal((await t.deps.voting.read((await slateOf())._id)).timer.state, 'running')
@@ -223,6 +223,38 @@ test('a tabletop: injects stay on the server until the facilitator reveals each;
   await assert.rejects(t.run(t.person('ben'), 'learn.exercise.idea', { ...at, text: 'late' }), { status: 409, code: 'closed' })
   assert.equal((await t.run(t.person('ana'), 'learn.exercise.close', at)).session.creditedCount, 2)
   assert.equal((await t.run(t.person('ana'), 'learn.exercise.get', at)).session.state, 'closed')
+})
+
+for (const [kind, teamDrill] of [['a library course\'s exercise', false], ['a team rehearsal', true]]) test(`${kind}: each person sees their own vote on the notes, can take it back, and never sees who else voted`, async () => {
+  const { t, projectId, at } = await exerciseWorld()
+  if (teamDrill) await t.buildStore.updateOne({ _id: projectId }, { $set: { 'steps.tabletop.exercise.teamDrill': true } })
+  const run = async (who, id, input = {}) => (await t.run(t.person(who), id, { ...at, ...input })).session
+  await run('ana', 'learn.exercise.start')
+  for (const who of ['ben', 'cy']) await run(who, 'learn.exercise.join')
+  await run('ana', 'learn.exercise.next')
+  await run('ben', 'learn.exercise.idea', { text: 'Pull the drive off the network' })
+  await run('cy', 'learn.exercise.idea', { text: 'Open the incident channel' })
+  const { choices } = await run('ana', 'learn.exercise.reveal')
+  const [drive, channel] = ['Pull the drive off the network', 'Open the incident channel'].map((text) => choices.find((c) => c.text === text).noteId)
+  const marks = (session) => Object.fromEntries(session.choices.map((c) => [c.noteId, c.mine]))
+  const sees = async (who) => marks(await run(who, 'learn.exercise.get'))
+  const none = { [drive]: false, [channel]: false }
+  for (const who of ['ana', 'ben', 'cy']) assert.deepEqual(await sees(who), none, `${who}, before anyone voted`)
+  // the answer to the vote itself marks it, and so does the next look
+  assert.deepEqual(marks(await run('ben', 'learn.exercise.vote', { noteId: drive })), { ...none, [drive]: true })
+  assert.deepEqual(await sees('ben'), { ...none, [drive]: true })
+  // nobody else sees that ben voted, or for what: not the others, not the person running it
+  for (const who of ['ana', 'cy']) assert.deepEqual(await sees(who), none, `${who}, after ben voted`)
+  await run('cy', 'learn.exercise.vote', { noteId: channel })
+  assert.deepEqual([await sees('ben'), await sees('cy')], [{ ...none, [drive]: true }, { ...none, [channel]: true }])
+  for (const who of ['ana', 'ben', 'cy']) {
+    const seen = await run(who, 'learn.exercise.get')
+    for (const choice of seen.choices) assert.deepEqual(Object.keys(choice).sort(), ['mine', 'noteId', 'text'], `${who}: a choice holds its words and one's own mark, no count and no name`)
+    for (const other of ['ben', 'cy'].filter((name) => name !== who)) assert.ok(!JSON.stringify(seen.choices).includes(`"${other}"`), `${who} never reads ${other}`)
+  }
+  // a second press takes it back, for that person only
+  assert.deepEqual(marks(await run('ben', 'learn.exercise.vote', { noteId: drive, remove: true })), none)
+  assert.deepEqual([await sees('ben'), await sees('cy')], [none, { ...none, [channel]: true }])
 })
 
 test('a private round exercise opens its round on start; a guest takes part by the course link; an async run ends at its time', async () => {

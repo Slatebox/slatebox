@@ -131,8 +131,8 @@ async function withChoices(session, principal, found, ctx) {
   const ids = await choiceIds(session, found.slate, deps)
   const slate = (await deps.learn.courses.slateById(found.slate._id)) || found.slate
   const choices = (slate.nodes || []).filter((node) => ids.has(node?.options?.id)).map((node) => ({ noteId: node.options.id, text: String(node.options.text || '').slice(0, 280) }))
+  const raw = (await deps.voting.read(slate._id))?.round
   if (session.teamDrill) {
-    const raw = (await deps.voting.read(slate._id))?.round
     const vote = rehearsalBallots(session, raw, ids)
     if (!vote) return answer
     const open = vote.status === 'open'
@@ -152,6 +152,10 @@ async function withChoices(session, principal, found, ctx) {
       choice.mine = Boolean(mine[choice.noteId])
       if (!open) choice.dots = totals.get(choice.noteId) || 0
     }
+  } else {
+    // whoever asks sees which notes hold their own dot (a second press takes it back), and nothing of anyone else's
+    const mine = dotsOf(raw, principal.userId)
+    for (const choice of choices) choice.mine = Boolean(mine[choice.noteId])
   }
   return { session: { ...answer.session, choices } }
 }
