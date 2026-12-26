@@ -728,8 +728,22 @@ test("an agent's slates.undo and slates.redo meet the rules its edits meet: paus
   await w.registry.run(person(), "agents.control", { shareId: "demo", paused: false });
   // Suggesting again: the agent cannot undo straight to the slate.
   await w.registry.run(person(), "agents.control", { shareId: "demo", agentId, editing: "suggest" });
-  await assert.rejects(slateUndo(w, agent), { status: 409, code: "needs_direct_edit" });
+  await assert.rejects(slateUndo(w, agent), (error) => {
+    assert.equal(error.status, 409);
+    assert.equal(error.code, "needs_direct_edit");
+    // It names the way that works: a kept suggestion is taken back with decide_suggestions undo (the person agrees), a waiting one is discarded.
+    assert.match(error.message, /^This agent's edits on this slate are suggestions, so undo and redo do not apply to them\./);
+    assert.match(error.message, /decide_suggestions with decision "undo"/);
+    assert.match(error.message, /the person is asked to agree first/);
+    assert.match(error.message, /still waiting is not undone: discard it with decision "discard"/);
+    return true;
+  });
   assert.ok(ids(w).includes(n2));
+  // As the words say of a suggestion still waiting: the agent discards it itself (decide_suggestions discard).
+  const waiting = await edit(w, agent, [add("Still waiting")]);
+  assert.equal(waiting.status, 202, JSON.stringify(waiting.body));
+  const discarded = await decide(w, agent, { decision: "discard", actionId: waiting.body.suggestion.actionId });
+  assert.equal(discarded.body.discarded.length, 1, JSON.stringify(discarded.body));
   // Direct again: the undo saves, and is filed as one action of the agent's (its own Undo chip).
   await w.registry.run(person(), "agents.control", { shareId: "demo", agentId, editing: "direct" });
   const before = (await list(w)).actions.length;

@@ -49,7 +49,7 @@ async function asAgent(principal, slate, ctx, message) {
   const who = await ctx.deps.presence.identify(principal, slate)
   const direct = (await store.modeOf(slate._id, who.agentId, Boolean(ctx.deps.agentOptions?.editDirectly?.()))) === 'direct'
   if (!direct)
-    throw problem(409, 'needs_direct_edit', 'People on this slate see this agent\'s edits as suggestions, so it cannot undo or redo straight to the slate. Suggest the change with slates.applyOperations, or ask a person to let it edit directly.')
+    throw problem(409, 'needs_direct_edit', 'This agent\'s edits on this slate are suggestions, so undo and redo do not apply to them. To take back a suggestion a person kept, use decide_suggestions with decision "undo" and its actionId (POST /slates/{shareId}/suggestions/decide); the person is asked to agree first. A suggestion still waiting is not undone: discard it with decision "discard".')
   return {
     onApplied: ({ before, after, revision }) => store.applied(principal, slate, { before, after, revision, message, identity: who }),
   }
