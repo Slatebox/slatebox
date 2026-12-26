@@ -322,25 +322,31 @@ const secondsOf = (etime) => {
 /** Every process now: { pid, ppid, seconds, command }. */
 function processes() {
   try {
-    return execFileSync('ps', ['-axo', 'pid=,ppid=,etime=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n')
+    return execFileSync('ps', ['-axww', '-o', 'pid=,ppid=,etime=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n')
       .map((line) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line)).filter(Boolean)
       .map(([, pid, ppid, etime, command]) => ({ pid: Number(pid), ppid: Number(ppid), seconds: secondsOf(etime), command }))
   } catch { return [] }
 }
 
 /**
- * The files of a suite that have run longer than limitMs, each ended with everything it started: node --test runs each
- * file in a process of its own under the suite's, so that process and all below it are ended, and the suite goes on
- * with its other files. → the files ended
+ * The files of a suite that have run longer than limitMs, each ended with everything it started. node --test (and the
+ * node a build machine puts in front of it) runs each file in a process of its own somewhere below the suite's: the one
+ * without --test whose command ends with that file. It and all below it are ended; the suite goes on with its other
+ * files and says how it went. → the files ended
  */
 function endOverLimit(suitePid, files, root, limitMs) {
   const all = processes()
   const below = (pid) => all.filter((one) => one.ppid === pid).flatMap((one) => [one, ...below(one.pid)])
+  const fileOf = (command) => {
+    if (/(?:^|\s)--test(?:\s|$)/.test(command)) return null // a runner, not one file's process
+    const end = command.trimEnd()
+    return files.find((name) => end.endsWith(`/${name}`) || end.endsWith(` ${name}`) || end.endsWith(resolve(root, name))) ?? null
+  }
   const ended = []
-  for (const child of all.filter((one) => one.ppid === suitePid && one.seconds * 1000 >= limitMs)) {
-    const file = files.find((name) => child.command.includes(resolve(root, name)) || child.command.endsWith(name))
-    if (!file) continue
-    for (const one of [child, ...below(child.pid)]) { try { process.kill(one.pid, 'SIGKILL') } catch {} }
+  for (const one of below(suitePid)) {
+    const file = fileOf(one.command)
+    if (!file || one.seconds * 1000 < limitMs) continue
+    for (const each of [one, ...below(one.pid)]) { try { process.kill(each.pid, 'SIGKILL') } catch {} }
     ended.push(file)
   }
   return ended
