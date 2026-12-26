@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.78.0] - 2026-12-26
+
+### Highlights
+
+#### Fixed
 
 - **A slate keeps its look when Slatebox is updated.** After an update, a slate you had presented could take on a
   presentation style nobody chose: another background, other notes, added title cards. Updates now leave slates alone.
@@ -38,7 +42,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A slate no longer works in the background each time a pointer moves.** The page around it was drawn again at every
   move of anyone's pointer, your own too. That made old computers slow.
 
-### Changed
+#### Changed
 
 - **"Presentation", not "talk".** Where the app spoke of a slide presentation as a "talk" (a notice when 3D can't be
   shown, the published presentation, two library presentations, the agent's words), it now says "presentation". A talk
@@ -48,6 +52,32 @@ shipped early. The next release is 2.0.0, which is above both lines.
   chosen where the browser opens them. The window shows how much has been sent, and Cancel stops it. A file that is still too large,
   a PDF with more than 100 pages, or a screenshot too long to read in one piece is refused with its size and what to do, before the
   agent is asked. If you host Slatebox yourself, let your proxy pass 20 MB.
+
+### Added
+
+- **design:** one call of a design step, for the workbench on a test site ([c4e0d4ce](https://github.com/Slatebox/slatebox/commit/c4e0d4ce90266f057f439ae05c339aa0a835a950))
+- **import:** photos up to 80 MB and other files up to 20 MB in Import a diagram ([4efadda5](https://github.com/Slatebox/slatebox/commit/4efadda54f84980d32c14121d4df3f8cbbef609c))
+
+### Changed
+
+- **canvas:** the page is not drawn again at every move of a pointer ([b137e0e9](https://github.com/Slatebox/slatebox/commit/b137e0e94de651e07ed7456d728da3eb8c2462e4))
+- **design:** the studio's part of a slate's page runs in slices ([5295c6a2](https://github.com/Slatebox/slatebox/commit/5295c6a23759db1e9458723a49ea143542ebb875))
+
+### Fixed
+
+- **slatebox:** install the signed 2.76.3 image ([b7a96d76](https://github.com/Slatebox/slatebox/commit/b7a96d761a738db715f676d1e5dc9d609aabc67a))
+- **library:** /presentations opens the library with Presentations chosen ([e9b42261](https://github.com/Slatebox/slatebox/commit/e9b422613943bab5e709ce5009f9a0fac4ec5aa0))
+- **words:** say presentation, not talk, for a slide presentation ([3bccb5d2](https://github.com/Slatebox/slatebox/commit/3bccb5d270b297d28df385baca798b723d9b298e))
+- **library:** show a presentation by one of its steps, not by its whole slate ([423ba6b2](https://github.com/Slatebox/slatebox/commit/423ba6b2973f874e22f89803219f6309aff11849))
+- **library:** room around the drawn step, and its page says it shows one step ([5dc9a1fe](https://github.com/Slatebox/slatebox/commit/5dc9a1fe3a6fd12be4589148e3cf76033e9ebceb))
+- **3d:** a slate's 3D settings of a later release outlive a save that does not know them ([7d35cdb1](https://github.com/Slatebox/slatebox/commit/7d35cdb10125908e07af2c38e423b9f626ed5817))
+- **shapes:** a new icon looks on the slate as it does in its list ([b044d58d](https://github.com/Slatebox/slatebox/commit/b044d58d282bbdd63d5946a6c7c57d08a7f61f76))
+- **undo:** an agent's undo puts an icon's own outline back ([d717e6bf](https://github.com/Slatebox/slatebox/commit/d717e6bfb6995a536d074562c52d02001e3f56cf))
+- **shapes:** a kept suggestion saves the look it was shown with ([5a878c2d](https://github.com/Slatebox/slatebox/commit/5a878c2dd8975d3d4f15bd258a692227c60e2d78))
+- **embed:** an embedded slate has no small map and no zoom control ([a1ca250a](https://github.com/Slatebox/slatebox/commit/a1ca250aa6e6adffb2f088313e6926962536a82c))
+- **undo:** an agent that suggests is told how its kept work is taken back ([9914668c](https://github.com/Slatebox/slatebox/commit/9914668c8019b8966d28f084315561d69aca7b93))
+- **import:** a diagram file made of many names takes a quarter less memory to read ([66368b1d](https://github.com/Slatebox/slatebox/commit/66368b1d087e2e3f3f15fb8a9973b83aae9fd2c9))
+- **style:** an update never puts a presentation style on a slate by itself ([cd84844a](https://github.com/Slatebox/slatebox/commit/cd84844aac900112fee9df48e90e536e0df1efec))
 
 ## [2.77.0] - 2026-12-26
 
@@ -6649,7 +6679,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.77.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.78.0...HEAD
+[2.78.0]: https://github.com/Slatebox/slatebox/compare/v2.77.0...v2.78.0
 [2.77.0]: https://github.com/Slatebox/slatebox/compare/v2.76.3...v2.77.0
 [2.76.3]: https://github.com/Slatebox/slatebox/compare/v2.76.2...v2.76.3
 [2.76.2]: https://github.com/Slatebox/slatebox/compare/v2.76.1...v2.76.2
