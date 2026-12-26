@@ -995,6 +995,26 @@ for (const [changes, parts] of [[50, 1], [51, 2], [101, 3]])
 // folded notes: custom outlines) was suggested, and Keep refused every such note ("shape must be one
 // of ..."): readNote gives a custom outline as "custom:<name>", which add_nodes and update_nodes take
 // only as { name, d, fillRule }. Kept now, new and reshaped, as the agent drew them.
+// 2026-12-26: an untouched sticky note an agent makes an icon gets an outline (icon-plan.mjs) when it is suggested, never again
+// at Keep: a look the agent named that is the note's own already is no change, so the suggestion cannot say it.
+test("Keep saves an icon with the look that was suggested: the outline it came with, or none where the agent said none", async (t) => {
+  const ICON = { name: "rocket", d: "M50 0L60 10L60 90L40 90Z" };
+  const STICKY = { shape: "stickynote", backgroundColor: "#fdeea6", borderWidth: 0, borderOpacity: 0, filters: { vect: "postItNote" } };
+  for (const [named, look] of [[{}, [2, "#333", null]], [{ borderWidth: 0 }, [0, undefined, "postItNote"]]]) {
+    const w = world();
+    t.after(() => w.close());
+    const note = () => w.slate("demo").nodes.find((node) => node.options.id === "second").options;
+    delete note().borderColor;
+    Object.assign(note(), structuredClone(STICKY));
+    const agent = await w.principalFor(["slates:read", "slates:write"]);
+    const { body } = await edit(w, agent, [{ kind: "update_nodes", target: { ids: ["second"] }, changes: { shape: ICON, ...named } }]);
+    const [item] = body.suggestion.items;
+    assert.equal(item.changes.borderWidth, named.borderWidth === 0 ? undefined : 2);
+    await decide(w, person(), { decision: "keep", actionId: body.suggestion.actionId });
+    assert.deepEqual([note().shape, note().borderWidth, note().borderColor, note().filters?.vect ?? null], ["custom", ...look]);
+  }
+});
+
 test("a person keeps an agent's notes with custom outlines (a new one and a reshaped one), as the agent drew them", async (t) => {
   const w = world();
   t.after(() => w.close());

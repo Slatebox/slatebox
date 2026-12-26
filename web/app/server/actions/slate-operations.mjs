@@ -199,8 +199,8 @@ function applyPlanTo(deps, target, plan, userMessage, requireMatches, { unset = 
   // A design's new look reaches the notes that wear it and its drawings in the same step (an undo writes them back itself).
   try {
     const named = (op) => deps.applySlateOperationPlanToJSON(target, { message: 'Which notes?', operations: [op] }, { requireMatches: false }).report?.updated ?? []
-    // An untouched sticky note made an icon looks as when a person picks one (an undo writes back what was).
-    const seen = back ? plan : withIconLooks(target?.nodes, plan, { named })
+    // An untouched sticky note made an icon looks as when a person picks one (an undo writes back what was, a Keep what was suggested).
+    const seen = asWas ? plan : withIconLooks(target?.nodes, plan, { named })
     const whole = !unset && designHere() ? withWholeLook(target?.nodes, seen, { named }) : seen
     // A save refuses an operation that matched nothing (409 no_match); a preview reports it.
     return deps.applySlateOperationPlanToJSON(target, whole, { ...(asWas ? {} : noteLeast()), userMessage, requireMatches, ...(unset && { unset: true }) })

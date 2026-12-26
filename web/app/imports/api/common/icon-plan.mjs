@@ -16,7 +16,10 @@ export function withIconLooks(nodes, plan, { named = () => [] } = {}) {
   if (!Array.isArray(operations) || !operations.some(shapes)) return plan
   const updates = operations.filter((op) => op?.kind === 'update_nodes' && op.changes)
   const ids = new Map(updates.map((op) => [op, Array.isArray(op.target?.ids) ? op.target.ids : named(op)]))
+  // (a note the same plan removes needs no look, and an operation for it alone would find no note)
+  const gone = new Set(operations.filter((op) => op?.kind === 'delete_nodes').flatMap((op) => (Array.isArray(op.target?.ids) ? op.target.ids : named(op))))
   const lookOf = (id) => {
+    if (gone.has(id)) return null
     const own = updates.filter((op) => ids.get(op).includes(id))
     if (own.some((op) => LOOK_KEYS.some((key) => op.changes[key] !== undefined))) return null
     const options = (nodes || []).find((node) => idOf(node) === id)?.options
@@ -26,18 +29,17 @@ export function withIconLooks(nodes, plan, { named = () => [] } = {}) {
     const { borderWidth, borderColor, borderOpacity } = shapedLook({ ...options, backgroundColor: fill })
     return { borderWidth, borderColor, borderOpacity, effect: null }
   }
-  const more = []
-  const whole = operations.map((op) => {
-    if (!shapes(op)) return op
+  const whole = operations.flatMap((op) => {
+    if (!shapes(op)) return [op]
     const looks = ids.get(op).map((id) => ({ id, look: lookOf(id) }))
     const colors = new Set(looks.map(({ look }) => look?.borderColor))
     const [first] = looks
-    if (first?.look && colors.size === 1) return { ...op, changes: { ...op.changes, ...first.look } }
-    for (const color of colors) {
-      const alike = color ? looks.filter(({ look }) => look?.borderColor === color) : []
-      if (alike.length) more.push({ kind: 'update_nodes', target: { ids: alike.map(({ id }) => id) }, changes: alike[0].look })
-    }
-    return op
+    if (first?.look && colors.size === 1) return [{ ...op, changes: { ...op.changes, ...first.look } }]
+    // right after it, while its notes are there
+    return [op, ...[...colors].filter(Boolean).map((color) => {
+      const alike = looks.filter(({ look }) => look?.borderColor === color)
+      return { kind: 'update_nodes', target: { ids: alike.map(({ id }) => id) }, changes: alike[0].look }
+    })]
   })
-  return more.length || whole.some((op, i) => op !== operations[i]) ? { ...plan, operations: [...whole, ...more] } : plan
+  return whole.some((op, i) => op !== operations[i]) ? { ...plan, operations: whole } : plan
 }

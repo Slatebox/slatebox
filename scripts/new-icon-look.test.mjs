@@ -187,8 +187,8 @@ test('a look the agent names, or somebody chose, wins; an undo is left as it is'
   const red = await agentWorld(t, { ...STICKY, borderWidth: 4, borderColor: '#c0392b', borderOpacity: 1 })
   await red.edit(shape())
   assert.deepEqual([red.note().borderWidth, red.note().borderColor, effect(red.note())], [4, '#c0392b', 'postItNote'])
-  // an undo's own plan is never added to
-  assert.match(readFileSync(new URL('../web/app/server/actions/slate-operations.mjs', import.meta.url), 'utf8'), /const seen = back \? plan : withIconLooks\(/)
+  // the plan of an undo or a Keep is never added to (Keep: agent-suggestions.test.mjs)
+  assert.match(readFileSync(new URL('../web/app/server/actions/slate-operations.mjs', import.meta.url), 'utf8'), /const seen = asWas \? plan : withIconLooks\(/)
 })
 
 test('one edit for several notes: only the untouched sticky notes get the outline', () => {
@@ -199,6 +199,15 @@ test('one edit for several notes: only the untouched sticky notes get the outlin
   assert.deepEqual(out.operations[0], plan.operations[0])
   const none = { message: 'x', operations: [shape({}, { ids: ['n1'] }), { kind: 'delete_nodes', target: { ids: ['n0'] } }] }
   assert.equal(withIconLooks(nodes, none), none, 'the same plan where there is nothing to do')
+})
+
+test('a note the same edit gives an icon\'s shape and removes again never stops the edit', () => {
+  const nodes = [STICKY, { ...STICKY, borderWidth: 4, borderOpacity: 1 }, { ...STICKY, backgroundColor: '#14201b' }].map((o, i) => ({ options: { ...o, id: `n${i}` } }))
+  const gone = { kind: 'delete_nodes', target: { ids: ['n0'] } }, both = shape({}, { ids: ['n0', 'n1', 'n2'] })
+  for (const operations of [[both, gone], [gone, both]]) {
+    const { slate } = applyPlanToJSON({ options: {}, nodes: structuredClone(nodes) }, withIconLooks(nodes, { message: 'x', operations }), { requireMatches: true })
+    assert.deepEqual(slate.nodes.map(({ options: o }) => [o.id, o.borderWidth]), [['n1', 4], ['n2', 2]])
+  }
 })
 
 test('an icon an agent adds with edit_slate has an outline of its own, and its own style wins', () => {
