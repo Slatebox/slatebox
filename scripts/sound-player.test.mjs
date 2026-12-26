@@ -256,6 +256,36 @@ test('no music and no effects: a talk is what it was', async () => {
   for (const kind of ['lift', 'move', 'settle']) assert.equal(press(1000 + Math.random() * 1e5, kind).long, USUAL[kind])
   assert.equal(ctx.started.length, 0)
 })
+test('an ordinary step, across the flat slate: the camera\'s way and its landing are heard, softer than in 3D, and the music stays calm', async () => {
+  const { player, press, effects, loops } = await stage(scoreMusic(FIRST_LIGHT))
+  player.begin(0)
+  const one = press(3000, 'flight', { usual: 700, size: 0.5 })
+  assert.equal(effects.plays.length, 1, 'it is heard')
+  const { at, move } = effects.plays[0]
+  assert.equal(move.kind, 'move', 'every set of the bank knows this one'); assert.ok(move.hits && move.quiet < 0, 'softer than a move in 3D'); assert.ok(near(at + move.land, one.lands), 'its landing is heard where the camera lands')
+  assert.equal(player.up, false); assert.equal(player.grid(), null, 'no beat over a flat slate that has 3D to come'); assert.equal(loops().length, 4, 'and the same bars go on')
+  press(9000, 'flight', { usual: 700, size: 0.09 }); assert.ok(effects.plays[1].move.size >= 0.35, 'a short way is heard too')
+  press(15000, 'flight', { usual: 700, size: 0 }); assert.equal(effects.plays.length, 2, 'a step that shows the same is silent')
+  press(21000, 'slide', { usual: 750, size: 0.5 }); assert.equal(effects.plays[2].move.kind, 'move', 'and so is a step over the slate\'s drawing')
+  // a second press in the middle: what no longer comes is taken back
+  press(30000, 'flight', { usual: 900, size: 0.5 }); press(30300, 'flight', { usual: 900, size: 0.5 })
+  assert.equal(effects.plays[4].move.hits, false, 'somebody who looks for a place hears no landing')
+  assert.ok(levelAt(effects.plays[3].hit.gain, 30.9) < 0.01, 'the first landing no longer comes')
+})
+test('a presentation with no 3D in it: the music has its beat there, each step lands on it, and standing still thins it out', async () => {
+  const { player, press } = await stage(scoreMusic(FIRST_LIGHT))
+  player.begin(0)
+  const one = press(3000, 'flight', { usual: 700, size: 0.5, full: true })
+  assert.equal(one.by, 'music', 'its first bar begins where the first step lands'); assert.equal(player.up, false)
+  const grid = (player.grid(), press(5000, 'flight', { usual: 700, size: 0.5, full: true }))
+  assert.ok(['move', 'none'].includes(grid.by), grid.by)
+  const beats = (grid.lands - one.lands) / (0.625 / 4); if (grid.by === 'move') assert.ok(near(beats, Math.round(beats), 1e-6), `on the beat: ${beats}`)
+  press(60000, 'flight', { usual: 700, size: 0.5, full: true }); assert.equal(player.last.by, 'music', 'after a minute at one stop the next step begins its bars again')
+})
+test('a film is as it was: its steps across the flat slate are silent', async () => {
+  const ctx = pretendEngine(), effects = listener(), player = createPlayer({ ctx, clock: { of: (ms) => ms / 1000, page: (t) => t * 1000, soon: () => ctx.currentTime, ms: () => ctx.currentTime * 1000 }, stays: true })
+  player.use({ music: null, effects }); player.onMove({ kind: 'flight', ms: 900, at: 1000, size: 0.6 }); assert.equal(effects.plays.length, 0)
+})
 test('every note of the score is in C major', () => {
   const { chords, top, rise, bloom, end, bells } = FIRST_LIGHT, all = [...chords.flatMap(({ bass, fifth, hand, pad }) => [bass, fifth, ...hand, ...pad]), ...top.flat().map(([, midi]) => midi), ...rise, ...bloom, ...end, ...bells]
   assert.deepEqual(all.filter((midi) => ![0, 2, 4, 5, 7, 9, 11].includes(midi % 12)), [])
