@@ -195,10 +195,11 @@ test('a self-hosted install: edition self-host (enterprise locked without a lice
 
 test('the app is told whether the database is this container\'s own: only then is a start that was ended carried on at once', async () => {
   assert.equal((await configure({})).app.own, '1')
-  assert.equal((await configure({ SLATEBOX_OWN_DATABASE: '0' })).app.own, '1', 'not an option of the operator')
   const shared = { MONGO_URL: 'mongodb://somebody:made-up@db.example.test:27017/slatebox' }
   assert.equal((await configure(shared)).app.own, '0')
-  assert.equal((await configure({ ...shared, SLATEBOX_OWN_DATABASE: '1' })).app.own, '0', 'nor one that can be said from outside')
+  const said = await configure({ ...shared, SLATEBOX_OWN_DATABASE: '1' })
+  assert.deepEqual([said.code, said.app], [1, null], 'nobody can say it from outside')
+  assert.match(said.log, /Unknown setting SLATEBOX_OWN_DATABASE/)
 })
 
 test('live updates: change streams then polling, the oplog URL still set, method timing off; an operator packages.mongo wins', async () => {
