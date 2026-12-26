@@ -3,3 +3,5 @@
 // Fetched with the canvas (first-load.mjs SLATE_CHUNKS), run once the canvas page asks for it.
 export { default as AgentPresenceListener } from '../AgentPresenceListener'
 export { default as CornerPresence } from './CornerPresence'
+// an agent's change to a board's cards, in one line with Undo (AgentBoardMoves.jsx)
+export { default as AgentBoardMoves } from './AgentBoardMoves'

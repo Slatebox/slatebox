@@ -26,6 +26,8 @@ import { clockOffset, onScreenClock } from '../../api/common/agent-clock.mjs'
 import { chromeFootInset } from '../../api/common/corner-dock.mjs'
 import { DOCK_RESIZED } from './CanvasCornerDock'
 import { activityLine, agentsOnRoster, pendingCount, withWaiting, withoutRemoved } from '../../api/common/agent-roster.mjs'
+import { boardActivity, startOfDay } from '../../api/common/agent-board-moves.mjs'
+import { undoMoves, useAgentBoardMoves } from './presence/AgentBoardMoves'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
 import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
@@ -285,6 +287,8 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
     for (const action of which.actions.filter((a) => pendingCount(a) > 0)) await decide(shareId, { decision, actionId: action.actionId })
   })
   const openAgent = agent
+  // Its changes to the slate's boards today (their receipts: agent-board-moves.mjs), with Undo while nothing changed since.
+  const boardMoves = boardActivity(useAgentBoardMoves(shareId, canEdit), { agentId: openAgent?.agentId ?? null, since: startOfDay() }).slice(0, 8)
   // The panel grows after it opens (the invited agent's own controls load in), so it is measured
   // again whenever its size changes; otherwise it keeps its first, shorter spot and runs off the
   // bottom of the screen. Taller than the screen, it scrolls inside.
@@ -351,9 +355,19 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
                 )}
               </Box>
             )}
-            {openAgent.actions.length > 0 && (
+            {(openAgent.actions.length > 0 || boardMoves.length > 0) && (
               <Box sx={{ mt: 1.5 }} aria-label="Activity" data-agent-activity="">
                 <Typography variant="overline" sx={{ lineHeight: 1.5 }}>Activity</Typography>
+                {boardMoves.map((move) => (
+                  <Box key={move.id} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-agent-board-move={move.id}>
+                    <Typography variant="body2" sx={{ flex: 1 }}>
+                      {move.text}{' · '}{new Date(move.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}{move.undone ? ' · undone' : ''}
+                    </Typography>
+                    {canEdit && !move.undone && (
+                      <Button size="small" disabled={busy} data-undo-board-move="" onClick={() => run(() => undoMoves(shareId, [move.id]))}>Undo</Button>
+                    )}
+                  </Box>
+                ))}
                 {[...openAgent.actions].reverse().slice(0, 8).map((action) => (
                   <Box key={action.actionId} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-agent-action={action.actionId}>
                     <Typography variant="body2" sx={{ flex: 1 }}>{activityLine(action)}</Typography>

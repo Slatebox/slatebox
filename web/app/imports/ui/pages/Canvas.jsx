@@ -3232,6 +3232,8 @@ export default function Canvas() {
       {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} projectKey={projectKeyRef.current} page={pageName.current} opening={openingNote.current} onBehind={readAnew} onAnswered={() => answered(id)} onRun={(added, removed, reworded) => { storedNotes.current?.ran(added, removed); tookAway(id, removed, slate.current); keptWords(reworded, slate.current) }} />}
       <Guarded what="Agents at work here" again={id}>
       {slate.current && <LaterPart load={loadPresence} part="AgentPresenceListener" slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
+      {/* an agent's change to a board's cards, told in one line with Undo (presence chunk, never the first load) */}
+      {slate.current && !viewOnly && !commentOnly && <LaterPart load={loadPresence} part="AgentBoardMoves" slate={slate.current} canEdit phone={phone} />}
       </Guarded>
       <Beside again={id}>
       {slate.current && factsHere && id && !asEmbed && !phoneView && <LazyFactsPanel shareId={id} canEdit={!viewOnly && !commentOnly} version={factsVersion} />}

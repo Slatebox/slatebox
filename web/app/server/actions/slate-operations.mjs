@@ -133,6 +133,17 @@ function withoutAnswerKeys(slate, plan, deps) {
 async function applyToWorkshop(principal, input, { deps, mode, idempotencyKey, resource: slate }) {
   let outcome
   const { plan, keep } = withoutAnswerKeys(slate, input.plan, deps)
+  // Who the agent is on this slate, for the people there: its change is told by its name, with an Undo
+  // (agent-board-moves.mjs). A preview is told of to nobody; a name that cannot be read never stops the save.
+  let agent = null
+  if (mode !== 'preview' && principal?.kind === 'agent' && deps.presence?.identify) {
+    try {
+      const who = await deps.presence.identify(principal, slate)
+      agent = who?.label ? { name: who.label, agentId: who.agentId ?? who.agentKey ?? null } : null
+    } catch (error) {
+      console.error('[presence]', error?.message)
+    }
+  }
   try {
     outcome = await deps.applyWorkshopOperations({
       slate,
@@ -141,6 +152,7 @@ async function applyToWorkshop(principal, input, { deps, mode, idempotencyKey, r
       userMessage: input.userMessage ?? '',
       dryRun: mode === 'preview',
       key: idempotencyKey ?? undefined,
+      ...(agent && { agent }),
     })
   } catch (error) {
     if (error?.status && error.status < 500 && error.code) throw error

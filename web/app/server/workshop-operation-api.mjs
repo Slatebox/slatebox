@@ -21,6 +21,7 @@ import { WORKSHOP_OPERATION_KINDS } from '../imports/api/common/slate-operation-
 import { MAIN_BOARD, boardIdPattern, boardPaths, chooseBoard, counterWrite, slateAsBoard } from '../imports/api/common/slate-boards.mjs'
 import { runExpiry } from '../imports/api/common/slate-operation-runs.mjs'
 import { reshapeBoard, workshopReshapes } from '../imports/api/common/board-reshape.mjs'
+import { boardChange } from '../imports/api/common/agent-board-moves.mjs'
 
 export class WorkshopOperationError extends Error {
   constructor(status, code, message, details) {
@@ -500,6 +501,9 @@ export function createWorkshopOperations({
     key,
     // A library reviewer's refinement by chat stamps its rules via 'chat' (server/library/core.mjs refine).
     ruleActor = null,
+    // Who the agent is on this slate (presence identify: its name and agentId), kept with the receipt so the people
+    // on the slate are told who changed the board and can take it back (agent-board-moves.mjs).
+    agent = null,
   }) {
     if (typeof dryRun !== 'boolean' || typeof userMessage !== 'string')
       throw invalid('Use a boolean dryRun and a text userMessage.')
@@ -666,6 +670,11 @@ export function createWorkshopOperations({
             afterRevision: operation.expectedRevision + 1,
             userMessage,
             response: body,
+            // What it did to the cards, and who did it: what the people on the slate read (agent-board-moves.mjs).
+            change: boardChange(board, next),
+            ...(agent?.name && { agent: { name: String(agent.name).slice(0, 80), agentId: agent.agentId ?? null } }),
+            // An undo names what it took back: that change is no longer one to tell of or to undo.
+            ...(operation.kind === 'undo_workshop_edit' && { undoes: operation.receiptId }),
             createdAt: savedAt,
             expiresAt: runExpiry(savedAt),
           },
@@ -678,6 +687,80 @@ export function createWorkshopOperations({
         const prior = await replay()
         if (prior) return prior
       }
+      throw error
+    }
+  }
+}
+
+/**
+ * A person takes back an agent's saved change to a board (its receipt, the one undo_workshop_edit takes): the board is
+ * put back as it was before that change, while nothing has changed on it since, so nobody's later change is ever taken
+ * away. Refused plainly otherwise. The caller has checked that this person may edit the slate.
+ * Answers { revision, undone }; a refusal is a WorkshopOperationError (code changed_since, already_undone, not_found).
+ */
+export function createPersonWorkshopUndo({ slates, runs, saveCore, withTransaction, now = Date.now }) {
+  return async function undo({ slate: stored, userId, receiptId }) {
+    if (typeof receiptId !== 'string' || !/^workshop-[0-9a-f]{64}$/.test(receiptId))
+      throw new WorkshopOperationError(404, 'not_found', 'That change is no longer here to undo.')
+    const receipt = await runs.findOne({ _id: receiptId })
+    if (!receipt || receipt.slateId !== stored._id || !receipt.before || receipt.undoes)
+      throw new WorkshopOperationError(404, 'not_found', 'That change is no longer here to undo.')
+    const boardId = receipt.boardId ?? MAIN_BOARD
+    const chosen = operationBoard(stored, boardId)
+    const slate = slateAsBoard(stored, chosen.id)
+    const paths = boardPaths(chosen.id)
+    const already = () => new WorkshopOperationError(409, 'already_undone', 'That change was taken back already.')
+    // (by the slate's own index of these records: slateShareId, createdAt)
+    if (await runs.findOne({ slateShareId: stored.shareId, undoes: receiptId })) throw already()
+    const changedSince = () => new WorkshopOperationError(409, 'changed_since',
+      'The board changed after this, so Undo here would take that change away too. Move the card back yourself.')
+    if (slate.creative.revision !== receipt.afterRevision) throw changedSince()
+    const board = readBoard(slate)
+    const reshaped = receipt.plan?.operations?.[0]?.kind === 'reshape_workshop'
+    const refusal = reshaped ? null : checkWorkshopReplacement(board, receipt.before)
+    if (refusal) throw new WorkshopOperationError(409, 'refused', refusal)
+    const next = validateWorkshop(receipt.before)
+    const at = now()
+    try {
+      return await withTransaction(async (session) => {
+        const counter = counterWrite(stored)
+        try {
+          await saveCore.save({
+            slateId: slate._id,
+            actor: { kind: 'person', userId },
+            source: 'workshop',
+            session,
+            conditions: {
+              userId: slate.userId,
+              orgId: slate.orgId ?? null,
+              [paths.kind]: 'workshop',
+              [paths.revision]: receipt.afterRevision,
+              ...counter.conditions,
+              ...sharedSaveConditions(slate, userId),
+            },
+            build: () => ({ set: { [paths.workshop]: next, ...counter.set }, inc: { [paths.revision]: 1 } }),
+          })
+        } catch (error) {
+          if (error?.code === 'save_refused') throw changedSince()
+          throw error
+        }
+        // Its own record, named for the change it took back: a second Undo of the same change finds it (and the
+        // unique id refuses one at the same moment). No board is kept with it: it is nothing to undo itself.
+        await runs.insertOne({
+          _id: 'workshop-undone-' + receiptId.slice('workshop-'.length),
+          undoes: receiptId,
+          slateId: slate._id,
+          slateShareId: slate.shareId,
+          ...(chosen.id !== MAIN_BOARD && { boardId: chosen.id }),
+          userId,
+          change: boardChange(board, next),
+          createdAt: at,
+          expiresAt: runExpiry(at),
+        }, { session })
+        return { revision: receipt.afterRevision + 1, undone: receiptId }
+      })
+    } catch (error) {
+      if (error?.code === 11000) throw already()
       throw error
     }
   }
