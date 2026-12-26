@@ -20,7 +20,7 @@ import { presentationCategory } from '../../imports/api/common/library-decks/lis
 import { storedSlateLayout } from '../methods/presentationLayout.mjs'
 import { sanitizeLayout } from '../methods/presentationRequest.mjs'
 import { playerSlateCopy } from '../methods/presentationDeck.mjs'
-import { checkSize, contentHash, contentSize } from './snapshot.mjs'
+import { checkSize, contentHash } from './snapshot.mjs'
 import { previewOf } from './core.mjs'
 import { insertOnce, insertVersionOnce, versionToWrite } from './seed-insert.mjs'
 
@@ -44,6 +44,12 @@ export function catalogDeckContent(entry, apply) {
   }
 }
 
+/** The same, with what the seeder asks of it: { hash, sizeBytes, preview, content() }, as ready-decks.mjs answers it. */
+export function drawnDeck(entry, apply) {
+  const content = catalogDeckContent(entry, apply)
+  return { hash: contentHash(content), sizeBytes: checkSize(content), preview: previewOf(content), content: () => content }
+}
+
 /** The attribution record an item keeps (the presentations plan, section 3: "Attribution record"). */
 export function attributionOf(entry) {
   const a = entry.attribution
@@ -59,23 +65,28 @@ export function attributionOf(entry) {
 /**
  * Seed or refresh the catalog decks. → { created, updated, unchanged, unpublished, skipped } (ids).
  * deps: items, versions, events (collections), newId, apply (applyPlanToJSON), env (settings.public.env), now (ms),
- * decks (defaults to what `env` seeds).
+ * decks (defaults to what `env` seeds), ready (readyDecks(): what the image brings already drawn; none: drawn here).
  */
-export async function seedCatalogDecks({ items, versions, events, newId, apply, env, now = Date.now, decks = [...seededCatalogDecks(env), ...seededTalks(env)] }) {
+export async function seedCatalogDecks({ items, versions, events, newId, apply, env, ready = () => null, now = Date.now, decks = [...seededCatalogDecks(env), ...seededTalks(env)] }) {
   const report = { created: [], updated: [], unchanged: [], unpublished: [], skipped: [] }
   const at = () => new Date(now())
   const ids = new Set()
   for (const [index, entry] of decks.entries()) {
     const _id = CATALOG_DECK_PREFIX + entry.slug
     ids.add(_id)
-    const content = catalogDeckContent(entry, apply)
-    const sizeBytes = checkSize(content)
-    const hash = contentHash(content)
+    const made = ready(entry.slug) ?? drawnDeck(entry, apply)
+    const { hash, sizeBytes, preview } = made
+    // Read only when it is written. A damaged file: drawn here, which comes to the same in the build that made the file.
+    const contentOf = () => {
+      const content = made.content() ?? catalogDeckContent(entry, apply)
+      if (contentHash(content) !== hash) throw new Error(`${_id}: the presentation that came with the image is of another build`)
+      return content
+    }
     const meta = { title: entry.title, summary: entry.summary, description: entry.description, synonyms: [...(entry.tags || [])] }
     const fields = {
       kind: 'presentation', origin: 'builtin', slug: entry.slug, title: entry.title, summary: entry.summary, description: entry.description,
       synonyms: [...(entry.tags || [])], ...(presentationCategory(entry.slug) && { category: presentationCategory(entry.slug) }), categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
-      license: entry.license || LIBRARY_LICENSE, attribution: attributionOf(entry), catalogOrder: 100 + index, preview: previewOf(content),
+      license: entry.license || LIBRARY_LICENSE, attribution: attributionOf(entry), catalogOrder: 100 + index, preview,
     }
     const holder = await items.findOne({ slug: entry.slug })
     if (holder && holder._id !== _id) {
@@ -92,7 +103,7 @@ export async function seedCatalogDecks({ items, versions, events, newId, apply, 
         report.unchanged.push(_id)
         continue
       }
-      await insertVersionOnce(versions, { _id: `${_id}:1`, itemId: _id, n: 1, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes })
+      await insertVersionOnce(versions, { _id: `${_id}:1`, itemId: _id, n: 1, source: 'builtin', createdAt: at(), createdBy: null, meta, content: contentOf(), contentHash: hash, sizeBytes })
       await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
       report.created.push(_id)
       continue
@@ -107,7 +118,7 @@ export async function seedCatalogDecks({ items, versions, events, newId, apply, 
     const set = { ...fields, updatedAt: at() }
     if (current?.contentHash !== hash) {
       const n = await versionToWrite({ items, versions, existing, current, hash })
-      const wrote = await insertVersionOnce(versions, { _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
+      const wrote = await insertVersionOnce(versions, { _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content: contentOf(), contentHash: hash, sizeBytes })
       Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
       if (wrote) await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
     }

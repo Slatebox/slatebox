@@ -67,13 +67,15 @@ test('the library snapshot is made from the app and the engine of this image, an
   assert.doesNotMatch(stage, /\|\||; *true/, 'a failure ends the build')
   assert.match(dockerfile.slice(dockerfile.indexOf('AS app-source'), dockerfile.indexOf('AS library-snapshot')), /COPY --from=engine \/out\/[^]*npm ci/, 'the packages, with the engine built for this image')
   assert.ok(dockerfile.indexOf('COPY --from=library-snapshot /out/ /opt/slatebox/library-snapshot/') > dockerfile.indexOf('COPY self-host/rootfs/ /'))
+  assert.match(stage, /RUN node \/library\/scripts\/library-ready-build\.mjs --out \/ready\n/)
+  assert.match(dockerfile, /COPY --from=library-snapshot \/ready\/ \/opt\/slatebox\/library-ready\//)
   // the committed one leaves rootfs/, so without the stage above the image has none
   const staging = read('stage-image.sh')
   assert.match(staging, /mv "\$stage\/self-host\/rootfs\/opt\/slatebox\/library-snapshot" "\$stage\/library\/last"/)
   assert.doesNotMatch(staging, /could not be refreshed/)
   // every script the snapshot's script needs is staged with it
   const staged = /archive "\$app_sha" (scripts\/[^|]+?) \|/.exec(staging)[1].split(' ')
-  const needed = new Set(['scripts/library-snapshot-build.mjs'])
+  const needed = new Set(['scripts/library-snapshot-build.mjs', 'scripts/library-ready-build.mjs'])
   for (const file of needed) for (const [, name] of read(`../${file}`).matchAll(/(?:from|import)\s*\(?\s*['"]\.\/([\w.-]+)['"]/g)) needed.add(`scripts/${name}`)
   assert.deepEqual(staged.sort(), [...needed].sort())
   assert.ok(existsSync(at('rootfs/opt/slatebox/library-snapshot/index.json')) && readdirSync(at('rootfs/opt/slatebox/library-snapshot/packages')).length > 0)

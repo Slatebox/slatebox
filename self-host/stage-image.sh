@@ -44,7 +44,7 @@ for item in Dockerfile build licenses rootfs; do cp -R "$here/$item" "$stage/sel
 # The Slatebox library snapshot is made inside the build (Dockerfile, library-snapshot), where the app's packages and this
 # engine are. Here go its script and the last snapshot, out of rootfs/: the committed one can't reach an image unseen.
 mkdir -p "$stage/library"
-git -C "$app" archive "$app_sha" scripts/library-snapshot-build.mjs scripts/library-test-stores.mjs | tar -x -C "$stage/library"
+git -C "$app" archive "$app_sha" scripts/library-snapshot-build.mjs scripts/library-test-stores.mjs scripts/library-ready-build.mjs | tar -x -C "$stage/library"
 mv "$stage/self-host/rootfs/opt/slatebox/library-snapshot" "$stage/library/last"
 # A release image never carries test release keys (they exist only in test builds).
 rm -rf "$stage/self-host/rootfs/opt/slatebox/release-keys.d"

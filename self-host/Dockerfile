@@ -128,6 +128,8 @@ COPY library/scripts/ /library/scripts/
 COPY library/last/ /library/last/
 RUN mkdir -p /library/web && ln -s "$APP_SOURCE_FOLDER" /library/web/app \
  && node /library/scripts/library-snapshot-build.mjs --out /out --last /library/last ${LIBRARY_SNAPSHOT_OFFLINE:+--offline} ${RELEASE_VERSION:+--release}
+# The library's catalog presentations, drawn once here: a first start only stores them (/opt/slatebox/library-ready).
+RUN node /library/scripts/library-ready-build.mjs --out /ready
 
 # --- Meteor bundle -----------------------------------------------------------
 FROM app-source AS meteor-build
@@ -295,6 +297,7 @@ COPY --from=keycloak /openjdk-LICENSE.txt /opt/slatebox/licenses/third-party/ope
 
 COPY self-host/rootfs/ /
 COPY --from=library-snapshot /out/ /opt/slatebox/library-snapshot/
+COPY --from=library-snapshot /ready/ /opt/slatebox/library-ready/
 RUN ln -s /opt/slatebox/bin/slatebox /usr/local/bin/slatebox
 
 ARG APP_REVISION

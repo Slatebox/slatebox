@@ -17,6 +17,7 @@ import { seedOnce } from '../startup-lease.mjs'
 import { syncBriefs } from './briefs.mjs'
 import { seedShowcase } from './showcase.mjs'
 import { seedCatalogDecks } from './catalog-decks.mjs'
+import { readyDecks } from './ready-decks.mjs'
 import { pinLatestHere, seedInfographicShowcase } from './infographic-showcase.mjs'
 import { seedSecurityTemplates } from './security-pack.mjs'
 import { librarySlatesFor, seedLibrarySlates } from './slate-pack.mjs'
@@ -202,7 +203,7 @@ export function seedLibraryShowcase() {
  * every start. Held decks are seeded on previews (dev, test, stage) only; production and self-hosted servers unpublish them.
  */
 export function seedLibraryCatalogDecks() {
-  return seedCatalogDecks({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON, env: Meteor.settings.public?.env })
+  return seedCatalogDecks({ ready: readyDecks(), items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON, env: Meteor.settings.public?.env })
 }
 
 /**
