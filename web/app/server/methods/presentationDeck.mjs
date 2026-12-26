@@ -26,6 +26,7 @@ import { waitsForPhoto } from '../../imports/api/common/design/empty-place.mjs'
 import { liftField } from '../../imports/api/common/presentation-lift.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
+import { piecesIn } from '../../imports/api/common/design/piece.mjs'
 import { SOLID_NOTE_OPTIONS } from '../../imports/api/common/solids/note-options.mjs'
 import { SPACE3D_FIELDS } from '../common/solid-fields.mjs'
 
@@ -321,6 +322,14 @@ export function playerSlate(slate, { solids = solidsHere(), designs = designHere
     }),
   }
   return { slateJSON: JSON.stringify(copy), shortened }
+}
+
+/** The copy a design is published with, saying which of its pages are one piece in several sizes: a visitor gets that piece once (design/piece.mjs). Decided as it is published. */
+export function withPieces(slateJSON, slate) {
+  const pieces = slateJSON && designHere() ? piecesIn(withoutWaitingNotes(slate, slate).nodes) : []
+  if (!pieces.length) return slateJSON
+  const copy = JSON.parse(slateJSON)
+  return JSON.stringify({ ...copy, options: { ...copy.options, pieces } })
 }
 
 /** A style record made safe to publish: { id, overrides?, v }. A background picture is a person's own: left out. */

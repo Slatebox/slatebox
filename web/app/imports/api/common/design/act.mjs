@@ -16,6 +16,7 @@ import { asLight, colorsOf, lightOf, lighter, paletteNamed, readableStill, repai
 import { cutTo } from './behind.mjs'
 import { boxOf, isLogo, kindOf, optionsOf, readPages, setOf, sizesOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { differing } from './differ.mjs'
+import { PANEL, VEIL, partsChanged, pieceOf, sizeMark, sizesRenamed } from './piece.mjs'
 import { refit } from './refit.mjs'
 import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeInside, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
@@ -68,7 +69,6 @@ function keptOn(size, at, { x, y, width, height }, was = { x: 0, y: 0 }) {
   const off = { x: round(was.x + x - now.x), y: round(was.y + y - now.y) }
   return now.x === x && now.y === y ? null : { ...now, textOffset: off }
 }
-const PANEL = 'Panel'
 /** A shade of the page's own color behind a picture that ends in a straight line inside the page: the line is the panel's edge then. */
 function panelOps(page, panel, at, newId, on, group) {
   const paper = page.options.backgroundColor
@@ -529,7 +529,7 @@ const ACTS = {
     const at = hits ? besidePage(nodes, page, size, mine) : { x: page.box.x, y: page.box.y }
     const laid = resizeOps(page, size, at, newId)
     if (input.name) laid.ops[0].changes.page = { ...laid.ops[0].changes.page, name: input.name }
-    return { ops: [...stampPage(page), ...laid.ops], pages: [page.id],
+    return { ops: [...stampPage(page), ...laid.ops, ...(input.name ? sizesRenamed(pages, page, input.name) : [])], pages: [page.id],
       say: `${input.name ? `A ${input.name.toLowerCase()}, ` : ''}${sizeWords(size.page)}${input.name ? '' : ' now'}.${laid.moved ? ' The shape changed, so I laid the words out again.' : ''}${hits ? ' It stands beside your notes, where it has room.' : ''}`, ...(laid.moved && { lands: 'keep' }) }
   },
   sizes({ input, page, pages, nodes, newId }) {
@@ -540,7 +540,7 @@ const ACTS = {
     const stale = agreeing(pages, page, { mates: setOf(pages, page).filter((mate) => had.includes(mate.name.toLowerCase())).map(({ id }) => id) })
     const already = had.length ? `There is ${listed(had.map((name) => `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`), 'and')} of it already` : '', now = stale.texts.length ? `, and ${had.length > 1 ? 'they say' : 'it says'} ${stale.texts.length > 3 ? 'what this page says' : listed(stale.texts.map(quoted), 'and')} now too` : ''
     if (!wanted.length) return stale.ops.length ? { ops: stale.ops, say: `${already}${now}.` } : { say: `${already}. Say “copy the ${had[0]}” for another one.` }
-    const ops = [...stampPage(page), ...stale.ops], made = []
+    const ops = [...stampPage(page), ...stale.ops], made = [], piece = pieceOf(pages, page)
     const set = page.set ?? page.id
     if (!page.set) ops.push(update([page.id], { page: { set: {} } }))
     let after = { ...page, box: { ...page.box } }
@@ -553,6 +553,9 @@ const ACTS = {
       ops.push({ kind: 'duplicate_nodes', target: { ids: stacked }, offset: { x: at.x - page.box.x, y: at.y - page.box.y }, ids: stacked.map((id) => ids.get(id)) }, ...ownGroup(page, ids, () => group))
       const laid = resizeOps(page, size, at, newId, (id) => ids.get(id), group)
       laid.ops[0].changes.page = { ...laid.ops[0].changes.page, name: one.name, set, index: Math.max(...setOf(pages, page).map((one) => one.index)) + i + 1 }
+      // (whoever opens its link is not shown the same piece in every size: piece.mjs)
+      const box = { ...at, width: size.width, height: size.height }
+      laid.ops[0].changes.design = { part: sizeMark({ ...page, box, parts: partsChanged(page.parts, laid.ops, (id) => ids.get(id)) }, piece) }
       ops.push(...laid.ops)
       after = { ...after, box: { ...after.box, ...at, width: size.width, height: size.height } }
       taken.push({ options: { id: ids.get(page.id), xPos: at.x, yPos: at.y, width: size.width, height: size.height } })
@@ -573,7 +576,9 @@ const ACTS = {
   copyPage({ page, nodes, newId }) {
     const at = besidePage(nodes, page, page.box), ids = new Map([page.id, ...page.parts.map((o) => o.id)].map((id) => [id, newId()]))
     const stacked = optionsOf(nodes).filter((o) => ids.has(o.id)).map((o) => o.id)
-    return { ops: [...stampPage(page), { kind: 'duplicate_nodes', target: { ids: stacked }, offset: { x: round(at.x - page.box.x), y: round(at.y - page.box.y) }, ids: stacked.map((id) => ids.get(id)) }, ...ownGroup(page, ids, newId)], say: 'A copy, beside it.' }
+    return { ops: [...stampPage(page), { kind: 'duplicate_nodes', target: { ids: stacked }, offset: { x: round(at.x - page.box.x), y: round(at.y - page.box.y) }, ids: stacked.map((id) => ids.get(id)) }, ...ownGroup(page, ids, newId),
+      // (somebody wants it twice: the second is no size of anything)
+      ...(page.options.partName ? [update([ids.get(page.id)], { design: { part: null } })] : [])], say: 'A copy, beside it.' }
   },
   removePage({ page }) {
     const stuck = lockedOn(page)
@@ -1134,7 +1139,6 @@ function crowded(free, page, grow, way = 'middle') {
     // (what is moved down is not moved onto a picture)
     || Boolean(moves) && [...moves].some(([o, d]) => { const at = lettersAt(o); return d > 0.5 && !readsStill(page, { letters: { ...at, y: at.y + d }, was: at, ink: inkOf(o), size: Number(o.fontSize) || 14 }) })
 }
-const VEIL = 'Color over the photo'
 const isVeil = (o) => o.partName === VEIL
 const HEX = /^#[0-9a-f]{6}$/i
 /** How much of the page's color has to lie over a photo, however dark or light, for these words to read on it, and whether they are sure to. */

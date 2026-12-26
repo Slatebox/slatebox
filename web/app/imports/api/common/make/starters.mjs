@@ -2,6 +2,7 @@
 // asked for (their drawings are 430 KB of source), filled by rule (said.mjs) and laid out as real pages of a design, so the page's
 // bar, exact sizes, Duplicate and every download work on them from the first moment. The page draws them as they type, and the
 // server and an open slate make them from the same call, so what was picked is what opens. No agent, nothing counted.
+import { partsAsStored, sizeMark } from '../design/piece.mjs'
 import { fillStarter, onPage, pagePlaces, r1 } from '../library-designs/kit.mjs'
 import { makeOf } from './list.mjs'
 import { dayDoubt, eventful } from './read.mjs'
@@ -331,9 +332,21 @@ export function pagedPlans(starter, { at = { x: 0, y: 0 }, prefix = '', first = 
       })
     }
   })
+  markSizes(operations, order.map(({ shape }, i) => ({ id: shape.id, name: shape.name, pageId: pages[i], box: { width: shape.width, height: shape.height } })))
   const plans = []
   for (let k = 0; k < operations.length; k += OPS) plans.push({ message: `Opened ${title}`, operations: operations.slice(k, k + OPS) })
   return { plans, pages, open: pages[0] }
+}
+// Which pages of a finished design are another size of one of its pages (design/piece.mjs): paper and screens, and a card as Europe
+// cuts it. The sides of a card are pages, and so is any shape that is not named here.
+const PIECES = ['invitation', 'letter', 'a4', 'poster', 'post', 'story', 'wide'], CUT = { eu_front: 'us_front', eu_back: 'us_back' }
+function markSizes(operations, shapes) {
+  const read = ({ id, name, pageId, box }) => ({ id: pageId, name, box, options: {}, parts: partsAsStored(operations.filter(({ style }) => style.design?.page === pageId)) })
+  for (const shape of shapes) {
+    const main = PIECES.includes(shape.id) ? shapes.find(({ id }) => PIECES.includes(id)) : shapes.find(({ id }) => id === CUT[shape.id])
+    const mark = main && main !== shape && sizeMark(read(shape), read(main))
+    if (mark) { const note = operations.find(({ ids }) => ids[0] === shape.pageId); note.style = { ...note.style, design: { part: mark } } }
+  }
 }
 const partName = (id) => id.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase()).slice(0, 40)
 

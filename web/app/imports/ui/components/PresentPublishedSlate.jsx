@@ -82,7 +82,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       // Only a deck (its viewpoints and the drawing or the slate they frame) can be played.
       const styled = publishedLook(pinnedPrezi)
       // A design is looked at page by page: one page has no steps at all (not where a library item's next step ends it).
-      const paged = styled && !ending ? pageDeck(pinnedPrezi) : null
+      const paged = styled && !ending ? pageDeck(pinnedPrezi, { upright: window.matchMedia?.(`${PHONE_QUERY} and (orientation: portrait)`).matches }) : null
       if (paged) styled.deck = paged
       if (!playerCanPlay(pinnedPrezi)) { setUnavailable(true); return }
       // set the background color of the Container to match the background color of the slate

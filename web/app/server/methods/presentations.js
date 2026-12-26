@@ -41,7 +41,7 @@ import { keepActionOpen, runAIAction } from '../metering/context.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
 import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
 import {
-  LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, PLAYER_SLATE_FIELDS, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlate, shortenedWords,
+  LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, PLAYER_SLATE_FIELDS, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlate, withPieces, shortenedWords,
   presentationName, resolveDirectionImages, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
 } from './presentationDeck.mjs'
 import { carryImages, composeDeck, deckQuality, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
@@ -151,7 +151,7 @@ async function publishedLook({ userId, slateShareId, presentation, presentationD
     const slate = await onItsBackground(open, saved, userId)
     const copy = playerSlate({ ...(await plainSetInTurns(slate)), creative: saved?.creative, boards: saved?.boards }, { ownPhotos })
     shortened = copy?.shortened
-    return copy?.slateJSON ?? null
+    return withPieces(copy?.slateJSON ?? null, slate)
   }
   let slateJSON = saved ? await copyOf(saved) : null
   if (!covers(slateJSON) && typeof sent === 'string' && sent.length <= MAX_SLATE_JSON) {
