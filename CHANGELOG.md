@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.76.3] - 2026-12-26
+
 ### Highlights
 
 #### Changed
@@ -29,6 +31,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
 #### Security
 
 - Security fixes: update as soon as you can.
+
+### Changed
+
+- **first load:** words nothing in the first load says move out of it ([c17b11f2](https://github.com/Slatebox/slatebox/commit/c17b11f282e5bcd7768f6e82890f6b7256f0ee5a))
+- **first load:** the fixed words of four pages come with them, not through a translation package ([934ae755](https://github.com/Slatebox/slatebox/commit/934ae7557d0ba7b639467e3fee47110b6225bcac))
+- **first load:** the PDF library comes as its one built file, so its 176 small files leave the list every page loads ([bce764e0](https://github.com/Slatebox/slatebox/commit/bce764e08bc022ab32b6cfc585db18724a646a2c))
+- **slate:** each Material UI part is imported by its own name, so a slate no longer runs the whole library ([438b3663](https://github.com/Slatebox/slatebox/commit/438b3663fe73ceac5c9caca2c2b6c02884a3d3a2))
+- **first load:** sign-out brings its own few lines, not the board's notices; one pause needs no helper file ([826574e4](https://github.com/Slatebox/slatebox/commit/826574e47151162fd6629ec66f9da63bd3c00c51))
+- **first load:** the rule that keeps a slate's lines comes with the canvas, which alone opens and sends what waits ([33636e31](https://github.com/Slatebox/slatebox/commit/33636e31a9491ed0cce332993636f33bc31d9939))
+
+### Fixed
+
+- **lti:** "Is this your first time here?" stands on a page where nobody is signed in ([df3eea42](https://github.com/Slatebox/slatebox/commit/df3eea42cc93adf81da767508878b9cf8995f955))
 
 ## [2.76.2] - 2026-12-26
 
@@ -6554,7 +6569,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.76.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.76.3...HEAD
+[2.76.3]: https://github.com/Slatebox/slatebox/compare/v2.76.2...v2.76.3
 [2.76.2]: https://github.com/Slatebox/slatebox/compare/v2.76.1...v2.76.2
 [2.76.1]: https://github.com/Slatebox/slatebox/compare/v2.76.0...v2.76.1
 [2.76.0]: https://github.com/Slatebox/slatebox/compare/v2.75.0...v2.76.0
