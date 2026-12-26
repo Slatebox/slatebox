@@ -76,7 +76,7 @@ const textOf = (content) => (typeof content === 'string' ? content : (content ??
 const requestOf = (body) => ({
   system: (body.messages ?? []).filter(({ role }) => role === 'system').map(({ content }) => textOf(content)).join('\n'),
   function_call: body.tools?.length ? { name: body.tool_choice?.function?.name ?? body.tools[0].function.name } : undefined,
-  prompts: (body.messages ?? []).filter(({ role }) => role !== 'system').map(({ role, content }) => ({ role, content: (Array.isArray(content) ? content : [{ type: 'text', text: String(content ?? '') }]).map((part) => (part.type === 'image_url' ? { type: 'image', source: { data: part.image_url?.url ?? part.image_url ?? '' } } : { type: 'text', text: part.text ?? '' })) })),
+  prompts: (body.messages ?? []).filter(({ role }) => role !== 'system').map(({ role, content }) => ({ role, content: (Array.isArray(content) ? content : [{ type: 'text', text: String(content ?? '') }]).map((part) => (part.type === 'image_url' ? { type: 'image', source: { data: String(part.image_url?.url ?? part.image_url ?? '').replace(/^data:[^,]*,/, '') } } : { type: 'text', text: part.text ?? '' })) })),
 })
 const NEW_WORDS = [['Short', (text) => text.replace(/^(?:at |in )?the /i, '').split(/[,.]/)[0].replace(/^./, (one) => one.toUpperCase())], ['Warm', (text) => `${text}, with love`], ['Plain', (text) => text.replace(/^are getting married$/i, 'say yes').replace(/^the orchard$/i, 'In the orchard')]]
 

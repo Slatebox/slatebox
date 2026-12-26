@@ -14,6 +14,7 @@ import { oldWay } from '../web/app/server/design/route.mjs'
 import { placed, slateOf } from '../web/app/server/design/page.mjs'
 import { contrast } from '../web/app/server/design/color.mjs'
 import { writesFor } from '../web/app/server/design/runs.mjs'
+import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { designLays, layoutDesign } from '../web/app/server/common/design-file.mjs'
 import { layoutNote } from '../web/app/server/common/note-words.mjs'
@@ -486,4 +487,15 @@ test('words that run from the page onto the drawing can be read on both: the dra
     assert.ok(contrast(head, colors.page) >= 3 && contrast(head, main) >= 3, `${head} on ${colors.page} and ${main}`)
     assert.ok(contrast(main, colors.page) > 1.3, `the drawing is still there: ${main}`)
   }
+})
+
+test('the walk\'s stand-in reads the two pictures of a comparison as they are sent, and picks the fuller one either way round', async () => {
+  const { answerFor } = await import('./make-walk-model.mjs')
+  const picture = async (colors) => {
+    const { png } = await renderSvgToPng(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">${colors.map((color, i) => `<rect x="0" y="${i * 20}" width="100" height="20" fill="${color}"/>`).join('')}</svg>`, { density: 72 })
+    return { type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from(png).toString('base64')}` } }
+  }
+  const plain = await picture(['#fff', '#fff', '#fff', '#fff', '#000']), full = await picture(['#fff', '#d00', '#0a0', '#00d', '#000'])
+  const better = async (pictures) => (await answerFor({ messages: [{ role: 'user', content: pictures }], tools: [{ type: 'function', function: { name: 'design_pick' } }] })).args.better
+  assert.deepEqual([await better([plain, full]), await better([full, plain])], ['B', 'A'])
 })
