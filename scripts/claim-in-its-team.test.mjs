@@ -132,6 +132,12 @@ test('a list or a project asked for with the team read before the switch gives n
   assert.deepEqual(await projectAccess.readableDriveIds(before), [])
 })
 
+test('asked for no team, or for one that could not be read, a team right is none', async () => {
+  const { default: AuthManager } = await import('../web/app/imports/api/common/AuthManager.js')
+  const ann = (inTeam) => AuthManager.userHasClaim('ann', [claims.admin._id], undefined, { inTeam })
+  assert.deepEqual([await ann('A'), await ann('B'), await ann(null), await ann(undefined)], [true, false, false, false])
+})
+
 // ---- every question about a right, on the server, says which team it is about ----
 const root = new URL('../', import.meta.url)
 const { parse } = createRequire(new URL('../web/app/package.json', import.meta.url))('@babel/parser')

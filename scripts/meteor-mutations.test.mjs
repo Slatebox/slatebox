@@ -17,7 +17,7 @@ const app = join(root, 'web/app')
 // [test file, server file under web/app, the guard, what it becomes]
 const MUTATIONS = [
   // imports/api/common/AuthManager.js userHasClaim: a right counts in the team it is asked for
-  ['claim-in-its-team', 'imports/api/common/AuthManager.js', ' || (inTeam !== undefined && user.orgId !== inTeam)', ''],
+  ['claim-in-its-team', 'imports/api/common/AuthManager.js', ' || (asked && user.orgId !== asked.inTeam)', ''],
   ['claim-in-its-team', 'server/methods/users.js', '[CONSTANTS.claims.canEditUsers._id], undefined, { inTeam: actor.orgId }', '[CONSTANTS.claims.canEditUsers._id]'],
   ['claim-in-its-team', 'server/methods/team-member-slates.js', ', undefined, { inTeam: self.orgId ?? null }', ''],
   ['claim-in-its-team', 'server/join-requests/meteor.js', ', undefined, { inTeam: orgId }', ''],

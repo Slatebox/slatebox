@@ -42,10 +42,10 @@ export default class AuthManager {
   // for it alone needs it alone, never the team admin claim as well (server-admin.mjs decideClaims).
   // On the server a read that fails is an error, as in the gate, never a no: Meteor's own reads answer nothing then
   // (server/common/known-read.js), and what is open would end on it.
-  // inTeam: the team the caller asks about (null: none). On the server a team claim then counts only while the person is in
-  // that team: the caller read their team a moment ago, and they may have switched since. Every call on the server names it
-  // (scripts/claim-in-its-team.test.mjs).
-  static async userHasClaim(userId, claims, mustBeInAll, { inTeam } = {}) {
+  // asked: { inTeam }, the team the caller asks about. On the server a team claim then counts only while the person is in that
+  // team: the caller read their team a moment ago, and they may have switched since. No team named there: no team claim
+  // counts. Every call on the server says it (scripts/claim-in-its-team.test.mjs).
+  static async userHasClaim(userId, claims, mustBeInAll, asked = null) {
     if (typeof userId !== 'string' || !userId) return false
     const { serverAdmin, team } = splitClaims(claims)
     const isServerAdmin = serverAdmin ? await AuthManager.isServerAdmin(userId) : false
@@ -58,7 +58,7 @@ export default class AuthManager {
     let query = { userId }
     if (Meteor.isServer) {
       const user = await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { orgId: 1 } })
-      if (!user?.orgId || (inTeam !== undefined && user.orgId !== inTeam)) return decideClaims({ claims, isServerAdmin, mustBeInAll })
+      if (!user?.orgId || (asked && user.orgId !== asked.inTeam)) return decideClaims({ claims, isServerAdmin, mustBeInAll })
       if (AuthManager.teamClaimGate && !(await AuthManager.teamClaimGate(userId, user.orgId))) return decideClaims({ claims, isServerAdmin, mustBeInAll })
       query = { userId, orgId: user.orgId }
     }
