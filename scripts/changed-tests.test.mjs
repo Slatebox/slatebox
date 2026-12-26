@@ -219,7 +219,8 @@ test('a test file that runs over its limit is ended with everything it started a
     assert.ok(Date.now() - started < 30_000, 'the run ended soon after the limit')
     assert.deepEqual(failed, ['test:held'], log.join('\n'))
     const said = log.join('\n')
-    assert.match(said, /^FAIL test:held: 2 file\(s\), /m)
+    // the suite goes on and says how it went: its counts, not a run that was stopped
+    assert.match(said, /^FAIL test:held: 2 file\(s\), \d+ passed, \d+ failed/m)
     assert.match(said, /scripts\/stuck\.test\.mjs ran over its limit \(3 s\) and was ended/)
     const pid = Number(readFileSync(join(root, 'child.pid'), 'utf8'))
     let alive = true
