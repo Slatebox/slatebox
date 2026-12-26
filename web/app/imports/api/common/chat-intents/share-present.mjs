@@ -24,6 +24,8 @@
 import { liftAsk } from '../lift-ask.mjs'
 import { NEW_PRESENTATION, styleAsked } from '../presentation-style-words.mjs'
 import { soundAsk } from '../slate-sound.mjs'
+import { museumPicturesHere } from '../design/parts.mjs'
+import { withPictures } from '../with-pictures.mjs'
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}/
 // "draw a sharing diagram", "map our presentation flow": a drawing about sharing, not a share
@@ -200,8 +202,12 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
     // text: the words without the style they name (matchSharePresent), unless those may be the topic's own; the style
     // travels by itself
     read: (text, _original, asked) => {
-      const brief = String(text).match(/\b(?:about|on|focus(?:ing)? on|for)\s+(.{3,200})$/i)
-      return { ...(brief ? { brief: brief[1].trim() } : asked?.unknown ? { brief: `in ${/^[aeiou]/i.test(asked.unknown) ? 'an' : 'a'} ${asked.unknown} style` } : {}), ...styleParams(asked) }
+      const about = String(text).match(/\b(?:about|on|focus(?:ing)? on|for)\s+(.{3,200})$/i)
+      const brief = about ? about[1].trim() : asked?.unknown ? `in ${/^[aeiou]/i.test(asked.unknown) ? 'an' : 'a'} ${asked.unknown} style` : ''
+      // ("make a presentation with photos about foxes": the wish goes along, as only a presentation asked to have pictures gets the museums')
+      const pictured = museumPicturesHere() && !withPictures(brief) ? withPictures(text) : ''
+      const said = pictured ? [brief, brief ? 'with pictures' : pictured].filter(Boolean).join(', ') : brief
+      return { ...(said && { brief: said }), ...styleParams(asked) }
     },
   },
   {

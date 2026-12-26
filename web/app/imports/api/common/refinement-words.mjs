@@ -15,6 +15,9 @@ export function keptByHand({ updated = [], deleted = [] } = {}) {
     + (deleted.length ? ` Any viewpoints with nodeIds "${deleted.map(idsOf).join('; ')}" should NOT be recreated.` : '')
 }
 
+/** What the person typed, without those sentences. */
+export const typedWords = (message) => { const text = String(message ?? ''), at = text.lastIndexOf(OPENS); return at < 0 ? text : text.slice(0, at) }
+
 /** A refinement without the lines in those sentences that told(line) says give a hidden note away. What the person typed stays. */
 export function refinementWithout(message, told) {
   const text = String(message ?? ''), at = text.lastIndexOf(OPENS)

@@ -8,7 +8,7 @@ import { checkCopies } from '../learn/check-copy-meteor.js'
 import { withShownAuthor } from '../common/outside-names-meteor'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { PUBLISHED_ORDER, playingDeck, replacedDecks } from './published-deck.mjs'
-import { googlePicturesFirst, openPicturesForDecks, ownPicturesOpen, pictureForDeck, refusePastCopies, searchGoogleThenOwn, searchOwnPictures, svgToPng, searchPictures } from './images'
+import { googlePicturesFirst, openPicturesForDecks, openPicturesUnasked, ownPicturesOpen, pictureForDeck, refusePastCopies, searchGoogleThenOwn, searchOwnPictures, svgToPng, searchPictures } from './images'
 import { generateImagesFor } from './stabilityai'
 import { agentPicturesRefusal, refuseAgentPictures } from '../classroom/outside-search-meteor.js'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
@@ -48,7 +48,8 @@ import { carryImages, composeDeck, deckQuality, normalizeDirection, pendingImage
 import { cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { stampQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { isHiddenLine, marksOf, stillBlank } from '../../imports/api/common/hidden-lines.mjs'
-import { refinementWithout } from '../../imports/api/common/refinement-words.mjs'
+import { deckPicturesAsked } from './deck-pictures-asked.mjs'
+import { refinementWithout, typedWords } from '../../imports/api/common/refinement-words.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { storedSlateLayout } from './presentationLayout.mjs'
 import { wordless } from '../../imports/api/common/slate-layout-core.mjs'
@@ -220,9 +221,10 @@ async function picturesFoundToday(slateShareId, userId) {
  * for reuse, copied into Slatebox's storage), else generated, within `timeLimitMs`. One counted
  * action covers them, pre-checked by the meter at what they may cost at most; a refusal (no
  * credits) or no image service leaves the style's own art. A picture that arrives late goes to
- * `onLate`. → { direction, found }
+ * `onLate`. asked: the words of whoever wants the presentation ask for pictures (deck-pictures-asked.mjs); without them the open
+ * collections are left alone unless the operator turned them on for this (pictureSearch.presentations). → { direction, found }
  */
-export async function deckPictures(direction, { user, slateShareId, earlier = [], timeLimitMs, onLate, inApp = false }) {
+export async function deckPictures(direction, { user, slateShareId, earlier = [], timeLimitMs, onLate, inApp = false, asked = false }) {
   const carried = carryImages(direction, earlier)
   // a presentation shows an https picture only (presentationCompose.mjs stepImageUrl): on a server whose own files have another
   // address none is searched for, copied or generated, as none could be kept
@@ -236,7 +238,8 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
   // made in the app by a registered person who is no student: from the open collections, which cost nothing. Only a picture that is
   // generated is a counted action, each its own, so a person with nothing left still has the free ones.
   const who = { userId: user._id, shareId: slateShareId }
-  const own = inApp && await ownPicturesOpen(who)
+  const open = asked || openPicturesUnasked()
+  const own = inApp && open && await ownPicturesOpen(who)
   const free = () => {
     const estimateMicros = imageEstimateMicros(1, { prices: { search: 0, generate: FIXED_PRICES.imageGeneration } })
     return resolveDirectionImages(carried, {
@@ -260,7 +263,7 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
     max: wanted,
     // Google's, unless the operator turned the open collections on for presentations (methods/images.js); time is left for the copying
     search: (query) => {
-      const given = { query, limit: 5, filter: LICENCE_FILTER, strict: true, careful: true, withinMs: searchMs }
+      const given = { query, limit: 5, filter: LICENCE_FILTER, strict: true, careful: true, withinMs: searchMs, ...(!open && { withoutOpen: true }) }
       return own ? searchGoogleThenOwn(given) : searchPictures(given)
     },
     copy: (link, item) => copyPicture(link, user._id, item),
@@ -993,7 +996,7 @@ const userNameOf = (user) => {
 // may carry the person's `brief`, saves no layout key (the browser's layout of the same slate is
 // measured from another origin, so Present keeps the deck while its notes are the slate's), and,
 // with `persist` false (a preview), is returned without being saved or pictured.
-async function analyzePresentation(args, user, stored, layout, counted, { brief = '', persist = true, keyed = true, inApp = false } = {}) {
+async function analyzePresentation(args, user, stored, layout, counted, { brief = '', topic = '', persist = true, keyed = true, inApp = false } = {}) {
   const started = Date.now()
   const {
     slate, refinementMessage, slateChanged, showNarrative, hideMenuOnPublish, autoplayOnPublish, isPublic = false,
@@ -1133,6 +1136,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       earlier: latestDeck?.direction ? [latestDeck.direction] : [],
       timeLimitMs: imageTime,
       inApp,
+      asked: refining ? deckPicturesAsked(typedWords(refinementMessage)) : deckPicturesAsked(brief, { kind: 'brief' }) || deckPicturesAsked(topic, { kind: 'subject' }),
       onLate: (hit) => {
         late.hits.push(hit)
         if (late.id) keepLatePicture(late.id, hit).catch(() => {})
@@ -1345,8 +1349,9 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
 // direction composed again, as presentations.setStyle does). A preview plans and composes the
 // deck and saves nothing. `content` (a preview of create_presentation from a topic or outline): the
 // slate that would be drawn, { options, nodes }, planned as it is and never stored (no shareId yet).
+// `topic`: what the slate was drawn from, read only for a wish for pictures (deck-pictures-asked.mjs).
 // → { row, empty?, tooMany?, reason? }
-export async function createPresentationFor({ userId, shareId, brief = '', style = null, palette = null, preview = false, content = null, inApp = false }) {
+export async function createPresentationFor({ userId, shareId, brief = '', style = null, palette = null, preview = false, content = null, inApp = false, topic = '' }) {
   const user = userId ? await Meteor.users.findOneAsync(userId) : null
   if (!user) throw new Meteor.Error('sign_in', 'Sign in to present this slate.')
   if (content && !preview) throw new Meteor.Error('invalid-presentation', 'Only a preview plans a slate that is not saved.')
@@ -1370,7 +1375,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
   const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, userId: user._id }, fn)
   // A draft has no address to share a flight on: two previews of different topics at once are two plans, never one
   // answer handed to both.
-  const plan = () => analyzePresentation(args, user, stored, layout, counted, { brief, persist: !preview, keyed: false, inApp })
+  const plan = () => analyzePresentation(args, user, stored, layout, counted, { brief, topic, persist: !preview, keyed: false, inApp })
   const made = content ? await plan() : await singleFlight(`${user._id}:${slate.shareId}:create`, plan)
   let row = { _id: made.presentationId, version: made.version, name: made.name, isPublished: false,
     viewpoints: made.viewpoints, direction: made.direction, style: made.style, speakerNotes: made.speakerNotes || [], presentationData: layout, userId: user._id, quality: made.quality ?? null }

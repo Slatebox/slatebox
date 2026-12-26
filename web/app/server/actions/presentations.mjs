@@ -417,6 +417,7 @@ async function makeDeck(principal, input, { deps, mode, now }) {
     made = await deps.createPresentation({
       userId: principal.userId, shareId, brief: input.brief || '', style: input.style || null, palette: input.palette || null, preview,
       ...(pressedInChat(principal) && { inApp: true }), // (its pictures: methods/presentations.js deckPictures)
+      ...(input.topic && { topic: input.topic }), // ("foxes, with photos" asks for pictures too: methods/deck-pictures-asked.mjs)
       ...(source && preview && { content: source.content }),
     })
   } catch (error) {

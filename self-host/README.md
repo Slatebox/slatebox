@@ -226,7 +226,9 @@ someone picks it, and its credit and license stay on the note and inside the pic
   photograph is from before you rely on one.
 - Student accounts have no picture or icon search, and class slates have none for students and guests.
 - When someone with an account asks Ask Slatebox for a drawing with pictures, up to six of its notes
-  get one from the museums. So does a presentation they make. Student accounts don't have this.
+  get one from the museums. So does a presentation, when they ask for pictures in it ("a presentation about
+  foxes, with pictures"). `SLATEBOX_SETTINGS='{"pictureSearch":{"presentations":true}}'` lets every presentation
+  they make have some, asked for or not. Student accounts don't have this.
 - Museums have few everyday things. With `SLATEBOX_SETTINGS='{"pictureSearch":{"wikipedia":true}}'` those
   drawings and presentations take the first picture of the thing's own Wikipedia article, if it is public domain,
   CC0 or CC BY and described in English, with its author and license kept on the note and in the file. CC BY

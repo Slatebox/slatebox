@@ -210,7 +210,7 @@ test('the server plan is Present\'s: its permission check, its planner and the A
   const create = source.slice(source.indexOf('export async function createPresentationFor'), source.indexOf('method[CONSTANTS.methods.presentations.update]'))
   assert.match(create, /await guardPresentation\(shareId, user\._id\)/)
   assert.match(create, /runAIAction\(\{ feature: 'presentation', estimateMicros, userId: user\._id \}, fn\)/)
-  assert.match(create, /analyzePresentation\(args, user, stored, layout, counted, \{ brief, persist: !preview, keyed: false, inApp \}\)/)
+  assert.match(create, /analyzePresentation\(args, user, stored, layout, counted, \{ brief, topic, persist: !preview, keyed: false, inApp \}\)/)
   assert.match(create, /styleChange\(row, palette \? \{ id: style, overrides: \{ palette \} \} : \{ id: style \}\)/)
   // The model is chosen for that person: the presentation part's model in Admin → AI control (or their own AI).
   assert.match(source, /feature: 'presentation',\n\s+\/\/ Named, so a plan/)

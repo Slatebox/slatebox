@@ -69,6 +69,8 @@ export async function searchYourselfWords(who) {
 
 /** Whether a presentation's pictures come from the open collections (else from Google, as they did before them). */
 export const openPicturesForDecks = () => carefulPicturesNow()
+/** Whether a presentation nobody asked pictures for may have some from the open collections (pictureSearch.presentations). */
+export const openPicturesUnasked = () => switches().presentations
 
 /**
  * Every picture search on this server: the panel's, the chat's, an agent's, and the pictures a presentation or a drawing
@@ -82,6 +84,7 @@ export const openPicturesForDecks = () => carefulPicturesNow()
  * ends with it; and where only the open collections would do (open), there is none. On, it is only pictures their collection's own
  * labels vouch for (pictures/safety.mjs), from the open collections on both sides of Google's end. filter: Google's own extra
  * parameters. withinMs: the most the search may take.
+ * withoutOpen: never the open collections (a presentation nobody asked pictures for): Google's alone, as with nothing turned on.
  * Every refusal is a Meteor.Error with words for the person.
  */
 export async function searchPictures(opts) {
@@ -89,7 +92,7 @@ export async function searchPictures(opts) {
   if (!query) return null
   const careful = opts?.careful === true
   let source = await pictureSourceNow()
-  if (careful && !carefulPicturesNow() && source !== 'off') {
+  if (careful && (opts?.withoutOpen === true || !carefulPicturesNow()) && source !== 'off') {
     if (opts?.open === true) throw new Meteor.Error('not-configured', NOT_FOR_THEM)
     return searchGoogleImages(opts)
   }

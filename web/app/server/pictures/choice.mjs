@@ -11,6 +11,9 @@
 //                                   surname alone ("lopez") or a first name that is on no list looks like any other word, and goes out
 //   settings.pictureSearch.wikipedia   true: those drawings and presentations have the first picture of the thing's own Wikipedia
 //                                   article, before the museums' (articles.mjs). A switch of its own
+//   settings.pictureSearch.presentations   true lets a presentation nobody asked pictures for have some from these collections too. Off by
+//                                   default: a presentation then has them only where the words of whoever wants it ask for pictures
+//                                   (methods/deck-pictures-asked.mjs), or a person presses for another picture
 //   settings.pictureSearch.source   'auto' (the default, as above), 'open' (the collections now, Google never), or 'off'
 //   settings.pictureSearch.openverse { clientId, clientSecret }   this server's own free Openverse application: adds photographs
 //   settings.pictureSearch.studentsAndAgents   true lets these use the open collections too, under the strict rules of safety.mjs
@@ -28,12 +31,13 @@ const filled = (value) => typeof value === 'string' && value.trim() !== ''
 
 const switched = (env) => String(env?.SLATEBOX_PICTURE_SEARCH ?? '').trim().toLowerCase()
 
-/** What the operator turned on: { off, museums, wikipedia, agents }. off wins; agents only where the collections are on. */
+/** What the operator turned on: { off, museums, wikipedia, agents, presentations }. off wins; the last two only where a collection is on. */
 export function pictureSwitches({ settings, env = {} }) {
   const said = settings?.pictureSearch
   const off = switched(env) === 'off' || said?.source === 'off'
   const museums = museumPicturesOn(env, settings)
-  return { off, museums, wikipedia: !off && said?.wikipedia === true, agents: museums && said?.studentsAndAgents === true }
+  const wikipedia = !off && said?.wikipedia === true
+  return { off, museums, wikipedia, agents: museums && said?.studentsAndAgents === true, presentations: (museums || wikipedia) && said?.presentations === true }
 }
 
 /** What a search a person types goes to: 'google', 'open' or 'off'. */

@@ -202,7 +202,7 @@ test('door 5, a presentation: "another picture" is refused before Google is aske
 
 test('a presentation\'s pictures: free from the open collections where a registered person makes it in the app; for an agent, a guest or a student as before', async () => {
   const direction = { style: 'editorial', title: 'V', cover: { query: 'volcano', why: 'the topic', role: 'backdrop' }, steps: [] }
-  const plan = (userId, inApp, slateShareId = 'plain') => quiet(async () => deckPictures(direction, { user: await db.users.findOne({ _id: userId }), slateShareId, timeLimitMs: 4000, inApp }))
+  const plan = (userId, inApp, slateShareId = 'plain') => quiet(async () => deckPictures(direction, { user: await db.users.findOne({ _id: userId }), slateShareId, timeLimitMs: 4000, inApp, asked: true }))
   const made = await withOpenverse(() => plan('tess', true))
   assert.deepEqual([made.found, made.direction.cover.url, museums.length, asked.pictures.length, asked.made.length], [1, 'https://files.example/kept.jpg', 1, 0, 0])
   assert.match(made.direction.cover.credit, /Art Institute of Chicago/)

@@ -531,8 +531,12 @@ test('the open collections answer agents and presentations only on the operator\
   for (const nothing of [undefined, {}, { source: 'auto' }, { museums: 'true', wikipedia: 1 }, { studentsAndAgents: true }, { openverse: { clientId: 'a', clientSecret: 'b' } }]) assert.equal(is(nothing), '0000', JSON.stringify(nothing))
   assert.deepEqual([is({ museums: true }), is({ source: 'open' }), is({ wikipedia: true }), is({ museums: true, studentsAndAgents: true }), is({ museums: true, studentsAndAgents: 'true' })], ['0100', '0100', '0010', '0101', '0100'])
   assert.deepEqual([is({}, { SLATEBOX_PICTURE_SEARCH: 'on' }), is({ museums: true, wikipedia: true }, { SLATEBOX_PICTURE_SEARCH: 'off' }), is({ museums: true, wikipedia: true, source: 'off' })], ['0100', '1000', '1000'])
-  const { studentsAndAgents, museums, wikipedia } = JSON.parse(readFileSync(new URL('../web/app/settings.example.json', import.meta.url), 'utf8')).pictureSearch
-  assert.deepEqual([studentsAndAgents, museums, wikipedia], [false, false, false])
+  const { studentsAndAgents, museums, wikipedia, presentations } = JSON.parse(readFileSync(new URL('../web/app/settings.example.json', import.meta.url), 'utf8')).pictureSearch
+  assert.deepEqual([studentsAndAgents, museums, wikipedia, presentations], [false, false, false, false])
+  // a presentation nobody asked pictures for: only on the word made for it, and only where a collection is on
+  const decks = (pictureSearch, env) => pictureSwitches({ settings: { pictureSearch }, env }).presentations
+  assert.deepEqual([undefined, { museums: true }, { museums: true, studentsAndAgents: true }, { presentations: true }, { museums: true, presentations: 'true' }, { museums: true, presentations: 1 }, { museums: true, presentations: true, source: 'off' }].map((one) => decks(one)), Array(7).fill(false))
+  assert.deepEqual([decks({ museums: true, presentations: true }), decks({ wikipedia: true, presentations: true }), decks({ museums: true, presentations: true }, { SLATEBOX_PICTURE_SEARCH: 'off' })], [true, true, false])
 })
 
 // ---- time and turns ---------------------------------------------------------------------------
