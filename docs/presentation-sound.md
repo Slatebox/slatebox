@@ -144,7 +144,7 @@ takes it, under rules no wider than those of the first time:
 
 ### By words and by agents
 
-In chat: "add calm music", "music for a launch", "another one", "use the music from my last presentation", "no sound effects". A plain mood takes a piece
+In chat: "add calm music", "music for a launch", "another one", "change the music" (the next one, where none can be made), "use the music from my last presentation", "no sound effects". A plain mood takes a piece
 that is there; the answer offers another one and, where it is possible, one made for this slate, which asks first like any new piece: every place where one
 can be asked for says before the press that it counts like a generated picture. More than a mood ("calm electronic music without drums") asks before one is
 made. An agent does the same with `presentations.getSound` and `bank: true` (the list) and `presentations.setSound` with `piece: "fits"`, `"another"` or an id,

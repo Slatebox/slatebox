@@ -20,13 +20,14 @@ const asks = (projectKey) => (name, input, idempotencyKey) => Meteor.callAsync(n
  * presentations have no sound, it is nothing at all. The rules of who starts muted are startsMuted's (slate-sound.mjs).
  *   → { hooks, talk, step, listen }    hooks: for the stage, from the start; talk: null until the slate's sound is known, then
  *     { sound, heard, busy, making, say, canEdit, toggle(), change(change), describe({ describe } | { vibe }), tryOut(id), playing,
- *       wanted, suggest(words), bank, readBank(), tryMusic(piece), fetching }
+ *       wanted, suggest(words), open(), bank, readBank(), tryMusic(piece), fetching }
  * bank: the music there is to choose from, once readBank was asked for it (null before, false when it could not be read).
  * tryMusic: a few seconds of one of them; playing is then `music:<id>`, and while it is on the way fetching is.
  * making: a piece is being made, here or by somebody else. Everything but asking for another goes on meanwhile.
  * listen: Play was pressed, which is a press for the sound too: it is heard, unless this person muted this slate here before.
  * shareId: the slate; what this browser remembers is kept by it. address: what the page's address names, which can be the key of a
  * link somebody was given: the server is asked by that one.
+ * open: the sheet, from a menu: the bar's button opens it.
  * suggest: words for the field that describes music, said elsewhere: the person still presses.
  * What is still loading or being made when the presentation is left is dropped here: nobody could turn it off any more.
  */
@@ -146,7 +147,7 @@ export default function useTalkSound({ shareId, address = null, projectKey = nul
       return got
     } catch (error) { setSay(errorWords(error)); return null } finally { setMaking(false) }
   }, [ask, at, play, stay])
-  const suggest = useCallback((words) => setWanted(words ? { words } : null), [])
+  const suggest = useCallback((words) => setWanted(words ? { words } : null), []), open = useCallback(() => setWanted({ words: '' }), [])
 
   // somebody else's piece is being made: asked again until it is there, and then it plays here too, where sound is heard
   const waits = Boolean(on && sound?.making && !making)
@@ -221,5 +222,5 @@ export default function useTalkSound({ shareId, address = null, projectKey = nul
   }, [on, toggle])
 
   const step = useCallback((index, count) => talk.current?.step(index, count), [])
-  return { hooks: on ? hooks : null, step, listen, talk: on && sound ? { sound, heard, busy, making: making || Boolean(sound.making), say, canEdit, toggle, change, describe, tryOut, playing, wanted, suggest, bank, readBank, tryMusic, fetching } : null }
+  return { hooks: on ? hooks : null, step, listen, talk: on && sound ? { sound, heard, busy, making: making || Boolean(sound.making), say, canEdit, toggle, change, describe, tryOut, playing, wanted, suggest, open, bank, readBank, tryMusic, fetching } : null }
 }

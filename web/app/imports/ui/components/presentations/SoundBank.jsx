@@ -117,7 +117,7 @@ export function MusicBank({ talk }) {
         ))}
       </Box>
       <Typography variant="caption" component="p" sx={{ m: 0, opacity: 0.78, lineHeight: 1.4 }}>
-        {pieces.some(({ by }) => by) ? 'All free. Some are Slatebox\'s own, the others were made with Google Lyria 4.' : 'All free, and Slatebox\'s own.'}
+        {now ? '' : 'Press a name to use it. '}{pieces.some(({ by }) => by) ? 'All free. Some are Slatebox\'s own, the others were made with Google Lyria 4.' : 'All free, and Slatebox\'s own.'}
       </Typography>
     </Box>
   )

@@ -1664,7 +1664,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         </IconButton>
       </Box>
       {/* (a deck with a style has it in its More menu, which this opens from) */}
-      {talkSound && !curPresentation.deckLook && <Box sx={{ mb: 1.5, pb: 1, borderBottom: 1, borderColor: 'divider' }}><SoundOptions talk={talkSound} color="text.primary" row /></Box>}
+      {talkSound && !curPresentation.deckLook && <Box sx={{ mb: 1.5, pb: 1, borderBottom: 1, borderColor: 'divider' }}><SoundOptions talk={talkSound} color="text.primary" row onLeave={handleSettingsClose} /></Box>}
       <Typography variant="subtitle2">Audience for version {currentVersion}: {offer.audience}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         Publishing lets anyone with the presentation link or an embed view this version.
@@ -2397,7 +2397,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         slotProps={{ paper: { 'aria-label': 'More presenter options', sx: { bgcolor: 'rgba(18,18,24,.94)', color: '#fff', backdropFilter: 'blur(14px)', borderRadius: '18px', p: 1.5, maxWidth: 'min(560px, calc(100vw - 24px))' } } }}
       >
-        {talkSound && <Box sx={{ mb: 1, pb: 1, borderBottom: '1px solid rgba(255,255,255,.16)' }}><SoundOptions talk={talkSound} color="common.white" row /></Box>}
+        {talkSound && <Box sx={{ mb: 1, pb: 1, borderBottom: '1px solid rgba(255,255,255,.16)' }}><SoundOptions talk={talkSound} color="common.white" row onLeave={() => setMoreAnchorEl(null)} /></Box>}
         {planNotice && (
           <Typography variant="caption" component="p" className="sb-presentation-plan-notice" sx={{ opacity: 0.85, mb: 1, mx: 0.5, lineHeight: 1.35 }}>
             {planNotice}

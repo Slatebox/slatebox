@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
-import { SoundButton } from '../../web/app/imports/ui/components/presentations/SoundButton'
+import { SoundButton, SoundOptions } from '../../web/app/imports/ui/components/presentations/SoundButton'
 import useTalkSound from '../../web/app/imports/ui/components/presentations/useTalkSound'
 
 const REFUSED = Object.assign(new Error('no'), { reason: 'I could hear a voice in it, so I did not use it. Your sound is as it was, and nothing was used up.' })
@@ -39,8 +39,10 @@ window.server = async (name, input) => {
 function Bar() {
   const { hooks, talk, listen } = useTalkSound({ shareId: 'share1', address: asked.get('by'), projectKey: asked.get('key'), canEdit: !asked.has('viewer') })
   useEffect(() => { window.hooks = hooks; window.listen = listen })
+  // ?menu: a menu with a row of its own for it, as More presenter options has
+  const [menu, setMenu] = useState(asked.has('menu'))
   window.talk = talk
-  return <div data-bar style={{ position: 'fixed', left: '50%', bottom: 20, transform: 'translateX(-50%)', display: 'flex', gap: 4, padding: 8, borderRadius: 14, background: '#111827' }}>{talk ? <SoundButton talk={talk} /> : <i data-none />}</div>
+  return <div data-bar style={{ position: 'fixed', left: '50%', bottom: 20, transform: 'translateX(-50%)', display: 'flex', gap: 4, padding: 8, borderRadius: 14, background: '#111827' }}>{talk ? <><SoundButton talk={talk} />{menu && <div data-menu style={{ position: 'fixed', left: 20, bottom: 90, width: 300, background: '#121218' }}><SoundOptions talk={talk} color="common.white" row onLeave={() => setMenu(false)} /></div>}</> : <i data-none />}</div>
 }
 /** window.present(false): the presentation is left, as Escape leaves it; window.present(true): presented again. */
 function Page() {

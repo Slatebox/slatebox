@@ -218,6 +218,8 @@ export function soundAsk(text, was = null, { after = false } = {}) {
   return null
 }
 export { VIBES }
+/** Other music was asked for, and nothing about how it should be. */
+export const plainlyOther = (heard) => Boolean(heard) && !heard.wish && !heard.ask && !heard.say && !heard.check
 
 /**
  * What the box that refines a presentation does with words about its sound. A piece costs something, so it never makes one: the
@@ -231,6 +233,7 @@ export function refineSound(text, sound) {
   if (!heard) return null
   const { on, music, piece, about, reuse, level, wish, say, effects, ask } = heard
   if (music !== 'made') return { change: { ...(on === undefined ? {} : { on }), ...(music ? { music } : {}), ...(piece ? { piece } : {}), ...(about ? { about } : {}), ...(reuse ? { reuse } : {}), ...(level === undefined ? {} : { level }), ...(effects ? { effects } : {}) } }
+  if (!sound?.canDescribe && plainlyOther(heard)) return { change: { on: true, piece: 'another' } }
   if (!sound?.canDescribe) return { say: sound?.why || 'Music can not be made from a description here.' }
   if (ask) return { say: [say, ask.text, ask.ways.length ? `Say "${ask.ways[0].wish}" or "${ask.ways[1].wish}".` : ''].filter(Boolean).join(' ') }
   if (!wish) return { say: [say, 'Say what mood the music should have, like "warm and slow".'].filter(Boolean).join(' ') }

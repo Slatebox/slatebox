@@ -211,6 +211,16 @@ test('Music & sounds: found by its name in the bar, on a phone too, with the spe
     assert.deepEqual(tab.errors, []); await context.close()
   }
 })
+test('from a menu: the menu goes, the bar\'s own sheet opens, and Escape comes back to the bar', { skip, timeout: 60000 }, async () => {
+  for (const width of [1440, 390]) {
+    const context = await browser.newContext({ viewport: { width, height: 860 } }), tab = await open(context, { query: '?menu' })
+    await tab.locator('[data-present-music-row]').click(); await tab.waitForSelector('[data-sound-sheet] [data-music-piece]')
+    assert.equal(await tab.locator('[data-menu]').count(), 0, 'nothing lies under the sheet'); assert.equal(await tab.getByRole('dialog', { name: 'Music & sounds' }).count(), 1)
+    assert.match(await tab.locator('[data-music-bank]').innerText(), /Press a name to use it\./); await tab.locator('[data-music-piece=low-tide] label').click(); await heard(tab); assert.doesNotMatch(await tab.locator('[data-music-bank]').innerText(), /Press a name to use it/)
+    await tab.keyboard.press('Escape'); await tab.waitForSelector('[data-sound-sheet]', { state: 'detached' }); assert.equal(await tab.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Music & sounds')
+    assert.deepEqual(tab.errors, []); await context.close()
+  }
+})
 test('sounds between steps: a switch of their own, without music where there never was any, and the same set when they come back', { skip, timeout: 60000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 } }), tab = await open(context), steps = tab.getByRole('switch', { name: 'Sounds between steps' }).or(tab.getByRole('checkbox', { name: 'Sounds between steps' }))
   await tab.click('[data-present-music]'); assert.equal(await steps.isChecked(), false)

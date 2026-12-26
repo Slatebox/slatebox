@@ -130,6 +130,15 @@ test('the music can be turned down and up: it costs nothing, and the slate keeps
   assert.equal((await store.set(SLATE, ANA, { on: true })).level, -2); assert.equal((await store.set(SLATE, ANA, { level: -9 })).level, -3)
   assert.equal((await store.make(SLATE, ANA, { wish: 'warm' })).level, -3, 'a new piece is as loud as the old one was')
 })
+test('two people change it in the same moment: both changes are kept', async () => {
+  const w = world(); await w.store.set(SLATE, ANA, { on: true, music: 'own' })
+  for (const [set, level] of [['paper', -2], ['wood', 1], ['water', 0], ['tape', 2]]) {
+    await Promise.all([w.store.set(SLATE, ANA, { effects: { set } }), w.store.set(SLATE, BEN, { level }), w.store.set(SLATE, ANA, { piece: 'low-tide' })])
+    const now = await w.store.read(SLATE, ANA); assert.deepEqual([now.effects.set, now.level, now.piece], [set, level, 'low-tide'])
+  }
+  const fresh = world(); await Promise.all([fresh.store.set(SLATE, ANA, { on: true, effects: { set: 'glass' } }), fresh.store.set(SLATE, BEN, { level: -1 })])
+  const now = await fresh.store.read(SLATE, ANA); assert.deepEqual([now.on, now.effects.set, now.level], [true, 'glass', -1], 'also as the first ones')
+})
 test('turned off while a piece is being made: the piece is there, and the slate stays silent', async () => {
   let done = null
   const { store } = world({ say: () => new Promise((give) => { done = () => give(answer(PIECE.wav)) }) })

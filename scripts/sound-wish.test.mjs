@@ -201,13 +201,13 @@ test('no mood said: the card asks for one, with ready ones to pick, and nothing 
   const card = await chat.say('different music please')
   assert.deepEqual(chat.actions(), ['presentations.getSound'], 'it only looks who may have music made')
   assert.match(card.words, /What mood.*Google.*counts like a generated picture/)
-  assert.deepEqual(card.buttons.map(({ id }) => id), ['vibe-warm', 'vibe-piano', 'vibe-sunrise', 'cancel'])
+  assert.deepEqual(card.buttons.map(({ id }) => id), ['vibe-warm', 'vibe-piano', 'vibe-sunrise', 'another', 'cancel'])
   assert.deepEqual(card.buttons[0].run, { actionId: 'presentations.setSound', input: { shareId: 'share1', vibe: 'warm' } })
 })
-test('"change the music" shows no moods to somebody who can not have music made: it says why, and offers our own', async () => {
+test('"change the music" gives somebody who can not have music made the next piece that is there', async () => {
   for (const text of ['change the music', 'different music please', 'new music']) {
     const chat = createConversation({ here: HERE, answers: { 'presentations.getSound': { ...SAID, canDescribe: false, why: 'Not for classrooms.' }, 'presentations.setSound': SAID } }), card = await chat.say(text)
-    assert.equal(card.words, 'Not for classrooms.', text); assert.deepEqual(card.buttons.map(({ id }) => id), ['own', 'cancel'], text)
+    assert.deepEqual(chat.calls.at(-1), { actionId: 'presentations.setSound', input: { shareId: 'share1', on: true, piece: 'another' } }, text); assert.equal(card.title, 'Presentation music'); assert.ok(card.words && !/classrooms|One moment/.test(card.words), card.words)
   }
 })
 test('"softer" reads the slate\'s sound first', async () => {

@@ -19,7 +19,8 @@ function rows() {
   return {
     all, async findOne(want) { return structuredClone(all.find((row) => is(row, want)) ?? null) },
     find: (want, { sort, limit = Infinity } = {}) => ({ toArray: async () => { const got = all.filter((row) => is(row, want)); if (sort) { const [[key, way]] = Object.entries(sort); got.sort((a, b) => way * (a[key] - b[key])) } return structuredClone(got.slice(0, limit)) } }),
-    async updateOne(want, how, { upsert = false } = {}) { let row = all.find((one) => is(one, want)); if (!row && upsert) all.push(row = { _id: want._id }); if (row) change(row, how) },
+    async updateOne(want, how, { upsert = false } = {}) { let row = all.find((one) => is(one, want)); if (!row && upsert) all.push(row = { _id: want._id, ...structuredClone(how.$setOnInsert ?? {}) }); if (row) change(row, how) },
+    async findOneAndUpdate(want, how) { const row = all.find((one) => is(one, want)); if (!row) return null; change(row, how); return structuredClone(row) },
     async updateMany(want, how) { for (const row of all.filter((one) => is(one, want))) change(row, how) },
     async deleteMany(want) { for (let i = all.length - 1; i >= 0; i -= 1) if (is(all[i], want)) all.splice(i, 1) },
   }

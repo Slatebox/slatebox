@@ -63,6 +63,8 @@ const WHY = {
 export const nameOf = (wish) => { const without = /(?:^|, )(without .{1,28})$/.exec(wish)?.[1]; if (without && wish.length > without.length + 2) return `${nameOf(wish.slice(0, -without.length - 2))}, ${without}`; const [first] = wish.split(/\s*[,.;:]\s*/), short = first.length >= 6 ? first : wish; return short.length > 32 ? short.slice(0, 32).replace(/\s+\S*$/, '') : short }
 const FAILED = `The music could not be made just now. ${KEPT}`
 const day = (at) => at.toISOString().slice(0, 10)
+/** A slate's sound before anybody chose any. */
+const UNTOUCHED = () => ({ on: false, music: 'own', level: 0, effects: cleanSoundSet(null), made: null, rev: 0 })
 const bytesOf = (data) => new Uint8Array(data?._bsontype === 'Binary' ? data.buffer : data)
 
 export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () => new Date(), provider = () => null, factsOf, meter = null, fetch = globalThis.fetch, rest = () => new Promise((done) => { setImmediate(done) }), limits = PER_DAY, log = null }) {
@@ -130,7 +132,11 @@ export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () 
     return { music: one.by === 'ours' ? 'own' : 'bank', piece, aim, had: [...had, { piece, set }].slice(-HAD), ...(free ? { effects: cleanSoundSet(set) } : {}) }
   }
 
-  async function set(slate, user, { on, music, piece, about, level, effects }) {
+  /** Two people can change it in the same moment. Each change is worked out from what the slate has and kept only while it still has that; otherwise again, from what it has now. */
+  async function set(slate, user, asked) {
+    for (let tries = 1; ; tries += 1) if (await change(slate, user, asked, tries === 8)) return read(slate, user)
+  }
+  async function change(slate, user, { on, music, piece, about, level, effects }, last) {
     const row = await rowOf(slate), was = cleanSlateSound(row), chosen = effects ? cleanSoundSet(effects) : null
     // "from the bank" and no more: the one this slate had from there, or the one that fits
     const asked = piece ?? (about ? 'fits' : music === 'bank' ? (was.music === 'bank' ? null : was.piece && !OURS.some(({ id }) => id === was.piece) ? was.piece : 'fits') : null)
@@ -141,8 +147,8 @@ export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () 
       ...(bank ? { music: bank.music, piece: bank.piece } : music === 'own' ? { piece: null } : {}), ...(chosen ? { effects: chosen } : bank?.effects ? { effects: bank.effects } : {}),
     })
     if (music === 'made' && next.music !== 'made') refuse(409, 'no_music', 'No music was made for this slate yet. Describe what you would like.')
-    await sounds.updateOne({ _id: slate._id }, { $set: { on: next.on, music: next.music, piece: next.piece ?? null, ...(bank ? { had: bank.had, aim: bank.aim } : {}), ...(chosen ? { setBy: 'person' } : bank?.effects ? { setBy: 'pick' } : {}), level: next.level, effects: next.effects, made: next.made, updatedAt: now(), updatedBy: user?._id ?? null }, $inc: { rev: 1, ...(on === false ? { offs: 1 } : {}) } }, { upsert: true })
-    return read(slate, user)
+    if (!row) await sounds.updateOne({ _id: slate._id }, { $setOnInsert: UNTOUCHED() }, { upsert: true })
+    return sounds.findOneAndUpdate({ _id: slate._id, ...(last ? {} : { rev: row ? row.rev ?? null : 0 }) }, { $set: { on: next.on, music: next.music, piece: next.piece ?? null, ...(bank ? { had: bank.had, aim: bank.aim } : {}), ...(chosen ? { setBy: 'person' } : bank?.effects ? { setBy: 'pick' } : {}), level: next.level, effects: next.effects, made: next.made, updatedAt: now(), updatedBy: user?._id ?? null }, $inc: { rev: 1, ...(on === false ? { offs: 1 } : {}) } }, { returnDocument: 'after' })
   }
 
   // ── to choose from ──
@@ -301,7 +307,7 @@ export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () 
     if (!wish) refuse(400, 'music_words', say ? `${say} ${MUSIC_ASK}` : MUSIC_ASK)
     if (check) refuse(400, 'music_check', `${say} ${NOTHING_MADE} Send "${wish}" to have that made.`)
     const at = now(), id = newId(), lock = { id, until: new Date(at.getTime() + MUSIC_WAIT_MS + 60_000) }
-    await sounds.updateOne({ _id: slate._id }, { $setOnInsert: { on: false, music: 'own', level: 0, effects: cleanSoundSet(null), made: null, rev: 0 } }, { upsert: true })
+    await sounds.updateOne({ _id: slate._id }, { $setOnInsert: UNTOUCHED() }, { upsert: true })
     const locked = await sounds.findOneAndUpdate({ _id: slate._id, $or: [{ making: null }, { making: { $exists: false } }, { 'making.until': { $lt: at } }] }, { $set: { making: lock } }, { returnDocument: 'after' })
     if (!locked) refuse(409, 'music_making', 'Music is being made for this slate already. It takes about a minute.')
     const mine = `${user._id}:${day(at)}`, everyone = `all:${day(at)}`

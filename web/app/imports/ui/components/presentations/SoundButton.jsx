@@ -50,22 +50,22 @@ const stateOf = ({ on, music, made, name }) => (!on ? 'Off' : music === 'none' ?
 
 /**
  * Music & sounds: the one place where a slate's music and the sounds between its steps are chosen. `row`: a line of a menu, with
- * what the slate has now at its end. Otherwise a button of the presenter's bar, which says its name where there is room: from
+ * what the slate has now at its end; it leaves the menu (`onLeave`) and opens the bar's, so that nothing lies under the sheet. Otherwise a button of the presenter's bar, which says its name where there is room: from
  * `wide` on, and on a phone as long as the speaker is not beside it.
  */
-export function SoundOptions({ talk, color, disabled = false, row = false, wide = 'md' }) {
+export function SoundOptions({ talk, color, disabled = false, row = false, onLeave = null, wide = 'md' }) {
   const [anchor, setAnchor] = useState(null)
   // the sheet grows once it is there, and when it has more to say: its place is worked out again, so that it never runs off the screen
   const place = useRef(null), watch = useRef(null), button = useRef(null), { sound, wanted, making } = talk
-  // words from elsewhere (the refine box) open it, where it is in sight
-  useEffect(() => { if (wanted && button.current?.getClientRects().length) setAnchor(button.current) }, [wanted])
+  // a menu, or words from elsewhere (the refine box), open it, where it is in sight. The focus goes to the button first, so that closing the sheet comes back to it
+  useEffect(() => { if (wanted && !row && button.current?.getClientRects().length) { button.current.focus({ preventScroll: true }); setAnchor(button.current) } }, [wanted])
   const grows = useCallback((node) => {
     watch.current?.disconnect()
     if (!node || typeof ResizeObserver === 'undefined') return
     watch.current = new ResizeObserver(() => place.current?.updatePosition()); watch.current.observe(node)
   }, [])
   const close = () => { talk.tryOut(null); talk.suggest(null); setAnchor(null) }
-  const opens = { ref: button, 'aria-busy': making || undefined, 'aria-haspopup': 'dialog', 'aria-expanded': Boolean(anchor), disabled, onClick: (event) => setAnchor(event.currentTarget) }
+  const opens = { ref: button, 'aria-busy': making || undefined, 'aria-haspopup': 'dialog', 'aria-expanded': Boolean(anchor), disabled, onClick: (event) => { if (row) { onLeave?.(); talk.open() } else setAnchor(event.currentTarget) } }
   const icon = making ? <CircularProgress size={18} color="inherit" /> : <MusicNoteIcon sx={{ fontSize: 20 }} />
   return (
     <>
@@ -85,7 +85,7 @@ export function SoundOptions({ talk, color, disabled = false, row = false, wide 
           </span>
         </Tooltip>
       )}
-      <Popover
+      {!row && <Popover
         action={place} open={Boolean(anchor)} marginThreshold={12} anchorEl={anchor} onClose={close}
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }} transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         slotProps={{ paper: { role: 'dialog', 'aria-label': NAME, sx: { bgcolor: '#121218', color: '#fff', borderRadius: '18px', p: 2, boxSizing: 'border-box', width: 'min(520px, calc(100vw - 24px))', maxWidth: 'none', maxHeight: 'min(720px, calc(100dvh - 96px))', overflowY: 'auto' } } }}
@@ -95,7 +95,7 @@ export function SoundOptions({ talk, color, disabled = false, row = false, wide 
           <SoundSheet talk={talk} onClose={close} />
         </Suspense>
         </Box>
-      </Popover>
+      </Popover>}
     </>
   )
 }

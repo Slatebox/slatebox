@@ -20,7 +20,7 @@
 
 import { STYLE_NAMES, styleSentence } from '../presentation-style-words.mjs'
 import { plainWords } from './share-present.mjs'
-import { MAKING_MUSIC, MUSIC_COUNTS, soundAsk } from '../slate-sound.mjs'
+import { MAKING_MUSIC, MUSIC_COUNTS, plainlyOther, soundAsk } from '../slate-sound.mjs'
 import { readWish, VIBES } from '../music-wish.mjs'
 
 const MUSIC_ASK = 'What mood should the music have? Say it in a few words, or pick one.'
@@ -382,7 +382,7 @@ export function settle(card, actionId, result, session = createCardSession()) {
       if (!wish) {
         return {
           ...card, error: null, autoRun: null, words: `${say ? `${say} ` : ''}${MUSIC_ASK} ${MUSIC_GOES}`,
-          buttons: [...VIBES.slice(0, 3).map(({ id, name }, k) => ({ id: `vibe-${id}`, label: name, primary: !k, run: { actionId: 'presentations.setSound', input: { shareId, vibe: id } } })), no],
+          buttons: [...VIBES.slice(0, 3).map(({ id, name }, k) => ({ id: `vibe-${id}`, label: name, primary: !k, run: { actionId: 'presentations.setSound', input: { shareId, vibe: id } } })), { id: 'another', label: 'Another free one', run: { actionId: 'presentations.setSound', input: { shareId, on: true, piece: 'another' } } }, no],
         }
       }
       return {
@@ -533,6 +533,8 @@ async function act(card, button, { run, client, values, session }) {
     if (button.run.actionId === 'presentations.setLift') return settle(base, 'presentations.setLift', await liftDeck(base, input, run), session)
     if (button.run.actionId === 'presentations.setSound') return settle(base, 'presentations.setSound', await setSound(base, input, run), session)
     const result = await run(button.run.actionId, input)
+    // "change the music", and no more, where none can be made: the next one that is there
+    if (button.run.actionId === 'presentations.getSound' && !result.canDescribe && plainlyOther(base.data.music)) return settle(base, 'presentations.setSound', await run('presentations.setSound', { shareId: input.shareId, on: true, piece: 'another' }), session)
     return settle(base, button.run.actionId, result, session)
   } catch (error) {
     return { ...base, error: errorWords(error) }

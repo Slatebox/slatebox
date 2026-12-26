@@ -26,7 +26,7 @@ export default function SoundSheet({ talk, onClose = null }) {
   const between = sound.on && sound.effects.set !== 'none', last = useRef('slatebox'), alone = !sound.on && sound.music === 'own' && !sound.piece ? { music: 'none' } : {}
   if (sound.effects.set !== 'none') last.current = sound.effects.set
   const plays = !sound.on || sound.music === 'none' ? '' : [`Now: ${sound.music === 'made' ? sound.made.name : sound.name ?? OWN_MUSIC}`, sound.music === 'made' ? '' : sound.by].filter(Boolean).join('. ')
-  useEffect(() => { if (wanted) { setWords(wanted.words); setBegun(true) } }, [wanted])
+  useEffect(() => { if (wanted?.words) { setWords(wanted.words); setBegun(true) } }, [wanted])
   // what it would be, before it is made: both lists, or what has to be asked first. Words that were not understood go no further than here
   const read = words.trim() ? readWish(words) : null, wish = read?.wish ?? ''
   const describe = (event) => { event.preventDefault(); if (wish && !waits) void talk.describe({ describe: read.check ? wish : words.trim() }).then((got) => { if (got) setWords('') }) }
