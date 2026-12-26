@@ -117,6 +117,8 @@ import { mountPublicCourseRoutes, publicCatalog } from '../learn/public-catalog-
 import { slateTrail } from '../methods/slate-trail'
 import { rooms, roomFeeds, roomAsks } from '../rooms/meteor'
 import '../solids/meteor'
+import '../sound/flag'
+import { slateSound } from '../sound/meteor'
 import { solidRunner } from '../solids/runner'
 import { walkthroughs } from '../walkthroughs/meteor'
 import { createComponentReader } from '../apart/components.mjs'
@@ -235,6 +237,15 @@ export const deps = {
     async shownToReaders(row) {
       const forget = forgetHiddenOf(await hidingSlate(row.slateShareId), row)
       return forget ? { ...(await decksAsHiddenNow([row]))[0], leftOutNotes: [...forget.hidden].map(String) } : row
+    },
+    // presentations.getSound, setSound and soundPart: the address of the slate a piece of music was made for. It opens nothing: the action
+    // then loads that slate by the caller's own right
+    shareIdOfSlate: async (id) => (typeof id === 'string' && id ? (await Slates.findOneAsync({ _id: id }, { fields: { shareId: 1 } }))?.shareId ?? null : null),
+    // presentations.getSound and soundPart: the slate whose published presentation plays, for whoever has that open
+    async publishedTalkSlate(shareId) {
+      if (typeof shareId !== 'string' || !shareId) return null
+      const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
+      return slate && await publishedDeckOf(slate) ? slate : null
     },
     deckAuthorMayKeep,
     // presentations.get and presentations.setStyle: the caller's latest deck of a slate.
@@ -535,6 +546,8 @@ deps.roomFeeds = roomFeeds
 deps.roomAsks = roomAsks
 // walkthroughs.* (server/walkthroughs): recorded walkthroughs of a slate's presentation
 deps.walkthroughs = walkthroughs
+// presentations.getSound, setSound, soundPart (server/sound): the music and transition sounds of a slate's presentation
+deps.slateSound = slateSound
 
 export const limiter = createRateLimiter({ collection: RateWindows.rawCollection(), placeOf: (bucket) => addressHash('reads', bucket) })
 // Longer allowances per person (an hour, a day: Import from Miro), in the same collection.

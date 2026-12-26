@@ -232,6 +232,9 @@ test('every other place with the sentence is one where Stripe has said no', () =
     'web/app/imports/ui/components/billing/pay/pay-funnel.mjs': 1,
     // a card error from Stripe
     'web/app/server/pro-manage.mjs': 1,
+    // no card is asked here: a piece of music comes off the balance only once it is on the slate, and whatever fails before
+    // that charges nothing (server/sound/meter.mjs, held by sound-server.test.mjs)
+    'web/app/server/sound/core.mjs': 2,
   }
   const said = {}
   const root = new URL('../', import.meta.url)

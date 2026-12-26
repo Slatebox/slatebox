@@ -87,6 +87,10 @@ import { LiftButton, LiftOptions, liftState } from './presentations/LiftButton'
 import { drawsSolids, flatWords } from './presentations/liftLoader.mjs'
 import { liftAsk } from '../../api/common/lift-ask.mjs'
 import { keepIn3D, keyed, liftScenes, liftedSteps, stepFields, withLifts, withScenes } from '../../api/common/presentation-lift.mjs'
+import { SoundButton, SoundOptions } from './presentations/SoundButton'
+import useTalkSound from './presentations/useTalkSound'
+import { useParams } from '../router'
+import { pageProjectKey } from '../../api/client/pageProjectKey'
 
 // How long Publish waits for a change of the slate that is still being saved.
 const SAVE_WAIT_MS = 3000
@@ -171,6 +175,9 @@ function getDominantColor(image) {
  */
 export default function PresentSlate({ slate, canAuthor = false, workshop = null, live = null }) {
   const authoring = canAuthor && !live
+  const { id: address } = useParams()
+  // Music and transition sounds (docs/presentation-sound.md): off until somebody who may edit turns them on for the slate
+  const { hooks: soundHooks, talk: talkSound, step: soundStep } = useTalkSound({ shareId: slate?.shareId, address, projectKey: pageProjectKey(), canEdit: authoring })
   // Presenting to everyone is led by someone who may edit the slate: their presentation is
   // planned with the AI too, before the session starts (a session already led is resumed as is).
   const livePlanning = Boolean(live && !live.resume)
@@ -728,6 +735,17 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     // "make it 3D" alone changes how it is shown, not what it says: no agent is asked
     const asked = customPrompt && solidsHere() ? liftAsk(customPrompt) : null
     if (asked && customPrompt.trim().split(/\s+/).length <= 9 && !/[.;\n]\s*\S/.test(customPrompt)) { await handleLiftAsk(asked); return }
+    // and "make the music warmer", "wooden transition sounds" change how it sounds
+    if (customPrompt && talkSound && customPrompt.trim().split(/\s+/).length <= 40) {
+      const { refineSound } = await import('../../api/common/slate-sound.mjs')
+      const heard = refineSound(customPrompt, talkSound.sound)
+      if (heard?.change) {
+        const got = await talkSound.change(heard.change)
+        sayLift(got ? [got.say, got.words].filter(Boolean).join(' ') : 'The sound could not be changed. It is as it was.')
+        return
+      }
+      if (heard) { if (heard.field) talkSound.suggest(heard.field); sayLift(heard.say); return }
+    }
     let refinementMessage = customPrompt
     if (addMore) {
       refinementMessage = `Please recreate the viewpoints for this presentation with ${
@@ -1955,6 +1973,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       <LiftButton state={liftDark ? { ...lifts, on: false, here: false } : liftsNow} busy={lifts.here && !liftDark && !liftStuck && !liftSays.up && !liftSays.failed} disabled={planning} color={barColor} onAsk={handleLiftAsk} />
     </Box>
   )
+  const soundButton = talkSound && (
+    <Box sx={{ display: { xs: authoring ? 'none' : 'contents', sm: 'contents' } }}>
+      <SoundButton talk={talkSound} color={barColor} />
+    </Box>
+  )
   const deckTools = (
     <>
             <Tooltip title="Presentation Settings">
@@ -2134,6 +2157,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         isEditable
         onViewChange={(step) => {
           live?.onViewChange?.(step)
+          soundStep(step, curPresentation?.viewpoints?.length ?? 0)
           // learn mode (LearnBar.jsx) counts an overview's last slide
           window.dispatchEvent(new CustomEvent('slatebox:present-view', { detail: { shareId: slate.shareId, index: step, count: curPresentation?.viewpoints?.length ?? 0 } }))
         }}
@@ -2149,6 +2173,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           if (failed && authoring && (liftAsked.current || liftSays.up)) sayFlat(failed)
           if (failed) setLiftDark(failed)
         }}
+        sound={soundHooks}
         showFooter={showFooter}
         baseUrl={baseUrl}
         renderCustomControls={authoring ? () => (
@@ -2158,6 +2183,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               {refineButton}
               {styleButton}
               {liftButton}
+              {soundButton}
               {notesButton}
               <Tooltip title="Publish, share, versions and settings" disableTouchListener disableFocusListener>
                 <IconButton
@@ -2180,7 +2206,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             {deckTools}
           </>
           )
-        ) : (livePlanning || readyPlan) ? () => planStatus : undefined}
+        ) : (livePlanning || readyPlan) ? () => <>{planStatus}{liveDeck && soundButton}</> : liveDeck && talkSound?.sound.on ? () => soundButton : undefined}
       />
       {authoring && notesOpen && (
         <SpeakerNotes
@@ -2379,6 +2405,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         </Box>
         {photosSaid && <Typography variant="caption" component="p" data-photos-not-shown="" sx={{ opacity: 0.85, mt: 1, mx: 0.5, lineHeight: 1.35 }}>{photosSaid}</Typography>}
         {lifting && <LiftOptions state={liftsNow} disabled={planning} onAsk={handleLiftAsk} />}
+        {talkSound && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1, pt: 1, mx: 0.5, borderTop: '1px solid rgba(255,255,255,.16)' }}>
+            <SoundOptions talk={talkSound} color="common.white" words />
+          </Box>
+        )}
       </Popover>
 
       <StyleSheet

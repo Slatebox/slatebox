@@ -166,5 +166,7 @@ test('a try keeps its name while its words stay the same, and goes beside the li
   const name = tryNames(() => `t${n += 1}`)
   assert.deepEqual([name('a'), name('a'), name('b'), name('b')], ['t1', 't1', 't2', 't2'])
   assert.deepEqual(commentOptions('comments.start', 'k', 't1'), [{ projectKey: 'k', idempotencyKey: 't1' }])
+  // how a presentation sounds is asked by the same link; nothing else is
+  assert.deepEqual(['presentations.setSound', 'presentations.getSound', 'presentations.setLift', 'slates.updateSettings'].map((id) => commentOptions(id, 'k').length), [1, 1, 0, 0])
   assert.deepEqual([commentOptions('comments.add', null), commentOptions('comments.add', 'k'), commentOptions('comments.start', null, 't')], [[], [{ projectKey: 'k' }], [{ idempotencyKey: 't' }]])
 })

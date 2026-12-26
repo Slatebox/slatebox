@@ -1,10 +1,12 @@
 // The comment drawer posts, resolves and removes through the registry's comments.* actions
 // (server/actions/comments.mjs), the same rules the API, MCP and exec follow. A refusal is shown
 // to the person in the page's message bar, never swallowed.
-// The project link's key the page was opened with goes beside the input, never in it (server/actions/ddp.mjs).
+// The project link's key the page was opened with goes beside the input, never in it (server/actions/ddp.mjs). How a
+// presentation sounds takes it too (server/actions/sound.mjs).
 // idempotencyKey: the name of one try, so a comment sent twice is posted once (comments.start).
+const BY_LINK = /^(?:comments\.|presentations\.(?:getSound|setSound)$)/
 export function commentOptions(actionId, projectKey, idempotencyKey = null) {
-  const byLink = projectKey && String(actionId).startsWith('comments.')
+  const byLink = projectKey && BY_LINK.test(String(actionId))
   return byLink || idempotencyKey ? [{ ...(byLink && { projectKey }), ...(idempotencyKey && { idempotencyKey }) }] : []
 }
 

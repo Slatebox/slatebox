@@ -27,6 +27,8 @@ import { pageDeck } from './presentations/designPlay.mjs'
 import { stepOf } from './presentations/presentationSteps.mjs'
 import { PHONE_QUERY, phoneAskShown } from './presentations/presenterBar.mjs'
 import { PlayLoading } from './SlateLoading'
+import { SoundButton } from './presentations/SoundButton'
+import useTalkSound from './presentations/useTalkSound'
 import { PLAY_BG, PLAY_INK } from './library/playLoading.mjs'
 import { plainBackground } from '../../api/common/svg-values.mjs'
 import { solidsHere } from '../../api/common/solids/flag.mjs'
@@ -48,6 +50,8 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
   // mode, as the slate's own canvas does (canvasTheme.mjs). A styled deck keeps its style's backdrop
   // and ink in both modes: no theming.
   const [published, setPublished] = useState(null)
+  // the slate's own sound (docs/presentation-sound.md), lit and silent until this viewer turns it on; a library item has none
+  const { hooks: soundHooks, talk: talkSound, step: soundStep } = useTalkSound({ shareId: load === publishedDeck ? slateShareId : null })
   // the stage has drawn its first step (BasePresent onReady): until then the Slatebox mark waits on the player's ground
   const [drawn, setDrawn] = useState(false)
   // the stage could not start (LiveStage's alert says so): the mark gives way to it, never covers it
@@ -334,6 +338,9 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         ending={atLast && solidsHere() ? ending({ replay: () => refMethods.current?.handleRestart?.() }) : null}
         onReady={() => setDrawn(true)}
         onFailed={() => setStageFailed(true)}
+        sound={soundHooks}
+        onViewChange={(step) => soundStep(step, curPresentation?.viewpoints?.length ?? 0)}
+        renderViewerControls={published?.styled && talkSound?.sound.on ? () => <SoundButton talk={talkSound} color={curPresentation.presentationControlsColorKey || 'common.white'} /> : undefined}
       />
     </>
   )

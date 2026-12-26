@@ -104,6 +104,10 @@ const BasePresent = forwardRef(
       onFailed,
       // told when a step rises into 3D, comes back, or cannot ({ index, up, failed?, late? }: livePresenter.mjs)
       onLift,
+      // the slate's sound, joined to a live deck's camera (useTalkSound.js hooks)
+      sound = null,
+      // a control of the viewer's own in the published player's bar, which stays the roomy one (the sound button)
+      renderViewerControls = null,
     },
     ref
   ) => {
@@ -1068,6 +1072,7 @@ const BasePresent = forwardRef(
                 )}
 
                 {renderCustomControls?.()}
+                {renderViewerControls?.()}
 
                 {/* Progress indicator: only when there are steps to take ("0 / 0" reads as broken). */}
                 {total > 0 && (
@@ -1154,6 +1159,7 @@ const BasePresent = forwardRef(
               words={captioned ? wordsDown : null}
               onTap={() => { if (showControls) handleNavigate('next') }}
               onLift={onLift}
+              sound={sound}
             />
           ) : drawingLeftOut ? (
             <Box role="status" sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 3, textAlign: 'center' }}>

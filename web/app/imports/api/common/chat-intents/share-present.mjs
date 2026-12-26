@@ -16,13 +16,14 @@
 //   mcpTool           the typed tool an outside agent uses for the same thing (or the link handoff tool that
 //                     brings the person to the click)
 //   reader            after a pattern matches, decides: (text) → what the words ask for, or null (params.ask)
-//   needs             'solids': only where 3D is on here; 'rooms': only where Join by phone is on here; 'live': only where Slatebox Live runs here
+//   needs             'solids': only where 3D is on here; 'sound': only where a presentation can have sound; 'rooms': only where Join by phone is on here; 'live': only where Slatebox Live runs here
 //   read(words, text) the details the words carry (an email address and a role, the question for the room)
 //
 // Nothing here calls anything: a match is only words → { intent, row, params }. Pure.
 
 import { liftAsk } from '../lift-ask.mjs'
 import { NEW_PRESENTATION, styleAsked } from '../presentation-style-words.mjs'
+import { soundAsk } from '../slate-sound.mjs'
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}/
 // "draw a sharing diagram", "map our presentation flow": a drawing about sharing, not a share
@@ -179,6 +180,16 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
     needs: 'solids',
   },
   {
+    // Music and transition sounds (docs/presentation-sound.md). The words about the mood go through readWish on the server too.
+    intent: 'present.sound',
+    patterns: [/\S/], // any words: the reader decides
+    reader: (text, { afterSound }) => soundAsk(text, null, { after: afterSound }),
+    actionId: 'presentations.setSound',
+    card: 'present',
+    mcpTool: 'set_presentation_sound',
+    needs: 'sound',
+  },
+  {
     intent: 'present.create',
     // (an order to make a new one, which starts it at once — see NEW_PRESENTATION: never a change to the one there is, a
     // thing of one, a place or a time, and never "the/my/this …", a question or a "don't …")
@@ -316,7 +327,7 @@ const ORDERED = [...SHARE_PRESENT_ROWS].sort((a, b) => Boolean(b.reader) - Boole
 
 /**
  * The share/present row these words ask for, or null (the message goes on to the next route, the drawing last).
- * here: { rooms, live, places, solids } — what this server and page have on; a row that needs one that is off is not
+ * here: { rooms, live, places, solids, sound, afterSound } — what this server and page have on; a row that needs one that is off is not
  * matched, so the words go on as before.
  * → { intent, row, params } | null
  */
@@ -340,12 +351,13 @@ export function matchSharePresent(text, here = {}) {
   if (DRAWING.test(words) && !CALL_NOTES.test(words)) return null
   for (const row of ORDERED) {
     if (row.needs === 'solids' && !here.solids) continue
+    if (row.needs === 'sound' && !here.sound) continue
     if (row.needs === 'rooms' && !here.rooms) continue
     if (row.needs === 'live' && !here.live) continue
     if (row.needs === 'places' && here.places === false) continue
     if (!row.patterns.some((re) => re.test(words))) continue
     if (row.reader) {
-      const ask = row.reader(words)
+      const ask = row.reader(words, { afterSound: here.afterSound === true })
       if (ask) return { intent: row.intent, row, params: { ask, text: String(text).replace(/\s+/g, ' ').trim() } }
       continue
     }

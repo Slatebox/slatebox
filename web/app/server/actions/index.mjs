@@ -116,6 +116,8 @@ import brandActions from './brand.mjs'
 import pendingCardActions from './pending-cards.mjs'
 import ideaActions from './ideas.mjs'
 import walkthroughActions from './walkthroughs.mjs'
+import soundActions from './sound.mjs'
+import { soundHere } from '../../imports/api/common/talk-sound-flag.mjs'
 import learnActions from './learn.mjs'
 import learnCourseActions from './learn-courses.mjs'
 import learnEnrollActions from './learn-enroll.mjs'
@@ -346,6 +348,8 @@ export const microsoftImportGate = (on) => {
 // settings.solids.on (imports/api/common/solids/flag.mjs), read once, as the registry is built. Off, a plan that sets
 // either is refused with solids_off (slate-operations.mjs), and solids.check, solids.picture and solids.export are not in
 // the registry at all, so no contract, client or description says a word of them. Nor do the two prompts of 3D.
+// sound: whether a presentation can have music and transition sounds (SLATEBOX_PRESENTATION_SOUND or settings.presentationSound.on), the
+// same way: off, presentations.getSound, setSound and soundPart are not in the registry.
 const withoutSolidPrompts = (action) => {
   const names = Object.entries(action.input?.properties ?? {}).filter(([, { enum: list } = {}]) => list?.some((id) => SOLID_PROMPT_IDS.includes(id)))
   if (!names.length) return action
@@ -361,7 +365,7 @@ export const photoLinksGate = (on) => {
 }
 // design: whether what is part of the design studio runs here (studio-gate.mjs), the same way; by default SLATEBOX_DESIGN or
 // settings.design.on.
-export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, solids = solidsHere(), design, photoLinks, ...options } = {}) => {
+export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, solids = solidsHere(), design, photoLinks, sound = soundHere(), ...options } = {}) => {
   const gates = [infographicsGate(infographics), roomsGate(rooms), microsoftImportGate(microsoftImport), studioGate(design), photoLinksGate(photoLinks)]
-  return createRegistry({ actions: [...(solids ? [...actions, ...solidActions, presentationsLift] : actions.map(withoutSolidPrompts)), ...extraActions], components: slateComponentsFor({ solids, design: typeof design === 'function' ? design() : design ?? designHere() }), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action, call) => gates.reduce((off, gate) => off || gate(action, call), null), ...options })
+  return createRegistry({ actions: [...(solids ? [...actions, ...solidActions, presentationsLift] : actions.map(withoutSolidPrompts)), ...(sound ? soundActions : []), ...extraActions], components: slateComponentsFor({ solids, design: typeof design === 'function' ? design() : design ?? designHere() }), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action, call) => gates.reduce((off, gate) => off || gate(action, call), null), ...options })
 }

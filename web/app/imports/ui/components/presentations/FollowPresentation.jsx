@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import { useAtom } from 'jotai'
 import { Meteor } from 'meteor/meteor'
@@ -15,6 +16,9 @@ import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { isBakedDeck, playableDeck } from './presentationBake.mjs'
 import { boardStyleOf, isTrivialLayout } from './presentationPlan.mjs'
 import MadeWithSlatebox from '../MadeWithSlatebox'
+import { SoundButton } from './SoundButton'
+import useTalkSound from './useTalkSound'
+import { pageProjectKey } from '../../../api/client/pageProjectKey'
 import { showMadeWith } from '../../../api/common/made-with.mjs'
 
 /** A followed talk without a style, on the live canvas: 3D is on (liveDeckLook). */
@@ -23,9 +27,13 @@ const plainStage = (deck) => Boolean(deck.stage && !deck.direction?.steps && !is
 /**
  * Following a live presentation: the presenter's sequence (`deck`), played over this person's own
  * drawing of the same slate, at the viewpoint the presenter is on (`step`; -1 is the whole slate).
- * The follower does not steer: no controls, keys or swipes.
+ * The follower does not steer: no controls, keys or swipes. What they do have is the slate's sound, where its owner turned
+ * it on: silent and lit until they press it, for them alone. `sound`: the address this page has the slate by; without it (a recorded
+ * walkthrough, which has a voice) there is none.
  */
-export default function FollowPresentation({ slate, deck, step, workshop }) {
+export default function FollowPresentation({ slate, deck, step, workshop, sound = null }) {
+  const { hooks, talk, step: soundStep } = useTalkSound({ shareId: sound && slate?.shareId, address: sound, projectKey: pageProjectKey() })
+  const [styledStage, setStyledStage] = useState(false)
   const containerRef = useRef(null)
   const [presentation, setPresentation] = useAtom(currentPresentation)
   const stageJSON = useCleanStage(presentation.slateJSON, slate)
@@ -61,6 +69,7 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
         const viewpoints = plainStage(deck) ? said.viewpoints.map((point) => ({ ...point, camera: { ...point.camera, fitFrame: true } })) : said.viewpoints
         try { styled = playableDeck({ deck: deck.deck, viewpoints, slateJSON: copy }) } catch { styled = null }
       }
+      setStyledStage(Boolean(styled && copy))
       setPresentation(previous => ({
         ...previous,
         isAnalyzing: false, isPlaying: false, currentView: -1,
@@ -84,9 +93,12 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
   // A board answered during the talk shows the note it kept back until then, as on the presenter's stage.
   useEffect(() => stageFollowsHidden(slate, setPresentation), [slate])
 
+  useEffect(() => { soundStep(step, deck.viewpoints.length) }, [step, deck, soundStep])
+
   if (failed) return <Typography role="alert" sx={{ p: 3 }}>This slate could not be drawn for the presentation. Leave and follow again.</Typography>
   return <>
-    <BasePresent containerRef={containerRef} stageJSON={stageJSON} viewIndex={step} captions={plainStage(deck)} showControls={false} isEditable />
+    <BasePresent containerRef={containerRef} stageJSON={stageJSON} viewIndex={step} captions={plainStage(deck)} showControls={false} isEditable sound={hooks} />
+    {styledStage && talk?.sound.on && <Box data-follow-sound sx={{ position: 'absolute', left: { xs: 8, sm: 12 }, bottom: { xs: 8, sm: 12 }, zIndex: 12, borderRadius: '50%', bgcolor: 'rgba(0,0,0,.42)', color: '#fff' }}><SoundButton talk={talk} /></Box>}
     <MadeWithSlatebox surface="follow" show={madeWith} placement="bottom-right" tone="dark" zIndex={11} />
   </>
 }

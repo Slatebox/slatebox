@@ -13,7 +13,7 @@ import TextField from '@mui/material/TextField'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
-import { createCardSession, openCard, pendingInviteCard, press, ROLE_LABELS, ROOM_ASK_KINDS, runOpening } from '../../../api/common/chat-intents/share-present-cards.mjs'
+import { createCardSession, openCard, pendingInviteCard, press, ROLE_LABELS, ROOM_ASK_KINDS, runOpening, waitWords } from '../../../api/common/chat-intents/share-present-cards.mjs'
 import { qrSvg } from '../../../api/common/qr-svg.mjs'
 import { reportLive } from '../../../api/client/live-growth'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
@@ -68,12 +68,13 @@ function Coaching({ items, busy, onPress }) {
 }
 
 /** One card: its title, words, fields for its kind, and its buttons. */
-export function ChatActionCardView({ card, values, setValues, busy, onPress, slots = {} }) {
+export function ChatActionCardView({ card, values, setValues, busy, waits = '', onPress, slots = {} }) {
   const kind = card.kind
   const set = (patch) => setValues({ ...values, ...patch })
   return <Paper variant="outlined" sx={CARD_SX} data-chat-card={kind} data-chat-card-intent={card.intent} data-chat-card-done={card.done ? '' : undefined}>
     <Typography variant="subtitle2" component="h3">{card.title}</Typography>
-    {card.words && <Typography variant="body2" color={card.confirming ? 'text.primary' : 'text.secondary'} sx={{ wordBreak: 'break-word' }}>{card.words}</Typography>}
+    {card.words && !waits && <Typography variant="body2" color={card.confirming ? 'text.primary' : 'text.secondary'} sx={{ wordBreak: 'break-word' }}>{card.words}</Typography>}
+    {waits && <Typography variant="body2" color="text.secondary" role="status" data-chat-card-waits="">{waits}</Typography>}
     {!card.done && !card.confirming && kind === 'share' && card.fields?.email !== undefined && <TextField size="small" label="Email" value={values.email ?? ''}
       onChange={(e) => set({ email: e.target.value })} disabled={busy} inputProps={{ 'data-chat-card-email': '' }} />}
     {!card.done && !card.confirming && kind === 'share' && card.fields?.role && !card.data?.link && <RolePicker value={values.role} onChange={(role) => set({ role })} disabled={busy} />}
@@ -95,7 +96,7 @@ export function ChatActionCardView({ card, values, setValues, busy, onPress, slo
       {values.kind === 'poll' && <Typography variant="caption" color="text.secondary">Choices: {(values.options || []).join(', ')}</Typography>}
     </>}
     {kind === 'place' && !card.done && (slots.place || <Typography variant="body2" color="text.secondary">Connect Gamma or Google on Integrations to make one from here.</Typography>)}
-    {card.error && <Typography variant="body2" color="error" role="alert">{card.error}</Typography>}
+    {card.error && !waits && <Typography variant="body2" color="error" role="alert">{card.error}</Typography>}
     <Buttons card={card} busy={busy} onPress={onPress} />
   </Paper>
 }
@@ -108,6 +109,7 @@ export function SharePresentTurn({ match, host, initial = null }) {
   const [card, setCard] = useState(() => initial || openCard(match, { shareId: host.shareId, session: host.session, typed: match?.typed !== false }))
   const [values, setValues] = useState(() => ({ ...(card?.fields || {}) }))
   const [busy, setBusy] = useState(false)
+  const [waits, setWaits] = useState('')
   const ran = useRef(false)
   // Ask Slatebox's Live card on screen: a way in to Slatebox Live seen (growth funnel live-seen, entry chat)
   useEffect(() => { if (card?.kind === 'live') reportLive('seen', 'chat') }, [card?.kind])
@@ -121,14 +123,14 @@ export function SharePresentTurn({ match, host, initial = null }) {
   }, [])
   if (!card) return null
   const onPress = async (id) => {
-    setBusy(true)
+    setBusy(true); setWaits(waitWords(card, id))
     try {
       setCard(await press(card, id, { run: host.run, client: host.client, values, session: host.session }))
     } finally {
-      setBusy(false)
+      setBusy(false); setWaits('')
     }
   }
-  return <ChatActionCardView card={card} values={values} setValues={setValues} busy={busy} onPress={onPress}
+  return <ChatActionCardView card={card} values={values} setValues={setValues} busy={busy} waits={waits} onPress={onPress}
     slots={{ place: card.kind === 'place' ? host.slots?.place?.(card) : null }} />
 }
 

@@ -87,6 +87,7 @@ const SLATE_MENU = [
 const PRESENT_MENU = [
   { uiAction: 'Make a presentation', where: 'Present', actionId: 'presentations.create', askIntent: 'present.create', card: 'present', mcpTool: 'create_presentation' },
   { uiAction: 'Present in 3D, or flat again', where: 'Present mode > 3D; More presenter options > Present in 3D, Calm motion', actionId: 'presentations.setLift', askIntent: 'present.lift', card: 'present', mcpTool: 'lift_presentation_steps' },
+  { uiAction: 'Music & sounds', where: 'Present mode > Music & sounds; More presenter options > Music & sounds', actionId: 'presentations.setSound', askIntent: 'present.sound', card: 'present', mcpTool: 'set_presentation_sound' },
   { uiAction: 'Present on this screen', where: 'Present menu', actionId: null, askIntent: 'present.here', card: 'present', mcpTool: null, personOnlyReason: 'Presenting here is a view on the person\'s own screen; no server action.', handoff: 'card:present' },
   { uiAction: 'Present to everyone here', where: 'Present menu', actionId: 'presentations.live.start', askIntent: 'present.everyone', card: 'present', mcpTool: 'start_live_presentation' },
   { uiAction: 'Let people join by phone', where: 'Present menu > Join by phone', actionId: 'rooms.open', askIntent: 'rooms.open', card: 'room', mcpTool: 'open_room' },

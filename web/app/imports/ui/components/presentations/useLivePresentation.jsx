@@ -218,7 +218,7 @@ export function useLivePresentation({ enabled = true, shareId, title, workshop, 
     view = <PresenterFrame open keepOutOfFullScreen label="Live presentation" title={title} background={background} error={error} ownInk={frameOf(playing?.deckLook).ownInk}
       status={!connected ? 'Reconnecting…' : 'Following the presenter · ' + where(session.step, deck.viewpoints)}
       exitLabel="Leave presentation" onExit={leave}>
-      <Suspense fallback={<SlateLoading label="Opening the presentation…" fill={false} />}><FollowPresentation slate={window.slate} deck={deck} step={session.step} workshop={workshop} /></Suspense>
+      <Suspense fallback={<SlateLoading label="Opening the presentation…" fill={false} />}><FollowPresentation slate={window.slate} deck={deck} step={session.step} workshop={workshop} sound={shareId} /></Suspense>
     </PresenterFrame>
   } else if (notice || error) view = <>
     {notice && <p className="sb-live-notice" role="status">{notice}</p>}

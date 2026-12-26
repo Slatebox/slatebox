@@ -18,8 +18,9 @@ const flatOf = (deck) => JSON.stringify(deck, (key, value) => (key === 'lift' ? 
  * A deck on several slates (drill stops: presentationDrill.mjs) plays as a stack of them (liveDeckStack.mjs), each
  * slate past the first read with `loadSlate(key)` (fetched ahead of its step); `slateKey` names `slateJSON`'s slate.
  * `words`: how far down the page's own words for each step come over it, in pixels: the camera keeps below them.
+ * `sound` ({ timeFor, onMove }: useTalkSound.js) hears of each move of the camera; one object for as long as the stage stands.
  */
-const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFailed, onTap, bottomInset = 0, words = null, slateKey = null, loadSlate = null, onLift = null }, ref) => {
+const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFailed, onTap, bottomInset = 0, words = null, slateKey = null, loadSlate = null, onLift = null, sound = null }, ref) => {
   // Turning a step to 3D or flat changes the talk where it is: the stage stays mounted (only where 3D is on).
   const kept = useRef(null)
   if (kept.current?.asked !== asked) {
@@ -29,6 +30,8 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
   const { deck } = kept.current
   const liftRef = useRef(onLift)
   liftRef.current = onLift
+  const soundRef = useRef(sound)
+  soundRef.current = sound
   const hostRef = useRef(null)
   const controller = useRef(null)
   const wanted = useRef(0)
@@ -64,7 +67,7 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
     const old = leaving.current
     setFailed(false)
     // a resume inside a drill step's slate mounts that slate first (start), never the root on the way
-    mountPresentation({ host, Slatebox, slateJSON, deck, name, slateKey, loadSlate: (key) => loadRef.current?.(key), start: wanted.current, lift: solidsHere() ? { load: loadLift, onLift: (event) => liftRef.current?.(event) } : null })
+    mountPresentation({ host, Slatebox, slateJSON, deck, name, slateKey, loadSlate: (key) => loadRef.current?.(key), start: wanted.current, lift: solidsHere() ? { load: loadLift, onLift: (event) => liftRef.current?.(event) } : null, sound: soundRef.current })
       .then(async (mounted) => {
         if (!alive) { mounted.destroy(); return }
         live = mounted

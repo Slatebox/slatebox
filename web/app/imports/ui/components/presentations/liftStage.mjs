@@ -6,9 +6,14 @@
 //     go     to a step in one camera move: up from the flat frame on screen, across, or down to the step's flat frame.
 //            `cut` puts the flat canvas on the step; it is called once the canvas is covered. A newer go() takes over
 //            from where this one is. → whether it got there (false: a newer one did)
+//            `alone`: nobody pressed, the step rises by itself
 //     clear  the flat canvas at once
 //     why    what keeps a step flat for as long as this layer is there: 'slow' (the engine's trial frames took too long, or it
 //            stuttered: it does not try again), 'stuck' (one of its pictures may be the reason), or '' (nothing known)
+//
+// stage.sound (off when absent) is told of each move as it sets out, and may choose how long it takes, never when:
+//     timeFor(kind, usual, { alone, from, to }) → ms      onMove({ kind, ms, at, from, to, hops }), or
+//     { kind: 'cut' }: that move is over, or { kind: 'still', up }: the picture changes without one
 //
 // The words of a step (a worn style's caption notes) are drawn over the 3D view as a second copy of the same SVG, at the
 // step's flat frame, so they stay on the same pixels while the slate moves behind them.
@@ -39,7 +44,7 @@ const GROUNDED = { up: undefined, low: undefined, hops: undefined, stand: undefi
 const LAYER = 'position:absolute;inset:0;pointer-events:none;'
 
 export function mountLift(stage) {
-  const { root, roll, canvas, slate, deck, notes, size, surface, dark, times, liftOf, saidOf, levelsOf, restOf, shown, insetOf, overOf = () => 0, reduced, mountView, engine, onFlat } = stage
+  const { root, roll, canvas, slate, deck, notes, size, surface, dark, times, liftOf, saidOf, levelsOf, restOf, shown, insetOf, overOf = () => 0, reduced, mountView, engine, onFlat, sound } = stage
   const doc = root.ownerDocument
   const layer = (css) => {
     const el = doc.createElement('div')
@@ -66,6 +71,7 @@ export function mountLift(stage) {
   let covered = Promise.resolve()
   let busy = 0 // moves under way
   const idle = []
+  let standing = null // the shot the camera is at, or on its way to
   const trouble = (code) => {
     if (code === 'slow') { coarse = true; return }
     if (code === 'too_many') return
@@ -236,6 +242,7 @@ export function mountLift(stage) {
     under = true
   }
   function clear() {
+    if (busy || up) sound?.onMove?.({ kind: 'cut', up: false })
     turn += 1
     up = false
     under = false
@@ -303,8 +310,9 @@ export function mountLift(stage) {
   let calmNow = false
   let refit = null // on its way to where a new size of screen has it
   let under = false // whether the flat canvas is out of sight
-  async function go(index, cut) {
+  async function go(index, cut, { alone = false } = {}) {
     if (!up) clear()
+    else if (busy) sound?.onMove?.({ kind: 'cut' })
     const mine = ++turn
     const mine_ = () => mine === turn && !dead
     const lift = ready(index) ? liftOf(index) : null
@@ -325,6 +333,7 @@ export function mountLift(stage) {
         view.cast(cast)
         await view.shot(shot, { ms: 0 })
         if (!mine_()) return false
+        sound?.onMove?.({ kind: 'still', up: Boolean(lift) })
         await cut()
         if (!mine_()) return false
         if (lift) { up = true; show(0); cover(); speak(index, 0); foots(true, 0) } else leave(0)
@@ -334,7 +343,8 @@ export function mountLift(stage) {
         return mine_()
       }
       still = false
-      const ms = !lift ? times.settle : up ? times.move : times.lift
+      const kind = !lift ? 'settle' : up ? 'move' : 'lift'
+      const before = !up ? flatShot(shown()) : standing
       if (!up) {
         // the 3D view draws the flat picture on screen, over it; then one move takes it all the way
         const from = shown()
@@ -355,12 +365,18 @@ export function mountLift(stage) {
       cover()
       // on the way down the flat canvas goes to its place first, out of sight, while nothing moves; on the way up, once there
       if (!lift) { await null; await cut(); if (!mine_()) return false } // (once the caller has taken its new step)
+      // the music may bend it a little, to land on its beat
+      const usual = times[kind]
+      const ms = sound?.timeFor?.(kind, usual, { alone, from: before, to: shot }) ?? usual
       speak(index, ms)
       foots(Boolean(lift), ms)
       watch(mine)
       view.cast(cast)
       refit = null
-      await view.shot(shot, { ms })
+      standing = shot
+      const landed = view.shot(shot, { ms })
+      sound?.onMove?.({ kind, ms, at: doc.defaultView.performance.now(), from: before, to: shot, hops: Math.min(4, (lift && cast.hops?.length) || 0) })
+      await landed
       await refit // a screen that changed on the way has it going to a new place
       if (!mine_()) return false
       if (lift) { await cut(); return mine_() }

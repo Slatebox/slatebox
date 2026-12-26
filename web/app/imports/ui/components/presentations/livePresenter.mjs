@@ -267,6 +267,11 @@ const darkBackground = (color) => {
 const easeIn = (t) => t * t
 const easeOut = (t) => 1 - Math.pow(1 - t, 3)
 const linear = (t) => t
+/** Sound may fail; a talk may not. What it throws is dropped, and a length no move can have is the usual one. */
+const unfailing = (sound) => sound && {
+  timeFor(kind, usual, more) { try { const ms = sound.timeFor(kind, usual, more); return ms > 0 && ms < 9999 ? ms : usual } catch { return usual } },
+  onMove(move) { try { sound.onMove(move) } catch { /* it goes on without */ } },
+}
 
 /**
  * Mount the deck in `host` and play it. `Slatebox` is the engine's v1 facade (slateboxjs), so the
@@ -298,8 +303,12 @@ const linear = (t) => t
  * canLift(), lower() (back to flat, for a move to another slate) and still(index) (its 3D picture at once, for a page).
  * and the controller adds next(), back(), resume(), paused(), canNext(), board(id), setGate(id, state), refresh(),
  * setTop(px) (the course bar's height) and look(view) (resume a saved explore view).
+ *
+ * `sound` (nothing without it) hears of each move of the camera as it sets out, flat or in 3D, and may choose how long it
+ * takes, never when: { timeFor(kind, usual, { alone }) → ms, onMove(move) }, as sound/player.mjs has them.
  */
-export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced = null, onStep = null, name = '', mode = 'present', learn: learnOptions = null, start = null, lift = null }) {
+export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced = null, onStep = null, name = '', mode = 'present', learn: learnOptions = null, start = null, lift = null, sound: given = null }) {
+  const sound = unfailing(given)
   const doc = host.ownerDocument
   ensureStyles(doc)
   const learning = mode === 'learn'
@@ -662,7 +671,10 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
         await camera.flyTo(target, { arc: 'direct', duration: back, ease: easeOut, signal: controller.signal })
       } else {
         const { screens, zoom } = reach(target)
-        await camera.flyTo(target, { arc: motion.arc === 'direct' ? 'direct' : 'prezi', duration: flightMs({ screens, zoom, pace, deep: step.deep }), signal: controller.signal })
+        const usual = flightMs({ screens, zoom, pace, deep: step.deep })
+        const duration = sound?.timeFor?.('flight', usual) ?? usual
+        sound?.onMove?.({ kind: 'flight', ms: duration, at: clock(), size: Math.min(1, Math.hypot(screens / 1.5, Math.log2(zoom || 1) / 2)) })
+        await camera.flyTo(target, { arc: motion.arc === 'direct' ? 'direct' : 'prezi', duration, signal: controller.signal })
       }
     } catch (error) {
       if (error?.name !== 'AbortError') throw error
@@ -759,7 +771,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       if (gone) { engine.destroy(); return null }
       solid = mountLift({
         root, roll, canvas, slate: presented, deck, notes, size, surface, dark: darkBackground(surface), reduced: prefersReduced, phone: isPhoneScreen(size()),
-        times: { lift: LIFT_MS, move: LIFT_MOVE_MS, settle: LIFT_SETTLE_MS }, mountView, engine, nodeEl,
+        times: { lift: LIFT_MS, move: LIFT_MOVE_MS, settle: LIFT_SETTLE_MS }, mountView, engine, nodeEl, sound,
         liftOf: (index) => lifts[index] || null, saidOf: (index) => said3d[index], levelsOf: (index) => emphasis(deckOnScreen(index), index, ids, notes),
         restOf: restFrame, insetOf: () => inset, overOf: (index) => over[index] || 0, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
         onFlat: (code) => { failed = code; if (current >= 0) void toFlat(current); told({ failed: code }) },
@@ -804,7 +816,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     const step = deck.steps[index]
     const from = current
     if (!quiet) onStep?.({ index, step, flying: true })
-    const moved = solid.go(index, async () => { if (current === index) await toFlat(index) })
+    const moved = solid.go(index, async () => { if (current === index) await toFlat(index) }, { alone: quiet })
     // (the 3D layer has read the flat step on screen by now: from here the presenter is on the new one)
     current = index
     // on its way: nothing is waited for any more

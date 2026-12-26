@@ -8,10 +8,11 @@ import { matchSharePresent, plainWords, roleOf, roomQuestionOf, SHARE_PRESENT_RO
 import { CARD_ACTIONS, openCard } from '../web/app/imports/api/common/chat-intents/share-present-cards.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 
-const ALL_ON = { rooms: true, live: true, places: true }
+const ALL_ON = { rooms: true, live: true, places: true, sound: true }
 const intentOf = (words, here = ALL_ON) => matchSharePresent(words, here)?.intent ?? null
 
 const PHRASINGS = {
+  'present.sound': ['turn on the sound', 'make the music warm and slow', 'use glass transition sounds'],
   'share.email': ['share with ana@example.com as editor', 'invite ben@example.org to comment', 'Please share this with ana@example.com'],
   'share.invite': ['invite people', 'share this slate', 'invite my team', 'invite the team', 'invite everyone to this slate'],
   'share.viewLink': ['make a view link', 'create an edit link', 'get a view-only link'],
@@ -101,7 +102,7 @@ test('the words carry their details: an address and a role, a question and its k
 })
 
 test('every row names its action, card and agent path; person-only rows say why', () => {
-  const registry = createAppRegistry({ solids: true }) // 3D is on: its row and its card's action are here
+  const registry = createAppRegistry({ solids: true, sound: true }) // 3D and sound are on: their rows and their cards' actions are here
   const tools = new Set(registry.list().map((action) => action.tool?.name).filter(Boolean))
   const intents = new Set()
   for (const row of SHARE_PRESENT_ROWS) {
@@ -122,7 +123,7 @@ test('every row names its action, card and agent path; person-only rows say why'
 })
 
 test('every action a card runs is a registry action an agent can also reach (or the owner\'s own Send)', () => {
-  const registry = createAppRegistry({ solids: true }) // 3D is on: its row and its card's action are here
+  const registry = createAppRegistry({ solids: true, sound: true }) // 3D and sound are on: their rows and their cards' actions are here
   for (const id of CARD_ACTIONS) {
     const action = registry.get(id)
     assert.ok(action, id)

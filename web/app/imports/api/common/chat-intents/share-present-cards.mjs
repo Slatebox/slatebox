@@ -19,6 +19,11 @@
 // client(step, args) are the host's; values are the card's fields as the person left them.
 
 import { STYLE_NAMES, styleSentence } from '../presentation-style-words.mjs'
+import { plainWords } from './share-present.mjs'
+import { MAKING_MUSIC, MUSIC_COUNTS, soundAsk } from '../slate-sound.mjs'
+import { readWish, VIBES } from '../music-wish.mjs'
+
+const MUSIC_ASK = 'What mood should the music have? Say it in a few words, or pick one.'
 
 export const ROLE_LABELS = Object.freeze({ read: 'Can view', comment: 'Can comment', edit: 'Can edit' })
 const ROLE_OF_WORDS = Object.freeze({ view: 'read', read: 'read', comment: 'comment', edit: 'edit' })
@@ -50,11 +55,17 @@ export function createCardSession() {
   return { live: null, room: null }
 }
 
+/** What a message about sound asks, as presentations.setSound takes it. */
+const soundInput = (shareId, { on, music, piece, about, reuse, level, effects }) => ({ shareId, ...(on !== undefined ? { on } : {}), ...(music ? { music } : {}), ...(piece ? { piece } : {}), ...(about ? { about } : {}), ...(reuse ? { reuse } : {}), ...(level !== undefined ? { level } : {}), ...(effects ? { effects } : {}) })
+/** Where a mood goes when a piece is made of it: said before anybody presses. */
+const MUSIC_GOES = `Google makes it from those words in about a minute. ${MUSIC_COUNTS}`
+/** What the question about a new piece is asked from (settle, presentations.getSound). */
+const musicOf = ({ wish, mood, say, check, ask }) => ({ wish, mood, say: say || '', ...(check ? { check: true } : {}), ...(ask ? { ask } : {}) })
 const LIFT_TITLES = Object.freeze({ on: 'Present in 3D', off: 'Present flat', calm: 'Calmer 3D', look: 'The light in 3D' })
 
 // The button a card shows in place of its autoRun when the words did not come from the person typing them.
 const AUTO_RUN_LABELS = Object.freeze({
-  'presentations.create': 'Make the presentation', 'presentations.setLift': 'Change it', 'presentations.live.start': 'Present to everyone', 'presentations.live.move': 'Move everyone',
+  'presentations.create': 'Make the presentation', 'presentations.setLift': 'Change it', 'presentations.setSound': 'Change it', 'presentations.live.start': 'Present to everyone', 'presentations.live.move': 'Move everyone',
   'presentations.live.end': 'End the presentation', 'rooms.open': 'Open a room', 'rooms.rotateCode': 'Make a new code', 'rooms.results': 'Show the results', 'huddle.link': 'Find the call',
 })
 
@@ -148,6 +159,18 @@ function cardFor(match, here) {
         data: { shareId, brief: params.text },
         autoRun: { actionId: 'presentations.setLift', input: { shareId, ...params.ask } },
       }
+    case 'present.sound': {
+      const { ask } = params
+      // a piece costs something, so the words only open the question; the slate's sound is read first, as not everybody can have one made
+      if (ask.music === 'made') {
+        return { ...base, kind: 'present', title: 'Presentation music', words: 'One moment.', data: { shareId, music: musicOf(ask) }, autoRun: { actionId: 'presentations.getSound', input: { shareId } } }
+      }
+      return {
+        ...base, kind: 'present', title: 'Presentation sound', words: 'Setting the sound.',
+        data: { shareId, soundWords: params.text, ...(ask.piece && ask.mood ? { mood: ask.mood } : {}) },
+        autoRun: { actionId: 'presentations.setSound', input: soundInput(shareId, ask) },
+      }
+    }
     case 'present.here':
       return {
         ...base, kind: 'present', title: 'Present on this screen',
@@ -347,6 +370,34 @@ export function settle(card, actionId, result, session = createCardSession()) {
           { id: 'here', label: 'Present here', primary: true, client: { step: 'presentHere', args: { shareId } } },
         ],
       }
+    case 'presentations.getSound': {
+      const { wish, mood, say, check, ask } = card.data.music, make = (describe) => ({ actionId: 'presentations.setSound', input: { shareId, describe } })
+      // asked from the card of a free piece: "Not now" is that card again, for the piece is on the slate
+      const no = { id: 'cancel', label: 'Not now', ...(card.data.mood ? { back: { words: card.words, buttons: card.buttons } } : {}) }
+      if (!result.canDescribe) {
+        return { ...card, error: null, autoRun: null, words: result.why || 'Music can not be made from a description here.', buttons: [{ id: 'own', label: 'Use Slatebox music', primary: true, run: { actionId: 'presentations.setSound', input: { shareId, on: true, music: 'own' } } }, no] }
+      }
+      // it is not clear what they want left out: nothing is made before they say
+      if (ask) return { ...card, error: null, autoRun: null, words: `${say ? `${say} ` : ''}${ask.text}${ask.ways.length ? ` ${MUSIC_GOES}` : ''}`, buttons: [...ask.ways.map((way, k) => ({ id: `way-${k}`, label: way.name, run: make(way.wish) })), no] }
+      if (!wish) {
+        return {
+          ...card, error: null, autoRun: null, words: `${say ? `${say} ` : ''}${MUSIC_ASK} ${MUSIC_GOES}`,
+          buttons: [...VIBES.slice(0, 3).map(({ id, name }, k) => ({ id: `vibe-${id}`, label: name, primary: !k, run: { actionId: 'presentations.setSound', input: { shareId, vibe: id } } })), no],
+        }
+      }
+      return {
+        ...card, error: null, autoRun: null, words: `${say ? `${say} ` : ''}New music for this presentation: ${wish}. ${MUSIC_GOES}`,
+        buttons: [{ id: 'make', label: 'Make it', primary: true, run: make(check ? wish : mood) }, no],
+      }
+    }
+    case 'presentations.setSound':
+      return {
+        ...card, error: null, autoRun: null, done: false,
+        // a new piece counts for something: its button opens the question that says so, and makes nothing itself
+        data: { ...card.data, ...(card.data.mood ? { music: musicOf({ ...readWish(card.data.mood), mood: card.data.mood }) } : {}) },
+        words: [result.say, result.words, result.on ? 'You start muted: turn the sound on while you present.' : ''].filter(Boolean).join(' '),
+        buttons: [{ id: 'keep', label: 'Done' }, ...(result.on && result.piece ? [{ id: 'another', label: 'Another one', run: { actionId: 'presentations.setSound', input: { shareId, on: true, piece: 'another' } } }] : []), ...(result.canDescribe && card.data.mood && result.music !== 'made' ? [{ id: 'new', label: 'Have one made', run: { actionId: 'presentations.getSound', input: { shareId } } }] : []), { id: 'here', label: 'Present here', primary: true, client: { step: 'presentHere', args: { shareId } } }],
+      }
     case 'presentations.live.start':
     case 'presentations.live.move': {
       const prior = session.live || card.data?.live || {}
@@ -441,6 +492,12 @@ export async function pressCoaching(card, coachId, verdict, { run } = {}) {
   }
 }
 
+/** What a card says while the press on this button is under way, where that takes longer than a moment. → the words, or '' */
+export function waitWords(card, buttonId) {
+  const { actionId, input } = card?.buttons?.find(({ id }) => id === buttonId)?.run ?? {}
+  return actionId === 'presentations.setSound' && (input.describe !== undefined || input.vibe !== undefined) ? MAKING_MUSIC : ''
+}
+
 /** Press a button: confirm first where it asks, run its action or client step, and answer the next state. */
 export async function press(card, buttonId, { run, client, values = {}, session = createCardSession() } = {}) {
   const coach = /^coach:(keep|discard):(.+)$/.exec(String(buttonId))
@@ -461,6 +518,7 @@ export async function press(card, buttonId, { run, client, values = {}, session 
 
 async function act(card, button, { run, client, values, session }) {
   const base = card.before ? { ...card.before, confirming: null } : card
+  if (button.back) return { ...base, error: null, ...button.back }
   if (!button.run && !button.client) return { ...base, done: true, buttons: [], words: button.id === 'keep' ? 'Kept.' : 'Okay, nothing changed.' }
   try {
     if (button.client) {
@@ -473,11 +531,19 @@ async function act(card, button, { run, client, values, session }) {
     if (button.run.actionId === 'rooms.ask') return askTheRoom(base, input, { run, session })
     if (button.run.actionId === 'rooms.rotateCode' && !input.roomId) return await newCodeForSlate(base, input, { run, session })
     if (button.run.actionId === 'presentations.setLift') return settle(base, 'presentations.setLift', await liftDeck(base, input, run), session)
+    if (button.run.actionId === 'presentations.setSound') return settle(base, 'presentations.setSound', await setSound(base, input, run), session)
     const result = await run(button.run.actionId, input)
     return settle(base, button.run.actionId, result, session)
   } catch (error) {
     return { ...base, error: errorWords(error) }
   }
+}
+
+// "Softer" is softer than the slate's sounds or its music are now: they are read first, and the words with them.
+async function setSound(card, input, run) {
+  if ((!input.effects && input.level === undefined) || !card.data.soundWords) return run('presentations.setSound', input)
+  const now = await run('presentations.getSound', { shareId: input.shareId }), ask = soundAsk(plainWords(card.data.soundWords), now)
+  return run('presentations.setSound', { ...input, ...(ask?.effects ? { effects: ask.effects } : {}), ...(ask?.level === undefined ? {} : { level: ask.level }) })
 }
 
 // 3D for a slate's presentation: a slate that has none yet gets one first, from the same words.
@@ -538,7 +604,7 @@ async function newCodeForSlate(card, input, { run, session }) {
 /** Every action a card here may run (for the parity test and the runner's allow list). */
 export const CARD_ACTIONS = Object.freeze([
   'invites.email', 'invites.approveEmail', 'invites.declineEmail', 'slates.issueInvite', 'slates.revokeInvite', 'invites.protect',
-  'presentations.create', 'presentations.setLift', 'presentations.coach.keep', 'presentations.live.start', 'presentations.live.move', 'presentations.live.end',
+  'presentations.create', 'presentations.setLift', 'presentations.getSound', 'presentations.setSound', 'presentations.coach.keep', 'presentations.live.start', 'presentations.live.move', 'presentations.live.end',
   'rooms.open', 'rooms.showJoinCard', 'rooms.rotateCode', 'rooms.lock', 'rooms.unlock', 'rooms.end',
   'rooms.ask', 'rooms.openActivity', 'rooms.results', 'rooms.reveal', 'huddle.link',
 ])

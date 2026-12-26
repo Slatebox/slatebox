@@ -34,6 +34,8 @@ const SILENT = {
   'web/app/server/actions/solids/check.mjs': [1, AGENT],
   'web/app/server/actions/solids/export.mjs': [1, AGENT],
   'web/app/server/actions/solids/picture.mjs': [1, AGENT],
+  // whoever comes by the link hears and chooses the sound; a piece of music, which has a price, is made for a right of their own
+  'web/app/server/actions/sound.mjs': [1, OWN],
   'web/app/server/agents/meteor.js': [4, AGENT],
   'web/app/server/agents/suggestions-publication.js': [1, LATER],
   'web/app/server/api-token-auth.mjs': [1, WORK],

@@ -529,6 +529,20 @@ test("the first load carries no single sign-on form, text field, tabs, account p
   assert.match(read("imports/api/common/connect-protocol.mjs"), /^export \{ installConnectOn \} from '\.\/connect-on\.mjs'$/m);
 });
 
+test("a presentation loads nothing of its sound until somebody turns it on (docs/presentation-sound.md)", () => {
+  for (const page of ["PresentSlate.jsx", "PresentPublishedSlate.jsx", "presentations/FollowPresentation.jsx"]) {
+    const { files } = reachable(join(app, "imports/ui/components", page));
+    const inside = [...files].map((path) => path.slice(app.length + 1));
+    assert.ok(inside.includes("imports/ui/components/presentations/soundLoader.mjs"), `${page} can have sound`);
+    assert.deepEqual(inside.filter((path) => /presentations\/sound\/|SoundSheet\.jsx$|SoundBank\.jsx$|sound-pack\.mjs$/.test(path)), [], `${page} fetches the player, the music and the sheet only then`);
+  }
+});
+
+// None of it is in what the shell or a slate's first load fetches, its button and the words about music in the chat included.
+test("a first load fetches nothing of sound", () => {
+  assert.deepEqual([...files].map((path) => path.slice(app.length + 1)).filter((path) => /sound|\/music-|\/bank-pieces/i.test(path)), []);
+});
+
 test("a presentation loads nothing of 3D until a step is to be shown in it (docs/3d.md)", () => {
   const ui = join(app, "imports/ui/components");
   for (const page of ["PresentSlate.jsx", "PresentPublishedSlate.jsx", "presentations/FollowPresentation.jsx"]) {

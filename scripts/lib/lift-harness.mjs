@@ -31,8 +31,8 @@ function engineFiles() {
   const wasm = found && [join(found.modules, 'manifold-3d/manifold.wasm'), join(installed, 'dist/manifold.wasm'), join(APP, 'node_modules/manifold-3d/manifold.wasm')].find((path) => existsSync(path))
   return found && wasm ? { ...found, wasm } : null
 }
-const engine = engineFiles()
-const esbuild = findEsbuild(engine?.modules)
+export const engine = engineFiles()
+export const esbuild = findEsbuild(engine?.modules)
 /** Why these checks cannot run here, or false. */
 export const missing = !chromium ? 'playwright is not installed' : !engine ? 'the installed slateboxjs has no 3D view for presenting (set SLATEBOX_SOLID_ENGINE to an engine folder that has)' : !esbuild ? 'esbuild is not installed' : false
 

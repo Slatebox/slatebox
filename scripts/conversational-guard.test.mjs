@@ -36,9 +36,9 @@ import { INTENT_ROWS } from '../web/app/imports/api/common/chat-intents/index.mj
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // with 3D on: its row is a row, though a server without it has neither the button nor the action
-const registry = fullRegistry('cloud', { solids: true })
+const registry = fullRegistry('cloud', { solids: true, sound: true })
 const actions = new Map(registry.list().map((action) => [action.id, action]))
-const typed = servedClient('cloud', { solids: true }).typed
+const typed = servedClient('cloud', { solids: true, sound: true }).typed
 const tools = new Set(typed.map((tool) => tool.name))
 // the advertised typed tool for a registry action (its tool.name, or the name the manifest derives)
 const toolFor = new Map(typed.map((tool) => [tool.method, tool.name]))

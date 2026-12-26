@@ -27,7 +27,7 @@ export function ddpMethodsFor(registry, actions, { makeError, loadUser, scopes }
     // inPage: a person's own page asks, so an action that reads ctx.inPage counts the project link they came by
     // (projects/arrivals.mjs). Nothing else sets it: a token, the agent and background work get the person's own right.
     methods[action.id] = async function callAction(input, options) {
-      if (BESIDE_OTHERS.has(action.id)) this.unblock?.()
+      if (action.unblock || BESIDE_OTHERS.has(action.id)) this.unblock?.()
       const user = this.userId ? await loadUser(this.userId) : null
       const idempotencyKey = action.idempotency !== 'none' && typeof options?.idempotencyKey === 'string' ? options.idempotencyKey : undefined
       const projectKey = cleanProjectKey(options?.projectKey)

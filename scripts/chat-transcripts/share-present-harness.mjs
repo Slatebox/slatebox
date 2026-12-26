@@ -21,7 +21,8 @@ export function createConversation({ shareId = 'share1', here = { rooms: true, l
     get card() { return card },
     /** → the card the words open (after its autoRun), or { drawing: true } when they go on to the drawing */
     async say(words) {
-      const match = matchSharePresent(words, here)
+      const match = matchSharePresent(words, { ...here, afterSound: session.sound })
+      session.sound = match?.intent === 'present.sound'
       if (!match) return (card = { drawing: true })
       card = await runOpening(openCard(match, { shareId, session }), { run, client, session })
       return card

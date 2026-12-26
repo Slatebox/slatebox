@@ -5,9 +5,8 @@
 // me as the panel's package).
 import { Meteor } from 'meteor/meteor'
 import executeSlateOperations from './executeSlateOperations'
-import { recalledLearning } from './learn'
 import { commentOptions } from '../../ui/components/comment-calls.mjs'
-import { canvasProjectKey } from '../../ui/common/canvasProjectKey.mjs'
+import { pageProjectKey } from './pageProjectKey'
 import { engineSettingChanges } from '../common/chat-intents/facilitation-words.mjs'
 
 const liveSlate = () => (typeof window === 'undefined' ? null : window.slate ?? null)
@@ -26,9 +25,6 @@ function drawSettings(changes) {
     slate.collab.send(pkg)
   }
 }
-
-// The project link this page was opened by, for the comments it may read and post by it (server/actions/comments.mjs).
-const pageProjectKey = () => (typeof window === 'undefined' ? null : canvasProjectKey(new URLSearchParams(window.location.search), recalledLearning()))
 
 // typed: false for words the person did not type (a starter, a library entry, the voice agent): nothing saves before a click.
 export function facilitationContext({ shareId, board, readNodes, readSelection, typed = true }) {
