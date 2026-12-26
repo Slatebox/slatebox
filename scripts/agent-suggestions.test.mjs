@@ -1457,3 +1457,56 @@ test("a line drawn in place of another between the same notes is kept, and Undo 
   await decide(w, person(), { decision: "undo", actionId: suggestion.actionId });
   assert.deepEqual(linesHere(w), [["l0", "#64748b", "1 issue"]]);
 });
+
+test("two agents change the same line: each kept change lands, and each Undo goes back to what the line was before it", async (t) => {
+  const { w, agent, recolor } = await withLines(t);
+  const other = await w.principalFor(["slates:read", "slates:write"]);
+  const look = () => { const line = w.slate("demo").nodes.flatMap((node) => node.relationships?.associations ?? []).find(({ id }) => id === "l0"); return line && [line.lineColor, line.lineWidth, line.lineType, line.label, line.childId]; };
+  const first = (await edit(w, agent, [{ kind: "update_connections", connectionIds: ["l0"], changes: { lineColor: "#b3261e", lineType: "straight" } }])).body.suggestion;
+  const second = (await edit(w, other, [{ kind: "update_connections", connectionIds: ["l0"], changes: { lineColor: "#1d4ed8", lineWidth: 6, label: "2 issues" } }])).body.suggestion;
+  await decide(w, person(), { decision: "keep", actionId: first.actionId });
+  assert.deepEqual(look(), ["#b3261e", 3, "straight", "1 issue", "welcome"]);
+  await decide(w, person(), { decision: "keep", actionId: second.actionId });
+  assert.deepEqual(look(), ["#1d4ed8", 6, "straight", "2 issues", "welcome"]);
+  await decide(w, person(), { decision: "undo", actionId: second.actionId });
+  assert.deepEqual(look(), ["#b3261e", 3, "straight", "1 issue", "welcome"]);
+  await decide(w, person(), { decision: "undo", actionId: first.actionId });
+  assert.deepEqual(look(), ["#64748b", 3, "bezier", "1 issue", "welcome"]);
+  // one agent, twice, both kept at once: the later one stands
+  await edit(w, agent, [recolor(["l0"], "#111111")]);
+  await edit(w, agent, [recolor(["l0"], "#222222")]);
+  const { refused } = await keepAll(w, person(), first.agentId);
+  assert.deepEqual([refused, look()[0]], [[], "#222222"]);
+});
+
+test("a change to a line whose new end is gone lands not at all: the line stays where it was", async (t) => {
+  const { w, agent } = await withLines(t, 2);
+  await byHand(w, [{ kind: "disconnect_nodes", connectionIds: ["l1"] }]);
+  const { suggestion } = (await edit(w, agent, [{ kind: "update_connections", connectionIds: ["l0"], changes: { toNote: "n-l1", lineColor: "#b3261e" } }])).body;
+  await byHand(w, [{ kind: "delete_nodes", target: { ids: ["n-l1"] } }]);
+  const { body } = await decide(w, person(), { decision: "keep", actionId: suggestion.actionId });
+  assert.deepEqual([body.kept, [...new Set(body.refused.map((item) => item.reason))], linesHere(w)], [[], ["A note at one end of the line is no longer on the slate."], [["l0", "#64748b", "1 issue"]]]);
+});
+
+test("where the new line can't be drawn (the note it starts from was locked), the line it replaces stays, on Keep and on Undo", async (t) => {
+  const lock = (w, locked) => byHand(w, [{ kind: "update_nodes", target: { ids: ["second"] }, changes: { locked } }]);
+  const replace = [{ kind: "disconnect_nodes", connectionIds: ["l0"] }, { kind: "connect_nodes", from: { ids: ["second"] }, to: { ids: ["welcome"] }, ids: ["l9"], style: { lineColor: "#b3261e" } }];
+  const { w, agent } = await withLines(t);
+  const { suggestion } = (await edit(w, agent, replace)).body;
+  await lock(w, true);
+  const { body } = await decide(w, person(), { decision: "keep", actionId: suggestion.actionId });
+  assert.deepEqual([body.kept, [...new Set(body.refused.map((item) => item.reason))], linesHere(w)], [[], ["The note the line starts from is locked. Unlock it first."], [["l0", "#64748b", "1 issue"]]]);
+  // kept while it was open, undone after it was locked: a line that needs drawing again is not taken away for it
+  for (const operations of [replace, [{ kind: "update_connections", connectionIds: ["l0"], changes: { lineDash: "dashed" } }]]) {
+    const again = await withLines(t);
+    const { suggestion: kept } = (await edit(again.w, again.agent, operations)).body;
+    await decide(again.w, person(), { decision: "keep", actionId: kept.actionId });
+    const there = linesHere(again.w);
+    await lock(again.w, true);
+    const { body: undone } = await decide(again.w, person(), { decision: "undo", actionId: kept.actionId });
+    assert.deepEqual([undone.undone, [...new Set(undone.left.map((item) => item.reason))], linesHere(again.w)], [[], ["The note the line starts from is locked. Unlock it first."], there]);
+    await lock(again.w, false);
+    await decide(again.w, person(), { decision: "undo", actionId: kept.actionId });
+    assert.deepEqual(linesHere(again.w), [["l0", "#64748b", "1 issue"]]);
+  }
+});

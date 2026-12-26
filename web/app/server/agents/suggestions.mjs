@@ -31,7 +31,7 @@ import { NULLABLE_NOTE_KEYS, STEP_KEYS } from '../actions/note-write.mjs'
 import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFields } from '../common/solid-fields.mjs'
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
-import { KEEP_OPS_PER_SAVE, addNoteOps, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
+import { KEEP_OPS_PER_SAVE, addNoteOps, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 
 export { KEEP_OPS_PER_SAVE, addNoteOps, lineOps, writableNote }
@@ -661,6 +661,9 @@ export function createSuggestionStore({
     let failed = null
     if (landing.length) {
       for (const { item } of landing) item.undo = undoOps(item, nodes)
+      // A changed line's Undo goes back to the line as it is just before this Keep (another agent's change may be in it).
+      const linesNow = linesById(nodes)
+      for (const { was } of changedLines(landing.map(({ item }) => item))) was.association = clone(linesNow.get(was.association.id))
       // What someone put on a removed page since the agent suggested it goes with the page, and comes back with it on an Undo.
       const named = new Set(landing.filter(({ item }) => item.kind === 'remove').map(({ item }) => item.nodeId))
       for (const { item } of landing) {
@@ -841,6 +844,7 @@ export function createSuggestionStore({
     // notes once, so a line whose place another took waits until that one is gone.
     const lineTurn = ({ id, kind }) => (changed.has(id) ? 1 : kind === 'link' ? 0 : kind === 'unlink' ? 2 : 3)
     const rest = items.filter(({ kind }) => kind !== 'remove').reverse().sort((a, b) => lineTurn(a) - lineTurn(b) || (a.kind === 'add' ? pageLast(a) : 0) - (b.kind === 'add' ? pageLast(b) : 0))
+    const joined = ({ association, parentId }) => [association.parentId ?? parentId, association.childId].sort().join(' ')
     const linesBack = new Map()
     const there = new Set(notes.keys())
     for (const item of [...removed, ...rest]) {
@@ -851,8 +855,16 @@ export function createSuggestionStore({
         if (item === line.was) continue
         const current = lines.get(item.association.id)
         const back = current ? lineStepOps(line.now.association, line.was.association, current) : []
-        if (back.length) steps.push({ item: line.was, ops: back }, { item, ops: [] })
-        else for (const half of [line.now, line.was]) left.push({ itemId: half.id, reason: current ? 'Someone changed the line since.' : 'The line is no longer on the slate.' })
+        const locked = undrawable(back, notes)
+        if (back.length && !locked) steps.push({ item: line.was, ops: back }, { item, ops: [] })
+        else for (const half of [line.now, line.was]) left.push({ itemId: half.id, reason: locked ?? (current ? 'Someone changed the line since.' : 'The line is no longer on the slate.') })
+        continue
+      }
+      // (a line that can't come back now: neither does the one that took its place go)
+      const comesBack = item.kind === 'link' ? rest.find((one) => one.kind === 'unlink' && !changed.has(one.id) && joined(one) === joined(item) && !lines.has(one.association.id)) : null
+      const stuck = item.kind === 'unlink' || comesBack ? undrawable((comesBack ?? item).undo, notes) : null
+      if (stuck) {
+        left.push({ itemId: item.id, reason: stuck })
         continue
       }
       if (item.kind === 'add' && !notes.has(item.nodeId)) why = 'The note is no longer on the slate.'

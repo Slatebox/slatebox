@@ -93,6 +93,8 @@ export function lineOps(line) {
   for (const key of CONNECTOR_STYLE_KEYS) if (read[key] !== null && read[key] !== undefined) style[key] = read[key]
   return [{ kind: 'connect_nodes', from: { ids: [line.parentId] }, to: { ids: [line.childId] }, ids: [line.id], ...(Object.keys(style).length && { style }) }]
 }
+/** Why these operations can't draw their lines, or null: the engine passes over a line that starts at a locked note, without a word. */
+export const undrawable = (ops, notes) => (ops.some((op) => op.kind === 'connect_nodes' && op.from.ids.some((id) => notes.get(id)?.options?.isLocked === true)) ? 'The note the line starts from is locked. Unlock it first.' : null)
 export const unlinkOps = (lineId) => [{ kind: 'disconnect_nodes', connectionIds: [lineId] }]
 
 // A line an agent changes waits as two items under the line's one id: the line as it was (unlink) and, right after it, as
@@ -172,7 +174,8 @@ function refusal(item, nodes, adding, pagesGoing, changes) {
     case 'link':
       if (changes) { if (!linesById(nodes).has(item.association.id)) return 'The line is no longer on the slate.' }
       else if (linesById(nodes).has(item.association.id)) return 'The line is already on the slate.'
-      return has(item.association.parentId ?? item.parentId) && has(item.association.childId) ? null : 'A note at one end of the line is no longer on the slate.'
+      if (!has(item.association.parentId ?? item.parentId) || !has(item.association.childId)) return 'A note at one end of the line is no longer on the slate.'
+      return changes ? null : undrawable(lineOps(item.association), notes)
     case 'unlink':
       return linesById(nodes).has(item.association.id) ? null : 'The line is no longer on the slate.'
     default:
@@ -285,6 +288,12 @@ export function planKeep(nodes, actions, picked) {
       refused.push({ ...entry, why })
       if (entry.item.kind === 'add') adding.delete(entry.item.nodeId)
     } else landing.push(entry)
+  }
+  // A line whose place another was to take stays when that one can't land: nothing is taken away for what never comes.
+  const joins = ({ association: line, parentId }) => [line.parentId ?? parentId, line.childId].sort().join(' ')
+  for (const { action, item, why } of refused.filter((entry) => entry.item.kind === 'link' && !wasOf.has(entry.item.id))) {
+    const at = landing.findIndex((entry) => entry.action === action && entry.item.kind === 'unlink' && !halves.has(entry.item.id) && joins(entry.item) === joins(item))
+    if (at >= 0) refused.push({ ...landing.splice(at, 1)[0], why })
   }
   // A new note kept around notes already on the slate (a frame kept on its own, after the notes it
   // holds): those notes come in front of it, in their own order, so the frame is drawn behind them.
