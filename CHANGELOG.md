@@ -20,10 +20,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.79.1] - 2026-12-26
+
+### Highlights
+
+#### Fixed
 
 - **Colors show while you pick them.** A drawing, a page, a note, a line or a background takes each color as you move through the color
   picker, no longer only when it closes. The whole pick is one step to undo, and Escape puts the old color back.
+
+### Added
+
+- **colors:** a color shows on what it changes while it is picked, and is one step to undo ([f5342665](https://github.com/Slatebox/slatebox/commit/f5342665323da6c93352a0441969642813350451))
+
+### Fixed
+
+- **canvas:** save contrasting label colors with the page in one update ([9bc89a65](https://github.com/Slatebox/slatebox/commit/9bc89a653d77d8267852a7b99a2ea472b5ce0ad8))
 
 ## [2.79.0] - 2026-12-26
 
@@ -6731,7 +6743,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.79.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.79.1...HEAD
+[2.79.1]: https://github.com/Slatebox/slatebox/compare/v2.79.0...v2.79.1
 [2.79.0]: https://github.com/Slatebox/slatebox/compare/v2.78.0...v2.79.0
 [2.78.0]: https://github.com/Slatebox/slatebox/compare/v2.77.0...v2.78.0
 [2.77.0]: https://github.com/Slatebox/slatebox/compare/v2.76.3...v2.77.0
