@@ -136,6 +136,13 @@ test('asked for no team, or for one that could not be read, a team right is none
   const { default: AuthManager } = await import('../web/app/imports/api/common/AuthManager.js')
   const ann = (inTeam) => AuthManager.userHasClaim('ann', [claims.admin._id], undefined, { inTeam })
   assert.deepEqual([await ann('A'), await ann('B'), await ann(null), await ann(undefined)], [true, false, false, false])
+  // held in B, and in A at the moment: nothing; in no team: nothing in any
+  const jo = (...asked) => AuthManager.userHasClaim('jo', [claims.admin._id], undefined, ...asked)
+  assert.deepEqual([await jo(), await jo({ inTeam: 'A' }), await jo({ inTeam: 'B' })], [false, false, false])
+  await db.users.updateOne({ _id: 'jo' }, { $set: { orgId: 'B' } })
+  assert.deepEqual([await jo(), await jo({ inTeam: 'A' }), await jo({ inTeam: 'B' })], [true, false, true])
+  await db.users.updateOne({ _id: 'jo' }, { $set: { orgId: null } })
+  assert.deepEqual([await jo(), await jo({ inTeam: 'B' }), await jo({ inTeam: null })], [false, false, false])
 })
 
 // ---- every question about a right, on the server, says which team it is about ----
