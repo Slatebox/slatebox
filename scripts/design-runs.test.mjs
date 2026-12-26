@@ -166,6 +166,41 @@ test('a design their page never had costs them nothing: the page was closed, or 
   nothingPaid(slow.w)
 })
 
+test('a call still on its way when a run ends with nothing is our own cost too; after a design is shown it is theirs', async () => {
+  const call = (ref) => ({ ref, provider: 'x', model: 'm', usage: { inputTokens: 1000, outputTokens: 100 }, costMicros: 105 })
+  for (const shown of [false, true]) {
+    const { w } = await world({ meter: free })
+    await runAIAction({ feature: 'design', kind: 'ai', userId: 'u1', estimateMicros: 1000, ceilingMicros: 50_000 }, async () => {
+      assert.equal(holdCharges(), true)
+      await chargeProviderCall(call('before'))
+      await Promise.all([settleCharges(shown), chargeProviderCall(call('meanwhile'))])
+      await chargeProviderCall(call('after'))
+      await chargeProviderCall(call('after')) // told twice: counted once
+      if (!shown) throw new Error('nothing made')
+    }).catch((error) => assert.equal(error.message, 'nothing made'))
+    if (!shown) nothingPaid(w)
+    assert.deepEqual(kinds(w), { [shown ? 'allowance' : 'absorbed']: 3 })
+    assert.equal(agentDay(w).agentHeldMicros || 0, 0)
+    if (shown) assert.equal(agentDay(w).agentMicros, 3 * 105)
+  }
+})
+
+test('a server that ends before a design is shown has charged nobody for the calls made so far', async () => {
+  const { w } = await world({ meter: free })
+  const call = (ref) => ({ ref, provider: 'x', model: 'm', usage: { inputTokens: 1000, outputTokens: 100 }, costMicros: 105 })
+  let there
+  const made = new Promise((resolve) => { there = resolve })
+  // never goes on from here, as when its server is gone
+  runAIAction({ feature: 'design', kind: 'ai', userId: 'u1', estimateMicros: 1000, ceilingMicros: 50_000 }, async () => {
+    holdCharges()
+    for (const ref of ['one', 'two']) await chargeProviderCall(call(ref))
+    there()
+    await new Promise(() => {})
+  })
+  await made
+  assert.deepEqual([w.events.size, agentDay(w).agentMicros || 0], [0, 0])
+})
+
 test('a design that is done before the page asks again is charged when the page has it, once', async () => {
   const { w, runs, start } = await world({ meter: free, beatMs: 20 })
   const { id, done } = await start({ page: false })

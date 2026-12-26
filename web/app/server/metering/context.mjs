@@ -143,7 +143,9 @@ export async function chargeProviderCall(entry) {
   const action = currentAIAction()
   if (!meterOn() || !action) return { stop: false }
   if (action.finished) return { stop: true, abortMessage: UNMETERED_MESSAGE }
-  const priced = entry.usage ? entry : { ...entry, costMicros: action.perCallMicros || action.estimateMicros || 5000 }
+  const priced = entry.usage ? { ...entry } : { ...entry, costMicros: action.perCallMicros || action.estimateMicros || 5000 }
+  // it was over with nothing to show (settleCharges(false)) while this call was still on its way: our own cost as well
+  if (action.unpaid) priced.absorbed = true
   // nothing to show for it yet (holdCharges): what it cost waits, and still counts toward the request's ceiling
   if (action.waiting && priced.absorbed !== true) {
     action.waiting.push(priced)
@@ -173,7 +175,8 @@ export const stoppedAtCeiling = (response) => Boolean(response?.abort && [CEILIN
 /**
  * The running request's calls are not charged yet: it has nothing to show the person. settleCharges(true), when the first
  * whole thing is shown, charges them all and every later one as it comes; settleCharges(false), at the end of one that
- * never had anything, records them as Slatebox's own cost ('absorbed', as a failed attempt is), so the person pays nothing.
+ * never had anything, records them, and any still on its way, as Slatebox's own cost ('absorbed', as a failed attempt is),
+ * so the person pays nothing. It ends the request's holding for good: never call it where something may still be shown.
  * A server that stops before either charges nobody. Never on an own key: the provider has charged its owner already.
  * → whether they are held.
  */
@@ -188,6 +191,7 @@ export async function settleCharges(made) {
   const waiting = action?.waiting
   if (!waiting) return
   action.waiting = null
+  if (!made) action.unpaid = true
   if (!made && action.hold?.agent) action.hold.nothingMade = true
   for (const entry of waiting) {
     try {
