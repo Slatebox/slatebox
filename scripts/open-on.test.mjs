@@ -93,7 +93,7 @@ test('an embed has no small map and no zoom control, as nothing moves it; every 
   assert.deepEqual(await asks({ showbirdsEye: true, showZoom: true }, { embed: true }), [false, false])
   assert.deepEqual(await asks({}), [true, true])
   assert.deepEqual(await asks({ showbirdsEye: false, showZoom: false }), [false, false])
-  assert.match(readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8'), /\{ offline, embed: Boolean\(asEmbed\) \}/)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8'), /\{ offline, reads: Boolean\(asEmbed \|\| accessLevel\.current\.isReadOnly \|\| accessLevel\.current\.isCommentOnly\), embed: Boolean\(asEmbed\) \}/)
 })
 
 test('a slate that names no page, or one that is gone, is framed whole as before', () => {
