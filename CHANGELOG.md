@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+#### Changed
+
+- **The app's first visit downloads less.** Parts that only some pages use now come with those pages.
+
 ## [2.76.2] - 2026-12-26
 
 ### Highlights
