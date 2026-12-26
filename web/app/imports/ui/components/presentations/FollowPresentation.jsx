@@ -18,7 +18,6 @@ import { boardStyleOf, isTrivialLayout } from './presentationPlan.mjs'
 import MadeWithSlatebox from '../MadeWithSlatebox'
 import { SoundButton } from './SoundButton'
 import useTalkSound from './useTalkSound'
-import { pageProjectKey } from '../../../api/client/pageProjectKey'
 import { showMadeWith } from '../../../api/common/made-with.mjs'
 
 /** A followed talk without a style, on the live canvas: 3D is on (liveDeckLook). */
@@ -28,11 +27,11 @@ const plainStage = (deck) => Boolean(deck.stage && !deck.direction?.steps && !is
  * Following a live presentation: the presenter's sequence (`deck`), played over this person's own
  * drawing of the same slate, at the viewpoint the presenter is on (`step`; -1 is the whole slate).
  * The follower does not steer: no controls, keys or swipes. What they do have is the slate's sound, where its owner turned
- * it on: silent and lit until they press it, for them alone. `sound`: the address this page has the slate by; without it (a recorded
- * walkthrough, which has a voice) there is none.
+ * it on: silent and lit until they press it, for them alone. `sound`: the address this page has the slate by, `projectKey`:
+ * the project's link it was opened by; without an address (a recorded walkthrough, which has a voice) there is none.
  */
-export default function FollowPresentation({ slate, deck, step, workshop, sound = null }) {
-  const { hooks, talk, step: soundStep } = useTalkSound({ shareId: sound && slate?.shareId, address: sound, projectKey: pageProjectKey() })
+export default function FollowPresentation({ slate, deck, step, workshop, sound = null, projectKey = null }) {
+  const { hooks, talk, step: soundStep } = useTalkSound({ shareId: sound && slate?.shareId, address: sound, projectKey })
   const containerRef = useRef(null)
   const [presentation, setPresentation] = useAtom(currentPresentation)
   const stageJSON = useCleanStage(presentation.slateJSON, slate)

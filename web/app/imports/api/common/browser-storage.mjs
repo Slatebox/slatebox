@@ -99,6 +99,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('sb-slate-trail-links', 'session', 'device', true, ['sign-out', 'tab']),
   e('sb-drill', 'session', 'device', false, ['tab']),
   e('sb-drill-cameras', 'session', 'device', false, ['tab']),
+  // which slates' music this browser turned on or muted: their addresses and two marks, the last 200
+  e('slatebox:talk-sound', 'local', 'device', false, ['never']),
   e('slatebox.livePresentation.', 'session', 'person', false, ['taken', 'tab']),
   e('sb-learn', 'session', 'device', false, ['tab']),
   e('slatebox:phone-banner', 'local', 'device', false, ['never']),

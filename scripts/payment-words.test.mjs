@@ -235,6 +235,8 @@ test('every other place with the sentence is one where Stripe has said no', () =
     // no card is asked here: a piece of music comes off the balance only once it is on the slate, and whatever fails before
     // that charges nothing (server/sound/meter.mjs, held by sound-server.test.mjs)
     'web/app/server/sound/core.mjs': 2,
+    // the same, said by the page that found out after a lost connection that no piece came
+    'web/app/imports/ui/components/presentations/useTalkSound.js': 1,
   }
   const said = {}
   const root = new URL('../', import.meta.url)

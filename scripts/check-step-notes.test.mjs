@@ -120,7 +120,7 @@ test('a comment on such a note waits too', async () => {
 const NOT_ASKED = `
   agentTasks.create agentTasks.update audit.recordDownload classroom.post comments.remove comments.resolve comments.start designs.start ideas.clear ideas.start
   infographics.facts.update infographics.fonts invites.email learn.answer learn.setKey learn.submit library.submit photoLinks.place photoLinks.remove
-  presentations.notes.set projects.moveSlate rooms.ask rooms.removeAsk security.draw slates.addMedia slates.addPicture slates.attest slates.delete
+  presentations.notes.set presentations.soundPart projects.moveSlate rooms.ask rooms.removeAsk security.draw slates.addMedia slates.addPicture slates.attest slates.delete
   suggestions.decide timer.set
   trail.setParent trash.purge versions.restore votes.cast votes.clear votes.start walkthroughs.addAudio walkthroughs.audio walkthroughs.delete
   walkthroughs.finish walkthroughs.get walkthroughs.start`.trim().split(/\s+/)
@@ -132,7 +132,7 @@ const SAY_NOTHING = `
   agentTasks.list agents.control attestations.list brand.apply comments.add courses.fromSlate designs.check designs.export
   exports.presentation huddle.link ideas.add ideas.cluster ideas.get ideas.reveal infographics.create infographics.hero infographics.plan
   infographics.relayout infographics.update invites.pendingEmail invites.protect learn.attempts learn.getKey learn.startAttempt library.mine
-  library.saveDraft pendingCards.list photoLinks.get photoLinks.start photoLinks.stop rooms.asks rooms.open security.set slates.addPhoto
+  library.saveDraft pendingCards.list photoLinks.get photoLinks.start photoLinks.stop presentations.getSound presentations.setSound rooms.asks rooms.open security.set slates.addPhoto
   slates.copy slates.importDiagram slates.importMermaid slates.updateSettings team.fromSlate team.togetherCard trail.get trash.restore
   versions.list votes.summarize walkthroughs.list`.trim().split(/\s+/)
 // an answer as text: a file as its text, and a PowerPoint or another zip as the text of what is in it

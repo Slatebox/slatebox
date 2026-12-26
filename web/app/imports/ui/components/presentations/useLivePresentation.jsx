@@ -11,6 +11,7 @@ import { frameOf, stepOf } from './presentationSteps.mjs'
 import { lazy } from '../../common/guarded'
 import { canvasProjectKey, presentationStateOpts } from '../../common/canvasProjectKey.mjs'
 import { recalledLearning } from '../../../api/client/learn'
+import { pageProjectKey } from '../../../api/client/pageProjectKey'
 
 // Following someone who presents loads the presenter when it starts, like presenting does (LazyPresentSlate): a first
 // visit never follows a deck, and the presenter, its deck styles and the course player behind it are a large part of
@@ -218,7 +219,7 @@ export function useLivePresentation({ enabled = true, shareId, title, workshop, 
     view = <PresenterFrame open keepOutOfFullScreen label="Live presentation" title={title} background={background} error={error} ownInk={frameOf(playing?.deckLook).ownInk}
       status={!connected ? 'Reconnecting…' : 'Following the presenter · ' + where(session.step, deck.viewpoints)}
       exitLabel="Leave presentation" onExit={leave}>
-      <Suspense fallback={<SlateLoading label="Opening the presentation…" fill={false} />}><FollowPresentation slate={window.slate} deck={deck} step={session.step} workshop={workshop} sound={shareId} /></Suspense>
+      <Suspense fallback={<SlateLoading label="Opening the presentation…" fill={false} />}><FollowPresentation slate={window.slate} deck={deck} step={session.step} workshop={workshop} sound={shareId} projectKey={pageProjectKey()} /></Suspense>
     </PresenterFrame>
   } else if (notice || error) view = <>
     {notice && <p className="sb-live-notice" role="status">{notice}</p>}
