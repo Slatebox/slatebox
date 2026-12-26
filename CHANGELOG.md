@@ -20,12 +20,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.76.2] - 2026-12-26
+
 ### Highlights
 
 #### Fixed
 
 - **The 3D button answers on every step.** While presenting, pressing 3D on the last step did nothing once other
   steps were in 3D. Now the step on screen rises, the first and the last too, and another press settles it.
+
+### Fixed
+
+- **slatebox:** install the signed 2.76.1 image ([af17ae5d](https://github.com/Slatebox/slatebox/commit/af17ae5d57b378a644ef37d72bca3dbcd00b359e))
+- **canvas:** settled note sizes are written only after a change of the person's own in this visit ([0afb7b85](https://github.com/Slatebox/slatebox/commit/0afb7b85214090d3dda3acf2781704d64a1f24af))
+- **canvas:** held note sizes wait until the page is back in its live room; a teammate's size wins ([931b572f](https://github.com/Slatebox/slatebox/commit/931b572f98cf1e028b3597e05781bbcdb358f403))
+- **canvas:** a held note sized since it was told leaves the save base as it is ([c7b02f5e](https://github.com/Slatebox/slatebox/commit/c7b02f5ed030f2527ff1430d5f8a4b201d5d5ff5))
+- **present:** the 3D button raises whichever step is on screen, the last one too ([9ead73f1](https://github.com/Slatebox/slatebox/commit/9ead73f1c7621d1173865e873d4926e3c6a5ad03))
 
 ## [2.76.1] - 2026-12-26
 
@@ -6534,7 +6544,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.76.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.76.2...HEAD
+[2.76.2]: https://github.com/Slatebox/slatebox/compare/v2.76.1...v2.76.2
 [2.76.1]: https://github.com/Slatebox/slatebox/compare/v2.76.0...v2.76.1
 [2.76.0]: https://github.com/Slatebox/slatebox/compare/v2.75.0...v2.76.0
 [2.75.0]: https://github.com/Slatebox/slatebox/compare/v2.74.1...v2.75.0
