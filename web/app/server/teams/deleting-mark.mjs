@@ -2,7 +2,8 @@
 // While a server deletes a team, the team says so: deletingAt, written again every few seconds, so one whose server went
 // down stops saying it by itself. A page loaded again meanwhile hears it in teams.mine (teams-core.mjs) and goes on saying
 // "Deleting <team>…" for as long as it is true (components/teams/delete-outcome.mjs). It decides nothing: whether a team
-// may be deleted, or deleted again, never depends on it. Runs without Meteor (scripts/team-deleting-mark.test.mjs).
+// may be deleted, or deleted again, never depends on it. One server writes the time and another may read it, so their clocks
+// are compared here: only because it is about words, and a clock that is off makes the page go by its own minute. Runs without Meteor (scripts/team-deleting-mark.test.mjs).
 export const DELETING_EVERY_MS = 5000
 /** One older than this was left by a server that stopped. */
 export const DELETING_FRESH_MS = 20000

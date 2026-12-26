@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { holdTeamReload, teamReloadHeld, teamWatch } from '../web/app/imports/ui/common/team-reload.js'
 import { DELETE_HOLD_MS, DROPPED_WORDS, deleteTeam, failedWords, whenDropped } from '../web/app/imports/ui/components/teams/delete-team.mjs'
-import { ASK_EVERY_MS, ASK_WITHIN_MS, deletingTeam, markDeleting, takeDeleteOutcome } from '../web/app/imports/ui/components/teams/delete-outcome.mjs'
+import { ASK_EVERY_MS, ASK_WITHIN_MS, deletingTeam, forgetDeleting, markDeleting, takeDeleteOutcome } from '../web/app/imports/ui/components/teams/delete-outcome.mjs'
 
 const read = (file) => readFileSync(new URL(`../web/app/${file}`, import.meta.url), 'utf8')
 const memory = () => { const rows = new Map(); return { setItem: (k, v) => rows.set(k, String(v)), getItem: (k) => (rows.has(k) ? rows.get(k) : null), removeItem: (k) => rows.delete(k) } }
@@ -304,6 +304,19 @@ test('the team still listed after a minute: only what is known, and once', async
   assert.equal(kept, null)
   assert.equal(await takeDeleteOutcome({ storage, signedInAs: () => 'mia', mine: async () => ({ teams: STILL }) }), '', 'once')
   assert.doesNotMatch(words, /not deleted/)
+})
+
+test('a new try on the page while an earlier one is still followed: refused, its note goes, and the earlier one says no more', async () => {
+  const storage = memory()
+  markDeleting(storage, { orgId: 'O1', name: 'Printers Guild', userId: 'mia' })
+  const meanwhile = [], shown = []
+  let at = 0, asked = 0
+  const words = await takeDeleteOutcome({
+    storage, signedInAs: () => 'mia', mine: async () => { asked += 1; return { teams: STILL } }, now: () => at,
+    show: async (said) => { shown.push(said) }, deleting: (said) => { meanwhile.push(said) },
+    pause: async (ms) => { at += ms; if (asked === 2) forgetDeleting(storage) }, // the second try was refused (deleteTeam forget)
+  })
+  assert.deepEqual([words, asked, shown, meanwhile], ['', 3, [], ['Deleting Printers Guild…']])
 })
 
 test('gone at the first look: "was deleted" (also in no team now)', async () => {

@@ -34,8 +34,8 @@ const named = (team) => team.name || 'The team'
  * place of in between leaves them to that one.
  * deleting(words): says, once, that the server is not done yet; the words this answers with take its place.
  * signedInAs(): who this tab is signed in as now; mine(): asks teams.mine; pause(ms): waits. → the words, once, or '':
- * nothing waiting, signed in as nobody or somebody else (it waits for the person who deleted it), or no answer about their
- * teams within the minute (it waits for a later load).
+ * nothing waiting, signed in as nobody or somebody else (it waits for the person who deleted it), no answer about their
+ * teams within the minute (it waits for a later load), or the note went meanwhile (a new try on this page has its own answer).
  */
 export async function takeDeleteOutcome({ storage, signedInAs, mine, show = async () => {}, deleting = () => {}, pause = (ms) => new Promise((done) => setTimeout(done, ms)), now = Date.now, every = ASK_EVERY_MS, within = ASK_WITHIN_MS }) {
   const team = deletingTeam(storage)
@@ -51,7 +51,7 @@ export async function takeDeleteOutcome({ storage, signedInAs, mine, show = asyn
     let teams = null
     try { teams = await mine() } catch { /* no answer this time: asked again below */ }
     // (an answer about somebody else, or nobody, when the session changed meanwhile)
-    if (signedInAs() !== team.userId) return ''
+    if (signedInAs() !== team.userId || deletingTeam(storage)?.orgId !== team.orgId) return ''
     if (!teams) {
       if (now() - started >= within) return ''
       await pause(every)
