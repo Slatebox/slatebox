@@ -26,6 +26,11 @@ const { deps } = await import('../web/app/server/actions/mount.js')
 const { Organizations } = await import('../web/app/imports/api/common/models.js')
 const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
 const { claims, methods } = CONSTANTS
+// Meteor's accounts package, as far as a changed address needs it
+Object.assign(meteor.Accounts, {
+  addEmailAsync: (userId, address) => db.users.updateOne({ _id: userId }, { $push: { emails: { address, verified: false } } }),
+  removeEmail: (userId, address) => db.users.updateOne({ _id: userId }, { $pull: { emails: { address } } }),
+})
 
 const team = (orgId, more = {}) => ({ orgId, owner: false, via: 'invite', ...more })
 const account = (_id, teams, more = {}) => ({
@@ -35,7 +40,7 @@ async function world() {
   meteor.resetDb()
   await db.organizations.insertMany([{ _id: 'A', name: 'Team A' }, { _id: 'B', name: 'Team B' }])
   await db.users.insertMany([
-    account('ann', [team('A', { owner: true })]), account('mia', [team('A')]), account('bea', [team('B')]),
+    account('ann', [team('A', { owner: true })]), account('mia', [team('A')], { emails: [{ address: 'mia@x.example', verified: false }] }), account('bea', [team('B')]),
     account('jo', [team('A'), team('B', { owner: true })]),
   ])
   await db.claims.insertMany(Object.values(claims).map(({ _id }) => ({ _id })))
@@ -79,7 +84,8 @@ const CHANGES = {
 }
 for (const [what, [call, done]] of Object.entries(CHANGES)) {
   test(`${what}: by someone with the right in that team, never by a right in another one, whenever the switch comes`, async () => {
-    await call('ann')
+    // (nothing is mailed here: a changed address is saved, and its mail refused)
+    await call('ann').catch((error) => { if (error.error !== 'verification-delivery') throw error })
     await done()
     let n = 0
     let more = true

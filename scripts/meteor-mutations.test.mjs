@@ -384,7 +384,7 @@ const MUTATIONS = [
   ['feeds-end', 'server/publications.js', '    await keepTeamOpen(this, user.orgId)\n    return OrganizationSettings', '    return OrganizationSettings'],
   ['feeds-end', 'server/publications.js', '        askAgain(0)\n', ''],
   ['feeds-end', 'server/link-protection/live-recheck-meteor.js', 'person?.orgId === orgId && (!right', '(!right'],
-  ['feeds-end', 'server/link-protection/live-recheck-meteor.js', '(!right || Boolean(await right(userId)))', 'true'],
+  ['feeds-end', 'server/link-protection/live-recheck-meteor.js', '(!right || Boolean(await right(userId, orgId)))', 'true'],
   // a read that fails is never a no: each back to a read of Meteor's own, which answers that there is no row
   ['feeds-end', 'server/link-protection/live-recheck-meteor.js', 'const person = await readOne(Meteor.users, { _id: userId }, { orgId: 1 })', 'const person = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })'],
   ['feeds-end', 'imports/api/common/AuthManager.js', 'await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { orgId: 1 } })', 'await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })'],
