@@ -6,12 +6,12 @@
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import { createRequire, registerHooks } from 'node:module'
+import { createRequire, registerHooks, syncBuiltinESMExports } from 'node:module'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { deflateSync } from 'node:zlib'
+import zlib, { deflateSync } from 'node:zlib'
 import { AGENT_READ_EXTENSIONS, IMPORT_ACCEPT, IMPORT_MAX_BYTES, IMPORT_PHOTO_BYTES, IMPORT_PHOTO_EXTENSIONS, IMPORT_TAKES, agentReads, fileTooLarge, pictureTooLong, pngHoldsDrawio } from '../web/app/imports/api/common/diagram-formats.mjs'
 import { PHOTO_RULES } from '../web/app/imports/api/common/photos/photos.mjs'
 import { importFile } from '../web/app/imports/api/common/chat-intents/import-flow.mjs'
@@ -371,6 +371,60 @@ test('counting the pages of a file made to be slow or to unpack to a great deal 
     const from = performance.now()
     pdfPages(bytes)
     assert.ok(performance.now() - from < 2000, `${name}: ${Math.round(performance.now() - from)} ms`)
+  }
+})
+
+/** pages: what pdfPages says; searched: the characters gone over for the ends of streams; unpacked: the packed bytes read. */
+function workOf(bytes) {
+  const { indexOf } = String.prototype
+  const { inflateSync } = zlib
+  const work = { searched: 0, unpacked: 0 }
+  String.prototype.indexOf = function counted(what, at = 0) { // eslint-disable-line no-extend-native
+    const found = indexOf.call(this, what, at)
+    if (what === 'endstream') work.searched += (found < 0 ? this.length : found) - at
+    return found
+  }
+  zlib.inflateSync = (packed, ...more) => { work.unpacked += packed.length; return inflateSync(packed, ...more) }
+  syncBuiltinESMExports()
+  try {
+    return { pages: pdfPages(bytes), ...work }
+  } finally {
+    String.prototype.indexOf = indexOf // eslint-disable-line no-extend-native
+    zlib.inflateSync = inflateSync
+    syncBuiltinESMExports()
+  }
+}
+
+test('counting the pages goes over a file once for the ends of its streams, and reads its packed data within a limit', () => {
+  const stream = '<< /Type /ObjStm /Filter /FlateDecode >>stream\n'
+  const open = Buffer.from(`%PDF-1.7\n${stream.repeat(5000)}${' '.repeat(MB)}`)
+  assert.ok(workOf(open).searched <= open.length, 'no stream ends')
+  const shared = Buffer.concat([open, Buffer.from('endstream')])
+  assert.ok(workOf(shared).searched <= shared.length, 'all end at one place')
+  // each stream's data runs through all that follow. (A block adds nothing to the checksum of zlib, so each of them unpacks.)
+  const M = 65521
+  const block = Buffer.concat([Buffer.alloc(690, 94), Buffer.from(stream), Buffer.from([0x78, 0x01])])
+  const sum = () => block.reduce((all, byte) => all + byte, 0)
+  const weighted = () => block.reduce((all, byte, at) => all + (block.length - at) * byte, block.length)
+  for (let over = sum() - M, at = 0; over; at = (at + 1) % 690) { block[at] -= Math.sign(over); over -= Math.sign(over) }
+  for (let left = weighted() % M, a = 0; left; a = (a + 1) % 80) { const step = Math.min(left, 600); block[a] -= 1; block[a + step] += 1; left -= step }
+  assert.deepEqual([sum() % M, weighted() % M], [0, 0])
+  const literal = Buffer.from([0, block.length & 255, block.length >> 8, ~block.length & 255, (~block.length >> 8) & 255])
+  const empties = Buffer.concat(Array(200_000).fill(Buffer.from([0, 0, 0, 255, 255])))
+  const through = Buffer.concat([Buffer.from('%PDF-1.7\n'), block, ...Array(200).fill(Buffer.concat([literal, block])), empties, Buffer.from([1, 0, 0, 255, 255, 0, 0, 0, 1]), Buffer.from('endstream')])
+  const work = workOf(through)
+  assert.ok(work.unpacked > 20 * MB && work.unpacked <= 24 * MB + through.length, `${work.unpacked} bytes`)
+})
+
+test('an ordinary PDF is read to its last stream, with and without the lengths written down', () => {
+  const part = (text, length) => { const z = deflateSync(Buffer.from(text)); return Buffer.concat([Buffer.from(`<< /Type /ObjStm /Filter /FlateDecode${length ? ` /Length ${z.length}` : ''} >>\nstream\r\n`), z, Buffer.from('\nendstream\nendobj\n')]) }
+  const page = '<< /Type /Page /Parent 2 0 R >> '
+  for (const lengths of [() => true, () => false, (i) => i % 2 === 0]) {
+    const parts = Array.from({ length: 3000 }, (_, i) => part(i === 2999 ? '<< /Type /Pages /Count 312 >>' : page.repeat(1 + (i % 40)), lengths(i)))
+    const file = Buffer.concat([Buffer.from('%PDF-1.7\n'), ...parts])
+    const work = workOf(file)
+    assert.equal(work.pages, 312)
+    assert.ok(work.searched <= file.length && work.unpacked <= file.length)
   }
 })
 

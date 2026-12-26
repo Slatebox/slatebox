@@ -7,8 +7,10 @@ import { inflateSync } from 'node:zlib'
 export const PDF_PAGES_MOST = 100
 
 const MB = 1024 * 1024
-// What a look may cost: the page tree nodes looked at, how far a dictionary reaches, the characters read, what is unpacked.
-const LOOK = Object.freeze({ nodes: 5000, reach: 256 * 1024, characters: 24 * MB, streams: 5000, streamBytes: 4 * MB, unpacked: 32 * MB })
+// What a look may cost: the page tree nodes looked at, how far a dictionary reaches, the characters read, what is unpacked,
+// how much is searched for the end of a stream and how much packed data is read. (The last two are each more than the largest
+// file there is: one whose streams lie one after another never reaches them.)
+const LOOK = Object.freeze({ nodes: 5000, reach: 256 * 1024, characters: 24 * MB, streams: 5000, streamBytes: 4 * MB, unpacked: 32 * MB, searched: 24 * MB, packed: 24 * MB })
 
 /** Where the dictionary around `at` begins and ends, or null. budget: the characters left to read. */
 function around(text, at, budget) {
@@ -49,23 +51,38 @@ function roots(text, budget) {
   return counts
 }
 
+/** at → where the next 'endstream' is, or -1. What one search went over is known from then on, so no stretch is searched again. */
+function streamEnds(text, budget) {
+  let known = null
+  return (at) => {
+    if (known && at >= known.at && (known.end < 0 || at <= known.end)) return known.end
+    const end = text.indexOf('endstream', at)
+    budget.searched -= (end < 0 ? text.length : end) - at
+    known = { at, end }
+    return end
+  }
+}
+
 /** The number of pages, or null when the file does not say. Of several counts (a file saved again keeps its old one) the smallest: nobody is refused by mistake. */
 export function pdfPages(bytes) {
   const text = bytes.toString('latin1')
-  const budget = { nodes: LOOK.nodes, characters: LOOK.characters, streams: LOOK.streams, unpacked: LOOK.unpacked }
+  const budget = { nodes: LOOK.nodes, characters: LOOK.characters, streams: LOOK.streams, unpacked: LOOK.unpacked, searched: LOOK.searched, packed: LOOK.packed }
   const counts = roots(text, budget)
+  const streamEnd = streamEnds(text, budget)
   for (const { index } of text.matchAll(/\/Type\s{0,8}\/ObjStm(?![A-Za-z])/g)) {
-    if (--budget.streams < 0 || budget.unpacked <= 0 || budget.characters < 0) break
+    if (--budget.streams < 0 || budget.unpacked <= 0 || budget.characters < 0 || budget.searched < 0 || budget.packed < 0) break
     const dict = around(text, index, budget)
     if (!dict || !/\/FlateDecode/.test(text.slice(dict.from, dict.to))) continue
     const start = /^\s{0,8}stream\r?\n/.exec(text.slice(dict.to, dict.to + 20))
     if (!start) continue
     const from = dict.to + start[0].length
     const length = Number(/\/Length\s{1,8}(\d{1,9})(?!\s{1,8}\d{1,9}\s{1,8}R)/.exec(text.slice(dict.from, dict.to))?.[1])
-    const to = length > 0 ? from + length : text.indexOf('endstream', from)
+    const to = length > 0 ? from + length : streamEnd(from)
     if (to <= from) continue
+    const packed = bytes.subarray(from, to)
+    budget.packed -= packed.length
     try {
-      const out = inflateSync(bytes.subarray(from, to), { maxOutputLength: Math.min(LOOK.streamBytes, budget.unpacked) })
+      const out = inflateSync(packed, { maxOutputLength: Math.min(LOOK.streamBytes, budget.unpacked) })
       budget.unpacked -= out.length
       counts.push(...roots(out.toString('latin1'), budget))
     } catch {
