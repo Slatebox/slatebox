@@ -27,6 +27,11 @@ function ink(o) {
   const h = lines.length * o.fontSize * 1.2, w = Math.max(...lines.map(({ width }) => width))
   return { top: o.y + (o.height - h) / 2, foot: o.y + (o.height + h) / 2, middle: o.x + o.width / 2, w }
 }
+/** Its letters from the top to the foot, set against the side of the note they are aligned to. */
+function stand(o) {
+  const { top, foot } = ink(o), h = foot - top, y = o.textYAlign === 'top' ? o.y + 5 : o.textYAlign === 'bottom' ? o.y + o.height - 5 - h : top
+  return { top: y, foot: y + h }
+}
 
 test('a page has no border of its own, in a design of one page and of several, and a white card on it keeps its line', () => {
   const one = kept('flyer', [page(816, 1056, '#ffffff'), add('card', '', 100, 100, 600, 300, { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#d5d9de' }), add('t', 'Open late', 120, 150, 560, 160, { fontSize: 80 })])
@@ -68,16 +73,20 @@ test('a cover or a title slide for a presentation is as wide as a screen; other 
   assert.equal(sizeAsked('A4 cover for my presentation')?.said, 'A4')
 })
 
-test('a line said twice in a row stands once, on its band; prices, hours and names that come back stay', () => {
-  const night = [page(816, 1056, '#1b3a5c'), add('band', '', 0, 980, 816, 76, { backgroundColor: '#f4a95c' }), add('t', 'PARENT NIGHT', 60, 80, 696, 220, { fontSize: 90, foregroundColor: '#ffffff' }),
-    add('a', 'Pizza + childcare provided', 100, 860, 616, 60, { foregroundColor: '#ffffff', fontSize: 26 }), add('b', 'Pizza + childcare provided', 100, 988, 616, 60, { fontSize: 24 })]
-  const nodes = kept('poster', night)
-  assert.deepEqual([nodes.a, nodes.b?.text], [undefined, 'Pizza + childcare provided'])
-  assert.equal(nodes.b.y, 988, 'in the middle of its band')
-  const free = kept('flyer', [page(816, 1056), add('t', 'Phone Help', 60, 60, 696, 160, { fontSize: 90 }), add('a', 'Free lessons at the community center', 60, 400, 696, 60), add('b', 'Free', 60, 500, 696, 60, { fontSize: 44 }), add('c', 'Room 4', 60, 600, 696, 60)])
-  assert.deepEqual([free.a?.text, free.b, free.c?.text], ['Free lessons at the community center', undefined, 'Room 4'])
-  const hours = kept('sign', [page(816, 1056), add('t', 'Open', 60, 60, 696, 160, { fontSize: 90 }), ...['Saturday', '10 am to 2 pm', 'Sunday', '10 am to 2 pm', '$5', '$5'].map((text, i) => add(`h${i}`, text, 60, 300 + i * 90, 696, 60))])
-  assert.equal(Object.keys(hours).length, 8)
+test('no words are ever left out, however often they stand there: coupons, a refrain, tickets, prices, lines to fill in, a doubled line', () => {
+  const sheets = {
+    coupons: Array(4).fill('One free hug from Dad'), refrain: ['Row, row, row your boat', 'Merrily, merrily, merrily', 'Row, row, row your boat', 'Row, row, row your boat', 'Life is but a dream'],
+    tickets: Array(6).fill('Admit one'), prices: ['Coffee', '$3', 'Tea', '$3', 'Cake', '$3'], head: ['Item Price', 'Item Price'], form: ['Name: ____', 'Name: ____', 'Name: ____'],
+    doubled: ['Pizza + childcare provided', 'Pizza + childcare provided'], free: ['Free lessons at the community center', 'Free', 'Room 4'],
+  }
+  for (const [name, lines] of Object.entries(sheets)) for (const gap of [70, 140]) {
+    const nodes = kept('flyer', [page(816, 1056), add('t', 'Phone Help', 60, 30, 696, 120, { fontSize: 60 }), ...lines.map((text, i) => add(`l${i}`, text, 60, 180 + i * gap, 696, 60))], lines.join(', '))
+    assert.deepEqual(lines.map((_, i) => nodes[`l${i}`]?.text), lines, `${name} ${gap}`)
+  }
+  // side by side too, and one on a band
+  const pair = kept('ticket', [page(816, 1056), ...[0, 1].map((i) => add(`a${i}`, 'Good for one ride', 40 + i * 380, 200, 340, 80)), add('band', '', 0, 980, 816, 76, { backgroundColor: '#f4a95c' }), add('b', 'Good for one ride', 100, 988, 616, 60, { fontSize: 24 })])
+  assert.deepEqual(['a0', 'a1', 'b'].map((id) => pair[id]?.text), Array(3).fill('Good for one ride'))
+  assert.equal(pair.b.y, 988, 'in the middle of its band')
 })
 
 test('words in an oval stand on its middle; words set beside it on purpose stay', () => {
@@ -102,13 +111,36 @@ test('the last line does not stand on the foot: the lines over it share what it 
   assert.equal(nodes.t.y, 140)
 })
 
-test('a small thing put together from shapes is left out; dots, a line and a photo\'s place stay', () => {
-  const nodes = kept('post', [page(1080, 1350), add('t', 'HALF PRICE', 60, 60, 960, 200, { fontSize: 120 }), add('leaf', '', 300, 1070, 180, 70, { backgroundColor: '#1e4d2b' }, 'ellipse'), add('pot', '', 320, 1130, 160, 100, { backgroundColor: '#f2c230' }, 'trapezium'),
-    ...[0, 1, 2].map((i) => add(`dot${i}`, '', 440 + i * 70, 900, 40, 40, { backgroundColor: '#c1561f' }, 'circle')), add('rule', '', 440, 700, 200, 12, { backgroundColor: '#c1561f' })])
-  assert.deepEqual(Object.keys(nodes).sort(), ['design-page', 'dot0', 'dot1', 'dot2', 'rule', 't'])
+test('no drawing is ever left out: an arrow up, a house, a pot with a leaf, shapes made in one go', () => {
+  const red = { backgroundColor: '#c1121f' }, title = add('t', 'GARAGE SALE', 60, 60, 696, 140, { fontSize: 80 }), end = add('d', 'Saturday, 9 to noon', 60, 900, 696, 80, { fontSize: 40 })
+  const drawings = {
+    arrow: [add('head', '', 300, 420, 180, 120, red, 'triangle'), add('bar', '', 360, 538, 60, 200, red)],
+    house: [add('roof', '', 280, 400, 260, 120, red, 'triangle'), add('wall', '', 300, 520, 220, 180, { backgroundColor: '#ffb703' })],
+    pot: [add('leaf', '', 300, 500, 90, 40, { backgroundColor: '#1e4d2b' }, 'ellipse'), add('pot', '', 310, 530, 80, 60, { backgroundColor: '#f2c230' }, 'trapezium')],
+    pair: [{ ...add('one', '', 300, 500, 90, 60, red, 'triangle'), count: 2, ids: ['one', 'two'] }, add('foot', '', 300, 550, 90, 50, red)],
+  }
+  for (const words of ['garage sale with a big red arrow', 'open late', 'una venta con una flecha roja']) for (const [name, shapes] of Object.entries(drawings)) {
+    const nodes = kept('flyer', [page(816, 1056), title, ...shapes, end], words)
+    assert.deepEqual(shapes.flatMap(({ ids }) => ids).filter((id) => !nodes[id]), [], `${name}: ${words}`)
+  }
 })
 
-test('a badge, a ribbon and the drawing a page lives from stay, whole', () => {
+test('words set against a side of their note are measured where they stand: off a rim without leaving the page, and off nothing they do not touch', () => {
+  const sun = add('sun', '', 300, 100, 460, 460, { backgroundColor: '#fbe58a' }, 'circle')
+  for (const textXAlign of ['left', 'middle', 'right']) for (const textYAlign of ['top', 'middle', 'bottom']) for (const y of [20, 80, 460]) {
+    const nodes = kept('poster', [page(816, 1056), sun, add('a', 'Yard party', 60, y, 700, 200, { fontSize: 60, textXAlign, textYAlign }), add('b', 'Saturday at noon', 60, 800, 700, 60)])
+    const { top, foot } = stand(nodes.a)
+    assert.ok(top >= 0 && foot <= 1056, `${textXAlign} ${textYAlign} ${y}: ${top} to ${foot}`)
+  }
+  // at the top of its note, far over the circle: it stays
+  const far = kept('poster', [page(816, 1056), add('sun', '', 300, 200, 460, 460, { backgroundColor: '#fbe58a' }, 'circle'), add('a', 'Yard party', 280, 60, 500, 300, { fontSize: 60, textYAlign: 'top' }), add('b', 'Saturday at noon', 60, 800, 700, 60)])
+  assert.deepEqual([far.a.y, far.sun.y, far.sun.height], [60, 200, 460])
+  // the last line at the foot of its own note, right on the page's edge: the lines over it make room for it too
+  const last = kept('invitation', [page(480, 672), add('t', 'Housewarming!!', 30, 60, 420, 90, { fontSize: 46 }), ...[0, 1, 2].map((i) => add(`l${i}`, `Line number ${i}`, 40, 250 + i * 130, 400, 150, { fontSize: 20, textYAlign: 'bottom' }))])
+  assert.ok(672 - stand(last.l2).foot >= 20, `${672 - stand(last.l2).foot}`)
+})
+
+test('a badge, a ribbon and hills stay, whole', () => {
   const words = [add('t', 'HALF PRICE PLANTS', 60, 60, 960, 200, { fontSize: 100 }), add('d', 'Saturday, 9 to noon at the greenhouse', 60, 1100, 960, 80, { fontSize: 40 })], light = { fontSize: 40, foregroundColor: '#ffffff' }
   const badge = [add('rim', '', 600, 500, 260, 260, { backgroundColor: '#7a1f1f' }, 'hexagon'), add('fill', '', 620, 520, 220, 220, { backgroundColor: '#c1361f' }, 'hexagon'), add('off', '50% OFF', 640, 590, 180, 80, light)]
   const ribbon = [add('band', '', 100, 500, 320, 90, { backgroundColor: '#1e4d2b' }, 'parallelogram'), add('tail', '', 400, 500, 80, 90, { backgroundColor: '#163a20' }, 'triangle'), add('new', 'New', 130, 510, 240, 70, light)]
@@ -122,10 +154,4 @@ test('a badge, a ribbon and the drawing a page lives from stay, whole', () => {
   assert.equal(Object.keys(hills).filter((id) => id.startsWith('hill')).length, 5)
   const house = kept('card', [page(1080, 1350), add('t', 'New home', 440, 1000, 200, 60, { fontSize: 36 }), add('wall', '', 400, 500, 280, 220, { backgroundColor: '#c1561f' }), add('roof', '', 380, 360, 320, 150, { backgroundColor: '#7a1f1f' }, 'triangle')])
   assert.deepEqual([Boolean(house.wall), Boolean(house.roof)], [true, true])
-})
-
-test('a small drawing goes whole or stays whole: one with a shape made together with others stays', () => {
-  const pair = { ...add('leaf', '', 300, 1070, 180, 70, { backgroundColor: '#1e4d2b' }, 'ellipse'), count: 2, ids: ['leaf', 'leaf2'] }
-  const nodes = kept('post', [page(1080, 1350), add('t', 'HALF PRICE', 60, 60, 960, 200, { fontSize: 120 }), pair, add('pot', '', 320, 1130, 160, 100, { backgroundColor: '#f2c230' }, 'triangle')])
-  assert.ok(nodes.pot && nodes.leaf && nodes.leaf2)
 })

@@ -1,20 +1,20 @@
 // Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
 //
-// Where the shapes and the words of a drawn design (design-draft.mjs) meet, put right by measuring: a line said twice in a row, a
-// small drawing put together from shapes, words beside the middle of the oval they stand in, a line on a shape's rim, a last line
-// crowded onto the foot, and a border of one thickness all round. No word is changed, and what stands well is not touched.
+// Where the shapes and the words of a drawn design (design-draft.mjs) meet, put right by measuring: words beside the middle of
+// the oval they stand in, a line on a shape's rim, a last line crowded onto the foot, and a border of one thickness all round.
+// Nothing is left out, no words (a coupon's line, a refrain and a price stand there more than once on purpose) and no drawing
+// (an arrow, a house, a pot): one too many is a blemish, one that was asked for and is missing is a fault.
 //
-//   tidyPage({ page, ids, at, now, inked, mayGo })  moves the boxes in `at`; → { gone: ids to leave out, borders: Map of id → style }
+//   tidyPage({ page, ids, at, now, inked })  moves the boxes in `at`; → { borders: Map of id → style }
 //     page: its id; ids: the notes on it; at: Map id → { x, y, width, height, fontSize }; now: Map id → { o: options };
-//     inked(id): the box of a note's letters { x, y, w, h }; mayGo(id): whether the plan can do without this note alone
+//     inked(id): the box of a note's letters { x, y, w, h }, in the middle of the note
 //
 // No Meteor, no model.
 const nameOf = (o) => String(o.shape?.name ?? o.shape ?? o.shapeHint ?? 'rectangle').toLowerCase()
 const round = (o) => /^(?:ellipse|circle|oval)$/.test(nameOf(o))
 const said = (o) => String(o.text ?? '').trim()
-const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}$€£+&]+/gu, ' ').trim()
 const filled = (o) => Boolean(o.backgroundColor) && !/^(?:transparent|none)$/i.test(o.backgroundColor) && Number(o.opacity ?? 1) > 0.05
-const FREE = /^(?:free|free (?:entry|admission)|gratis|kostenlos|gratuit|grátis)$/
+const EDGE = 5
 const GAP = 0.35 // of its size: how far a line keeps from a shape's rim
 
 /** The lines of a page from the top to the foot. */
@@ -22,52 +22,15 @@ const inOrder = (ids, inked) => ids.map((id) => ({ id, ink: inked(id) })).sort((
 const beside = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0
 const over = (a, b, pad = 0) => beside(a, b) && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > -pad
 
-/** One of two lines that say the same right under each other. The one on a shape of its own stays, or the shape would stand empty. */
-function twice(page, words, now, at, inked) {
-  const gone = new Set(), lines = inOrder(words, inked)
-  const onShape = (id) => { const { ink } = lines.find((line) => line.id === id); return [...now].some(([other, { o }]) => { const b = at.get(other); return other !== page && other !== id && !said(o) && filled(o) && b && ink.x >= b.x - 2 && ink.x + ink.w <= b.x + b.width + 2 && ink.y >= b.y - 2 && ink.y + ink.h <= b.y + b.height + 2 }) }
-  for (let i = 1; i < lines.length; i += 1) {
-    const [a, b] = [lines[i - 1], lines[i]], [p, q] = [a, b].map(({ id }) => plain(said(now.get(id).o)))
-    if (!beside(a.ink, b.ink) || b.ink.y < a.ink.y + a.ink.h * 0.5) continue
-    if (p === q && p.length >= 10 && p.includes(' ')) gone.add(onShape(a.id) && !onShape(b.id) ? b.id : a.id)
-    // ("Free lessons at the center", then "Free")
-    else if (FREE.test(q) && p.startsWith(`${q} `) && !onShape(b.id)) gone.add(b.id)
-  }
-  return gone
-}
-
-/** A small thing drawn from shapes that touch (a pot, a pencil), with a cut corner in it: it seldom comes out as what it should be.
- * It goes whole or not at all. What words stand on (a badge, a ribbon) stays, and so does what the page would look bare without. */
-function drawings(page, ids, now, at, inked, mayGo) {
-  const p = at.get(page), small = ids.filter((id) => { const { o } = now.get(id), b = at.get(id); return !said(o) && !o.image && !o.svgContent && o.slot !== 'picture' && b.width * b.height < p.width * p.height * 0.12 && b.width < p.width * 0.6 })
-  const gone = new Set(), seen = new Set(), near = Math.min(p.width, p.height) * 0.012
-  const touch = (a, b) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > -near && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > -near
-  const letters = ids.filter((id) => said(now.get(id).o)).map((id) => { const { x, y, w, h } = inked(id); return { x, y, width: w, height: h } })
-  // (a shape with words in it is a ground of its own: what touches it belongs to it)
-  const worded = [...letters, ...ids.filter((id) => said(now.get(id).o) && filled(now.get(id).o)).map((id) => at.get(id))]
-  const area = (boxes) => boxes.reduce((sum, b) => sum + b.width * b.height, 0)
-  const spread = (boxes) => { const [x, y] = ['x', 'y'].map((k) => Math.min(...boxes.map((b) => b[k]))); return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y } }
-  const shown = (group) => area(letters) + area(ids.filter((id) => !group.includes(id) && !said(now.get(id).o) && (filled(now.get(id).o) || now.get(id).o.image || now.get(id).o.svgContent)).map((id) => at.get(id)).filter((b) => b.width * b.height < p.width * p.height * 0.9))
-  const goes = (group) => {
-    const boxes = group.map((id) => at.get(id)), all = area([spread(boxes)])
-    return group.every(mayGo) && !boxes.some((box) => worded.some((one) => touch(box, one))) && all < p.width * p.height * 0.12 && all < shown(group) * 0.5
-  }
-  for (const id of small) {
-    if (seen.has(id)) continue
-    const group = [id]; seen.add(id)
-    for (const each of group) for (const other of small) if (!seen.has(other) && touch(at.get(each), at.get(other))) { seen.add(other); group.push(other) }
-    if (group.length > 1 && group.some((each) => /^(?:triangle|trapezium|parallelogram|pentagon|hexagon)$/.test(nameOf(now.get(each).o))) && goes(group)) group.forEach((each) => gone.add(each))
-  }
-  return gone
-}
-
-export function tidyPage({ page, ids, at, now, inked, mayGo = () => true }) {
+export function tidyPage({ page, ids, at, now, inked: middled }) {
   const borders = new Map(), sheet = at.get(page)
-  const gone = drawings(page, ids, now, at, inked, mayGo)
-  const all = ids.filter((id) => said(now.get(id).o))
-  for (const id of twice(page, all, now, at, inked)) if (mayGo(id)) gone.add(id)
-  const words = all.filter((id) => !gone.has(id)), shapes = ids.filter((id) => !gone.has(id) && !said(now.get(id).o) && filled(now.get(id).o))
+  const words = ids.filter((id) => said(now.get(id).o)), shapes = ids.filter((id) => !said(now.get(id).o) && filled(now.get(id).o))
   const centered = (id) => !/^(?:left|right|start|end)$/.test(String(now.get(id).o.textXAlign ?? 'middle'))
+  // where the letters are when they are set against a side of their note (note-words.mjs keeps them this far from it)
+  const inked = (id) => {
+    const ink = middled(id), b = at.get(id), { textXAlign, textYAlign } = now.get(id).o, side = (value, start, end, from, size, length, mid) => (start.test(value) ? from + EDGE : end.test(value) ? from + size - EDGE - length : mid)
+    return { ...ink, x: side(textXAlign, /^(?:left|start)$/, /^(?:right|end)$/, b.x, b.width, ink.w, ink.x), y: side(textYAlign, /^(?:top|start)$/, /^(?:bottom|end)$/, b.y, b.height, ink.h, ink.y) }
+  }
   const shift = (id, dx, dy) => at.set(id, { ...at.get(id), x: at.get(id).x + dx, y: at.get(id).y + dy })
   const others = (id) => words.filter((other) => other !== id)
   const onPage = (ink) => ink.x >= sheet.x && ink.x + ink.w <= sheet.x + sheet.width && ink.y >= sheet.y + sheet.height * 0.03 && ink.y + ink.h <= sheet.y + sheet.height * 0.97
@@ -123,7 +86,7 @@ export function tidyPage({ page, ids, at, now, inked, mayGo = () => true }) {
   // frame came out 11 thick at the sides and 24 at the top. A rounded rectangle's is as thick as it says on every side: the thinner of the two.
   for (const id of ids) {
     const { o } = now.get(id), b = at.get(id), width = Number(o.borderWidth)
-    if (gone.has(id) || !(width > 0) || o.fillGradient || !/^(?:rectangle|rect|square)$/.test(nameOf(o)) || /^(?:transparent|none)$/i.test(o.borderColor ?? '')) continue
+    if (!(width > 0) || o.fillGradient || !/^(?:rectangle|rect|square)$/.test(nameOf(o)) || /^(?:transparent|none)$/i.test(o.borderColor ?? '')) continue
     const [side, top] = [(width / 2) * (b.width / 100), (width / 2) * (b.height / 60)]
     if (Math.abs(side - top) < 1.5) continue
     const thick = Math.max(width, Math.round(Math.min(side, top) * 10) / 10)
@@ -131,5 +94,5 @@ export function tidyPage({ page, ids, at, now, inked, mayGo = () => true }) {
     // (it is drawn half outside its box: the frame stays inside the place it had)
     if (!said(o)) at.set(id, { ...b, x: b.x + thick / 2, y: b.y + thick / 2, width: b.width - thick, height: b.height - thick })
   }
-  return { gone, borders }
+  return { borders }
 }
