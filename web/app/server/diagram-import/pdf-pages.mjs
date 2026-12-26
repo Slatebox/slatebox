@@ -76,7 +76,8 @@ export function pdfPages(bytes) {
     const start = /^\s{0,8}stream\r?\n/.exec(text.slice(dict.to, dict.to + 20))
     if (!start) continue
     const from = dict.to + start[0].length
-    const length = Number(/\/Length\s{1,8}(\d{1,9})(?!\s{1,8}\d{1,9}\s{1,8}R)/.exec(text.slice(dict.from, dict.to))?.[1])
+    // (a length kept in an object of its own, "12 0 R", is not looked up: the stream's end is)
+    const length = Number(/\/Length\s{1,8}(\d{1,9})(?!\d|\s{1,8}\d{1,9}\s{1,8}R)/.exec(text.slice(dict.from, dict.to))?.[1])
     const to = length > 0 ? from + length : streamEnd(from)
     if (to <= from) continue
     const packed = bytes.subarray(from, to)

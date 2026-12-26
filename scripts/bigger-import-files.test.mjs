@@ -416,10 +416,10 @@ test('counting the pages goes over a file once for the ends of its streams, and 
   assert.ok(work.unpacked > 20 * MB && work.unpacked <= 24 * MB + through.length, `${work.unpacked} bytes`)
 })
 
-test('an ordinary PDF is read to its last stream, with and without the lengths written down', () => {
-  const part = (text, length) => { const z = deflateSync(Buffer.from(text)); return Buffer.concat([Buffer.from(`<< /Type /ObjStm /Filter /FlateDecode${length ? ` /Length ${z.length}` : ''} >>\nstream\r\n`), z, Buffer.from('\nendstream\nendobj\n')]) }
+test('an ordinary PDF is read to its last stream, with its lengths written down, kept in objects of their own, or left out', () => {
+  const part = (text, length) => { const z = deflateSync(Buffer.from(text)); return Buffer.concat([Buffer.from(`<< /Type /ObjStm /Filter /FlateDecode${length === true ? ` /Length ${z.length}` : length || ''} >>\nstream\r\n`), z, Buffer.from('\nendstream\nendobj\n')]) }
   const page = '<< /Type /Page /Parent 2 0 R >> '
-  for (const lengths of [() => true, () => false, (i) => i % 2 === 0]) {
+  for (const lengths of [() => true, () => false, (i) => i % 2 === 0, (i) => ` /Length ${i + 1} 0 R`]) {
     const parts = Array.from({ length: 3000 }, (_, i) => part(i === 2999 ? '<< /Type /Pages /Count 312 >>' : page.repeat(1 + (i % 40)), lengths(i)))
     const file = Buffer.concat([Buffer.from('%PDF-1.7\n'), ...parts])
     const work = workOf(file)
