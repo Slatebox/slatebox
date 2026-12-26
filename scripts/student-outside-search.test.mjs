@@ -216,6 +216,12 @@ test('a presentation\'s pictures: free from the open collections where a registe
   // without one, Google's first for who has them today
   await plan('tess', true)
   assert.deepEqual([museums.length, asked.pictures.length > 0], [1, true])
+  // a server whose files have no https address could keep none in a presentation: nobody is asked, and nothing is made or counted
+  asked.pictures.length = 0; const { aws } = meteor.Meteor.settings; meteor.Meteor.settings.aws = { ...aws, cloudUrl: 'http://files.example' }
+  try {
+    for (const plain of [await withOpenverse(() => plan('tess', true)), await plan('tess', true), await plan('tess', false)]) assert.deepEqual([plain.found, plain.direction.cover.url], [0, undefined])
+    assert.deepEqual([museums.length, asked.pictures.length, asked.made.length], [1, 0, 0])
+  } finally { meteor.Meteor.settings.aws = aws }
 })
 
 test('door 6, the shape pane and an agent\'s icon search: the built-in icons only, and The Noun Project is not asked', async (t) => {

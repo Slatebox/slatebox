@@ -224,6 +224,9 @@ async function picturesFoundToday(slateShareId, userId) {
  */
 export async function deckPictures(direction, { user, slateShareId, earlier = [], timeLimitMs, onLate, inApp = false }) {
   const carried = carryImages(direction, earlier)
+  // a presentation shows an https picture only (presentationCompose.mjs stepImageUrl): on a server whose own files have another
+  // address none is searched for, copied or generated, as none could be kept
+  if (!storedFileBase().startsWith('https://')) return { direction: carried, found: 0 }
   const room = Math.min(MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY - await picturesFoundToday(slateShareId, user._id))
   const wanted = Math.min(pendingImages(carried), Math.max(0, room))
   if (!wanted || !timeLimitMs) return { direction: carried, found: 0 }
