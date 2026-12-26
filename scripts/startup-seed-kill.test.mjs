@@ -16,6 +16,7 @@ import { SECURITY_TEMPLATES } from '../web/app/imports/api/common/security/templ
 import { seedBuiltins, seedRecipeBuiltins } from '../web/app/server/library/builtins.mjs'
 import { seedCatalogDecks } from '../web/app/server/library/catalog-decks.mjs'
 import { seedInfographicShowcase } from '../web/app/server/library/infographic-showcase.mjs'
+import { versionToWrite } from '../web/app/server/library/seed-insert.mjs'
 import { seedSecurityTemplates } from '../web/app/server/library/security-pack.mjs'
 import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
 import { seedShowcase } from '../web/app/server/library/showcase.mjs'
@@ -109,6 +110,38 @@ const SEEDERS = {
 for (const [name, seed] of Object.entries(SEEDERS)) {
   test(`${name}: a start ended after any of its writes is finished by the next one`, () => killedAnywhere(seed))
 }
+
+// An update ended after the new version was written and before the item moved to it; the next start is another build, with
+// other words for the same item (the seeders stopped there with version_raced, at that start and every later one).
+const deck = (word) => ({ slug: 'one', title: 'One', summary: 's', description: 'd', attribution: { text: 't', sources: [] }, build: () => ({ slate: { nodes: [], options: { word } }, deck: { steps: [] } }) })
+test('an update ended half way does not stop the next build, which has other content', async () => {
+  const stores = world()
+  const seed = (s, word) => seedCatalogDecks({ ...deps(s), decks: [deck(word), { ...deck(word), slug: 'two' }] })
+  await seed(server(stores), 'first')
+  await assert.rejects(seed(server(stores, 1), 'second'), /killed/)
+  assert.deepEqual([stores.versions.docs.map((row) => row._id).sort(), stores.items.docs.map((item) => item.versionCount)], [['builtin-deck-one:1', 'builtin-deck-one:2', 'builtin-deck-two:1'], [1, 1]])
+  const { updated } = await seed(server(stores), 'third')
+  assert.deepEqual(updated, ['builtin-deck-one', 'builtin-deck-two'])
+  for (const item of stores.items.docs) {
+    const version = stores.versions.docs.find((row) => row._id === `${item._id}:${item.publishedVersion}`)
+    assert.deepEqual([version.content.slate.options.word, item.versionCount], ['third', item.publishedVersion], item._id)
+  }
+  assert.equal(stores.versions.docs.find((row) => row._id === 'builtin-deck-one:2').content.slate.options.word, 'second', 'what was written stays as it is')
+})
+
+test('a server that is writing that version right now keeps its number: the race is reported, as before', async () => {
+  const items = store(), versions = store()
+  await items.insertOne({ _id: 'x', versionCount: 1, publishedVersion: 1 })
+  await versions.insertOne({ _id: 'x:2', contentHash: 'theirs' })
+  const existing = { _id: 'x', versionCount: 1, publishedVersion: 1 }, current = { n: 1 }
+  const ask = (hash, wait) => versionToWrite({ items, versions, existing, current, hash, wait })
+  assert.equal(await ask('theirs', () => assert.fail('no need to wait')), 2, 'the same content')
+  assert.equal(await ask('mine', async () => { await items.updateOne({ _id: 'x' }, { $set: { versionCount: 2 } }) }), 2, 'the other server moved the item meanwhile')
+  await items.updateOne({ _id: 'x' }, { $set: { versionCount: 1 } })
+  assert.equal(await ask('mine', async () => {}), 3, 'nobody did')
+  await versions.insertOne({ _id: 'x:3', contentHash: 'older' })
+  assert.equal(await ask('mine', async () => {}), 4)
+})
 
 test('courses: a start ended after any of its writes is finished by the next one, slates, answers and tour too', async () => {
   let servers = 0

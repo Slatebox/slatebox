@@ -123,7 +123,7 @@ export async function seedPresentationEntries({ items, versions, events, newId, 
     }
     const set = { ...fields, updatedAt: at() }
     if (current?.contentHash !== hash) {
-      const n = versionToWrite(existing, current)
+      const n = await versionToWrite({ items, versions, existing, current, hash })
       const wrote = await insertVersionOnce(versions, { _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
       Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
       if (wrote) await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })

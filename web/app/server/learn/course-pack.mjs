@@ -33,7 +33,7 @@ import { DRAFT_NOTE, DRILL_NOTE_STYLE, drillNoteText } from '../../imports/api/c
 import { componentSet } from '../../imports/api/common/component-add.mjs'
 import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { previewOf } from '../library/core.mjs'
-import { insertOnce, insertVersionOnce } from '../library/seed-insert.mjs'
+import { insertOnce, insertVersionOnce, versionToWrite } from '../library/seed-insert.mjs'
 import { courseSlateId } from './course-publish.mjs'
 import { storedSlateLayout } from '../methods/presentationLayout.mjs'
 import { sanitizeLayout } from '../methods/presentationRequest.mjs'
@@ -325,7 +325,7 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
         report.unchanged.push(_id)
         continue
       }
-      const n = current?.contentHash === hash ? existing.publishedVersion : (existing?.versionCount || 0) + 1
+      const n = current?.contentHash === hash ? existing.publishedVersion : await versionToWrite({ items, versions, existing: existing ?? { _id }, current, hash })
       let wrote = false
       if (n !== existing?.publishedVersion) {
         // the answers first: a version is never published before its answers are kept (its slates' answers go to the key
@@ -339,12 +339,12 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
         })
       }
       if (!existing) {
-        if (!(await insertOnce(items, { _id, ...fields, ...(catalog && { course: { topic: catalog.topic, tags: [...catalog.tags] } }), provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: at(), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() }))) {
+        if (!(await insertOnce(items, { _id, ...fields, ...(catalog && { course: { topic: catalog.topic, tags: [...catalog.tags] } }), provenance: {}, versionCount: n, publishedVersion: n, publishedAt: at(), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() }))) {
           // another server made it first (it seeds this course): nothing more to do here
           report.unchanged.push(_id)
           continue
         }
-        await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
+        await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: n })
         report.created.push(_id)
         continue
       }
