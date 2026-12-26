@@ -194,8 +194,9 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
     setRefused(null)
     try {
       const res = await Meteor.callAsync(CONSTANTS.methods.images.search, { query: q, page, shareId: slateHere(), ...(page > 0 && found.items.some((item) => item.id) && { open: true }) })
-      // Only pictures a background may show (an https address with nothing that could end a url()).
-      const items = (res.items || []).filter((item) => isPictureUrl(item.link))
+      // Only pictures a background may show (an https address with nothing that could end a url()); one with an id gets its address
+      // here when it is picked, and is checked then.
+      const items = (res.items || []).filter((item) => item.id || isPictureUrl(item.link))
       setFound((was) => ({ items: page === 0 ? items : withMore(was.items, items), more: res.more, page, query: q, notice: res.notice || '' }))
       if (!items.length && page === 0) setNone(museums ? nothingFound(q) : NO_WEB_PICTURES)
     } catch (error) {

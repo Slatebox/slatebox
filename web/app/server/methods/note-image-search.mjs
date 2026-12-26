@@ -22,8 +22,10 @@ export async function searchImagesForNote(deps, user, opts = {}) {
   const page = Number.isInteger(opts.page) ? opts.page : 0
   if (page < 0 || page >= PICTURE_PAGES) throw new PictureSearchRefused('invalid', 'There are no more pictures for this search.')
   const res = await deps.search({ query, page, limit: PICTURE_PAGE })
-  const items = (res?.items ?? []).filter((item) => typeof item?.link === 'string' && /^https:\/\//.test(item.link)).map((item) => ({
-    link: item.link,
+  // One from the open collections is shown as the small picture made here and picked by its id: its own address stays on the
+  // server, so no browser ever asks its collection for it, and one without a small picture is left out.
+  const items = (res?.items ?? []).filter((item) => (item?.picture ? /^data:image\//.test(item.image?.thumbnailLink ?? '') : /^https:\/\//.test(item?.link ?? ''))).map((item) => ({
+    ...(!item.picture && { link: item.link }),
     title: String(item.title ?? '').slice(0, 200),
     thumbnail: item.image?.thumbnailLink ?? item.link,
     width: item.image?.width,

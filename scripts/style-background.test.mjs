@@ -233,7 +233,7 @@ test('the Background control: Color, Gradient and Picture; upload through the on
   assert.match(ready, /return await pictureSourceNow\(\) !== 'off'/)
   assert.doesNotMatch(ready, /return .*[kK]ey/)
   // Found pictures are offered only when a background may show them; the dim starts where words read.
-  assert.match(parts, /filter\(\(item\) => isPictureUrl\(item\.link\)\)/)
+  assert.match(parts, /filter\(\(item\) => item\.id \|\| isPictureUrl\(item\.link\)\)/)
   assert.ok(DIM_DEFAULT > 0 && DIM_DEFAULT <= 0.5)
   // Greenfield: none of the old Custom block comes back as it was.
   for (const source of [panel, parts]) assert.doesNotMatch(source, /As Gradient|Complementary|Shades|>Repeat|>Stretch|pixabay|SlateColors|SlateBackgrounds|cacheImage|searchBackgroundImages/i)

@@ -45,3 +45,13 @@ test('a search returns only what the picture grid needs, each page is one provid
   await searchImagesForNote(deps, { _id: 'u' }, { query: 'x'.repeat(500) })
   assert.equal(calls.searches.at(-1).query.length, 120)
 })
+
+test("a picture from the open collections reaches the browser as the small picture made here and its id, never as its collection's address", async () => {
+  const picture = { id: 'aic:1', title: 'Lighthouse', source: 'Art Institute of Chicago', page: 'https://www.artic.edu/artworks/1', license: 'CC0 1.0' }
+  const found = (thumbnailLink) => ({ link: 'https://www.artic.edu/iiif/2/x/full/843,/0/default.jpg', title: 'Lighthouse', image: { width: 843, height: 500, contextLink: picture.page, ...(thumbnailLink && { thumbnailLink }) }, picture })
+  const small = 'data:image/webp;base64,AAAA'
+  const answer = (items) => searchImagesForNote({ search: async () => ({ items }) }, { _id: 'u' }, { query: 'lighthouse' })
+  assert.deepEqual((await answer([found(small)])).items, [{ title: 'Lighthouse', thumbnail: small, width: 843, height: 500, id: 'aic:1', credit: picture }])
+  // with no small picture, or an address in its place, it is left out: the browser would ask the collection for it
+  assert.deepEqual((await answer([found(null), found('https://www.artic.edu/iiif/2/x/full/200,/0/default.jpg'), found(small)])).items.map((item) => item.thumbnail), [small])
+})

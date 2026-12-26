@@ -660,3 +660,20 @@ for (const [name, env, studio, own] of [['the museums\' switch off, as shipped',
       assert.deepEqual([seen.google.length, seen.open.length, seen.kept.length], [studio ? 4 : 5, 0, 0])
     }
   })
+
+test("no answer with a museum's picture gives a browser an address of the museum's to load, only the page to read about it", async () => {
+  Meteor.settings = { ...TURNED_ON, public: {} }
+  // every text in an answer that names the museum's site, by where it stands
+  const names = (value, at = '') => (typeof value === 'string' ? (/artic\.edu/.test(value) ? [at] : []) : Object.entries(value ?? {}).flatMap(([key, one]) => names(one, `${at}.${key}`)))
+  assert.deepEqual(names(RECORD).sort(), ['.image', '.page'], 'the stand-in has both')
+  for (const [way, answer] of [
+    ['the panel and the background', await meteor.call('images.search', person, { query: 'lighthouse' })],
+    ['the chat and an agent', await searchPicturesFor({ _id: 'ada' }, { query: 'lighthouse', shareId: 'adas' })],
+    ['a picked picture', await meteor.call('images.use', person, { id: 'aic:1' })],
+    ["an agent's note", await pictureForNote({ query: 'lighthouse', userId: 'ada' })],
+    ["a person's own drawing", await ownPictureForNote({ query: 'lighthouse', userId: 'ada' })],
+  ]) {
+    assert.ok(answer, way)
+    assert.deepEqual(names(answer).filter((at) => !/\.credit\.page$/.test(at)), [], way)
+  }
+})
