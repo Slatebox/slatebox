@@ -341,7 +341,7 @@ test('a talk already public goes out without the answers when its board is clear
 
 test('shared links join the same notice', async () => {
   const { stillShownWords } = await import('../web/app/imports/ui/components/presentations/stillShownWords.mjs')
-  const LEFT = 'The published talk leaves these answers out while they are hidden.'
+  const LEFT = 'The published presentation leaves these answers out while they are hidden.'
   assert.deepEqual([{}, { talk: true }, { links: 1 }, { links: 2 }, { talk: true, links: 1 }, { talk: true, links: 2 }].map(stillShownWords), ['', LEFT, '1 shared link still shows these answers.',
     '2 shared links still show these answers.', `${LEFT} 1 shared link still shows these answers.`, `${LEFT} 2 shared links still show these answers.`])
   await ready(); let links = 2

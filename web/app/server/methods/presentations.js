@@ -793,7 +793,7 @@ method[CONSTANTS.methods.presentations.stillShown] = async ({ slateShareId }) =>
 }
 method[CONSTANTS.methods.presentations.publishAgain] = async ({ slateShareId, leftOut, tellShortened = false }) => {
   const found = await editedSlate(slateShareId), row = found && await asStored(await publishedDeckOf(found.slate))
-  if (!row) throw new Meteor.Error('presentation-not-found', 'This talk is not published any more, or you cannot edit its slate.')
+  if (!row) throw new Meteor.Error('presentation-not-found', 'This presentation is not published any more, or you cannot edit its slate.')
   // (as it is, from what is stored: its steps, its drawing and its style)
   return asAsked(await publishDeck(found.user, { slateShareId, version: row.version, svg: row.svg, rawSVG: row.svg, background: row.background, orientData: row.orientData, presentationData: row.presentationData, viewpoints: row.viewpoints,
     manualViewpointChanges: row.viewpointsManuallyChanged, intentionId: row.intentionId, direction: row.direction, style: row.style, slateJSON: row.slateJSON, boardStyle: row.boardStyle, leftOut }, row.userId), { tellShortened })

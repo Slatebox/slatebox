@@ -22,7 +22,7 @@ export const DOOR = Object.freeze({
   question: 'What should we make?',
   line: 'Say it, or pick one. No account needed.',
   memberLine: 'Say it, or pick one.',
-  hint: 'A wedding invitation, a launch plan, a talk',
+  hint: 'A wedding invitation, a launch plan, a presentation',
   make: 'Make it',
   everything: 'See everything',
   last: 'Last time',

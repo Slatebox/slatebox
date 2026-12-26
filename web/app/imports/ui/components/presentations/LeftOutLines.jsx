@@ -24,7 +24,7 @@ export default function LeftOutLines({ lines, busy = false, error = '', onCancel
     <DialogContent>
       <DialogContentText id="left-out-text">
         A board on this slate still hides the answer {lines?.length === 1 ? 'it gives' : 'they give'}. What you write here takes {lines?.length === 1 ? 'its' : 'their'} place in your presentation.
-        If you leave a line empty, only the published talk goes without it: your presentation keeps your words. Publish again when the board is answered to show them.
+        If you leave a line empty, only the published presentation goes without it: your presentation keeps your words. Publish again when the board is answered to show them.
       </DialogContentText>
       <Stack spacing={2} sx={{ mt: 2.5 }}>
         {(lines ?? []).map(({ line, again }, at) => <TextField key={line} fullWidth multiline maxRows={4} label={labels[at]} placeholder="Left empty" value={words[line] ?? ''}

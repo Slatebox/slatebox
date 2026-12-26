@@ -251,7 +251,7 @@ export const P12_RETRIEVAL = Object.freeze({
   slug: 'retrieval-practice-in-10-minutes',
   title: 'Make it stick: retrieval practice in 10 minutes',
   summary: 'Why recalling beats rereading: the 2006 experiment (61% against 40% a week later), the 2013 technique ratings, and four classroom moves.',
-  description: 'A 10-minute chalkboard talk for teachers and anyone who trains people: the 2006 experiment where students who recalled a passage remembered 61% a week later against 40% for those who reread it (and felt less sure), the 2013 review that rated practice testing and spacing highest of ten techniques, four low-stakes classroom moves and a 10-minute lesson opener. Each Your turn step works as a phone poll in a live room. Findings from Roediger and Karpicke (2006), Dunlosky et al. (2013) and Agarwal and Bain (2019), in our own words.',
+  description: 'A 10-minute chalkboard presentation for teachers and anyone who trains people: the 2006 experiment where students who recalled a passage remembered 61% a week later against 40% for those who reread it (and felt less sure), the 2013 review that rated practice testing and spacing highest of ten techniques, four low-stakes classroom moves and a 10-minute lesson opener. Each Your turn step works as a phone poll in a live room. Findings from Roediger and Karpicke (2006), Dunlosky et al. (2013) and Agarwal and Bain (2019), in our own words.',
   topic: 'education',
   tags: Object.freeze(['retrieval practice', 'teaching', 'education', 'teachers', 'learning science', 'study skills', 'spaced practice', 'classroom']),
   minutes: 10,

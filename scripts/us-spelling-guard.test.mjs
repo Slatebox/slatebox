@@ -162,3 +162,53 @@ test('token permission labels and explanations say agent, not AI', async () => {
   assert.deepEqual(problems, [], 'say "agent" (or "model") in permission words, never "AI"')
   for (const { label, explain } of tokenPermissions) assert.deepEqual(britishIn(`x('${label.replace(/'/g, "\\'")}', '${explain.replace(/'/g, "\\'")}')`), [])
 })
+
+// Copy rule (owner 2026-12-25): "presentation", never "talk", for a slide presentation in what a person reads or an agent is
+// told to say. "Talk" stays for talking with the agent (the interview, the start page's conversation), a call, a spoken event
+// and the verb ("talks to your server", "people talk"). The same rule as slatebox.com's tests/release-words.mjs (ourTalk).
+export const OUR_TALK = /\b(?:a|the|your|this|that|each|every|one|next|same|whole|published|3D|10-minute|chalkboard) talk\b(?!s)|(?:,|\band) talks\b(?! (?:about|to|with|over|through|it|back)\b)/i
+// Where "talk" is the conversation with the agent, or someone speaking: the interview, the start page's talk and what it made.
+export const TALK_IS_SPEAKING = [
+  { file: /(^|\/)(interview|start-interview|personal-facts|personal-tiles)\.mjs$/, why: 'the interview: a talk with the agent' },
+  { file: /server\/interview\/core\.mjs$|server\/methods\/interview\.js$|server\/start\/meteor\.js$/, why: 'the interview and the start page: a talk with the agent' },
+  { file: /server\/actions\/start-tiles\.mjs$|ai-control\/prompts\/start\.mjs$/, why: 'the start page: a talk with the agent and the tiles it made' },
+  { file: /profile\/(AboutYou|Interview)\.jsx$|start\/StartInterview\.jsx$/, why: 'the interview: a talk with the agent' },
+  { file: /library-courses\/threat-modeling-as-a-team\.mjs$/, why: "a tabletop's spoken talk among the team" },
+  { file: /ai-control\/prompts\/learn-public\.mjs$/, why: 'a talk transcript: someone speaking' },
+]
+
+/** The text of JSX between tags (not inside braces): what a component shows. */
+export function jsxText(src) {
+  return [...src.matchAll(/>([^<>{}]+)</g)].filter(([, text]) => /[A-Za-z]{2,} [A-Za-z]{2,}/.test(text)).map((m) => [m.index + 1, m[1]])
+}
+
+/** Every "talk" for a presentation in the sentences of `src`: [{ line, word, text }]. */
+export function talkIn(src, file = '') {
+  if (TALK_IS_SPEAKING.some((a) => a.file.test(file))) return []
+  const found = []
+  const texts = [...literals(src).filter(([, text, template]) => template || /\s/.test(text.trim())), ...(/\.jsx$/.test(file) ? jsxText(src) : [])]
+  for (const [at, text] of texts) {
+    const quoted = quotedSpans(text)
+    for (const m of text.matchAll(new RegExp(OUR_TALK, 'gi'))) {
+      if (quoted.some(([a, b]) => m.index >= a && m.index + m[0].length <= b)) continue
+      found.push({ line: src.slice(0, at + m.index).split('\n').length, word: m[0], text: text.slice(Math.max(0, m.index - 40), m.index + 40) })
+    }
+  }
+  return found
+}
+
+test('the presentation guard finds a presentation called a talk, and leaves talking alone', () => {
+  for (const said of ['The talk plays flat.', 'A 10-minute talk for teachers', 'Left out: the whole talk.', 'only the published talk goes without it', 'diagrams, 3D and talks']) assert.match(said, OUR_TALK, said)
+  for (const fine of ['As people talk, it builds a map.', 'Talk it over on the slate.', 'the host starts the server and talks over stdio', 'the team sees the change, talks about it', 'Push to talk', 'Lightning talks']) assert.doesNotMatch(fine, OUR_TALK, fine)
+  const src = ["say('The talk plays flat.')  // the talk in a comment", "const re = /the talk/", 'const a = <p>Only the published talk goes without it.</p>'].join('\n')
+  assert.deepEqual(talkIn(src, 'x.jsx').map((f) => [f.line, f.word]), [[1, 'The talk'], [3, 'published talk']])
+  assert.deepEqual(talkIn("say('Close this talk and start a new one.')", 'web/app/imports/api/common/interview.mjs'), [])
+})
+
+test('every sentence the app shows, seeds or sends says presentation, not talk, for a presentation', () => {
+  const files = execFileSync('git', ['ls-files', '--', ...SCOPE], { cwd: root, encoding: 'utf8' })
+    .split('\n').filter((f) => /\.(m?js|jsx|cjs|ts|tsx)$/.test(f) && !SKIP.test(f))
+  assert.ok(files.length > 500, 'the scope still holds the app source')
+  const problems = files.flatMap((file) => talkIn(readFileSync(root + file, 'utf8'), file).map((f) => `${file}:${f.line} "${f.word}" in …${f.text}…`))
+  assert.deepEqual(problems, [], 'say "presentation" for a slide presentation; a talk with the agent or someone speaking goes in TALK_IS_SPEAKING')
+})

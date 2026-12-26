@@ -234,7 +234,7 @@ export const P13_FORMATIVE = Object.freeze({
   slug: 'formative-assessment-in-10-minutes',
   title: 'Where are they now? Formative assessment in 10 minutes',
   summary: 'Check what every student thinks mid-lesson, then adapt: three questions, five strategies, a hinge question and why comments beat grades.',
-  description: 'A 10-minute talk for teachers: the three questions behind assessment for learning, the five strategies with one thing to try for each, a hinge question whose wrong answers each name a misconception, what happened when students got comments instead of grades, an honest look at how big the effect is, and three moves for Monday. Ask the hinge question as a phone poll in a live room. Findings from Black and Wiliam (1998), Leahy et al. (2005), Wiliam and Thompson (2007), Butler (1988) and Kingston and Nash (2011), in our own words.',
+  description: 'A 10-minute presentation for teachers: the three questions behind assessment for learning, the five strategies with one thing to try for each, a hinge question whose wrong answers each name a misconception, what happened when students got comments instead of grades, an honest look at how big the effect is, and three moves for Monday. Ask the hinge question as a phone poll in a live room. Findings from Black and Wiliam (1998), Leahy et al. (2005), Wiliam and Thompson (2007), Butler (1988) and Kingston and Nash (2011), in our own words.',
   topic: 'education',
   tags: Object.freeze(['formative assessment', 'assessment for learning', 'teaching', 'teachers', 'education', 'feedback', 'hinge questions', 'classroom']),
   minutes: 10,

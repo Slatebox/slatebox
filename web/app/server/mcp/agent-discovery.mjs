@@ -49,7 +49,7 @@ export function agentAddresses(origin) {
 }
 
 // Said only where 3D is on (solids/flag.mjs): methods of the client, which no tool list names.
-const solidsLine = (a) => `- 3D: slates.applyOperations gives notes a thickness, holes (solid) and the slate a real size (space3d); solids.check says what is wrong, solids.picture answers a PNG and solids.export a STEP, DXF, SVG, 3MF, STL, GLB, OBJ or USDZ file, at an address that lasts 15 minutes; presentations.setLift puts a talk in 3D. Call them through exec, the HTTP API or the command line: they are methods, not listed tools. ${a.origin}/canvas/<shareId>?view=3d opens a slate in 3D. Flat parts. No bends, no toolpaths. Words are not in files yet. https://docs.slatebox.com/Developers/SlateboxAPI/3d.md`
+const solidsLine = (a) => `- 3D: slates.applyOperations gives notes a thickness, holes (solid) and the slate a real size (space3d); solids.check says what is wrong, solids.picture answers a PNG and solids.export a STEP, DXF, SVG, 3MF, STL, GLB, OBJ or USDZ file, at an address that lasts 15 minutes; presentations.setLift puts a presentation in 3D. Call them through exec, the HTTP API or the command line: they are methods, not listed tools. ${a.origin}/canvas/<shareId>?view=3d opens a slate in 3D. Flat parts. No bends, no toolpaths. Words are not in files yet. https://docs.slatebox.com/Developers/SlateboxAPI/3d.md`
 
 /** /llms.txt for this server. `library`: the Library section (seo/library-crawl.mjs llmsLibrarySection), appended. `solids`: 3D is on here. */
 export function llmsText(origin, { library = '', solids = false } = {}) {

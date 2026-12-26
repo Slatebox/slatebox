@@ -14,7 +14,7 @@ export const POINTS_OUTPUT_TOKENS = 1200
 /** How long the agent has to plan the points (Present's plan then has its own time). */
 export const POINTS_TIME_LIMIT_MS = 30_000
 
-const LOOK_SAYS = { shape: 'The outline it is drawn with', body: 'What it becomes when the talk rises into 3D', surface: 'What it is made of in 3D', drawing: 'The drawing on it' }
+const LOOK_SAYS = { shape: 'The outline it is drawn with', body: 'What it becomes when the presentation rises into 3D', surface: 'What it is made of in 3D', drawing: 'The drawing on it' }
 /** The planPoints tool: the sections in the order they are presented, each a heading and its key points; with `looks` (3D is on), how each is drawn too. */
 export function pointsFunctions(text = promptText, { looks = false } = {}) {
   return [{

@@ -129,7 +129,7 @@ export const PAIRS = Object.freeze([
   {"heading": "Cinzel", "text": "Cormorant Garamond", "why": "Carved Roman capitals over a light Garamond: both descend from the same letters.", "good": "a certificate, a museum, an invitation"},
   {"heading": "Great Vibes", "text": "Cormorant Garamond", "why": "A formal script for the names only, a fine serif for the facts.", "good": "a wedding, an anniversary"},
   {"heading": "Fraunces", "text": "Work Sans", "why": "Soft, old-style warmth on top; a workhorse sans below.", "good": "a bakery, a farm shop, a recipe"},
-  {"heading": "Bricolage Grotesque", "text": "Newsreader", "why": "A characterful sans headline and a reading serif: the roles are plain at a glance.", "good": "a zine, a talk, a community page"},
+  {"heading": "Bricolage Grotesque", "text": "Newsreader", "why": "A characterful sans headline and a reading serif: the roles are plain at a glance.", "good": "a zine, a presentation, a community page"},
   {"heading": "Oswald", "text": "Source Serif 4", "why": "A tight headline over a text serif, and both cover Cyrillic.", "good": "a news page, a report"},
   {"heading": "Unbounded", "text": "Manrope", "why": "The wide display face needs a compact, even sans beside it.", "good": "a club night, a tech launch"},
   {"heading": "Big Shoulders", "text": "Libre Franklin", "why": "Industrial capitals with plain American text.", "good": "a festival, a tournament"},

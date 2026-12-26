@@ -119,7 +119,7 @@ const lift = () => document.querySelector('[data-present-lift]')
 const lit = () => lift().getAttribute('aria-pressed') === 'true'
 const press = () => act(async () => { lift().click() })
 const up = () => told.at(-1)?.up === true
-const SLOW = '3D is too slow on this computer right now. The talk plays flat. Press 3D to try again.'
+const SLOW = '3D is too slow on this computer right now. The presentation plays flat. Press 3D to try again.'
 const says = (words) => document.body.textContent.includes(words)
 
 /** The presenter, open on the slate, its plan made without an agent and kept. kept: the steps in 3D it has already. */

@@ -38,7 +38,7 @@ export const pathBox = (d) => {
       x = p[6]; y = p[7]
     } else if (letter === 'A') for (let i = 0; i < n.length; i += 7) arc(at, [x, y], n.slice(i, i + 7), put)
     else if (letter === 'Z') [x, y] = [sx, sy]
-    else throw new Error(`a talk's outlines use M L H V C A Z, not ${letter}`)
+    else throw new Error(`a presentation's outlines use M L H V C A Z, not ${letter}`)
   }
   return [Math.min(...at[0]), Math.min(...at[1]), Math.max(...at[0]), Math.max(...at[1])]
 }

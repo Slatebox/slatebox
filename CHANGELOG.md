@@ -25,6 +25,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **app.slatebox.com/presentations opens the library.** The address answered "page not found". It now opens the library
   with Presentations chosen, as /infographics opens its infographics.
 
+### Changed
+
+- **"Presentation", not "talk".** Where the app spoke of a slide presentation as a "talk" (a notice when 3D can't be
+  shown, the published presentation, two library presentations, the agent's words), it now says "presentation". A talk
+  with the agent stays a talk.
+
 ## [2.77.0] - 2026-12-26
 
 ### Highlights
