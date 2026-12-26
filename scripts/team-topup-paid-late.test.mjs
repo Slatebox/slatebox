@@ -248,3 +248,15 @@ test('Slatebox Business bought for a team that was deleted meanwhile: the buyer 
   assert.deepEqual([(await ask()).status, refunds().length], ['ended', 1])
   await assert.rejects(ask('ben'), { reason: 'This payment is not for your team.' })
 })
+
+test('the list of charges names each row: a top-up that went back because of the deletion, one over the limits, and a type it does not know', async () => {
+  const rows = [['topup', 10_000_000], ['topup-refused', -10_000_000, { gone: true }], ['topup-refused', -5_000_000], ['another', 1_000_000], ['spend', -1500, { note: 'Agent' }]]
+  await db.walletLedger.insertMany(rows.map(([type, amountMicros, more], at) => ({ _id: `row${at}`, idempotencyKey: `row${at}`, walletId: 'org:T', type, amountMicros, created: 100 - at, ...more })))
+  assert.deepEqual(await meteor.call('wallet.charges', as('olga'), { wallet: 'team' }), [
+    { at: 100, label: 'Top-up', amount: 10 },
+    { at: 99, label: 'Top-up while the team was being deleted, refunded', amount: -10 },
+    { at: 98, label: 'Top-up over the limit, refunded', amount: -5 },
+    { at: 97, label: 'Balance change', amount: 1 },
+    { at: 96, label: 'Agent (balance)', amount: -0.0015 },
+  ])
+})
