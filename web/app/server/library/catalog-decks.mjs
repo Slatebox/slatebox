@@ -74,26 +74,27 @@ export async function seedCatalogDecks({ items, versions, events, newId, apply, 
   for (const [index, entry] of decks.entries()) {
     const _id = CATALOG_DECK_PREFIX + entry.slug
     ids.add(_id)
-    const made = ready(entry.slug) ?? drawnDeck(entry, apply)
-    const { hash, sizeBytes, preview } = made
-    // Read only when it is written. A damaged file: drawn here, which comes to the same in the build that made the file.
-    const contentOf = () => {
-      const content = made.content() ?? catalogDeckContent(entry, apply)
-      if (contentHash(content) !== hash) throw new Error(`${_id}: the presentation that came with the image is of another build`)
-      return content
-    }
-    const meta = { title: entry.title, summary: entry.summary, description: entry.description, synonyms: [...(entry.tags || [])] }
-    const fields = {
-      kind: 'presentation', origin: 'builtin', slug: entry.slug, title: entry.title, summary: entry.summary, description: entry.description,
-      synonyms: [...(entry.tags || [])], ...(presentationCategory(entry.slug) && { category: presentationCategory(entry.slug) }), categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
-      license: entry.license || LIBRARY_LICENSE, attribution: attributionOf(entry), catalogOrder: 100 + index, preview,
-    }
     const holder = await items.findOne({ slug: entry.slug })
     if (holder && holder._id !== _id) {
       report.skipped.push(_id)
       continue
     }
     const existing = await items.findOne({ _id })
+    const current = existing?.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
+    let made = ready(entry.slug) ?? drawnDeck(entry, apply)
+    // Read only when it is written. A file that is damaged, or not the one its index names: this presentation is drawn here.
+    let content = current?.contentHash === made.hash ? null : made.content()
+    if (!content && current?.contentHash !== made.hash) {
+      made = drawnDeck(entry, apply)
+      content = made.content()
+    }
+    const { hash, sizeBytes, preview } = made
+    const meta = { title: entry.title, summary: entry.summary, description: entry.description, synonyms: [...(entry.tags || [])] }
+    const fields = {
+      kind: 'presentation', origin: 'builtin', slug: entry.slug, title: entry.title, summary: entry.summary, description: entry.description,
+      synonyms: [...(entry.tags || [])], ...(presentationCategory(entry.slug) && { category: presentationCategory(entry.slug) }), categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
+      license: entry.license || LIBRARY_LICENSE, attribution: attributionOf(entry), catalogOrder: 100 + index, preview,
+    }
     if (!existing) {
       if (!(await insertOnce(items, {
         _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: new Date(now() - index * 1000),
@@ -103,12 +104,11 @@ export async function seedCatalogDecks({ items, versions, events, newId, apply, 
         report.unchanged.push(_id)
         continue
       }
-      await insertVersionOnce(versions, { _id: `${_id}:1`, itemId: _id, n: 1, source: 'builtin', createdAt: at(), createdBy: null, meta, content: contentOf(), contentHash: hash, sizeBytes })
+      await insertVersionOnce(versions, { _id: `${_id}:1`, itemId: _id, n: 1, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes })
       await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
       report.created.push(_id)
       continue
     }
-    const current = existing.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
     const metaChanged = ['title', 'summary', 'description', 'slug', 'category'].some((field) => (existing[field] ?? null) !== (fields[field] ?? null)) ||
       JSON.stringify(existing.attribution || null) !== JSON.stringify(fields.attribution)
     if (current?.contentHash === hash && existing.status === 'published' && !metaChanged) {
@@ -118,7 +118,7 @@ export async function seedCatalogDecks({ items, versions, events, newId, apply, 
     const set = { ...fields, updatedAt: at() }
     if (current?.contentHash !== hash) {
       const n = await versionToWrite({ items, versions, existing, current, hash })
-      const wrote = await insertVersionOnce(versions, { _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content: contentOf(), contentHash: hash, sizeBytes })
+      const wrote = await insertVersionOnce(versions, { _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes })
       Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
       if (wrote) await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
     }

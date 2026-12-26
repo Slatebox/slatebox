@@ -111,6 +111,20 @@ for (const [name, seed] of Object.entries(SEEDERS)) {
   test(`${name}: a start ended after any of its writes is finished by the next one`, () => killedAnywhere(seed))
 }
 
+/** An item whose published version was lost, or never written: the next start writes it, and the one after finds all as it should be. */
+async function writtenAgain(seed) {
+  const stores = world()
+  await seed(server(stores))
+  const wanted = holds(stores)
+  stores.versions.docs.splice(0, 1)
+  await seed(server(stores))
+  assert.deepEqual(holds(stores), wanted)
+  const { life } = await (async () => { const s = server(stores); await seed(s); return s })()
+  assert.equal(life.dead, false)
+  assert.deepEqual(holds(stores), wanted, 'and stays so')
+}
+for (const [name, seed] of Object.entries(SEEDERS)) test(`${name}: a published version that has no row gets one at the next start`, () => writtenAgain(seed))
+
 // An update ended after the new version was written and before the item moved to it; the next start is another build, with
 // other words for the same item (the seeders stopped there with version_raced, at that start and every later one).
 const deck = (word) => ({ slug: 'one', title: 'One', summary: 's', description: 'd', attribution: { text: 't', sources: [] }, build: () => ({ slate: { nodes: [], options: { word } }, deck: { steps: [] } }) })
@@ -143,9 +157,10 @@ test('a server that is writing that version right now keeps its number: the race
   assert.equal(await ask('mine', async () => {}), 4)
 })
 
-test('courses: a start ended after any of its writes is finished by the next one, slates, answers and tour too', async () => {
+/** Seeds one course, each time as another server. */
+const courses = () => {
   let servers = 0
-  const seed = (s) => {
+  return (s) => {
     const name = `s${servers += 1}`
     let n = 0
     const next = (what) => () => `${name}${what}${n += 1}`
@@ -156,14 +171,15 @@ test('courses: a start ended after any of its writes is finished by the next one
     return seedCoursePack({ items: s.items, versions: s.versions, events: s.events, secrets: s.secrets, newId, now, publisher, courses: LIBRARY_COURSES.filter(({ slug }) => slug === 'check-before-you-share') })
       .then((report) => { if (!s.life.dead) assert.deepEqual([report.whole.have, report.whole.broken], [1, []]); return report })
   }
-  await killedAnywhere(seed)
-})
+}
+test('courses: a start ended after any of its writes is finished by the next one, slates, answers and tour too', async () => { await killedAnywhere(courses()) })
+test('courses: a published version that has no row gets one at the next start', () => writtenAgain(courses()))
 
 test('the lease a start held when it was ended: the same server started again takes it at once, another waits', async () => {
-  const start = async ({ host, pid, alive, locks }) => {
+  const start = async ({ host, pid, alive, locks, own = true }) => {
     let ran = 0
     const run = seedOnce({
-      lease: createStartupLease({ locks, holder: `${host}:${pid}`, now, gone: goneHere({ host, pid, alive: (other) => alive.includes(other) }) }),
+      lease: createStartupLease({ locks, holder: `${host}:${pid}`, now, gone: goneHere({ host, pid, own, alive: (other) => alive.includes(other) }) }),
       name: 'library-seed', build: 'one', seed: async () => { ran += 1; return { ok: true } }, sleep: async () => {}, giveUpMs: 0, now,
     })
     return [await run.why, (await run.settled).ran, ran]
@@ -174,8 +190,11 @@ test('the lease a start held when it was ended: the same server started again ta
   assert.deepEqual(await start({ host: 'box', pid: 190, alive: [190], locks: ended() }), ['seeding', true, 1], 'or another one')
   assert.deepEqual(await start({ host: 'box', pid: 190, alive: [187, 190], locks: ended() }), ['held', false, 0], 'the first one still runs')
   assert.deepEqual(await start({ host: 'other', pid: 187, alive: [187], locks: ended() }), ['held', false, 0], 'another server knows nothing of it')
-  assert.equal(goneHere({ host: undefined, pid: 5, alive: () => false })('server:4'), false, 'no name for this place: nobody is gone')
-  for (const odd of [null, '', 'box', 'box:', 'box:x', 'box:0', 'box:-3']) assert.equal(goneHere({ host: 'box', pid: 5, alive: () => false })(odd), false, String(odd))
+  // two containers can bear one name and one number, each blind to the other's processes, on a database of the company's
+  for (const pid of [187, 190]) assert.deepEqual(await start({ host: 'box', pid, alive: [pid], locks: ended(), own: false }), ['held', false, 0], 'a database others may use too: it waits')
+  assert.equal(goneHere({ host: 'box', pid: 190, alive: () => false })('box:187'), false, 'nothing said about the database: it may be shared')
+  assert.equal(goneHere({ own: true, host: undefined, pid: 5, alive: () => false })('server:4'), false, 'no name for this place: nobody is gone')
+  for (const odd of [null, '', 'box', 'box:', 'box:x', 'box:0', 'box:-3']) assert.equal(goneHere({ own: true, host: 'box', pid: 5, alive: () => false })(odd), false, String(odd))
 })
 
 test('the number of the server before belongs to somebody else after a restart: that is not the server', () => {
@@ -196,6 +215,6 @@ test('the number of the server before belongs to somebody else after a restart: 
 test('two servers started again in one place take one old lease once', async () => {
   const locks = store()
   locks.docs.push({ _id: 'x', holder: 'box:187', expiresAt: now() + 240_000 })
-  const at = (pid) => createStartupLease({ locks, holder: `box:${pid}`, now, gone: goneHere({ host: 'box', pid, alive: () => false }) })
+  const at = (pid) => createStartupLease({ locks, holder: `box:${pid}`, now, gone: goneHere({ own: true, host: 'box', pid, alive: () => false }) })
   assert.deepEqual([await at(190).acquire('x', 'box:187'), await at(191).acquire('x', 'box:187')], [true, false])
 })

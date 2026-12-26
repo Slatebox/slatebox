@@ -64,7 +64,7 @@ for (const [name, solid, decks] of SETS) {
   }))
 }
 
-test('without them, or with a damaged file, the server draws them itself; one of another build is refused', () => on(true, async () => {
+test('without them, or with a damaged file or one of another build, the server draws them itself', () => on(true, async () => {
   assert.equal(readyDecks({ dir: join(out, 'nowhere') })(ALL[0].slug), null)
   assert.equal(readyDecks({ dir: root })('constructor'), null)
   const [first] = ALL, file = join(other, '3d', `${first.slug}.json`)
@@ -74,5 +74,10 @@ test('without them, or with a damaged file, the server draws them itself; one of
   const index = JSON.parse(readFileSync(join(other, 'index.json'), 'utf8'))
   index['3d'][first.slug].hash = 'f'.repeat(64)
   writeFileSync(join(other, 'index.json'), JSON.stringify(index))
-  await assert.rejects(seed({ decks: [first], ready: readyDecks({ dir: other }) }), /of another build/)
+  const both = [first, ALL[1]]
+  const mixed = await seed({ decks: both, ready: readyDecks({ dir: other }) })
+  assert.deepEqual(rows(mixed), rows(await seed({ decks: both })), 'neither the file nor the index is right: the drawing counts, and the ones after it are seeded')
+  const was = rows(mixed)
+  const { report } = await seed({ decks: both, ready: readyDecks({ dir: other }) }, mixed)
+  assert.deepEqual([report.unchanged.length, rows(mixed)], [2, was], 'and the next start writes no second version of it')
 }))
