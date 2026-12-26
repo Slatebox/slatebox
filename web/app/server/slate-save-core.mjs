@@ -28,6 +28,7 @@ import { releasedUploadKeys } from './common/upload-removal.mjs'
 import { drawingsLeft, newReading, plainSetInTurns } from './common/plain-stored.mjs'
 import { oneAtATime } from './common/turns.mjs'
 import { isCourseSlate } from './learn/course-mark.mjs'
+import { keepLaterFields } from './common/solid-fields.mjs'
 
 // How many saves the slate document remembers the touches of. For a caller whose revision is older,
 // the event log answers (touchesSince); without it, nothing can show its notes are untouched.
@@ -477,7 +478,10 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       if (saveId && await taken(current, slateId, actor, saveId, kept, options)) return { revision, saved: false, repeated: true, notes: [], fields: [], slate: current }
       const change = await build(current)
       if (!change) return { revision, saved: false, notes: [], fields: [], slate: current }
-      const set = await plainSetInTurns(stripSearch(change.set || {}), { stored: storedIn(current), read, who })
+      const sent = stripSearch(change.set || {})
+      // (a version put back is as it was)
+      if (sent['options.space3d'] && source !== 'restore') sent['options.space3d'] = keepLaterFields(current.options?.space3d, sent['options.space3d'])
+      const set = await plainSetInTurns(sent, { stored: storedIn(current), read, who })
       const inc = change.inc || {}
       const diff = diffSlate(current, set)
       const notes = [...diff.added, ...diff.changed, ...diff.removed]

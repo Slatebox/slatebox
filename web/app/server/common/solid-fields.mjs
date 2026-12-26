@@ -18,6 +18,23 @@ export function space3dOf(slate) {
   return set.length ? Object.fromEntries(set.map((field) => [field, stored[field]])) : null
 }
 
+// A setting a later release adds, as far as this one passes it on: a few short names, each with yes or no, a number or plain words.
+const LATER_MOST = 8
+const LATER_NAME = /^[a-z][A-Za-z0-9]{0,23}$/
+const LATER_WORDS = /^[a-z][a-z0-9 ]{0,39}$/
+const plain = (value) => typeof value === 'boolean' || Number.isFinite(value) || (typeof value === 'string' && LATER_WORDS.test(value))
+
+/**
+ * What is stored of space3d after a save sends `sent` over `stored`: `sent`, with the settings this release does not know
+ * and the save says nothing of. While servers are replaced, and on a page opened before that, an older release writes the
+ * fields it knows, and a newer one's would be gone for good. null in place of the whole takes them too.
+ */
+export function keepLaterFields(stored, sent) {
+  if (!isObject(stored) || !isObject(sent)) return sent
+  const later = Object.entries(stored).filter(([name, value]) => name !== 'v' && !SPACE3D_FIELDS.includes(name) && !Object.hasOwn(sent, name) && LATER_NAME.test(name) && plain(value))
+  return later.length ? { ...sent, ...Object.fromEntries(later.slice(0, LATER_MOST)) } : sent
+}
+
 // ---------- where a plan names them ----------
 
 const NOTE_PLACES = ['style', 'changes']

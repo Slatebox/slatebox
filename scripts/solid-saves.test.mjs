@@ -217,6 +217,43 @@ test('nothing it says of 3D is taken: a whole slate it saves, or a note it chang
   }
 })
 
+test('a 3D setting of a later release outlives a save that does not know it: from a page, a whole slate, an agent or a kept size', async () => {
+  const LATER = { ...SIZE, stands: true, tilt: 12, look: 'soft metal' }
+  const later = (w) => Object.fromEntries(Object.entries(w.stored().options.space3d ?? {}).filter(([key]) => ['stands', 'tilt', 'look'].includes(key)))
+  const all = { stands: true, tilt: 12, look: 'soft metal' }
+  for (const whole of [true, false]) for (const size of [{ v: 1, mmPerUnit: 2 }, { v: 1, mmPerUnit: 0.5, unit: 'in' }, { v: 1, mmPerUnit: 0.5, thickness: 9 }]) {
+    const w = await world({ options: { space3d: LATER }, nodes: [note('a')] }), page = w.open()
+    page.slate.options.space3d = size
+    await page.save({ whole })
+    assert.deepEqual(w.stored().options.space3d, { ...size, ...all })
+  }
+  // (a plan through the engine this server has, which writes only the fields it knows)
+  const w = await world({ options: { space3d: LATER }, nodes: [note('a')] })
+  const plan = (space3d) => w.saveCore.save({ slateId: 's1', actor: { kind: 'agent', userId: 'owner' }, source: 'operations',
+    build: (current) => ({ set: { 'options.space3d': applyPlanToJSON(clone(current), { message: 'Size', operations: [{ kind: 'update_slate', changes: { space3d } }] }, { userMessage: 'Size' }).slate.options.space3d ?? null } }) })
+  await plan({ mmPerUnit: 3 })
+  assert.equal(w.stored().options.space3d.mmPerUnit, 3)
+  assert.deepEqual(later(w), all)
+  // what a save says of it is taken, and the whole taken off takes everything
+  const page = w.open()
+  page.slate.options.space3d = { v: 1, mmPerUnit: 3, stands: false }
+  await page.save()
+  assert.deepEqual(later(w), { ...all, stands: false })
+  await plan(null)
+  assert.equal(w.stored().options.space3d, null)
+})
+
+test('only a few short, plain settings of a later release are kept, and a version put back is as it was', async () => {
+  const odd = { nested: { a: 1 }, list: [1], long: 'a'.repeat(41), markup: '<b>', address: 'https://x.example/y', none: null, 'a.b': 1, $set: 1, __name: 1, ['n'.repeat(25)]: 1 }
+  const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`more${i}`, i]))
+  const w = await world({ options: { space3d: { ...SIZE, ...odd, ...many } }, nodes: [note('a')] }), page = w.open()
+  page.slate.options.space3d = { v: 1, mmPerUnit: 2 }
+  await page.save()
+  assert.deepEqual(w.stored().options.space3d, { v: 1, mmPerUnit: 2, ...Object.fromEntries(Object.entries(many).slice(0, 8)) })
+  await w.saveCore.save({ slateId: 's1', actor: { kind: 'person', userId: 'owner' }, source: 'restore', build: () => ({ set: { 'options.space3d': SIZE } }) })
+  assert.deepEqual(w.stored().options.space3d, SIZE)
+})
+
 test('a page of this version takes a hole off and it stays off; one it brings back is as it says', async () => {
   const w = await world({ options: { space3d: SIZE }, nodes: [note('hole', HOLE), note('b', HOLE)] })
   const page = w.open()
