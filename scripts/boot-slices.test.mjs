@@ -294,7 +294,7 @@ test('library pictures draw one at a time, each in a task of its own', async () 
   assert.deepEqual(log, ['pause', 'a', 'pause', 'b', 'pause', 'c'])
   const still = readFileSync(join(app, 'imports/ui/components/library/gallery/LibraryStill.jsx'), 'utf8')
   assert.match(still, /const inTurn = oneTaskEach\(\)/)
-  assert.match(still, /still = await inTurn\(\(\) => \(gone \? null : drawStill\(el, slate, \{ slice: STILL_SLICE \}\)\)\)/)
+  assert.match(still, /still = await inTurn\(\(\) => \(gone \? null : drawStill\(el, slate, \{ slice: STILL_SLICE, frame: stepPicture\(body\)\?\.frame \}\)\)\)/)
   assert.match(still, /export const STILL_SLICE = 2\n/)
 })
 

@@ -4,9 +4,10 @@ import Typography from '@mui/material/Typography'
 import { componentSlate, drawStill } from '../../workshop/boardRender'
 import libraryApi from '../../../../api/client/library'
 import { oneTaskEach } from '../../../../api/client/boot-slices.mjs'
+import { stepPicture } from '../pictureStep.mjs'
 
 // A library item's picture, drawn by the one renderer (slateboxjs/boards/still, through boardRender): a component as
-// its board alone, a slate or presentation as its notes and boards. Read-only, fitted to its box. A card's picture
+// its board alone, a slate as its notes and boards, a presentation as one of its steps. Read-only, fitted to its box. A card's picture
 // fetches the item's content and draws only when it nears the viewport; the item page hands its content in.
 
 // Each picture is drawn in a task of its own, one after another, so the cards on screen never draw as one long task.
@@ -33,7 +34,8 @@ export const rememberContent = (itemId, content) => { if (itemId && content) con
 export function stillSlate(content, title) {
   if (!content) return null
   if (content.kind === 'component') return content.workshop ? componentSlate(content.workshop, title) : null
-  return content.slate ?? null
+  // a presentation is shown by one step: its slate holds the words of every step at once
+  return stepPicture(content)?.slate ?? content.slate ?? null
 }
 
 /**
@@ -66,7 +68,7 @@ export default function LibraryStill({ itemId, content, title, label, height = 1
         const slate = stillSlate(body, title)
         if (gone) return
         if (!slate) { setState('empty'); return }
-        still = await inTurn(() => (gone ? null : drawStill(el, slate, { slice: STILL_SLICE })))
+        still = await inTurn(() => (gone ? null : drawStill(el, slate, { slice: STILL_SLICE, frame: stepPicture(body)?.frame })))
         if (!still) return
         if (gone) { still.destroy(); return }
         setState('drawn')

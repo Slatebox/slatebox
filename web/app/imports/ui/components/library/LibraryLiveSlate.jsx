@@ -16,6 +16,7 @@ import { loadSlateFaces } from '../presentations/slateFaces.mjs'
 import { PlayLoading } from '../SlateLoading'
 import { composeCamera } from '../../common/gpuCamera.mjs'
 import { frameRegion } from './previewFrame.mjs'
+import { openingStep } from './pictureStep.mjs'
 import { openOnRegion } from '../../../api/common/open-on.mjs'
 import { isPhoneView } from '../../../api/common/workshop-phone-view.mjs'
 import { loadSlateInSlices } from '../../../api/client/slate-load-slices.mjs'
@@ -38,7 +39,7 @@ function unfocusable(root) {
  * loadingLabel  what a screen reader hears while it draws (playLoading.mjs loadingLabel: "Loading infographic")
  * frame    note ids to open on (previewFrame.mjs firstStepNotes: a presentation's first step) instead of the whole slate
  */
-export default function LibraryLiveSlate({ itemId, content, title = '', height = 480, fill = false, label = '', loadingLabel = 'Loading slate', frame = null }) {
+export default function LibraryLiveSlate({ itemId, content, title = '', height = 480, fill = false, label = '', loadingLabel = 'Loading slate', frame: openOn = null }) {
   const hostRef = useRef(null)
   const [state, setState] = useState('drawing')
   // On a phone the box on the item page lets the page scroll past it (liveSlateTakesTouches); its full view pans.
@@ -46,7 +47,10 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
 
   useEffect(() => {
     const host = hostRef.current
-    const json = viewerSlate(content, { key: itemId, title })
+    // on the item page a presentation whose steps lie on each other shows one of them; its full view keeps the whole slate
+    const step = fill ? null : openingStep(content)
+    const frame = step?.ids ?? openOn
+    const json = viewerSlate(step ? { ...content, slate: step.slate } : content, { key: itemId, title })
     if (!host) return undefined
     if (!json) { setState('empty'); return undefined }
     let alive = true
