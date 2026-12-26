@@ -37,8 +37,15 @@ const here = (published, on) => () => published(globalThis.Meteor?.settings?.pub
 export const drawingsHere = here((design) => (typeof design?.on === 'boolean' ? design.on && design.drawings !== false : undefined), drawingsOn)
 export const museumPicturesHere = here((design) => (typeof design?.on === 'boolean' ? design.pictures === true : undefined), museumPicturesOn)
 
-/** What the server publishes for the page: the studio's switch and its two parts', beside what is published already. */
+// A presentation shows an https picture only: whether this server's own files have such an address (common/fileStore.js storedFileBase).
+const filesOverHttps = (env, settings) => /^https:/i.test(String((settings?.aws?.imageBucket ? settings.aws.cloudUrl : env?.ROOT_URL) ?? 'https:'))
+
+/** What the server publishes for the page: the studio's switch and its two parts', beside what is published already. picturesNeedHttps:
+ *  only where pictures are on and a presentation can keep none, so that its page can say why. */
 export const publishedDesign = (env, settings) => ({
   ...(settings?.public?.design || {}), on: designOn(env, settings), drawings: drawingsOn(env, settings), pictures: museumPicturesOn(env, settings),
+  ...(museumPicturesOn(env, settings) && !filesOverHttps(env, settings) && { picturesNeedHttps: true }),
 })
+/** Whether to say it on this page. */
+export const picturesNeedHttpsHere = () => globalThis.Meteor?.settings?.public?.design?.picturesNeedHttps === true
 

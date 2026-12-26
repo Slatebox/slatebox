@@ -79,6 +79,7 @@ import { savesAnswered, savesWaiting } from '../../api/client/connectionWatch'
 import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
 import { slateCarriesFacts } from './infographics/factsModel.mjs'
 import StyleSheet from './presentations/StyleSheet'
+import { picturesNeedHttpsHere } from '../../api/common/design/parts.mjs'
 import SpeakerNotes from './presentations/SpeakerNotes'
 import PayNotice from './PayNotice'
 import { plainColor } from '../../api/common/svg-values.mjs'
@@ -2423,6 +2424,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         onRemix={handleRemix}
         busy={planning || Boolean(curPresentation.isAnalyzing) || pictureBusy}
         pictures={deckPictures}
+        noPictures={picturesNeedHttpsHere() ? 'Pictures need an https address on this server.' : ''}
         onPicture={presentationId ? handlePicture : null}
       />
 

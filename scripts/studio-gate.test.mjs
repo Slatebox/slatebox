@@ -170,6 +170,8 @@ test('drawings have a switch below the studio\'s and the museums\' pictures one 
       ]) {
         assert.equal(isOn(env, settings), want, JSON.stringify([env, settings]))
         assert.equal(publishedDesign(env, settings)[name], want)
+        // (said only where pictures are on and this server's own files have no https address)
+        for (const [at, aws, said] of [['http://10.0.0.4:3000', null, want && pictures], ['https://slates.example', null, false], ['http://10.0.0.4:3000', { imageBucket: 'b', cloudUrl: 'https://files.example' }, false]]) assert.equal('picturesNeedHttps' in publishedDesign({ ...env, ROOT_URL: at }, { ...settings, ...(aws && { aws }) }), said, JSON.stringify([at, aws, env, settings]))
       }
       turn(true)
       process.env[variable] = '0'

@@ -28,7 +28,7 @@ export const REFINE_PILLS = [
  * keeps an original: `canRevert`), and the chat refines the deck with Slatebox (`onRefine`, the
  * planner's conversation). Present plays exactly what the slate wears.
  */
-export default function StyleSheet({ anchorEl, onClose, current, onPick, onRevert = null, canRevert = false, onRefine, onRemix, busy = false, pictures = [], onPicture = null }) {
+export default function StyleSheet({ anchorEl, onClose, current, onPick, onRevert = null, canRevert = false, onRefine, onRemix, busy = false, pictures = [], onPicture = null, noPictures = '' }) {
   const [text, setText] = useState('')
   const send = (ask) => {
     const said = String(ask || '').trim()
@@ -90,6 +90,7 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
           )
         })}
       </Box>
+      {noPictures && !pictures.length && <Typography variant="caption" component="p" data-no-pictures="" sx={{ mt: 1.5, mx: 0.5, opacity: 0.75 }}>{noPictures}</Typography>}
       {pictures.length > 0 && (
         // The deck's pictures, each with why it is there and where it came from: the person sees
         // them (and can swap one) before the deck is published.
