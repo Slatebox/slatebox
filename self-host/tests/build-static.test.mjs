@@ -2,8 +2,11 @@
 // license texts are in the repository, and the library snapshot is made where the engine is, never taken over unseen
 // (every image until 2.76.1 carried the committed one; 2.76.1's build ended on one 503 for a license text).
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { WAITS, fetchChecked } from '../build/fetch.mjs'
 
@@ -80,6 +83,21 @@ test('a release whose library snapshot is older than its own build day is refuse
   const workflow = readFileSync(new URL('../../.github/workflows/selfhost-image.yml', import.meta.url), 'utf8')
   const smoke = workflow.slice(workflow.indexOf('- name: Smoke test'), workflow.indexOf('- name:', workflow.indexOf('- name: Smoke test') + 10))
   assert.match(smoke, /set -euo pipefail/)
-  assert.match(smoke, /library-snapshot\/index\.json \| jq -e --arg day "\$\(date -u -d '12 hours ago' \+%FT%TZ\)" '\.builtAt > \$day/)
+  assert.match(smoke, /library-snapshot\/index\.json \| jq -e --arg day "\$\(date -u -d '12 hours ago' \+%FT%TZ\)" '\.builtAt > \$day'/)
+  // the check of its items, run here on the committed snapshot
+  const [, check] = /docker exec smoke node -e '([^']*library-snapshot[^']*)'/.exec(smoke)
+  const dir = mkdtempSync(join(tmpdir(), 'snapshot-smoke-'))
+  try {
+    cpSync(at('rootfs/opt/slatebox/library-snapshot'), dir, { recursive: true })
+    const run = () => spawnSync(process.execPath, ['-e', check.replace('/opt/slatebox/library-snapshot/', `${dir}/`)], { encoding: 'utf8' })
+    assert.equal(run().status, 0, run().stderr)
+    const [{ id }] = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')).items
+    writeFileSync(join(dir, 'packages', `${id}.slatebox.json`), '')
+    assert.deepEqual([run().status, run().stdout.includes(id)], [1, true])
+    writeFileSync(join(dir, 'index.json'), '{"items":[]}')
+    assert.equal(run().status, 1)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
   assert.ok(workflow.indexOf('- name: Smoke test') < workflow.indexOf('imagetools create'), 'before the image gets a tag')
 })

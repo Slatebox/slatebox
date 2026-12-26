@@ -4,11 +4,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { builtinPackages, buildSnapshot, SNAPSHOT_DIR } from "./library-snapshot-build.mjs";
+import { builtinPackages, buildSnapshot, SNAPSHOT_DIR, wholeSnapshot } from "./library-snapshot-build.mjs";
 import { verifyPackage } from "../web/app/server/library/package.mjs";
 
 const read = (file) => JSON.parse(readFileSync(new URL(file, `file://${SNAPSHOT_DIR}/`), "utf8"));
@@ -66,7 +66,8 @@ test("a release takes nothing old: it fails when Cloud can't be read, a build wi
       const next = (list) => (list.length > 1 ? list.shift() : list[0]);
       return async (url) => { asked.push(url); const what = next(url.includes("/catalog") ? catalog : url.includes("/package/") ? pkg : dids); if (what instanceof Error) throw what; return what; };
     };
-    const down = answer(503, {}), empty = answer(200, { items: [] }), one = answer(200, { items: [{ id: "somebodys", origin: "community" }] });
+    const down = answer(503, {}), ours = { id: "builtin-pros-cons", origin: "builtin" }, empty = answer(200, { items: [ours] }), one = answer(200, { items: [ours, { id: "somebodys", origin: "community" }] });
+    await assert.rejects(buildSnapshot({ out, release: true, wait, get: cloud([answer(200, { items: [] })]) }), /lists no library item at all/);
     await assert.rejects(buildSnapshot({ out, release: true, wait, get: cloud([down]) }), /catalog answered 503/);
     assert.deepEqual(waited, [2, 10, 30], "tried four times");
     await assert.rejects(buildSnapshot({ out, release: true, wait, get: cloud([new TypeError("fetch failed")]) }), /fetch failed/);
@@ -87,6 +88,26 @@ test("a release takes nothing old: it fails when Cloud can't be read, a build wi
     assert.equal((await buildSnapshot({ out, release: true, wait, get: cloud([one], [answer(200, { nonsense: true })]) })).community, 0);
     // no release: Cloud down, and the snapshot is made all the same
     assert.equal((await buildSnapshot({ out, wait, get: cloud([down], [], [down]) })).cloudDid, true);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test("a snapshot is read back: each item it names, and each one Cloud lists, with a package that verifies", async () => {
+  const out = mkdtempSync(join(tmpdir(), "library-whole-"));
+  try {
+    cpSync(SNAPSHOT_DIR, out, { recursive: true });
+    const index = read("index.json"), [first, second] = index.items.map(({ id }) => id), file = (id) => join(out, "packages", `${id}.slatebox.json`);
+    assert.equal(await wholeSnapshot(out, [first]), index.items.length, "however many they are");
+    await assert.rejects(wholeSnapshot(out, [first, "somebodys"]), /missing or damaged: somebodys$/);
+    writeFileSync(file(first), "");
+    await assert.rejects(wholeSnapshot(out), new RegExp(`damaged: ${first}$`));
+    cpSync(file(second), file(first));
+    await assert.rejects(wholeSnapshot(out), new RegExp(`damaged: ${first}$`), "another item's package is not its own");
+    rmSync(file(second));
+    await assert.rejects(wholeSnapshot(out), new RegExp(`damaged: ${first}, ${second}$`));
+    writeFileSync(join(out, "index.json"), JSON.stringify({ ...index, items: [] }));
+    await assert.rejects(wholeSnapshot(out), /0 items/);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

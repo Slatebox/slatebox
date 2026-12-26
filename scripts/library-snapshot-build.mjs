@@ -107,6 +107,20 @@ async function readOld(dir) {
   }
 }
 
+/** Reads a snapshot back from its folder: every item its index names, and every one Cloud lists (`listed`), has a package that verifies. Throws, naming those that don't. → how many */
+export async function wholeSnapshot(dir, listed = []) {
+  const { verifyPackage } = await import('../web/app/server/library/package.mjs')
+  const { items } = JSON.parse(await readFile(path.join(dir, 'index.json'), 'utf8'))
+  const ids = new Set(items.map(({ id }) => id))
+  const broken = listed.filter((id) => !ids.has(id))
+  for (const id of ids) {
+    const right = await readFile(path.join(dir, 'packages', `${id}.slatebox.json`), 'utf8').then(verifyPackage).then(({ pkg }) => pkg.source.itemId === id).catch(() => false)
+    if (!right) broken.push(id)
+  }
+  if (!ids.size || broken.length) throw new Error(`The snapshot is not whole: ${ids.size} items, missing or damaged: ${broken.join(', ') || 'all'}`)
+  return ids.size
+}
+
 /** Build the snapshot into `out`. → { items, builtin, community, kept, cloudDid } */
 export async function buildSnapshot({ out = SNAPSHOT_DIR, last = out, origin = CLOUD, offline = false, release = false, log = () => {}, get = fetch, wait = pause } = {}) {
   if (release && offline) throw new Error('A release needs a snapshot fetched for it: not --offline.')
@@ -117,18 +131,23 @@ export async function buildSnapshot({ out = SNAPSHOT_DIR, last = out, origin = C
   const community = []
   const communityPackages = {}
   let fetched = false
+  // what Cloud lists of people's own items, but for those left out for a reason of their own
+  const listed = []
   if (!offline) {
     try {
       let cursor
+      let seen = 0
       do {
         const page = await fetchJson(`${origin}/api/v1/library/catalog${cursor ? `?cursor=${cursor}` : ''}`, { get, wait })
         for (const entry of page.items || []) {
+          seen += 1
           if (builtinIds.has(entry.id) || entry.origin === 'builtin') continue
           try {
             const pkg = await fetchJson(`${origin}/api/v1/library/package/${encodeURIComponent(entry.id)}`, { get, wait })
             await verifyPackage(pkg)
             communityPackages[entry.id] = pkg
             community.push(entry)
+            listed.push(entry.id)
           } catch (error) {
             // (an item taken back meanwhile, or one that doesn't verify, holds up no release; a server that fails does)
             if (release && error.unfetched) throw error
@@ -137,6 +156,8 @@ export async function buildSnapshot({ out = SNAPSHOT_DIR, last = out, origin = C
         }
         cursor = page.next
       } while (cursor)
+      // Slatebox's own items are always on the list: an empty one is a fault, not a library with nothing in it
+      if (!seen) throw new Error(`${origin} lists no library item at all`)
       fetched = true
     } catch (error) {
       if (release) throw error
@@ -171,6 +192,7 @@ export async function buildSnapshot({ out = SNAPSHOT_DIR, last = out, origin = C
   const index = { format: SNAPSHOT_FORMAT, version: 1, builtAt: sameAsBefore ? old.builtAt : new Date().toISOString(), origin, items }
   await writeFile(path.join(out, 'index.json'), JSON.stringify(index, null, 2) + '\n')
   if (cloudDid) await writeFile(path.join(out, 'cloud-did.json'), JSON.stringify(cloudDid, null, 2) + '\n')
+  await wholeSnapshot(out, listed)
   return { items: items.length, builtin: entries.length, community: community.length, kept, cloudDid: Boolean(cloudDid) }
 }
 
