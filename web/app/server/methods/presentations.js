@@ -1129,8 +1129,6 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   const setByHand = keptScenes(latestDeck?.deck?.steps?.length ? latestDeck.deck.steps : latestDeck?.viewpoints, record.viewpoints, { all: latestDeck?.automatic === true })
   if (setByHand.length) record = { ...record, ...withLifts({ viewpoints: record.viewpoints, direction: record.direction }, setByHand) }
   const { viewpoints, direction, style, quality } = record
-  // (what is in 3D in it from now on, somebody asked for: designPlay.mjs)
-  const ownLifts = designHere() && (automatic || ofPages) ? { ownLifts: true } : {}
   // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).
   let speakerNotes = graphic ? graphic.speakerNotes : automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
   const imagesFound = foundImages + (latestDeck?.imagesDay === today() ? Number(latestDeck.imagesFound) || 0 : 0)
@@ -1166,7 +1164,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     presentationId = replace._id
     version = replace.version
     await SlatePresentations.updateAsync({ _id: replace._id }, {
-      $set: { [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, quality, automatic: true, ...ownLifts, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
+      $set: { [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
       $unset: { [HELD_WORDS]: '' },
     })
     // (what the presenter wrote for the steps before stays with its steps, before an infographic's drafted notes)
@@ -1209,7 +1207,6 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       // slate as it is, and Present plans the slate again next time.
       automatic,
       planVersion: PLAN_VERSION,
-      ...ownLifts,
       // The slate this plan was made for: Present on the same slate opens it at once (needsPlan).
       layoutKey,
       promptsKey: promptsKeyNow,

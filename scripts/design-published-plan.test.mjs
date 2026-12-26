@@ -125,17 +125,24 @@ test('steps changed by hand and a step on another slate play as they were made',
   assert.equal(pageSteps({ ...row, viewpoints: row.viewpoints.map((step, k) => (k === 1 ? { ...step, slate: 'other' } : step)) }), null)
 })
 
-test('one published before: the agent\'s bare 3D does not count, 3D somebody set does', () => {
+test('one planned before: 3D its agent asked for and did not get does not count, 3D on a step that plays does', async () => {
   const slate = design(3), steps = names(3).map((id) => ({ nodeIds: [id], narrative: 'Words', duration: 3000 }))
   const before = (lift, more) => pageSteps({ automatic: false, viewpoints: steps.map((step, k) => (k === 1 ? { ...step, lift } : step)), slateJSON: JSON.stringify(slate), ...more })?.length ?? null
-  assert.equal(before({}), 3)
-  assert.equal(before({ move: 'hold' }), 3)
-  assert.equal(before({ tilt: 40 }), null)
-  assert.equal(before({ move: 'hold', set: true }), null)
-  assert.equal(before({}, { automatic: true }), null, 'steps Slatebox made itself have none of the agent\'s')
-  assert.equal(before({}, { ownLifts: true }), null)
   // as on the live site on 2026-12-26: no step is in 3D, but its direction still holds what the agent had asked for
-  assert.equal(before(undefined, { direction: { steps: steps.map((step) => ({ ...step, lift: { move: 'rise' } })) } }), 3)
+  const left = { direction: { steps: steps.map((step) => ({ ...step, lift: { move: 'rise' } })) } }
+  assert.equal(before(undefined, left), 3)
+  assert.equal(before({ off: true }, left), 3, 'flat again')
+  // whose it is can't be told from the step, and somebody's work is not taken for the agent's
+  for (const lift of [{}, { move: 'hold' }, { tilt: 40 }, { move: 'hold', set: true }]) assert.equal(before(lift, left), null, JSON.stringify(lift))
+  // the same row in the store: 3D is pressed on it now, then it is published
+  await planned(slate, plan(3, false))
+  const row = await rowOf()
+  await db.slatePresentations.updateOne({ _id: row._id }, { $set: { 'direction.steps': row.direction.steps.map((step) => ({ ...step, lift: { move: 'rise' } })) } })
+  await publish(slate)
+  assert.deepEqual(pagesFor(await visitor()), names(3))
+  await quiet(() => meteor.call('presentations.update', own, { presentationId: row._id, marks: true, lifts: [{ step: 1, lift: {} }] }))
+  await publish(slate)
+  assert.equal(pagesFor(await visitor()), null, 'in 3D by hand')
 })
 
 test('a slate with a plan beside its pages keeps the 3D its agent asked for', async () => {
@@ -145,7 +152,6 @@ test('a slate with a plan beside its pages keeps the 3D its agent asked for', as
   await planned(slate, answer)
   const row = await rowOf()
   assert.ok(row.viewpoints.some(({ lift }) => lift), 'in 3D')
-  assert.equal(row.ownLifts, undefined)
   await publish(slate)
   assert.equal(pagesFor(await visitor()), null)
 })
