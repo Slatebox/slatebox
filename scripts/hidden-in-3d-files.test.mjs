@@ -152,16 +152,29 @@ test('nor is the label of a line to it on the picture of any step, or the link\'
     return talk
   }
   const dots = (text) => sharp(Buffer.from(text, 'base64')).ensureAlpha().raw().toBuffer()
+  const draw = async (name, make, at, label) => {
+    const { tab } = await dialog(t, true, at, labelled(make, label))
+    return Promise.all([...await tab.evaluate(() => window.pictures.steps()), ...(name === 'plain' ? await tab.evaluate(() => window.pictures.link()) : [])].map(dots))
+  }
+  // how many dots of a page differ from another's, by more than `over` in any color
+  const differ = (page, other, over) => { let n = 0; for (let k = 0; k < page.length; k += 4) if ([0, 1, 2].some((c) => Math.abs(page[k + c] - other[k + c]) > over)) n++; return n }
   for (const [name, make] of [['plain', plainTalk], ['worn', wornTalk]]) for (const at of ['yes', 'tray']) {
-    const pages = []
-    for (const label of ['Zebra', '']) {
-      const { tab } = await dialog(t, true, at, labelled(make, label))
-      pages.push(await Promise.all([...await tab.evaluate(() => window.pictures.steps()), ...(name === 'plain' ? await tab.evaluate(() => window.pictures.link()) : [])].map(dots)))
+    const withLabel = await draw(name, make, at, 'Zebra'), without = [await draw(name, make, at, '')]
+    if (at === 'yes') {
+      const other = withLabel.map((page, i) => differ(page, without[0][i], 24))
+      if (process.env.HIDDEN_3D_SAY) console.log(JSON.stringify({ label: name, at, other }))
+      assert.ok(other[name === 'plain' ? 1 : 2] > 100, `${name}, answered: the label is there to be found in 3D: ${other}`)
+      continue
     }
-    const [withLabel, without] = pages, other = withLabel.map((page, i) => { let n = 0; for (let k = 0; k < page.length; k += 4) if ([0, 1, 2].some((c) => Math.abs(page[k + c] - without[i][k + c]) > 24)) n++; return n })
-    if (process.env.HIDDEN_3D_SAY) console.log(JSON.stringify({ label: name, at, other }))
-    if (at === 'yes') assert.ok(other[name === 'plain' ? 1 : 2] > 100, `${name}, answered: the label is there to be found in 3D: ${other}`)
-    else assert.deepEqual(other, other.map(() => 0), `${name}, hidden: ${other}`)
+    // Hidden, each page is byte for byte one the slate draws without the label. Chromium draws the same page in one of two
+    // ways (the edges of a title's letters a few levels apart, with or without a label, a 2D canvas on the graphics chip or
+    // not), so the pages without it are drawn again, up to 12 times, until every page drawn with it is among them; the one
+    // with the label is never drawn again.
+    const found = (i) => without.some((page) => page[i].equals(withLabel[i]))
+    while (withLabel.some((_, i) => !found(i)) && without.length < 12) without.push(await draw(name, make, at, ''))
+    const left = withLabel.map((page, i) => (found(i) ? 0 : Math.min(...without.map((other) => differ(page, other[i], 0)))))
+    if (process.env.HIDDEN_3D_SAY) console.log(JSON.stringify({ label: name, at, drawnWithout: without.length, left }))
+    assert.deepEqual(left, left.map(() => 0), `${name}, hidden: dots that no page drawn without the label has (${without.length} drawn): ${left}`)
   }
   assert.deepEqual(site.errors, [])
 })
