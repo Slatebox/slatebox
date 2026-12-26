@@ -3,7 +3,7 @@
 import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import { statSync } from 'fs'
-import { bundleBuild, createStartupLease } from '../startup-lease.mjs'
+import { bundleBuild, createStartupLease, goneHere } from '../startup-lease.mjs'
 import { ensureIndexesOnce } from './ensure.mjs'
 import { ALL_INDEXES } from './all.mjs'
 
@@ -11,7 +11,7 @@ import { ALL_INDEXES } from './all.mjs'
 export function ensureDeclaredIndexes({ name = 'indexes', specs = ALL_INDEXES } = {}) {
   const db = MongoInternals.defaultRemoteCollectionDriver().mongo.db
   const holder = `${process.env.HOSTNAME || 'server'}:${process.pid}`
-  const lease = createStartupLease({ locks: db.collection('startupLeases'), holder })
+  const lease = createStartupLease({ locks: db.collection('startupLeases'), holder, gone: goneHere() })
   const build = bundleBuild({ env: process.env, serverDir: globalThis.__meteor_bootstrap__?.serverDir, statSync, commit: Meteor.gitCommitHash }) || holder
   const run = ensureIndexesOnce({ lease, build, name, specs, collection: (collectionName) => db.collection(collectionName) })
   const label = name === 'indexes' ? '[indexes]' : `[indexes] ${name}`

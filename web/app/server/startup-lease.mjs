@@ -15,6 +15,8 @@
 //   again, under the lease. The seeders are idempotent, so a second run finds everything as the first one left it.
 // - The lease expires after ttlMs, so a server that dies holding it never stops the others for long. While it runs, the
 //   holder renews it.
+// - A server that was ended and started again in the same place (a container's restart: the same HOSTNAME) does not wait
+//   for its own old lease: that holder's process is gone, so the lease is free (goneHere).
 
 const DUPLICATE_KEY = 11000
 
@@ -22,17 +24,18 @@ const DUPLICATE_KEY = 11000
  * The lease over a collection (MongoDB driver API: findOne, updateOne with upsert).
  *   holder   this server's name (pod name and process id)
  *   ttlMs    how long the lease holds without a renewal
+ *   gone     (holder) => whether that server is known to have ended (goneHere)
  */
-export function createStartupLease({ locks, holder, now = Date.now, ttlMs = 5 * 60_000 }) {
+export function createStartupLease({ locks, holder, now = Date.now, ttlMs = 5 * 60_000, gone = () => false }) {
   if (!locks || !holder) throw new Error('createStartupLease needs locks and holder')
 
-  /** Take the lease when it is free, expired or already ours. → true when this server holds it. */
-  async function acquire(name) {
+  /** Take the lease when it is free, expired, already ours, or held by `ended` (a holder that is gone). → true when this server holds it. */
+  async function acquire(name, ended = null) {
     const at = now()
     try {
       // An existing row matches only when it is free or ours. Otherwise the upsert's insert meets the taken _id.
       await locks.updateOne(
-        { _id: name, $or: [{ holder: null }, { expiresAt: { $lt: at } }, { holder }] },
+        { _id: name, $or: [{ holder: null }, { expiresAt: { $lt: at } }, { holder }, ...(ended ? [{ holder: ended }] : [])] },
         { $set: { holder, expiresAt: at + ttlMs, takenAt: at } },
         { upsert: true },
       )
@@ -58,7 +61,28 @@ export function createStartupLease({ locks, holder, now = Date.now, ttlMs = 5 * 
   /** The row as it stands (done, holder, expiresAt), or null. */
   const read = (name) => locks.findOne({ _id: name })
 
-  return { acquire, renew, release, read, holder, ttlMs }
+  return { acquire, renew, release, read, gone, holder, ttlMs }
+}
+
+/** Whether a process of this machine runs. */
+const runs = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error?.code === 'EPERM'
+  }
+}
+
+/**
+ * Tells of a lease's holder (`${HOSTNAME}:${pid}`) whether it ran in this very place and has ended: the server before a
+ * container's restart. Ask before taking the lease, when a holder with this server's own pid is the one before it too.
+ * Without a HOSTNAME nobody can tell one place from another, so nobody is gone.
+ */
+export const goneHere = ({ host = process.env.HOSTNAME, pid = process.pid, alive = runs } = {}) => (holder) => {
+  const at = String(holder ?? '').lastIndexOf(':')
+  const before = Number(String(holder).slice(at + 1))
+  return Boolean(host) && at > 0 && String(holder).slice(0, at) === host && Number.isInteger(before) && before > 0 && (before === pid || !alive(before))
 }
 
 /**
@@ -120,12 +144,13 @@ export function seedOnce({ lease, name, build, seed, retryMs = 10_000, giveUpMs 
     let waited = false
     for (;;) {
       const row = await lease.read(name).catch(() => null)
-      const free = !row?.holder || (row.expiresAt ?? 0) < now()
+      const ended = !waited && row?.holder && lease.gone?.(row.holder) ? row.holder : null
+      const free = !row?.holder || (row.expiresAt ?? 0) < now() || Boolean(ended)
       if (free && row?.done?.build === build && row.done.ok) {
         if (!waited) settleFirst('seeded')
         return { ran: false, skipped: 'seeded', waited }
       }
-      if (free && (await lease.acquire(name))) {
+      if (free && (await lease.acquire(name, ended))) {
         if (!waited) settleFirst('seeding')
         return { ...(await runHeld()), waited }
       }

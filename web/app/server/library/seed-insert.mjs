@@ -27,3 +27,10 @@ export async function insertVersionOnce(versions, row) {
   if (held && held.contentHash === row.contentHash) return false
   throw Object.assign(new Error(`Another server wrote library version ${row._id} with other content. It was left as that server wrote it.`), { code: 'version_raced' })
 }
+
+/**
+ * The number of the version a seeder writes for an item it finds: the next one. When the item's published version was
+ * never written (the start that made the item was ended before it), that number.
+ *   current   the published version's row, or null
+ */
+export const versionToWrite = (existing, current) => (!current && existing.publishedVersion) || (existing.versionCount || 0) + 1

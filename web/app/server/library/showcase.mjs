@@ -18,7 +18,7 @@ import { sanitizeLayout } from '../methods/presentationRequest.mjs'
 import { playerSlateCopy } from '../methods/presentationDeck.mjs'
 import { checkSize, contentHash, contentSize } from './snapshot.mjs'
 import { previewOf } from './core.mjs'
-import { insertOnce, insertVersionOnce } from './seed-insert.mjs'
+import { insertOnce, insertVersionOnce, versionToWrite } from './seed-insert.mjs'
 import { showcasePresentations } from './showcase/presentations.mjs'
 import { SHOWCASE_DESCRIPTIONS, presentationCategory } from '../../imports/api/common/library-decks/listing.mjs'
 
@@ -123,7 +123,7 @@ export async function seedPresentationEntries({ items, versions, events, newId, 
     }
     const set = { ...fields, updatedAt: at() }
     if (current?.contentHash !== hash) {
-      const n = (existing.versionCount || 0) + 1
+      const n = versionToWrite(existing, current)
       const wrote = await insertVersionOnce(versions, { _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
       Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
       if (wrote) await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })

@@ -60,7 +60,7 @@ import { contentHash as libraryContentHash } from './library/snapshot.mjs'
 import { ensureDeclaredIndexes } from './indexes/meteor'
 import { isStopping } from './shutdown.mjs'
 import { createHeartbeat, createMongoWatch, mountReadiness, readinessAnswer } from './readiness.mjs'
-import { bundleBuild, createStartupLease, seedBuild, seedOnce } from './startup-lease.mjs'
+import { bundleBuild, createStartupLease, goneHere, seedBuild, seedOnce } from './startup-lease.mjs'
 import { seedingOf } from '../imports/api/common/library-talks/index.mjs'
 import { designStartersOn } from '../imports/api/common/library-designs/flag.mjs'
 import { statSync } from 'fs'
@@ -856,7 +856,7 @@ Meteor.startup(async () => {
       return { ok }
     }
     const holder = `${process.env.HOSTNAME || 'server'}:${process.pid}`
-    const lease = createStartupLease({ locks: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('startupLeases'), holder })
+    const lease = createStartupLease({ locks: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('startupLeases'), holder, gone: goneHere() })
     const build = bundleBuild({ env: process.env, serverDir: globalThis.__meteor_bootstrap__?.serverDir, statSync, commit: Meteor.gitCommitHash }) || holder
     startBriefPublisher(lease)
     const seeding = seedOnce({
@@ -884,7 +884,7 @@ Meteor.startup(async () => {
   // and never in its way. A finished one has a done flag in SystemSettings and costs one findOne after that; they used
   // to run on every server at every start, each a full scan of slates or slatePresentations (speed P1-1).
   const migrationHolder = `${process.env.HOSTNAME || 'server'}:${process.pid}`
-  const migrationLease = createStartupLease({ locks: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('startupLeases'), holder: migrationHolder })
+  const migrationLease = createStartupLease({ locks: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('startupLeases'), holder: migrationHolder, gone: goneHere() })
   const migrationBuild = bundleBuild({ env: process.env, serverDir: globalThis.__meteor_bootstrap__?.serverDir, statSync, commit: Meteor.gitCommitHash }) || migrationHolder
   const migrationSettings = {
     done: (flag) => SystemSettings.findOneAsync({ _id: flag }, { fields: { _id: 1 } }),

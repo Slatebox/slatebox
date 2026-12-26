@@ -217,7 +217,7 @@ test('the start makes the declared indexes under the lease, beside the start', (
   assert.match(startup, /\n  ensureDeclaredIndexes\(\)\n/)
   assert.doesNotMatch(startup, /ensureLaunchIndexes|Projects\.rawCollection\(\)\.createIndex|SlateOperationRuns\.rawCollection\(\)\.createIndex/)
   const meteor = read('web/app/server/indexes/meteor.js')
-  assert.match(meteor, /createStartupLease\(\{ locks: db\.collection\('startupLeases'\), holder \}\)/)
+  assert.match(meteor, /createStartupLease\(\{ locks: db\.collection\('startupLeases'\), holder, gone: goneHere\(\) \}\)/)
   assert.match(meteor, /export function ensureDeclaredIndexes\(\{ name = 'indexes', specs = ALL_INDEXES \} = \{\}\)/)
   assert.match(meteor, /ensureIndexesOnce\(\{ lease, build, name, specs, collection: \(collectionName\) => db\.collection\(collectionName\) \}\)/)
   // Learn and the recipes no longer make their own indexes at every start (speed P2-1, 2026-12-14)

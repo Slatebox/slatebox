@@ -23,7 +23,7 @@ import { seededLibraryInfographics } from '../../imports/api/common/library-info
 import { publicSources } from '../../imports/api/common/infographics/public-sources.mjs'
 import { checkSize, contentHash, contentSize } from './snapshot.mjs'
 import { previewOf } from './core.mjs'
-import { insertOnce, insertVersionOnce } from './seed-insert.mjs'
+import { insertOnce, insertVersionOnce, versionToWrite } from './seed-insert.mjs'
 
 const SYSTEM = { kind: 'system', userId: null, name: 'Slatebox' }
 export const INFOGRAPHIC_SHOWCASE_PREFIX = 'builtin-infographic-'
@@ -134,7 +134,7 @@ export async function seedInfographicShowcase({ items, versions, events, newId, 
     }
     const set = { ...fields, updatedAt: at(), pinnedVersion: pin === 'latest' ? existing.publishedVersion ?? 1 : pinWanted ?? 1 }
     if (current?.contentHash !== hash) {
-      const n = (existing.versionCount || 0) + 1
+      const n = versionToWrite(existing, current)
       const wrote = await insertVersionOnce(versions, { _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
       Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at(), pinnedVersion: pin === 'latest' ? n : pinWanted ?? n })
       if (wrote) await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })

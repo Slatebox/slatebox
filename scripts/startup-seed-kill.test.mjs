@@ -1,0 +1,153 @@
+// The first start fills the library, and a small server can be ended in the middle of it (1 GB of memory: the system
+// stops the app). The next start carries on: whatever write was the last one, the library ends as an undisturbed start
+// leaves it, with nothing twice and nothing missing.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import 'slateboxjs/workshops/behaviour'
+import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { catalog } from 'slateboxjs/catalog'
+import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
+import { LIBRARY_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
+import { LIBRARY_SLATES } from '../web/app/imports/api/common/library-slates/index.mjs'
+import { RECIPE_TEMPLATES } from '../web/app/imports/api/common/recipe-templates.mjs'
+import { SECURITY_TEMPLATES } from '../web/app/imports/api/common/security/templates.mjs'
+import { seedBuiltins, seedRecipeBuiltins } from '../web/app/server/library/builtins.mjs'
+import { seedCatalogDecks } from '../web/app/server/library/catalog-decks.mjs'
+import { seedInfographicShowcase } from '../web/app/server/library/infographic-showcase.mjs'
+import { seedSecurityTemplates } from '../web/app/server/library/security-pack.mjs'
+import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
+import { seedShowcase } from '../web/app/server/library/showcase.mjs'
+import { seedLibrarySlates } from '../web/app/server/library/slate-pack.mjs'
+import { seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
+import { createCoursePublisher } from '../web/app/server/learn/course-publish.mjs'
+import { createLearnKeys } from '../web/app/server/learn/keys.mjs'
+import { createStartupLease, goneHere, seedOnce } from '../web/app/server/startup-lease.mjs'
+import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
+import { libraryCollection } from './library-test-stores.mjs'
+
+const WRITES = ['insertOne', 'updateOne', 'updateMany', 'deleteOne', 'deleteMany', 'replaceOne']
+const READS = ['findOne', 'countDocuments', 'createIndex']
+const now = () => Date.parse('2026-12-26T00:00:00Z')
+
+function store() {
+  const collection = libraryCollection()
+  collection.replaceOne = async ({ _id }, doc) => {
+    const index = collection.docs.findIndex((row) => row._id === _id)
+    if (index >= 0) collection.docs[index] = structuredClone(doc)
+    return { matchedCount: index < 0 ? 0 : 1 }
+  }
+  return collection
+}
+
+/** One server's hold on the stores: it dies when it is about to make write number `last + 1`, and does nothing after. */
+function server(stores, last = Infinity) {
+  const life = { writes: 0, dead: false }
+  const alive = () => { if (life.dead) throw new Error('killed') }
+  const held = {}
+  for (const [name, collection] of Object.entries(stores)) {
+    const own = { docs: collection.docs }
+    for (const method of READS) own[method] = async (...args) => { alive(); return collection[method](...args) }
+    for (const method of WRITES) {
+      own[method] = async (...args) => {
+        alive()
+        if (life.writes >= last) life.dead = true
+        alive()
+        life.writes += 1
+        return collection[method](...args)
+      }
+    }
+    own.find = (...args) => ({ toArray: async () => { alive(); return collection.find(...args).toArray() } })
+    held[name] = own
+  }
+  return { ...held, life }
+}
+
+const NAMES = ['items', 'versions', 'events', 'slates', 'slateEvents', 'access', 'presentations', 'keys', 'secrets']
+const world = () => Object.fromEntries(NAMES.map((name) => [name, store()]))
+/** What the library holds, without the ids and keys made at random. */
+const holds = (stores) => ({
+  items: stores.items.docs.map((item) => {
+    const version = stores.versions.docs.find((row) => row.itemId === item._id && row.n === item.publishedVersion)
+    return [item._id, item.status, item.versionCount, item.publishedVersion, version?.contentHash ?? 'no version']
+  }).sort(),
+  ...Object.fromEntries(NAMES.filter((name) => !['items', 'events', 'slateEvents'].includes(name)).map((name) => [name, stores[name].docs.map((row) => row._id).sort()])),
+})
+
+/** Ends a first start after each of its writes in turn (every `step`th), starts again, and compares with an undisturbed one. */
+async function killedAnywhere(seed, { step = 1 } = {}) {
+  const whole = world()
+  const first = server(whole)
+  await seed(first)
+  const { writes } = first.life
+  const wanted = holds(whole)
+  assert.ok(writes > 2 && wanted.items.length)
+  for (let last = 0; last < writes; last += step) {
+    const stores = world()
+    await seed(server(stores, last)).catch((error) => assert.equal(error.message, 'killed'))
+    const next = await seed(server(stores))
+    assert.deepEqual(next.failed ?? [], [], `after write ${last} of ${writes}`)
+    assert.deepEqual(holds(stores), wanted, `after write ${last} of ${writes}`)
+  }
+  return writes
+}
+
+let id = 0
+const newId = () => `e${id += 1}`
+const few = (list) => list.slice(0, 3)
+const deps = ({ items, versions, events }) => ({ items, versions, events, newId, now, apply: applyPlanToJSON })
+const SEEDERS = {
+  'built-in components': (s) => seedBuiltins({ ...deps(s), catalog: few(catalog) }),
+  recipes: (s) => seedRecipeBuiltins({ ...deps(s), templates: few(RECIPE_TEMPLATES), check: () => ({ ok: true }) }),
+  presentations: (s) => seedShowcase({ ...deps(s), presentations: few(showcasePresentations) }),
+  'catalog decks': (s) => seedCatalogDecks({ ...deps(s), decks: few(CATALOG_DECKS) }),
+  infographics: (s) => seedInfographicShowcase({ ...deps(s), entries: few(LIBRARY_INFOGRAPHICS) }),
+  'security templates': (s) => seedSecurityTemplates({ ...deps(s), templates: few(SECURITY_TEMPLATES) }),
+  slates: (s) => seedLibrarySlates({ ...deps(s), slates: few(LIBRARY_SLATES) }),
+}
+for (const [name, seed] of Object.entries(SEEDERS)) {
+  test(`${name}: a start ended after any of its writes is finished by the next one`, () => killedAnywhere(seed))
+}
+
+test('courses: a start ended after any of its writes is finished by the next one, slates, answers and tour too', async () => {
+  let servers = 0
+  const seed = (s) => {
+    const name = `s${servers += 1}`
+    let n = 0
+    const next = (what) => () => `${name}${what}${n += 1}`
+    const publisher = createCoursePublisher({
+      saveCore: createSlateSaveCore({ slates: s.slates, events: s.slateEvents, now, onEventError: () => {} }), slates: s.slates, access: s.access, presentations: s.presentations,
+      keys: createLearnKeys({ collection: s.keys, now }), generateShareId: async () => next('s')(), applyPlan: applyPlanToJSON, validate: validateWorkshop, newKey: next('k'), now,
+    })
+    return seedCoursePack({ items: s.items, versions: s.versions, events: s.events, secrets: s.secrets, newId, now, publisher, courses: LIBRARY_COURSES.filter(({ slug }) => slug === 'check-before-you-share') })
+      .then((report) => { if (!s.life.dead) assert.deepEqual([report.whole.have, report.whole.broken], [1, []]); return report })
+  }
+  await killedAnywhere(seed)
+})
+
+test('the lease a start held when it was ended: the same server started again takes it at once, another waits', async () => {
+  const start = async ({ host, pid, alive, locks }) => {
+    let ran = 0
+    const run = seedOnce({
+      lease: createStartupLease({ locks, holder: `${host}:${pid}`, now, gone: goneHere({ host, pid, alive: (other) => alive.includes(other) }) }),
+      name: 'library-seed', build: 'one', seed: async () => { ran += 1; return { ok: true } }, sleep: async () => {}, giveUpMs: 0, now,
+    })
+    return [await run.why, (await run.settled).ran, ran]
+  }
+  // ended in the middle: held for minutes yet, nothing done
+  const ended = () => { const locks = store(); locks.docs.push({ _id: 'library-seed', holder: 'box:187', expiresAt: now() + 240_000 }); return locks }
+  assert.deepEqual(await start({ host: 'box', pid: 187, alive: [187], locks: ended() }), ['seeding', true, 1], 'a container gives the app the same number again')
+  assert.deepEqual(await start({ host: 'box', pid: 190, alive: [190], locks: ended() }), ['seeding', true, 1], 'or another one')
+  assert.deepEqual(await start({ host: 'box', pid: 190, alive: [187, 190], locks: ended() }), ['held', false, 0], 'the first one still runs')
+  assert.deepEqual(await start({ host: 'other', pid: 187, alive: [187], locks: ended() }), ['held', false, 0], 'another server knows nothing of it')
+  assert.equal(goneHere({ host: undefined, pid: 5, alive: () => false })('server:4'), false, 'no name for this place: nobody is gone')
+  for (const odd of [null, '', 'box', 'box:', 'box:x', 'box:0', 'box:-3']) assert.equal(goneHere({ host: 'box', pid: 5, alive: () => false })(odd), false, String(odd))
+})
+
+test('two servers started again in one place take one old lease once', async () => {
+  const locks = store()
+  locks.docs.push({ _id: 'x', holder: 'box:187', expiresAt: now() + 240_000 })
+  const at = (pid) => createStartupLease({ locks, holder: `box:${pid}`, now, gone: goneHere({ host: 'box', pid, alive: () => false }) })
+  assert.deepEqual([await at(190).acquire('x', 'box:187'), await at(191).acquire('x', 'box:187')], [true, false])
+})
