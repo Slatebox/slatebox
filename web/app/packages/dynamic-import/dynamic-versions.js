@@ -24,6 +24,15 @@ function versionsKey() {
   return typeof key === "string" && KEY_PATTERN.test(key) ? key : null;
 }
 
+// The key of this page's build, named with every request for modules (client.js) and in the answer to it (server.js):
+// null where nothing is kept (development: a changed module keeps its page).
+exports.build = function () {
+  return usesCache() ? versionsKey() : null;
+};
+
+// Where an answer names its build, beside the modules' own folders ("node_modules", "imports", ...).
+exports.BUILD_FIELD = "/build";
+
 // Resolves with the tree (an empty one where there is none to use). A failed request is asked
 // again by the next import; until then modules are fetched and not cached.
 exports.load = function () {
@@ -33,7 +42,7 @@ exports.load = function () {
   if (pending) {
     return pending;
   }
-  var key = usesCache() ? versionsKey() : null;
+  var key = exports.build();
   if (! key) {
     versions = {};
     return Promise.resolve(versions);

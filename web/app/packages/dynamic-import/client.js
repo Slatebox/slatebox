@@ -72,6 +72,51 @@ function post(url, body) {
   });
 }
 
+// Slatebox fork: while a release rolls out, old and new servers stand behind one address, and either may be asked. Only an
+// answer of this page's own build is taken, for the modules' names are the same in every build and their text is not: the
+// wrong text broke the page, and was kept in the browser's store under this build's versions, so it broke after every
+// reload too. A server of another build refuses (409, server.js); one from before this names no build in its answer.
+// Asked again (5 times), another server may answer. If none of this build does, the page is loaded again, whole, with
+// Meteor's own reload, as after every release, so what waits to be saved is saved first ("sb:reload": words typed on /new
+// before the app has drawn are kept, new-shell.mjs). Once per build and tab: the tab's storage says so, and where it does
+// not hold that (blocked in a frame on another site, or full) the person is told instead.
+// While it goes, all that waits for code waits with it: nothing says that the page stopped.
+var leaving = 0;
+function later(ms) {
+  return new Promise(function (resolve) { setTimeout(resolve, ms); });
+}
+
+function ask(url, body, build, again) {
+  return post(url, body).then(function (res) {
+    if (! res.ok && res.status !== 409) throw res;
+    return res.json().then(function (tree) {
+      if (! build) return tree;
+      var field = dynamicVersions.BUILD_FIELD;
+      if (tree && tree[field] === build) {
+        delete tree[field];
+        return tree;
+      }
+      if (again) {
+        return later(300).then(function () { return ask(url, body, build, again - 1); });
+      }
+      try {
+        // (every build that had its reload, not the last one only: two in turn would go in a circle)
+        var tab = sessionStorage, mark = "sb.whole", had = tab.getItem(mark) || "";
+        if (had.indexOf(build) < 0) {
+          tab.setItem(mark, had += build);
+          if (tab.getItem(mark) === had) {
+            dispatchEvent(new Event("sb:reload"));
+            Package.reload.Reload._reload();
+            // (it waits for what is being saved; should it never come, the import fails as it did)
+            leaving = 15000;
+          }
+        }
+      } catch (error) { /* told */ }
+      return later(leaving).then(function () { leaving = 0; throw res; });
+    });
+  });
+}
+
 function fetchWithVersions(ids) {
   var tree = Object.create(null);
   var versions = Object.create(null);
@@ -190,16 +235,18 @@ function fetchMissing(missingTree) {
     url += "key=" + secretKey;
   }
 
+  var build = dynamicVersions.build();
+  if (build) {
+    url += "?build=" + build;
+  }
+
   var bodies = require("./request-batches.js").makeRequestBodies(missingTree);
   var results = Object.create(null);
   // Bound concurrency as well as each request. The installer sees one merged
   // response only after all batches succeed, preserving normal cache behavior.
   return bodies.reduce(function (previous, body) {
     return previous.then(function () {
-      return post(url, body);
-    }).then(function (res) {
-      if (!res.ok) throw res;
-      return res.json();
+      return ask(url, body, build, 5);
     }).then(function (tree) {
       var flat = flattenModuleTree(tree);
       Object.keys(flat).forEach(function (id) {

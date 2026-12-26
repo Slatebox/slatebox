@@ -25,19 +25,30 @@ function servedPage() {
   const form = element({ querySelector: (sel) => (sel === 'input' ? input : null), submitted: 0 })
   form.submit = () => { form.submitted += 1 }
   const el = element({ querySelector: (sel) => (sel === 'form[data-new-say]' ? form : null) })
-  const timers = []
+  const timers = [], kept = {}, heard = {}
   const ids = { 'sb-new': el }
   const context = {
     document: { getElementById: (id) => ids[id] ?? null, referrer: '' },
     location: { pathname: '/new', search: '', hash: '' },
     URLSearchParams, URL,
     localStorage: { getItem: () => null, length: 0, key: () => null },
-    sessionStorage: { getItem: () => null },
+    sessionStorage: { getItem: () => null, setItem: (name, value) => { kept[name] = value } },
+    addEventListener: (type, fn) => { heard[type] = fn },
     setTimeout: (fn, ms) => timers.push({ fn, ms }),
   }
   vm.runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(newShellScript())[1], context)
-  return { el, form, input, timers, ids }
+  return { el, form, input, timers, ids, kept, heard }
 }
+
+test('the page loads itself again as its code is of another release: words typed before the app has drawn are kept, and none of a question that is gone', () => {
+  for (const [typed, there, hidden, kept] of [['plan our launch', true, false, { 'sb.startWords': 'plan our launch' }], ['', true, false, {}], ['old', false, false, {}], ['old', true, true, {}]]) {
+    const page = servedPage()
+    Object.assign(page.input, { value: typed, isConnected: there })
+    page.el.hidden = hidden
+    page.heard['sb:reload']()
+    assert.deepEqual({ ...page.kept }, kept)
+  }
+})
 
 test('an Enter in the served question waits for the app (marked, the page stays); the plain form goes only if the app never comes', () => {
   const page = servedPage()

@@ -352,14 +352,25 @@ test('what a fresh connection may ask again: only what is named, or was never se
 })
 
 test('words typed into the served question survive Try again, in this tab only', async () => {
-  const { forgetShellWords, keepShellWords, keptShellWords } = await import('../web/app/imports/api/client/startWait.js')
+  const { forgetShellWords, keepOnReload, keepShellWords, keptShellWords } = await import('../web/app/imports/api/client/startWait.js')
   document.body.innerHTML = '<div id="sb-new"><input name="say" value="plan our launch"></div>'
   keepShellWords()
   document.body.innerHTML = ''
   assert.equal(keptShellWords(), 'plan our launch', 'after the reload')
   forgetShellWords()
   assert.equal(keptShellWords(), '')
+  // the page loading itself again, once the app has drawn its own box (packages/dynamic-import client.js)
+  let now = 'plan our'
+  const stop = keepOnReload(() => now)
+  now = 'plan our launch'
+  window.dispatchEvent(new window.Event('sb:reload'))
+  assert.equal(keptShellWords(), 'plan our launch')
+  forgetShellWords(); stop()
+  window.dispatchEvent(new window.Event('sb:reload'))
+  assert.equal(keptShellWords(), '')
   const page = read('imports/ui/pages/FirstSlate.jsx')
+  assert.match(page, /useEffect\(\(\) => keepOnReload\(\(\) => text\), \[text\]\)/)
+  assert.match(page, /<DoorPage [^>]*text=\{text\} setText=\{setText\}/, 'the door of the design studio is given the same words')
   assert.match(page, /\?\.value \|\| keptShellWords\(\)\)/)
   assert.match(page, /useEffect\(forgetShellWords, \[\]\)/)
 })

@@ -56,6 +56,7 @@ Meteor.startup(() => {
 });
 
 const versionsManifest = require("./versions-manifest.js");
+const { BUILD_FIELD } = require("./dynamic-versions.js");
 const { brotliCompress, constants: zlibConstants } = require("zlib");
 const versionsByManifest = new WeakMap();
 
@@ -163,6 +164,18 @@ function middleware(request, response) {
     response.end();
 
   } else if (request.method === "POST") {
+    // Slatebox fork: a page of another build gets no module of this one (client.js ask).
+    const { build, refused } = versionsManifest.askedOf(request.query.build, buildVersions());
+    if (refused) {
+      response.writeHead(409, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store"
+      });
+      response.end(JSON.stringify("another build"));
+      request.resume();
+      return;
+    }
+
     const chunks = [];
     let requestBytes = 0;
     let rejected = false;
@@ -202,10 +215,11 @@ function middleware(request, response) {
       try {
         const requestTree = JSON.parse(Buffer.concat(chunks));
         validateTree(requestTree);
-        const tree = JSON.stringify(readTree(
+        const modules = readTree(
           requestTree,
-          getPlatform(request)
-        ), null, 2);
+          build ? build.arch : getPlatform(request)
+        );
+        const tree = JSON.stringify(build ? { ...modules, [BUILD_FIELD]: build.key } : modules, null, 2);
 
         response.writeHead(200, {
           "Content-Type": "application/json"

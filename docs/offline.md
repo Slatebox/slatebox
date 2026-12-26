@@ -137,6 +137,10 @@ keeps its rooms to itself.
   or a slate. A page tells at most two broken parts, one script and one promise, and the one that ended it; nothing with Do Not
   Track or Global Privacy Control on. The server writes one `[page-errors]` line per kind per 5 minutes (the 20 most frequent,
   the rest as one count), in its own log and nowhere else, so a self-hosted server's stay there.
+- A page and the code it loads later are always of one build. While a release rolls out, old and new servers stand behind one
+  address: a page names its build with every request for code, and a server of another build refuses it. The page asks again,
+  and if no server of its build is left it is loaded again, whole, once, with Meteor's own reload
+  (`web/app/packages/dynamic-import/client.js`). Nothing of another build is run or kept in the browser.
 - Not counted: a page whose app script never came or broke before it started. Nothing of the app is there to tell it.
 
 ## What needs a connection

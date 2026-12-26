@@ -10,11 +10,13 @@
 // runtime config names its build's key, and the page fetches it as it starts (cached by the browser for
 // a year, so later visits read it from disk). A page from an earlier deploy finds no tree under its
 // key and keeps no module in its cache, so no module is ever stored under a version it does not have.
+// A page also names its build with every request for modules, and takes only an answer of that build: a server of another
+// one refuses (while a release rolls out, both stand behind one address).
 //
-// Every other file is upstream's, byte for byte, except client.js (fetch waits for the versions,
+// Every other file is upstream's, byte for byte, except client.js (fetch waits for the versions, takes its own build's answers only,
 // and neither the browser's store nor a request that is never answered holds it forever;
-// the URL logic moved to urls.js unchanged) and server.js (the versions route and the runtime
-// config hook). FORK.json records the upstream files' hashes; scripts/dynamic-versions-lazy.test.mjs
+// the URL logic moved to urls.js unchanged) and server.js (the versions route, the runtime
+// config hook and the refusal). FORK.json records the upstream files' hashes; scripts/dynamic-versions-lazy.test.mjs
 // fails when Meteor's release or this package's pinned version moves, so the copy is redone from the
 // new upstream, and checks the copied files against the installed upstream package when it is there.
 Package.describe({

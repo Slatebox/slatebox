@@ -123,6 +123,10 @@ function page({ key, running = manifestB, isProduction = true, isCordova = false
       const out = {}
       const walk = (node, path) => { for (const [k, v] of Object.entries(node)) { const p = `${path}/${k}`; if (v === 1) { let t = out; const parts = p.split('/').filter(Boolean); parts.forEach((part, i) => { t = t[part] = i === parts.length - 1 ? sources[p] : (t[part] || {}) }) } else walk(v, p) } }
       walk(asked, '')
+      // (as server.js: a page's own build is named in the answer, another build's page is refused)
+      const { build, refused } = manifestLib.askedOf(new URL(url).searchParams.get('build') ?? undefined, builds)
+      if (refused) return Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve('another build') })
+      if (build) out['/build'] = build.key
       return Promise.resolve({ ok: true, json: () => Promise.resolve(out) })
     }
     calls.versions.push(url)
@@ -207,17 +211,15 @@ test('a request never answered, or a browser store that never answers, does not 
   assert.equal(usual.calls.posts.length, 1)
 })
 
-test('after a deploy, a page of the earlier build gets no tree, so it reads and stores nothing in the cache', async () => {
+test('after a deploy, a page of the earlier build gets no tree and no module of the later one, and stores nothing', async () => {
   const oldKey = manifestLib.versionsOf(manifestA).key
-  const p = page({ key: oldKey, running: manifestB })
-  const tree = await p.meteorInstall.fetch(idsOf('/imports/ui/pages/Canvas.jsx'))
+  const p = page({ key: oldKey, running: manifestB, timers: (fn, ms) => setTimeout(fn, ms > 1000 ? ms : 0) })
+  // (it is loaded again as a whole: whole-page-after-release.test.mjs; here the page has no Reload)
+  await assert.rejects(p.meteorInstall.fetch(idsOf('/imports/ui/pages/Canvas.jsx')), (answer) => answer.status === 409)
   assert.equal(p.calls.versions.length, 1)
   assert.deepEqual(p.calls.checked, [{}], 'no cache lookup under a version the server no longer has')
-  assert.deepEqual(p.calls.stored, [{}], 'nothing stored: the new source is never kept under the old version')
-  assert.equal(p.calls.posts.length, 1, 'the module still loads, from the server')
-  assert.equal(typeof tree.imports.ui.pages['Canvas.jsx'], 'function')
-  await p.meteorInstall.fetch(idsOf('/node_modules/slateboxjs/dist/slateboxjs.mjs'))
-  assert.equal(p.calls.versions.length, 1, 'a 404 is not asked again')
+  assert.deepEqual(p.calls.stored, [], 'nothing stored: the new source is never kept under the old version')
+  assert.equal(p.calls.posts.length, 6, 'another server may still have its build')
 })
 
 test('a failed versions request loads the module uncached and is asked again by the next import', async () => {

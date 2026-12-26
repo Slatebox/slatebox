@@ -283,6 +283,8 @@ export function newShellScript({ home = false, line = NEW_SHELL_WORDS.line } = {
     + 'el.hidden=false'
     + (home ? `;var t=new URLSearchParams();s.forEach(function(v,k){if(${ARRIVAL_TAGS}.test(k))t.append(k,v)});`
       + `var q=t.toString();document.documentElement.setAttribute(${JSON.stringify(HOME_START_ATTR)},"/new"+(q?"?"+q:""))` : '')
+    // (the app's code is of another release than this page: it loads again by itself, packages/dynamic-import client.js)
+    + ';if(n)addEventListener("sb:reload",function(){try{if(!el.hidden&&n.isConnected&&n.value)sessionStorage.setItem("sb.startWords",n.value)}catch(e){}})'
     + '}catch(e){}'
     + '})()</script>'
 }

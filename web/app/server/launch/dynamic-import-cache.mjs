@@ -23,9 +23,12 @@ const brotliAsyncCallback = promisify(brotliCallback)
 const brotliBest = (buffer) => brotliAsyncCallback(buffer, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11,
   [zlibConstants.BROTLI_PARAM_MODE]: zlibConstants.BROTLI_MODE_TEXT, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: buffer.length } })
 
-/** The cache key: the build answering, the request's own key parameter (server platforms), and the body. */
-export function cacheKey({ arch, queryKey = '', body }) {
-  return createHash('sha256').update(`${arch}\n${queryKey}\n`).update(body).digest('hex')
+/**
+ * The cache key: the build answering, the request's own key parameter (server platforms), the build the page names (its
+ * answer names it too, and a page takes no answer without it: packages/dynamic-import client.js ask), and the body.
+ */
+export function cacheKey({ arch, queryKey = '', build = '', body }) {
+  return createHash('sha256').update(`${arch}\n${queryKey}\n${build}\n`).update(body).digest('hex')
 }
 
 /** Whether the client takes brotli (an Accept-Encoding of br without q=0). */
@@ -165,8 +168,8 @@ export function createDynamicImportCache({ fetchUpstream, archOf, maxBytes = 48 
       return undefined
     }
     const arch = archOf(req)
-    const queryKey = new URL(req.url, 'http://x').searchParams.get('key') || ''
-    const key = cacheKey({ arch, queryKey, body })
+    const asked = new URL(req.url, 'http://x').searchParams
+    const key = cacheKey({ arch, queryKey: asked.get('key') || '', build: asked.get('build') || '', body })
     const kept = lookup(key)
     if (kept) {
       counts.hits += 1

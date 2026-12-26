@@ -163,6 +163,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox.welcomed', 'session', 'device', false, ['tab']),
   e('slatebox.startSave', 'session', 'device', false, ['taken']),
   e('sb.startStall', 'session', 'device', false, ['taken']),
+  // the build whose page loaded itself again here, as no server of it was left (packages/dynamic-import client.js): once a tab
+  e('sb.whole', 'session', 'device', false, ['tab']),
   e('sb.newSlateProject', 'session', 'device', false, ['taken']),
   e('sb-pay-after-sign-in', 'session', 'device', false, ['taken', 'expiry']),
   e('sb-offer-link', 'session', 'device', false, ['taken']),

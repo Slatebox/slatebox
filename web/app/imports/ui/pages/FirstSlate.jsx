@@ -43,7 +43,7 @@ import SlideshowOutlined from '@mui/icons-material/SlideshowOutlined'
 import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
-import { forgetShellWords, keptShellWords, startWait } from '../../api/client/startWait'
+import { forgetShellWords, keepOnReload, keptShellWords, startWait } from '../../api/client/startWait'
 import { backInBox, keepWords, readShell, shellBox, takeOver } from './shellHandover.mjs'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
 import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
@@ -203,6 +203,7 @@ export default function FirstSlate() {
   }, [])
   useEffect(() => { loadTiles() }, [loadTiles])
   useEffect(forgetShellWords, [])
+  useEffect(() => keepOnReload(() => text), [text])
 
   // Step two: focus moves to its question (the live region says "Step 2 of 2").
   useEffect(() => { if (stepJob && !building) heading.current?.focus() }, [stepJob, building])

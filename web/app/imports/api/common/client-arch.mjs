@@ -103,11 +103,12 @@ export function installArchHook(Package, arch, origin) {
 // (unchanged modules keep their version across releases). So each browser empties that cache once, while
 // online (offline it is what opens lazy pages); the next import() fetches the right build again. Emptied,
 // not deleted: a delete waits for every other open tab to let go, and Meteor's next open would wait too.
+// '2': once more, for the files of another release kept under this one's names (packages/dynamic-import/client.js ask).
 export const MODULE_CACHE_DB = 'MeteorDynamicImportCache'
 export const MODULE_CACHE_DB_VERSION = 2 // dynamic-import/cache.js
 export const MODULE_CACHE_STORE = 'sourcesByVersion'
 export const MODULE_CACHE_PURGED_KEY = 'sb-module-cache-purged'
-export const MODULE_CACHE_PURGE_VERSION = '1'
+export const MODULE_CACHE_PURGE_VERSION = '2'
 
 /** Empties Meteor's dynamic-module cache once per browser. Resolves true once it is empty (or never existed). */
 export function purgeModuleCacheOnce({ indexedDB, storage, online }) {

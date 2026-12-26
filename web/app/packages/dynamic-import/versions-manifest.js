@@ -92,6 +92,17 @@ function answer(method, rest, builds) {
   };
 }
 
+/**
+ * Which of the running builds a page's request for modules names (?build=<key>). `refused`: none of them, so the request
+ * gets no modules at all (a page of another build, while a release rolls out). Neither: it names none (a page from before
+ * pages named theirs), and is answered as ever.
+ */
+function askedOf(name, builds) {
+  if (name === undefined) return {};
+  const build = builds.find(b => b.key === name);
+  return build ? { build } : { refused: true };
+}
+
 /** Whether a request takes brotli (an Accept-Encoding naming br without q=0). */
 function acceptsBrotli(header) {
   if (typeof header !== "string") return false;
@@ -113,5 +124,6 @@ module.exports = {
   versionsOf,
   withVersionsKey,
   requestedKey,
+  askedOf,
   answer,
 };

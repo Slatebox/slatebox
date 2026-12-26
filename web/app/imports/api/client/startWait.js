@@ -74,5 +74,11 @@ export function keepShellWords() {
     if (typed) window.sessionStorage.setItem(WORDS, typed)
   } catch { /* no storage */ }
 }
+/** The same once the app has drawn: `words()` is what stands in the box as the page loads itself again (packages/dynamic-import client.js). */
+export function keepOnReload(words) {
+  const keep = () => { try { const now = words(); if (now) window.sessionStorage.setItem(WORDS, now) } catch { /* no storage */ } }
+  window.addEventListener('sb:reload', keep)
+  return () => window.removeEventListener('sb:reload', keep)
+}
 export const keptShellWords = () => { try { return window.sessionStorage.getItem(WORDS) || '' } catch { return '' } }
 export const forgetShellWords = () => { try { window.sessionStorage.removeItem(WORDS) } catch { /* no storage */ } }

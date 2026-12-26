@@ -194,7 +194,7 @@ test('modules a page kept from the wrong build are emptied once per browser, onl
   assert.deepEqual(idb.log, [`open ${MODULE_CACHE_DB} 2`, 'txn sourcesByVersion readwrite', 'clear', 'close'])
   assert.equal(idb.kept.size, 0)
   assert.equal(MODULE_CACHE_DB, 'MeteorDynamicImportCache', "Meteor's dynamic-import cache (dynamic-import/cache.js)")
-  assert.equal(storage.getItem(MODULE_CACHE_PURGED_KEY), '1')
+  assert.equal(storage.getItem(MODULE_CACHE_PURGED_KEY), '2')
   assert.equal(await purgeModuleCacheOnce({ indexedDB: idb, storage, online: true }), false, 'once')
   assert.equal(idb.log.length, 4)
 
@@ -203,7 +203,7 @@ test('modules a page kept from the wrong build are emptied once per browser, onl
   const fresh = memoryStorage()
   assert.equal(await purgeModuleCacheOnce({ indexedDB: none, storage: fresh, online: true }), true)
   assert.deepEqual(none.log, [`open ${MODULE_CACHE_DB} 2`, 'abort'])
-  assert.equal(fresh.getItem(MODULE_CACHE_PURGED_KEY), '1')
+  assert.equal(fresh.getItem(MODULE_CACHE_PURGED_KEY), '2')
 
   // A failed open (another version of the cache): tried again on the next load.
   const failing = fakeIDB({ fail: true })

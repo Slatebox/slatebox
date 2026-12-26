@@ -1,6 +1,6 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
-  'page': '/draw-link/page.e1a88115e8.js',
+  'page': '/draw-link/page.a7542118cb.js',
   'layout': '/draw-link/layout.474f465083.js',
   'code': '/draw-link/code.a8802747fb.js',
 })
@@ -22,7 +22,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/architecture/role-icons.mjs': 'd794ff6fbf51',
   'imports/api/common/architecture/roles.mjs': '5c319d22e758',
   'imports/api/common/architecture/routes.mjs': 'ca19e9c1b84a',
-  'imports/api/common/client-arch.mjs': '62a9fde88d56',
+  'imports/api/common/client-arch.mjs': 'e5eb9c47792e',
   'imports/api/common/draw-hand-off.mjs': 'e69c58656f22',
   'imports/api/common/draw-link/arrange.mjs': '0f8f229212e3',
   'imports/api/common/draw-link/diagram.mjs': '9a97b22d60ff',
