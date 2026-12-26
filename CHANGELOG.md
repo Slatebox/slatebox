@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.80.0] - 2026-12-26
+
+### Highlights
+
+#### Added
 
 - **Music & sounds in every presentation.** One button in the presenter's bar, on a phone too, and one line under More. Play a few
   seconds of a piece, press it, and the presentation has it, free and as often as you like. Steps have soft sounds of their own as
@@ -28,6 +32,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
   sound on. Whoever opens a published one hears nothing before they press Play, and can mute it at any time.
 - **Ask for the music.** "Add calm music", "no sound effects", "something warmer" or "use the music from my last presentation" does the
   same in the chat, and an agent can do it too. Your own server has four pieces and all the sounds from the start.
+
+### Added
+
+- **sound:** music and sounds in a presentation, from the bank, on the live app ([9ba54e6e](https://github.com/Slatebox/slatebox/commit/9ba54e6eb32c9b3218442b2c3389832745190e8a))
+- **sound:** Music & sounds, one place in the presenter, heard on every step ([a56b8607](https://github.com/Slatebox/slatebox/commit/a56b86072b89f394abbf03d4505e7caaa81a8baa))
+- **sound:** the methods of a presentation's sound stand in the registry, its documents and its lists ([ace3972b](https://github.com/Slatebox/slatebox/commit/ace3972bb2e706d44c93dd51bfcb8ad75282ef64))
 
 ## [2.79.2] - 2026-12-26
 
@@ -6758,7 +6768,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.79.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.80.0...HEAD
+[2.80.0]: https://github.com/Slatebox/slatebox/compare/v2.79.2...v2.80.0
 [2.79.2]: https://github.com/Slatebox/slatebox/compare/v2.79.1...v2.79.2
 [2.79.1]: https://github.com/Slatebox/slatebox/compare/v2.79.0...v2.79.1
 [2.79.0]: https://github.com/Slatebox/slatebox/compare/v2.78.0...v2.79.0
