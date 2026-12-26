@@ -20,6 +20,48 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+#### Fixed
+
+- **Linear cards say plainly whose connection they use.** Moving a card changes its issue in Linear through the connection
+  of the person who linked it, whoever moves it. Make issue sends exactly the title you saw.
+- Security fixes: update as soon as you can.
+
+### Fixed
+
+- **self-host:** the library that comes inside the image, for "Get more from the Slatebox library" without a connection, is made
+  fresh with every release. Until now each image carried the one of December 17: courses and three slates were older than
+  on Slatebox Cloud.
+- **self-host:** building the image tries a download again when its host does not answer, and brings the license texts itself.
+- **self-host:** a first start needs less memory: the library's presentations come ready with the image. One that was
+  ended in the middle is carried on by the next start at once, instead of after five minutes.
+- **self-host:** servers that start together on a new, empty database no longer end one another over the first template, and
+  the help videos and template categories are written once.
+- **self-host:** where 3D is on and the server has less than 2 GB, an agent that asks for a 3D file is told at once how much memory
+  the server has and how much 3D files need. It waited half a minute, then was told to try again in a few seconds.
+- **library:** an update that was ended half way no longer keeps the rest of the library from being updated later.
+- **A slate takes on a style only when someone chooses one.** After Revert to original, or after pressing Present again
+  on a slate that wore a style, keeping one of the presentation's suggestions or changing one of its pictures could
+  dress the slate in a style Slatebox had only suggested. Now those change the presentation alone, and the slate keeps
+  the look it has.
+- **What you change by hand on a styled slate stays.** On a slate that wears a style, keeping one of the presentation's
+  suggestions or changing one of its pictures painted the notes, lines and background you had changed back in the
+  style's colors and sizes. Now everything you changed stays exactly as you left it; only the style's own pictures and
+  decoration are drawn again.
+- **You see when an agent changes the cards on a board you have open.** One quiet line at the bottom says who moved
+  which card, for example "Claude moved 'Book the hill' to Done", with Undo for everyone who may edit the slate. Undo
+  works while nobody has changed the board since, and says so when it can't. The agent's changes of the day are also in
+  its Activity, under Agents.
+- **Designs from the agent are cleaner.** A flyer, card or post has no gray strips along its edges, also one that is on a slate already. A
+  frame is as thick at the top as at the sides. Words in an oval stand on its middle, a line no longer touches a circle's edge, and
+  the last line keeps away from the foot.
+- **A page opened while a new version is going live no longer stays broken after a reload.** Parts of it could keep saying
+  they did not finish loading.
+- **A cover for a presentation is as wide as a screen.** Ask for a title slide or a cover for your presentation and it comes out at 16:9.
+- **A finished design from the library needs no credit, and its page says so.** The library page of Slatebox's own designs asked you
+  to credit Slatebox. Use them for your business and in print; [what you may use a design for](docs/design-rights.md) has it all.
+
 ## [2.80.0] - 2026-12-26
 
 ### Highlights
