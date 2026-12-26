@@ -271,6 +271,7 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
     }
     const sFilter = await slateFilter({
       type: opts.type,
+      orgId: user?.orgId ?? null,
       // a school student's slates show to a team admin only while they are present staff on that student's roster
       adminExclusion: opts.type === 'team' && user?.orgId ? await staffReach.teamListExclusion(user._id, user.orgId) : null,
       projectIds,

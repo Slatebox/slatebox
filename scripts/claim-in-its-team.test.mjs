@@ -1,6 +1,6 @@
-// A right in a team counts in that team only, also when the person switches to another of their teams while the server is
-// answering (web/app/imports/api/common/AuthManager.js userHasClaim, inTeam). The real methods, on an in-memory database:
-// jo is a plain member of team A and runs team B; the switch to B comes after the first, second, ... read of jo's account.
+// A right in a team counts in that team only (web/app/imports/api/common/AuthManager.js userHasClaim, inTeam). The real
+// methods, on an in-memory database: jo is a plain member of team A and runs team B, and is in one or the other at every
+// read of the account in turn.
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/claim-in-its-team.test.mjs
 import './enterprise-resolve.mjs'
 import assert from 'node:assert/strict'
@@ -18,6 +18,7 @@ meteor.mock('server/common/rawMongoSearch', { default: async (collection, query,
 const { Meteor, db } = meteor
 await import('../web/app/server/methods/users.js')
 await import('../web/app/server/methods/team-member-slates.js')
+await import('../web/app/server/methods/slates.js')
 await import('../web/app/server/join-requests/meteor.js')
 await import('../web/app/server/permissions.js')
 const { canReadSlate, canEditSlate } = await import('../web/app/server/common/slate-access.js')
@@ -130,6 +131,31 @@ test('a list or a project asked for with the team read before the switch gives n
   assert.deepEqual(await names('jo'), [])
   assert.equal(await projectAccess.roleFor(before, 'drive'), null)
   assert.deepEqual(await projectAccess.readableDriveIds(before), [])
+})
+
+test('a team\'s list of slates is of one team: the right in it and what it leaves out too', async () => {
+  const { staffReach } = await import('../web/app/server/roster/staff-reach-meteor.js')
+  const { teamListExclusion } = staffReach
+  // in team B a student's own slates are left out of an admin's list
+  staffReach.teamListExclusion = async (userId, orgId) => orgId === 'B' ? { userId: { $nin: ['kid'] } } : null
+  const list = async () => (await meteor.call(methods.slates.open, as('jo'), { type: 'team' })).slates.map((slate) => slate._id).sort()
+  const start = async (orgId) => {
+    await world()
+    await db.users.insertOne(account('kid', [team('B')]))
+    await db.slates.insertMany([['sKid', 'kid'], ['sBea', 'bea']].map(([_id, userId]) => ({ _id, shareId: `share-${_id}`, userId, orgId: 'B', options: { name: _id, isPrivate: true } })))
+    if (orgId === 'B') await db.users.updateOne({ _id: 'jo' }, { $set: { orgId: 'B', isOrgOwner: true } })
+  }
+  try {
+    await start('B')
+    assert.deepEqual(await list(), ['sBea'], 'who runs the team sees its private slates, but not the student\'s')
+    for (let n = 1, more = true; more; n += 1) {
+      await start('A')
+      let found = []
+      more = await switchingAfter(n, async () => { found = await list().catch(() => []) })
+      assert.ok(!found.includes('sKid'), `switched after read ${n}: ${found}`)
+      assert.ok(!found.includes('sA'), `switched after read ${n}: ${found}`)
+    }
+  } finally { staffReach.teamListExclusion = teamListExclusion }
 })
 
 test('asked for no team, or for one that could not be read, a team right is none', async () => {

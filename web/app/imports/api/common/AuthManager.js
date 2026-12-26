@@ -42,9 +42,8 @@ export default class AuthManager {
   // for it alone needs it alone, never the team admin claim as well (server-admin.mjs decideClaims).
   // On the server a read that fails is an error, as in the gate, never a no: Meteor's own reads answer nothing then
   // (server/common/known-read.js), and what is open would end on it.
-  // asked: { inTeam }, the team the caller asks about. On the server a team claim then counts only while the person is in that
-  // team: the caller read their team a moment ago, and they may have switched since. No team named there: no team claim
-  // counts. Every call on the server says it (scripts/claim-in-its-team.test.mjs).
+  // asked: { inTeam }, the team the caller asks about: on the server a team claim counts in that team only, and none counts
+  // when no team is named. Every call on the server says it (scripts/claim-in-its-team.test.mjs).
   static async userHasClaim(userId, claims, mustBeInAll, asked = null) {
     if (typeof userId !== 'string' || !userId) return false
     const { serverAdmin, team } = splitClaims(claims)

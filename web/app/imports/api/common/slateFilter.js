@@ -5,10 +5,11 @@ import CONSTANTS from './constants'
 import { SlateAccess } from './models'
 import { courseSlatesClause } from './course-slates.mjs'
 
+// opts.orgId: the team a 'team' list is of, as the caller read it: the list, the right in it and what is left out are of one team.
 async function slateFilter(opts) {
   const queryable = []
   const userId = Meteor.userId()
-  const orgId = opts.type === 'team' ? (await Meteor.userAsync())?.orgId : null
+  const orgId = opts.type === 'team' ? opts.orgId ?? null : null
   switch (opts.type) {
     case 'team':
     case 'mine': {
