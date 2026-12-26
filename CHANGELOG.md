@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.77.0] - 2026-12-26
+
+### Highlights
+
+#### Fixed
 
 - **A published design keeps its page.** What runs past the edge of a flyer, card or post is cut there for the people who open the link
   too, and its words break where yours do. The page's name and size are not shown while you present. Publish a design again to give an
@@ -30,6 +34,42 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Round drawings stay round.** A drawing in a design is no longer cut flat at the top of a curve.
 - **Publish tells you which photos stay with you.** Where a presentation goes out without the photos on its slate, Publish says how many
   before you press it. A place in a design that still waits for a photo is a plain area for visitors, without its words.
+
+### Added
+
+- **present:** Publish says how many photos stay with their maker ([1b334817](https://github.com/Slatebox/slatebox/commit/1b33481743faa661a1bb0e2039579f0ec0f8c6e2))
+- **design:** words on a design are put right where one reading is left, a line speaks to its reader, and lines of one kind are marked ([a7a3549a](https://github.com/Slatebox/slatebox/commit/a7a3549a01f2946bf9f60304c1f4aa1e52e645c1))
+- **design:** languages and peoples begin with a capital ([840944e8](https://github.com/Slatebox/slatebox/commit/840944e8bcf62d4564e17cb015729ce3467e1ac8))
+- **design:** ideas prefer type, patterns and plain objects, and leave their own cat or house to a photo ([2046669a](https://github.com/Slatebox/slatebox/commit/2046669ae1d96ace1a3b410a3d10497ec2e66b57))
+- **design:** corrections by plain sentence, and waiting designs answer to what is said ([7e8b78b9](https://github.com/Slatebox/slatebox/commit/7e8b78b99fe9d06b0db816cc1ee1a32b3ee7af4e))
+- **design:** more of what people type, with a question where it may mean two things ([cd8eef72](https://github.com/Slatebox/slatebox/commit/cd8eef72a144b30ca1d5fbe17b071daadac80925))
+- **design:** a clause gives only its last word, a weekly night stays weekly, another place is asked about ([e708be74](https://github.com/Slatebox/slatebox/commit/e708be7424a389c1019aed52d1740715664797bd))
+- **design:** "change the color to pink" and "the color is wrong" are read too ([d8b16adb](https://github.com/Slatebox/slatebox/commit/d8b16adbb4e89553e764a76b09cf2835d057772c))
+- **design:** an empty place for a photo has Add photo in its bar, and its waiting words are in no file ([d495dd90](https://github.com/Slatebox/slatebox/commit/d495dd9019452f1a92e7fd773753ec6a3b4ddcbb))
+- **design:** a page uses the room it has, and the way to answer reads across a street ([47e56cd8](https://github.com/Slatebox/slatebox/commit/47e56cd89b7db7094a994f8d9679f4ecaa38ffb9))
+- **present:** a published design of one page is the page alone, and several are counted as pages ([8b7fb4f4](https://github.com/Slatebox/slatebox/commit/8b7fb4f416d97c58b6555784258ee17787109e6d))
+
+### Fixed
+
+- **present:** a published design keeps its page ([09788efa](https://github.com/Slatebox/slatebox/commit/09788efa72f16e9ce5113d18ddcfb39a5f79426f))
+- **design:** a handle and an address stay letter for letter; what they want of the design is not asked about ([7d6ac5e4](https://github.com/Slatebox/slatebox/commit/7d6ac5e4e0cf542adb419279bcfd6882ce1145b1))
+- **design:** three designs whatever happens to a drawing, a place for their photo, and nothing drawn that nobody can read ([a8bc0ef7](https://github.com/Slatebox/slatebox/commit/a8bc0ef7ae7dfc17841650bc68419756f0611162))
+- **design:** a few lines are not all small beside a headline; two rows of paper on a story ([ebca4550](https://github.com/Slatebox/slatebox/commit/ebca4550e06c0f5c950d98caf582b02901871b81))
+- **design:** with nobody to choose, a page for a photo of theirs has its place ([19319896](https://github.com/Slatebox/slatebox/commit/19319896ee7625893d26d387015329d4f6330241))
+- **design:** only a hard edge through small words counts as crossing them out ([a09b329c](https://github.com/Slatebox/slatebox/commit/a09b329c6725d58cbcda2920cf78ee68b0116046))
+- **design:** an edge through small words is told to the repairs, and drops nothing ([3b3570d4](https://github.com/Slatebox/slatebox/commit/3b3570d4eb7866b2eb9c440f4a8b3f536fc58e40))
+- **design:** a line that grows stays in line with its neighbors ([3411addb](https://github.com/Slatebox/slatebox/commit/3411addbc11c18a048f5859769c4089759d6e8c6))
+- **design:** the phone rule for an agent's name comes with the studio's own parts ([29f8264f](https://github.com/Slatebox/slatebox/commit/29f8264fb9f0e7c82486f20facae5f15d08850a1))
+- **design:** what people say around a correction is not printed ([0b861371](https://github.com/Slatebox/slatebox/commit/0b86137167171bd6e15b848895725eb41b42cd6b))
+- **design:** a correction finds its line on the design that was made ([6ef4a624](https://github.com/Slatebox/slatebox/commit/6ef4a62491014c70394ee7b6503c95a133b7efdf))
+- **design:** a small line put first stays inside the page ([71db74af](https://github.com/Slatebox/slatebox/commit/71db74af5c8340d7d2701843599406b30ff139d9))
+- **design:** when, where, the price and how to reach somebody are never the smallest words; designs are named by what differs ([dbe52103](https://github.com/Slatebox/slatebox/commit/dbe52103c7cd36bda1811c8fa9d53027a2b6ad4d))
+- **present:** a published design looks as it was made, with 3D on or off ([1c38439a](https://github.com/Slatebox/slatebox/commit/1c38439a9b6c25e8e6d59204f8eed71fcde1656b))
+- **design:** a note's id is written escaped into the page's style rules ([d7915a32](https://github.com/Slatebox/slatebox/commit/d7915a3260e96d838ccb338e5c611d4d9fff2ef9))
+- **design:** a drawing is not cut flat at the crest of a curve ([5f7b0d44](https://github.com/Slatebox/slatebox/commit/5f7b0d44786208e2a09c5d2997b29d8226e11d29))
+- **present:** a page of a published design stands alone on the screen ([587e5f32](https://github.com/Slatebox/slatebox/commit/587e5f32612e44fdf6e0c71d4cbbfe986e1a20d0))
+- **design:** a published design's pages play in the order they stand in now ([9a8cdd3a](https://github.com/Slatebox/slatebox/commit/9a8cdd3a7e1fe2b8cb47a5fb3e0af218dbd0d3e7))
+- **design:** the server loads no ready-made design's kit at boot ([d1e89dd4](https://github.com/Slatebox/slatebox/commit/d1e89dd43144da967ca40723beee73bb320a8525))
 
 ## [2.76.3] - 2026-12-26
 
@@ -6580,7 +6620,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.76.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.77.0...HEAD
+[2.77.0]: https://github.com/Slatebox/slatebox/compare/v2.76.3...v2.77.0
 [2.76.3]: https://github.com/Slatebox/slatebox/compare/v2.76.2...v2.76.3
 [2.76.2]: https://github.com/Slatebox/slatebox/compare/v2.76.1...v2.76.2
 [2.76.1]: https://github.com/Slatebox/slatebox/compare/v2.76.0...v2.76.1
