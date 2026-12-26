@@ -369,6 +369,47 @@ test('signed in with a password, the connection drops and the server is slow: ne
   await context.close()
 })
 
+for (const [viewport, name] of [[WIDE, '1440'], [PHONE, '390']]) {
+  test(`the page says "Deleting" until the server is done, also when it is loaded again meanwhile, at ${name}`, async ({ browser }) => {
+    const owner = await ownerWithSignOn(`again${name}`)
+    const context = await browser.newContext({ viewport, ...(viewport === PHONE && { isMobile: true, hasTouch: true }) })
+    const page = await context.newPage()
+    await page.goto(`${ORIGIN}/login`)
+    await page.waitForFunction(() => Boolean(window.Meteor?.loginWithPassword), null, { timeout: 60000 })
+    await page.evaluate(([email, password]) => new Promise((done, fail) => window.Meteor.loginWithPassword(email, password, (error) => (error ? fail(error) : done()))), [owner.email, owner.person.password])
+    const dialog = await openDeleteWindow(page)
+    await dialog.locator('[data-testid="delete-team-typed"]').fill(owner.teamName)
+    const deleting = page.getByText(`Deleting ${owner.teamName}…`, { exact: true })
+    const deleted = page.getByText(`${owner.teamName} was deleted.`, { exact: true })
+    const teams = () => db.collection('organizations').countDocuments({ _id: owner.orgId })
+    // the team goes last: the server's write to its row waits for as long as this one is open
+    const hold = mongo.startSession()
+    hold.startTransaction()
+    try {
+      await db.collection('organizations').updateOne({ _id: owner.orgId }, { $set: { heldByWalk: true } }, { session: hold })
+      await dialog.locator('[data-team-delete-confirm]').click()
+      await expect(dialog.getByText(`Deleting ${owner.teamName}…`, { exact: true })).toBeVisible({ timeout: 15000 })
+      await shot(page, `deleting-window-${name}`)
+      await page.reload()
+      await expect(deleting).toBeVisible({ timeout: 30000 })
+      await page.waitForTimeout(8000)
+      await expect(deleting).toBeVisible()
+      await expect(deleted).toHaveCount(0)
+      expect(await teams(), 'the server still waited').toBe(1)
+      await shot(page, `deleting-loaded-again-${name}`)
+    } finally {
+      await hold.abortTransaction().catch(() => null)
+      await hold.endSession()
+    }
+    await expect(deleted).toBeVisible({ timeout: 90000 })
+    expect(await teams(), 'gone by then').toBe(0)
+    await expect(deleting).toHaveCount(0)
+    await shot(page, `deleted-after-loading-again-${name}`)
+    expect(await page.evaluate(() => window.Meteor.userId())).toBe(owner.person.userId)
+    await context.close()
+  })
+}
+
 for (const [kind, setUp, words] of [
   ['who kept a password', null, /^You sign in with the team's single sign-on, which ends with it\. Afterwards, sign in with your password(?: or a link sent to your email address)?\.$/],
   ['with nothing but their address', async (owner) => {
