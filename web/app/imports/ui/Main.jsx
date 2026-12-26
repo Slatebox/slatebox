@@ -3,7 +3,7 @@
 /* eslint-disable no-nested-ternary */
 import React, { Suspense, useEffect, useState } from 'react'
 import { afterReloadShown, answerShownFor, takeAfterReloadMessage } from './common/after-reload-message.mjs'
-import { ASK_WITHIN_MS, takeDeleteOutcome } from './components/teams/delete-outcome.mjs'
+import { takeDeleteOutcome } from './components/teams/delete-outcome.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -184,16 +184,21 @@ export default function Main() {
   const signedInId = useTracker(() => (Meteor.loggingIn() ? null : Meteor.userId()))
   useEffect(() => {
     if (!signedInId) return
+    // (stay: it is true until the words that end it take its place, so neither time nor a click takes it away)
+    let deletingWords = ''
     takeDeleteOutcome({
       storage: window.sessionStorage,
       signedInAs: () => Meteor.userId(),
       mine: () => Meteor.callAsync(CONSTANTS.methods.teams.mine),
-      deleting: (words) => setGlobalMessage({ visible: true, isSnackBar: true, text: words, severity: 'info', autoHide: ASK_WITHIN_MS + 10000 }),
+      deleting: (words) => { deletingWords = words; setGlobalMessage({ visible: true, isSnackBar: true, text: words, severity: 'info', stay: true }) },
       show: (words) => {
         setGlobalMessage({ visible: true, isSnackBar: true, text: words, severity: 'info', autoHide: 20000 })
         // drawn: the second frame after it (none comes while the tab is in the background)
         return new Promise((drawn) => { window.requestAnimationFrame(() => window.requestAnimationFrame(drawn)) })
       },
+    }).then((said) => {
+      // it ended with nothing to say (signed out meanwhile, or no answer any more): a later load says how it went
+      if (!said && deletingWords) setGlobalMessage((now) => (now?.text === deletingWords ? { ...now, visible: false } : now))
     })
   }, [signedInId])
   // a session a deleted team's sign-on ended (another tab, a phone): why, and how to sign in, not a bare sign-out

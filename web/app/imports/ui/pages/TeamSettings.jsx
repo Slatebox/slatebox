@@ -9,13 +9,13 @@
 //   Branding         the brand kit editor itself (components/brand/BrandKitEditor; /team/branding redirects here)
 //   Data             export everything (team.export)
 //   Activity log     who did what on the team's slates (/team/audit, audit.list)
-//   Danger zone      delete the team (organizations.delete), with the team's name typed to confirm
+//   Danger zone      delete the team (organizations.deleteTeam), with the team's name typed to confirm
 // Which sections a person sees, the name rule and the delete copy live in
 // components/teams/team-settings-model.mjs. ?section=<id> opens a section.
 import React from 'react'
 import { sayAfterReload } from '../common/after-reload-message.mjs'
 import { holdTeamReload } from '../common/team-reload'
-import { deleteTeam, whenDropped } from '../components/teams/delete-team.mjs'
+import { deleteTeam, failedWords, whenDropped } from '../components/teams/delete-team.mjs'
 import { forgetDeleting, markDeleting } from '../components/teams/delete-outcome.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Tracker } from 'meteor/tracker'
@@ -204,7 +204,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
       const out = await deleteTeam({
         // sent once: a dropped connection never sends it again by itself. returnServerResultPromise: without it Meteor's
         // applyAsync answers nothing, at once, and the page would call a team that is being deleted "not deleted"
-        remove: () => Meteor.applyAsync(CONSTANTS.methods.organizations.delete, [], { noRetry: true, returnServerResultPromise: true }),
+        remove: () => Meteor.applyAsync(CONSTANTS.methods.organizations.deleteTeam, [], { noRetry: true, returnServerResultPromise: true }),
         hold: holdTeamReload,
         say: (words) => sayAfterReload(window.sessionStorage, words),
         // signed in with the team's own sign-on: that session ends now, and the next page says how to sign in
@@ -221,7 +221,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
       if (out?.success || out?.unknown) return
       setError(out?.reason || 'The team was not deleted. Try again.')
     } catch (err) {
-      setError(err?.reason || err?.message || 'The team was not deleted. Try again.')
+      setError(failedWords(err, teamName))
     }
     setBusy(false)
   }
@@ -267,6 +267,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
               )}
               <TextField autoFocus fullWidth size="small" label={`Type the ${noun} name, ${teamName}, to confirm`} value={typed}
                 onChange={(e) => setTyped(e.target.value)} autoComplete="off" inputProps={{ 'data-testid': 'delete-team-typed', spellCheck: false }} />
+              {busy && !error && <Typography variant="body2" role="status" sx={{ overflowWrap: 'anywhere' }} data-team-deleting="">Deleting {teamName}…</Typography>}
               {error && <Alert severity="error">{error}</Alert>}
             </Box>
           )}

@@ -491,6 +491,7 @@ const CONSTANTS = {
       trackGuest: 'organizations.trackGuest',
       getCancellationImplications: 'organizations.getCancellationImplications',
       delete: 'organizations.delete',
+      deleteTeam: 'organizations.deleteTeam',
       get: 'organizations.get',
     },
     // A browser whose session the server ended asks whether that account is gone, to forget what it keeps of it (server/offline-device)

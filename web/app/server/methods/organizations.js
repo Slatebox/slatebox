@@ -40,6 +40,7 @@ import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
 import { leftTeam, multiTeam } from '../teams/store'
+import { whileDeleting } from '../teams/deleting-mark.mjs'
 import { classroomRefusal, isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { signInAfterWords } from '../../imports/api/common/sign-in-after.mjs'
@@ -178,7 +179,7 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
     // Deleting a team never deletes its owner's account (2026-12-24), in other teams or not, also when an older open page
     // said it would: the team, its balance (refunded), Business and the owner's slates in it end (deleteTeamOnly). The
     // account goes only by its own Delete account in Profile (users.delete), which works once they are in no team.
-    if (implications.otherUsers === 0 && implications.otherSlates === 0) return deleteTeamOnly(user, { invocation: this, signInAfter: implications.signInAfter })
+    if (implications.otherUsers === 0 && implications.otherSlates === 0) return whileDeleting(Organizations.rawCollection(), user.orgId, () => deleteTeamOnly(user, { invocation: this, signInAfter: implications.signInAfter }))
     return {
       success: false,
       reason: `You still have ${implications.otherUsers} team members and ${implications.otherSlates} slates for those team members that need to be removed prior to deleting your team account.`,
@@ -189,6 +190,10 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
     reason: `Only team owners are allowed to remove teams`,
   }
 }
+// The page's Delete calls this name, which says that the account stays: a server from before this name, which
+// this page can reach while a new version takes the old one's place, does not know it and changes nothing (delete-team.mjs says so).
+// The name before stays for pages opened before, and does the same.
+method[CONSTANTS.methods.organizations.deleteTeam] = method[CONSTANTS.methods.organizations.delete]
 
 // The owner deletes the team: the team, its balance (refunded) and Slatebox Business, and the slates they own in it, end;
 // their account, Slatebox Pro, own balance, other teams, slates outside it and everything about them stay. Their current

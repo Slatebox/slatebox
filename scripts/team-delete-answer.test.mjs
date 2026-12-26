@@ -8,7 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { holdTeamReload, teamReloadHeld, teamWatch } from '../web/app/imports/ui/common/team-reload.js'
-import { DELETE_HOLD_MS, DROPPED_WORDS, deleteTeam, whenDropped } from '../web/app/imports/ui/components/teams/delete-team.mjs'
+import { DELETE_HOLD_MS, DROPPED_WORDS, deleteTeam, failedWords, whenDropped } from '../web/app/imports/ui/components/teams/delete-team.mjs'
 import { ASK_EVERY_MS, ASK_WITHIN_MS, deletingTeam, markDeleting, takeDeleteOutcome } from '../web/app/imports/ui/components/teams/delete-outcome.mjs'
 
 const read = (file) => readFileSync(new URL(`../web/app/${file}`, import.meta.url), 'utf8')
@@ -69,8 +69,8 @@ test('the deleting page waits for the answer: no reload in the middle, then the 
   const run = deleting((page, call) => { page.teamIs(null); call.answer(ANSWER) })
   const { out } = await run.done
   assert.deepEqual([run.page.reloads, out, run.time.pending()], [0, ANSWER, []])
-  // (a note of an earlier try goes: forgot)
-  assert.deepEqual(run.steps, ['forgot', `said: ${ANSWER.reason}`, 'signed out', 'gone'])
+  // (noted before the call went out, and the note goes with the answer)
+  assert.deepEqual(run.steps, ['marked', 'forgot', `said: ${ANSWER.reason}`, 'signed out', 'gone'])
   run.release() // (the full load does this in a browser)
   // without the hold the page loads again by itself in the middle, before the answer
   const bare = deleting((page, call) => { page.teamIs(null); call.answer(ANSWER) }, { hold: () => () => false })
@@ -81,7 +81,7 @@ test('the deleting page waits for the answer: no reload in the middle, then the 
 test('signed in another way: the answer and the next page, no sign-out', async () => {
   const run = deleting((page, call) => { page.teamIs('their-other-team'); call.answer({ ...ANSWER, signedOut: undefined }) })
   await run.done
-  assert.deepEqual(run.steps, ['forgot', `said: ${ANSWER.reason}`, 'gone'])
+  assert.deepEqual(run.steps, ['marked', 'forgot', `said: ${ANSWER.reason}`, 'gone'])
   run.release()
 })
 
@@ -105,17 +105,17 @@ test('no answer within DELETE_HOLD_MS, the team not changed yet: noted, no reloa
   assert.deepEqual(run.steps, ['marked', 'forgot', `said: ${ANSWER.reason}`, 'signed out', 'gone'])
 })
 
-test('refused: the hold is let go at once, nothing is said or noted (an earlier note goes), the window shows why', async () => {
+test('refused: the hold is let go at once, nothing is said, the note goes, the window shows why', async () => {
   const refusal = { success: false, reason: 'You still have 2 team members.' }
   const run = deleting((page, call) => call.answer(refusal))
   const { out } = await run.done
-  assert.deepEqual([out, run.steps, run.held(), run.time.pending()], [refusal, ['forgot'], false, []])
+  assert.deepEqual([out, run.steps, run.held(), run.time.pending()], [refusal, ['marked', 'forgot'], false, []])
 })
 
 test('failed before the team changed: the error is the window\'s, as ever', async () => {
   const error = new Error('Internal server error')
   const run = deleting((page, call) => call.fail(error))
-  assert.deepEqual([(await run.done).error, run.steps, run.held()], [error, ['forgot'], false])
+  assert.deepEqual([(await run.done).error, run.steps, run.held()], [error, ['marked', 'forgot'], false])
 })
 
 // account-builder-b, 2026-12-24: a deletion that failed after the wait lost its reason ("the refund did not go through"):
@@ -179,7 +179,7 @@ test('the connection goes and nothing more is heard of the call: noted and said 
   const wire = line()
   const run = deleting(() => {}, { dropped: () => whenDropped(wire) })
   await tick()
-  assert.deepEqual([run.steps, wire.watched()], [[], 1], 'connected: it waits for the answer')
+  assert.deepEqual([run.steps, wire.watched()], [['marked'], 1], 'connected: it waits for the answer')
   wire.is(false)
   assert.deepEqual((await run.done).out, { unknown: true })
   assert.deepEqual(run.steps, ['marked', `shown: ${DROPPED_WORDS}`, 'connected', 'reload'])
@@ -196,7 +196,7 @@ test('pressed without a connection: sent with the next one, so that wait is no d
   await tick()
   wire.is(true)
   await tick()
-  assert.deepEqual(run.steps, [])
+  assert.deepEqual(run.steps, ['marked'])
   wire.is(false)
   await run.done
   assert.equal(run.steps[0], 'marked')
@@ -340,19 +340,55 @@ test('the page\'s own call gives back the server\'s answer, not the nothing Mete
   const sent = []
   // ddp-client livedata_connection.js applyAsync: with no returnServerResultPromise it resolves at once, with undefined
   const Meteor = { applyAsync: async (name, args, options) => { sent.push([name, args, options.noRetry]); return options.returnServerResultPromise ? answer : undefined } }
-  const remove = new Function('Meteor', 'CONSTANTS', `return ${source}`)(Meteor, { methods: { organizations: { delete: 'organizations.delete' } } })
+  const remove = new Function('Meteor', 'CONSTANTS', `return ${source}`)(Meteor, { methods: { organizations: { deleteTeam: 'organizations.deleteTeam' } } })
   const said = []
   const out = await deleteTeam({
     remove, hold: () => () => false, say: (words) => said.push(words), go: () => said.push('go'), signOut: async () => {},
     mark: () => said.push('mark'), forget: () => {}, show: (words) => said.push(words), reload: () => said.push('reload'), connected: async () => {},
   })
-  assert.deepEqual([out, said, sent], [answer, [answer.reason, 'go'], [['organizations.delete', [], true]]])
+  assert.deepEqual([out, said, sent], [answer, ['mark', answer.reason, 'go'], [['organizations.deleteTeam', [], true]]])
 })
 
 test('the delete window and the app use them: the page\'s hold, one way to the server, the note with the person', () => {
   const page = read('imports/ui/pages/TeamSettings.jsx')
   assert.match(page, /await deleteTeam\(\{\n(?:\s+\/\/.*\n)+\s+remove: .*\n\s+hold: holdTeamReload,\n\s+say: \(words\) => sayAfterReload\(window\.sessionStorage, words\),/)
   assert.match(page, /mark: \(\) => markDeleting\(window\.sessionStorage, \{ orgId: org\?\._id, name: teamName, userId: Meteor\.userId\(\) \}\),/)
-  assert.doesNotMatch(page, /Meteor\.callAsync\(CONSTANTS\.methods\.organizations\.delete\)/, 'no second way around the hold')
+  assert.doesNotMatch(page, /methods\.organizations\.delete\b/, 'never the name a server from before knows, which ends the account too')
+  assert.doesNotMatch(page, /Meteor\.callAsync\(CONSTANTS\.methods\.organizations\.deleteTeam\)/, 'no second way around the hold')
   assert.match(read('imports/ui/Main.jsx'), /takeDeleteOutcome\(\{\n\s+storage: window\.sessionStorage,\n\s+signedInAs: \(\) => Meteor\.userId\(\),\n\s+mine: \(\) => Meteor\.callAsync\(CONSTANTS\.methods\.teams\.mine\),/)
+})
+
+test('the page is loaded again in the middle: the note is there already, whatever becomes of that page', async () => {
+  const run = deleting(() => {}) // (the server is at it; this page is gone before anything else happens)
+  assert.deepEqual(run.steps, ['marked'], 'noted before the call goes out')
+  run.release()
+})
+
+test('a server from before this page: it does not know the call and changes nothing, and the window says so', async () => {
+  // ddp-server livedata_server.js: what Meteor answers to a name it does not have
+  const unknown = Object.assign(new Error("Method 'organizations.deleteTeam' not found [404]"), { error: 404, reason: "Method 'organizations.deleteTeam' not found" })
+  const run = deleting((page, call) => call.fail(unknown))
+  const { error } = await run.done
+  assert.deepEqual([error, run.steps, run.page.reloads, run.held()], [unknown, ['marked', 'forgot'], 0, false])
+  assert.equal(failedWords(error, 'Printers Guild'), 'Slatebox is being updated, so Printers Guild was not deleted. Nothing was changed. Try again in a minute.')
+  assert.equal(failedWords(Object.assign(new Error('x'), { error: 'refund-failed', reason: 'The refund did not go through.' }), 'Printers Guild'), 'The refund did not go through.')
+  assert.equal(failedWords(undefined), 'The team was not deleted. Try again.')
+  assert.match(read('imports/ui/pages/TeamSettings.jsx'), /setError\(failedWords\(err, teamName\)\)/)
+})
+
+test('for as long as the server says that it is deleting, so does the page, however long that is; a minute after the last time it says what is known', async () => {
+  const at = (deleting) => [{ orgId: 'O1', ...(deleting && { deleting: true }) }]
+  const long = await asking({ answers: [...Array(100).fill(at(true)), []] })
+  assert.deepEqual([long.words, long.asked, long.meanwhile, long.kept], ['Printers Guild was deleted.', 101, ['Deleting Printers Guild…'], null])
+  assert.ok(100 * ASK_EVERY_MS > 4 * ASK_WITHIN_MS, 'far longer than the minute')
+  const stopped = await asking({ answers: [...Array(100).fill(at(true)), at(false)] })
+  assert.match(stopped.words, /^Printers Guild is still there\./)
+  assert.equal(stopped.asked, 100 + ASK_WITHIN_MS / ASK_EVERY_MS, 'a minute after it last said so')
+})
+
+test('"Deleting" stays on the page until other words take its place, and goes when there are none', () => {
+  const main = read('imports/ui/Main.jsx')
+  assert.match(main, /deleting: \(words\) => \{ deletingWords = words; setGlobalMessage\(\{ visible: true, isSnackBar: true, text: words, severity: 'info', stay: true \}\) \},/)
+  assert.match(main, /if \(!said && deletingWords\) setGlobalMessage\(\(now\) => \(now\?\.text === deletingWords \? \{ \.\.\.now, visible: false \} : now\)\)/)
+  assert.match(read('imports/ui/pages/TeamSettings.jsx'), /\{busy && !error && <Typography[^>]*role="status"[^>]*>Deleting \{teamName\}…<\/Typography>\}/)
 })

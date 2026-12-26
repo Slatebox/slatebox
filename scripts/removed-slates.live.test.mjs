@@ -62,6 +62,21 @@ test('a confirmation that says something this server does not know removes nothi
   console.log(`  without it: removed; slates left: ${(await rows()).length}, with the owner: ${(await rows()).filter((row) => row.userId === owner.userId).length}`)
 })
 
+// The page's Delete of a team calls a name of its own (organizations.deleteTeam) for the same reason: on an older build,
+// SLATEBOX_LIVE_UNKNOWN_CALL=organizations.deleteTeam and the same --test-name-pattern.
+test('a call this server does not know deletes no team and no account', live, async () => {
+  const owner = await registeredUser('alone')
+  const orgId = await owner.call('organizations.create', { name: 'Kept team', createdByUserId: owner.userId })
+  await owner.call('slates.update', { slate: { shareId: hex(10), options: { id: hex(12), name: 'plan', isPublic: false, isPrivate: true, isUnlisted: false }, nodes: [] } })
+  const all = async () => [await db.collection('users').findOne({ _id: owner.userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } }), await db.collection('organizations').findOne({ _id: orgId }, { projection: { name: 1 } }),
+    await db.collection('slates').countDocuments({ userId: owner.userId, orgId })]
+  const before = await all()
+  assert.deepEqual([before[0]?.orgId, before[1]?.name, before[2]], [orgId, 'Kept team', 1])
+  const { error } = await errorOf(owner.call(process.env.SLATEBOX_LIVE_UNKNOWN_CALL || 'organizations.fromANewerPage'))
+  assert.equal(error?.ddp?.error, 404, 'a name it does not know')
+  assert.deepEqual(await all(), before, 'the account, the team and the slate as they were')
+})
+
 /** Many more of the member's slates, each a copy of one the canvas saved, with a link of its own; a third of them in a project. */
 async function many(made, count) {
   const [first] = await made.rows()

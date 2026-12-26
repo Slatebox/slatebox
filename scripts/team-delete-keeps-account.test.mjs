@@ -165,3 +165,20 @@ test('Profile tells a team owner the true way: delete the team, the account stay
   // the Delete account button is there once they are in no team (users.delete's own rule)
   assert.match(profile, /\{user && !user\?\.orgId \? \(/)
 })
+
+test('the page\'s own name for it and the one before are the same: a page opened before keeps the account too', async () => {
+  const answer = await meteor.call('organizations.deleteTeam', as('olga'))
+  assert.deepEqual([answer.success, answer.teamOnly], [true, true])
+  assert.ok(await db.users.findOne({ _id: 'olga' }), 'the account stays')
+  assert.equal(await db.organizations.findOne({ _id: 'T' }), null)
+})
+
+test('a server from before stopped between the team and the account: here it ends as any other, and the account stays', async () => {
+  // (it took the team first and the account last: what is left is an owner of a team that is gone)
+  await db.organizations.deleteOne({ _id: 'T' })
+  await db.slates.deleteMany({ orgId: 'T' })
+  assert.equal((await meteor.call('organizations.deleteTeam', as('olga'))).success, true)
+  const olga = await db.users.findOne({ _id: 'olga' })
+  assert.deepEqual([olga.orgId, olga.isOrgOwner, olga.teams], [undefined, undefined, []])
+  assert.deepEqual(await ids('slates'), ['outside'])
+})
