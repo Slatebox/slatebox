@@ -14,7 +14,7 @@ class MethodError extends Error {
 }
 
 /** One signed-in account and its teams, with the server's answers. `others` = members a team still has. */
-function server({ teams = [], others = {} } = {}) {
+function server({ teams = [], others = {}, older = false } = {}) {
   const state = { signedIn: true, exists: true, teams: teams.map((t) => ({ ...t })), orgs: new Set(teams.map((t) => t.orgId)), calls: [] }
   state.current = state.teams[0]?.orgId || null
   const call = async (name, ...args) => {
@@ -43,6 +43,11 @@ function server({ teams = [], others = {} } = {}) {
         if (!state.teams.some((t) => t.orgId === args[0])) throw new MethodError('not-in-team', 'You are not in that team.')
         state.current = args[0]
         return { orgId: args[0], changed: true }
+      case 'organizations.deleteTeam':
+        // a server from before this name; since it, the caller names the team, and only the current one goes
+        if (older) throw new MethodError(404, "Method 'organizations.deleteTeam' not found")
+        if (args[0] !== state.current) return { success: false, reason: 'This is not the team you are in now' }
+      // falls through
       case 'organizations.delete': {
         const team = state.teams.find((t) => t.orgId === state.current)
         if (!team?.owner) return { success: false, reason: 'Only team owners are allowed to remove teams' }
@@ -75,7 +80,17 @@ test('the owner of a team (comment-drawer): users.delete answers false, the team
   assert.equal(out.via, 'users.delete')
   assert.equal(state.exists, false)
   assert.equal(state.orgs.size, 0, 'the team is deleted')
-  assert.deepEqual(state.calls, ['users.delete', 'teams.mine', 'organizations.delete', 'users.delete'])
+  assert.deepEqual(state.calls, ['users.delete', 'teams.mine', 'organizations.deleteTeam team-a', 'users.delete'])
+})
+
+test('two teams of their own, one after the other, each by its name; a server from before the name is asked the old way', async () => {
+  for (const older of [false, true]) {
+    const { state, call } = server({ teams: [{ orgId: 'team-a', owner: true }, { orgId: 'team-b', owner: true }], older })
+    const out = await removeAccount(call)
+    assert.deepEqual([out.deleted, state.exists, state.orgs.size], [true, false, 0], JSON.stringify(out))
+    const old = (team) => (older ? [`organizations.deleteTeam ${team}`, 'organizations.delete'] : [`organizations.deleteTeam ${team}`])
+    assert.deepEqual(state.calls.filter((one) => one.startsWith('organizations.')), [...old('team-a'), ...old('team-b')])
+  }
 })
 
 test('false is never a deletion: a team the owner cannot delete keeps the account, and says why', async () => {
@@ -170,13 +185,13 @@ test('no spec counts an answered users.delete as a deletion without reading the 
   assert.deepEqual(offenders, [])
 })
 
-test('a spec that makes a team deletes it: organizations.delete itself, deleteTeamOn or deleteOwnAccount, or deleteAccountOn (which deletes owned teams first)', () => {
+test('a spec that makes a team deletes it: organizations.deleteTeam itself, deleteTeamOn or deleteOwnAccount, or deleteAccountOn (which deletes owned teams first)', () => {
   const dir = new URL('./', import.meta.url)
   const missing = []
   for (const file of readdirSync(dir).filter((name) => name.endsWith('.spec.mjs'))) {
     const source = readFileSync(new URL(file, dir), 'utf8')
     if (!source.includes("'organizations.create'")) continue
-    if (!/\bcall(Async)?\([^)]*'organizations\.delete'/.test(source) && !/\bdelete(?:AccountOn|TeamOn|OwnAccount)\(/.test(source)) missing.push(file)
+    if (!/\bcall(Async)?\([^)]*'organizations\.deleteTeam'/.test(source) && !/\bdelete(?:AccountOn|TeamOn|OwnAccount)\(/.test(source)) missing.push(file)
   }
   assert.deepEqual(missing, [])
 })
@@ -340,7 +355,7 @@ test('the page loads itself again a moment after its team went: the account is a
         const answer = await call(...asked)
         // the account is gone first, and the answer comes a moment later
         if (asked[0] === 'users.delete') await new Promise((resolve) => { setTimeout(resolve, 10) })
-        if (asked[0] === 'organizations.delete') setTimeout(() => { window.leave(); window = fresh(); cut() }, 5)
+        if (asked[0] === 'organizations.deleteTeam') setTimeout(() => { window.leave(); window = fresh(); cut() }, 5)
         return answer
       },
     } }

@@ -3,7 +3,7 @@
 /* eslint-disable no-nested-ternary */
 import React, { Suspense, useEffect, useState } from 'react'
 import { afterReloadShown, answerShownFor, takeAfterReloadMessage } from './common/after-reload-message.mjs'
-import { takeDeleteOutcome } from './components/teams/delete-outcome.mjs'
+import { followBegun, takeDeleteOutcome } from './components/teams/delete-outcome.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -182,8 +182,7 @@ export default function Main() {
   // a team deletion whose answer its page could not hear: signed in as the person who deleted it, what is true (components/teams/delete-outcome.mjs)
   // (a page that has just loaded knows from the tab who it is before the server does: asked then, the server knows nobody)
   const signedInId = useTracker(() => (Meteor.loggingIn() ? null : Meteor.userId()))
-  useEffect(() => {
-    if (!signedInId) return
+  const followDeletion = () => {
     // (stay: it is true until the words that end it take its place, so neither time nor a click takes it away)
     let deletingWords = ''
     takeDeleteOutcome({
@@ -200,7 +199,13 @@ export default function Main() {
       // it ended with nothing to say (signed out meanwhile, or no answer any more): a later load says how it went
       if (!said && deletingWords) setGlobalMessage((now) => (now?.text === deletingWords ? { ...now, visible: false } : now))
     })
-  }, [signedInId])
+  }
+  useEffect(() => { if (signedInId) followDeletion() }, [signedInId])
+  // their own team's deletion was begun and the team is still there: followed too, and said when it was not finished
+  const begunTeam = useTracker(() => (signedInId && Organizations.findOne({ _id: Meteor.user()?.orgId, deletionBegunAt: { $exists: true } })?._id) || null, [signedInId])
+  useEffect(() => {
+    if (begunTeam && followBegun(window.sessionStorage, { user: Meteor.user(), team: Organizations.findOne({ _id: begunTeam }) })) followDeletion()
+  }, [begunTeam])
   // a session a deleted team's sign-on ended (another tab, a phone): why, and how to sign in, not a bare sign-out
   useEffect(() => {
     const handle = Accounts.onLoginFailure((details) => {

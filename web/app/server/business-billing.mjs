@@ -19,7 +19,7 @@ import { HELD_STATUSES, PRO_GRACE_MS, chargePaidAnInvoice, proActive, refundTarg
 import { educationActive } from '../imports/api/education/entitlement.mjs'
 import { isStaffMode } from '../imports/api/education/staff-mode.mjs'
 import { SHEET_INTEGRATION, attemptPart, checkUi, checkoutMinute, sessionAnswer, sessionUi } from './pay-attempt.mjs'
-import { probeMetadata, reportUnlinked } from './unlinked-subscriptions.mjs'
+import { cancelUnlinked, probeMetadata, reportUnlinked } from './unlinked-subscriptions.mjs'
 import { businessActive } from '../imports/api/business/membership.mjs'
 import { BUSINESS_PRICES } from '../imports/api/business/catalog.mjs'
 
@@ -318,7 +318,8 @@ export function businessSummary(org, now = Date.now()) {
  *          writeBusiness(orgId, fields, fetchedAt, { over? }) → { written: boolean, previous: business | null }
  *            (mayWriteBusiness as one atomic update, or over the subscription named `over`, one just
  *            cancelled as a duplicate; previous: what the team held just before),
- *          countMembers(orgId) → number (billableMembers), audit(entry) }
+ *          countMembers(orgId) → number (billableMembers), audit(entry),
+ *          teamDeleted?(orgId) → when this server began to delete that team, or null }
  */
 // fetchedAt is when the read of Stripe STARTED (as in pro-billing.mjs syncSubscription).
 export async function syncBusinessSubscription(deps, subscriptionId, { orgId = null, sub: given = null, fetchedAt: givenAt = null } = {}) {
@@ -330,6 +331,10 @@ export async function syncBusinessSubscription(deps, subscriptionId, { orgId = n
   const customerId = idOf(sub.customer)
   const org = await store.findOrg({ orgId: sub.metadata?.orgId || orgId, subscriptionId: sub.id, customerId })
   if (!org) {
+    // of a team that this server has deleted: ended at once, so nobody pays on for it (business of a deleted team, below)
+    const begunAt = HELD_STATUSES.has(sub.status) && sub.metadata?.orgId ? await store.teamDeleted?.(sub.metadata.orgId) : null
+    const ended = begunAt ? await endOfDeletedTeam(deps, sub, begunAt).catch(() => null) : null
+    if (ended) return { kind: 'business', handled: true, org: null, unlinked: ended }
     // unlinked-subscriptions.mjs: a held one alerts (once a day, plain words, Admin link); an ended
     // one or a probe's test-mode one does not
     const unlinked = await reportUnlinked(deps, { kind: 'business', sub, customerId, held: HELD_STATUSES.has(sub.status) })
@@ -368,6 +373,19 @@ export async function syncBusinessSubscription(deps, subscriptionId, { orgId = n
     }
   }
   return { kind: 'business', handled: true, org: org._id, written, sub }
+}
+
+// Business of a team this server deleted. Read from Stripe again first: the deletion itself may have ended it meanwhile, and
+// then nothing is left to do. A payment made since the deletion began goes back; an earlier one may have been used, so a
+// person decides about it. → 'ended' | 'ended-with-team' | 'alerted'
+async function endOfDeletedTeam(deps, { id }, begunAt) {
+  const { stripe, store } = deps
+  const sub = await stripe.subscriptions.retrieve(id, { expand: ['items.data.price'] })
+  if (!HELD_STATUSES.has(sub.status)) return 'ended'
+  const { refunded, alreadyRefunded, paidEarlier } = await cancelUnlinked({ stripe, refundTargetOfInvoice }, id, { paidSince: begunAt.getTime() })
+  await store.audit({ type: 'business-ended-team-deleted', orgId: sub.metadata.orgId, subscriptionId: id, refunded: refunded || alreadyRefunded })
+  if (!paidEarlier) return 'ended-with-team'
+  return reportUnlinked(deps, { kind: 'business', sub: { ...sub, status: 'canceled' }, held: true })
 }
 
 // Two held subscriptions for one team: the older stays and is (re)written, the newer is cancelled

@@ -207,7 +207,7 @@ const WAYS = {
   // deleting a team keeps its owner's account (1224): the account goes by its own delete afterwards, which then works
   'a team deleted, then its owner\'s own delete': async () => {
     await seed({ user: { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] } })
-    const answer = await meteor.call('organizations.delete', as(GOING))
+    const answer = await meteor.call('organizations.deleteTeam', as(GOING), 'T')
     assert.equal(answer.success, true, answer.reason)
     assert.equal(answer.teamOnly, true)
     const kept = await db.users.findOne({ _id: GOING })
@@ -694,7 +694,7 @@ test('markers that cannot finish never hold the others up: the one tried longest
 test('a deleted team whose listeners failed is told again', async () => {
   await seed({ user: { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] } })
   flaky.teamRemoved = 1
-  assert.equal((await quietly(() => meteor.call('organizations.delete', as(GOING)))).success, true)
+  assert.equal((await quietly(() => meteor.call('organizations.deleteTeam', as(GOING), 'T'))).success, true)
   assert.deepEqual((await db.accountLeftovers.findOne({ _id: 'team:T' })).parts, ['teamRemoved'])
   flaky.teamRemoved = 1
   await quietly(() => finishLeftovers())

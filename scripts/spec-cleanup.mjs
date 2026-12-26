@@ -11,7 +11,7 @@
 // SLATEBOX_CLEANUP_LOG=<file> records each one, for a later check that none is left.
 //
 // users.delete answers false, not an error, for an account still in a team (server/methods/users.js): only its answer
-// true is a deletion. On false the account's teams go first (removeAccount): one it owns by organizations.delete, one
+// true is a deletion. On false the account's teams go first (removeAccount): one it owns by organizations.deleteTeam, one
 // it is only a member of by teams.leave, and users.delete is asked again. On 2026-12-18 six comment-drawer owners were
 // left on test.slatebox.com with their teams while the log said deleted:true, because any answer counted.
 import { appendFileSync, writeFileSync } from 'node:fs'
@@ -42,15 +42,18 @@ export async function askedOfThePage(page, ask) {
 }
 
 /**
- * organizations.delete as the owner signed in on `page`: the team goes, the account stays (its own users.delete comes
+ * organizations.deleteTeam as the owner signed in on `page`: the team goes, the account stays (its own users.delete comes
  * after). Back once the page has loaded itself again without the team. → the server's answer, { thrown, error, reason }
  * when it refused, or, when the load took the answer with it, { success } as teams.mine says.
  */
 export async function deleteTeamOn(page) {
   const orgId = await page.evaluate(() => { window.__teamStillHere = true; return window.Meteor.user()?.orgId ?? null })
-  const answer = await page.evaluate(async () => {
-    try { return await window.Meteor.callAsync('organizations.delete') } catch (e) { return { thrown: true, error: e.error, reason: e.reason || e.message } }
-  }).catch((error) => { if (LOADED_ANEW.test(error?.message)) return null; throw error })
+  const answer = await page.evaluate(async (team) => {
+    const ask = async (...args) => { try { return await window.Meteor.callAsync(...args) } catch (e) { return { thrown: true, error: e.error, reason: e.reason || e.message } } }
+    const named = await ask('organizations.deleteTeam', team)
+    // (a server from before this name does not know it)
+    return named?.error === 404 ? ask('organizations.delete') : named
+  }, orgId).catch((error) => { if (LOADED_ANEW.test(error?.message)) return null; throw error })
   if (answer && !answer.success) return answer
   // (a page that does not load itself again goes on after 8 seconds)
   await page.waitForFunction(() => !window.__teamStillHere, null, { timeout: 8000 }).catch(() => null)
@@ -267,8 +270,10 @@ export async function removeAccount(call, settled = async () => {}) {
       if (switched.error) return { deleted: false, kept: `owns ${owned.orgId}, not switched to it: ${switched.error}`, steps }
       await settled()
     }
-    const gone = await answer(call('organizations.delete'))
-    steps.push(`organizations.delete ${owned.orgId}: ${gone.error || JSON.stringify(gone.value)}`)
+    // (a server from before this name does not know it)
+    let gone = await answer(call('organizations.deleteTeam', owned.orgId))
+    if (gone.error === 404) gone = await answer(call('organizations.delete'))
+    steps.push(`organizations.deleteTeam ${owned.orgId}: ${gone.error || JSON.stringify(gone.value)}`)
     if (gone.error || gone.value?.success !== true) return { deleted: false, kept: `owns ${owned.orgId}: ${gone.error || gone.value?.reason || 'not deleted'}`, steps }
     // the team only (the owner is in other teams too): ask again; otherwise the account went with it
     if (!gone.value.teamOnly && await signedOut()) return { deleted: true, via: 'organizations.delete', steps }

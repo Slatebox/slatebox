@@ -204,7 +204,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
       const out = await deleteTeam({
         // sent once: a dropped connection never sends it again by itself. returnServerResultPromise: without it Meteor's
         // applyAsync answers nothing, at once, and the page would call a team that is being deleted "not deleted"
-        remove: () => Meteor.applyAsync(CONSTANTS.methods.organizations.deleteTeam, [], { noRetry: true, returnServerResultPromise: true }),
+        remove: () => Meteor.applyAsync(CONSTANTS.methods.organizations.deleteTeam, [org?._id], { noRetry: true, returnServerResultPromise: true }),
         hold: holdTeamReload,
         say: (words) => sayAfterReload(window.sessionStorage, words),
         // signed in with the team's own sign-on: that session ends now, and the next page says how to sign in
@@ -359,6 +359,12 @@ export default function TeamSettings() {
     }
     return () => { live = false }
   }, [orgId, implicationsTry])
+  // a deletion of it is running: asked again until it is over (the page loads itself again once the team is gone)
+  React.useEffect(() => {
+    if (implications?.deletion !== 'running') return undefined
+    const again = setTimeout(() => setImplicationsTry((n) => n + 1), 5000)
+    return () => clearTimeout(again)
+  }, [implications])
 
   const metered = Meteor.settings.public.metered === true
   const payments = paymentsHere()

@@ -7,7 +7,7 @@
 //   countDocuments  distinct  createIndex (records the unique ones and enforces them)
 // Queries: equality (null also matches missing), dotted paths, arrays contain, $eq $ne $gt $gte
 // $lt $lte $in $nin $exists $elemMatch $size $all $not $regex (and a RegExp value) $or $and $nor, and $expr with
-// comparisons of field paths ('$a.b'), literals, '$$NOW' and $toLong (a lease checked at write time).
+// comparisons of field paths ('$a.b'), literals, '$$NOW', $subtract and $toLong (a lease checked at write time).
 // Updates: $set $unset $inc $max $min $push ($each, $slice) $addToSet ($each) $pull $setOnInsert
 // $currentDate (a date).
 
@@ -151,6 +151,10 @@ function evaluate(doc, expression) {
     case '$or': return args.some(Boolean)
     case '$ifNull': return args.find((value) => value !== undefined && value !== null) ?? null
     case '$multiply': return args.some((value) => value === undefined || value === null) ? null : args.reduce((product, value) => product * value, 1)
+    case '$subtract': {
+      if (a === undefined || a === null || b === undefined || b === null) return null
+      return a instanceof Date && !(b instanceof Date) ? new Date(a.getTime() - b) : a - b
+    }
     case '$add': return args.some((value) => value === undefined || value === null) ? null : args.reduce((sum, value) => sum + value, 0)
     default: throw new Error(`mongo-memory: ${op} in $expr is not supported`)
   }

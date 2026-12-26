@@ -82,8 +82,8 @@ For 30 days Slatebox keeps a record of each removal: who was removed, who did it
 and which ones, by id. It holds no names or titles. A slate or project that was handed over keeps the id of the
 account that had it before, until that account is deleted.
 
-If the server stops while someone is being removed or is leaving, it finishes the rest by itself within minutes of being
-back. Until a removal has ended their membership, they are still in the member list.
+If the server stops while someone is being removed or is leaving, it finishes the rest by itself within about 20 minutes
+of being back. Until a removal has ended their membership, they are still in the member list.
 
 Two kinds of account are deleted with the removal: a student account a school made, with the slates it owns in the
 team, and an account the team's invitation or its company directory made that nobody ever signed in to and that owns

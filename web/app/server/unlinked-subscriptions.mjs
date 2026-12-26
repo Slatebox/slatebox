@@ -99,9 +99,10 @@ export function stripeSubscriptionUrl(subscriptionId, livemode = true) {
  * Admin › Cancel and refund: ends an unlinked subscription at once and refunds its latest paid
  * invoice in full (nobody got what it paid for). Safe to press twice (idempotency keys; a payment
  * already refunded is reported, not an error). deps: { stripe, refundTargetOfInvoice(invoice) }.
- * → { cancelled: boolean, refunded: boolean, alreadyRefunded: boolean }
+ * paidSince (ms): a payment made before it stays, and paidEarlier says so.
+ * → { cancelled: boolean, refunded: boolean, alreadyRefunded: boolean, paidEarlier?: true }
  */
-export async function cancelUnlinked({ stripe, refundTargetOfInvoice }, subscriptionId) {
+export async function cancelUnlinked({ stripe, refundTargetOfInvoice }, subscriptionId, { paidSince = null } = {}) {
   const key = `unlinked:${subscriptionId}`
   const sub = await stripe.subscriptions.retrieve(subscriptionId)
   let cancelled = false
@@ -113,6 +114,8 @@ export async function cancelUnlinked({ stripe, refundTargetOfInvoice }, subscrip
   const invoice = invoiceId ? await stripe.invoices.retrieve(invoiceId, { expand: ['payments.data.payment.payment_intent'] }) : null
   const target = invoice?.amount_paid > 0 ? refundTargetOfInvoice(invoice) : null
   if (!target) return { cancelled, refunded: false, alreadyRefunded: false }
+  // (Stripe counts in whole seconds)
+  if (paidSince !== null && !((invoice.status_transitions?.paid_at ?? 0) >= Math.floor(paidSince / 1000))) return { cancelled, refunded: false, alreadyRefunded: false, paidEarlier: true }
   try {
     await stripe.refunds.create({ ...target, metadata: { requestId: key, product: 'unlinked' } }, { idempotencyKey: `${key}:refund` })
     return { cancelled, refunded: true, alreadyRefunded: false }

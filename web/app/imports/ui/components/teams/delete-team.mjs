@@ -88,6 +88,12 @@ export async function deleteTeam({
   } finally {
     line.stop()
   }
+  // the server did nothing because an earlier press is at it, or has ended the team: a load follows that one
+  if (out?.follow) {
+    letGo()
+    reload()
+    return { unknown: true }
+  }
   if (!out?.success) {
     forget()
     if (letGo()) reload()

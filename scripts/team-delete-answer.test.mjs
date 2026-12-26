@@ -353,13 +353,13 @@ test('the page\'s own call gives back the server\'s answer, not the nothing Mete
   const sent = []
   // ddp-client livedata_connection.js applyAsync: with no returnServerResultPromise it resolves at once, with undefined
   const Meteor = { applyAsync: async (name, args, options) => { sent.push([name, args, options.noRetry]); return options.returnServerResultPromise ? answer : undefined } }
-  const remove = new Function('Meteor', 'CONSTANTS', `return ${source}`)(Meteor, { methods: { organizations: { deleteTeam: 'organizations.deleteTeam' } } })
+  const remove = new Function('Meteor', 'CONSTANTS', 'org', `return ${source}`)(Meteor, { methods: { organizations: { deleteTeam: 'organizations.deleteTeam' } } }, { _id: 'O1' })
   const said = []
   const out = await deleteTeam({
     remove, hold: () => () => false, say: (words) => said.push(words), go: () => said.push('go'), signOut: async () => {},
     mark: () => said.push('mark'), forget: () => {}, show: (words) => said.push(words), reload: () => said.push('reload'), connected: async () => {},
   })
-  assert.deepEqual([out, said, sent], [answer, ['mark', answer.reason, 'go'], [['organizations.deleteTeam', [], true]]])
+  assert.deepEqual([out, said, sent], [answer, ['mark', answer.reason, 'go'], [['organizations.deleteTeam', ['O1'], true]]])
 })
 
 test('the delete window and the app use them: the page\'s hold, one way to the server, the note with the person', () => {

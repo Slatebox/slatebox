@@ -2,11 +2,12 @@
 // and a removal end it, and the team's sign-in ends with the team: its connections, their domain claims, its directory
 // tokens and its waiting invitations. Proved through the real sign-in: the server's own validateLoginAttempt rule (sso/
 // index.js, loginRefusal with its break-glass check), the emailed link's check (teamSsoOnly) and Google's
-// (socialSignInRefusal), for an owner in this one team and one in two. organizations.delete runs as Meteor runs it.
+// (socialSignInRefusal), for an owner in this one team and one in two. organizations.deleteTeam runs as Meteor runs it.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/team-delete-signin.test.mjs
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { meteor, packages } from './meteor-stubs.mjs'
+import { DELETING_FRESH_MS } from '../web/app/server/teams/deleting-mark.mjs'
 
 const noop = async () => {}
 // the sign-in rule the server registers (Accounts.validateLoginAttempt), kept to be asked as Meteor asks it
@@ -90,7 +91,7 @@ test('before: an owner linked to their team\'s sign-on gets in every way only be
 
 for (const [who, team, what] of [['olga', 'T', 'in this one team'], ['otto', 'U', 'in two teams']]) {
   test(`the owner ${what} deletes the team: a password, a reset, a passkey, Google and the emailed link each let them in`, async () => {
-    const answer = await meteor.call('organizations.delete', as(who))
+    const answer = await meteor.call('organizations.deleteTeam', as(who), team)
     assert.equal(answer.success, true, answer.reason)
     const after = await person(who)
     assert.ok(after, 'the account stays')
@@ -101,7 +102,7 @@ for (const [who, team, what] of [['olga', 'T', 'in this one team'], ['otto', 'U'
 }
 
 test('the team\'s sign-in ends with it: its connection, domain claim, directory token and waiting invitations; another team\'s stay', async () => {
-  await meteor.call('organizations.delete', as('olga'))
+  await meteor.call('organizations.deleteTeam', as('olga'), 'T')
   assert.deepEqual((await db.ssoConnections.find({}).toArray()).map((row) => row._id).sort(), ['conn-H', 'conn-U'])
   assert.deepEqual((await db.ssoDomainClaims.find({}).toArray()).map((row) => row._id).sort(), ['home.example', 'umbrella.example'], 'the domain is free only to be verified again')
   assert.ok((await db.scimTokens.findOne({ _id: 'tok-T' })).revokedAt, 'its directory token ends')
@@ -161,7 +162,7 @@ test('the owner who deleted it hears so: their page gets the answer, then is sig
   meteor.loginToken('c', 'hashed:asking')
   const ctx = as('olga')
   try {
-    const answer = await meteor.call('organizations.delete', ctx)
+    const answer = await meteor.call('organizations.deleteTeam', ctx, 'T')
     assert.equal(answer.success, true)
     assert.equal(answer.signedOut, true, 'the page signs out right after the message')
     assert.match(answer.reason, /The team and your slates in it are removed\. .* Afterwards, sign in with your password or a link sent to your email address\.$/)
@@ -188,7 +189,7 @@ test('a tab of someone else the team\'s sign-on signed in hears their own ways i
     { _id: 'mia', orgId: null, teams: [], emails: [], services: { password: { argon2: 'a' }, ...session('hashed:mia') } },
     { _id: 'noah', orgId: null, teams: [], emails: [], services: { microsoft: { id: 'm' }, ...session('hashed:noah') } },
   ])
-  assert.equal((await meteor.call('organizations.delete', as('olga'))).success, true)
+  assert.equal((await meteor.call('organizations.deleteTeam', as('olga'), 'T')).success, true)
   const heard = async (token) => signIn({ type: 'resume', methodName: 'login', methodArguments: [{ resume: token }], user: undefined, allowed: false })
   assert.equal(await heard('lena'), 'Printers was deleted, and its single sign-on with it. Afterwards, sign in with GitHub.')
   assert.equal(await heard('mia'), 'Printers was deleted, and its single sign-on with it. Afterwards, sign in with your password.')
@@ -226,7 +227,7 @@ test('signed in with a password, the owner stays signed in after deleting the te
   await db.users.updateOne({ _id: 'olga' }, { $set: { 'services.resume.loginTokens': [{ hashedToken: 'hashed:pw', when: new Date() }] } })
   meteor.loginToken('c', 'hashed:pw')
   try {
-    const answer = await meteor.call('organizations.delete', as('olga'))
+    const answer = await meteor.call('organizations.deleteTeam', as('olga'), 'T')
     assert.equal(answer.success, true)
     assert.equal(answer.signedOut, undefined)
     assert.deepEqual((await person('olga')).services.resume.loginTokens.map((one) => one.hashedToken), ['hashed:pw'])
@@ -238,7 +239,7 @@ test('signed in with a password, the owner stays signed in after deleting the te
 test('an LMS connection of the team ends with it; one of another team, or of none, stays', async () => {
   await db.ltiPlatforms.insertMany([{ _id: 'lms-T', orgId: 'T', name: 'Canvas' }, { _id: 'lms-H', orgId: 'H', name: 'Moodle' }, { _id: 'lms-none', orgId: null, name: 'Server-wide' }])
   await db.ltiClasses.insertOne({ _id: 'cls-T', platformId: 'lms-T' })
-  await meteor.call('organizations.delete', as('olga'))
+  await meteor.call('organizations.deleteTeam', as('olga'), 'T')
   assert.deepEqual((await db.ltiPlatforms.find({}).toArray()).map((row) => row._id).sort(), ['lms-H', 'lms-none'])
   assert.equal(await db.ltiClasses.findOne({ _id: 'cls-T' }), null)
 })
@@ -249,7 +250,7 @@ test('a deletion that stops half way is finished by the same owner\'s next try, 
   let once = true
   raw.updateMany = async (...args) => { if (once) { once = false; throw new Error('the database went away') } return real(...args) }
   try {
-    await assert.rejects(meteor.call('organizations.delete', as('olga')))
+    await assert.rejects(meteor.call('organizations.deleteTeam', as('olga'), 'T'))
   } finally {
     raw.updateMany = real
   }
@@ -257,7 +258,7 @@ test('a deletion that stops half way is finished by the same owner\'s next try, 
   assert.equal(between.isOrgOwner, true, 'still its owner')
   assert.ok(await db.organizations.findOne({ _id: 'T' }))
   assert.deepEqual(await ways(between), [null, null, null, null, false], 'the ways in, in between')
-  const answer = await meteor.call('organizations.delete', as('olga'))
+  const answer = await meteor.call('organizations.deleteTeam', as('olga'), 'T')
   assert.equal(answer.success, true, answer.reason)
   assert.equal(await db.organizations.findOne({ _id: 'T' }), null)
   assert.equal(await db.ssoConnections.findOne({ _id: 'conn-T' }), null)
@@ -286,7 +287,7 @@ test('a server that stops after any one write: the team is still its owner\'s to
   // (a second try writes down once more that they were in the team; read are only the teams' ids: leave-traces.mjs)
   const once = (out) => { if (out.olga) out.olga.formerTeams = [...new Set((out.olga.formerTeams || []).map((one) => one.orgId))]; return out }
   await restart()
-  assert.equal((await meteor.call('organizations.delete', as('olga'))).success, true)
+  assert.equal((await meteor.call('organizations.deleteTeam', as('olga'), 'T')).success, true)
   const clean = once(await over())
   assert.deepEqual([clean.team, clean.ids.slates, clean.ids.accountLeftovers, clean.revoked], [null, ['s2'], [], true])
 
@@ -308,7 +309,7 @@ test('a server that stops after any one write: the team is still its owner\'s to
 
   await restart()
   writes = 0
-  await meteor.call('organizations.delete', as('olga'))
+  await meteor.call('organizations.deleteTeam', as('olga'), 'T')
   const all = writes
   assert.ok(all >= 10, `${all} writes`)
   const whole = []
@@ -318,13 +319,19 @@ test('a server that stops after any one write: the team is still its owner\'s to
     told.length = 0
     writes = 0
     allowed = n
-    await meteor.call('organizations.delete', as('olga')).catch(() => null)
+    await meteor.call('organizations.deleteTeam', as('olga'), 'T').catch(() => null)
     allowed = Infinity
     const at = `stopped after write ${n} of ${all}`
     const [team, olga] = [await db.organizations.findOne({ _id: 'T' }), await db.users.findOne({ _id: 'olga' })]
     if (team) {
       assert.deepEqual([olga.orgId, olga.isOrgOwner, olga.teams.some((one) => one.orgId === 'T' && one.owner)], ['T', true, true], `${at}: the team has its owner`)
-      const again = await meteor.call('organizations.delete', as('olga'))
+      if (team.deletingAt) {
+        // for a moment nobody can tell a server that stopped from one that is still at it (teams/deleting-mark.mjs)
+        const early = await meteor.call('organizations.deleteTeam', as('olga'), 'T')
+        assert.deepEqual([early.success, early.follow], [false, true], at)
+        await db.organizations.updateOne({ _id: 'T' }, { $set: { deletingAt: new Date(Date.now() - DELETING_FRESH_MS) } })
+      }
+      const again = await meteor.call('organizations.deleteTeam', as('olga'), 'T')
       assert.equal(again.success, true, `${at}: ${again.reason}`)
     } else {
       whole.push(n)
@@ -346,7 +353,7 @@ test('a refund that fails changes nothing: the link, its session, the directory 
     const before = await meteor.call('organizations.getCancellationImplications', as('olga'))
     refundFails = true
     try {
-      await assert.rejects(meteor.call('organizations.delete', as('olga')))
+      await assert.rejects(meteor.call('organizations.deleteTeam', as('olga'), 'T'))
     } finally {
       refundFails = false
     }
@@ -356,7 +363,7 @@ test('a refund that fails changes nothing: the link, its session, the directory 
     assert.equal(await db.endedSessions.countDocuments({}), 0, 'no tab is told the team is gone')
     assert.equal((await db.scimTokens.findOne({ _id: 'tok-T' })).revokedAt, null)
     assert.deepEqual(await meteor.call('organizations.getCancellationImplications', as('olga')), before, 'the window says the same')
-    const answer = await meteor.call('organizations.delete', { ...as('olga'), setUserId: async () => {} })
+    const answer = await meteor.call('organizations.deleteTeam', { ...as('olga'), setUserId: async () => {} }, 'T')
     assert.equal(answer.success, true, answer.reason)
     assert.match(answer.reason, /Afterwards, sign in with /)
   } finally {

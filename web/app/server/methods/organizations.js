@@ -14,7 +14,7 @@ import { guestIdOf } from '../common/guest-id.mjs'
 import { recordGuestAdmission } from './guest-admission.mjs'
 import { refundBalance } from './wallet'
 import { removeAccountAfterRefund } from '../wallet-stripe.mjs'
-import { endBusinessForRemoval, BUSINESS_END_FAILED } from './business'
+import { endBusinessForRemoval, endBusinessPaidLate, noteTeamDeleted, BUSINESS_END_FAILED } from './business'
 import CONSTANTS from '../../imports/api/common/constants'
 import {
   GuestViews,
@@ -40,7 +40,7 @@ import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
 import { leftTeam, multiTeam } from '../teams/store'
-import { whileDeleting } from '../teams/deleting-mark.mjs'
+import { isBeingDeleted, isDeletionUnfinished, takeDeletion, whileDeleting } from '../teams/deleting-mark.mjs'
 import { classroomRefusal, isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { signInAfterWords } from '../../imports/api/common/sign-in-after.mjs'
@@ -125,8 +125,12 @@ async function cancellationImplications(user) {
   // What deleting the team would end first, for its owner only: the same checks the delete runs (refundBalance of the
   // team's balance, endBusinessForRemoval), so the dialog names only what applies. Their own balance and Pro stay.
   let ends = null
+  // an earlier deletion of it: 'running' on a server now, or 'unfinished' (deleting-mark.mjs)
+  let deletion = null
   if (await ownsTeam(user._id, user.orgId)) {
-    const org = await Organizations.findOneAsync({ _id: user.orgId }, { fields: { business: 1 } })
+    const org = await Organizations.findOneAsync({ _id: user.orgId }, { fields: { business: 1, deletingAt: 1, deletionBegunAt: 1 } })
+    if (isBeingDeleted(org)) deletion = 'running'
+    else if (isDeletionUnfinished(org)) deletion = 'unfinished'
     const business = org?.business
     ends = {
       balance: await hasBalance(`org:${user.orgId}`),
@@ -150,6 +154,7 @@ async function cancellationImplications(user) {
     mySlates,
     myOtherSlates,
     ends,
+    deletion,
     orgOwner: orgOwner ? {
       name: shownName(orgOwner),
       email: orgOwner.emails?.[0]?.address,
@@ -172,14 +177,28 @@ method[CONSTANTS.methods.organizations.get] = async () => {
   return null
 }
 
-method[CONSTANTS.methods.organizations.delete] = async function deleteOrganization() {
+// named: the team to delete. Only that one, and only while it is their current team, so what somebody asks for never
+// lands on another team of theirs. follow: how it ended is for a load to find out (delete-team.mjs).
+async function deleteOwnTeam(invocation, named) {
   const user = await Meteor.userAsync()
+  if (user && user.orgId !== named) {
+    const theirs = activeMemberships(user).some((m) => m.orgId === named)
+    return { success: false, reason: 'This is not the team you are in now, so nothing was deleted. Load the page again.', ...(!theirs && { follow: true }) }
+  }
   if (user?.orgId && (await ownsTeam(user._id, user.orgId))) {
     const implications = await cancellationImplications(user)
     // Deleting a team never deletes its owner's account (2026-12-24), in other teams or not, also when an older open page
     // said it would: the team, its balance (refunded), Business and the owner's slates in it end (deleteTeamOnly). The
     // account goes only by its own Delete account in Profile (users.delete), which works once they are in no team.
-    if (implications.otherUsers === 0 && implications.otherSlates === 0) return whileDeleting(Organizations.rawCollection(), user.orgId, () => deleteTeamOnly(user, { invocation: this, signInAfter: implications.signInAfter }))
+    if (implications.otherUsers === 0 && implications.otherSlates === 0) {
+      // one at a time: a second press while a server is at it changes nothing and follows the first. (A team whose row is
+      // gone while they still own it was left by an older version: that is finished here.)
+      const taken = await takeDeletion(Organizations.rawCollection(), user.orgId)
+      if (!taken && ((await Organizations.findOneAsync({ _id: user.orgId }, { fields: { _id: 1 } })) || !(await ownsTeam(user._id, user.orgId)))) {
+        return { success: false, follow: true, reason: 'This team is already being deleted.' }
+      }
+      return whileDeleting(Organizations.rawCollection(), user.orgId, taken, () => deleteTeamOnly(user, { invocation, signInAfter: implications.signInAfter }))
+    }
     return {
       success: false,
       reason: `You still have ${implications.otherUsers} team members and ${implications.otherSlates} slates for those team members that need to be removed prior to deleting your team account.`,
@@ -192,15 +211,23 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
 }
 // The page's Delete calls this name, which says that the account stays: a server from before this name, which
 // this page can reach while a new version takes the old one's place, does not know it and changes nothing (delete-team.mjs says so).
-// The name before stays for pages opened before, and does the same.
-method[CONSTANTS.methods.organizations.deleteTeam] = method[CONSTANTS.methods.organizations.delete]
+method[CONSTANTS.methods.organizations.deleteTeam] = async function deleteTeam(orgId) {
+  check(orgId, String)
+  return deleteOwnTeam(this, orgId)
+}
+// The name before says no team, so it deletes none: a page opened before is told to load again, and then names its team.
+method[CONSTANTS.methods.organizations.delete] = async function deleteOrganization() {
+  return { success: false, reason: 'Slatebox was updated while this page was open. Load the page again, then delete the team.' }
+}
 
 // The owner deletes the team: the team, its balance (refunded) and Slatebox Business, and the slates they own in it, end;
 // their account, Slatebox Pro, own balance, other teams, slates outside it and everything about them stay. Their current
 // team moves to another of theirs, or they are in none (leaveUpdate).
 async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = {}) {
   const orgId = user.orgId
-  const teamName = (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name
+  const { name: teamName, deletionBegunAt } = (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1, deletionBegunAt: 1 } })) || {}
+  // when its deletion began: this press, or an earlier one that stopped part way
+  const begunAt = deletionBegunAt || new Date()
   // the asking session, when the team's own sign-on made it: it ends with the connection, so this connection lets go of
   // it first and still answers, as users.delete and logoutAllClients do; it is signed out at the very end
   const connection = invocation?.connection || null
@@ -219,6 +246,8 @@ async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = 
     endPro: async () => endBusinessForRemoval(orgId).catch(() => { throw new Meteor.Error('business-end-failed', BUSINESS_END_FAILED) }),
     remove: async () => true,
   }).catch(error => { throw error instanceof Meteor.Error ? error : new Meteor.Error('refund-failed', error.message) })
+  // from here on something of it is gone: if this stops, its owner reads that it is not finished until the team is gone
+  await Organizations.updateAsync({ _id: orgId, deletionBegunAt: { $exists: false } }, { $set: { deletionBegunAt: begunAt } })
   // the team's company sign-in, directory tokens and waiting invitations end while they are still its owner: a try that
   // stops here or later is finished by the same owner's next try, and nobody is signed into the team in between
   const { endTeamSignIn } = await import('../sso')
@@ -262,17 +291,22 @@ async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = 
   // could delete again, and a page that asks (teams.mine) would hear that it is gone while it still stands. While another
   // write holds either row, Mongo runs this again: after a pause, so it does not ask without end
   await removalHooks.teamGoing(orgId)
+  await noteTeamDeleted(orgId, begunAt)
   let leave = null
+  let last = null
   let tries = 0
   await MongoInternals.defaultRemoteCollectionDriver().mongo.client.withSession((session) => session.withTransaction(async () => {
     tries += 1
     if (tries > 1) await new Promise((resolve) => { setTimeout(resolve, Math.min(500, 25 * 2 ** (tries - 2))) })
+    last = await Organizations.rawCollection().findOne({ _id: orgId }, { session, projection: { business: 1 } })
     await Organizations.rawCollection().deleteOne({ _id: orgId }, { session })
     const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { session, projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
     leave = leaveUpdate(person, orgId)
     await Meteor.users.rawCollection().updateOne({ _id: user._id }, leave.modifier, { session })
   }))
   await removalHooks.teamRemoved(orgId)
+  // a purchase confirmed while the team was being deleted ends too
+  await endBusinessPaidLate(orgId, last?.business)
   const stays = leave.next ? 'Your account and your other teams stay.' : 'Your account stays. To delete it too, open Profile and choose Delete account.'
   // signed in through the team's sign-on: this session ends once the page has the answer, and it says how to sign in
   if (release) await invocation.setUserId(null)

@@ -81,7 +81,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
  * deleteTeamOnly): it goes only by Delete account in Profile, once they are in no team.
  * implications.ends says which of those apply (the server runs the delete's own checks), so the
  * dialog never claims a balance or Business the team does not have.
- *   → { state: 'loading' | 'failed' | 'not-owner' | 'members-left' | 'ready', lines, ... }
+ *   → { state: 'loading' | 'failed' | 'not-owner' | 'members-left' | 'deleting' | 'ready', lines, ... }
  */
 export function deleteTeamState({ implications, failed = false, owner, teamName, noun = 'team', people = 'members' }) {
   if (!implications) return failed ? { state: 'failed', lines: [] } : { state: 'loading', lines: [] }
@@ -100,6 +100,8 @@ export function deleteTeamState({ implications, failed = false, owner, teamName,
       ],
     }
   }
+  // an earlier press is still at it: nothing to press, the page asks again until the team is gone
+  if (implications.deletion === 'running') return { state: 'deleting', lines: [`Deleting ${teamName}…`] }
   const mine = implications.mySlates ?? 0
   const outside = implications.myOtherSlates ?? 0
   const teams = implications.otherTeams ?? 0
@@ -121,8 +123,11 @@ export function deleteTeamState({ implications, failed = false, owner, teamName,
     // the team's own single sign-on ends with it: the one way left that works for everybody is a link to their address
     signIn: implications.signOn ? `You sign in with the ${noun}'s single sign-on, which ends with it. ${signInAfterWords(implications.signInAfter)}` : null,
     first,
-    lines: [`No other ${people} or their slates are left, so you can delete the ${noun}. This cannot be undone.`],
-    safety: first.length ? 'If any of this fails, nothing is removed.' : null,
+    lines: implications.deletion === 'unfinished'
+      ? [`Deleting ${teamName} was not finished, and part of it may be gone already. Delete it again to finish.`]
+      : [`No other ${people} or their slates are left, so you can delete the ${noun}. This cannot be undone.`],
+    // (after one that stopped part way, something may be gone already: no such promise)
+    safety: first.length && implications.deletion !== 'unfinished' ? 'If any of this fails, nothing is removed.' : null,
   }
 }
 

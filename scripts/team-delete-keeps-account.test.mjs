@@ -1,7 +1,7 @@
 // Deleting a team keeps its owner's account (1224): the team, its balance (refunded), Slatebox Business and the owner's
 // slates in it end, as deleteTeamOnly does; the account, its Pro, its own balance and its slates outside the team stay.
 // The refund and the end of Business happen once, also when a first try stopped part way and the owner tries again; and
-// the account's own Delete account (users.delete) then works. organizations.delete runs as Meteor runs it, over the
+// the account's own Delete account (users.delete) then works. organizations.deleteTeam runs as Meteor runs it, over the
 // in-memory database, with Stripe and the wallet stood in for.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/team-delete-keeps-account.test.mjs
 import assert from 'node:assert/strict'
@@ -52,7 +52,7 @@ beforeEach(async () => {
 })
 
 test('the only team of its owner: the team, Business, its balance and their slates in it go; the account and the rest stay', async () => {
-  const answer = await meteor.call('organizations.delete', as('olga'))
+  const answer = await meteor.call('organizations.deleteTeam', as('olga'), 'T')
   assert.deepEqual(answer, { success: true, teamOnly: true, reason: 'The team and your slates in it are removed. Your account stays. To delete it too, open Profile and choose Delete account.' })
   const olga = await db.users.findOne({ _id: 'olga' })
   assert.ok(olga, 'the account stays')
@@ -68,12 +68,12 @@ test('the only team of its owner: the team, Business, its balance and their slat
 
 test('stopped part way, then tried again: the refund and the end of Business happen once', async () => {
   stopOnce = true
-  await assert.rejects(meteor.call('organizations.delete', as('olga')), /stopped/)
+  await assert.rejects(meteor.call('organizations.deleteTeam', as('olga'), 'T'), /stopped/)
   assert.ok(await db.organizations.findOne({ _id: 'T' }), 'the team is still there')
   assert.ok((await db.organizations.findOne({ _id: 'T' })).business.endedForRemovalAt, 'Business ended, and written down')
   const again = await meteor.call('organizations.getCancellationImplications', as('olga'))
   assert.deepEqual(again.ends, { balance: false, business: false }, 'the window no longer says either will happen')
-  assert.equal((await meteor.call('organizations.delete', as('olga'))).success, true)
+  assert.equal((await meteor.call('organizations.deleteTeam', as('olga'), 'T')).success, true)
   assert.deepEqual(paid, [['org:T', 1500]], 'refunded once')
   assert.deepEqual(cancelled, ['sub_biz'], 'ended once')
   assert.ok(await db.users.findOne({ _id: 'olga' }))
@@ -100,12 +100,12 @@ test('stopped between the last two writes, the account out of the team and the t
   organizations.deleteMany = async function (...args) { second(); return real.deleteMany.apply(this, args) }
   const back = () => { client.withSession = withSession; users.updateOne = real.updateOne; organizations.deleteOne = real.deleteOne; organizations.deleteMany = real.deleteMany }
   t.after(back)
-  await assert.rejects(meteor.call('organizations.delete', as('olga')))
+  await assert.rejects(meteor.call('organizations.deleteTeam', as('olga'), 'T'))
   assert.equal(stopped, true, 'it stopped between the two')
   const olga = await db.users.findOne({ _id: 'olga' })
   assert.deepEqual([olga.orgId, olga.isOrgOwner, Boolean(await db.organizations.findOne({ _id: 'T' }))], ['T', true, true], 'never a team that nobody owns any more')
   back()
-  assert.equal((await meteor.call('organizations.delete', as('olga'))).success, true)
+  assert.equal((await meteor.call('organizations.deleteTeam', as('olga'), 'T')).success, true)
   assert.deepEqual([await db.organizations.findOne({ _id: 'T' }), (await db.users.findOne({ _id: 'olga' })).orgId], [null, undefined])
 })
 
@@ -125,7 +125,7 @@ test('while another write holds the team, the last step is run again after a pau
     return deleteOne.call(this, query, options)
   }
   t.after(() => { client.withSession = withSession; db.organizations.deleteOne = deleteOne })
-  assert.equal((await meteor.call('organizations.delete', as('olga'))).success, true)
+  assert.equal((await meteor.call('organizations.deleteTeam', as('olga'), 'T')).success, true)
   assert.deepEqual(given, [true, true, true, true, true], 'five tries, each in the transaction')
   assert.ok(starts[4] - starts[0] >= 300, `a pause that grows, not a spin (${starts[4] - starts[0]} ms)`)
   const olga = await db.users.findOne({ _id: 'olga' })
@@ -135,7 +135,7 @@ test('while another write holds the team, the last step is run again after a pau
 
 test('the account goes only by its own Delete account in Profile, which works once the team is gone', async () => {
   assert.equal(await meteor.call('users.delete', as('olga')), false, 'never while in a team')
-  await meteor.call('organizations.delete', as('olga'))
+  await meteor.call('organizations.deleteTeam', as('olga'), 'T')
   assert.equal(await meteor.call('users.delete', as('olga')), true)
   assert.equal(await db.users.findOne({ _id: 'olga' }), null)
   assert.deepEqual(await ids('slates'), [], 'and with it the slate outside the team')
@@ -145,7 +145,7 @@ test('the account goes only by its own Delete account in Profile, which works on
 test('in other teams too: the account and those teams stay, and the current team moves to one of them', async () => {
   await db.users.updateOne({ _id: 'olga' }, { $set: { teams: [{ orgId: 'T', owner: true }, { orgId: 'U', owner: false }] } })
   await db.organizations.insertOne({ _id: 'U', name: 'Bakers', ownerId: 'someone' })
-  const answer = await meteor.call('organizations.delete', as('olga'))
+  const answer = await meteor.call('organizations.deleteTeam', as('olga'), 'T')
   assert.equal(answer.reason, 'The team and your slates in it are removed. Your account and your other teams stay.')
   const olga = await db.users.findOne({ _id: 'olga' })
   assert.deepEqual([olga.orgId, olga.teams.map((m) => m.orgId)], ['U', ['U']])
@@ -153,7 +153,7 @@ test('in other teams too: the account and those teams stay, and the current team
 
 test('someone else left in the team: nothing is removed, the account least of all', async () => {
   await db.users.insertOne({ _id: 'ben', orgId: 'T', teams: [{ orgId: 'T', owner: false }], emails: [{ address: 'ben@example.com', verified: true }], services: { password: { bcrypt: 'x' } } })
-  assert.equal((await meteor.call('organizations.delete', as('olga'))).success, false)
+  assert.equal((await meteor.call('organizations.deleteTeam', as('olga'), 'T')).success, false)
   assert.ok(await db.organizations.findOne({ _id: 'T' }))
   assert.deepEqual([paid, cancelled], [[], []])
 })
@@ -166,18 +166,16 @@ test('Profile tells a team owner the true way: delete the team, the account stay
   assert.match(profile, /\{user && !user\?\.orgId \? \(/)
 })
 
-test('the page\'s own name for it and the one before are the same: a page opened before keeps the account too', async () => {
-  const answer = await meteor.call('organizations.deleteTeam', as('olga'))
-  assert.deepEqual([answer.success, answer.teamOnly], [true, true])
-  assert.ok(await db.users.findOne({ _id: 'olga' }), 'the account stays')
-  assert.equal(await db.organizations.findOne({ _id: 'T' }), null)
+test('the name before says no team: nothing is deleted, and a page opened before is told to load again', async () => {
+  assert.deepEqual(await meteor.call('organizations.delete', as('olga')), { success: false, reason: 'Slatebox was updated while this page was open. Load the page again, then delete the team.' })
+  assert.deepEqual([Boolean(await db.organizations.findOne({ _id: 'T' })), await ids('slates'), paid, cancelled], [true, ['in-team', 'in-team-private', 'outside'], [], []])
 })
 
 test('a server from before stopped between the team and the account: here it ends as any other, and the account stays', async () => {
   // (it took the team first and the account last: what is left is an owner of a team that is gone)
   await db.organizations.deleteOne({ _id: 'T' })
   await db.slates.deleteMany({ orgId: 'T' })
-  assert.equal((await meteor.call('organizations.deleteTeam', as('olga'))).success, true)
+  assert.equal((await meteor.call('organizations.deleteTeam', as('olga'), 'T')).success, true)
   const olga = await db.users.findOne({ _id: 'olga' })
   assert.deepEqual([olga.orgId, olga.isOrgOwner, olga.teams], [undefined, undefined, []])
   assert.deepEqual(await ids('slates'), ['outside'])

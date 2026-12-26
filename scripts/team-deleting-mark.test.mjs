@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { meteor } from './meteor-stubs.mjs'
-import { DELETING_EVERY_MS, DELETING_FRESH_MS, isBeingDeleted, whileDeleting } from '../web/app/server/teams/deleting-mark.mjs'
+import { DELETING_EVERY_MS, DELETING_FRESH_MS, isBeingDeleted, takeDeletion, whileDeleting } from '../web/app/server/teams/deleting-mark.mjs'
 import { createTeamsCore } from '../web/app/server/teams/teams-core.mjs'
 
 const settled = () => new Promise(setImmediate)
@@ -14,8 +14,8 @@ function team({ write = async () => {} } = {}) {
   let at = 1_000_000
   return {
     row, writes, timers,
-    organizations: { updateOne: async ({ _id }, change) => { await write(); writes.push([_id, change]); if (change.$set) Object.assign(row, change.$set); if (change.$unset) delete row.deletingAt } },
-    io: { now: () => at, every: (fn, ms) => { const one = { fn, ms }; timers.add(one); return one }, stop: (one) => timers.delete(one) },
+    organizations: { updateOne: async ({ _id }, change) => { await write(); writes.push([_id, change]); const matched = { matchedCount: 1 }; if (change.$currentDate) row.deletingAt = new Date(at); if (change.$unset) delete row.deletingAt; return matched } },
+    io: { every: (fn, ms) => { const one = { fn, ms }; timers.add(one); return one }, stop: (one) => timers.delete(one) },
     later: async (ms) => { at += ms; for (const one of timers) one.fn(); await settled() },
     now: () => at,
   }
@@ -24,7 +24,8 @@ function team({ write = async () => {} } = {}) {
 test('it says so from the start, again every few seconds, and no more once it is over; the answer is the deletion\'s', async () => {
   const t = team()
   let done
-  const run = whileDeleting(t.organizations, 'T', () => new Promise((resolve) => { done = resolve }), t.io)
+  assert.ok(await takeDeletion(t.organizations, 'T'))
+  const run = whileDeleting(t.organizations, 'T', 'me', () => new Promise((resolve) => { done = resolve }), t.io)
   await settled()
   assert.equal(isBeingDeleted(t.row, t.now()), true)
   for (let i = 0; i < 30; i += 1) { await t.later(DELETING_EVERY_MS); assert.equal(isBeingDeleted(t.row, t.now()), true, `after ${i + 1} times`) }
@@ -34,7 +35,7 @@ test('it says so from the start, again every few seconds, and no more once it is
 
 test('refused or failed: the error is the deletion\'s, and the team says nothing any more', async () => {
   const t = team(), error = new Error('the refund failed')
-  await assert.rejects(whileDeleting(t.organizations, 'T', async () => { throw error }, t.io), (e) => e === error)
+  await assert.rejects(whileDeleting(t.organizations, 'T', 'me', async () => { throw error }, t.io), (e) => e === error)
   assert.deepEqual([t.row.deletingAt, t.timers.size], [undefined, 0])
 })
 
@@ -49,14 +50,14 @@ test('a mark that waits, or cannot be written, holds the deletion up in nothing 
   let open
   const waiting = team({ write: () => new Promise((resolve) => { open = resolve }) })
   let worked = false
-  const run = whileDeleting(waiting.organizations, 'T', async () => { worked = true; return 'done' }, waiting.io)
+  const run = whileDeleting(waiting.organizations, 'T', 'me', async () => { await waiting.later(DELETING_EVERY_MS); worked = true; return 'done' }, waiting.io)
   await settled()
   assert.equal(worked, true, 'the deletion goes on beside it')
   open(); await settled(); open()
   assert.equal(await run, 'done')
   assert.equal(waiting.row.deletingAt, undefined, 'taken away after it was written, never the other way round')
   const broken = team({ write: async () => { throw new Error('no database') } })
-  assert.equal(await whileDeleting(broken.organizations, 'T', async () => 'done', broken.io), 'done')
+  assert.equal(await whileDeleting(broken.organizations, 'T', 'me', async () => 'done', broken.io), 'done')
 })
 
 test('teams.mine says it to the team\'s owner, for as long as it is true', async () => {

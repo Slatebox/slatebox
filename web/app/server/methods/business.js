@@ -6,6 +6,7 @@ import { Meteor } from 'meteor/meteor'
 import { singleton } from '../singleton'
 import { Accounts } from 'meteor/accounts-base'
 import { check, Match } from 'meteor/check'
+import { Random } from 'meteor/random'
 import CONSTANTS from '../../imports/api/common/constants'
 import { managesTeam } from '../common/team-person'
 import { Audit, Organizations } from '../../imports/api/common/models'
@@ -16,7 +17,7 @@ import {
   handleBusinessEvent, matchBusinessMembers, mayManageBusiness, offerOfPrice, pricingPageDiffers, proCreditPreview, setBusinessRenewal, startBusinessCheckout, syncBusinessSubscription,
 } from '../business-billing.mjs'
 import { HELD_STATUSES, proActive } from '../pro-billing.mjs'
-import { probeBuyer } from '../unlinked-subscriptions.mjs'
+import { probeBuyer, reportUnlinked } from '../unlinked-subscriptions.mjs'
 import { noteUnlinked } from '../admin/unlinked-meteor'
 import { asMethodError, inAppOn, stripeClient } from './wallet'
 import { alert, meterOn } from '../metering/meteor'
@@ -27,6 +28,7 @@ import { memberSelector } from '../teams/memberships.mjs'
 import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
 
 const orgs = () => Organizations.rawCollection()
+const TEAM_DELETED = 'team-deleted'
 
 // Mongo store for business-billing.mjs.
 export const businessStore = {
@@ -65,6 +67,9 @@ export const businessStore = {
     return billableMembers(members, { orgId, include })
   },
   audit: entry => Audit.insertAsync({ ...entry, created: Date.now() }),
+  // whether this server deleted that team (noteTeamDeleted): never guessed from a team it does not find
+  // → when that deletion began, or null
+  teamDeleted: async orgId => (await Audit.findOneAsync({ type: TEAM_DELETED, orgId }, { fields: { begunAt: 1 } }))?.begunAt ?? null,
 }
 
 // The buyer's Pro, moved into the team's Business (business-billing.mjs moveBuyerPro): claimed on the
@@ -356,4 +361,24 @@ export async function endBusinessForRemoval(orgId) {
   await Organizations.updateAsync({ _id: orgId, 'business.subscriptionId': business.subscriptionId }, { $set: { 'business.endedForRemovalAt': new Date() } })
   await Audit.insertAsync({ type: 'business-ended-team-removed', orgId, subscriptionId: business.subscriptionId, created: Date.now() })
   return true
+}
+
+/** Kept when a team goes, so Business that is confirmed for it afterwards ends (begunAt: a payment since then goes back). */
+export async function noteTeamDeleted(orgId, begunAt) {
+  if (!cloudReady()) return
+  await Audit.rawCollection().updateOne({ type: TEAM_DELETED, orgId }, { $setOnInsert: { _id: Random.id(), begunAt, created: Date.now() } }, { upsert: true })
+}
+
+/** business: what the team held as it went. One that is still paid for is ended now. Never throws. */
+export async function endBusinessPaidLate(orgId, business) {
+  if (!cloudReady() || business?.source !== 'stripe' || !business.subscriptionId || business.endedForRemovalAt || !HELD_STATUSES.has(business.stripeStatus)) return
+  const deps = businessDeps()
+  try {
+    await syncBusinessSubscription(deps, business.subscriptionId, { orgId })
+  } catch (error) {
+    // Stripe could not be read, and its next event may be the next renewal: a person is told now
+    const sub = { id: business.subscriptionId, status: business.stripeStatus, customer: business.customerId, metadata: { product: 'business', orgId, userId: business.startedBy } }
+    await reportUnlinked(deps, { kind: 'business', sub, held: true }).catch(() => {})
+    console.error('Business of a deleted team was not ended', orgId, error.message) // eslint-disable-line no-console
+  }
 }

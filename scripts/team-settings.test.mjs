@@ -125,14 +125,15 @@ test('the page keeps the same server paths and checks, and links the pages it do
   // and the server never removes the account here: every delete is the team only (deleteTeamOnly), also when an older
   // open page said the account would go too
   const orgs = app('server/methods/organizations.js')
-  const del = orgs.slice(orgs.indexOf('method[CONSTANTS.methods.organizations.delete]'), orgs.indexOf('async function admitSlateGuest'))
+  const del = orgs.slice(orgs.indexOf('async function deleteOwnTeam'), orgs.indexOf('async function admitSlateGuest'))
   assert.match(del, /async function deleteOrganization\(\)/)
   assert.doesNotMatch(del, /Meteor\.users\.remove|users\.removeAsync|endProForRemoval|refundBalance\('user:/)
   // signed out only when the deleted team's own sign-on made the asking session (it ends with the team): never otherwise
   for (const line of del.split('\n').filter((one) => /_setLoginToken|setUserId/.test(one))) assert.match(line, /^\s*(if \(release\) )/, line)
-  assert.match(del, /if \(implications\.otherUsers === 0 && implications\.otherSlates === 0\) return whileDeleting\(Organizations\.rawCollection\(\), user\.orgId, \(\) => deleteTeamOnly\(user, /)
-  // both names, the one older pages call and the page's own, run this one function
-  assert.match(orgs, /\nmethod\[CONSTANTS\.methods\.organizations\.deleteTeam\] = method\[CONSTANTS\.methods\.organizations\.delete\]\n/)
+  assert.match(del, /if \(implications\.otherUsers === 0 && implications\.otherSlates === 0\) \{[\s\S]*?\n {6}return whileDeleting\(Organizations\.rawCollection\(\), user\.orgId, taken, \(\) => deleteTeamOnly\(user, /)
+  // the page's own name says the team; the one older pages call says none, and deletes none
+  assert.match(orgs, /\nmethod\[CONSTANTS\.methods\.organizations\.deleteTeam\] = async function deleteTeam\(orgId\) \{\n {2}check\(orgId, String\)\n {2}return deleteOwnTeam\(this, orgId\)\n\}\n/)
+  assert.match(orgs, /\nmethod\[CONSTANTS\.methods\.organizations\.delete\] = async function deleteOrganization\(\) \{\n {2}return \{ success: false, reason: 'Slatebox was updated while this page was open\. Load the page again, then delete the team\.' \}\n\}\n/)
   // the owner-only, no-one-else-left rule is unchanged
   assert.match(del, /if \(user\?\.orgId && \(await ownsTeam\(user\._id, user\.orgId\)\)\)/)
   assert.match(del, /implications\.otherUsers === 0 && implications\.otherSlates === 0/)

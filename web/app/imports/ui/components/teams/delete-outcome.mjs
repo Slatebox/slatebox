@@ -5,6 +5,8 @@
 // For as long as the server says that it is at it (deleting: true, server/teams/deleting-mark.mjs), this says "Deleting"; a minute after
 // it last said so, or on a server that never does, only what is known is said. What the tab keeps is which team and whose, never an answer.
 const KEY = 'slatebox.deletingTeam'
+// the team this tab was followed for from an earlier day: said once in a tab, Team settings says it always
+const SAID = 'slatebox.deletionSaid'
 export const ASK_EVERY_MS = 3000
 export const ASK_WITHIN_MS = 60000
 
@@ -28,6 +30,23 @@ export function forgetDeleting(storage) {
 /** mine: an answer of teams.mine. */
 const listed = (team, mine) => (mine?.teams || []).find((one) => one?.orgId === team.orgId)
 const named = (team) => team.name || 'The team'
+
+export const unfinishedWords = (name) => `Deleting ${name || 'the team'} was not finished, and part of it may be gone already. To finish, open Team settings and delete it again.`
+
+/**
+ * The team they own and are in, when its deletion was begun and it is still there (organizations.deletionBegunAt): in this
+ * tab or another, now or on an earlier day. This load then follows it as its own. → true when it wrote the note; not
+ * while there is one already, whose page or load has its own answer, and once in a tab.
+ */
+export function followBegun(storage, { user, team }) {
+  if (!team?.deletionBegunAt || user?.isOrgOwner !== true || team._id !== user.orgId || deletingTeam(storage)) return false
+  try {
+    if (storage?.getItem(SAID) === team._id) return false
+    storage?.setItem(SAID, team._id)
+  } catch { return false }
+  markDeleting(storage, { orgId: team._id, name: team.name, userId: user._id })
+  return Boolean(deletingTeam(storage))
+}
 
 /**
  * show(words): says them; the note goes only once they are on the page (it resolves), so a load that another takes the
@@ -60,6 +79,7 @@ export async function takeDeleteOutcome({ storage, signedInAs, mine, show = asyn
     if (!listed(team, teams)) {
       return say(`${named(team)} was deleted.`)
     }
+    if (listed(team, teams).unfinished === true) return say(unfinishedWords(team.name))
     if (listed(team, teams).deleting === true) started = now()
     if (now() - started >= within) {
       return say(`${named(team)} is still there. If it does not go in a few minutes, delete it again from Team settings.`)

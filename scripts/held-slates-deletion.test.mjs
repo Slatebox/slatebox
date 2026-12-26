@@ -1,5 +1,5 @@
 // Class slates held for a teacher who left a school's roster (web/app/server/roster/held-slates.mjs) belong to whoever has
-// the class only while they hold them: deleting that person's team never deletes them. organizations.delete runs as
+// the class only while they hold them: deleting that person's team never deletes them. organizations.deleteTeam runs as
 // Meteor runs it, over the in-memory database; users.delete and member removal have theirs in meteor-account-removal and
 // remove-member, the empty-account merge below.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/held-slates-deletion.test.mjs
@@ -34,7 +34,7 @@ beforeEach(async () => {
 test('deleting the team of whoever has the class deletes their own slates, never the ones they hold', async () => {
   // one they hold in another team of theirs stays with them: only this team's are given up
   await db.slates.insertOne({ _id: 'held3', shareId: 'held3', userId: 'sam', orgId: 'team2', heldOwnerId: 'jordan', held, options: { name: 'Elsewhere' } })
-  assert.equal((await meteor.call('organizations.delete', { userId: 'sam' })).teamOnly, true)
+  assert.equal((await meteor.call('organizations.deleteTeam', { userId: 'sam' }, 'team1')).teamOnly, true)
   assert.ok(await db.users.findOne({ _id: 'sam' }), 'their account stays')
   assert.equal((await db.slates.findOne({ _id: 'held3' }))?.userId, 'sam')
   assert.equal(await db.slates.findOne({ _id: 'own' }), null, 'their own goes')

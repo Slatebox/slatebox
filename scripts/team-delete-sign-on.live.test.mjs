@@ -77,7 +77,7 @@ async function linkedOwner(label, { second }) {
 }
 /** Deletes the team from the page the team's sign-on signed in. → what that page heard: 'deleted', or why it heard nothing. */
 async function remove(owner) {
-  const { value, error } = await errorOf(owner.tab.call('organizations.delete'))
+  const { value, error } = await errorOf(owner.tab.call('organizations.deleteTeam', owner.orgId))
   if (value) assert.equal(value.success, true, JSON.stringify(value))
   // the page may have heard nothing although the team went: that is a case of its own (0), and hides no other
   for (let i = 0; i < 50 && await db.collection('organizations').findOne({ _id: owner.orgId }); i += 1) await new Promise((next) => setTimeout(next, 200))
@@ -157,7 +157,7 @@ test('0c. the session that deletes ends at once everywhere but on the deleting c
   const own = hashed(owner.tab.token), other = hashed(phone.token)
   const sessions = async () => new Set(((await db.collection('users').findOne({ _id: owner.person.userId }, { projection: { 'services.resume.loginTokens.hashedToken': 1 } }))?.services?.resume?.loginTokens || []).map((one) => one.hashedToken))
   let answeredAt = 0
-  const asking = owner.tab.call('organizations.delete').then((value) => { answeredAt = Date.now(); return value }, (error) => { answeredAt = Date.now(); return { error: error.message } })
+  const asking = owner.tab.call('organizations.deleteTeam', owner.orgId).then((value) => { answeredAt = Date.now(); return value }, (error) => { answeredAt = Date.now(); return { error: error.message } })
   let ownEndedAt = 0, otherEndedAt = 0
   while (!answeredAt) {
     const now = await sessions(), at = Date.now()
@@ -181,7 +181,7 @@ test('0d. after its answer the deleting connection is nobody: its next call is r
   const shown = () => owner.tab.collection('users').some((one) => one._id === owner.person.userId)
   const settled = async (want) => { for (let i = 0; i < 40 && shown() !== want; i += 1) await new Promise((next) => setTimeout(next, 50)); return shown() }
   assert.equal(await settled(true), true, 'signed in on it before')
-  assert.equal((await owner.tab.call('organizations.delete'))?.success, true)
+  assert.equal((await owner.tab.call('organizations.deleteTeam', owner.orgId))?.success, true)
   assert.equal(await settled(false), false, 'its account is gone from it')
   const next = await errorOf(owner.tab.call('organizations.create', { name: 'after again', createdByUserId: owner.person.userId }))
   assert.ok(next.error, `refused: ${JSON.stringify(next.value)}`)

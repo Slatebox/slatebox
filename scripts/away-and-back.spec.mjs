@@ -30,7 +30,7 @@ test.beforeAll(async () => {
 })
 test.afterAll(async () => {
   // the teams a case left (their owners are alone in them by then)
-  for (const { person, orgId } of owners) if (await db.collection('organizations').countDocuments({ _id: orgId })) expect((await person.call('organizations.delete')).success).toBe(true)
+  for (const { person, orgId } of owners) if (await db.collection('organizations').countDocuments({ _id: orgId })) expect((await person.call('organizations.deleteTeam', orgId)).success).toBe(true)
   closeAll()
   await mongo?.close()
 })

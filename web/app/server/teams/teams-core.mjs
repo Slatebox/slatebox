@@ -19,7 +19,7 @@ import {
   activeMemberships, isMemberOf, joinUpdate, leaveUpdate, membershipIn, membershipsOf, switchUpdate, MAX_TEAMS, MEMBERSHIP_FIELDS, TEAM_LIMIT_MESSAGE,
 } from './memberships.mjs'
 import { endRoles } from './end-roles.mjs'
-import { isBeingDeleted } from './deleting-mark.mjs'
+import { isBeingDeleted, isDeletionUnfinished } from './deleting-mark.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const INVITATION_DAYS = 14
@@ -53,7 +53,7 @@ export function createTeamsCore({ stores, io }) {
 
   async function teamsByIds(ids) {
     if (!ids.length) return new Map()
-    const rows = await organizations.find({ _id: { $in: ids }, hidden: { $ne: true } }, { projection: { _id: 1, name: 1, deletingAt: 1 } }).toArray()
+    const rows = await organizations.find({ _id: { $in: ids }, hidden: { $ne: true } }, { projection: { _id: 1, name: 1, deletingAt: 1, deletionBegunAt: 1 } }).toArray()
     return new Map(rows.map((row) => [row._id, row]))
   }
 
@@ -77,6 +77,8 @@ export function createTeamsCore({ stores, io }) {
         orgId: m.orgId, name: teams.get(m.orgId).name || 'Team', owner: m.owner, current: m.orgId === user.orgId,
         // its owner is deleting it and the server is not done yet (deleting-mark.mjs)
         ...(m.owner && isBeingDeleted(teams.get(m.orgId), now()) && { deleting: true }),
+        // a deletion of it stopped part way: its owner deletes it again to finish
+        ...(m.owner && isDeletionUnfinished(teams.get(m.orgId), now()) && { unfinished: true }),
       })),
       invitations: pending.filter((row) => invitedTo.has(row.orgId) && !isMemberOf(user, row.orgId)).map((row) => ({
         _id: row._id, orgId: row.orgId, teamName: invitedTo.get(row.orgId).name || 'Team', invitedBy: inviters.get(row.invitedBy) || '', createdAt: row.createdAt,

@@ -416,6 +416,16 @@ for (const [viewport, name] of [[WIDE, '1440'], [PHONE, '390']]) {
       expect(await held.saysDeleting(), 'the server says so in the database').toBe(true)
       expect(await teams(), 'the server still waited').toBe(1)
       await shot(page, `deleting-loaded-again-${name}`)
+      // a second press meanwhile: Team settings offers none, and one sent all the same changes nothing
+      await page.goto(`${ORIGIN}/team/settings?section=danger`)
+      const zone = page.locator('[data-testid="danger-zone"]')
+      await expect(zone).toHaveAttribute('data-delete-state', 'deleting', { timeout: 30000 })
+      await expect(zone.locator('[data-team-delete-open]')).toHaveCount(0)
+      await shot(page, `deleting-team-settings-${name}`)
+      const second = await page.evaluate((orgId) => window.Meteor.callAsync('organizations.deleteTeam', orgId), owner.orgId)
+      expect([second.success, second.follow]).toEqual([false, true])
+      expect(await held.saysDeleting(), 'the first is still at it, and still says so').toBe(true)
+      expect(await teams()).toBe(1)
     } finally {
       await held.letGo()
     }
@@ -424,6 +434,30 @@ for (const [viewport, name] of [[WIDE, '1440'], [PHONE, '390']]) {
     await expect(deleting).toHaveCount(0)
     await shot(page, `deleted-after-loading-again-${name}`)
     expect(await page.evaluate(() => window.Meteor.userId())).toBe(owner.person.userId)
+    await context.close()
+  })
+}
+
+for (const [viewport, name] of [[WIDE, '1440'], [PHONE, '390']]) {
+  test(`a deletion that stopped part way is said when its owner comes back, and deleting again finishes it, at ${name}`, async ({ browser }) => {
+    const owner = await ownerWithSignOn(`half${name}`)
+    // as a server that stopped leaves the team: begun, and no server at it
+    await db.collection('organizations').updateOne({ _id: owner.orgId }, { $set: { deletionBegunAt: new Date(Date.now() - 3600000), deletingAt: new Date(Date.now() - 3600000) } })
+    const context = await browser.newContext({ viewport, ...(viewport === PHONE && { isMobile: true, hasTouch: true }) })
+    const page = await context.newPage()
+    await page.goto(`${ORIGIN}/signin`)
+    await page.waitForFunction(() => Boolean(window.Meteor?.loginWithPassword), null, { timeout: 60000 })
+    await page.evaluate(([email, password]) => new Promise((done, fail) => window.Meteor.loginWithPassword(email, password, (error) => (error ? fail(error) : done()))), [owner.email, owner.person.password])
+    const said = messageSays(page, `Deleting ${owner.teamName} was not finished, and part of it may be gone already. To finish, open Team settings and delete it again.`)
+    await page.goto(`${ORIGIN}/slates`)
+    await expect(said).toBeVisible({ timeout: 30000 })
+    await shot(page, `deletion-not-finished-${name}`)
+    const dialog = await openDeleteWindow(page)
+    await expect(page.locator('[data-testid="danger-zone"]')).toContainText(`Deleting ${owner.teamName} was not finished, and part of it may be gone already. Delete it again to finish.`)
+    await shot(page, `deletion-not-finished-window-${name}`)
+    await dialog.locator('[data-testid="delete-team-typed"]').fill(owner.teamName)
+    await dialog.locator('[data-team-delete-confirm]').click()
+    await expect.poll(() => db.collection('organizations').countDocuments({ _id: owner.orgId }), { timeout: 60000 }).toBe(0)
     await context.close()
   })
 }
@@ -463,13 +497,13 @@ test('the class link of a class whose team was deleted says so, at 1440 and 390'
   }
   // a typed name has its account and its place in the team at once: a class with students keeps its team
   const full = await classOf('walk-teacher-full', 'Ava Ng\nSam Ortiz')
-  const refused = await full.teacher.call('organizations.delete')
+  const refused = await full.teacher.call('organizations.deleteTeam', full.row.orgId)
   expect(refused.success).toBe(false)
   expect(refused.reason).toContain('You still have 2 team members')
   expect(await db.collection('organizations').countDocuments({ _id: full.row.orgId })).toBe(1)
   // a class with nobody in it: its team goes
-  const { teacher, made } = await classOf('walk-teacher', '')
-  const answer = await teacher.call('organizations.delete')
+  const { teacher, made, row } = await classOf('walk-teacher', '')
+  const answer = await teacher.call('organizations.deleteTeam', row.orgId)
   expect(answer.success, answer.reason).toBe(true)
   const accounts = await db.collection('users').countDocuments({})
   for (const [viewport, name] of [[WIDE, '1440'], [PHONE, '390']]) {

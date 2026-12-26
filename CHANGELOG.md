@@ -25,6 +25,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Deleting a team no longer deletes its owner's account: the team, its balance, Slatebox Business and the owner's slates in it go, and the window says how many slates. To delete the account too, use Delete account in Profile afterwards.
 - A deleted team's single sign-on, directory tokens, waiting invitations and LMS connections end with it. The delete window names the ways in that work for you afterwards, and a tab or phone that was signed in through it says why.
 - While a team is being deleted, the page says so until it is gone, also when you load it again or the connection drops.
+  If the deletion stops half way, Slatebox says so whenever you come back, and deleting the team again finishes it.
+- Slatebox Business that is paid for just as its team is deleted ends at once, and the payment goes back.
 - A page that was left open while the computer slept shows what is new again when it is back, also for someone who is in no team or signed out.
 - When you make a team and someone can't be invited, the page now says so, and why.
 
