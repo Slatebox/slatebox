@@ -206,9 +206,11 @@ const PLAYER_NODE_KEYS = ['id', 'text', 'xPos', 'yPos', 'width', 'height', 'rota
   'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'foregroundColor', 'fontColor', 'textXAlign', 'textYAlign', 'textOffset', 'textInset', 'textOpacity',
   'backgroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'borderOpacity', 'opacity', 'filters', 'imageFit', 'imageOrigWidth', 'imageOrigHeight',
   'isLocked', 'styleRole', 'solidKind', 'solidThickness', 'solidDepth', 'solidBase']
-/** What a copy has besides where 3D is on: how words are set, a note's shadow, what it is for, its body, and its group (in 3D a
- * group's notes stand as one, and a cylinder grouped on its card lies flat on it: without the group a visitor's would stand round). */
-const PLAYER_NODE_KEYS_3D = [...new Set([...PLAYER_NODE_KEYS, 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'elevation', 'shadowColor', 'sbRole', 'groupId', ...SOLID_NOTE_OPTIONS])]
+/** What a copy has besides where 3D is on, or a design is on the slate: how words are set, a note's shadow, what it is for. */
+const PLAYER_NODE_KEYS_DRESSED = [...PLAYER_NODE_KEYS, 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'elevation', 'shadowColor', 'sbRole']
+/** And where 3D is on, its body, and its group (in 3D a group's notes stand as one, and a cylinder grouped on its card lies flat on
+ * it: without the group a visitor's would stand round). */
+const PLAYER_NODE_KEYS_3D = [...new Set([...PLAYER_NODE_KEYS_DRESSED, 'groupId', ...SOLID_NOTE_OPTIONS])]
 /** And the looks made of parts, each with the parts the engine draws and nothing else (slateboxjs operations/keys: paint.ts, textLines). */
 const PLAYER_LOOKS_3D = {
   fillGradient: ({ stops, center, ...fill }) => (Array.isArray(stops) && stops.length ? { ...pick(fill, ['type', 'angle', 'radius']), ...(center && { center: pick(center, ['x', 'y']) }), stops: stops.slice(0, 8).map((stop) => pick(stop, ['offset', 'color', 'opacity'])) } : null),
@@ -276,8 +278,9 @@ export function playerSlate(slate, { solids = solidsHere(), designs = designHere
   const slateDoc = withoutWaitingNotes(slate, slate), { nodes } = slateDoc
   const there = slateDoc.waiting ? new Set(nodes.map((node) => node?.options?.id)) : null
   const style = slateDoc.options?.style
-  const keys = solids ? PLAYER_NODE_KEYS_3D : PLAYER_NODE_KEYS
-  const pages = solids && designs ? new Set(nodes.filter((node) => node?.options?.id != null).slice(0, 2000).filter((node) => field(node.options, 'page')).map((node) => node.options.id)) : null, laid = { left: PLAYER_WORDS.notes }
+  const pages = designs ? new Set(nodes.filter((node) => node?.options?.id != null).slice(0, 2000).filter((node) => field(node.options, 'page')).map((node) => node.options.id)) : null, laid = { left: PLAYER_WORDS.notes }
+  // (a design is whole for a visitor whether or not this server has 3D: its letters, fills and drawings, and the edge of its page)
+  const dressed = solids || Boolean(pages?.size), keys = solids ? PLAYER_NODE_KEYS_3D : dressed ? PLAYER_NODE_KEYS_DRESSED : PLAYER_NODE_KEYS
   let drawn = 0
   const shortened = { notes: 0, lines: 0 }, left = { notes: PLAYER_WORDS.notes, lines: PLAYER_WORDS.lines }
   const wordsOf = (value, kind, most, always) => {
@@ -294,20 +297,20 @@ export function playerSlate(slate, { solids = solidsHere(), designs = designHere
     options: {
       name: String(slateDoc.options?.name || '').slice(0, 200),
       viewPort: pick(slateDoc.options?.viewPort, ['width', 'height']),
-      ...(slateDoc.options?.containerStyle?.backgroundColor ? { containerStyle: { ...pick(slateDoc.options.containerStyle, PLAYER_BACKGROUND_KEYS), ...(solids && looksOf(slateDoc.options.containerStyle, PLAYER_BACKGROUND_LOOKS_3D)) } } : {}),
+      ...(slateDoc.options?.containerStyle?.backgroundColor ? { containerStyle: { ...pick(slateDoc.options.containerStyle, PLAYER_BACKGROUND_KEYS), ...(dressed && looksOf(slateDoc.options.containerStyle, PLAYER_BACKGROUND_LOOKS_3D)) } } : {}),
       ...(style && typeof style === 'object' && typeof style.id === 'string' ? { style: cleanStyleRecord(style) } : {}),
       ...(slateDoc.options?.space3d && typeof slateDoc.options.space3d === 'object' ? { space3d: pick(slateDoc.options.space3d, ['v', ...SPACE3D_FIELDS]) } : {}),
     },
     nodes: nodes.filter((node) => node?.options?.id != null).slice(0, 2000).map((node) => {
-      const options = { ...pick(node.options, keys), ...(solids && looksOf(node.options)), text: pages && waitsForPhoto(node.options) ? '' : wordsOf(node.options.text, 'notes', PLAYER_WORDS.note, PLAYER_WORDS.always) }
+      const options = { ...pick(node.options, keys), ...(dressed && looksOf(node.options)), text: designs && waitsForPhoto(node.options) ? '' : wordsOf(node.options.text, 'notes', PLAYER_WORDS.note, PLAYER_WORDS.always) }
       // A person's own pictures stay unpublished; a worn style's pictures (its art, or one found for a step with
       // a reason and a credit) are part of the presentation (common/published-photos.mjs, where Publish's line comes from too).
       const image = publishedPicture(node.options, { own: ownPhotos })
       if (image) options.image = image
-      if (pages) Object.assign(options, designOf(node.options, options, pages, laid))
+      if (pages && dressed) Object.assign(options, designOf(node.options, options, pages, laid))
       // a drawing somebody brought in as a file has no `artwork` beside it, and stays unpublished like a picture
       const { artwork, svgContent } = node.options
-      if (solids && artwork && typeof artwork === 'object' && typeof svgContent === 'string' && drawn + svgContent.length <= DRAWINGS_MOST) {
+      if (dressed && artwork && typeof artwork === 'object' && typeof svgContent === 'string' && drawn + svgContent.length <= DRAWINGS_MOST) {
         const clean = sanitizeArtwork(svgContent)
         if (clean.ok) { drawn += clean.svg.length; options.svgContent = clean.svg; options.artwork = pick(artwork, ['fit', 'align', 'tokens', 'viewBox', 'v']) }
       }

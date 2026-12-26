@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { DESIGN_FIELDS, freshTextSet, wordsKey } from 'slateboxjs/design'
 import { CONNECTOR_KEYS, NODE_KEYS, SLATE_KEYS, applyPlanToJSON, contractLists } from 'slateboxjs/operations'
 import { playerSlateCopy } from '../web/app/server/methods/presentationDeck.mjs'
+import { SOLID_NOTE_OPTIONS } from '../web/app/imports/api/common/solids/note-options.mjs'
 import { plainSetInTurns } from '../web/app/server/common/plain-stored.mjs'
 import { catalogDeckContent } from '../web/app/server/library/catalog-decks.mjs'
 import { infographicShowcaseContent } from '../web/app/server/library/infographic-showcase.mjs'
@@ -134,13 +135,20 @@ test('a person\'s own picture, a page a board still hides and a page nobody can 
   assert.doesNotMatch(JSON.stringify([own, off, no]), /quokka/)
 })
 
-test('where 3D or the design studio is off, and for a slate without a design, the copy is what it was', async () => {
+test('where the design studio is off, and for a slate without a design, the copy is what it was; 3D has no say in a design\'s', async () => {
   const made = { options: { name: 'Two' }, nodes: [...invitation(), ...back(), ...story()] }
   const bare = structuredClone(made)
   for (const { options } of bare.nodes) for (const key of DESIGN_FIELDS) delete options[key]
   const copy = (slate, on) => playerSlateCopy(slate, on)
   for (const solids of [true, false]) assert.equal(copy(made, { solids, designs: false }), copy(bare, { solids, designs: false }))
-  assert.equal(copy(made, { solids: false, designs: true }), copy(bare, { solids: false, designs: false }), 'without 3D')
+  assert.equal(copy(bare, { solids: false, designs: true }), copy(bare, { solids: false, designs: false }), 'without 3D, a slate without a design')
+  // a design is whole without 3D: all that a visitor's copy lacks is what only 3D draws
+  const drawn = { ...made, nodes: [...made.nodes, { options: { id: 'art', xPos: 0, yPos: 0, width: 90, height: 90, text: 'BIG', pageId: made.nodes[0].options.id, letterSpacing: 2, lineHeight: 0.9, textTransform: 'uppercase', elevation: 2,
+    fillGradient: { type: 'linear', angle: 90, stops: STOPS }, artwork: { fit: 'contain', viewBox: '0 0 10 10' }, svgContent: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0H10V10Z" fill="#0fa3b1"/></svg>' }, relationships: { associations: [] } }] }
+  const flat = JSON.parse(copy(drawn, { solids: false, designs: true })), whole = JSON.parse(copy(drawn, { solids: true, designs: true }))
+  for (const { options } of whole.nodes) for (const key of ['groupId', ...SOLID_NOTE_OPTIONS]) delete options[key]
+  assert.deepEqual(flat, whole)
+  assert.match(flat.nodes.at(-1).options.svgContent, /0fa3b1/)
   assert.equal(copy(bare, { solids: true, designs: true }), copy(bare, { solids: true, designs: false }), 'a slate without a design')
   assert.notEqual(copy(made, { solids: true, designs: true }), copy(bare, { solids: true, designs: true }))
 })

@@ -86,6 +86,8 @@ test('a place that waits for a photo is the note\'s own fill for a visitor: its 
   const whole = JSON.stringify(slate), engine = { nodes: { allNodes: [], one: () => null } }, clean = cleanCopy(whole, engine)
   assert.deepEqual(JSON.parse(clean).nodes.map(({ options }) => options.text), ['', '', 'Lost cat'])
   assert.equal(cleanCopy(clean, engine), clean, 'a clean one stays as it is, so the stage is not built anew')
+  // the same on a server without 3D
+  assert.equal(JSON.parse(playerSlateCopy(slate, { solids: false, designs: true })).nodes[1].options.text, '')
   // where the studio is off nothing of a copy changes, and a place that has its photo keeps the words somebody wrote on it
   assert.equal(JSON.parse(playerSlateCopy(slate, { solids: true, designs: false })).nodes[1].options.text, 'Put your photo here')
   const filled = { ...slate, nodes: [slate.nodes[0], note('place', { ...place.options, image: PHOTO, text: 'Mimi' })] }
