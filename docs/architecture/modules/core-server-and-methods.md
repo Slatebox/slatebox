@@ -16,7 +16,7 @@ flowchart LR
     ga_2fj2smmqri6b["Tips<br>Personalized tips, campaigns, and signup…"]
     ga_5wsmkd5fkuwi["Design<br>Design runs and design configuration logic"]
     ga_65yqnd6r36cv["Core server files<br>Core server setup, tokens, billing, routes"]
-    ga_djsavcbrnuw3["+48 more folders"]
+    ga_djsavcbrnuw3["+49 more folders"]
     ga_ftfk23lupnrw("First load<br>Initial page shells and load performance")
     ga_hd7f5svoyckn["Growth<br>Growth tracking, funnels, and adoption…"]
     ga_mukiwp2qtj4t["Shared code<br>Shared utilities, signatures, and AWS…"]
@@ -46,7 +46,7 @@ As of Slatebox/slatebox @ 5e23c78.
 
 Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
-48 smaller folders are shown together as one box.
+49 smaller folders are shown together as one box.
 
 Not drawn: more imports between these folders.
 
