@@ -13,6 +13,9 @@ release's highlights.
 
 ## [Unreleased]
 
+- New installs get Slatebox 2.76.3 (`ghcr.io/slatebox/slatebox@sha256:0a7369af…`, built and signed by GitHub from the
+  v2.76.3 tag), in place of 2.76.1. Its settings and commands are the same.
+
 ### Highlights
 
 - Slatebox needs 2 GB of memory. The plan says so in one sentence when this computer's Docker, or the server, has less;
