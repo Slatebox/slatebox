@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Colors show while you pick them.** A drawing, a page, a note, a line or a background takes each color as you move through the color
+  picker, no longer only when it closes. The whole pick is one step to undo, and Escape puts the old color back.
+
 ## [2.79.0] - 2026-12-26
 
 ### Highlights
