@@ -100,8 +100,11 @@ export function mongoUnavailable() {
   return false
 }
 
-/** A fresh database. → { db, close() }. */
-export async function openDatabase(prefix = 'slatebox_rooms_') {
+/**
+ * A fresh database. → { db, close() }. A mongod that does not answer within `selectionMs` (a machine too busy to serve
+ * it) is stopped, and the client closed, before the error is thrown: left running, it kept the test file from ever ending.
+ */
+export async function openDatabase(prefix = 'slatebox_rooms_', { selectionMs = 20000 } = {}) {
   let port = Number(process.env.SLATEBOX_TEST_MONGO_PORT)
   let child = null
   let dir = null
@@ -111,8 +114,14 @@ export async function openDatabase(prefix = 'slatebox_rooms_') {
     child = spawn(findMongod(), ['--dbpath', dir, '--port', String(port), '--bind_ip', '127.0.0.1', '--quiet'], { stdio: 'ignore' })
   }
   const { MongoClient } = createRequire(import.meta.url)(findDriver())
-  const client = new MongoClient(`mongodb://127.0.0.1:${port}`, { serverSelectionTimeoutMS: 20000 })
-  await client.connect()
+  const client = new MongoClient(`mongodb://127.0.0.1:${port}`, { serverSelectionTimeoutMS: selectionMs })
+  try {
+    await client.connect()
+  } catch (error) {
+    await client.close().catch(() => {})
+    await stopMongod(child, dir)
+    throw error
+  }
   const db = client.db(prefix + randomUUID().replaceAll('-', '').slice(0, 16))
   return {
     db,

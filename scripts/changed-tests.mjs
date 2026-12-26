@@ -20,7 +20,9 @@
 // service or a container (*:live, test:self-host-image) and package-local suites (cd packages/... && ...) are left to
 // the full post-ship run. Suites run side by side (JOBS at once, a quarter of the machine's cores and at most six): one
 // after another they took over 12 minutes of a ship on a build machine that was idle (2026-12-22). Inside a suite its
-// own flags still decide.
+// own flags still decide. A test file may run for FILE_LIMIT_MS: one that runs longer is ended with everything it
+// started and named red, and its suite goes on (a test database that gave up once held a build machine's slot for 45
+// minutes). (One node --test per file instead was about a fifth slower.)
 //
 //   node scripts/changed-tests.mjs --base <ref>          the chosen tests, as JSON
 //   node scripts/changed-tests.mjs --base <ref> --run    run them; exit 1 when one fails, 0 when none is chosen
@@ -301,17 +303,74 @@ export function changedSince(base, root = ROOT) {
 /** How many suites run at once. */
 export const JOBS = Math.max(1, Math.min(6, Math.floor(availableParallelism() / 4)))
 
-/** One suite's run, reported in full (spec), even when this runs inside another node --test. → { status, stdout, stderr } */
-function runSuite({ flags, files }, root) {
+/** How long one test file may run before it is ended and counted red. */
+export const FILE_LIMIT_MS = 15 * 60 * 1000
+
+const limitText = (ms) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 1000)} s`)
+
+// the process groups of the suites running now, ended with this run if it is stopped
+const running = new Set()
+const endGroup = (pid, signal = 'SIGKILL') => { try { process.kill(-pid, signal) } catch {} }
+export function endRunning() { for (const pid of running) endGroup(pid) }
+
+/** ps's elapsed time ([[dd-]hh:]mm:ss) in seconds. */
+const secondsOf = (etime) => {
+  const [days, rest] = etime.includes('-') ? etime.split('-') : ['0', etime]
+  return rest.split(':').map(Number).reduce((sum, part) => sum * 60 + part, 0) + Number(days) * 86_400
+}
+
+/** Every process now: { pid, ppid, seconds, command }. */
+function processes() {
+  try {
+    return execFileSync('ps', ['-axo', 'pid=,ppid=,etime=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n')
+      .map((line) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line)).filter(Boolean)
+      .map(([, pid, ppid, etime, command]) => ({ pid: Number(pid), ppid: Number(ppid), seconds: secondsOf(etime), command }))
+  } catch { return [] }
+}
+
+/**
+ * The files of a suite that have run longer than limitMs, each ended with everything it started: node --test runs each
+ * file in a process of its own under the suite's, so that process and all below it are ended, and the suite goes on
+ * with its other files. → the files ended
+ */
+function endOverLimit(suitePid, files, root, limitMs) {
+  const all = processes()
+  const below = (pid) => all.filter((one) => one.ppid === pid).flatMap((one) => [one, ...below(one.pid)])
+  const ended = []
+  for (const child of all.filter((one) => one.ppid === suitePid && one.seconds * 1000 >= limitMs)) {
+    const file = files.find((name) => child.command.includes(resolve(root, name)) || child.command.endsWith(name))
+    if (!file) continue
+    for (const one of [child, ...below(child.pid)]) { try { process.kill(one.pid, 'SIGKILL') } catch {} }
+    ended.push(file)
+  }
+  return ended
+}
+
+/**
+ * One suite's run, one node --test with its flags in a process group of its own, reported in full (spec), even when
+ * this runs inside another node --test. A file of it still running after `limitMs` is ended with everything it started
+ * (a database it spawned among them) and named. → { status, stdout, stderr, over: string[] }
+ */
+export function runSuite({ flags, files }, root, limitMs = FILE_LIMIT_MS) {
   const env = { ...process.env }
   delete env.NODE_TEST_CONTEXT
   return new Promise((done) => {
     const said = { stdout: '', stderr: '' }
-    const run = spawn(process.execPath, [...flags, '--test-reporter=spec', '--test', ...files], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const over = new Set()
+    const run = spawn(process.execPath, [...flags, '--test-reporter=spec', '--test', ...files], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    if (run.pid) running.add(run.pid)
+    // ps counts whole seconds: a look four times within the limit, at most every 30 s
+    const watch = setInterval(() => { for (const file of endOverLimit(run.pid, files, root, limitMs)) over.add(file) }, Math.max(250, Math.min(30_000, limitMs / 4)))
     for (const name of ['stdout', 'stderr']) run[name].setEncoding('utf8').on('data', (text) => { said[name] += text })
-    // a run that could not start, or was stopped by a signal, has no status 0: it is a failed run
-    run.on('error', (error) => done({ ...said, status: null, stderr: `${said.stderr}\nError: ${error.message}` }))
-    run.on('close', (status) => done({ ...said, status }))
+    const finish = (result) => {
+      clearInterval(watch)
+      running.delete(run.pid)
+      endGroup(run.pid) // nothing of the suite outlives it
+      done({ ...said, ...result, over: [...over].map((file) => `${file} ran over its limit (${limitText(limitMs)}) and was ended`) })
+    }
+    // a run that could not start, or was stopped by a signal, has no status 0: it is a failed run; a file ended is too
+    run.on('error', (error) => finish({ status: null, stderr: `${said.stderr}\nError: ${error.message}` }))
+    run.on('close', (status) => finish({ status: over.size ? null : status }))
   })
 }
 
@@ -320,7 +379,7 @@ function runSuite({ flags, files }, root) {
  * others runs once more with the machine to itself, and that run decides: some tests hold a clock of a few seconds.
  * → { failed: string[] }
  */
-export async function runTests(chosen, { root = ROOT, log = console.log, jobs = JOBS } = {}) {
+export async function runTests(chosen, { root = ROOT, log = console.log, jobs = JOBS, fileLimitMs = FILE_LIMIT_MS } = {}) {
   const bySuite = new Map()
   for (const test of chosen) {
     const key = `${test.suite}\u0000${test.flags.join(' ')}`
@@ -332,15 +391,15 @@ export async function runTests(chosen, { root = ROOT, log = console.log, jobs = 
   /** One suite, run and told: null when it is green, else the names of its red tests. */
   const redIn = async (next, how = '') => {
     const { suite, files } = next
-    const run = await runSuite(next, root)
+    const run = await runSuite(next, root, fileLimitMs)
     const pass = /ℹ pass (\d+)/.exec(run.stdout)?.[1] ?? '?'
     const fail = /ℹ fail (\d+)/.exec(run.stdout)?.[1] ?? '?'
     log(`${run.status === 0 ? 'ok  ' : 'FAIL'} ${suite}${how}: ${files.length} file(s), ${pass} passed, ${fail} failed`)
     if (run.status === 0) return null
     const lines = `${run.stdout}\n${run.stderr}`.split('\n').filter((line) => /^not ok|✖|Error|AssertionError|expected|actual/.test(line.trim()))
-    log(lines.slice(0, 40).map((line) => `    ${line}`).join('\n'))
+    log([...run.over.map((line) => `    ✖ ${line}`), ...lines.slice(0, 40).map((line) => `    ${line}`)].join('\n'))
     const names = lines.map((line) => /^\s*✖ (.+?)(?: \([\d.]+ms\))?$/.exec(line)?.[1]).filter((name) => name && name !== 'failing tests:')
-    return [...new Set(names)]
+    return [...new Set([...run.over, ...names])]
   }
   const beside = Math.max(1, Math.min(jobs, waiting.length))
   const red = []
@@ -378,6 +437,8 @@ async function main(argv) {
   }
   console.log(`changed-tests: ${changed.length} changed file(s) reach ${chosen.length} test file(s)`)
   if (!chosen.length) return 0
+  // stopped from outside: the files running now end with this run, never left behind
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => { endRunning(); process.exit(130) })
   const { failed } = await runTests(chosen)
   if (failed.length) console.log(`changed-tests: red in ${failed.join(', ')}`)
   return failed.length ? 1 : 0

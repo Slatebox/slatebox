@@ -48,9 +48,10 @@ export async function openReplicaSet(envPort) {
   })
   exited.catch(() => {})
   const stop = () => stopMongod(child, dir)
+  let client = null
   try {
     const url = `mongodb://127.0.0.1:${port}/?directConnection=true`
-    const client = new MongoClient(url, { serverSelectionTimeoutMS: 20000 })
+    client = new MongoClient(url, { serverSelectionTimeoutMS: 20000 })
     await Promise.race([client.connect(), exited])
     const admin = client.db('admin')
     await admin.command({ replSetInitiate: { _id: 'rs0', members: [{ _id: 0, host: `127.0.0.1:${port}` }] } })
@@ -66,6 +67,8 @@ export async function openReplicaSet(envPort) {
       },
     }
   } catch (error) {
+    // the client too: one that connected before the set failed would keep the process open
+    await client?.close().catch(() => {})
     await stop()
     throw error
   }

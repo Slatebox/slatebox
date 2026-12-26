@@ -71,7 +71,14 @@ async function server(t) {
   }
   const { MongoClient } = createRequire(import.meta.url)(driver)
   const client = new MongoClient(`mongodb://127.0.0.1:${port}`, { serverSelectionTimeoutMS: 20000 })
-  await client.connect()
+  try {
+    await client.connect()
+  } catch (error) {
+    // a mongod that never answered is stopped, or the test file never ends
+    await client.close().catch(() => {})
+    await stopMongod(child, dir)
+    throw error
+  }
   shared = { client, stop: async () => { await client.close().catch(() => {}); await stopMongod(child, dir) } }
   return shared
 }
