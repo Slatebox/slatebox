@@ -43,8 +43,8 @@ const bootstrap = await readFile(
 )
 assert.match(
   bootstrap,
-  /findOneAsync\(\{ shareId: proConTemplate\.shareId \}\)[\s\S]{0,120}insertAsync\(proConTemplate\)/,
-  'pro/con template must be seeded via a guarded, idempotent bootstrap insert'
+  /await seedTemplate\(\{ slates: Slates, template: proConTemplate \}\)/,
+  'pro/con template must be seeded by first-rows.mjs (written only where it is missing: scripts/bootstrap-first-rows.test.mjs)'
 )
 
 // the template journey must LOAD the template before the kickoff reads it

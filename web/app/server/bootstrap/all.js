@@ -13,9 +13,10 @@ import {
 } from '../../imports/api/common/models'
 import proConTemplate from './proConTemplate.json'
 import { templateCategories } from './template-categories.mjs'
+import { seedGuides, seedTags, seedTemplate } from './first-rows.mjs'
 
 // Every app server runs this at start, several at once after a scale-up or a node restart: each
-// write is an upsert by _id, so two servers starting together never hit a duplicate key (which
+// write is an upsert by _id (first-rows.mjs for the rows of a new database), so two servers starting together never hit a duplicate key (which
 // stopped the second one, E11000, 2026-12-02 scale to 8).
 if ((await Claims.find({ _id: 'admin' }).countAsync()) === 0) {
   for (const c of Object.keys(CONSTANTS.claims)) {
@@ -51,37 +52,7 @@ try {
   console.error('Unable to create index on login links', err)
 }
 
-if (!(await VideoHelpGuides.findOneAsync())) {
-  for (const v of [
-    {
-      path: '/',
-      title: "Welcome to the dashboard! Let's make your first AI slate.",
-      id: 'sqoPn7JYfx61tRM8DkCUXa',
-    },
-    {
-      path: '/canvas',
-      title: 'Introduction to the node.',
-      id: '6zPm2mBFgifiohi2xzZkZF',
-    },
-  ]) {
-    await VideoHelpGuides.insertAsync(v)
-  }
-  for (const ss of [
-    {
-      type: CONSTANTS.systemSettings.videoMetaData,
-      path: '/',
-      title: 'Welcome To Your Dashboard!',
-    },
-    {
-      type: CONSTANTS.systemSettings.videoMetaData,
-      path: '/canvas',
-      title:
-        'Welcome to the Canvas - creating slates is easy, check out these guides!',
-    },
-  ]) {
-    await SystemSettings.insertAsync(ss)
-  }
-}
+await seedGuides({ guides: VideoHelpGuides, settings: SystemSettings, type: CONSTANTS.systemSettings.videoMetaData })
 
 // The included amounts for AI and calls (Slatebox Pro, or free before its date) live in SystemSettings 'metering' (server/metering, migration M1).
 
@@ -124,29 +95,8 @@ if (!(await VideoHelpGuides.findOneAsync())) {
 // welcome-template-routing); seeding one approved template re-arms the full
 // template product: expandTemplates lists it, previewTemplate + load flow
 // render it, and the populate kick carries real category content.
-const proCon = await Slates.findOneAsync({ shareId: proConTemplate.shareId })
-if (!proCon) {
-  await Slates.insertAsync(proConTemplate)
-} else if (
-  proCon.options?.templatePrompt !== proConTemplate.options.templatePrompt
-) {
-  // Seed JSON is the SOURCE OF TRUTH for the shipped template's kickoff
-  // text. Without this sync the first-seeded DB copy froze forever (the
-  // live docs carried the pre-rewrite prompt on both test and prod until
-  // iter24). Scope is pinned to the single master template doc — user
-  // canvas copies of templatePrompt are never touched.
-  await Slates.updateAsync(
-    { shareId: proConTemplate.shareId, 'options.isTemplate': true },
-    {
-      $set: {
-        'options.templatePrompt': proConTemplate.options.templatePrompt,
-      },
-    }
-  )
-}
+await seedTemplate({ slates: Slates, template: proConTemplate })
 
 // The cachedImages and slateSnapshots indexes (the snapshots' 3-day TTL too) are declared in server/indexes/sweeps.mjs.
 
-if (!(await Tags.findOneAsync())) {
-  Tags.rawCollection().insertMany(templateCategories)
-}
+await seedTags({ tags: Tags, categories: templateCategories })
