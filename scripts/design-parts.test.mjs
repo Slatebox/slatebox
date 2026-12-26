@@ -105,6 +105,20 @@ test('a drawing is cut into notes at the page\'s edge, in the design\'s own colo
   assert.ok(small.box.w > 190, 'drawn in a smaller box, it is set over the page')
 })
 
+test('a drawing is never cut flat at the crest of a curve', () => {
+  const page = { width: 816, height: 1056 }, box = (inside) => { const { x, y, w, h } = drawn(inside, page).parts[0].box; return [x, y, x + w, y + h] }
+  const holds = (name, [left, top, right, bottom], ...ends) => ends.forEach((end, i) => { if (end !== null) assert.ok([left <= end, top <= end, right >= end, bottom >= end][i], `${name}: side ${i} at ${[left, top, right, bottom][i]}, drawn to ${end}`) })
+  // (where each curve really ends, from ten thousand points of it)
+  const far = (...p) => [0, 1].flatMap((k) => { const at = Array.from({ length: 10001 }, (_, i) => { const t = i / 10000, u = 1 - t; return u ** 3 * p[k] + 3 * u * u * t * p[k + 2] + 3 * u * t * t * p[k + 4] + t ** 3 * p[k + 6] }); return [Math.min(...at), Math.max(...at)] })
+  const [left, right, top, bottom] = far(448.8, 475.2, 775.2, 422.4, 832.3, 844.8, 489.6, 908.2)
+  holds('a moon', box('<g id="main"><path d="M448.8 475.2C775.2 422.4 832.3 844.8 489.6 908.2Z" fill="main"/></g>'), left, top, right, bottom)
+  // a circle and an arc whose own points do not fall on their sides once they are turned
+  for (const turn of [0, 5.6, 11.25]) {
+    holds(`a circle turned ${turn}`, box(`<g id="main"><circle cx="400" cy="500" r="380" transform="rotate(${turn} 400 500)" fill="main"/></g>`), 20, 120, 780, 880)
+    holds(`an arc turned ${turn}`, box(`<g id="main"><path d="M20 500A380 380 0 1 1 780 500A380 380 0 1 1 20 500Z" transform="rotate(${turn} 400 500)" fill="main"/></g>`), 20, 120, 780, 880)
+  }
+})
+
 test('what a drawing may not hold refuses all of it, quickly, however long it is', () => {
   const bad = (inside, code) => assert.throws(() => drawn(inside), (error) => error.name === 'DrawingRefused' && (!code || error.code === code), inside.slice(0, 60))
   bad('<g id="main"><text>x</text></g>', 'letters')

@@ -22,15 +22,16 @@ export function matrixOf(transform) {
 }
 
 const NEEDS = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 }
-/** A path's rings, as points close enough together for its box and for what lies inside it. Throws when a line cannot be read. */
-export function pathRings(d) {
+/** A path's rings, as points close enough together for what lies inside it; steps: how many to a curve (its box, to the unit,
+ * takes more). Throws when a line cannot be read. */
+export function pathRings(d, steps = 8) {
   const bad = () => { throw new Error('a line that cannot be read') }
   if (/[^MLHVCSQTAZmlhvcsqtaz\d\s,.+eE-]/.test(d) || !/^\s*[Mm]/.test(d)) bad()
   const rings = []
   let out = null
   let [x, y, sx, sy] = [0, 0, 0, 0]
   let last = null // the control point a smooth curve mirrors: [command, x, y]
-  const curve = (...p) => { for (let t = 0.125; t < 1.01; t += 0.125) { const u = 1 - t; out.push(p.length === 4
+  const curve = (...p) => { for (let i = 1; i <= steps; i += 1) { const t = i / steps, u = 1 - t; out.push(p.length === 4
     ? [u * u * x + 2 * u * t * p[0] + t * t * p[2], u * u * y + 2 * u * t * p[1] + t * t * p[3]]
     : [u ** 3 * x + 3 * u * u * t * p[0] + 3 * u * t * t * p[2] + t ** 3 * p[4], u ** 3 * y + 3 * u * u * t * p[1] + 3 * u * t * t * p[3] + t ** 3 * p[5]]) } }
   for (const [, letter, rest] of d.matchAll(/([MLHVCSQTAZmlhvcsqtaz])([^MLHVCSQTAZmlhvcsqtaz]*)/g)) {
@@ -54,7 +55,7 @@ export function pathRings(d) {
       if (up === 'M' || up === 'L') { [x, y] = [p[0] + ox, p[1] + oy]; if (up === 'M' && i === 0) { [sx, sy] = [x, y]; rings.push(out = []) } out.push([x, y]); last = null }
       else if (up === 'H') { x = p[0] + ox; out.push([x, y]); last = null }
       else if (up === 'V') { y = p[0] + oy; out.push([x, y]); last = null }
-      else if (up === 'A') { arc(out, x, y, p[0], p[1], p[2], p[3], p[4], p[5] + ox, p[6] + oy); [x, y] = [p[5] + ox, p[6] + oy]; last = null }
+      else if (up === 'A') { arc(out, x, y, p[0], p[1], p[2], p[3], p[4], p[5] + ox, p[6] + oy, steps * 2); [x, y] = [p[5] + ox, p[6] + oy]; last = null }
       else {
         const q = p.map((v, k) => v + (k % 2 ? oy : ox))
         const mirror = (kinds) => (last && kinds.includes(last[0]) ? [2 * x - last[1], 2 * y - last[2]] : [x, y])
@@ -68,7 +69,7 @@ export function pathRings(d) {
   }
   return rings.filter((ring) => ring.length > 1)
 }
-function arc(out, x1, y1, rx, ry, tilt, large, sweep, x2, y2) {
+function arc(out, x1, y1, rx, ry, tilt, large, sweep, x2, y2, steps) {
   rx = Math.abs(rx); ry = Math.abs(ry)
   if (!rx || !ry || (x1 === x2 && y1 === y2)) { out.push([x2, y2]); return }
   const t = (tilt * Math.PI) / 180, cos = Math.cos(t), sin = Math.sin(t)
@@ -83,5 +84,5 @@ function arc(out, x1, y1, rx, ry, tilt, large, sweep, x2, y2) {
   let turn = to - from
   if (sweep && turn < 0) turn += 2 * Math.PI
   if (!sweep && turn > 0) turn -= 2 * Math.PI
-  for (let i = 1; i <= 16; i += 1) { const a = from + (turn * i) / 16; out.push([mx + rx * Math.cos(a) * cos - ry * Math.sin(a) * sin, my + rx * Math.cos(a) * sin + ry * Math.sin(a) * cos]) }
+  for (let i = 1; i <= steps; i += 1) { const a = from + (turn * i) / steps; out.push([mx + rx * Math.cos(a) * cos - ry * Math.sin(a) * sin, my + rx * Math.cos(a) * sin + ry * Math.sin(a) * cos]) }
 }

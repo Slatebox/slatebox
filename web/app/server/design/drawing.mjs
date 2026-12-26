@@ -179,19 +179,21 @@ export function painter(colors, more = {}) {
 const union = (a, b) => (!a ? b : !b ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])])
 const overlap = (a, b) => { const r = [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]; return r[2] > r[0] && r[3] > r[1] ? r : null }
 
-/** Points along a path, close enough together for its box. */
-export function pathPoints(d) {
-  try { return pathRings(d).flat() } catch { return refuse('broken', 'the drawing has a line that cannot be read') }
+/** Points along a path. steps: how many to a curve. */
+export function pathPoints(d, steps) {
+  try { return pathRings(d, steps).flat() } catch { return refuse('broken', 'the drawing has a line that cannot be read') }
 }
 
+// So many that the crest of a curve as large as a page is less than a unit past them: a note is cut at its drawing's box.
+const BOX_STEPS = 32
 function pointsOf({ name, attrs: a }) {
   const n = (key) => Number(a[key] ?? 0)
-  const ring = (cx, cy, rx, ry) => Array.from({ length: 16 }, (_, i) => [cx + Math.cos((i * Math.PI) / 8) * rx, cy + Math.sin((i * Math.PI) / 8) * ry])
+  const ring = (cx, cy, rx, ry) => Array.from({ length: BOX_STEPS * 2 }, (_, i) => [cx + Math.cos((i * Math.PI) / BOX_STEPS) * rx, cy + Math.sin((i * Math.PI) / BOX_STEPS) * ry])
   if (name === 'rect') return [[n('x'), n('y')], [n('x') + n('width'), n('y')], [n('x'), n('y') + n('height')], [n('x') + n('width'), n('y') + n('height')]]
   if (name === 'circle') return ring(n('cx'), n('cy'), n('r'), n('r'))
   if (name === 'ellipse') return ring(n('cx'), n('cy'), n('rx'), n('ry'))
   if (name === 'line') return [[n('x1'), n('y1')], [n('x2'), n('y2')]]
-  if (name === 'path') return pathPoints(a.d ?? '')
+  if (name === 'path') return pathPoints(a.d ?? '', BOX_STEPS)
   const all = numbers(a.points)
   return Array.from({ length: Math.floor(all.length / 2) }, (_, i) => [all[i * 2], all[i * 2 + 1]])
 }
