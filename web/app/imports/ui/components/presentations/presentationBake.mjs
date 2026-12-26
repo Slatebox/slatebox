@@ -511,6 +511,21 @@ const union = (boxes) => {
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
 }
 
+const PICTURE_KEYS = ['image', 'imageOrigWidth', 'imageOrigHeight', 'imageFit', 'styleImage']
+// A note as it stands, with the style's own picture on it made again (another picture kept for its step, or none now): a
+// picture the note holds of its own, and everything else on it, stays as it is.
+function stylePictureOf(options, look) {
+  const own = typeof options.image === 'string' && options.image !== '' && !options.styleImage
+  if (own) return options
+  const out = { ...options }
+  for (const key of PICTURE_KEYS) delete out[key]
+  if (look?.image) {
+    for (const key of PICTURE_KEYS) if (look[key] !== undefined) out[key] = look[key]
+    out.styleImage = true
+  }
+  return out
+}
+
 // The skin of one slate note written onto its stored options (same note, same id, same words, and
 // any picture of its own kept).
 function skinNote(options, look, origin) {
@@ -669,6 +684,10 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
   const worn = wornStyle(doc)
   const asked = cleanStyleRef(styleRef || direction?.style)
   const ref = !asked.overrides && worn?.id === asked.id && worn.overrides ? cleanStyleRef({ id: asked.id, overrides: worn.overrides }) : asked
+  // Worn again as it is (a suggestion or a picture kept, the same chip): what a person changed by hand on the slate since stays
+  // exactly as it stands, every field of its notes, lines and background; only the style's art and the deck are made again.
+  // A palette asked anew (overrides) is a new choice, worn in full.
+  const again = Boolean(worn) && worn.id === asked.id && !asked.overrides
   const dir = direction?.steps ? normalizeDirection({ ...direction, style: ref }, layout, { name: title }) : localDirection(layout, { name: title, style: ref.id })
   const composed = composeDeck(layout, { ...dir, style: ref }, { style: ref, bake: true })
   const style = resolveStyle(ref)
@@ -690,6 +709,10 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
     const look = composed.skin[id]
     const before = node.relationships?.associations || []
     const staying = before.filter((a) => !gone.has(String(a.parentId)) && !gone.has(String(a.childId)))
+    if (again) {
+      const stands = doc.nodes.find((one) => idOf(one) === id)
+      return { ...stands, options: stylePictureOf(stands.options, look), relationships: { ...(stands.relationships || {}), associations: staying } }
+    }
     const associations = staying.map((assoc) => ({ ...assoc, ...(composed.lines[lineEnds(assoc)] || {}) }))
     const options = look ? skinNote(node.options, look, origin) : { ...node.options }
     const was = options.styleWas && typeof options.styleWas === 'object' ? options.styleWas : {}
@@ -734,9 +757,11 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
   doc.nodes = [...behind, ...nodes, ...keptPlain, ...front]
   // 4. The canvas background and the record of what the slate wears.
   // The style's color, or the gradient or picture set on it by hand (its record's overrides).
-  doc.options.containerStyle = withBackground(doc.options.containerStyle, style.bg, style.background)
-  doc.options.style = styleRecord(ref)
-  doc.options.defaultLineColor = composed.lines[Object.keys(composed.lines)[0]]?.lineColor || doc.options.defaultLineColor
+  if (!again) {
+    doc.options.containerStyle = withBackground(doc.options.containerStyle, style.bg, style.background)
+    doc.options.style = styleRecord(ref)
+    doc.options.defaultLineColor = composed.lines[Object.keys(composed.lines)[0]]?.lineColor || doc.options.defaultLineColor
+  }
 
   // 5. The deck: a box per step, in canvas units, and what each step lights and reveals.
   const shift = (box) => (box ? { x: box.x + origin.x, y: box.y + origin.y, width: box.width, height: box.height } : null)

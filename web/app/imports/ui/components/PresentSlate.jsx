@@ -1049,10 +1049,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       const look = curPresentation.deckLook
       // Only a style the slate wears takes the picture onto the slate (one undo step), and in the deck's own style: never
       // one the presentation only names (Slatebox's suggestion). Else the picture changes the presentation alone.
-      const dressed = playsWornStyle({ deck: look?.deck }, slateCopy(slate)) ? look.deck.style : null
+      // (only its id: the palette and background it wears now are the slate's own, set by hand perhaps, never the deck's older ones)
+      const dressed = playsWornStyle({ deck: look?.deck }, slateCopy(slate)) ? { id: look.deck.style.id } : null
       if (result?.direction && dressed) {
         const worn = await wearOnSlate(result.direction, dressed)
-        if (worn) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, marks: marked.current, style: dressed, deck: worn.deck, direction: worn.direction, original: worn.original })
+        if (worn) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, marks: marked.current, style: worn.deck.style, deck: worn.deck, direction: worn.direction, original: worn.original })
       } else if (result?.direction && look) {
         const deck = composeDeck(curPresentation.presentationData, result.direction, { style: look.style })
         setCurPresentation((prev) => ({ ...prev, deckLook: { direction: result.direction, style: deck.style }, viewpoints: deck.steps }))

@@ -176,6 +176,45 @@ test('B, a picture changed after Present again: the slate keeps the style chosen
   assert.equal(wornStyle(await slate()).id, chosen)
 })
 
+// ---- a slate that wears the style already: what a person changed by hand stays exactly as it stands ----
+
+const OWN = ['root', 'a', 'a1', 'b', 'b1']
+const put = async (doc) => db.slates.updateOne({ _id: 'plan' }, { $set: { nodes: doc.nodes, options: doc.options }, $inc: { revision: 1 } })
+// what a person can change by hand: the slate's own notes (every field, with their lines) and the slate's look
+const handMade = (doc) => JSON.stringify({ own: doc.nodes.filter((node) => OWN.includes(node.options.id)), bg: doc.options.containerStyle, line: doc.options.defaultLineColor, style: doc.options.style })
+const byHand = (doc, bg) => {
+  const out = bake.setSlateBackground(doc, bg)
+  const a = out.nodes.find((node) => node.options.id === 'a')
+  Object.assign(a.options, { backgroundColor: '#ff0000', fontColor: '#00ff00', foregroundColor: '#00ff00', fontSize: 33, borderWidth: 4, borderColor: '#0000ff' })
+  const root = out.nodes.find((node) => node.options.id === 'root')
+  root.relationships.associations = root.relationships.associations.map((line) => (line.childId === 'a' ? { ...line, lineColor: '#ff8800', lineWidth: 9 } : line))
+  return out
+}
+for (const id of ['calm', 'neon', 'editorial', 'journey']) test(`${id} worn, changed by hand, a suggestion kept twice: every hand change stays, never an older one back`, async () => {
+  await presented(); await wear(id)
+  // (the deck as the wear made it, put back before each Keep: so the checklist offers the same suggestion again)
+  const was = await latest()
+  for (const bg of ['#113355', '#ffeecc']) {
+    await put(byHand(await slate(), bg))
+    await db.slatePresentations.updateOne({ _id: was._id }, { $set: { 'deck.steps': was.deck.steps, direction: was.direction }, $unset: { quality: '' } })
+    const before = handMade(await slate())
+    await keepNonStyle()
+    assert.equal(handMade(await slate()), before, `after the Keep with ${bg} set by hand`)
+    assert.equal((await slate()).options.containerStyle.backgroundColor, bg)
+  }
+  assert.equal(wornStyle(await slate()).id, id)
+})
+test('the page\'s road (a picture kept, the same chip): the style worn again by its id keeps every hand change', async () => {
+  await presented(); await wear('calm')
+  await put(byHand(await slate(), '#113355'))
+  const doc = await slate(), before = handMade(doc)
+  const again = bake.wearStyle(JSON.stringify(doc), { id: 'calm' }, { direction: (await latest()).direction })
+  assert.equal(handMade(again.slate), before)
+  assert.ok(again.deck.steps.length, 'and the deck is made again')
+  // (a palette asked anew is a new choice: worn in full)
+  assert.notEqual(handMade(bake.wearStyle(JSON.stringify(doc), { id: 'calm', overrides: { bg: '#000000' } }).slate), before)
+})
+
 // ---- controls: a style somebody chose plays and is kept as before ----
 
 test('control, dressed on purpose: keeping a suggestion keeps it worn', async () => {
@@ -237,9 +276,11 @@ test('control, published: a visitor plays the worn style', async () => {
 
 test('the page wears a picture only on a slate that wears the deck\'s own style, in that style', () => {
   const src = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
-  assert.match(src, /const dressed = playsWornStyle\(\{ deck: look\?\.deck \}, slateCopy\(slate\)\) \? look\.deck\.style : null/)
+  assert.match(src, /const dressed = playsWornStyle\(\{ deck: look\?\.deck \}, slateCopy\(slate\)\) \? \{ id: look\.deck\.style\.id \} : null/)
   assert.match(src, /if \(result\?\.direction && dressed\) \{\n\s+const worn = await wearOnSlate\(result\.direction, dressed\)/)
   assert.doesNotMatch(src, /wearOnSlate\(result\.direction, look\.style\)/)
   const actions = readFileSync(new URL('../web/app/server/actions/presentations.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(actions, /wearOnSlate\([^\n]*row\.style/, 'no road wears the style a row only names')
+  // (and both wear it by its id alone: the palette and background are the slate's own as they stand, never a deck's older ones)
+  assert.match(actions, /applyCoaching\(deck\.direction, suggestion\), \{ id: deckWornStyle\(row\)\.id \}/)
 })

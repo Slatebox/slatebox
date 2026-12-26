@@ -678,7 +678,7 @@ export const presentationsCoach = defineAction({
     const direction = applyCoaching(row.direction, suggestion)
     if (direction === row.direction) throw problem(409, 'conflict', 'That suggestion no longer fits this presentation. Read the checklist again (presentations.get).', { details: { reason: 'stale_suggestion' } })
     const ask = suggestion.ask.replace(/\?$/, '')
-    if (worn) return wearOnSlate(principal, ctx, row, (deck) => applyCoaching(deck.direction, suggestion), deckWornStyle(row), { remix: false, message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
+    if (worn) return wearOnSlate(principal, ctx, row, (deck) => applyCoaching(deck.direction, suggestion), { id: deckWornStyle(row).id }, { remix: false, message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
     if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
     const style = row.style || row.direction.style
     const kept = applyCoaching(stored.direction, suggestion)
