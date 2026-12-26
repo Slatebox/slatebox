@@ -6,7 +6,7 @@
 // Run: node --test scripts/whole-page-after-release.test.mjs
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -44,20 +44,21 @@ function server(name, { before = false } = {}) {
     info[arch] = { dynamicRoot: root }
   }
   const handlers = {}
-  let started = null
+  const starts = []
   const webapp = { WebApp: { clientPrograms: programs, addRuntimeConfigHook() {}, categorizeRequest: (request) => ({ arch: request.arch ?? 'web.browser' }) }, WebAppInternals: { meteorInternalHandlers: { use: (path, handler) => { handlers[path] = handler } } } }
-  const context = vm.createContext({ Meteor: { startup: (fn) => { started = fn }, isDevelopment: false }, Package: { webapp }, dynamicImportInfo: info, Buffer, console, process })
+  const context = vm.createContext({ Meteor: { startup: (fn) => { starts.push(fn) }, isServer: true, isClient: false, isProduction: true, isDevelopment: false, settings: {} }, Package: { webapp, reload: {} }, dynamicImportInfo: info, Buffer, console, process })
   context.global = context
   const require = (id) => {
-    if (id === './client.js') return { setSecretKey() {} }
+    // (client.js is the real one: the package's server loads it too, where Package.reload is there and holds nothing)
     if (id === './security.js') return {}
     if (id === 'meteor/meteor') return context
     if (id === 'meteor/inter-process-messaging') return { onMessage() {} }
+    if (id === 'meteor/modules') return { meteorInstall: {} }
     if (id === './versions-manifest.js') return manifestLib
     return id.startsWith('./') ? run(id.slice(2), context, require) : node(id)
   }
   run('server.js', context, require)
-  started()
+  for (const begin of starts) begin()
   const post = (url, body, { arch } = {}) => new Promise((done) => {
     const request = Object.assign(new EventEmitter(), { method: 'POST', headers: {}, query: before ? {} : Object.fromEntries(new URL(url).searchParams), arch, resume() {} })
     let status = 0
@@ -300,4 +301,37 @@ test('a module no server has is missing as before, not taken for another build',
   const now = server('new')
   const answer = await (await now.post(`https://app.example/x?build=${now.key}`, JSON.stringify({ imports: { 'gone.js': 1 } }))).json()
   assert.deepEqual(answer, { '/build': now.key })
+})
+
+// (a line in client.js that only a page can run stopped the server as it started: the server loads that file too. The files
+// each side gets are the ones package.js names)
+test('every file of the package loads and starts up as the server and as the browser load it', () => {
+  const files = readdirSync(pkg).filter((name) => name.endsWith('.js') && name !== 'package.js')
+  const sides = { server: new Set(), client: new Set() }
+  const add = (names, where = ['client', 'server']) => { for (const side of [where].flat()) for (const name of [names].flat()) sides[side].add(name) }
+  const api = { use() {}, export() {}, versionsFrom() {}, mainModule: add, addFiles: add }
+  vm.runInNewContext(readFileSync(join(pkg, 'package.js'), 'utf8'), { Package: { describe() {}, onUse: (fn) => fn(api), onTest() {} }, Npm: { depends() {} } })
+  assert.deepEqual([...new Set([...sides.server, ...sides.client])].sort(), files.sort(), 'package.js names every file')
+  for (const [side, names] of Object.entries(sides)) {
+    for (const production of [true, false]) {
+      const starts = [], holds = []
+      const isServer = side === 'server'
+      // (Meteor's reload package is on both sides; only the browser's exports Reload)
+      const Package = { reload: isServer ? {} : { Reload: { _onMigrate: (hold) => { holds.push(hold) } } }, webapp: { WebApp: { clientPrograms: {}, addRuntimeConfigHook() {} }, WebAppInternals: { meteorInternalHandlers: { use() {} } } } }
+      const Meteor = { isServer, isClient: !isServer, isProduction: production, isDevelopment: !production, settings: { public: {} }, absoluteUrl: String, startup: (fn) => { starts.push(fn) } }
+      const context = vm.createContext({ Meteor, Package, console, __meteor_runtime_config__: {}, dynamicImportInfo: {}, setTimeout, clearTimeout, ...(isServer ? { Buffer, process } : { fetch() {}, sessionStorage: tabOf()(), dispatchEvent() {}, Event }) })
+      context.global = context
+      const made = {}
+      const require = (id) => {
+        if (id.startsWith('./')) return made[id] ??= run(id.slice(2), context, require)
+        if (id.startsWith('meteor/')) return { Meteor, meteorInstall: {}, onMessage() {} }
+        assert.ok(isServer, `the browser has no ${id}`)
+        return node(id)
+      }
+      for (const name of names) assert.doesNotThrow(() => { made[`./${name}`] ?? require(`./${name}`) }, `${name}, ${side}`)
+      assert.ok(starts.length, `${side} starts something`)
+      for (const begin of starts) assert.doesNotThrow(begin, `start, ${side}, production ${production}`)
+      assert.equal(holds.length, !isServer && production ? 1 : 0, "only a page in production holds Meteor's reload")
+    }
+  }
 })

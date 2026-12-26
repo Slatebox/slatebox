@@ -103,7 +103,8 @@ function mayGo() {
 // open for ten minutes. "sb:reload": words typed on /new are kept (new-shell.mjs, startWait.js). In development
 // every change of the code loads the page again.
 Meteor.startup(function () {
-  if (! Meteor.isProduction || ! Package.reload) return;
+  // (the server loads this file too, and its Package.reload holds nothing)
+  if (! Meteor.isClient || ! Meteor.isProduction || ! Package.reload) return;
   Package.reload.Reload._onMigrate(function (retry) {
     var left = born + ONCE_MS - Date.now();
     if (! mayGo() && left > 0) {
