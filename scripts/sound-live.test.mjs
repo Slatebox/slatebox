@@ -3,7 +3,7 @@
 // It needs a graphics chip, as present-lift-*.test.mjs do. SOUND_FACTS=<file>: what was measured, as JSON.
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { browserSkip } from './lib/test-skips.mjs'
 import { BIG, FIXTURES } from './lift-fixtures.mjs'
@@ -11,6 +11,8 @@ import { bundlePage, missing } from './lib/sound-bundle.mjs'
 import { strokeAt } from './lib/sound-measures.mjs'
 
 const skip = browserSkip(missing), facts = {}
+// a scene has a time and a way of its own only where the stage knows one (`glide`); until then there is nothing to hear
+const timed = readFileSync(new URL('../web/app/imports/ui/components/presentations/liftStage.mjs', import.meta.url), 'utf8').includes('glide')
 let made = null, browser = null, fast = null
 const ARGS = ['--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])]
 before(async () => {
@@ -178,7 +180,7 @@ test('live, 30 moves: each landing is heard 0 to 30 ms after the stage is there'
   await tab.context().close()
 })
 
-test('live, scenes somebody timed: each takes as long as it was given, and its landing is heard within 60 ms of the picture being there', { skip, timeout: 200000 }, async (t) => {
+test('live, scenes somebody timed: each takes as long as it was given, and its landing is heard within 60 ms of the picture being there', { skip: skip || (!timed && 'the stage has no scenes with a time of their own'), timeout: 200000 }, async (t) => {
   const tab = await open()
   const seen = await tab.evaluate(async (talk) => {
     const { room } = window

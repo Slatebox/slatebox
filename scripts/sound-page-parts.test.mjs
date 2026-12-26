@@ -23,13 +23,13 @@ before(async () => {
   html = controlPage(); browser = await createRequire(import.meta.url)('playwright').chromium.launch({ args: ['--mute-audio'] })
 }, { timeout: 120000 })
 after(() => browser?.close())
-async function open(context, { starts = {}, viewer = false, query = viewer ? '?viewer' : '', before: early = null } = {}) {
+async function open(context, { starts = {}, viewer = false, query = viewer ? '?viewer' : '', before: early = null, there = 'talk' } = {}) {
   const tab = await context.newPage(), errors = []
   tab.on('pageerror', (error) => errors.push(error.message))
   await tab.addInitScript(({ starts: how, piece: made }) => { window.starts = how; window.piece = made; const Real = window.AudioContext; window.contexts = []; window.AudioContext = class extends Real { constructor(...args) { super(...args); window.contexts.push(this) } } }, { starts, piece })
   if (early) await tab.addInitScript(early)
   await tab.route('http://localhost:9/**', (route) => route.fulfill({ contentType: 'text/html', body: html }))
-  await tab.goto(`http://localhost:9/${query}`); await tab.waitForFunction(() => window.talk)
+  await tab.goto(`http://localhost:9/${query}`); await tab.waitForFunction((name) => window[name], there)
   return Object.assign(tab, { errors, state: () => tab.getAttribute('[data-present-sound]', 'data-present-sound'), set: () => tab.evaluate(() => window.calls.filter(([name]) => name === 'presentations.setSound').map(([, input]) => input)) })
 }
 /** How loud what goes to the speakers is, over a quarter of a second: tapped where the page connects to them. */
@@ -225,7 +225,7 @@ test('Play on a published presentation: silent before it, heard from it, also wh
   await tab.mouse.click(5, 5); await tab.evaluate(() => window.listen()); await heard(tab); await tab.waitForTimeout(1500); assert.ok(await tab.evaluate(() => window.level()) > 0.0005, 'heard'); assert.deepEqual(await tab.set(), [])
   await tab.click('[data-present-sound]'); await tab.waitForTimeout(500); assert.ok(await tab.evaluate(() => window.level()) < 0.0002, 'muted'); await tab.close()
   const again = await open(context, { starts: { on: true }, viewer: true }); await again.mouse.click(5, 5); await again.evaluate(() => window.listen()); await again.waitForTimeout(800); assert.equal(await again.state(), 'waits', 'who muted it stays silent'); await context.close()
-  const other = await browser.newContext(), late = await open(other, { starts: { on: true }, viewer: true, query: '?viewer&late=1500' }); assert.equal(await late.locator('[data-present-sound]').count(), 0); await late.mouse.click(5, 5); await late.evaluate(() => window.listen()); await heard(late)
+  const other = await browser.newContext(), late = await open(other, { starts: { on: true }, viewer: true, query: '?viewer&late=1500', there: 'listen' }); assert.equal(await late.locator('[data-present-sound]').count(), 0); await late.mouse.click(5, 5); await late.evaluate(() => window.listen()); await heard(late)
   assert.deepEqual([...tab.errors, ...again.errors, ...late.errors], []); await other.close()
 })
 test('a browser that gives no sound: it is said once, and the talk is as it always was', { skip, timeout: 60000 }, async () => {

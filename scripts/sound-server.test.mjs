@@ -422,10 +422,12 @@ test('a published talk is heard by whoever plays it, from its page only', async 
 test('describe finds it by what people call it, first, and only where sound is on', async () => {
   const { buildClientManifest, describeClient } = await import('../web/app/server/actions/client-render.mjs')
   const [on, off] = [true, false].map((sound) => buildClientManifest(createAppRegistry({ deps: {}, solids: true, sound }))), found = (manifest, q) => describeClient(manifest, { q }).methods.map(({ name }) => name)
-  for (const q of ['add music', 'background music', 'soundtrack', 'mute', 'turn the sound off', 'make the music louder', 'volume', 'sound effects', 'transition sounds', 'audio', 'sounds between slides', 'background song']) {
+  for (const q of ['add music', 'background music', 'soundtrack', 'mute', 'turn the sound off', 'make the music louder', 'volume', 'sound effects', 'transition sounds', 'presentation audio', 'sounds between slides', 'background song']) {
     assert.deepEqual(found(on, q).slice(0, 2).sort(), ['presentations.getSound', 'presentations.setSound'], q)
     assert.ok(!found(off, q).some((name) => /sound/i.test(name)), q)
   }
+  // audio alone is a call's too (huddle.link): one of the first three then
+  assert.deepEqual(found(on, 'audio').slice(0, 3).sort(), ['huddle.link', 'presentations.getSound', 'presentations.setSound'])
   assert.doesNotMatch(JSON.stringify(off), /getSound|setSound|soundPart|presentation_sound/)
 })
 test('the key is read in one file, under its own name, and never written to the page', () => {

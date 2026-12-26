@@ -34,13 +34,13 @@ export default function SoundSheet({ talk, onClose = null }) {
     <Box data-sound-sheet sx={{ display: 'grid', gap: 2, justifyItems: 'stretch', textAlign: 'left' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Box component="label" sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, cursor: 'pointer' }}>
-        <Box>
-          <Typography variant="body1" component="span" sx={{ fontWeight: 600, display: 'block' }}>Music &amp; sounds</Typography>
-          <Typography variant="caption" component="span" sx={{ opacity: 0.78, display: 'block' }}>{sound.on ? 'Kept with this slate. Everyone else starts muted.' : 'Off. Pick music or sounds to turn it on.'}</Typography>
+          <Box>
+            <Typography variant="body1" component="span" sx={{ fontWeight: 600, display: 'block' }}>Music &amp; sounds</Typography>
+            <Typography variant="caption" component="span" sx={{ opacity: 0.78, display: 'block' }}>{sound.on ? 'Kept with this slate. Everyone else starts muted.' : 'Off. Pick music or sounds to turn it on.'}</Typography>
+          </Box>
+          <Toggle data-sound-on label="Music & sounds" checked={sound.on} still={still} onChange={(on) => void talk.change({ on })} />
         </Box>
-        <Toggle data-sound-on label="Music & sounds" checked={sound.on} still={still} onChange={(on) => void talk.change({ on })} />
-       </Box>
-       {onClose && <IconButton aria-label="Close" onClick={onClose} sx={{ color: 'inherit', width: 40, height: 40, mr: -0.75, '&:hover': { bgcolor: 'rgba(127,127,127,.24)' } }}><CloseIcon fontSize="small" /></IconButton>}
+        {onClose && <IconButton aria-label="Close" onClick={onClose} sx={{ color: 'inherit', width: 40, height: 40, '&:hover': { bgcolor: 'rgba(127,127,127,.24)' } }}><CloseIcon fontSize="small" /></IconButton>}
       </Box>
       <Box role="group" aria-labelledby="talk-music-title" sx={{ display: 'grid', gap: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
