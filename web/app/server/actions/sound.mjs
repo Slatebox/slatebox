@@ -120,7 +120,8 @@ export const presentationsSetSound = defineAction({
   toolset: 'presenting',
   kind: 'write',
   scope: 'slates:write',
-  principals: ['person', 'agent'],
+  // a guest on their own slate chooses among our own pieces, all of them; what was made is refused to them in core.mjs
+  principals: ['person', 'guest', 'agent'],
   // a piece of music costs something: a call that is sent again with its key is answered with the first result
   idempotency: 'optional',
   openWorld: true,

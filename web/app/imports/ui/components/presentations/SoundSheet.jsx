@@ -42,6 +42,7 @@ export default function SoundSheet({ talk, onClose = null }) {
         </Box>
         {onClose && <IconButton aria-label="Close" onClick={onClose} sx={{ color: 'inherit', width: 40, height: 40, '&:hover': { bgcolor: 'rgba(127,127,127,.24)' } }}><CloseIcon fontSize="small" /></IconButton>}
       </Box>
+      {say && <Typography role="status" variant="body2" component="p" sx={{ m: 0, lineHeight: 1.4 }}>{say}</Typography>}
       <Box role="group" aria-labelledby="talk-music-title" sx={{ display: 'grid', gap: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
           <Box sx={{ minWidth: 0 }}>
@@ -120,7 +121,6 @@ export default function SoundSheet({ talk, onClose = null }) {
           ) : sound.why && <Typography variant="caption" component="p" data-music-why sx={{ m: 0, opacity: 0.78, lineHeight: 1.4 }}>{sound.why}</Typography>}
         </Box>
       )}
-      {say && <Typography role="status" variant="body2" component="p" sx={{ m: 0, lineHeight: 1.4 }}>{say}</Typography>}
       <MadeBefore talk={talk} />
     </Box>
   )

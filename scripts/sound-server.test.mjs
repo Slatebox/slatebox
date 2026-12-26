@@ -352,7 +352,7 @@ test('without a key: sound still works, our own score plays, and one honest line
 test('the actions: there only where sound is on; who may call them; an agent gets no sound data', async () => {
   const ids = (options) => createAppRegistry({ deps: {}, ...options }).list().map(({ id }) => id).filter((id) => id.endsWith('ound') || id.endsWith('soundPart'))
   assert.deepEqual(ids({ sound: false }), []); assert.deepEqual(ids({ sound: true }).sort(), soundActions.map(({ id }) => id).sort())
-  assert.deepEqual(presentationsGetSound.principals, ['person', 'guest', 'agent', 'visitor']); assert.deepEqual(presentationsSoundPart.principals, ['person']); assert.deepEqual(presentationsSetSound.principals, ['person', 'agent']); assert.ok(presentationsGetSound.principals.includes('guest'))
+  assert.deepEqual(presentationsGetSound.principals, ['person', 'guest', 'agent', 'visitor']); assert.deepEqual(presentationsSoundPart.principals, ['person']); assert.deepEqual(presentationsSetSound.principals, ['person', 'guest', 'agent']); assert.ok(presentationsGetSound.principals.includes('guest'))
   assert.equal(presentationsSetSound.kind, 'write'); assert.equal(presentationsSetSound.scope, 'slates:write')
   const asked = [], slateSound = { read: async () => ({ track: { id: 't' } }), set: async (slate, by, how) => { asked.push(['set', by, how]); return { track: { id: 't' } } }, make: async (slate, by, how) => { asked.push(['make', by, how]); return { track: { id: 't' } } } }
   const ctx = { deps: { slateSound, resolveSlateForUser: async () => ({ slate: SLATE, canRead: true, canEdit: true }) }, resource: SLATE }
