@@ -42,6 +42,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **An icon you pick looks on the slate as it does in the list.** Icons already on a slate, and any border you chose,
+  stay as they are.
+- **An agent can take back a change to an icon's shape.** Its undo was refused, and an icon it had deleted could not be
+  brought back. The icon returns with its own outline and size.
+- **An embedded slate shows only the slate.** An embed drew a small map that marked the wrong part and a zoom control
+  that did nothing. Both are gone from embeds.
 - **A published design keeps its page.** What runs past the edge of a flyer, card or post is cut there for the people who open the link
   too, and its words break where yours do. The page's name and size are not shown while you present. Publish a design again to give an
   older one its page.
@@ -95,13 +101,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **The app's first visit downloads less.** Parts that only some pages use now come with those pages.
 
-#### Fixed
-
-- **An icon you pick looks on the slate as it does in the list.** Icons already on a slate, and any border you chose,
-  stay as they are.
-- **An agent can take back a change to an icon's shape.** Its undo was refused, and an icon it had deleted could not be
-  brought back. The icon returns with its own outline and size.
-
 #### Security
 
 - Security fixes: update as soon as you can.
@@ -127,8 +126,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **The 3D button answers on every step.** While presenting, pressing 3D on the last step did nothing once other
   steps were in 3D. Now the step on screen rises, the first and the last too, and another press settles it.
-- **An embedded slate shows only the slate.** An embed drew a small map that marked the wrong part and a zoom control
-  that did nothing. Both are gone from embeds.
 
 ### Fixed
 
