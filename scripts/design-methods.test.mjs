@@ -55,7 +55,8 @@ beforeEach(async () => {
   await db.users.insertOne({ _id: 'ana', isAnonymous: false, profile: { firstName: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
   await db.slates.insertOne({ _id: 'd1', shareId: 'share1', userId: 'ana', orgId: null, nodes: [], options: { name: 'Mine', startTalk: SETTLED }, revision: 0 })
 })
-const follow = async (id) => { let seen = 0, last, canvas; for (let i = 0; i < 400; i += 1) { last = await call('canvasConversation.designProgress', 'share1', id, seen); if (last.canvas) { seen = last.n; canvas = last.canvas } if (last.state !== 'running') return { ...last, canvas }; await new Promise((r) => { setTimeout(r, 25) }) } throw new Error('it never ended') }
+// (measured: 4 to 6 s alone, 11.9 s on slow cores beside other suites, where 400 looks were too few)
+const follow = async (id) => { let seen = 0, last, canvas; for (let i = 0; i < 1200; i += 1) { last = await call('canvasConversation.designProgress', 'share1', id, seen); if (last.canvas) { seen = last.n; canvas = last.canvas } if (last.state !== 'running') return { ...last, canvas }; await new Promise((r) => { setTimeout(r, 25) }) } throw new Error('it never ended') }
 
 test('off (as it is by default), a design is drafted the way it was', async () => {
   await assert.rejects(call('canvasConversation.preview', 'share1', REQUESTS.bakery))
