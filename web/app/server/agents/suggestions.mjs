@@ -850,6 +850,9 @@ export function createSuggestionStore({
     const lineTurn = ({ id, kind }) => (changed.has(id) ? 1 : kind === 'link' ? 0 : kind === 'unlink' ? 2 : 3)
     const rest = items.filter(({ kind }) => kind !== 'remove').reverse().sort((a, b) => lineTurn(a) - lineTurn(b) || (a.kind === 'add' ? pageLast(a) : 0) - (b.kind === 'add' ? pageLast(b) : 0))
     const joined = ({ association, parentId }) => [association.parentId ?? parentId, association.childId].sort().join(' ')
+    // Which two notes each line joins, as this undo goes on: where one line is, another the same way is not drawn.
+    const way = (line) => `${line.parentId} ${line.childId}`
+    const joins = new Map([...lines].map(([id, line]) => [id, way(line)]))
     const linesBack = new Map()
     const there = new Set(notes.keys())
     for (const item of [...removed, ...rest]) {
@@ -860,8 +863,13 @@ export function createSuggestionStore({
         if (item === line.was) continue
         const current = lines.get(item.association.id)
         const back = current ? lineStepOps(line.now.association, line.was.association, current) : []
-        if (back.length) steps.push({ item: line.was, ops: back }, { item, ops: [] })
-        else for (const half of [line.now, line.was]) left.push({ itemId: half.id, reason: current ? 'Someone changed the line since.' : 'The line is no longer on the slate.' })
+        // (it can't go back to a note that is gone: the line stays as it is, and the rest of the answer is undone)
+        const endGone = back.some(({ changes }) => [changes.fromNote, changes.toNote].some((id) => id && !there.has(id)))
+        if (back.length && !endGone) {
+          steps.push({ item: line.was, ops: back }, { item, ops: [] })
+          for (const { changes } of back) joins.set(current.id, way({ parentId: changes.fromNote ?? current.parentId, childId: changes.toNote ?? current.childId }))
+        }
+        else for (const half of [line.now, line.was]) left.push({ itemId: half.id, reason: endGone ? 'The note the line went to before is no longer on the slate.' : current ? 'Someone changed the line since.' : 'The line is no longer on the slate.' })
         continue
       }
       // (a line that can't come back now: neither does the one that took its place go)
@@ -903,6 +911,8 @@ export function createSuggestionStore({
       else if (item.kind === 'link' && keepChanged && !same(readConnector(lines.get(item.association.id)), readConnector(item.association))) why = 'Someone changed the line since.'
       if (item.kind === 'unlink' && (lines.has(item.association.id) || !notes.has(item.association.parentId ?? item.parentId) || !notes.has(item.association.childId)))
         why = 'The line or a note at its end changed since.'
+      else if (item.kind === 'unlink' && [...joins.values()].includes(way({ ...item.association, parentId: item.association.parentId ?? item.parentId })))
+        why = 'Another line joins these two notes now.'
       if (why || !ops.length) {
         left.push({ itemId: item.id, reason: why || 'Nothing to undo.' })
         continue
@@ -916,6 +926,8 @@ export function createSuggestionStore({
         for (const op of whole) { linesBack.delete(op.ids[0]); lines.set(op.ids[0], op) }
         ops = [...own, ...whole]
       }
+      if (item.kind === 'link') joins.delete(item.association.id)
+      if (item.kind === 'unlink') joins.set(item.association.id, way({ ...item.association, parentId: item.association.parentId ?? item.parentId }))
       steps.push({ item, ops })
     }
     // The real size it brought goes back too, as far as nobody changed it since.

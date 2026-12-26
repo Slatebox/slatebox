@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography, keepMsOf, SUGGESTION_LIMITS, shownTo, visibleTo, withOwnGhosts } from "../web/app/server/agents/suggestions.mjs";
-import { pendingOf, planKeep } from "../web/app/imports/api/common/suggestion-keep.mjs";
+import { lineOps, pendingOf, planKeep } from "../web/app/imports/api/common/suggestion-keep.mjs";
 import { drawingsLeft, TOO_MUCH } from "../web/app/server/common/plain-stored.mjs";
 import { applyToCanvas } from "../web/app/server/actions/slate-operations.mjs";
 import { safeIconUrl } from "../web/app/server/presence/agentPresence.mjs";
@@ -31,8 +31,9 @@ function world(options = {}, store = {}) {
   let n = 0;
   const flags = { editDirectly: false };
   const editors = new Set();
+  const rows = store.collection ?? memoryCollection();
   w.deps.suggestions = createSuggestionStore({
-    collection: memoryCollection(),
+    collection: rows,
     controls: memoryCollection(),
     identify: w.presence.identify,
     applyPlan: async () => { throw new Error("keep and undo pass their own save"); },
@@ -47,7 +48,7 @@ function world(options = {}, store = {}) {
     const own = slate.userId === userId;
     return { slate, canRead: own || editors.has(userId) || slate.options.isPublic === true, canEdit: own || editors.has(userId) };
   };
-  return Object.assign(w, { flags, editors });
+  return Object.assign(w, { flags, editors, rows });
 }
 
 const add = (text, extra = {}) => ({ kind: "add_nodes", count: 1, shape: "rectangle", text, ...extra });
@@ -1566,4 +1567,64 @@ test("an Undo of a line's new dash, label or arrow keeps its pinned ends and all
     const drawn = { lineDash: "solid", labelPosition: 0.5, labelFontSize: 13, showParentArrow: false, lineOpacity: 1 };
     assert.deepEqual([body.left, line()], [[], { ...was, ...Object.fromEntries(Object.keys(changes).map((key) => [key, drawn[key]])) }], JSON.stringify({ locked, changes }));
   }
+});
+
+test("an Undo of a moved line whose old end is gone since: the line stays as it is, and the rest of the answer is undone", async (t) => {
+  const { w, agent } = await withLines(t, 2);
+  await byHand(w, [{ kind: "disconnect_nodes", connectionIds: ["l1"] }]);
+  const words = () => w.slate("demo").nodes.find((node) => node.options.id === "second").options.text;
+  const was = words();
+  const { suggestion } = (await edit(w, agent, [{ kind: "update_connections", connectionIds: ["l0"], changes: { toNote: "n-l1" } }, { kind: "update_nodes", target: { ids: ["second"] }, changes: { text: "Sharper" } }])).body;
+  await decide(w, person(), { decision: "keep", actionId: suggestion.actionId });
+  assert.deepEqual([joinedHere(w), words()], [["l0 second > n-l1"], "Sharper"]);
+  await byHand(w, [{ kind: "delete_nodes", target: { ids: ["welcome"] } }]);
+  const { body } = await decide(w, person(), { decision: "undo", actionId: suggestion.actionId });
+  assert.deepEqual([joinedHere(w), words(), [...new Set(body.left.map((item) => item.reason))]], [["l0 second > n-l1"], was, ["The note the line went to before is no longer on the slate."]]);
+});
+
+test("a person's change to a line before Keep is what Undo goes back to, and a line drawn again under its id leaves their words", async (t) => {
+  const { w, agent, recolor } = await withLines(t);
+  const first = (await edit(w, agent, [recolor(["l0"])])).body.suggestion;
+  await byHand(w, [recolor(["l0"], "#15803d")]);
+  await decide(w, person(), { decision: "keep", actionId: first.actionId });
+  assert.deepEqual(linesHere(w), [["l0", "#b3261e", "1 issue"]]);
+  await decide(w, person(), { decision: "undo", actionId: first.actionId });
+  assert.deepEqual(linesHere(w), [["l0", "#15803d", "1 issue"]]);
+  // taken off and drawn again by the agent, without its color: a person's words since stay
+  const again = (await edit(w, agent, [{ kind: "disconnect_nodes", connectionIds: ["l0"] }, { kind: "connect_nodes", from: { ids: ["second"] }, to: { ids: ["welcome"] }, ids: ["l0"], style: { label: "1 issue", lineWidth: 6 } }])).body.suggestion;
+  await byHand(w, [{ kind: "update_connections", connectionIds: ["l0"], changes: { label: "Ada's words" } }]);
+  await decide(w, person(), { decision: "keep", actionId: again.actionId });
+  assert.deepEqual(linesHere(w).map(([id, , label]) => [id, label]), [["l0", "Ada's words"]]);
+});
+
+test("a changed line whose new end somebody deleted, with another item of the answer kept first: the line stays", async (t) => {
+  const { w, agent } = await withLines(t, 2);
+  await byHand(w, [{ kind: "disconnect_nodes", connectionIds: ["l1"] }]);
+  const { suggestion } = (await edit(w, agent, [{ kind: "update_connections", connectionIds: ["l0"], changes: { toNote: "n-l1" } }, { kind: "update_nodes", target: { ids: ["second"] }, changes: { text: "Sharper" } }])).body;
+  await byHand(w, [{ kind: "delete_nodes", target: { ids: ["n-l1"] } }]);
+  await decide(w, person(), { decision: "keep", actionId: suggestion.actionId, itemIds: [suggestion.items.find((item) => item.kind === "update").id] });
+  assert.equal(await waitingHere(w), 0, "nothing of the change is left waiting");
+  assert.deepEqual(joinedHere(w), ["l0 second > welcome"]);
+});
+
+test("an Undo says so where a removed line can't come back, since another joins its two notes now", async (t) => {
+  const { w, agent } = await withLines(t, 2);
+  const { suggestion } = (await edit(w, agent, [{ kind: "disconnect_nodes", connectionIds: ["l1"] }, { kind: "update_connections", connectionIds: ["l0"], changes: { toNote: "n-l1" } }])).body;
+  await decide(w, person(), { decision: "keep", actionId: suggestion.actionId });
+  await byHand(w, [{ kind: "delete_nodes", target: { ids: ["welcome"] } }]); // the moved line can't go back, so it stays in the way
+  const { body } = await decide(w, person(), { decision: "undo", actionId: suggestion.actionId });
+  assert.deepEqual([body.undone, joinedHere(w)], [[], ["l0 second > n-l1"]]);
+  assert.ok(body.left.some((item) => item.reason === "Another line joins these two notes now."));
+});
+
+test("a line that an earlier version's Keep took away comes back with Undo", async (t) => {
+  const { w, agent, recolor } = await withLines(t);
+  const { suggestion } = (await edit(w, agent, [recolor(["l0"])])).body;
+  // as that Keep stored it: the line as it was taken away and kept, the one as it becomes refused
+  const was = suggestion.items.find((item) => item.kind === "unlink").association;
+  await w.rows.updateOne({ _id: suggestion.actionId }, { $set: { items: (await w.rows.findOne({ _id: suggestion.actionId })).items.map((item) => (item.kind === "link" ? { ...item, state: "refused", reason: "The line is already on the slate." } : { ...item, state: "kept", undo: lineOps(was) })) } });
+  await byHand(w, [{ kind: "disconnect_nodes", connectionIds: ["l0"] }]);
+  assert.deepEqual(linesHere(w), []);
+  await decide(w, person(), { decision: "undo", actionId: suggestion.actionId });
+  assert.deepEqual(linesHere(w), [["l0", "#64748b", "1 issue"]]);
 });
