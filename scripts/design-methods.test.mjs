@@ -122,7 +122,8 @@ test('a design kept is a design paid for, also when the client never asked to se
     assert.equal(now.canvas, undefined)
     assert.equal((await as('canvasConversation.keep', 'share1', id, 1)).revisions.length, 1)
     await until(() => db.designRuns.findOne({ _id: id }), ({ endedAt }) => endedAt)
-    await until(async () => day(), (now) => now.allowance_agent === i)
+    // The run is written down as ended before its meter closes: what it did not spend goes back a moment later.
+    await until(async () => day(), (now) => now.allowance_agent === i && !now.agentHeldMicros)
     assert.equal(await designsOn(), i)
   }
   assert.deepEqual([Object.keys(events()), day().agentHeldMicros || 0], [['allowance'], 0])
