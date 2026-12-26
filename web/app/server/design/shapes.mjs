@@ -2,7 +2,7 @@
 // these takes its place at once, so there are still three to choose from: its own page color and type, a drawing of ours, and
 // the words in the room the drawing leaves (`zone`, the page's margins in hundredths). Each is written the way the model
 // writes one, with colors by name, and goes through the same reading and measuring. Pure.
-import { along, seeded, smooth, taper } from '../../imports/api/common/library-designs/kit.mjs'
+import { along, seeded, smooth, taper } from '../../imports/api/common/design/lines.mjs'
 import { contrast, distance, readable, shade } from './color.mjs'
 import { safeOf } from './idea.mjs'
 import { PAIRS } from './pairs.mjs'
