@@ -269,7 +269,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       return Boolean(user?.profile?.recipesPaused || user?.accountHold || user?.isDisabled === true)
     },
     isMember: async (userId, orgId) => (await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId === orgId,
-    isTeamAdmin: async (userId) => Boolean(await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id])),
+    isTeamAdmin: async (userId, orgId) => Boolean(await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id], undefined, { inTeam: orgId })),
     setOwnerPaused: (userId, paused) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'profile.recipesPaused': Boolean(paused) } }),
     setOrgRecipesOff: (orgId, off) => Organizations.updateAsync({ _id: orgId }, { $set: { recipesOff: Boolean(off) } }),
   }

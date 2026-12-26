@@ -246,7 +246,7 @@ export async function keepTeamOpen(sub, orgId, { name = 'is in', right = null, w
     want,
     async ask() {
       const person = await readOne(Meteor.users, { _id: userId }, { orgId: 1 })
-      return person?.orgId === orgId && (!right || Boolean(await right(userId)))
+      return person?.orgId === orgId && (!right || Boolean(await right(userId, orgId)))
     },
   })
 }

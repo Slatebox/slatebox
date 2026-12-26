@@ -47,7 +47,7 @@ export const projectsCore = createProjectsCore({
   hooks: projectsHost.hooks,
   withTransaction: (action) =>
     MongoInternals.defaultRemoteCollectionDriver().mongo.client.withSession((session) => session.withTransaction(() => action(session))),
-  hasClaim: (userId, claim) => AuthManager.userHasClaim(userId, [CLAIMS[claim]]),
+  hasClaim: (userId, claim, orgId) => AuthManager.userHasClaim(userId, [CLAIMS[claim]], undefined, { inTeam: orgId }),
   newId: () => Random.id(),
   // a link's key: 24 characters a person cannot guess (/p/<key>)
   generateKey: () => Random.id(24),

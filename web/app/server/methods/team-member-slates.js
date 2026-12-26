@@ -51,7 +51,7 @@ async function removalTeam(callerId, memberId, shownTeamId) {
   if (!callerId) throw new Meteor.Error('unavailable', 'Choose a member of your team.')
   const self = await teamPerson(callerId)
   if (shownTeamId && self?.orgId !== shownTeamId) throw new Meteor.Error('remove-denied', 'You switched to another team. Close this and open the team page again.')
-  const caller = self && { ...self, canRemove: await AuthManager.userHasClaim(callerId, [CONSTANTS.claims.canRemoveUsers._id]) }
+  const caller = self && { ...self, canRemove: await AuthManager.userHasClaim(callerId, [CONSTANTS.claims.canRemoveUsers._id], undefined, { inTeam: self.orgId ?? null }) }
   // the member as this team sees them, whichever team is their current one
   const member = self?.orgId ? await teamPerson(memberId, self.orgId) : null
   const refusal = removalRefusal(caller, member)
@@ -114,7 +114,7 @@ Meteor.methods({
     check(memberId, String)
     check(teamId, Match.Maybe(String))
     const orgId = this.userId && (await teamPerson(this.userId))?.orgId
-    if (!orgId || (teamId && teamId !== orgId) || !await AuthManager.userHasClaim(this.userId, [CONSTANTS.claims.canRemoveUsers._id])) throw new Meteor.Error('remove-denied', 'You do not have permission to remove people.')
+    if (!orgId || (teamId && teamId !== orgId) || !await AuthManager.userHasClaim(this.userId, [CONSTANTS.claims.canRemoveUsers._id], undefined, { inTeam: orgId })) throw new Meteor.Error('remove-denied', 'You do not have permission to remove people.')
     return { inTeam: Boolean(await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: { _id: 1 } })) }
   },
   // shown: what the person confirming was told (SHOWN); without it nothing is compared.

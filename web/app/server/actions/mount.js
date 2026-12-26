@@ -349,7 +349,7 @@ export const deps = {
         projectIds = role ? await projectAccess.folderIds(projectId, { nested: true }) : []
       }
       if (scope === 'team' && orgId) {
-        isAdmin = await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id])
+        isAdmin = await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id], undefined, { inTeam: orgId })
         // a school student's slates only for present staff on their roster (roster/staff-reach.mjs)
         adminExclusion = isAdmin ? await staffReach.teamListExclusion(userId, orgId) : null
         if (!isAdmin || adminExclusion) {

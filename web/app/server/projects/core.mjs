@@ -28,7 +28,7 @@
 // Untouched means: its name as made, no description, no slate anywhere in it, no folder a person made,
 // nobody else given access, no course steps, and nothing the holds hooks keep. Anything else keeps it.
 //   withTransaction   (fn(session)) => Promise
-//   hasClaim          (userId, claimId) => Promise<boolean>   team claims (admin, canAddSlates)
+//   hasClaim          (userId, claimId, orgId) => Promise<boolean>   team claims (admin, canAddSlates), while they are in that team
 //   newId, generateKey (24 characters), generateShareId, now, appOrigin, teamName(orgId)
 import { createHash } from 'node:crypto'
 import { problem } from '../actions/errors.mjs'
@@ -925,7 +925,7 @@ export function createProjectsCore({
       if (input.orgId !== undefined) {
         if (typeof input.orgId !== 'string' || input.orgId !== who.user.orgId)
           throw forbidden('You can share a project only with your own team.')
-        if (!(await hasClaim(who.user._id, 'admin')) && !(await hasClaim(who.user._id, 'canAddSlates')))
+        if (!(await hasClaim(who.user._id, 'admin', input.orgId)) && !(await hasClaim(who.user._id, 'canAddSlates', input.orgId)))
           throw forbidden('Only a team admin, or a member who may create team slates, can share with the whole team.')
         details.mode = 'team'
         const id = accessIds.team(input.orgId, drive._id)

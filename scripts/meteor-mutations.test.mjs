@@ -16,6 +16,14 @@ const app = join(root, 'web/app')
 
 // [test file, server file under web/app, the guard, what it becomes]
 const MUTATIONS = [
+  // imports/api/common/AuthManager.js userHasClaim: a right counts in the team it is asked for
+  ['claim-in-its-team', 'imports/api/common/AuthManager.js', ' || (inTeam !== undefined && user.orgId !== inTeam)', ''],
+  ['claim-in-its-team', 'server/methods/users.js', '[CONSTANTS.claims.canEditUsers._id], undefined, { inTeam: actor.orgId }', '[CONSTANTS.claims.canEditUsers._id]'],
+  ['claim-in-its-team', 'server/methods/team-member-slates.js', ', undefined, { inTeam: self.orgId ?? null }', ''],
+  ['claim-in-its-team', 'server/join-requests/meteor.js', ', undefined, { inTeam: orgId }', ''],
+  ['claim-in-its-team', 'server/common/slate-access.js', ', undefined, { inTeam: orgId }', ''],
+  ['claim-in-its-team', 'server/projects/access-meteor.js', ', undefined, { inTeam: orgId }', ''],
+  ['claim-in-its-team', 'server/actions/mount.js', ', undefined, { inTeam: orgId }', ''],
   // slateAccess.js
   ['meteor-slate-access', 'server/methods/slateAccess.js', 'if (user && await linkOwnerFor(opts.id, user._id)) {', 'if (user) {'],
   ['meteor-slate-access', 'server/methods/slateAccess.js', "if (typeof opts?.id !== 'string')", 'if (false)'],

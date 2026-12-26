@@ -20,7 +20,7 @@ export const projectAccess = createProjectAccess({
   projects: Projects.rawCollection(),
   projectAccess: ProjectAccess.rawCollection(),
   users: Meteor.users.rawCollection(),
-  isTeamAdmin: (userId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]),
+  isTeamAdmin: (userId, orgId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id], undefined, { inTeam: orgId }),
   // a Living architecture slate of a public repository opens read-only for anyone with its link
   publicView: (board, drive) => recipeHooks.publicView(board, drive),
   // a school class someone off its roster still holds: no role in it (roster/departed.mjs)

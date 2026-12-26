@@ -16,7 +16,7 @@ import { slateAdminOf } from '../roster/staff-reach-meteor'
 
 // A slate in a project (projectId) gives the project's people its role on top of its own sharing.
 const slateFields = { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, sharingRevision: 1, projectId: 1 }
-const isTeamAdmin = (userId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id])
+const isTeamAdmin = (userId, orgId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id], undefined, { inTeam: orgId })
 // a team admin's right on a slate, the one way every door works it out (roster/staff-reach.mjs)
 export const slateAdmin = (user, slate) => slateAdminOf(user, slate, isTeamAdmin)
 

@@ -658,7 +658,7 @@ test('what a team sees of its people follows membership: seats, member lists, re
   assert.match(orgUsers, /\{ \$and: \[inTeam\(user\.orgId\), \{ _id: \{ \$ne: user\._id \} \}\] \}/)
   assert.doesNotMatch(orgUsers, /\b(orgId|isOrgOwner|teams): 1/, 'never which team is a teammate\'s current one, nor their other teams')
   const people = pubs.slice(pubs.indexOf('Meteor.publish(TEAM_PEOPLE'), pubs.indexOf('CONSTANTS.publications.orgUsersForGuest'))
-  assert.match(pubs, /const seesTeamPeople = \(userId\) => AuthManager\.userHasClaim\(userId, \[CONSTANTS\.claims\.canViewUsers\._id\]\)/)
+  assert.match(pubs, /const seesTeamPeople = \(userId, orgId\) => AuthManager\.userHasClaim\(userId, \[CONSTANTS\.claims\.canViewUsers\._id\], undefined, \{ inTeam: orgId \}\)/)
   assert.match(orgUsers, /if \(user\?\.orgId && await seesTeamPeople\(user\._id\)\) \{/, 'orgUsers: only for whoever sees the team')
   const refused = people.indexOf('if (!(await seesTeamPeople(user._id))) {\n    await keepTeamPeople(this, user.orgId, false)\n    return this.ready()\n  }')
   assert.ok(refused > 0 && refused < people.indexOf('Meteor.users.find('), 'teamPeople: only for whoever sees the team')

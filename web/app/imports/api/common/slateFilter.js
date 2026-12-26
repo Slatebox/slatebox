@@ -20,7 +20,7 @@ async function slateFilter(opts) {
       if (opts.type === 'team' && orgId) {
         const isAdmin = await AuthManager.userHasClaim(userId, [
           CONSTANTS.claims.admin._id,
-        ])
+        ], undefined, { inTeam: orgId })
         const grants = await SlateAccess.find({
           userId,
           type: 'private',

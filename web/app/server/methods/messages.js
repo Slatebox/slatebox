@@ -48,7 +48,7 @@ async function mentionsOf(author, slate, named) {
   if (!kept.length) return { told, missed: [] }
   // offered: the list of a team they may see, or as one of the slate's own people, by name (slate-people.mjs)
   const lists = []
-  if (seesTeamList(author, author.orgId) && await AuthManager.userHasClaim(author._id, [CONSTANTS.claims.canViewUsers._id])) lists.push(author.orgId)
+  if (seesTeamList(author, author.orgId) && await AuthManager.userHasClaim(author._id, [CONSTANTS.claims.canViewUsers._id], undefined, { inTeam: author.orgId ?? null })) lists.push(author.orgId)
   if (slate.orgId !== author.orgId && seesTeamList(author, slate.orgId)) lists.push(slate.orgId)
   const offered = new Set((await Promise.all(lists.map((orgId) => membersOf(orgId, kept)))).flat())
   const here = await among(kept.filter((id) => !offered.has(id)), [])

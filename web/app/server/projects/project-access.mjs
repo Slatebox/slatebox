@@ -4,7 +4,7 @@
 //   projects       the 'projects' collection (drives and folders)
 //   projectAccess  the 'projectAccess' collection (a drive's grants)
 //   users          Meteor.users (orgId)
-//   isTeamAdmin(userId) -> boolean   the team admin claim (AuthManager)
+//   isTeamAdmin(userId, orgId) -> boolean   the team admin claim, while they are in that team (AuthManager)
 //   publicView(board, drive) -> object|null   whether a slate opens read-only for anyone with its link
 //                     (Living architecture of a public repository: recipes-hooks.mjs); optional
 //   heldDrives(userId) -> Set|null   the school class projects this person still holds though their roster no longer
@@ -76,7 +76,7 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     if (user?._id && (reads ? reads.held : await heldDrives(user._id))?.has(drive._id)) return null
     const { orgIds, orgId, narrow } = reads?.member ?? await memberOf(user)
     const grants = reads ? reads.grants.get(drive._id) ?? [] : await projectAccess.find({ projectId: drive._id }, { projection: GRANT_FIELDS }).toArray()
-    let teamAdmin = !token && !narrow && Boolean(user?._id && drive.orgId && orgId === drive.orgId && await (reads?.isTeamAdmin ?? isTeamAdmin)(user._id))
+    let teamAdmin = !token && !narrow && Boolean(user?._id && drive.orgId && orgId === drive.orgId && await (reads?.isTeamAdmin ?? isTeamAdmin)(user._id, orgId))
     // a school class's project: its owner's and a team admin's rights count only for its present real teacher; a school
     // student's own: a team admin's only for present staff on their roster (roster/staff-reach.mjs)
     let rule = drive
@@ -155,7 +155,7 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
       const grants = new Map(ids.map((id) => [id, []]))
       for (const row of rows) grants.get(row.projectId)?.push(row)
       let admin = null
-      const reads = { held, member, grants, isTeamAdmin: (userId) => { admin ??= isTeamAdmin(userId); return admin } }
+      const reads = { held, member, grants, isTeamAdmin: (userId, orgId) => { admin ??= isTeamAdmin(userId, orgId); return admin } }
       return new Map(await Promise.all(projectIds.map(async (id) => [id, await roleIn(drives.get(id), user, { ...options, reads })])))
     },
     // The projects a list of this project's slates covers for this person (the slates.open project
@@ -232,7 +232,7 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
         role: { $ne: 'none' },
       }, { projection: { projectId: 1 } }).toArray()
       for (const grant of grants) ids.add(grant.projectId)
-      if (orgId && await isTeamAdmin(user._id)) {
+      if (orgId && await isTeamAdmin(user._id, orgId)) {
         // outside a class it is the owner that decides (driveRight): once for each, however many projects they have
         const byOwner = new Map()
         const reaches = (drive) => {

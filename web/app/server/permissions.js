@@ -166,7 +166,7 @@ Organizations.allow({
   async update(userId, doc, fieldNames) {
     if (!signedIn(userId) || !onlyFields(fieldNames, ['name'])) return false
     const user = await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } })
-    return Boolean(user?.orgId === doc._id && await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]))
+    return Boolean(user?.orgId === doc._id && await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id], undefined, { inTeam: doc._id }))
   },
 })
 

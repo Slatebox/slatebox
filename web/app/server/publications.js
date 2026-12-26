@@ -52,7 +52,7 @@ import { checkCopies } from './learn/check-copy-meteor.js'
 // each one's current one (server/teams).
 const inTeam = (orgId) => ({ $or: [{ orgId }, { 'teams.orgId': orgId }] })
 // Who may see a team's people (canViewUsers), and the watch that ends such a list with that right or the team.
-const seesTeamPeople = (userId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.canViewUsers._id])
+const seesTeamPeople = (userId, orgId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.canViewUsers._id], undefined, { inTeam: orgId })
 // A refusal is watched too (want false): it ends once the right is there, and the page asks again (a role changed as taken
 // away and given back would otherwise leave the list empty until a reload).
 const keepTeamPeople = (sub, orgId, want = true) => keepTeamOpen(sub, orgId, { name: 'sees its people', right: seesTeamPeople, want })
@@ -385,7 +385,7 @@ Meteor.publish(CONSTANTS.publications.organizations, async function () {
 
 Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
   const user = await askingPerson(this.userId)
-  if (user?.orgId && await seesTeamPeople(user._id)) {
+  if (user?.orgId && await seesTeamPeople(user._id, user.orgId)) {
     await keepTeamPeople(this, user.orgId)
     // Teammates' names only, never the rest of their profile (the first-slate answer is a fact in
     // their About you, which only they see). The person's own row is already theirs in full (the
@@ -419,7 +419,7 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
 Meteor.publish(TEAM_PEOPLE, async function teamPeople() {
   const user = await askingPerson(this.userId)
   if (!user?.orgId) return this.ready()
-  if (!(await seesTeamPeople(user._id))) {
+  if (!(await seesTeamPeople(user._id, user.orgId))) {
     await keepTeamPeople(this, user.orgId, false)
     return this.ready()
   }

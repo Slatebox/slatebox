@@ -337,7 +337,7 @@ method[CONSTANTS.methods.users.get] = async function getUsers(opts) {
   // another account's: the caller's own address (a guest who just saved it) is not "taken"
   if (opts.email) return Meteor.users.find({ 'emails.0.address': opts.email, ...(this.userId && { _id: { $ne: this.userId } }) }).countAsync()
   const actor = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } })
-  if (!actor?.orgId || !await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canRemoveUsers._id, CONSTANTS.claims.canViewUsers._id])) return null
+  if (!actor?.orgId || !await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canRemoveUsers._id, CONSTANTS.claims.canViewUsers._id], undefined, { inTeam: actor.orgId })) return null
   // a member of the caller's team, whichever team is their current one; only their slates in this team
   const member = await Meteor.users.findOneAsync(withMembers(actor.orgId, { _id: opts._id }), { fields: { profile: 1, emails: 1 } })
   if (!member) return null
@@ -432,7 +432,7 @@ method[CONSTANTS.methods.users.update] = async function updateUser(opts) {
   const actor = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } })
   if (!actor) return 'You do not have permission to update this user'
   const self = opts.userId === actor._id
-  if (!self && !(actor.orgId && await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canEditUsers._id]))) {
+  if (!self && !(actor.orgId && await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canEditUsers._id], undefined, { inTeam: actor.orgId }))) {
     return 'You do not have permission to update this user'
   }
   const user = await Meteor.users.findOneAsync(self ? { _id: actor._id } : withMembers(actor.orgId, { _id: opts.userId }))
@@ -647,8 +647,9 @@ const CLAIM_WORDS = { admin: 'an admin', canViewUsers: 'sees the team', canEditU
 method[CONSTANTS.methods.users.changeRoles] = async function changeRoles(opts) {
   check(opts, Match.ObjectIncluding({ users: [Match.ObjectIncluding({ userId: String, claimIds: [String], action: Match.OneOf('add', 'delete') })] }))
   const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } })
-  if (!user?.orgId || !await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.canEditUsers._id])) return false
-  const caller = await teamPerson(user._id)
+  if (!user?.orgId || !await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.canEditUsers._id], undefined, { inTeam: user.orgId })) return false
+  const caller = await teamPerson(user._id, user.orgId)
+  if (!caller) return false
   for (const u of opts.users) {
     if (u.claimIds.includes(CONSTANTS.claims.uberMensch._id)) throw new Meteor.Error('roles-denied', 'That role cannot be given.')
     // the member as this team sees them, whichever team is their current one (server/teams)

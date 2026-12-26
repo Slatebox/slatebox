@@ -36,7 +36,7 @@ async function isManager(userId, orgId) {
   const user = await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } })
   if (!user || user.orgId !== orgId) return false
   // the owner or an admin now (managesTeam), or a member who may add people (the claim gate counts who left a roster)
-  return (await managesTeam(userId, orgId)) || AuthManager.userHasClaim(userId, MANAGER_CLAIMS)
+  return (await managesTeam(userId, orgId)) || AuthManager.userHasClaim(userId, MANAGER_CLAIMS, undefined, { inTeam: orgId })
 }
 
 async function managersOf(orgId) {
