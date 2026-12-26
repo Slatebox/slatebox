@@ -35,7 +35,9 @@ const plain = (value) => (Array.isArray(value) ? value.map(plain) : value && typ
 
 async function withApp(main) {
   const keys = { publicKey: randomBytes(16).toString('hex'), secretKey: randomBytes(32).toString('hex') }
-  const port = await freePort(), url = `http://127.0.0.1:${port}`, dir = mkdtempSync(join(tmpdir(), 'slatebox-live-'))
+  // a passkey belongs to a name, never to a bare IP address: SLATEBOX_LIVE_HOST=localhost for the tests that use one
+  const host = process.env.SLATEBOX_LIVE_HOST === 'localhost' ? 'localhost' : '127.0.0.1'
+  const port = await freePort(), url = `http://${host}:${port}`, dir = mkdtempSync(join(tmpdir(), 'slatebox-live-'))
   const settings = plain(JSON.parse(readFileSync(join(root, 'web/app/settings.example.json'), 'utf8')))
   // The older live-room credential is on, so its test runs too. No relay runs here: the tests only read what is handed out.
   Object.assign(settings, { slateboxAPI: keys, relay: { ...settings.relay, legacy: true }, public: { ...settings.public, baseUrl: url, wsUrl: 'ws://127.0.0.1:1' } })
@@ -50,10 +52,11 @@ async function withApp(main) {
   }
   writeFileSync(join(dir, 'keys.json'), JSON.stringify(keys), { mode: 0o600 })
   const database = await openReplicaSet('SLATEBOX_LIVE_MONGO_PORT')
+  const mongoUrl = `mongodb://${database.client.options.hosts[0]}/slatebox_live_${randomBytes(4).toString('hex')}?replicaSet=rs0`
   let app, log = ''
   try {
     app = spawn(process.execPath, [main], { cwd: resolve(main, '..'), stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: String(port), BIND_IP: '127.0.0.1', ROOT_URL: url,
-      MONGO_URL: `mongodb://${database.client.options.hosts[0]}/slatebox_live_${randomBytes(4).toString('hex')}?replicaSet=rs0`, METEOR_SETTINGS: JSON.stringify(settings) } })
+      MONGO_URL: mongoUrl, METEOR_SETTINGS: JSON.stringify(settings) } })
     for (const stream of [app.stdout, app.stderr]) stream.on('data', (part) => { log = (log + part).slice(-8000) })
     let gone = false
     ended(app).then(() => { gone = true })
@@ -62,7 +65,7 @@ async function withApp(main) {
       if (gone || Date.now() > until) throw new Error(`NOT RUN: the app ${gone ? 'stopped' : 'did not answer'}.\n${log}`)
       await new Promise((next) => setTimeout(next, 500))
     }
-    const code = await runTests({ SLATEBOX_APP_URL: url, SLATEBOX_HOOK_KEYS: join(dir, 'keys.json') })
+    const code = await runTests({ SLATEBOX_APP_URL: url, SLATEBOX_LIVE_MONGO_URL: mongoUrl, ...(issuer && { SLATEBOX_LIVE_ISSUER: issuer }), SLATEBOX_HOOK_KEYS: join(dir, 'keys.json') })
     if (code) console.error(`== the app's last lines\n${log}`)
     return code
   } finally {
