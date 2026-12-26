@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
+import { deviceSlates } from '../../api/client/offlineDevice'
 import { signOutHere } from '../../api/client/signOut'
+import { forgetWordsHere } from '../../api/common/clear-browser-storage.mjs'
+import { forgetDrafts } from '../components/comment-drafts.mjs'
 import { useNavigate, useParams } from '../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -12,7 +15,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Radio from '@mui/material/Radio'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { STILL_HERE, createHandOn, launchedHere } from './hand-on.mjs'
+import { STILL_HERE, createAskNobody, createHandOn, launchedHere, takeBefore } from './hand-on.mjs'
 
 // The pages an LMS launch opens (server/lti): /lti/done trades the launch's one-time ticket for a
 // session, /lti/pick/:launchId is the content picker (LTI Deep Linking) and /lti/class/:classId a
@@ -27,6 +30,21 @@ const settled = () => new Promise((resolve) => {
 })
 // someone else may go on at this computer: whoever is signed in goes as with a class card (hand-on.mjs)
 const handOn = createHandOn({ here: () => Meteor.userId(), settled, signOutHere })
+const SAVE_LIMIT_MS = 4000
+const saveFirst = (id) => {
+  let timer
+  const save = async () => {
+    if (Meteor.status().connected && (await deviceSlates.waitingFor(id)).length) await (await import('../../api/client/offlineCanvas')).sendAllKept()
+  }
+  return Promise.race([save().catch(() => {}), new Promise((resolve) => { timer = setTimeout(resolve, SAVE_LIMIT_MS) })]).finally(() => clearTimeout(timer))
+}
+const askNobody = createAskNobody({ here: () => Meteor.userId(), saveFirst, signOutHere, storage: () => window.localStorage })
+/** Somebody new goes on: the words of whoever was here before the question go, and those with no name. */
+const forgetBefore = () => {
+  const store = (name) => { try { return window[name] } catch { return null } }
+  forgetWordsHere({ local: store('localStorage'), session: store('sessionStorage'), userId: takeBefore(() => window.localStorage), everyone: true })
+  forgetDrafts()
+}
 const page = { component: 'main', sx: { p: 3, maxWidth: 760, mx: 'auto' } }
 
 /** /lti/done#ticket=…&v=…&next=… : finish the launch the server checked. */
@@ -71,8 +89,15 @@ export function LtiRejoin() {
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     // the browser's own session first: whose it is decides what is asked
-    const begin = () => { askAgain().then(setData, (error) => setProblem(failure(error, 'Open it again from your LMS.'))) }
     let gone = false
+    const begin = async () => {
+      try {
+        const found = await askAgain()
+        // (whose name it is nobody knows yet: the question is nobody's page)
+        if (found.named) await askNobody()
+        if (!gone) setData(found)
+      } catch (error) { if (!gone) setProblem(failure(error, 'Open it again from your LMS.')) }
+    }
     settled().then(() => { if (!gone) begin() })
     return () => { gone = true }
   }, [])
@@ -82,6 +107,7 @@ export function LtiRejoin() {
     try {
       const out = await askAgain({ answer: choice })
       if (out.gone) { setData(out); return }
+      if (data.named) forgetBefore()
       Accounts.callLoginMethod({
         methodArguments: [{ ltiTicket: out.ticket, ltiVerifier: out.verifier }],
         userCallback: (error) => (error ? setProblem(failure(error, 'The launch expired. Open Slatebox again from your LMS.')) : navigate(samePath(out.next), { replace: true })),
@@ -92,6 +118,7 @@ export function LtiRejoin() {
   const signIn = () => handOn().then((goesOn) => { if (goesOn) navigate('/login?to=school') })
   const startNew = () => handOn().then((goesOn) => { if (goesOn) answer('new') })
   const choice = { minHeight: 48, flex: 1 }
+  if (!data && !problem) return <Box {...page} data-lti-rejoin="loading"><Typography role="status">Opening Slatebox…</Typography></Box>
   if (data?.named) {
     return (
       <Box {...page} data-lti-rejoin="named">

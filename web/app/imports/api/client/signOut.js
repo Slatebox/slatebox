@@ -127,14 +127,14 @@ export function logoutQuietly(callback) {
  * except changes that wait to be saved, which stay for that same person (endSession). `forget`: someone else goes on at
  * this computer (a class's sign-in card): those go too, saved first or asked about as with Sign out; answers false when they
  * stay. Only theirs: what waits here for others is not this person's to clear. `asked`: the page asked mayLeave itself
- * just before (one question, not two). */
-export const signOutHere = async ({ forget = false, asked = false } = {}) => {
+ * just before (one question, not two). `keep`: comments not posted yet stay in this tab too, for that person (lti.jsx). */
+export const signOutHere = async ({ forget = false, asked = false, keep = false } = {}) => {
   if (forget && !asked && !await mayLeave()) return false
   if (forget) forgetGuestsHere(storage(), deviceUserId())
   staying = true
   const id = deviceUserId()
   if (forget) leavesHere(id)
-  forgetDrafts()
+  if (!keep) forgetDrafts()
   if (forget) await within(LOOK_LIMIT_MS, () => deviceSlates.forgetPerson(id))
   forgetHeard(() => window.sessionStorage)
   // someone else goes on here: their words go too; a page that only signs this account out keeps them for that person

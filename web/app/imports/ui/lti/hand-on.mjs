@@ -22,3 +22,28 @@ export const createHandOn = ({ here, settled, signOutHere }) => async (launched 
   await settled()
   return mayGoOn() || (await signOutHere({ forget: true })) === true
 }
+
+/** Who was signed in here as the question whether somebody is new came (localStorage): their id, until it is answered. */
+const BEFORE_KEY = 'slatebox:lti-before'
+
+/**
+ * Before a launch asks whether its person is new here: anybody may read that page, so nobody is signed in on it. It is the end
+ * of a session, not a Sign out: what they wrote stays in this browser for them alone (they may be that very person, whose name
+ * changed). saveFirst(id): what waits to be saved is saved, if that works in a few seconds.
+ */
+export const createAskNobody = ({ here, saveFirst, signOutHere, storage }) => async () => {
+  const id = here()
+  if (!id) return
+  await saveFirst(id)
+  try { storage().setItem(BEFORE_KEY, id) } catch { /* storage is blocked */ }
+  await signOutHere({ keep: true })
+}
+
+/** Somebody new goes on here: who was here before the question, or null. Asked once. */
+export function takeBefore(storage) {
+  try {
+    const id = storage().getItem(BEFORE_KEY)
+    storage().removeItem(BEFORE_KEY)
+    return id
+  } catch { return null }
+}

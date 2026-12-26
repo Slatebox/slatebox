@@ -32,6 +32,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox:left:', 'local', 'person', false, ['expiry']),
   e('slatebox:forget-device', 'local', 'device', false, ['taken']),
   e('slatebox:ask-gone', 'local', 'person', false, ['gone']),
+  // who was signed in as a launch asked whether its person is new here (ui/lti/hand-on.mjs): their id, until somebody says so
+  e('slatebox:lti-before', 'local', 'person', false, ['taken']),
   e('slatebox.workshopLogin', 'local', 'person', false, ['taken']),
   e('slatebox.signedInBefore', 'local', 'device', false, ['never']),
   // the student signed in here, their first name, and whether a page asks if it is still them (still-you.mjs)
