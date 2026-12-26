@@ -1148,6 +1148,22 @@ test("a rerun of the backfill is a no-op once everything is stamped, and a run c
   assert.deepEqual(out.skipped, ["file-keys-001"]);
 });
 
+test("the backfill reads a few documents at a time and gives back what they took before the next (a first start on 1 GB)", async () => {
+  const { createFileKeyReferences, BACKFILL_READ, READ_BATCH } = await import("../web/app/server/common/file-keys.mjs");
+  assert.ok(BACKFILL_READ >= 1 && BACKFILL_READ <= 10 && READ_BATCH > BACKFILL_READ, "a library version can be 1 MB");
+  const w = await referencesWorld({ slates: [{ _id: "s1" }, { _id: "s2" }] });
+  const order = [], options = [];
+  const slates = { collectionName: "slates", find: (filter, how) => { options.push(how); return w.colls.slates.find(filter, how); } };
+  const refs = createFileKeyReferences({
+    collections: async () => ["slates"], collection: () => slates, ready: async () => true,
+    room: async () => { order.push("room"); await new Promise((resolve) => setImmediate(resolve)); order.push("given"); },
+    stamp: (coll, filter, update) => { order.push(filter._id); return w.stamp(w.colls.slates, filter, update); },
+  });
+  assert.deepEqual(await refs.backfill(), { stamped: 2, unchanged: 0, failed: [] });
+  assert.deepEqual(order, ["room", "given", "s1", "room", "given", "s2"]);
+  assert.deepEqual(options, [{ batchSize: BACKFILL_READ }]);
+});
+
 test("the backfill paces itself: a pause after every batch and a progress line, through common/paced.mjs", async () => {
   const docs = Array.from({ length: 1250 }, (_, n) => ({ _id: `s${n}`, nodes: [textNote("a", "x")] }));
   const w = await referencesWorld({ slates: docs });

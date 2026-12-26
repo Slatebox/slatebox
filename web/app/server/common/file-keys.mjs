@@ -18,6 +18,7 @@
 // own Collection methods, which Meteor's collections and every rawCollection() use).
 import { uploadKeysIn } from './upload-removal.mjs'
 import { createPace } from './paced.mjs'
+import { smallSteps } from './memory-room.mjs'
 
 export const FILE_KEYS = 'fileKeys'
 export const FILE_KEYS_001 = 'migration:file-keys-001'
@@ -28,6 +29,8 @@ export const READ_BATCH = 200
 export const BACKFILL_BATCH = 500
 export const BACKFILL_PAUSE_MS = 50
 export const BACKFILL_LOG_EVERY = 10000
+/** It reads so many at a time: a library version can be 1 MB, and a first start stamps all it has just written, on servers of 1 GB. */
+export const BACKFILL_READ = 5
 
 // Collections that never hold what a person sees (a slate, a snapshot, a library item, a suggestion, a team's
 // logo...), so the reference check does not read them and their writes are left alone. Every other collection is
@@ -153,10 +156,11 @@ export function installFileKeysWrites(proto, { references = isReference } = {}) 
  *   collection   name → a driver collection (find)
  *   stamp        (collection, filter, update) → the stamp write (installFileKeysWrites' stamp)
  *   ready        async () → whether the backfill has finished
+ *   room         async () → asked before each document of the backfill: gives back what the ones before took
  *   ensureIndex  optional async (name) → make the fileKeys index on a collection read for the first time
  * → { isUsed(keys) → Set, backfill() → { stamped, unchanged, failed } }
  */
-export function createFileKeyReferences({ collections, collection, stamp, ready, ensureIndex = null, log = () => {}, pace = null }) {
+export function createFileKeyReferences({ collections, collection, stamp, ready, ensureIndex = null, log = () => {}, pace = null, room = smallSteps() }) {
   const indexed = new Set()
   async function indexedCollection(name) {
     if (ensureIndex && !indexed.has(name)) {
@@ -218,10 +222,11 @@ export function createFileKeyReferences({ collections, collection, stamp, ready,
       const where = { collection: name, of: `${at + 1}/${names.length}` }
       try {
         const coll = await indexedCollection(name)
-        const cursor = coll.find({ fileKeys: null }, { batchSize: READ_BATCH })
+        const cursor = coll.find({ fileKeys: null }, { batchSize: BACKFILL_READ })
         let read = 0
         try {
           for await (const doc of cursor) {
+            await room()
             if ((await stampOne(coll, doc, keysOfDocument(doc)))) report.stamped += 1
             else report.unchanged += 1
             read += 1
