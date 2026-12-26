@@ -13,6 +13,11 @@ release's highlights.
 
 ## [Unreleased]
 
+### Highlights
+
+- `slatebox status` names the backup an upgrade made as the last backup too. Where it finds none, it says in which folder it
+  looked, as `slatebox backup --to` can write anywhere.
+
 ## [0.9.25] - 2026-12-27
 
 ### Highlights

@@ -1058,21 +1058,26 @@ export async function statusDocker(ctx, record) {
     const inspected = await host.docker(['inspect', '--format', '{{json .State}}', record.name])
     const state = inspected.code === 0 ? JSON.parse(inspected.stdout) : null
     const version = state?.Running ? await host.docker(['exec', record.name, SLATEBOX, 'version']) : null
-    let lastBackup = null
+    // Newest first, by the time they were written: the one an upgrade makes first (pre-upgrade-<from>-<to>.gz) is a complete
+    // backup too, and its name carries no time.
+    const dir = backupsDir(host, record)
+    let files = []
     if (host.kind === 'ssh') {
-      const list = `ls -1t ${shq(backupsDir(host, record))} 2>/dev/null | grep '^slatebox-.*\\.gz$' | head -1`
-      lastBackup = (await host.remote(`${host.sudo}sh -c ${shq(list)}`)).stdout.trim() || null
-    } else {
-      const dir = backupsDir(host, record)
-      // File names carry the UTC time they were taken, so the newest sorts last.
-      lastBackup = existsSync(dir) ? readdirSync(dir).filter(file => /^slatebox-\d{8}-\d{6}\.gz$/.test(file)).sort().pop() || null : null
+      files = (await host.remote(`${host.sudo}sh -c ${shq(`ls -1t ${shq(dir)} 2>/dev/null`)}`)).stdout.split('\n')
+    } else if (existsSync(dir)) {
+      const written = file => { try { return statSync(join(dir, file)).mtimeMs } catch { return 0 } }
+      files = readdirSync(dir).map(file => ({ file, at: written(file) })).sort((a, b) => b.at - a.at).map(({ file }) => file)
     }
+    const lastBackup = files.find(file => /^(slatebox-\d{8}-\d{6}|pre-upgrade-.+)\.gz$/.test(file)) || null
+    // The schedule is judged by its own files alone (their names carry the UTC time, so the newest sorts last): an upgrade's
+    // backup does not hide that the schedule has stopped.
+    const lastScheduled = files.filter(file => /^slatebox-\d{8}-\d{6}\.gz$/.test(file)).sort().pop() || null
     const tunnel = (record.address?.team || record.address?.tunnel) && state?.Running ? await tunnelState(host, record.name) : null
     const setup = state?.Running ? await setupState(args => host.docker(['exec', record.name, SLATEBOX, ...args])) : null
     const ssoSessions = state?.Running && record.sso.enabled ? await ssoSessionState(args => host.docker(['exec', record.name, SLATEBOX, ...args])) : null
     if (ssoSessions?.warning) ctx.out.warn(ssoSessions.warning)
-    const age = backupLate(record, lastBackup)
-    if (age?.late) ctx.out.warn(`The last backup is ${age.ageHours} hours old, older than the schedule "${record.backups.schedule}" allows. See ${join(host.dir, 'backup.log')}${host.kind === 'ssh' ? ` on ${host.where}` : ''}.`)
+    const age = backupLate(record, lastScheduled)
+    if (age?.late) ctx.out.warn(`The last backup${lastBackup === lastScheduled ? '' : ' on the schedule'} is ${age.ageHours} hours old, older than the schedule "${record.backups.schedule}" allows. See ${join(host.dir, 'backup.log')}${host.kind === 'ssh' ? ` on ${host.where}` : ''}.`)
     return {
       name: record.name, target: record.target, where: host.where, address: record.address.url,
       running: Boolean(state?.Running), health: state?.Health?.Status || (state ? state.Status : 'missing'),
@@ -1080,7 +1085,7 @@ export async function statusDocker(ctx, record) {
       docker: record.dockerRuntime ? [record.dockerRuntime.docker, record.dockerRuntime.provider && `(${record.dockerRuntime.provider})`].filter(Boolean).join(' ') || null : null,
       ai: record.ai.mode === 'none' ? 'off' : record.ai.providers.map(provider => provider.id).join(', '),
       sso: record.sso.enabled ? (record.sso.only ? 'on (only)' : 'on') : 'off',
-      lastBackup, backupLate: age ? age.late : null,
+      lastBackup, backupsIn: dir, backupLate: age ? age.late : null,
       ...(record.address?.team || record.address?.tunnel ? { tunnel } : {}),
       setup: setup ? (setup.setUp ? 'done' : 'waiting for the first admin') : null,
       ...(ssoSessions ? { ssoSessions } : {}),

@@ -2,7 +2,7 @@
 // more) per finding, numbered as in the review. Kubernetes findings are in
 // targets.test.mjs next to the fake kubectl.
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -101,6 +101,28 @@ test('2: status warns when the last scheduled backup is older than the schedule 
   assert.equal(done.lastBackup, 'slatebox-20200101-030000.gz')
   assert.equal(done.backupLate, true)
   assert.match(status.stderr, /last backup is .*old/i)
+})
+
+test('status counts the backup an upgrade made, and says where it looked when there is none', async () => {
+  const { docker, home } = setup()
+  assert.equal((await cli(['install', '--image', IMAGE, '--ai', 'none', '--port', '17438', '--yes'], { run: docker.run, home })).code, 0)
+  const backups = join(home, 'installs', 'slatebox', 'backups')
+  const status = async () => (await cli(['status', '--json'], { run: docker.run, home }))
+  // A backup written elsewhere (backup --to) can't be known here, so it never says that there is none at all.
+  assert.ok((await cli(['status'], { run: docker.run, home })).stdout.includes(`none in ${backups}`))
+  mkdirSync(backups, { recursive: true })
+  const wrote = (file, at) => { writeFileSync(join(backups, file), 'x'); utimesSync(join(backups, file), new Date(at), new Date(at)) }
+  wrote('pre-upgrade-b75c55997830-0a7369afeb4b.gz', Date.now())
+  wrote('slatebox-20991231-000000.gz.part', Date.now() + 1000) // a backup still being written is none yet
+  assert.equal((await status()).events.at(-1).lastBackup, 'pre-upgrade-b75c55997830-0a7369afeb4b.gz')
+  // The newest of both kinds is named, and a schedule that stopped is still said beside a newer upgrade's backup.
+  wrote('slatebox-20200101-030000.gz', Date.UTC(2020, 0, 1, 3))
+  const both = await status()
+  assert.equal(both.events.at(-1).lastBackup, 'pre-upgrade-b75c55997830-0a7369afeb4b.gz')
+  assert.equal(both.events.at(-1).backupLate, true)
+  assert.match(both.stderr, /last backup on the schedule is .*old/i)
+  wrote('slatebox-20991231-000000.gz', Date.now() + 2000)
+  assert.equal((await status()).events.at(-1).lastBackup, 'slatebox-20991231-000000.gz')
 })
 
 // ------------------------------------------------------------------ 3
