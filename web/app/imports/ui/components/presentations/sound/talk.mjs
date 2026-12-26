@@ -115,7 +115,7 @@ export function createTalkSound({ part, up = false, win = globalThis.window, Con
         const { kind } = move
         if (kind === 'lift' || kind === 'move') up = true; else if (kind === 'settle' || (kind === 'cut' && move.up === false)) up = false; else if (kind === 'still') up = Boolean(move.up)
         if (!player) return
-        if (kind === 'flight' && now() - moved > FADED * 1000) player.begin(now() + 250)
+        if ((kind === 'flight' || kind === 'slide') && now() - moved > FADED * 1000) player.begin(now() + 250)
         moved = now(); ended = false
         player.onMove(move)
       },
@@ -131,6 +131,8 @@ export function createTalkSound({ part, up = false, win = globalThis.window, Con
     /** Which step is shown: at the last one the music comes to its own end, unless somebody goes on. */
     step(index, count) {
       win.clearTimeout(closing)
+      // with less motion no move is told: the music that has faded comes back with the step itself
+      if (player && index >= 0 && now() - moved > FADED * 1000) { player.begin(now() + 60); moved = now(); ended = false }
       if (count > 1 && index === count - 1) closing = win.setTimeout(() => { player?.finish(now() + 400); moved = -Infinity; ended = true }, CLOSES * 1000)
     },
     /** One set of the bank, played once: also while nothing else sounds. → a promise of the seconds it takes */

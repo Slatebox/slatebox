@@ -32,6 +32,8 @@ async function open(context, { starts = {}, viewer = false, query = viewer ? '?v
   await tab.goto(`http://localhost:9/${query}`); await tab.waitForFunction(() => window.talk)
   return Object.assign(tab, { errors, state: () => tab.getAttribute('[data-present-sound]', 'data-present-sound'), set: () => tab.evaluate(() => window.calls.filter(([name]) => name === 'presentations.setSound').map(([, input]) => input)) })
 }
+/** How loud what goes to the speakers is, over a quarter of a second: tapped where the page connects to them. */
+const TAP = `(() => { const real = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && !this.context.tap) { const tap = this.context.tap = this.context.createAnalyser(); tap.fftSize = 8192; real.call(this, tap); window.level = () => { const v = new Float32Array(8192); tap.getFloatTimeDomainData(v); return Math.sqrt(v.reduce((sum, one) => sum + one * one, 0) / v.length) } } return real.call(this, to, ...rest) } })()`
 const heard = (tab) => tab.waitForSelector('[data-present-sound=on]', { timeout: 20000 })
 
 test('off until somebody who may edit turns it on; then the slate keeps it, and this browser remembers', { skip, timeout: 90000 }, async () => {
@@ -94,7 +96,7 @@ test('while a piece is made the speaker mutes, everything else goes on, and a mu
   await tab.getByText('Making your music. It takes about a minute; you can go on.').waitFor()
   if (SHOTS) await tab.screenshot({ path: join(SHOTS, 'making.png') })
   assert.equal(await tab.evaluate(() => getComputedStyle(document.querySelector('[data-music-wish]')).webkitTextFillColor), 'rgba(255, 255, 255, 0.5)', 'the words that are being made can be read')
-  assert.equal(await tab.isDisabled('[data-present-sound]'), false, 'the speaker can be pressed'); assert.equal(await tab.isDisabled('button[aria-label="Quieter music"]'), false); assert.equal(await tab.isDisabled('[aria-label="Sound"]'), false)
+  assert.equal(await tab.isDisabled('[data-present-sound]'), false, 'the speaker can be pressed'); assert.equal(await tab.isDisabled('button[aria-label="Quieter music"]'), false); assert.equal(await tab.isDisabled('[data-sound-on] input'), false)
   await tab.evaluate(() => document.querySelector('[data-present-sound]').click()); assert.equal(await loud(), false, 'silent at once')
   await tab.getByText('Your music is ready. Turn the sound on to hear it.').waitFor({ timeout: 20000 })
   await tab.waitForTimeout(500); assert.equal(await loud(), false, 'and silent still'); assert.equal(await tab.state(), 'waits')
@@ -148,7 +150,7 @@ test('the slate\'s sound turned off while a piece is made: it does not come on b
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 } }), tab = await open(context, { starts: { on: true } })
   await tab.click('[data-present-sound]'); await heard(tab); await tab.evaluate(() => { window.slow = 2000 })
   await tab.click('[data-present-music]'); await tab.fill('[data-music-wish]', 'warm'); await tab.keyboard.press('Enter'); await tab.getByText(/Making your music/).waitFor()
-  await tab.click('[aria-label="Sound"]'); await tab.waitForSelector('[data-present-sound=off]')
+  await tab.click('[data-sound-on] input'); await tab.waitForSelector('[data-present-sound=off]')
   await tab.getByText(/Your music is ready/).waitFor({ timeout: 20000 }); assert.equal(await tab.state(), 'off')
   assert.deepEqual(tab.errors, []); await context.close()
 })
@@ -156,7 +158,7 @@ test('somebody who comes while another person\'s piece is made can use everythin
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 } }), tab = await open(context, { starts: { on: true, making: true } })
   await tab.click('[data-present-sound]'); await heard(tab)
   await tab.click('[data-present-music]'); await tab.waitForSelector('[data-sound-sheet]')
-  assert.equal(await tab.isDisabled('[aria-label="Sound"]'), false); assert.equal(await tab.isDisabled('[data-music-wish]'), true)
+  assert.equal(await tab.isDisabled('[data-sound-on] input'), false); assert.equal(await tab.isDisabled('[data-music-wish]'), true)
   await tab.evaluate(() => { window.sound = { ...window.sound, making: false, music: 'made', made: { id: 't1', name: 'Warm lo-fi', wish: 'warm' }, track: window.piece.track } })
   await tab.getByRole('button', { name: 'Warm lo-fi', pressed: true }).waitFor({ timeout: 20000 })
   await tab.waitForFunction(() => window.calls.some(([name]) => name === 'presentations.soundPart'))
@@ -195,6 +197,37 @@ test('where music can\'t be described: no field, an honest line, and everything 
   await tab.locator('[role=dialog] [data-sound-set=wood] label').click(); await tab.waitForFunction(() => window.calls.some(([, input]) => input.effects?.set === 'wood'))
   assert.deepEqual(tab.errors, []); await context.close()
 })
+test('Music & sounds: found by its name in the bar, on a phone too, with the speaker beside it once the slate has sound', { skip, timeout: 90000 }, async () => {
+  for (const [width, says] of [[1440, 'Music & sounds'], [390, 'Music'], [360, ''], [768, '']]) {
+    const context = await browser.newContext({ viewport: { width, height: 860 } }), tab = await open(context), button = tab.getByRole('button', { name: 'Music & sounds' })
+    assert.equal(await button.isVisible(), true); assert.equal((await button.innerText()).trim(), says, String(width)); const box = await button.boundingBox(); assert.ok(box.x >= 0 && box.x + box.width <= width && box.y + box.height <= 860 && box.height >= 32)
+    assert.equal(await tab.isVisible('[data-present-sound]'), width >= 600, 'an author on a phone needs no crossed out speaker')
+    if (SHOTS) await tab.screenshot({ path: join(SHOTS, `bar-off-${width}.png`) })
+    await button.click(); await tab.getByRole('dialog', { name: 'Music & sounds' }).waitFor(); await tab.waitForSelector('[data-music-bank=all]')
+    if (SHOTS) { await tab.waitForTimeout(500); await tab.screenshot({ path: join(SHOTS, `sheet-off-${width}.png`) }) }
+    await tab.locator('[data-music-piece=low-tide] label').click(); await heard(tab); await tab.getByRole('button', { name: 'Close' }).click(); await tab.waitForSelector('[data-sound-sheet]', { state: 'detached' })
+    assert.equal(await tab.isVisible('[data-present-sound]'), true, 'and now it is there, to mute'); if (width < 600) assert.equal((await button.innerText()).trim(), '')
+    if (SHOTS) await tab.screenshot({ path: join(SHOTS, `bar-on-${width}.png`) })
+    assert.deepEqual(tab.errors, []); await context.close()
+  }
+})
+test('sounds between steps: a switch of their own, without music where there never was any, and the same set when they come back', { skip, timeout: 60000 }, async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 } }), tab = await open(context), steps = tab.getByRole('switch', { name: 'Sounds between steps' }).or(tab.getByRole('checkbox', { name: 'Sounds between steps' }))
+  await tab.click('[data-present-music]'); assert.equal(await steps.isChecked(), false)
+  await steps.click(); await tab.waitForFunction(() => window.sound.on); assert.deepEqual((await tab.set()).at(-1), { shareId: 'share1', on: true, music: 'none', effects: { set: 'slatebox', soft: 0, dark: 0, short: 0 } })
+  await tab.locator('[data-sound-set=wood] label').click(); await tab.waitForFunction(() => window.sound.effects.set === 'wood' && !window.talk.busy)
+  await steps.click(); await tab.waitForFunction(() => window.sound.effects.set === 'none' && !window.talk.busy); assert.equal(await tab.locator('[data-sound-set]').count(), 0); assert.equal((await tab.evaluate(() => window.sound.on)), true)
+  await steps.click(); await tab.waitForFunction(() => window.sound.effects.set === 'wood'); assert.deepEqual(tab.errors, []); await context.close()
+})
+test('Play on a published presentation: silent before it, heard from it, also when the slate answers later, and never for somebody who muted it', { skip, timeout: 90000 }, async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } }), tab = await open(context, { starts: { on: true }, viewer: true, before: TAP })
+  await tab.waitForTimeout(800); assert.equal(await tab.evaluate(() => window.contexts.length), 0, 'nothing by itself'); assert.equal(await tab.state(), 'waits'); assert.equal(await tab.isVisible('[data-present-sound]'), true)
+  await tab.mouse.click(5, 5); await tab.evaluate(() => window.listen()); await heard(tab); await tab.waitForTimeout(1500); assert.ok(await tab.evaluate(() => window.level()) > 0.0005, 'heard'); assert.deepEqual(await tab.set(), [])
+  await tab.click('[data-present-sound]'); await tab.waitForTimeout(500); assert.ok(await tab.evaluate(() => window.level()) < 0.0002, 'muted'); await tab.close()
+  const again = await open(context, { starts: { on: true }, viewer: true }); await again.mouse.click(5, 5); await again.evaluate(() => window.listen()); await again.waitForTimeout(800); assert.equal(await again.state(), 'waits', 'who muted it stays silent'); await context.close()
+  const other = await browser.newContext(), late = await open(other, { starts: { on: true }, viewer: true, query: '?viewer&late=1500' }); assert.equal(await late.locator('[data-present-sound]').count(), 0); await late.mouse.click(5, 5); await late.evaluate(() => window.listen()); await heard(late)
+  assert.deepEqual([...tab.errors, ...again.errors, ...late.errors], []); await other.close()
+})
 test('a browser that gives no sound: it is said once, and the talk is as it always was', { skip, timeout: 60000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } }), tab = await open(context, { starts: { on: true }, before: () => { window.AudioContext = class { constructor() { throw new Error('refused') } } } })
   await tab.click('[data-present-sound]'); await tab.waitForFunction(() => /plays without it/.test(window.talk.say))
@@ -210,8 +243,6 @@ const BANK = {
   before: Array.from({ length: 6 }, (_, k) => ({ id: `mine-${k}`, name: k ? `calm piano, ${k}` : 'late night', wish: 'x', tempo: 'Slow', at: '2026-12-20T10:00:00.000Z', by: 'Made with Google Lyria 4', part: `mine-${k}` })),
 }
 const banked = (bank = BANK) => `window.bank = ${JSON.stringify(bank)}`
-/** How loud what goes to the speakers is, over a quarter of a second: tapped where the page connects to them. */
-const TAP = `(() => { const real = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && !this.context.tap) { const tap = this.context.tap = this.context.createAnalyser(); tap.fftSize = 8192; real.call(this, tap); window.level = () => { const v = new Float32Array(8192); tap.getFloatTimeDomainData(v); return Math.sqrt(v.reduce((sum, one) => sum + one * one, 0) / v.length) } } return real.call(this, to, ...rest) } })()`
 const both = `${banked()};${TAP}`
 test('the bank: what fits first, each heard with one press and taken with one, whole, even and calm at every size', { skip, timeout: 180000 }, async () => {
   for (const [width, height] of [[1440, 900], [390, 844], [320, 760]]) {

@@ -52,6 +52,9 @@ import { plainColor } from '../../../api/common/svg-values.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { wholeSteps } from './smallTalk.mjs'
 
+/** How long the camera takes from step to step over the slate's drawing, in ms. */
+const SLIDE_MS = 750
+
 // Whether two SVG viewpoints show the same: the same notes, framed the same, with the same narrative.
 const sameViewpoint = (a, b) => Boolean(a && b) && JSON.stringify([...(a.nodeIds || [])].map(String).sort()) === JSON.stringify([...(b.nodeIds || [])].map(String).sort())
   && ['x', 'y', 'scale', 'rotation'].every((k) => a[k] === b[k]) && (a.narrative || '') === (b.narrative || '')
@@ -108,12 +111,16 @@ const BasePresent = forwardRef(
       sound = null,
       // a control of the viewer's own in the published player's bar, which stays the roomy one (the sound button)
       renderViewerControls = null,
+      // told as Play is pressed, by a click or with Space: the one press a published talk takes for its sound
+      onPlay,
     },
     ref
   ) => {
     const [transform, setTransform] = useState('')
     const [initialTransform, setInitialTransform] = useState('')
     const [isLowPerformance, setIsLowPerformance] = useState(undefined)
+    // how long the way to a step over the slate's drawing takes: the music may bend it a little, so that it lands on a beat
+    const [slideMs, setSlideMs] = useState(SLIDE_MS)
     const [svgHasLoaded, setSVGHasLoaded] = useState(false)
     const [baseUrl, setBaseUrl] = useState(Meteor.settings.public.baseUrl)
     const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
@@ -193,6 +200,8 @@ const BasePresent = forwardRef(
     const narrativeRef = useRef(null)
     // What the camera frames now ({ frame, hasNarrative }), or null for the whole slate.
     const framed = useRef(null)
+    // the same for the cover: the whole slate
+    const covered = useRef(null)
     // The slate's drawing: the SVG in the camera. The presenter's icons are SVGs too, and one may
     // come first in the presenter (measuring notes in an icon's units frames them from 0, 0).
     const slateSvg = () => containerRef.current?.querySelector('.sb-presentation-camera svg')
@@ -211,6 +220,17 @@ const BasePresent = forwardRef(
       return { width: container.width, height: container.height, top, bottom }
     }
     const transformFor = (frame, hasNarrative, worn = false) => cameraTransform(frame, fitFrame(frame, room(hasNarrative), worn ? WORN_OVERVIEW : undefined))
+
+    /** A step over the slate's drawing, told to the slate's sound as it sets out; with less motion there is no way to hear. */
+    function slideHeard(was, next) {
+      if (!sound || !next || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+      const all = curPresentation.orientData, from = was?.frame ?? { centerX: (all?.width || 1) / 2, centerY: (all?.height || 1) / 2, width: all?.width || 1, height: all?.height || 1 }
+      const [a, b] = [[from, was], [next.frame, next]].map(([frame, how]) => fitFrame(frame, room(Boolean(how?.hasNarrative)), how?.worn ? WORN_OVERVIEW : undefined).scale), least = Math.min(a, b), { width, height } = room(false)
+      const [x, y] = [(next.frame.centerX - from.centerX) * least, (next.frame.centerY - from.centerY) * least], size = Math.min(1, Math.hypot(Math.hypot(x, y) / Math.max(1, Math.min(width, height)) / 1.5, Math.log2(b / a) / 2))
+      const ms = sound.timeFor('slide', SLIDE_MS)
+      setSlideMs(ms)
+      sound.onMove({ kind: 'slide', ms, at: performance.now(), size, side: Math.max(-1, Math.min(1, x / Math.max(1, width))), full: true })
+    }
 
     // What is drawn, in the slate's units: every note and every part drawn with one (a lane's
     // column, caption and picture are drawn, not notes of the layout), measured in the SVG. The
@@ -243,6 +263,7 @@ const BasePresent = forwardRef(
         const frame = unionFrame(wholeSlateFrame(curPresentation.presentationData), drawn.box) ||
           { centerX: width / 2, centerY: height / 2, width: Math.max(width, 1), height: Math.max(height, 1), rotation: 0 }
         const initTransform = transformFor(frame, false, drawn.worn)
+        covered.current = { frame, hasNarrative: false, worn: drawn.worn }
         setInitialTransform(initTransform)
         if (framed.current) setTransform(transformFor(framed.current.frame, framed.current.hasNarrative, framed.current.worn))
         else setTransform(initTransform)
@@ -275,6 +296,7 @@ const BasePresent = forwardRef(
     // The cover: the whole slate before the first viewpoint (a live deck: its title card). Restart and Previous on the
     // first step both come back to it.
     const showCover = () => {
+      if (!isLive && framed.current) slideHeard(framed.current, covered.current)
       framed.current = null
       setCurPresentation((prev) => ({
         ...prev,
@@ -370,7 +392,9 @@ const BasePresent = forwardRef(
       const frame = drawn ? unionFrame(notesFrame, drawn.box) : notesFrame
       if (!frame) return false
       const hasNarrative = Boolean(curPresentation.showNarrative && point.narrative)
+      const was = framed.current
       framed.current = { frame, hasNarrative, worn: Boolean(drawn?.worn) }
+      if (targetView !== curPresentation.currentView) slideHeard(was, framed.current)
       const nextTransform = transformFor(frame, hasNarrative, drawn?.worn)
       const svgContainer = slateSvg()
       // An overview shows the whole slate as the start does: nothing is dimmed.
@@ -665,6 +689,7 @@ const BasePresent = forwardRef(
     }, [curPresentation, initialTransform])
 
     const handlePlayPause = () => {
+      if (!curPresentation.isPlaying) onPlay?.()
       if (curPresentation.isPlaying) {
         // Just stop the auto-progression
         setCurPresentation((prev) => ({ ...prev, isPlaying: false }))
@@ -757,7 +782,7 @@ const BasePresent = forwardRef(
     const styles = `
     .sb-presentation-controls :is(button, a):focus-visible { outline: 2px solid var(--sb-bar-ink); outline-offset: 1px; }
     .sb-presentation-camera {
-      transition: transform 0.75s cubic-bezier(0.4, 0, 0.2, 1);
+      transition: transform ${Math.round(slideMs)}ms cubic-bezier(0.4, 0, 0.2, 1);
     }
     @media (prefers-reduced-motion: reduce) {
       .sb-presentation-camera { transition: none; }

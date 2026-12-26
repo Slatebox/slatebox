@@ -33,7 +33,6 @@ const plainStage = (deck) => Boolean(deck.stage && !deck.direction?.steps && !is
  */
 export default function FollowPresentation({ slate, deck, step, workshop, sound = null }) {
   const { hooks, talk, step: soundStep } = useTalkSound({ shareId: sound && slate?.shareId, address: sound, projectKey: pageProjectKey() })
-  const [styledStage, setStyledStage] = useState(false)
   const containerRef = useRef(null)
   const [presentation, setPresentation] = useAtom(currentPresentation)
   const stageJSON = useCleanStage(presentation.slateJSON, slate)
@@ -69,7 +68,6 @@ export default function FollowPresentation({ slate, deck, step, workshop, sound 
         const viewpoints = plainStage(deck) ? said.viewpoints.map((point) => ({ ...point, camera: { ...point.camera, fitFrame: true } })) : said.viewpoints
         try { styled = playableDeck({ deck: deck.deck, viewpoints, slateJSON: copy }) } catch { styled = null }
       }
-      setStyledStage(Boolean(styled && copy))
       setPresentation(previous => ({
         ...previous,
         isAnalyzing: false, isPlaying: false, currentView: -1,
@@ -98,7 +96,7 @@ export default function FollowPresentation({ slate, deck, step, workshop, sound 
   if (failed) return <Typography role="alert" sx={{ p: 3 }}>This slate could not be drawn for the presentation. Leave and follow again.</Typography>
   return <>
     <BasePresent containerRef={containerRef} stageJSON={stageJSON} viewIndex={step} captions={plainStage(deck)} showControls={false} isEditable sound={hooks} />
-    {styledStage && talk?.sound.on && <Box data-follow-sound sx={{ position: 'absolute', left: { xs: 8, sm: 12 }, bottom: { xs: 8, sm: 12 }, zIndex: 12, borderRadius: '50%', bgcolor: 'rgba(0,0,0,.42)', color: '#fff' }}><SoundButton talk={talk} /></Box>}
+    {talk?.sound.on && <Box data-follow-sound sx={{ position: 'absolute', left: { xs: 8, sm: 12 }, bottom: { xs: 8, sm: 12 }, zIndex: 12, borderRadius: '50%', bgcolor: 'rgba(0,0,0,.42)', color: '#fff' }}><SoundButton talk={talk} /></Box>}
     <MadeWithSlatebox surface="follow" show={madeWith} placement="bottom-right" tone="dark" zIndex={11} />
   </>
 }

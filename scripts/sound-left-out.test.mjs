@@ -474,7 +474,7 @@ test('a word nobody knows: the card makes what it shows, not what was typed', as
 })
 test('the refine box never makes a piece: it fills the field with both lists, or asks', () => {
   const box = (text, sound = NOW) => refineSound(text, sound)
-  assert.deepEqual(box('make the music calm, without drums'), { field: 'calm, without drums', say: 'Your words are under Music and sounds. Press Make it there.' })
+  assert.deepEqual(box('make the music calm, without drums'), { field: 'calm, without drums', say: 'Your words are under Music & sounds. Press Make it there.' })
   assert.deepEqual(box('make the music calm with no drums, piano'), { say: 'Do you want piano in the music, or left out? Say "calm, piano, without drums" or "calm, without drums or piano".' })
   assert.deepEqual(box('change the music', { ...NOW, canDescribe: false, why: 'Not for classrooms.' }), { say: 'Not for classrooms.' })
   assert.match(box('change the music').say, /^Say what mood/); assert.equal(box('make the title bigger'), null)

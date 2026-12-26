@@ -1659,6 +1659,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           <CloseIcon />
         </IconButton>
       </Box>
+      {/* (a deck with a style has it in its More menu, which this opens from) */}
+      {talkSound && !curPresentation.deckLook && <Box sx={{ mb: 1.5, pb: 1, borderBottom: 1, borderColor: 'divider' }}><SoundOptions talk={talkSound} color="text.primary" row /></Box>}
       <Typography variant="subtitle2">Audience for version {currentVersion}: {offer.audience}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         Publishing lets anyone with the presentation link or an embed view this version.
@@ -1973,11 +1975,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       <LiftButton state={liftDark ? { ...lifts, on: false, here: false } : liftsNow} busy={lifts.here && !liftDark && !liftStuck && !liftSays.up && !liftSays.failed} disabled={planning} color={barColor} onAsk={handleLiftAsk} />
     </Box>
   )
-  const soundButton = talkSound && (
-    <Box sx={{ display: { xs: authoring ? 'none' : 'contents', sm: 'contents' } }}>
-      <SoundButton talk={talkSound} color={barColor} />
-    </Box>
-  )
+  // the slate's sound: for people who may edit, Music & sounds beside it; for everybody else only the speaker, where the slate has sound
+  const soundButton = talkSound && <SoundButton talk={talkSound} color={barColor} wide={liveDeck ? 'md' : 'lg'} />
   const deckTools = (
     <>
             <Tooltip title="Presentation Settings">
@@ -2202,11 +2201,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             {planStatus}
             {refineButton}
             {styleButton}
+            {soundButton}
             {notesButton}
             {deckTools}
           </>
           )
-        ) : (livePlanning || readyPlan) ? () => <>{planStatus}{liveDeck && soundButton}</> : liveDeck && talkSound?.sound.on ? () => soundButton : undefined}
+        ) : (livePlanning || readyPlan) ? () => <>{planStatus}{soundButton}</> : talkSound?.sound.on ? () => soundButton : undefined}
       />
       {authoring && notesOpen && (
         <SpeakerNotes
@@ -2393,6 +2393,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         slotProps={{ paper: { 'aria-label': 'More presenter options', sx: { bgcolor: 'rgba(18,18,24,.94)', color: '#fff', backdropFilter: 'blur(14px)', borderRadius: '18px', p: 1.5, maxWidth: 'min(560px, calc(100vw - 24px))' } } }}
       >
+        {talkSound && <Box sx={{ mb: 1, pb: 1, borderBottom: '1px solid rgba(255,255,255,.16)' }}><SoundOptions talk={talkSound} color="common.white" row /></Box>}
         {planNotice && (
           <Typography variant="caption" component="p" className="sb-presentation-plan-notice" sx={{ opacity: 0.85, mb: 1, mx: 0.5, lineHeight: 1.35 }}>
             {planNotice}
@@ -2405,11 +2406,6 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         </Box>
         {photosSaid && <Typography variant="caption" component="p" data-photos-not-shown="" sx={{ opacity: 0.85, mt: 1, mx: 0.5, lineHeight: 1.35 }}>{photosSaid}</Typography>}
         {lifting && <LiftOptions state={liftsNow} disabled={planning} onAsk={handleLiftAsk} />}
-        {talkSound && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1, pt: 1, mx: 0.5, borderTop: '1px solid rgba(255,255,255,.16)' }}>
-            <SoundOptions talk={talkSound} color="common.white" words />
-          </Box>
-        )}
       </Popover>
 
       <StyleSheet

@@ -20,6 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **Music & sounds in every presentation.** One button in the presenter's bar, on a phone too, and one line under More. Play a few
+  seconds of a piece, press it, and the presentation has it, free and as often as you like. Steps have soft sounds of their own as
+  the camera moves and lands: turn them on or off, change the volume, or choose no music. A presentation is silent until you turn
+  sound on. Whoever opens a published one hears nothing before they press Play, and can mute it at any time.
+- **Ask for the music.** "Add calm music", "no sound effects", "something warmer" or "use the music from my last presentation" does the
+  same in the chat, and an agent can do it too. Your own server has four pieces and all the sounds from the start.
+
 ## [2.79.2] - 2026-12-26
 
 ### Fixed

@@ -10,6 +10,8 @@ import { browserSkip } from './lib/test-skips.mjs'
 import { missing } from './lib/sound-bank-render.mjs'
 import { pickerPage } from './lib/sound-bank-picker.mjs'
 
+/** None of them is the switch above the list (SoundSheet.jsx), not one of its rows. */
+const SETS = SOUND_SETS.filter(({ id }) => id !== 'none')
 const skip = browserSkip(missing), SHOTS = process.env.SOUND_BANK_SHOTS
 let browser = null, html = ''
 before(async () => { if (skip) return; const { chromium } = createRequire(import.meta.url)('playwright'); html = pickerPage(); browser = await chromium.launch({ args: ['--mute-audio'] }); if (SHOTS) writeFileSync(join(SHOTS, 'picker.html'), html) }, { timeout: 120000 })
@@ -29,13 +31,13 @@ for (const [width, height, columns] of [[320, 760, 1], [390, 844, 1], [768, 900,
     return { sheet: box(sheet), bank: box(bank), wide: document.documentElement.scrollWidth, rows: [...bank.querySelectorAll('[data-sound-set]')].map((row) => ({ id: row.dataset.soundSet, ...box(row), words: box(row.querySelector('span')), about: box(row.querySelectorAll('span')[1]), play: row.querySelector('button') && box(row.querySelector('button')), cut: [...row.querySelectorAll('span')].some((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline') })) }
   })
   assert.ok(said.wide <= width)
-  assert.deepEqual(said.rows.map(({ id }) => id), SOUND_SETS.map(({ id }) => id))
+  assert.deepEqual(said.rows.map(({ id }) => id), SETS.map(({ id }) => id))
   assert.equal(new Set(said.rows.map(({ left }) => Math.round(left))).size, columns)
   const near = (list, by = 1) => Math.max(...list) - Math.min(...list) <= by
   assert.ok(near(said.rows.map(({ h }) => h)) && near(said.rows.map(({ w }) => w)), 'rows of one size')
   assert.ok(near(said.rows.map(({ left, words }) => words.left - left)), 'names on one line')
   const plays = said.rows.filter(({ play }) => play)
-  assert.equal(plays.length, SOUND_SETS.length - 1)
+  assert.equal(plays.length, SETS.length)
   for (const { top, bottom, right, play, id, cut, about } of plays) { assert.ok(Math.abs(play.top - top - (bottom - play.bottom)) <= 1, `${id}: the button is in the middle`); assert.ok(Math.abs(right - play.right - 7) <= 1 && play.w >= 40 && play.h >= 40, id); assert.ok(!cut && about.right <= play.left + 1, `${id}: words under the button`) }
   assert.ok(Math.abs(said.bank.left - said.sheet.left - (said.sheet.right - said.bank.right)) <= 1 && Math.abs(said.bank.top - said.sheet.top - (said.sheet.bottom - said.bank.bottom)) <= 1, 'the same room on every side')
   if (SHOTS) await tab.screenshot({ path: join(SHOTS, `picker-${width}.png`) })
@@ -55,7 +57,7 @@ test('it is used by keyboard and by touch: arrows choose, the button plays and s
   assert.deepEqual(await tab.locator('button[aria-label^=Stop]').evaluateAll((all) => all.map((one) => one.ariaLabel)), ['Stop Water'])
   await tab.click('button[aria-label="Stop Water"]')
   assert.equal(await tab.locator('button[aria-label^=Stop]').count(), 0)
-  for (const { name } of SOUND_SETS) assert.equal(await tab.getByRole('radio', { name, exact: true }).count(), 1, name)
+  for (const { name } of SETS) assert.equal(await tab.getByRole('radio', { name, exact: true }).count(), 1, name)
   assert.deepEqual(tab.errors, [])
   await tab.close()
 })

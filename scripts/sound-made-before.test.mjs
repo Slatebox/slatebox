@@ -197,7 +197,7 @@ test('the link this page was opened by opens no other slate', async () => {
   assert.deepEqual(await all.before('ana', 'b', KEYED), []); assert.equal(await code(all.call('ana', 'setSound', 'b', { reuse: all.id }, KEYED)), 'not_found')
   assert.ok(all.opened.filter(([shareId]) => shareId === 'share-a').slice(1).every(([, , key]) => key === null), 'the other slate is never asked for with the link')
 })
-test('"the music from my last talk": the last one of theirs with music, whatever kind it is', async () => {
+test('"the music from my last presentation": the last one of theirs with music, whatever kind it is', async () => {
   const { call, sounds } = await started()
   assert.equal((await call('ana', 'setSound', 'c', { reuse: 'last' })).made.name, 'Warm')
   await call('ana', 'setSound', 'a', { piece: 'lesson' }); assert.deepEqual(await call('ana', 'setSound', 'b', { reuse: 'last' }).then(({ music, piece }) => [music, piece]), ['bank', 'lesson'])

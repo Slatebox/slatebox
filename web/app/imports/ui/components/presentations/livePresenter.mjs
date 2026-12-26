@@ -667,13 +667,14 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
         // Homecoming: out through the whole map, then down onto the opening bookend.
         const over = targetFor(1)
         const [out, back] = homecomingMs(pace)
+        sound?.onMove?.({ kind: 'flight', ms: out + back, at: clock(), size: 0.8, full: !lifts.some(Boolean) })
         await camera.flyTo({ ...over, roll: (over.roll + target.roll) / 2 }, { arc: 'direct', duration: out, ease: easeIn, signal: controller.signal })
         await camera.flyTo(target, { arc: 'direct', duration: back, ease: easeOut, signal: controller.signal })
       } else {
-        const { screens, zoom } = reach(target)
+        const { screens, zoom, side: reachSide } = reach(target)
         const usual = flightMs({ screens, zoom, pace, deep: step.deep })
         const duration = sound?.timeFor?.('flight', usual) ?? usual
-        sound?.onMove?.({ kind: 'flight', ms: duration, at: clock(), size: Math.min(1, Math.hypot(screens / 1.5, Math.log2(zoom || 1) / 2)) })
+        sound?.onMove?.({ kind: 'flight', ms: duration, at: clock(), size: Math.min(1, Math.hypot(screens / 1.5, Math.log2(zoom || 1) / 2)), side: reachSide, full: !lifts.some(Boolean) })
         await camera.flyTo(target, { arc: motion.arc === 'direct' ? 'direct' : 'prezi', duration, signal: controller.signal })
       }
     } catch (error) {
@@ -701,8 +702,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   function reach(target) {
     const now = camera.current()
     const to = camera.resolve(target)
-    if (!now || !to) return { screens: 1, zoom: 1 }
-    return { screens: Math.hypot(to.cx - now.cx, to.cy - now.cy) * Math.min(now.scale, to.scale) / Math.max(1, Math.min(size().w, size().h)), zoom: to.scale / now.scale }
+    if (!now || !to) return { screens: 1, zoom: 1, side: 0 }
+    return { screens: Math.hypot(to.cx - now.cx, to.cy - now.cy) * Math.min(now.scale, to.scale) / Math.max(1, Math.min(size().w, size().h)), zoom: to.scale / now.scale, side: Math.max(-1, Math.min(1, ((to.cx - now.cx) * Math.min(now.scale, to.scale)) / Math.max(1, size().w))) }
   }
 
   /**

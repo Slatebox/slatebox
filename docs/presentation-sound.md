@@ -1,21 +1,36 @@
 # Sound in a presentation
 
-Music and transition sounds for a slate that is presented from flat into 3D and back. Off by default on a server, and off
-for a slate until somebody who may edit it turns it on; then the slate remembers. Each person starts muted, with the sound
-button lit, until they turn it on in their own browser.
+Music, and sounds between the steps, for every presentation of a slate: flat, over the slate's drawing, and in 3D. Every server
+has it. A slate is silent until somebody who may edit it turns it on; then the slate remembers. Each person starts muted, with
+the sound button lit, until they turn it on in their own browser.
+
+## Where it is
+
+One place, called **Music & sounds**:
+
+- in the presenter's bar, on every kind of presentation, and on a phone too;
+- in the menu "More presenter options"; a presentation without a style, which has no such menu, has it in Presentation Settings;
+- by asking: "add calm music", "no sound effects", "something warmer", in the chat, or in the box that refines a presentation when the words name the music or the sounds.
+
+It opens the bank: a Play button on every piece, "No music", the volume, and "Sounds between steps" on or off, with the sets of sounds
+beneath. The speaker beside it, or M, mutes and unmutes for one person.
+
+Whoever plays a published presentation hears nothing before they press Play. That press starts the slate's sound, unless they
+muted this slate here before, and the speaker stays in the bar. A published presentation that plays by itself stays silent until its speaker is pressed.
 
 ## Switches
 
-- `SLATEBOX_PRESENTATION_SOUND=1`, or `settings.presentationSound.on: true`: presentations can have sound here.
+- `settings.presentationSound: { "on": false }`, or `SLATEBOX_PRESENTATION_SOUND=0`: presentations have no sound here, no button and
+  no action. Without either they can have it. The environment counts first: `SLATEBOX_PRESENTATION_SOUND=1` is on.
 - `settings.music: { "on": true, "provider": "google", "model": "lyria-4" }` and the key `SLATEBOX_MUSIC_GOOGLE_KEY` in the
   environment: people can describe music. Both are needed. The key has a name of its own and is read in
   `web/app/server/sound/gate.mjs` only; it is never the key other Google models use.
 
-Without the second one Slatebox's own score plays, and the page says so.
+Without the second one the pieces that are there already can be chosen, and the page says that none can be made.
 
 ## Who hears it
 
-Everybody who has the talk in front of them hears what the slate has, silent at first, with the button lit:
+Everybody who has the presentation in front of them hears what the slate has, silent at first, with the button lit:
 
 - whoever opens the slate, by their own right, by its link or by its project's link (`resolveSlateForUser` with the page's
   `projectKey` and `inPage`);
@@ -59,7 +74,7 @@ roster or from an LMS over LTI. What can't be read counts as a classroom.
 3. `server/sound/measure.mjs` measures the answer: tempo, first beat, bars, parts, loudness. A piece with a speaking voice, without a
    steady beat or without parts is refused. It does not recognize every kind of singing; the maker's own word that a piece is
    instrumental is asked for as well.
-4. `cut.mjs` keeps the bars a talk goes round in, `sound-pack.mjs` packs them, and the slate gets it.
+4. `cut.mjs` keeps the bars a presentation goes round in, `sound-pack.mjs` packs them, and the slate gets it.
 5. Only then it is charged (`server/sound/meter.mjs`). Whatever fails before that leaves the slate with the sound it had, and nothing
    is charged; when the charge is refused, the piece goes again. Once it may have been charged, nothing takes the piece away: if the
    ledger breaks half way, the person keeps it.
@@ -125,11 +140,11 @@ takes it, under rules no wider than those of the first time:
 - the other slate gets a copy that belongs to it. So whoever hears that slate hears it, deleting the first slate takes nothing from the second,
   and deleting the account deletes every copy. A copy that is replaced goes only while its maker can still get the piece where it was made.
 
-"The music from my last talk" is what that talk plays now: where its piece was taken out of the bank since, the one of ours that stands in for it.
+"The music from my last presentation" is what that presentation plays now: where its piece was taken out of the bank since, the one of ours that stands in for it.
 
 ### By words and by agents
 
-In chat: "add calm music", "music for a launch", "another one", "use the music from my last talk", "no sound effects". A plain mood takes a piece
+In chat: "add calm music", "music for a launch", "another one", "use the music from my last presentation", "no sound effects". A plain mood takes a piece
 that is there; the answer offers another one and, where it is possible, one made for this slate, which asks first like any new piece: every place where one
 can be asked for says before the press that it counts like a generated picture. More than a mood ("calm electronic music without drums") asks before one is
 made. An agent does the same with `presentations.getSound` and `bank: true` (the list) and `presentations.setSound` with `piece: "fits"`, `"another"` or an id,
@@ -176,9 +191,16 @@ swoop late. Where nothing was chosen, the music may make the move up to 15 perce
 seconds, so that it lands on a beat, halfway between two, or, in slow music, on a quarter of one. While no beat is heard, the
 music begins its bar at the landing and the move keeps its usual length. A cut has no landing sound.
 
+## Ordinary steps
+
+A step across the flat slate has the way there and the landing of a move in 3D, 3 dB softer (`player.mjs` FLATLY), however short it is. A step
+that shows the same as the one before is silent. While 3D is still to come, the music stays calm and has no beat, so that the first rise
+can begin its bar. A presentation without any 3D has its beat from the first step on. With less motion asked for, there is no way there
+to hear: the music plays, and the steps are silent. Films are as they were, with silent flat steps.
+
 ## Playing it
 
-The music of a talk is 6 dB under how it is in a film, because somebody speaks over it. The slate keeps a volume of its own
+The music of a presentation is 6 dB under how it is in a film, because somebody speaks over it. The slate keeps a volume of its own
 (`level`, from -3 to 2, 4 dB a step), for the sheet, the chat and the API; the transition sounds have `soft` for that. Louder and
 quieter never begin the music again: once it has faded away it stays silent, and is that loud when it comes back.
 A made piece goes round in its own bars, thins out when nobody goes on, and has faded away about 80 seconds after the last

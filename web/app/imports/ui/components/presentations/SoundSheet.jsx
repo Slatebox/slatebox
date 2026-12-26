@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import IconButton from '@mui/material/IconButton'
+import CloseIcon from '@mui/icons-material/Close'
 import CircularProgress from '@mui/material/CircularProgress'
 import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
@@ -9,14 +11,20 @@ import { MOST_WISH, readWish, VIBES } from '../../../api/common/music-wish.mjs'
 import { LEVELS, LOUDNESS, MAKING_MUSIC, MUSIC_COUNTS, OWN_MUSIC } from '../../../api/common/slate-sound.mjs'
 import SoundBank, { chip, MadeBefore, MusicBank, press } from './SoundBank'
 
-/** The slate's sound, for people who may edit it: on or off, which music, and which transition sounds. */
-export default function SoundSheet({ talk }) {
+/** A switch on the presenter's dark sheet. `still`: it waits, and keeps the focus. */
+const Toggle = ({ label, checked, still, onChange, ...data }) => <Switch {...data} checked={checked} onChange={(_event, on) => { if (!still) onChange(on) }} sx={{ flexShrink: 0, opacity: still ? 0.5 : 1, '& .MuiSwitch-switchBase.Mui-checked': { color: '#fde68a' }, '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { bgcolor: '#fde68a', opacity: 0.5 }, '& .MuiSwitch-track': { bgcolor: '#fff', opacity: 0.3 } }} slotProps={{ input: { 'aria-label': label, 'aria-disabled': still || undefined } }} />
+
+/** The slate's sound, for people who may edit it: on or off, which music, and the sounds between its steps. */
+export default function SoundSheet({ talk, onClose = null }) {
   const { sound, busy, making, say, playing, wanted } = talk
   const [words, setWords] = useState('')
   // what describing takes to explain is shown to whoever begins to
   const [begun, setBegun] = useState(false)
   // while a piece is made only another one has to wait
   const still = Boolean(busy), waits = still || making, level = sound.level ?? 0
+  // the sounds between steps: turned on again they are the ones it had. Chosen on a slate that never had music, they come without any
+  const between = sound.on && sound.effects.set !== 'none', last = useRef('slatebox'), alone = !sound.on && sound.music === 'own' && !sound.piece ? { music: 'none' } : {}
+  if (sound.effects.set !== 'none') last.current = sound.effects.set
   const plays = !sound.on || sound.music === 'none' ? '' : [`Now: ${sound.music === 'made' ? sound.made.name : sound.name ?? OWN_MUSIC}`, sound.music === 'made' ? '' : sound.by].filter(Boolean).join('. ')
   useEffect(() => { if (wanted) { setWords(wanted.words); setBegun(true) } }, [wanted])
   // what it would be, before it is made: both lists, or what has to be asked first. Words that were not understood go no further than here
@@ -24,12 +32,15 @@ export default function SoundSheet({ talk }) {
   const describe = (event) => { event.preventDefault(); if (wish && !waits) void talk.describe({ describe: read.check ? wish : words.trim() }).then((got) => { if (got) setWords('') }) }
   return (
     <Box data-sound-sheet sx={{ display: 'grid', gap: 2, justifyItems: 'stretch', textAlign: 'left' }}>
-      <Box component="label" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, cursor: 'pointer' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Box component="label" sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, cursor: 'pointer' }}>
         <Box>
-          <Typography variant="body1" component="span" sx={{ fontWeight: 600, display: 'block' }}>Sound</Typography>
-          <Typography variant="caption" component="span" sx={{ opacity: 0.78, display: 'block' }}>Kept with this slate. Everyone else starts muted.</Typography>
+          <Typography variant="body1" component="span" sx={{ fontWeight: 600, display: 'block' }}>Music &amp; sounds</Typography>
+          <Typography variant="caption" component="span" sx={{ opacity: 0.78, display: 'block' }}>{sound.on ? 'Kept with this slate. Everyone else starts muted.' : 'Off. Pick music or sounds to turn it on.'}</Typography>
         </Box>
-        <Switch edge="end" checked={sound.on} onChange={(_event, on) => { if (!still) void talk.change({ on }) }} sx={{ opacity: still ? 0.5 : 1, '& .MuiSwitch-switchBase.Mui-checked': { color: '#fde68a' }, '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { bgcolor: '#fde68a', opacity: 0.5 }, '& .MuiSwitch-track': { bgcolor: '#fff', opacity: 0.3 } }} slotProps={{ input: { 'aria-label': 'Sound', 'aria-disabled': still || undefined } }} />
+        <Toggle data-sound-on label="Music & sounds" checked={sound.on} still={still} onChange={(on) => void talk.change({ on })} />
+       </Box>
+       {onClose && <IconButton aria-label="Close" onClick={onClose} sx={{ color: 'inherit', width: 40, height: 40, mr: -0.75, '&:hover': { bgcolor: 'rgba(127,127,127,.24)' } }}><CloseIcon fontSize="small" /></IconButton>}
       </Box>
       <Box role="group" aria-labelledby="talk-music-title" sx={{ display: 'grid', gap: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
@@ -49,6 +60,16 @@ export default function SoundSheet({ talk }) {
             </Box>
           </Box>
         )}
+      </Box>
+      <Box role="group" aria-label="Sounds between steps" sx={{ display: 'grid', gap: 1 }}>
+        <Box component="label" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, cursor: 'pointer' }}>
+          <Box>
+            <Typography id="sound-bank-title" variant="body2" component="h3" sx={{ fontWeight: 600, m: 0 }}>Sounds between steps</Typography>
+            <Typography variant="caption" component="p" sx={{ m: 0, opacity: 0.78, lineHeight: 1.4 }}>Heard as the camera moves and lands.</Typography>
+          </Box>
+          <Toggle data-sound-steps label="Sounds between steps" checked={between} still={still} onChange={(on) => void talk.change(on ? { on: true, ...alone, effects: { ...sound.effects, set: last.current } } : { effects: { ...sound.effects, set: 'none' } })} />
+        </Box>
+        {(between || !sound.on) && <SoundBank value={sound.effects} on={sound.on} playing={playing} disabled={still} onPick={(effects) => talk.change({ on: true, ...alone, effects })} onPlay={talk.tryOut} />}
       </Box>
       {(sound.canDescribe || sound.made || sound.why) && (
         <Box role="group" aria-labelledby="talk-own-title" sx={{ display: 'grid', gap: 1 }}>
@@ -101,7 +122,6 @@ export default function SoundSheet({ talk }) {
       )}
       {say && <Typography role="status" variant="body2" component="p" sx={{ m: 0, lineHeight: 1.4 }}>{say}</Typography>}
       <MadeBefore talk={talk} />
-      <SoundBank value={sound.effects} playing={playing} disabled={still} onPick={(effects) => talk.change({ on: true, effects })} onPlay={talk.tryOut} />
     </Box>
   )
 }

@@ -22,6 +22,8 @@ const AGAIN = 30, SOFTER = -2, SOFTEST = -6
 const BREATH = 10 ** (-6 / 20)
 /** How the drawing sounds lying flat, and standing: how far up the music reaches (Hz), and how wide it is. */
 const FLAT = [1100, 0.3], RISING = [4200, 0.6], STANDS = [19000, 1]
+/** An ordinary step, across the flat slate, against a way across in 3D: softer, in dB; and how big the shortest one sounds. The part of it the camera is on its way in. */
+const FLATLY = -3, LEAST_WAY = 0.35, ACROSS = { flight: [0, 0.95], slide: [0.04, 0.9] }
 /** A thing the camera only passes lands so much softer than one it stops at, in dB; a number counts for so long, in seconds, with a tick no oftener than this. */
 const PASSED = -6, COUNTS = 0.7, TICK_EACH = 0.125
 /** A thing whose moment is gone by more than this, in seconds, is not heard any more. */
@@ -140,8 +142,9 @@ export function createPlayer({ ctx, out = ctx.destination, clock = pageClock(ctx
       asked = { kind, ...met, beat }
       return met.ms
     },
-    onMove({ kind, ms, at, from, to, size: told, side: way = 0, hops = 0, up: still, by: given, airy = 0, travel: told2, heard, feel, thins = false }) {
-      const now = clock.soon(), share = LANDS[kind] && landsAt(kind, feel, feel === 'swoop' ? wayOf(from, to) : 1)
+    onMove({ kind: said, ms, at, from, to, size: told, side: way = 0, hops = 0, up: still, by: given, airy = 0, travel: told2 = ACROSS[said], heard, feel, thins = false, full = false }) {
+      // an ordinary step is a way across too, only softer; in a film they are silent, as its sound was made
+      const now = clock.soon(), flatly = said in ACROSS, kind = flatly ? 'move' : said, share = LANDS[said] && landsAt(said, feel, feel === 'swoop' ? wayOf(from, to) : 1)
       const was = move, busy = was && was.ends > now
       const known = kind === 'lift' && expected && Math.abs(clock.of(at) + share * (ms / 1000) + AFTER - expected.at) < 0.04
       if (expected && !known) { expected.way.level.hold(now).go(0, now, now + 0.06); music?.back(now) }
@@ -158,17 +161,17 @@ export function createPlayer({ ctx, out = ctx.destination, clock = pageClock(ctx
         return
       }
       const start = clock.of(at), seconds = ms / 1000, begins = Math.max(start, now), lands = heard === undefined ? start + share * seconds + AFTER : clock.of(heard)
-      const by = given ?? (asked?.kind === kind && Math.abs(asked.ms - ms) < 1 ? asked.by : 'music'), hurry = start - lastStart < HURRY
+      const by = given ?? (asked?.kind === said && Math.abs(asked.ms - ms) < 1 ? asked.by : flatly && music?.grid(now) ? 'none' : 'music'), hurry = start - lastStart < HURRY
       asked = null; lastStart = start
-      if (kind === 'flight') return
+      if (flatly && (stays || !(told > 0.02))) return
       // the part in which the camera travels, and when light arrives, at the feel the move has
       const travel = told2 ?? (feel === 'soft' ? TRAVEL[kind].map((u) => reaches(feel, u)) : feel === 'swoop' ? [TRAVEL[kind][0], 0.8] : undefined), arrive = arrivals(kind, hurry ? 0 : hops).map((u) => reaches(feel, u))
-      const measured = told === undefined ? sizeOf(from, to) : { size: told, side: way }
+      const measured = told === undefined ? sizeOf(from, to) : { size: flatly ? LEAST_WAY + (1 - LEAST_WAY) * told : told, side: way }
       const hand1 = hand(0.8), hand2 = hand(0.6)
       const rises = kind === 'lift'
       hits = hits.filter((t) => lands - t < AGAIN)
       const softer = rises ? Math.max(SOFTEST, SOFTER * hits.length) : 0
-      const quiet = softer + (hurry ? -6 : 0)
+      const quiet = softer + (hurry ? -6 : 0) + (flatly ? FLATLY : 0)
       if (rises && !hurry) hits.push(lands)
       if (!hurry && lands - now > 0.1 && (kind !== 'move' || measured.size > SMALL)) {
         hush.hold(now).go(BREATH, lands - 0.16, lands - 0.08).go(1, lands - 0.006, lands)
@@ -181,8 +184,11 @@ export function createPlayer({ ctx, out = ctx.destination, clock = pageClock(ctx
       if (rises && !hurry && !known) effects?.breath({ out: hand1.gain, at: begins, seconds: lands - begins, quiet })
       move = { kind, start, seconds, ends: start + seconds, hit: lands, way: hand1, lands: hand2, by, travel: travel ?? TRAVEL[kind] }
       const wasUp = up
-      up = kind !== 'settle'; step = up ? step + 1 : 0
-      if (up !== wasUp || rises) {
+      // the drawing stays flat. With 3D to come the music waits for it, calm; without any it has its beat here
+      if (flatly && !full) { Object.assign(last, { kind: said, by, seen: at + share * ms, heard: clock.page(lands), at: lands, bells: [] }); return }
+      up = !flatly && kind !== 'settle'; step = up || full ? step + 1 : 0
+      if (full && step === 1) open(STANDS, now, lands - 0.1, lands)
+      if (!flatly && (up !== wasUp || rises)) {
         if (up && !known) open(rising(), now, now, lands - 0.1)
         if (up) { reach.go(STANDS[0], lands - 0.1, lands); width.go(STANDS[1], lands - 0.1, lands) } else open(flat(), now, lands - 0.45 * seconds, lands + 0.1)
       }
@@ -194,7 +200,7 @@ export function createPlayer({ ctx, out = ctx.destination, clock = pageClock(ctx
         else if (by === 'none') { const beat = music.grid(now); if (beat) music.play('walk', beat.first + Math.ceil((lands - beat.first) / beat.beat) * beat.beat, { now, step, until: leaves }) }
       }
       expected = null
-      Object.assign(last, { kind, by, seen: at + share * ms, heard: clock.page(lands), at: lands, bells: arrive.map((u) => start + u * seconds) })
+      Object.assign(last, { kind: said, by, seen: at + share * ms, heard: clock.page(lands), at: lands, bells: arrive.map((u) => start + u * seconds) })
     },
     /**
      * How a run past many things goes with the beat: `usual` ms for each, no less than `least`. → { each, first } in ms, `first` from now,

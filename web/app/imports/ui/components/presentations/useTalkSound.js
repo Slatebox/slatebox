@@ -18,12 +18,13 @@ const asks = (projectKey) => (name, input, idempotencyKey) => Meteor.callAsync(n
 /**
  * A slate's sound for one presenter: what the slate has, whether it is heard here, and what a press does. Off, or where
  * presentations have no sound, it is nothing at all. The rules of who starts muted are startsMuted's (slate-sound.mjs).
- *   → { hooks, talk }    hooks: for the stage, from the start; talk: null until the slate's sound is known, then
+ *   → { hooks, talk, step, listen }    hooks: for the stage, from the start; talk: null until the slate's sound is known, then
  *     { sound, heard, busy, making, say, canEdit, toggle(), change(change), describe({ describe } | { vibe }), tryOut(id), playing,
  *       wanted, suggest(words), bank, readBank(), tryMusic(piece), fetching }
  * bank: the music there is to choose from, once readBank was asked for it (null before, false when it could not be read).
  * tryMusic: a few seconds of one of them; playing is then `music:<id>`, and while it is on the way fetching is.
  * making: a piece is being made, here or by somebody else. Everything but asking for another goes on meanwhile.
+ * listen: Play was pressed, which is a press for the sound too: it is heard, unless this person muted this slate here before.
  * shareId: the slate; what this browser remembers is kept by it. address: what the page's address names, which can be the key of a
  * link somebody was given: the server is asked by that one.
  * suggest: words for the field that describes music, said elsewhere: the person still presses.
@@ -50,6 +51,8 @@ export default function useTalkSound({ shareId, address = null, projectKey = nul
   const stay = useCallback(() => { const mine = visit.current; return () => Boolean(mine) && visit.current === mine }, [])
   /** How often it was silenced here: what was loading or being made then stays silent when it is there. */
   const hushes = useRef(0)
+  /** Whether Play was pressed here (listen): sound that is known only after that is heard then. */
+  const listens = useRef(false)
   /** Whether the drawing stands in 3D: sound that is turned on in the middle of a talk begins there. */
   const up = useRef(false)
   /** What is around the drawing: sound that is turned on later begins with it. */
@@ -91,7 +94,8 @@ export default function useTalkSound({ shareId, address = null, projectKey = nul
       setSound(got)
       const { startsMuted } = await import('../../../api/common/slate-sound.mjs')
       // somebody who heard it here before, and pressed Present just now, hears it at once
-      if (alive && !startsMuted(got, soundMemory(shareId)) && globalThis.navigator?.userActivation?.hasBeenActive !== false) await play(got, { quiet: true })
+      const mine = soundMemory(shareId)
+      if (alive && (!startsMuted(got, mine) || (listens.current && got.on && !mine?.muted)) && globalThis.navigator?.userActivation?.hasBeenActive !== false) await play(got, { quiet: true })
     }).catch(() => { /* a presentation without sound */ })
     return () => { alive = false; visit.current = null; clearTimeout(stop.current); talk.current?.close(); talk.current = null }
   }, [on, ask, at, shareId, play])
@@ -167,6 +171,12 @@ export default function useTalkSound({ shareId, address = null, projectKey = nul
     return is.on ? play(is) : canEdit ? change({ on: true }) : undefined
   }, [canEdit, change, hush, play])
 
+  const listen = useCallback(() => {
+    const { sound: is, heard: hears } = now.current
+    listens.current = true
+    if (is?.on && !hears && !soundMemory(shareId)?.muted) void play(is, { quiet: true })
+  }, [play, shareId])
+
   const tryOut = useCallback(async (id) => {
     clearTimeout(stop.current); pressed.current += 1; setFetching(null)
     if (!id) { talk.current?.hush(); setPlaying(null); return }
@@ -211,5 +221,5 @@ export default function useTalkSound({ shareId, address = null, projectKey = nul
   }, [on, toggle])
 
   const step = useCallback((index, count) => talk.current?.step(index, count), [])
-  return { hooks: on ? hooks : null, step, talk: on && sound ? { sound, heard, busy, making: making || Boolean(sound.making), say, canEdit, toggle, change, describe, tryOut, playing, wanted, suggest, bank, readBank, tryMusic, fetching } : null }
+  return { hooks: on ? hooks : null, step, listen, talk: on && sound ? { sound, heard, busy, making: making || Boolean(sound.making), say, canEdit, toggle, change, describe, tryOut, playing, wanted, suggest, bank, readBank, tryMusic, fetching } : null }
 }

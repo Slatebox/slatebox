@@ -60,27 +60,29 @@ function SoundRow({ group, id, name, about, on, heard = false, loading = false, 
   )
 }
 
+/** None of them is the switch above the list (SoundSheet.jsx). */
+const SETS = SOUND_SETS.filter(({ id }) => id !== 'none')
+
 /**
  * The transition sounds to choose from: a small list, each with a button that plays it. It stands on the presenter's dark sheet.
  * It only draws and asks: `value` is the slate's choice, onPick(choice) wants another set (small changes stay), onPlay(id)
- * wants one heard and onPlay(null) wants it to stop, `playing` is the id that is heard now.
+ * wants one heard (`on`: false while the slate has no sound: then none is marked), and onPlay(null) wants it to stop, `playing` is the id that is heard now.
  */
-export default function SoundBank({ value, playing = null, disabled = false, onPick, onPlay }) {
+export default function SoundBank({ value, on: plays = true, playing = null, disabled = false, onPick, onPlay }) {
   const choice = cleanSoundSet(value)
   return (
     <Box data-sound-bank sx={{ width: '100%', color: 'inherit' }}>
-      <Typography id="sound-bank-title" variant="body2" component="h3" sx={{ fontWeight: 600, m: 0, mb: 1 }}>Transition sounds</Typography>
-      <Box role="radiogroup" aria-labelledby="sound-bank-title" sx={inColumns(SOUND_SETS.length)}>
-        {SOUND_SETS.map(({ id, name, about }) => (
+      <Box role="radiogroup" aria-label="Sounds between steps" sx={inColumns(SETS.length + 1)}>
+        {SETS.map(({ id, name, about }) => (
           <SoundRow
-            key={id} data-sound-set={id} group="sound" id={id} name={name} about={about} on={id === choice.set} heard={id === playing} disabled={disabled}
-            onPick={() => onPick({ ...choice, set: id })} onPlay={id === 'none' ? null : (start) => onPlay(start ? id : null)}
+            key={id} data-sound-set={id} group="sound" id={id} name={name} about={about} on={plays && id === choice.set} heard={id === playing} disabled={disabled}
+            onPick={() => onPick({ ...choice, set: id })} onPlay={(start) => onPlay(start ? id : null)}
           />
         ))}
-      </Box>
-      <Typography variant="caption" component="p" sx={{ m: 0, mt: 1, opacity: 0.78, lineHeight: 1.4 }}>
+        <Typography variant="caption" component="p" sx={{ m: 0, px: '12px', alignSelf: 'center', opacity: 0.78, lineHeight: 1.4 }}>
         {soundSetName(choice) === SOUND_SETS.find(({ id }) => id === choice.set).name ? '' : `Now: ${soundSetName(choice)}. `}You can also ask in the chat: softer, darker or shorter.
-      </Typography>
+        </Typography>
+      </Box>
     </Box>
   )
 }

@@ -8,14 +8,14 @@
 //   onBeats(film, grid) a film: everything is known, so each stop is held a little longer until the next arrival is on a
 //                       stroke of the music, a beat on which it does something. Never shorter: reading time is a promise.
 
-/** Where in a move it is seen to land, as a share of its length: the notes stand (or lie), or the camera is there, at 95%. From the engine's windows.ts; sound-grid.test.mjs holds the two together. */
-export const LANDS = Object.freeze({ lift: 0.59023, move: 0.61617, settle: 0.76752, flight: 0.77 })
+/** Where in a move it is seen to land, as a share of its length: the notes stand (or lie), or the camera is there, at 95%. From the engine's windows.ts; sound-grid.test.mjs holds the two together. `flight` is a step of the live stage across the flat slate, `slide` one over the slate's drawing (BasePresent.jsx, its own easing). */
+export const LANDS = Object.freeze({ lift: 0.59023, move: 0.61617, settle: 0.76752, flight: 0.77, slide: 0.72615 })
 /** How much shorter or longer the music may make a move, as a share of its usual length; what it never makes shorter than this, in ms; and the longest flight across the flat slate (livePresenter.mjs FLIGHT_MAX_MS). */
 export const GIVE = 0.15
 export const LEAST_MS = 800
 const MOST_FLIGHT = 969
 /** How short and how long a move nobody chose a length for may become, in ms. `alone`: a step that rises by itself after a flat landing may not end later than it does without music. */
-export const stretch = (kind, usual, alone = false) => [Math.min(usual, Math.max(LEAST_MS, usual * (1 - GIVE))), alone ? usual : Math.max(usual, Math.min(usual * (1 + GIVE), kind === 'flight' ? MOST_FLIGHT : Infinity))]
+export const stretch = (kind, usual, alone = false) => [Math.min(usual, Math.max(LEAST_MS, usual * (1 - GIVE))), alone ? usual : Math.max(usual, Math.min(usual * (1 + GIVE), kind === 'flight' || kind === 'slide' ? MOST_FLIGHT : Infinity))]
 
 /** The engine's own easing (slateboxjs src/solid/view/stage/windows.ts; sound-grid.test.mjs holds the two together): its curve, the part of a move in which the camera is on its way, and what each feel does to it. */
 const curve = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u ** 3 * (10 - 15 * u + 6 * u * u))

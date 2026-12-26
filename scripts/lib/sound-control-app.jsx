@@ -8,10 +8,13 @@ import { SoundButton } from '../../web/app/imports/ui/components/presentations/S
 import useTalkSound from '../../web/app/imports/ui/components/presentations/useTalkSound'
 
 const REFUSED = Object.assign(new Error('no'), { reason: 'I could hear a voice in it, so I did not use it. Your sound is as it was, and nothing was used up.' })
+// ?by=<address>&key=<project link>: a page that was opened by a link. late=<ms>: the server answers so much later
+const asked = new URLSearchParams(window.location.search)
 window.calls = []
 window.sound = { on: false, music: 'own', level: 0, effects: { set: 'slatebox', soft: 0, dark: 0, short: 0 }, made: null, words: '', track: null, making: false, canDescribe: true, ...window.starts }
 window.server = async (name, input) => {
   if (input.try) { await new Promise((done) => { setTimeout(done, window.slow ?? 50) }); return { index: 0, data: window.piece.sample, loud: -14 } }
+  if (name === 'presentations.getSound' && asked.has('late')) await new Promise((done) => { setTimeout(done, +asked.get('late')) })
   if (name === 'presentations.getSound' && input.bank) return { ...window.sound, ...(window.bank ? { bank: { ...window.bank, before: window.bank.before.filter(({ id }) => id !== window.taken) } } : {}) }
   if (name === 'presentations.soundPart') return { index: input.index, data: window.piece.data[input.index] }
   if (name === 'presentations.setSound') {
@@ -33,11 +36,9 @@ window.server = async (name, input) => {
   }
   return { ...window.sound }
 }
-// ?by=<address>&key=<project link>: a page that was opened by a link
-const asked = new URLSearchParams(window.location.search)
 function Bar() {
-  const { hooks, talk } = useTalkSound({ shareId: 'share1', address: asked.get('by'), projectKey: asked.get('key'), canEdit: !asked.has('viewer') })
-  useEffect(() => { window.hooks = hooks })
+  const { hooks, talk, listen } = useTalkSound({ shareId: 'share1', address: asked.get('by'), projectKey: asked.get('key'), canEdit: !asked.has('viewer') })
+  useEffect(() => { window.hooks = hooks; window.listen = listen })
   window.talk = talk
   return <div data-bar style={{ position: 'fixed', left: '50%', bottom: 20, transform: 'translateX(-50%)', display: 'flex', gap: 4, padding: 8, borderRadius: 14, background: '#111827' }}>{talk ? <SoundButton talk={talk} /> : <i data-none />}</div>
 }

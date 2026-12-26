@@ -152,6 +152,17 @@ test('where no piece can be made the card says why, and offers our own music', a
   await chat.press(card.buttons[0].id)
   assert.deepEqual(chat.calls.at(-1).input, { shareId: 'share1', on: true, music: 'own' })
 })
+test('by the names on the buttons: sounds between steps, music & sounds, and a word or two right after', () => {
+  const on = { on: true, music: 'bank', piece: 'piano', level: 0, effects: { set: 'wood', soft: 0, dark: 0, short: 0 } }
+  for (const text of ['no sounds between steps', 'turn off the sounds between steps', 'no sound effects']) assert.equal(soundAsk(text, on)?.effects?.set, 'none', text)
+  assert.equal(soundAsk('add sounds between slides', on).effects.set, 'wood'); assert.equal(soundAsk('glass sounds between the steps', on).effects.set, 'glass')
+  for (const text of ['add music and sounds', 'add music & sounds', 'turn on the music and sound effects']) assert.deepEqual(soundAsk(text), { on: true }, text)
+  assert.deepEqual(soundAsk('turn off the music and sounds', on), { on: false })
+  assert.deepEqual(soundAsk('add calm music'), { on: true, piece: 'fits', about: 'calm', mood: 'calm' })
+  for (const text of ['something warmer', 'make it warmer', 'a bit warmer']) { assert.deepEqual(soundAsk(text, on, { after: true }), { on: true, piece: 'fits', about: 'warmer' }, text); assert.equal(soundAsk(text, on), null, `${text}: only where the sound was spoken of just now`) }
+  assert.deepEqual(soundAsk('quieter', on, { after: true }), { level: -1 }); assert.equal(soundAsk('make it wider', on, { after: true }), null)
+  for (const text of ['add a step between music and sounds', 'the gap between steps', 'add a column for music and sounds']) assert.equal(soundAsk(text, on), null, text)
+})
 test('a plain mood, what it is for, and the music of the last talk take what is there: free, and nothing is made', () => {
   for (const [text, want] of [
     ['add calm music', { piece: 'fits', about: 'calm' }], ['add some calm music please', { piece: 'fits', about: 'calm' }], ['warm music', { piece: 'fits', about: 'warm' }], ['bright music', { piece: 'fits', about: 'bright' }],

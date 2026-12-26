@@ -232,10 +232,10 @@ export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () 
       // what is heard there now: one that was taken out of the bank since is the one of ours that stands in for it
       if (had.music !== 'made') return set(slate, user, { on: true, piece: (await read(source, user)).piece ?? FIRST_PIECE })
       const track = await tracks.findOne({ _id: had.made.id, slateId: row._id })
-      if (!track || !(await theirs(track, slate, user, open))) refuse(409, 'no_music', 'The music of your last talk was made by somebody else, so it stays there.')
+      if (!track || !(await theirs(track, slate, user, open))) refuse(409, 'no_music', 'The music of your last presentation was made by somebody else, so it stays there.')
       return taken(track)
     }
-    refuse(409, 'no_music', 'None of your other talks has music yet.')
+    refuse(409, 'no_music', 'None of your other presentations has music yet.')
   }
 
   /** One of today's tries, taken before anything is sent; two pages asking at once can't both have the last one. */

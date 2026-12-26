@@ -58,7 +58,12 @@ test('off until an operator turns it on, with a key of its own name; the general
   for (const name of ['GOOGLE_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY']) assert.equal(musicProvider({ [name]: KEY }, on), null, name)
   assert.deepEqual(musicProvider({ [MUSIC_KEY]: KEY }, on), { name: 'google', model: 'lyria-4', key: KEY })
   assert.equal(musicProvider({ [MUSIC_KEY]: KEY }, { music: { on: true, model: '../../x?key=' } }).model, 'lyria-4')
-  assert.equal(soundOn({}, {}), false)
+})
+test('every server has sound in presentations, Cloud and your own, until an operator turns it off', () => {
+  assert.equal(soundOn({}, {}), true); assert.equal(soundOn(undefined, undefined), true); assert.equal(soundOn({}, { presentationSound: { on: true } }), true)
+  assert.equal(soundOn({}, { presentationSound: { on: false } }), false)
+  for (const off of ['0', 'false', 'OFF']) assert.equal(soundOn({ SLATEBOX_PRESENTATION_SOUND: off }, { presentationSound: { on: true } }), false, off)
+  assert.equal(soundOn({ SLATEBOX_PRESENTATION_SOUND: '1' }, { presentationSound: { on: false } }), true)
 })
 test('a student never reaches the maker, whichever way they come; nor a class, a teacher\'s school account, a guest or anybody unknown', async () => {
   const student = { _id: 'stu', classroom: { orgId: 'o2' } }
@@ -417,7 +422,7 @@ test('a published talk is heard by whoever plays it, from its page only', async 
 test('describe finds it by what people call it, first, and only where sound is on', async () => {
   const { buildClientManifest, describeClient } = await import('../web/app/server/actions/client-render.mjs')
   const [on, off] = [true, false].map((sound) => buildClientManifest(createAppRegistry({ deps: {}, solids: true, sound }))), found = (manifest, q) => describeClient(manifest, { q }).methods.map(({ name }) => name)
-  for (const q of ['add music', 'background music', 'soundtrack', 'mute', 'turn the sound off', 'make the music louder', 'volume', 'sound effects', 'transition sounds', 'audio']) {
+  for (const q of ['add music', 'background music', 'soundtrack', 'mute', 'turn the sound off', 'make the music louder', 'volume', 'sound effects', 'transition sounds', 'audio', 'sounds between slides', 'background song']) {
     assert.deepEqual(found(on, q).slice(0, 2).sort(), ['presentations.getSound', 'presentations.setSound'], q)
     assert.ok(!found(off, q).some((name) => /sound/i.test(name)), q)
   }

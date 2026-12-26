@@ -50,8 +50,8 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
   // mode, as the slate's own canvas does (canvasTheme.mjs). A styled deck keeps its style's backdrop
   // and ink in both modes: no theming.
   const [published, setPublished] = useState(null)
-  // the slate's own sound (docs/presentation-sound.md), lit and silent until this viewer turns it on; a library item has none
-  const { hooks: soundHooks, talk: talkSound, step: soundStep } = useTalkSound({ shareId: load === publishedDeck ? slateShareId : null })
+  // the slate's own sound (docs/presentation-sound.md): silent until this viewer presses Play, and it can always be muted; a library item has none
+  const { hooks: soundHooks, talk: talkSound, step: soundStep, listen } = useTalkSound({ shareId: load === publishedDeck ? slateShareId : null })
   // the stage has drawn its first step (BasePresent onReady): until then the Slatebox mark waits on the player's ground
   const [drawn, setDrawn] = useState(false)
   // the stage could not start (LiveStage's alert says so): the mark gives way to it, never covers it
@@ -237,6 +237,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
                 {curPresentation.currentView + 1} /{' '}
                 {curPresentation.viewpoints.length}
               </Typography>
+              {talkSound?.sound.on && <SoundButton talk={talkSound} color="#333333" />}
               {curPresentation.currentView ===
                 curPresentation.viewpoints.length - 1 && (
                 <Tooltip title="Restart">
@@ -339,8 +340,9 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         onReady={() => setDrawn(true)}
         onFailed={() => setStageFailed(true)}
         sound={soundHooks}
+        onPlay={listen}
         onViewChange={(step) => soundStep(step, curPresentation?.viewpoints?.length ?? 0)}
-        renderViewerControls={published?.styled && talkSound?.sound.on ? () => <SoundButton talk={talkSound} color={curPresentation.presentationControlsColorKey || 'common.white'} /> : undefined}
+        renderViewerControls={talkSound?.sound.on ? () => <SoundButton talk={talkSound} color={curPresentation.presentationControlsColorKey || 'common.white'} /> : undefined}
       />
     </>
   )

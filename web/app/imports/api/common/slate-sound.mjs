@@ -131,6 +131,10 @@ const HERE = /\b(?:(?:for|to|in|on|with|behind|under|of|during|throughout) (?:th
 /** A drawing, a slate, a file or a thing on the slate is not the sound of the talk; nor is a sentence that goes on to ask for something else. */
 const TOPIC = /\b(?:diagram|mind ?map|flow ?chart|timeline|chart|table|board|slates?|note|sticky|template|cards?|columns?|rows?|list|plan|course|quiz|workshop|essay|summary|poster|flyer|invitation|logo|picture|image|video|icons?|shapes?|playlist|genres?|industry|lessons?|festival|theory|history|class(?:es)?|app|store|label|labels|awards?|box(?:es)?|title|text|font|arrows?|lines?|steps?|sections?|page|department|team|budget|roles?|teachers?|groups?|menu|button|header|link|names?|first|second|third|last)\b|\b(?:about|explaining|covering|next to|between|below|above)\b|\b(?:and|then|also|but)\s+(?:please\s+)?(?:add|change|put|remove|delete|move|draw|write|create|connect|rename|turn|give|show|set|start|play|make|invite|send|share|export)\b/i
 
+/** Our own names for them, as the buttons say them: "sounds between steps", "music & sounds". */
+const BETWEEN = /\b(?:sounds?|noises?|effects?) (?:in )?between (?:(?:the|my|our) )?(?:steps?|scenes?|slides?|stops?)\b/gi, BOTH = /\b(?:background )?music (?:and|&|\+) (?:the )?(?:transition sounds?|sound effects?|sfx|sounds?|effects)\b/gi
+const HOW_ALONE = /^(?:(?:make|play|have) it )?(?:(?:a|an|little|bit|much|even|lot) )*(?<how>[a-z]+er)$/i
+
 const SAYS_NO = /^(?:no|not|too|less|never|without|nothing|isn'?t|aren'?t|shouldn'?t)$/i
 /** all: each word says a mood, or no, or holds two that do together; how: the first that does says how, not what; ends: the last word is one. */
 function allMood(text) {
@@ -151,10 +155,13 @@ const setOf = ({ set, soft, dark, short }) => ({ on: true, effects: { set, soft,
  * what they want left out (readWish); `after`: what was said before this was about the sound, so "another one" is too; `check`: some words were not understood. Neither is ever made before the person has seen it.
  */
 export function soundAsk(text, was = null, { after = false } = {}) {
-  const words = word(text, 400).replace(/[‘’]/g, "'")
+  const words = word(text, 400).replace(/[‘’]/g, "'").replace(BETWEEN, 'transition sounds').replace(BOTH, 'sound')
   // "another one" is about the sound only where the sound was spoken of just now
   if (after) {
-    const next = words.replace(/[.!?\s]+$/, '').replace(LEADS, '').replace(TAILS, '').trim(), about = aimed(SOMETHING_FOR.exec(next)?.groups.what) ?? aimed(SOMETHING_THAT.exec(next)?.groups.how, { felt: true })
+    const next = words.replace(/[.!?\s]+$/, '').replace(LEADS, '').replace(TAILS, '').trim(), how = after === true && HOW_ALONE.exec(next)?.groups.how
+    // "make it warmer", right after the music: a warmer piece; "quieter" is its volume
+    if (how) { const change = soundAsk(`make the music ${how}`, was); if (change?.level !== undefined) return change; if (aimed(how, { felt: true })) return { on: true, piece: 'fits', about: how } }
+    const about = aimed(SOMETHING_FOR.exec(next)?.groups.what) ?? aimed(SOMETHING_THAT.exec(next)?.groups.how, { felt: true })
     if (NEXT_ONE.test(next)) return { on: true, piece: 'another' }
     // in the refine box ('next') "something for a launch" is as likely about the steps
     if (about && after !== 'next') return { on: true, piece: 'fits', about }
@@ -216,7 +223,7 @@ export { VIBES }
  * What the box that refines a presentation does with words about its sound. A piece costs something, so it never makes one: the
  * words go where they are seen, and the person presses there. → null when they are not about the sound, or
  *   { change }                 ask for this, now: it costs nothing
- *   { say, field? }            tell them this; `field`: the words to put under Music and sounds
+ *   { say, field? }            tell them this; `field`: the words to put under Music & sounds
  */
 export function refineSound(text, sound) {
   // here nearly all of it is about the steps: "another one" is one of those, unless a piece from the bank plays
@@ -227,5 +234,5 @@ export function refineSound(text, sound) {
   if (!sound?.canDescribe) return { say: sound?.why || 'Music can not be made from a description here.' }
   if (ask) return { say: [say, ask.text, ask.ways.length ? `Say "${ask.ways[0].wish}" or "${ask.ways[1].wish}".` : ''].filter(Boolean).join(' ') }
   if (!wish) return { say: [say, 'Say what mood the music should have, like "warm and slow".'].filter(Boolean).join(' ') }
-  return { field: wish, say: [say, 'Your words are under Music and sounds. Press Make it there.'].filter(Boolean).join(' ') }
+  return { field: wish, say: [say, 'Your words are under Music & sounds. Press Make it there.'].filter(Boolean).join(' ') }
 }
