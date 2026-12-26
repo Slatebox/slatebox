@@ -7,6 +7,7 @@
 //   apply(plans, label) one own step, undo(), canUndo(), mark() the slate as it is, to know whether it has changed since, settled(),
 //   named(name) the slate's name, or gives it another, called(name) names one nobody named,
 //   keep(id, n, label) saves a design of a run, look(box) brings a box into view, choose(id) selects a page, call(method, ...args), say(turnId, reply),
+//   swap({ noteId, words }) opens the Swap panel on a drawing and has it draw,
 //   prepare(plan) the part of the engine a plan needs, fetched; made() → { make, starter, text } what opened this slate; phone() → whether it is one,
 //   change(state) every change, watch: design/watch.mjs watchDesign,
 //   memory: { last, made, wake() } what outlives Ask Slatebox being closed: a phone closes it as a design is kept, often before its
@@ -20,7 +21,8 @@ import { asksChange, doorAsk, paletteWords, startAsk } from '../../../api/common
 import { dayClash } from '../../../api/common/design/day-clash.mjs'
 import { colorsAsked, plainDesign } from '../../../api/common/design/request.mjs'
 import { designEndWords } from '../../../api/common/chat-words.mjs'
-import { pageInView } from '../../../api/common/design-art/brief.mjs'
+import { designDrawingOf, pageInView } from '../../../api/common/design-art/brief.mjs'
+import { SWAP_OPEN, swapSaid, thingName, titleOf } from '../../../api/common/design/swap.mjs'
 import { NO_AGENT, readyFor, readyWhy } from '../../../api/common/design/ready-for.mjs'
 import { daysOn, placeOn, timesOn } from '../../../api/common/design/facts.mjs'
 import { differNote } from '../../../api/common/design/differ.mjs'
@@ -280,6 +282,11 @@ export function createDesignTalk(host) {
     if (!out) return null
     const calendar = !found.named && out.ops?.length && message ? clashes(at.nodes, out.plans ?? [out.ops]) : null
     if (calendar) return { send: `${message} (${calendar})` }
+    // it opens at the drawing and draws there, beside the one that is there (SwapPanel.jsx)
+    if (out.agent?.does === 'redraw' && host.swap) {
+      const old = found.target?.ids?.length === 1 ? optionsOf(at.nodes).find(({ id }) => id === found.target.ids[0]) : null
+      if (old && designDrawingOf(old)) { host.swap({ noteId: found.target.ids[0], words: out.agent.to ?? (found.input?.how ? `${thingName(titleOf(old))}, ${found.input.how}` : '') }); return { reply: SWAP_OPEN } }
+    }
     if (out.agent) return ['rewrite', 'addWords', 'addPage'].includes(out.agent.does) ? { does: out.agent.does } : null
     if (out.run?.kind === 'undo') return undo({ typed: true })
     if (out.run?.kind === 'look') return { send: lookWords(at.pages.find(({ id }) => id === out.run.page), out.run.feel) }
@@ -413,16 +420,19 @@ export function createDesignTalk(host) {
     const shown = await host.call('canvasConversation.redraw', host.shareId, was.id, change)
     return choice === was ? drawingFor(shown, { turn, message: was.message }) : { reply: 'You went on to something else, so that drawing was left.' }
   }
+  const drawingsOn = (page) => optionsOf(host.nodes()).filter((o) => o.pageId === page).flatMap((o) => { const art = designDrawingOf(o); return art ? [{ id: o.id, svg: art.svg, title: titleOf(o) }] : [] })
   /** The drawing they chose, saved by the server as an ordinary note of the page and drawn here as their own step. */
   async function keepDrawing(item, { turn, id, picked, target }) {
-    const before = host.mark()
+    const before = host.mark(), had = drawingsOn(target)
     if (item.key !== picked) await host.call('canvasConversation.pickDrawing', host.shareId, id, item.key)
     leave()
     setChoice(null)
     await host.keep(id, null)
     for (let i = 0; i < 40 && host.mark() === before; i += 1) await wait(host.beatMs ?? 150)
     await host.settled()
-    const say = `${item.name}. Done, and on your page.`
+    // (what changed, when it took the place of one that was there)
+    const now = drawingsOn(target), was = had.find((one) => now.some(({ id, svg }) => id === one.id && svg !== one.svg))
+    const say = was ? swapSaid(was.title, item.name.replace(/ \d$/, '')) : `${item.name}. Done, and on your page.`
     last = { turn, say, slider: null, ids: [target], undo: host.mark() !== before, at: host.mark(), others: null }
     rest(target)
     tell()

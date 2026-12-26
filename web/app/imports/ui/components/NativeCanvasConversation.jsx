@@ -6,6 +6,9 @@ import Typography from '@mui/material/Typography'
 import ConversationPanel,{ConversationComposer,focusMessageAfterReload} from './ConversationPanel'
 import PayNotice, { isCreditRefusal } from './PayNotice'
 import GuestSaveTurn,{useRerunWhenSaved} from './GuestSaveTurn'
+import BeforeAfter from './BeforeAfter'
+import {besideWhat,hasBefore} from '../common/beforeAfter.mjs'
+import {TOLD} from './design/tellChat.mjs'
 import {isGuestRefusal} from '../../api/common/guest-save.mjs'
 import {isAgentLimitRefusal} from '../../api/billing/next-step.mjs'
 import {canvasStarters,nativeRequestKind} from '../../api/common/native-canvas-conversation.mjs'
@@ -299,6 +302,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // The draft is drawn on the canvas while it waits for Keep or Discard.
   useEffect(() => { onPreview?.(draft?.canvas && !stale ? {canvas:draft.canvas} : design.canvas ? {canvas:design.canvas} : null) }, [draft?.canvas,stale,design.canvas])
   useEffect(() => () => onPreview?.(null), [])
+  // a line of what was done beside the canvas (tellChat.mjs), as Slatebox's own turn
+  useEffect(() => {
+    const told=event=>{if(event.detail?.shareId!==shareId) return;event.preventDefault();remember(event.detail.turn)}
+    window.addEventListener(TOLD,told)
+    return () => window.removeEventListener(TOLD,told)
+  }, [shareId])
   const forget=id=>store(historyNow.current.filter(turn=>turn.id!==id))
   // A drawing asked for past the draft burst (canvasConversation.preview says busy, with retryAfterMs): the wait is
   // counted down in its turn ("One moment: I can start the next drawing in 20 seconds."), and the request is sent
@@ -719,11 +728,13 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     : removing ? {reason:agentLabel(firstNameOf(Meteor.user()))+' wants to remove '+removeWhat+'. Remove '+(removeCount===1?'it':'them')+'?',check,actions:<>
       <Button variant="contained" size="small" disabled={Boolean(busy)} onClick={keep}>Yes</Button>
       <Button size="small" disabled={Boolean(busy)} onClick={discard}>No</Button>
+      {hasBefore(draft) && <BeforeAfter disabled={Boolean(busy)} />}
     </>}
     : draft ? {reason:busy==='keeping' ? 'Adding the preview to the slate…' : redrawing ? REDRAWING_WORDS : stale ? 'Your drawing changed after this preview. Discard it and ask again.' : designStep ? designStepWords(designStep,{shown:true}) : 'Keep or discard the preview to write again.',check,actions:<>
       <Button variant="contained" size="small" disabled={Boolean(busy) || stale || redrawing} onClick={keep}>Keep changes</Button>
       {designStep && <Button size="small" disabled={Boolean(busy)} onClick={()=>designRun.current?.stop()}>Stop here</Button>}
       <Button size="small" disabled={Boolean(busy)} onClick={discard}>Discard preview</Button>
+      {hasBefore(draft) && !stale && <BeforeAfter disabled={Boolean(busy)} />}
     </>} : null
   // An empty slate opens with the library's first turn ("What are you working on?") instead of starters.
   // Watched live: a new slate starts empty, and its first note (the welcome's, a double-click, an
@@ -928,8 +939,10 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       <Typography variant="body2">{stale ? 'Your drawing changed after this preview, so it is no longer shown. Discard it and ask again on the drawing as it is now.'
         : previewShownLine(draft)}</Typography>
       {draft.run && designWordNotes(draft).map(line=><Typography key={line} variant="body2" data-design-note="">{line}</Typography>)}
-      <ul>{draft.labels.map((label,i)=><li key={i}>{label}</li>)}</ul>
-      {draft.changes?.length>0 && <Box component="section" aria-label="Notes this rewrites">
+      {/* what it does to what is there, in one or two lines the code wrote (what-changed.mjs) */}
+      {draft.what?.length>0 && <Typography variant="body2" data-what-changed="">{draft.what.join(' ')}</Typography>}
+      <ul>{besideWhat(draft).labels.map((label,i)=><li key={i}>{label}</li>)}</ul>
+      {besideWhat(draft).changes.length>0 && <Box component="section" aria-label="Notes this rewrites">
         <Typography variant="body2">Rewrites {draft.changes.length===1?'1 note':draft.changes.length+' notes'}:</Typography>
         <ul>{draft.changes.map(c=><li key={c.id}><s>{c.before}</s> → {c.after}</li>)}</ul>
       </Box>}

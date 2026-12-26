@@ -84,6 +84,7 @@ import './methods/educator-start'
 import './methods/native-conversation'
 import './methods/recipe-conversation'
 import './methods/canvas-conversation'
+import './methods/design-swap'
 import './design/lab'
 // Ask Slatebox's cards run registry actions as the person who pressed (server/chat-actions)
 import './chat-actions/meteor'

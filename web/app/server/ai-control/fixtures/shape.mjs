@@ -4,6 +4,7 @@ import { SHAPE_TOOL, acceptCandidates, readCandidates } from '../../shapes/shape
 import { drawRequestText, readDrawing } from 'slateboxjs/draw'
 import { ART_KINDS, artPrompt, readArt } from 'slateboxjs/art'
 import { DRAWING_MAX_TOKENS, answerText } from '../../shapes/drawing-core.mjs'
+import { swapHow } from '../../../imports/api/common/design/swap.mjs'
 import { verdict } from './answer.mjs'
 
 const sample = (id, title, describe) => ({
@@ -32,6 +33,10 @@ const art = (kind) => {
   return { id: `drawing-kind-${kind}`, title: `Drawing for a design, ${kind}: ${request.describe}`, drawing: true, art: request, values: { ...sample(kind, '', request.describe).values, 'drawing.user': { request: artPrompt(request).user } } }
 }
 
+// One of the three the Swap panel asks for (server/methods/design-swap.js): drawn as any description is.
+const swap = { ...drawing('drawing-swap', 'Swap a drawing: a double scoop cone', { describe: 'a double scoop cone' }), swap: true }
+swap.values['drawing.swap'] = { what: 'a double scoop cone.', how: swapHow(1, { said: true }), old: 'A pistachio ice cream bar, one bite gone' }
+
 function drawingProblem(response, request) {
   const read = request ? readArt(answerText(response), request) : readDrawing(answerText(response))
   return read.ok ? null : read.problems.map((p) => p.message).join(' ')
@@ -47,12 +52,13 @@ export default {
     drawing('drawing-object', 'Drawing: a mug', { describe: 'a steaming coffee mug on a saucer' }),
     drawing('drawing-scene', 'Drawing: a rocket over a city', { describe: 'a rocket over a city at night' }),
     drawing('drawing-colors', 'Drawing: a fox in two colors', { describe: 'a sleeping fox', palette: ['#1f7a8c', '#f2a65a'] }),
+    swap,
     ...ART_KINDS.map(art),
   ],
   toolFor: (chosen) => (chosen?.drawing ? null : SHAPE_TOOL.name),
   request: async (chosen, render) => (chosen?.drawing ? {
     system: chosen.art ? `${await render('drawing.system')}\n\n${await render(artSlot(chosen.art.kind))}` : await render('drawing.system'),
-    prompts: [{ role: 'user', content: [{ type: 'text', text: await render('drawing.user') }] }],
+    prompts: [{ role: 'user', content: [{ type: 'text', text: chosen.swap ? drawRequestText({ describe: await render('drawing.swap') }) : await render('drawing.user') }] }],
     allowPlainText: true,
     maxTokens: DRAWING_MAX_TOKENS,
   } : {

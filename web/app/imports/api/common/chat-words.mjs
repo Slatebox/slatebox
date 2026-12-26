@@ -100,6 +100,8 @@ function drawingReply(draft, labels) {
 export function keptReply(draft, { addSay = null } = {}) {
   if (draft.format === 'design') return `Added the ${draft.title || 'design'}. Every word and shape on it can be changed.`
   const labels = draft.labels ?? []
+  // a change of what was there is said by what changed (what-changed.mjs), never as if notes had been drawn
+  if (draft.what?.length && !draft.repaints && !draft.said && !draft.canvas?.nodes?.length && (!draft.drawing || draft.drawing.change)) return `Done. ${draft.what.join(' ')}`
   if (draft.repaints) return stop(`Gave ${draft.repaints} ${plural(draft.repaints, 'drawing')} the design’s colors${labels.length ? `: ${labels.length > LISTED ? `${labels.slice(0, LISTED).join(', ')} and ${labels.length - LISTED} more` : listWords(labels)}` : ''}`)
   if (draft.drawing) return stop(draft.drawing.change ? `Changed the drawing: ${plainTitle(labels[0])}` : `Added a drawing: ${plainTitle(labels[0])}`)
   if (draft.component) return componentReply(draft, labels, addSay)

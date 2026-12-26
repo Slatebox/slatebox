@@ -21,6 +21,9 @@ import { firstRunGreeting, firstRunStarters } from '../../../api/common/first-sl
 import { asksWhatElse, boardSuggestions, editingLabel, focusContext, focusPlaceholder } from '../../../api/common/board-focus.mjs'
 import PayNotice, { isCreditRefusal } from '../PayNotice'
 import GuestSaveTurn, { useRerunWhenSaved } from '../GuestSaveTurn'
+import BeforeAfter from '../BeforeAfter'
+import { besideWhat, hasBefore } from '../../common/beforeAfter.mjs'
+import { TOLD } from '../design/tellChat.mjs'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isAgentLimitRefusal } from '../../../api/billing/next-step.mjs'
 import { nativeRequestKind } from '../../../api/common/native-canvas-conversation.mjs'
@@ -304,6 +307,12 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   useEffect(() => { if (seeded) loadGrammar().then(ok => { if (mounted.current) setGrammarReady(ok) }) }, [seeded])
   const starters = focus ? boardSuggestions(model, actor) : seeded && !context && (grammarReady || map) ? firstRunStarters(model, firstRun.starters) : workshopStarters(model, context)
   const append = (...turns) => setHistory(prev => keep([...prev, ...turns]))
+  // a line of what was done beside the canvas (tellChat.mjs)
+  useEffect(() => {
+    const told = event => { if (event.detail?.shareId !== shareId) return; event.preventDefault(); append({ role: 'assistant', content: event.detail.turn.reply }) }
+    window.addEventListener(TOLD, told)
+    return () => window.removeEventListener(TOLD, told)
+  }, [shareId])
   // A feedback card answered: the turn says what became of it, and the card goes.
   const settleFeedback = (index, content) => setHistory(prev => keep(prev.map((turn, i) => (i === index ? { role: 'assistant', content } : turn))))
   const suggest = ({ text, select }) => {
@@ -900,6 +909,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       actions: <>
         <Button variant="contained" size="small" disabled={busy || drawingStale || redrawing} onClick={keepDrawing}>Keep changes</Button>
         <Button size="small" disabled={busy} onClick={discardDrawing}>Discard preview</Button>
+        {hasBefore(drawing) && !drawingStale && <BeforeAfter disabled={busy} />}
       </>,
     }
     : preview ? {
@@ -1078,7 +1088,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       <Typography variant="body2">{drawingStale ? 'Your drawing changed after this preview, so it is no longer shown. Discard it and ask again on the drawing as it is now.'
         : 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.'}</Typography>
       {drawing.component || drawing.beside || drawing.replace ? drawing.canvas?.workshop && <BoardRules workshop={drawing.canvas.workshop} />
-        : <ul>{drawing.labels.map((label, i) => <li key={i}>{label}</li>)}</ul>}
+        : <>{drawing.what?.length > 0 && <Typography variant="body2" data-what-changed="">{drawing.what.join(' ')}</Typography>}<ul>{besideWhat(drawing).labels.map((label, i) => <li key={i}>{label}</li>)}</ul></>}
       {!drawingStale && drawing.warnings?.filter(warning => warning.rule === 'words_lost').map(warning => <Typography key={warning.rule} variant="body2" role="note" color="warning.main">{held.ask?.wordsLostLine(warning)}</Typography>)}
       {drawing.drawing && !drawingStale && <Suspense fallback={null}><DrawingPicks shareId={shareId} draft={drawing} disabled={busy} onDrawing={on => setRedrawingId(id => (on ? drawing.id : id === drawing.id ? null : id))} onPicked={shown => setDrawing(d => d?.id === drawing.id ? { ...d, ...shown } : d)} /></Suspense>}
       {/* What Keep does, in the board's own words: "play the route" is a map's only. */}

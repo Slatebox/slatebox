@@ -50,7 +50,7 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
   }
   const byId = (id) => engine.nodes.allNodes.find((node) => (node.id ?? node.options?.id) === id)
 
-  async function add(files, { at = null, noteId = null, logoOn = null } = {}) {
+  async function add(files, { at = null, noteId = null, logoOn = null, onDone = null } = {}) {
     const { photos, refused, over: extra } = sortFiles(files)
     const words = refused.map((one) => one.why)
     if (extra) words.push(PHOTO_WORDS.tooMany)
@@ -75,6 +75,7 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
     if (still) {
       updateNode((node) => replacePackages(sent[0], node.options), [still])
       landed = [noteId]
+      onDone?.()
     } else {
       logo = logoOn ? await logoSpots(logoOn, sent[0]) : null
       const places = logo?.places[0] ?? placePhotos(sent, at ?? middle(), engine.nodes.allNodes.map((node) => node.options), { pointed: Boolean(at) }), plan = photosPlan(sent, places)
@@ -214,7 +215,7 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
   const pick = (event) => {
     const files = [...event.target.files]
     event.target.value = '' // eslint-disable-line no-param-reassign
-    if (files.length) run(files, { noteId: wanted.current.noteId ?? null, logoOn: wanted.current.logoOn ?? null })
+    if (files.length) run(files, { noteId: wanted.current.noteId ?? null, logoOn: wanted.current.logoOn ?? null, onDone: wanted.current.done ?? null })
   }
   const next = () => setAsking((held) => (held && held.at + 1 < held.ids.length ? { ...held, at: held.at + 1 } : null))
   const describe = (id, words) => {

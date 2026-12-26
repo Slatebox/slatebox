@@ -155,6 +155,7 @@ const SAYS = [
 
   // a drawing
   say('redraw', 'drawing', `(?:draw|make|do) ${THING} again(?:,? (?:but )?(?<how>.{2,120}))?|redraw ${THING.replace('thing', 'thing2')}(?:,? (?:but )?(?<how2>.{2,120}))?`, ({ thing, thing2, how, how2 }) => ({ thing: thing ?? thing2, how: how ?? how2 ?? '' })),
+  say('redraw', 'drawing', `(?:swap|replace) ${THING}(?: (?:for|with) (?<to>.{2,120}))?`, ({ thing, to }) => ({ thing, how: '', to: /^(?:another|something else|a different|a new)(?: (?:one|drawing|picture))?$/i.test(to ?? '') ? '' : to ?? '', swap: true })),
   say('recolorDrawing', 'drawing', `(?:use|give ${THING}|put (?<thing2>it) in) (?:our|the page[\'’]?s|the design[\'’]?s|the same) colou?rs(?: (?:on|for|in) (?<thing3>it|this|${THE}))?`, ({ thing, thing2, thing3 }) => ({ thing: thing ?? thing2 ?? thing3, own: true })),
   say('draw', 'page', '(?:draw|sketch|paint) (?<describe>(?!(?:it|this|that|them|these|those)(?![\\p{L}]))(?:an? |some |two |three |a few |more )?(?!.*(?: again))[\\p{L}].{2,200})', ({ describe }) => ({ describe })),
 
@@ -604,6 +605,7 @@ function readOne(text, given) {
     if (row.id === 'colors' && input.colors && kind && kind !== 'page') continue
     if (row.id === 'size' && kind === 'photo') continue
     if (row.id === 'swap' && isIt(input.thing) && kind && kind !== 'photo') continue
+    if (row.id === 'redraw' && input.swap && kind !== 'drawing' && !/drawing|illustration|sketch/i.test(input.thing)) continue
     if (row.id === 'draw' && (DRAW_NOT.test(input.describe) || (/^paint/i.test(clean) && PAINTED.test(input.describe)))) continue
     const about = aboutOf(row, input, ctx)
     if (!about) continue

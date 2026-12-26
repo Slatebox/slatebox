@@ -93,7 +93,8 @@ async function recordWorkshopOrigin(board, at, userId) {
 }
 
 const changed = () => new Meteor.Error('stale', 'The drawing changed. Preview the request again.')
-async function resolve(shareId, uid) {
+/** The slate at an address, for whoever may change it; throws for anybody else. */
+export async function resolve(shareId, uid) {
   if (!uid || typeof shareId !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(shareId)) throw new Meteor.Error('unavailable')
   const access = await resolvePresentationSlate(shareId, uid)
   if (!access?.canEdit || !drawable(access.slateBase)) throw new Meteor.Error('unavailable', 'Open a drawing you can edit.')

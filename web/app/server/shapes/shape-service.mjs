@@ -174,6 +174,11 @@ export function createShapeService(deps) {
     generate: (principal, input) => generateShapes({ principal, ...input }, drawDeps),
     /** Draw full-color pictures from a description, or change one (drawing-core.mjs). */
     draw: (principal, input) => generateDrawings({ principal, ...input }, { ...drawDeps, run: deps.runDrawing ?? deps.run }),
+    /**
+     * One of several drawings made in a request that is already running and metered (server/design/swap-runs.mjs): each
+     * takes a place in the hour of its own, as any drawing does. signal: stops it.
+     */
+    drawWithin: (principal, input, { signal } = {}) => generateDrawings({ principal, ...input }, { ...drawDeps, run: (fn) => fn(), request: (options, who) => deps.request({ ...options, signal }, who) }),
     drawing,
     /**
      * Keep a drawing that was put on a slate in the person's drawings, so it can be used again on any slate. Never a

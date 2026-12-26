@@ -135,7 +135,7 @@ const keepInSight = (el) => { if (el.matches(':focus-visible')) el.scrollIntoVie
  * takes the keyboard when opened from the keyboard, and closes on Escape (back to its button)
  * or a press outside.
  */
-export function Pop({ id, open, onClose, anchor, layer, note, label, children, className = '', side = false, takeFocus = false, follow = false }) {
+export function Pop({ id, open, onClose, anchor, layer, note, label, children, className = '', side = false, takeFocus = false, follow = false, stay = false }) {
   const ref = React.useRef(null)
   const again = React.useRef(null)
   React.useLayoutEffect(() => { if (open) groupStops(ref.current) })
@@ -170,6 +170,8 @@ export function Pop({ id, open, onClose, anchor, layer, note, label, children, c
       if (ref.current?.contains(event.target) || anchor?.contains(event.target)) return
       // A press inside another of the bar's popovers (the custom colour beside this one) is not outside.
       if (event.target.closest?.('.sb-pop')) return
+      // stay: it holds something that is being made or compared, so only its own buttons, Escape and another selection close it.
+      if (stay && !event.target.closest?.('.sb-style-bar')) return
       onClose(false)
     }
     // Escape with the keyboard handed back (after a swatch was pressed) closes the popover and

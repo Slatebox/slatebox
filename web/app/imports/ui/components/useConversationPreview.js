@@ -5,6 +5,7 @@ import { movedClear, overlaps, wholeView } from '../../api/common/fit-clear.mjs'
 import { workshopStyle } from '../../api/common/workshop-look.mjs'
 import { PREVIEW_GONE, PREVIEW_SHOWN, holdView, keptHere, letGo, previewOnShow, sheetUnderCanvas } from '../../api/client/kept-view.mjs'
 import { overCanvas, previewCamera, releaseView, viewOf } from '../common/previewCamera.mjs'
+import { LOOK, lookAt } from '../common/beforeAfter.mjs'
 import { drawBoard } from './workshop/boardRender'
 
 // A preview note is drawn but not part of the slate: nobody can select, move, edit, connect or
@@ -67,6 +68,8 @@ export default function useConversationPreview(engine, preview, { plainCards = f
     const linked = new Map()
     const covered = new Set()
     let gone = false
+    // Before: the preview is out of sight and what it covers is there again (BeforeAfter.jsx)
+    let before = false
     let drawing = Promise.resolve()
     const mine = { page: Boolean(artwork.page), kept: false, small: () => sheetUnderCanvas() && viewOf(engine)?.zoom < READABLE_ZOOM * 0.99 }
     if (preview.canvas) shown.current = mine
@@ -87,7 +90,6 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       const under = note.over && engine.nodes.one(note.over)?.svgGroup?.node
       if (under) {
         under.after(group)
-        under.style.opacity = '0'
         covered.add(under)
       }
       if (note.options.id.startsWith(PREVIEW_CAPTION)) group.setAttribute('aria-hidden', 'true')
@@ -96,6 +98,18 @@ export default function useConversationPreview(engine, preview, { plainCards = f
         group.setAttribute('aria-label', 'Preview, not kept yet: ' + String(note.options.text ?? ''))
       }
     }
+
+    function look() {
+      for (const id of artwork.gone ?? []) { const node = engine.nodes.one(id)?.svgGroup?.node; if (node) covered.add(node) }
+      for (const under of covered) if (before) under.style.removeProperty('opacity'); else under.style.opacity = '0'
+      const parts = [...owned.values()].map(node => node.svgGroup)
+      for (const [id, holder] of linked) { const line = holder.connector?.getConnections?.().find(c => c.id === id)?.connectable; parts.push(line?.connector, line?.hitArea) }
+      for (const part of parts) if (part?.node) part.node.style.visibility = before ? 'hidden' : ''
+    }
+    // (a new preview starts with what it changes, whatever the last one was looked at as)
+    lookAt('after')
+    const heard = ({ detail }) => { before = detail.at === 'before'; look() }
+    window.addEventListener(LOOK, heard)
 
     function connect() {
       engine.withPolicyAuthority(() => {
@@ -171,6 +185,7 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       drawing = Promise.all([drawing, ...waiting]).then(() => {
         if (gone) return
         connect()
+        look()
         if (!show) return
         previewOnShow(engine, artwork.bounds)
         camera.show()
@@ -185,6 +200,7 @@ export default function useConversationPreview(engine, preview, { plainCards = f
 
     return () => {
       gone = true
+      window.removeEventListener(LOOK, heard)
       engine.withPolicyAuthority(() => {
         for (const [id, holder] of linked) holder.relationships?.removeAssociation(id)
         for (const [id, node] of owned) if (engine.nodes.one(id) === node) engine.nodes.remove(id)

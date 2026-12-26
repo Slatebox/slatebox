@@ -86,6 +86,8 @@ export async function askStep(step, request, userId) {
   return answer
 }
 export const designRuns = runs
+/** What a day of tries that came to nothing may cost a person nothing: one count for every way to have something made. */
+export const freeTries = Object.freeze({ count: (userId) => store.unmade(userId), add: (userId) => store.addUnmade(userId), most: () => config().freeMisses })
 export const designCeiling = () => config().ceilingMicros
 /** Why this person's designs would go the older way for their price, or null (the lab says it). */
 export async function designTooDear(userId) {

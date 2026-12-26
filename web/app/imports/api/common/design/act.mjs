@@ -820,7 +820,8 @@ const ACTS = {
     return { ops: [update(free.map((o) => o.id), { opacity: next })], say: next < now ? `Faded ${called(free)} to ${Math.round(next * 100)}%.` : `${Cap(called(free))}: ${Math.round(next * 100)}% solid now.`, slider: { label: ['Fainter', 'Solid'], from: 0.1, to: 1, value: next, key: 'to', step: 0.05, input: {} } }
   },
   draw: ({ input }) => ({ agent: { does: 'draw', describe: input.describe } }),
-  redraw: ({ input }) => ({ agent: { does: 'redraw', how: input.how || 'another way' } }),
+  // the Swap panel opens on it (components/design/SwapPanel.jsx): `to` is another thing, `how` the same one another way
+  redraw: ({ input }) => ({ agent: { does: 'redraw', how: input.how || (input.to ? `as ${input.to}` : 'another way'), ...(input.to && { to: input.to }) } }),
   recolorDrawing({ input, notes, page }) {
     const free = open(notes).filter((o) => designDrawingOf(o))
     if (!free.length) return notes.some((o) => o.isLocked) ? LOCKED : { say: 'That drawing has no colors to change. Ask me to draw it again.' }

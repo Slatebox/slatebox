@@ -18,6 +18,7 @@ import { besideExisting, previewCanvasOf } from '../../imports/api/common/conver
 import { applyNewPlan } from '../common/apply-plan.mjs'
 import { stickyApply } from '../../imports/api/common/sticky-plan.mjs'
 import { drawingPlan, redrawPlan } from 'slateboxjs/draw'
+import { changedNotes, whatChanged } from '../../imports/api/common/what-changed.mjs'
 import { placeArt } from '../../imports/api/common/design-art/plan.mjs'
 import { wordsLost } from './words-lost.mjs'
 import { deriveKey, newExecId as defaultExecId } from './keys.mjs'
@@ -145,33 +146,56 @@ export function previewWarnings(write, reasons, shareId) {
   return out
 }
 
-// art: the drawings the writes paint anew are drawn too, each over the note it changes (changed). A design's only: there
-// they are all of what is shown.
-export function canvasOfWrites(board, writes, shareId, { art = false } = {}) {
+// The slate as it is once the writes are kept, or null when they cannot be replayed here.
+function slateAfter(board, writes, shareId) {
   try {
-    const before = new Map((board?.nodes || []).map((node) => [node.options?.id, node]))
     let slate = structuredClone({ ...board, nodes: board?.nodes || [] })
     for (const { method, input, body } of writes) {
       // an infographic made or changed on this slate (infographics.create, update) previews its operations the same way
       if (!PREVIEWED.includes(method) || input?.shareId !== shareId || !Array.isArray(body?.operations)) return null
       slate = stickyApply(applyNewPlan)(slate, { message: body.message || 'Preview', operations: body.operations }, { requireMatches: false }).slate
     }
-    const nodes = slate.nodes.filter((node) => !before.has(node.options?.id))
-    const links = []
-    for (const node of slate.nodes) {
-      const was = before.get(node.options?.id)
-      if (!was) continue
-      const had = new Set((was.relationships?.associations || []).map((a) => a.id ?? a.childId))
-      for (const association of node.relationships?.associations || [])
-        if (!had.has(association.id ?? association.childId)) links.push({ parentId: node.options.id, association })
-    }
-    // a picture is its drawing and the colors it is painted with
-    const picture = (node) => JSON.stringify([node.options.svgContent, node.options.artwork?.tokens])
-    const changed = art ? slate.nodes.filter((node) => before.has(node.options?.id) && node.options.svgContent && picture(node) !== picture(before.get(node.options.id))) : []
-    return nodes.length || links.length || changed.length ? { nodes, links, ...(changed.length && { changed: changed.map(({ options }) => ({ options })) }) } : null
+    return slate
   } catch {
     return null
   }
+}
+
+/** What the writes do to what is there, in one or two plain lines (what-changed.mjs); [] when they only add. */
+export const whatOfWrites = (board, writes, shareId) => {
+  const slate = slateAfter(board, writes, shareId)
+  return slate ? whatChanged(board?.nodes, slate.nodes) : []
+}
+
+/** More changed notes than this are told, not drawn: the slate as a whole is another one. */
+const CHANGED_MOST = 60
+
+// changed: what is there and gets another look, each drawn over the note it changes, so the slate can be seen as it would be and
+// as it is (BeforeAfter.jsx); gone: the notes it takes out. art: a drawing's own preview, which shows only that.
+export function canvasOfWrites(board, writes, shareId, { art = false } = {}) {
+  const slate = slateAfter(board, writes, shareId)
+  if (!slate) return null
+  const before = new Map((board?.nodes || []).map((node) => [node.options?.id, node]))
+  const nodes = slate.nodes.filter((node) => !before.has(node.options?.id))
+  const links = []
+  // the notes a line starts or ends at: one of those that moves would leave its lines behind, so its move is told, not drawn
+  const lined = new Set()
+  for (const node of slate.nodes) {
+    const all = node.relationships?.associations || []
+    for (const association of all) { lined.add(node.options?.id); lined.add(association.childId) }
+    const was = before.get(node.options?.id)
+    if (!was) continue
+    const had = new Set((was.relationships?.associations || []).map((a) => a.id ?? a.childId))
+    for (const association of all) if (!had.has(association.id ?? association.childId)) links.push({ parentId: node.options.id, association })
+  }
+  // a picture is its drawing and the colors it is painted with
+  const picture = (options) => JSON.stringify([options.svgContent, options.artwork?.tokens])
+  const place = (o) => JSON.stringify([o.xPos, o.yPos, o.width, o.height, o.rotate?.rotationAngle ?? 0])
+  const all = changedNotes(board?.nodes, slate.nodes)
+  const changed = art ? all.filter(({ was, now }) => now?.svgContent && picture(now) !== picture(was)).map(({ now }) => ({ options: now }))
+    : all.length > CHANGED_MOST ? [] : all.filter(({ was, now }) => now && !(lined.has(was.id) && place(was) !== place(now))).map(({ now }) => ({ options: now, asIs: true }))
+  const gone = art || all.length > CHANGED_MOST ? [] : all.filter(({ now }) => !now).map(({ was }) => was.id)
+  return nodes.length || links.length || changed.length || gone.length ? { nodes, links, ...(changed.length && { changed }), ...(gone.length && { gone }) } : null
 }
 
 /**
@@ -253,7 +277,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     const result = await registry.run(principal, 'slates.applyOperations', { ...input, mode: 'preview' })
     const writes = [{ n: 1, method: 'slates.applyOperations', input, body: result.body }]
     return {
-      id, mode: 'draw', format: 'drawing', provider: 'direct', labels, links: 0, changes: [], removed: [],
+      id, mode: 'draw', format: 'drawing', provider: 'direct', labels, links: 0, changes: [], removed: [], what: whatOfWrites(board, writes, shareId),
       canvas: canvasOfWrites(board, writes, shareId, { art }),
       warnings: await warningsFor(principal, writes, null, shareId, board),
       calls: [{ n: 1, method: 'slates.applyOperations', mode: 'preview', ok: true, status: result.status }],
@@ -392,6 +416,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       links,
       changes,
       removed,
+      what: whatOfWrites(board, writes, shareId),
       canvas,
       warnings: [...await warningsFor(principal, writes, readRank, shareId, board), ...(check ? [{ rule: 'design_check', words: check }] : [])],
       calls,

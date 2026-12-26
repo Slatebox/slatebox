@@ -9,6 +9,8 @@ import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
 import { BarButton, Pop, Sheet, useRoving } from '../stylebar/parts'
+import { drawingsHere } from '../../../api/common/design/parts.mjs'
+import { lazyQuiet as lazy } from '../../common/guarded'
 import { act, colorWord } from '../../../api/common/design/act.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { colorsOf } from '../../../api/common/design/palettes.mjs'
@@ -19,8 +21,11 @@ import { notesNow, tryOn } from '../../../api/client/tryOn.mjs'
 import ColorInput from '../../common/ColorInput'
 import { askForPhotos } from '../photos/photoBus'
 import { deleteNotes } from '../stylebar/deleteNotes.mjs'
-import useSay from './useSay.mjs'
+import { SWAP_EVENT, swapAsked } from './swapBus'
 import './page-bar.css'
+
+const SwapPanel = lazy(() => import('./SwapPanel'))
+SwapPanel.what = 'Swap'
 
 const reason = (error) => error?.reason || error?.message || 'That did not work. Try again.'
 
@@ -33,7 +38,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   const [crop, setCrop] = React.useState(null) // the engine's crop, while one is open
   const [zoom, setZoom] = React.useState(1)
   const anchors = React.useRef({})
-  const say = useSay(slate)
+  const [asked, setAsked] = React.useState(null) // what the drawing should be, said in Ask Slatebox
   const stored = (v2?.getAllNodes?.() ?? []).map((node) => ({ options: node.options }))
   const pages = readPages(stored), picked = readSelected(stored, nodes.map((node) => node.options?.id ?? node.id), pages)
   const id = picked?.notes?.[0]?.id, phone = mode === 'phone'
@@ -50,6 +55,14 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     events.onPictureCrop = (session) => { was?.(session); stop?.(); stop = session?.onChange(() => setZoom(session.zoom())) ?? null; if (session) setZoom(session.zoom()); setCrop(session) }
     return () => { stop?.(); events.onPictureCrop = was }
   }, [v2])
+  const swappable = fits && picked.kind === 'drawing'
+  React.useEffect(() => {
+    if (!swappable) return undefined
+    const heard = () => { const one = swapAsked(id); if (one) { setAsked(one); if (phone) setTimeout(() => setPhoneSheet?.('swap')); else setOpen('swap') } } // (after the bar has closed the last selection's sheet)
+    heard()
+    window.addEventListener(SWAP_EVENT, heard)
+    return () => window.removeEventListener(SWAP_EVENT, heard)
+  }, [swappable, id, phone]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!fits) return fallback
   const { kind, page } = picked
 
@@ -97,8 +110,12 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
       ...(phone ? [] : [row('delete', 'Delete', () => deleteNotes(slate, nodes), true)]),
     ]}</div>,
   }
-  const TITLES = { crop: 'Crop', colors: 'Colors', more: 'More' }
-  const swap = () => (kind === 'photo' ? askForPhotos({ noteId: id }) : say('draw it again'))
+  const TITLES = { crop: 'Crop', colors: 'Colors', more: 'More', swap: 'Swap the drawing' }
+  // it opens something and starts nothing: the photos to pick from, or the drawing beside what it could be
+  const swap = () => { if (kind === 'photo') askForPhotos({ noteId: id }); else { setAsked(null); toggle('swap') } }
+  const swapPanel = (shutIt) => <React.Suspense fallback={<p className="sb-page-words" role="status">Opening…</p>}>
+    <SwapPanel slate={slate} note={picked.notes[0]} paper={paper} sheet={phone} asked={asked} canDraw={drawingsHere()} onClose={() => { setAsked(null); shutIt() }} />
+  </React.Suspense>
   const lines = <>
     <p className="sb-visually-hidden" role="status" data-thing-said="">{said}</p>
     {problem && <p className="sb-error" role="alert">{problem}</p>}
@@ -117,12 +134,13 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     return <>
       <div ref={barRef} className="sb-style-bar" data-mode="phone" role="toolbar" aria-label={`This ${what}`} data-thing-bar={kind}>
         {kind === 'photo' ? key('crop', 'Crop', <CropIcon aria-hidden />) : key('colors', 'Colors', <PaletteOutlinedIcon aria-hidden />)}
-        {(kind === 'photo' || canAsk) && key('swap', 'Swap', <SwapHorizIcon aria-hidden />, swap)}
+        {key('swap', 'Swap', <SwapHorizIcon aria-hidden />, swap)}
         <BarButton label="Delete" tip={false} className="sb-phone-btn sb-danger" onClick={() => deleteNotes(slate, nodes)}><DeleteOutlineIcon aria-hidden />Delete</BarButton>
         {key('more', 'More', <MoreHorizIcon aria-hidden />)}
       </div>
       {lines}
       {panel[phoneSheet] && <Sheet title={TITLES[phoneSheet]} onClose={() => setPhoneSheet?.(null)} id={`sb-sheet-${phoneSheet}`}>{panel[phoneSheet]()}</Sheet>}
+      {phoneSheet === 'swap' && kind === 'drawing' && <Sheet title={TITLES.swap} onClose={() => setPhoneSheet?.(null)} id="sb-sheet-swap" style={{ maxHeight: '58vh' }}>{swapPanel(() => setPhoneSheet?.(null))}</Sheet>}
     </>
   }
   const wide = mode === 'full'
@@ -131,11 +149,13 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     <div ref={barRef} className="sb-style-bar" data-mode={mode} role="toolbar" aria-label={`This ${what}`} data-thing-bar={kind}>
       {kind === 'photo' ? <BarButton label="Crop the photo" tip={!wide} onClick={startCrop} data-thing-crop=""><CropIcon aria-hidden />{wide && 'Crop'}</BarButton>
         : button('colors', 'Colors of the drawing', <><PaletteOutlinedIcon aria-hidden />{wide && 'Colors'}</>)}
-      {(kind === 'photo' || canAsk) && <BarButton label={kind === 'photo' ? 'Swap the photo for another' : 'Draw it another way'} tip={!wide} onClick={swap} data-thing-swap=""><SwapHorizIcon aria-hidden />{wide && 'Swap'}</BarButton>}
+      {kind === 'photo' ? <BarButton label="Swap the photo for another" tip={!wide} onClick={swap} data-thing-swap=""><SwapHorizIcon aria-hidden />{wide && 'Swap'}</BarButton>
+        : button('swap', 'Swap the drawing for another', <><SwapHorizIcon aria-hidden />{wide && 'Swap'}</>, { caret: false, onClick: swap, 'data-thing-swap': '' })}
       {button('more', 'More', <MoreHorizIcon aria-hidden />, { tip: true, caret: false })}
       {canAsk && <><span className="sb-sep" aria-hidden /><BarButton className="sb-ask" tip={!wide} label={`Ask Slatebox about this ${what}`} onClick={() => onAsk(nodes)}><AutoAwesomeIcon aria-hidden style={{ width: 16, height: 16 }} />Ask</BarButton></>}
     </div>
     {lines}
     {['colors', 'more'].map((name) => <Pop key={name} id={`sb-pop-${name}`} open={open === name} onClose={close} anchor={anchors.current[name] ?? anchors.current.more} layer={layer} note={noteRect} label={TITLES[name]}>{open === name && panel[name]()}</Pop>)}
+    <Pop id="sb-pop-swap" className="sb-pop-swap" side stay follow room={64} open={open === 'swap' && kind === 'drawing'} onClose={close} anchor={anchors.current.swap} layer={layer} note={noteRect} label={TITLES.swap}>{swapPanel(() => close(true))}</Pop>
   </>
 }

@@ -166,6 +166,7 @@ function reachedFrom(entries, next) {
 const PICKS = join(app, 'imports/api/common/make/starters.mjs')
 // the looks made of nothing but a person's own words (2026-12-23) are drawn with the designs' kit, and with no design
 const OWN = join(app, 'imports/api/common/make/your-words.mjs')
+const SWAPS = join(app, 'server/design/our-drawings.mjs')
 test('the server loads no design starter at boot: only the setting that turns them on, and import() behind it', () => {
   const boot = reachedFrom([join(app, 'server/main.js')], edges)
   const pack = join(app, 'server/library/slate-pack.mjs')
@@ -175,8 +176,8 @@ test('the server loads no design starter at boot: only the setting that turns th
   assert.deepEqual([edges(FLAG), edges(studio)], [[studio], []], 'the setting brings nothing with it but the studio\'s own')
   const index = join(DESIGNS, 'index.mjs')
   const everything = reachedFrom([join(app, 'server/main.js')], allEdges)
-  assert.deepEqual([...everything].filter((file) => !inDesigns(file) && allEdges(file).some((to) => inDesigns(to) && to !== FLAG)).sort(), [OWN, PICKS, pack].sort())
-  assert.ok(!boot.has(PICKS) && !boot.has(OWN), 'the picks wait for one to be picked')
+  assert.deepEqual([...everything].filter((file) => !inDesigns(file) && allEdges(file).some((to) => inDesigns(to) && to !== FLAG)).sort(), [OWN, PICKS, pack, SWAPS].sort())
+  assert.ok(!boot.has(PICKS) && !boot.has(OWN) && !boot.has(SWAPS), 'the picks wait for one to be picked, and the drawings to swap in for a press on Swap')
   assert.deepEqual(allEdges(OWN).filter(inDesigns), [join(DESIGNS, 'kit.mjs')], 'the looks of their own words bring no design')
   assert.deepEqual([...everything].filter((file) => allEdges(file).includes(OWN)), [PICKS], 'and only the picks have them')
   assert.deepEqual(edges(PICKS).filter(inDesigns), [join(DESIGNS, 'kit.mjs')], 'and each design in them waits for its own turn')

@@ -13,6 +13,8 @@ export function barColors(theme) {
     '--sb-offset': shell.offset ?? '#edf0e5',
     '--sb-hover': shell.offset ?? '#edf0e5',
     '--sb-ask': theme.palette.mode === 'dark' ? (shell.selected ?? '#3c5344') : (shell.appBar ?? '#223e32'),
+    // the edge of the one that is chosen, where it stands on a picture's own colors
+    '--sb-pick': theme.palette.mode === 'dark' ? '#f2ce8b' : (shell.appBar ?? '#223e32'),
     '--sb-ask-ink': theme.palette.mode === 'dark' ? (shell.selectedInk ?? '#ffe0a4') : '#ffffff',
     '--sb-danger': theme.palette.mode === 'dark' ? '#ff8a80' : '#c62828',
     '--sb-focus': theme.palette.mode === 'dark' ? '#f2ce8b' : '#1f6feb',

@@ -62,6 +62,7 @@ const SAFE = {
   'a file made in the page, or one it has already read': [
     'web/app/imports/api/client/uploadPhoto.js | address | src | address',
     'web/app/imports/ui/components/shapes/DrawingImage.jsx | address | src | drawingUrl(drawing.svg)',
+    'web/app/imports/ui/components/design/SwapPanel.jsx | address | src | drawingUrl(painted)',
     'web/app/imports/ui/common/exportPictures.mjs | address | src | url',
     'web/app/imports/ui/common/slatePicture.mjs | address | src | url',
     'web/app/imports/ui/components/solid/SolidPicture.jsx | address | src | url',

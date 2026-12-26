@@ -178,7 +178,8 @@ export default function StyleBar({
   function putBar() {
     const layer = layerRef.current
     const bar = barRef.current
-    const set = (next) => setAt((prev) => (prev?.left === next?.left && prev?.top === next?.top ? prev : next))
+    // (Swap stays open while the view moves under it: its bar keeps its place, where it was taken down and the drawing in hand ended)
+    const set = (next) => (next || !layer?.querySelector('.sb-pop-swap')) && setAt((prev) => (prev?.left === next?.left && prev?.top === next?.top ? prev : next))
     // on a narrow canvas the small map would lie over this bar: it is put away while part of a page is selected
     document.querySelector('#slateCanvas')?.toggleAttribute('data-narrow-part', Boolean(clearOf) && canvasWidth < 1000)
     // While a call is on, a note being written has its bar where neither covers its words (huddle/useWordsInSight.js).

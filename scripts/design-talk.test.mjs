@@ -118,7 +118,8 @@ test('a bar\'s button that is a sentence is one Ask Slatebox reads: also as a st
   assert.deepEqual([read('another look')?.id, read('use our brand')?.id, read('draw it again', 'inv-bird')?.id], ['look', 'brand', 'redraw'])
   const bars = ['PageBar', 'ThingBar'].map((name) => readFileSync(new URL(`../web/app/imports/ui/components/design/${name}.jsx`, import.meta.url), 'utf8'))
   for (const said of ["'another look'", "'use our brand'"]) assert.ok(bars[0].includes(`onSay(${said})`), said)
-  assert.ok(bars[1].includes("say('draw it again')"))
+  // a drawing's Swap sends no sentence: it opens the panel that sentence opens too (swap.test.mjs)
+  assert.ok(!bars[1].includes('say('))
 })
 test('what the check could not look at is said, in plain words', async () => {
   const { uncheckedWords } = await import('../web/app/imports/ui/components/design/findings.mjs')

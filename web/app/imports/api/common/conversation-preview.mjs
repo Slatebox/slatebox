@@ -134,10 +134,13 @@ export function previewArtwork(canvas, existing = [], style = undefined) {
     source = canvas.nodes
     outside = Array.isArray(canvas.links) ? canvas.links : []
   } else throw new Error('This draft has nothing to show on the canvas.')
-  // A drawing painted anew (the server's `changed`) is drawn whole, right over the note it changes (`over`).
-  const changed = (canvas.changed ?? []).filter(({ options }) => known.has(options?.id)).map(({ options }) => ({
-    options: { ...options, ...provisional, opacity: options.opacity ?? 1, id: previewId(options.id) }, relationships: { associations: [] }, over: options.id,
+  // What is there and changes (the server's `changed`) is drawn whole, right over the note it changes (`over`): a drawing painted
+  // anew with the preview's outline, anything else just as it will be (`asIs`), for its own look is what there is to judge.
+  const changed = (canvas.changed ?? []).filter(({ options }) => known.has(options?.id)).map(({ options, asIs }) => ({
+    options: { ...options, ...(!asIs && provisional), opacity: options.opacity ?? 1, id: previewId(options.id) }, relationships: { associations: [] }, over: options.id,
   }))
+  // what it takes out is out of sight while the change is on show (`gone`)
+  const gone = (canvas.gone ?? []).filter(id => known.has(id))
   // a design is shown as it will be: its colors are what there is to judge. One quiet dashed line round its page, with the
   // caption, says it is not on the slate yet.
   const around = canvas.design && ['x', 'y', 'width', 'height'].every(key => Number.isFinite(canvas.design[key])) ? canvas.design : null
@@ -177,12 +180,12 @@ export function previewArtwork(canvas, existing = [], style = undefined) {
   for (const node of source) for (const association of node.relationships?.associations ?? []) add(node.options.id, association)
   for (const { parentId, association } of outside) add(parentId, association)
   for (const link of links) Object.assign(link.association, { lineColor: accent, lineOpacity: 0.85 })
-  const drawn = shown ? shown.map(one => ({ x: one.x - 10, y: one.y - 10, width: one.width + 20, height: one.height + 20 })) : notes.filter(note => !note.overlay).map(note => frame(note.options))
+  const drawn = shown ? shown.map(one => ({ x: one.x - 10, y: one.y - 10, width: one.width + 20, height: one.height + 20 })) : [...notes.filter(note => !note.overlay).map(note => frame(note.options)), ...gone.map(id => { const { x, y, width, height } = known.get(id); return { x: finite(x), y: finite(y), width: finite(width), height: finite(height) } })]
   const bounds = boundsOf(drawn) ?? boundsOf(notes.map(note => frame(note.options)))
   // One of its notes is as large as all of it, or it has pages (design-draft.mjs PAGE_ID).
   const page = Boolean(designs) || drawn.some(f => f.x <= bounds.x + 1 && f.y <= bounds.y + 1 && f.x + f.width >= bounds.x + bounds.width - 1 && f.y + f.height >= bounds.y + bounds.height - 1) ||
     source.some(node => String(node.options.id).startsWith('design-page'))
-  return { notes, links, bounds, page, ...(names.length && { caption: names[0] }), ...(changed.length > 0 && !source.length && !links.length && { change: true }) }
+  return { notes, links, bounds, page, ...(names.length && { caption: names[0] }), ...(gone.length && { gone }), ...(changed.length + gone.length > 0 && !source.length && !links.length && { change: true }) }
 }
 
 /** The names over pages that wait to be chosen, and "Yours" over the one they were made from: as large as can be read with those pages in view. */
@@ -346,6 +349,7 @@ const drawings = (n) => (n === 1 ? '1 drawing' : `${n} drawings`)
 /** Where to look, and what Keep does. A design's drawings painted anew (`repaints`) are changed, never added. */
 export function previewShownLine(draft) {
   if (draft?.run) return 'Shown on the canvas as it will be. Nothing is added until you keep it.'
+  if (!draft?.repaints && draft?.what?.length && !draft.canvas?.nodes?.length) return draft.canvas ? 'Shown on the canvas as it would be. Nothing changes until you keep it.' : 'Nothing changes until you keep it.'
   if (!draft?.repaints) return 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.'
   return `Shown on the canvas in ${draft.repaints === 1 ? 'its' : 'their'} new colors, with dashed outlines. Nothing changes until you keep it.`
 }

@@ -40,7 +40,7 @@ export const DESIGN_ACTIONS = Object.freeze([
   row('cutOut', 'Photo bar: Cut out', ['cut out the background'], 'pictures.cutOut', 'now', { on: 'photo', needs: 'cutOut' }),
   row('fade', 'Photo or drawing bar: More, See-through', ['fade it'], OPS, 'now', { on: 'thing' }),
   row('draw', 'Ask Slatebox, with the page selected', ['draw two chairs under the tree'], OPS, 'keep', { run: true, on: 'page' }),
-  row('redraw', 'Drawing bar: Swap', ['draw it again, simpler'], OPS, 'takes', { run: true, on: 'drawing' }),
+  row('redraw', 'Drawing bar: Swap', ['draw it again, simpler', 'swap the drawing for a double scoop cone'], OPS, 'card', { run: true, on: 'drawing' }),
   row('recolorDrawing', 'Drawing bar: Colors', ['make the bird blue'], OPS, 'now', { on: 'drawing' }),
   row('move', 'Drag it, or the arrow keys', ['move it up a little', 'put it in the middle'], OPS, 'now', { on: 'thing' }),
   row('resize', 'Drag a corner', ['make it twice as big'], OPS, 'now', { on: 'drawing' }),

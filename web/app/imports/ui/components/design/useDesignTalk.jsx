@@ -19,7 +19,8 @@ import { pageMostSeen } from '../../../api/common/design/bar-place.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
 import { markAgentKept } from '../GuestSaveNudge'
 import MakeTag from '../make/MakeTag'
-import { currentSlateName } from '../../jotai/atoms'
+import { conversationOpen, currentSlateName } from '../../jotai/atoms'
+import { askForSwap } from './swapBus'
 
 // Ask Slatebox's hold on designs: what is selected, as a tag and up to four sentences; what a sentence does (talk.mjs, fetched when
 // the slate has a page or a design is asked for); and the cards under a reply. NativeCanvasConversation.jsx puts each in a slot it has.
@@ -50,7 +51,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
   const [state, setState] = useState({ choice: null, last: null })
   const [working, setWorking] = useState(false)
   const [whole, setWhole] = useState(null) // the selection whose tag was taken off: they mean the whole slate
-  const setName = useSetAtom(currentSlateName)
+  const setName = useSetAtom(currentSlateName), setOpen = useSetAtom(conversationOpen)
   const talk = useRef(null), props = useRef({}), lib_ = useRef(null)
   // a phone that only shows the slate: a change asked for in words starts with Edit, for whoever may edit
   const lookOnly = async (message) => {
@@ -112,6 +113,13 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       called(name) { if (name && /^(untitled( slate)?)?$/i.test(String(props.current.slateNow()?.options?.name ?? '').trim())) setName(name) },
       named(name) { if (name) setName(name); return String(props.current.slateNow()?.options?.name ?? '') },
       photos: askForPhotos,
+      // (on a phone the drawing's own sheet takes the place of the conversation)
+      swap({ noteId, words }) {
+        const now = engine(), node = now?.getNode?.(noteId)
+        if (node) now.selectNodes([node])
+        if (props.current.phone) setTimeout(() => setOpen(false), 900)
+        setTimeout(() => askForSwap({ noteId, words }), props.current.phone ? 1100 : 0)
+      },
       starters: () => import('../../../api/common/make/starters.mjs'),
       async keep(id, n) {
         const { onKeeping: keepingHere, onStay: stay, onKeep: keptHere } = props.current

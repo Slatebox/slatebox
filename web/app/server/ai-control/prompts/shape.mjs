@@ -65,6 +65,22 @@ export default definePrompts([
     body: '{{request}}',
     variables: { request: { type: 'string', required: true, source: 'user', untrusted: true } },
   },
+  // One of the three drawings the Swap panel asks for (server/design/swap-runs.mjs), as the description drawing.user carries.
+  // how: what sets this one apart from the other two (imports/api/common/design/swap.mjs). A check in code, whatever this
+  // says, leaves out one that still looks like the drawing it is for.
+  {
+    id: 'drawing.swap',
+    surface: 'shape',
+    kind: 'user',
+    slot: 'drawingSwap',
+    title: 'Swap a drawing: what each of the three is told',
+    body: '{{what}} {{how}} It takes the place of another drawing and must not look like it, neither in pose nor in outline. That one shows: {{old}}.',
+    variables: {
+      what: { type: 'string', required: true, source: 'user', untrusted: true },
+      how: server('string'),
+      old: { type: 'string', required: true, source: 'user', untrusted: true },
+    },
+  },
   // A drawing made for a design (settings.design.on): what each kind is told after drawing.system. The words are
   // slateboxjs/art's own; what a kind must be (a tile that repeats, six icons, a cut edge) is made sure of by its code.
   ...ART_KINDS.map((kind) => ({
