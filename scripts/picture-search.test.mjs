@@ -27,9 +27,10 @@ import { uploadKey, uploadKeyFor } from '../web/app/server/common/upload-keys.mj
 import { principalFromToken } from '../web/app/server/actions/principal.mjs'
 import { createSuggestionStore } from '../web/app/server/agents/suggestions.mjs'
 import { makeExecWorld, memoryCollection } from './exec-test-world.mjs'
+import { picturesOn } from './pictures-on.mjs'
 
 // The museums' pictures have their own switch (design/parts.mjs): on here, as on a server that turned them on.
-process.env.SLATEBOX_PICTURE_SEARCH = 'on'
+picturesOn()
 
 const sharp = createRequire(new URL('../web/app/package.json', import.meta.url))('sharp')
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')

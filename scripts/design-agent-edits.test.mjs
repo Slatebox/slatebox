@@ -14,6 +14,7 @@ import { cleanPhoto } from '../web/app/server/common/photo-clean.mjs'
 import { makeExecWorld, memoryCollection } from './exec-test-world.mjs'
 import { memoryMongo } from './memory-mongo.mjs'
 import { memoryStores } from './photo-link-stores.mjs'
+import { picturesOn } from './pictures-on.mjs'
 
 const FILES = 'https://files.slatebox.test'
 const sharp = createRequire(new URL('../web/app/package.json', import.meta.url))('sharp')
@@ -57,9 +58,9 @@ const OTHERS = `slates.applyOperations slates.issueInvite slates.revokeInvite in
 async function world(t) {
   const was = process.env.SLATEBOX_DESIGN
   process.env.SLATEBOX_DESIGN = '1'
-  process.env.SLATEBOX_PICTURE_SEARCH = 'on'
+  const off = picturesOn()
   const w = makeExecWorld()
-  t.after(() => { delete process.env.SLATEBOX_PICTURE_SEARCH; if (was === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = was; return w.close() })
+  t.after(() => { off(); if (was === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = was; return w.close() })
   let n = 0
   const touched = [] // every file stored, picture fetched, drawing read or kept
   const store = async ({ userId, ext = 'jpg' }) => { const key = uploadKey(String(userId).padEnd(17, 'x'), `R${String(n += 1).padStart(16, '0')}`, ext); touched.push('stored'); return { key, url: `${FILES}/${key}` } }

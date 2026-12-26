@@ -86,7 +86,7 @@ function shownAddress(url) {
  *  careful: only one its collection's labels vouch for (safety.mjs). One that could not be copied is not counted. */
 export async function keepPicture({ userId, id, dryRun = false, careful = false, withinMs, name }) {
   const { allowed } = await quota.take(copiesOf(userId), [{ count: COPIES_A_DAY, seconds: DAY }]).catch(() => ({ allowed: false }))
-  if (!allowed) throw new PictureRefused('too-many', 'That is a lot of pictures for one day. Try again tomorrow, or upload one.')
+  if (!allowed) throw new PictureRefused('too-many', 'You have added all the found pictures you can today. Try again tomorrow, or upload one.')
   const taken = await openPictures.take(id, { careful, withinMs, who: userId }).catch(async (error) => { await quota.giveBack(copiesOf(userId), DAY); throw error })
   const key = name ? name(taken.ext) : newUploadKey(userId, taken.ext)
   const url = dryRun ? `${storedFileBase()}/${key}` : await storeFile({ body: taken.bytes, key, contentType: taken.type })

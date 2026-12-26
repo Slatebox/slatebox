@@ -28,6 +28,7 @@ const { gatedRegistry } = await import(new URL("server/exec/system.mjs", app));
 const { memoryDriverCollection } = await import(new URL("../../scripts/action-test-stores.mjs", app));
 // The exec store's in-memory collection (it supports $push), from builder A's exec test world.
 const { memoryCollection } = await import(new URL("../../scripts/exec-test-world.mjs", app));
+const { picturesOn } = await import(new URL("../../scripts/pictures-on.mjs", app));
 const { createSlateViews } = await import(new URL("server/mcp/slate-view.mjs", app));
 const { createExportFiles } = await import(new URL("server/actions/export-files.mjs", app));
 const { createWorkshopOperations } = await import(new URL("server/workshop-operation-api.mjs", app));
@@ -323,8 +324,8 @@ async function instance(t) {
   // a design's drawings follow the design studio's setting: on here, as it was after
   const studio = process.env.SLATEBOX_DESIGN;
   process.env.SLATEBOX_DESIGN = "1";
-  process.env.SLATEBOX_PICTURE_SEARCH = "on";
-  t.after(() => { delete process.env.SLATEBOX_PICTURE_SEARCH; if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio; });
+  t.after(picturesOn());
+  t.after(() => { if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio; });
   let drawingIds = 0;
   const drawings = createShapeService({ shapes: drawingRows(), generations: drawingRows(), newId: () => `drawn${(drawingIds += 1)}`, model: "probe", run: (fn) => fn(), request: async () => ({ message: { content: STICKER } }) });
   // photos people add through a link (their limits and page: scripts/photo-links.test.mjs)

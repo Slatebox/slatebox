@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
-import { PHOTOS_OFF, PICTURES_OFF, studioGate } from '../web/app/server/actions/studio-gate.mjs'
+import { AGENT_PICTURES_OFF, PHOTOS_OFF, PICTURES_OFF, studioGate } from '../web/app/server/actions/studio-gate.mjs'
 import { applyToCanvas } from '../web/app/server/actions/slate-operations.mjs'
 import { DESIGNS_OFF } from '../web/app/server/actions/designs.mjs'
 import { FONTS_OFF } from '../web/app/server/actions/fonts.mjs'
@@ -18,11 +18,13 @@ import '../web/app/imports/api/common/chat-intents/studio-rows.mjs'
 import { matchChatIntent } from '../web/app/imports/api/common/chat-intents/index.mjs'
 import { clientHere, openApiHere } from '../web/app/server/actions/http.mjs'
 import { buildOpenApi } from '../web/app/server/actions/openapi.mjs'
-import { buildServedClient } from '../web/app/server/actions/client-render.mjs'
+import { buildClientManifest, buildServedClient, describeClient, listedManifest } from '../web/app/server/actions/client-render.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
+import { picturesOn } from './pictures-on.mjs'
 
 const was = process.env.SLATEBOX_DESIGN
-const turnPictures = (on) => { if (on) process.env.SLATEBOX_PICTURE_SEARCH = 'on'; else delete process.env.SLATEBOX_PICTURE_SEARCH }
+let picturesOff = () => {}
+const turnPictures = (on) => { picturesOff(); picturesOff = on ? picturesOn() : () => {} }
 // the studio, and the museums' pictures with it
 const turn = (on) => { turnPictures(on); if (on === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = on ? '1' : '0' }
 beforeEach(() => turn(false))
@@ -188,6 +190,28 @@ test('drawings have a switch below the studio\'s and the museums\' pictures one 
   } finally {
     delete globalThis.Meteor
     for (const variable of Object.keys(parts)) delete process.env[variable]
+  }
+})
+
+test('the museums\' pictures on for people and not for agents: no surface lists them, an agent hears it is off for agents, a person has them', async (t) => {
+  const registry = createAppRegistry()
+  const ids = ['pictures.search', 'slates.addPicture']
+  for (const [agents, listed] of [[false, false], [true, true]]) {
+    const off = picturesOn({ agents })
+    try {
+      const doc = openApiHere(buildOpenApi(registry), registry), client = clientHere(buildServedClient(registry), registry)
+      const told = JSON.stringify(describeClient(listedManifest(buildClientManifest(registry), registry.turnedOn), { query: 'free stock photo museum' }))
+      assert.deepEqual([Boolean(doc.paths['/pictures']), Boolean(doc.paths['/slates/{shareId}/pictures']), /pictures\.search/.test(told)], [listed, listed, listed], `agents: ${agents}`)
+      for (const id of ids) {
+        const [input] = CALLS[id]
+        assert.deepEqual([registry.turnedOn(id), client.methods.some((method) => method.name === id), client.typed.some((tool) => tool.method === id)], [listed, listed, listed], id)
+        for (const [who, principal] of Object.entries(CALLERS)) {
+          const error = await refusal(registry, principal, id, input)
+          const refused = principal.kind === 'agent' && !agents
+          assert.equal(error?.status === 501 && error.message === AGENT_PICTURES_OFF, refused, `${who}, ${id}, agents: ${agents}: ${error?.message}`)
+        }
+      }
+    } finally { off() }
   }
 })
 

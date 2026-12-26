@@ -8,13 +8,15 @@ import { createShapeLibrary } from '../web/app/server/shapes/shape-library.mjs'
 import { memoryStores } from './photo-link-stores.mjs'
 import { createPhotoLinks } from '../web/app/server/photos/links.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
+import { picturesOn } from './pictures-on.mjs'
 
 const SCOPES = ['slates:read', 'slates:write', 'slates:share', 'slates:delete']
 const DRAWING = `lib:${'d'.repeat(17)}`
 
 async function world(t) {
-  const was = { SLATEBOX_DESIGN: process.env.SLATEBOX_DESIGN, SLATEBOX_PHOTO_LINKS: process.env.SLATEBOX_PHOTO_LINKS, SLATEBOX_PICTURE_SEARCH: process.env.SLATEBOX_PICTURE_SEARCH }
-  Object.assign(process.env, { SLATEBOX_DESIGN: '1', SLATEBOX_PHOTO_LINKS: '1', SLATEBOX_PICTURE_SEARCH: 'on' })
+  const was = { SLATEBOX_DESIGN: process.env.SLATEBOX_DESIGN, SLATEBOX_PHOTO_LINKS: process.env.SLATEBOX_PHOTO_LINKS }
+  Object.assign(process.env, { SLATEBOX_DESIGN: '1', SLATEBOX_PHOTO_LINKS: '1' })
+  t.after(picturesOn())
   t.after(() => { for (const [name, value] of Object.entries(was)) if (value === undefined) delete process.env[name]; else process.env[name] = value })
   const w = makeExecWorld()
   t.after(() => w.close())

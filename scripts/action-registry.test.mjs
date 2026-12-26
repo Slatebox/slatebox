@@ -19,6 +19,7 @@ import { createClient } from "../packages/slatebox-mcp/src/client/index.js";
 import { memoryDriverCollection, memoryMeteorCollection, serve } from "./action-test-stores.mjs";
 import { createSlateReader } from "../web/app/server/slate-read.mjs";
 import { openReplicaSet, replicaSetUnavailable } from "./mongo-replset.mjs";
+import { picturesOn } from "./pictures-on.mjs";
 
 // slateboxjs is the app's dependency (web/app), not the repository root's.
 const { applyPlanToJSON: applySlateOperationPlanToJSON } = createRequire(
@@ -176,7 +177,8 @@ test("the library's actions: every one has an HTTP route and a tool (commands co
 
 test("the OpenAPI document is generated from the registry and lists every route with its flags", async (t) => {
   // with every part turned on: a server leaves the routes of the design studio and of the museums' pictures out while they are off (studio-gate.test.mjs)
-  for (const [name, on] of [["SLATEBOX_DESIGN", "1"], ["SLATEBOX_PHOTO_LINKS", "1"], ["SLATEBOX_PICTURE_SEARCH", "on"]]) {
+  t.after(picturesOn());
+  for (const [name, on] of [["SLATEBOX_DESIGN", "1"], ["SLATEBOX_PHOTO_LINKS", "1"]]) {
     const was = process.env[name];
     process.env[name] = on;
     t.after(() => { if (was === undefined) delete process.env[name]; else process.env[name] = was; });

@@ -15,6 +15,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { enterpriseActions } from './advertised-surface.mjs'
+import { picturesOn } from './pictures-on.mjs'
 
 const { createAppRegistry } = await import('../web/app/server/actions/index.mjs')
 const { buildClientManifest, instructionsFor, listedManifest, listedTools, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
@@ -51,8 +52,9 @@ const FEATURES = { 'as shipped': {}, 'every feature on': { infographics: true, r
 // What a server started with this flag answers, built the way server/mcp/meteor.js builds it.
 function listsOf(extraActions, features, on) {
   // the design studio's setting and the museums' pictures' move no list either (their new inputs are heldInputs, their new tools heldTool)
-  const flags = ['SLATEBOX_3D', 'SLATEBOX_DESIGN', 'SLATEBOX_PICTURE_SEARCH'], before = flags.map((name) => process.env[name])
-  for (const name of flags) if (on) process.env[name] = name === 'SLATEBOX_PICTURE_SEARCH' ? 'on' : '1'; else delete process.env[name]
+  const flags = ['SLATEBOX_3D', 'SLATEBOX_DESIGN'], before = flags.map((name) => process.env[name])
+  for (const name of flags) if (on) process.env[name] = '1'; else delete process.env[name]
+  const pictures = on ? picturesOn() : () => {}
   try {
     const registry = createAppRegistry({ extraActions, ...features })
     const tools = renderExecTool(listedManifest(buildClientManifest(registry), registry.turnedOn))
@@ -62,6 +64,7 @@ function listsOf(extraActions, features, on) {
       '/mcp/apps': { tools: directoryTools(tools).map(({ served }) => served), instructions: DIRECTORY_INSTRUCTIONS },
     }
   } finally {
+    pictures()
     flags.forEach((name, i) => { if (before[i] === undefined) delete process.env[name]; else process.env[name] = before[i] })
   }
 }

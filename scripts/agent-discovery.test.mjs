@@ -12,6 +12,7 @@ import { SERVER_CARD_PATH } from "../web/app/server/mcp/endpoint.mjs";
 import { mountHttp, servedOpenApi } from "../web/app/server/actions/http.mjs";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { buildOpenApi } from "../web/app/server/actions/openapi.mjs";
+import { picturesOn } from "./pictures-on.mjs";
 
 async function listen(t, app) {
   // Stands in for the app's own page, which Meteor serves after these routes.
@@ -72,7 +73,8 @@ test("below or beside the paths: 404 JSON or 405, never the app's page", async (
 
 test("the served OpenAPI document names this server's absolute API base", async (t) => {
   // with every part turned on: a server leaves the routes of the design studio and of the museums' pictures out while they are off (studio-gate.test.mjs)
-  for (const [name, on] of [["SLATEBOX_DESIGN", "1"], ["SLATEBOX_PHOTO_LINKS", "1"], ["SLATEBOX_PICTURE_SEARCH", "on"]]) {
+  t.after(picturesOn());
+  for (const [name, on] of [["SLATEBOX_DESIGN", "1"], ["SLATEBOX_PHOTO_LINKS", "1"]]) {
     const was = process.env[name];
     process.env[name] = on;
     t.after(() => { if (was === undefined) delete process.env[name]; else process.env[name] = was; });
