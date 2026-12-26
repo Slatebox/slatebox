@@ -207,7 +207,7 @@ test('every shared surface draws it', () => {
   const published = read('imports/ui/components/PresentPublishedSlate.jsx')
   assert.match(published, /<MadeWithSlatebox surface=\{curPresentation\.isEmbedded \? 'embed' : 'present'\}/)
   assert.match(published, /copyTo=\{copyTo\} one=\{phone\} \/>/, 'a library deck has Copy this beside it (one chip on a phone)')
-  assert.match(published, /show=\{Boolean\(published\) && askShown\}/, 'on a phone only from step 3 or at the end')
+  assert.match(published, /show=\{Boolean\(published\) && \(askShown \|\| onePage\)\}/, 'on a phone only from step 3 or at the end, and at once on a design of one page, which has no steps')
   assert.doesNotMatch(published, /Built with/, 'one mark, not two')
   assert.match(read('imports/ui/components/presentations/FollowPresentation.jsx'), /<MadeWithSlatebox surface="follow" show=\{madeWith\}/)
   assert.match(read('imports/ui/pages/LibraryItem.jsx'), /<MadeWithSlatebox surface="library"/)
