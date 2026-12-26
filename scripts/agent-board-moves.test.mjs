@@ -15,7 +15,7 @@ import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { createWorkshopOperations, createPersonWorkshopUndo } from '../web/app/server/workshop-operation-api.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { boardActivity, boardChange, moveLine, movesToTell, TOGETHER_MS } from '../web/app/imports/api/common/agent-board-moves.mjs'
-import { AGENT_MOVE_FIELDS } from '../web/app/imports/api/common/agent-board-moves-shape.mjs'
+import { AGENT_MOVE_FIELDS, agentMoveShown, agentMovesSelector } from '../web/app/imports/api/common/agent-board-moves-shape.mjs'
 import { BOTTOM_POPUPS, mayShow } from '../web/app/imports/api/common/bottom-popups.mjs'
 import { memoryCollection } from './exec-test-world.mjs'
 
@@ -45,7 +45,7 @@ function world() {
   const slate = () => structuredClone(slates.docs.get('slate-1'))
   const cards = () => Object.fromEntries(slate().creative.model.workshop.cards.map((card) => [card.id, card.laneId]))
   let n = 0
-  const move = (cardId, laneId, { agent = { name: 'Claude', agentId: 'agent-1' } } = {}) => agentRun({
+  const move = (cardId, laneId, { agent = { name: 'Claude', plain: 'Claude', agentId: 'agent-1' } } = {}) => agentRun({
     slate: slate(), token: { _id: 'token-1', userId: 'owner', name: 'Claude' }, key: `k${++n}`, agent,
     plan: { message: 'Move', operations: [{ kind: 'move_workshop_card', cardId, laneId, expectedRevision: slate().creative.revision }] },
   })
@@ -97,7 +97,7 @@ test("the agent's receipt keeps who moved the card and what changed, and a perso
   assert.equal(moved.status, 201)
   const receiptId = moved.body.receiptId
   const receipt = await w.runs.findOne({ _id: receiptId })
-  assert.deepEqual(receipt.agent, { name: 'Claude', agentId: 'agent-1' })
+  assert.deepEqual(receipt.agent, { name: 'Claude', plain: 'Claude', agentId: 'agent-1' })
   assert.deepEqual(receipt.change.moved, [{ id: 'hill', label: 'Book the hill', to: 'Done' }])
   assert.equal(w.cards().hill, 'done')
   const done = await w.undo(receiptId)
@@ -161,4 +161,36 @@ test('the line is a later part of the canvas (the presence chunk), for editors, 
   assert.ok(BOTTOM_POPUPS.includes('agentMove'))
   assert.equal(mayShow('agentMove', ['sizes']), false)
   assert.equal(mayShow('agentMove', ['cookie', 'madeWith']), true)
+})
+
+test('someone who may only view (or comment) is sent nothing at all; an editor is sent the day\'s receipts of that slate', () => {
+  const slateBase = { _id: 'slate-1', shareId: 'trip' }
+  assert.equal(agentMovesSelector({ slateBase, accessLevel: 'read', canEdit: false }), null, 'a viewer')
+  assert.equal(agentMovesSelector({ slateBase, accessLevel: 'comment', canEdit: false }), null, 'a commenter')
+  assert.equal(agentMovesSelector(null), null, 'someone who cannot open it')
+  // the control: an editor
+  const editor = agentMovesSelector({ slateBase, accessLevel: 'edit', canEdit: true }, 100_000_000)
+  assert.equal(editor.slateShareId, 'trip')
+  assert.deepEqual(editor.createdAt, { $gt: 100_000_000 - 24 * 60 * 60 * 1000 })
+  assert.match(read('server/methods/agent-board-moves.js'), /const selector = agentMovesSelector\(access\)\n  if \(!selector\) return this\.ready\(\)/)
+})
+
+test("a class's student reads neither another person's name nor whose agent it is; in the team the name is as everyone sees it", async () => {
+  const w = world()
+  const moved = await w.move('hill', 'done', { agent: { name: "Ada's agent · Claude", plain: 'Claude', agentId: 'agent-1' } })
+  const { _id, ...stored } = await w.runs.findOne({ _id: moved.body.receiptId })
+  const sent = Object.fromEntries(Object.keys(AGENT_MOVE_FIELDS).filter((field) => field in stored).map((field) => [field, stored[field]]))
+  // outside the slate's team (a class's students among them)
+  const student = agentMoveShown(sent, { team: false })
+  assert.deepEqual(student.agent, { name: 'Claude', agentId: 'agent-1' })
+  assert.doesNotMatch(JSON.stringify(student), /Ada/)
+  assert.equal(moveLine(student.agent.name, student.change), "Claude moved 'Book the hill' to Done")
+  assert.deepEqual(agentMoveShown({ ...sent, agent: { name: "Ada's agent", plain: null, agentId: 'a' } }, { team: false }).agent.name, 'An agent')
+  // the control: a teammate (an editor in the team)
+  assert.deepEqual(agentMoveShown(sent, { team: true }).agent, { name: "Ada's agent · Claude", agentId: 'agent-1' })
+  // the person's own Undo record names nobody
+  await w.undo(moved.body.receiptId)
+  const record = await w.runs.findOne({ undoes: moved.body.receiptId })
+  assert.equal(record.agent, undefined)
+  assert.deepEqual(Object.keys(AGENT_MOVE_FIELDS).filter((field) => field in record).sort(), ['_id', 'change', 'createdAt', 'slateShareId', 'undoes'])
 })
