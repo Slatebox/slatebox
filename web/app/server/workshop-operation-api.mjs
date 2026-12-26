@@ -672,7 +672,7 @@ export function createWorkshopOperations({
             response: body,
             // What it did to the cards, and who did it: what the people on the slate read (agent-board-moves.mjs).
             change: boardChange(board, next),
-            ...(agent?.name && { agent: { name: String(agent.name).slice(0, 80), agentId: agent.agentId ?? null } }),
+            ...(agent?.name && { agent: { name: String(agent.name).slice(0, 80), plain: agent.plain ? String(agent.plain).slice(0, 80) : null, agentId: agent.agentId ?? null } }),
             // An undo names what it took back: that change is no longer one to tell of or to undo.
             ...(operation.kind === 'undo_workshop_edit' && { undoes: operation.receiptId }),
             createdAt: savedAt,

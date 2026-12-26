@@ -139,7 +139,8 @@ async function applyToWorkshop(principal, input, { deps, mode, idempotencyKey, r
   if (mode !== 'preview' && principal?.kind === 'agent' && deps.presence?.identify) {
     try {
       const who = await deps.presence.identify(principal, slate)
-      agent = who?.label ? { name: who.label, agentId: who.agentId ?? who.agentKey ?? null } : null
+      // (plain: what it is called where no person's name may be read, a class's students among them)
+      agent = who?.label ? { name: who.label, plain: who.via || null, agentId: who.agentId ?? who.agentKey ?? null } : null
     } catch (error) {
       console.error('[presence]', error?.message)
     }

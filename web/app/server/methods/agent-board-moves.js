@@ -9,7 +9,10 @@ import { SlateOperationRuns } from '../../imports/api/common/models'
 import { createPersonWorkshopUndo, WorkshopOperationError } from '../workshop-operation-api.mjs'
 import { slateSaveCore } from '../slate-save'
 import { resolveCreativeSlate } from './creative-slates'
-import { AGENT_MOVE_FIELDS, AGENT_MOVES_DAY_MS } from '../../imports/api/common/agent-board-moves-shape.mjs'
+import { AGENT_MOVE_FIELDS, agentMoveShown, agentMovesSelector } from '../../imports/api/common/agent-board-moves-shape.mjs'
+import { findSlate } from '../common/slate-access'
+import { followReader } from '../common/outside-names-meteor'
+import CONSTANTS from '../../imports/api/common/constants'
 
 const undo = createPersonWorkshopUndo({
   slates: null,
@@ -22,16 +25,27 @@ const undo = createPersonWorkshopUndo({
 const key = Match.Where((value) => typeof value === 'string' && value.length > 0 && value.length <= 128)
 
 // The day's agent changes to the boards of a slate this person may edit: the receipts' public part only (who, what,
-// when, whether taken back). Never the board kept for the undo, the token, or what the agent was asked.
+// when, whether taken back). Never the board kept for the undo, the token, or what the agent was asked. Someone who
+// may only view or comment is sent nothing at all; outside the slate's team no person's name is sent (agentMoveShown).
 Meteor.publish('agentBoardMoves', async function agentBoardMoves(shareId) {
   check(shareId, key)
   if (!this.userId) return this.ready()
   const access = await resolveCreativeSlate(shareId, this.userId, { inPage: true })
-  if (!access?.canEdit || !access.slateBase?.shareId) return this.ready()
-  return SlateOperationRuns.find(
-    { slateShareId: access.slateBase.shareId, createdAt: { $gt: Date.now() - AGENT_MOVES_DAY_MS }, $or: [{ agent: { $exists: true } }, { undoes: { $exists: true } }] },
-    { fields: AGENT_MOVE_FIELDS, sort: { createdAt: 1 }, limit: 200 }
-  )
+  const selector = agentMovesSelector(access)
+  if (!selector) return this.ready()
+  const slate = await findSlate({ shareId: access.slateBase.shareId })
+  if (!slate) return this.ready()
+  const names = await followReader(this, slate)
+  const shown = (fields) => agentMoveShown(fields, { team: names.team() })
+  const name = CONSTANTS.publications.slateOperationRuns
+  const handle = await SlateOperationRuns.find(selector, { fields: AGENT_MOVE_FIELDS, sort: { createdAt: 1 }, limit: 200 }).observeChangesAsync({
+    added: (id, fields) => this.added(name, id, shown(fields)),
+    changed: (id, fields) => this.changed(name, id, shown(fields)),
+    removed: (id) => this.removed(name, id),
+  })
+  this.onStop(() => handle.stop())
+  this.ready()
+  return undefined
 })
 
 Meteor.methods({
