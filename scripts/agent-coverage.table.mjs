@@ -81,7 +81,7 @@ export const CAPABILITIES = Object.freeze({
   classes: { guide: 'classes.md', actions: 'list get create readPhoto addStudents removeStudent rotateCode cards cardsPrinted cardsSafe setGroupWork copyForward' },
   rosters: { guide: 'classes.md', actions: 'status sync disconnect connectOneRoster importCsv setPolicy setSchoolBand students deleteStudent export' },
   shapes: { actions: 'generate list searchIcons apply' },
-  presentations: { guide: 'export.md', actions: 'create createForSlate get setStyle coach.keep notes.set live.start live.move live.end live.get' },
+  presentations: { guide: 'export.md', actions: 'create createForSlate get setStyle getSound setSound soundPart coach.keep notes.set live.start live.move live.end live.get' },
   huddle: { actions: 'link' },
   trash: { guide: 'sharing-safety.md', actions: 'list restore purge purgeAll' },
   comments: { guide: 'zapier.md', actions: 'list add start resolve remove' },
@@ -206,6 +206,7 @@ export const NOT_BY_AGENTS = Object.freeze([
   { kind: 'covered', by: 'recipes.undoRun', actions: 'recipes.undoPlan', why: 'What the window before Undo this run says goes back and stays. An agent\'s undoRun shows its person the same first (its peek).' },
   { kind: 'counts', actions: 'audit.recordDownload growth.prompt', why: 'The page\'s own note of a click.' },
   { kind: 'screen', actions: 'infographics.fonts team.togetherCard', why: 'What the page needs to draw (font files), and whether a card shows.' },
+  { kind: 'screen', actions: 'presentations.soundPart', why: 'The sound itself, part by part, for the page that plays it. presentations.getSound and setSound are an agent\'s.' },
 ])
 
 // ─── Actions Ask Slatebox has no words or card for ────────────────────────────────────────────────────────────────────
@@ -231,6 +232,7 @@ export const NOT_IN_CHAT = Object.freeze([
   { kind: 'step', of: 'votes.start', actions: 'votes.get votes.cast votes.clear', why: 'On the voting bar the vote opens.' },
   { kind: 'step', of: 'ideas.start', actions: 'ideas.get ideas.add ideas.clear', why: 'On the private round\'s bar: what a person writes is theirs, and Clear round is a press.' },
   { kind: 'step', of: 'rooms.open', actions: 'rooms.get rooms.removeSeat rooms.closeActivity rooms.moderateQuestion rooms.asks rooms.removeAsk rooms.people rooms.questions', why: 'In the room\'s own controls, on the card and in presenter view.' },
+  { kind: 'step', of: 'presentations.setSound', actions: 'presentations.soundPart', why: 'The player reads the music by it.' },
   { kind: 'step', of: 'presentations.create', actions: 'presentations.get presentations.createForSlate presentations.live.get', why: 'Read by the present card and the player.' },
   { kind: 'step', of: 'photoLinks.start', actions: 'photoLinks.get photoLinks.stop photoLinks.place photoLinks.remove', why: 'On the photos card: whose photos wait, which go on the slate, and stopping the link.' },
   { kind: 'step', of: 'comments.add', actions: 'comments.start', why: 'Pressed at a place on the slate: chat comments on a note.' },

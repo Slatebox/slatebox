@@ -73385,6 +73385,671 @@
         }
       }
     },
+    "/slates/{shareId}/presentation/sound": {
+      "get": {
+        "operationId": "getPresentationSound",
+        "summary": "Presentation music and sound",
+        "description": "What a slate's presentation sounds like: on, off or muted for everybody, the background music (the soundtrack) and its volume, the transition sounds (sound effects, audio), and whether music can be made from a description here. bank: true also lists the music there is to choose from, free: the pieces that fit this slate, all pieces of the bank by mood, and music this person had made before.",
+        "x-required-scope": "slates:read",
+        "security": [
+          {},
+          {
+            "personalToken": []
+          }
+        ],
+        "x-slatebox": {
+          "action": "presentations.getSound",
+          "toolset": "presenting",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent",
+            "visitor"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "query",
+            "name": "bank",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "List the music there is to choose from too. Only for people who may edit the slate."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "on": {
+                      "type": "boolean"
+                    },
+                    "music": {
+                      "type": "string",
+                      "enum": [
+                        "own",
+                        "made",
+                        "bank",
+                        "none"
+                      ],
+                      "description": "own: Slatebox's own. bank: a piece from Slatebox's bank. made: a piece made for this slate. none."
+                    },
+                    "piece": {
+                      "type": "string",
+                      "description": "Which piece from the bank plays, when one was picked."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "What that piece is called."
+                    },
+                    "about": {
+                      "type": "string",
+                      "description": "How it sounds, in one line."
+                    },
+                    "by": {
+                      "type": "string",
+                      "description": "What the piece was made with, when it is not Slatebox's own. Say so wherever the music is shared."
+                    },
+                    "level": {
+                      "type": "integer",
+                      "description": "How loud the music is, from -3 (very quiet) to 2 (much louder). 0 is as it was made."
+                    },
+                    "effects": {
+                      "type": "object",
+                      "description": "The transition sounds: a set, and small changes to it. soft 1 or 2 is softer and -1 louder; dark 1 or 2 darker and -1 brighter; short 1 or 2 shorter and -1 longer.",
+                      "properties": {
+                        "set": {
+                          "type": "string",
+                          "enum": [
+                            "slatebox",
+                            "air",
+                            "paper",
+                            "wood",
+                            "glass",
+                            "tape",
+                            "water",
+                            "piano",
+                            "synth",
+                            "none"
+                          ]
+                        },
+                        "soft": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 2
+                        },
+                        "dark": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 2
+                        },
+                        "short": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 2
+                        }
+                      },
+                      "required": [
+                        "set"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "made": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "wish": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "words": {
+                      "type": "string",
+                      "description": "What plays, in one sentence."
+                    },
+                    "making": {
+                      "type": "boolean",
+                      "description": "Music is being made for this slate now."
+                    },
+                    "canDescribe": {
+                      "type": "boolean",
+                      "description": "Whether music can be made from a description here."
+                    },
+                    "why": {
+                      "type": "string",
+                      "description": "Why it can not, in one sentence."
+                    },
+                    "say": {
+                      "type": "string",
+                      "description": "What was left out of the description, in one sentence."
+                    },
+                    "track": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "For the player: the measured piece.",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "bpm": {
+                          "type": "number"
+                        },
+                        "pieces": {
+                          "type": "integer"
+                        },
+                        "frames": {
+                          "type": "integer"
+                        },
+                        "loud": {
+                          "type": "number"
+                        },
+                        "seconds": {
+                          "type": "number"
+                        },
+                        "parts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    },
+                    "bank": {
+                      "type": "object",
+                      "description": "With bank: the music there is to choose from. All of it is free.",
+                      "properties": {
+                        "fits": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The pieces that suit what the slate says, the best first, by id."
+                        },
+                        "pieces": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "about": {
+                                "type": "string"
+                              },
+                              "tempo": {
+                                "type": "string"
+                              },
+                              "group": {
+                                "type": "string",
+                                "enum": [
+                                  "quiet",
+                                  "warm",
+                                  "bright",
+                                  "clear",
+                                  "wide"
+                                ]
+                              },
+                              "by": {
+                                "type": "string",
+                                "description": "What it was made with, when it is not Slatebox's own."
+                              },
+                              "part": {
+                                "type": "string",
+                                "description": "For the player."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "about",
+                              "tempo",
+                              "group"
+                            ]
+                          }
+                        },
+                        "before": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "wish": {
+                                "type": "string"
+                              },
+                              "tempo": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string"
+                              },
+                              "by": {
+                                "type": "string"
+                              },
+                              "part": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "description": "Music this person had made before. reuse takes one by its id."
+                        }
+                      },
+                      "required": [
+                        "fits",
+                        "pieces",
+                        "before"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "on",
+                    "music",
+                    "level",
+                    "effects",
+                    "words",
+                    "making",
+                    "canDescribe"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "setPresentationSound",
+        "summary": "Presentation music and sound",
+        "description": "Add background music (a soundtrack) and transition sounds (sound effects) to a slate's presentation, or turn its sound (audio) on or off, or mute it. Choose the music (own: Slatebox's own; bank: from Slatebox's bank; none; made: the piece already made for it). piece picks one from the bank and costs nothing: fits (the one that suits what the slate says, or what about says: \"a product launch\", \"calm\"), another (the next one), or one by its id (get_presentation_sound lists them with bank: true). reuse takes music this person had made before, by its id, or last: the music of their last presentation; that is free too. Set the volume of the music (level: quieter or louder) and the transition sounds. describe (a mood in a few words: \"warm and slow\") or vibe (warm, piano, sunrise, rain, play, organic, retro, confident) makes a new piece of music for the slate, in about a minute, and turns sound on: always lo-fi or soft electronic, without voices, never in the way of the talk. What it should not have can be said too (\"calm, without drums\"). Words that are not clear make nothing: music_unsure says what to ask the person, music_check gives the words to send if they agree. If making it fails, the slate keeps what it had and nobody is charged. Describing music is not available for classrooms, students and guests, or where it is not set up: Slatebox's own music plays there. Each presenter still starts muted until they turn the sound on themselves.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "presentations.setSound",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": true,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "music": {
+                    "type": "string",
+                    "enum": [
+                      "own",
+                      "made",
+                      "bank",
+                      "none"
+                    ]
+                  },
+                  "piece": {
+                    "type": "string",
+                    "pattern": "^[a-z-]{1,24}$",
+                    "description": "A piece from the bank, free: fits is the one that suits the slate, another the next one, or the id of one, like low-tide."
+                  },
+                  "about": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "What the piece from the bank should suit, in place of what the slate says: \"a product launch\", \"calm\"."
+                  },
+                  "reuse": {
+                    "type": "string",
+                    "pattern": "^[\\w-]{1,64}$",
+                    "description": "Music this person had made before, free: its id, or last for the music of their last presentation."
+                  },
+                  "level": {
+                    "type": "integer",
+                    "minimum": -3,
+                    "maximum": 2,
+                    "description": "How loud the music is: -1 a little quieter, -3 very quiet, 1 a little louder. 0 is as it was made. It costs nothing."
+                  },
+                  "effects": {
+                    "type": "object",
+                    "description": "The transition sounds: a set, and small changes to it. soft 1 or 2 is softer and -1 louder; dark 1 or 2 darker and -1 brighter; short 1 or 2 shorter and -1 longer.",
+                    "properties": {
+                      "set": {
+                        "type": "string",
+                        "enum": [
+                          "slatebox",
+                          "air",
+                          "paper",
+                          "wood",
+                          "glass",
+                          "tape",
+                          "water",
+                          "piano",
+                          "synth",
+                          "none"
+                        ]
+                      },
+                      "soft": {
+                        "type": "integer",
+                        "minimum": -1,
+                        "maximum": 2
+                      },
+                      "dark": {
+                        "type": "integer",
+                        "minimum": -1,
+                        "maximum": 2
+                      },
+                      "short": {
+                        "type": "integer",
+                        "minimum": -1,
+                        "maximum": 2
+                      }
+                    },
+                    "required": [
+                      "set"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "describe": {
+                    "type": "string",
+                    "maxLength": 1200,
+                    "description": "The mood of a new piece of music, in a few words, and what to leave out: \"calm, without drums\"."
+                  },
+                  "vibe": {
+                    "type": "string",
+                    "enum": [
+                      "warm",
+                      "piano",
+                      "sunrise",
+                      "rain",
+                      "play",
+                      "organic",
+                      "retro",
+                      "confident"
+                    ],
+                    "description": "A ready mood instead of describe."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "on": {
+                      "type": "boolean"
+                    },
+                    "music": {
+                      "type": "string",
+                      "enum": [
+                        "own",
+                        "made",
+                        "bank",
+                        "none"
+                      ],
+                      "description": "own: Slatebox's own. bank: a piece from Slatebox's bank. made: a piece made for this slate. none."
+                    },
+                    "piece": {
+                      "type": "string",
+                      "description": "Which piece from the bank plays, when one was picked."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "What that piece is called."
+                    },
+                    "about": {
+                      "type": "string",
+                      "description": "How it sounds, in one line."
+                    },
+                    "by": {
+                      "type": "string",
+                      "description": "What the piece was made with, when it is not Slatebox's own. Say so wherever the music is shared."
+                    },
+                    "level": {
+                      "type": "integer",
+                      "description": "How loud the music is, from -3 (very quiet) to 2 (much louder). 0 is as it was made."
+                    },
+                    "effects": {
+                      "type": "object",
+                      "description": "The transition sounds: a set, and small changes to it. soft 1 or 2 is softer and -1 louder; dark 1 or 2 darker and -1 brighter; short 1 or 2 shorter and -1 longer.",
+                      "properties": {
+                        "set": {
+                          "type": "string",
+                          "enum": [
+                            "slatebox",
+                            "air",
+                            "paper",
+                            "wood",
+                            "glass",
+                            "tape",
+                            "water",
+                            "piano",
+                            "synth",
+                            "none"
+                          ]
+                        },
+                        "soft": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 2
+                        },
+                        "dark": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 2
+                        },
+                        "short": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 2
+                        }
+                      },
+                      "required": [
+                        "set"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "made": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "wish": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "words": {
+                      "type": "string",
+                      "description": "What plays, in one sentence."
+                    },
+                    "making": {
+                      "type": "boolean",
+                      "description": "Music is being made for this slate now."
+                    },
+                    "canDescribe": {
+                      "type": "boolean",
+                      "description": "Whether music can be made from a description here."
+                    },
+                    "why": {
+                      "type": "string",
+                      "description": "Why it can not, in one sentence."
+                    },
+                    "say": {
+                      "type": "string",
+                      "description": "What was left out of the description, in one sentence."
+                    },
+                    "track": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "For the player: the measured piece.",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "bpm": {
+                          "type": "number"
+                        },
+                        "pieces": {
+                          "type": "integer"
+                        },
+                        "frames": {
+                          "type": "integer"
+                        },
+                        "loud": {
+                          "type": "number"
+                        },
+                        "seconds": {
+                          "type": "number"
+                        },
+                        "parts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "on",
+                    "music",
+                    "level",
+                    "effects",
+                    "words",
+                    "making",
+                    "canDescribe"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slates/{shareId}/presentation/style": {
       "post": {
         "operationId": "setPresentationStyle",

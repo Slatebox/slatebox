@@ -70,7 +70,7 @@ export function SoundOptions({ talk, color, disabled = false, row = false, wide 
   return (
     <>
       {row ? (
-        <ButtonBase {...opens} data-present-music-row sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%', minHeight: 44, px: 1, borderRadius: '10px', font: '500 14px/1.4 system-ui, sans-serif', textAlign: 'left', color, '&:hover, &:focus-visible': { bgcolor: 'rgba(127,127,127,.24)' }, '&:focus-visible': { outline: '2px solid currentColor' } }}>
+        <ButtonBase {...opens} data-present-music-row sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%', minHeight: 44, px: 1, borderRadius: '10px', font: '500 14px/1.4 system-ui, sans-serif', textAlign: 'left', color: plainColor(color, 'inherit'), '&:hover, &:focus-visible': { bgcolor: 'rgba(127,127,127,.24)' }, '&:focus-visible': { outline: '2px solid currentColor' } }}>
           {icon}<Box component="span" sx={{ flex: 1, whiteSpace: 'nowrap' }}>{NAME}</Box>
           <Box component="span" sx={{ opacity: 0.78, fontSize: 13, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{stateOf(sound)}</Box><ChevronRight sx={{ fontSize: 20, opacity: 0.78 }} />
         </ButtonBase>

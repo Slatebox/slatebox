@@ -19466,6 +19466,69 @@
       }
     },
     {
+      "name": "presentations.getSound",
+      "id": "presentations.getSound",
+      "title": "Presentation music and sound",
+      "summary": "What a slate's presentation sounds like: on, off or muted for everybody, the background music (the soundtrack) and its volume, the transition sounds (sound effects, audio), and whether music can be made from a description here. bank: true also lists the music there is to choose from, free: the pieces that fit this slate, all pieces of the bank by mood, and music this person had made before.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/slates/{shareId}/presentation/sound",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [
+          "bank"
+        ],
+        "bodyParams": []
+      },
+      "index": "presentations.getSound({shareId,bank?}): Presentation music and sound",
+      "toolset": "presenting",
+      "heldTool": true,
+      "words": "background soundtrack song tune audio volume mute unmute silence loud louder quiet quieter transition noise whoosh effects between steps slides deck",
+      "types": [],
+      "dts": "declare namespace slatebox.presentations {\n  /** Presentation music and sound. What a slate's presentation sounds like: on, off or muted for everybody, the background music (the soundtrack) and its volume, the transition sounds (sound effects, audio), and whether music can be made from a description here. bank: true also lists the music there is to choose from, free: the pieces that fit this slate, all pieces of the bank by mood, and music this person had made before. @scope slates:read */\n  function getSound(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** List the music there is to choose from too. Only for people who may edit the slate. */\n    bank?: boolean;\n  }): Promise<{\n    on: boolean;\n    /** own: Slatebox's own. bank: a piece from Slatebox's bank. made: a piece made for this slate. none. */\n    music: \"own\" | \"made\" | \"bank\" | \"none\";\n    /** Which piece from the bank plays, when one was picked. */\n    piece?: string;\n    /** What that piece is called. */\n    name?: string;\n    /** How it sounds, in one line. */\n    about?: string;\n    /** What the piece was made with, when it is not Slatebox's own. Say so wherever the music is shared. */\n    by?: string;\n    /** How loud the music is, from -3 (very quiet) to 2 (much louder). 0 is as it was made. */\n    level: number;\n    /** The transition sounds: a set, and small changes to it. soft 1 or 2 is softer and -1 louder; dark 1 or 2 darker and -1 brighter; short 1 or 2 shorter and -1 longer. */\n    effects: {\n      set: \"slatebox\" | \"air\" | \"paper\" | \"wood\" | \"glass\" | \"tape\" | \"water\" | \"piano\" | \"synth\" | \"none\";\n      /** (-1 to 2) */\n      soft?: number;\n      /** (-1 to 2) */\n      dark?: number;\n      /** (-1 to 2) */\n      short?: number;\n    };\n    made?: {\n      id?: string;\n      name?: string;\n      wish?: string;\n      [key: string]: unknown;\n    } | null;\n    /** What plays, in one sentence. */\n    words: string;\n    /** Music is being made for this slate now. */\n    making: boolean;\n    /** Whether music can be made from a description here. */\n    canDescribe: boolean;\n    /** Why it can not, in one sentence. */\n    why?: string;\n    /** What was left out of the description, in one sentence. */\n    say?: string;\n    /** For the player: the measured piece. */\n    track?: {\n      id?: string;\n      bpm?: number;\n      pieces?: number;\n      frames?: number;\n      loud?: number;\n      seconds?: number;\n      parts?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    } | null;\n    /** With bank: the music there is to choose from. All of it is free. */\n    bank?: {\n      /** The pieces that suit what the slate says, the best first, by id. */\n      fits: string[];\n      pieces: Array<{\n        id: string;\n        name: string;\n        about: string;\n        tempo: string;\n        group: \"quiet\" | \"warm\" | \"bright\" | \"clear\" | \"wide\";\n        /** What it was made with, when it is not Slatebox's own. */\n        by?: string;\n        /** For the player. */\n        part?: string;\n        [key: string]: unknown;\n      }>;\n      /** Music this person had made before. reuse takes one by its id. */\n      before: Array<{\n        id: string;\n        name: string;\n        wish?: string;\n        tempo?: string;\n        at?: string;\n        by?: string;\n        part?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_presentation_sound",
+        "title": "Presentation sound",
+        "description": "What music and transition sounds a slate's presentation has, and whether music can be made from a description.\n\nWhat a slate's presentation sounds like: on, off or muted for everybody, the background music (the soundtrack) and its volume, the transition sounds (sound effects, audio), and whether music can be made from a description here. bank: true also lists the music there is to choose from, free: the pieces that fit this slate, all pieces of the bank by mood, and music this person had made before.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "bank": {
+              "type": "boolean",
+              "description": "List the music there is to choose from too. Only for people who may edit the slate."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Presentation sound",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "presentations.live.end",
       "id": "presentations.live.end",
       "title": "End a live presentation",
@@ -19872,6 +19935,177 @@
           "destructiveHint": false,
           "idempotentHint": true,
           "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "presentations.setSound",
+      "id": "presentations.setSound",
+      "title": "Presentation music and sound",
+      "summary": "Add background music (a soundtrack) and transition sounds (sound effects) to a slate's presentation, or turn its sound (audio) on or off, or mute it. Choose the music (own: Slatebox's own; bank: from Slatebox's bank; none; made: the piece already made for it). piece picks one from the bank and costs nothing: fits (the one that suits what the slate says, or what about says: \"a product launch\", \"calm\"), another (the next one), or one by its id (get_presentation_sound lists them with bank: true). reuse takes music this person had made before, by its id, or last: the music of their last presentation; that is free too. Set the volume of the music (level: quieter or louder) and the transition sounds. describe (a mood in a few words: \"warm and slow\") or vibe (warm, piano, sunrise, rain, play, organic, retro, confident) makes a new piece of music for the slate, in about a minute, and turns sound on: always lo-fi or soft electronic, without voices, never in the way of the talk. What it should not have can be said too (\"calm, without drums\"). Words that are not clear make nothing: music_unsure says what to ask the person, music_check gives the words to send if they agree. If making it fails, the slate keeps what it had and nobody is charged. Describing music is not available for classrooms, students and guests, or where it is not set up: Slatebox's own music plays there. Each presenter still starts muted until they turn the sound on themselves.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/presentation/sound",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "on",
+          "music",
+          "piece",
+          "about",
+          "reuse",
+          "level",
+          "effects",
+          "describe",
+          "vibe"
+        ]
+      },
+      "index": "presentations.setSound({shareId,on?,music?,piece?,…}): Presentation music and sound",
+      "toolset": "presenting",
+      "heldTool": true,
+      "words": "background soundtrack song tune audio volume mute unmute silence loud louder quiet quieter transition noise whoosh effects between steps slides deck",
+      "types": [],
+      "dts": "declare namespace slatebox.presentations {\n  /** Presentation music and sound. Add background music (a soundtrack) and transition sounds (sound effects) to a slate's presentation, or turn its sound (audio) on or off, or mute it. Choose the music (own: Slatebox's own; bank: from Slatebox's bank; none; made: the piece already made for it). piece picks one from the bank and costs nothing: fits (the one that suits what the slate says, or what about says: \"a product launch\", \"calm\"), another (the next one), or one by its id (get_presentation_sound lists them with bank: true). reuse takes music this person had made before, by its id, or last: the music of their last presentation; that is free too. Set the volume of the music (level: quieter or louder) and the transition sounds. describe (a mood in a few words: \"warm and slow\") or vibe (warm, piano, sunrise, rain, play, organic, retro, confident) makes a new piece of music for the slate, in about a minute, and turns sound on: always lo-fi or soft electronic, without voices, never in the way of the talk. What it should not have can be said too (\"calm, without drums\"). Words that are not clear make nothing: music_unsure says what to ask the person, music_check gives the words to send if they agree. If making it fails, the slate keeps what it had and nobody is charged. Describing music is not available for classrooms, students and guests, or where it is not set up: Slatebox's own music plays there. Each presenter still starts muted until they turn the sound on themselves. @scope slates:write @openWorld */\n  function setSound(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    on?: boolean;\n    music?: \"own\" | \"made\" | \"bank\" | \"none\";\n    /** A piece from the bank, free: fits is the one that suits the slate, another the next one, or the id of one, like low-tide. */\n    piece?: string;\n    /** What the piece from the bank should suit, in place of what the slate says: \"a product launch\", \"calm\". (at most 120 characters) */\n    about?: string;\n    /** Music this person had made before, free: its id, or last for the music of their last presentation. */\n    reuse?: string;\n    /** How loud the music is: -1 a little quieter, -3 very quiet, 1 a little louder. 0 is as it was made. It costs nothing. (-3 to 2) */\n    level?: number;\n    /** The transition sounds: a set, and small changes to it. soft 1 or 2 is softer and -1 louder; dark 1 or 2 darker and -1 brighter; short 1 or 2 shorter and -1 longer. */\n    effects?: {\n      set: \"slatebox\" | \"air\" | \"paper\" | \"wood\" | \"glass\" | \"tape\" | \"water\" | \"piano\" | \"synth\" | \"none\";\n      /** (-1 to 2) */\n      soft?: number;\n      /** (-1 to 2) */\n      dark?: number;\n      /** (-1 to 2) */\n      short?: number;\n    };\n    /** The mood of a new piece of music, in a few words, and what to leave out: \"calm, without drums\". (at most 1200 characters) */\n    describe?: string;\n    /** A ready mood instead of describe. */\n    vibe?: \"warm\" | \"piano\" | \"sunrise\" | \"rain\" | \"play\" | \"organic\" | \"retro\" | \"confident\";\n  }): Promise<({\n    on: boolean;\n    /** own: Slatebox's own. bank: a piece from Slatebox's bank. made: a piece made for this slate. none. */\n    music: \"own\" | \"made\" | \"bank\" | \"none\";\n    /** Which piece from the bank plays, when one was picked. */\n    piece?: string;\n    /** What that piece is called. */\n    name?: string;\n    /** How it sounds, in one line. */\n    about?: string;\n    /** What the piece was made with, when it is not Slatebox's own. Say so wherever the music is shared. */\n    by?: string;\n    /** How loud the music is, from -3 (very quiet) to 2 (much louder). 0 is as it was made. */\n    level: number;\n    /** The transition sounds: a set, and small changes to it. soft 1 or 2 is softer and -1 louder; dark 1 or 2 darker and -1 brighter; short 1 or 2 shorter and -1 longer. */\n    effects: {\n      set: \"slatebox\" | \"air\" | \"paper\" | \"wood\" | \"glass\" | \"tape\" | \"water\" | \"piano\" | \"synth\" | \"none\";\n      /** (-1 to 2) */\n      soft?: number;\n      /** (-1 to 2) */\n      dark?: number;\n      /** (-1 to 2) */\n      short?: number;\n    };\n    made?: {\n      id?: string;\n      name?: string;\n      wish?: string;\n      [key: string]: unknown;\n    } | null;\n    /** What plays, in one sentence. */\n    words: string;\n    /** Music is being made for this slate now. */\n    making: boolean;\n    /** Whether music can be made from a description here. */\n    canDescribe: boolean;\n    /** Why it can not, in one sentence. */\n    why?: string;\n    /** What was left out of the description, in one sentence. */\n    say?: string;\n    /** For the player: the measured piece. */\n    track?: {\n      id?: string;\n      bpm?: number;\n      pieces?: number;\n      frames?: number;\n      loud?: number;\n      seconds?: number;\n      parts?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "set_presentation_sound",
+        "title": "Presentation sound",
+        "description": "Give a slate's presentation music and transition sounds, or turn them off. describe makes a piece of music from a few words about its mood.\n\nAdd background music (a soundtrack) and transition sounds (sound effects) to a slate's presentation, or turn its sound (audio) on or off, or mute it. Choose the music (own: Slatebox's own; bank: from Slatebox's bank; none; made: the piece already made for it). piece picks one from the bank and costs nothing: fits (the one that suits what the slate says, or what about says: \"a product launch\", \"calm\"), another (the next one), or one by its id (get_presentation_sound lists them with bank: true). reuse takes music this person had made before, by its id, or last: the music of their last presentation; that is free too. Set the volume of the music (level: quieter or louder) and the transition sounds. describe (a mood in a few words: \"warm and slow\") or vibe (warm, piano, sunrise, rain, play, organic, retro, confident) makes a new piece of music for the slate, in about a minute, and turns sound on: always lo-fi or soft electronic, without voices, never in the way of the talk. What it should not have can be said too (\"calm, without drums\"). Words that are not clear make nothing: music_unsure says what to ask the person, music_check gives the words to send if they agree. If making it fails, the slate keeps what it had and nobody is charged. Describing music is not available for classrooms, students and guests, or where it is not set up: Slatebox's own music plays there. Each presenter still starts muted until they turn the sound on themselves.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "on": {
+              "type": "boolean"
+            },
+            "music": {
+              "type": "string",
+              "enum": [
+                "own",
+                "made",
+                "bank",
+                "none"
+              ]
+            },
+            "piece": {
+              "type": "string",
+              "pattern": "^[a-z-]{1,24}$",
+              "description": "A piece from the bank, free: fits is the one that suits the slate, another the next one, or the id of one, like low-tide."
+            },
+            "about": {
+              "type": "string",
+              "maxLength": 120,
+              "description": "What the piece from the bank should suit, in place of what the slate says: \"a product launch\", \"calm\"."
+            },
+            "reuse": {
+              "type": "string",
+              "pattern": "^[\\w-]{1,64}$",
+              "description": "Music this person had made before, free: its id, or last for the music of their last presentation."
+            },
+            "level": {
+              "type": "integer",
+              "minimum": -3,
+              "maximum": 2,
+              "description": "How loud the music is: -1 a little quieter, -3 very quiet, 1 a little louder. 0 is as it was made. It costs nothing."
+            },
+            "effects": {
+              "type": "object",
+              "description": "The transition sounds: a set, and small changes to it. soft 1 or 2 is softer and -1 louder; dark 1 or 2 darker and -1 brighter; short 1 or 2 shorter and -1 longer.",
+              "properties": {
+                "set": {
+                  "type": "string",
+                  "enum": [
+                    "slatebox",
+                    "air",
+                    "paper",
+                    "wood",
+                    "glass",
+                    "tape",
+                    "water",
+                    "piano",
+                    "synth",
+                    "none"
+                  ]
+                },
+                "soft": {
+                  "type": "integer",
+                  "minimum": -1,
+                  "maximum": 2
+                },
+                "dark": {
+                  "type": "integer",
+                  "minimum": -1,
+                  "maximum": 2
+                },
+                "short": {
+                  "type": "integer",
+                  "minimum": -1,
+                  "maximum": 2
+                }
+              },
+              "required": [
+                "set"
+              ],
+              "additionalProperties": false
+            },
+            "describe": {
+              "type": "string",
+              "maxLength": 1200,
+              "description": "The mood of a new piece of music, in a few words, and what to leave out: \"calm, without drums\"."
+            },
+            "vibe": {
+              "type": "string",
+              "enum": [
+                "warm",
+                "piano",
+                "sunrise",
+                "rain",
+                "play",
+                "organic",
+                "retro",
+                "confident"
+              ],
+              "description": "A ready mood instead of describe."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Presentation sound",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
         }
       }
     },

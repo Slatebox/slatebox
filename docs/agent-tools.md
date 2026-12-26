@@ -8,7 +8,7 @@ open-source app; [integrations, recipes and Live](agent-tools-cloud.md) run besi
 enterprise module. Some need a feature the server turned on, an administrator, or a permission your token may not have.
 A row that says "a person's press" is refused to every agent, with whose step it is.
 
-331 methods.
+333 methods.
 
 ## account
 
@@ -464,11 +464,13 @@ Decks, live presenting, speaker notes.
 | `presentations.coach.keep` | Keep a suggestion | `keep_presentation_suggestion` | `POST /api/v1/slates/{shareId}/presentation/coach` |
 | `presentations.create` | Present | `create_presentation` | `POST /api/v1/presentations` |
 | `presentations.get` | Deck | `get_presentation` | `GET /api/v1/slates/{shareId}/presentation` |
+| `presentations.getSound` | Presentation music and sound |  | `GET /api/v1/slates/{shareId}/presentation/sound` |
 | `presentations.live.end` | End a live presentation | `end_live_presentation` | `POST /api/v1/slates/{shareId}/presentation/live/end` |
 | `presentations.live.get` | Live presentation | `get_live_presentation` | `GET /api/v1/slates/{shareId}/presentation/live` |
 | `presentations.live.move` | Move a live presentation | `move_live_presentation` | `POST /api/v1/slates/{shareId}/presentation/live/move` |
 | `presentations.live.start` | Present a slate live | `start_live_presentation` | `POST /api/v1/slates/{shareId}/presentation/live` |
 | `presentations.notes.set` | Speaker notes | `set_speaker_notes` | `POST /api/v1/slates/{shareId}/presentation/notes` |
+| `presentations.setSound` | Presentation music and sound |  | `POST /api/v1/slates/{shareId}/presentation/sound` |
 | `presentations.setStyle` | Restyle | `style_presentation` | `POST /api/v1/slates/{shareId}/presentation/style` |
 
 ## profile

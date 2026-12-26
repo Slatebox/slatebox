@@ -307,6 +307,8 @@ export const actions = [
   fontsList,
   // finished designs to start from, a page checked, and where its file is made (the design studio)
   ...designActions,
+  // the music and the sounds of a slate's presentation (server/sound), where they are on (createAppRegistry: sound)
+  ...soundActions,
 ]
 
 export const components = { ...slateComponents }
@@ -366,6 +368,7 @@ export const photoLinksGate = (on) => {
 // design: whether what is part of the design studio runs here (studio-gate.mjs), the same way; by default SLATEBOX_DESIGN or
 // settings.design.on.
 export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, solids = solidsHere(), design, photoLinks, sound = soundHere(), ...options } = {}) => {
+  const served = sound ? actions : actions.filter((action) => !soundActions.includes(action))
   const gates = [infographicsGate(infographics), roomsGate(rooms), microsoftImportGate(microsoftImport), studioGate(design), photoLinksGate(photoLinks)]
-  return createRegistry({ actions: [...(solids ? [...actions, ...solidActions, presentationsLift] : actions.map(withoutSolidPrompts)), ...(sound ? soundActions : []), ...extraActions], components: slateComponentsFor({ solids, design: typeof design === 'function' ? design() : design ?? designHere() }), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action, call) => gates.reduce((off, gate) => off || gate(action, call), null), ...options })
+  return createRegistry({ actions: [...(solids ? [...served, ...solidActions, presentationsLift] : served.map(withoutSolidPrompts)), ...extraActions], components: slateComponentsFor({ solids, design: typeof design === 'function' ? design() : design ?? designHere() }), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action, call) => gates.reduce((off, gate) => off || gate(action, call), null), ...options })
 }
