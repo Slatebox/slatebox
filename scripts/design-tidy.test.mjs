@@ -1,0 +1,108 @@
+// What the agent draws as a design in one go, put right by measuring (server/exec/design-tidy.mjs): thirty requests on 2026-12-26, and
+// what kept most of the others from being used as they came was small. Each case is one of those pictures; beside it, what must stay.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { designOf, sizeAsked } from '../web/app/imports/api/common/design/request.mjs'
+import { oldPageEdge } from '../web/app/imports/api/common/design/page-edge.mjs'
+import { designContext as contextOf, fitDesignPlan } from '../web/app/server/exec/design-draft.mjs'
+import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
+import { noteFont } from '../web/app/server/common/note-fonts.mjs'
+import { layoutNote } from '../web/app/server/common/note-words.mjs'
+
+const NOW = new Date('2026-12-26T12:00:00Z')
+const add = (id, text, x, y, width, height, style = {}, shape = 'rectangle') => ({ kind: 'add_nodes', count: 1, shape, ids: [id], ...(text && { text }), x, y, width, height, style: { backgroundColor: 'transparent', borderWidth: 0, foregroundColor: '#1b1b1b', fontFamily: 'Inter', fontSize: 32, ...style } })
+const page = (width, height, color = '#fff9f0') => add('design-page', '', 0, 0, width, height, { backgroundColor: color })
+const drawn = (operations) => applyPlanToJSON({ options: {}, nodes: [] }, { message: 'm', operations }, { requireMatches: false }).slate.nodes
+/** The notes as they are kept, by id. */
+function kept(kind, operations, words = 'open late') {
+  const design = contextOf(designOf(kind), `Draw a ${kind}: ${words}`, null, NOW)
+  const fixed = fitDesignPlan(operations, operations.map((op) => (op.kind === 'add_nodes' ? op.ids : [])), drawn(operations), design)
+  return Object.fromEntries(drawn(fixed ?? operations).map(({ options: o }) => [o.id, { ...o, x: o.xPos ?? o.x, y: o.yPos ?? o.y }]))
+}
+/** Where a note's letters stand, by the layout every file draws them with. */
+function ink(o) {
+  const { lines } = layoutNote({ text: o.text, w: o.width, h: o.height, shape: 'rectangle', fontFamily: o.fontFamily, weight: o.fontWeight, fontSize: o.fontSize, lineHeight: o.lineHeight, alignX: o.textXAlign, alignY: o.textYAlign }, (node, weight) => noteFont({ family: node.fontFamily, weight: weight ?? node.weight }))
+  const h = lines.length * o.fontSize * 1.2, w = Math.max(...lines.map(({ width }) => width))
+  return { top: o.y + (o.height - h) / 2, foot: o.y + (o.height + h) / 2, middle: o.x + o.width / 2, w }
+}
+
+test('a page has no border of its own, in a design of one page and of several, and a white card on it keeps its line', () => {
+  const one = kept('flyer', [page(816, 1056, '#ffffff'), add('card', '', 100, 100, 600, 300, { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#d5d9de' }), add('t', 'Open late', 120, 150, 560, 160, { fontSize: 80 })])
+  assert.equal(Number(one['design-page'].borderWidth), 0)
+  assert.ok(Number(one.card.borderWidth) >= 1 && one.card.borderColor === '#d5d9de')
+  const two = ['1', '2'].flatMap((n, i) => [{ ...page(384, 288, '#fffdf8'), ids: [`design-page-${n}`], x: i * 424 }, add(`n${n}`, 'Maya', 60 + i * 424, 80, 260, 120, { fontSize: 60 })])
+  const badges = kept('badge', two, 'name badges for Maya and Tom')
+  assert.deepEqual([1, 2].map((n) => Number(badges[`design-page-${n}`].borderWidth)), [0, 0])
+  // words that came with no page get one, without a line too
+  assert.equal(Number(kept('flyer', [add('t', 'Open late', 0, 0, 500, 160)])['design-page'].borderWidth), 0)
+})
+
+test('the gray line round a page kept before is not drawn; a border somebody chose is', () => {
+  const old = { id: 'design-page', page: { v: 1 }, borderWidth: 1, borderColor: '#d5d9de', backgroundColor: '#ffffff', xPos: 0, yPos: 0, width: 816, height: 1056, text: '' }
+  const strokeOf = (options) => slateViewModel({ options: {}, nodes: [{ options }] }).nodes[0].strokeWidth
+  assert.equal(strokeOf(old), 0)
+  assert.equal(strokeOf({ ...old, borderColor: '#1b3a5c' }), 1)
+  assert.equal(strokeOf({ ...old, borderWidth: 4 }), 4)
+  assert.equal(strokeOf({ ...old, id: 'card', page: undefined }), 1)
+  assert.deepEqual([oldPageEdge(old), oldPageEdge({ ...old, borderWidth: 0 }), oldPageEdge(null)], [true, false, false])
+  assert.match(readFileSync(new URL('../web/app/imports/ui/common/main.css', import.meta.url), 'utf8'), /\[stroke="#d5d9de"\]\[stroke-width="1"\]\{stroke:none\}/)
+})
+
+test('a frame is as thick at the top as at the sides, where it was; a button keeps its border', () => {
+  const nodes = kept('menu', [page(816, 1056, '#1f2a24'), add('frame', '', 48, 48, 720, 960, { borderWidth: 3, borderColor: '#f4ede0' }), add('t', 'Second Cup Sunday', 100, 200, 616, 120, { fontSize: 56, foregroundColor: '#ffffff' }), add('b', 'Order here', 308, 700, 200, 90, { borderWidth: 2, borderColor: '#f4ede0', foregroundColor: '#ffffff', fontSize: 24 })])
+  const { frame, b } = nodes, thick = Number(frame.borderWidth)
+  // a rounded rectangle's border is drawn whole and as wide as it says, half on each side of its box
+  assert.equal(frame.shapeHint ?? frame.shape, 'roundedrectangle')
+  assert.ok(Math.abs(thick - 10.8) < 0.2, `${thick}`)
+  assert.ok(Math.abs(frame.x - thick / 2 - 48) <= 1 && Math.abs(frame.y - thick / 2 - 48) <= 1 && Math.abs(frame.width + thick - 720) <= 2 && Math.abs(frame.height + thick - 960) <= 2)
+  assert.deepEqual([b.shapeHint ?? b.shape, Number(b.borderWidth)], ['rectangle', 2])
+})
+
+test('a cover or a title slide for a presentation is as wide as a screen; other covers and flyers are not', () => {
+  for (const text of ['cover for my presentation: Slow Software', 'a title slide for Slow Software', 'I need the cover of our pitch deck', 'presentation cover, dark']) assert.deepEqual([sizeAsked(text)?.width, sizeAsked(text)?.height], [1920, 1080], text)
+  for (const text of ['album cover for Moth Season', 'a flyer for my presentation on Friday', 'book cover', 'cover for our cook book', 'poster: slides and swings']) assert.equal(sizeAsked(text), null, text)
+  assert.equal(sizeAsked('square cover for my presentation')?.width, 1080)
+  assert.equal(sizeAsked('A4 cover for my presentation')?.said, 'A4')
+})
+
+test('a line said twice in a row stands once, on its band; prices, hours and names that come back stay', () => {
+  const night = [page(816, 1056, '#1b3a5c'), add('band', '', 0, 980, 816, 76, { backgroundColor: '#f4a95c' }), add('t', 'PARENT NIGHT', 60, 80, 696, 220, { fontSize: 90, foregroundColor: '#ffffff' }),
+    add('a', 'Pizza + childcare provided', 100, 860, 616, 60, { foregroundColor: '#ffffff', fontSize: 26 }), add('b', 'Pizza + childcare provided', 100, 988, 616, 60, { fontSize: 24 })]
+  const nodes = kept('poster', night)
+  assert.deepEqual([nodes.a, nodes.b?.text], [undefined, 'Pizza + childcare provided'])
+  assert.equal(nodes.b.y, 988, 'in the middle of its band')
+  const free = kept('flyer', [page(816, 1056), add('t', 'Phone Help', 60, 60, 696, 160, { fontSize: 90 }), add('a', 'Free lessons at the community center', 60, 400, 696, 60), add('b', 'Free', 60, 500, 696, 60, { fontSize: 44 }), add('c', 'Room 4', 60, 600, 696, 60)])
+  assert.deepEqual([free.a?.text, free.b, free.c?.text], ['Free lessons at the community center', undefined, 'Room 4'])
+  const hours = kept('sign', [page(816, 1056), add('t', 'Open', 60, 60, 696, 160, { fontSize: 90 }), ...['Saturday', '10 am to 2 pm', 'Sunday', '10 am to 2 pm', '$5', '$5'].map((text, i) => add(`h${i}`, text, 60, 300 + i * 90, 696, 60))])
+  assert.equal(Object.keys(hours).length, 8)
+})
+
+test('words in an oval stand on its middle; words set beside it on purpose stay', () => {
+  const nodes = kept('poster', [page(816, 1056), add('oval', '', 100, 210, 616, 560, { backgroundColor: '#e8b48c' }, 'ellipse'), add('t', 'Center first, then open', 176, 330, 510, 320, { fontSize: 84 }), add('d', '1', 610, 460, 60, 60, { fontSize: 20 })])
+  assert.ok(Math.abs(ink(nodes.t).middle - 408) < 1.5, `${ink(nodes.t).middle}`)
+  assert.equal(nodes.d.x, 610)
+})
+
+test('a line on the rim of a circle goes off it; a name across the whole of it stays', () => {
+  const nodes = kept('post', [page(1080, 1350, '#17172b'), add('moon', '', 240, 200, 600, 600, { backgroundColor: '#e8a95c' }, 'circle'), add('n', 'New album out Friday!!', 240, 145, 600, 70, { fontSize: 44, foregroundColor: '#e8a95c' }), add('t', 'Paper Lanterns', 300, 380, 480, 240, { fontSize: 88 })])
+  assert.ok(ink(nodes.n).foot <= nodes.moon.y - 44 * 0.3, `${ink(nodes.n).foot} ${nodes.moon.y}`)
+  assert.deepEqual([nodes.t.x, nodes.t.y, nodes.moon.height], [300, 380, 600])
+  const across = kept('menu', [page(816, 1056), add('sun', '', 268, 20, 280, 200, { backgroundColor: '#fbe58a' }, 'ellipse'), add('t', 'Taqueria La Güera', 60, 80, 696, 80, { fontSize: 58, foregroundColor: '#155c33' }), add('i', 'Al pastor $4', 60, 400, 696, 50)])
+  assert.deepEqual([across.t.y, across.sun.height], [80, 200])
+})
+
+test('the last line does not stand on the foot: the lines over it share what it needs, in their order', () => {
+  const lines = ['Dee + Marcus finally own a couch.', 'Friday Jan 22, 7ish', '2210 Corliss Ave N, unit B', 'Bring a plant or nothing']
+  const nodes = kept('invitation', [page(480, 672), add('top', '', 0, 0, 480, 90, { backgroundColor: '#e07a5f' }), add('foot', '', 0, 600, 480, 72, { backgroundColor: '#e07a5f' }), add('t', 'Housewarming!!', 30, 140, 420, 90, { fontSize: 46 }), ...lines.map((text, i) => add(`l${i}`, text, 40, 280 + i * 91, 400, 44, { fontSize: 20 }))])
+  assert.ok(600 - ink(nodes.l3).foot >= 18, `${600 - ink(nodes.l3).foot}`)
+  for (let i = 1; i < 4; i += 1) assert.ok(ink(nodes[`l${i}`]).top - ink(nodes[`l${i - 1}`]).foot > 9)
+  assert.equal(nodes.t.y, 140)
+})
+
+test('a small thing put together from shapes is left out; dots, a line and a photo\'s place stay', () => {
+  const nodes = kept('post', [page(1080, 1350), add('t', 'HALF PRICE', 60, 60, 960, 200, { fontSize: 120 }), add('leaf', '', 300, 1070, 180, 70, { backgroundColor: '#1e4d2b' }, 'ellipse'), add('pot', '', 320, 1130, 160, 100, { backgroundColor: '#f2c230' }, 'trapezium'),
+    ...[0, 1, 2].map((i) => add(`dot${i}`, '', 440 + i * 70, 900, 40, 40, { backgroundColor: '#c1561f' }, 'circle')), add('rule', '', 440, 700, 200, 12, { backgroundColor: '#c1561f' })])
+  assert.deepEqual(Object.keys(nodes).sort(), ['design-page', 'dot0', 'dot1', 'dot2', 'rule', 't'])
+})

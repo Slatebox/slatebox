@@ -135,6 +135,17 @@ test('collaborators\' cursors and name tags, the grid and the group outline are 
   assert.equal(forExport(() => p, { slate: engine, root: doc }), p)
 })
 
+test('the gray line round a page of the first designs is in no picture, print or file, and is back after; a border somebody chose stays', () => {
+  const edge = '<svg><path data-node-background-path="1" stroke="#d5d9de" stroke-width="1"></path></svg>'
+  const { window } = new JSDOM(`<svg id="c"><g data-node-id="design-page">${edge}</g><g data-node-id="card">${edge}</g></svg>`), canvas = window.document.getElementById('c')
+  const engine = { canvas: { node: canvas }, nodes: { allNodes: ['design-page', 'card'].map((id) => ({ options: { id, borderWidth: 1, borderColor: '#d5d9de', ...(id !== 'card' && { page: { v: 1 } }) } })) } }
+  const strokes = () => [...canvas.querySelectorAll('path')].map((path) => path.getAttribute('stroke'))
+  assert.deepEqual(forExport(strokes, { slate: engine, root: window.document }), ['none', '#d5d9de'])
+  assert.deepEqual(strokes(), ['#d5d9de', '#d5d9de'])
+  assert.throws(() => forExport(() => { throw new Error('no') }, { slate: engine, root: window.document }))
+  assert.deepEqual(strokes(), ['#d5d9de', '#d5d9de'])
+})
+
 test('the words of a place that waits for a photo are in no picture, print or file; the place is, and the words come back', () => {
   const { window } = new JSDOM(`<svg id="c"><g data-node-id="place"><path></path><text id="waits">Put your photo here</text></g><g data-node-id="filled"><text id="caption">Biscuit</text></g><g data-node-id="call"><text id="call">Call 555-0142</text></g></svg>`)
   const doc = window.document, node = (id, options) => ({ options: { id, ...options } }), marked = () => ['waits', 'caption', 'call'].map((id) => doc.getElementById(id).hasAttribute(NEVER))

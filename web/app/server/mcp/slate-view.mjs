@@ -20,6 +20,7 @@ import { associationsOf, labelFontSizeOf, slateLineLayout } from 'slateboxjs/lin
 import { TYPE_LIMITS } from 'slateboxjs/operations'
 import { isCustomShapeOptions, shapeTextBox } from 'slateboxjs/shapes'
 import { stickyOutlineOf, withStickyOutlines } from '../../imports/api/common/sticky-shape.mjs'
+import { oldPageEdge } from '../../imports/api/common/design/page-edge.mjs'
 import { COURSE_APP, COURSE_VIEWER_URI, courseUiToolResult, courseViewerMeta } from './course-view.mjs'
 import { openaiAppDomain, openaiRedirect } from './openai-meta.mjs'
 
@@ -423,7 +424,7 @@ export function* viewModelSteps(slate, { maxText = MAX_TEXT, measure = MAX_MEASU
       ...(sticky && { sticky: true, ...(o.filters?.vect === 'postItNote' && num(o.opacity, 1) > 0 && { shadow: true }) }),
       fill: paint ? safeColor(o.backgroundColor) : 'none',
       stroke: paint ? safeColor(o.borderColor) : 'none',
-      strokeWidth: !paint ? 0 : o.borderWidth === undefined ? null : num(o.borderWidth, 1, 0, 100),
+      strokeWidth: !paint || oldPageEdge(o) ? 0 : o.borderWidth === undefined ? null : num(o.borderWidth, 1, 0, 100),
       dash: dashOf(o.borderStyle, own),
       color: safeColor(o.fontColor ?? o.foregroundColor),
       fontSize: own ? num(o.fontSize, 14, 4, 2000) : num(o.fontSize, 16, 4, 300),

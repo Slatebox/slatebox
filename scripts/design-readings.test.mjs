@@ -542,8 +542,8 @@ test('pages on top of each other move apart, with what is on them', () => {
   assert.ok(nodes['n-design-page-b'].xPos >= b.xPos)
 })
 
-test('a white page has a hairline round it, a colored one has none', () => {
-  assert.equal(putRight('Draw a sign: open late', [page({ backgroundColor: '#ffffff' }), add('t', 'Open late', 60, 60, 600, 100)]).nodes['design-page'].borderWidth, 1)
+test('a page has no line round it, a white one neither: the canvas shows its edge, and in a file the line was a gray strip', () => {
+  assert.equal(putRight('Draw a sign: open late', [page({ backgroundColor: '#ffffff' }), add('t', 'Open late', 60, 60, 600, 100)]).nodes['design-page'].borderWidth, 0)
   assert.ok(!(putRight('Draw a sign: open late', [page(), add('t', 'Open late', 60, 60, 600, 100)]).nodes['design-page'].borderWidth > 0))
 })
 

@@ -30,6 +30,7 @@ import { ogCardMeasure } from '../methods/presentationCard.mjs'
 import { textArea } from '../../imports/api/common/architecture/geometry.mjs'
 import { pageFields } from '../../imports/api/common/design/pages.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
+import { tidyPage } from './design-tidy.mjs'
 
 export const PAGE_ID = 'design-page'
 /** The space between what is on the slate already and the page. */
@@ -268,11 +269,6 @@ export function fitDesignPlan(operations, created, nodes, design) {
     const off = Math.min(1, (Math.abs(middle(b).y - middle(s).y) + tall / 2) / (s.height / 2))
     return s.width * Math.sqrt(1 - off * off)
   }
-  // a white page on a white canvas has a hairline round it, so where it ends can be seen
-  for (const id of pages) {
-    const { o } = now.get(id)
-    if (rgb(o.backgroundColor) && luminance(o.backgroundColor) > 0.94 && !(Number(o.borderWidth) > 0)) set(id, { borderWidth: 1, borderColor: '#d5d9de' })
-  }
   for (const [id, { node, o }] of now) {
     const text = wordsOf(node)
     if (!text) continue
@@ -345,7 +341,17 @@ export function fitDesignPlan(operations, created, nodes, design) {
     else for (const id of free) { const b = at.get(id), out = b.y + b.height - (page.y + page.height); if (out > 0) { const { h } = inked(id), height = Math.max(h + 4, b.height - out * 2); at.set(id, { ...b, y: b.y + (b.height - height) / 2, height }) } }
   }
 
+  // what stands beside its place, twice, on a rim or on the foot (design-tidy.mjs)
+  const gone = new Set()
+  for (const [page, ids] of held) {
+    const tidy = tidyPage({ page, ids, at, now, inked })
+    for (const [id, patch] of tidy.borders) set(id, patch)
+    // (only a note made by an operation of its own can be left out of the plan)
+    for (const id of tidy.gone) if (created.filter((made) => made?.includes(id)).length === 1 && created.find((made) => made?.includes(id)).length === 1) gone.add(id)
+  }
+
   for (const [id, { box, o }] of now) {
+    if (gone.has(id)) { changes.delete(id); continue }
     const b = at.get(id)
     const next = { x: Math.round(b.x), y: Math.round(b.y), width: Math.min(MOST, Math.max(LEAST, Math.round(b.width))), height: Math.min(MOST, Math.max(LEAST, Math.round(b.height))) }
     const was = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
@@ -358,7 +364,8 @@ export function fitDesignPlan(operations, created, nodes, design) {
   }
 
   // (a line that carries words stays)
-  const noLines = design.lines || operations.some((op) => op?.style?.label || op?.changes?.label) ? operations : operations.filter((op) => op?.kind !== 'connect_nodes' && op?.kind !== 'update_connections')
+  const kept = operations.filter((op, i) => !(op?.kind === 'add_nodes' && created[i]?.length === 1 && gone.has(created[i][0])))
+  const noLines = design.lines || kept.some((op) => op?.style?.label || op?.changes?.label) ? kept : kept.filter((op) => op?.kind !== 'connect_nodes' && op?.kind !== 'update_connections')
   if (!changes.size && !added && noLines.length === operations.length) return null
   return withChanges(noLines, noLines.map((op) => created[operations.indexOf(op)]), changes, added && { ...at.get(design.page.id), id: design.page.id, color: design.colors.find(({ said }) => new RegExp(`${said}\\s+(?:back(?:ground|drop)|page|fondo|fundo|fond)`, 'i').test(design.words))?.hex ?? '#ffffff' })
 }
@@ -434,7 +441,7 @@ function withChanges(operations, created, changes, page) {
     if (same) same.target.ids.push(id)
     else late.push({ kind: 'update_nodes', target: { ids: [id] }, changes: patch })
   }
-  const first = page ? [{ kind: 'add_nodes', count: 1, shape: 'rectangle', ids: [page.id], x: Math.round(page.x), y: Math.round(page.y), width: Math.round(page.width), height: Math.round(page.height), style: { backgroundColor: page.color, borderWidth: page.color === '#ffffff' ? 1 : 0, borderColor: '#d5d9de' } }] : []
+  const first = page ? [{ kind: 'add_nodes', count: 1, shape: 'rectangle', ids: [page.id], x: Math.round(page.x), y: Math.round(page.y), width: Math.round(page.width), height: Math.round(page.height), style: { backgroundColor: page.color, borderWidth: 0 } }] : []
   const all = [...first, ...out, ...late]
   return all.length <= MAX_OPERATIONS ? all : null
 }

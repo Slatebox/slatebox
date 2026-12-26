@@ -186,6 +186,8 @@ function numbersAsked(words) {
   return Math.max(width, height) <= MOST + 200 ? { width, height, said: `${first.w} x ${first.h} ${UNIT_SAID[first.unit] ?? first.unit}` } : null
 }
 
+// "cover for my presentation", "a title slide", "deck cover": as wide as the screen it is shown on; never "a flyer for my presentation"
+const SLIDE = /\b(?:title|opening|cover|first|closing) slides?\b|\b(?:presentation|keynote|slide ?show|slides?|(?:pitch|slide|sales) deck|deck)(?:'s)? cover\b|\bcovers? (?:slide |page |image )?(?:for|of|to) (?:(?:my|our|the|a|an|this|his|her|their) )?(?:[\p{L}-]+ ){0,2}(?:presentation|keynote|slides?|slide ?show|deck|talk)\b/iu
 /** The page size they gave in numbers or by name, or null. → { width, height, said } in canvas units */
 export function sizeAsked(text) {
   const words = String(text ?? '')
@@ -200,6 +202,7 @@ export function sizeAsked(text) {
   if (NINE16.test(words) || /\bstory[ -](?:size|format|shape)d?\b|\b(?:instagram|insta|ig|facebook|whatsapp|snapchat|tiktok) stor(?:y|ies)\b/i.test(words)) return { ...PAGES.story }
   if (SIXTEEN9.test(words) || /\bwidescreen\b/i.test(words)) return { ...PAGES.wide }
   if (FOUR5.test(words)) return { ...PAGES.portrait }
+  if (SLIDE.test(words) && !squareAsked(words) && !ONE1.test(words)) return { ...PAGES.wide }
   if (ONE1.test(words) || squareAsked(words)) return { ...PAGES.square }
   return null
 }

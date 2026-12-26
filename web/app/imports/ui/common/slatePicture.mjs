@@ -21,6 +21,7 @@ import { withNativeInk } from './canvasTheme.mjs'
 import { createPictures, missingPicturesWords, pictureSizes } from './exportPictures.mjs'
 import { drawnInFull, leavingHiddenOut } from './hiddenNotes.mjs'
 import { waitsForPhoto } from '../../api/common/design/empty-place.mjs'
+import { oldPageEdge } from '../../api/common/design/page-edge.mjs'
 import { grainSide, hasGrain, packedPng, repeatedGrain, scaleWithin } from './smallPictures.mjs'
 
 export { missingPicturesWords }
@@ -90,6 +91,15 @@ function placeWords(slate) {
     .flatMap((note) => [...note.children].filter((part) => part.tagName.toLowerCase() === 'text'))
 }
 
+/** The gray line round a page of the first designs, off while a file is made of it (page-edge.mjs). → what puts it back */
+function withoutPageEdges(slate) {
+  const engine = engineOf(slate), pages = new Set((engine?.nodes?.allNodes ?? []).filter((node) => oldPageEdge(node?.options)).map((node) => String(node.options.id)))
+  const edges = !pages.size ? [] : [...(engine.canvas?.node?.querySelectorAll?.('[data-node-id]') ?? [])].filter((note) => pages.has(note.getAttribute('data-node-id')))
+    .flatMap((note) => [...(note.querySelectorAll?.('[data-node-background-path][stroke="#d5d9de"]') ?? [])])
+  for (const path of edges) path.setAttribute('stroke', 'none')
+  return () => { for (const path of edges) path.setAttribute('stroke', '#d5d9de') }
+}
+
 /**
  * Run `fn` (an export that copies the live canvas) with the live overlays marked [data-export-never],
  * so the engine leaves them out, and the slate's own colours (withNativeInk). The marks come off again
@@ -109,9 +119,11 @@ export function forExport(fn, { slate, picked = false, root = globalThis.documen
   const copy = () => {
     return withNativeInk(fn, root)
   }
+  const putBack = withoutPageEdges(slate)
   try {
     return drawnInFull(() => (!picked ? leavingHiddenOut(copy, slate) : Array.isArray(picked) ? leavingHiddenOut(copy, slate, picked) : copy()), root)
   } finally {
+    putBack()
     for (const el of marked) {
       el.removeAttribute(NEVER)
       el.removeAttribute(BORROWED)
