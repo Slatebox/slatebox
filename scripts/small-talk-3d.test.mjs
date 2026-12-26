@@ -446,6 +446,23 @@ test('a version that is published already has nothing to press, and nothing is s
   } finally { await page.close(); Meteor.settings.public = before }
 })
 
+test('while the talk is being planned, what waits in the menu and in the bar can be read: the color it has when it is ready, paler', async () => {
+  const slate = slateOf(3), page = await present(slate, { kept: new Promise(() => {}), nodes: slate.nodes })
+  try {
+    await page.press(page.host.querySelector('[data-present-more]'))
+    const dark = /rgba\(0, ?0, ?0/, publish = document.querySelector('[aria-label="Publish presentation"]'), words = document.querySelector('[data-present-lift-options] .MuiFormControlLabel-label')
+    for (const [name, el] of [['Publish', publish], ['Present in 3D', words], ['3D', page.button()], ['Wear a style', page.host.querySelector('[data-present-style-button]')], ['Refine', page.host.querySelector('button[aria-label="Refine presentation"]')]]) {
+      assert.ok(el?.classList.contains('Mui-disabled'), `${name} waits`)
+      // (the last rule for it while it waits: jsdom doesn't know a color with a variable, a browser does)
+      const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter(({ selectorText = '' }) => selectorText.split(',').some((one) => one.includes('.Mui-disabled') && el.matches(one.trim())))
+      const last = (key) => rules.map(({ style }) => style.getPropertyValue(key)).filter(Boolean).at(-1)
+      assert.ok(last('color'), `${name} has a color while it waits`)
+      assert.doesNotMatch(last('color'), dark, `${name}: ${last('color')}`)
+      assert.ok(Number(last('opacity')) >= 0.6 && Number(last('opacity')) < 1, `${name}: ${last('opacity')}`)
+    }
+  } finally { await page.close() }
+})
+
 test('once it is published, Publish says that the photos are seen after all when the talk is shown as it was drawn', async () => {
   const slate = slateOf(3); slate.nodes[0].options.image = 'https://example.com/photo.jpg'
   const { direction, style } = deckRecord({ layout: layoutOf(slate), name: 'Plan', style: { id: 'editorial' } }), kept = { presentationId: 'p1', version: 1, automatic: false, name: 'Plan', direction, style, viewpoints: slate.nodes.map(({ options }) => ({ nodeIds: [options.id], narrative: options.text, duration: 3000 })) }

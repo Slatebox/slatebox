@@ -48,7 +48,7 @@ import CONSTANTS from '../../api/common/constants'
 import calculateViewpointMetrics from './presentations/calculateViewpointMetrics'
 import { presentationEmbed } from './presentations/presentationEmbed.mjs'
 import { presentationShareUrl, presentationShareLinks } from './presentations/presentationShare.mjs'
-import { refineButtonSx } from './presentations/presenterBar.mjs'
+import { refineButtonSx, toolColor } from './presentations/presenterBar.mjs'
 import buildFallbackPresentation, { reconcileViewpoints } from './presentations/buildFallbackPresentation.mjs'
 import { workshopScenes, workshopScenesKey } from './presentations/workshopScenes.mjs'
 import prepareSlateSurface, { retakeStage, stageFollowsHidden } from './presentations/prepareSlateSurface'
@@ -1927,7 +1927,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                     data-present-style-button
                     onClick={(event) => setStyleAnchorEl(event.currentTarget)}
                     disabled={planning}
-                    sx={{ color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white' }}
+                    sx={toolColor(curPresentation?.presentationControlsColorKey)}
                   >
                     <PaletteIcon />
                   </IconButton>
@@ -2006,7 +2006,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                   disabled={planning || (currentPublished && !offer.again) || !presentationId}
                   size="small"
                   startIcon={<PublishIcon />}
-                  sx={{ color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white' }}
+                  sx={toolColor(curPresentation?.presentationControlsColorKey)}
                 >
                   {offer.label}
                 </Button>

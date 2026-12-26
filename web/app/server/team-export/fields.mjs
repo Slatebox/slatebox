@@ -46,7 +46,7 @@ const PRESENTATION = {
   viewpoints: list, viewpointsManuallyChanged: either(flag, isPlain, list), direction: isPlain, style: either(text(200), isPlain), deck: isPlain, deckLook: isPlain, boardStyle: either(text(200), isPlain),
   slateJSON: either(isPlain, text(Infinity)), presentationData: either(isPlain, list, text(Infinity)), orientData: either(isPlain, list, text(Infinity)), svg: text(Infinity), background: either(text(4000), isPlain),
   speakerNotes: either(isPlain, list, words), quality: isPlain,
-  showNarrative: flag, hideMenuOnPublish: flag, autoplayOnPublish: flag, playOnHover: flag, isEmbedded: flag, automatic: flag,
+  showNarrative: flag, hideMenuOnPublish: flag, autoplayOnPublish: flag, playOnHover: flag, isEmbedded: flag, automatic: flag, ownLifts: flag,
   imagesDay: text(40), imagesFound: number, planVersion: number, layoutKey: words, promptsKey: words, intentionId: text(400),
   url: text(4000), imageUrl: text(4000), imageWidth: number, imageHeight: number,
 }

@@ -95,6 +95,13 @@ export function barGlass(ground) {
   return { deep, bg: deep ? DEEP_GLASS : GLASS }
 }
 
+/** One of the presenter's tools, in the bar or in its dark menu: the color of its icon and words. While it waits (the talk is being
+ * planned) it is that color too, the bar's own in the bar, only paler: the theme's dark gray for what is locked can't be read there. */
+export const toolColor = (color) => {
+  const own = plainColor(color)
+  return { color: own || 'common.white', '&.Mui-disabled': { color: `var(--sb-bar-ink, ${own || '#fff'})`, opacity: 0.6 } }
+}
+
 /**
  * The Refine wand on the bar (PresentSlate.jsx): round like the bar's other icons (it was a 4px square, so its focus
  * ring, hover and the "your slate has changed" glow were square beside round buttons). On a touch phone its 44px
@@ -105,7 +112,7 @@ export function refineButtonSx(color, glowing = false) {
     borderRadius: '50%',
     animation: glowing ? 'iconGlowPulse 2s infinite' : 'none',
     '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
-    color: plainColor(color) || 'common.white',
+    ...toolColor(color),
   }
 }
 

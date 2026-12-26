@@ -4,6 +4,7 @@
 import { notePos } from 'slateboxjs/operations'
 import { isDecoration, playableDeck } from './presentationBake.mjs'
 import { changedByHand } from './presentationPlan.mjs'
+import { liftedStep } from '../../../api/common/presentation-lift.mjs'
 
 const pageOf = (options) => Boolean(options?.page && typeof options.page === 'object')
 
@@ -22,11 +23,20 @@ export function pagesInCopy(slateJSON) {
   return pages.sort((a, b) => Math.round((a.y - b.y) / 400) || a.x - b.x) // (as design/pages.mjs readPages)
 }
 
+/** Whether a step is in 3D because somebody put it there. The agent that plans a talk may ask for 3D too, by a move and no more, and
+ * nothing on the step says whose it is: a design planned since then is kept without the agent's (ownLifts: presentations.js), so what
+ * is in 3D there is somebody's. In one kept before, a bare move in an agent's plan is taken for the agent's. */
+function liftedByHand(row, step) {
+  const lift = liftedStep(step)
+  return Boolean(lift) && !(row.automatic === false && !row.ownLifts && Object.keys(lift).every((key) => key === 'move'))
+}
+
 /** One step for each page of a published design, whole and without words over it; null for any other presentation. */
 export function pageSteps(row) {
   if (!row?.slateJSON || changedByHand(row)) return null
-  const steps = [row.viewpoints, row.deck?.steps, row.direction?.steps].flatMap((list) => (Array.isArray(list) ? list : []))
-  if (steps.some((step) => step?.lift || step?.slate)) return null
+  // (its direction may still name 3D the planning agent asked for and did not get: nobody sees that, so only the steps that play count)
+  const played = [row.viewpoints, row.deck?.steps].flatMap((list) => (Array.isArray(list) ? list : []))
+  if (played.some((step) => step?.slate || liftedByHand(row, step))) return null
   const pages = pagesInCopy(row.slateJSON)
   return pages.length ? pages.map(({ nodeIds }) => ({ nodeIds, narrative: '', duration: 3500, camera: { fitFrame: true } })) : null
 }

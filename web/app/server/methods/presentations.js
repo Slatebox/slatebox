@@ -76,6 +76,7 @@ import { applyLift } from '../../imports/ui/components/presentations/liftApply.m
 import { plannedLifts } from '../../imports/ui/components/presentations/liftPlan.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
 import { hasOwnLook, smallSlate } from '../../imports/ui/components/presentations/smallTalk.mjs'
+import { pagesInCopy } from '../../imports/ui/components/presentations/designPlay.mjs'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { sameCopy } from './same-copy.mjs'
 import { ownPhotosShown } from '../../imports/api/common/published-photos.mjs'
@@ -158,7 +159,8 @@ async function publishedLook({ userId, slateShareId, presentation, presentationD
   }
   if (!covers(slateJSON) || slateJSON.length > MAX_SLATE_JSON) return null
   if (!directed) {
-    if (!smallSlate(slateJSON) || slateBoards(saved).length) return null
+    // (a design keeps its pages however many notes stand on them: they are what a visitor goes through, designPlay.mjs)
+    if (!(smallSlate(slateJSON) || (designHere() && pagesInCopy(slateJSON).length)) || slateBoards(saved).length) return null
     const now = sentSlate(sent), left = (id) => hidden.has(id) || art.has(id)
     if (showsLess(slateJSON, saved, left) || showsLess(slateJSON, now, left)) return null
     // (the slate's drawing is as the page has it: an edit that is not saved, or one the page has not seen, is in one of the two alone)
@@ -1112,9 +1114,13 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       quality: { ...checked, ...(record.quality?.recomposed && { recomposed: true, feedback: record.quality.feedback }) },
     })
   }
-  // The steps the planner wants in 3D, held to what stands on the slate (liftPlan.mjs): the rest play flat.
-  if (solidsHere() && record.viewpoints.some(liftedStep)) {
-    const slateDoc = stored?.nodes ? stored : await Slates.findOneAsync({ _id: stored._id }, { fields: { nodes: 1, options: 1 } })
+  // The steps the planner wants in 3D, held to what stands on the slate (liftPlan.mjs): the rest play flat. A design made only of
+  // pages is looked at page by page (designPlay.mjs), so 3D is there only where somebody asks for it: none of the planner's.
+  const slateDoc = !automatic && (designHere() || (solidsHere() && record.viewpoints.some(liftedStep)))
+    ? stored?.nodes ? stored : await Slates.findOneAsync({ _id: stored._id }, { fields: { nodes: 1, options: 1 } }) : null
+  const ofPages = designHere() && pagesInCopy({ nodes: slateDoc?.nodes }).length > 0, flat = (steps) => steps.map(({ lift: _planned, ...step }) => step)
+  if (ofPages) record = { ...record, viewpoints: flat(record.viewpoints), ...(record.direction?.steps && { direction: { ...record.direction, steps: flat(record.direction.steps) } }) }
+  else if (solidsHere() && record.viewpoints.some(liftedStep)) {
     const deckPlayed = slateDoc?.nodes && playableDeck({ deck: null, viewpoints: record.viewpoints, slateJSON: { options: slateDoc.options || {}, nodes: slateDoc.nodes } })
     const lifts = deckPlayed?.steps ? plannedLifts({ deck: deckPlayed, slate: slateDoc, boards: boardAreas(slateDoc) }) : turnLifts(record.viewpoints, false)
     record = { ...record, ...withLifts({ viewpoints: record.viewpoints, direction: record.direction }, lifts) }
@@ -1123,6 +1129,8 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   const setByHand = keptScenes(latestDeck?.deck?.steps?.length ? latestDeck.deck.steps : latestDeck?.viewpoints, record.viewpoints, { all: latestDeck?.automatic === true })
   if (setByHand.length) record = { ...record, ...withLifts({ viewpoints: record.viewpoints, direction: record.direction }, setByHand) }
   const { viewpoints, direction, style, quality } = record
+  // (what is in 3D in it from now on, somebody asked for: designPlay.mjs)
+  const ownLifts = designHere() && (automatic || ofPages) ? { ownLifts: true } : {}
   // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).
   let speakerNotes = graphic ? graphic.speakerNotes : automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
   const imagesFound = foundImages + (latestDeck?.imagesDay === today() ? Number(latestDeck.imagesFound) || 0 : 0)
@@ -1158,7 +1166,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     presentationId = replace._id
     version = replace.version
     await SlatePresentations.updateAsync({ _id: replace._id }, {
-      $set: { [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
+      $set: { [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, quality, automatic: true, ...ownLifts, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
       $unset: { [HELD_WORDS]: '' },
     })
     // (what the presenter wrote for the steps before stays with its steps, before an infographic's drafted notes)
@@ -1201,6 +1209,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       // slate as it is, and Present plans the slate again next time.
       automatic,
       planVersion: PLAN_VERSION,
+      ...ownLifts,
       // The slate this plan was made for: Present on the same slate opens it at once (needsPlan).
       layoutKey,
       promptsKey: promptsKeyNow,
