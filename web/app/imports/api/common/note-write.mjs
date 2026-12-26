@@ -22,9 +22,25 @@ export function writableArtwork(options, read) {
   return { svg, ...(read.fit && { fit: read.fit }), ...(read.align && { align: read.align }), ...tokens }
 }
 
+/**
+ * A stored note's own outline (an icon, a database's cylinder, a drawing) as add_nodes and update_nodes take it:
+ * { name, d, fillRule } and the shape pack's ref. readNote gives its name alone ("custom:<name>"), which both refuse.
+ * Null when the note stores no outline.
+ */
+function writableOutline(options, read) {
+  const d = String(options?.vectorPath || '')
+  if (!/^\s*[Mm]/.test(d)) return null
+  const { name, ...ref } = options.shapeRef && typeof options.shapeRef === 'object' ? options.shapeRef : {}
+  return { name: String(name || read.slice(7) || 'custom'), d, fillRule: options.fillRule === 'evenodd' ? 'evenodd' : 'nonzero', ...(Object.keys(ref).length && { ref }) }
+}
+
+/** Whether a read shape is an outline's name alone. */
+export const namesOutline = (shape) => typeof shape === 'string' && /^custom(:|$)/.test(shape)
+
 /** One stored note read through the key table, every key as an edit takes it back (readNote's shape otherwise). */
 export function readWritableNote(node) {
   const note = readNote(node)
+  if (namesOutline(note.shape)) note.shape = writableOutline(node?.options, note.shape)
   if (note.artwork) note.artwork = writableArtwork(node?.options, note.artwork)
   note.photo = writablePicture(node?.options, note.photo)
   // a note stored without a font, or with a stack, is drawn in Arial: left out, one put back would take a new note's font

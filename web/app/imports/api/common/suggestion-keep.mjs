@@ -36,26 +36,8 @@ const PLACED_KEYS = new Set(['text', 'shape', 'x', 'y', 'width', 'height'])
 // The fields add_nodes takes for a video note (slateboxjs/operations readMediaValue).
 const MEDIA_KEYS = ['url', 'provider', 'id', 'hash', 'start', 'title', 'author', 'poster', 'posterWidth', 'posterHeight']
 
-/**
- * A stored note read as operations write it. readNote gives a custom outline (a database's cylinder,
- * an architecture view's gateway) as "custom:<name>", which add_nodes and update_nodes refuse: they
- * take it as { name, d, fillRule } (and the shape pack's ref), so it is rebuilt from what the note
- * stores. Every other key is readNote's.
- */
-export function writableNote(node) {
-  // every key as an edit takes it back: artwork with its markup (note-write.mjs)
-  const note = readWritableNote(node)
-  if (typeof note.shape === 'string' && /^custom(:|$)/.test(note.shape)) {
-    const options = node?.options || {}
-    const d = String(options.vectorPath || '')
-    if (/^\s*[Mm]/.test(d)) {
-      const ref = options.shapeRef && typeof options.shapeRef === 'object' ? options.shapeRef : {}
-      const { name: _name, ...rest } = ref
-      note.shape = { name: String(ref.name || note.shape.slice(7) || 'custom'), d, fillRule: options.fillRule === 'evenodd' ? 'evenodd' : 'nonzero', ...(Object.keys(rest).length && { ref: rest }) }
-    } else note.shape = null
-  }
-  return note
-}
+/** A stored note read as operations write it: its own outline and its artwork's markup with it (note-write.mjs). */
+export const writableNote = readWritableNote
 
 /** The operations that put this stored note on a slate, as it is (with its own id). */
 export function addNoteOps(node) {

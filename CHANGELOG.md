@@ -99,6 +99,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **An icon you pick looks on the slate as it does in the list.** Icons already on a slate, and any border you chose,
   stay as they are.
+- **An agent can take back a change to an icon's shape.** Its undo was refused, and an icon it had deleted could not be
+  brought back. The icon returns with its own outline and size.
 
 #### Security
 

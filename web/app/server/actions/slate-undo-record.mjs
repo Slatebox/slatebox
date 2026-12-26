@@ -7,11 +7,13 @@
 // has changed since is left as it is and listed in `left`. It is saved as any canvas plan is (the save
 // core, a receipt, drawn live on every open canvas), so a person watching sees it happen.
 import { NODE_STYLE_KEYS, CONNECTOR_STYLE_KEYS, CONNECTOR_UNSET_KEYS, SLATE_KEYS, backgroundOf, readConnector } from 'slateboxjs/operations'
-import { NULLABLE_NOTE_KEYS, readWritableNote, STEP_KEYS, writableValue } from './note-write.mjs'
+import { namesOutline, NULLABLE_NOTE_KEYS, readWritableNote, STEP_KEYS, writableValue } from './note-write.mjs'
 import { space3dOf } from '../common/solid-fields.mjs'
 import { isMerged, stepFields } from '../common/merged-fields.mjs'
 
 const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+const isOutline = (shape) => Boolean(shape) && typeof shape === 'object'
+const outlineName = (shape) => `custom:${shape.name}`
 const nodesOf = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes : [])
 const idOf = (node) => node?.options?.id
 
@@ -62,7 +64,10 @@ export function undoRecord(before, after, settingKeys = []) {
     const a = was.get(id), b = now.get(id)
     // read as an edit takes them back (artwork with its markup), so a step can write them again
     const ra = a ? readWritableNote(a) : null, rb = b ? readWritableNote(b) : null
-    if (!same(ra, rb)) record.notes[id] = { before: ra, after: rb }
+    if (same(ra, rb)) continue
+    // an outline is long: one this edit did not change is kept by its name, which no step then reads
+    if (ra && rb && isOutline(ra.shape) && same(ra.shape, rb.shape)) ra.shape = rb.shape = outlineName(ra.shape)
+    record.notes[id] = { before: ra, after: rb }
   }
   const linksWere = connectorsById(before), linksNow = connectorsById(after)
   for (const id of new Set([...linksWere.keys(), ...linksNow.keys()])) {
@@ -80,6 +85,10 @@ export function undoRecord(before, after, settingKeys = []) {
 
 const pick = (values, keys) => Object.fromEntries(keys.filter((key) => values[key] !== null && values[key] !== undefined).map((key) => [key, values[key]]))
 const ADD_KEYS = ['text', 'shape', 'x', 'y', 'width', 'height']
+const NO_OUTLINE = 'its outline cannot be put back'
+
+// An edit saved before outlines were kept whole has their names alone: the note as it is now is then read the same way.
+const readAs = (now, kept) => (now && kept && namesOutline(kept.shape) && isOutline(now.shape) ? { ...now, shape: outlineName(now.shape) } : now)
 
 /**
  * The plan that takes the slate as it stands (`current`) from each part's `from` to its `to` (an undo:
@@ -105,11 +114,12 @@ export function stepPlan(record, current, direction) {
   for (const [id, part] of Object.entries(record?.notes ?? {})) {
     const from = part[fromKey], to = part[toKey]
     const node = notes.get(id)
-    const now = node ? readWritableNote(node) : null
+    const now = node ? readAs(readWritableNote(node), from ?? to) : null
     if (!from && to) {
       // The step took this note away: it comes back, unless a note by this id is there again.
       if (now) { if (!same(now, to)) changedSince('note', id); continue }
-      adds.push({ kind: 'add_nodes', count: 1, ids: [id], ...pick(to, ADD_KEYS), style: pick(to, NODE_STYLE_KEYS.filter((key) => writableValue(key, to[key]))) })
+      adds.push({ kind: 'add_nodes', count: 1, ids: [id], ...pick(to, ADD_KEYS.filter((key) => writableValue(key, to[key]))), style: pick(to, NODE_STYLE_KEYS.filter((key) => writableValue(key, to[key]))) })
+      if (!writableValue('shape', to.shape)) left.push({ kind: 'note', id, key: 'shape', reason: NO_OUTLINE })
       // a note that showed a picture comes back with it
       if (to.photo && STEP_KEYS.includes('photo')) updates.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { photo: to.photo } })
     } else if (from && !to) {
@@ -140,9 +150,11 @@ export function stepPlan(record, current, direction) {
         if ((to[key] === null || (to[key] === undefined && key !== 'photo')) && NULLABLE_NOTE_KEYS.has(key)) changes[key] = null
         else if (to[key] === null || to[key] === undefined) left.push({ kind: 'note', id, key, reason: 'had no value of its own to put back' })
         // (an edit recorded before artwork was kept with its markup: it cannot be written back, so it stays)
-        else if (!writableValue(key, to[key])) left.push({ kind: 'note', id, key, reason: 'recorded without its artwork to put back' })
+        else if (!writableValue(key, to[key])) left.push({ kind: 'note', id, key, reason: key === 'shape' ? NO_OUTLINE : 'recorded without its artwork to put back' })
         else changes[key] = to[key]
       }
+      // an outline written alone sizes its note anew: the note keeps the size it has
+      if (isOutline(changes.shape)) for (const key of ['width', 'height']) if (changes[key] === undefined && Number.isFinite(now[key])) changes[key] = now[key]
       if (Object.keys(changes).length) updates.push({ kind: 'update_nodes', target: { ids: [id] }, changes })
     }
   }

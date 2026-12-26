@@ -350,3 +350,101 @@ test("an agent's drawing with a bare & in its words is drawn, and a copy of one 
   assert.equal(copy.options.text, "Beta");
   assert.ok(!copy.options.svgContent);
 });
+
+// 2026-12-26: an edit that changed a custom outline (an icon, a drawing) could not be undone: the step kept the outline's
+// name alone ("custom:rocket"), which no edit takes, so slates.undo was refused whole with a 400. Two outlines of one name
+// did not even count as a change. The step keeps the outline itself.
+const ROCKET = { name: "rocket", d: "M50 0L60 10L60 90L40 90Z", ref: { id: "icon-7", name: "rocket" } };
+const RING = { name: "custom", d: "M0 0H100V60H0ZM20 15V45H80V15Z", fillRule: "evenodd" };
+const TENT = { name: "custom", d: "M0 80L50 0L100 80Z" };
+const FACE = ["shape", "shapeHint", "vectorPath", "fillRule", "textBox", "shapeRef", "width", "height", "borderWidth", "backgroundColor"];
+const optionsOf = async (env, id) => (await stored(env)).find((n) => n.options.id === id)?.options;
+const faceOf = async (env, id) => { const o = await optionsOf(env, id); return o && structuredClone(Object.fromEntries(FACE.map((key) => [key, o[key]]))); };
+const shaped = (shape, more = {}) => ({ kind: "update_nodes", target: { ids: ["b"] }, changes: { shape, ...more } });
+const ok = (answer) => { assert.equal(answer.status, 200, JSON.stringify(answer.body)); return answer.body; };
+
+test("an icon given another shape gets its own outline back with undo, exactly; redo gives the other one again", async (t) => {
+  for (const [was, next] of [[ROCKET, "ellipse"], [ROCKET, TENT], [RING, TENT], [RING, "rectangle"], ["ellipse", ROCKET]]) {
+    const env = await seeded(t);
+    // stretched by hand: its size does not follow its outline
+    await edit(env, "peer", shaped(was, { width: 170, height: 140 }));
+    const before = await faceOf(env, "b");
+    await edit(env, "owner", shaped(next));
+    const after = await faceOf(env, "b");
+    assert.notDeepEqual(after, before);
+    assert.deepEqual(ok(await undo(env, "owner")).left, []);
+    assert.deepEqual(await faceOf(env, "b"), before);
+    assert.deepEqual(ok(await redo(env, "owner")).left, []);
+    assert.deepEqual(await faceOf(env, "b"), after);
+  }
+});
+
+test("an icon's outline comes back though someone moved, colored or resized it since, and theirs stays", async (t) => {
+  const env = await seeded(t);
+  await edit(env, "peer", shaped(ROCKET, { width: 170, height: 140 }));
+  const before = await faceOf(env, "b");
+  await edit(env, "owner", shaped("ellipse"));
+  await edit(env, "peer", { kind: "update_nodes", target: { ids: ["b"] }, changes: { text: "Theirs", backgroundColor: "#00ff00", x: 640, width: 300 } });
+  assert.deepEqual(ok(await undo(env, "owner")).left, []);
+  assert.deepEqual(await faceOf(env, "b"), { ...before, backgroundColor: "#00ff00", width: 300 });
+  const now = await optionsOf(env, "b");
+  assert.deepEqual([now.text, now.xPos], ["Theirs", 640]);
+});
+
+test("an outline someone else changed since stays, also where the two drawings share a name", async (t) => {
+  const env = await seeded(t);
+  await edit(env, "peer", shaped(ROCKET));
+  await edit(env, "owner", shaped(RING, { backgroundColor: "#ff0000" }));
+  await edit(env, "peer", shaped(TENT));
+  const theirs = await faceOf(env, "b");
+  const { left } = ok(await undo(env, "owner"));
+  assert.ok(left.some((one) => one.id === "b" && one.key === "shape" && /changed since/.test(one.reason)), JSON.stringify(left));
+  const now = await faceOf(env, "b");
+  assert.deepEqual([now.vectorPath, now.fillRule], [theirs.vectorPath, theirs.fillRule]);
+  assert.notEqual(now.backgroundColor, "#ff0000");
+});
+
+test("a deleted icon comes back with its outline; an icon the caller added goes again", async (t) => {
+  const env = await seeded(t);
+  await edit(env, "peer", shaped(ROCKET, { width: 170, height: 140, borderWidth: 2 }));
+  const before = await faceOf(env, "b");
+  await edit(env, "owner", { kind: "delete_nodes", target: { ids: ["b"] } });
+  assert.deepEqual(ok(await undo(env, "owner")).left, []);
+  assert.deepEqual(await faceOf(env, "b"), before);
+  await edit(env, "owner", { kind: "add_nodes", count: 1, ids: ["c"], x: 0, y: 600, shape: RING });
+  ok(await undo(env, "owner"));
+  assert.equal(await optionsOf(env, "c"), undefined);
+});
+
+test("an outline no edit takes is said and left, and never stops the rest of the undo", async (t) => {
+  const env = await seeded(t);
+  // an old note's raw line: not a closed shape
+  const raw = { shape: "custom", vectorPath: "M0,0 L100,40" };
+  await env.slates.updateOne({ _id: "s1" }, { $set: { nodes: (await stored(env)).map((n) => (n.options.id === "b" ? { ...n, options: { ...n.options, ...raw } } : n)) } });
+  await edit(env, "owner", shaped("ellipse", { text: "Shipped" }));
+  assert.deepEqual(ok(await undo(env, "owner")).left, [{ kind: "note", id: "b", key: "shape", reason: "its outline cannot be put back" }]);
+  assert.equal(await textOf(env, "b"), "Beta");
+  // the same for an edit saved before this, which kept the name alone (receipts are kept for 90 days)
+  const old = await seeded(t);
+  await edit(old, "peer", shaped(ROCKET));
+  await edit(old, "owner", shaped("ellipse", { text: "Shipped" }));
+  const run = old.runs.docs().at(-1);
+  await old.runs.updateOne({ _id: run._id }, { $set: { "undoable.notes.b.before.shape": "custom:rocket" } });
+  assert.ok(ok(await undo(old, "owner")).left.some((one) => one.key === "shape" && /cannot be put back/.test(one.reason)));
+  assert.equal(await textOf(old, "b"), "Beta");
+  // and one that added an icon: it is still the note the edit made, so it goes
+  await edit(old, "owner", { kind: "add_nodes", count: 1, ids: ["c"], x: 0, y: 600, shape: ROCKET });
+  const added = old.runs.docs().at(-1);
+  await old.runs.updateOne({ _id: added._id }, { $set: { "undoable.notes.c.after.shape": "custom:rocket" } });
+  ok(await undo(old, "owner"));
+  assert.equal(await optionsOf(old, "c"), undefined);
+});
+
+test("a step keeps an outline only where it changed", async (t) => {
+  const env = await seeded(t);
+  await edit(env, "peer", shaped(ROCKET));
+  await edit(env, "owner", { kind: "update_nodes", target: { ids: ["b"] }, changes: { x: 700 } });
+  assert.doesNotMatch(JSON.stringify(env.runs.docs().at(-1).undoable), /M50/);
+  ok(await undo(env, "owner"));
+  assert.equal((await optionsOf(env, "b")).xPos, 400);
+});
