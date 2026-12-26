@@ -347,7 +347,7 @@ Meteor.methods({
     const { walletId } = await walletFor(wallet, false)
     const entries = await WalletLedger.find({ walletId }, { sort: { created: -1 }, limit: 50, fields: { type: 1, amountMicros: 1, note: 1, created: 1, gone: 1 } }).fetchAsync()
     return entries.map(e => ({
-      at: e.created, label: e.type === 'spend' ? `${e.note || 'Use'} (balance)` : (e.gone ? 'Top-up while the team was being deleted, refunded' : LABELS[e.type]) || 'Balance change',
+      at: e.created, label: e.type === 'spend' ? `${e.note || 'Use'} (balance)` : (e.gone && 'Top-up while the team was being deleted, refunded') || LABELS[e.type] || 'Balance change',
       // spending is shown to a tenth of a cent; money in and out in cents
       amount: e.type === 'spend' ? -(Math.abs(e.amountMicros) / 1_000_000) : e.amountMicros / 1_000_000,
     }))
