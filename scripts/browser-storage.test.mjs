@@ -123,12 +123,12 @@ test('Sign out: that person\'s conversations on every slate go, and the words ke
     'slatebox:native-chat:ben:s1': turns, 'slatebox-workshop-studio:anabel:s1': turns,
     'slatebox.startTalk.s9': turns, 'slatebox-agent-sign-in': '{"code":"x"}', 'mui-mode': 'dark', 'slatebox:last-board:s1': 'b2',
   })
-  const session = memory({ 'slatebox.workshop.v1.ana': 'draft:{}', 'slatebox.workshop.v1.ben': 'draft:{}', 'sb-slate-trail': '[]', 'sb-slate-trail-links': '[]', 'slatebox.keptAnswers': '{}', 'sb-drill': '1' })
+  const session = memory({ 'slatebox.workshop.v1.ana': 'draft:{}', 'slatebox.workshop.v1.ben': 'draft:{}', 'sb-slate-trail': '[]', 'sb-slate-trail-links': '[]', 'slatebox.keptAnswers': '{}', 'slatebox.deletingTeam': '{}', 'sb-drill': '1' })
   assert.equal(hasConversations(local, 'ana'), true)
   const gone = forgetWordsHere({ local, session, userId: 'ana', everyone: true })
   assert.deepEqual([...local.map.keys()].sort(), ['mui-mode', 'slatebox-workshop-studio:anabel:s1', 'slatebox:last-board:s1', 'slatebox:native-chat:ben:s1'])
   assert.deepEqual([...session.map.keys()].sort(), ['sb-drill', 'slatebox.workshop.v1.ben'])
-  assert.equal(gone.length, 9)
+  assert.equal(gone.length, 10)
   assert.equal(hasConversations(local, 'ana'), false)
   assert.equal(hasConversations(local, 'ben'), true)
 })

@@ -83,6 +83,9 @@ export const BROWSER_STORAGE = Object.freeze([
   e('sb.startWords', 'session', 'device', true, ['taken']),
   e('slatebox.keptAnswers', 'session', 'person', true, ['sign-out', 'expiry', 'tab']),
   e('slatebox.afterReloadMessage', 'session', 'device', true, ['taken']),
+  // which team a deletion whose answer never came was about: its name and whose it was, until the page has said how it ended
+  // (ui/components/teams/delete-outcome.mjs). A session the server ended keeps it for that same person
+  e('slatebox.deletingTeam', 'session', 'person', true, ['sign-out', 'taken', 'tab']),
   e('slatebox:conversation-focus', 'session', 'slate', false, ['taken']),
   e('nativeEdit:', 'session', 'slate', false, ['taken', 'tab']),
 
