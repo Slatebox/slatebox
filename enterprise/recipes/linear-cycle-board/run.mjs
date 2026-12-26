@@ -50,7 +50,7 @@ export default async function run(ctx) {
     const removed = before ? Object.keys(before.states || {}).filter((id) => !(id in states)) : []
     // removed since the cycle started: taken out at some point and not back in it now
     const removedSince = [...new Set([...(before?.removed || []), ...removed])].filter((id) => !(id in states))
-    const drawn = cycleSlate({ org, team, cycle, now, reclaim, removed: removedSince, subIssues: config.subIssues, placed: before?.placed || null })
+    const drawn = cycleSlate({ org, team, cycle, now, reclaim, removed: removedSince, subIssues: config.subIssues, placed: before?.placed || null, picked: config.teams })
     const boardKeys = drawn.slate.boards.map((b) => b.key)
     for (const gone of before?.boards || []) if (!boardKeys.includes(gone)) drawn.slate.boards.push({ key: gone, component: 'team-board', title: 'Moved to another board', lanes: drawn.slate.boards[0]?.lanes || [], cards: [] })
     slates.push(drawn.slate)

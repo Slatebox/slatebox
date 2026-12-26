@@ -1,6 +1,6 @@
 // LIN-L2 Cycle board from Linear, through the real recipes runtime with the real Linear vendor over
 // a faked Linear GraphQL: a 30-issue cycle splits by assignee onto 2 boards; blocked issues are
-// amber notes with lines from their blockers (another team's framed, a done one grey); the scope note
+// amber notes with lines from their blockers (another team's not named, a done one grey); the scope note
 // says "+3"; a state change in Linear moves exactly one card; a person's move becomes one status
 // change in Linear only under the permission (else an approval card); a new cycle is a new slate and
 // the old one is left as it was.
@@ -11,7 +11,7 @@ import L2 from '../enterprise/recipes/linear-cycle-board/index.mjs'
 import { validateManifest } from '../enterprise/common/recipes/manifest.mjs'
 import { createVendor } from '../enterprise/server/recipes/vendors/linear/index.mjs'
 import { firstStateOf, cycleLaneOf } from '../enterprise/recipes/_linear/workgraph.mjs'
-import { cycleName, packByAssignee } from '../enterprise/recipes/linear-cycle-board/render.mjs'
+import { cycleName, cycleSlate, packByAssignee } from '../enterprise/recipes/linear-cycle-board/render.mjs'
 import { CYCLE, CYCLE_ISSUES, ORG, STATES, STATE_IDS, TEAMS, NOW } from '../enterprise/recipes/_linear/fixtures/acme.mjs'
 import { fakeLinear } from './fakes/linear-api.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
@@ -87,10 +87,35 @@ test('a 30-issue cycle: 2 boards split by assignee, 3 blocked amber notes (2 by 
   assert.equal(colorOf('ENG-201'), '#ffe8a3')
   assert.equal(colorOf('ENG-202'), '#ffe8a3')
   assert.equal(colorOf('ENG-150'), '#dee2e6', 'a blocker already done: grey')
-  assert.ok(notes.some((n) => n.text === 'PAY (another team)'), 'another team\'s blockers in their frame')
+  assert.equal(notes.filter((n) => n.text === 'An issue in another team').length, 2, 'blockers of a team nobody picked, not named')
   assert.ok(notes.some((n) => n.text === 'Scope: 27 issues planned at the start, +3 added after it started.'))
   assert.equal(s.fake.mutations.length, 0)
   assert.equal(s.fake.calls.length, 1, 'one Linear call for a 30-issue cycle')
+})
+
+test('an issue of a team nobody picked is on the slate without its id, title, team or link', async () => {
+  const s = setup()
+  Object.assign(s.box.issues[0].inverseRelations.nodes[0].issue, { title: 'Buy Initech', url: 'https://linear.app/acme/issue/PAY-90/buy-initech' })
+  await s.start()
+  const slateId = (await s.slateMap())['cycle/ENG-48']
+  s.w.slates.keepAll(slateId)
+  const slate = s.w.projects.slates.get(slateId)
+  assert.doesNotMatch(JSON.stringify(slate), /initech|refund hook|PAY\b/i)
+  const texts = slate.nodes.map((n) => String(n.options.text))
+  assert.equal(texts.filter((t) => t === 'An issue in another team').length, 2, texts.join(' | '))
+  // the picked team's own issues keep their words
+  assert.ok(texts.some((t) => t.startsWith('ENG-203 Cycle task 4')))
+})
+
+test('a blocker of another team is named, in its team\'s frame, only when that team was picked too', () => {
+  const x = (id, key, title) => ({ id: `id-${id}`, identifier: id, title, url: `https://linear.app/acme/issue/${id}/words`, team: { id: `t-${key}`, key }, state: { type: 'started' } })
+  const issue = { ...x('ENG-1', 'ENG', 'Checkout'), blockedBy: [x('PAY-1', 'PAY', 'Ledger'), x('OPS-1', 'OPS', 'Secret move')], blocks: [], links: [], priority: 0, estimate: null, assignee: null, parentId: null, addedToCycleAt: null }
+  const { slate, blocked } = cycleSlate({ org: 'acme', team: { id: 't-ENG', key: 'ENG', states: [] }, cycle: { number: 1, issues: [issue] }, now: 0, picked: ['t-ENG', 't-PAY'] })
+  assert.deepEqual(slate.graph.nodes.map((n) => n.text).sort(), ['An issue in another team', 'ENG-1 Checkout', 'PAY-1 Ledger'])
+  assert.deepEqual(slate.graph.frames.map((f) => f.text), ['PAY (another team)'])
+  assert.equal(slate.graph.edges.length, 2)
+  assert.deepEqual(blocked, [{ issue: 'ENG-1', blockedBy: ['PAY-1', 'another team'] }])
+  assert.doesNotMatch(JSON.stringify([slate, blocked]).replaceAll('id-OPS-1', ''), /OPS|Secret/)
 })
 
 test('a status change in Linear moves exactly one card', async () => {

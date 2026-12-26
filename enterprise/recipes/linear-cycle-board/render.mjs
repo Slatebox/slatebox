@@ -8,7 +8,9 @@
 //               issue stays on its board while that board has room (placed, from the run before),
 //               so a 25th issue or a new assignee never moves cards, and people's moves, elsewhere.
 //   blockers    each blocked issue as an amber note, a line from each issue blocking it; another
-//               team's issues in a frame for that team; a blocker already done is grey.
+//               picked team's issues in a frame for that team; a blocker already done is grey. An
+//               issue of a team nobody picked says only that: the slate may be open to people who
+//               do not see that team in Linear.
 //   scope       one note: planned at the start, added after it started, removed since.
 import { plain, count } from '../_shared/text.mjs'
 import { CYCLE_LANES, STATE_COLORS, cycleLaneOf, dayIn, dayWords, keyOf } from '../_linear/workgraph.mjs'
@@ -102,7 +104,7 @@ export function placeIssues(issues, placed = null) {
   return [...bins].sort((a, b) => boardOrder(a[0]) - boardOrder(b[0])).map(([key, list]) => ({ key, issues: list.sort(byIdentifier) }))
 }
 
-export function cycleSlate({ org, team, cycle, now, reclaim = new Set(), removed = [], subIssues = false, placed = null }) {
+export function cycleSlate({ org, team, cycle, now, reclaim = new Set(), removed = [], subIssues = false, placed = null, picked = [] }) {
   const issues = cycle.issues.filter((i) => subIssues || !i.parentId).sort(byIdentifier)
   const lanes = CYCLE_LANES.map(({ key, label }) => ({ key, label }))
   const groups = placeIssues(issues, placed).slice(0, CYCLE_LIMITS.boards)
@@ -119,8 +121,13 @@ export function cycleSlate({ org, team, cycle, now, reclaim = new Set(), removed
   const nodes = new Map()
   const edges = []
   const frames = new Map()
+  const named = (x) => x.team?.key === team.key || (Boolean(x.team?.id) && picked.includes(x.team.id))
   const note = (x, colors) => {
     const key = keyOf(org, 'issue', x.id)
+    if (!named(x)) {
+      if (!nodes.has(key)) nodes.set(key, { key, text: 'An issue in another team', shape: 'roundedrectangle', colors })
+      return key
+    }
     if (!nodes.has(key)) nodes.set(key, { key, text: plain(`${x.identifier} ${x.title || ''}`, 120), shape: 'roundedrectangle', colors, ...(x.url && { link: { url: x.url } }) })
     if (x.team?.key && x.team.key !== team.key) {
       if (!frames.has(x.team.key)) frames.set(x.team.key, { key: `team:${x.team.key}`, text: `${x.team.key} (another team)`, members: [] })
@@ -134,7 +141,7 @@ export function cycleSlate({ org, team, cycle, now, reclaim = new Set(), removed
     if (!by.length) continue
     const stillBlocked = isOpen(issue.state) && openBlockers(issue).length > 0
     const to = note({ ...issue, team: { key: team.key } }, stillBlocked ? STATE_COLORS.blocked : isOpen(issue.state) ? STATE_COLORS.open : STATE_COLORS.done)
-    if (stillBlocked) blocked.push({ issue: issue.identifier, blockedBy: openBlockers(issue).map((b) => b.identifier) })
+    if (stillBlocked) blocked.push({ issue: issue.identifier, blockedBy: openBlockers(issue).map((b) => (named(b) ? b.identifier : 'another team')) })
     for (const b of by) {
       const from = note(b, isOpen(b.state) ? STATE_COLORS.open : STATE_COLORS.done)
       edges.push({ from, to, label: isOpen(b.state) ? 'blocks' : 'done' })

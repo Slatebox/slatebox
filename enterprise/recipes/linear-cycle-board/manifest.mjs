@@ -3,7 +3,7 @@
 //
 // LIN-L2 Cycle board and blockers (recipes catalog, wave 2): a team's current Linear cycle on the
 // team's canvas for standup: a board with a card per issue in its status lane, a map of what is
-// blocked and by whom (other teams' blockers framed by team), and how the cycle's scope moved since
+// blocked and by whom (another picked team's blockers framed by team; one of any other team is not named), and how the cycle's scope moved since
 // it started. One slate per cycle; a closed cycle's slate stays as it was. With the permission,
 // moving a card on the board moves the issue in Linear (to the first status of that lane).
 import { defineRecipe } from '../../common/recipes/manifest.mjs'
