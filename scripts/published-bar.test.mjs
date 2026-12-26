@@ -194,6 +194,16 @@ test('a published design of several pages goes page by page and counts pages', a
   } finally { await got.close() }
 })
 
+test('pages moved on an open slate play in the order they stand in now, not in the one stored before the move', async () => {
+  // an open canvas moves x and y and lets xPos and yPos go stale: these say p1, back, map; on the slate it is map, p1, back
+  const moved = [page('p1', 0, { x: 900, y: 0 }), ...FLYER.slice(1), page('back', 1, { x: 1800, y: 0 }), words('b', 'back', 1, 'Parking behind the barn'), page('map', 2, { x: 0, y: 0 }), words('m', 'map', 2, 'The way there')]
+  const got = await open(design(moved), 1440)
+  try {
+    await settled()
+    assert.deepEqual(globalThis.playedDeck.steps.map((step) => step.nodeIds[0]), ['map', 'p1', 'back'])
+  } finally { await got.close() }
+})
+
 test('steps somebody made by hand, a step in 3D, and a slate with more on it than pages play as they were made', async () => {
   const lifted = design(FLYER)
   lifted.viewpoints = lifted.viewpoints.map((step, k) => (k === 1 ? { ...step, lift: { tilt: 40 } } : step))
