@@ -20,6 +20,24 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A board about your GitHub, Linear or Jira never holds made-up cards.** An idea in For you that names a tool you
+  connected opens with its lanes and says plainly why it is empty. Cards the agent writes on a general subject are
+  called examples, and one press clears them.
+- **A published design always goes page by page.** Some designs showed a visitor all their pages at once and counted the
+  presenter's steps. A step you put in 3D, changed or linked to another slate still plays as you made it.
+- **What waits can be read.** While a presentation is being planned, Publish and Present in 3D are paler, no longer dark
+  on dark.
+- **A line an agent changes stays on the slate when you keep the change.** The line was deleted instead. Undo gives it
+  back as it was, and what a teammate changed on it meanwhile stays.
+
+### Changed
+
+- **Move around a big slate smoothly, also on an old computer.** Panning and zooming a slate you edit now moves the
+  picture you see and draws it sharp again when you stop, as a slate you only look at already did. On a slate of 500
+  notes with an old computer's speed, zooming the whole slate went from 6 to 53 pictures a second.
+
 ## [2.78.0] - 2026-12-26
 
 ### Highlights
