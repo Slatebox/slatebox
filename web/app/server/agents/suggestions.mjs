@@ -31,7 +31,7 @@ import { NULLABLE_NOTE_KEYS, STEP_KEYS } from '../actions/note-write.mjs'
 import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFields } from '../common/solid-fields.mjs'
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
-import { KEEP_OPS_PER_SAVE, addNoteOps, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
+import { KEEP_OPS_PER_SAVE, addNoteOps, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 
 export { KEEP_OPS_PER_SAVE, addNoteOps, lineOps, writableNote }
@@ -419,9 +419,12 @@ export function createSuggestionStore({
       }
       if (earlier && item.kind === 'remove') {
         Object.assign(earlier.item, { state: 'discarded', reason: 'withdrawn', decidedAt: at() })
-        for (const { item: line } of pendingOf(own))
-          if (line.kind === 'link' && (line.parentId === item.nodeId || line.association?.childId === item.nodeId))
+        for (const { action, item: line } of pendingOf(own))
+          if (line.kind === 'link' && (line.parentId === item.nodeId || line.association?.childId === item.nodeId)) {
             Object.assign(line, { state: 'discarded', reason: 'withdrawn', decidedAt: at() })
+            touched.set(action._id, action)
+          }
+        touched.delete(earlier.action._id) // (last: held settings go with the last one touched)
         touched.set(earlier.action._id, earlier.action)
         continue
       }
@@ -440,6 +443,7 @@ export function createSuggestionStore({
       return withHeldSize(withSettings ? settings : waiting, space3d === undefined ? heldSizeOf(action) : space3d)
     }
     if (!items.length && !touched.size && space3d !== undefined) return holdSize(own, space3d)
+    for (const action of touched.values()) action.items = settledLines(action.items)
     await Promise.all([...touched.values()].map(async (action) => {
       const held = action === heldOn ? { settings: heldFor(action), settingsApplied: false } : {}
       await collection.updateOne({ _id: action._id }, { $set: { items: action.items, ...held, updatedAt: at() }, $inc: { rev: 1 } })
@@ -736,7 +740,7 @@ export function createSuggestionStore({
     return { kept: savedLanding.map(({ action, item }) => ({ actionId: action._id, itemId: item.id })), refused: refused.map(({ action, item }) => ({ actionId: action._id, itemId: item.id, reason: item.reason })), revision, revisions }
   }
 
-  const pickDecision = (item) => Object.fromEntries(['state', 'reason', 'decidedAt', 'decidedBy', 'revision', 'undo', 'undoneBy'].filter((key) => item[key] !== undefined).map((key) => [key, item[key]]))
+  const pickDecision = (item) => Object.fromEntries(['association', 'state', 'reason', 'decidedAt', 'decidedBy', 'revision', 'undo', 'undoneBy'].filter((key) => item[key] !== undefined).map((key) => [key, item[key]]))
 
   /**
    * Writes decisions on actions without losing another person's: each action is written only if
@@ -758,6 +762,7 @@ export function createSuggestionStore({
             return ends.every((end) => onSlate.has(end) || waitingAdds.has(end)) ? item : { ...item, state: 'refused', reason: 'A note at its end is gone.', decidedAt: at() }
           })
         }
+        items = settledLines(items)
         const result = await collection.updateOne({ _id: current._id, rev: current.rev ?? null }, { $set: { items, updatedAt: at(), rev: (current.rev ?? 0) + 1 } })
         if (result?.matchedCount !== 0) {
           action.items = items
@@ -855,9 +860,8 @@ export function createSuggestionStore({
         if (item === line.was) continue
         const current = lines.get(item.association.id)
         const back = current ? lineStepOps(line.now.association, line.was.association, current) : []
-        const locked = undrawable(back, notes)
-        if (back.length && !locked) steps.push({ item: line.was, ops: back }, { item, ops: [] })
-        else for (const half of [line.now, line.was]) left.push({ itemId: half.id, reason: locked ?? (current ? 'Someone changed the line since.' : 'The line is no longer on the slate.') })
+        if (back.length) steps.push({ item: line.was, ops: back }, { item, ops: [] })
+        else for (const half of [line.now, line.was]) left.push({ itemId: half.id, reason: current ? 'Someone changed the line since.' : 'The line is no longer on the slate.' })
         continue
       }
       // (a line that can't come back now: neither does the one that took its place go)

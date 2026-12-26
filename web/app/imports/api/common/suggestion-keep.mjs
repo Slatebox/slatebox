@@ -117,6 +117,22 @@ export function withWholeLines(picked) {
   return [...picked, ...more]
 }
 
+/** These items with each changed line settled as one: where one half is decided (the note at its new end was discarded), so is the other. */
+export function settledLines(items) {
+  const done = new Map()
+  for (const { was, now } of changedLines(items)) {
+    if ((was.state === 'pending') === (now.state === 'pending')) continue
+    const [waits, by] = was.state === 'pending' ? [was, now] : [now, was]
+    done.set(waits.id, { ...waits, state: by.state === 'discarded' ? 'discarded' : 'refused', reason: by.reason ?? LINE_STAYS, decidedAt: by.decidedAt, ...(by.decidedBy && { decidedBy: by.decidedBy }) })
+  }
+  return done.size ? items.map((item) => done.get(item.id) ?? item) : items
+}
+const LINE_STAYS = 'The change to this line was not kept, so the line stays.'
+
+// What the canvas draws where a line has no value of its own (slateboxjs core/Connector.ts). No edit gives a line "none"
+// back, and drawing it anew would lose its pinned ends and what else it holds: an Undo writes what it was drawn with.
+const LINE_DRAWN = { label: '', lineColor: '#333333', lineWidth: 3, lineOpacity: 1, lineType: 'bezier', lineCurveType: 'cubic', lineCurviness: 0.3, lineDash: 'solid', labelPosition: 0.5, labelFontSize: 13, showParentArrow: false, showChildArrow: true }
+
 /**
  * The operations that take a line from one reading of it to another: only what differs, so what somebody else changed on
  * the line stays. current: the line as it is on the slate; with it, only what is still as `from` has it goes.
@@ -126,7 +142,7 @@ export function lineStepOps(from, to, current = null) {
   const same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null)
   const steps = (key) => !same(a[key], b[key]) && (!c || same(c[key], a[key]))
   const changes = {}
-  for (const key of CONNECTOR_STYLE_KEYS) if (steps(key)) changes[key] = b[key]
+  for (const key of CONNECTOR_STYLE_KEYS) if (steps(key)) changes[key] = b[key] ?? LINE_DRAWN[key]
   if (steps('from') && b.from) changes.fromNote = b.from
   if (steps('to') && b.to) changes.toNote = b.to
   if (steps('toPoint') && b.toPoint) changes.toPoint = b.toPoint
@@ -137,13 +153,6 @@ export function lineStepOps(from, to, current = null) {
     changes[end] = follows(b, end)
   }
   if (!Object.keys(changes).length) return []
-  // No edit gives a line back "none of its own" (a color, a dash): it is drawn again as it was, under its own id.
-  if (Object.values(changes).includes(null)) {
-    const line = { ...(current ?? from), ...Object.fromEntries(CONNECTOR_STYLE_KEYS.filter((key) => key in changes).map((key) => [key, changes[key]])), parentId: changes.fromNote ?? (current ?? from).parentId, childId: changes.toNote ?? (current ?? from).childId }
-    if (readConnector(line).to) return [...unlinkOps(line.id), ...lineOps(line)]
-    for (const key of Object.keys(changes)) if (changes[key] === null) delete changes[key]
-    if (!Object.keys(changes).length) return []
-  }
   return [{ kind: 'update_connections', connectionIds: [from.id], changes }]
 }
 export const removeOps = (nodeId) => [{ kind: 'delete_nodes', target: { ids: [nodeId] } }]
@@ -260,6 +269,8 @@ export function planKeep(nodes, actions, picked) {
       }
     }
   }
+  // (a line picked with the note at its end is a changed line's half too)
+  picked = withWholeLines(picked)
   // new notes largest first: a frame is added (and drawn) before the notes it holds
   const area = ({ item }) => {
     const b = item.kind === 'add' ? boxOf(item.node) : null
@@ -269,9 +280,12 @@ export function planKeep(nodes, actions, picked) {
   const pagesOnSlate = new Set(nodes.filter((node) => node?.options?.page).map(nodeIdOf))
   const pageFirst = ({ item }) => (['update', 'remove'].includes(item.kind) && pagesOnSlate.has(item.nodeId) ? 0 : 1)
   // (a changed line lands, or is refused, as one: its two halves side by side)
-  const waits = new Map(picked.map((entry) => [entry.item.id, entry])), wasOf = new Map(), halves = new Set()
+  const waits = new Map(picked.map((entry) => [entry.item.id, entry])), wasOf = new Map(), halves = new Set(), left = new Set()
   for (const action of new Set(picked.map((entry) => entry.action)))
-    for (const { was, now } of changedLines(action.items)) if (waits.has(was.id) && waits.has(now.id)) { wasOf.set(now.id, waits.get(was.id)); halves.add(was.id) }
+    for (const { was, now } of changedLines(action.items)) {
+      if (waits.has(was.id) && waits.has(now.id)) { wasOf.set(now.id, waits.get(was.id)); halves.add(was.id) }
+      else left.add(was.id) // its new half will not land any more: the line is never taken away for it
+    }
   const order = ({ item }) => ORDER[wasOf.has(item.id) ? 'changed' : item.kind]
   picked.sort((a, b) => order(a) - order(b) || pageFirst(a) - pageFirst(b) || area(b) - area(a))
   const adding = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
@@ -282,7 +296,7 @@ export function planKeep(nodes, actions, picked) {
   for (const entry of picked) {
     if (halves.has(entry.item.id)) continue
     const was = wasOf.get(entry.item.id)
-    const why = refusal(entry.item, nodes, adding, removing, Boolean(was))
+    const why = left.has(entry.item.id) ? LINE_STAYS : refusal(entry.item, nodes, adding, removing, Boolean(was))
     if (was) (why ? refused : landing).push({ ...was, ...(why && { why }) })
     if (why) {
       refused.push({ ...entry, why })

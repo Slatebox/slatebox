@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography, keepMsOf, SUGGESTION_LIMITS, shownTo, visibleTo, withOwnGhosts } from "../web/app/server/agents/suggestions.mjs";
+import { pendingOf, planKeep } from "../web/app/imports/api/common/suggestion-keep.mjs";
 import { drawingsLeft, TOO_MUCH } from "../web/app/server/common/plain-stored.mjs";
 import { applyToCanvas } from "../web/app/server/actions/slate-operations.mjs";
 import { safeIconUrl } from "../web/app/server/presence/agentPresence.mjs";
@@ -1445,7 +1446,8 @@ test("a line an agent moves to another note, or gives a dash it had none of, is 
     const { body } = await decide(w, person(), { decision: "keep", actionId: suggestion.actionId });
     assert.deepEqual([body.refused, read()], [[], readConnector(expected)], JSON.stringify(changes));
     await decide(w, person(), { decision: "undo", actionId: suggestion.actionId });
-    assert.deepEqual([read(), linesHere(w).length], [was, 2], JSON.stringify(changes));
+    // (solid is what a line without a dash of its own is drawn with: no edit gives it none back)
+    assert.deepEqual([{ ...read(), lineDash: read().lineDash === "solid" ? null : read().lineDash }, linesHere(w).length], [was, 2], JSON.stringify(changes));
   }
 });
 
@@ -1497,7 +1499,7 @@ test("where the new line can't be drawn (the note it starts from was locked), th
   const { body } = await decide(w, person(), { decision: "keep", actionId: suggestion.actionId });
   assert.deepEqual([body.kept, [...new Set(body.refused.map((item) => item.reason))], linesHere(w)], [[], ["The note the line starts from is locked. Unlock it first."], [["l0", "#64748b", "1 issue"]]]);
   // kept while it was open, undone after it was locked: a line that needs drawing again is not taken away for it
-  for (const operations of [replace, [{ kind: "update_connections", connectionIds: ["l0"], changes: { lineDash: "dashed" } }]]) {
+  for (const operations of [replace]) {
     const again = await withLines(t);
     const { suggestion: kept } = (await edit(again.w, again.agent, operations)).body;
     await decide(again.w, person(), { decision: "keep", actionId: kept.actionId });
@@ -1508,5 +1510,60 @@ test("where the new line can't be drawn (the note it starts from was locked), th
     await lock(again.w, false);
     await decide(again.w, person(), { decision: "undo", actionId: kept.actionId });
     assert.deepEqual(linesHere(again.w), [["l0", "#64748b", "1 issue"]]);
+  }
+});
+
+// An agent puts a note between two: the line there goes to the new note, and a new line goes on from it.
+const between = [add("Between", { ids: ["n-mid"] }), { kind: "update_connections", connectionIds: ["l0"], changes: { toNote: "n-mid" } }, { kind: "connect_nodes", from: { ids: ["n-mid"] }, to: { ids: ["welcome"] }, ids: ["l9"] }];
+const joinedHere = (w) => w.slate("demo").nodes.flatMap((node) => (node.relationships?.associations ?? []).filter(({ id }) => /^l\d/.test(id)).map((line) => `${line.id} ${line.parentId} > ${line.childId}`)).sort();
+const waitingHere = async (w) => (await list(w)).actions.flatMap((action) => action.items).filter((item) => item.state === "pending").length;
+
+test("a note put between two, decided on its own first: kept, both lines come with it; discarded or taken back, the old line stays", async (t) => {
+  const start = async () => {
+    const { w, agent } = await withLines(t);
+    const { suggestion } = (await edit(w, agent, between)).body;
+    return { w, agent, actionId: suggestion.actionId, note: [suggestion.items.find((item) => item.kind === "add").id] };
+  };
+  // whatever still waits afterwards is kept too, as Keep all would
+  const rest = async (w, actionId) => { if (await waitingHere(w)) await decide(w, person(), { decision: "keep", actionId }); };
+  const kept = await start();
+  await decide(kept.w, person(), { decision: "keep", actionId: kept.actionId, itemIds: kept.note });
+  await rest(kept.w, kept.actionId);
+  assert.deepEqual(joinedHere(kept.w), ["l0 second > n-mid", "l9 n-mid > welcome"]);
+  const dropped = await start();
+  await decide(dropped.w, person(), { decision: "discard", actionId: dropped.actionId, itemIds: dropped.note });
+  assert.equal(await waitingHere(dropped.w), 0, "nothing of the change is left waiting");
+  await rest(dropped.w, dropped.actionId);
+  assert.deepEqual(joinedHere(dropped.w), ["l0 second > welcome"]);
+  const back = await start();
+  await edit(back.w, back.agent, [{ kind: "delete_nodes", target: { ids: ["n-mid"] } }]);
+  assert.equal(await waitingHere(back.w), 0, "the agent took its note back, and the change with it");
+  await rest(back.w, back.actionId);
+  assert.deepEqual(joinedHere(back.w), ["l0 second > welcome"]);
+});
+
+test("half of a changed line that was left waiting by an earlier version never takes the line away", async (t) => {
+  const { w, agent, recolor } = await withLines(t);
+  const { suggestion } = (await edit(w, agent, [recolor(["l0"])])).body;
+  for (const state of ["refused", "discarded"]) {
+    const action = { ...suggestion, items: suggestion.items.map((item) => (item.kind === "link" ? { ...item, state } : item)) };
+    const plan = planKeep(w.slate("demo").nodes, [action], pendingOf([action]));
+    assert.deepEqual([plan.landing, plan.batches, plan.refused.map(({ why }) => why)], [[], [], ["The change to this line was not kept, so the line stays."]]);
+  }
+});
+
+test("an Undo of a line's new dash, label or arrow keeps its pinned ends and all else it holds, on locked notes too", async (t) => {
+  for (const locked of [false, true]) for (const changes of [{ lineDash: "dashed" }, { labelPosition: 0.2, labelFontSize: 20 }, { showParentArrow: true, lineOpacity: 0.4 }]) {
+    const { w, agent } = await withLines(t);
+    await byHand(w, [{ kind: "update_connections", connectionIds: ["l0"], changes: { fromEnd: "right", toEnd: "left" } }]);
+    const line = () => w.slate("demo").nodes.flatMap((node) => node.relationships?.associations ?? []).find(({ id }) => id === "l0");
+    Object.assign(line(), { labelOffset: { x: 4, y: 9 } });
+    const was = structuredClone(line());
+    const { suggestion } = (await edit(w, agent, [{ kind: "update_connections", connectionIds: ["l0"], changes }])).body;
+    await decide(w, person(), { decision: "keep", actionId: suggestion.actionId });
+    if (locked) await byHand(w, [{ kind: "update_nodes", target: { ids: ["second", "welcome"] }, changes: { locked: true } }]);
+    const { body } = await decide(w, person(), { decision: "undo", actionId: suggestion.actionId });
+    const drawn = { lineDash: "solid", labelPosition: 0.5, labelFontSize: 13, showParentArrow: false, lineOpacity: 1 };
+    assert.deepEqual([body.left, line()], [[], { ...was, ...Object.fromEntries(Object.keys(changes).map((key) => [key, drawn[key]])) }], JSON.stringify({ locked, changes }));
   }
 });
