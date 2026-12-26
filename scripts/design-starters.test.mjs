@@ -17,9 +17,12 @@ import { KINDS, SEARCH_WORDS, SHAPES, designStarter, fillStarter, fontStack, sea
 import { frontEdge } from '../web/app/imports/api/common/library-designs/first-bowls.mjs'
 import { DECKS, baseRadius } from '../web/app/imports/api/common/library-designs/side-b.mjs'
 import { LIBRARY_SLATES } from '../web/app/imports/api/common/library-slates/index.mjs'
+import { OWN_DESIGN_URL, isOwnDesign } from '../web/app/imports/api/common/own-design.mjs'
+import { licenseLine } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { checkSize } from '../web/app/server/library/snapshot.mjs'
 import { snapshotList } from '../web/app/server/library/cloud-source.mjs'
 import { librarySlateContent, librarySlatesFor, seedLibrarySlates, slateEntryMeta, SLATE_PACK_PREFIX } from '../web/app/server/library/slate-pack.mjs'
+import { itemJsonLd } from '../web/app/server/seo/library-crawl.mjs'
 import { FILLS } from './design-starters-fills.mjs'
 import { PALETTES_APART, checkStarter, drawStarter, hasWords, paletteGap, paletteOf } from './design-starters-rules.mjs'
 import { hexRgb, layoutWords, pageStill, pagesOf, pixels, placeOf, versions } from './design-starters-still.mjs'
@@ -246,6 +249,29 @@ test('they come and go with the design studio: off with it, whatever their own s
   assert.equal(shown(), DESIGN_STARTERS.length)
   assert.deepEqual((await seed(false)).unpublished.sort(), [...ids].sort())
   assert.equal(shown(), 0)
+})
+
+test('the library asks for no credit for one of our designs, on its page and in what search engines read; for everything else it keeps the license', async () => {
+  const { library: _library, ...stores } = makeLibrary({ seed: false })
+  let n = 0
+  await seedLibrarySlates({ ...stores, newId: () => `e${(n += 1)}`, apply: applyPlanToJSON, now: () => 1000, slates: [...DESIGN_STARTERS, ...LIBRARY_SLATES] })
+  const designs = new Set(DESIGN_STARTERS.map((s) => s.slug))
+  const items = stores.items.docs.filter((d) => d.status === 'published')
+  assert.equal(items.filter(isOwnDesign).length, DESIGN_STARTERS.length)
+  const license = (item) => itemJsonLd(item, { appOrigin: 'https://app.test' }).license
+  for (const item of items) {
+    assert.equal(isOwnDesign(item), designs.has(item.slug), item.slug)
+    if (designs.has(item.slug)) {
+      assert.match(licenseLine(item), /No credit needed\.$/)
+      assert.equal(license(item), OWN_DESIGN_URL)
+    } else assert.match(license(item), /creativecommons\.org/, item.slug)
+  }
+  // the address the page gives is of a document of this repository
+  assert.ok(existsSync(new URL(OWN_DESIGN_URL.replace('https://github.com/Slatebox/slatebox/blob/main/', '../'), import.meta.url)))
+  // what a person publishes, a copy of ours too, is shared under the library's license
+  const theirs = { ...items.find(isOwnDesign), origin: 'user', authorName: 'Ada Lee' }
+  assert.match(licenseLine(theirs), /under CC BY 4\.0, crediting Ada Lee\.$/)
+  assert.match(license(theirs), /licenses\/by\/4\.0/)
 })
 
 test('a search finds the designs of the kind it names: every one of them, and no menu for a flyer', async () => {

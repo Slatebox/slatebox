@@ -2,6 +2,7 @@
 // category chips, the count line, a card's author, provenance and use lines, the license line, the query string the
 // list keeps its filters in, and the ?copy=1 deep link from slatebox.com, which runs once.
 import { CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_FORMATS, LIBRARY_KINDS, PRESENTATION_BADGE, hasPresentation } from '../../../../api/common/library-model.mjs'
+import { OWN_DESIGN_LINE, isOwnDesign } from '../../../../api/common/own-design.mjs'
 import { minutesText } from '../../../../api/common/learn/minutes-text.mjs'
 
 export const KIND_TABS = Object.freeze([
@@ -152,9 +153,10 @@ export function usesLine(item) {
 
 /**
  * The license line under an item: free to use, change and share under its own license (CC BY 4.0 unless it names
- * another, as the share-alike catalog decks do), crediting its author. A share-alike item also says copies stay CC BY-SA.
+ * another, as the share-alike catalog decks do), crediting its author. A share-alike item also says copies stay CC BY-SA. Slatebox's own designs need no credit.
  */
 export function licenseLine(item) {
+  if (isOwnDesign(item)) return OWN_DESIGN_LINE
   const who = item?.origin === 'builtin' ? 'Slatebox' : item?.authorName || 'its author'
   // an item brought in from a library package keeps the license it came with (library-model.mjs LIBRARY_LICENSES)
   if (item?.license === 'CC0-1.0') return 'Free to use, change and share with no conditions (CC0, public domain).'

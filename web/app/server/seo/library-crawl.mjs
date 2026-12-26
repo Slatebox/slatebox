@@ -21,6 +21,7 @@
 //
 // MIT, runs without Meteor (scripts/crawlable-library.test.mjs); server/seo/meteor.js wires the collections.
 import { LISTED_KINDS, clippedText, isIndexedItem, servedVersion } from '../../imports/api/common/library-model.mjs'
+import { OWN_DESIGN_URL, isOwnDesign } from '../../imports/api/common/own-design.mjs'
 import { courseAuthor, isIndexable, isOpenCourse } from '../../imports/api/common/learn/public-catalog.mjs'
 import { PAGE_LINE as COURSES_LINE, PAGE_TITLE as COURSES_TITLE } from '../../imports/ui/components/learn/catalog/catalogCopy.mjs'
 import { READER_FIELDS } from '../library/content-for-reader.mjs'
@@ -421,7 +422,7 @@ export function itemJsonLd(item, { appOrigin, canonical = null, outline = null }
     mainEntityOfPage: page,
     inLanguage: 'en',
     isAccessibleForFree: true,
-    license: item.license === 'CC-BY-SA-4.0' ? 'https://creativecommons.org/licenses/by-sa/4.0/' : item.license === 'CC0-1.0' ? 'https://creativecommons.org/publicdomain/zero/1.0/' : 'https://creativecommons.org/licenses/by/4.0/',
+    license: isOwnDesign(item) ? OWN_DESIGN_URL : item.license === 'CC-BY-SA-4.0' ? 'https://creativecommons.org/licenses/by-sa/4.0/' : item.license === 'CC0-1.0' ? 'https://creativecommons.org/publicdomain/zero/1.0/' : 'https://creativecommons.org/licenses/by/4.0/',
     author: builtin ? { '@type': 'Organization', name: 'Slatebox', url: 'https://slatebox.com' } : { '@type': 'Person', name: authorOf(item) },
     publisher: { '@type': 'Organization', name: 'Slatebox' },
     ...(iso(item.publishedAt) && { datePublished: iso(item.publishedAt) }),
