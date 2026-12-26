@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.79.0] - 2026-12-26
+
+### Highlights
+
+#### Fixed
 
 - **A board about your GitHub, Linear or Jira never holds made-up cards.** An idea in For you that names a tool you
   connected opens with its lanes and says plainly why it is empty. Cards the agent writes on a general subject are
@@ -37,11 +41,31 @@ shipped early. The next release is 2.0.0, which is above both lines.
   name now ends in "…", the buttons are whole, also with very large text, and the X stays at the top right.
 - Security fixes: update as soon as you can.
 
-### Changed
+#### Changed
 
 - **Move around a big slate smoothly, also on an old computer.** Panning and zooming a slate you edit now moves the
   picture you see and draws it sharp again when you stop, as a slate you only look at already did. On a slate of 500
   notes and a computer slowed to a quarter of its speed, zooming went from about 10 to 30 pictures a second.
+
+### Changed
+
+- **canvas:** panning and zooming a slate you edit moves as one layer ([6cd5319f](https://github.com/Slatebox/slatebox/commit/6cd5319fe7085b36f517b68b309d573b67a0cb0f))
+
+### Fixed
+
+- **slatebox:** install the signed 2.78.0 image ([bc2ccf83](https://github.com/Slatebox/slatebox/commit/bc2ccf83069524a8490619460fda21f4a26e0a1e))
+- **for-you:** a board about a connected tool never holds made-up cards ([27409c80](https://github.com/Slatebox/slatebox/commit/27409c80128c7aaa1e38956d79444531205f97f9))
+- **design:** a published design plays page by page however its presentation was planned ([7a972f3d](https://github.com/Slatebox/slatebox/commit/7a972f3d28c9b64099a4ed12f2fe84e86802fbd5))
+- **suggestions:** a line an agent changes is kept as changed, not deleted ([881ba66a](https://github.com/Slatebox/slatebox/commit/881ba66a6d07b2a0ea6a92d9df18047a09b247e0))
+- **suggestions:** a line stays when the one to take its place can't be drawn, and an Undo goes back one change ([067e2ed2](https://github.com/Slatebox/slatebox/commit/067e2ed2a91405d85c6f49d3b6745e752e401f22))
+- **suggestions:** both halves of a changed line are decided together, however one of them is ([2227a217](https://github.com/Slatebox/slatebox/commit/2227a21725a9aa8893cb6facf1b75595d1cc90e4))
+- **suggestions:** an Undo that can't put a line back says so, and undoes the rest ([8b7c3c0b](https://github.com/Slatebox/slatebox/commit/8b7c3c0b32a74401d43e0e7bee467f348f8a450a))
+- **design:** 3D on a step of a published design is somebody's, also in a presentation planned before ([ec9419c3](https://github.com/Slatebox/slatebox/commit/ec9419c36045763fdab922a9709dfcff4ba6f514))
+- **courses:** a team exercise shows each person their own vote, and a second press takes it back ([42141bba](https://github.com/Slatebox/slatebox/commit/42141bba570d9edf3c3e6789344651ca461ff267))
+- **courses:** the line over a course's slate can be read on a phone ([938fc282](https://github.com/Slatebox/slatebox/commit/938fc28212083724debf64ba8c3136d03f843262))
+- **teams:** a question about a right says which team it is about ([ce14f993](https://github.com/Slatebox/slatebox/commit/ce14f99364f863ba7f48fe4938c85f6c782cb1cf))
+- **teams:** asked about no team, no right in a team counts ([f8b22769](https://github.com/Slatebox/slatebox/commit/f8b227699c1293b18f8756775c589c877b4db70a))
+- **teams:** a team's list of slates is of the team it was asked for ([a330a7f7](https://github.com/Slatebox/slatebox/commit/a330a7f78b8588cbd8b612c53d0695876960a440))
 
 ## [2.78.0] - 2026-12-26
 
@@ -6702,7 +6726,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.78.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.79.0...HEAD
+[2.79.0]: https://github.com/Slatebox/slatebox/compare/v2.78.0...v2.79.0
 [2.78.0]: https://github.com/Slatebox/slatebox/compare/v2.77.0...v2.78.0
 [2.77.0]: https://github.com/Slatebox/slatebox/compare/v2.76.3...v2.77.0
 [2.76.3]: https://github.com/Slatebox/slatebox/compare/v2.76.2...v2.76.3

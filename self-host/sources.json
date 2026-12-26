@@ -1,7 +1,7 @@
 {
   "engine": {
     "repo": "https://github.com/Slatebox/slateboxjs",
-    "commit": "fa01a131d931d427f5f174931a39455acd095e59"
+    "commit": "8aba174e2e962ae76367f80eddd9cd942faf39d8"
   },
   "relay": {
     "repo": "https://github.com/Slatebox/y-websocket",
