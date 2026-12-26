@@ -1,12 +1,12 @@
 // How much memory this server's container has left, as the system counts it, for work that is about to take a lot
-// (picture-turns.mjs). Where there is no container, or no limit on it, there is always room.
-// MIT, runs without Meteor (scripts/picture-turns.test.mjs).
+// (picture-turns.mjs, solid-worker.mjs). Where there is no container, or no limit on it, there is always room; 3D looks at
+// the machine's own memory then. MIT, runs without Meteor (scripts/picture-turns.test.mjs, solid-actions.test.mjs).
 import { readFileSync } from 'node:fs'
 import { getHeapStatistics, setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 
 /** Where the system says it (a test says otherwise). */
-export const MEMORY = { at: '/sys/fs/cgroup' }
+export const MEMORY = { at: '/sys/fs/cgroup', machine: '/proc/meminfo' }
 
 /** The bytes left: the container's limit less what is in use, but for files the system only keeps to read again (of those it reads often, half). */
 export function spareBytes(at = MEMORY.at) {
@@ -29,6 +29,22 @@ export function usedShare(at = MEMORY.at) {
     return 0
   }
 }
+
+/** The machine's memory, for a container without a limit: { most, spare } in bytes, or null where the system does not say. */
+function machineMemory(at) {
+  try {
+    const said = (name) => Number(new RegExp(`^${name}:\\s+(\\d+) kB$`, 'm').exec(readFileSync(at, 'utf8'))[1]) * 1024
+    return { most: said('MemTotal'), spare: said('MemAvailable') }
+  } catch {
+    return null
+  }
+}
+const limited = (at) => { try { return Number.isFinite(Number(readFileSync(`${at}/memory.max`, 'utf8'))) } catch { return false } }
+
+/** The bytes left on this server: of its container's limit, else of the machine's memory; Infinity where neither is known. */
+export const serverSpare = ({ at, machine } = MEMORY) => (limited(at) ? spareBytes(at) : machineMemory(machine)?.spare ?? Infinity)
+/** This server's memory in bytes: its container's limit, else the machine's; Infinity where neither is known. */
+export const serverMemory = ({ at, machine } = MEMORY) => (limited(at) ? Number(readFileSync(`${at}/memory.max`, 'utf8')) : machineMemory(machine)?.most ?? Infinity)
 
 // What the app itself takes when nothing is being done (measured: 675 MB), and some to spare.
 const AT_REST = 800 * 1024 * 1024

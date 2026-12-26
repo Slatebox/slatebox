@@ -3,16 +3,21 @@
 // written, and its STEP and DXF files are read back. The thread's limits hold a slate that would never end, and every
 // refusal names the note and what to do.
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { buildClientManifest, buildServedClient, describeClient, renderExecTool } from '../web/app/server/actions/client-render.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { buildOpenApi } from '../web/app/server/actions/openapi.mjs'
-import { usedShare } from '../web/app/server/common/memory-room.mjs'
-import { createSolidRunner, heaviestNotes, noteNamed, SolidBusy, SolidRefused } from '../web/app/server/common/solid-worker.mjs'
+import { serverMemory, serverSpare, usedShare } from '../web/app/server/common/memory-room.mjs'
+import { createSolidRunner, heaviestNotes, noteNamed, SOLID_WORK, SolidBusy, SolidRefused, SolidTooSmall } from '../web/app/server/common/solid-worker.mjs'
+import { EXEC_LIMITS } from '../web/app/server/exec/limits.mjs'
+import { localLimits } from '../packages/slatebox-mcp/src/exec/local-runner.js'
 import { solidNote, solidWorld, WORKER } from './solid-world.mjs'
 
 const NAMES = ['solids.check', 'solids.export', 'solids.picture']
@@ -199,6 +204,66 @@ test('checks have an hour\'s count of their own, and files share the exports\'',
   await assert.rejects(w.registry.run(w.owner, 'solids.check', { shareId: 'a' }), (error) => error.status === 429 && error.retryAfter === 60)
 })
 
+// ---- a server short of memory -----------------------------------------------------------------------
+
+const BY_HAND = 'open the slate and press 3D: there it is checked, and its files are made, in your browser.'
+const SHORT = `This server is short of memory for 3D work right now. Try again in a minute, or ${BY_HAND}`
+const SMALL = 'This server has 1 GB of memory. 3D files need 2 GB.'
+const GB = 1024 ** 3
+
+test('an agent\'s script on a server short of memory hears why, with the real limits, and long before its own time is over', async (t) => {
+  // every wait there is ends while a script still runs, here and on the command line
+  for (const wallMs of [EXEC_LIMITS.wallMs, localLimits().wallMs]) assert.ok(SOLID_WORK.waitMs <= wallMs - 5000 && SOLID_WORK.timeoutMs + SOLID_WORK.settleMs <= wallMs - 5000)
+  const w = await solidWorld(t)
+  w.put('s', [solidNote('a', { width: 200, height: 100 })], { options: { space3d: { v: 1, mmPerUnit: 0.1, thickness: 20 } } })
+  const code = `const heard = []
+    for (const [name, input] of [['check', {}], ['export', { format: 'step' }]])
+      try { await slatebox.solids[name]({ shareId: 's', ...input }) } catch (error) { heard.push([error.status, error.code, error.message, error.retryAfter ?? null]) }
+    return heard`
+  // a server too small for it says so for good (501, nothing about later); one that is large enough and full now, to try again (503)
+  // [whose server, its memory, what is in use, what is free] → [status, code, the words, retryAfter], the most each may take
+  for (const [what, server, heard, most] of [
+    ['1 GB of your own', { own: true, memory: () => GB, used: () => 0.7 }, [501, 'solids_off', SMALL, null], 5000],
+    ['1 GB of your own, its share just low enough', { own: true, memory: () => GB, used: () => 0.55, spare: () => 460 * 1024 ** 2 }, [501, 'solids_off', SMALL, null], 5000],
+    ['1.5 GB of your own', { own: true, memory: () => 1.5 * GB, used: () => 0.7 }, [501, 'solids_off', SMALL.replace('1 GB', '1.5 GB'), null], 5000],
+    ['a larger one of your own', { own: true, memory: () => 2 * GB, used: () => 0.9 }, [503, 'busy', SHORT, 60], 12_500],
+    ['Slatebox Cloud', { own: false, memory: () => 1.5 * GB, used: () => 0.9 }, [503, 'busy', SHORT, 60], 12_500],
+  ]) {
+    w.deps.solids = createSolidRunner({ ...WORKER, ...server })
+    const began = Date.now(), run = await w.exec.service.run({ principal: await w.principalFor(), intent: 'a file', code })
+    assert.equal(run.status, 'completed', `${what}: ${JSON.stringify(run.error)}`)
+    assert.deepEqual(run.result, [heard, heard], what)
+    assert.ok(Date.now() - began < 2 * most, `${what}: ${Date.now() - began} ms`)
+  }
+})
+
+test('the app\'s own runner knows whose server it is, and its thread takes over none of the server\'s start flags', async (t) => {
+  const at = mkdtempSync(join(tmpdir(), 'solid-server-'))
+  t.after(() => rmSync(at, { recursive: true, force: true }))
+  for (const [name, said] of Object.entries({ 'memory.max': `${GB}\n`, 'memory.current': '0\n', 'memory.stat': '' })) writeFileSync(join(at, name), said)
+  // a start flag that any thread which takes it over fails on
+  const flag = `data:text/javascript,import { isMainThread } from 'node:worker_threads'; if (!isMainThread) throw new Error('took over a start flag')`
+  const code = `
+    import { writeFileSync } from 'node:fs'
+    const { meteor } = await import('./scripts/meteor-stubs.mjs')
+    const { MEMORY } = await import('./web/app/server/common/memory-room.mjs')
+    MEMORY.at = process.env.AT
+    meteor.Meteor.settings.public = JSON.parse(process.env.PUBLIC)
+    const { solidRunner } = await import('./web/app/server/solids/runner.js')
+    const ask = () => solidRunner.run({ op: 'check', slate: { options: {}, nodes: [] } }).then(() => 'answered', (error) => error.message)
+    const free = await ask()
+    writeFileSync(process.env.AT + '/memory.current', String(${GB} * 0.7))
+    const short = await ask()
+    writeFileSync(process.env.AT + '/memory.current', '0')
+    console.log(JSON.stringify([free, short]))
+    process.exit(0)`
+  for (const [settings, words] of [[{ env: 'selfhost' }, SMALL], [{ env: 'selfhost', edition: 'cloud' }, SHORT]]) {
+    const { stdout } = await promisify(execFile)(process.execPath, ['--no-warnings', '--import', './scripts/one-engine.mjs', '--import', flag, '--input-type=module', '-e', code],
+      { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, NODE_OPTIONS: '', NODE_TEST_CONTEXT: '', AT: at, PUBLIC: JSON.stringify(settings) } })
+    assert.deepEqual(JSON.parse(stdout.trim().split('\n').at(-1)), ['answered', words], JSON.stringify(settings))
+  }
+})
+
 // ---- the thread's limits --------------------------------------------------------------------------
 
 /** A stand-in for the worker file: this code answers. */
@@ -308,17 +373,35 @@ test('one at a time on a server, and one of each person\'s in line', async (t) =
   assert.ok(done[2].at < done[1].at, 'ben, who had nothing yet, before ann\'s second')
 })
 
-test('nothing starts while the server is short of memory: it waits, and past its time it is told to ask again', async (t) => {
+test('nothing starts while the server is short of memory: it waits, and past its time it is told so, and what to do', async (t) => {
   let share = 0.57
-  const { run } = createSolidRunner({ ...WORKER, used: () => share, file: standIn(t, 'parentPort.postMessage({ answer: Date.now() })'), limits: { waitMs: 700, checkMs: 30 } })
+  const options = { ...WORKER, used: () => share, file: standIn(t, 'parentPort.postMessage({ answer: Date.now() })'), limits: { settleMs: 100, shortMs: 700, checkMs: 30 } }
+  const { run } = createSolidRunner(options)
   const ask = (key) => run({ key, op: 'check', slate: plain })
   setTimeout(() => { share = 0.56 }, 250)
   const began = Date.now()
   assert.ok(await ask('ann') - began >= 240, 'as soon as there is room, not before')
   share = 0.9
   const late = Date.now()
-  await assert.rejects(ask('ann'), (error) => error instanceof SolidBusy && /working on other 3D files/.test(error.message))
+  await assert.rejects(ask('ann'), (error) => error instanceof SolidBusy && error.retryAfter === 60 && error.message === SHORT)
   assert.ok(Date.now() - late >= 690 && Date.now() - late < 1500)
+  // somebody's own server of 1 GB is told what helps; their larger one, and a small one of Slatebox Cloud, only to wait
+  await Promise.all([[true, GB, SMALL], [true, 1.9 * GB, SHORT], [false, 1.5 * GB, SHORT]].map(([own, bytes, words]) =>
+    assert.rejects(createSolidRunner({ ...options, own, memory: () => bytes }).run({ key: 'ann', op: 'check', slate: plain }), { name: words === SMALL ? 'SolidTooSmall' : 'SolidBusy', message: words })))
+  // the small one at once, and a wait of a moment is enough where what was let go of comes back in it
+  const mine = createSolidRunner({ ...options, own: true, memory: () => GB, limits: { ...options.limits, settleMs: 200, shortMs: 60_000 } })
+  const asked = Date.now()
+  await assert.rejects(mine.run({ key: 'ann', op: 'check', slate: plain }), (error) => error instanceof SolidTooSmall && error.message === SMALL && !('retryAfter' in error))
+  assert.ok(Date.now() - asked < 600, 'at once')
+  setTimeout(() => { share = 0.5 }, 60)
+  assert.ok(await mine.run({ key: 'ann', op: 'check', slate: plain }))
+  // low enough a share is not enough where less is free than one thread may take
+  share = 0.5
+  let free = 671 * 1024 ** 2
+  const tight = createSolidRunner({ ...options, spare: () => free })
+  await assert.rejects(tight.run({ key: 'ann', op: 'check', slate: plain }), { message: SHORT })
+  free = 672 * 1024 ** 2
+  assert.ok(await tight.run({ key: 'ann', op: 'check', slate: plain }))
   share = 0.2
   assert.ok(await ask('ann') > late, 'its place in the line is free again')
 })
@@ -329,8 +412,15 @@ test('how much of a server\'s memory is in use, as its container says it', (t) =
   assert.equal(usedShare(join(at, 'nowhere')), 0)
   for (const [name, said] of Object.entries({ 'memory.max': '1000\n', 'memory.current': '700\n', 'memory.stat': 'anon 500\ninactive_file 100\nactive_file 0\n' })) writeFileSync(join(at, name), said)
   assert.ok(Math.abs(usedShare(at) - 0.6) < 1e-9)
+  const where = { at, machine: join(at, 'meminfo') }
+  writeFileSync(where.machine, 'MemTotal:           1000 kB\nMemFree:              10 kB\nMemAvailable:        300 kB\n')
+  assert.deepEqual([serverSpare(where), serverMemory(where)], [400, 1000], 'its own limit decides')
   writeFileSync(join(at, 'memory.max'), 'max\n')
   assert.equal(usedShare(at), 0)
+  // without one, the machine's memory does
+  assert.deepEqual([serverSpare(where), serverMemory(where)], [300 * 1024, 1000 * 1024])
+  const nowhere = { at, machine: join(at, 'nowhere') }
+  assert.deepEqual([serverSpare(nowhere), serverMemory(nowhere)], [Infinity, Infinity])
 })
 
 test('a full room is not closed to someone with nothing waiting: whoever has most waiting gives a place up', async (t) => {

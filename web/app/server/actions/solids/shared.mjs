@@ -3,7 +3,7 @@
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { ActionError, problem } from '../errors.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
-import { SolidBusy, SolidRefused } from '../../common/solid-worker.mjs'
+import { SolidBusy, SolidRefused, SolidTooSmall } from '../../common/solid-worker.mjs'
 import { heldSizeOf, withOwnGhosts } from '../../agents/suggestions.mjs'
 import { withoutTheseNotes } from '../../../imports/api/common/hidden-copy.mjs'
 import { withoutWaitingNotes } from '../../../imports/api/common/waiting-notes.mjs'
@@ -139,6 +139,7 @@ export async function solidWork(principal, deps, op, slate, options) {
     return await deps.solids.run({ key: principal.userId ?? principal.tokenId ?? '', op, slate, options })
   } catch (error) {
     if (error instanceof SolidRefused) throw refusalProblem(error.issues)
+    if (error instanceof SolidTooSmall) throw problem(501, 'solids_off', error.message)
     if (error instanceof SolidBusy) throw problem(503, 'busy', error.message, { retryAfter: error.retryAfter })
     if (error instanceof ActionError) throw error
     console.error('[solids]', error?.message)

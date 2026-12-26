@@ -51,6 +51,7 @@ Not in any file: words, and the lines between notes (GLB has the lines, as thin 
 - An agent's own waiting suggestions count (`includesWaiting`), and such a file's name ends in `-draft`. `saved: true` leaves them out.
 - `solids.check` says of each part what it is (`shape`: `outline`, `cylinder` or `box`), and of a drawn cylinder that is flat why, with the operations that stand it up (`stands`). `solid: { form: 'cylinder' }`, `'box'` and `'slab'` choose, and an issue `shape_chosen` says first what a file holds in place of a note's flat outline. `'drum'`, the older word, is a look for presenting: files keep the outline under it.
 - Words are not in the picture an agent gets.
+- The server does this work, and needs about 700 MB of memory free for it: give a server of your own 2 GB. One too small for it answers an agent with 501 `solids_off` and its size, and trying again changes nothing; one that is only full for now answers 503 `busy` and when to try again. People need none of that: what they check and download is made in their browser.
 
 ## Limits of the view
 

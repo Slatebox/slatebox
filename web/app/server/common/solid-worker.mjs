@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
-import { giveBack, usedShare } from './memory-room.mjs'
+import { giveBack, serverMemory, serverSpare, usedShare } from './memory-room.mjs'
 
 // 3D work on the server: a slate as solids, checked, drawn or written as a file, in a worker thread of its own, so a
 // large or hostile slate never holds the app's event loop. The thread runs private/solid/worker.cjs (the engine's 3D,
@@ -20,15 +20,24 @@ export const SOLID_WORK = Object.freeze({
   atOnce: 1,
   waiting: 10,
   waitingEach: 1,
-  /** How long a question waits before it is told to ask again. With its own work it stays under a minute. */
-  waitMs: 30_000,
   /**
-   * No thread starts while more than this share of the server's memory is in use, looked at again every checkMs: what is
-   * left of 1,536 MiB then holds one thread's most (its heap, what is young in it, and what it holds outside).
+   * How long a question waits before it is told to ask again. Less than the 30 s an agent's script has (exec/limits.mjs
+   * wallMs, and the same on the command line): one that waits longer never hears why.
+   */
+  waitMs: 25_000,
+  /**
+   * No thread starts while more than this share of the server's memory is in use, or less is free than one thread may take
+   * (its heap, what is young in it, and what it holds outside), looked at again every checkMs. On 1,536 MiB the two agree.
    */
   memoryMost: 0.56,
   youngMb: 32,
   checkMs: 250,
+  /**
+   * With nothing at work and memory still short after settleMs (what was let go of is given back in that time), a question
+   * that has waited shortMs is told so; on somebody's own small server, where waiting brings no more memory, at once.
+   */
+  settleMs: 2_000,
+  shortMs: 10_000,
   /** How long a slate that ran out of time or memory is refused at once, and how many are remembered. */
   refusedMs: 60 * 60 * 1000,
   refusedMost: 500,
@@ -44,14 +53,29 @@ export class SolidRefused extends Error {
     this.issues = issues
   }
 }
-/** Too much 3D work at once: worth asking again after retryAfter seconds. yours: it is the person's own that waits. */
+const BY_HAND = 'open the slate and press 3D: there it is checked, and its files are made, in your browser.'
+/**
+ * Too much 3D work at once: worth asking again after retryAfter seconds. yours: it is the person's own that waits. short:
+ * nothing else is at work, the server has too little memory free.
+ */
 export class SolidBusy extends Error {
-  constructor({ yours = false } = {}) {
-    super(yours ? 'Your last 3D question is still waiting for its turn. Ask again when it has its answer.' : 'Slatebox is working on other 3D files. Try again in a few seconds.')
+  constructor({ yours = false, short = false } = {}) {
+    super(yours ? 'Your last 3D question is still waiting for its turn. Ask again when it has its answer.'
+      : short ? `This server is short of memory for 3D work right now. Try again in a minute, or ${BY_HAND}`
+        : 'Slatebox is working on other 3D files. Try again in a few seconds.')
     this.name = 'SolidBusy'
-    this.retryAfter = 10
+    this.retryAfter = short ? 60 : 10
   }
 }
+/** Somebody's own server whose memory, `bytes` in all, is too small for 3D work: asking again changes nothing. */
+export class SolidTooSmall extends Error {
+  constructor(bytes) {
+    super(`This server has ${Math.round(bytes / 1024 ** 3 * 10) / 10} GB of memory. 3D files need 2 GB.`)
+    this.name = 'SolidTooSmall'
+  }
+}
+/** A server smaller than this is too small for 3D work beside the app; one sold as 2 GB is larger. */
+const SMALL = 1.75 * 1024 ** 3
 
 // ---- naming the notes that cost most ------------------------------------------------------------
 
@@ -116,14 +140,15 @@ function plain(slate) {
 /**
  * file: private/solid/worker.cjs; wasm: private/solid/manifold.wasm (paths).
  * → run({ key, op, slate, options }) → what the engine answers. op: check, write or picture; options: the engine's own
- *   (ids, space, and for, format, view …); key: who asks. Throws SolidRefused or SolidBusy.
+ *   (ids, space, and for, format, view …); key: who asks. Throws SolidRefused, SolidBusy or SolidTooSmall.
  *
  * It is shared by person, not by who asked first: a free thread goes to whoever was served longest ago, one of each
  * person's at a time, and people whose work ran out of time never hold all the threads, so a short question waits at
  * most for the work that already runs. Nothing starts while the server's memory is short, and a wait ends at waitMs. All
- * of this is per-pod: each server shares out its own threads. used: the share of its memory in use.
+ * of this is per-pod: each server shares out its own threads. used: the share of its memory in use; spare: what is free of
+ * it, and memory: all of it, in bytes; own: whether this is somebody's own server, where who reads a refusal can have it made larger.
  */
-export function createSolidRunner({ file, wasm, limits: given = {}, used = usedShare }) {
+export function createSolidRunner({ file, wasm, limits: given = {}, used = usedShare, spare = serverSpare, memory = serverMemory, own = false }) {
   const limits = { ...SOLID_WORK, ...given }
   const running = new Set()
   const queue = []
@@ -132,15 +157,33 @@ export function createSolidRunner({ file, wasm, limits: given = {}, used = usedS
   const slow = new Set()
   let turns = 0
   let looking = null
+  /** Since when memory has been short with nothing at work and somebody waiting. */
+  let shortSince = null
+  const isShort = () => used() > limits.memoryMost || spare() < (limits.heapMb + limits.youngMb + limits.outsideMb) * 1048576
+  const isSmall = () => own && memory() < SMALL
+  const busy = () => {
+    const short = running.size < limits.atOnce && isShort()
+    return short && isSmall() ? new SolidTooSmall(memory()) : new SolidBusy({ short })
+  }
+  const sendAway = (job) => {
+    queue.splice(queue.indexOf(job), 1)
+    clearTimeout(job.patience)
+    job.reject(busy())
+  }
 
   function next() {
     while (running.size < limits.atOnce && queue.length) {
-      if (used() > limits.memoryMost) {
+      if (isShort()) {
         giveBack()
+        const now = Date.now()
+        shortSince = running.size ? null : shortSince ?? now
+        if (shortSince !== null && now - shortSince >= limits.settleMs)
+          for (const job of queue.filter((one) => isSmall() || now - one.since >= limits.shortMs)) sendAway(job)
         // per-pod: looks at this server's own memory, for as long as somebody waits for it
         looking ??= setTimeout(() => { looking = null; next() }, limits.checkMs)
         return
       }
+      shortSince = null
       const held = limits.atOnce > 1 && [...running].filter((key) => slow.has(key)).length >= limits.atOnce - 1
       const free = queue.filter((job) => !running.has(job.key) && !(held && slow.has(job.key)))
       if (!free.length) return
@@ -175,7 +218,7 @@ export function createSolidRunner({ file, wasm, limits: given = {}, used = usedS
 
   const thread = ({ op, slate, options }, ranOut) => new Promise((resolve, reject) => {
     const worker = new Worker(file, {
-      env: {}, stdin: false, stdout: true, stderr: true,
+      env: {}, execArgv: [], stdin: false, stdout: true, stderr: true,
       resourceLimits: { maxOldGenerationSizeMb: limits.heapMb, maxYoungGenerationSizeMb: limits.youngMb, stackSizeMb: 4 },
       workerData: { wasm, memoryMb: limits.outsideMb, fileBytes: limits.fileBytes },
     })
@@ -223,11 +266,8 @@ export function createSolidRunner({ file, wasm, limits: given = {}, used = usedS
       if (queue.length >= limits.waiting) {
         // A full room is made room in by whoever has most waiting: their last one is told to ask again.
         const [most, count] = [...waits].reduce((first, one) => (one[1] > first[1] ? one : first))
-        if (count <= waits.get(key) + 1) throw new SolidBusy()
-        const last = queue.findLast((job) => job.key === most)
-        queue.splice(queue.indexOf(last), 1)
-        clearTimeout(last.patience)
-        last.reject(new SolidBusy())
+        if (count <= waits.get(key) + 1) throw busy()
+        sendAway(queue.findLast((job) => job.key === most))
       }
       return new Promise((resolve, reject) => {
         // Asked twice before the first was refused: the second is refused as it gets its turn.
@@ -239,9 +279,10 @@ export function createSolidRunner({ file, wasm, limits: given = {}, used = usedS
           if (out) slow.add(key)
           else slow.delete(key)
         }
-        const job = { key, start, reject }
+        const job = { key, start, reject, since: Date.now() }
         // per-pod: one question's wait in this server's own line
-        job.patience = setTimeout(() => { queue.splice(queue.indexOf(job), 1); reject(new SolidBusy()) }, limits.waitMs)
+        job.patience = setTimeout(() => sendAway(job), limits.waitMs)
+        if (!queue.length) shortSince = null
         queue.push(job)
         next()
       })
