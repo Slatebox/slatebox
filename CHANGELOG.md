@@ -30,6 +30,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **Music & sounds without an account.** On a slate you made as a guest you can now choose Slatebox's own four pieces and the sounds between
+  steps. A press used to change nothing, and the reason stood at the foot of the list, out of sight.
 - **self-host:** the library that comes inside the image, for "Get more from the Slatebox library" without a connection, is made
   fresh with every release. Until now each image carried the one of December 17: courses and three slates were older than
   on Slatebox Cloud.
