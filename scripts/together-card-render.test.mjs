@@ -11,7 +11,7 @@ import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire, registerHooks } from 'node:module'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const app = fileURLToPath(new URL('../web/app', import.meta.url))
@@ -421,4 +421,34 @@ test('the canvas dock: a card it has waits while this person is in a call or at 
     await act(async () => root.unmount())
     host.remove()
   }
+})
+
+// The page's own lines (Canvas.jsx), run in a component as small as they allow: "+ Add" is held while the live line still has
+// the old token, and the line tells nobody when a later try brings the new one.
+test('"+ Add" is let go within a second after the line may write, with no other event, and nothing ticks after that', async (t) => {
+  const page = readFileSync(app + '/imports/ui/pages/Canvas.jsx', 'utf8')
+  const from = page.indexOf('const holdAdd = '), end = '}, [holdsForToken])', to = page.indexOf(end, from) + end.length
+  assert.ok(from > 0 && to > from && to - from < 1200)
+  const hold = new Function('React', 'awaitingWrite', 'boardEditable', 'slate', 'setBarTick', `${page.slice(from, to)}\nreturn holdAdd`)
+  const line = { readOnly: true }, slate = { current: { v2: { collab: { isReadOnlyRole: () => line.readOnly } } } }
+  let draws = 0
+  function Bar() {
+    const [, setBarTick] = React.useState(0)
+    draws++
+    return h('p', { 'data-held': String(hold(React, false, true, slate, setBarTick)) })
+  }
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  t.after(() => act(async () => root.unmount()))
+  const held = () => host.querySelector('p').getAttribute('data-held'), later = (ms) => act(async () => t.mock.timers.tick(ms))
+  await act(async () => root.render(h(Bar)))
+  assert.equal(held(), 'true')
+  await later(3000)
+  assert.equal(held(), 'true', 'still the old token')
+  line.readOnly = false
+  await later(1000)
+  assert.equal(held(), 'false')
+  const drawn = draws
+  await later(10000)
+  assert.equal(draws, drawn)
 })
