@@ -72,6 +72,7 @@ docker build --platform "$platform" \
   --build-arg "ENGINE_REVISION=$engine_sha" \
   --build-arg "RELAY_REVISION=$relay_sha" \
   ${RELEASE_VERSION:+--build-arg "RELEASE_VERSION=$RELEASE_VERSION"} \
+  ${LIBRARY_SNAPSHOT_OFFLINE:+--build-arg "LIBRARY_SNAPSHOT_OFFLINE=1"} \
   -f "$stage/self-host/Dockerfile" -t "$image" "$stage"
 
 for each in "${platforms[@]}"; do

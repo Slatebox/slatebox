@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-17T17:48:17.900Z",
+  "builtAt": "2026-12-26T02:14:15.412Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -62,7 +62,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "1533dc6a179b194a09ac68d14d04331f42c772c82fde150d20e733286f9c7955",
+      "contentHash": "ad242a1f6e2753f53a3b0a2f1358b4f11184cdd7911c6618b3f902cbf412074f",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/accessibility-for-product-teams",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-accessibility-for-product-teams?version=1"
@@ -77,7 +77,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "54969a22d7d740ff7f7e9510a04396bbf9f3c20fe9a12e498452596fd397c92f",
+      "contentHash": "02737aeab0b056f1b15f32913d7f378463c02553c442f91735318b1ccff9b697",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/agents-on-your-canvas",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-agents-on-your-canvas?version=1"
@@ -92,7 +92,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "6b6649d4e12df88b2eacce022265dabcba7c0a1a4c63822f0f676192a2eaeea9",
+      "contentHash": "ae4c54730ab6a3c248dac31daf4dcf5922ec7598091ec73c62e1fa043aef06bc",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/ai-2010-2026",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ai-2010-2026?version=1"
@@ -107,7 +107,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "947efdf43c05274f9325638ddc2ab7bd24e9cbb2360da02c68bbfd8b9342395b",
+      "contentHash": "ddec4046dbd569b226ca1c5d804ecd3eda22dd8c5a49cac93dc870ab4fb8e19e",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/ai-literacy-at-work",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ai-literacy-at-work?version=1"
@@ -122,7 +122,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "2a699e421a12b078f7d0074fe7547426a7bddea5d5903c3907b0b9bdba14b48e",
+      "contentHash": "22ad2cc91ccb50054a0dc81291d71ad3d77579a7b56908d0bc52089c122b1991",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/backprop-from-scratch",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-backprop-from-scratch?version=1"
@@ -137,7 +137,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "0208c44f4eb3f3651c984455b5b5d1160b8b983f79f7f177a337dffe24a2f59b",
+      "contentHash": "b28368a389aa563f4f320e576f7f99bd1c83efdca477e782a5afa2306dd108c0",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/bigrams-to-mlp",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-bigrams-to-mlp?version=1"
@@ -152,7 +152,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "f23042f5e5f15d1fa2a02812c2ae3fc5d7292b66af5b237f5c3f638e8647ab08",
+      "contentHash": "cd107655b6b79ade6a597e217146171a79a26adf8d35fc678903a585984d3bcd",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/check-before-you-share",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-check-before-you-share?version=1"
@@ -167,7 +167,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "6578608f423364186d98c1df404ebddfad81c316c2937e2490f3f4e75cb589cc",
+      "contentHash": "7138d5c7144aaa1d3c52c4d2ed4aee2b5e4f072a3e2f6b4a0d3d2be256f0b7b8",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/evals-for-llm-apps",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-evals-for-llm-apps?version=1"
@@ -182,7 +182,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "fc226e314bbd4250e8e9992167592b89b924472e75781ac5844f9eeddf3c8157",
+      "contentHash": "c2fa0bcd233c3cc38ac4725455dcdf1ff2fe36e899c758c0baf9303b1cd71a5b",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/git-for-teams",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-git-for-teams?version=1"
@@ -197,7 +197,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "5988d2f4fd6578a4b55911533f4136ae35ce4c429c12e89a82280bbf9005493e",
+      "contentHash": "fc2e0b87469ed1b12f09651138bb3ecc7c2fbe6c6d1fe651960c513543312c7c",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/gpt-from-scratch",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-gpt-from-scratch?version=1"
@@ -212,7 +212,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "23436221d681882baf9f828a7fe1980efe6f9acd0f8e59995628e05ea9195a84",
+      "contentHash": "54a3b72938ba830ba0e2c7ec05697b6d2868e8649257c7e7c8457f84121c6228",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/incident-response",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-incident-response?version=1"
@@ -227,7 +227,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "746d002f5fb5221c55ea9e2d8b10afa0ec199670ef1284314019268c9e63bf4b",
+      "contentHash": "b04555b572830c32c7bc83a678751545706c6dff17bc1cb2957e2ab2272e08ad",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/personal-data-at-work",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-personal-data-at-work?version=1"
@@ -242,7 +242,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "5587d6e882b856c42ecaeb0eb171d2040f8f1e76282f69b18b6146062fbdf2f7",
+      "contentHash": "fe0a6ae3757477413bc3360a40b40400fd8effb3c04a84d2d61dfb1228455346",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/ransomware-tabletop",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ransomware-tabletop?version=1"
@@ -257,7 +257,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "09b4a48d28f72cfe5ea331552a056e583f1bb5191b419ce179fad9a10c32238c",
+      "contentHash": "984b145b0b169e4faef713328eded59ffa428368fabe073b79e7f0bbce247e43",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/secure-your-startup",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-secure-your-startup?version=1"
@@ -272,7 +272,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "a1486f16cc5ea0e5ff2d91ed219e541a16b517e86c9fa50e4f1f64348f2d2e9a",
+      "contentHash": "097865b67e5238452bb04c3890e512fa6961ac5827bd80dece94c7d9b4140ff0",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/security-awareness",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-security-awareness?version=1"
@@ -287,7 +287,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "03ffa12671e667c829e2077b7faf9fcf0dfd8c3623d5dbfbd3d99ba5647b6ca6",
+      "contentHash": "35831e5b3037424df58c8021ebbbbdc9e3db2ee5de3a35b0f9413a428ef600fc",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/threat-modeling-as-a-team",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-threat-modeling-as-a-team?version=1"
@@ -302,7 +302,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "2992bedb79ab3415ba72cd3fb2dcd4fd43463cff6246840ec8ca805314cea38d",
+      "contentHash": "d676e0e14dfe15b80d26c7c5fc84226aa2ac90425d2d79408fe03dd328ecab90",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/tokenizer-from-scratch",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-tokenizer-from-scratch?version=1"
@@ -317,7 +317,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "970e25bea7445872b628889bcd1b9fb480cbb47f23f2ac5451ad192e6e982399",
+      "contentHash": "854bbce486d7fd548eda2a176417d9d7c95ed5f0951d2575e6b53c8ea59d4d7a",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/transformer-visually",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-transformer-visually?version=1"
@@ -332,7 +332,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "7074f428f58cc08eb05019f914fc1b51355534c256955279cff79e43891cca38",
+      "contentHash": "819b34242822df3e46b60776e70d71fb7ea4a3c64f8b7d143115be8c60acb3f3",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/your-first-week-here",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-your-first-week-here?version=1"
@@ -348,7 +348,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "e2f56ea43a37a67863873bc17375eacf998b04c18ad1bb3ca28bb4e0e35e4a9a",
+      "contentHash": "6bea8b6c55f759ce092c26dc55c86cf58845367e880a5a1ec6fe991572c84d24",
       "updatedAt": "2025-12-31T23:59:52.000Z",
       "url": "https://app.slatebox.com/library/customer-go-live",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-customer-go-live?version=1"
@@ -444,7 +444,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "fcd352f386ae8db07a4637739ecbd150c27785d4e85fa85d529aee2373dfa231",
+      "contentHash": "bcda523cbe4c1c28b62c7e350a839b7c3f355ff02eaa9a3679317d2608fdd52d",
       "updatedAt": "2025-12-31T23:59:51.000Z",
       "url": "https://app.slatebox.com/library/hiring-plan",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-hiring-plan?version=1"
@@ -764,7 +764,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "b0bf8a9e52ba7e32a37f4fc8a822c962f41e8753ff6dc2bb9f0e0d79d68a6a23",
+      "contentHash": "a532100b46d551cfcbfe0a12755e06de7f7279a2fec78073efb9a0b88be68c10",
       "updatedAt": "2025-12-31T23:59:53.000Z",
       "url": "https://app.slatebox.com/library/launch-plan",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-launch-plan?version=1"

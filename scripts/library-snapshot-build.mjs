@@ -1,8 +1,8 @@
 // The snapshot of the Slatebox library a self-hosted image carries (self-host/rootfs/opt/slatebox/library-snapshot/):
 // what "Get more from the Slatebox library" lists and copies when getting more is off or Slatebox Cloud can't be
-// reached (server/library/cloud-source.mjs). Run at image build (self-host/stage-image.sh) and before a release:
+// reached (server/library/cloud-source.mjs). Run inside the image build (self-host/Dockerfile, library-snapshot) and before a release:
 //
-//   node scripts/library-snapshot-build.mjs [--out <dir>] [--origin https://app.slatebox.com] [--offline]
+//   node scripts/library-snapshot-build.mjs [--out <dir>] [--last <dir>] [--origin https://app.slatebox.com] [--offline] [--release]
 //
 // It holds:
 //   index.json            { format, builtAt, origin, items: [catalog entries] }  (no content, never an answer)
@@ -12,10 +12,11 @@
 // Every built-in item (smart components, slates, presentations, the courses and infographics production seeds) is packaged here from
 // this checkout, with no network: the same seeders the app runs at start, over in-memory stores. Then, unless --offline,
 // Cloud's published community items are fetched from its public catalog (library.catalog, library.package) and its
-// did.json from slatebox.com. Whatever can't be fetched is kept from the snapshot already in <dir>, so a build without
-// network still carries the last good copy. The snapshot is never seeded into an install's library on its own.
+// did.json from slatebox.com. Whatever can't be fetched is kept from the last snapshot (--last, or the one already in --out), so a build without
+// network still carries the last good copy. With --release nothing is kept: when Cloud's catalog, a package or its did.json
+// can't be fetched after several tries, the run fails, and with it the image. The snapshot is never seeded into an install's library on its own.
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -75,11 +76,26 @@ export async function builtinPackages({ origin = CLOUD, now = () => Date.parse('
   return { entries, packages }
 }
 
-async function fetchJson(url, { maxBytes = 8 * 1024 * 1024 } = {}) {
-  const response = await fetch(url, { headers: { 'user-agent': 'Slatebox', accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(20000) })
-  if (response.status !== 200) throw new Error(`${url} answered ${response.status}`)
+const WAITS = [2, 10, 30]
+const pause = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000))
+/** Tried again when nobody answers, or the answer is 408, 429 or 5xx (then the error says `unfetched`). */
+async function fetchJson(url, { wait = pause, ...options } = {}) {
+  for (let turn = 0; ; turn += 1) {
+    try {
+      return await fetchOnce(url, options)
+    } catch (error) {
+      const answered = error.final || (error.status && error.status !== 408 && error.status !== 429 && error.status < 500)
+      if (answered || turn >= WAITS.length) throw Object.assign(error, { unfetched: !answered })
+      await wait(WAITS[turn])
+    }
+  }
+}
+
+async function fetchOnce(url, { maxBytes = 8 * 1024 * 1024, get = fetch } = {}) {
+  const response = await get(url, { headers: { 'user-agent': 'Slatebox', accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(20000) })
+  if (response.status !== 200) throw Object.assign(new Error(`${url} answered ${response.status}`), { status: response.status })
   const text = await response.text()
-  if (Buffer.byteLength(text) > maxBytes) throw new Error(`${url} is too large`)
+  if (Buffer.byteLength(text) > maxBytes) throw Object.assign(new Error(`${url} is too large`), { final: true })
   return JSON.parse(text)
 }
 
@@ -92,9 +108,10 @@ async function readOld(dir) {
 }
 
 /** Build the snapshot into `out`. → { items, builtin, community, kept, cloudDid } */
-export async function buildSnapshot({ out = SNAPSHOT_DIR, origin = CLOUD, offline = false, log = () => {} } = {}) {
+export async function buildSnapshot({ out = SNAPSHOT_DIR, last = out, origin = CLOUD, offline = false, release = false, log = () => {}, get = fetch, wait = pause } = {}) {
+  if (release && offline) throw new Error('A release needs a snapshot fetched for it: not --offline.')
   const { verifyPackage } = await import('../web/app/server/library/package.mjs')
-  const old = await readOld(out)
+  const old = await readOld(last)
   const { entries, packages } = await builtinPackages({ origin })
   const builtinIds = new Set(entries.map((entry) => entry.id))
   const community = []
@@ -104,15 +121,17 @@ export async function buildSnapshot({ out = SNAPSHOT_DIR, origin = CLOUD, offlin
     try {
       let cursor
       do {
-        const page = await fetchJson(`${origin}/api/v1/library/catalog${cursor ? `?cursor=${cursor}` : ''}`)
+        const page = await fetchJson(`${origin}/api/v1/library/catalog${cursor ? `?cursor=${cursor}` : ''}`, { get, wait })
         for (const entry of page.items || []) {
           if (builtinIds.has(entry.id) || entry.origin === 'builtin') continue
           try {
-            const pkg = await fetchJson(`${origin}/api/v1/library/package/${encodeURIComponent(entry.id)}`)
+            const pkg = await fetchJson(`${origin}/api/v1/library/package/${encodeURIComponent(entry.id)}`, { get, wait })
             await verifyPackage(pkg)
             communityPackages[entry.id] = pkg
             community.push(entry)
           } catch (error) {
+            // (an item taken back meanwhile, or one that doesn't verify, holds up no release; a server that fails does)
+            if (release && error.unfetched) throw error
             log(`skipped ${entry.id}: ${error.message}`)
           }
         }
@@ -120,6 +139,7 @@ export async function buildSnapshot({ out = SNAPSHOT_DIR, origin = CLOUD, offlin
       } while (cursor)
       fetched = true
     } catch (error) {
+      if (release) throw error
       log(`Slatebox Cloud's catalog could not be read (${error.message}): the community items already in the snapshot are kept.`)
     }
   }
@@ -129,7 +149,7 @@ export async function buildSnapshot({ out = SNAPSHOT_DIR, origin = CLOUD, offlin
     for (const entry of old.items) {
       if (builtinIds.has(entry.id) || entry.origin === 'builtin') continue
       try {
-        communityPackages[entry.id] = JSON.parse(await readFile(path.join(out, 'packages', `${entry.id}.slatebox.json`), 'utf8'))
+        communityPackages[entry.id] = JSON.parse(await readFile(path.join(last, 'packages', `${entry.id}.slatebox.json`), 'utf8'))
         community.push(entry)
         kept += 1
       } catch { /* a package that is gone is left out */ }
@@ -137,9 +157,9 @@ export async function buildSnapshot({ out = SNAPSHOT_DIR, origin = CLOUD, offlin
   }
   let cloudDid = null
   if (!offline) {
-    try { cloudDid = await fetchJson(CLOUD_DID, { maxBytes: 64 * 1024 }) } catch (error) { log(`did.json could not be read (${error.message})`) }
+    try { cloudDid = await fetchJson(CLOUD_DID, { maxBytes: 64 * 1024, get, wait }) } catch (error) { if (release) throw error; log(`did.json could not be read (${error.message})`) }
   }
-  if (!cloudDid && existsSync(path.join(out, 'cloud-did.json'))) cloudDid = JSON.parse(await readFile(path.join(out, 'cloud-did.json'), 'utf8'))
+  if (!cloudDid && existsSync(path.join(last, 'cloud-did.json'))) cloudDid = JSON.parse(await readFile(path.join(last, 'cloud-did.json'), 'utf8'))
   await rm(path.join(out, 'packages'), { recursive: true, force: true })
   await mkdir(path.join(out, 'packages'), { recursive: true })
   const all = { ...packages, ...communityPackages }
@@ -153,13 +173,16 @@ export async function buildSnapshot({ out = SNAPSHOT_DIR, origin = CLOUD, offlin
   return { items: items.length, builtin: entries.length, community: community.length, kept, cloudDid: Boolean(cloudDid) }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+// (realpath: started through a linked folder it would end with 0 and have done nothing)
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   const args = process.argv.slice(2)
   const value = (name) => { const at = args.indexOf(name); return at >= 0 ? args[at + 1] : undefined }
   const result = await buildSnapshot({
     out: value('--out') ? path.resolve(value('--out')) : SNAPSHOT_DIR,
+    ...(value('--last') ? { last: path.resolve(value('--last')) } : {}),
     origin: (value('--origin') || CLOUD).replace(/\/+$/, ''),
     offline: args.includes('--offline'),
+    release: args.includes('--release'),
     log: (line) => console.error(`[library-snapshot] ${line}`),
   })
   console.log(`[library-snapshot] ${result.items} items (${result.builtin} built in, ${result.community} from the community${result.kept ? `, ${result.kept} kept from the last snapshot` : ''})${result.cloudDid ? ', with Cloud\'s did.json' : ''}`)

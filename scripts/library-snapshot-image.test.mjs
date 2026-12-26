@@ -3,8 +3,12 @@
 // Cloud's DID document comes along for offline signature checks, and the image build refreshes it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFileSync, readdirSync } from "node:fs";
-import { builtinPackages, SNAPSHOT_DIR } from "./library-snapshot-build.mjs";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { builtinPackages, buildSnapshot, SNAPSHOT_DIR } from "./library-snapshot-build.mjs";
 import { verifyPackage } from "../web/app/server/library/package.mjs";
 
 const read = (file) => JSON.parse(readFileSync(new URL(file, `file://${SNAPSHOT_DIR}/`), "utf8"));
@@ -50,9 +54,60 @@ test("the index lists, never carries: no content, no course source, no answers; 
   assert.ok(did.verificationMethod.every((method) => !/secret|private/i.test(JSON.stringify(method))));
 });
 
+test("a release takes nothing old: it fails when Cloud can't be read, a build without one keeps the last good copy", async () => {
+  const out = mkdtempSync(join(tmpdir(), "library-snapshot-"));
+  try {
+    cpSync(SNAPSHOT_DIR, out, { recursive: true });
+    const waited = [], asked = [], wait = async (seconds) => { waited.push(seconds); };
+    const answer = (status, body) => ({ status, text: async () => JSON.stringify(body) });
+    const did = answer(200, { id: "did:web:slatebox.com" });
+    // answers in turn, the last one from then on
+    const cloud = (catalog, pkg = [], dids = [did]) => {
+      const next = (list) => (list.length > 1 ? list.shift() : list[0]);
+      return async (url) => { asked.push(url); const what = next(url.includes("/catalog") ? catalog : url.includes("/package/") ? pkg : dids); if (what instanceof Error) throw what; return what; };
+    };
+    const down = answer(503, {}), empty = answer(200, { items: [] }), one = answer(200, { items: [{ id: "somebodys", origin: "community" }] });
+    await assert.rejects(buildSnapshot({ out, release: true, wait, get: cloud([down]) }), /catalog answered 503/);
+    assert.deepEqual(waited, [2, 10, 30], "tried four times");
+    await assert.rejects(buildSnapshot({ out, release: true, wait, get: cloud([new TypeError("fetch failed")]) }), /fetch failed/);
+    await assert.rejects(buildSnapshot({ out, release: true, wait, get: cloud([one], [down]) }), /package\/somebodys answered 503/);
+    await assert.rejects(buildSnapshot({ out, release: true, wait, get: cloud([empty], [], [down]) }), /did\.json answered 503/);
+    await assert.rejects(buildSnapshot({ out, release: true, offline: true }), /not --offline/);
+    // one failure is no failure; an item taken back meanwhile, or one that does not verify, is left out
+    assert.equal((await buildSnapshot({ out, release: true, wait, get: cloud([down, empty]) })).community, 0);
+    asked.length = 0;
+    assert.equal((await buildSnapshot({ out, release: true, wait, get: cloud([one], [answer(404, {})]) })).community, 0);
+    assert.equal(asked.filter((url) => url.includes("/package/")).length, 1, "a 404 is an answer");
+    assert.equal((await buildSnapshot({ out, release: true, wait, get: cloud([one], [answer(200, { nonsense: true })]) })).community, 0);
+    // no release: Cloud down, and the snapshot is made all the same
+    assert.equal((await buildSnapshot({ out, wait, get: cloud([down], [], [down]) })).cloudDid, true);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test("started as the image build starts it, in its own layout and through a linked folder, it makes a whole snapshot", () => {
+  const root = mkdtempSync(join(tmpdir(), "library-layout-"));
+  try {
+    const here = (path) => fileURLToPath(new URL(path, import.meta.url));
+    mkdirSync(join(root, "real/scripts"), { recursive: true });
+    mkdirSync(join(root, "real/web"));
+    symlinkSync(here("../web/app"), join(root, "real/web/app"));
+    symlinkSync(join(root, "real"), join(root, "library"));
+    for (const name of ["library-snapshot-build.mjs", "library-test-stores.mjs"]) cpSync(here(name), join(root, "real/scripts", name));
+    const said = execFileSync(process.execPath, [join(root, "library/scripts/library-snapshot-build.mjs"), "--out", join(root, "out"), "--last", SNAPSHOT_DIR, "--offline"], { encoding: "utf8" });
+    assert.match(said, /items \(\d+ built in/);
+    assert.equal(readdirSync(join(root, "out/packages")).length, JSON.parse(readFileSync(join(root, "out/index.json"), "utf8")).items.length);
+    assert.ok(existsSync(join(root, "out/cloud-did.json")));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("the image build refreshes the snapshot, and the server reads it from where the image puts it", () => {
-  const stage = readFileSync(new URL("../self-host/stage-image.sh", import.meta.url), "utf8");
-  assert.match(stage, /node "\$app\/scripts\/library-snapshot-build\.mjs" --out "\$stage\/self-host\/rootfs\/opt\/slatebox\/library-snapshot"/);
+  const dockerfile = readFileSync(new URL("../self-host/Dockerfile", import.meta.url), "utf8");
+  assert.match(dockerfile, /FROM app-source AS library-snapshot\n[^]*?node \/library\/scripts\/library-snapshot-build\.mjs --out \/out [^\n]*\$\{RELEASE_VERSION:\+--release\}/);
+  assert.match(dockerfile, /COPY --from=library-snapshot \/out\/ \/opt\/slatebox\/library-snapshot\//);
   const meteor = readFileSync(new URL("../web/app/server/library/package-meteor.js", import.meta.url), "utf8");
   assert.match(meteor, /'\/opt\/slatebox\/library-snapshot'/);
 });

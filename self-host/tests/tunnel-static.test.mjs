@@ -19,7 +19,7 @@ test('cloudflared is pinned by version, and each architecture by the same sha256
   for (const [file, sum] of Object.entries(listed)) {
     assert.match(sum, /^[a-f0-9]{64}$/)
     const arch = file.replace('cloudflared-linux-', '')
-    const stage = new RegExp(`FROM scratch AS cloudflared-${arch}\\nARG CLOUDFLARED_VERSION\\nADD --checksum=sha256:${sum} \\\\\\n +https://github\\.com/cloudflare/cloudflared/releases/download/\\$\\{CLOUDFLARED_VERSION\\}/${file} /cloudflared`)
+    const stage = new RegExp(`FROM node AS cloudflared-${arch}\\nARG CLOUDFLARED_VERSION\\nCOPY self-host/build/fetch\\.mjs /build/fetch\\.mjs\\nRUN node /build/fetch\\.mjs "https://github\\.com/cloudflare/cloudflared/releases/download/\\$\\{CLOUDFLARED_VERSION\\}/${file}" \\\\\\n +${sum} /cloudflared`)
     assert.match(dockerfile, stage, `${arch}: the download is checked against the listed sum`)
   }
   assert.match(dockerfile, /FROM cloudflared-\$\{TARGETARCH\} AS cloudflared-download/)

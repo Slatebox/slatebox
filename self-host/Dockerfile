@@ -11,6 +11,7 @@
 #   relay/      the Slatebox fork of y-websocket
 #   installer/  packages/slatebox (bin, src, package.json): the host updater runs it from the image
 #   self-host/  this directory
+#   library/    the script that makes the library snapshot, and the last snapshot
 #
 # See DESIGN.md for the reasoning behind each stage.
 
@@ -36,36 +37,33 @@ FROM caddy:${CADDY_VERSION} AS caddy
 FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION} AS keycloak-dist
 
 # --- cloudflared, for a team address -------------------------------------------
-# BuildKit checks each download against its checksum; the stage for the target
-# architecture is the one used. The verify stage checks it again against
-# build/cloudflared.sha256 and that it is the pinned version.
-FROM scratch AS cloudflared-amd64
+# build/fetch.mjs checks each download against its sha256 and tries again when the host does not answer; the stage for
+# the target architecture is the one used. The verify stage checks it again against
+# build/cloudflared.sha256 and that it is the pinned version. Its license text, like every other the image
+# needs beyond what the base images hold, is kept in licenses/third-party/ (build/licenses.sha256).
+FROM node AS cloudflared-amd64
 ARG CLOUDFLARED_VERSION
-ADD --checksum=sha256:56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf \
-    https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64 /cloudflared
-FROM scratch AS cloudflared-arm64
+COPY self-host/build/fetch.mjs /build/fetch.mjs
+RUN node /build/fetch.mjs "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64" \
+    56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf /cloudflared
+FROM node AS cloudflared-arm64
 ARG CLOUDFLARED_VERSION
-ADD --checksum=sha256:04a7b7f08bce85d56b26ffe1fdbfbb21a074495a363d16f0783c40e25b5c5281 \
-    https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-arm64 /cloudflared
-FROM scratch AS cloudflared-license
-ARG CLOUDFLARED_VERSION
-ADD --checksum=sha256:58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd \
-    https://raw.githubusercontent.com/cloudflare/cloudflared/${CLOUDFLARED_VERSION}/LICENSE /cloudflared-LICENSE.txt
+COPY self-host/build/fetch.mjs /build/fetch.mjs
+RUN node /build/fetch.mjs "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-arm64" \
+    04a7b7f08bce85d56b26ffe1fdbfbb21a074495a363d16f0783c40e25b5c5281 /cloudflared
 FROM cloudflared-${TARGETARCH} AS cloudflared-download
 
 # --- the Docker CLI, for the host updater ----------------------------------------
-FROM scratch AS docker-cli-amd64
+FROM node AS docker-cli-amd64
 ARG DOCKER_CLI_VERSION
-ADD --checksum=sha256:061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962 \
-    https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz /docker.tgz
-FROM scratch AS docker-cli-arm64
+COPY self-host/build/fetch.mjs /build/fetch.mjs
+RUN node /build/fetch.mjs "https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz" \
+    061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962 /docker.tgz
+FROM node AS docker-cli-arm64
 ARG DOCKER_CLI_VERSION
-ADD --checksum=sha256:a38c8a9ef6d17bce07499bfd3a3688542274769dc3b4f75c06ea2705fe65053e \
-    https://download.docker.com/linux/static/stable/aarch64/docker-${DOCKER_CLI_VERSION}.tgz /docker.tgz
-FROM scratch AS docker-cli-license
-ARG DOCKER_CLI_VERSION
-ADD --checksum=sha256:2d81ea060825006fc8f3fe28aa5dc0ffeb80faf325b612c955229157b8c10dc0 \
-    https://raw.githubusercontent.com/docker/cli/v${DOCKER_CLI_VERSION}/LICENSE /docker-cli-LICENSE.txt
+COPY self-host/build/fetch.mjs /build/fetch.mjs
+RUN node /build/fetch.mjs "https://download.docker.com/linux/static/stable/aarch64/docker-${DOCKER_CLI_VERSION}.tgz" \
+    a38c8a9ef6d17bce07499bfd3a3688542274769dc3b4f75c06ea2705fe65053e /docker.tgz
 FROM docker-cli-${TARGETARCH} AS docker-cli-download
 
 # --- Keycloak, built once for how Slatebox runs it -----------------------------
@@ -104,8 +102,8 @@ RUN cp /out/slateboxjs-*.tgz . \
  && node /build/pin-engine.mjs verify "$ENGINE_REVISION" \
  && cp package.json package-lock.json /out/
 
-# --- Meteor bundle -----------------------------------------------------------
-FROM ${METEOR_BASE} AS meteor-build
+# --- The app's source with its packages ---------------------------------------
+FROM ${METEOR_BASE} AS app-source
 COPY app/ $APP_SOURCE_FOLDER/
 COPY --from=engine /out/ $APP_SOURCE_FOLDER/
 # An operator's settings never belong in an image. build-image.sh removes them
@@ -116,6 +114,23 @@ RUN found="$(find "$APP_SOURCE_FOLDER" -name 'settings*.json' -not -path '*/node
 # `meteor npm ci || meteor npm install`, so a lock npm ci refused was quietly re-resolved to whatever was newest.)
 # npm ci fails when package.json and the lock disagree; the engine stage above keeps the lock as committed.
 RUN cd "$APP_SOURCE_FOLDER" && meteor npm ci --no-audit --no-fund
+
+# --- The Slatebox library snapshot ---------------------------------------------
+# /opt/slatebox/library-snapshot: what "Get more from the Slatebox library" lists when getting more is off or Slatebox
+# Cloud can't be reached. Every built-in item is made from this very app and engine, and Cloud's published community items
+# are fetched. A release (RELEASE_VERSION) is not built without a fresh one: until 2.76.1 the refresh failed in every
+# image because it ran where there was no engine, and the committed snapshot went in unnoticed. A local build without network
+# keeps the community items of the last snapshot (LIBRARY_SNAPSHOT_OFFLINE=1 asks for none).
+FROM app-source AS library-snapshot
+ARG RELEASE_VERSION
+ARG LIBRARY_SNAPSHOT_OFFLINE
+COPY library/scripts/ /library/scripts/
+COPY library/last/ /library/last/
+RUN mkdir -p /library/web && ln -s "$APP_SOURCE_FOLDER" /library/web/app \
+ && node /library/scripts/library-snapshot-build.mjs --out /out --last /library/last ${LIBRARY_SNAPSHOT_OFFLINE:+--offline} ${RELEASE_VERSION:+--release}
+
+# --- Meteor bundle -----------------------------------------------------------
+FROM app-source AS meteor-build
 # meteor build outgrew meteor-tool's default 4 GB V8 heap (OOM at 4,096 MB with public courses, 2026-12-04);
 # the build container has ~16 GB, so give the tool 8 GB.
 ENV TOOL_NODE_FLAGS="--max-old-space-size=8192"
@@ -139,8 +154,8 @@ COPY --from=meteor-build /source-maps /source-maps
 # libatomic1: Node 26 on arm64 links libatomic.so.1, which ubuntu:24.04 does not carry.
 FROM ubuntu:24.04 AS base
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates fontconfig fonts-liberation libatomic1 libcurl4t64 tini \
+RUN apt-get -o Acquire::Retries=5 update \
+ && apt-get -o Acquire::Retries=5 install -y --no-install-recommends ca-certificates fontconfig fonts-liberation libatomic1 libcurl4t64 tini \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 
@@ -172,8 +187,8 @@ RUN mkdir /out && tar -xzf /build/docker.tgz -C /build docker/docker \
 
 # --- Server dependencies, compiled against the runtime's own libc -------------
 FROM base AS server-dependencies
-RUN apt-get update \
- && apt-get install -y --no-install-recommends g++ make python3 \
+RUN apt-get -o Acquire::Retries=5 update \
+ && apt-get -o Acquire::Retries=5 install -y --no-install-recommends g++ make python3 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 COPY --from=node /usr/local/include/node /usr/local/include/node
@@ -223,21 +238,19 @@ COPY relay/LICENSE ./LICENSE
 # The app's own font files (web/app/public/fonts, each family with its license) as TrueType: the build downloads no
 # font, and the app serves the same ones at /fonts/, so a page view sends nothing to a font host.
 FROM base AS fonts
-RUN apt-get update \
- && apt-get install -y --no-install-recommends python3-fonttools python3-brotli \
+RUN apt-get -o Acquire::Retries=5 update \
+ && apt-get -o Acquire::Retries=5 install -y --no-install-recommends python3-fonttools python3-brotli \
  && rm -rf /var/lib/apt/lists/*
 COPY app/public/fonts/ /fonts/
 COPY app/scripts/system-fonts.py /build/system-fonts.py
 RUN python3 /build/system-fonts.py /fonts /out /fonts.md
 
-# --- MongoDB's notices for the libraries its programs embed --------------------
-# The official mongo image leaves its documentation out, so the notices come
-# from MongoDB's sources at the released versions, pinned by checksum.
-FROM scratch AS mongodb-notices
-ADD --checksum=sha256:02aac1f4b8a784e394b49eae23cf10b797e45a7b220145a3b650dcb534d40b77 \
-    https://raw.githubusercontent.com/mongodb/mongo/r8.0.17/README.third_party.md /mongodb-server-third-party.md
-ADD --checksum=sha256:1be50e3f7fa3c3c6b0fdbf2487d29fbeabfb751accf6b58668485252ff3786d7 \
-    https://raw.githubusercontent.com/mongodb/mongo-tools/100.14.0/THIRD-PARTY-NOTICES /mongodb-database-tools-THIRD-PARTY-NOTICES.txt
+# --- License texts -------------------------------------------------------------
+# Those of the pinned programs are checked against build/licenses.sha256, so that a bump brings its own.
+FROM base AS licenses
+COPY self-host/licenses/ /licenses/
+COPY self-host/build/licenses.sha256 /build/licenses.sha256
+RUN cd /licenses/third-party && sha256sum -c /build/licenses.sha256
 
 # --- The image ----------------------------------------------------------------
 FROM base AS runtime
@@ -269,11 +282,8 @@ COPY --from=keycloak --chown=0:0 /opt/java/openjdk /opt/java/openjdk
 COPY --from=keycloak --chown=0:0 /opt/keycloak /opt/keycloak
 COPY --from=server-dependencies /opt/slatebox/app/bundle /opt/slatebox/app/bundle
 
-COPY self-host/licenses/ /opt/slatebox/licenses/
+COPY --from=licenses /licenses/ /opt/slatebox/licenses/
 COPY --from=fonts /fonts.md /opt/slatebox/licenses/third-party/fonts.md
-COPY --from=mongodb-notices / /opt/slatebox/licenses/third-party/
-COPY --from=cloudflared-license / /opt/slatebox/licenses/third-party/
-COPY --from=docker-cli-license / /opt/slatebox/licenses/third-party/
 COPY installer/LICENSE.md /opt/slatebox/licenses/slatebox-installer-LICENSE.md
 COPY app-license/LICENSE.md /opt/slatebox/licenses/slatebox-app-LICENSE.md
 COPY app-license/LICENSING.md /opt/slatebox/licenses/slatebox-app-LICENSING.md
@@ -284,6 +294,7 @@ COPY --from=keycloak /opt/keycloak/LICENSE.txt /opt/slatebox/licenses/third-part
 COPY --from=keycloak /openjdk-LICENSE.txt /opt/slatebox/licenses/third-party/openjdk-LICENSE.txt
 
 COPY self-host/rootfs/ /
+COPY --from=library-snapshot /out/ /opt/slatebox/library-snapshot/
 RUN ln -s /opt/slatebox/bin/slatebox /usr/local/bin/slatebox
 
 ARG APP_REVISION

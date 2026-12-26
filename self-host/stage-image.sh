@@ -41,15 +41,11 @@ rm -rf "$stage/app/.vscode" "$stage/app/.circleci"
 printf '%s\n' '**/settings*.json' '**/.env' '**/.env.*' '**/node_modules' '**/.meteor/local' > "$stage/.dockerignore"
 
 for item in Dockerfile build licenses rootfs; do cp -R "$here/$item" "$stage/self-host/$item"; done
-# The Slatebox library snapshot the image carries (/opt/slatebox/library-snapshot: what "Get more from the Slatebox
-# library" lists when getting more is off or Slatebox Cloud can't be reached), refreshed for this image: every built-in
-# item from this checkout, and Slatebox Cloud's published community items when it can be reached. A build with no
-# network, or LIBRARY_SNAPSHOT_OFFLINE=1, keeps the community items of the committed snapshot.
-if ! node "$app/scripts/library-snapshot-build.mjs" --out "$stage/self-host/rootfs/opt/slatebox/library-snapshot" ${LIBRARY_SNAPSHOT_OFFLINE:+--offline}; then
-  echo 'The library snapshot could not be refreshed: the image carries the committed one.' >&2
-  rm -rf "$stage/self-host/rootfs/opt/slatebox/library-snapshot"
-  cp -R "$here/rootfs/opt/slatebox/library-snapshot" "$stage/self-host/rootfs/opt/slatebox/library-snapshot"
-fi
+# The Slatebox library snapshot is made inside the build (Dockerfile, library-snapshot), where the app's packages and this
+# engine are. Here go its script and the last snapshot, out of rootfs/: the committed one can't reach an image unseen.
+mkdir -p "$stage/library"
+git -C "$app" archive "$app_sha" scripts/library-snapshot-build.mjs scripts/library-test-stores.mjs | tar -x -C "$stage/library"
+mv "$stage/self-host/rootfs/opt/slatebox/library-snapshot" "$stage/library/last"
 # A release image never carries test release keys (they exist only in test builds).
 rm -rf "$stage/self-host/rootfs/opt/slatebox/release-keys.d"
 
