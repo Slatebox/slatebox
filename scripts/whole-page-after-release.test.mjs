@@ -131,7 +131,7 @@ function page(own, servers, { store = new Map(), tab = tabOf(), key = own.key, p
   const get = async (id) => { const tree = await meteorInstall.fetch({ [id]: { options: { eval: context.eval } } }); id.split('/').filter(Boolean).reduce((at, part) => at[part], tree)(); return /of (\w+), (\S+) \*/.exec(sources).slice(1).join(' ') }
   starts.forEach((begin) => begin())
   // (what Meteor does when its live connection reaches a server of another build)
-  const p = { get, ask, asked, stored, reloads, waits, store, busy, again, otherServer: Reload._reload }
+  const p = { get, ask, asked, stored, reloads, waits, store, busy, again, otherServer: Reload._reload, signsInElsewhere: () => holds.map((one) => one(() => {}, { immediateMigration: true })).every(([ready]) => ready) }
   return p
 }
 const refused = (answer) => answer.status === 409
@@ -301,6 +301,14 @@ test('a module no server has is missing as before, not taken for another build',
   const now = server('new')
   const answer = await (await now.post(`https://app.example/x?build=${now.key}`, JSON.stringify({ imports: { 'gone.js': 1 } }))).json()
   assert.deepEqual(answer, { '/build': now.key })
+})
+
+test('a sign-in that leaves for another site is not held, and does not count as the reload of a release', async () => {
+  const p = page(server('old'), [server('old')])
+  assert.equal(p.signsInElsewhere(), true)
+  assert.deepEqual(p.reloads, [])
+  p.otherServer()
+  assert.deepEqual(p.reloads, ['sb:reload', 'Meteor'], 'the release a moment later is not made to wait')
 })
 
 // (a line in client.js that only a page can run stopped the server as it started: the server loads that file too. The files

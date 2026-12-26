@@ -105,7 +105,9 @@ function mayGo() {
 Meteor.startup(function () {
   // (the server loads this file too, and its Package.reload holds nothing)
   if (! Meteor.isClient || ! Meteor.isProduction || ! Package.reload) return;
-  Package.reload.Reload._onMigrate(function (retry) {
+  Package.reload.Reload._onMigrate(function (retry, options) {
+    // (a sign-in that leaves for another site asks the same: that is no reload)
+    if (options && options.immediateMigration) return [true];
     var left = born + ONCE_MS - Date.now();
     if (! mayGo() && left > 0) {
       setTimeout(retry, left);
