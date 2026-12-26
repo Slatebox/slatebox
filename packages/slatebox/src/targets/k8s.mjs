@@ -16,7 +16,7 @@ import { ssoSessionState } from '../sso-status.mjs'
 import { firstAdmin, makeSetupLink, setupState, stillWaiting } from '../setup-link.mjs'
 import { checkTeamAddress, ensureTeamAddress, TUNNEL_TOKEN } from './address.mjs'
 import { ensureOwnTunnel } from './own-tunnel.mjs'
-import { memoryRoom, noRoom, quantityMi } from './k8s-memory.mjs'
+import { memoryRoom, noRoom, quantityMi, rulesUnread } from './k8s-memory.mjs'
 import { stringifyAll } from '../yaml.mjs'
 import { runAs } from '../invocation.mjs'
 
@@ -185,7 +185,11 @@ async function podMemory(k, answers, { existing, containersWith }) {
   const rules = await readJson(k, ['resourcequota,limitrange', '-n', ns])
   const pod = existing ? await readJson(k, ['pod', n.pod, '-n', ns]) : null
   const room = rules && memoryRoom(rules.items ?? [], containersWith(wanted), pod)
-  if (!room) return { limit: existing ? kept : wanted, running }
+  if (!room) {
+    if (!existing) return { limit: wanted, running }
+    const install = `${runAs()} install k8s${answers.name === 'slatebox' ? '' : ` --name ${answers.name}`}`
+    return { limit: kept, running, warning: rulesUnread(kept, wanted, install) }
+  }
   if (room.allowed >= quantityMi(wanted)) return { limit: wanted, running }
   return { limit: kept, running, warning: noRoom(room, wanted) }
 }

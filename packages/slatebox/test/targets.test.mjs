@@ -2,6 +2,7 @@
 // (Real-cluster and real-sshd runs are in test/integration.)
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { parse } from '../src/yaml.mjs'
 import { cli, FakeCloud, sandbox } from './fakes.mjs'
@@ -125,7 +126,7 @@ test('kubernetes install: the plan names the context; the Secret goes on standar
 })
 
 const memoryOf = kube => { const { requests, limits } = kube.statefulSet().spec.template.spec.containers[0].resources; return [requests.memory, limits.memory] }
-const memoryWarnings = result => result.events.find(event => event.event === 'plan').warnings.filter(text => /This namespace allows/.test(text))
+const memoryWarnings = result => result.events.find(event => event.event === 'plan').warnings.filter(text => /this namespace/i.test(text))
 // An install as the installer before this one left it: asks for 1Gi, limited to 1Gi.
 async function oldInstall() {
   const kube = new FakeKube()
@@ -138,6 +139,7 @@ async function oldInstall() {
 }
 const quota = (hard, used, extra = {}) => ({ kind: 'ResourceQuota', spec: { hard: { 'limits.memory': hard }, ...extra }, status: { hard: { 'limits.memory': hard }, used: { 'limits.memory': used } } })
 const range = (type, rule) => ({ kind: 'LimitRange', spec: { limits: [{ type, ...rule }] } })
+const UNREAD = /^The installer can't read this namespace's memory rules, so Slatebox keeps its limit of 1 GB\. It needs 2 GB: run \S.* install k8s --answers <file> with "size: \{ memory: 2Gi \}" in the file .*, or let this account list resourcequotas and limitranges and run this again\.$/
 const SMALL_NAMESPACE = 'This namespace allows 1 GB for Slatebox. It needs 2 GB: raise its memory quota.'
 
 test('kubernetes: an install made when small was limited to 1 GB may use 2 GB after its next run, and still asks its node for 1', async () => {
@@ -159,8 +161,8 @@ for (const [name, rules, limit, said] of [
   ['a LimitRange with room', [range('Container', { max: { memory: '4Gi' }, maxLimitRequestRatio: { memory: '16' } }), range('Pod', { max: { memory: '3Gi' } })], '2Gi', []],
   ['a LimitRange for the whole pod', [range('Pod', { max: { memory: '2Gi' } })], '1Gi', ['This namespace allows 1 GB for Slatebox. It needs 2 GB: raise its memory limit (LimitRange).']],
   ['a ratio of limit to request', [range('Container', { maxLimitRequestRatio: { memory: '1' } })], '1Gi', ['This namespace allows 1 GB for Slatebox. It needs 2 GB: raise its memory limit (LimitRange).']],
-  ['rules nobody may read', null, '1Gi', []],
-  ['a number nobody can read', [quota('plenty', '0')], '1Gi', []],
+  ['rules nobody may read', null, '1Gi', UNREAD],
+  ['a number nobody can read', [quota('plenty', '0')], '1Gi', UNREAD],
 ]) {
   test(`kubernetes, an install that runs with 1 GB: ${name}`, async () => {
     const { kube, again } = await oldInstall()
@@ -168,9 +170,27 @@ for (const [name, rules, limit, said] of [
     const result = await again()
     assert.equal(result.code, 0, result.stderr)
     assert.deepEqual(memoryOf(kube), ['1Gi', limit])
-    assert.deepEqual(memoryWarnings(result), said)
+    if (said !== UNREAD) return assert.deepEqual(memoryWarnings(result), said)
+    assert.equal(memoryWarnings(result).length, 1)
+    assert.match(memoryWarnings(result)[0], UNREAD)
   })
 }
+
+test('kubernetes, rules nobody may read: the answers file the sentence names gives 2 GB and leaves the volume as it is', async () => {
+  const { kube, home } = await oldInstall()
+  kube.rules = null
+  const volumes = () => kube.statefulSet().spec.volumeClaimTemplates
+  const before = volumes()
+  const file = join(sandbox(), 'size.yaml')
+  writeFileSync(file, 'size: { memory: 2Gi }\n')
+  const result = await cli(['install', 'k8s', '--answers', file, '--yes', '--json'], { run: kube.run, home })
+  assert.equal(result.code, 0, result.stderr)
+  assert.deepEqual(memoryOf(kube), ['2Gi', '2Gi'])
+  assert.deepEqual(volumes(), before, 'a StatefulSet does not let its volume change')
+  assert.deepEqual(memoryWarnings(result), [])
+  const again = await cli(['install', 'k8s', '--yes', '--json'], { run: kube.run, home })
+  assert.equal(again.events.at(-1).nothingToChange, true, 'it is kept without the file')
+})
 
 test('kubernetes, a new install: without room it keeps to 1 GB and says so; rules nobody may read change nothing', async () => {
   for (const [rules, limit, said] of [[[quota('2Gi', '0')], '1Gi', [SMALL_NAMESPACE]], [[quota('3Gi', '0')], '2Gi', []], [null, '2Gi', []]]) {

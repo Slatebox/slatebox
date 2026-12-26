@@ -67,3 +67,7 @@ const gb = mi => String(Math.max(0, Math.floor((mi / 1024) * 10 + 1e-9) / 10))
 /** The plan's sentence when the namespace has no room for what Slatebox needs. */
 export const noRoom = ({ allowed, by }, wanted) =>
   `This namespace allows ${gb(allowed)} GB for Slatebox. It needs ${gb(quantityMi(wanted))} GB: raise its ${by === 'quota' ? 'memory quota' : 'memory limit (LimitRange)'}.`
+
+/** The plan's sentence when an install runs and the namespace's rules cannot be read: what stays, and the two ways on. */
+export const rulesUnread = (kept, wanted, install) =>
+  `The installer can't read this namespace's memory rules, so Slatebox keeps its limit of ${gb(quantityMi(kept))} GB. It needs ${gb(quantityMi(wanted))} GB: run ${install} --answers <file> with "size: { memory: ${wanted} }" in the file (the pod then asks its node for that much too), or let this account list resourcequotas and limitranges and run this again.`
