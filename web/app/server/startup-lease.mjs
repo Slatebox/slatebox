@@ -16,7 +16,8 @@
 // - The lease expires after ttlMs, so a server that dies holding it never stops the others for long. While it runs, the
 //   holder renews it.
 // - A server that was ended and started again in the same place (a container's restart: the same HOSTNAME) does not wait
-//   for its own old lease: that holder's process is gone, so the lease is free (goneHere).
+//   for its own old lease: that holder's process is gone, so the lease is free (goneHere). Only where the database is the
+//   server's own: a company's database may serve a second container of the same name, which this one can't see.
 
 import { readFileSync } from 'node:fs'
 
@@ -88,12 +89,13 @@ export function runs(pid, { kill = (id) => process.kill(id, 0), read = (file) =>
 /**
  * Tells of a lease's holder (`${HOSTNAME}:${pid}`) whether it ran in this very place and has ended: the server before a
  * container's restart. Ask before taking the lease, when a holder with this server's own pid is the one before it too.
- * Without a HOSTNAME nobody can tell one place from another, so nobody is gone.
+ * Without a HOSTNAME nobody can tell one place from another, so nobody is gone. Nor where the database may serve others:
+ * own says it is this container's alone (the self-hosted image's bundled MongoDB; lib/configure.mjs writes the variable).
  */
-export const goneHere = ({ host = process.env.HOSTNAME, pid = process.pid, alive = runs } = {}) => (holder) => {
+export const goneHere = ({ own = process.env.SLATEBOX_OWN_DATABASE === '1', host = process.env.HOSTNAME, pid = process.pid, alive = runs } = {}) => (holder) => {
   const at = String(holder ?? '').lastIndexOf(':')
   const before = Number(String(holder).slice(at + 1))
-  return Boolean(host) && at > 0 && String(holder).slice(0, at) === host && Number.isInteger(before) && before > 0 && (before === pid || !alive(before))
+  return own && Boolean(host) && at > 0 && String(holder).slice(0, at) === host && Number.isInteger(before) && before > 0 && (before === pid || !alive(before))
 }
 
 /**

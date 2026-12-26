@@ -389,6 +389,8 @@ function main() {
     MONGO_OPLOG_URL: externalMongo
       ? externalOplog
       : mongoUrl('app', secrets.mongoAppPassword, { database: 'local', authSource: DATABASE }),
+    // 1: no other container can be on this database (startup-lease.mjs goneHere)
+    SLATEBOX_OWN_DATABASE: externalMongo ? 0 : 1,
     METEOR_SETTINGS: JSON.stringify(settings),
     MAIL_URL: mailUrl,
     API_KEY_DEEP_INFRA: ai.deepInfraKey,

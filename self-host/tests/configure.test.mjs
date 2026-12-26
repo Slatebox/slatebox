@@ -22,7 +22,7 @@ async function configure(env) {
     `printf '%s${SEP}' "$code"`,
     `cat /run/slatebox-test.log; printf '${SEP}'`,
     // What the app process gets from app.env, with the container's own environment left out.
-    `[ -f /run/slatebox/app.env ] && env -i sh -c 'set -a; . /run/slatebox/app.env; set +a; node -e "process.stdout.write(JSON.stringify({ key: process.env.SLATEBOX_KEY_ENCRYPTION_KEY ?? null, settings: process.env.METEOR_SETTINGS, pictures: process.env.SLATEBOX_PICTURE_SEARCH ?? null, maps: [process.env.SLATEBOX_REPO_MAP ?? null, process.env.SLATEBOX_REPO_MAP_BLOCKED ?? null], oplog: process.env.MONGO_OPLOG_URL ? process.env.MONGO_OPLOG_URL.split(String.fromCharCode(64)).pop() : null }))"'; printf '${SEP}'`,
+    `[ -f /run/slatebox/app.env ] && env -i sh -c 'set -a; . /run/slatebox/app.env; set +a; node -e "process.stdout.write(JSON.stringify({ key: process.env.SLATEBOX_KEY_ENCRYPTION_KEY ?? null, settings: process.env.METEOR_SETTINGS, pictures: process.env.SLATEBOX_PICTURE_SEARCH ?? null, own: process.env.SLATEBOX_OWN_DATABASE ?? null, maps: [process.env.SLATEBOX_REPO_MAP ?? null, process.env.SLATEBOX_REPO_MAP_BLOCKED ?? null], oplog: process.env.MONGO_OPLOG_URL ? process.env.MONGO_OPLOG_URL.split(String.fromCharCode(64)).pop() : null }))"'; printf '${SEP}'`,
     'ls -A /data/secrets 2>/dev/null | wc -l',
   ].join('; ')
   const out = await ok(['run', '--rm', '--network', 'none',
@@ -191,6 +191,14 @@ test('a self-hosted install: edition self-host (enterprise locked without a lice
     assert.match(refused.log, /not a setting of a self-hosted Slatebox \(payments and metering run only on Slatebox Cloud\)/)
     assert.equal(refused.secretFiles, 0, 'nothing written')
   }
+})
+
+test('the app is told whether the database is this container\'s own: only then is a start that was ended carried on at once', async () => {
+  assert.equal((await configure({})).app.own, '1')
+  assert.equal((await configure({ SLATEBOX_OWN_DATABASE: '0' })).app.own, '1', 'not an option of the operator')
+  const shared = { MONGO_URL: 'mongodb://somebody:made-up@db.example.test:27017/slatebox' }
+  assert.equal((await configure(shared)).app.own, '0')
+  assert.equal((await configure({ ...shared, SLATEBOX_OWN_DATABASE: '1' })).app.own, '0', 'nor one that can be said from outside')
 })
 
 test('live updates: change streams then polling, the oplog URL still set, method timing off; an operator packages.mongo wins', async () => {
