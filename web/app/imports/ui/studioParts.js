@@ -15,8 +15,11 @@ import Fonts from './components/design/fonts/Fonts'
 import { besideControls, offPage, wordsOnPage } from '../api/common/design/bar-place.mjs'
 import { offPagesOf } from '../api/common/design/off-pages.mjs'
 import { altOf, altPackage, takesPicture } from '../api/common/photos/photo-note.mjs'
+import { cutOutHere } from '../api/common/design/parts.mjs'
+import { cutOutValue } from '../api/common/design/cutout.mjs'
+import { cutOutNow, openCutOut, picturesHere } from './components/design/cutout/cutoutBus.mjs'
 import '../api/common/drawings.mjs'
 import '../api/common/chat-intents/studio-rows.mjs'
 
-holdParts({ ask: { DOOR, Newest, besideBoard, firstAsk, followRun, paneMessage, paneNext, settledDesign, useDesignTalk, useMakeTurn, wordsLostLine },
-  bar: { Fonts, altOf, altPackage, besideControls, offPage, offPages: offPagesOf, takesPicture, useSheetView, useTalkView, wordsOnPage } })
+holdParts({ ask: { DOOR, Newest, besideBoard, cutOutNow, firstAsk, followRun, paneMessage, paneNext, picturesHere, settledDesign, useDesignTalk, useMakeTurn, wordsLostLine },
+  bar: { Fonts, altOf, altPackage, besideControls, cutOut: (options) => (cutOutHere() ? cutOutValue(options) : null), offPage, offPages: offPagesOf, openCutOut, takesPicture, useSheetView, useTalkView, wordsOnPage } })

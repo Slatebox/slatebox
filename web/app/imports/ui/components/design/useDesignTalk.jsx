@@ -6,6 +6,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { designHere } from '../../../api/common/design/flag.mjs'
+import { cutOutHere } from '../../../api/common/design/parts.mjs'
 import { designStepWords } from '../../../api/common/chat-words.mjs'
 import { sayNames } from '../../../api/common/design/said-name.mjs'
 import { readyFor } from '../../../api/common/design/ready-for.mjs'
@@ -19,6 +20,7 @@ import { pageMostSeen } from '../../../api/common/design/bar-place.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
 import { markAgentKept } from '../GuestSaveNudge'
 import MakeTag from '../make/MakeTag'
+import { askCutOut } from './cutout/cutoutBus.mjs'
 import { conversationOpen, currentSlateName } from '../../jotai/atoms'
 import { askForSwap } from './swapBus'
 
@@ -80,7 +82,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     talk.current = mod.createDesignTalk({
       shareId, nodes, boards: () => boardNotes(engine()), memory: memoryOf(shareId), selected: () => (tagged.current.length ? tagged.current : null),
       pageInView: () => props.current.near ?? mod.pageInView(nodes(), props.current.readFrame?.()),
-      can: { cutOut: false }, phone: () => props.current.phone, made: () => props.current.made?.() ?? null,
+      can: { cutOut: cutOutHere() }, cutOut: askCutOut, phone: () => props.current.phone, made: () => props.current.made?.() ?? null,
       prepare: (plan) => SlateOperations.designReady?.(plan),
       kit: () => Meteor.callAsync('brand.get', {}).catch(() => ({ hasKit: false })),
       call: (...args) => Meteor.callAsync(...args),
@@ -164,7 +166,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     if (!on || !lib || !ids.length || whole === key) return null
     const notes = engine.getAllNodes().map(({ options }) => ({ options }))
     const pages = lib.readPages(notes), found = lib.readSelected(notes, ids, pages)
-    return found?.page ? { ...found, sentences: lib.sentencesFor(found, { pages, can: { cutOut: false } }).slice(0, phone ? 3 : 4), small: found.kind === 'words' ? null : lib.smallOf(notes, found) } : null
+    return found?.page ? { ...found, sentences: lib.sentencesFor(found, { pages, can: { cutOut: cutOutHere() } }).slice(0, phone ? 3 : 4), small: found.kind === 'words' ? null : lib.smallOf(notes, found) } : null
   }, [on, lib, key, whole, phone, state.last, as]) // eslint-disable-line react-hooks/exhaustive-deps
   tagged.current = whole === key ? [] : pressed
   props.current.near = pressed.length ? null : near

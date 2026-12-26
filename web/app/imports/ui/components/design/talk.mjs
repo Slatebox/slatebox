@@ -9,6 +9,7 @@
 //   keep(id, n, label) saves a design of a run, look(box) brings a box into view, choose(id) selects a page, call(method, ...args), say(turnId, reply),
 //   swap({ noteId, words }) opens the Swap panel on a drawing and has it draw,
 //   prepare(plan) the part of the engine a plan needs, fetched; made() → { make, starter, text } what opened this slate; phone() → whether it is one,
+//   cutOut(note) opens the cut-out on a photo and answers what to say (only where can.cutOut),
 //   change(state) every change, watch: design/watch.mjs watchDesign,
 //   memory: { last, made, wake() } what outlives Ask Slatebox being closed: a phone closes it as a design is kept, often before its
 //   step is written down here. wake() says so to the conversation that is open by then, which calls recall() }
@@ -290,6 +291,8 @@ export function createDesignTalk(host) {
     if (out.agent) return ['rewrite', 'addWords', 'addPage'].includes(out.agent.does) ? { does: out.agent.does } : null
     if (out.run?.kind === 'undo') return undo({ typed: true })
     if (out.run?.kind === 'look') return { send: lookWords(at.pages.find(({ id }) => id === out.run.page), out.run.feel) }
+    // (the photo's own card opens over the slate: nothing has changed until they keep the cut-out there)
+    if (out.run?.kind === 'cutOut') return { reply: host.cutOut(out.run.note) }
     if (out.run) return null
     if (out.missing) return placeFacts(out, found, at, { turn })
     if (out.card) return card(out, at, { turn, message })
@@ -346,7 +349,7 @@ export function createDesignTalk(host) {
     if (answered.drawing) return drawingFor(answered, { turn, message })
     if (answered.action) {
       const at = here(), { id, input, target } = answered.action
-      return (await doIt({ id, input, target, named: true }, at, { turn, message })) ?? { reply: byHand(at.selected) }
+      return (await doIt({ id, input, target, named: true }, at, { turn, message })) ?? { reply: byHand(at.selected, host) }
     }
     return follow(answered, { turn, message })
   }
@@ -830,7 +833,7 @@ export function createDesignTalk(host) {
     if (missed && !NO_CHANGE.test(error.reason ?? '')) return null
     // something else to be made (a retro, a plan) is not the page's business: the usual words say it
     if (A_NEW_ONE.test(message) || startAsk(message) || plainDesign(message)) return null
-    if (none && selected && (selected.kind !== 'page' || asksChange(message))) return { reply: `That needs the agent, and it is not on for you here. ${byHand(selected)}`, keep: true }
+    if (none && selected && (selected.kind !== 'page' || asksChange(message))) return { reply: `That needs the agent, and it is not on for you here. ${byHand(selected, host)}`, keep: true }
     return { reply: `${missed ? 'Nothing changed.' : 'I did not understand that, so nothing changed.'} You can say ${sayable(message, page, here())}.`, keep: true }
   }
   /** What can be said of a page instead: their own words as a line of it, then what it really has. Only what would do something. */

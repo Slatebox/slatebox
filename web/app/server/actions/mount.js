@@ -35,6 +35,7 @@ import { searchPicturesFor, usePicture } from '../methods/images'
 import { slateSaveCore } from '../slate-save'
 import { replacedValues } from '../replaced-values-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
+import { everyAddress } from '../../imports/api/common/design/cutout-address.mjs'
 import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
 import { createPendingCards } from '../pending-cards/core.mjs'
 import { presetLook } from '../../imports/ui/common/noteStyle.mjs'
@@ -432,11 +433,11 @@ export const deps = {
     // an image type, capped in bytes and time (common/safe-fetch.mjs). Never another fetch.
     fetchPicture: (url, { maxBytes, timeoutMs }) => fetchPublicImage(url, { maxBytes, timeoutMs: Math.min(timeoutMs, 10000) }),
     // A photo note's picture must be one a person uploaded to this app's file store (slate-operations.mjs).
-    photoAllowed: (url) => {
+    photoAllowed: (address) => everyAddress(address, (url) => {
       const full = typeof url === 'string' && url.startsWith('/files/') ? Meteor.absoluteUrl(url.slice(1)) : url
       const key = storedFileKey(full)
       return Boolean(key && uploadKeyFor(key, /\/u_([A-Za-z0-9]{17})_/.exec(key)?.[1]))
-    },
+    }),
     // profile.*: About you, the person's own facts and switches (server/profile)
     profile: profileStore,
     // slates.live: a read-only seat in a slate's live room, the check collaborators.init runs (server/common/relay-live.mjs)

@@ -474,7 +474,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const vendors=!made && needsVendors(message) ? await chatVendors() : []
       if(turn!==asked.current) return
       // The agents invited here, gallery and custom MCP alike: "remove Walk Ideas", "take DeepWiki off this slate".
-      const intent=made ? null : intentForPerson(matchChatIntent(message,{vendors,onSlate:slateAgentsForIntents(agents),agentsHere:agents,shareId,integrations:integrationsOpen}),{student:!freePicturesHere()})
+      const intent=made ? null : intentForPerson(matchChatIntent(message,{vendors,onSlate:slateAgentsForIntents(agents),agentsHere:agents,shareId,integrations:integrationsOpen,pictures:held.ask?.picturesHere() ?? null}),{student:!freePicturesHere()})
       // A guest asking for what only a member gets (a course from this slate): Save your work, never a card that ends at a
       // refusal; the request runs again once they have saved (useRerunWhenSaved).
       const guestAsk=guestIntentRefusal(intent,Meteor.user()?.isAnonymous===true)
@@ -482,6 +482,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         forget(id);setText('')
         setRefusal({...guestAsk,message})
         return {text:guestAsk.reason,ok:false}
+      }
+      // (one photo it can mean: its Cut out is open already, and nothing is left to choose here)
+      const cutting=intent && held.ask?.cutOutNow(intent)
+      if(cutting) {
+        remember({id,message,reply:cutting})
+        return replyAnswer(cutting)
       }
       if(intent) {
         const reply=intentReply(intent)

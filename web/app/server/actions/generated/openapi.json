@@ -62571,6 +62571,120 @@
         }
       }
     },
+    "/slates/{shareId}/cut-out": {
+      "get": {
+        "operationId": "cutOutPhoto",
+        "summary": "Cut out a photo (remove its background)",
+        "description": "Remove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person's own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo's Cut out card. Show your person the link; they press Cut out, tidy the edge and keep it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "pictures.cutOut",
+          "toolset": "slates",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "query",
+            "name": "nodeId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The photo note. Leave it out to get every photo on the slate that can be cut out."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "done": {
+                      "type": "boolean",
+                      "description": "Always false: a person makes the cut-out in their browser."
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "photos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "nodeId": {
+                            "type": "string"
+                          },
+                          "shows": {
+                            "type": "string",
+                            "description": "What the photo shows, where someone said."
+                          },
+                          "cutOut": {
+                            "type": "boolean",
+                            "description": "Whether this photo is already a cut-out."
+                          },
+                          "url": {
+                            "type": "string",
+                            "description": "Opens the slate with this photo's Cut out card. Show it to the person."
+                          }
+                        },
+                        "required": [
+                          "nodeId",
+                          "cutOut",
+                          "url"
+                        ]
+                      }
+                    },
+                    "canEdit": {
+                      "type": "boolean",
+                      "description": "Whether your person may change this slate. If not, someone who can edit it opens the link."
+                    }
+                  },
+                  "required": [
+                    "done",
+                    "reason",
+                    "photos",
+                    "canEdit"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slates/{shareId}/design-check": {
       "get": {
         "operationId": "checkDesign",

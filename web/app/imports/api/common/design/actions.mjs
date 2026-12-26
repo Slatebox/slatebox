@@ -48,9 +48,9 @@ export function actionsFor(selected, { can = {} } = {}) {
 }
 
 /** What to press by hand, for a sentence nothing here matched while no agent is on: never "I cannot do that". */
-export function byHand(selected) {
+export function byHand(selected, { can = {} } = {}) {
   const kind = selected?.kind
-  if (kind === 'photo') return 'By hand: Crop, with its shapes, and Swap are above the photo, and its corners make it bigger.'
+  if (kind === 'photo') return `By hand: Crop, with its shapes,${can.cutOut ? ' Cut out' : ''} and Swap are above the photo, and its corners make it bigger.`
   if (kind === 'words') return 'By hand: the font, size and color are above the words. Double-click them to type.'
   if (kind === 'drawing') return 'By hand: Swap and Colors are above the drawing, and its corners make it bigger.'
   if (kind === 'page') return 'By hand: Size, Look and Download are in the page’s bar. Double-click any words to change them.'

@@ -18960,6 +18960,70 @@
       }
     },
     {
+      "name": "pictures.cutOut",
+      "id": "pictures.cutOut",
+      "title": "Cut out a photo (remove its background)",
+      "summary": "Remove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person's own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo's Cut out card. Show your person the link; they press Cut out, tidy the edge and keep it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/slates/{shareId}/cut-out",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [
+          "nodeId"
+        ],
+        "bodyParams": []
+      },
+      "index": "pictures.cutOut({shareId,nodeId?}): Cut out a photo (remove its background)",
+      "heldTool": true,
+      "words": "remove background removal transparent cutout subject erase backdrop photo",
+      "types": [],
+      "dts": "declare namespace slatebox.pictures {\n  /** Cut out a photo (remove its background). Remove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person's own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo's Cut out card. Show your person the link; they press Cut out, tidy the edge and keep it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate. @scope slates:read */\n  function cutOut(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The photo note. Leave it out to get every photo on the slate that can be cut out. (1–64 characters) */\n    nodeId?: string;\n  }): Promise<{\n    /** Always false: a person makes the cut-out in their browser. */\n    done: boolean;\n    reason: string;\n    photos: Array<{\n      nodeId: string;\n      /** What the photo shows, where someone said. */\n      shows?: string;\n      /** Whether this photo is already a cut-out. */\n      cutOut: boolean;\n      /** Opens the slate with this photo's Cut out card. Show it to the person. */\n      url: string;\n      [key: string]: unknown;\n    }>;\n    /** Whether your person may change this slate. If not, someone who can edit it opens the link. */\n    canEdit: boolean;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "cut_out_picture",
+        "title": "Cut out a photo (remove its background)",
+        "description": "Get the link where a person removes the background from a photo on a slate, in their own browser. Cuts nothing itself: it answers why, and a link for each photo to show them.\n\nRemove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person's own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo's Cut out card. Show your person the link; they press Cut out, tidy the edge and keep it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "nodeId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The photo note. Leave it out to get every photo on the slate that can be cut out."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Cut out a photo (remove its background)",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "pictures.search",
       "id": "pictures.search",
       "title": "Find pictures",

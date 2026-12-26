@@ -10151,6 +10151,33 @@ declare namespace slatebox.photoLinks {
 }
 
 declare namespace slatebox.pictures {
+  /** Cut out a photo (remove its background). Remove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person's own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo's Cut out card. Show your person the link; they press Cut out, tidy the edge and keep it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate. @scope slates:read */
+  function cutOut(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The photo note. Leave it out to get every photo on the slate that can be cut out. (1–64 characters) */
+    nodeId?: string;
+  }): Promise<{
+    /** Always false: a person makes the cut-out in their browser. */
+    done: boolean;
+    reason: string;
+    photos: Array<{
+      nodeId: string;
+      /** What the photo shows, where someone said. */
+      shows?: string;
+      /** Whether this photo is already a cut-out. */
+      cutOut: boolean;
+      /** Opens the slate with this photo's Cut out card. Show it to the person. */
+      url: string;
+      [key: string]: unknown;
+    }>;
+    /** Whether your person may change this slate. If not, someone who can edit it opens the link. */
+    canEdit: boolean;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.pictures {
   /** Find pictures. Find public domain and CC0 pictures from the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of Art, and photographs from Openverse on a server set up for it. The works are free to use, also commercially; people and brands shown may have rights of their own. Use one to three plain English words, such as lighthouse. For agents it is off (pictures_off) until the server's administrator turns it on for them, and student accounts never have it. Agents then get only pictures whose museum labeled them with something plain, such as animals, plants, landscapes, buildings or maps, so many words find none. Each picture has an id for slates.addPicture and a credit with its license. Counted like other picture searches. Nothing but the search words is sent to a collection. @scope slates:read @openWorld */
   function search(input: {
     /** Words for what the picture shows. (1–120 characters) */

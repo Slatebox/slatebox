@@ -211,6 +211,7 @@ const BAR_VIEW_ONLY = new Set(['onZoom', 'onCanvasMove', 'onFollowMeChanged', 'o
 import NewerSlate from '../components/NewerSlate'
 import AddTools from '../components/stylebar/AddTools'
 import { designHere } from '../../api/common/photos/flag.mjs'
+import { cutOutHere } from '../../api/common/design/parts.mjs'
 import { loadPhotoLayer, wordsChanged } from '../components/photos/photoBus'
 import AskAboutNote from '../components/stylebar/AskAboutNote'
 import { outsideSearchTold } from '../components/stylebar/useOutsideSearch'
@@ -323,6 +324,9 @@ MermaidDialog.what = 'Mermaid'
 // Photos pasted, dropped or picked: its own chunk, only where the design studio is on (photos/flag.mjs).
 const PhotoLayer = lazy(loadPhotoLayer)
 PhotoLayer.what = 'Adding photos'
+// Cutting a photo out: what its bar, Ask Slatebox and a link open it through, only where it is set up (design/parts.mjs).
+const CutOutHost = lazy(() => slicedImport(module, '../components/design/cutout/CutOutHost', () => import('../components/design/cutout/CutOutHost')))
+CutOutHost.what = 'Cut out'
 // Signed-off versions: Mark as reviewed, loaded only when opened.
 const MarkReviewedDialog = lazy(() => import('../components/slate/MarkReviewedDialog'))
 MarkReviewedDialog.what = 'Mark as reviewed'
@@ -3001,6 +3005,7 @@ export default function Canvas() {
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />)(boards.find(board => board.shapeNotice) ?? workshop)}
           {answersHidden.id === id && <React.Suspense fallback={null}><StillShownNotice again={id} shareId={id} times={answersHidden.times} phone={phone} /></React.Suspense>}
           {designHere() && showTools && barEditable && slate.current?.v2 && <React.Suspense fallback={null}><PhotoLayer key={id} slate={slate.current} body={canvasBody} phone={phone} updateNode={updateNode} /></React.Suspense>}
+          {cutOutHere() && boardLoaded && !asEmbed && slate.current?.v2 && <React.Suspense fallback={null}><CutOutHost key={id} slate={slate.current} editable={barEditable} mayEdit={phoneView} selected={selectedOwnNotes} updateNode={updateNode} /></React.Suspense>}
           {/* A video link that could not become a video note, said in plain words (the same place). */}
           <Snackbar data-media-notice key={mediaNotice?.key} open={Boolean(mediaNotice)} message={mediaNotice?.text}
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}

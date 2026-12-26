@@ -11,6 +11,7 @@ import { previewFrame } from './previewFrame.mjs'
 import { hiddenNotes, onHiddenChange } from '../../common/hiddenNotes.mjs'
 import { wordless } from '../../../api/common/slate-layout-core.mjs'
 import { waitsForPhoto } from '../../../api/common/design/empty-place.mjs'
+import { withoutOriginals } from '../../../api/common/design/cutout-address.mjs'
 import { newlyHidden, untold } from './untold.mjs'
 import { sameOrient, stageCopy } from './stageCopy.mjs'
 
@@ -49,11 +50,12 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
   await whenDrawn(slate, drawn)
   // The surface (and a published presentation's picture) holds the slate's own colours, not the
   // ink lifted for the dark canvas, and none of the live overlays (collaborators' cursors and name tags,
-  // the grid): the export's clone is made inside forExport (withNativeInk, slatePicture.mjs).
+  // the grid): the export's clone is made inside forExport (withNativeInk, slatePicture.mjs). A cut-out in it does not name the photo it was
+  // made from: a published talk's drawing goes to strangers.
   const draw = async (picked) => await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true }), { slate, picked })
   const notes = (slate.v2 || slate).nodes?.allNodes || [], hidden = hiddenNotes(slate)
   const waiting = notes.filter((node) => waitsForPhoto(node.options)).map((node) => String(node.options.id))
-  const { svg: drawnSvg, orient } = await draw(false), rawSvg = withoutWordsOf(drawnSvg, waiting)
+  const { svg: drawnSvg, orient } = await draw(false), rawSvg = withoutWordsOf(withoutOriginals(drawnSvg), waiting)
   if (!rawSvg || !orient) throw new Error('The slate could not be drawn for presenting.')
 
   const svgDoc = new DOMParser().parseFromString(rawSvg, 'image/svg+xml')
@@ -62,7 +64,7 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
 
   const frame = previewFrame(notes.filter((node) => !hidden.has(node.options?.id)))
   const preview = frame
-    ? withoutWordsOf((await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true, frame }), { slate })).svg, waiting) || rawSvg
+    ? withoutWordsOf(withoutOriginals((await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true, frame }), { slate })).svg), waiting) || rawSvg
     : rawSvg
 
   // A worn style's decoration is marked in the drawing itself, so an overview can frame the notes and not the decoration

@@ -11533,6 +11533,43 @@
       "held": true
     },
     {
+      "name": "cut_out_picture",
+      "title": "Cut out a photo (remove its background)",
+      "description": "Get the link where a person removes the background from a photo on a slate, in their own browser. Cuts nothing itself: it answers why, and a link for each photo to show them.\n\nRemove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person's own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo's Cut out card. Show your person the link; they press Cut out, tidy the edge and keep it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "nodeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The photo note. Leave it out to get every photo on the slate that can be cut out."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Cut out a photo (remove its background)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "pictures.cutOut",
+      "kind": "read",
+      "held": true
+    },
+    {
       "name": "find_pictures",
       "title": "Find free pictures",
       "description": "Find public domain and CC0 pictures from museums, each with its credit and an id for add_picture.\n\nFind public domain and CC0 pictures from the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of Art, and photographs from Openverse on a server set up for it. The works are free to use, also commercially; people and brands shown may have rights of their own. Use one to three plain English words, such as lighthouse. For agents it is off (pictures_off) until the server's administrator turns it on for them, and student accounts never have it. Agents then get only pictures whose museum labeled them with something plain, such as animals, plants, landscapes, buildings or maps, so many words find none. Each picture has an id for slates.addPicture and a credit with its license. Counted like other picture searches. Nothing but the search words is sent to a collection.",

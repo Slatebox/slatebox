@@ -8,7 +8,7 @@ open-source app; [integrations, recipes and Live](agent-tools-cloud.md) run besi
 enterprise module. Some need a feature the server turned on, an administrator, or a permission your token may not have.
 A row that says "a person's press" is refused to every agent, with whose step it is.
 
-333 methods.
+334 methods.
 
 ## account
 
@@ -444,6 +444,7 @@ Public domain and CC0 pictures.
 
 | Method | What it does | MCP tool | REST |
 |---|---|---|---|
+| `pictures.cutOut` | Cut out a photo (remove its background) |  | `GET /api/v1/slates/{shareId}/cut-out` |
 | `pictures.search` | Find pictures |  | `GET /api/v1/pictures` |
 
 ## presence

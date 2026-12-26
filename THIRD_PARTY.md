@@ -68,3 +68,14 @@ these icons):
 | --- | --- | --- |
 | [JetBrains swot](https://github.com/JetBrains/swot), commit `f61c599718b12ab746fb56b5cbce955273d4171a` | `academic-domains.json`: swot's school domains and academic suffixes, minus its stoplist and abused list (kept beside them, never treated as academic). | MIT License. Copyright (c) 2013 Lee Reilly. The license is kept with the copied lists' notice here: permission is granted, free of charge, to use, copy, modify, merge, publish, distribute, sublicense and sell copies, provided the copyright notice and this permission notice are included in all copies or substantial portions; the lists are provided "as is", without warranty of any kind. |
 | [NCES Common Core of Data](https://nces.ed.gov/ccd/), local education agency directory 2023-24 (`ccd_lea_029_2324_w_1a_073124`) | `k12-districts.json`: the website hosts of US public school districts, one district per host, without hosted site builders, government hosts or mail providers. | Public domain (a work of the US government) |
+
+## Cut out a photo
+
+The browser files behind a photo note's **Cut out**. They are not in git: `scripts/cutout-files.mjs` fetches them, checks
+each against the SHA-256 in `web/app/imports/api/common/design/cutout-files.mjs`, and puts these licenses beside them.
+The licenses were read on 2026-12-21.
+
+| Source | What | Terms |
+| --- | --- | --- |
+| [BiRefNet lite](https://huggingface.co/ZhengPeng7/BiRefNet_lite) at `2ae66b9b0d60c56f52edeb37328a1fa5e425bfcc`, `model.safetensors` (177,634,392 bytes, SHA-256 `4417d89795250e698c3cb0ae8df15743810065f646f48a694fdfa7ca052d0815`) | The weights in `gpu-1024.bin` and `cpu-512.bin`, rounded to 8 bits by `scripts/cutout-model/export.py`. | MIT, (c) 2024 ZhengPeng ([license](https://github.com/ZhengPeng7/BiRefNet/blob/2713d1293ce8a923d5878f1f30177b78770bf24c/LICENSE)). The project's README says the released weights may be used commercially. It also says some of the photo sets it was trained on are for research only, and that this does not bind users of the weights. That is its authors' view. |
+| [ONNX Runtime Web](https://www.npmjs.com/package/onnxruntime-web) 1.31.1 | The six `ort` files that run it, unchanged. | MIT, (c) Microsoft Corporation, with the notices of the parts it holds (`onnxruntime.ThirdPartyNotices.txt`) |

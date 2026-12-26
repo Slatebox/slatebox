@@ -31,6 +31,9 @@ PicturesCard.what = 'Find a picture'
 // The person's own photos, and photos people add by link: its own chunk too.
 const PhotosCard = lazy(() => import('./PhotosCard'))
 PhotosCard.what = 'Your photos'
+// Which photo to cut out: its own chunk too.
+const CutOutCard = lazy(() => import('./CutOutCard'))
+CutOutCard.what = 'Cut out'
 
 // A page of a design checked, or its file (the design studio): their own chunk.
 const DesignCheckCard = lazy(() => import('../design/PageCards').then((m) => ({ default: m.DesignCheckCard })))
@@ -62,6 +65,8 @@ export const CHAT_CARDS = Object.freeze({
   pictures: PicturesCard,
   // "add my photos", "let guests add photos"
   photos: PhotosCard,
+  // "cut out the dog", with more than one photo it may mean: which one, and the same card its bar's Cut out opens
+  'cut-out': ({ intent }) => <CutOutCard what={intent?.args?.what || ''} />,
   // "is it ready to print?", "download it", about a page of a design
   'design-check': DesignCheckCard,
   'design-file': DesignFileCard,

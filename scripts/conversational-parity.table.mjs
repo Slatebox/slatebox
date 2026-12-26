@@ -27,6 +27,7 @@
 import '../web/app/imports/api/common/chat-intents/studio-rows.mjs'
 import { DESIGN_ACTIONS } from '../web/app/imports/api/common/design/table.mjs'
 import { DESIGN_ROWS } from '../web/app/imports/api/common/chat-intents/design.mjs'
+import { CUTOUT_REASON } from '../web/app/imports/api/common/chat-intents/cutout.mjs'
 
 export const UNITS = Object.freeze({
   u1: 'u1-router-connect',
@@ -235,10 +236,16 @@ const TEAM_FROM_SLATE = [
 
 // The design studio (2026-12-22): a line for each design action, read from the one table the bars, Ask Slatebox and the agent's
 // list are made from (api/common/design/table.mjs), so an action added there without a sentence or a call fails here. What waits
-// for something this Slatebox does not have yet (cut out) has no line until it does.
+// for files this server may not have (cut out) has its own line below: on a page of a design and off one it is the same card.
 const DESIGN = DESIGN_ACTIONS.filter(({ needs }) => !needs).map(({ id, hand, says }) => {
   const { actionId, card, mcpTool, personOnlyReason } = DESIGN_ROWS.find((row) => row.intent === `design.${id}`)
   return { uiAction: `Design: ${says[0]}`, where: hand, actionId, askIntent: `design.${id}`, card, mcpTool, ...(personOnlyReason && { personOnlyReason, handoff: mcpTool ? 'places.run' : `card:${card}` }) }
 })
 
-export const ROWS = Object.freeze([...SLATE_MENU, ...PRESENT_MENU, ...TOOLBAR, ...PLACE_ENTRIES, ...GALLERY_CARDS, ...INTEGRATIONS, ...COURSES, ...INFOGRAPHIC_FACTS, ...TEAM_FROM_SLATE, ...DESIGN].map((row) => Object.freeze(row)))
+// Cut out a photo: its bar's Cut out, by words, and for an agent with no page the link that opens the same card (pictures.cutOut,
+// on exec, /api/v1, the client and the CLI, and by its name cut_out_picture).
+const CUT_OUT = [
+  { uiAction: 'Cut out a photo (remove its background)', where: 'Photo bar > Cut out; photo note > More > Cut out', actionId: 'pictures.cutOut', askIntent: 'picture.cutOut', card: 'cut-out', mcpTool: null, personOnlyReason: CUTOUT_REASON, handoff: 'card:cut-out' },
+]
+
+export const ROWS = Object.freeze([...SLATE_MENU, ...PRESENT_MENU, ...TOOLBAR, ...PLACE_ENTRIES, ...GALLERY_CARDS, ...INTEGRATIONS, ...COURSES, ...INFOGRAPHIC_FACTS, ...TEAM_FROM_SLATE, ...DESIGN, ...CUT_OUT].map((row) => Object.freeze(row)))

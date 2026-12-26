@@ -1,5 +1,6 @@
 import React from 'react'
 import { forExport, missingPicturesWords, slatePictures, slatePng } from '../../common/slatePicture.mjs'
+import { withoutOriginals } from '../../../api/common/design/cutout-address.mjs'
 import { Meteor } from 'meteor/meteor'
 import { infographicsHere } from '../../../api/common/infographics/flag.mjs'
 import { designHere } from '../../../api/common/design/flag.mjs'
@@ -299,7 +300,9 @@ export default function NoteBar({
   const picturePlaces = usePlaceItems('make.picture', { enabled: placesHere && !locked, shareId: slate?.shareId, selection })
   // Thickness and holes, where 3D is turned on; on a phone they are in 3D itself, with a slider.
   const solid = solidsHere() && mode !== 'phone' && !template
-  const rows = moreRows(options, { copiedStyle: copied, template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security, infographic, solid })
+  // Cut out a photo's background, where this server has the files for it (design/parts.mjs).
+  const cutOut = several || template ? null : studio?.cutOut(options[0])
+  const rows = moreRows(options, { copiedStyle: copied, template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security, infographic, solid, cutOut })
     .filter((r) => !locked || ['locked', 'copy-picture', 'selection-svg', 'order'].includes(r.key))
     .filter((r) => r.key !== 'line' || canLine)
     .concat(picturePlaces.items.map((item, i) => ({ key: item.key, label: item.label, value: item.hint, icon: item.icon, divider: i === 0, place: item })))
@@ -311,7 +314,7 @@ export default function NoteBar({
   React.useEffect(() => { setOpen(null); setCustom(null); setMoreView(null) }, [nodes.map((n) => n.id).join(',')])
   // A control hidden (by chat, exec or another person) or a lock arriving while its panel is
   // open closes that panel with its button: it cannot keep restyling the note.
-  const allRowKeys = moreRows(options, { template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security, solid }).map((r) => r.key)
+  const allRowKeys = moreRows(options, { template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security, solid, cutOut }).map((r) => r.key)
   const shownKey = JSON.stringify([show, allRowKeys, locked])
   React.useEffect(() => {
     const still = panelsStillShown({ open, colourTab, moreView, phoneSheet: mode === 'phone' ? (phoneSheet ?? null) : undefined }, show, allRowKeys, locked)
@@ -405,7 +408,7 @@ export default function NoteBar({
     } else {
       // Written to the clipboard inside the click (no wait for the faces): a browser may refuse a later write.
       forExport(() => v2.svg({ nodes: ids, noBackground: true }, (res) => {
-        navigator.clipboard.writeText(typeof res === 'string' ? res : res?.svg ?? '').then(() => done('as SVG was'), failed)
+        navigator.clipboard.writeText(withoutOriginals(typeof res === 'string' ? res : res?.svg)).then(() => done('as SVG was'), failed)
       }), { slate: v2, picked: ids })
     }
   }
@@ -423,6 +426,7 @@ export default function NoteBar({
       case 'paste-style': send((node) => pasteStylePackages(copied, node.options)); close(false); break
       case 'copy-picture': copyPicture('png'); close(false); break
       case 'selection-svg': copyPicture('svg'); close(false); break
+      case 'cut-out': setPhoneSheet?.(null); close(false); studio.openCutOut(nodes[0].id); break
       case 'infographic': setConversationOpen(true); setStarterRun({ shareId: slate.shareId, text: several ? 'Make an infographic from the selected notes.' : 'Make an infographic from this note.', nonce: Date.now() }); close(false); break
       default: moreOpened.current = true; setMoreView((cur) => (cur === key ? null : key))
     }
@@ -668,6 +672,7 @@ export default function NoteBar({
                     )}
                   </>
                 )}
+                {simple && !locked && cutOut && <button type="button" className="sb-quiet" data-cut-out-ask="" onClick={() => { setPhoneSheet(null); studio.openCutOut(nodes[0].id) }}>Cut out the background</button>}
                 {simple && <p className="sb-hint">{PHONE_MORE_TOOLS}</p>}
               </>
             )}

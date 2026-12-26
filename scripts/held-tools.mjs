@@ -22,6 +22,7 @@ export const HELD_TOOLS = Object.freeze([
   'add_photo', // slates.addPhoto, since 2026-12-21
   'find_pictures', // pictures.search, since 2026-12-21
   'add_picture', // slates.addPicture, since 2026-12-21
+  'cut_out_picture', // pictures.cutOut, since 2026-12-26 (only where the server has its files)
   'start_photo_link', // photoLinks.start, since 2026-12-21
   'get_photo_link', // photoLinks.get, since 2026-12-21
   'stop_photo_link', // photoLinks.stop, since 2026-12-21

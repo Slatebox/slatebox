@@ -78,6 +78,7 @@ import agentSuggestionActions from './agent-suggestions.mjs'
 import mediaActions from './media.mjs'
 import photoActions from './photos.mjs'
 import pictureActions from './pictures.mjs'
+import { picturesCutOut } from './picture-cutout.mjs'
 import photoLinkActions from './photo-links.mjs'
 import { PHOTO_LINKS_OFF } from '../photos/links.mjs'
 import { photoLinksOn } from '../../imports/api/common/photos/flag.mjs'
@@ -218,6 +219,8 @@ export const actions = [
   ...photoActions,
   // public domain and CC0 pictures: pictures.search, slates.addPicture (server/pictures)
   ...pictureActions,
+  // cut out a photo's background: made in the person's own browser, so an agent gets the link and the reason (cutOutHere)
+  picturesCutOut,
   // photos added through a link, without an account; off by default (photoLinksGate)
   ...photoLinkActions,
   // The review routes and the more specific reads first: Express matches /library/{itemId} last.

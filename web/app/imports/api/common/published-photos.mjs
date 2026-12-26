@@ -2,6 +2,7 @@
 // Publish says of the others. One rule for both, so the line on the page is never another than the copy
 // (server/methods/presentationDeck.mjs playerSlate). Pure.
 import { isStudentAccount } from './classroom.mjs'
+import { withoutOriginals } from './design/cutout-address.mjs'
 import { safeImageUrl } from '../../ui/components/presentations/presentationCompose.mjs'
 
 const SHOWN = false
@@ -13,8 +14,8 @@ const SHOWN = false
  */
 export const ownPhotosShown = (publisher, shown = SHOWN) => shown && !isStudentAccount(publisher)
 
-/** The address of a note's picture in the copy, or null. A style's own (its art, one found for a step with its credit) always; a person's only when asked for (own). From a safe link only. */
-export const publishedPicture = (options, { own = false } = {}) => (options?.styleRole || own ? safeImageUrl(options?.image) : null)
+/** The address of a note's picture in the copy, or null. A style's own (its art, one found for a step with its credit) always; a person's only when asked for (own). From a safe link only, and a cut-out without the photo it was made from. */
+export const publishedPicture = (options, { own = false } = {}) => (options?.styleRole || own ? safeImageUrl(withoutOriginals(options?.image)) : null)
 
 const pictured = (url) => typeof url === 'string' && url.trim() !== '' && url !== 'none'
 /** How many photos of a slate its published copy goes without: those on its notes (without the ones a board hides), and the one behind them all. */

@@ -20,6 +20,7 @@
 import { withNativeInk } from './canvasTheme.mjs'
 import { createPictures, missingPicturesWords, pictureSizes } from './exportPictures.mjs'
 import { drawnInFull, leavingHiddenOut } from './hiddenNotes.mjs'
+import { withoutOriginals } from '../../api/common/design/cutout-address.mjs'
 import { waitsForPhoto } from '../../api/common/design/empty-place.mjs'
 import { oldPageEdge } from '../../api/common/design/page-edge.mjs'
 import { grainSide, hasGrain, packedPng, repeatedGrain, scaleWithin } from './smallPictures.mjs'
@@ -437,7 +438,7 @@ export async function slateSvg(slate, opts = {}, { doc, fetcher, picked } = {}) 
   const drawn = forExport(() => engine.svg(opts), { slate: engine, picked })
   const svg = typeof drawn === 'string' ? drawn : drawn?.svg
   if (!svg) return ''
-  return embedFonts(svg, { doc, fetcher })
+  return embedFonts(withoutOriginals(svg), { doc, fetcher })
 }
 
 /**

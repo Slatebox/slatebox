@@ -11,7 +11,7 @@ import { applyToCanvas } from '../web/app/server/actions/slate-operations.mjs'
 import { DESIGNS_OFF } from '../web/app/server/actions/designs.mjs'
 import { FONTS_OFF } from '../web/app/server/actions/fonts.mjs'
 import { DESIGN_ART_OFF, aboutKeptDrawing, artOffer } from '../web/app/imports/api/common/design-art/flag.mjs'
-import { DRAWINGS_OFF, drawingsHere, drawingsOn, museumPicturesHere, museumPicturesOn, publishedDesign } from '../web/app/imports/api/common/design/parts.mjs'
+import { CUT_OUT_OFF, DRAWINGS_OFF, drawingsHere, drawingsOn, museumPicturesHere, museumPicturesOn, publishedDesign } from '../web/app/imports/api/common/design/parts.mjs'
 import { mayBeDrawingHere } from '../web/app/imports/api/common/drawings-here.mjs'
 import { pickBoard } from '../web/app/imports/api/common/board-pick.mjs'
 import '../web/app/imports/api/common/chat-intents/studio-rows.mjs'
@@ -51,7 +51,10 @@ const CALLS = {
   'slates.addPhoto': [{ shareId: 'demo', url: 'https://pictures.example/a.jpg' }, PHOTOS_OFF],
   'pictures.search': [{ q: 'lighthouse' }, PICTURES_OFF],
   'slates.addPicture': [{ shareId: 'demo', pictureId: 'met:437329', noteId: 'welcome' }, PICTURES_OFF],
+  'pictures.cutOut': [{ shareId: 'demo' }, CUT_OUT_OFF],
 }
+// (cutting a photo out is on with the studio where its files have a folder: cutout.test.mjs)
+process.env.SLATEBOX_CUTOUT_DIR = '/srv/cutout'
 const refusal = (registry, who, id, input) => registry.run(who, id, input).then(() => null, (error) => error)
 
 test('off: every action of the studio answers 501 to a person, an agent, a script and an MCP client, and no surface lists it', async () => {
@@ -182,7 +185,7 @@ test('drawings have a switch below the studio\'s and the museums\' pictures one 
     // the page reads what the server published, whatever its own environment says
     turn(true)
     globalThis.Meteor = { settings: { public: { design: publishedDesign({}, { design: { on: true, drawings: { on: false } }, pictureSearch: { museums: true }, public: { design: { photoLinks: true } } }) } } }
-    assert.deepEqual(globalThis.Meteor.settings.public.design, { photoLinks: true, on: true, drawings: false, pictures: true })
+    assert.deepEqual(globalThis.Meteor.settings.public.design, { photoLinks: true, on: true, drawings: false, pictures: true, cutOut: false })
     assert.deepEqual([drawingsHere(), museumPicturesHere()], [false, true])
     assert.deepEqual(['draw a fox', 'sketch a quokka'].map((ask) => [mayBeDrawingHere(ask), pickBoard([{ boardId: 'main', model: { title: 'Plan', lanes: [] } }], ask).slate]), [[false, undefined], [false, undefined]])
     assert.deepEqual([artOffer({ slot: 'picture' }), aboutKeptDrawing('share my fox drawing with my team')], [null, false])

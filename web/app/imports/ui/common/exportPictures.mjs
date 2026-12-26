@@ -9,6 +9,7 @@
 // The engine does the writing (ExportModule.inlinePictures): at most 40 pictures of 8 MB a call, so it is called again
 // until all are in, each time with pictures already here. slatePicture.mjs is the door to this file.
 import { storedPhotoAddress } from '../../api/common/stored-photo.mjs'
+import { withoutOriginals } from '../../api/common/design/cutout-address.mjs'
 
 export const PICTURE_LIMITS = Object.freeze({
   atOnce: 4,
@@ -34,7 +35,8 @@ const HERE = 'https://picture.invalid/'
 const NOTHING = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
 const decode = (text) => text.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-const resolved = (address, base) => { try { return new URL(address, base).href } catch { return null } }
+// (a cut-out is read by its own address; the original's, which it carries, is nobody's in a file)
+const resolved = (address, base) => { try { return new URL(withoutOriginals(address), base).href } catch { return null } }
 const pageBase = () => globalThis.document?.baseURI ?? globalThis.location?.href
 
 /** The address an <image> tag draws, or null when it is written in already. */

@@ -91,4 +91,6 @@ inside the photo, or its corners show nothing: at `rotate: 2` leave at least 0.0
   fetched, stored or counted. So do starting and stopping a photo link and removing its photos.
 - **Museum pictures** (`pictures.search`) are for agents only where the server's administrator says so
   (`pictureSearch.studentsAndAgents`), and never for a student.
+- **A photo's background** is taken away in a person's own browser. `pictures.cutOut` answers `done: false` and a link that opens
+  the slate with that photo's Cut out card. Give the person the link ([docs/cut-out.md](cut-out.md)).
 - **It costs nothing** to list, start, check or change a design. `drawings.create` is one agent request.

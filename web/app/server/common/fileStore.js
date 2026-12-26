@@ -29,7 +29,8 @@ export const isStoredFileKey = (key) => typeof key === 'string' && key.length <=
 export function storedFileKey(url) {
   const prefix = `${storedFileBase()}/`
   if (typeof url !== 'string' || !url.startsWith(prefix)) return null
-  const key = url.slice(prefix.length)
+  // (what follows a '#' is no part of the file's name: a cut-out keeps its original there, design/cutout-address.mjs)
+  const key = url.slice(prefix.length).split('#')[0]
   return isStoredFileKey(key) ? key : null
 }
 

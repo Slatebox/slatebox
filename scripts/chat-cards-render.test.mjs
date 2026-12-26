@@ -17,6 +17,8 @@ import { none } from './dom-assert.mjs'
 const app = fileURLToPath(new URL('../web/app', import.meta.url))
 registerHooks({
   resolve(specifier, context, next) {
+    // (the cut-out's upload asks it for the login token; nothing here uploads)
+    if (specifier === 'meteor/accounts-base') return { url: 'data:text/javascript,export const Accounts = { _storedLoginToken: () => null }', shortCircuit: true }
     if (specifier.startsWith('/imports/')) {
       for (const ext of ['', '.mjs', '.js', '.jsx']) {
         const file = app + specifier + ext
@@ -94,7 +96,8 @@ test('the card registry maps each kind to its component', () => {
   // Restated (pictures anyone may use, 2026-12-21): the Find a picture card (chat-intents/pictures.mjs).
   // Restated (your own photos, 2026-12-21): the photos card (chat-intents/photos.mjs), off with the studio's setting.
   // Restated (a page of a design checked, and its file, 2026-12-22): design/PageCards.jsx, in a chunk of their own.
-  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['classes', 'connect', 'connected', 'course', 'design-check', 'design-file', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'photos', 'pictures', 'save-to', 'teach', 'together-team'])
+  // Restated (cut out a photo, 2026-12-26): which photo, when a request can mean more than one (chat-intents/cutout.mjs).
+  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['classes', 'connect', 'connected', 'course', 'cut-out', 'design-check', 'design-file', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'photos', 'pictures', 'save-to', 'teach', 'together-team'])
 })
 
 test('the Find a picture card shows what was asked for with its source and license, and a press adds one to this slate', async () => {
@@ -391,4 +394,49 @@ test('what\'s connected: each integration, where it is, and one that needs signi
   assert.match(card.host.querySelector('[data-connected-row="github"]').textContent, /On this slate, on 3 slates/)
   assert.match(card.host.querySelector('[data-connected-row="linear"]').textContent, /Needs you to sign in again/)
   await card.done()
+})
+
+test('the Cut out card shows the photo that was named, and waits for a canvas that comes after it', async () => {
+  const { default: CutOutCard } = await import('../web/app/imports/ui/components/chat-cards/CutOutCard.jsx')
+  const { setCutOutHost } = await import('../web/app/imports/ui/components/design/cutout/cutoutBus.mjs')
+  const { host, done } = await mount(h(CutOutCard, { what: 'dog' }))
+  assert.match(host.textContent, /no photo to cut out/)
+  const opened = []
+  let leave
+  await act(async () => {
+    leave = setCutOutHost({
+      notes: () => [{ id: 'cat', image: '/a.jpg', photo: { alt: 'A cat' } }, { id: 'dog', image: '/b.jpg', photo: { alt: 'A pale dog' } }, { id: 'words', text: 'dog' }],
+      selected: () => [], open: (id, more) => opened.push([id, more.what]),
+    })
+  })
+  assert.deepEqual([...host.querySelectorAll('[data-cut-out-photo]')].map((b) => b.dataset.cutOutPhoto), ['dog'])
+  await act(async () => { host.querySelector('[data-cut-out-open]').click() })
+  assert.deepEqual(opened, [['dog', 'dog']])
+  leave()
+  await done()
+})
+
+test('a link an agent gave (?cutout=) waits for the slate to load, then opens that photo\'s card', async () => {
+  const { MemoryRouter } = await import('../web/app/imports/ui/router.js')
+  const { default: CutOutHost } = await import('../web/app/imports/ui/components/design/cutout/CutOutHost.jsx')
+  const { Provider, createStore } = await import('app:jotai')
+  const { globalMessage } = await import('../web/app/imports/ui/jotai/atoms.js')
+  const was = globalThis.Meteor
+  globalThis.Meteor = { settings: { public: { design: { on: true, cutOut: true } } } }
+  const node = { options: { id: 'dog', image: '/files/dog.jpg' } }
+  const slate = { v2: { nodes: { allNodes: [node] }, getNode: (id) => (id === 'dog' ? node : null) } }
+  const store = createStore()
+  let set
+  function Canvas() {
+    const [loaded, setLoaded] = React.useState(false)
+    set = setLoaded
+    return h(CutOutHost, { slate, ready: loaded, editable: loaded, selected: () => [], updateNode: () => {} })
+  }
+  const { done } = await mount(h(Provider, { store }, h(MemoryRouter, { initialEntries: ['/canvas/s?cutout=dog'] }, h(Canvas))))
+  assert.equal(store.get(globalMessage)?.visible ?? false, false, 'its owner is not refused while it loads')
+  await act(async () => { set(true); await import('../web/app/imports/ui/components/design/cutout/CutOutDialog.jsx') })
+  await act(async () => { await new Promise((ok) => setTimeout(ok, 50)) })
+  assert.ok(document.body.querySelector('[data-cut-out]'), 'the card is open')
+  await done()
+  globalThis.Meteor = was
 })

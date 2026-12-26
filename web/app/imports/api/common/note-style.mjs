@@ -583,7 +583,7 @@ export function panelsStillShown({ open = null, colourTab = 'fill', moreView = n
 }
 
 /** The rows of More, each with its current value. */
-export function moreRows(nodes, { copiedStyle = null, template = false, phone = false, animations = {}, security = false, infographic = false, solid = false } = {}) {
+export function moreRows(nodes, { copiedStyle = null, template = false, phone = false, animations = {}, security = false, infographic = false, solid = false, cutOut = null } = {}) {
   const list = nodes.map(opts)
   const one = list.length === 1
   const style = selectionStyle(list)
@@ -604,6 +604,8 @@ export function moreRows(nodes, { copiedStyle = null, template = false, phone = 
     rows.push({ key: 'font', label: 'Font', value: font + (style.bold.value ? ', bold' : '') })
   }
   if (one && tab(list, 'showImageTab')) rows.push({ key: 'picture', label: 'Picture', value: list[0].image ? 'Set' : 'None' })
+  // Take a photo's background away (cutOut: this photo's words for it, or nothing where it cannot be: design/cutout.mjs cutOutValue).
+  if (one && !template && cutOut) rows.push({ key: 'cut-out', label: 'Cut out', value: cutOut })
   if (tab(list, 'showEffectTab')) {
     const v = shared(list.map((o) => effectsSummary(o, animations)))
     rows.push({ key: 'effects', label: 'Effects and animation', value: v.mixed ? 'Mixed' : v.value })

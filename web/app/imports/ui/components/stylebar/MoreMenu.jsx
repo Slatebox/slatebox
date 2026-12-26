@@ -6,6 +6,7 @@ import LinkIcon from '@mui/icons-material/Link'
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import FlipToFrontIcon from '@mui/icons-material/FlipToFront'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import ContentCutIcon from '@mui/icons-material/ContentCut'
 import BrushOutlinedIcon from '@mui/icons-material/BrushOutlined'
 import FormatPaintIcon from '@mui/icons-material/FormatPaint'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
@@ -24,7 +25,7 @@ const ICONS = {
   border: BorderStyleIcon, alignment: FormatAlignCenterIcon, font: TextFieldsIcon, picture: ImageOutlinedIcon,
   effects: AutoAwesomeMotionIcon, link: LinkIcon, locked: LockOutlinedIcon, order: FlipToFrontIcon,
   duplicate: ContentCopyIcon, 'copy-style': BrushOutlinedIcon, 'paste-style': FormatPaintIcon,
-  'copy-picture': PhotoCameraOutlinedIcon, 'selection-svg': CodeIcon, behaviour: SettingsOutlinedIcon, security: ShieldOutlinedIcon, infographic: InsertChartOutlinedIcon, solid: LayersOutlinedIcon,
+  'copy-picture': PhotoCameraOutlinedIcon, 'selection-svg': CodeIcon, behaviour: SettingsOutlinedIcon, security: ShieldOutlinedIcon, infographic: InsertChartOutlinedIcon, solid: LayersOutlinedIcon, 'cut-out': ContentCutIcon,
 }
 // Rows that open a list of their own (the rest act at once).
 const OPENS = new Set(['border', 'alignment', 'font', 'picture', 'effects', 'link', 'order', 'security', 'solid'])

@@ -187,6 +187,9 @@ import './leave-save-meteor'
 // the vendor icon files (AWS, Azure, Google Cloud, Kubernetes), served as they came: /sbimages/icons/<pack>/<key>.svg
 import './vendor-icons'
 
+// cutting a photo out in the browser: its files (/cutout/files), only where their folder is named
+import './cutout/meteor'
+
 // a course video's picture, fetched once from YouTube's picture server: /sbimages/media-posters/youtube/<id>.jpg
 import './media/poster-route'
 

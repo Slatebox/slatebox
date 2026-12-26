@@ -1,8 +1,9 @@
-// The bar over one photo or one drawing on a page: Crop and Swap, or Colors and Swap, then More and Ask. Each press is a row of
+// The bar over one photo or one drawing on a page: Crop, Cut out (where it is set up, design/parts.mjs) and Swap, or Colors and Swap, then More and Ask. Each press is a row of
 // the design table (api/common/design/table.mjs), done by the same call a sentence ends in, one step to undo. "All the tools"
 // in More is the note's own bar (fallback), which every other note has.
 import React from 'react'
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
+import ContentCutIcon from '@mui/icons-material/ContentCut'
 import CropIcon from '@mui/icons-material/Crop'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
@@ -21,6 +22,9 @@ import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { notesNow, tryOn } from '../../../api/client/tryOn.mjs'
 import ColorInput from '../../common/ColorInput'
 import { askForPhotos } from '../photos/photoBus'
+import { canCutOut } from '../../../api/common/design/cutout.mjs'
+import { cutOutHere } from '../../../api/common/design/parts.mjs'
+import { openCutOut } from './cutout/cutoutBus.mjs'
 import { deleteNotes } from '../stylebar/deleteNotes.mjs'
 import { SWAP_EVENT, swapAsked } from './swapBus'
 import './page-bar.css'
@@ -77,6 +81,8 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   }, [swappable, id, phone]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!fits) return fallback
   const { kind, page } = picked
+  const cuts = kind === 'photo' && cutOutHere() && canCutOut(picked.notes[0])
+  const cutOut = () => { if (!openCutOut(id)) setProblem('Choose Edit first, then press Cut out again.') }
 
   const run = (what, input = {}) => carry(act(what, input, { slate: { nodes: stored }, target: { page: page.id, ids: [id] }, pages }))
   async function carry(out, before) {
@@ -139,6 +145,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
       <label className="sb-page-color">Another color<ColorInput key={id} value={main ?? Object.values(tokens)[0] ?? ink} begin={pickColor} data-thing-color="" /></label>
     </div>,
     more: () => <div className="sb-menu sb-plain-rows" role="group" aria-label="More">{[
+      ...(cuts && phone ? [row('cut-out', 'Cut out the background', cutOut)] : []),
       ...(kind === 'photo' ? [row('fill', 'Fill the page', () => run('fillPage'))] : []),
       row('copy', 'Duplicate', () => run('copyThing')), row('front', 'Bring to front', () => run('order', { to: 'front' })), row('back', 'Send to back', () => run('order', { to: 'back' })),
       row('fade', faint ? 'Solid' : 'See-through', () => run('fade', faint ? { to: 1 } : {})), row('lock', 'Lock', () => run('lock')),
@@ -180,6 +187,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     <div ref={barRef} className="sb-style-bar" data-mode={mode} role="toolbar" aria-label={`This ${what}`} data-thing-bar={kind}>
       {kind === 'photo' ? <BarButton label="Crop the photo" tip={!wide} onClick={startCrop} data-thing-crop=""><CropIcon aria-hidden />{wide && 'Crop'}</BarButton>
         : button('colors', 'Colors of the drawing', <><PaletteOutlinedIcon aria-hidden />{wide && 'Colors'}</>)}
+      {cuts && <BarButton label="Cut out the photo's background" tip={!wide} onClick={cutOut} data-thing-cut-out=""><ContentCutIcon aria-hidden />{wide && 'Cut out'}</BarButton>}
       {kind === 'photo' ? <BarButton label="Swap the photo for another" tip={!wide} onClick={swap} data-thing-swap=""><SwapHorizIcon aria-hidden />{wide && 'Swap'}</BarButton>
         : button('swap', 'Swap the drawing for another', <><SwapHorizIcon aria-hidden />{wide && 'Swap'}</>, { caret: false, onClick: swap, 'data-thing-swap': '' })}
       {button('more', 'More', <MoreHorizIcon aria-hidden />, { tip: true, caret: false })}
