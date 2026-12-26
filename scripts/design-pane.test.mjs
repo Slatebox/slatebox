@@ -130,7 +130,7 @@ test('what goes outside is a card, and what is not a design is nobody\'s', async
   const file = await w.ask('download it as a PDF', ['inv'])
   assert.deepEqual(file.attach.intent, { intent: 'design.download', card: 'design-file', args: { page: 'inv', format: 'pdf' } })
   assert.equal((await w.ask('is it ready to print?', ['inv'])).attach.intent.card, 'design-check')
-  assert.match((await w.ask('cut out the background', ['sto-photo'])).reply, /not on this Slatebox yet/)
+  for (const said of ['cut out the background', 'Remove the background from this photo', 'remove the background of my picture']) assert.match((await w.ask(said, ['sto-photo'])).reply, /not on this Slatebox yet/, said)
   await w.ask('swap it for another', ['sto-photo'])
   assert.deepEqual(w.photos, [{ noteId: 'sto-photo' }])
   for (const text of ['start a retro', 'poster campaign tasks', 'make a flyer for the bake sale']) assert.equal(await w.ask(text, null), null, text)

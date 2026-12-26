@@ -14,7 +14,7 @@ export const picturesCutOut = defineAction({
   id: 'pictures.cutOut',
   title: 'Cut out a photo (remove its background)',
   description:
-    'Remove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person\'s own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo\'s Cut out card. Show your person the link; they press Cut out, tidy the edge and keep it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate.',
+    'Remove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person\'s own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo\'s Cut out card. Show your person the link; they press Cut out, tidy the edge and use it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate.',
   // Its own typed tool waits while the directories review the tool lists; exec, describe, REST and the clients have it.
   heldTool: true,
   words: 'remove background removal transparent cutout subject erase backdrop photo',

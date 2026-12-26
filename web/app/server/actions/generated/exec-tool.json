@@ -11535,7 +11535,7 @@
     {
       "name": "cut_out_picture",
       "title": "Cut out a photo (remove its background)",
-      "description": "Get the link where a person removes the background from a photo on a slate, in their own browser. Cuts nothing itself: it answers why, and a link for each photo to show them.\n\nRemove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person's own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo's Cut out card. Show your person the link; they press Cut out, tidy the edge and keep it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate.",
+      "description": "Get the link where a person removes the background from a photo on a slate, in their own browser. Cuts nothing itself: it answers why, and a link for each photo to show them.\n\nRemove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person's own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo's Cut out card. Show your person the link; they press Cut out, tidy the edge and use it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate.",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -10151,7 +10151,7 @@ declare namespace slatebox.photoLinks {
 }
 
 declare namespace slatebox.pictures {
-  /** Cut out a photo (remove its background). Remove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person's own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo's Cut out card. Show your person the link; they press Cut out, tidy the edge and keep it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate. @scope slates:read */
+  /** Cut out a photo (remove its background). Remove the background from a photo on a slate, leaving the subject on a transparent picture. It is made in a person's own browser, never on this server, so this cuts nothing itself: it answers done: false, the reason, and a link for each photo (or for the one nodeId names) that opens the slate with that photo's Cut out card. Show your person the link; they press Cut out, tidy the edge and use it, and can always go back to the original. If you can make a transparent PNG yourself, slates.addPhoto puts it on the slate. @scope slates:read */
   function cutOut(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;

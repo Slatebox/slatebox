@@ -51,7 +51,7 @@ export const CAPABILITIES = Object.freeze({
       redo list delete addMedia addPhoto addPicture attest` },
   designs: { guide: 'designs-for-agents.md', actions: 'starters start check export' },
   drawings: { guide: 'designs-for-agents.md', actions: 'create place list update remove recolor' },
-  pictures: { guide: 'designs-for-agents.md', actions: 'search' },
+  pictures: { guide: 'designs-for-agents.md', actions: 'search cutOut' },
   photoLinks: { guide: 'designs-for-agents.md', actions: 'start get stop place remove' },
   fonts: { guide: 'fonts.md', actions: 'list' },
   embeds: { guide: 'embeds.md', actions: 'get' },
